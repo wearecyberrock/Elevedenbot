@@ -50,7 +50,8 @@
     asci:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',         w: 520, h: 480 },
     table:       { icon: '📋', label: 'Data Table',                           group: 'grp-data',         w: 400, h: 300 },
     frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 },
-    mpu:         { icon: '🗄️', label: 'MPU (Memory Processing Unit)',         group: 'grp-mpu',          w: 480, h: 520 }
+    mpu:         { icon: '🗄️', label: 'MPU (Memory Processing Unit)',         group: 'grp-mpu',          w: 480, h: 520 },
+    tpu:         { icon: '⏱️', label: 'TPU (Token Processing Unit)',          group: 'grp-tpu',          w: 480, h: 560 }
   };
 
   // --------------------------------------------------------------------------
@@ -105,6 +106,7 @@
     eyeDim:   '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="3"/>',
     eyeOff:   '<path d="M3.5 3.5l17 17M10.6 5.6A10 10 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.7M6.6 6.6C4 8.4 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     search:   '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+    gauge:    '<path d="M4.2 16.5a8.2 8.2 0 1 1 15.6 0"/><path d="M12 16.2l4.2-5.2"/><circle cx="12" cy="16.2" r="1.4"/>',
     memory:   '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>'
   };
 
@@ -113,7 +115,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge'
   };
 
   function svgIcon(name, size) {
@@ -166,7 +168,8 @@
     { id: 'grp-circuit',      name: 'Logic Circuits',     color: '#c7a35e', open: true },
     { id: 'grp-data',         name: 'Data & ASCI',        color: '#8fae7d', open: true },
     { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#8a9bb5', open: true },
-    { id: 'grp-mpu',          name: 'Memory (MPU)',       color: '#a3b8d6', open: true }
+    { id: 'grp-mpu',          name: 'Memory (MPU)',       color: '#a3b8d6', open: true },
+    { id: 'grp-tpu',          name: 'Efficiency (TPU)',   color: '#d4b483', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -1302,6 +1305,27 @@
       }, extra || {});
     }
 
+    if (type === 'tpu') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'Token Processor',
+        budget: 1200,
+        strategy: 'relevant',
+        model: '',
+        query: '',
+        output: '',
+        lastRun: null,
+        history: [],
+        savedTotal: 0,
+        callsTotal: 0,
+        ports: (extra && extra.ports) || {
+          context: { mode: 'in',  label: 'CONTEXT', side: 'left',  top: 44,  title: 'Everything that might be relevant (memory, notes, data)' },
+          query:   { mode: 'in',  label: 'QUERY',   side: 'left',  top: 76,  title: 'What the AI is being asked (for flows; an AI Brain sends its message)' },
+          trig:    { mode: 'in',  label: 'TRIG',    side: 'left',  top: 108, title: 'Prepare the context now' },
+          out:     { mode: 'out', label: 'PROMPT',  side: 'right', top: 44,  title: 'Only the relevant context, within the budget' }
+        }
+      }, extra || {});
+    }
+
     if (type === 'mpu') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Memory',
@@ -1465,6 +1489,9 @@
       }
       case 'mpu': {
         return (obj.results || []).slice(0, obj.outLimit || 8).map((e) => `- ${e.text}`).join('\n');
+      }
+      case 'tpu': {
+        return obj.output || '';
       }
       default:
         return obj.title || '';
@@ -1899,10 +1926,16 @@
     return null;
   }
 
+  // Note HTML -> plain text that keeps line and paragraph breaks (textContent
+  // alone runs paragraphs together: "...Friday.Uniform policy...").
   function extractPlainText(html) {
     const tmp = document.createElement('div');
     tmp.innerHTML = html || '';
-    return (tmp.textContent || tmp.innerText || '').trim();
+    tmp.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    tmp.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre, tr').forEach((el) => {
+      el.append(el.tagName === 'LI' || el.tagName === 'TR' ? '\n' : '\n\n');
+    });
+    return (tmp.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   function collectPipedGraphData(graphObj) {
@@ -2039,6 +2072,9 @@
       return `[REST API Object "${obj.title}" (${obj.id}) — ${obj.method} ${obj.endpoint} | Status: ${obj.responseStatus || 'uncalled'} (${obj.elapsedMs || 0}ms)]:\n` +
         `Response Data:\n${typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || '(empty)')}`;
     }
+    if (obj.type === 'tpu') {
+      return obj.output ? `[Context selected by TPU "${obj.title}" (${obj.id})]:\n${obj.output}` : '';
+    }
     if (obj.type === 'mpu') {
       const lines = (obj.results || []).slice(0, obj.outLimit || 8).map((e) => `- (${e.kind}) ${e.text}`);
       return `[Memory Object (MPU) "${obj.title}" (${obj.id}) — ${obj.query ? 'matches for "' + obj.query + '"' : 'recent memories'}, ${lines.length} shown]:\n` +
@@ -2114,9 +2150,21 @@
     if (inputEl) inputEl.value = '';
     aiObj.draft = '';
 
-    // Gather wired objects context
+    // Gather wired objects context. A wired TPU prepares only what is relevant
+    // to this message (and may choose the model).
     const upstream = getUpstreamObjects(aiObj.id);
-    const contextSummaries = upstream.map(summarizeObjectForAi).filter(Boolean);
+    const contextSummaries = [];
+    let tpuModel = '';
+    for (const up of upstream) {
+      if (up.type === 'tpu') {
+        const prep = await tpuPrepare(up, userText);
+        if (prep.text) contextSummaries.push(`[Context selected by TPU "${up.title}" — ${prep.kept} of ${prep.total} pieces, about ${prep.sent} of ${prep.full} tokens]:\n${prep.text}`);
+        if (up.model && !tpuModel) tpuModel = String(up.model).trim();
+      } else {
+        const sum = summarizeObjectForAi(up);
+        if (sum) contextSummaries.push(sum);
+      }
+    }
     const mutationInstructions =
       `\n[Assimilis Object World — Direct Live Canvas Mutation Protocol]\n` +
       `You can DIRECTLY modify, edit, wire, and reconfigure objects on the user's canvas!\n` +
@@ -2158,11 +2206,13 @@
 
     try {
       const sid = await ensureAiBrainSession(aiObj);
-      const startRes = await assimilisApi('/api/chat/start', {
+      const startBody = {
         session_id: sid,
         message: fullOutgoingPrompt,
         goal_continuation_id: ''
-      });
+      };
+      if (tpuModel) startBody.model = tpuModel;
+      const startRes = await assimilisApi('/api/chat/start', startBody);
       const streamId = startRes && startRes.stream_id;
       if (!streamId) throw new Error('No stream_id returned from /api/chat/start');
 
@@ -4069,6 +4119,7 @@
       case 'code':        return buildCodeBodyHtml(obj);
       case 'table':       return buildTableBodyHtml(obj);
       case 'mpu':         return buildMpuBodyHtml(obj);
+      case 'tpu':         return buildTpuBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -5590,6 +5641,148 @@
     }
   }
 
+  // ---- TPU: Token Processing Unit ------------------------------------------
+  // Sits between context sources and an AI. Asks wired MPUs for matches to the
+  // question, splits everything into pieces, keeps the most relevant within a
+  // token budget, and records what the same objects would have cost unfiltered.
+  const estTokens = (t) => Math.ceil(String(t || '').length / 4);
+  const TPU_STRATEGIES = [['relevant', 'Most relevant first'], ['recent', 'Newest first'], ['all', 'In order, up to budget']];
+
+  // Meaningful words only: common words ignored, simple word forms merged
+  // (delivery / deliveries / deliver). Mirrors api/world_memory.py.
+  const STOP_WORDS = new Set(('the and for are but not you all any can had her was one our out has his how its may new now old see two who did get let say she too use what when where which while with will would there their them then than this that these those from have been were they your into also just only some such very more most other about after again before being could does doing each few here more over same should through under until why want wants make made need needs').split(' '));
+  function stemWord(w) {
+    if (w.length > 4 && w.endsWith('ies')) w = w.slice(0, -3) + 'y';
+    for (const suf of ['ing', 'ed', 'es', 's', 'y']) {
+      if (w.length - suf.length >= 3 && w.endsWith(suf)) { w = w.slice(0, -suf.length); break; }
+    }
+    return w;
+  }
+  function wordsOf(text) {
+    const out = new Set();
+    (String(text || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []).forEach((w) => { if (!STOP_WORDS.has(w)) out.add(stemWord(w)); });
+    return out;
+  }
+
+  function chunkPieces(text, source) {
+    const out = [];
+    String(text || '').split(/\n\s*\n|\n(?=[-*•]\s)/).forEach((para) => {
+      const p = para.trim();
+      if (!p) return;
+      if (p.length <= 240) { out.push({ text: p, source }); return; }
+      // Long text: sentence-sized pieces, so only the relevant sentences are kept.
+      let buf = '';
+      p.split(/(?<=[.!?])\s+|\n/).forEach((sent) => {
+        if ((buf + ' ' + sent).length > 240 && buf) { out.push({ text: buf.trim(), source }); buf = ''; }
+        buf += ' ' + sent;
+      });
+      if (buf.trim()) out.push({ text: buf.trim(), source });
+    });
+    return out;
+  }
+
+  function contextSourcesOf(tpu) {
+    const ids = new Set();
+    state.wires.forEach((w) => { if (w.to === tpu.id && (w.toPort || 'in') === 'context') ids.add(w.from); });
+    return Array.from(ids).map(getObject).filter(Boolean);
+  }
+
+  async function tpuPrepare(tpu, query) {
+    const sources = contextSourcesOf(tpu);
+    const baselineParts = [];
+    let pieces = [];
+    for (const src of sources) {
+      baselineParts.push(summarizeObjectForAi(src));
+      if (src.type === 'mpu') {
+        try {
+          const res = await mpuApi(src, { op: 'search', query: query || '', limit: 40 });
+          (res.entries || []).forEach((e, i) => pieces.push({ text: e.text, source: src.title, pinned: !!e.pinned, order: i }));
+        } catch (_) { /* memory unavailable: skip it */ }
+      } else {
+        chunkPieces(summarizeObjectForAi(src).replace(/^\[[^\]]*\]:?\n?/, ''), src.title).forEach((p, i) => pieces.push(Object.assign(p, { order: i })));
+      }
+    }
+    // Remove duplicates (same text from several places).
+    const seen = new Set();
+    pieces = pieces.filter((p) => { const k = p.text.toLowerCase().replace(/\s+/g, ' '); if (seen.has(k)) return false; seen.add(k); return true; });
+    const total = pieces.length;
+    const qw = wordsOf(query);
+    pieces.forEach((p, idx) => {
+      const w = wordsOf(p.text);
+      let overlap = 0;
+      qw.forEach((x) => { if (w.has(x)) overlap += 1; });
+      p.score = overlap * 10 + (p.pinned ? 5 : 0);
+      p.idx = idx;
+    });
+    if (tpu.strategy === 'relevant') pieces.sort((a, b) => b.score - a.score || a.idx - b.idx);
+    else if (tpu.strategy === 'recent') pieces.sort((a, b) => b.idx - a.idx);
+    const budget = Math.max(100, Number(tpu.budget) || 1200);
+    const kept = [];
+    let used = 0;
+    for (const p of pieces) {
+      if (tpu.strategy === 'relevant' && qw.size && p.score === 0 && kept.length) break;   // nothing more is relevant
+      const cost = estTokens(p.text) + 4;
+      if (used + cost > budget) {
+        if (!kept.length) { kept.push(Object.assign({}, p, { text: p.text.slice(0, budget * 4) })); used = budget; }
+        break;
+      }
+      kept.push(p);
+      used += cost;
+    }
+    const bySource = new Map();
+    kept.forEach((p) => { if (!bySource.has(p.source)) bySource.set(p.source, []); bySource.get(p.source).push(p.text); });
+    const text = Array.from(bySource.entries()).map(([src, list]) => `From ${src}:\n` + list.map((t) => `- ${t}`).join('\n')).join('\n\n');
+    const full = estTokens(baselineParts.join('\n\n'));
+    const sent = estTokens(text);
+    tpu.output = text;
+    tpu.lastRun = { at: Date.now(), query: String(query || '').slice(0, 120), full, sent, kept: kept.length, total, sources: sources.length };
+    tpu.history = [tpu.lastRun].concat(tpu.history || []).slice(0, 8);
+    tpu.callsTotal = (tpu.callsTotal || 0) + 1;
+    tpu.savedTotal = (tpu.savedTotal || 0) + Math.max(0, full - sent);
+    updateTpuDom(tpu);
+    saveWorld();
+    return { text, full, sent, kept: kept.length, total };
+  }
+
+  function pct(full, sent) {
+    if (!full) return 0;
+    return Math.round((1 - sent / full) * 100);
+  }
+
+  function buildTpuBodyHtml(obj) {
+    const lr = obj.lastRun;
+    const saving = lr ? pct(lr.full, lr.sent) : 0;
+    const stratOpts = TPU_STRATEGIES.map(([k, l]) => `<option value="${k}" ${obj.strategy === k ? 'selected' : ''}>${l}</option>`).join('');
+    const sources = contextSourcesOf(obj);
+    return `
+      <div class="tpu-shell o-scroll">
+        <div class="tpu-meter${lr ? '' : ' empty'}">
+          ${lr ? `
+            <div class="tpu-meter-top"><span class="tpu-big">${lr.sent.toLocaleString()}</span><span class="o-muted">of ${lr.full.toLocaleString()} tokens sent</span>
+              <span class="tpu-save ${saving > 0 ? 'good' : ''}">${saving > 0 ? '−' + saving + '%' : 'no saving'}</span></div>
+            <div class="tpu-bar"><span style="width:${lr.full ? Math.max(2, Math.min(100, Math.round(lr.sent / lr.full * 100))) : 100}%"></span></div>
+            <div class="o-muted tpu-meta">${lr.kept} of ${lr.total} pieces kept from ${lr.sources} source${lr.sources === 1 ? '' : 's'}${lr.query ? ' · for "' + escHtml(lr.query) + '"' : ''} · estimated, 4 characters ≈ 1 token</div>`
+          : `<div class="o-muted">No calls yet. Wire memory, notes or data into CONTEXT and this TPU into an AI Brain; each message then sends only what is relevant.</div>`}
+        </div>
+        <div class="tpu-grid">
+          <label>Budget<span class="tpu-budget"><input type="range" min="200" max="8000" step="100" value="${obj.budget}" oninput="this.nextElementSibling.textContent=this.value" onchange="AssimilisWorld.tpuSet('${obj.id}','budget',this.value)"><output>${obj.budget}</output><span class="o-muted">tokens</span></span></label>
+          <label>Keep<select onchange="AssimilisWorld.tpuSet('${obj.id}','strategy',this.value)">${stratOpts}</select></label>
+          <label>Model for the AI it feeds<input class="o-input" type="text" value="${escHtml(obj.model || '')}" placeholder="default model" onchange="AssimilisWorld.tpuSet('${obj.id}','model',this.value)"></label>
+          <label>Question for flows<input class="o-input" type="text" value="${escHtml(obj.query || '')}" placeholder="used when nothing is wired into QUERY" onchange="AssimilisWorld.tpuSet('${obj.id}','query',this.value)"></label>
+        </div>
+        <div class="tpu-sources">${sources.length ? sources.map((s2) => `<span class="o-chip">${typeIcon(s2.type, 12)}${escHtml(s2.title)}</span>`).join('') : '<span class="o-muted">Nothing wired into CONTEXT yet.</span>'}</div>
+        ${obj.output ? `<details class="tpu-preview"><summary>What was sent last time (${estTokens(obj.output).toLocaleString()} tokens)</summary><pre>${escHtml(obj.output)}</pre></details>` : ''}
+        ${(obj.history || []).length > 1 ? `<div class="tpu-history"><div class="o-label">Recent calls</div>${obj.history.map((h) => `<div class="tpu-hrow"><span>${escHtml(h.query || '(no question)')}</span><span class="o-muted">${h.full.toLocaleString()} → ${h.sent.toLocaleString()}</span></div>`).join('')}</div>` : ''}
+      </div>
+      <div class="o-foot">Saved about ${(obj.savedTotal || 0).toLocaleString()} tokens over ${obj.callsTotal || 0} call${obj.callsTotal === 1 ? '' : 's'}</div>`;
+  }
+
+  function updateTpuDom(obj) {
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) bodyEl.innerHTML = buildTpuBodyHtml(obj);
+    if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+  }
+
   // ---- MPU: Memory Processing Unit ----------------------------------------
   const mpuLoaded = new Set();   // loaded this session (not saved with the world)
   const MPU_KINDS = [['working', 'Working'], ['project', 'Project'], ['procedural', 'How-to'], ['episodic', 'History']];
@@ -6684,6 +6877,8 @@
         updateDocDom(target);
       } else if (target.type === 'mpu') {
         updateMpuDom(target);
+      } else if (target.type === 'tpu') {
+        updateTpuDom(target);
       } else if (target.type === 'mcp') {
         const argsIn = getPortInputData(target.id, 'args');
         if (argsIn && !target.busy) {
@@ -6726,6 +6921,7 @@
     ppu:   { clk: 'signal', stat: 'json' },
     code:  { trig: 'signal' },
     mpu:   { query: 'text', write: 'text', trig: 'signal', out: 'text' },
+    tpu:   { context: 'text', query: 'text', trig: 'signal', out: 'text' },
     table: { out: 'table' },
     image: { ref: 'media', out: 'media' },
     audio: { out: 'media' },
@@ -6798,6 +6994,15 @@
       ok: (o) => o.compileStatus !== 'error',
       effect: (o) => (o.engineMode === 'native' ? 'code' : 'ai'),
       what: (o) => `${getAsciLanguageLabel(o)} program${o.engineMode === 'native' ? ' on the server' : ' (AI simulated)'}`
+    },
+    tpu: {
+      run: async (o) => {
+        const q = getPortInputData(o.id, 'query');
+        await tpuPrepare(o, (q && q.trim()) || o.query || '');
+      },
+      ok: () => true,
+      effect: () => 'none',
+      what: (o) => `context preparation ${o.title}`
     },
     mpu: {
       run: (o) => runMpu(o.id),
@@ -7711,6 +7916,7 @@
       openFixedMenu(btn, `
         <div class="aw-menu-label">Processing Units &amp; AI</div>
         <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session wired to objects</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('tpu')"><span class="ico">${typeIcon('tpu', 16)}</span><div><strong>TPU (Token Processing Unit)</strong><span class="sub">Sends an AI only the relevant context, within a budget; shows tokens saved</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('mpu')"><span class="ico">${typeIcon('mpu', 16)}</span><div><strong>MPU (Memory Processing Unit)</strong><span class="sub">Memory you can wire: search, remember, pin, forget</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">${typeIcon('ppu', 16)}</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">${typeIcon('code', 16)}</span><div><strong>ASCI (Compiler &amp; Interpreter)</strong><span class="sub">Agent Simulated Compiler &amp; Interpreter — Any Language</span></div></button>
@@ -7869,6 +8075,16 @@
 
     flyTo(objId) { return flyToObject(objId); },
     mpuAdd(objId) { return mpuAdd(objId); },
+    tpuSet(objId, key, value) {
+      const o = getObject(objId);
+      if (!o || o.type !== 'tpu') return;
+      if (key === 'budget') o.budget = Math.max(200, Math.min(8000, Number(value) || 1200));
+      else if (key === 'strategy') o.strategy = ['relevant', 'recent', 'all'].includes(value) ? value : 'relevant';
+      else if (key === 'model') o.model = String(value || '').trim().slice(0, 120);
+      else if (key === 'query') o.query = String(value || '').slice(0, 300);
+      updateTpuDom(o);
+      saveWorld();
+    },
     mpuSearch(objId, q) { const o = getObject(objId); if (!o) return; o.query = String(q || '').trim(); return mpuRefresh(o); },
     mpuSetFilter(objId, k) { const o = getObject(objId); if (!o) return; o.kindFilter = k; return mpuRefresh(o); },
     async mpuForget(objId, entryId) { const o = getObject(objId); if (!o) return; await mpuApi(o, { op: 'forget', id: entryId }).catch(() => {}); return mpuRefresh(o); },

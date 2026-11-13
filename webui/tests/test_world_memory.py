@@ -82,3 +82,10 @@ def test_forget_and_pin_through_handle():
     assert wm.handle({"op": "forget", "store": "mpu-f", "id": eid})[0]["forgotten"] is True
     assert wm.handle({"op": "nope", "store": "mpu-f"})[1] == 400
     assert wm.handle({"op": "add", "store": "mpu-f", "text": "api_key = abcd1234"})[1] == 400
+
+
+def test_search_ignores_common_words_and_merges_word_forms():
+    wm.add("mpu-g", "Deliveries run Monday to Friday")
+    wm.add("mpu-g", "The fridge is cleaned on Thursdays")
+    hits = [h["text"] for h in wm.search("mpu-g", "when can we deliver")]
+    assert hits == ["Deliveries run Monday to Friday"]

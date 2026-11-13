@@ -2624,3 +2624,29 @@ body.has-maximized-obj {
 .mpu-add textarea:focus { outline: none; border-color: var(--accent); }
 .mpu-add-row { display: flex; align-items: center; gap: 6px; }
 .mpu-add-row select { height: 28px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); padding: 0 6px; }
+
+/* ---------------- TPU: Token Processing Unit ---------------- */
+.tpu-shell { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.tpu-meter { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.tpu-meter-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.tpu-big { font-size: 1.9em; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.tpu-save { margin-left: auto; font-weight: 700; color: var(--muted); }
+.tpu-save.good { color: var(--ok); }
+.tpu-bar { height: 6px; border-radius: 999px; background: var(--hover); overflow: hidden; }
+.tpu-bar span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.tpu-meta { font-size: 0.8em; }
+.tpu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.tpu-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78em; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.tpu-grid label > :is(select, input) { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 1.15em; }
+.tpu-grid select { height: 28px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); padding: 0 6px; }
+.tpu-budget { display: flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 1.15em; color: var(--text); }
+.tpu-budget input { flex: 1; min-width: 60px; accent-color: var(--accent); }
+.tpu-budget output { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.tpu-sources { display: flex; gap: 6px; flex-wrap: wrap; }
+.tpu-sources .o-chip .ic { margin-right: 2px; }
+.tpu-preview summary { cursor: pointer; color: var(--muted); font-size: 0.88em; }
+.tpu-preview pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--mono); font-size: 0.82em; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px; max-height: 180px; overflow: auto; }
+.tpu-history { display: flex; flex-direction: column; gap: 2px; }
+.tpu-hrow { display: flex; justify-content: space-between; gap: 10px; font-size: 0.85em; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.tpu-hrow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 680px) { .tpu-grid { grid-template-columns: 1fr; } }

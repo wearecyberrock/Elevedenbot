@@ -1,16 +1,16 @@
-// Assimilis World PWA Service Worker (v0.17.0-mpu)
+// Assimilis World PWA Service Worker (v0.18.0-tpu)
 // Network-First strategy with Cache Fallback for instant updates and offline support
 
-const CACHE_NAME = 'assimilis-notes-v0.17.0-mpu';
+const CACHE_NAME = 'assimilis-notes-v0.18.0-tpu';
 
 const PRECACHE_ASSETS = [
   './',
   'notes.html',
-  'notes.html?v=0.17.0-mpu',
+  'notes.html?v=0.18.0-tpu',
   'assimilis-notes.css',
-  'assimilis-notes.css?v=0.17.0-mpu',
+  'assimilis-notes.css?v=0.18.0-tpu',
   'assimilis-notes.js',
-  'assimilis-notes.js?v=0.17.0-mpu',
+  'assimilis-notes.js?v=0.18.0-tpu',
   'favicon.svg',
   'brand/assimilis-icon-64.png',
   'brand/assimilis-mascot-animated.svg',

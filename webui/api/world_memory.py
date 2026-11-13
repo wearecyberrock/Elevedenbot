@@ -86,8 +86,27 @@ def _alive(e: dict, now: float) -> bool:
     return not (isinstance(exp, (int, float)) and exp and exp < now)
 
 
+# Meaningful words only: common words ignored, simple word forms merged
+# (delivery / deliveries / deliver). Mirrored in the canvas TPU.
+STOP_WORDS = set((
+    "the and for are but not you all any can had her was one our out has his how its may new now old see two who "
+    "did get let say she too use what when where which while with will would there their them then than this that "
+    "these those from have been were they your into also just only some such very more most other about after again "
+    "before being could does doing each few here over same should through under until why want wants make made need needs"
+).split())
+
+
+def _stem(w: str) -> str:
+    if len(w) > 4 and w.endswith("ies"):
+        w = w[:-3] + "y"
+    for suf in ("ing", "ed", "es", "s", "y"):
+        if len(w) - len(suf) >= 3 and w.endswith(suf):
+            return w[: -len(suf)]
+    return w
+
+
 def _words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9]{2,}", (text or "").lower())}
+    return {_stem(w) for w in re.findall(r"[a-z0-9]{3,}", (text or "").lower()) if w not in STOP_WORDS}
 
 
 def add(store: str, text, kind="project", tags=None, source="", ttl_seconds=None, pinned=False) -> dict:
