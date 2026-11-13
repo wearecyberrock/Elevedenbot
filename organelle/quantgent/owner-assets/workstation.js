@@ -853,11 +853,19 @@
     if (verdict) text("contractMode", $("contractMode").textContent + " Research: " + verdict);
     const keep = $("strategy").value;
     $("strategy").replaceChildren();
-    for (const st of strategyList.filter((x) => (x.modes || ["risefall"]).includes(mode))) {
-      const o = document.createElement("option");
-      o.value = st.id;
-      o.textContent = st.name;
-      $("strategy").append(o);
+    const groups = { core: "Quantgent strategies", rule: "Bot-repo entry rules (rewritten)", bot: "Bots from the repositories (their own logic)" };
+    for (const [kind, label] of Object.entries(groups)) {
+      const items = strategyList.filter((x) => (x.kind || "core") === kind && (x.modes || ["risefall"]).includes(mode));
+      if (!items.length) continue;
+      const g = document.createElement("optgroup");
+      g.label = label + " · " + items.length;
+      for (const st of items) {
+        const o = document.createElement("option");
+        o.value = st.id;
+        o.textContent = st.name;
+        g.append(o);
+      }
+      $("strategy").append(g);
     }
     const preferred = mode === "multiplier" ? "zone_bounce" : "trend_follow";
     $("strategy").value = [...$("strategy").options].some((o) => o.value === keep) ? keep : preferred;

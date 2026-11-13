@@ -49,5 +49,6 @@ html,body{height:auto;min-height:100%;overflow:visible}
 
 /* What is happening: plain-English insight and reviews (0.4.1) */
 .insight-panel { margin-top: 12px; }
-.insight-panel p { margin: 6px 0; line-height: 1.45; }
+.insight-panel p, .insight-panel .form-row, .insight-panel .review-out { margin: 6px 16px; line-height: 1.45; }
+.insight-panel .form-row:last-of-type { margin-bottom: 14px; }
 .review-out { white-space: pre-wrap; max-height: 420px; overflow: auto; padding: 10px; border-radius: 6px; background: rgba(127,127,127,.08); }

@@ -149,6 +149,8 @@ function backtest({
     ? STRATEGIES[strategyId]
     : null;
   if (!strategy) throw new Error("Pick a valid strategy.");
+  if (strategy.xmlBot)
+    throw new Error("Bot files run live on ticks; their entry ideas are backtested in research/reports/SYNTHETIC_REPORT.md.");
   if (strategy.candleOnly)
     throw new Error("This strategy trades candles; its research is in research/reports/GOLD_REPORT.md.");
   if (

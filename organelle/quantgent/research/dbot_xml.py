@@ -482,3 +482,85 @@ def entry_inputs(desc: dict) -> list[str]:
     text += "\n" + "\n".join(sum((desc["procedures"][p] for p in used), []))
     kinds = [k for k, pat in _INPUT_KINDS if re.search(pat, text, re.I)]
     return kinds or (["bot state only"] if (desc["entry"] or desc["tick_analysis"]) else ["none"])
+
+
+# -- export: a plain JSON block tree that Quantgent's interpreter (modules/quantgent/xmlBot.js) runs ------
+SUPPORTED_CONTRACTS = {"CALL", "PUT", "CALLE", "PUTE", "DIGITEVEN", "DIGITODD", "DIGITOVER", "DIGITUNDER",
+                       "DIGITMATCH", "DIGITDIFF"}
+
+
+def _tree(b) -> dict | None:
+    if b is None:
+        return None
+    node: dict = {"t": b.get("type")}
+    fields = {x.get("name"): (x.text or "").strip() for x in _kids(b, "field")}
+    if fields:
+        node["f"] = fields
+    vals = {x.get("name"): _tree(_inner(x)) for x in _kids(b, "value")}
+    if vals:
+        node["v"] = vals
+    stm = {x.get("name"): _tree(_inner(x)) for x in _kids(b, "statement")}
+    if stm:
+        node["s"] = stm
+    m = _kids(b, "mutation")
+    if m:
+        node["m"] = {k: v for k, v in m[0].attrib.items()}
+        args = [a.get("name") for a in m[0] if _local(a.tag) == "arg"]
+        if args:
+            node["m"]["args"] = args
+    nxt = _kids(b, "next")
+    if nxt:
+        node["n"] = _tree(_inner(nxt[0]))
+    return node
+
+
+def export(path) -> dict:
+    """Everything the interpreter needs: init, trade options, tick analysis, before/after purchase, procedures."""
+    root = load(path)
+    tops = {t: _blocks(root, t) for t in ("trade", "trade_definition", "before_purchase", "after_purchase", "tick_analysis",
+                                          "procedures_defnoreturn", "procedures_defreturn")}
+    init = [_tree(_inner(_named(b, "statement", "INITIALIZATION"))) for b in tops["trade"] + tops["trade_definition"]]
+    options = {}
+    for b in root.iter():
+        if _local(b.tag) == "block" and _named(b, "value", "AMOUNT") is not None:
+            for x in _kids(b, "value"):
+                if x.get("name") != "AMOUNT":                   # the bot's stake is never used
+                    options[x.get("name")] = _tree(_inner(x))
+            for x in _kids(b, "field"):
+                options["field:" + x.get("name")] = (x.text or "").strip()
+    procs = {}
+    for b in tops["procedures_defnoreturn"] + tops["procedures_defreturn"]:
+        m = _kids(b, "mutation")
+        procs[_field(b, "NAME") or "?"] = {"args": [a.get("name") for a in m[0] if _local(a.tag) == "arg"] if m else [],
+                                          "body": _tree(_inner(_named(b, "statement", "STACK"))),
+                                          "ret": _tree(_inner(_named(b, "value", "RETURN")))}
+    fields = {}
+    for b in root.iter():
+        if _local(b.tag) == "field" and b.get("name") in ("SYMBOL_LIST", "TRADETYPECAT_LIST", "TRADETYPE_LIST",
+                                                           "CANDLEINTERVAL_LIST", "DURATIONTYPE_LIST", "PURCHASE_LIST"):
+            fields.setdefault(b.get("name"), [])
+            v = (b.text or "").strip()
+            if v and v not in fields[b.get("name")]:
+                fields[b.get("name")].append(v)
+    return {"init": [x for x in init if x], "options": options,
+            "tick": [_tree(_inner(_named(b, "statement", "TICKANALYSIS_STACK"))) for b in tops["tick_analysis"]],
+            "before": [_tree(_inner(_named(b, "statement", "BEFOREPURCHASE_STACK"))) for b in tops["before_purchase"]],
+            "after": [_tree(_inner(_named(b, "statement", "AFTERPURCHASE_STACK"))) for b in tops["after_purchase"]],
+            "procedures": procs, "fields": fields}
+
+
+def runnable(desc: dict) -> tuple[bool, str]:
+    """May Quantgent run this bot's own logic? Risky files never; only contracts Quantgent can buy."""
+    if desc.get("remote_code"):
+        return False, "downloads code from a URL at start-up (risky)"
+    if "sends messages to Telegram or a web hook" in desc["flags"]:
+        return False, "sends data to Telegram or a web hook (risky)"
+    if not desc["trade_category"] and not desc["contracts"]:
+        return False, "not a bot (template or helper library)"
+    if not desc["contracts"] or not set(desc["contracts"]) <= SUPPORTED_CONTRACTS:
+        return False, "contract type not supported by Quantgent: " + ", ".join(desc["contracts"] or desc["trade_category"])
+    if "higherlower" in set(desc["trade_type"]):
+        return False, "Higher/Lower with barrier offsets is not supported yet"
+    if not desc["entry"] and not desc["tick_analysis"]:
+        return False, "no entry logic"
+    return True, "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)"

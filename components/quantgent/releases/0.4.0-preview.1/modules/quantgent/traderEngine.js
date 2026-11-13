@@ -12,8 +12,9 @@ class TraderEngine extends EventEmitter {
     contract = null, granularity = 3600, maxHoldBars = 24, maxExposurePct = 10 } = {}) {
     super();
     this.client = client; this.strategy = Object.hasOwn(STRATEGIES, strategyId) ? STRATEGIES[strategyId] : null;
+    if (this.strategy?.instantiate) this.strategy = this.strategy.instantiate();   // bots keep per-session state
     if (!this.strategy) throw new Error('Unknown strategy: ' + strategyId);
-    this.strategyId = strategyId; this.symbol = symbol; this.prices = []; this.mode = mode;
+    this.strategyId = strategyId; this.symbol = symbol; this.prices = []; this.times = []; this.mode = mode;
     // Contract per market: synthetic indices trade Rise/Fall on ticks, every other market (gold first)
     // trades Multipliers on closed candles with a broker-side stop-loss and take-profit.
     this.contract = contract || (this.strategy.candleOnly ? 'multiplier' : catalog.contractMode(symbol));
@@ -72,6 +73,10 @@ class TraderEngine extends EventEmitter {
       const gate = this.risk.allows(bal.balance);
       if (!gate.allowed) throw new Error(gate.reason);
       if (this.contract === 'multiplier') await this.loadCandles();
+      else if (this.strategy.xmlBot && typeof this.client.history === 'function') {
+        try { const h = await this.client.history(this.symbol, { count: 1000 }); this.prices = (h.prices || []).slice(-this.maxHistory); this.times = (h.times || []).slice(-this.maxHistory); if (Number.isInteger(h.pipSize)) this.pipSize = h.pipSize; }
+        catch (e) { this.log('info', 'Tick history unavailable; the bot warms up from live ticks.'); }
+      }
       this.save();
       this.log('start', (this.mode==='manual'?'Manual order session ready':('Started ' + this.strategy.name)) + ' on ' + this.symbol + (this.account?.isVirtual ? ' (demo)' : '') + '.');
       if(this.mode!=='manual') {
@@ -106,6 +111,14 @@ class TraderEngine extends EventEmitter {
   }
   /** The strategy's decision at the last CLOSED candle, as an up/down Multiplier with a stop distance. */
   decideCandles() {
+    const sig = this.decideCandlesInner();
+    const read = structure.explain(structure.analyse(this.candles));
+    this.insight = { at: Date.now(), candle: this.candles.at(-1)?.time ?? null, structure: read,
+      decision: sig ? (sig.type === 'MULTUP' ? 'BUY UP' : 'BUY DOWN') + ' — ' + sig.reason : 'No trade on this candle: ' + this.strategy.name + ' found no entry.' };
+    this.log('insight', this.insight.decision);
+    return sig;
+  }
+  decideCandlesInner() {
     if (this.candles.length < this.strategy.warmup) return null;
     if (typeof this.strategy.candleSignal === 'function') return this.strategy.candleSignal(this.candles);
     const s = this.strategy.signal(this.candles.map(c => c.close), { pipSize: this.pipSize });
@@ -154,7 +167,8 @@ class TraderEngine extends EventEmitter {
       this.lastTickEpoch=tick.epoch;
     }
     if (Number.isInteger(tick.pip_size) && tick.pip_size >= 0 && tick.pip_size <= 8) this.pipSize = tick.pip_size;
-    this.prices.push(price); if (this.prices.length > this.maxHistory) this.prices.shift();
+    this.prices.push(price); this.times.push(Number.isFinite(tick.epoch) ? tick.epoch : Math.floor(Date.now() / 1000));
+    if (this.prices.length > this.maxHistory) { this.prices.shift(); this.times.shift(); }
     const wasStressed=this.context.adaptive.stressed,wasWarm=this.context.adaptive.warmed;this.context.observe(this.prices);
     if(wasStressed!==this.context.adaptive.stressed||wasWarm!==this.context.adaptive.warmed)this.emit('state',this.status());
     this.emit('tick', { price, at: Date.now() });
@@ -167,8 +181,8 @@ class TraderEngine extends EventEmitter {
       return;
     }
     if (this.inTrade || this.prices.length < this.strategy.warmup) return;
-    const signal = this.strategy.signal(this.prices, { pipSize: this.pipSize, epoch: tick.epoch });
-    if (signal) await this.trade(signal);
+    const signal = this.strategy.signal(this.prices, { pipSize: this.pipSize, epoch: tick.epoch, times: this.times, balance: this.stats.balance });
+    if (signal) { this.insight = { at: Date.now(), decision: 'BUY ' + (signal.type === 'CALL' ? 'RISE' : signal.type === 'PUT' ? 'FALL' : signal.type) + ' — ' + signal.reason, structure: null }; await this.trade(signal); }
   }
   trade(signal, { proposal, requestedStake } = {}) {
     if (!this.running || this.inTrade || this.pendingTrade) return Promise.resolve();
@@ -202,7 +216,9 @@ class TraderEngine extends EventEmitter {
       this.save(); // Persist uncertainty BEFORE the network buy, so a crash cannot silently reopen risk.
       submitted = true;
       this.log('buy', 'Buy ' + signal.type + ' ' + prop.ask.toFixed(2) + ' ' + (this.account?.currency || 'USD') + ' — ' + signal.reason);
-      const result = await this.client.buyAndSettle({ proposalId: prop.id, maxPrice: prop.ask });
+      const dur = signal.duration || this.strategy.duration, unit = signal.durationUnit || this.strategy.durationUnit;
+      const seconds = unit === 't' ? dur * 2 : unit === 's' ? dur : unit === 'm' ? dur * 60 : 60;
+      const result = await this.client.buyAndSettle({ proposalId: prop.id, maxPrice: prop.ask }, { timeoutMs: Math.max(120000, (seconds + 60) * 1000) });
       if (!Number.isFinite(result?.profit)) throw new Error('Invalid settlement; verify the contract in the broker account.');
       this.settle(signal, prop.ask, result);
       this.pendingTrade = null; this.save();
@@ -225,6 +241,8 @@ class TraderEngine extends EventEmitter {
     if (!prop.id || !prop.stopLoss || prop.stopLoss.amount > Math.min(risk, gate.stake) + 0.01) throw new Error('Quoted stop-loss exceeds the risk budget.');
     if (prop.ask > order.stake + 1e-9 || prop.ask > order.cap + 1e-9) throw new Error('Quoted stake exceeds the exposure cap.');
     this.lastProposal = { ask: prop.ask, multiplier: order.multiplier, stopLoss: prop.stopLoss, takeProfit: prop.takeProfit, commission: prop.commission };
+    this.position = { type: signal.type, entry: prop.spot ?? entry, stopPrice: prop.stopLoss?.price ?? null, targetPrice: prop.takeProfit?.price ?? null,
+      stopOutPrice: prop.stopOut?.price ?? null, stake: prop.ask, stopLoss: order.stopLoss, takeProfit: order.takeProfit, multiplier: order.multiplier, openedAt: Date.now(), reason: signal.reason };
     this.pendingTrade = { proposalId: prop.id, submittedAt: Date.now(), stake: prop.ask, symbol: this.symbol, type: signal.type, multiplier: order.multiplier,
       stopLoss: order.stopLoss, takeProfit: order.takeProfit, maxHoldSeconds: this.maxHoldBars * this.granularity };
     this.save();
@@ -232,6 +250,7 @@ class TraderEngine extends EventEmitter {
     this.log('buy', 'Buy ' + signal.type + ' x' + order.multiplier + ' stake ' + prop.ask.toFixed(2) + ', stop-loss ' + order.stopLoss.toFixed(2) + ', take-profit ' + order.takeProfit.toFixed(2) + ' — ' + signal.reason);
     const result = await this.client.buyAndSettle({ proposalId: prop.id, maxPrice: prop.ask }, { sellAfterMs: this.maxHoldBars * this.granularity * 1000 });
     if (!Number.isFinite(result?.profit)) throw new Error('Invalid settlement; verify the contract in the broker account.');
+    this.position = null;
     this.settle(signal, prop.ask, result);
     this.pendingTrade = null; this.save();
   }
@@ -243,8 +262,10 @@ class TraderEngine extends EventEmitter {
     const dd = s.peak > 0 ? (s.peak - s.balance) / s.peak * 100 : 0; s.maxDrawdown = Math.max(s.maxDrawdown, round2(dd));
     if (profit > 0) { s.wins++; s.grossWin = round2(s.grossWin + profit); }
     else if (profit < 0) { s.losses++; s.grossLoss = round2(s.grossLoss + Math.abs(profit)); } else s.refunds++;
-    const t = { at: Date.now(), contractId:result.contractId?String(result.contractId):null, type: signal.type, stake, profit, balance: s.balance, reason: signal.reason, result: profit > 0 ? 'win' : profit < 0 ? 'loss' : 'refund' };
+    const t = { at: Date.now(), contractId:result.contractId?String(result.contractId):null, type: signal.type, stake, profit, balance: s.balance, reason: signal.reason, result: profit > 0 ? 'win' : profit < 0 ? 'loss' : 'refund',
+      symbol: this.symbol, strategyId: this.strategyId, contract: this.contract, entrySpot: Number.isFinite(result.entrySpot) ? result.entrySpot : null, exitSpot: Number.isFinite(result.exitSpot) ? result.exitSpot : null };
     this.trades.push(t); if (this.trades.length > 500) this.trades.shift();
+    try { this.strategy.afterTrade?.(t); } catch (e) { this.log('error', 'Bot after-trade logic failed: ' + e.message); }
     this.log(profit > 0 ? 'win' : profit < 0 ? 'loss' : 'refund', 'Settled ' + (profit >= 0 ? '+' : '') + profit.toFixed(2) + ' · balance ' + s.balance.toFixed(2));
     this.emit('trade', t);
     const gate = this.risk.allows(s.balance);
@@ -262,6 +283,7 @@ class TraderEngine extends EventEmitter {
     return { running: this.running, mode:this.mode, inTrade: this.inTrade, pendingReconciliation: !!this.pendingTrade && !this.inTrade,
       strategy: { id: this.strategyId, name: this.strategy.name }, symbol: this.symbol, contract: this.contract,
       granularity: this.contract === 'multiplier' ? this.granularity : null, candles: this.contract === 'multiplier' ? this.candles.length : null,
+      insight: this.insight || null, position: this.position || null,
       account: this.account ? { loginid: this.account.loginid, currency: this.account.currency, isVirtual: this.account.isVirtual, balance: round2(this.stats.balance) } : null,
       marketContext:this.context.snapshot(), stats: this.honestStats(), risk: this.risk.snapshot(), lastProposal: this.lastProposal, recentTrades: this.trades.slice(-15).reverse() };
   }

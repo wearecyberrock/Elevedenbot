@@ -228,3 +228,30 @@ test('professional review is computed from the trades and is honest about small 
   assert.match(r.text, /keep this on demo/);
   assert.match(r.text, /No gold setup has passed/);
 });
+
+test('bot interpreter runs a bot\'s own logic, ignores its stake, survives runaway loops, and only risky-free bots ship', () => {
+  const { XmlBot, loadManifest } = require('../modules/quantgent/xmlBot');
+  const n = (t, extra = {}) => ({ t, ...extra });
+  const tree = {
+    init: [n('variables_set', { f: { VAR: 'dir' }, v: { VALUE: n('text', { f: { TEXT: 'up' } }) } })],
+    options: { DURATION: n('math_number', { f: { NUM: '5' } }) }, fields: { DURATIONTYPE_LIST: ['t'] }, procedures: {},
+    tick: [],
+    before: [n('controls_if', { m: { else: '1' }, v: { IF0: n('logic_compare', { f: { OP: 'EQ' }, v: { A: n('variables_get', { f: { VAR: 'dir' } }), B: n('text', { f: { TEXT: 'up' } }) } }) },
+      s: { DO0: n('purchase', { f: { PURCHASE_LIST: 'CALL' } }), ELSE: n('purchase', { f: { PURCHASE_LIST: 'PUT' } }) } })],
+    after: [n('controls_if', { v: { IF0: n('contract_check_result', { f: { CHECK_RESULT: 'loss' } }) },
+      s: { DO0: n('variables_set', { f: { VAR: 'dir' }, v: { VALUE: n('text', { f: { TEXT: 'down' } }) },
+        n: n('variables_set', { f: { VAR: 'stake' }, v: { VALUE: n('math_number', { f: { NUM: '999' } }) } }) }) } })],
+  };
+  const bot = new XmlBot(tree), ctx = { prices: [1, 2, 3], times: [1, 2, 3], pipSize: 2 };
+  assert.deepEqual(bot.decide(ctx), { type: 'CALL', duration: 5, durationUnit: 't', barrier: undefined, reason: 'Bot logic bought CALL' });
+  bot.settled({ profit: -1, type: 'CALL', stake: 1 });
+  assert.equal(bot.decide(ctx).type, 'PUT');                     // its own state machine is kept
+  assert.equal(bot.vars.get('stake'), 999);                       // it may set a stake variable...
+  assert.ok(!('amount' in bot.decide(ctx)));                      // ...but the decision never carries a stake
+  const loop = new XmlBot({ ...tree, before: [n('controls_whileUntil', { f: { MODE: 'WHILE' }, v: { BOOL: n('logic_boolean', { f: { BOOL: 'TRUE' } }) } })] }, { maxSteps: 500 });
+  assert.equal(loop.decide(ctx), null);
+  const manifest = loadManifest();
+  assert.ok(manifest.filter(m => m.runnable).length > 100);
+  assert.ok(manifest.filter(m => m.runnable).every(m => !/risky/.test(m.why)));
+  assert.ok(manifest.some(m => /risky/.test(m.why) && !m.runnable));
+});

@@ -100,7 +100,7 @@ function compareStrategies({
     rows = [];
   // The tick comparison covers Quantgent's own strategies. Bot-repo rules are compared in
   // research/dbot_strategies.py, and candle-only strategies (zone bounce) in research/walkforward.py.
-  const tickStrategies = Object.fromEntries(Object.entries(STRATEGIES).filter(([, s]) => typeof s.signal === "function" && !s.botRule && !s.candleOnly));
+  const tickStrategies = Object.fromEntries(Object.entries(STRATEGIES).filter(([, s]) => typeof s.signal === "function" && !s.botRule && !s.candleOnly && !s.xmlBot));
   for (const [id, s] of Object.entries({ ...LEGACY, ...tickStrategies })) {
     const result = simulate(prices, s, split, prices.length, opts),
       { tradesDetail, ...holdout } = result;

@@ -65,6 +65,8 @@
     toastTimer = null,
     datasetRevision = 0,
     marketRequest = 0;
+  let markerApi = null,
+    markerSeries = null;
   let markets = [],
     strategyList = [],
     research = null;
@@ -349,6 +351,41 @@
         .forEach((f) =>
           level(f.price, "Fib " + (f.ratio * 100).toFixed(1), "#a48b61", 3),
         );
+      const b = market.bot;
+      if (b) {
+        for (const z of b.zones.slice(0, 4)) {
+          const col = z.role === "support" ? "#2f9e7a" : z.role === "resistance" ? "#b8566a" : "#9a8a5a";
+          level(z.high, "Zone " + z.role + " · " + z.touches + "×", col, 0);
+          level(z.low, "", col, 0);
+        }
+        if (b.trendLow) line([b.trendLow.from, b.trendLow.to], "#2f9e7a", true);
+        if (b.trendHigh) line([b.trendHigh.from, b.trendHigh.to], "#b8566a", true);
+        text("insightStructure", b.explanation);
+      }
+      const pos = lastState?.trading?.symbol === symbol ? lastState.trading.position : null;
+      if (pos) {
+        level(pos.entry, "Entry " + (pos.type === "MULTUP" ? "↑" : "↓"), "#d6d6d6", 0);
+        level(pos.stopPrice, "Stop-loss", "#e05252", 0);
+        level(pos.targetPrice, "Take-profit", "#3fbf7f", 0);
+      }
+      try {
+        const trades = (lastState?.trading?.recentTrades || []).filter((t) => t.symbol === symbol && t.entrySpot);
+        if (window.LightweightCharts.createSeriesMarkers && (!markerApi || markerSeries !== candleSeries)) {
+          markerApi = window.LightweightCharts.createSeriesMarkers(candleSeries, []);
+          markerSeries = candleSeries;
+        }
+        markerApi?.setMarkers(
+          trades
+            .map((t) => ({
+              time: Math.floor(t.at / 1000 / Number($("timeframe").value)) * Number($("timeframe").value),
+              position: /UP|CALL/.test(t.type) ? "belowBar" : "aboveBar",
+              color: t.profit > 0 ? "#3fbf7f" : "#e05252",
+              shape: /UP|CALL/.test(t.type) ? "arrowUp" : "arrowDown",
+              text: (t.profit >= 0 ? "+" : "") + Number(t.profit).toFixed(2),
+            }))
+            .sort((x, y) => x.time - y.time),
+        );
+      } catch (_) {}
       const c = a.channel;
       line([c.start, c.end], "#7388b9");
       for (const side of [-2, 2])
@@ -534,7 +571,24 @@
     text("tradeCount", s.trades);
     text("drawdown", fmt(s.maxDrawdownPct) + "%");
   }
+  function insight(st) {
+    const t = st?.trading;
+    if (!t) return;
+    if (t.insight) text("insightDecision", "Bot (" + t.strategy.name + "): " + t.insight.decision);
+    if (t.insight?.structure && t.symbol === symbol) text("insightStructure", t.insight.structure);
+    const p = t.position;
+    text(
+      "insightPosition",
+      p
+        ? "Open " + (p.type === "MULTUP" ? "UP" : "DOWN") + " x" + p.multiplier + ", stake " + fmt(p.stake) + ": closes at the take-profit (+" + fmt(p.takeProfit) +
+            ") or stop-loss (-" + fmt(p.stopLoss) + "), or at the market after the maximum hold. Why: " + p.reason
+        : t.running
+          ? "No open position. " + (t.contract === "multiplier" ? "The bot decides once per closed " + Math.round(t.granularity / 60) + "-minute candle." : "The bot decides on each tick.")
+          : "The bot is stopped.",
+    );
+  }
   function state(st) {
+    insight(st);
     if (!st) return;
     lastState = st;
     window.dispatchEvent(
@@ -828,11 +882,19 @@
     if (verdict) text("contractMode", $("contractMode").textContent + " Research: " + verdict);
     const keep = $("strategy").value;
     $("strategy").replaceChildren();
-    for (const st of strategyList.filter((x) => (x.modes || ["risefall"]).includes(mode))) {
-      const o = document.createElement("option");
-      o.value = st.id;
-      o.textContent = st.name;
-      $("strategy").append(o);
+    const groups = { core: "Quantgent strategies", rule: "Bot-repo entry rules (rewritten)", bot: "Bots from the repositories (their own logic)" };
+    for (const [kind, label] of Object.entries(groups)) {
+      const items = strategyList.filter((x) => (x.kind || "core") === kind && (x.modes || ["risefall"]).includes(mode));
+      if (!items.length) continue;
+      const g = document.createElement("optgroup");
+      g.label = label + " · " + items.length;
+      for (const st of items) {
+        const o = document.createElement("option");
+        o.value = st.id;
+        o.textContent = st.name;
+        g.append(o);
+      }
+      $("strategy").append(g);
     }
     const preferred = mode === "multiplier" ? "zone_bounce" : "trend_follow";
     $("strategy").value = [...$("strategy").options].some((o) => o.value === keep) ? keep : preferred;
@@ -959,6 +1021,32 @@
       $("autoStart").disabled = false;
     }
   };
+  async function showReview(button, load) {
+    button.disabled = true;
+    $("reviewOut").hidden = false;
+    $("reviewOut").textContent = "Preparing review…";
+    try {
+      $("reviewOut").textContent = await load();
+    } catch (e) {
+      $("reviewOut").textContent = e.message || String(e);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  $("proReviewGo").onclick = () =>
+    showReview($("proReviewGo"), async () => "PROFESSIONAL REVIEW (computed, not AI)\n\n" + (await api("review")).text);
+  $("aiReviewGo").onclick = () =>
+    showReview($("aiReviewGo"), async () => {
+      const r = await fetch("/api/assimilis/quantgent/ai-review", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || "AI review unavailable (" + r.status + ").");
+      return "AI REVIEW (Assimilis explains; it does not decide trades)\n\n" + d.text + "\n\n— Based on —\n" + (d.review?.text || "");
+    });
   async function stoppedState(killed = false) {
     const current = await api("status");
     if (current.status) state(current.status);
@@ -1540,9 +1628,9 @@
   }
   $("openRealTrading").onclick=async()=>{setView("connections");await loadLivePermission();$("realTradingPanel").scrollIntoView({block:"start"});};
   $("reviewReadiness").onclick=async()=>{const button=$("reviewReadiness");button.disabled=true;text("realPermissionStatus","Fetching broker history and checking recorded demo settlements…");try{await api("readiness-review",{symbol,netPayout:Number($("readinessPayout").value)/100});await loadLivePermission();text("realPermissionStatus","Readiness report recorded. Simulated fills are not live results. No order was placed.");}catch(e){text("realPermissionStatus",e.message);}finally{button.disabled=false;}};
-  $("enableRealTrading").onclick=async()=>{try{const s=await loadLivePermission();if(!s.readiness.ready||!s.accountId)throw Error("Complete readiness checks and verify a real account first");$("realPermissionForm").reset();$("realAccountCurrency").value=s.currency;text("realConfirmationScope","Account "+s.accountId+" · "+$("strategy").value+" · "+symbol);text("realPermissionError","");$("realPermissionDialog").showModal();}catch(e){text("realPermissionStatus",e.message);}};
+  $("enableRealTrading").onclick=async()=>{const mult=marketMode(symbol)==="multiplier"||$("strategy").value==="zone_bounce";$("realExposureWrap").hidden=!mult;$("realUnvalidatedWrap").hidden=false;try{const s=await loadLivePermission();if(!s.readiness.ready||!s.accountId)throw Error("Complete readiness checks and verify a real account first");$("realPermissionForm").reset();$("realAccountCurrency").value=s.currency;text("realConfirmationScope","Account "+s.accountId+" · "+$("strategy").value+" · "+symbol);text("realPermissionError","");$("realPermissionDialog").showModal();}catch(e){text("realPermissionStatus",e.message);}};
   $("cancelRealPermission").onclick=()=>$("realPermissionDialog").close();
-  $("realPermissionForm").onsubmit=async e=>{e.preventDefault();const button=$("confirmRealPermission");button.disabled=true;try{const stake=Number($("realStakeLimit").value),dailyLoss=Number($("realDailyLossLimit").value);await api("live-permission",{action:"enable",accountId:$("realAccountConfirmation").value,currency:$("realAccountCurrency").value,stake,dailyLoss,strategyId:$("strategy").value,symbol,acknowledgeLoss:$("realLossAcknowledgement").checked});$("botStakeCap").value=stake;$("botDailyLoss").value=dailyLoss;$("realPermissionDialog").close();await refreshMe();await loadLivePermission();text("realPermissionStatus","Real permission enabled for the displayed scope. No order has been placed. Choose Start bot separately when ready.");}catch(e){text("realPermissionError",e.message);}finally{button.disabled=false;}};
+  $("realPermissionForm").onsubmit=async e=>{e.preventDefault();const button=$("confirmRealPermission");button.disabled=true;try{const stake=Number($("realStakeLimit").value),dailyLoss=Number($("realDailyLossLimit").value);await api("live-permission",{action:"enable",accountId:$("realAccountConfirmation").value,currency:$("realAccountCurrency").value,stake,dailyLoss,strategyId:$("strategy").value,symbol,acknowledgeLoss:$("realLossAcknowledgement").checked,acknowledgeUnvalidated:$("realUnvalidated").checked,...(marketMode(symbol)==="multiplier"||$("strategy").value==="zone_bounce"?{exposure:Number($("realExposure").value)}:{})});$("botStakeCap").value=stake;$("botDailyLoss").value=dailyLoss;$("realPermissionDialog").close();await refreshMe();await loadLivePermission();text("realPermissionStatus","Real permission enabled for the displayed scope. No order has been placed. Choose Start bot separately when ready.");}catch(e){text("realPermissionError",e.message);}finally{button.disabled=false;}};
   $("disableRealTrading").onclick=async()=>{try{await api("live-permission",{action:"disable"});await loadLivePermission();text("realPermissionStatus","Real permission revoked. New entries are stopped; submitted contracts still settle.");}catch(e){text("realPermissionStatus",e.message);}};
 
   let demoBudget=null;

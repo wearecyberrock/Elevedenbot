@@ -308,6 +308,22 @@ At the owner's request Quantgent and the research layer are one system, and Quan
 * 10 new Node tests; Quantgent's Node suite (50 tests) now runs in CI.
 * Switch-over steps are in `organelle/quantgent/README.md`; pulling `main` alone does not change the running service.
 
+### Done on 2026-11-13 (fourth round, same release)
+
+* **Chart and explanations:**
+  * auto-drawing of the bot's zones, trendlines, position (entry, stop, target) and trade markers;
+  * a plain-English "What is happening" panel.
+* **Reviews:**
+  * a professional review (deterministic stats, ranges, risk, research gates);
+  * an AI review through the Assimilis model. It explains only.
+* **Real money:** an option for every market and bot. It keeps the existing gates and adds:
+  * per-scope demo proof;
+  * an explicit "not validated" acknowledgement;
+  * a Multiplier stake cap.
+* **Bots:** all 116 non-risky, supported bot files run with their own logic through a safe interpreter.
+  * Stakes and martingale are ignored.
+  * A replay on 24 h of R_10/R_25 ticks finds no bot with evidence of profit (best Holm p = 1.00 over 222 tests).
+
 ### Next
 
 1. Owner: demo credentials (PAT, App ID, demo account ID) through Quantgent Settings, for the 24-hour

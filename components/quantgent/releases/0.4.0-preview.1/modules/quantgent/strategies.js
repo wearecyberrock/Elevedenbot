@@ -92,8 +92,11 @@ for (const [key, r] of Object.entries(RULES)) {
   };
 }
 
+// Every runnable, non-risky bot from the Deriv bot repositories, run by its own logic (xmlBot.js).
+Object.assign(STRATEGIES, require('./xmlBot').strategies());
+
 function listStrategies() {
   return Object.entries(STRATEGIES).map(([id, s]) => ({ id, name: s.name, blurb: s.blurb, warmup: s.warmup, demoOnly: !!s.demoOnly,
-    duration: s.duration, durationUnit: s.durationUnit, modes: s.candleOnly ? ['multiplier'] : s.tickOnly ? ['risefall'] : ['risefall', 'multiplier'] }));
+    duration: s.duration, durationUnit: s.durationUnit, kind: s.xmlBot ? 'bot' : s.botRule ? 'rule' : 'core', source: s.source || null, modes: s.candleOnly ? ['multiplier'] : s.tickOnly ? ['risefall'] : ['risefall', 'multiplier'] }));
 }
 module.exports = { STRATEGIES, listStrategies, sma, lastDigit };

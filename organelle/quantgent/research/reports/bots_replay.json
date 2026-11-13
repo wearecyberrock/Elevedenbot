@@ -1,0 +1,4165 @@
+{
+ "ticksPerSymbol": 43200,
+ "rows": [
+  {
+   "id": "xml_f2d3bf11b3",
+   "name": "1 tick DIgit Over 2",
+   "file": "free-dbots/1 tick DIgit Over 2.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.6991177153471093,
+    "ev": -0.021235198514059455,
+    "ci": [
+     -0.027299421685709816,
+     -0.015170975342409094
+    ],
+    "pUp": 0.9999999999966372,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.6978175063849548,
+    "ev": -0.02305549106107425,
+    "ci": [
+     -0.029127148957682224,
+     -0.016983833164466278
+    ],
+    "pUp": 0.9999999999999506,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_4033e05f89",
+   "name": "24-MKZ RF PREMIUM BOT",
+   "file": "free-dbots/24-MKZ RF PREMIUM BOT.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 0,
+    "error": "step budget exceeded"
+   },
+   "R_25": {
+    "n": 0,
+    "error": "step budget exceeded"
+   }
+  },
+  {
+   "id": "xml_86f15c5947",
+   "name": "420-High-Digits.xml",
+   "file": "free-dbots/420-High-Digits.xml.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 10881,
+    "winRate": 0.39711423582391325,
+    "ev": -0.027070122231415705,
+    "ci": [
+     -0.04959606366242103,
+     -0.004544180800410382
+    ],
+    "pUp": 0.9907484324647566,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 10875,
+    "winRate": 0.4011034482758621,
+    "ev": -0.01729655172413808,
+    "ci": [
+     -0.03986655361541154,
+     0.005273450167135381
+    ],
+    "pUp": 0.9334577297562163,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_3ef00dd6a0",
+   "name": "7-UP-DIGIT-BOT.XML",
+   "file": "free-dbots/7-UP-DIGIT-BOT.XML.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 14357,
+    "winRate": 0.1941909869749948,
+    "ev": -0.04846416382252905,
+    "ci": [
+     -0.08017195734259193,
+     -0.01675637030246617
+    ],
+    "pUp": 0.9986313072248035,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 14357,
+    "winRate": 0.2002507487636693,
+    "ev": -0.01877133105802084,
+    "ci": [
+     -0.05084875042401619,
+     0.013306088307974508
+    ],
+    "pUp": 0.8743027957752346,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_52b38626b5",
+   "name": "Absolute Deriv Bot",
+   "file": "free-dbots/Absolute Deriv Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 10716,
+    "winRate": 0.49832026875699886,
+    "ev": -0.02678051511758015,
+    "ci": [
+     -0.04527021153609723,
+     -0.00829081869906307
+    ],
+    "pUp": 0.9977363067510366,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 10716,
+    "winRate": 0.5041993281075028,
+    "ev": -0.015298712206045605,
+    "ci": [
+     -0.03378786083971454,
+     0.0031904364276233287
+    ],
+    "pUp": 0.9475756068149409,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_945341ee2d",
+   "name": "Atrium Binary Deriv Bot",
+   "file": "free-dbots/Atrium Binary Deriv Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 2600,
+    "winRate": 0.48730769230769233,
+    "ev": -0.04828807692307607,
+    "ci": [
+     -0.08581865113240754,
+     -0.010757502713744607
+    ],
+    "pUp": 0.9941622095109907,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 2630,
+    "winRate": 0.49277566539923956,
+    "ev": -0.03760912547528407,
+    "ci": [
+     -0.07493308318365081,
+     -0.00028516776691732415
+    ],
+    "pUp": 0.9758645134513517,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_b462648986",
+   "name": "BEAM-Up-Down-RF-auto-bot.xml",
+   "file": "free-dbots/BEAM-Up-Down-RF-auto-bot.xml.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.49115475692993454,
+    "ev": -0.04077475971583762,
+    "ci": [
+     -0.06336176348853012,
+     -0.018187755943145114
+    ],
+    "pUp": 0.9997986078579031,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.5022983702465524,
+    "ev": -0.019011282908482304,
+    "ci": [
+     -0.04160158317906673,
+     0.0035790173621021264
+    ],
+    "pUp": 0.9504747258110752,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_7c8f256a22",
+   "name": "BEAR-MARKET-AUTO-BOT-TRADER",
+   "file": "free-dbots/BEAR-MARKET-AUTO-BOT-TRADER.XML",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.4959368469932668,
+    "ev": -0.03143533782215454,
+    "ci": [
+     -0.0444775609059766,
+     -0.01839311473833248
+    ],
+    "pUp": 0.9999988445328873,
+    "types": [
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4995588576735547,
+    "ev": -0.02436155096355322,
+    "ci": [
+     -0.03740419962599504,
+     -0.011318902301111398
+    ],
+    "pUp": 0.999874364928278,
+    "types": [
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_80b43bd43c",
+   "name": "BULL-MARKET-AUTO-BOT TRADER",
+   "file": "free-dbots/BULL-MARKET-AUTO-BOT TRADER.XML",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.5011376828418853,
+    "ev": -0.02127810540980613,
+    "ci": [
+     -0.034320725385782264,
+     -0.008235485433829993
+    ],
+    "pUp": 0.9993071191025491,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4980264685395867,
+    "ev": -0.02735430694219509,
+    "ci": [
+     -0.04039685908286701,
+     -0.014311754801523174
+    ],
+    "pUp": 0.9999802796938685,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_ef31207700",
+   "name": "Bonus Bot",
+   "file": "free-dbots/Bonus Bot.XML",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 115,
+    "winRate": 0.5565217391304348,
+    "ev": 0.09078260869565215,
+    "ci": [
+     -0.08796364641924607,
+     0.26952886381055036
+    ],
+    "pUp": 0.15975743626169414,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 35,
+    "winRate": 0.6571428571428571,
+    "ev": 0.28800000000000003,
+    "ci": [
+     -0.024722537121214583,
+     0.6007225371212146
+    ],
+    "pUp": 0.03553338064141265,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_5ed1eaa52e",
+   "name": "Bonus Bot2",
+   "file": "free-dbots/Bonus Bot2.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7178,
+    "winRate": 0.505293953747562,
+    "ev": -0.013160908331010473,
+    "ci": [
+     -0.03575175466606866,
+     0.009429938004047714
+    ],
+    "pUp": 0.8732420103835121,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7178,
+    "winRate": 0.48955140707718026,
+    "ev": -0.04390610197826915,
+    "ci": [
+     -0.06649328123914769,
+     -0.021318922717390616
+    ],
+    "pUp": 0.9999305017509913,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_6301218649",
+   "name": "Bonus- intel-RF-auto-bot (1)",
+   "file": "free-dbots/Bonus- intel-RF-auto-bot (1).xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 2872,
+    "winRate": 0.5073119777158774,
+    "ev": -0.009219707520891511,
+    "ci": [
+     -0.04493591018732832,
+     0.0264964951455453
+    ],
+    "pUp": 0.6935542845613388,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 2871,
+    "winRate": 0.5078369905956113,
+    "ev": -0.008194357366771175,
+    "ci": [
+     -0.04391621347046689,
+     0.02752749873692454
+    ],
+    "pUp": 0.6735045488109845,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_d8a441b69e",
+   "name": "Bot Sniper",
+   "file": "free-dbots/Bot Sniper.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.5163671820587825,
+    "ev": 0.008465106560802908,
+    "ci": [
+     -0.014113325819148696,
+     0.03104353894075451
+    ],
+    "pUp": 0.23121746649857933,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.48627942610391417,
+    "ev": -0.0502962808190619,
+    "ci": [
+     -0.07287831263308807,
+     -0.027714249005035736
+    ],
+    "pUp": 0.999993656907509,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_0342080d6f",
+   "name": "CALEB- FX DBOT 1",
+   "file": "free-dbots/CALEB- FX DBOT 1.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.6991177153471093,
+    "ev": -0.021235198514059455,
+    "ci": [
+     -0.027299421685709816,
+     -0.015170975342409094
+    ],
+    "pUp": 0.9999999999966372,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.6978175063849548,
+    "ev": -0.02305549106107425,
+    "ci": [
+     -0.029127148957682224,
+     -0.016983833164466278
+    ],
+    "pUp": 0.9999999999999506,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_75eb43333d",
+   "name": "DIGIT-OVER COMPOUNDER STRATEGY BOT",
+   "file": "free-dbots/DIGIT-OVER COMPOUNDER STRATEGY BOT.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21872,
+    "winRate": 0.5997622531089978,
+    "ev": -0.020388319921973992,
+    "ci": [
+     -0.030994162181333815,
+     -0.009782477662614168
+    ],
+    "pUp": 0.9999176666010607,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21650,
+    "winRate": 0.6004618937644342,
+    "ev": -0.019245573518092956,
+    "ci": [
+     -0.029902545050031384,
+     -0.008588601986154529
+    ],
+    "pUp": 0.9997996264474702,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_052b756fa6",
+   "name": "Defender_Digits Auto Bot",
+   "file": "free-dbots/Defender_Digits Auto Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 2051,
+    "winRate": 0.8093612871769869,
+    "ev": -0.008532423208191342,
+    "ci": [
+     -0.02936255376016196,
+     0.012297707343779276
+    ],
+    "pUp": 0.7889703846869982,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 2064,
+    "winRate": 0.8158914728682171,
+    "ev": -0.0005329457364343517,
+    "ci": [
+     -0.021020763147132984,
+     0.019954871674264282
+    ],
+    "pUp": 0.5203313487903742,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_62f864ff5c",
+   "name": "Digit Over 3",
+   "file": "free-dbots/Digit Over 3.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 2899,
+    "winRate": 0.6053811659192825,
+    "ev": -0.011210762331838837,
+    "ci": [
+     -0.040276748555341246,
+     0.01785522389166357
+    ],
+    "pUp": 0.7751672496204638,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 2885,
+    "winRate": 0.5944540727902946,
+    "ev": -0.029058347775851777,
+    "ci": [
+     -0.05832765506619507,
+     0.00021095951449151204
+    ],
+    "pUp": 0.9741650178137304,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_a02558376e",
+   "name": "Digit-Ranger-Auto-Bot",
+   "file": "free-dbots/Digit-Ranger-Auto-Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 17145,
+    "winRate": 0.49547973170020415,
+    "ev": -0.032328083989508274,
+    "ci": [
+     -0.04694495759326499,
+     -0.01771121038575156
+    ],
+    "pUp": 0.9999927094942358,
+    "types": [
+     "DIGITEVEN"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 17168,
+    "winRate": 0.5023299161230196,
+    "ev": -0.018949673811747947,
+    "ci": [
+     -0.03355719080526226,
+     -0.004342156818233633
+    ],
+    "pUp": 0.9944987550771635,
+    "types": [
+     "DIGITEVEN"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_5b96c3962e",
+   "name": "Dynamic_Digits-Auto-Bot",
+   "file": "free-dbots/Dynamic_Digits-Auto-Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.800626886463896,
+    "ev": -0.019232064081713972,
+    "ci": [
+     -0.023854364270731038,
+     -0.014609763892696906
+    ],
+    "pUp": 0.9999999999999998,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.7981425586254934,
+    "ev": -0.02227536568375792,
+    "ci": [
+     -0.0269191536572988,
+     -0.01763157771021704
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_0f9d995c76",
+   "name": "Equalizer-Auto-Botv1.1",
+   "file": "free-dbots/Equalizer-Auto-Botv1.1.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.5089845382365232,
+    "ev": -0.005953196824068991,
+    "ci": [
+     -0.02854008836708604,
+     0.01663369471894806
+    ],
+    "pUp": 0.697280423233636,
+    "types": [
+     "CALLE"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.49756233458698984,
+    "ev": -0.028260760551607686,
+    "ci": [
+     -0.0508510310155926,
+     -0.005670490087622774
+    ],
+    "pUp": 0.9928965467127561,
+    "types": [
+     "CALLE"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_4eefc9db56",
+   "name": "Exponential Strategy Bot 2.0",
+   "file": "free-dbots/Exponential Strategy Bot 2.0.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7053,
+    "winRate": 0.5129732028923862,
+    "ev": 0.0018366652488308584,
+    "ci": [
+     -0.02094712275223897,
+     0.02462045324990069
+    ],
+    "pUp": 0.43722796139621245,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7033,
+    "winRate": 0.49481018057727855,
+    "ev": -0.03363571733257369,
+    "ci": [
+     -0.05645833694712129,
+     -0.010813097718026098
+    ],
+    "pUp": 0.9980653533586736,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_d427d5ee8d",
+   "name": "Flex Period Bot - Long to Shorter  - by DailyPro",
+   "file": "free-dbots/Flex Period Bot - Long to Shorter  - by DailyPro.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 10766,
+    "winRate": 0.4996284599665614,
+    "ev": -0.02422561768530428,
+    "ci": [
+     -0.04267242375183971,
+     -0.00577881161876885
+    ],
+    "pUp": 0.9949735903983651,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 10767,
+    "winRate": 0.4999535618092319,
+    "ev": -0.023590693786569653,
+    "ci": [
+     -0.04203664813041874,
+     -0.0051447394427205605
+    ],
+    "pUp": 0.9939061285063745,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_1e43a2d6cb",
+   "name": "Flex Period Bot - Short & Long Repeated Turn - by DailyPro",
+   "file": "free-dbots/Flex Period Bot - Short & Long Repeated Turn - by DailyPro.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 10764,
+    "winRate": 0.4973987365291713,
+    "ev": -0.028580267558528886,
+    "ci": [
+     -0.04702854287989883,
+     -0.010131992237158948
+    ],
+    "pUp": 0.9988031035777816,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 10766,
+    "winRate": 0.5026007802340702,
+    "ev": -0.01842067620285958,
+    "ci": [
+     -0.036867237809981745,
+     0.00002588540426258848
+    ],
+    "pUp": 0.9748409373456508,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_852cb0d46a",
+   "name": "Flex Period Bot - Short to Longer - by DailyPro",
+   "file": "free-dbots/Flex Period Bot - Short to Longer - by DailyPro.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 10767,
+    "winRate": 0.49846753970465313,
+    "ev": -0.026492894956812695,
+    "ci": [
+     -0.044938762741781546,
+     -0.00804702717184384
+    ],
+    "pUp": 0.9975615317211999,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 10767,
+    "winRate": 0.5062691557536918,
+    "ev": -0.011256338813039038,
+    "ci": [
+     -0.02970084324207297,
+     0.007188165615994892
+    ],
+    "pUp": 0.8841812961423435,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_1aceaa0b86",
+   "name": "Free Digit Socail Bot",
+   "file": "free-dbots/Free Digit Socail Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 3119,
+    "winRate": 0.6697659506252004,
+    "ev": -0.022827829432510403,
+    "ci": [
+     -0.050602081374907106,
+     0.004946422509886299
+    ],
+    "pUp": 0.9464031780283011,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 3087,
+    "winRate": 0.6598639455782312,
+    "ev": -0.03214285714285807,
+    "ci": [
+     -0.06036240041691979,
+     -0.0039233138687963555
+    ],
+    "pUp": 0.9872088810403544,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_1da2f72e54",
+   "name": "HARAMI Binary-Bot",
+   "file": "free-dbots/HARAMI Binary-Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 17140,
+    "winRate": 0.4528004667444574,
+    "ev": -0.015425904317386342,
+    "ci": [
+     -0.033385912741143255,
+     0.002534104106370569
+    ],
+    "pUp": 0.9538559763183071,
+    "types": [
+     "DIGITUNDER",
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 17188,
+    "winRate": 0.45037235280428206,
+    "ev": -0.022926848188659702,
+    "ci": [
+     -0.040805057595143066,
+     -0.005048638782176335
+    ],
+    "pUp": 0.9940227679396937,
+    "types": [
+     "DIGITUNDER",
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_68d5075f17",
+   "name": "House of Rise_Fall Auto_Bots",
+   "file": "free-dbots/House of Rise_Fall Auto_Bots.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 5383,
+    "winRate": 0.48448820360393835,
+    "ev": -0.053794538361509874,
+    "ci": [
+     -0.07987092281496296,
+     -0.027718153908056792
+    ],
+    "pUp": 0.9999736593647476,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 5384,
+    "winRate": 0.5059435364041605,
+    "ev": -0.011892273402673594,
+    "ci": [
+     -0.03797694920889062,
+     0.014192402403543438
+    ],
+    "pUp": 0.814227813727331,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_e479f79677",
+   "name": "I_DIGIT_V2.0_UPDATE",
+   "file": "free-dbots/I_DIGIT_V2.0_UPDATE.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 4244,
+    "winRate": 0.7818096135721018,
+    "ev": -0.01593426013195063,
+    "ci": [
+     -0.031684309456674734,
+     -0.00018421080722652583
+    ],
+    "pUp": 0.9763120390495306,
+    "types": [
+     "DIGITUNDER",
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 4390,
+    "winRate": 0.7822323462414579,
+    "ev": -0.015575170842824847,
+    "ci": [
+     -0.03104720966588611,
+     -0.00010313201976358717
+    ],
+    "pUp": 0.9757559108987969,
+    "types": [
+     "DIGITUNDER",
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_798ab80570",
+   "name": "Insync_Equals BinaryBot",
+   "file": "free-dbots/Insync_Equals BinaryBot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 4693,
+    "winRate": 0.5028766247602813,
+    "ev": -0.017881951843169746,
+    "ci": [
+     -0.045822963698246025,
+     0.010059060011906536
+    ],
+    "pUp": 0.8951478986292427,
+    "types": [
+     "CALLE"
+    ],
+    "error": "step budget exceeded",
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 4716,
+    "winRate": 0.508481764206955,
+    "ev": -0.006935114503816846,
+    "ci": [
+     -0.034804344833609564,
+     0.02093411582597587
+    ],
+    "pUp": 0.6871315646382676,
+    "types": [
+     "CALLE"
+    ],
+    "error": "step budget exceeded",
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_b5b163f663",
+   "name": "LastDigit1-Strategy-Bot",
+   "file": "free-dbots/LastDigit1-Strategy-Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 0,
+    "error": null
+   },
+   "R_25": {
+    "n": 0,
+    "error": null
+   }
+  },
+  {
+   "id": "xml_35b34416d0",
+   "name": "Leo_Even_Odd",
+   "file": "free-dbots/Leo_Even_Odd.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 5732,
+    "winRate": 0.5006978367062107,
+    "ev": -0.02213712491276998,
+    "ci": [
+     -0.047419198540553154,
+     0.0031449487150131995
+    ],
+    "pUp": 0.9569360865560544,
+    "types": [
+     "DIGITEVEN",
+     "DIGITODD"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 5732,
+    "winRate": 0.5097697138869505,
+    "ev": -0.0044197487787853715,
+    "ci": [
+     -0.02969702035288875,
+     0.02085752279531801
+    ],
+    "pUp": 0.6340906921424038,
+    "types": [
+     "DIGITEVEN",
+     "DIGITODD"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_a401d22cbd",
+   "name": "MPSU-SMART UP-DOWN AUTO-BOT",
+   "file": "free-dbots/MPSU-SMART UP-DOWN AUTO-BOT.XML",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21498,
+    "winRate": 0.5026514094334357,
+    "ev": -0.01832179737650931,
+    "ci": [
+     -0.0313754870664682,
+     -0.005268107686550418
+    ],
+    "pUp": 0.9970293335156623,
+    "types": [
+     "CALLE"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21509,
+    "winRate": 0.5015574875633456,
+    "ev": -0.02045822678878723,
+    "ci": [
+     -0.03350869815373418,
+     -0.007407755423840274
+    ],
+    "pUp": 0.9989387809887186,
+    "types": [
+     "CALLE"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_2a62543639",
+   "name": "Mavic-Air-RF Vix Bot",
+   "file": "free-dbots/Mavic-Air-RF Vix Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21518,
+    "winRate": 0.4998605818384608,
+    "ev": -0.02377228366949116,
+    "ci": [
+     -0.03682008820785435,
+     -0.010724479131127965
+    ],
+    "pUp": 0.9998221877671267,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21530,
+    "winRate": 0.4981421272642824,
+    "ev": -0.027128425452866402,
+    "ci": [
+     -0.040172503599332374,
+     -0.014084347306400426
+    ],
+    "pUp": 0.9999771220513489,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_06e7637464",
+   "name": "OPTIMO-VOLATILITY-AUTO-BOT.XML",
+   "file": "free-dbots/OPTIMO-VOLATILITY-AUTO-BOT.XML.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 2780,
+    "winRate": 0.5064748201438849,
+    "ev": -0.010854676258991863,
+    "ci": [
+     -0.047158103641517915,
+     0.02544875112353419
+    ],
+    "pUp": 0.7210748257699,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 2831,
+    "winRate": 0.48534086895090073,
+    "ev": -0.05212928293888959,
+    "ci": [
+     -0.08809165830385737,
+     -0.016166907573921814
+    ],
+    "pUp": 0.9977522246031486,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_c1138fecfc",
+   "name": "Price_Rover RF Strategy",
+   "file": "free-dbots/Price_Rover RF Strategy.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 5384,
+    "winRate": 0.4886701337295691,
+    "ev": -0.04562722882615045,
+    "ci": [
+     -0.07170704964535418,
+     -0.019547408006946723
+    ],
+    "pUp": 0.9996971663663495,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 5384,
+    "winRate": 0.5074294205052006,
+    "ev": -0.008990341753342687,
+    "ci": [
+     -0.035073980752793166,
+     0.017093297246107794
+    ],
+    "pUp": 0.7503400766945801,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_2001f75e1e",
+   "name": "Pulse-up-down-AutoBot",
+   "file": "free-dbots/Pulse-up-down-AutoBot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 2163,
+    "winRate": 0.4909847434119279,
+    "ev": -0.041106796116504536,
+    "ci": [
+     -0.08226248431222362,
+     0.00004889207921454641
+    ],
+    "pUp": 0.9748657200596762,
+    "types": [
+     "CALLE",
+     "PUTE"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 2149,
+    "winRate": 0.5179153094462541,
+    "ev": 0.01148859934853408,
+    "ci": [
+     -0.02978118699496779,
+     0.05275838569203595
+    ],
+    "pUp": 0.2926632805777972,
+    "types": [
+     "CALLE",
+     "PUTE"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_79185a312e",
+   "name": "Quad Digit Bot",
+   "file": "free-dbots/Quad Digit Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 4377,
+    "winRate": 0.6177747315512908,
+    "ev": -0.016529586474754405,
+    "ci": [
+     -0.040995739341325166,
+     0.007936566391816353
+    ],
+    "pUp": 0.9072810680614908,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 4310,
+    "winRate": 0.6259860788863109,
+    "ev": 0.0006345707656615283,
+    "ci": [
+     -0.024037269090908794,
+     0.02530641062223185
+    ],
+    "pUp": 0.4798969649647695,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_371faabc21",
+   "name": "RF Black_Out 1.0 Deriv DBot",
+   "file": "free-dbots/RF Black_Out 1.0 Deriv DBot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 1435,
+    "winRate": 0.5010452961672474,
+    "ev": -0.02145853658536597,
+    "ci": [
+     -0.07200057974287574,
+     0.029083506572143807
+    ],
+    "pUp": 0.7973388134216288,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 1436,
+    "winRate": 0.4972144846796657,
+    "ev": -0.02894011142061287,
+    "ci": [
+     -0.07946386739627148,
+     0.02158364455504575
+    ],
+    "pUp": 0.8692158351171979,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_8c5816830f",
+   "name": "RF CONTIGENCY B-BOT 1.0",
+   "file": "free-dbots/RF CONTIGENCY B-BOT 1.0.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 10521,
+    "winRate": 0.5018534359851725,
+    "ev": -0.01988023952095688,
+    "ci": [
+     -0.038540489837149056,
+     -0.0012199892047647064
+    ],
+    "pUp": 0.9816075292194077,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 10439,
+    "winRate": 0.5019637896350225,
+    "ev": -0.01966471884280036,
+    "ci": [
+     -0.03839810661953164,
+     -0.0009313310660690743
+    ],
+    "pUp": 0.9801781121895233,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_61573c6765",
+   "name": "RF Heist B-Bot",
+   "file": "free-dbots/RF Heist B-Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 1435,
+    "winRate": 0.4989547038327526,
+    "ev": -0.025541463414633567,
+    "ci": [
+     -0.07608350657214334,
+     0.02500057974287621
+    ],
+    "pUp": 0.8390320754187589,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 1434,
+    "winRate": 0.50418410041841,
+    "ev": -0.01532845188284528,
+    "ci": [
+     -0.06588646719849817,
+     0.035229563432807615
+    ],
+    "pUp": 0.7238253507151278,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_24238e2faa",
+   "name": "RF-ARRAY-autobot",
+   "file": "free-dbots/RF-ARRAY-autobot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 5753,
+    "winRate": 0.505475404136972,
+    "ev": -0.012806535720492715,
+    "ci": [
+     -0.03804092732131552,
+     0.012427855880330092
+    ],
+    "pUp": 0.8400604444397439,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": "step budget exceeded",
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 5786,
+    "winRate": 0.49360525406152783,
+    "ev": -0.0359889388178349,
+    "ci": [
+     -0.06115070460034694,
+     -0.010827173035322862
+    ],
+    "pUp": 0.9974716002084847,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": "step budget exceeded",
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_3f447b2cba",
+   "name": "RF-Compressor Signal Bot V1.0.1",
+   "file": "free-dbots/RF-Compressor Signal Bot V1.0.1.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 3073,
+    "winRate": 0.4982102180279857,
+    "ev": -0.026995444191343077,
+    "ci": [
+     -0.06152690340277339,
+     0.007536015020087234
+    ],
+    "pUp": 0.937270487935403,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 3054,
+    "winRate": 0.48984937786509497,
+    "ev": -0.04332416502946839,
+    "ci": [
+     -0.07795599201937196,
+     -0.008692338039564818
+    ],
+    "pUp": 0.99289569777264,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_68e8bf472a",
+   "name": "RF-Flex",
+   "file": "free-dbots/RF-Flex.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 1436,
+    "winRate": 0.5027855153203342,
+    "ev": -0.018059888579387277,
+    "ci": [
+     -0.06858364455504591,
+     0.032463867396271356
+    ],
+    "pUp": 0.7582263833240164,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 1435,
+    "winRate": 0.49407665505226483,
+    "ev": -0.03506829268292646,
+    "ci": [
+     -0.08560689951972394,
+     0.015470314153871019
+    ],
+    "pUp": 0.9130892554189396,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_8098828a1d",
+   "name": "RF-Valor-AutoTrader_Bot.xml",
+   "file": "free-dbots/RF-Valor-AutoTrader_Bot.xml.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 10768,
+    "winRate": 0.5031575037147102,
+    "ev": -0.017333395245169487,
+    "ci": [
+     -0.03577812525929853,
+     0.0011113347689595543
+    ],
+    "pUp": 0.9672555352925147,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 10768,
+    "winRate": 0.5029717682020802,
+    "ev": -0.017696136701336105,
+    "ci": [
+     -0.03614090871292009,
+     0.0007486353102478804
+    ],
+    "pUp": 0.9699764540990357,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_c3a53204b5",
+   "name": "RF_Market-Monitor",
+   "file": "free-dbots/RF_Market-Monitor.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 1539,
+    "winRate": 0.5146198830409356,
+    "ev": 0.005052631578947338,
+    "ci": [
+     -0.04372990948296061,
+     0.053835172640855286
+    ],
+    "pUp": 0.4195651105991123,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 1533,
+    "winRate": 0.49706457925636005,
+    "ev": -0.029232876712328708,
+    "ci": [
+     -0.07813091675360215,
+     0.01966516332894474
+    ],
+    "pUp": 0.8793519273583352,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_cf5873c3c4",
+   "name": "RISE-FALL-ProfitTargeter",
+   "file": "free-dbots/RISE-FALL-ProfitTargeter.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.4950550215907508,
+    "ev": -0.03315754283326245,
+    "ci": [
+     -0.055746976943018646,
+     -0.010568108723506255
+    ],
+    "pUp": 0.9979923353099316,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.5055021590750801,
+    "ev": -0.012754283326368033,
+    "ci": [
+     -0.035343454425250415,
+     0.009834887772514346
+    ],
+    "pUp": 0.8657782040021214,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_a72d6a4e4d",
+   "name": "Renko-Digits",
+   "file": "free-dbots/Renko-Digits.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 8614,
+    "winRate": 0.7462270722080334,
+    "ev": -0.02380717436730912,
+    "ci": [
+     -0.03593512037982209,
+     -0.011679228354796147
+    ],
+    "pUp": 0.999940331129993,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 8614,
+    "winRate": 0.7547016484792198,
+    "ev": -0.01210529370791734,
+    "ci": [
+     -0.024107548669220526,
+     -0.00010303874661415392
+    ],
+    "pUp": 0.9759693795504385,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_029ad50e90",
+   "name": "Rf-Hi-Lo DBot",
+   "file": "free-dbots/Rf-Hi-Lo DBot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 3054,
+    "winRate": 0.48755730189914864,
+    "ev": -0.047800589390961455,
+    "ci": [
+     -0.08242882785572753,
+     -0.013172350926195384
+    ],
+    "pUp": 0.9965906457953918,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 3080,
+    "winRate": 0.5012987012987012,
+    "ev": -0.020963636363635164,
+    "ci": [
+     -0.05545592482989911,
+     0.013528652102628783
+    ],
+    "pUp": 0.8832210614901064,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_a55ef71c99",
+   "name": "Roller Deriv Bot",
+   "file": "free-dbots/Roller Deriv Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.49366206992617356,
+    "ev": -0.035877977434181973,
+    "ci": [
+     -0.05846670140754897,
+     -0.013289253460814977
+    ],
+    "pUp": 0.9990743167923524,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.49199052792868087,
+    "ev": -0.039142498955286494,
+    "ci": [
+     -0.061730139270104276,
+     -0.016554858640468715
+    ],
+    "pUp": 0.999658753032977,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_e653edbe33",
+   "name": "Russ Cobetckar Deriv Bot",
+   "file": "free-dbots/Russ Cobetckar Deriv Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 4791,
+    "winRate": 0.4946775203506575,
+    "ev": -0.03389480275516469,
+    "ci": [
+     -0.0615474016897041,
+     -0.006242203820625274
+    ],
+    "pUp": 0.9918570309965259,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 4819,
+    "winRate": 0.48288026561527286,
+    "ev": -0.0569348412533717,
+    "ci": [
+     -0.08449236568698813,
+     -0.029377316819755268
+    ],
+    "pUp": 0.999974328822376,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_6fba4f47a7",
+   "name": "SENSEI-RF-BINARYBOT",
+   "file": "free-dbots/SENSEI-RF-BINARYBOT.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 863,
+    "winRate": 0.49942062572421786,
+    "ev": -0.024631517960602818,
+    "ci": [
+     -0.08982052929273404,
+     0.04055749337152841
+    ],
+    "pUp": 0.7705263945767933,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 849,
+    "winRate": 0.5217903415783275,
+    "ev": 0.019056537102473403,
+    "ci": [
+     -0.04660598774784322,
+     0.08471906195279003
+    ],
+    "pUp": 0.28473573950414455,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_d2edcd449e",
+   "name": "SHASH DIGITS V- 4-20",
+   "file": "free-dbots/SHASH DIGITS V- 4-20.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 5523,
+    "winRate": 0.7030599311968133,
+    "ev": -0.015716096324460443,
+    "ci": [
+     -0.032588093031013274,
+     0.0011559003820923834
+    ],
+    "pUp": 0.9660538089828554,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 5487,
+    "winRate": 0.7022052123200292,
+    "ev": -0.016912702751956905,
+    "ci": [
+     -0.033854004417985584,
+     0.00002859891407177434
+    ],
+    "pUp": 0.9748081148549884,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_8ab4f5e970",
+   "name": "SPUTNIK_DIGIT-DIFFER BOT",
+   "file": "free-dbots/SPUTNIK_DIGIT-DIFFER BOT.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.8990016252612026,
+    "ev": -0.014694218713718812,
+    "ci": [
+     -0.019105265885770245,
+     -0.010283171541667378
+    ],
+    "pUp": 0.999999999966942,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.9013698630136986,
+    "ev": -0.012098630136983674,
+    "ci": [
+     -0.016463392522887026,
+     -0.007733867751080322
+    ],
+    "pUp": 0.999999972277171,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_590921d85f",
+   "name": "Shark_Digits",
+   "file": "free-dbots/Shark_Digits.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.800626886463896,
+    "ev": -0.019232064081713972,
+    "ci": [
+     -0.023854364270731038,
+     -0.014609763892696906
+    ],
+    "pUp": 0.9999999999999998,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.7981425586254934,
+    "ev": -0.02227536568375792,
+    "ci": [
+     -0.0269191536572988,
+     -0.01763157771021704
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_68331b8485",
+   "name": "Sonic Digits BinaryBot",
+   "file": "free-dbots/Sonic Digits BinaryBot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21872,
+    "winRate": 0.9017922457937089,
+    "ev": -0.018048443469062984,
+    "ci": [
+     -0.0223431298551896,
+     -0.013753757082936368
+    ],
+    "pUp": 0.9999999999999999,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21650,
+    "winRate": 0.8982448036951501,
+    "ev": -0.021911213754161447,
+    "ci": [
+     -0.02629648410199847,
+     -0.017525943406324424
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_bc9ab0d738",
+   "name": "Stealth-Mode-DigitOver-AutoBot",
+   "file": "free-dbots/Stealth-Mode-DigitOver-AutoBot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.800626886463896,
+    "ev": -0.019232064081713972,
+    "ci": [
+     -0.023854364270731038,
+     -0.014609763892696906
+    ],
+    "pUp": 0.9999999999999998,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.7981425586254934,
+    "ev": -0.02227536568375792,
+    "ci": [
+     -0.0269191536572988,
+     -0.01763157771021704
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_2e7bd46f9c",
+   "name": "Super Digit Differ Bot",
+   "file": "free-dbots/Super Digit Differ Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 8561,
+    "winRate": 0.8951057119495386,
+    "ev": -0.01896413970330304,
+    "ci": [
+     -0.026078614205498195,
+     -0.011849665201107883
+    ],
+    "pUp": 0.9999999126962416,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 8557,
+    "winRate": 0.897160219703167,
+    "ev": -0.016712399205326602,
+    "ci": [
+     -0.023766583666786932,
+     -0.009658214743866274
+    ],
+    "pUp": 0.9999982874514771,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_d0d333cfd7",
+   "name": "Super Digit Under",
+   "file": "free-dbots/Super Digit Under.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 2009,
+    "winRate": 0.40965654554504727,
+    "ev": 0.003658536585365794,
+    "ci": [
+     -0.04904049406662677,
+     0.05635756723735836
+    ],
+    "pUp": 0.4458831532138141,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 1948,
+    "winRate": 0.398870636550308,
+    "ev": -0.022766940451745016,
+    "ci": [
+     -0.07605613847347514,
+     0.03052225756998512
+    ],
+    "pUp": 0.7988099446828991,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_74f8457599",
+   "name": "TIC-TAC RF V2.0",
+   "file": "free-dbots/TIC-TAC RF V2.0.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 6157,
+    "winRate": 0.4891992853662498,
+    "ev": -0.04459379567971346,
+    "ci": [
+     -0.06898187866514839,
+     -0.020205712694278528
+    ],
+    "pUp": 0.9998307328762928,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 6168,
+    "winRate": 0.4974059662775616,
+    "ev": -0.028566147859921134,
+    "ci": [
+     -0.052937829697095,
+     -0.004194466022747274
+    ],
+    "pUp": 0.9891998542987241,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_92c5d835fe",
+   "name": "TICK-RANGER-RF_2ND{edition}.xml",
+   "file": "free-dbots/TICK-RANGER-RF_2ND{edition}.xml.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.5081487672377768,
+    "ev": -0.007585457584620874,
+    "ci": [
+     -0.030172996194186227,
+     0.015002081024944481
+    ],
+    "pUp": 0.744800596506465,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4932441844268004,
+    "ev": -0.03669410781445778,
+    "ci": [
+     -0.05928258454991782,
+     -0.01410563107899775
+    ],
+    "pUp": 0.9992735850847205,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_7601cf53c3",
+   "name": "Tick-Pip Rf",
+   "file": "free-dbots/Tick-Pip Rf.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.5011376828418853,
+    "ev": -0.02127810540980613,
+    "ci": [
+     -0.034320725385782264,
+     -0.008235485433829993
+    ],
+    "pUp": 0.9993071191025491,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4980264685395867,
+    "ev": -0.02735430694219509,
+    "ci": [
+     -0.04039685908286701,
+     -0.014311754801523174
+    ],
+    "pUp": 0.9999802796938685,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_6935489865",
+   "name": "VIX 100 UNDER DOG INDEX BOT",
+   "file": "free-dbots/VIX 100 UNDER DOG INDEX BOT.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 0,
+    "error": null
+   },
+   "R_25": {
+    "n": 0,
+    "error": null
+   }
+  },
+  {
+   "id": "xml_998633cd6b",
+   "name": "Volatility-Index-Techinical-Analysis-premium-bot",
+   "file": "free-dbots/Volatility-Index-Techinical-Analysis-premium-bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 3685,
+    "winRate": 0.4890094979647218,
+    "ev": -0.044964450474897506,
+    "ci": [
+     -0.07649006529310143,
+     -0.013438835656693592
+    ],
+    "pUp": 0.99740914358387,
+    "types": [
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 3698,
+    "winRate": 0.4899945916711736,
+    "ev": -0.04304056246619713,
+    "ci": [
+     -0.0745120030864298,
+     -0.011569121845964453
+    ],
+    "pUp": 0.9963244935967766,
+    "types": [
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_4c085fd506",
+   "name": "binary-bot Premium Rise_Fall ",
+   "file": "free-dbots/binary-bot Premium Rise_Fall .xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 3066,
+    "winRate": 0.48564905414220483,
+    "ev": -0.05152739726027294,
+    "ci": [
+     -0.08608424506166942,
+     -0.016970549458876445
+    ],
+    "pUp": 0.9982640433459129,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 3112,
+    "winRate": 0.49967866323907456,
+    "ev": -0.02412757069408672,
+    "ci": [
+     -0.05844211404117149,
+     0.010186972652998054
+    ],
+    "pUp": 0.9159190351224706,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_48356db8d1",
+   "name": "$DollarprinterbotOrignal$ (1)",
+   "file": "deriv-bots-xml/$DollarprinterbotOrignal$ (1).xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.3979568144880427,
+    "ev": -0.025005804504283122,
+    "ci": [
+     -0.036331674103164846,
+     -0.013679934905401396
+    ],
+    "pUp": 0.9999924554308406,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.39904806129556536,
+    "ev": -0.022332249825859185,
+    "ci": [
+     -0.033663354057434446,
+     -0.011001145594283923
+    ],
+    "pUp": 0.9999439813664064,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_53ec641e19",
+   "name": "1 Tick DigitDiffer",
+   "file": "deriv-bots-xml/1 Tick DigitDiffer.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.9013698630136986,
+    "ev": -0.012098630136983162,
+    "ci": [
+     -0.015184947387784715,
+     -0.009012312886181609
+    ],
+    "pUp": 0.9999999999999922,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.901323426979336,
+    "ev": -0.012149524030644647,
+    "ci": [
+     -0.015236488211225904,
+     -0.009062559850063389
+    ],
+    "pUp": 0.9999999999999939,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_edf1e9d3f3",
+   "name": "AUTO C4 VOLT 🇬🇧 2 🇬🇧 AI PREMIUM ROBOT  (2) (1)",
+   "file": "deriv-bots-xml/AUTO C4 VOLT 🇬🇧 2 🇬🇧 AI PREMIUM ROBOT  (2) (1).xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.9014395170652426,
+    "ev": -0.01843252586230135,
+    "ci": [
+     -0.021497853855167722,
+     -0.015367197869434978
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.899233805433016,
+    "ev": -0.02083430075072823,
+    "ci": [
+     -0.023929944566233926,
+     -0.017738656935222533
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_177b838fea",
+   "name": "BINARY BOT THE DOLLAR PATH PRO BY LEWIS LUSEKA (GITHUB) +254111421356",
+   "file": "deriv-bots-xml/BINARY BOT THE DOLLAR PATH PRO BY LEWIS LUSEKA (GITHUB) +254111421356.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.9014395170652426,
+    "ev": -0.012022289296490948,
+    "ci": [
+     -0.015107635757880782,
+     -0.008936942835101115
+    ],
+    "pUp": 0.9999999999999889,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.899233805433016,
+    "ev": -0.014439749245411287,
+    "ci": [
+     -0.017555609510324796,
+     -0.011323888980497777
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_2f8317655d",
+   "name": "BinaryBotsAfrica [BBA] Free Rise and Fall Bot",
+   "file": "deriv-bots-xml/BinaryBotsAfrica [BBA] Free Rise and Fall Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 0,
+    "error": null
+   },
+   "R_25": {
+    "n": 0,
+    "error": null
+   }
+  },
+  {
+   "id": "xml_8bf80b8116",
+   "name": "DIGIT DIFFER AABA",
+   "file": "deriv-bots-xml/DIGIT DIFFER AABA.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 8614,
+    "winRate": 0.9032969584397492,
+    "ev": -0.009986533550032595,
+    "ci": [
+     -0.016827614711144998,
+     -0.003145452388920191
+    ],
+    "pUp": 0.9978897033117896,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 8614,
+    "winRate": 0.9036452286974692,
+    "ev": -0.009604829347570957,
+    "ci": [
+     -0.01643489682480305,
+     -0.002774761870338865
+    ],
+    "pUp": 0.997076706006447,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_ad19deffff",
+   "name": "Digit Prime Strategy[2nd June 2022]",
+   "file": "deriv-bots-xml/Digit Prime Strategy[2nd June 2022].xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 5254,
+    "winRate": 0.9071183859916254,
+    "ev": -0.012248868586897043,
+    "ci": [
+     -0.020796244384649543,
+     -0.003701492789144542
+    ],
+    "pUp": 0.9975135952654465,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 5283,
+    "winRate": 0.8926746166950597,
+    "ev": -0.027976528487600818,
+    "ci": [
+     -0.03706599211593517,
+     -0.018887064859266466
+    ],
+    "pUp": 0.9999999991937809,
+    "types": [
+     "DIGITOVER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_2cac06e653",
+   "name": "DigitDiff_NO_M_V1",
+   "file": "deriv-bots-xml/DigitDiff_NO_M_V1.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 5385,
+    "winRate": 0.9000928505106778,
+    "ev": -0.013498235840295358,
+    "ci": [
+     -0.02227745801815117,
+     -0.004719013662439545
+    ],
+    "pUp": 0.9987089074088409,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 5451,
+    "winRate": 0.8983672720601724,
+    "ev": -0.015389469822049551,
+    "ci": [
+     -0.024181964755076314,
+     -0.006596974889022788
+    ],
+    "pUp": 0.9996988542558144,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_fe4a80bf8d",
+   "name": "EVENODD BREAKER",
+   "file": "deriv-bots-xml/EVENODD BREAKER.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7154,
+    "winRate": 0.49832261671792005,
+    "ev": -0.026775929549900778,
+    "ci": [
+     -0.04940578409827346,
+     -0.004146075001528096
+    ],
+    "pUp": 0.9898051050914713,
+    "types": [
+     "DIGITEVEN",
+     "DIGITODD"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7172,
+    "winRate": 0.5012548800892359,
+    "ev": -0.021049219185721096,
+    "ci": [
+     -0.04365071017682656,
+     0.0015522718053843677
+    ],
+    "pUp": 0.966028683422706,
+    "types": [
+     "DIGITEVEN",
+     "DIGITODD"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_8c1f2883df",
+   "name": "Lewis Luseka +254111421356 Trade Bot",
+   "file": "deriv-bots-xml/Lewis Luseka +254111421356 Trade Bot.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.9013698630136986,
+    "ev": -0.012098630136983162,
+    "ci": [
+     -0.015184947387784715,
+     -0.009012312886181609
+    ],
+    "pUp": 0.9999999999999922,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.901323426979336,
+    "ev": -0.012149524030644647,
+    "ci": [
+     -0.015236488211225904,
+     -0.009062559850063389
+    ],
+    "pUp": 0.9999999999999939,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_b59a220de8",
+   "name": "Premium Digit Pairing ",
+   "file": "deriv-bots-xml/Premium Digit Pairing .xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.9014395170652426,
+    "ev": -0.012022289296490948,
+    "ci": [
+     -0.015107635757880782,
+     -0.008936942835101115
+    ],
+    "pUp": 0.9999999999999889,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.899233805433016,
+    "ev": -0.014439749245411287,
+    "ci": [
+     -0.017555609510324796,
+     -0.011323888980497777
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_5bcee160d9",
+   "name": "RISE FALL MARUBOZU 3",
+   "file": "deriv-bots-xml/RISE FALL MARUBOZU 3.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 304,
+    "winRate": 0.5131578947368421,
+    "ev": 0.0021973684210526796,
+    "ci": [
+     -0.10771753272726019,
+     0.11211226956936556
+    ],
+    "pUp": 0.48437203691696795,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 304,
+    "winRate": 0.47368421052631576,
+    "ev": -0.07489473684210537,
+    "ci": [
+     -0.18469532188965143,
+     0.03490584820544067
+    ],
+    "pUp": 0.9093742609244476,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_4793515d2d",
+   "name": "RISE FALL RANGER",
+   "file": "deriv-bots-xml/RISE FALL RANGER.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 514,
+    "winRate": 0.4649805447470817,
+    "ev": -0.091892996108949,
+    "ci": [
+     -0.17618799523310996,
+     -0.0075979969847880385
+    ],
+    "pUp": 0.9836874245307043,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 537,
+    "winRate": 0.5251396648044693,
+    "ev": 0.025597765363128466,
+    "ci": [
+     -0.056967290385451716,
+     0.10816282111170865
+    ],
+    "pUp": 0.2717059203747825,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_c8ed247b38",
+   "name": "2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656",
+   "file": "ddbot/attached_assets/2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.4959368469932668,
+    "ev": -0.03143533782215454,
+    "ci": [
+     -0.0444775609059766,
+     -0.01839311473833248
+    ],
+    "pUp": 0.9999988445328873,
+    "types": [
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4995588576735547,
+    "ev": -0.02436155096355322,
+    "ci": [
+     -0.03740419962599504,
+     -0.011318902301111398
+    ],
+    "pUp": 0.999874364928278,
+    "types": [
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_d7209c795c",
+   "name": "3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657",
+   "file": "ddbot/attached_assets/3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.4962618992338054,
+    "ev": -0.03080051079638672,
+    "ci": [
+     -0.040022694890724735,
+     -0.021578326702048706
+    ],
+    "pUp": 0.9999999999704632,
+    "types": [
+     "DIGITEVEN"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.5011841188762479,
+    "ev": -0.021187415834695446,
+    "ci": [
+     -0.03040983180802203,
+     -0.011964999861368864
+    ],
+    "pUp": 0.9999966478961996,
+    "types": [
+     "DIGITEVEN"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_33b31651ef",
+   "name": "AI_with_Entry_Point_1765711647658",
+   "file": "ddbot/attached_assets/AI_with_Entry_Point_1765711647658.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 0,
+    "error": null
+   },
+   "R_25": {
+    "n": 0,
+    "error": null
+   }
+  },
+  {
+   "id": "xml_8eb96bb61b",
+   "name": "ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659",
+   "file": "ddbot/attached_assets/ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.7015556071511493,
+    "ev": -0.017822149988399587,
+    "ci": [
+     -0.023872276761647156,
+     -0.011772023215152017
+    ],
+    "pUp": 0.9999999961217548,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.7000232180171814,
+    "ev": -0.019967494775957082,
+    "ci": [
+     -0.026026505989360103,
+     -0.013908483562554062
+    ],
+    "pUp": 0.9999999999473667,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_364bbce486",
+   "name": "AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660",
+   "file": "ddbot/attached_assets/AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.8332249825864871,
+    "ev": -0.020849469855280307,
+    "ci": [
+     -0.02555556180125906,
+     -0.016143377909301555
+    ],
+    "pUp": 1,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.8337822149988391,
+    "ev": -0.019575265072369855,
+    "ci": [
+     -0.02428324014280746,
+     -0.014867290001932248
+    ],
+    "pUp": 0.9999999999999998,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_77561409c7",
+   "name": "Alpha_Ai_Two_Predictions__1765711647659",
+   "file": "ddbot/attached_assets/Alpha_Ai_Two_Predictions__1765711647659.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.751985140469004,
+    "ev": -0.01977246343162544,
+    "ci": [
+     -0.02729099150326044,
+     -0.012253935359990439
+    ],
+    "pUp": 0.9999998728254509,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.7504759693522173,
+    "ev": -0.020404509454901982,
+    "ci": [
+     -0.0279458637186317,
+     -0.012863155191172263
+    ],
+    "pUp": 0.9999999430854413,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_2b93a6c84e",
+   "name": "BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660",
+   "file": "ddbot/attached_assets/BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 43070,
+    "winRate": 0.7172277687485489,
+    "ev": -0.017878221499876112,
+    "ci": [
+     -0.024153095292048468,
+     -0.011603347707703757
+    ],
+    "pUp": 0.9999999882736015,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 43070,
+    "winRate": 0.713675412119805,
+    "ev": -0.020796377989311925,
+    "ci": [
+     -0.027106394368461566,
+     -0.014486361610162287
+    ],
+    "pUp": 0.9999999999475495,
+    "types": [
+     "DIGITUNDER"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_78dfea169d",
+   "name": "Alternate Even-Odd",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Alternate Even-Odd.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 8614,
+    "winRate": 0.5051079637798932,
+    "ev": -0.013524146737868078,
+    "ci": [
+     -0.03414603510628699,
+     0.007097741630550837
+    ],
+    "pUp": 0.90067331952782,
+    "types": [
+     "DIGITODD",
+     "DIGITEVEN"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 8614,
+    "winRate": 0.5,
+    "ev": -0.023499999999999032,
+    "ci": [
+     -0.0441229645561595,
+     -0.002877035443838563
+    ],
+    "pUp": 0.9872397837909406,
+    "types": [
+     "DIGITODD",
+     "DIGITEVEN"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_61bc74a5f3",
+   "name": "Great Martingale",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Great Martingale.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_b73e5d2dd9",
+   "name": "alternate call put on loss",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/alternate call put on loss.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.4949157264242931,
+    "ev": -0.033429586293354366,
+    "ci": [
+     -0.05601895728078018,
+     -0.010840215305928554
+    ],
+    "pUp": 0.9981375603263237,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.5056414542415378,
+    "ev": -0.01248223986627611,
+    "ci": [
+     -0.03507134082840736,
+     0.01010686109585514
+    ],
+    "pUp": 0.8606075080659661,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_5e39067814",
+   "name": "buy_on_desired_net_profit",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/buy_on_desired_net_profit.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 1390,
+    "winRate": 0.5172661870503598,
+    "ev": 0.010220863309352393,
+    "ci": [
+     -0.04110285312277879,
+     0.06154457974148358
+    ],
+    "pUp": 0.34814838400113923,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 1390,
+    "winRate": 0.4956834532374101,
+    "ev": -0.03193021582733772,
+    "ci": [
+     -0.08328264726974877,
+     0.019422215615073332
+    ],
+    "pUp": 0.8885210083566603,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_bd460eb8db",
+   "name": "macd_signal_range",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/macd_signal_range.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_60badd3608",
+   "name": "moving-average-example",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/moving-average-example.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.4989552862515671,
+    "ev": -0.025540325950688145,
+    "ci": [
+     -0.0481308155799452,
+     -0.0029498363214310874
+    ],
+    "pUp": 0.9866519972178386,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.5077308817384036,
+    "ev": -0.008401587964897253,
+    "ci": [
+     -0.03098942642828329,
+     0.014186250498488784
+    ],
+    "pUp": 0.7670070101786498,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_97d1f27bfb",
+   "name": "pause 10s after 3 runs",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/pause 10s after 3 runs.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_a2229c786e",
+   "name": "rsi call put",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/rsi call put.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 3916,
+    "winRate": 0.513023493360572,
+    "ev": 0.0019348825331974443,
+    "ci": [
+     -0.02864353899739183,
+     0.03251330406378672
+    ],
+    "pUp": 0.45064926547347706,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 3916,
+    "winRate": 0.5058733401430031,
+    "ev": -0.012029366700713945,
+    "ci": [
+     -0.04261605594599103,
+     0.01855732254456314
+    ],
+    "pUp": 0.7796002374981741,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_13fce96a8b",
+   "name": "simple_three_line_strike",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/simple_three_line_strike.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 2165,
+    "winRate": 0.49053117782909933,
+    "ev": -0.041992609699768056,
+    "ci": [
+     -0.08312858517052131,
+     -0.0008566342290148021
+    ],
+    "pUp": 0.9772938870185872,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 2365,
+    "winRate": 0.5107822410147992,
+    "ev": -0.0024422832980971463,
+    "ci": [
+     -0.041797615266001356,
+     0.03691304866980706
+    ],
+    "pUp": 0.5484048574163809,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_76de53aef0",
+   "name": "sma_compare_threshold",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/sma_compare_threshold.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.49700515392115896,
+    "ev": -0.029348934391975362,
+    "ci": [
+     -0.051939068095749254,
+     -0.00675880068820147
+    ],
+    "pUp": 0.9945582533006502,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.5064772252402842,
+    "ev": -0.010849979105724761,
+    "ci": [
+     -0.033438622420214295,
+     0.011738664208764772
+    ],
+    "pUp": 0.8267614929166418,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_cd0f65a1a1",
+   "name": "wait 3 mins after 3 loss",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/wait 3 mins after 3 loss.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_fd9e57f0a6",
+   "name": "3 same candle colors",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/3 same candle colors.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 2165,
+    "winRate": 0.49053117782909933,
+    "ev": -0.041992609699768056,
+    "ci": [
+     -0.08312858517052131,
+     -0.0008566342290148021
+    ],
+    "pUp": 0.9772938870185872,
+    "types": [
+     "CALL",
+     "PUT"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 2365,
+    "winRate": 0.5107822410147992,
+    "ev": -0.0024422832980971463,
+    "ci": [
+     -0.041797615266001356,
+     0.03691304866980706
+    ],
+    "pUp": 0.5484048574163809,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_31fff79ffb",
+   "name": "Candle Analysis Revised",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/Candle Analysis Revised.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 4284,
+    "winRate": 0.49299719887955185,
+    "ev": -0.03717647058823439,
+    "ci": [
+     -0.0664187809846035,
+     -0.007934160191865273
+    ],
+    "pUp": 0.9936450559653767,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 4395,
+    "winRate": 0.5051194539249146,
+    "ev": -0.01350170648464105,
+    "ci": [
+     -0.04237361725244499,
+     0.015370204283162889
+    ],
+    "pUp": 0.8203179650482983,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_e42e7219c6",
+   "name": "Use last digit in trade definition",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/Use last digit in trade definition.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 8614,
+    "winRate": 0.902716508010216,
+    "ev": -0.0106227072208014,
+    "ci": [
+     -0.017482084171178955,
+     -0.003763330270423846
+    ],
+    "pUp": 0.9987986562538703,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 8614,
+    "winRate": 0.899930345948456,
+    "ev": -0.013676340840489846,
+    "ci": [
+     -0.020622505105170004,
+     -0.006730176575809687
+    ],
+    "pUp": 0.9999430867712931,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_e6f9f8690a",
+   "name": "alternate 3 times then change order (1)",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate 3 times then change order (1).xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.4922691182615963,
+    "ev": -0.038598412035103016,
+    "ci": [
+     -0.061186250498489046,
+     -0.016010573571716986
+    ],
+    "pUp": 0.999594883621701,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.5038306170775874,
+    "ev": -0.016018804847471153,
+    "ci": [
+     -0.03860868080860309,
+     0.00657107111366078
+    ],
+    "pUp": 0.917714921555985,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_8fb7a49ef6",
+   "name": "alternate call put on new candle",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate call put on new candle.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 1437,
+    "winRate": 0.47877522616562285,
+    "ev": -0.06495198329853802,
+    "ci": [
+     -0.11541340178683795,
+     -0.014490564810238082
+    ],
+    "pUp": 0.994179367743609,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 1436,
+    "winRate": 0.49164345403899723,
+    "ev": -0.03982033426183744,
+    "ci": [
+     -0.09033781735496668,
+     0.010697148831291796
+    ],
+    "pUp": 0.9388229032658958,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_a70f7cd820",
+   "name": "alternate-call-up-on-two-loss",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate-call-up-on-two-loss.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.5031341412452988,
+    "ev": -0.01737902214793031,
+    "ci": [
+     -0.03996911727816387,
+     0.00521107298230325
+    ],
+    "pUp": 0.9342058528811066,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.49059757626410366,
+    "ev": -0.041862933556205774,
+    "ci": [
+     -0.06444947788514262,
+     -0.01927638922726893
+    ],
+    "pUp": 0.9998597935967365,
+    "types": [
+     "PUT",
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_fe2eabe6b8",
+   "name": "dalembert_predefined_params",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/dalembert_predefined_params.xml",
+   "recovery": "additive loss recovery",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_12c0dbdaa8",
+   "name": "fixed package for carloscarraro",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/fixed package for carloscarraro.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_3d8ed431c3",
+   "name": "last digit demo",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/last digit demo.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 8614,
+    "winRate": 0.8130949616902716,
+    "ev": -0.02609856048293202,
+    "ci": [
+     -0.04565847993904945,
+     -0.0065386410268145866
+    ],
+    "pUp": 0.9955412906157205,
+    "types": [
+     "DIGITDIFF",
+     "DIGITMATCH"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 8614,
+    "winRate": 0.8245878801950314,
+    "ev": -0.03168899465985357,
+    "ci": [
+     -0.04936019257835126,
+     -0.014017796741355885
+    ],
+    "pUp": 0.999779943416544,
+    "types": [
+     "DIGITDIFF",
+     "DIGITMATCH"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_fd511ec324",
+   "name": "prediction example",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/prediction example.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 8614,
+    "winRate": 0.8977246343162294,
+    "ev": -0.016093800789409616,
+    "ci": [
+     -0.023107489615267495,
+     -0.009080111963551737
+    ],
+    "pUp": 0.9999965616440768,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 8614,
+    "winRate": 0.899233805433016,
+    "ev": -0.014439749245412936,
+    "ci": [
+     -0.021407348168835605,
+     -0.007472150321990268
+    ],
+    "pUp": 0.999975665803096,
+    "types": [
+     "DIGITDIFF"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_ebe73156a8",
+   "name": "static_stake_martingale",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/static_stake_martingale.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_63e3253b60",
+   "name": "two predictions",
+   "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/two predictions.xml",
+   "recovery": "fixed",
+   "R_10": {
+    "n": 8614,
+    "winRate": 0.09670304156025075,
+    "ev": -0.13653854190852266,
+    "ci": [
+     -0.19227213103952057,
+     -0.08080495277752475
+    ],
+    "pUp": 0.9999992133481336,
+    "types": [
+     "DIGITMATCH"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 8614,
+    "winRate": 0.09635477130253077,
+    "ev": -0.13964824703970188,
+    "ci": [
+     -0.1952921088136055,
+     -0.08400438526579826
+    ],
+    "pUp": 0.9999995649990889,
+    "types": [
+     "DIGITMATCH"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_7d0d3ea208",
+   "name": "1_3_2_6",
+   "file": "ddbot/src/xml/1_3_2_6.xml",
+   "recovery": "compounding after wins",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.5011376828418853,
+    "ev": -0.02127810540980613,
+    "ci": [
+     -0.034320725385782264,
+     -0.008235485433829993
+    ],
+    "pUp": 0.9993071191025491,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4980264685395867,
+    "ev": -0.02735430694219509,
+    "ci": [
+     -0.04039685908286701,
+     -0.014311754801523174
+    ],
+    "pUp": 0.9999802796938685,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_b8caadc1d1",
+   "name": "dalembert",
+   "file": "ddbot/src/xml/dalembert.xml",
+   "recovery": "additive loss recovery",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_577e0c5bec",
+   "name": "dalembert_max-stake",
+   "file": "ddbot/src/xml/dalembert_max-stake.xml",
+   "recovery": "additive loss recovery",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.5011376828418853,
+    "ev": -0.02127810540980613,
+    "ci": [
+     -0.034320725385782264,
+     -0.008235485433829993
+    ],
+    "pUp": 0.9993071191025491,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4980264685395867,
+    "ev": -0.02735430694219509,
+    "ci": [
+     -0.04039685908286701,
+     -0.014311754801523174
+    ],
+    "pUp": 0.9999802796938685,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_8f02c0e5cc",
+   "name": "martingale",
+   "file": "ddbot/src/xml/martingale.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 285,
+    "winRate": 0.543859649122807,
+    "ev": 0.06215789473684213,
+    "ci": [
+     -0.05097575812227229,
+     0.17529154759595655
+    ],
+    "pUp": 0.1407706892800057,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 285,
+    "winRate": 0.5052631578947369,
+    "ev": -0.013221052631578915,
+    "ci": [
+     -0.12678620475467348,
+     0.10034409949151564
+    ],
+    "pUp": 0.5902467143220276,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_3507085bd2",
+   "name": "martingale_max-stake",
+   "file": "ddbot/src/xml/martingale_max-stake.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.5011376828418853,
+    "ev": -0.02127810540980613,
+    "ci": [
+     -0.034320725385782264,
+     -0.008235485433829993
+    ],
+    "pUp": 0.9993071191025491,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4980264685395867,
+    "ev": -0.02735430694219509,
+    "ci": [
+     -0.04039685908286701,
+     -0.014311754801523174
+    ],
+    "pUp": 0.9999802796938685,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_746eb8ef5b",
+   "name": "oscars_grind",
+   "file": "ddbot/src/xml/oscars_grind.xml",
+   "recovery": "compounding after wins",
+   "R_10": {
+    "n": 7179,
+    "winRate": 0.507034405906115,
+    "ev": -0.009761805265355947,
+    "ci": [
+     -0.032350108406625167,
+     0.012826497875913268
+    ],
+    "pUp": 0.8015128729414329,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 7179,
+    "winRate": 0.4971444490876167,
+    "ev": -0.029076890931883478,
+    "ci": [
+     -0.05166706145579604,
+     -0.006486720407970915
+    ],
+    "pUp": 0.9941789346807037,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_b008b8afd1",
+   "name": "oscars_grind_max-stake",
+   "file": "ddbot/src/xml/oscars_grind_max-stake.xml",
+   "recovery": "martingale",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.5011376828418853,
+    "ev": -0.02127810540980613,
+    "ci": [
+     -0.034320725385782264,
+     -0.008235485433829993
+    ],
+    "pUp": 0.9993071191025491,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4980264685395867,
+    "ev": -0.02735430694219509,
+    "ci": [
+     -0.04039685908286701,
+     -0.014311754801523174
+    ],
+    "pUp": 0.9999802796938685,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_82531e17b6",
+   "name": "reverse_dalembert",
+   "file": "ddbot/src/xml/reverse_dalembert.xml",
+   "recovery": "compounding after wins",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.5011376828418853,
+    "ev": -0.02127810540980613,
+    "ci": [
+     -0.034320725385782264,
+     -0.008235485433829993
+    ],
+    "pUp": 0.9993071191025491,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4980264685395867,
+    "ev": -0.02735430694219509,
+    "ci": [
+     -0.04039685908286701,
+     -0.014311754801523174
+    ],
+    "pUp": 0.9999802796938685,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  },
+  {
+   "id": "xml_473af4bd31",
+   "name": "reverse_martingale",
+   "file": "ddbot/src/xml/reverse_martingale.xml",
+   "recovery": "compounding after wins",
+   "R_10": {
+    "n": 21535,
+    "winRate": 0.5011376828418853,
+    "ev": -0.02127810540980613,
+    "ci": [
+     -0.034320725385782264,
+     -0.008235485433829993
+    ],
+    "pUp": 0.9993071191025491,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   },
+   "R_25": {
+    "n": 21535,
+    "winRate": 0.4980264685395867,
+    "ev": -0.02735430694219509,
+    "ci": [
+     -0.04039685908286701,
+     -0.014311754801523174
+    ],
+    "pUp": 0.9999802796938685,
+    "types": [
+     "CALL"
+    ],
+    "error": null,
+    "pHolm": 1
+   }
+  }
+ ]
+}

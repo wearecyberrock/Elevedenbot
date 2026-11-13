@@ -97,6 +97,40 @@ def _cell(x) -> str:
     return str(x).replace("|", "/").replace("\n", " ")
 
 
+def cmd_bots_export(args) -> None:
+    """Write the runnable, non-risky bots as JSON block trees for Quantgent (bots/library/*.json + manifest)."""
+    import hashlib
+    import dbot_xml as dx
+    out = Path(args.out)
+    (out / "library").mkdir(parents=True, exist_ok=True)
+    manifest, seen = [], set()
+    for root in args.dirs:
+        for f in sorted(glob.glob(os.path.join(root, "**", "*"), recursive=True)):
+            if not f.lower().endswith(".xml"):
+                continue
+            rel = os.path.relpath(f, os.path.dirname(os.path.abspath(root)))
+            try:
+                d = dx.describe(f)
+            except Exception as e:
+                manifest.append(dict(file=rel, runnable=False, why=f"refused: {e}"))
+                continue
+            ok, why = dx.runnable(d)
+            item = dict(file=rel, repo=rel.split(os.sep)[0], name=d["name"][:80], symbols=d["symbols"], contracts=d["contracts"],
+                        trade_type=d["trade_type"] or d["trade_category"], recovery=d["recovery"]["kind"], runnable=ok, why=why)
+            if ok:
+                if d["logic_hash"] in seen:
+                    item.update(runnable=False, why="exact duplicate of another bot")
+                else:
+                    seen.add(d["logic_hash"])
+                    bot_id = "xml_" + hashlib.sha256(rel.encode()).hexdigest()[:10]
+                    tree = dx.export(f)
+                    (out / "library" / f"{bot_id}.json").write_text(json.dumps(tree, separators=(",", ":")))
+                    item["id"] = bot_id
+            manifest.append(item)
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+    print(f"{sum(1 for m in manifest if m.get('runnable'))} runnable of {len(manifest)} -> {out}")
+
+
 def write_bots_report(rows: list[dict]) -> None:
     ok = [r for r in rows if "error" not in r]
     n = len(ok)
@@ -390,6 +424,9 @@ def main(argv=None) -> None:
     f.add_argument("--ticks", type=int, default=150000)
     b = sub.add_parser("bots")
     b.add_argument("dirs", nargs="+")
+    be = sub.add_parser("bots-export")
+    be.add_argument("dirs", nargs="+")
+    be.add_argument("--out", default=str(HERE.parent / "bots"))
     g = sub.add_parser("gold")
     g.add_argument("--quick", action="store_true", help="primary configuration only")
     g.add_argument("--from-json", action="store_true", help="rewrite the report from reports/gold.json")
@@ -397,7 +434,7 @@ def main(argv=None) -> None:
     s.add_argument("--balance", type=float, default=20.0)
     s.add_argument("--paths", type=int, default=2000)
     a = ap.parse_args(argv)
-    dict(fetch=cmd_fetch, bots=cmd_bots, gold=cmd_gold, synthetic=cmd_synthetic)[a.cmd](a)
+    dict(fetch=cmd_fetch, bots=cmd_bots, gold=cmd_gold, synthetic=cmd_synthetic)[a.cmd](a) if a.cmd != "bots-export" else cmd_bots_export(a)
 
 
 if __name__ == "__main__":

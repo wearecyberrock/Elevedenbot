@@ -46,3 +46,9 @@ html,body{height:auto;min-height:100%;overflow:visible}
 [data-theme=light] #desk>.rail,[data-theme=light] .segmented{background:#eef1f5}
 [data-theme=light] .segmented button.selected{background:#dbe3ec;color:var(--text)}
 [data-theme=light] .notice{background:#fff5df;color:#785216;border-color:#d9bd82}
+
+/* What is happening: plain-English insight and reviews (0.4.1) */
+.insight-panel { margin-top: 12px; }
+.insight-panel p, .insight-panel .form-row, .insight-panel .review-out { margin: 6px 16px; line-height: 1.45; }
+.insight-panel .form-row:last-of-type { margin-bottom: 14px; }
+.review-out { white-space: pre-wrap; max-height: 420px; overflow: auto; padding: 10px; border-radius: 6px; background: rgba(127,127,127,.08); }

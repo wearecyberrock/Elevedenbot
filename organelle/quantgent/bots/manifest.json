@@ -1,0 +1,3600 @@
+[
+ {
+  "file": "free-dbots/1 tick DIgit Over 2.xml",
+  "repo": "free-dbots",
+  "name": "1 tick DIgit Over 2",
+  "symbols": [
+   "R_50"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_f2d3bf11b3"
+ },
+ {
+  "file": "free-dbots/24-MKZ RF PREMIUM BOT.xml",
+  "repo": "free-dbots",
+  "name": "24-MKZ RF PREMIUM BOT",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_4033e05f89"
+ },
+ {
+  "file": "free-dbots/420-High-Digits.xml.xml",
+  "repo": "free-dbots",
+  "name": "420-High-Digits.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_86f15c5947"
+ },
+ {
+  "file": "free-dbots/7-UP-DIGIT-BOT.XML.xml",
+  "repo": "free-dbots",
+  "name": "7-UP-DIGIT-BOT.XML",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_3ef00dd6a0"
+ },
+ {
+  "file": "free-dbots/Absolute Deriv Bot.xml",
+  "repo": "free-dbots",
+  "name": "Absolute Deriv Bot",
+  "symbols": [
+   "R_25"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_52b38626b5"
+ },
+ {
+  "file": "free-dbots/Atrium Binary Deriv Bot.xml",
+  "repo": "free-dbots",
+  "name": "Atrium Binary Deriv Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_945341ee2d"
+ },
+ {
+  "file": "free-dbots/BEAM-Up-Down-RF-auto-bot.xml.xml",
+  "repo": "free-dbots",
+  "name": "BEAM-Up-Down-RF-auto-bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_b462648986"
+ },
+ {
+  "file": "free-dbots/BEAR-MARKET-AUTO-BOT-TRADER.XML",
+  "repo": "free-dbots",
+  "name": "BEAR-MARKET-AUTO-BOT-TRADER",
+  "symbols": [
+   "RDBEAR"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_7c8f256a22"
+ },
+ {
+  "file": "free-dbots/BULL-MARKET-AUTO-BOT TRADER.XML",
+  "repo": "free-dbots",
+  "name": "BULL-MARKET-AUTO-BOT TRADER",
+  "symbols": [
+   "RDBULL"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_80b43bd43c"
+ },
+ {
+  "file": "free-dbots/BULL-POWER-BINARY-BOT V1.1.xml",
+  "repo": "free-dbots",
+  "name": "BULL-POWER-BINARY-BOT V1.1",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/Bonus Bot.XML",
+  "repo": "free-dbots",
+  "name": "Bonus Bot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_ef31207700"
+ },
+ {
+  "file": "free-dbots/Bonus Bot2.xml",
+  "repo": "free-dbots",
+  "name": "Bonus Bot2",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_5ed1eaa52e"
+ },
+ {
+  "file": "free-dbots/Bonus- intel-RF-auto-bot (1).xml",
+  "repo": "free-dbots",
+  "name": "Bonus- intel-RF-auto-bot (1)",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_6301218649"
+ },
+ {
+  "file": "free-dbots/Bot Sniper.xml",
+  "repo": "free-dbots",
+  "name": "Bot Sniper",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_d8a441b69e"
+ },
+ {
+  "file": "free-dbots/CALEB- FX DBOT 1.xml",
+  "repo": "free-dbots",
+  "name": "CALEB- FX DBOT 1",
+  "symbols": [
+   "R_50"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_0342080d6f"
+ },
+ {
+  "file": "free-dbots/DIGIT-OVER COMPOUNDER STRATEGY BOT.xml",
+  "repo": "free-dbots",
+  "name": "DIGIT-OVER COMPOUNDER STRATEGY BOT",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_75eb43333d"
+ },
+ {
+  "file": "free-dbots/Defender_Digits Auto Bot.xml",
+  "repo": "free-dbots",
+  "name": "Defender_Digits Auto Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_052b756fa6"
+ },
+ {
+  "file": "free-dbots/Digit Over 3.xml",
+  "repo": "free-dbots",
+  "name": "Digit Over 3",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_62f864ff5c"
+ },
+ {
+  "file": "free-dbots/Digit-Ranger-Auto-Bot.xml",
+  "repo": "free-dbots",
+  "name": "Digit-Ranger-Auto-Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_a02558376e"
+ },
+ {
+  "file": "free-dbots/Dynamic_Digits-Auto-Bot.xml",
+  "repo": "free-dbots",
+  "name": "Dynamic_Digits-Auto-Bot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_5b96c3962e"
+ },
+ {
+  "file": "free-dbots/Entry_Touch_BBot.xml",
+  "repo": "free-dbots",
+  "name": "Entry_Touch_BBot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ONETOUCH"
+ },
+ {
+  "file": "free-dbots/Equalizer-Auto-Botv1.1.xml",
+  "repo": "free-dbots",
+  "name": "Equalizer-Auto-Botv1.1",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALLE"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_0f9d995c76"
+ },
+ {
+  "file": "free-dbots/Exponential Strategy Bot 2.0.xml",
+  "repo": "free-dbots",
+  "name": "Exponential Strategy Bot 2.0",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_4eefc9db56"
+ },
+ {
+  "file": "free-dbots/Flex Period Bot - Long to Shorter  - by DailyPro.xml",
+  "repo": "free-dbots",
+  "name": "Flex Period Bot - Long to Shorter  - by DailyPro",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_d427d5ee8d"
+ },
+ {
+  "file": "free-dbots/Flex Period Bot - Short & Long Repeated Turn - by DailyPro.xml",
+  "repo": "free-dbots",
+  "name": "Flex Period Bot - Short & Long Repeated Turn - by DailyPro",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_1e43a2d6cb"
+ },
+ {
+  "file": "free-dbots/Flex Period Bot - Short to Longer - by DailyPro.xml",
+  "repo": "free-dbots",
+  "name": "Flex Period Bot - Short to Longer - by DailyPro",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_852cb0d46a"
+ },
+ {
+  "file": "free-dbots/Free Digit Socail Bot.xml",
+  "repo": "free-dbots",
+  "name": "Free Digit Socail Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_1aceaa0b86"
+ },
+ {
+  "file": "free-dbots/HARAMI Binary-Bot.xml",
+  "repo": "free-dbots",
+  "name": "HARAMI Binary-Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_1da2f72e54"
+ },
+ {
+  "file": "free-dbots/HL BearKing premium Bot.xml",
+  "repo": "free-dbots",
+  "name": "HL BearKing premium Bot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/HL EASY PROFIT B-BOT 1ST WAVE  (1).xml",
+  "repo": "free-dbots",
+  "name": "HL EASY PROFIT B-BOT 1ST WAVE  (1)",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/HL HAMMER B-BOT 1.0.xml",
+  "repo": "free-dbots",
+  "name": "HL HAMMER B-BOT 1.0",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/HL Market-Maker 1.0 B-Bot.xml",
+  "repo": "free-dbots",
+  "name": "HL Market-Maker 1.0 B-Bot",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/HL Market-Maker 1.0 Deriv D-Bot.xml",
+  "repo": "free-dbots",
+  "name": "HL Market-Maker 1.0 Deriv D-Bot",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/High Profit Bot.xml",
+  "repo": "free-dbots",
+  "name": "High Profit Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ONETOUCH"
+ },
+ {
+  "file": "free-dbots/Higher-Lower Trend-Challenger BinaryBot .xml",
+  "repo": "free-dbots",
+  "name": "Higher-Lower Trend-Challenger BinaryBot ",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "free-dbots/House of Rise_Fall Auto_Bots.xml",
+  "repo": "free-dbots",
+  "name": "House of Rise_Fall Auto_Bots",
+  "symbols": [
+   "RDBULL"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_68d5075f17"
+ },
+ {
+  "file": "free-dbots/I_DIGIT_V2.0_UPDATE.xml",
+  "repo": "free-dbots",
+  "name": "I_DIGIT_V2.0_UPDATE",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_e479f79677"
+ },
+ {
+  "file": "free-dbots/Insync_Equals BinaryBot.xml",
+  "repo": "free-dbots",
+  "name": "Insync_Equals BinaryBot",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "CALLE"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_798ab80570"
+ },
+ {
+  "file": "free-dbots/LastDigit1-Strategy-Bot.xml",
+  "repo": "free-dbots",
+  "name": "LastDigit1-Strategy-Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_b5b163f663"
+ },
+ {
+  "file": "free-dbots/Leo_Even_Odd.xml",
+  "repo": "free-dbots",
+  "name": "Leo_Even_Odd",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_35b34416d0"
+ },
+ {
+  "file": "free-dbots/Low Risk Manager Deriv Bot.xml",
+  "repo": "free-dbots",
+  "name": "Low Risk Manager Deriv Bot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/MPSU-SMART UP-DOWN AUTO-BOT.XML",
+  "repo": "free-dbots",
+  "name": "MPSU-SMART UP-DOWN AUTO-BOT",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALLE"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_a401d22cbd"
+ },
+ {
+  "file": "free-dbots/Mavic-Air-RF Vix Bot.xml",
+  "repo": "free-dbots",
+  "name": "Mavic-Air-RF Vix Bot",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_2a62543639"
+ },
+ {
+  "file": "free-dbots/ONE-TOUCH-STIMULI-BOT.xml",
+  "repo": "free-dbots",
+  "name": "ONE-TOUCH-STIMULI-BOT",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ONETOUCH"
+ },
+ {
+  "file": "free-dbots/OPTIMO-VOLATILITY-AUTO-BOT.XML.xml",
+  "repo": "free-dbots",
+  "name": "OPTIMO-VOLATILITY-AUTO-BOT.XML",
+  "symbols": [
+   "R_25"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_06e7637464"
+ },
+ {
+  "file": "free-dbots/One Touch Tetris B-Bot.xml",
+  "repo": "free-dbots",
+  "name": "One Touch Tetris B-Bot",
+  "symbols": [
+   "R_25"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ONETOUCH"
+ },
+ {
+  "file": "free-dbots/Price_Rover RF Strategy.xml",
+  "repo": "free-dbots",
+  "name": "Price_Rover RF Strategy",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_c1138fecfc"
+ },
+ {
+  "file": "free-dbots/Pulse-up-down-AutoBot.xml",
+  "repo": "free-dbots",
+  "name": "Pulse-up-down-AutoBot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUTE",
+   "CALLE"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_2001f75e1e"
+ },
+ {
+  "file": "free-dbots/QUANTUM ENDS-IN-OUT DERIV D-BOT  .xml",
+  "repo": "free-dbots",
+  "name": "QUANTUM ENDS-IN-OUT DERIV D-BOT  ",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "EXPIRYRANGE"
+  ],
+  "trade_type": [
+   "endsinout"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: EXPIRYRANGE"
+ },
+ {
+  "file": "free-dbots/QUANTUM ENDS-IN-OUT-BINARY-BOT .xml",
+  "repo": "free-dbots",
+  "name": "QUANTUM ENDS-IN-OUT-BINARY-BOT ",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "EXPIRYRANGE"
+  ],
+  "trade_type": [
+   "endsinout"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: EXPIRYRANGE"
+ },
+ {
+  "file": "free-dbots/Quad Digit Bot.xml",
+  "repo": "free-dbots",
+  "name": "Quad Digit Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_79185a312e"
+ },
+ {
+  "file": "free-dbots/RF Black_Out 1.0 Deriv DBot.xml",
+  "repo": "free-dbots",
+  "name": "RF Black_Out 1.0 Deriv DBot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_371faabc21"
+ },
+ {
+  "file": "free-dbots/RF CONTIGENCY B-BOT 1.0.xml",
+  "repo": "free-dbots",
+  "name": "RF CONTIGENCY B-BOT 1.0",
+  "symbols": [
+   "RDBEAR"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_8c5816830f"
+ },
+ {
+  "file": "free-dbots/RF Heist B-Bot.xml",
+  "repo": "free-dbots",
+  "name": "RF Heist B-Bot",
+  "symbols": [
+   "R_50"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_61573c6765"
+ },
+ {
+  "file": "free-dbots/RF-ARRAY-autobot.xml",
+  "repo": "free-dbots",
+  "name": "RF-ARRAY-autobot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_24238e2faa"
+ },
+ {
+  "file": "free-dbots/RF-Compressor Signal Bot V1.0.1.xml",
+  "repo": "free-dbots",
+  "name": "RF-Compressor Signal Bot V1.0.1",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_3f447b2cba"
+ },
+ {
+  "file": "free-dbots/RF-Flex.xml",
+  "repo": "free-dbots",
+  "name": "RF-Flex",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_68e8bf472a"
+ },
+ {
+  "file": "free-dbots/RF-MARBLE B-BOT.xml",
+  "repo": "free-dbots",
+  "name": "RF-MARBLE B-BOT",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "free-dbots/RF-OPTIC-TRENDBOT.XML.xml",
+  "repo": "free-dbots",
+  "name": "RF-OPTIC-TRENDBOT.XML",
+  "symbols": [
+   "R_75"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/RF-Valor-AutoTrader_Bot.xml.xml",
+  "repo": "free-dbots",
+  "name": "RF-Valor-AutoTrader_Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_8098828a1d"
+ },
+ {
+  "file": "free-dbots/RF_Market-Monitor.xml",
+  "repo": "free-dbots",
+  "name": "RF_Market-Monitor",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_c3a53204b5"
+ },
+ {
+  "file": "free-dbots/RF_Spider_Profit.xml",
+  "repo": "free-dbots",
+  "name": "RF_Spider_Profit",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "free-dbots/RISE-FALL-ProfitTargeter.xml",
+  "repo": "free-dbots",
+  "name": "RISE-FALL-ProfitTargeter",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_cf5873c3c4"
+ },
+ {
+  "file": "free-dbots/Renko-Digits.xml",
+  "repo": "free-dbots",
+  "name": "Renko-Digits",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_a72d6a4e4d"
+ },
+ {
+  "file": "free-dbots/Rf-Hi-Lo DBot.xml",
+  "repo": "free-dbots",
+  "name": "Rf-Hi-Lo DBot",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_029ad50e90"
+ },
+ {
+  "file": "free-dbots/Roller Deriv Bot.xml",
+  "repo": "free-dbots",
+  "name": "Roller Deriv Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_a55ef71c99"
+ },
+ {
+  "file": "free-dbots/Russ Cobetckar Deriv Bot.xml",
+  "repo": "free-dbots",
+  "name": "Russ Cobetckar Deriv Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_e653edbe33"
+ },
+ {
+  "file": "free-dbots/SENSEI-RF-BINARYBOT.xml",
+  "repo": "free-dbots",
+  "name": "SENSEI-RF-BINARYBOT",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_6fba4f47a7"
+ },
+ {
+  "file": "free-dbots/SHASH DIGITS V- 4-20.xml",
+  "repo": "free-dbots",
+  "name": "SHASH DIGITS V- 4-20",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_d2edcd449e"
+ },
+ {
+  "file": "free-dbots/SPUTNIK_DIGIT-DIFFER BOT.xml",
+  "repo": "free-dbots",
+  "name": "SPUTNIK_DIGIT-DIFFER BOT",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_8ab4f5e970"
+ },
+ {
+  "file": "free-dbots/Shark_Digits.xml",
+  "repo": "free-dbots",
+  "name": "Shark_Digits",
+  "symbols": [
+   "1HZ75V"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_590921d85f"
+ },
+ {
+  "file": "free-dbots/Sonic Digits BinaryBot.xml",
+  "repo": "free-dbots",
+  "name": "Sonic Digits BinaryBot",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_68331b8485"
+ },
+ {
+  "file": "free-dbots/Stealth-Mode-DigitOver-AutoBot.xml",
+  "repo": "free-dbots",
+  "name": "Stealth-Mode-DigitOver-AutoBot",
+  "symbols": [
+   "R_75"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_bc9ab0d738"
+ },
+ {
+  "file": "free-dbots/Stoch and RSI Bot.xml",
+  "repo": "free-dbots",
+  "name": "Stoch and RSI Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "free-dbots/Super Digit Differ Bot.xml",
+  "repo": "free-dbots",
+  "name": "Super Digit Differ Bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_2e7bd46f9c"
+ },
+ {
+  "file": "free-dbots/Super Digit Under.xml",
+  "repo": "free-dbots",
+  "name": "Super Digit Under",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_d0d333cfd7"
+ },
+ {
+  "file": "free-dbots/TIC-TAC RF V2.0.xml",
+  "repo": "free-dbots",
+  "name": "TIC-TAC RF V2.0",
+  "symbols": [
+   "R_25"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_74f8457599"
+ },
+ {
+  "file": "free-dbots/TICK-RANGER-RF_2ND{edition}.xml.xml",
+  "repo": "free-dbots",
+  "name": "TICK-RANGER-RF_2ND{edition}.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_92c5d835fe"
+ },
+ {
+  "file": "free-dbots/Tick-Pip Rf.xml",
+  "repo": "free-dbots",
+  "name": "Tick-Pip Rf",
+  "symbols": [
+   "RDBEAR"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_7601cf53c3"
+ },
+ {
+  "file": "free-dbots/Trend-Inveter-Auto-bot.xml.xml",
+  "repo": "free-dbots",
+  "name": "Trend-Inveter-Auto-bot.xml",
+  "symbols": [
+   "R_25"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "free-dbots/Unicorn Only Up-Down BinaryBot.xml",
+  "repo": "free-dbots",
+  "name": "Unicorn Only Up-Down BinaryBot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "RUNLOW"
+  ],
+  "trade_type": [
+   "runs"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: RUNLOW"
+ },
+ {
+  "file": "free-dbots/Up-Down Volt Binary Bot.xml",
+  "repo": "free-dbots",
+  "name": "Up-Down Volt Binary Bot",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "UPORDOWN"
+  ],
+  "trade_type": [
+   "staysinout"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: UPORDOWN"
+ },
+ {
+  "file": "free-dbots/VIX 100 UNDER DOG INDEX BOT.xml",
+  "repo": "free-dbots",
+  "name": "VIX 100 UNDER DOG INDEX BOT",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITOVER",
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_6935489865"
+ },
+ {
+  "file": "free-dbots/Vix-Lower Strategy Bot.xml",
+  "repo": "free-dbots",
+  "name": "Vix-Lower Strategy Bot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "free-dbots/Volatility-Index-Techinical-Analysis-premium-bot.xml",
+  "repo": "free-dbots",
+  "name": "Volatility-Index-Techinical-Analysis-premium-bot",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_998633cd6b"
+ },
+ {
+  "file": "free-dbots/X-Formula-Vix-100.xml.xml",
+  "repo": "free-dbots",
+  "name": "X-Formula-Vix-100.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "free-dbots/binary-bot Premium Rise_Fall .xml",
+  "repo": "free-dbots",
+  "name": "binary-bot Premium Rise_Fall ",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_4c085fd506"
+ },
+ {
+  "file": "free-dbots/iso_Touch AutoBot V2.0.1.xml",
+  "repo": "free-dbots",
+  "name": "iso_Touch AutoBot V2.0.1",
+  "symbols": [
+   "R_25"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ONETOUCH"
+ },
+ {
+  "file": "deriv-bots-xml/$DollarprinterbotOrignal$ (1).xml",
+  "repo": "deriv-bots-xml",
+  "name": "$DollarprinterbotOrignal$ (1)",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_48356db8d1"
+ },
+ {
+  "file": "deriv-bots-xml/1 Tick DigitDiffer.xml",
+  "repo": "deriv-bots-xml",
+  "name": "1 Tick DigitDiffer",
+  "symbols": [
+   "R_50"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_53ec641e19"
+ },
+ {
+  "file": "deriv-bots-xml/AUTO C4 VOLT 🇬🇧 2 🇬🇧 AI PREMIUM ROBOT  (2) (1).xml",
+  "repo": "deriv-bots-xml",
+  "name": "AUTO C4 VOLT 🇬🇧 2 🇬🇧 AI PREMIUM ROBOT  (2) (1)",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_edf1e9d3f3"
+ },
+ {
+  "file": "deriv-bots-xml/BINARY BOT THE DOLLAR PATH PRO BY LEWIS LUSEKA (GITHUB) +254111421356.xml",
+  "repo": "deriv-bots-xml",
+  "name": "BINARY BOT THE DOLLAR PATH PRO BY LEWIS LUSEKA (GITHUB) +254111421356",
+  "symbols": [
+   "R_50"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_177b838fea"
+ },
+ {
+  "file": "deriv-bots-xml/BinaryBotsAfrica [BBA] Free Asians Bot.xml",
+  "repo": "deriv-bots-xml",
+  "name": "BinaryBotsAfrica [BBA] Free Asians Bot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "ASIAND",
+   "ASIANU"
+  ],
+  "trade_type": [
+   "asians"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ASIAND, ASIANU"
+ },
+ {
+  "file": "deriv-bots-xml/BinaryBotsAfrica [BBA] Free Rise and Fall Bot.xml",
+  "repo": "deriv-bots-xml",
+  "name": "BinaryBotsAfrica [BBA] Free Rise and Fall Bot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALLE",
+   "PUTE"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_2f8317655d"
+ },
+ {
+  "file": "deriv-bots-xml/BinaryBotsAfrica [BBA] Free Touch Bot.xml",
+  "repo": "deriv-bots-xml",
+  "name": "BinaryBotsAfrica [BBA] Free Touch Bot",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ONETOUCH"
+ },
+ {
+  "file": "deriv-bots-xml/Binogator Gecko Lite v22.06.14.xml",
+  "repo": "deriv-bots-xml",
+  "name": "Binogator Gecko Lite v22.06.14",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "deriv-bots-xml/Binogator Gecko Pro v22.07.18.xml",
+  "repo": "deriv-bots-xml",
+  "name": "Binogator Gecko Pro v22.07.18",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "deriv-bots-xml/Binogator Mantis (free bot) 22.06.10.xml",
+  "repo": "deriv-bots-xml",
+  "name": "Binogator Mantis (free bot) 22.06.10",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "RESETCALL",
+   "RESETPUT"
+  ],
+  "trade_type": [
+   "reset"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "deriv-bots-xml/Binogator Scuba v22.0.29.xml",
+  "repo": "deriv-bots-xml",
+  "name": "Binogator Scuba v22.0.29",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "deriv-bots-xml/DERIV BOT RISEFALL (AxB)  BY LEWIS LUSEKA (GITHUB) +254111421356.xml",
+  "repo": "deriv-bots-xml",
+  "name": "DERIV BOT RISEFALL (AxB)  BY LEWIS LUSEKA (GITHUB) +254111421356",
+  "symbols": [
+   "R_25"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "deriv-bots-xml/DIGIT DIFFER AABA.xml",
+  "repo": "deriv-bots-xml",
+  "name": "DIGIT DIFFER AABA",
+  "symbols": [
+   "R_50"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_8bf80b8116"
+ },
+ {
+  "file": "deriv-bots-xml/Digit Prime Strategy[2nd June 2022].xml",
+  "repo": "deriv-bots-xml",
+  "name": "Digit Prime Strategy[2nd June 2022]",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_ad19deffff"
+ },
+ {
+  "file": "deriv-bots-xml/DigitDiff_NO_M_V1.xml",
+  "repo": "deriv-bots-xml",
+  "name": "DigitDiff_NO_M_V1",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_2cac06e653"
+ },
+ {
+  "file": "deriv-bots-xml/EVENODD BREAKER.xml",
+  "repo": "deriv-bots-xml",
+  "name": "EVENODD BREAKER",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_fe4a80bf8d"
+ },
+ {
+  "file": "deriv-bots-xml/Lewis Luseka +254111421356 Trade Bot.xml",
+  "repo": "deriv-bots-xml",
+  "name": "Lewis Luseka +254111421356 Trade Bot",
+  "symbols": [
+   "R_50"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_8c1f2883df"
+ },
+ {
+  "file": "deriv-bots-xml/PUT-Lower-v2.xml",
+  "repo": "deriv-bots-xml",
+  "name": "PUT-Lower-v2",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "deriv-bots-xml/Premium Digit Pairing .xml",
+  "repo": "deriv-bots-xml",
+  "name": "Premium Digit Pairing ",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_b59a220de8"
+ },
+ {
+  "file": "deriv-bots-xml/RISE FALL MARUBOZU 3.xml",
+  "repo": "deriv-bots-xml",
+  "name": "RISE FALL MARUBOZU 3",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_5bcee160d9"
+ },
+ {
+  "file": "deriv-bots-xml/RISE FALL RANGER.xml",
+  "repo": "deriv-bots-xml",
+  "name": "RISE FALL RANGER",
+  "symbols": [
+   "R_10"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_4793515d2d"
+ },
+ {
+  "file": "deriv-bots-xml/Upper up.xml",
+  "repo": "deriv-bots-xml",
+  "name": "Upper up",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/attached_assets/2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656.xml",
+  "repo": "ddbot",
+  "name": "2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_c8ed247b38"
+ },
+ {
+  "file": "ddbot/attached_assets/3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657.xml",
+  "repo": "ddbot",
+  "name": "3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_d7209c795c"
+ },
+ {
+  "file": "ddbot/attached_assets/AI_with_Entry_Point_1765711647658.xml",
+  "repo": "ddbot",
+  "name": "AI_with_Entry_Point_1765711647658",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_33b31651ef"
+ },
+ {
+  "file": "ddbot/attached_assets/ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659.xml",
+  "repo": "ddbot",
+  "name": "ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659",
+  "symbols": [
+   "1HZ50V"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_8eb96bb61b"
+ },
+ {
+  "file": "ddbot/attached_assets/AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660.xml",
+  "repo": "ddbot",
+  "name": "AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_364bbce486"
+ },
+ {
+  "file": "ddbot/attached_assets/Accumulators_Pro_Bot_1765711647657.xml",
+  "repo": "ddbot",
+  "name": "Accumulators_Pro_Bot_1765711647657",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/attached_assets/Alpha_Ai_Two_Predictions__1765711647659.xml",
+  "repo": "ddbot",
+  "name": "Alpha_Ai_Two_Predictions__1765711647659",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_77561409c7"
+ },
+ {
+  "file": "ddbot/attached_assets/BINARYTOOL@EVEN&ODD_AI_BOT_(2)_1765711647663.xml",
+  "repo": "ddbot",
+  "name": "BINARYTOOL@EVEN&ODD_AI_BOT_(2)_1765711647663",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "ddbot/attached_assets/BINARYTOOL@EVEN_ODD_THUNDER_AI_PRO_BOT_1765711647662.xml",
+  "repo": "ddbot",
+  "name": "BINARYTOOL@EVEN_ODD_THUNDER_AI_PRO_BOT_1765711647662",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITODD",
+   "DIGITEVEN"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "ddbot/attached_assets/BINARYTOOL@_DIFFER_V2.0_(1)_(1)_1765711647662.xml",
+  "repo": "ddbot",
+  "name": "BINARYTOOL@_DIFFER_V2.0_(1)_(1)_1765711647662",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "ddbot/attached_assets/BINARYTOOL_WIZARD_AI_BOT_1765711647661.xml",
+  "repo": "ddbot",
+  "name": "BINARYTOOL_WIZARD_AI_BOT_1765711647661",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "ddbot/attached_assets/BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660.xml",
+  "repo": "ddbot",
+  "name": "BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_2b93a6c84e"
+ },
+ {
+  "file": "ddbot/public/bots/2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656.xml",
+  "repo": "ddbot",
+  "name": "2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "ddbot/public/bots/3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657.xml",
+  "repo": "ddbot",
+  "name": "3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "ddbot/public/bots/AI_with_Entry_Point_1765711647658.xml",
+  "repo": "ddbot",
+  "name": "AI_with_Entry_Point_1765711647658",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "ddbot/public/bots/ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659.xml",
+  "repo": "ddbot",
+  "name": "ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659",
+  "symbols": [
+   "1HZ50V"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "ddbot/public/bots/AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660.xml",
+  "repo": "ddbot",
+  "name": "AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "ddbot/public/bots/Accumulators_Pro_Bot_1765711647657.xml",
+  "repo": "ddbot",
+  "name": "Accumulators_Pro_Bot_1765711647657",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/public/bots/Alpha_Ai_Two_Predictions__1765711647659.xml",
+  "repo": "ddbot",
+  "name": "Alpha_Ai_Two_Predictions__1765711647659",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "ddbot/public/bots/BINARYTOOL@EVEN&ODD_AI_BOT_(2)_1765711647663.xml",
+  "repo": "ddbot",
+  "name": "BINARYTOOL@EVEN&ODD_AI_BOT_(2)_1765711647663",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "ddbot/public/bots/BINARYTOOL@EVEN_ODD_THUNDER_AI_PRO_BOT_1765711647662.xml",
+  "repo": "ddbot",
+  "name": "BINARYTOOL@EVEN_ODD_THUNDER_AI_PRO_BOT_1765711647662",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITODD",
+   "DIGITEVEN"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "ddbot/public/bots/BINARYTOOL@_DIFFER_V2.0_(1)_(1)_1765711647662.xml",
+  "repo": "ddbot",
+  "name": "BINARYTOOL@_DIFFER_V2.0_(1)_(1)_1765711647662",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "ddbot/public/bots/BINARYTOOL_WIZARD_AI_BOT_1765711647661.xml",
+  "repo": "ddbot",
+  "name": "BINARYTOOL_WIZARD_AI_BOT_1765711647661",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "sends data to Telegram or a web hook (risky)"
+ },
+ {
+  "file": "ddbot/public/bots/BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660.xml",
+  "repo": "ddbot",
+  "name": "BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "exact duplicate of another bot"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Alternate Even-Odd.xml",
+  "repo": "ddbot",
+  "name": "Alternate Even-Odd",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_78dfea169d"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Get previous tick candle or RSI.xml",
+  "repo": "ddbot",
+  "name": "Get previous tick candle or RSI",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Get the last digit after purchase.xml",
+  "repo": "ddbot",
+  "name": "Get the last digit after purchase",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Great Martingale.xml",
+  "repo": "ddbot",
+  "name": "Great Martingale",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_61bc74a5f3"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/alternate call put on loss.xml",
+  "repo": "ddbot",
+  "name": "alternate call put on loss",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_b73e5d2dd9"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/buy_on_desired_net_profit.xml",
+  "repo": "ddbot",
+  "name": "buy_on_desired_net_profit",
+  "symbols": [
+   "frxAUDJPY"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_5e39067814"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/is candle new package.xml",
+  "repo": "ddbot",
+  "name": "is candle new package",
+  "symbols": [],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/macd_signal_range.xml",
+  "repo": "ddbot",
+  "name": "macd_signal_range",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_bd460eb8db"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/martingale_alternate_even_odd.xml",
+  "repo": "ddbot",
+  "name": "martingale_alternate_even_odd",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/moving-average-example.xml",
+  "repo": "ddbot",
+  "name": "moving-average-example",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_60badd3608"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/pause 10s after 3 runs.xml",
+  "repo": "ddbot",
+  "name": "pause 10s after 3 runs",
+  "symbols": [],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_97d1f27bfb"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/rsi call put.xml",
+  "repo": "ddbot",
+  "name": "rsi call put",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_a2229c786e"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/simple_three_line_strike.xml",
+  "repo": "ddbot",
+  "name": "simple_three_line_strike",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_13fce96a8b"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/sma_compare_threshold.xml",
+  "repo": "ddbot",
+  "name": "sma_compare_threshold",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_76de53aef0"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/switch_barrier_sign.xml",
+  "repo": "ddbot",
+  "name": "switch_barrier_sign",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "Higher/Lower with barrier offsets is not supported yet"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/wait 3 mins after 3 loss.xml",
+  "repo": "ddbot",
+  "name": "wait 3 mins after 3 loss",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_cd0f65a1a1"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/money-management/index.xml",
+  "repo": "ddbot",
+  "name": "index",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/money-management/stop_loss.xml",
+  "repo": "ddbot",
+  "name": "stop_loss",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/money-management/take_profit.xml",
+  "repo": "ddbot",
+  "name": "take_profit",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/money-management/take_profit_and_stop_loss.xml",
+  "repo": "ddbot",
+  "name": "take_profit_and_stop_loss",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/price-actions/three line strike.xml",
+  "repo": "ddbot",
+  "name": "three line strike",
+  "symbols": [],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/3 same candle colors.xml",
+  "repo": "ddbot",
+  "name": "3 same candle colors",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_fd9e57f0a6"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/Candle Analysis Revised.xml",
+  "repo": "ddbot",
+  "name": "Candle Analysis Revised",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_31fff79ffb"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/Greate Martingale.xml",
+  "repo": "ddbot",
+  "name": "Greate Martingale",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/Use last digit in trade definition.xml",
+  "repo": "ddbot",
+  "name": "Use last digit in trade definition",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_e42e7219c6"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate 3 times then change order (1).xml",
+  "repo": "ddbot",
+  "name": "alternate 3 times then change order (1)",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_e6f9f8690a"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate call put martingale.xml",
+  "repo": "ddbot",
+  "name": "alternate call put martingale",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate call put on new candle.xml",
+  "repo": "ddbot",
+  "name": "alternate call put on new candle",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_8fb7a49ef6"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate-call-up-on-two-loss.xml",
+  "repo": "ddbot",
+  "name": "alternate-call-up-on-two-loss",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_a70f7cd820"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/dalembert_predefined_params.xml",
+  "repo": "ddbot",
+  "name": "dalembert_predefined_params",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "additive loss recovery",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_fe2eabe6b8"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/fixed package for carloscarraro.xml",
+  "repo": "ddbot",
+  "name": "fixed package for carloscarraro",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_12c0dbdaa8"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/get last digit after purchase.xml",
+  "repo": "ddbot",
+  "name": "get last digit after purchase",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/green_or_red_on_new_candle.xml",
+  "repo": "ddbot",
+  "name": "green_or_red_on_new_candle",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/is stripes pattern.xml",
+  "repo": "ddbot",
+  "name": "is stripes pattern",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/last digit demo.xml",
+  "repo": "ddbot",
+  "name": "last digit demo",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITMATCH",
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_3d8ed431c3"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/martingale_alternate_even_odd_with_timeout.xml",
+  "repo": "ddbot",
+  "name": "martingale_alternate_even_odd_with_timeout",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/prediction example.xml",
+  "repo": "ddbot",
+  "name": "prediction example",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITMATCH",
+   "DIGITDIFF"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_fd511ec324"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/reset_martingale_after_5_loss.xml",
+  "repo": "ddbot",
+  "name": "reset_martingale_after_5_loss",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/reset_martingale_after_5_trades.xml",
+  "repo": "ddbot",
+  "name": "reset_martingale_after_5_trades",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/start martingale after 2 loss.xml",
+  "repo": "ddbot",
+  "name": "start martingale after 2 loss",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITEVEN"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/static_stake_martingale.xml",
+  "repo": "ddbot",
+  "name": "static_stake_martingale",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_ebe73156a8"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/switch_contract_type_on_loss_with_martingale.xml",
+  "repo": "ddbot",
+  "name": "switch_contract_type_on_loss_with_martingale",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [],
+  "trade_type": [
+   "evenodd"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/two predictions.xml",
+  "repo": "ddbot",
+  "name": "two predictions",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "DIGITMATCH"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "recovery": "fixed",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_63e3253b60"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/var_set_test.xml",
+  "repo": "ddbot",
+  "name": "var_set_test",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [],
+  "trade_type": [
+   "risefall"
+  ],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: callput"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/risk-management/dalembert.xml",
+  "repo": "ddbot",
+  "name": "dalembert",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/risk-management/martingale reset on expected.xml",
+  "repo": "ddbot",
+  "name": "martingale reset on expected",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/risk-management/martingale.xml",
+  "repo": "ddbot",
+  "name": "martingale",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/risk-management/oscars_grind.xml",
+  "repo": "ddbot",
+  "name": "oscars_grind",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/body_percentage.xml",
+  "repo": "ddbot",
+  "name": "body_percentage",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/index.xml",
+  "repo": "ddbot",
+  "name": "index",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "downloads code from a URL at start-up (risky)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/is candle new.xml",
+  "repo": "ddbot",
+  "name": "is candle new",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/is stripes pattern.xml",
+  "repo": "ddbot",
+  "name": "is stripes pattern",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/is_downtrend.xml",
+  "repo": "ddbot",
+  "name": "is_downtrend",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/is_uptrend.xml",
+  "repo": "ddbot",
+  "name": "is_uptrend",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/lower_shadow_percentage.xml",
+  "repo": "ddbot",
+  "name": "lower_shadow_percentage",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/test_suite.xml",
+  "repo": "ddbot",
+  "name": "test_suite",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/upper_shadow_percentage.xml",
+  "repo": "ddbot",
+  "name": "upper_shadow_percentage",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/external/bot-skeleton/scratch/xml/main.xml",
+  "repo": "ddbot",
+  "name": "main",
+  "symbols": [],
+  "contracts": [],
+  "trade_type": [],
+  "recovery": "fixed",
+  "runnable": false,
+  "why": "not a bot (template or helper library)"
+ },
+ {
+  "file": "ddbot/src/xml/1_3_2_6.xml",
+  "repo": "ddbot",
+  "name": "1_3_2_6",
+  "symbols": [
+   "JD10"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "compounding after wins",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_7d0d3ea208"
+ },
+ {
+  "file": "ddbot/src/xml/accumulators_dalembert.xml",
+  "repo": "ddbot",
+  "name": "accumulators_dalembert",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "additive loss recovery",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/src/xml/accumulators_dalembert_on_stat_reset.xml",
+  "repo": "ddbot",
+  "name": "accumulators_dalembert_on_stat_reset",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "additive loss recovery",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/src/xml/accumulators_martingale.xml",
+  "repo": "ddbot",
+  "name": "accumulators_martingale",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/src/xml/accumulators_martingale_on_stat_reset.xml",
+  "repo": "ddbot",
+  "name": "accumulators_martingale_on_stat_reset",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "martingale",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/src/xml/accumulators_reverse_dalembert.xml",
+  "repo": "ddbot",
+  "name": "accumulators_reverse_dalembert",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "compounding after wins",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/src/xml/accumulators_reverse_dalembert_on_stat_reset.xml",
+  "repo": "ddbot",
+  "name": "accumulators_reverse_dalembert_on_stat_reset",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "compounding after wins",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/src/xml/accumulators_reverse_martingale.xml",
+  "repo": "ddbot",
+  "name": "accumulators_reverse_martingale",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "compounding after wins",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/src/xml/accumulators_reverse_martingale_on_stat_reset.xml",
+  "repo": "ddbot",
+  "name": "accumulators_reverse_martingale_on_stat_reset",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "recovery": "compounding after wins",
+  "runnable": false,
+  "why": "contract type not supported by Quantgent: ACCU"
+ },
+ {
+  "file": "ddbot/src/xml/dalembert.xml",
+  "repo": "ddbot",
+  "name": "dalembert",
+  "symbols": [
+   "WLDAUD"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "additive loss recovery",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_b8caadc1d1"
+ },
+ {
+  "file": "ddbot/src/xml/dalembert_max-stake.xml",
+  "repo": "ddbot",
+  "name": "dalembert_max-stake",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "additive loss recovery",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_577e0c5bec"
+ },
+ {
+  "file": "ddbot/src/xml/martingale.xml",
+  "repo": "ddbot",
+  "name": "martingale",
+  "symbols": [
+   "WLDAUD"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_8f02c0e5cc"
+ },
+ {
+  "file": "ddbot/src/xml/martingale_max-stake.xml",
+  "repo": "ddbot",
+  "name": "martingale_max-stake",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_3507085bd2"
+ },
+ {
+  "file": "ddbot/src/xml/oscars_grind.xml",
+  "repo": "ddbot",
+  "name": "oscars_grind",
+  "symbols": [
+   "WLDAUD"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "compounding after wins",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_746eb8ef5b"
+ },
+ {
+  "file": "ddbot/src/xml/oscars_grind_max-stake.xml",
+  "repo": "ddbot",
+  "name": "oscars_grind_max-stake",
+  "symbols": [
+   "R_100"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "martingale",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_b008b8afd1"
+ },
+ {
+  "file": "ddbot/src/xml/reverse_dalembert.xml",
+  "repo": "ddbot",
+  "name": "reverse_dalembert",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "compounding after wins",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_82531e17b6"
+ },
+ {
+  "file": "ddbot/src/xml/reverse_martingale.xml",
+  "repo": "ddbot",
+  "name": "reverse_martingale",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "recovery": "compounding after wins",
+  "runnable": true,
+  "why": "runs on synthetic indices with Quantgent's risk-engine stakes (its own stake and recovery are ignored)",
+  "id": "xml_473af4bd31"
+ }
+]

@@ -35,6 +35,28 @@
   * **Broker checks:** the Multiplier buy/sell path is fixture-tested only. It still needs the authenticated demo
     run to confirm Deriv's live `buy`, `proposal_open_contract` and `sell` behaviour for Multipliers.
 
+### Added in the same release: drawing, explanations, reviews, real-money option, every safe bot
+
+* **Chart drawing:** on candles, the chart draws the bot's own structure:
+  * support/resistance zones with touch counts, and swing trendlines;
+  * the open position's entry, stop-loss and take-profit;
+  * markers for settled trades.
+* **What is happening:** this panel explains the structure, the bot's decision on each candle and any open position.
+* **Professional review** (computed, not AI):
+  * stats with 95% ranges, break-even and drawdown;
+  * risk state and the research gates.
+* **AI review:** the owner's Assimilis model explains that review in plain English. It never decides trades.
+* **Real money (option for every market and bot, gold and Multipliers included).** The existing gates still apply:
+  24 hours of demo evidence, the review receipt, the verified account and explicit caps. It also needs:
+  * a reconciled demo trade for that strategy on that market;
+  * an explicit tick-box when the research has not validated the strategy;
+  * a separate cap on the Multiplier stake.
+* **116 bots from the three repositories run with their own logic** (`bots/`, `modules/quantgent/xmlBot.js`).
+  * Risky files are excluded: 18 download code from a URL, 13 message Telegram.
+  * Their stakes, martingale and loss recovery are ignored.
+  * `node tools/bots-replay.js` replays all of them on the recorded ticks (`research/reports/BOTS_REPLAY.md`):
+    across 222 bot-and-index tests, none shows evidence of making money.
+
 ### Switching the server to this release (owner, on the server)
 
 This is a new release directory: pulling `main` does not change the running service. As root on the VPS:
