@@ -484,3 +484,15 @@
     init();
   }
 })();
+
+// Deep link: index.html?tool=<name> opens one native tool (Assimilis World shows tools this way).
+// Fixed table: the link can only pick one of these, never an arbitrary global.
+(function openToolFromLink(){
+  try{
+    const want=new URLSearchParams(location.search).get('tool');
+    const table={'carmic':'AssimilisCarmic','chappa':'AssimilisChappa','quantgent-hud':'AssimilisQuantgentHud','agent-reach':'AssimilisAgentReach','uwi':'AssimilisUwi','system-map':'AssimilisMemory'};
+    if(!want||!Object.prototype.hasOwnProperty.call(table,want))return;
+    const go=()=>{const g=window[table[want]];if(g&&typeof g.open==='function')g.open();};
+    if(document.readyState==='complete')setTimeout(go,400);else window.addEventListener('load',()=>setTimeout(go,400),{once:true});
+  }catch(_){/* no deep link */}
+})();

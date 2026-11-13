@@ -57,7 +57,9 @@
     table:       { icon: '📋', label: 'Data Table',                           group: 'grp-data',         w: 400, h: 300 },
     frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 },
     mpu:         { icon: '🗄️', label: 'MPU (Memory Processing Unit)',         group: 'grp-mpu',          w: 480, h: 520 },
-    tpu:         { icon: '⏱️', label: 'TPU (Token Processing Unit)',          group: 'grp-tpu',          w: 480, h: 560 }
+    tpu:         { icon: '⏱️', label: 'TPU (Token Processing Unit)',          group: 'grp-tpu',          w: 480, h: 560 },
+    app:         { icon: '🧰', label: 'Tool',                                 group: 'grp-tools',        w: 360, h: 330 },
+    sysmap:      { icon: '🌌', label: 'System view (Assimilis Memory)',       group: 'grp-tools',        w: 780, h: 580 }
   };
 
   // --------------------------------------------------------------------------
@@ -119,6 +121,14 @@
     chat:     '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/>',
     terminal: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>',
     gauge:    '<path d="M4.2 16.5a8.2 8.2 0 1 1 15.6 0"/><path d="M12 16.2l4.2-5.2"/><circle cx="12" cy="16.2" r="1.4"/>',
+    galaxy:   '<circle cx="12" cy="12" r="2.2"/><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(-25 12 12)"/><circle cx="19.2" cy="8.6" r="1.1"/><circle cx="5.4" cy="15.2" r="0.9"/>',
+    grid:     '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+    cap:      '<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5v4.2c1.4 1.5 3.3 2.3 5.5 2.3s4.1-.8 5.5-2.3v-4.2M21.5 9.5v5"/>',
+    film:     '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 5v14M16.5 5v14M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/>',
+    shield:   '<path d="M12 3.5l7.5 2.8v5.4c0 4.4-3.1 7.6-7.5 8.8-4.4-1.2-7.5-4.4-7.5-8.8V6.3z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+    trend:    '<path d="M3.5 17.5l5.5-5.5 3.5 3.5 7.5-7.5"/><path d="M15 8h5v5"/>',
+    radar:    '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/>',
+    brush:    '<path d="M14.5 4.5l5 5-7.8 7.8-5-5z"/><path d="M6.7 12.3c-2.4.4-3.2 2.3-3.2 4.2 0 1.2-.5 2-1 2.5 3.5.6 6.6-.6 7.2-3.7"/>',
     memory:   '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>'
   };
 
@@ -127,7 +137,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy'
   };
 
   function svgIcon(name, size) {
@@ -182,7 +192,8 @@
     { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#8a9bb5', open: true },
     { id: 'grp-mpu',          name: 'Memory (MPU)',       color: '#a3b8d6', open: true },
     { id: 'grp-tpu',          name: 'Efficiency (TPU)',   color: '#d4b483', open: true },
-    { id: 'grp-convo',        name: 'Conversations',      color: '#5fb08f', open: true }
+    { id: 'grp-convo',        name: 'Conversations',      color: '#5fb08f', open: true },
+    { id: 'grp-tools',        name: 'Tools',              color: '#9d8ec7', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -1400,6 +1411,23 @@
       }, extra || {});
     }
 
+    if (type === 'app') {
+      return Object.assign(base, {
+        appId: (extra && extra.appId) || 'wahgwan',
+        appStatus: '',
+        appDoing: '',
+        ports: (extra && extra.ports) || { out: { mode: 'out', label: 'STATUS', side: 'right', top: 12, title: 'What this tool is doing now, as text' } }
+      }, extra || {});
+    }
+
+    if (type === 'sysmap') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'Assimilis Memory',
+        smShow: { server: true, world: true, tools: true, memory: true },
+        ports: (extra && extra.ports) || { out: { mode: 'out', label: 'SYSTEM', side: 'right', top: 12, title: 'A report on the server, this canvas, memory and tools' } }
+      }, extra || {});
+    }
+
     if (type === 'api') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'REST API Client',
@@ -1546,6 +1574,12 @@
       }
       case 'tpu': {
         return obj.output || '';
+      }
+      case 'app': {
+        return appReport(obj);
+      }
+      case 'sysmap': {
+        return sysmapReport(obj);
       }
       case 'tasks': case 'board': case 'skills': case 'agents': case 'logs': {
         return (obj.rows || []).slice(0, 60).map((r) => `- ${r.title}${r.sub ? ' — ' + r.sub : ''}${r.status ? ' (' + r.status + ')' : ''}`).join('\n');
@@ -2137,6 +2171,12 @@
     if (obj.type === 'api') {
       return `[REST API Object "${obj.title}" (${obj.id}) — ${obj.method} ${obj.endpoint} | Status: ${obj.responseStatus || 'uncalled'} (${obj.elapsedMs || 0}ms)]:\n` +
         `Response Data:\n${typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || '(empty)')}`;
+    }
+    if (obj.type === 'app') {
+      return `[Tool "${obj.title}" (${obj.id})]: ${appReport(obj)}`;
+    }
+    if (obj.type === 'sysmap') {
+      return `[Assimilis Memory, System view (${obj.id})]:\n` + sysmapReport(obj);
     }
     if (DASH_SPECS[obj.type]) {
       return `[${(TYPE_META[obj.type] || {}).label || obj.type} "${obj.title}" (${obj.id}), ${(obj.rows || []).length} items]:\n` + (getObjectOutputData(obj, 'out') || '(empty)');
@@ -3622,6 +3662,9 @@
         text = last ? last.content : '';
       } else if (obj.type === 'frame') {
         text = `${getFrameMemberObjects(obj).length} objects`;
+      } else if (obj.type === 'app') {
+        const spec = APP_SPECS[obj.appId] || {};
+        text = obj.appStatus ? (STATE_WORDS[obj.appStatus] || obj.appStatus) + (obj.appDoing ? ': ' + obj.appDoing : '') : (spec.does || []).join(' · ');
       } else {
         text = getObjectOutputData(obj, 'out');
       }
@@ -3632,10 +3675,10 @@
 
   function summaryHtml(obj) {
     const meta = TYPE_META[obj.type] || TYPE_META.note;
-    const typeLabel = String(meta.label || obj.type).replace(/\s*\(.*\)\s*$/, '');
+    const typeLabel = obj.type === 'app' && APP_SPECS[obj.appId] ? APP_SPECS[obj.appId].tagline : String(meta.label || obj.type).replace(/\s*\(.*\)\s*$/, '');
     const text = objectSummaryText(obj);
     return `<div class="obj-summary-in" title="${escHtml(obj.title)}">
-        <div class="obj-sum-top"><span class="obj-sum-ico">${typeIcon(obj.type, 18)}</span><span class="obj-sum-title">${escHtml(obj.title)}</span></div>
+        <div class="obj-sum-top"><span class="obj-sum-ico">${objIcon(obj, 18)}</span><span class="obj-sum-title">${escHtml(obj.title)}</span></div>
         <div class="obj-sum-type">${escHtml(typeLabel)}<span class="obj-run-slot">${runPillHtml(obj.id)}</span></div>
         ${text ? `<div class="obj-sum-text">${escHtml(text)}</div>` : ''}
       </div>`;
@@ -3703,7 +3746,19 @@
     if (/^(show everything|overview|zoom out|fit|show all)$/.test(lower)) { AssimilisWorld.fitWorld(); return 'Showing everything'; }
     let m = /^(open|show( me)?|go to|goto|find|take me to|where is|where'?s)\s+(the |my )?(.+)$/i.exec(t);
     if (m) {
-      const hit = searchObjects(m[4])[0];
+      const word0 = m[4].toLowerCase().trim();
+      const app = APP_WORDS.find(([re]) => re.test(word0));
+      if (app && app[1] === 'all') { spawnAllTools(); return 'Showing the tools of Assimilis'; }
+      // A tool word always means the tool; only plain "memory" may mean a memory store on the canvas.
+      const hit = app && word0 !== 'memory' ? null : searchObjects(m[4])[0];
+      const appObj = app && state.objects.find((o) => (app[1] === 'sysmap' ? o.type === 'sysmap' : o.type === 'app' && o.appId === app[1]));
+      if (app && (!hit || appObj)) {
+        const made = appObj || spawnApp(app[1], { quiet: true });
+        const spec = APP_SPECS[app[1]];
+        const opens = /^open/i.test(m[1]) && (app[1] === 'sysmap' || (spec && spec.embed));
+        flyToObject(made.id).then(() => { if (opens && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id); });
+        return `${opens ? 'Opened' : 'Showing'} ${made.title}`;
+      }
       if (!hit) {
         // "open logs" / "show my tasks": create the object if it does not exist yet.
         const word = m[4].toLowerCase().trim();
@@ -4143,6 +4198,754 @@
     return (obj.rows || []).find((r) => String(r.id) === id);
   }
 
+  // ==========================================================================
+  // B4: the tools of Assimilis as objects, and Assimilis Memory's System view.
+  // ==========================================================================
+  // url: where the tool lives. embed: a page of this app that may be framed
+  // (same origin), or null when the tool's own page forbids framing; it then
+  // opens in its own tab. live: its node on the server's live map (status).
+  const APP_SPECS = {
+    wahgwan:      { name: 'Wha Gwan', tagline: 'WhatsApp for your business', glyph: 'chat', color: '#5fb08f',
+                    does: ['Client chats', 'AI replies', 'Hunt mode', 'Follow-ups'], url: '/wahgwan', embed: null, live: 'wahgwan' },
+    hes:          { name: 'HES', tagline: 'Human Efficiency System', glyph: 'pulse', color: '#d4b483',
+                    does: ['Stats', 'Quests', 'Abilities', 'Calendar and money'], url: '/hes', embed: null, live: 'hes' },
+    uwi:          { name: 'UWI Academic', tagline: 'Study desk for UWI Mona', glyph: 'cap', color: '#7fa3c4',
+                    does: ['Courses', 'Coursework and deadlines', 'Timetable', 'Study planner'], url: '../uwi', embed: '../uwi' },
+    carmic:       { name: 'Carmic Studio', tagline: 'Scenes, images and video', glyph: 'film', color: '#c48b7c',
+                    does: ['Scene editing', 'Design Library images', 'Proof sheets', 'MP4 export'], url: '../?tool=carmic', embed: '../?tool=carmic' },
+    chappa:       { name: 'Chappa', tagline: 'Security mode', glyph: 'shield', color: '#e5534b',
+                    does: ["OSINT: God's Red Eye", 'Blue team: Sekki', 'Red team: Malgent (not built yet)'], url: '../chappa', embed: '../chappa', live: 'security' },
+    quantgent:    { name: 'Quantgent', tagline: 'Deriv trading desk', glyph: 'trend', color: '#e0a43a',
+                    does: ['Live charts', 'Strategy lab', 'Demo-first trading bot'], url: '../?tool=quantgent-hud', embed: '../?tool=quantgent-hud', probe: 'quantgent' },
+    'agent-reach': { name: 'Agent Reach', tagline: 'Reads the web for your agent', glyph: 'radar', color: '#9d8ec7',
+                    does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '../?tool=agent-reach', embed: '../?tool=agent-reach' },
+    opendesign:   { name: 'Assimilis Design', tagline: 'Design workspace for agents', glyph: 'brush', color: '#b98aa2',
+                    does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null }
+  };
+  const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign'];
+  // Words for the prompt bar: "open quantgent", "show the system".
+  const APP_WORDS = [
+    [/^(wha ?gwan|whatsapp|business whatsapp)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
+    [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'], [/^(carmic|carmic studio|studio)$/, 'carmic'],
+    [/^(chappa|security|osint|sekki)$/, 'chappa'], [/^(quantgent|trading|trading desk|deriv)$/, 'quantgent'],
+    [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'],
+    [/^(memory|assimilis memory|system|system view|system map|live map|the system|galaxy)$/, 'sysmap'],
+    [/^(tools|all tools|the tools|my tools|apps)$/, 'all']
+  ];
+  const STATE_WORDS = { active: 'Working now', ok: 'Running', idle: 'Idle', warning: 'Needs a look', down: 'Down', off: 'Not set up', unknown: 'Not reported' };
+  const STATE_COLORS = { active: '#5fb08f', ok: '#3d8c6e', idle: '#7fa3c4', warning: '#e0a43a', down: '#e5534b', off: '#5b6473', unknown: '#5b6473' };
+
+  // One live-map request serves every tool card and System view at once.
+  let liveMapCache = null;
+  let liveMapAt = 0;
+  let liveMapPending = null;
+  function fetchLiveMap(force) {
+    if (!force && liveMapCache && Date.now() - liveMapAt < 10000) return Promise.resolve(liveMapCache);
+    if (liveMapPending) return liveMapPending;
+    liveMapPending = assimilisApi('/api/assimilis/live-map')
+      .then((d) => { liveMapCache = Object.assign({ nodes: [], edges: [] }, d); return liveMapCache; })
+      .catch((e) => { liveMapCache = { error: e.message || String(e), nodes: [], edges: [] }; return liveMapCache; })
+      .finally(() => { liveMapAt = Date.now(); liveMapPending = null; });
+    return liveMapPending;
+  }
+
+  function objIcon(obj, size) {
+    if (obj && obj.type === 'app' && APP_SPECS[obj.appId]) return svgIcon(APP_SPECS[obj.appId].glyph, size);
+    return typeIcon(obj ? obj.type : 'note', size);
+  }
+
+  async function appRefresh(obj) {
+    const spec = APP_SPECS[obj.appId];
+    if (!spec || (!spec.live && !spec.probe)) return;
+    let status = 'unknown';
+    let doing = '';
+    try {
+      if (spec.probe === 'quantgent') {
+        const d = await assimilisApi('/api/assimilis/quantgent/status');
+        status = d && d.available ? 'ok' : 'off';
+        doing = d && d.available ? 'The trading service is answering.' : String((d && d.error) || 'Not running.');
+      } else {
+        const map = await fetchLiveMap(false);
+        const n = (map.nodes || []).find((x) => x.id === spec.live);
+        if (n) { status = n.state || 'unknown'; doing = n.doing || n.summary || ''; }
+        else doing = map.error ? 'Status unavailable: ' + map.error : '';
+      }
+    } catch (e) {
+      doing = 'Status unavailable: ' + (e.message || String(e));
+    }
+    obj.appStatus = status;
+    obj.appDoing = String(doing || '').slice(0, 240);
+    obj.appCheckedAt = Date.now();
+    updateAppDom(obj);
+    propagateDownstreamFrom(obj.id);
+  }
+
+  function buildAppBodyHtml(obj) {
+    const spec = APP_SPECS[obj.appId];
+    if (!spec) return '<div class="o-pad">This tool is not available here.</div>';
+    if (obj.id === maximizedObjId && spec.embed) {
+      // Only while in full view: the tool page loads when you open it, never on the canvas.
+      return `<div class="app-frame-wrap"><iframe class="app-frame" src="${escHtml(spec.embed)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+    }
+    const st = obj.appStatus || '';
+    return `<div class="app-card" style="--app:${spec.color}">
+        <div class="app-hero">
+          <span class="app-tile">${svgIcon(spec.glyph, 28)}</span>
+          <div class="app-names"><div class="app-name">${escHtml(spec.name)}</div><div class="app-tag">${escHtml(spec.tagline)}</div></div>
+          ${st ? `<span class="app-state" style="--st:${STATE_COLORS[st] || STATE_COLORS.unknown}"><i></i>${escHtml(STATE_WORDS[st] || st)}</span>` : ''}
+        </div>
+        ${obj.appDoing ? `<div class="app-doing">${escHtml(obj.appDoing)}</div>` : ''}
+        <ul class="app-does">${spec.does.map((d) => `<li>${escHtml(d)}</li>`).join('')}</ul>
+        <div class="app-actions">
+          ${spec.embed ? `<button class="o-btn go" onclick="AssimilisWorld.openApp('${obj.id}')">${svgIcon('expand', 13)}Open here</button>` : ''}
+          <a class="o-btn${spec.embed ? '' : ' go'}" href="${escHtml(spec.url)}" target="_blank" rel="noopener">${svgIcon('right', 13)}${spec.embed ? 'New tab' : 'Open'}</a>
+          ${spec.live || spec.probe ? `<button class="o-btn" title="Check status" aria-label="Check status" onclick="AssimilisWorld.appRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>` : ''}
+        </div>
+        ${spec.embed ? '' : '<div class="app-note">Opens in its own tab: this tool does not allow being shown inside another page.</div>'}
+      </div>`;
+  }
+
+  function updateAppDom(obj) {
+    if (obj.id === maximizedObjId) return;          // never reload a tool that is open
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) bodyEl.innerHTML = buildAppBodyHtml(obj);
+    if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+  }
+
+  function appReport(obj) {
+    const spec = APP_SPECS[obj.appId];
+    if (!spec) return obj.title || '';
+    const st = obj.appStatus ? STATE_WORDS[obj.appStatus] || obj.appStatus : (spec.live || spec.probe ? 'Not checked yet' : 'Ready');
+    return `${spec.name} (${spec.tagline}): ${st}${obj.appDoing ? '. ' + obj.appDoing : ''}`;
+  }
+
+  function spawnApp(appId, opts) {
+    if (appId === 'sysmap') return spawnSystemView(opts);
+    const spec = APP_SPECS[appId];
+    if (!spec) return null;
+    const have = state.objects.find((o) => o.type === 'app' && o.appId === appId);
+    if (have && !(opts && opts.duplicate)) { flyToObject(have.id); return have; }
+    const o = AssimilisWorld.spawnObject('app', opts && opts.x, opts && opts.y, { appId, title: spec.name });
+    if (!(opts && opts.quiet)) flyToObject(o.id);
+    return o;
+  }
+
+  function spawnSystemView(opts) {
+    const have = state.objects.find((o) => o.type === 'sysmap');
+    if (have) { flyToObject(have.id); return have; }
+    const o = AssimilisWorld.spawnObject('sysmap', opts && opts.x, opts && opts.y);
+    if (!(opts && opts.quiet)) flyToObject(o.id);
+    return o;
+  }
+
+  // "open tools": every tool, laid out in a frame, plus Assimilis Memory.
+  function spawnAllTools() {
+    const missing = APP_ORDER.filter((id) => !state.objects.some((o) => o.type === 'app' && o.appId === id));
+    const frame0 = state.objects.find((o) => o.type === 'frame' && o.toolsDock);
+    if (!missing.length && frame0) { flyToObject(frame0.id); return frame0; }
+    const vp = document.getElementById('worldViewport');
+    const r = vp.getBoundingClientRect();
+    const cols = 4, cw = TYPE_META.app.w, ch = TYPE_META.app.h, gap = 40, pad = 40, top = 70;
+    const rows = Math.ceil(missing.length / cols);
+    const fw = cols * cw + (cols - 1) * gap + pad * 2;
+    const fh = Math.max(1, rows) * ch + (Math.max(1, rows) - 1) * gap + pad + top;
+    const cx = (r.width * 0.5 - state.panX) / state.zoom;
+    const cy = (r.height * 0.5 - state.panY) / state.zoom;
+    const spot = findFreeSpot(cx - fw / 2, cy - fh / 2, fw, fh);
+    const frame = frame0 || AssimilisWorld.spawnObject('frame', Math.round(spot.x), Math.round(spot.y), { title: 'Tools of Assimilis', w: fw, h: fh, toolsDock: true });
+    missing.forEach((id, i) => {
+      spawnApp(id, { x: frame.x + pad + (i % cols) * (cw + gap), y: frame.y + top + Math.floor(i / cols) * (ch + gap), quiet: true });
+    });
+    rebuildObjectElement(frame);
+    flyToObject(frame.id);
+    return frame;
+  }
+
+  // ---- Assimilis Memory: the System view ------------------------------------
+  // A live galaxy of everything Assimilis is: the parts running on this server
+  // (from the live map), this canvas and its wires, the tools, the memory
+  // stores and the conversations. Physics follow the graph rules in AGENTS.md:
+  // Coulomb repulsion k/(d^2+100), polar seeding around hubs, capsule labels
+  // that never overlap, drag to pan, wheel to zoom (0.3x to 3x), reset.
+  const SM_K = 30000;
+  const SM_MAX_LEAVES = 240;
+  const SM_GROUP_COLORS = { core: '#5fb08f', server: '#7fa3c4', world: '#b5a283', tools: '#9d8ec7', memory: '#a3b8d6', convos: '#c48b7c' };
+  const smRuntime = new Map();     // objId -> layout and view (not saved)
+
+  function smRt(obj) {
+    let rt = smRuntime.get(obj.id);
+    if (!rt) {
+      rt = { nodes: [], links: [], byId: new Map(), pos: new Map(), panX: 0, panY: 0, zoom: 0.85, alpha: 1, raf: 0,
+             hover: null, selected: null, sig: '', t0: Date.now(), stars: [] };
+      for (let i = 0; i < 90; i += 1) rt.stars.push([Math.random(), Math.random(), Math.random() * 1.2 + 0.2]);
+      smRuntime.set(obj.id, rt);
+    }
+    return rt;
+  }
+
+  function smShow(obj) {
+    return Object.assign({ server: true, world: true, tools: true, memory: true }, obj.smShow || {});
+  }
+
+  function smWorldSig() {
+    return state.objects.length + ':' + state.wires.length + ':' + state.objects.map((o) => o.id + (o.appStatus || '') + o.title.length).join('').length;
+  }
+
+  function sysmapBuildGraph(obj) {
+    const rt = smRt(obj);
+    const show = smShow(obj);
+    const live = liveMapCache && !liveMapCache.error && (liveMapCache.nodes || []).length ? liveMapCache : null;
+    const N = [];
+    const L = [];
+    const seen = new Set();
+    let leaves = 0;
+    const add = (n) => {
+      if (seen.has(n.id)) return null;
+      if (n.kind === 'leaf') { if (leaves >= SM_MAX_LEAVES) return null; leaves += 1; }
+      seen.add(n.id);
+      N.push(n);
+      if (n.parent) L.push({ a: n.parent, b: n.id, kind: 'contains' });
+      return n;
+    };
+    const core = live && live.nodes.find((n) => n.id === 'assimilis');
+    add({ id: 'core', label: 'Assimilis', kind: 'core', group: 'core', state: core ? core.state : 'unknown',
+          info: 'Everything Assimilis is and remembers, live.', doing: core ? core.doing : '' });
+    const sid = (id) => (id === 'assimilis' ? 'core' : 'srv:' + id);
+    if (show.server) {
+      if (live) {
+        live.nodes.filter((n) => n.id !== 'assimilis' && (n.layer || 0) <= 2).forEach((n) => add({
+          id: sid(n.id), label: n.label, kind: (n.layer || 0) <= 1 ? 'hub' : 'leaf', group: 'server', state: n.state,
+          parent: n.parent ? sid(n.parent) : 'core', info: n.summary, doing: n.doing, href: n.href }));
+        (live.edges || []).filter((e) => e.kind !== 'contains').forEach((e) => {
+          if (seen.has(sid(e.from)) && seen.has(sid(e.to))) L.push({ a: sid(e.from), b: sid(e.to), kind: 'flow', state: e.state, label: e.label });
+        });
+      } else {
+        add({ id: 'srv:none', label: 'This server', kind: 'hub', group: 'server', parent: 'core', state: 'unknown',
+              info: liveMapCache && liveMapCache.error ? 'The live map is not available: ' + liveMapCache.error : 'Checking the server…' });
+      }
+    }
+    if (show.tools) {
+      add({ id: 'tools', label: 'Tools', kind: 'hub', group: 'tools', parent: 'core', info: 'The tools of Assimilis. Click one to put it on the canvas.' });
+      APP_ORDER.forEach((id) => {
+        const spec = APP_SPECS[id];
+        const onCanvas = state.objects.find((o) => o.type === 'app' && o.appId === id);
+        const ln = live && spec.live && live.nodes.find((n) => n.id === spec.live);
+        add({ id: 'tool:' + id, label: spec.name, kind: 'leaf', group: 'tools', parent: 'tools', appId: id, color: spec.color,
+              state: ln ? ln.state : (onCanvas && onCanvas.appStatus) || '', info: spec.tagline + ': ' + spec.does.join(', ') + '.',
+              doing: ln ? ln.doing : '', objId: onCanvas ? onCanvas.id : null });
+        if (ln && seen.has(sid(spec.live))) L.push({ a: 'tool:' + id, b: sid(spec.live), kind: 'runs' });
+      });
+    }
+    const wireable = new Set();
+    if (show.memory) {
+      const memHub = seen.has('srv:memory') ? 'srv:memory' : 'mem';
+      if (memHub === 'mem') add({ id: 'mem', label: 'Memory', kind: 'hub', group: 'memory', parent: 'core', info: 'Memory stores on this canvas.' });
+      state.objects.filter((o) => o.type === 'mpu').forEach((o) => {
+        const n = add({ id: 'obj:' + o.id, label: o.title, kind: 'leaf', group: 'memory', parent: memHub, objId: o.id,
+                        info: `Memory store${o.stats ? ', ' + o.stats.count + ' memories' : ''}. Wire it to an object to give that object access.` });
+        if (n) wireable.add(o.id);
+      });
+    }
+    if (show.world) {
+      const objs = state.objects.filter((o) => !o.isConversation && !['mpu', 'app', 'sysmap', 'frame'].includes(o.type));
+      add({ id: 'world', label: state.worldName || 'This canvas', kind: 'hub', group: 'world', parent: 'core',
+            info: `${objs.length} objects and ${state.wires.length} wires on this canvas.` });
+      const groupsUsed = [...new Set(objs.map((o) => o.groupId))];
+      groupsUsed.forEach((gid) => {
+        const g = state.groups.find((x) => x.id === gid) || { name: 'Other', color: SM_GROUP_COLORS.world };
+        add({ id: 'grp:' + gid, label: g.name, kind: 'hub', group: 'world', parent: 'world', color: g.color, small: true });
+      });
+      objs.forEach((o) => {
+        const g = state.groups.find((x) => x.id === o.groupId);
+        const n = add({ id: 'obj:' + o.id, label: o.title, kind: 'leaf', group: 'world', parent: 'grp:' + o.groupId, objId: o.id,
+                        color: g ? g.color : null, info: String((TYPE_META[o.type] || {}).label || o.type) });
+        if (n) wireable.add(o.id);
+      });
+      const convs = conversationObjects();
+      if (convs.length) {
+        add({ id: 'convos', label: 'Conversations', kind: 'hub', group: 'convos', parent: 'core', info: `${convs.length} conversations in the prompt bar.` });
+        convs.forEach((c) => add({ id: 'conv:' + c.id, label: c.title, kind: 'leaf', group: 'convos', parent: 'convos', convId: c.id,
+                                   info: `${(c.messages || []).length} messages.` }));
+      }
+    }
+    state.objects.filter((o) => o.type === 'app').forEach((o) => wireable.add(o.id));
+    state.wires.forEach((w) => {
+      const a = getObject(w.from);
+      const b = getObject(w.to);
+      if (!a || !b) return;
+      const ida = a.type === 'app' ? 'tool:' + a.appId : 'obj:' + a.id;
+      const idb = b.type === 'app' ? 'tool:' + b.appId : 'obj:' + b.id;
+      if (seen.has(ida) && seen.has(idb)) L.push({ a: ida, b: idb, kind: 'wire', signal: portDataType(b, w.toPort) === 'signal' });
+    });
+    // Keep positions across refreshes; seed new nodes in polar slots around their parent.
+    const byId = new Map(N.map((n) => [n.id, n]));
+    const kids = new Map();
+    N.forEach((n) => { if (n.parent) { if (!kids.has(n.parent)) kids.set(n.parent, []); kids.get(n.parent).push(n); } });
+    const place = (n, depth) => {
+      const old = rt.pos.get(n.id);
+      if (old) { n.x = old.x; n.y = old.y; n.vx = 0; n.vy = 0; }
+      else if (n.id === 'core') { n.x = 0; n.y = 0; n.vx = 0; n.vy = 0; }
+      const list = kids.get(n.id) || [];
+      const base = Math.atan2(n.y || 0, n.x || 0);
+      list.forEach((c, i) => {
+        if (!rt.pos.has(c.id)) {
+          const spread = n.id === 'core' ? Math.PI * 2 : Math.PI * 1.4;
+          const ang = n.id === 'core' ? (i / list.length) * Math.PI * 2 + 0.4 : base - spread / 2 + spread * ((i + 0.5) / list.length);
+          const rad = n.id === 'core' ? 260 : 90 + 40 * Math.min(depth, 3) + (i % 3) * 18;
+          c.x = n.x + Math.cos(ang) * rad;
+          c.y = n.y + Math.sin(ang) * rad;
+          c.vx = 0; c.vy = 0;
+        }
+        place(c, depth + 1);
+      });
+    };
+    place(N[0], 0);
+    N.forEach((n) => {
+      n.r = n.kind === 'core' ? 22 : n.kind === 'hub' ? (n.small ? 9 : 13) : 6;
+      n.deg = 0;
+    });
+    const live2 = L.filter((l) => byId.has(l.a) && byId.has(l.b));
+    live2.forEach((l) => { byId.get(l.a).deg += 1; byId.get(l.b).deg += 1; });
+    N.forEach((n) => { if (n.kind === 'leaf') n.r = Math.min(10, 5 + n.deg * 0.8); });
+    const isNew = !rt.nodes.length || N.some((n) => !rt.pos.has(n.id));
+    rt.nodes = N;
+    rt.links = live2;
+    rt.byId = byId;
+    if (rt.selected && !byId.has(rt.selected)) rt.selected = null;
+    rt.alpha = isNew ? 1 : Math.max(rt.alpha, 0.25);
+    rt.sig = smWorldSig();
+  }
+
+  function sysmapStep(rt) {
+    const N = rt.nodes;
+    const a = rt.alpha;
+    for (let i = 0; i < N.length; i += 1) {
+      const p = N[i];
+      for (let j = i + 1; j < N.length; j += 1) {
+        const q = N[j];
+        let dx = p.x - q.x;
+        let dy = p.y - q.y;
+        let d2 = dx * dx + dy * dy;
+        if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 0.5; }
+        const d = Math.sqrt(d2);
+        const f = (SM_K / (d2 + 100)) * a;          // Coulomb: k / (d^2 + 100)
+        const fx = (dx / d) * f;
+        const fy = (dy / d) * f;
+        p.vx += fx; p.vy += fy; q.vx -= fx; q.vy -= fy;
+      }
+    }
+    rt.links.forEach((l) => {
+      const p = rt.byId.get(l.a);
+      const q = rt.byId.get(l.b);
+      const rest = l.kind === 'contains' ? (p.kind === 'core' ? 230 : q.kind === 'hub' ? 150 : 80) : 160;
+      const k = l.kind === 'contains' ? 0.035 : 0.008;
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = (d - rest) * k * a;
+      const fx = (dx / d) * f;
+      const fy = (dy / d) * f;
+      p.vx += fx; p.vy += fy; q.vx -= fx; q.vy -= fy;
+    });
+    N.forEach((n) => {
+      if (n.id === 'core' || n.fixed) { n.vx = 0; n.vy = 0; return; }
+      n.vx -= n.x * 0.0008 * a;                    // a gentle pull home, not strong gravity
+      n.vy -= n.y * 0.0008 * a;
+      n.vx *= 0.82; n.vy *= 0.82;
+      const sp = Math.hypot(n.vx, n.vy);
+      if (sp > 40) { n.vx *= 40 / sp; n.vy *= 40 / sp; }
+      n.x += n.vx; n.y += n.vy;
+      rt.pos.set(n.id, { x: n.x, y: n.y });
+    });
+    rt.pos.set('core', { x: 0, y: 0 });
+    rt.alpha *= 0.985;
+  }
+
+  function smColor(n) {
+    return n.color || SM_GROUP_COLORS[n.group] || '#7fa3c4';
+  }
+
+  let smLogo = null;
+  function smLogoImage() {
+    if (!smLogo && typeof Image !== 'undefined') { smLogo = new Image(); smLogo.src = 'brand/assimilis-icon-128.png'; }
+    return smLogo;
+  }
+
+  function sysmapDraw(obj, rt) {
+    const cv = document.getElementById('sm-canvas-' + obj.id);
+    if (!cv) return false;
+    const w = cv.clientWidth;
+    const h = cv.clientHeight;
+    if (!w || !h) return false;
+    const dpr = Math.min(2, window.devicePixelRatio || 1) * (obj.id === maximizedObjId ? 1 : Math.max(1, state.zoom));
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const ctx = cv.getContext('2d');
+    const t = (Date.now() - rt.t0) / 1000;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = ctx.createRadialGradient(w / 2 + rt.panX, h / 2 + rt.panY, 10, w / 2, h / 2, Math.max(w, h) * 0.75);
+    bg.addColorStop(0, '#16202c'); bg.addColorStop(1, '#0c1118');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    rt.stars.forEach(([sx, sy, sr]) => {
+      ctx.fillStyle = `rgba(200,220,235,${0.12 + 0.1 * Math.sin(t * 0.7 + sx * 20)})`;
+      ctx.fillRect(((sx * w + rt.panX * 0.15) % w + w) % w, ((sy * h + rt.panY * 0.15) % h + h) % h, sr, sr);
+    });
+    const z = rt.zoom;
+    const ox = w / 2 + rt.panX;
+    const oy = h / 2 + rt.panY;
+    const S = (n) => [ox + n.x * z, oy + n.y * z];
+    const focus = rt.hover || rt.selected;
+    const near = new Set();
+    if (focus) { near.add(focus); rt.links.forEach((l) => { if (l.a === focus) near.add(l.b); if (l.b === focus) near.add(l.a); }); }
+    // links
+    rt.links.forEach((l) => {
+      const p = rt.byId.get(l.a);
+      const q = rt.byId.get(l.b);
+      const [x1, y1] = S(p);
+      const [x2, y2] = S(q);
+      const lit = !focus || (near.has(l.a) && near.has(l.b));
+      ctx.save();
+      ctx.globalAlpha = lit ? 1 : 0.18;
+      if (l.kind === 'contains') {
+        ctx.strokeStyle = 'rgba(160,180,200,0.22)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      } else {
+        const col = l.kind === 'wire' ? (l.signal ? '#e0a43a' : '#5fb08f') : l.kind === 'runs' ? '#9d8ec7' : (STATE_COLORS[l.state] || '#7fa3c4');
+        const mx = (x1 + x2) / 2 + (y2 - y1) * 0.18;
+        const my = (y1 + y2) / 2 - (x2 - x1) * 0.18;
+        ctx.strokeStyle = col; ctx.lineWidth = l.kind === 'wire' ? 1.8 : 1.3;
+        if (l.kind === 'runs' || (l.kind === 'wire' && l.signal)) ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
+        ctx.setLineDash([]);
+        if (l.kind === 'wire' || l.state === 'active') {     // something flows along it
+          for (let k = 0; k < 2; k += 1) {
+            const u = ((t * 0.35 + k * 0.5 + (l.a.length % 7) * 0.1) % 1);
+            const bx = (1 - u) * (1 - u) * x1 + 2 * (1 - u) * u * mx + u * u * x2;
+            const by = (1 - u) * (1 - u) * y1 + 2 * (1 - u) * u * my + u * u * y2;
+            ctx.fillStyle = col; ctx.beginPath(); ctx.arc(bx, by, 2.2, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    });
+    // nodes
+    rt.nodes.forEach((n) => {
+      const [x, y] = S(n);
+      if (x < -40 || y < -40 || x > w + 40 || y > h + 40) return;
+      const r = n.r * Math.max(0.6, Math.min(1.6, z));
+      const lit = !focus || near.has(n.id);
+      ctx.save();
+      ctx.globalAlpha = lit ? 1 : 0.25;
+      const st = n.state && STATE_COLORS[n.state];
+      if (n.state === 'active' || n.state === 'down' || n.state === 'warning') {
+        const pr = r + 4 + 3 * (0.5 + 0.5 * Math.sin(t * (n.state === 'active' ? 4 : 2.5)));
+        ctx.strokeStyle = st; ctx.globalAlpha *= 0.45; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = lit ? 1 : 0.25;
+      }
+      if (n.kind === 'core') {
+        const glow = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.6);
+        glow.addColorStop(0, 'rgba(95,176,143,0.45)'); glow.addColorStop(1, 'rgba(95,176,143,0)');
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fill();
+        const img = smLogoImage();
+        ctx.fillStyle = '#121820'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        if (img && img.complete && img.naturalWidth) {
+          ctx.save(); ctx.beginPath(); ctx.arc(x, y, r - 1, 0, Math.PI * 2); ctx.clip();
+          ctx.drawImage(img, x - r, y - r, r * 2, r * 2); ctx.restore();
+        }
+        ctx.strokeStyle = '#5fb08f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.fillStyle = smColor(n);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = n.kind === 'hub' ? 2.5 : 1.8;
+        ctx.strokeStyle = st || 'rgba(12,17,24,0.9)';
+        ctx.stroke();
+      }
+      if (n.id === rt.selected) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.restore();
+    });
+    // labels: dark capsules with the group's colour, never on top of each other
+    const placed = [];
+    const order = rt.nodes.slice().sort((p, q) => {
+      const rank = (n) => (n.id === rt.selected || n.id === rt.hover ? 0 : n.kind === 'core' ? 1 : n.kind === 'hub' ? 2 : near.has(n.id) ? 3 : 4);
+      return rank(p) - rank(q);
+    });
+    ctx.font = '600 11px Inter, system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    order.forEach((n) => {
+      const important = n.kind !== 'leaf' || n.group === 'tools' || n.id === rt.selected || n.id === rt.hover || (focus && near.has(n.id));
+      if (!important && z < 0.55) return;
+      const [x, y] = S(n);
+      const text = n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label;
+      const tw = ctx.measureText(text).width;
+      const bw = tw + 14;
+      const bh = 18;
+      const bx = x - bw / 2;
+      const by = y + n.r * Math.max(0.6, Math.min(1.6, z)) + 5;
+      if (bx > w || by > h || bx + bw < 0 || by + bh < 0) return;
+      if (placed.some((p2) => bx < p2[0] + p2[2] && bx + bw > p2[0] && by < p2[1] + p2[3] && by + bh > p2[1])) return;
+      placed.push([bx - 2, by - 1, bw + 4, bh + 2]);
+      ctx.save();
+      ctx.globalAlpha = !focus || near.has(n.id) ? 1 : 0.35;
+      ctx.fillStyle = 'rgba(14,19,27,0.92)';
+      ctx.strokeStyle = smColor(n);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 9); else ctx.rect(bx, by, bw, bh);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = n.kind === 'leaf' ? '#c9d4df' : '#eef3f7';
+      ctx.fillText(text, bx + 7, by + bh / 2 + 0.5);
+      ctx.restore();
+    });
+    return true;
+  }
+
+  // Frame the whole galaxy in view (zoom kept within 0.3x to 1.2x).
+  function sysmapFit(obj, rt) {
+    const cv = document.getElementById('sm-canvas-' + obj.id);
+    if (!cv || !rt.nodes.length || !cv.clientWidth) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    rt.nodes.forEach((n) => { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); });
+    const z = Math.min(1.2, Math.max(0.3, Math.min((cv.clientWidth - 120) / Math.max(1, x1 - x0), (cv.clientHeight - 110) / Math.max(1, y1 - y0))));
+    rt.zoom = z;
+    rt.panX = -((x0 + x1) / 2) * z;
+    rt.panY = -((y0 + y1) / 2) * z + 6;
+  }
+
+  function sysmapNeedsMotion(rt) {
+    return rt.alpha > 0.01 || rt.dragNode || rt.links.some((l) => l.kind === 'wire' || l.state === 'active') ||
+      rt.nodes.some((n) => n.state === 'active' || n.state === 'down' || n.state === 'warning');
+  }
+
+  function sysmapKick(obj) {
+    const rt = smRt(obj);
+    if (rt.raf) return;
+    let frame = 0;
+    const tick = () => {
+      rt.raf = 0;
+      const live = getObject(obj.id);
+      if (!live || !isObjectDetailVisible(live)) return;           // off screen: stop drawing
+      const moving = rt.alpha > 0.01 || rt.dragNode;
+      if (moving) sysmapStep(rt);
+      if (!rt.fitted && rt.alpha < 0.25) { rt.fitted = true; sysmapFit(live, rt); }
+      frame += 1;
+      // While settled, ambient motion (pulses, flows) draws at about 30 frames a second.
+      if ((moving || frame % 2 === 0) && !sysmapDraw(live, rt)) return;
+      if (sysmapNeedsMotion(rt)) rt.raf = raf(tick);
+    };
+    rt.raf = raf(tick);
+  }
+
+  function sysmapLocal(obj, e) {
+    const cv = document.getElementById('sm-canvas-' + obj.id);
+    const rect = cv.getBoundingClientRect();
+    const sx = cv.clientWidth / (rect.width || 1);           // the canvas may sit in a zoomed world
+    const sy = cv.clientHeight / (rect.height || 1);
+    return [(e.clientX - rect.left) * sx, (e.clientY - rect.top) * sy, cv];
+  }
+
+  function sysmapHit(obj, rt, lx, ly) {
+    const cv = document.getElementById('sm-canvas-' + obj.id);
+    const wx = (lx - cv.clientWidth / 2 - rt.panX) / rt.zoom;
+    const wy = (ly - cv.clientHeight / 2 - rt.panY) / rt.zoom;
+    let best = null;
+    let bestD = Infinity;
+    rt.nodes.forEach((n) => {
+      const d = Math.hypot(n.x - wx, n.y - wy);
+      const reach = (n.r + 6) / Math.min(1, rt.zoom);
+      if (d < reach && d < bestD) { best = n; bestD = d; }
+    });
+    return best;
+  }
+
+  function sysmapMount(obj) {
+    const rt = smRt(obj);
+    const cv = document.getElementById('sm-canvas-' + obj.id);
+    if (!cv) return;
+    let down = null;
+    cv.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const [lx, ly] = sysmapLocal(obj, e);
+      const hit = sysmapHit(obj, rt, lx, ly);
+      down = { x: lx, y: ly, panX: rt.panX, panY: rt.panY, node: hit, moved: false };
+      if (hit && hit.id !== 'core') { rt.dragNode = hit; hit.fixed = true; }
+      try { cv.setPointerCapture(e.pointerId); } catch (_) { /* old browsers */ }
+      sysmapKick(obj);
+    });
+    cv.addEventListener('pointermove', (e) => {
+      const [lx, ly] = sysmapLocal(obj, e);
+      if (!down) {
+        const hit = sysmapHit(obj, rt, lx, ly);
+        const id = hit ? hit.id : null;
+        if (id !== rt.hover) { rt.hover = id; cv.style.cursor = hit ? 'pointer' : 'grab'; sysmapDraw(obj, rt); sysmapKick(obj); }
+        return;
+      }
+      e.stopPropagation();
+      if (Math.hypot(lx - down.x, ly - down.y) > 4) down.moved = true;
+      if (rt.dragNode) {
+        rt.dragNode.x = (lx - cv.clientWidth / 2 - rt.panX) / rt.zoom;
+        rt.dragNode.y = (ly - cv.clientHeight / 2 - rt.panY) / rt.zoom;
+        rt.alpha = Math.max(rt.alpha, 0.3);
+      } else {
+        rt.panX = down.panX + (lx - down.x);
+        rt.panY = down.panY + (ly - down.y);
+        sysmapDraw(obj, rt);
+      }
+    });
+    const up = (e) => {
+      if (!down) return;
+      e.stopPropagation();
+      if (rt.dragNode) { rt.dragNode.fixed = false; rt.dragNode = null; }
+      if (!down.moved) sysmapSelect(obj, down.node ? down.node.id : null);
+      down = null;
+      sysmapKick(obj);
+    };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    cv.addEventListener('pointerleave', () => { if (!down && rt.hover) { rt.hover = null; sysmapDraw(obj, rt); } });
+    cv.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      const [lx, ly] = sysmapLocal(obj, e);
+      const hit = sysmapHit(obj, rt, lx, ly);
+      if (hit) AssimilisWorld.sysmapAct(obj.id, hit.id);
+    });
+    cv.addEventListener('wheel', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const [lx, ly] = sysmapLocal(obj, e);
+      const next = Math.min(3, Math.max(0.3, rt.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+      const wx = (lx - cv.clientWidth / 2 - rt.panX) / rt.zoom;
+      const wy = (ly - cv.clientHeight / 2 - rt.panY) / rt.zoom;
+      rt.zoom = next;
+      rt.panX = lx - cv.clientWidth / 2 - wx * next;
+      rt.panY = ly - cv.clientHeight / 2 - wy * next;
+      sysmapDraw(obj, rt);
+      sysmapKick(obj);
+    }, { passive: false });
+    if (!rt.nodes.length) sysmapBuildGraph(obj);
+    sysmapDraw(obj, rt);
+    sysmapKick(obj);
+    if (!liveMapCache || Date.now() - liveMapAt > 10000) sysmapRefresh(obj, false);
+  }
+
+  async function sysmapRefresh(obj, force) {
+    await fetchLiveMap(force);
+    const live = getObject(obj.id);
+    if (!live) return;
+    sysmapBuildGraph(live);
+    updateSysmapChrome(live);
+    sysmapKick(live);
+    if (currentLod && currentLod !== 'object') refreshSummary(live.id);
+    propagateDownstreamFrom(live.id);
+  }
+
+  function sysmapCounts(obj) {
+    const rt = smRt(obj);
+    const live = liveMapCache && !liveMapCache.error ? liveMapCache.nodes || [] : [];
+    const parts = live.filter((n) => n.id !== 'assimilis' && n.kind !== 'area');
+    return {
+      parts: parts.length,
+      attention: parts.filter((n) => n.state === 'down' || n.state === 'warning'),
+      working: parts.filter((n) => n.state === 'active').length,
+      objects: state.objects.filter((o) => !o.isConversation && o.type !== 'sysmap').length,
+      wires: state.wires.length,
+      shown: rt.nodes.length
+    };
+  }
+
+  function sysmapDetailHtml(obj) {
+    const rt = smRt(obj);
+    const n = rt.selected && rt.byId.get(rt.selected);
+    if (!n) return '<div class="sm-hint">Click a star to see what it is. Double-click to go there. Drag to move around, scroll to zoom.</div>';
+    const groupWord = { core: 'Assimilis', server: 'On this server', world: 'On this canvas', tools: 'Tool', memory: 'Memory', convos: 'Conversation' }[n.group] || '';
+    let act = '';
+    if (n.objId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('right', 13)}Go to it</button>`;
+    else if (n.appId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('plus', 13)}Put on canvas</button>`;
+    else if (n.convId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('chat', 13)}Open chat</button>`;
+    else if (n.href && /^\/[A-Za-z0-9/_-]*$/.test(n.href)) act = `<a class="o-btn" href="${escHtml(n.href)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open page</a>`;
+    return `<div class="sm-detail">
+        <span class="sm-dot" style="background:${smColor(n)}"></span>
+        <div class="sm-detail-main">
+          <div class="sm-detail-title">${escHtml(n.label)}<span class="sm-detail-kind">${escHtml(groupWord)}</span>
+            ${n.state ? `<span class="app-state" style="--st:${STATE_COLORS[n.state] || STATE_COLORS.unknown}"><i></i>${escHtml(STATE_WORDS[n.state] || n.state)}</span>` : ''}</div>
+          ${n.info ? `<div class="sm-detail-info">${escHtml(n.info)}</div>` : ''}
+          ${n.doing && n.doing !== n.info ? `<div class="sm-detail-doing">${escHtml(n.doing)}</div>` : ''}
+        </div>${act}</div>`;
+  }
+
+  function sysmapStatsHtml(obj) {
+    const c = sysmapCounts(obj);
+    const err = liveMapCache && liveMapCache.error;
+    return `${err ? '<span class="sm-stat warn">Server map unavailable</span>' : `<span class="sm-stat">${c.parts} server parts</span>`}
+      ${c.working ? `<span class="sm-stat ok">${c.working} working now</span>` : ''}
+      ${c.attention.length ? `<span class="sm-stat bad" title="${escHtml(c.attention.map((n) => n.label).join(', '))}">${c.attention.length} need a look</span>` : (err ? '' : '<span class="sm-stat ok">all healthy</span>')}
+      <span class="sm-stat">${c.objects} objects · ${c.wires} wires</span>`;
+  }
+
+  function buildSysmapBodyHtml(obj) {
+    const show = smShow(obj);
+    const chip = (k, label) => `<button class="sm-chip${show[k] ? ' on' : ''}" data-k="${k}" style="--c:${SM_GROUP_COLORS[k === 'world' ? 'world' : k]}" onclick="AssimilisWorld.sysmapToggle('${obj.id}','${k}')"><i></i>${label}</button>`;
+    return `<div class="sm-shell">
+        <div class="o-toolbar sm-bar">
+          ${chip('server', 'Server')}${chip('world', 'Canvas')}${chip('tools', 'Tools')}${chip('memory', 'Memory')}
+          <span class="aw-spacer"></span>
+          <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.sysmapRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+          <button class="o-btn" title="Reset the view" onclick="AssimilisWorld.sysmapReset('${obj.id}')">${svgIcon('fit', 13)}Reset</button>
+          <a class="o-btn" href="../live-map" target="_blank" rel="noopener" title="The full live map of this server">Live map</a>
+          <a class="o-btn" href="../?tool=system-map" target="_blank" rel="noopener" title="Notes, recall and kept facts">Memory hub</a>
+        </div>
+        <div class="sm-stage"><canvas class="sm-canvas" id="sm-canvas-${obj.id}" aria-label="System view of Assimilis"></canvas>
+          <div class="sm-stats" id="sm-stats-${obj.id}">${sysmapStatsHtml(obj)}</div>
+          <div class="sm-legend">${['active', 'ok', 'warning', 'down', 'off'].map((s) => `<span><i style="background:${STATE_COLORS[s]}"></i>${STATE_WORDS[s]}</span>`).join('')}</div>
+        </div>
+        <div class="sm-foot" id="sm-detail-${obj.id}">${sysmapDetailHtml(obj)}</div>
+      </div>`;
+  }
+
+  function updateSysmapChrome(obj) {
+    const s = document.getElementById('sm-stats-' + obj.id);
+    if (s) s.innerHTML = sysmapStatsHtml(obj);
+    const d = document.getElementById('sm-detail-' + obj.id);
+    if (d) d.innerHTML = sysmapDetailHtml(obj);
+  }
+
+  function sysmapSelect(obj, nodeId) {
+    const rt = smRt(obj);
+    rt.selected = nodeId;
+    updateSysmapChrome(obj);
+    sysmapDraw(obj, rt);
+  }
+
+  // What the System view says when wired into an AI or read at a glance.
+  function sysmapReport(obj) {
+    const c = sysmapCounts(obj);
+    const lines = [];
+    if (liveMapCache && liveMapCache.error) lines.push('Server: the live map is not available (' + liveMapCache.error + ').');
+    else if (liveMapCache) {
+      lines.push(`Server: ${c.parts} parts, ${c.working} working now, ${c.attention.length ? c.attention.length + ' need a look' : 'all healthy'}.`);
+      c.attention.slice(0, 8).forEach((n) => lines.push(`- ${n.label} (${STATE_WORDS[n.state] || n.state}): ${n.doing || n.summary || ''}`));
+    }
+    lines.push(`Canvas "${state.worldName || 'This canvas'}": ${c.objects} objects, ${c.wires} wires.`);
+    const mpus = state.objects.filter((o) => o.type === 'mpu');
+    if (mpus.length) lines.push('Memory stores: ' + mpus.map((o) => o.title + (o.stats ? ` (${o.stats.count})` : '')).join(', ') + '.');
+    const tools = state.objects.filter((o) => o.type === 'app');
+    if (tools.length) lines.push('Tools on the canvas: ' + tools.map((o) => appReport(o)).join('; '));
+    return lines.join('\n');
+  }
+
+  // Every few seconds: redraw the galaxy if the canvas changed; check the server every 15 seconds.
+  let smTimerTick = 0;
+  if (typeof window !== 'undefined' && typeof setInterval === 'function') {
+    const smTimer = setInterval(() => {
+      smTimerTick += 1;
+      state.objects.filter((o) => o.type === 'sysmap' && isObjectDetailVisible(o)).forEach((o) => {
+        const rt = smRt(o);
+        if (smTimerTick % 3 === 0) sysmapRefresh(o, true);
+        else if (rt.sig !== smWorldSig()) { sysmapBuildGraph(o); updateSysmapChrome(o); sysmapKick(o); }
+      });
+    }, 5000);
+    if (smTimer && smTimer.unref) smTimer.unref();
+  }
+
   // ---- Camera: smooth flights between places ---------------------------------
   let cameraToken = 0;
 
@@ -4248,7 +5051,7 @@
       if (active >= rows.length) active = Math.max(0, rows.length - 1);
       list.innerHTML = rows.length ? rows.map((r, i) => `
         <button class="aw-search-row${i === active ? ' active' : ''}" role="option" aria-selected="${i === active}" data-id="${r.o.id}">
-          <span class="aw-search-ico">${typeIcon(r.o.type, 16)}</span>
+          <span class="aw-search-ico">${objIcon(r.o, 16)}</span>
           <span class="aw-search-main"><strong>${escHtml(r.o.title)}</strong><span>${escHtml(String(r.meta.label || r.o.type).replace(/\s*\(.*\)\s*$/, ''))}${r.grp ? ' · ' + escHtml(r.grp.name) : ''}</span></span>
           ${layerStateOf(r.o.groupId) === 'hidden' ? '<span class="aw-search-tag">hidden layer</span>' : ''}
         </button>`).join('') : `<div class="aw-search-empty">No object matches "${escHtml(input.value)}".</div>`;
@@ -4387,7 +5190,7 @@
             const meta = TYPE_META[o.type] || TYPE_META.note;
             return `
               <div class="aw-obj-item ${o.id === selectedObjId ? 'selected' : ''}" onclick="AssimilisWorld.${o.isConversation && !o.pinned ? 'openConversation' : 'focusObject'}('${o.id}')">
-                <span class="aw-obj-ico">${typeIcon(o.type, 14)}</span>
+                <span class="aw-obj-ico">${objIcon(o, 14)}</span>
                 <span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${escHtml(o.title)}</span>
                 <span style="font-size:0.78em;color:var(--dim)">${o.collapsed ? '▸' : ''}</span>
               </div>
@@ -4659,7 +5462,7 @@
     el.innerHTML = `
       ${portsHtml}
       <header class="obj-head" data-drag="${obj.id}" ondblclick="AssimilisWorld.onHeaderDblClick('${obj.id}')">
-        <span class="obj-type-ico" style="--grp:${escHtml(obj.color || grp.color)}" title="${escHtml(meta.label)} · ${escHtml(grp.name)}">${typeIcon(obj.type, 15)}</span>
+        <span class="obj-type-ico" style="--grp:${escHtml(obj.color || grp.color)}" title="${escHtml(meta.label)} · ${escHtml(grp.name)}">${objIcon(obj, 15)}</span>
         <span class="obj-title" title="${isMax ? 'Double-click to restore size' : 'Double-click to collapse or expand'}">${escHtml(obj.title)}</span>
         <span class="obj-run-slot">${runPillHtml(obj.id)}</span>
         ${headActions}
@@ -4701,6 +5504,8 @@
       case 'tpu':         return buildTpuBodyHtml(obj);
       case 'arci':        return buildArciBodyHtml(obj);
       case 'tasks': case 'board': case 'skills': case 'agents': case 'logs': return buildDashBodyHtml(obj);
+      case 'app':         return buildAppBodyHtml(obj);
+      case 'sysmap':      return buildSysmapBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -7678,6 +8483,8 @@
     if (obj.type === 'graph') raf(() => drawGraphCanvas(obj));
     if (obj.type === 'mpu' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); mpuRefresh(obj); }
     if (DASH_SPECS[obj.type] && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); dashRefresh(obj); }
+    if (obj.type === 'app' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); appRefresh(obj); }
+    if (obj.type === 'sysmap') sysmapMount(obj);
     if (obj.type === 'math') renderMathKatex(obj);
     if (obj.type === 'code') updateAsciDom(obj);
     if (obj.type === 'ppu') updatePpuDom(obj);
@@ -8798,6 +9605,11 @@
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
       openFixedMenu(btn, `
+        <div class="aw-menu-label">Tools of Assimilis</div>
+        <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">System view: the server, this canvas, tools and memory as one live galaxy</span></div></button>
+        ${APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${id}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
+        <button onclick="AssimilisWorld.spawnAllTools()"><span class="ico">${svgIcon('grid', 16)}</span><div><strong>All tools</strong><span class="sub">Every tool, laid out in one frame</span></div></button>
+        <hr>
         <div class="aw-menu-label">Workspace</div>
         <button onclick="AssimilisWorld.spawnObject('tasks')"><span class="ico">${typeIcon('tasks', 16)}</span><div><strong>Scheduled Tasks</strong><span class="sub">Jobs Assimilis runs on a schedule: run, pause, create</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('board')"><span class="ico">${typeIcon('board', 16)}</span><div><strong>Workboard</strong><span class="sub">Cards by stage: triage, to do, running, done</span></div></button>
@@ -8977,6 +9789,28 @@
       const o = getObject(id); if (!o) return;
       if (key === 'logFile') { o.logFile = ['agent', 'errors', 'gateway'].includes(value) ? value : 'agent'; dashRefresh(o); return; }
       if (key === 'showForm') { o.showForm = Boolean(value); updateDashDom(o); }
+    },
+    spawnApp(appId) { closeMenus(); return spawnApp(appId); },
+    spawnAllTools() { closeMenus(); return spawnAllTools(); },
+    openApp(id) { const o = getObject(id); if (o && maximizedObjId !== id) AssimilisWorld.toggleMaximize(id); },
+    appRefresh(id) { const o = getObject(id); if (o) appRefresh(o); },
+    sysmapRefresh(id) { const o = getObject(id); if (o) sysmapRefresh(o, true); },
+    sysmapReset(id) { const o = getObject(id); if (!o) return; const rt = smRt(o); rt.pos.clear(); rt.fitted = false; sysmapBuildGraph(o); sysmapKick(o); },
+    sysmapToggle(id, key) {
+      const o = getObject(id); if (!o || !['server', 'world', 'tools', 'memory'].includes(key)) return;
+      o.smShow = Object.assign(smShow(o), { [key]: !smShow(o)[key] });
+      const b = document.querySelector('#body-' + id + ' .sm-chip[data-k="' + key + '"]');
+      if (b) b.classList.toggle('on', o.smShow[key]);
+      sysmapBuildGraph(o); updateSysmapChrome(o); sysmapKick(o); saveWorld();
+    },
+    sysmapAct(id, nodeId) {
+      const o = getObject(id); if (!o) return;
+      const n = smRt(o).byId.get(decodeURIComponent(nodeId)); if (!n) return;
+      if (maximizedObjId === id && (n.objId || n.appId)) AssimilisWorld.toggleMaximize(id);
+      if (n.objId) flyToObject(n.objId);
+      else if (n.appId) spawnApp(n.appId);
+      else if (n.convId) { state.activeConversationId = n.convId; openCommandPanel(true); renderCommandPanel(); }
+      else sysmapSelect(o, n.id);
     },
     async dashAct(id, rowId, action) {
       const o = getObject(id); const spec = o && DASH_SPECS[o.type]; const r = o && dashRowById(o, rowId);

@@ -2788,3 +2788,54 @@ label.aw-cmd-icon { cursor: pointer; }
 .dash-col-head span { color: var(--dim); }
 .dash-card { padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); display: flex; flex-direction: column; gap: 6px; }
 .dash-card select { height: 24px; font-size: 0.8em; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg); color: var(--muted); }
+
+/* ---- B4: tools as objects ------------------------------------------------ */
+.app-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; height: 100%; min-height: 0; overflow: auto;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--app) 14%, transparent), transparent 55%); }
+.app-hero { display: flex; align-items: center; gap: 12px; }
+.app-tile { width: 52px; height: 52px; flex: none; border-radius: 14px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(145deg, var(--app), color-mix(in srgb, var(--app) 55%, #0c1118));
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--app) 35%, transparent), inset 0 1px 0 rgba(255,255,255,0.18); }
+.app-names { min-width: 0; flex: 1; }
+.app-name { font-size: 1.15em; font-weight: 700; color: var(--text); line-height: 1.2; }
+.app-tag { font-size: 0.86em; color: var(--muted); margin-top: 2px; }
+.app-state { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 0.76em; font-weight: 600;
+  color: var(--st); border: 1px solid color-mix(in srgb, var(--st) 45%, transparent); background: color-mix(in srgb, var(--st) 12%, transparent); white-space: nowrap; }
+.app-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--st); box-shadow: 0 0 6px var(--st); }
+.app-doing { font-size: 0.85em; color: var(--text); opacity: 0.85; padding: 7px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); }
+.app-does { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.app-does li { font-size: 0.8em; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--panel2); }
+.app-actions { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
+.app-note { font-size: 0.76em; color: var(--muted); }
+.app-frame-wrap { flex: 1; min-height: 0; display: flex; background: var(--bg); }
+.app-frame { flex: 1; width: 100%; height: 100%; border: 0; background: var(--bg); }
+
+/* ---- B4: Assimilis Memory, System view ----------------------------------- */
+.sm-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.sm-bar { gap: 6px; }
+.sm-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 0.8em;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.sm-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: 0.35; }
+.sm-chip.on { color: var(--text); border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent); }
+.sm-chip.on i { opacity: 1; box-shadow: 0 0 6px var(--c); }
+.sm-stage { position: relative; flex: 1; min-height: 0; background: #0c1118; }
+.sm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.sm-stats { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; max-width: calc(100% - 20px); }
+.sm-stat { font-size: 0.74em; padding: 3px 9px; border-radius: 999px; background: rgba(14,19,27,0.85); border: 1px solid var(--line); color: var(--muted); }
+.sm-stat.ok { color: var(--accent2); border-color: color-mix(in srgb, var(--accent2) 40%, transparent); }
+.sm-stat.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); pointer-events: auto; }
+.sm-stat.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.sm-legend { position: absolute; right: 10px; bottom: 8px; display: flex; gap: 10px; font-size: 0.7em; color: var(--muted); pointer-events: none; flex-wrap: wrap; justify-content: flex-end; }
+.sm-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.sm-legend i { width: 7px; height: 7px; border-radius: 50%; }
+.sm-foot { border-top: 1px solid var(--line); padding: 8px 12px; min-height: 52px; display: flex; align-items: center; }
+.sm-hint { font-size: 0.8em; color: var(--muted); }
+.sm-detail { display: flex; align-items: center; gap: 10px; width: 100%; }
+.sm-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.sm-detail-main { flex: 1; min-width: 0; }
+.sm-detail-title { display: flex; align-items: center; gap: 8px; font-weight: 600; flex-wrap: wrap; }
+.sm-detail-kind { font-size: 0.75em; font-weight: 500; color: var(--muted); }
+.sm-detail-info, .sm-detail-doing { font-size: 0.8em; color: var(--muted); margin-top: 2px; }
+.sm-detail-doing { color: var(--text); opacity: 0.8; }
+@media (max-width: 640px) { .sm-legend { display: none; } }
+a.o-btn { text-decoration: none; color: var(--text); }
