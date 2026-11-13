@@ -9,6 +9,7 @@
  * Tests inject fake REST and WebSocket transports, separately from the live public-data probe.
  */
 const { EventEmitter } = require('events');
+const { catalog } = require('./markets');
 
 function brokerNumber(value){if(value==null||!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value)))throw Error('Invalid numeric broker response');return Number(value);}
 const DEFAULT_URL = 'wss://api.derivws.com/trading/v1/options/ws/public';
@@ -174,7 +175,7 @@ class DerivClient extends EventEmitter {
   }
 
   async history(symbol, { count = 1000, end = 'latest', start, style = 'ticks', granularity = 60 } = {}) {
-    if (!/^R_(10|25|50|75|100)$/.test(symbol) || !Number.isInteger(count) || count < 2 || count > 5000 || !['ticks','candles'].includes(style)) throw new Error('Invalid historical data request.');
+    if (!catalog.isValid(symbol) || !Number.isInteger(count) || count < 2 || count > 5000 || !['ticks','candles'].includes(style)) throw new Error('Invalid historical data request.');
     const payload = { ticks_history:symbol, count, end, style, adjust_start_time:1 };
     if (start !== undefined) payload.start = start;
     if (style === 'candles') { if (![60,120,180,300,600,900,1800,3600,7200,14400,28800,86400].includes(granularity)) throw new Error('Unsupported candle timeframe.'); payload.granularity = granularity; }
@@ -185,7 +186,7 @@ class DerivClient extends EventEmitter {
     return { prices, times, pipSize:Number.isInteger(r.pip_size)?r.pip_size:null };
   }
   async marketStatus(symbol) {
-    if(!/^R_(10|25|50|75|100)$/.test(symbol))throw new Error('Unsupported market status request.');
+    if(!catalog.isValid(symbol))throw new Error('Unsupported market status request.');
     const previous=this.marketStatusCache;
     if(previous&&previous.symbol===symbol&&Date.now()-previous.at<15000)return previous.promise;
     const promise=(async()=>{
@@ -201,38 +202,68 @@ class DerivClient extends EventEmitter {
   async statement(limit=100) { const r=await this.send({statement:1,limit,description:1}); return r.statement?.transactions || []; }
   async portfolio() { const r=await this.send({portfolio:1}); return r.portfolio?.contracts || []; }
 
-  // Price a contract. type: CALL | PUT | DIGITEVEN | DIGITODD | DIGITOVER | DIGITUNDER
-  async proposal({ type, amount, symbol, duration = 5, durationUnit = 't', barrier, currency = 'USD' }) {
-    const payload = { proposal: 1, amount, basis: 'stake', contract_type: type, currency, duration, duration_unit: durationUnit, underlying_symbol: symbol };
+  // Price a contract. type: CALL | PUT | DIGITEVEN | DIGITODD | DIGITOVER | DIGITUNDER | MULTUP | MULTDOWN
+  // Multipliers have no duration: they need `multiplier` and a limit_order with stop_loss and take_profit
+  // (account-currency amounts). Quantgent never sends a multiplier without a stop-loss.
+  async proposal({ type, amount, symbol, duration = 5, durationUnit = 't', barrier, currency = 'USD', multiplier, stopLoss, takeProfit }) {
+    if (!catalog.isValid(symbol)) throw new Error('Unsupported market');
+    const isMult = type === 'MULTUP' || type === 'MULTDOWN';
+    const payload = { proposal: 1, amount, basis: 'stake', contract_type: type, currency, underlying_symbol: symbol };
+    if (isMult) {
+      if (!Number.isFinite(multiplier) || multiplier <= 0) throw new Error('A multiplier contract needs a multiplier');
+      if (!Number.isFinite(stopLoss) || stopLoss <= 0 || stopLoss > amount + 1e-9) throw new Error('A multiplier contract needs a stop-loss no larger than the stake');
+      payload.multiplier = multiplier;
+      payload.limit_order = { stop_loss: round2(stopLoss), ...(Number.isFinite(takeProfit) && takeProfit > 0 ? { take_profit: round2(takeProfit) } : {}) };
+    } else { payload.duration = duration; payload.duration_unit = durationUnit; }
     if (barrier !== undefined) payload.barrier = String(barrier);
     const r = await this.send(payload);
-    return { id: r.proposal.id, ask: brokerNumber(r.proposal.ask_price), payout: brokerNumber(r.proposal.payout), spot: Number(r.proposal.spot) };
+    const out = { id: r.proposal.id, ask: brokerNumber(r.proposal.ask_price), spot: Number(r.proposal.spot) };
+    if (isMult) {
+      const lo = r.proposal.limit_order || {};
+      out.payout = null; out.multiplier = multiplier; out.commission = Number(r.proposal.commission) || 0;
+      out.stopLoss = lo.stop_loss ? { amount: Math.abs(brokerNumber(lo.stop_loss.order_amount)), price: Number(lo.stop_loss.value) } : null;
+      out.takeProfit = lo.take_profit ? { amount: brokerNumber(lo.take_profit.order_amount), price: Number(lo.take_profit.value) } : null;
+      out.stopOut = lo.stop_out ? { amount: Math.abs(brokerNumber(lo.stop_out.order_amount)), price: Number(lo.stop_out.value) } : null;
+      if (!out.stopLoss) throw new Error('Broker did not confirm the stop-loss; not buying');
+    } else out.payout = brokerNumber(r.proposal.payout);
+    return out;
+  }
+
+  // Close an open contract at the market (used for a multiplier's time exit).
+  async sell(contractId) {
+    if (!/^\d{1,30}$/.test(String(contractId))) throw new Error('Invalid contract ID');
+    const r = await this.send({ sell: Number(contractId), price: 0 });
+    return { soldFor: Number(r.sell?.sold_for), transactionId: r.sell?.transaction_id };
   }
 
   // Buy a priced proposal; resolves when the contract SETTLES, with the real profit.
-  async buyAndSettle({ proposalId, maxPrice }, { timeoutMs = 120000 } = {}) {
+  // sellAfterMs: for contracts without expiry (multipliers), close at the market after this long.
+  async buyAndSettle({ proposalId, maxPrice }, { timeoutMs = 120000, sellAfterMs = null } = {}) {
+    if (sellAfterMs) timeoutMs = Math.max(timeoutMs, sellAfterMs + 600000);
     const r = await this.send({ buy: proposalId, price: maxPrice });
     const contractId = r.buy.contract_id;
     if(!/^\d{1,30}$/.test(String(contractId)))throw Error('Invalid purchased contract ID; reconcile the submitted order');
     const actualBuyPrice=brokerNumber(r.buy.buy_price);if(actualBuyPrice<=0||actualBuyPrice>maxPrice+1e-9)throw Error('Purchased price exceeds the authorized maximum; reconcile the order');
     const bought = { contractId, buyPrice: actualBuyPrice, payout: Number(r.buy.payout), transactionId: r.buy.transaction_id, longcode: r.buy.longcode };
     this.emit('bought', bought);
+    let exitTimer = null;
     const settled = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.subs.delete(subId); reject(new Error('Contract settle timed out')); }, timeoutMs);
+      const timer = setTimeout(() => { clearTimeout(exitTimer); this.subs.delete(subId); reject(new Error('Contract settle timed out')); }, timeoutMs);
       let subId;
+      if (sellAfterMs) exitTimer = setTimeout(() => { this.sell(contractId).catch(e => this.emit('sell-failed', { contractId, message: e.message })); }, sellAfterMs);
       this.send({ proposal_open_contract: 1, contract_id: contractId, subscribe: 1 }).then(resp => {
         subId = resp.subscription?.id;
         const handler = (m) => {
           const c = m.proposal_open_contract; if (!c) return;
           if (c.is_sold === 1 || c.is_expired === 1 && c.status !== 'open') {
-            clearTimeout(timer); if (subId) { this.subs.delete(subId); this.send({ forget: subId }).catch(() => {}); }
+            clearTimeout(timer); clearTimeout(exitTimer); if (subId) { this.subs.delete(subId); this.send({ forget: subId }).catch(() => {}); }
             let profit;try{profit=brokerNumber(c.profit);if(String(c.contract_id)!==String(contractId))throw Error('Contract mismatch');}catch{return reject(new Error('Invalid settlement; reconcile the submitted contract'));}
             resolve({ contractId, profit, payout: Number(c.payout), buyPrice: bought.buyPrice, status: c.status, entrySpot: Number(c.entry_spot), exitSpot: Number(c.exit_spot) });
           }
         };
         if (subId) this.subs.set(subId, handler);
         if (resp.proposal_open_contract) handler(resp);
-      }).catch(e => { clearTimeout(timer); if (subId) this.subs.delete(subId); reject(e); });
+      }).catch(e => { clearTimeout(timer); clearTimeout(exitTimer); if (subId) this.subs.delete(subId); reject(e); });
     });
     this.emit('settled', settled);
     return { ...bought, ...settled };
@@ -241,4 +272,5 @@ class DerivClient extends EventEmitter {
   close() { this.closed = true; this._stopPing(); try { this.ws?.close(); } catch {} }
 }
 
+const round2 = n => Math.round(n * 100) / 100;
 module.exports = { DerivClient, DEFAULT_URL };

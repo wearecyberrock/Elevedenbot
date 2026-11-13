@@ -55,5 +55,45 @@ const STRATEGIES = {
     }
   }
 };
-function listStrategies() { return Object.entries(STRATEGIES).map(([id, s]) => ({ id, name: s.name, blurb: s.blurb, warmup: s.warmup, demoOnly: !!s.demoOnly, duration: s.duration, durationUnit: s.durationUnit })); }
+// Strategies run on ticks (synthetic Rise/Fall) unless marked candleOnly; on candle markets
+// (gold and other Multiplier markets) a tick strategy reads closed-candle closes instead, and a
+// CALL/PUT becomes an up/down Multiplier with an ATR stop. digit_differ is tick-only.
+STRATEGIES.digit_differ.tickOnly = true;
+
+const { analyse } = require('./structure');
+STRATEGIES.zone_bounce = {
+  name: 'Gold Zone Bounce (structure)',
+  blurb: 'Buys a bounce from a support zone (sells from resistance) when at least 2 of 5 confluence conditions agree; stop 0.5 ATR beyond the zone, target 2R. Research: no out-of-sample edge yet (see research/reports/GOLD_REPORT.md).',
+  candleOnly: true, warmup: 60, minConfluence: 2, near: 1, stopAtr: 0.5, rr: 2,
+  candleSignal(candles) {
+    const a = analyse(candles); if (!a) return null;
+    const long = a.support && a.dSupport <= this.near && a.confLong >= this.minConfluence ? a.confLong : 0;
+    const short = a.resistance && a.dResistance <= this.near && a.confShort >= this.minConfluence ? a.confShort : 0;
+    if (!long && !short || long === short) return null;
+    const up = long > short, stop = up ? a.support.low - this.stopAtr * a.atr : a.resistance.high + this.stopAtr * a.atr;
+    const stopDistance = Math.abs(a.close - stop);
+    if (stopDistance < 0.5 * a.atr || stopDistance > 4 * a.atr) return null;
+    return { type: up ? 'MULTUP' : 'MULTDOWN', stopDistance, rr: this.rr, atr: a.atr,
+      reason: (up ? 'Support' : 'Resistance') + ' zone bounce, confluence ' + (up ? a.confLong : a.confShort) + '/5, ' + (up ? a.support.touches : a.resistance.touches) + ' touches' };
+  }
+};
+
+const { RULES } = require('./botRules');
+for (const [key, r] of Object.entries(RULES)) {
+  STRATEGIES['bot_' + key] = {
+    name: 'Bot rule · ' + r.title, botRule: key, tickOnly: !!r.tickOnly,
+    blurb: 'Entry rule rewritten from the Deriv bot repositories (stake and martingale recovery removed). Backtest: no edge on Volatility 10/25 Rise/Fall (research/reports/SYNTHETIC_REPORT.md).',
+    warmup: Math.max(r.warmup, 10), duration: r.duration, durationUnit: 't',
+    signal(prices, ctx = {}) {
+      if (prices.length < this.warmup) return null;
+      const side = r.rule(prices, ctx);
+      return side ? { type: side, reason: 'Bot rule ' + key + ': ' + r.title } : null;
+    }
+  };
+}
+
+function listStrategies() {
+  return Object.entries(STRATEGIES).map(([id, s]) => ({ id, name: s.name, blurb: s.blurb, warmup: s.warmup, demoOnly: !!s.demoOnly,
+    duration: s.duration, durationUnit: s.durationUnit, modes: s.candleOnly ? ['multiplier'] : s.tickOnly ? ['risefall'] : ['risefall', 'multiplier'] }));
+}
 module.exports = { STRATEGIES, listStrategies, sma, lastDigit };

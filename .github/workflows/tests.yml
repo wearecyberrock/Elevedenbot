@@ -74,3 +74,9 @@ jobs:
       - name: ANANSI and the Consumer
         working-directory: "ElevEden Platform/anansi"
         run: node --test test/*.test.mjs
+      - name: Quantgent service (markets, Multipliers, gold and bot strategies, risk, credentials)
+        # The browser suites (Puppeteer) and the live public-data probes need a browser or the network; run them by hand.
+        working-directory: organelle/quantgent
+        run: |
+          npm ci --no-audit --no-fund
+          node --test tests/*.test.js tests/test_quant_engine.js tests/test_quantgent_imports_and_context.js tests/test_quantgent_research.js tests/test_quantgent_trader.js tests/test_quantgent_workstation.js

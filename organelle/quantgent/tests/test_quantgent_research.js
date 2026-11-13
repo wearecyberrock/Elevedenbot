@@ -264,7 +264,7 @@ async function main() {
     sim,
     "future changes cannot affect past trades",
   );
-  for (const strategyId of Object.keys(STRATEGIES)) {
+  for (const strategyId of Object.keys(STRATEGIES).filter((id) => !STRATEGIES[id].candleOnly)) {
     const a = backtest({ prices, strategyId });
     const b = backtest({
       prices: [...prices.slice(0, 350), ...Array(150).fill(90)],

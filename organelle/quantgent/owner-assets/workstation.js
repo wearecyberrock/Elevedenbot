@@ -43,7 +43,7 @@
   }
   let user = null,
     workspace = null,
-    symbol = "R_100",
+    symbol = "frxXAUUSD",
     view = ["trade","research","journal","connections"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "trade",
     authMode = "login",
     manual = true,
@@ -65,7 +65,12 @@
     toastTimer = null,
     datasetRevision = 0,
     marketRequest = 0;
+  let markets = [],
+    strategyList = [],
+    research = null;
   const names = {
+    frxXAUUSD: "Gold/USD",
+    frxXAGUSD: "Silver/USD",
     R_10: "Volatility 10",
     R_25: "Volatility 25",
     R_50: "Volatility 50",
@@ -228,6 +233,7 @@
     $("quotePreview").hidden = true;
     watchlist();
     text("marketTitle", names[id] || id);
+    if (strategyList.length) syncBotControls();
     const jse = /^(JSE|US):/.test(id);
     $("jseNotice").hidden = !jse;
     $("derivTicket").hidden = jse;
@@ -777,9 +783,38 @@
       ]),
     );
   }
+  const marketMode = (id) =>
+    markets.find((m) => m.id === id)?.mode ||
+    (/^(R_|1HZ)/.test(id) ? "risefall" : "multiplier");
+  function syncBotControls() {
+    const mode = marketMode(symbol);
+    $("candleControls").hidden = mode !== "multiplier";
+    text(
+      "contractMode",
+      mode === "multiplier"
+        ? "Multipliers on closed candles: every position has a broker stop-loss and take-profit, sized so the stop loses at most your stake cap. Demo only."
+        : "Rise/Fall on ticks (synthetic index).",
+    );
+    const verdict = research && (mode === "multiplier" ? research.gold?.summary : research.synthetic?.summary);
+    if (verdict) text("contractMode", $("contractMode").textContent + " Research: " + verdict);
+    const keep = $("strategy").value;
+    $("strategy").replaceChildren();
+    for (const st of strategyList.filter((x) => (x.modes || ["risefall"]).includes(mode))) {
+      const o = document.createElement("option");
+      o.value = st.id;
+      o.textContent = st.name;
+      $("strategy").append(o);
+    }
+    const preferred = mode === "multiplier" ? "zone_bounce" : "trend_follow";
+    $("strategy").value = [...$("strategy").options].some((o) => o.value === keep) ? keep : preferred;
+    $("strategy").onchange?.();
+  }
   function sessionBody() {
     return {
       symbol,
+      ...(marketMode(symbol) === "multiplier"
+        ? { granularity: Number($("botTimeframe").value), maxHoldBars: Number($("botMaxHold").value) }
+        : {}),
       mode:user?.deriv?.isVirtual===false?"real":"demo",
       risk: risk(),
       adaptiveRisk: $("adaptiveRisk").checked,
@@ -1530,13 +1565,29 @@
     watchlist();
     notes();
     const d = await api("strategies");
-    $("strategy").replaceChildren();
-    for (const s of d.strategies) {
-      const o = document.createElement("option");
-      o.value = s.id;
-      o.textContent = s.name;
-      $("strategy").append(o);
+    strategyList = d.strategies;
+    try {
+      markets = (await api("markets")).markets || d.symbols || [];
+    } catch {
+      markets = d.symbols || [];
     }
+    for (const m of markets) names[m.id] = m.name;
+    const picker = $("mobileMarket");
+    picker.replaceChildren();
+    for (const m of markets) {
+      const o = document.createElement("option");
+      o.value = m.id;
+      o.textContent = m.name + (m.mode === "multiplier" ? " · Multipliers" : "");
+      picker.append(o);
+    }
+    picker.value = symbol;
+    watchlist();
+    try {
+      research = await api("research-gates");
+    } catch {
+      research = null;
+    }
+    syncBotControls();
     const description = () =>
       text(
         "strategyDescription",

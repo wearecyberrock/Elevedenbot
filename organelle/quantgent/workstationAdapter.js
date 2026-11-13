@@ -5,6 +5,7 @@ const {analyzeCandles,validateCandles}=require('./modules/quantgent/chartAnalysi
 const {backtest}=require('./modules/quantgent/backtest');
 const {listStrategies}=require('./modules/quantgent/strategies');
 const {SYMBOLS}=require('./modules/quantgent/quantRoutes');
+const {catalog}=require('./modules/quantgent/markets');
 const FIXED_RISK={maxStakePctPerTrade:1,dailyLossLimitPct:2,maxDrawdownPct:5,maxTradesPerDay:50,maxConsecutiveLosses:3,coolOffMinutes:30,tradeCooldownSeconds:60};
 function createOwnerWorkstation({controller,credentials,stateDir,store,marketClientFactory,brokerClientFactory,redact}){
  const app=express(),json=express.json({limit:'256kb'}),locks=new Set();
@@ -25,7 +26,10 @@ function createOwnerWorkstation({controller,credentials,stateDir,store,marketCli
  app.post('/api/quant/live-permission',json,wrap(async(q,r)=>{if(locks.size&&q.body?.action!=='disable')throw Object.assign(Error('Reconciliation is in progress'),{status:409});r.json(await controller.setLivePermission(q.body));}));
  app.post('/api/quant/readiness-review',json,wrap(async(q,r)=>{if(locks.size)throw Error('Reconciliation is in progress');r.json(await controller.reviewReadiness(q.body));}));
  app.get('/api/quant/me',(_q,r)=>r.json({user:publicUser()}));
- app.get('/api/quant/strategies',(_q,r)=>r.json({strategies:listStrategies(),symbols:SYMBOLS}));
+ app.get('/api/quant/strategies',(_q,r)=>r.json({strategies:listStrategies(),symbols:catalog.list(),primary:catalog.primary()}));
+ app.get('/api/quant/research-gates',(_q,r)=>r.json(require('./modules/quantgent/researchGates').gates()));
+ let catalogRefresh=null;
+ app.get('/api/quant/markets',wrap(async(_q,r)=>{if(!catalog.refreshedAt||Date.now()-catalog.refreshedAt>600000){catalogRefresh??=withPublic(c=>catalog.refresh(c)).finally(()=>{catalogRefresh=null;});try{await catalogRefresh;}catch{}}r.json({primary:catalog.primary(),markets:catalog.list(),refreshedAt:catalog.refreshedAt});}));
  app.get('/api/quant/status',(_q,r)=>{const s=controller.status();r.json({running:!!s.trading?.running,starting:s.busy,status:s.trading,configured:s.configured,limits:s.limits});});
  app.get('/api/quant/events',(_q,r)=>r.json({events:controller.events()}));
  app.post('/api/quant/start',json,wrap(async(q,r)=>{if(locks.size)throw Error('Reconciliation is in progress');await controller.start({...q.body,mode:q.body.mode||controller.status().mode,executionMode:'auto',stake:q.body.stakeCap});r.json({status:controller.status().trading});}));
@@ -35,10 +39,10 @@ function createOwnerWorkstation({controller,credentials,stateDir,store,marketCli
  app.post('/api/quant/disconnect-deriv',wrap(async(_q,r)=>{await controller.cancel();r.json({ok:true});}));
  app.post('/api/quant/settings',(_q,r)=>r.status(400).json({error:'Use Settings → Deriv connection settings. Public charts need no credentials'}));
  app.get('/api/quant/market',wrap(async(q,r,next)=>{
-  const symbol=String(q.query.symbol||'R_100');
+  const symbol=String(q.query.symbol||catalog.primary());
   if(/^(JSE|US):/.test(symbol))return next();
-  if(!/^R_(10|25|50|75|100)$/.test(symbol))throw Error('Unsupported market');
-  const granularity=Number(q.query.granularity||60);if(![60,300,900,3600,14400,86400].includes(granularity))throw Error('Unsupported timeframe');
+  if(!catalog.isValid(symbol))throw Error('Unsupported market');
+  const granularity=Number(q.query.granularity||60);if(![60,300,900,1800,3600,14400,86400].includes(granularity))throw Error('Unsupported timeframe');
   const key=symbol+':'+granularity,previous=cache.get(key);let pending;
   if(previous&&Date.now()-previous.at<10000)pending=previous.promise;else{pending=withPublic(c=>c.history(symbol,{count:300,style:'candles',granularity}));cache.set(key,{at:Date.now(),promise:pending});}
   let rows;try{rows=await pending;}catch(e){cache.delete(key);throw e;}
@@ -46,11 +50,11 @@ function createOwnerWorkstation({controller,credentials,stateDir,store,marketCli
   r.json({symbol,source:'Deriv public market data',execution:true,granularity,candles,analysis:analyzeCandles(candles),asOf:candles.at(-1).time,observedAt:Date.now()});
  }));
  const cache=new Map();
- app.get('/api/quant/history',wrap(async(q,r)=>{const symbol=String(q.query.symbol||'R_100'),end=q.query.end?Number(q.query.end):'latest';if(!/^R_(10|25|50|75|100)$/.test(symbol)||end!=='latest'&&(!Number.isInteger(end)||end<1||end>Date.now()/1000+60))throw Error('Invalid history request');const data=await withPublic(c=>c.history(symbol,{count:5000,end}));r.json({...data,symbol,source:'Deriv public historical ticks',downloadedAt:Date.now()});}));
+ app.get('/api/quant/history',wrap(async(q,r)=>{const symbol=String(q.query.symbol||catalog.primary()),end=q.query.end?Number(q.query.end):'latest';if(!catalog.isValid(symbol)||end!=='latest'&&(!Number.isInteger(end)||end<1||end>Date.now()/1000+60))throw Error('Invalid history request');const data=await withPublic(c=>c.history(symbol,{count:5000,end}));r.json({...data,symbol,source:'Deriv public historical ticks',downloadedAt:Date.now()});}));
  app.post('/api/quant/backtest',json,wrap((q,r)=>r.json(backtest({...q.body,risk:FIXED_RISK}))));
  let streams=0;const closers=new Set();
  app.get('/api/quant/stream',async(q,r)=>{
-  const symbol=String(q.query.symbol||'R_100');if(!/^R_(10|25|50|75|100)$/.test(symbol)||streams>=4)return r.status(429).json({error:'Invalid market or too many streams'});
+  const symbol=String(q.query.symbol||catalog.primary());if(!catalog.isValid(symbol)||streams>=4)return r.status(429).json({error:'Invalid market or too many streams'});
   streams++;const c=marketClientFactory();let closed=false,stop=null;
   const end=()=>{if(closed)return;closed=true;streams--;closers.delete(end);clearInterval(heartbeat);stop?.().catch(()=>{});c.close();r.end();};
   const emit=(event,data)=>{if(!closed)r.write('event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n');};

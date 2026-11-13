@@ -16,10 +16,15 @@ class WorkspaceStore {
   }
   get(email) {
     const f = this.file(email);
-    return fs.existsSync(f)
-      ? JSON.parse(fs.readFileSync(f, "utf8"))
-      : {
-          watchlist: ["R_10", "R_25", "R_50", "R_75", "R_100"],
+    if (fs.existsSync(f)) {
+      const saved = JSON.parse(fs.readFileSync(f, "utf8"));
+      // Gold is the primary market: keep it at the top of every watchlist.
+      if (Array.isArray(saved.watchlist) && !saved.watchlist.includes("frxXAUUSD"))
+        saved.watchlist = ["frxXAUUSD", ...saved.watchlist];
+      return saved;
+    }
+    return {
+          watchlist: ["frxXAUUSD", "frxXAGUSD", "R_10", "R_25", "R_50", "R_75", "R_100"],
           drawings: {},
           imports: {},
           journal: [],
@@ -112,9 +117,10 @@ class WorkspaceStore {
     return w.imports[symbol];
   }
 }
+const { catalog } = require("./markets");
 const validSymbol = (s) =>
   typeof s === "string" &&
-  /^(?:R_(?:10|25|50|75|100)|(?:JSE|US):[A-Z0-9._-]{1,20})$/.test(s);
+  (catalog.isValid(s) || /^(?:JSE|US):[A-Z0-9._-]{1,20}$/.test(s));
 const isEquitySymbol = (s) =>
   typeof s === "string" && /^(?:JSE|US):[A-Z0-9._-]{1,20}$/.test(s);
 module.exports = { WorkspaceStore, validSymbol, isEquitySymbol };

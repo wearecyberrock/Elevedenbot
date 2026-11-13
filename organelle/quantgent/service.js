@@ -5,6 +5,7 @@ const {TraderEngine}=require('./modules/quantgent/traderEngine');
 const {TradingStateStore}=require('./modules/quantgent/tradingState');
 const {persistCredentials,validateCredentials}=require("./credentials");
 const {listStrategies,STRATEGIES}=require('./modules/quantgent/strategies');
+const {catalog}=require('./modules/quantgent/markets');
 function loadCredentials(file){
  if(!file)return {};
  const text=fs.readFileSync(file,'utf8'),out={};
@@ -29,7 +30,7 @@ function createService({stateDir,credentials={},clientFactory=o=>new DerivClient
  const canSpend=payload=>{if(!realEnabled()||!engine?.running||engine.account?.isVirtual!==false||engine.account.loginid!==liveGrant.accountId||engine.account.currency!==liveGrant.currency)return false;const gate=engine.risk.allows(engine.stats.balance);return gate.allowed&&Number.isFinite(payload.price)&&payload.price>0&&payload.price<=Math.min(gate.stake,liveGrant.stake)+1e-9;};
  const redact=value=>{let text=String(value).replace(/wss?:\/\/[^\s"'<>]+/gi,'[redacted WebSocket URL]');if(credentials.DERIV_PAT)text=text.split(credentials.DERIV_PAT).join('[redacted]');return text;};
  const configured=()=>['DERIV_PAT','DERIV_APP_ID','DERIV_ACCOUNT_ID'].every(k=>typeof credentials[k]==='string'&&credentials[k].length>0);
- const status=()=>({mode:accountType,realEnabled:realEnabled(),configured:configured(),busy,lastError,limits:activePolicy,strategies:listStrategies(),trading:engine?.status()||null,defaults:{strategyId:'trend_follow',symbol:'R_100',stake:allocation.active()?allocation.config.stake:1,dailyLoss:allocation.active()?allocation.config.dailyLoss:10},allocation:demoAllocation(),warning:'Experimental strategies. Demo results do not prove a profitable edge. Real losses are possible. Enabling permission is not a profit guarantee.'});
+ const status=()=>({mode:accountType,realEnabled:realEnabled(),configured:configured(),busy,lastError,limits:activePolicy,strategies:listStrategies(),trading:engine?.status()||null,markets:catalog.list(),defaults:{strategyId:'zone_bounce',symbol:catalog.primary(),granularity:3600,maxHoldBars:24,stake:allocation.active()?allocation.config.stake:1,dailyLoss:allocation.active()?allocation.config.dailyLoss:10},allocation:demoAllocation(),warning:'Experimental strategies. Demo results do not prove a profitable edge. Real losses are possible. Enabling permission is not a profit guarantee.'});
  const audit=(event,data={})=>{const record=JSON.parse(JSON.stringify({at:Date.now(),event,...data},(k,v)=>typeof v==='string'?redact(v):v));events.push({...record,id:++eventId});if(events.length>100)events.shift();fs.appendFileSync(path.join(stateDir,'audit.jsonl'),JSON.stringify(record)+'\n',{mode:0o600});};
  async function stop(preserveGrant=false){
   if(!preserveGrant)liveGrant=null;
@@ -44,8 +45,14 @@ function createService({stateDir,credentials={},clientFactory=o=>new DerivClient
   if(accountType==='real'&&!realEnabled())throw Object.assign(Error('Real trading requires verified account, demo evidence and explicit owner permission'),{status:403});
   if(!configured())throw Object.assign(Error('Add demo credentials to /etc/assimilis/quantgent.env'),{status:409});
   if(busy||engine?.running||engine?.inTrade||engine?.pendingTrade)throw Object.assign(Error('An active or unreconciled session already exists'),{status:409});
-  const strategyId=body.strategyId||'trend_follow',symbol=body.symbol||'R_100';
-  if(!Object.hasOwn(STRATEGIES,strategyId)||!/^R_(10|25|50|75|100)$/.test(symbol))throw Error('Unsupported strategy or symbol');
+  const symbol=body.symbol||'R_100',strategyId=body.strategyId||(catalog.isSynthetic(symbol)?'trend_follow':'zone_bounce');
+  if(!Object.hasOwn(STRATEGIES,strategyId)||!catalog.isValid(symbol))throw Error('Unsupported strategy or symbol');
+  const contract=body.contract==='multiplier'||STRATEGIES[strategyId].candleOnly||!catalog.isSynthetic(symbol)?'multiplier':'risefall';
+  const granularity=body.granularity===undefined?3600:Number(body.granularity),maxHoldBars=body.maxHoldBars===undefined?24:Number(body.maxHoldBars);
+  if(contract==='multiplier'&&(![60,300,900,1800,3600,14400,86400].includes(granularity)||!Number.isInteger(maxHoldBars)||maxHoldBars<1||maxHoldBars>200))throw Error('Choose a candle timeframe and a maximum hold of 1-200 candles');
+  // Real money stays on the reviewed Rise/Fall path. Multipliers (gold and other candle markets) are demo-only
+  // until a setup passes the research gates (research/reports/GOLD_REPORT.md) and the owner approves it.
+  if(accountType==='real'&&contract!=='risefall')throw Object.assign(Error('Gold and other Multiplier markets are demo-only until a setup passes the research gates and the owner approves real trading'),{status:403});
   if(accountType==='real'&&(liveGrant.strategyId!==strategyId||liveGrant.symbol!==symbol))throw Error('Enable fresh real permission for this strategy and market');
   const stake=body.stake??(accountType==='real'?liveGrant.stake:allocation.active()?allocation.config.stake:1),dailyLoss=body.dailyLoss??(accountType==='real'?liveGrant.dailyLoss:allocation.active()?allocation.config.dailyLoss:10);
   if(allocation.active()&&(stake>allocation.config.stake||dailyLoss>allocation.config.dailyLoss))throw Error('Requested risk exceeds the configured demo allocation limits');
@@ -67,7 +74,7 @@ function createService({stateDir,credentials={},clientFactory=o=>new DerivClient
    const policy=saved?.risk?.day===today&&saved.policy?{stake:Math.min(stake,saved.policy.stake),dailyLoss:Math.min(dailyLoss,saved.policy.dailyLoss)}:{stake,dailyLoss};
    activePolicy=policy;
    const budget=allocation.wrap(client,saved);
-   engine=new TraderEngine({client:budget.client,strategyId,symbol,mode:body.executionMode==='manual'?'manual':'auto',adaptiveRisk:true,state:saved,risk:fixedRisk(),persist:s=>store.save('owner',credentials.DERIV_ACCOUNT_ID,{...s,policy})});
+   engine=new TraderEngine({client:budget.client,strategyId,symbol,contract,granularity,maxHoldBars,mode:body.executionMode==='manual'?'manual':'auto',adaptiveRisk:true,state:saved,risk:fixedRisk(),persist:s=>store.save('owner',credentials.DERIV_ACCOUNT_ID,{...s,policy})});
    if(allocation.active())engine.minimumStake=allocation.config.minimumStake;
    budget.bind(engine);entry={client:budget.client,engine};
    const baseStake=engine.risk.stakeFor.bind(engine.risk);
@@ -75,7 +82,7 @@ function createService({stateDir,credentials={},clientFactory=o=>new DerivClient
    engine.on('log',entry=>audit('engine',entry));
    engine.on('state',s=>{if(account.isVirtual)readiness.running(!!s.running);else if(!s.running)liveGrant=null;});
    engine.on('trade',trade=>{audit('settled',{...trade,accountType,accountId:account.loginid});if(account.isVirtual){const meta={accountId:account.loginid,symbol,strategyId,type:trade.type};readiness.recordTrade(trade,meta);const task=verifyDemoSettlement(client,trade,meta).then(()=>readiness.reconciled(trade.contractId,account.loginid)).catch(()=>audit('demo-proof-pending',{contractId:trade.contractId}));if(allocation.active()&&engine.risk.stakeFor(engine.stats.balance)<allocation.config.minimumStake)void engine.stop();proofTasks.add(task);task.finally(()=>proofTasks.delete(task)).catch(()=>{liveGrant=null;void engine?.stop().catch(()=>{});});}});
-   await engine.start();if(cancelRequested||!engine.running)throw Error('Trading start cancelled or halted');audit('started',{strategyId,symbol,mode:accountType,policy});
+   await engine.start();if(cancelRequested||!engine.running)throw Error('Trading start cancelled or halted');audit('started',{strategyId,symbol,contract,granularity:contract==='multiplier'?granularity:null,mode:accountType,policy});
   }catch(e){if(accountType==='real')liveGrant=null;readiness.running(false);lastError=accountType+' start failed: '+redact(e.message);if(engine?.running)await engine.stop().catch(()=>{});client?.close();throw Object.assign(Error(redact(e.message)),{status:e.status});}finally{busy=false;}
  }
  const brokerClientFactory=()=>clientFactory({token:credentials.DERIV_PAT,appId:credentials.DERIV_APP_ID,accountId:credentials.DERIV_ACCOUNT_ID,accountType,autoReconnect:false});
@@ -102,7 +109,7 @@ function createService({stateDir,credentials={},clientFactory=o=>new DerivClient
   },
   reviewReadiness:async body=>{
    if(busy||reloadPending||engine?.running||engine?.inTrade)throw Object.assign(Error('Stop the session before generating its readiness review'),{status:409});
-   const symbol=body?.symbol||'R_100',netPayout=body?.netPayout;if(!/^R_(10|25|50|75|100)$/.test(symbol)||!Number.isFinite(netPayout)||netPayout<=0||netPayout>5)throw Error('Select a supported market and explicit assumed net payout');
+   const symbol=body?.symbol||'R_100',netPayout=body?.netPayout;if(!catalog.isValid(symbol)||!catalog.isSynthetic(symbol)||!Number.isFinite(netPayout)||netPayout<=0||netPayout>5)throw Error('Select a supported market and explicit assumed net payout');
    busy=true;liveGrant=null;let c;try{
     if(accountType==='demo'&&configured()){c=brokerClientFactory();await c.connect();for(const t of readiness.data.trades.filter(t=>!t.reconciled&&t.accountId===credentials.DERIV_ACCOUNT_ID)){await verifyDemoSettlement(c,t,t);readiness.reconciled(t.contractId,t.accountId);}c.close();}
     c=marketClientFactory();await c.connect();const h=await c.history(symbol,{count:5000});const report=require('./modules/quantgent/strategyComparison').compareStrategies({...h,netPayout,startingBalance:1000,pipSize:h.pipSize??2,risk:{maxStakePctPerTrade:1,dailyLossLimitPct:2,maxDrawdownPct:5,maxTradesPerDay:50,maxConsecutiveLosses:3,coolOffMinutes:30,tradeCooldownSeconds:60}});

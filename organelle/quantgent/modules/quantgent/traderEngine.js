@@ -4,13 +4,26 @@ const { STRATEGIES } = require('./strategies');
 const { RiskEngine } = require('./riskEngine');
 const { wilson, payoutMath } = require('./statistics');
 const { MarketContext } = require('./marketContext');
+const { catalog } = require('./markets');
+const structure = require('./structure');
 
 class TraderEngine extends EventEmitter {
-  constructor({ client, strategyId, symbol = 'R_100', risk = {}, maxHistory = 200, state = null, persist = () => {}, mode = 'auto', adaptiveRisk = false } = {}) {
+  constructor({ client, strategyId, symbol = 'R_100', risk = {}, maxHistory = 200, state = null, persist = () => {}, mode = 'auto', adaptiveRisk = false,
+    contract = null, granularity = 3600, maxHoldBars = 24, maxExposurePct = 10 } = {}) {
     super();
     this.client = client; this.strategy = Object.hasOwn(STRATEGIES, strategyId) ? STRATEGIES[strategyId] : null;
     if (!this.strategy) throw new Error('Unknown strategy: ' + strategyId);
     this.strategyId = strategyId; this.symbol = symbol; this.prices = []; this.mode = mode;
+    // Contract per market: synthetic indices trade Rise/Fall on ticks, every other market (gold first)
+    // trades Multipliers on closed candles with a broker-side stop-loss and take-profit.
+    this.contract = contract || (this.strategy.candleOnly ? 'multiplier' : catalog.contractMode(symbol));
+    if (!['risefall', 'multiplier'].includes(this.contract)) throw new Error('Unknown contract mode');
+    if (this.contract === 'risefall' && !catalog.isSynthetic(symbol)) throw new Error('Rise/Fall is only offered here on synthetic indices; this market trades Multipliers');
+    if (this.contract === 'risefall' && this.strategy.candleOnly) throw new Error('This strategy needs candles and trades Multipliers');
+    if (this.contract === 'multiplier' && this.strategy.tickOnly) throw new Error('This strategy needs ticks and only trades Rise/Fall on synthetic indices');
+    if (![60, 300, 900, 1800, 3600, 14400, 86400].includes(granularity)) throw new Error('Unsupported candle timeframe');
+    this.granularity = granularity; this.maxHoldBars = Math.max(1, Math.min(200, Math.floor(maxHoldBars)));
+    this.maxExposurePct = Math.max(1, Math.min(20, maxExposurePct)); this.candles = []; this.forming = null; this.lastPrice = null;
     this.maxHistory = Math.max(200, Math.min(1000, maxHistory));
     this.running = false; this.inTrade = false; this.stopTicks = null; this.generation = 0;
     this.currentTrade = null; this.pendingTrade = state?.pendingTrade || null; this.persistState = persist;
@@ -58,6 +71,7 @@ class TraderEngine extends EventEmitter {
       this.risk.peakBalance = Math.max(this.risk.peakBalance, bal.balance);
       const gate = this.risk.allows(bal.balance);
       if (!gate.allowed) throw new Error(gate.reason);
+      if (this.contract === 'multiplier') await this.loadCandles();
       this.save();
       this.log('start', (this.mode==='manual'?'Manual order session ready':('Started ' + this.strategy.name)) + ' on ' + this.symbol + (this.account?.isVirtual ? ' (demo)' : '') + '.');
       if(this.mode!=='manual') {
@@ -70,6 +84,58 @@ class TraderEngine extends EventEmitter {
       }
       this.emit('state', this.status());
     } catch (e) { this.running = false; ++this.generation; throw e; }
+  }
+  async loadCandles() {
+    const rows = await this.client.history(this.symbol, { style: 'candles', granularity: this.granularity, count: 500 });
+    const now = Date.now() / 1000, g = this.granularity;
+    const valid = (rows || []).filter(c => [c.time, c.open, c.high, c.low, c.close].every(Number.isFinite) && c.time % g === 0)
+      .sort((a, b) => a.time - b.time);
+    this.candles = valid.filter(c => c.time + g <= now).slice(-500);
+    const last = valid.at(-1); this.forming = last && last.time + g > now ? { ...last } : null;
+    if (this.candles.length < this.strategy.warmup) this.log('info', 'Waiting for ' + this.strategy.warmup + ' closed candles (have ' + this.candles.length + ').');
+  }
+  /** Fold a tick into the forming candle; true when a candle has just closed. */
+  updateCandles(price, epoch) {
+    const g = this.granularity, bucket = Math.floor(epoch / g) * g;
+    if (!this.forming) { this.forming = { time: bucket, open: price, high: price, low: price, close: price }; return false; }
+    if (bucket === this.forming.time) { const f = this.forming; f.high = Math.max(f.high, price); f.low = Math.min(f.low, price); f.close = price; return false; }
+    if (bucket < this.forming.time) return false;
+    if (!this.candles.length || this.forming.time > this.candles.at(-1).time) { this.candles.push(this.forming); if (this.candles.length > 1000) this.candles.shift(); }
+    this.forming = { time: bucket, open: price, high: price, low: price, close: price };
+    return true;
+  }
+  /** The strategy's decision at the last CLOSED candle, as an up/down Multiplier with a stop distance. */
+  decideCandles() {
+    if (this.candles.length < this.strategy.warmup) return null;
+    if (typeof this.strategy.candleSignal === 'function') return this.strategy.candleSignal(this.candles);
+    const s = this.strategy.signal(this.candles.map(c => c.close), { pipSize: this.pipSize });
+    if (!s || !['CALL', 'PUT'].includes(s.type)) return null;
+    const atr = structure.atr(this.candles.map(structure.norm)).at(-1);
+    if (!(atr > 0)) return null;
+    return { type: s.type === 'CALL' ? 'MULTUP' : 'MULTDOWN', stopDistance: 1.5 * atr, rr: 2, atr, reason: s.reason + ' (on closed candles, 1.5 ATR stop)' };
+  }
+  /** Size a Multiplier so the money lost at the strategy's stop is at most `risk`.
+   *  loss at stop = stake x multiplier x stopDistance / entry, so multiplier <= risk x entry / (stake x stopDistance).
+   *  The stake is what a gap straight through the stop could lose, so it is capped at maxExposurePct of the balance. */
+  multiplierOrder(signal, risk, balance, entry) {
+    const minStake = this.multiplierMinStake ?? 1, cap = floor2(balance * this.maxExposurePct / 100);
+    const stake = round2(Math.max(minStake, risk));
+    if (stake > cap + 1e-9) return { skip: 'The broker minimum stake (' + minStake + ') is above the ' + this.maxExposurePct + '% exposure cap for this balance.' };
+    if (!(signal.stopDistance > 0) || !(entry > 0)) return { skip: 'No valid stop distance.' };
+    const stopLoss = floor2(risk); if (stopLoss < 0.1) return { skip: 'Risk budget is below the broker minimum stop-loss (0.10).' };
+    const allowed = [...(catalog.multipliers(this.symbol) || [50, 100, 150, 200, 250, 500])].sort((a, b) => a - b);
+    const need = risk * entry / (stake * signal.stopDistance), multiplier = allowed.filter(m => m <= need).at(-1);
+    if (!multiplier) return { skip: 'The stop is too wide for the risk budget even at the smallest multiplier (' + allowed[0] + ').' };
+    return { stake, multiplier, stopLoss, takeProfit: floor2((signal.rr || 2) * stopLoss), cap };
+  }
+  async quoteMultiplier(signal, order) {
+    const q = o => this.client.proposal({ type: signal.type, amount: o.stake, symbol: this.symbol, currency: this.account?.currency || 'USD',
+      multiplier: o.multiplier, stopLoss: o.stopLoss, takeProfit: o.takeProfit });
+    try { return await q(order); } catch (e) {
+      const m = /Accepts ([\d,\s]+)/.exec(e.message || ''); if (!m) throw e;
+      const item = catalog.get(this.symbol); if (item) item.multipliers = m[1].split(',').map(Number).filter(Number.isFinite);
+      return null;                                        // the caller re-sizes with the broker's list once
+    }
   }
   async stop() {
     this.running = false; ++this.generation;
@@ -92,8 +158,16 @@ class TraderEngine extends EventEmitter {
     const wasStressed=this.context.adaptive.stressed,wasWarm=this.context.adaptive.warmed;this.context.observe(this.prices);
     if(wasStressed!==this.context.adaptive.stressed||wasWarm!==this.context.adaptive.warmed)this.emit('state',this.status());
     this.emit('tick', { price, at: Date.now() });
+    this.lastPrice = price;
+    if (this.contract === 'multiplier') {
+      const closed = this.updateCandles(price, Number.isFinite(tick.epoch) ? tick.epoch : Date.now() / 1000);
+      if (!closed || this.inTrade) return;
+      const sig = this.decideCandles();
+      if (sig) await this.trade(sig);
+      return;
+    }
     if (this.inTrade || this.prices.length < this.strategy.warmup) return;
-    const signal = this.strategy.signal(this.prices, { pipSize: this.pipSize });
+    const signal = this.strategy.signal(this.prices, { pipSize: this.pipSize, epoch: tick.epoch });
     if (signal) await this.trade(signal);
   }
   trade(signal, { proposal, requestedStake } = {}) {
@@ -113,6 +187,7 @@ class TraderEngine extends EventEmitter {
       const beforeQuote=await this.availableBudget();
       if(!beforeQuote.allowed)throw new Error(beforeQuote.reason);
       stake=Math.min(stake,beforeQuote.stake);
+      if (signal.type === 'MULTUP' || signal.type === 'MULTDOWN') return await this.executeMultiplier(signal, stake, generation, () => { submitted = true; });
       const prop = suppliedProposal || await this.client.proposal({ type: signal.type, amount: stake, symbol: this.symbol, currency: this.account?.currency || 'USD',
         duration: signal.duration || this.strategy.duration, durationUnit: signal.durationUnit || this.strategy.durationUnit, barrier: signal.barrier });
       const math = payoutMath(prop.ask, prop.payout);
@@ -137,6 +212,28 @@ class TraderEngine extends EventEmitter {
       else this.pendingTrade = null;
       this.log('error', 'Trade failed: ' + e.message + (submitted && !e.orderRejected ? ' Restart blocked until the broker contract is reconciled.' : ''));
     } finally { this.inTrade = false; this.emit('state', this.status()); }
+  }
+  async executeMultiplier(signal, risk, generation, markSubmitted) {
+    const entry = this.lastPrice || this.candles.at(-1)?.close;
+    let order = this.multiplierOrder(signal, risk, this.stats.balance, entry);
+    if (order.skip) { this.log('blocked', 'Multiplier skipped: ' + order.skip); return; }
+    let prop = await this.quoteMultiplier(signal, order);
+    if (!prop) { order = this.multiplierOrder(signal, risk, this.stats.balance, entry); if (order.skip) { this.log('blocked', 'Multiplier skipped: ' + order.skip); return; } prop = await this.quoteMultiplier(signal, order); }
+    if (!prop) throw new Error('Broker refused the multiplier values.');
+    const gate = await this.availableBudget();
+    if (!this.running || generation !== this.generation || !gate.allowed) { this.log('blocked', 'Entry cancelled: stopped or risk limits changed while pricing.'); return; }
+    if (!prop.id || !prop.stopLoss || prop.stopLoss.amount > Math.min(risk, gate.stake) + 0.01) throw new Error('Quoted stop-loss exceeds the risk budget.');
+    if (prop.ask > order.stake + 1e-9 || prop.ask > order.cap + 1e-9) throw new Error('Quoted stake exceeds the exposure cap.');
+    this.lastProposal = { ask: prop.ask, multiplier: order.multiplier, stopLoss: prop.stopLoss, takeProfit: prop.takeProfit, commission: prop.commission };
+    this.pendingTrade = { proposalId: prop.id, submittedAt: Date.now(), stake: prop.ask, symbol: this.symbol, type: signal.type, multiplier: order.multiplier,
+      stopLoss: order.stopLoss, takeProfit: order.takeProfit, maxHoldSeconds: this.maxHoldBars * this.granularity };
+    this.save();
+    markSubmitted();
+    this.log('buy', 'Buy ' + signal.type + ' x' + order.multiplier + ' stake ' + prop.ask.toFixed(2) + ', stop-loss ' + order.stopLoss.toFixed(2) + ', take-profit ' + order.takeProfit.toFixed(2) + ' — ' + signal.reason);
+    const result = await this.client.buyAndSettle({ proposalId: prop.id, maxPrice: prop.ask }, { sellAfterMs: this.maxHoldBars * this.granularity * 1000 });
+    if (!Number.isFinite(result?.profit)) throw new Error('Invalid settlement; verify the contract in the broker account.');
+    this.settle(signal, prop.ask, result);
+    this.pendingTrade = null; this.save();
   }
   settle(signal, stake, result) {
     const profit = round2(result.profit), s = this.stats;
@@ -163,7 +260,8 @@ class TraderEngine extends EventEmitter {
   }
   status() {
     return { running: this.running, mode:this.mode, inTrade: this.inTrade, pendingReconciliation: !!this.pendingTrade && !this.inTrade,
-      strategy: { id: this.strategyId, name: this.strategy.name }, symbol: this.symbol,
+      strategy: { id: this.strategyId, name: this.strategy.name }, symbol: this.symbol, contract: this.contract,
+      granularity: this.contract === 'multiplier' ? this.granularity : null, candles: this.contract === 'multiplier' ? this.candles.length : null,
       account: this.account ? { loginid: this.account.loginid, currency: this.account.currency, isVirtual: this.account.isVirtual, balance: round2(this.stats.balance) } : null,
       marketContext:this.context.snapshot(), stats: this.honestStats(), risk: this.risk.snapshot(), lastProposal: this.lastProposal, recentTrades: this.trades.slice(-15).reverse() };
   }
@@ -171,4 +269,5 @@ class TraderEngine extends EventEmitter {
   log(kind, msg) { this.emit('log', { kind, msg, at: Date.now() }); }
 }
 const round2 = n => Math.round(n * 100) / 100;
+const floor2 = n => Math.floor((n + 1e-10) * 100) / 100;
 module.exports = { TraderEngine };

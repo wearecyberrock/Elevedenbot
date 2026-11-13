@@ -216,7 +216,7 @@ function registerWorkstation(app, ctx) {
       throttle(u, "quote", 1000);
       let entry = engines.get(u.email);
       const symbol = String(req.body.symbol || "R_100");
-      if (!/^R_(10|25|50|75|100)$/.test(symbol))
+      if (!require("./markets").catalog.isValid(symbol))
         throw new Error("Only supported Deriv markets can be traded here.");
       if (
         entry &&

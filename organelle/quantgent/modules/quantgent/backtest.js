@@ -149,6 +149,8 @@ function backtest({
     ? STRATEGIES[strategyId]
     : null;
   if (!strategy) throw new Error("Pick a valid strategy.");
+  if (strategy.candleOnly)
+    throw new Error("This strategy trades candles; its research is in research/reports/GOLD_REPORT.md.");
   if (
     !Number.isFinite(trainFraction) ||
     trainFraction < 0.5 ||

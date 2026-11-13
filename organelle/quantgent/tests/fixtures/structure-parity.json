@@ -1,0 +1,75 @@
+{
+ "source": "research/data/frxXAUUSD_3600.csv.gz first 1200 candles, research/features.py",
+ "points": [
+  {
+   "i": 300,
+   "close": 4214.46,
+   "atr": 14.867148996,
+   "d_support": 0.0,
+   "d_resistance": 0.0,
+   "conf_long": 1,
+   "conf_short": 1,
+   "mom20": -0.06520772219377778
+  },
+  {
+   "i": 450,
+   "close": 4255.9,
+   "atr": 14.82562538,
+   "d_support": 0.5517473826739221,
+   "d_resistance": 0.03642342135011251,
+   "conf_long": 1,
+   "conf_short": 3,
+   "mom20": 1.4278443967046934
+  },
+  {
+   "i": 600,
+   "close": 4408.36,
+   "atr": 12.519704818,
+   "d_support": 4.387483634838704,
+   "d_resistance": null,
+   "conf_long": 1,
+   "conf_short": 2,
+   "mom20": 1.8867261837572438
+  },
+  {
+   "i": 777,
+   "close": 4436.29,
+   "atr": 17.106476785,
+   "d_support": 1.8753130993885918,
+   "d_resistance": 1.9513077075309082,
+   "conf_long": 0,
+   "conf_short": 0,
+   "mom20": 0.5244299259322074
+  },
+  {
+   "i": 900,
+   "close": 4593.61,
+   "atr": 18.232117534,
+   "d_support": 3.438986167287199,
+   "d_resistance": null,
+   "conf_long": 1,
+   "conf_short": 1,
+   "mom20": 0.09251228575360522
+  },
+  {
+   "i": 1050,
+   "close": 4826.42,
+   "atr": 25.453545058,
+   "d_support": 7.207247539851991,
+   "d_resistance": 2.138012598085289,
+   "conf_long": 2,
+   "conf_short": 1,
+   "mom20": 0.9800005261749714
+  },
+  {
+   "i": 1199,
+   "close": 5181.78,
+   "atr": 78.378422262,
+   "d_support": 0.9027994945322875,
+   "d_resistance": 3.4352566973264667,
+   "conf_long": 2,
+   "conf_short": 0,
+   "mom20": -0.7855614018120899
+  }
+ ]
+}

@@ -1,12 +1,62 @@
 # Quantgent VPS candidate
 
+## 0.4.0-preview.1: gold first, any Deriv market, the bots and the research in one Quantgent
+
+* **One system.** The trading plan's research layer now lives in `research/` (Python, standard library only):
+  * history stores, features and history matching;
+  * walk-forward validation;
+  * the Deriv bot-repository reader and rewritten strategies.
+  The service reads the research results (`research/reports/*.json`) through `GET /api/quant/research-gates`,
+  and shows them next to the bot.
+* **Markets.** Gold (frxXAUUSD) is the primary market and opens first. Each market trades a different way:
+  * **Synthetic indices** (R_10-R_100, 1HZ*) trade Rise/Fall on ticks, as before.
+  * **Every other market** trades **Multipliers on closed candles**. That covers metals, forex, stock indices,
+    crypto and anything else listed by Deriv's live `active_symbols` (`GET /api/quant/markets`).
+  * Rise/Fall on gold pays 17.40 per 10 staked (break-even 57.5%) with a 5-minute minimum, so it is not offered.
+* **Multipliers.**
+  * **Stop-loss and take-profit:** every position carries a broker-side stop-loss and take-profit, and the client
+    refuses to price a Multiplier without a stop-loss.
+  * **Sizing:** the stop-loss amount is the risk budget (the stake cap you set, inside the 1-2% per-trade limit).
+    The multiplier is chosen so the strategy's stop costs no more than that amount.
+  * **Gap risk:** the stake (Deriv minimum $1) is what a gap straight through the stop could lose. It is capped
+    at 10% of the balance.
+  * **Exits:** a position still open after the maximum hold (default 24 candles) is sold at the market.
+* **Strategies (24).** In the Automated tab, the strategy list follows the selected market.
+  * the four existing ones;
+  * **Gold Zone Bounce**, the plan's structure setup (JS port of `research/structure.py`; a parity test checks
+    it against the Python on real gold candles);
+  * **19 entry rules from the Deriv bot repositories**, rewritten from scratch with every martingale or
+    loss-recovery stake removed.
+* **What stays locked.**
+  * **Real money:** Multiplier markets (gold included) are refused on a real account. No gold setup has passed
+    the research gates (`research/reports/GOLD_REPORT.md`: 8 walk-forward runs, none positive with confidence).
+    None of the bot rules beats break-even on Volatility 10/25 (`research/reports/SYNTHETIC_REPORT.md`).
+  * **Demo runs:** demo trading on gold is enabled at the owner's request, to collect broker evidence.
+  * **Broker checks:** the Multiplier buy/sell path is fixture-tested only. It still needs the authenticated demo
+    run to confirm Deriv's live `buy`, `proposal_open_contract` and `sell` behaviour for Multipliers.
+
+### Switching the server to this release (owner, on the server)
+
+This is a new release directory: pulling `main` does not change the running service. As root on the VPS:
+
+```bash
+cd /opt/assimilis/components/quantgent/releases/0.4.0-preview.1 && npm ci --omit=dev --no-audit --no-fund
+```
+
+```bash
+cp /opt/assimilis/components/quantgent/releases/0.4.0-preview.1/deployment/assimilis-quantgent*.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart assimilis-quantgent.service
+```
+
+Rollback: copy the 0.3.1-preview.2 unit files back, run `systemctl daemon-reload`, and restart. Trading state in
+`/var/lib/assimilis-quantgent` and credentials in `/etc/assimilis/quantgent.env` are shared and untouched.
+
 ## Scope
 
 Standalone owner-only, demo-first Node service with explicitly gated real-trading controls. Source snapshot is under `organelle/quantgent/` in the `assimilis/quantgent-deriv` worktree, based on plan commit `2074d940`. Existing serving `/opt/assimilis` branch is deliberately unchanged. The old Eden application and its trading data were not removed or imported; it remains a rollback reference, not a second active trader.
 
 Owner entry: https://elevedenbot.tech/assimilis/quantgent/
 
-Installed candidate: `/opt/assimilis/components/quantgent/releases/0.3.1-preview.2`. The previous 0.2.1-preview.1 and older releases are preserved for rollback.
+Release candidate: `/opt/assimilis/components/quantgent/releases/0.4.0-preview.1` (see the switch-over steps above). 0.3.1-preview.2 and older releases are preserved for rollback.
 Service: `assimilis-quantgent.service`; credential watcher: `assimilis-quantgent-credentials.path`.
 Runtime identity is non-root `assimilis-quantgent`. Nginx accesses a group-restricted Unix socket, runs the existing owner auth gate, and replaces any supplied owner header. This is not a customer-facing signup service.
 

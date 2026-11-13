@@ -293,14 +293,29 @@ Reports are in `organelle/quantgent/research/reports/` and reproduce offline fro
      about a 1.4% risk of ruin and a median of about $17.
    * Staying within the plan's 0.5% needs at least $70.
 
+### Done on 2026-11-13 (third round): one Quantgent, gold first (release 0.4.0-preview.1)
+
+At the owner's request Quantgent and the research layer are one system, and Quantgent trades gold.
+* `organelle/quantgent/research/` holds the Python research; the service reads its gate results.
+* Market catalog: gold is primary; synthetics, metals, forex and any market in Deriv's `active_symbols`.
+* Synthetics trade Rise/Fall on ticks; every other market trades **Multipliers on closed candles**:
+  * a broker stop-loss and take-profit on every position;
+  * the multiplier is sized so the stop costs at most the risk budget;
+  * the stake is capped at 10% of the balance;
+  * a time exit closes the position after the maximum hold.
+* 24 strategies: the original four, the gold Zone Bounce (JS port with a Python parity test) and 19 bot-repo entry rules.
+* **Real money on Multiplier markets (gold included) is refused** until a setup passes the gates and the owner approves.
+* 10 new Node tests; Quantgent's Node suite (50 tests) now runs in CI.
+* Switch-over steps are in `organelle/quantgent/README.md`; pulling `main` alone does not change the running service.
+
 ### Next
 
 1. Owner: demo credentials (PAT, App ID, demo account ID) through Quantgent Settings, for the 24-hour
    demo run, settlement tracking and statement reconciliation. Without them nothing can be verified on
    a broker account.
-2. Decide whether to wire this layer into Quantgent:
-   * show the reports in the workstation;
-   * a hard check that refuses frxXAUUSD unless a recorded gate result says "passed".
+2. Owner, on the server: switch the service to release 0.4.0-preview.1 (`npm ci`, copy the unit files,
+   `systemctl daemon-reload`, restart), then run the gold demo. That run is also the first live test of
+   Deriv's Multiplier buy, settle and sell messages, which are covered only by fixtures so far.
 3. Gold research, only if wanted:
    * more setups (trend pullback, breakout-retest), pre-registered before testing;
    * EUR/USD for robustness;
@@ -308,4 +323,4 @@ Reports are in `organelle/quantgent/research/reports/` and reproduce offline fro
 4. Trade construction and a portfolio risk engine (1.5-1.6) only once a setup passes the gates.
 5. AI notes and teaching on the canvas: a Trading object showing Quantgent status, charts and research
    notes, with the AI never deciding.
-6. Allow `frxXAUUSD` in Quantgent only after the validation gates pass on demo and the owner explicitly approves.
+6. Real-money gold only after a setup passes the gates, the demo run confirms it, and the owner explicitly approves.
