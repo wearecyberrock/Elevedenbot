@@ -2848,3 +2848,31 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .ai-mem summary::-webkit-details-marker { display: none; }
 .ai-mem-row { margin-top: 5px; padding: 5px 8px; border-left: 2px solid var(--accent); background: var(--panel2); border-radius: 0 6px 6px 0; color: var(--text); }
 .ai-mem-row span { display: block; font-size: 0.85em; color: var(--muted); margin-top: 2px; }
+
+/* ---- B6: business records ---------------------------------------------- */
+.rec-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.rec-sums { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.rec-sum { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 0.8em; color: var(--muted); }
+.rec-sum b { font-size: 1.15em; color: var(--text); font-variant-numeric: tabular-nums; }
+.rec-sum.bad { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.rec-sum.bad b { color: var(--danger); }
+.rec-list { flex: 1; min-height: 0; overflow: auto; }
+.rec-table { width: 100%; border-collapse: collapse; font-size: 0.84em; }
+.rec-table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.rec-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-table .t-number, .rec-table .t-money { text-align: right; font-variant-numeric: tabular-nums; }
+.rec-table tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.rec-table tr.low td { color: var(--warn); }
+.rec-acts { text-align: right; white-space: nowrap; width: 1%; }
+.rec-form { padding: 10px; border-bottom: 1px solid var(--line); background: var(--panel2); max-height: 55%; overflow: auto; }
+.rec-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.rec-form label { display: flex; flex-direction: column; gap: 3px; font-size: 0.76em; color: var(--muted); }
+.rec-form input, .rec-form select, .rec-form textarea { font: inherit; font-size: 1.05em; }
+.rec-till { padding: 10px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 7%, var(--panel2)); display: flex; flex-direction: column; gap: 8px; }
+.rec-till-row { display: flex; gap: 8px; }
+.rec-till-row .o-input:first-child { flex: 1; min-width: 0; }
+.rec-qty { width: 70px; }
+.rec-cart { display: flex; gap: 6px; flex-wrap: wrap; }
+.rec-cart button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 0 0 4px; }
+.rec-ok { color: var(--accent2); font-size: 0.85em; font-weight: 600; }
+.rec-acts .obj-head-btn { display: inline-flex; vertical-align: middle; }

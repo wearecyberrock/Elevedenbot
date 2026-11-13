@@ -1,0 +1,1875 @@
+{
+ "version": 1,
+ "templates": {
+  "inventory": {
+   "name": "Inventory",
+   "glyph": "table",
+   "stock": true,
+   "fields": [
+    {
+     "key": "name",
+     "label": "Item",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "sku",
+     "label": "SKU",
+     "type": "text"
+    },
+    {
+     "key": "category",
+     "label": "Category",
+     "type": "text"
+    },
+    {
+     "key": "qty",
+     "label": "In stock",
+     "type": "number"
+    },
+    {
+     "key": "unit",
+     "label": "Unit",
+     "type": "text"
+    },
+    {
+     "key": "cost",
+     "label": "Cost",
+     "type": "money"
+    },
+    {
+     "key": "price",
+     "label": "Price",
+     "type": "money"
+    },
+    {
+     "key": "reorder_at",
+     "label": "Reorder at",
+     "type": "number"
+    },
+    {
+     "key": "supplier",
+     "label": "Supplier",
+     "type": "text"
+    },
+    {
+     "key": "parts",
+     "label": "Made from",
+     "type": "parts"
+    }
+   ],
+   "summary": [
+    {
+     "label": "items",
+     "op": "count"
+    },
+    {
+     "label": "stock value",
+     "op": "value",
+     "a": "qty",
+     "b": "cost",
+     "money": true
+    },
+    {
+     "label": "low stock",
+     "op": "low",
+     "field": "qty",
+     "at": "reorder_at",
+     "bad": true
+    }
+   ]
+  },
+  "kitchen": {
+   "name": "Kitchen stock & menu",
+   "glyph": "table",
+   "stock": true,
+   "fields": [
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "kind",
+     "label": "Kind",
+     "type": "choice",
+     "options": [
+      "Ingredient",
+      "Dish",
+      "Drink"
+     ]
+    },
+    {
+     "key": "unit",
+     "label": "Unit",
+     "type": "text"
+    },
+    {
+     "key": "qty",
+     "label": "In stock",
+     "type": "number"
+    },
+    {
+     "key": "cost",
+     "label": "Cost",
+     "type": "money"
+    },
+    {
+     "key": "price",
+     "label": "Menu price",
+     "type": "money"
+    },
+    {
+     "key": "reorder_at",
+     "label": "Reorder at",
+     "type": "number"
+    },
+    {
+     "key": "parts",
+     "label": "Recipe",
+     "type": "parts"
+    },
+    {
+     "key": "allergens",
+     "label": "Allergens",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "dishes",
+     "op": "countWhere",
+     "field": "kind",
+     "in": [
+      "Dish",
+      "Drink"
+     ]
+    },
+    {
+     "label": "ingredients",
+     "op": "countWhere",
+     "field": "kind",
+     "in": [
+      "Ingredient"
+     ]
+    },
+    {
+     "label": "low stock",
+     "op": "low",
+     "field": "qty",
+     "at": "reorder_at",
+     "bad": true
+    }
+   ]
+  },
+  "parts_catalog": {
+   "name": "Parts catalogue",
+   "glyph": "table",
+   "stock": true,
+   "fields": [
+    {
+     "key": "part_no",
+     "label": "Part no.",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "name",
+     "label": "Part",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "make",
+     "label": "Make",
+     "type": "text"
+    },
+    {
+     "key": "model",
+     "label": "Model",
+     "type": "text"
+    },
+    {
+     "key": "years",
+     "label": "Years",
+     "type": "text"
+    },
+    {
+     "key": "condition",
+     "label": "Condition",
+     "type": "choice",
+     "options": [
+      "New",
+      "Used",
+      "Refurbished"
+     ]
+    },
+    {
+     "key": "qty",
+     "label": "In stock",
+     "type": "number"
+    },
+    {
+     "key": "cost",
+     "label": "Cost",
+     "type": "money"
+    },
+    {
+     "key": "price",
+     "label": "Price",
+     "type": "money"
+    },
+    {
+     "key": "bin",
+     "label": "Shelf / bin",
+     "type": "text"
+    },
+    {
+     "key": "reorder_at",
+     "label": "Reorder at",
+     "type": "number"
+    },
+    {
+     "key": "parts",
+     "label": "Kit contains",
+     "type": "parts"
+    }
+   ],
+   "summary": [
+    {
+     "label": "parts",
+     "op": "count"
+    },
+    {
+     "label": "stock value",
+     "op": "value",
+     "a": "qty",
+     "b": "cost",
+     "money": true
+    },
+    {
+     "label": "low stock",
+     "op": "low",
+     "field": "qty",
+     "at": "reorder_at",
+     "bad": true
+    }
+   ]
+  },
+  "sales": {
+   "name": "Sales",
+   "glyph": "chart",
+   "fields": [
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date"
+    },
+    {
+     "key": "items",
+     "label": "Items",
+     "type": "longtext"
+    },
+    {
+     "key": "customer",
+     "label": "Customer",
+     "type": "text"
+    },
+    {
+     "key": "total",
+     "label": "Total",
+     "type": "money"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "paid",
+      "unpaid",
+      "refunded"
+     ]
+    },
+    {
+     "key": "note",
+     "label": "Note",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "sales",
+     "op": "count"
+    },
+    {
+     "label": "takings",
+     "op": "sumWhere",
+     "field": "total",
+     "where": "status",
+     "in": [
+      "paid"
+     ],
+     "money": true
+    },
+    {
+     "label": "unpaid",
+     "op": "sumWhere",
+     "field": "total",
+     "where": "status",
+     "in": [
+      "unpaid"
+     ],
+     "money": true,
+     "bad": true
+    }
+   ]
+  },
+  "customers": {
+   "name": "Customers",
+   "glyph": "user",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "phone",
+     "label": "Phone",
+     "type": "phone"
+    },
+    {
+     "key": "email",
+     "label": "Email",
+     "type": "email"
+    },
+    {
+     "key": "company",
+     "label": "Company",
+     "type": "text"
+    },
+    {
+     "key": "vehicle",
+     "label": "Vehicle / account",
+     "type": "text"
+    },
+    {
+     "key": "tags",
+     "label": "Tags",
+     "type": "text"
+    },
+    {
+     "key": "notes",
+     "label": "Notes",
+     "type": "longtext"
+    }
+   ],
+   "summary": [
+    {
+     "label": "customers",
+     "op": "count"
+    }
+   ]
+  },
+  "suppliers": {
+   "name": "Suppliers",
+   "glyph": "user",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Supplier",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "contact",
+     "label": "Contact",
+     "type": "text"
+    },
+    {
+     "key": "phone",
+     "label": "Phone",
+     "type": "phone"
+    },
+    {
+     "key": "email",
+     "label": "Email",
+     "type": "email"
+    },
+    {
+     "key": "supplies",
+     "label": "Supplies",
+     "type": "text"
+    },
+    {
+     "key": "terms",
+     "label": "Terms",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "suppliers",
+     "op": "count"
+    }
+   ]
+  },
+  "orders": {
+   "name": "Purchase orders",
+   "glyph": "board",
+   "fields": [
+    {
+     "key": "supplier",
+     "label": "Supplier",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "items",
+     "label": "Items",
+     "type": "longtext"
+    },
+    {
+     "key": "total",
+     "label": "Total",
+     "type": "money"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Ordered",
+      "Received",
+      "Cancelled"
+     ]
+    },
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date"
+    },
+    {
+     "key": "for_customer",
+     "label": "For customer",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "open orders",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Ordered"
+     ]
+    },
+    {
+     "label": "on order",
+     "op": "sumWhere",
+     "field": "total",
+     "where": "status",
+     "in": [
+      "Ordered"
+     ],
+     "money": true
+    }
+   ]
+  },
+  "bookings": {
+   "name": "Bookings",
+   "glyph": "history",
+   "fields": [
+    {
+     "key": "customer",
+     "label": "Customer",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "service",
+     "label": "Service",
+     "type": "text"
+    },
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date",
+     "required": true
+    },
+    {
+     "key": "time",
+     "label": "Time",
+     "type": "text"
+    },
+    {
+     "key": "people",
+     "label": "People",
+     "type": "number"
+    },
+    {
+     "key": "staff",
+     "label": "Staff",
+     "type": "text"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Booked",
+      "Done",
+      "No-show",
+      "Cancelled"
+     ]
+    }
+   ],
+   "summary": [
+    {
+     "label": "booked",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Booked"
+     ]
+    }
+   ]
+  },
+  "tickets": {
+   "name": "Support tickets",
+   "glyph": "chat",
+   "fields": [
+    {
+     "key": "subject",
+     "label": "Subject",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "customer",
+     "label": "Customer",
+     "type": "text"
+    },
+    {
+     "key": "channel",
+     "label": "Channel",
+     "type": "choice",
+     "options": [
+      "WhatsApp",
+      "Email",
+      "Phone",
+      "Walk-in",
+      "Web",
+      "Social"
+     ]
+    },
+    {
+     "key": "priority",
+     "label": "Priority",
+     "type": "choice",
+     "options": [
+      "Low",
+      "Normal",
+      "High",
+      "Urgent"
+     ]
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Open",
+      "Waiting",
+      "Resolved",
+      "Closed"
+     ]
+    },
+    {
+     "key": "assignee",
+     "label": "Assignee",
+     "type": "text"
+    },
+    {
+     "key": "due",
+     "label": "Due",
+     "type": "date"
+    },
+    {
+     "key": "notes",
+     "label": "Notes",
+     "type": "longtext"
+    }
+   ],
+   "summary": [
+    {
+     "label": "open",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Open",
+      "Waiting"
+     ]
+    },
+    {
+     "label": "urgent",
+     "op": "countWhere",
+     "field": "priority",
+     "in": [
+      "Urgent"
+     ],
+     "where2": "status",
+     "in2": [
+      "Open",
+      "Waiting"
+     ],
+     "bad": true
+    }
+   ]
+  },
+  "campaigns": {
+   "name": "Ad campaigns",
+   "glyph": "trend",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Campaign",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "channel",
+     "label": "Channel",
+     "type": "choice",
+     "options": [
+      "Facebook",
+      "Instagram",
+      "TikTok",
+      "Google",
+      "WhatsApp",
+      "Radio",
+      "Print",
+      "Email",
+      "Other"
+     ]
+    },
+    {
+     "key": "budget",
+     "label": "Budget",
+     "type": "money"
+    },
+    {
+     "key": "spend",
+     "label": "Spent",
+     "type": "money"
+    },
+    {
+     "key": "leads",
+     "label": "Leads",
+     "type": "number"
+    },
+    {
+     "key": "sales",
+     "label": "Sales",
+     "type": "number"
+    },
+    {
+     "key": "revenue",
+     "label": "Revenue",
+     "type": "money"
+    },
+    {
+     "key": "start",
+     "label": "Start",
+     "type": "date"
+    },
+    {
+     "key": "end",
+     "label": "End",
+     "type": "date"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Planned",
+      "Running",
+      "Paused",
+      "Done"
+     ]
+    }
+   ],
+   "summary": [
+    {
+     "label": "spent",
+     "op": "sum",
+     "field": "spend",
+     "money": true
+    },
+    {
+     "label": "revenue",
+     "op": "sum",
+     "field": "revenue",
+     "money": true
+    },
+    {
+     "label": "return per $1",
+     "op": "ratio",
+     "a": "revenue",
+     "b": "spend"
+    },
+    {
+     "label": "cost per lead",
+     "op": "ratio",
+     "a": "spend",
+     "b": "leads",
+     "money": true
+    }
+   ]
+  },
+  "content": {
+   "name": "Content calendar",
+   "glyph": "history",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Post",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "channel",
+     "label": "Channel",
+     "type": "text"
+    },
+    {
+     "key": "publish",
+     "label": "Publish on",
+     "type": "date"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Idea",
+      "Draft",
+      "Scheduled",
+      "Posted"
+     ]
+    },
+    {
+     "key": "copy",
+     "label": "Copy",
+     "type": "longtext"
+    },
+    {
+     "key": "asset",
+     "label": "Image / video",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "scheduled",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Scheduled"
+     ]
+    },
+    {
+     "label": "posted",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Posted"
+     ]
+    }
+   ]
+  },
+  "leads": {
+   "name": "Leads",
+   "glyph": "user",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Lead",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "contact",
+     "label": "Contact",
+     "type": "text"
+    },
+    {
+     "key": "source",
+     "label": "Source",
+     "type": "text"
+    },
+    {
+     "key": "stage",
+     "label": "Stage",
+     "type": "choice",
+     "options": [
+      "New",
+      "Contacted",
+      "Qualified",
+      "Won",
+      "Lost"
+     ]
+    },
+    {
+     "key": "value",
+     "label": "Value",
+     "type": "money"
+    },
+    {
+     "key": "next_step",
+     "label": "Next step",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "open",
+     "op": "countWhere",
+     "field": "stage",
+     "in": [
+      "New",
+      "Contacted",
+      "Qualified"
+     ]
+    },
+    {
+     "label": "pipeline",
+     "op": "sumWhere",
+     "field": "value",
+     "where": "stage",
+     "in": [
+      "New",
+      "Contacted",
+      "Qualified"
+     ],
+     "money": true
+    },
+    {
+     "label": "won",
+     "op": "sumWhere",
+     "field": "value",
+     "where": "stage",
+     "in": [
+      "Won"
+     ],
+     "money": true
+    }
+   ]
+  },
+  "jobs": {
+   "name": "Jobs",
+   "glyph": "board",
+   "fields": [
+    {
+     "key": "job",
+     "label": "Job",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "customer",
+     "label": "Customer",
+     "type": "text"
+    },
+    {
+     "key": "address",
+     "label": "Address",
+     "type": "text"
+    },
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Quoted",
+      "Booked",
+      "In progress",
+      "Done",
+      "Invoiced",
+      "Paid"
+     ]
+    },
+    {
+     "key": "quote",
+     "label": "Quote",
+     "type": "money"
+    },
+    {
+     "key": "materials_cost",
+     "label": "Materials",
+     "type": "money"
+    },
+    {
+     "key": "hours",
+     "label": "Hours",
+     "type": "number"
+    },
+    {
+     "key": "notes",
+     "label": "Notes",
+     "type": "longtext"
+    }
+   ],
+   "summary": [
+    {
+     "label": "active",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Booked",
+      "In progress"
+     ]
+    },
+    {
+     "label": "to invoice",
+     "op": "sumWhere",
+     "field": "quote",
+     "where": "status",
+     "in": [
+      "Done"
+     ],
+     "money": true
+    },
+    {
+     "label": "margin",
+     "op": "margin",
+     "a": "quote",
+     "b": "materials_cost",
+     "money": true
+    }
+   ]
+  },
+  "quotes": {
+   "name": "Quotes",
+   "glyph": "note",
+   "fields": [
+    {
+     "key": "customer",
+     "label": "Customer",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "job",
+     "label": "Job",
+     "type": "text"
+    },
+    {
+     "key": "lines",
+     "label": "Lines",
+     "type": "longtext"
+    },
+    {
+     "key": "total",
+     "label": "Total",
+     "type": "money"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Draft",
+      "Sent",
+      "Accepted",
+      "Declined"
+     ]
+    },
+    {
+     "key": "valid_until",
+     "label": "Valid until",
+     "type": "date"
+    }
+   ],
+   "summary": [
+    {
+     "label": "waiting",
+     "op": "sumWhere",
+     "field": "total",
+     "where": "status",
+     "in": [
+      "Sent"
+     ],
+     "money": true
+    }
+   ]
+  },
+  "invoices": {
+   "name": "Invoices",
+   "glyph": "note",
+   "fields": [
+    {
+     "key": "number",
+     "label": "Invoice no.",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "client",
+     "label": "Client",
+     "type": "text"
+    },
+    {
+     "key": "issued",
+     "label": "Issued",
+     "type": "date"
+    },
+    {
+     "key": "due",
+     "label": "Due",
+     "type": "date"
+    },
+    {
+     "key": "lines",
+     "label": "Lines",
+     "type": "longtext"
+    },
+    {
+     "key": "subtotal",
+     "label": "Subtotal",
+     "type": "money"
+    },
+    {
+     "key": "tax",
+     "label": "Tax",
+     "type": "money"
+    },
+    {
+     "key": "total",
+     "label": "Total",
+     "type": "money"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Draft",
+      "Sent",
+      "Paid",
+      "Overdue"
+     ]
+    }
+   ],
+   "summary": [
+    {
+     "label": "owed to you",
+     "op": "sumWhere",
+     "field": "total",
+     "where": "status",
+     "in": [
+      "Sent",
+      "Overdue"
+     ],
+     "money": true
+    },
+    {
+     "label": "overdue",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Overdue"
+     ],
+     "bad": true
+    },
+    {
+     "label": "paid",
+     "op": "sumWhere",
+     "field": "total",
+     "where": "status",
+     "in": [
+      "Paid"
+     ],
+     "money": true
+    }
+   ]
+  },
+  "ledger": {
+   "name": "Ledger",
+   "glyph": "table",
+   "fields": [
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date",
+     "required": true
+    },
+    {
+     "key": "account",
+     "label": "Account",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "description",
+     "label": "Description",
+     "type": "text"
+    },
+    {
+     "key": "debit",
+     "label": "Debit",
+     "type": "money"
+    },
+    {
+     "key": "credit",
+     "label": "Credit",
+     "type": "money"
+    },
+    {
+     "key": "client",
+     "label": "Client",
+     "type": "text"
+    },
+    {
+     "key": "category",
+     "label": "Category",
+     "type": "choice",
+     "options": [
+      "Income",
+      "Expense",
+      "Asset",
+      "Liability",
+      "Equity"
+     ]
+    }
+   ],
+   "summary": [
+    {
+     "label": "debits",
+     "op": "sum",
+     "field": "debit",
+     "money": true
+    },
+    {
+     "label": "credits",
+     "op": "sum",
+     "field": "credit",
+     "money": true
+    },
+    {
+     "label": "difference",
+     "op": "diff",
+     "a": "debit",
+     "b": "credit",
+     "money": true,
+     "badIfNonZero": true
+    }
+   ]
+  },
+  "expenses": {
+   "name": "Expenses",
+   "glyph": "table",
+   "fields": [
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date"
+    },
+    {
+     "key": "vendor",
+     "label": "Vendor",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "category",
+     "label": "Category",
+     "type": "text"
+    },
+    {
+     "key": "amount",
+     "label": "Amount",
+     "type": "money"
+    },
+    {
+     "key": "receipt",
+     "label": "Receipt",
+     "type": "text"
+    },
+    {
+     "key": "client",
+     "label": "Client",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "spent",
+     "op": "sum",
+     "field": "amount",
+     "money": true
+    }
+   ]
+  },
+  "cases": {
+   "name": "Cases",
+   "glyph": "book",
+   "fields": [
+    {
+     "key": "matter",
+     "label": "Matter",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "client",
+     "label": "Client",
+     "type": "text"
+    },
+    {
+     "key": "type",
+     "label": "Type",
+     "type": "choice",
+     "options": [
+      "Civil",
+      "Criminal",
+      "Family",
+      "Property",
+      "Corporate",
+      "Employment",
+      "Other"
+     ]
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Intake",
+      "Open",
+      "Waiting on court",
+      "Settled",
+      "Closed"
+     ]
+    },
+    {
+     "key": "court",
+     "label": "Court",
+     "type": "text"
+    },
+    {
+     "key": "next_date",
+     "label": "Next court date",
+     "type": "date"
+    },
+    {
+     "key": "deadline",
+     "label": "Deadline",
+     "type": "date"
+    },
+    {
+     "key": "notes",
+     "label": "Notes",
+     "type": "longtext"
+    }
+   ],
+   "summary": [
+    {
+     "label": "open",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Intake",
+      "Open",
+      "Waiting on court"
+     ]
+    }
+   ]
+  },
+  "time_entries": {
+   "name": "Time & billing",
+   "glyph": "history",
+   "fields": [
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date"
+    },
+    {
+     "key": "matter",
+     "label": "Matter / client",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "hours",
+     "label": "Hours",
+     "type": "number"
+    },
+    {
+     "key": "rate",
+     "label": "Rate",
+     "type": "money"
+    },
+    {
+     "key": "billable",
+     "label": "Billable",
+     "type": "bool"
+    },
+    {
+     "key": "description",
+     "label": "Work done",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "hours",
+     "op": "sum",
+     "field": "hours"
+    },
+    {
+     "label": "billable",
+     "op": "value",
+     "a": "hours",
+     "b": "rate",
+     "where": "billable",
+     "money": true
+    }
+   ]
+  },
+  "custom": {
+   "name": "Records",
+   "glyph": "table",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "text"
+    },
+    {
+     "key": "amount",
+     "label": "Amount",
+     "type": "money"
+    },
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date"
+    },
+    {
+     "key": "notes",
+     "label": "Notes",
+     "type": "longtext"
+    }
+   ],
+   "summary": [
+    {
+     "label": "records",
+     "op": "count"
+    }
+   ]
+  }
+ },
+ "kits": {
+  "retail": {
+   "name": "Shop / retail",
+   "words": [
+    "shop",
+    "store",
+    "retail",
+    "inventory",
+    "boutique",
+    "pharmacy",
+    "hardware store"
+   ],
+   "objects": [
+    {
+     "template": "inventory",
+     "title": "Inventory"
+    },
+    {
+     "template": "sales",
+     "title": "Sales"
+    },
+    {
+     "template": "customers",
+     "title": "Customers"
+    },
+    {
+     "template": "suppliers",
+     "title": "Suppliers"
+    },
+    {
+     "template": "orders",
+     "title": "Purchase orders"
+    }
+   ],
+   "brain": {
+    "title": "Shop manager",
+    "role": "You run the shop's stock, sales, customers and suppliers. Reorder before items run out, spot slow sellers, and keep every number in the records accurate."
+   }
+  },
+  "restaurant": {
+   "name": "Restaurant / food",
+   "words": [
+    "restaurant",
+    "food",
+    "kitchen",
+    "cafe",
+    "bakery",
+    "food truck",
+    "cook shop",
+    "bar"
+   ],
+   "objects": [
+    {
+     "template": "kitchen",
+     "title": "Kitchen stock & menu"
+    },
+    {
+     "template": "sales",
+     "title": "Orders & sales"
+    },
+    {
+     "template": "bookings",
+     "title": "Table bookings"
+    },
+    {
+     "template": "suppliers",
+     "title": "Suppliers"
+    },
+    {
+     "template": "customers",
+     "title": "Customers"
+    }
+   ],
+   "brain": {
+    "title": "Restaurant manager",
+    "role": "You run the kitchen and front of house: menu, recipes, ingredient stock, orders, bookings and suppliers. Watch food cost and allergens, and reorder ingredients before service."
+   }
+  },
+  "car_parts": {
+   "name": "Car parts",
+   "words": [
+    "car parts",
+    "auto parts",
+    "parts shop",
+    "auto spares",
+    "spare parts",
+    "garage",
+    "mechanic"
+   ],
+   "objects": [
+    {
+     "template": "parts_catalog",
+     "title": "Parts catalogue"
+    },
+    {
+     "template": "sales",
+     "title": "Sales"
+    },
+    {
+     "template": "customers",
+     "title": "Customers"
+    },
+    {
+     "template": "orders",
+     "title": "Special orders"
+    },
+    {
+     "template": "suppliers",
+     "title": "Suppliers"
+    }
+   ],
+   "brain": {
+    "title": "Parts counter",
+    "role": "You run a car parts counter: find the right part by make, model, year or part number, check stock and shelf, sell, and special-order what is missing."
+   }
+  },
+  "customer_service": {
+   "name": "Customer service",
+   "words": [
+    "customer service",
+    "customer support",
+    "support",
+    "help desk",
+    "call centre",
+    "call center"
+   ],
+   "objects": [
+    {
+     "template": "tickets",
+     "title": "Support tickets"
+    },
+    {
+     "template": "customers",
+     "title": "Customers"
+    }
+   ],
+   "memory": "Answers and policies",
+   "brain": {
+    "title": "Support agent",
+    "role": "You handle customer service: answer from the policies in memory, open and update tickets, keep customers informed, and hand urgent or unclear cases to a person."
+   }
+  },
+  "marketing": {
+   "name": "Ads & marketing",
+   "words": [
+    "marketing",
+    "ads",
+    "advertising",
+    "social media",
+    "promotion",
+    "digital marketing"
+   ],
+   "objects": [
+    {
+     "template": "campaigns",
+     "title": "Ad campaigns"
+    },
+    {
+     "template": "content",
+     "title": "Content calendar"
+    },
+    {
+     "template": "leads",
+     "title": "Leads"
+    }
+   ],
+   "brain": {
+    "title": "Marketing lead",
+    "role": "You plan and run ads and content: budgets, channels, posts and leads. Judge campaigns by cost per lead and return per dollar, and suggest where to move budget."
+   }
+  },
+  "tradesman": {
+   "name": "Tradesman",
+   "words": [
+    "tradesman",
+    "trades",
+    "plumber",
+    "electrician",
+    "carpenter",
+    "mason",
+    "contractor",
+    "builder",
+    "handyman",
+    "mechanic shop"
+   ],
+   "objects": [
+    {
+     "template": "jobs",
+     "title": "Jobs"
+    },
+    {
+     "template": "quotes",
+     "title": "Quotes"
+    },
+    {
+     "template": "invoices",
+     "title": "Invoices"
+    },
+    {
+     "template": "bookings",
+     "title": "Schedule"
+    },
+    {
+     "template": "inventory",
+     "title": "Materials"
+    },
+    {
+     "template": "customers",
+     "title": "Customers"
+    }
+   ],
+   "brain": {
+    "title": "Job manager",
+    "role": "You run a trade business: quote jobs, book them, track materials and hours, and invoice when the job is done. Keep the margin on every job visible."
+   }
+  },
+  "accountant": {
+   "name": "Accountant",
+   "words": [
+    "accountant",
+    "accounting",
+    "bookkeeping",
+    "bookkeeper",
+    "finance",
+    "accounts"
+   ],
+   "objects": [
+    {
+     "template": "ledger",
+     "title": "Ledger"
+    },
+    {
+     "template": "invoices",
+     "title": "Invoices"
+    },
+    {
+     "template": "expenses",
+     "title": "Expenses"
+    },
+    {
+     "template": "customers",
+     "title": "Clients"
+    }
+   ],
+   "brain": {
+    "title": "Accountant",
+    "role": "You keep the books: ledger entries that balance, invoices, expenses and clients. Flag overdue invoices and entries that do not balance. Tax and filing decisions are confirmed by a qualified person."
+   }
+  },
+  "lawyer": {
+   "name": "Law practice",
+   "words": [
+    "lawyer",
+    "law firm",
+    "attorney",
+    "legal",
+    "law practice",
+    "paralegal"
+   ],
+   "objects": [
+    {
+     "template": "cases",
+     "title": "Cases"
+    },
+    {
+     "template": "customers",
+     "title": "Clients"
+    },
+    {
+     "template": "time_entries",
+     "title": "Time & billing"
+    },
+    {
+     "template": "invoices",
+     "title": "Invoices"
+    }
+   ],
+   "brain": {
+    "title": "Practice assistant",
+    "role": "You support a law practice: matters, clients, court dates, deadlines, time and billing. Draft and organise; legal advice and filings are always reviewed by the lawyer."
+   }
+  }
+ },
+ "samples": {
+  "retail": {
+   "inventory": [
+    {
+     "name": "Rice 2kg",
+     "sku": "RICE2",
+     "qty": 40,
+     "cost": 3.1,
+     "price": 4.5,
+     "reorder_at": 10
+    },
+    {
+     "name": "Cooking oil 1L",
+     "sku": "OIL1",
+     "qty": 6,
+     "cost": 2.4,
+     "price": 3.75,
+     "reorder_at": 8
+    }
+   ],
+   "customers": [
+    {
+     "name": "Jane Brown",
+     "phone": "+1 876 555 0134"
+    }
+   ]
+  },
+  "restaurant": {
+   "kitchen": [
+    {
+     "name": "Chicken",
+     "kind": "Ingredient",
+     "unit": "kg",
+     "qty": 10,
+     "cost": 6,
+     "reorder_at": 3
+    },
+    {
+     "name": "Rice",
+     "kind": "Ingredient",
+     "unit": "kg",
+     "qty": 20,
+     "cost": 1.5,
+     "reorder_at": 5
+    },
+    {
+     "name": "Jerk chicken plate",
+     "kind": "Dish",
+     "price": 12.5,
+     "parts": [
+      {
+       "ref": "Chicken",
+       "qty": 0.25
+      },
+      {
+       "ref": "Rice",
+       "qty": 0.2
+      }
+     ],
+     "allergens": "none"
+    }
+   ]
+  },
+  "car_parts": {
+   "parts_catalog": [
+    {
+     "part_no": "BP-1123",
+     "name": "Front brake pads",
+     "make": "Toyota",
+     "model": "Corolla",
+     "years": "2014-2019",
+     "condition": "New",
+     "qty": 8,
+     "cost": 18,
+     "price": 35,
+     "bin": "A3",
+     "reorder_at": 2
+    },
+    {
+     "part_no": "OF-220",
+     "name": "Oil filter",
+     "make": "Toyota",
+     "model": "Corolla",
+     "years": "2010-2020",
+     "condition": "New",
+     "qty": 25,
+     "cost": 3,
+     "price": 7.5,
+     "bin": "B1",
+     "reorder_at": 5
+    },
+    {
+     "part_no": "SVC-KIT",
+     "name": "Service kit",
+     "make": "Toyota",
+     "model": "Corolla",
+     "condition": "New",
+     "price": 40,
+     "parts": [
+      {
+       "ref": "OF-220",
+       "qty": 1
+      },
+      {
+       "ref": "BP-1123",
+       "qty": 1
+      }
+     ]
+    }
+   ]
+  },
+  "customer_service": {
+   "tickets": [
+    {
+     "subject": "Order arrived damaged",
+     "customer": "Jane Brown",
+     "channel": "WhatsApp",
+     "priority": "Urgent",
+     "status": "Open"
+    }
+   ]
+  },
+  "marketing": {
+   "campaigns": [
+    {
+     "name": "Back to school",
+     "channel": "Facebook",
+     "budget": 300,
+     "spend": 200,
+     "leads": 40,
+     "sales": 8,
+     "revenue": 900,
+     "status": "Running"
+    }
+   ]
+  },
+  "tradesman": {
+   "jobs": [
+    {
+     "job": "Replace water heater",
+     "customer": "Jane Brown",
+     "status": "Done",
+     "quote": 650,
+     "materials_cost": 380,
+     "hours": 5
+    }
+   ]
+  },
+  "accountant": {
+   "ledger": [
+    {
+     "date": "2026-11-01",
+     "account": "Cash",
+     "description": "Sale",
+     "debit": 100,
+     "category": "Asset"
+    },
+    {
+     "date": "2026-11-01",
+     "account": "Sales",
+     "description": "Sale",
+     "credit": 100,
+     "category": "Income"
+    }
+   ],
+   "invoices": [
+    {
+     "number": "INV-001",
+     "client": "Brown Ltd",
+     "total": 1200,
+     "status": "Overdue"
+    }
+   ]
+  },
+  "lawyer": {
+   "cases": [
+    {
+     "matter": "Brown v. Smith",
+     "client": "Jane Brown",
+     "type": "Civil",
+     "status": "Open",
+     "next_date": "2026-12-02"
+    }
+   ],
+   "time_entries": [
+    {
+     "date": "2026-11-10",
+     "matter": "Brown v. Smith",
+     "hours": 2.5,
+     "rate": 150,
+     "billable": true,
+     "description": "Drafted claim"
+    },
+    {
+     "date": "2026-11-11",
+     "matter": "Brown v. Smith",
+     "hours": 1,
+     "rate": 150,
+     "billable": false,
+     "description": "Admin"
+    }
+   ]
+  }
+ }
+}

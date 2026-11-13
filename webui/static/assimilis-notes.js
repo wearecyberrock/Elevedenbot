@@ -59,7 +59,8 @@
     mpu:         { icon: '🗄️', label: 'MPU (Memory Processing Unit)',         group: 'grp-mpu',          w: 480, h: 520 },
     tpu:         { icon: '⏱️', label: 'TPU (Token Processing Unit)',          group: 'grp-tpu',          w: 480, h: 560 },
     app:         { icon: '🧰', label: 'Tool',                                 group: 'grp-tools',        w: 360, h: 330 },
-    sysmap:      { icon: '🌌', label: 'System view (Assimilis Memory)',       group: 'grp-tools',        w: 780, h: 580 }
+    sysmap:      { icon: '🌌', label: 'System view (Assimilis Memory)',       group: 'grp-tools',        w: 780, h: 580 },
+    records:     { icon: '🧾', label: 'Business records',                     group: 'grp-biz',          w: 620, h: 460 }
   };
 
   // --------------------------------------------------------------------------
@@ -137,7 +138,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table'
   };
 
   function svgIcon(name, size) {
@@ -193,7 +194,8 @@
     { id: 'grp-mpu',          name: 'Memory (MPU)',       color: '#a3b8d6', open: true },
     { id: 'grp-tpu',          name: 'Efficiency (TPU)',   color: '#d4b483', open: true },
     { id: 'grp-convo',        name: 'Conversations',      color: '#5fb08f', open: true },
-    { id: 'grp-tools',        name: 'Tools',              color: '#9d8ec7', open: true }
+    { id: 'grp-tools',        name: 'Tools',              color: '#9d8ec7', open: true },
+    { id: 'grp-biz',          name: 'Business',           color: '#e0a43a', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -1420,6 +1422,15 @@
       }, extra || {});
     }
 
+    if (type === 'records') {
+      return Object.assign(base, {
+        template: (extra && extra.template) || 'custom',
+        collection: (extra && extra.collection) || base.id.replace(/[^A-Za-z0-9_-]/g, '-'),
+        rows: [], schema: [], recQuery: '', recForm: false, recEdit: null, recTill: false, recCart: [],
+        ports: (extra && extra.ports) || { out: { mode: 'out', label: 'RECORDS', side: 'right', top: 12, title: 'The records and their totals, as text' } }
+      }, extra || {});
+    }
+
     if (type === 'sysmap') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Assimilis Memory',
@@ -1580,6 +1591,9 @@
       }
       case 'sysmap': {
         return sysmapReport(obj);
+      }
+      case 'records': {
+        return recordsOutput(obj);
       }
       case 'tasks': case 'board': case 'skills': case 'agents': case 'logs': {
         return (obj.rows || []).slice(0, 60).map((r) => `- ${r.title}${r.sub ? ' — ' + r.sub : ''}${r.status ? ' (' + r.status + ')' : ''}`).join('\n');
@@ -1900,6 +1914,30 @@
         description = `Compiled Document on "${obj.title}"`;
         break;
       }
+      case 'add_record':
+      case 'update_record': {
+        if (!obj || obj.type !== 'records') throw new Error(`Records object "${targetId}" not found`);
+        const values = rawMut.values && typeof rawMut.values === 'object' ? rawMut.values : {};
+        const body = rawMut.action === 'add_record'
+          ? { op: 'add', collection: obj.collection, values, by: 'agent' }
+          : { op: 'update', collection: obj.collection, id: String(rawMut.row || ''), values, by: 'agent' };
+        recordsApi(body).then(() => recordsRefresh(obj)).catch((e) => toast(`${obj.title}: ${e.message || e}`));
+        description = `${rawMut.action === 'add_record' ? 'Adding to' : 'Changing'} "${obj.title}"`;
+        break;
+      }
+      case 'set_up_business': {
+        const kitId = String(rawMut.kit || '');
+        spawnKit(kitId, { examples: Boolean(rawMut.examples) }).catch(() => {});
+        description = `Setting up ${kitId.replace(/_/g, ' ')}`;
+        break;
+      }
+      case 'create_records': {
+        const fields = Array.isArray(rawMut.fields) ? rawMut.fields.slice(0, 40) : [];
+        if (!fields.length) throw new Error('Records need fields');
+        const made = AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: String(rawMut.title || 'Records').slice(0, 80), customSchema: fields });
+        description = `Made records "${made.title}"`;
+        break;
+      }
       case 'remember': {
         const text = String(rawMut.text || '').trim().slice(0, 1000);
         if (!text) throw new Error('Nothing to remember');
@@ -2193,6 +2231,10 @@
     if (obj.type === 'sysmap') {
       return `[Assimilis Memory, System view (${obj.id})]:\n` + sysmapReport(obj);
     }
+    if (obj.type === 'records') {
+      const tpl = recordsTemplate(obj);
+      return `[Business records "${obj.title}" (${obj.id}), ${tpl ? tpl.name : obj.template}, ${(obj.rows || []).length} rows; fields: ${((obj.schema && obj.schema.length ? obj.schema : (tpl || {}).fields) || []).map((f) => f.key + ' (' + f.type + ')').join(', ')}]:\n` + recordsOutput(obj);
+    }
     if (DASH_SPECS[obj.type]) {
       return `[${(TYPE_META[obj.type] || {}).label || obj.type} "${obj.title}" (${obj.id}), ${(obj.rows || []).length} items]:\n` + (getObjectOutputData(obj, 'out') || '(empty)');
     }
@@ -2316,12 +2358,16 @@
       `• Wire / Connect Objects: <CANVAS_MUTATE>{"action":"connect", "from":"<id1>", "to":"<id2>", "bidirectional":true}</CANVAS_MUTATE>\n` +
       `• Create an object: <CANVAS_MUTATE>{"action":"spawn", "type":"note"|"table"|"mpu"|"tpu"|"ppu"|"arci"|"code"|"api"|"mcp"|"graph"|"math"|"circuit"|"frame"|"ai", "title":"..."}</CANVAS_MUTATE>\n` +
       `• Take the user to an object: <CANVAS_MUTATE>{"action":"focus", "id":"<objId>"}</CANVAS_MUTATE> or {"action":"focus", "query":"<name or topic>"}\n` +
+      `• Add or change a business record: <CANVAS_MUTATE>{"action":"add_record", "id":"<records objId>", "values":{"<field>":"..."}}</CANVAS_MUTATE> or {"action":"update_record", "id":"<objId>", "row":"<row id>", "values":{...}}\n` +
+      `• Set up a business or job: <CANVAS_MUTATE>{"action":"set_up_business", "kit":"retail"|"restaurant"|"car_parts"|"customer_service"|"marketing"|"tradesman"|"accountant"|"lawyer"}</CANVAS_MUTATE>\n` +
+      `• Make records for any other job: <CANVAS_MUTATE>{"action":"create_records", "title":"...", "fields":[{"key":"name","label":"Name","type":"text"|"number"|"money"|"date"|"choice"|"bool"|"email"|"phone"|"longtext","options":["only for choice"]}]}</CANVAS_MUTATE>\n` +
       `• Remember something for later chats (never passwords or keys): <CANVAS_MUTATE>{"action":"remember", "text":"<one fact>", "kind":"project"|"procedural"|"episodic"|"working"}</CANVAS_MUTATE>\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
 
     // Conversations from the prompt bar see a compact index of the canvas, so the
     // agent can take the user to objects, create them and wire them by id.
+    if (aiObj.rolePrompt) contextSummaries.unshift(`[Your job here: ${aiObj.title}]: ${String(aiObj.rolePrompt).slice(0, 1500)}`);
     let recalled = [];
     if (aiObj.isConversation) {
       // One memory: the stores marked "Use in chats" are searched for every message.
@@ -3686,6 +3732,8 @@
         text = last ? last.content : '';
       } else if (obj.type === 'frame') {
         text = `${getFrameMemberObjects(obj).length} objects`;
+      } else if (obj.type === 'records') {
+        text = recordsSummary(recordsTemplate(obj), obj.rows || []).map((x) => `${x.text} ${x.label}`).join(' · ');
       } else if (obj.type === 'app') {
         const spec = APP_SPECS[obj.appId] || {};
         text = obj.appStatus ? (STATE_WORDS[obj.appStatus] || obj.appStatus) + (obj.appDoing ? ': ' + obj.appDoing : '') : (spec.does || []).join(' · ');
@@ -3699,7 +3747,9 @@
 
   function summaryHtml(obj) {
     const meta = TYPE_META[obj.type] || TYPE_META.note;
-    const typeLabel = obj.type === 'app' && APP_SPECS[obj.appId] ? APP_SPECS[obj.appId].tagline : String(meta.label || obj.type).replace(/\s*\(.*\)\s*$/, '');
+    const typeLabel = obj.type === 'app' && APP_SPECS[obj.appId] ? APP_SPECS[obj.appId].tagline
+      : obj.type === 'records' && recordsTemplate(obj) ? recordsTemplate(obj).name
+      : String(meta.label || obj.type).replace(/\s*\(.*\)\s*$/, '');
     const text = objectSummaryText(obj);
     return `<div class="obj-summary-in" title="${escHtml(obj.title)}">
         <div class="obj-sum-top"><span class="obj-sum-ico">${objIcon(obj, 18)}</span><span class="obj-sum-title">${escHtml(obj.title)}</span></div>
@@ -3768,6 +3818,12 @@
     const lower = t.toLowerCase();
     if (/^(new|start a new|start new) (chat|conversation)$/.test(lower)) { newConversation(false); return 'Started a new conversation'; }
     if (/^(show everything|overview|zoom out|fit|show all)$/.test(lower)) { AssimilisWorld.fitWorld(); return 'Showing everything'; }
+    const kitM = /^(?:set ?up|start|create|make|build|new)\s+(.+?)(\s+with examples)?$/i.exec(t) || /^(?:i am|i'm|im)\s+(?:an?\s+)?(.+?)(\s+with examples)?$/i.exec(t);
+    const kitId = kitM && kitForWords(kitM[1]);
+    if (kitId) {
+      spawnKit(kitId, { examples: Boolean(kitM[2]) });
+      return `Setting up ${bizKits.kits[kitId].name}`;
+    }
     if (/^(forget that|undo remember|forget the last memory)$/.test(lower)) {
       const last = lastRemembered.pop();
       if (!last) return 'Nothing to forget yet';
@@ -4237,6 +4293,258 @@
   }
 
   // ==========================================================================
+  // B6: business records and business kits. One records engine on the server
+  // (/api/world/records) and one object type for every kind of business list:
+  // inventory, sales, customers, tickets, invoices, jobs, cases, campaigns...
+  // Kits (static/assimilis-business-kits.json) set up a whole business or job.
+  // ==========================================================================
+  let bizKits = null;
+  let bizKitsPending = null;
+  function loadBizKits() {
+    if (bizKits) return Promise.resolve(bizKits);
+    if (!bizKitsPending) {
+      bizKitsPending = fetch('assimilis-business-kits.json?v=1', { credentials: 'same-origin' })
+        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then((d) => { bizKits = d; return d; })
+        .catch((e) => { bizKitsPending = null; throw e; });
+    }
+    return bizKitsPending;
+  }
+
+  function recordsTemplate(obj) {
+    if (obj.customSchema) return { name: obj.title, glyph: 'table', fields: obj.customSchema, summary: [{ label: 'records', op: 'count' }] };
+    return (bizKits && bizKits.templates[obj.template]) || null;
+  }
+
+  function recordsApi(body) {
+    return assimilisApi('/api/world/records', body);
+  }
+
+  const fmtMoney = (n) => (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // Figures shown on a records object: counts, totals, stock value, low stock.
+  function recordsSummary(tpl, rows) {
+    const num = (v) => Number(v) || 0;
+    return (tpl && tpl.summary ? tpl.summary : []).map((s) => {
+      let v = 0;
+      const inSet = (r, f, list) => (list || []).map((x) => String(x).toLowerCase()).includes(String(r[f] == null ? '' : r[f]).toLowerCase());
+      if (s.op === 'count') v = rows.length;
+      else if (s.op === 'countWhere') v = rows.filter((r) => inSet(r, s.field, s.in) && (!s.where2 || inSet(r, s.where2, s.in2))).length;
+      else if (s.op === 'sum') v = rows.reduce((a, r) => a + num(r[s.field]), 0);
+      else if (s.op === 'sumWhere') v = rows.filter((r) => inSet(r, s.where, s.in)).reduce((a, r) => a + num(r[s.field]), 0);
+      else if (s.op === 'value') v = rows.filter((r) => !s.where || r[s.where] === true).reduce((a, r) => a + num(r[s.a]) * num(r[s.b]), 0);
+      else if (s.op === 'low') v = rows.filter((r) => r[s.at] != null && r[s.field] != null && num(r[s.field]) <= num(r[s.at])).length;
+      else if (s.op === 'diff') v = rows.reduce((a, r) => a + num(r[s.a]) - num(r[s.b]), 0);
+      else if (s.op === 'margin') v = rows.reduce((a, r) => a + num(r[s.a]) - num(r[s.b]), 0);
+      else if (s.op === 'ratio') {
+        const b = rows.reduce((a, r) => a + num(r[s.b]), 0);
+        v = b ? rows.reduce((a, r) => a + num(r[s.a]), 0) / b : 0;
+      }
+      v = Math.round(v * 100) / 100;
+      const bad = Boolean((s.bad && v > 0) || (s.badIfNonZero && Math.abs(v) > 0.004));
+      return { label: s.label, value: v, text: s.money ? fmtMoney(v) : String(v), bad };
+    });
+  }
+
+  function recordsCell(f, v) {
+    if (v == null || v === '') return '';
+    if (f.type === 'money') return fmtMoney(v);
+    if (f.type === 'bool') return v ? 'Yes' : 'No';
+    if (f.type === 'parts') return (v || []).map((p) => `${p.qty} ${p.ref}`).join(', ');
+    return String(v);
+  }
+
+  async function recordsRefresh(obj) {
+    obj.recStatus = 'loading';
+    try {
+      await loadBizKits();
+      const tpl = recordsTemplate(obj);
+      if (!tpl) throw new Error('Unknown kind of records: ' + obj.template);
+      let res;
+      try {
+        res = await recordsApi({ op: 'get', collection: obj.collection, limit: 1000 });
+      } catch (e) {
+        if (!/No such collection/i.test(e.message || '')) throw e;
+        res = await recordsApi({ op: 'create', collection: obj.collection, name: obj.title, kind: obj.template || 'custom', schema: tpl.fields });
+        if (obj.examples && obj.examples.length) {
+          for (const v of obj.examples) await recordsApi({ op: 'add', collection: obj.collection, values: v, by: 'example' }).catch(() => {});
+          obj.examples = [];
+          res = await recordsApi({ op: 'get', collection: obj.collection, limit: 1000 });
+        }
+      }
+      obj.schema = res.schema || tpl.fields;
+      obj.rows = res.rows || [];
+      obj.recLog = res.log || [];
+      obj.recStatus = 'ok';
+      obj.recError = '';
+    } catch (e) {
+      obj.recStatus = 'error';
+      obj.recError = e.message || String(e);
+    }
+    updateRecordsDom(obj);
+    saveWorld();
+    propagateDownstreamFrom(obj.id);
+  }
+
+  function recordsInput(f, v) {
+    const name = `name="${f.key}"`;
+    const req = f.required ? ' required' : '';
+    if (f.type === 'longtext') return `<textarea ${name} rows="2"${req}>${escHtml(v == null ? '' : v)}</textarea>`;
+    if (f.type === 'choice') return `<select ${name}${req}><option value=""></option>${f.options.map((o) => `<option ${o === v ? 'selected' : ''}>${escHtml(o)}</option>`).join('')}</select>`;
+    if (f.type === 'bool') return `<select ${name}><option value="no">No</option><option value="yes" ${v ? 'selected' : ''}>Yes</option></select>`;
+    if (f.type === 'parts') return `<input class="o-input" ${name} placeholder="e.g. Chicken 0.25, Rice 0.2" value="${escHtml(recordsCell(f, v).replace(/(^|, )([\d.]+) ([^,]+)/g, '$1$3 $2'))}">`;
+    const type = f.type === 'date' ? 'date' : (f.type === 'number' || f.type === 'money') ? 'number' : f.type === 'email' ? 'email' : 'text';
+    const step = f.type === 'money' ? ' step="0.01"' : f.type === 'number' ? ' step="any"' : '';
+    return `<input class="o-input" type="${type}"${step} ${name} value="${escHtml(v == null ? '' : String(v).slice(0, 10 * (f.type === 'date' ? 1 : 30)))}"${req}>`;
+  }
+
+  // "Chicken 0.25, Rice 0.2" -> [{ref: 'Chicken', qty: 0.25}, ...]
+  function parseParts(text) {
+    return String(text || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+      const m = /^(.*?)[\s:x×]+([\d.]+)$/i.exec(s);
+      return m ? { ref: m[1].trim(), qty: Number(m[2]) } : { ref: s, qty: 1 };
+    });
+  }
+
+  function buildRecordsBodyHtml(obj) {
+    const tpl = recordsTemplate(obj);
+    if (!tpl) return `<div class="mpu-empty">${obj.recStatus === 'error' ? escHtml(obj.recError) : 'Loading…'}</div>`;
+    const fields = obj.schema && obj.schema.length ? obj.schema : tpl.fields;
+    const cols = fields.filter((f) => !['longtext', 'parts'].includes(f.type)).slice(0, obj.id === maximizedObjId ? 12 : 6);
+    const q = String(obj.recQuery || '').toLowerCase();
+    const rows = (obj.rows || []).filter((r) => !q || Object.values(r).join(' ').toLowerCase().includes(q));
+    const sums = recordsSummary(tpl, obj.rows || []);
+    const editing = obj.recEdit ? (obj.rows || []).find((r) => r.id === obj.recEdit) : null;
+    const form = obj.recForm ? `
+      <form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.recordsSave('${obj.id}', this)">
+        <div class="rec-form-grid">${fields.map((f) => `<label>${escHtml(f.label)}${f.required ? ' *' : ''}${recordsInput(f, editing ? editing[f.key] : null)}</label>`).join('')}</div>
+        ${obj.recFormError ? `<div class="mpu-error">${escHtml(obj.recFormError)}</div>` : ''}
+        <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.recordsSet('${obj.id}','recForm',false)">Cancel</button><button class="o-btn go">${editing ? 'Save' : 'Add'}</button></div>
+      </form>` : '';
+    const cart = obj.recCart || [];
+    const till = tpl.stock && obj.recTill ? `
+      <div class="rec-till">
+        <div class="rec-till-row">
+          <input class="o-input" list="rec-items-${obj.id}" id="rec-pick-${obj.id}" placeholder="Item, SKU or part no.">
+          <datalist id="rec-items-${obj.id}">${(obj.rows || []).slice(0, 400).map((r) => `<option value="${escHtml(r.part_no || r.sku || r.name || '')}">${escHtml(r.name || '')}</option>`).join('')}</datalist>
+          <input class="o-input rec-qty" type="number" min="0.01" step="any" value="1" id="rec-qty-${obj.id}" aria-label="Quantity">
+          <button class="o-btn" onclick="AssimilisWorld.recordsCartAdd('${obj.id}')">${svgIcon('plus', 13)}Add</button>
+        </div>
+        ${cart.length ? `<div class="rec-cart">${cart.map((c, i) => `<span class="o-chip">${escHtml(c.qty + ' × ' + c.ref)}<button aria-label="Remove" onclick="AssimilisWorld.recordsCartRemove('${obj.id}',${i})">×</button></span>`).join('')}</div>` : ''}
+        <div class="rec-till-row">
+          <input class="o-input" id="rec-cust-${obj.id}" placeholder="Customer (optional)">
+          <button class="o-btn go" ${cart.length ? '' : 'disabled'} onclick="AssimilisWorld.recordsSell('${obj.id}')">Complete sale</button>
+        </div>
+        ${obj.recTillMsg ? `<div class="${obj.recTillOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.recTillMsg)}</div>` : ''}
+      </div>` : '';
+    const body = obj.recStatus === 'error' ? `<div class="mpu-error">${escHtml(obj.recError)}</div>`
+      : !rows.length ? `<div class="mpu-empty">${obj.recStatus === 'loading' ? 'Loading…' : (q ? 'Nothing matches.' : 'Nothing here yet. Add the first one.')}</div>`
+      : `<table class="rec-table"><thead><tr>${cols.map((f) => `<th class="t-${f.type}">${escHtml(f.label)}</th>`).join('')}<th></th></tr></thead><tbody>
+          ${rows.slice(-300).reverse().map((r) => {
+            const low = tpl.stock && r.reorder_at != null && r.qty != null && Number(r.qty) <= Number(r.reorder_at);
+            return `<tr class="${low ? 'low' : ''}">${cols.map((f) => `<td class="t-${f.type}">${escHtml(recordsCell(f, r[f.key]))}</td>`).join('')}
+              <td class="rec-acts">${tpl.stock && !(r.parts && r.parts.length) ? `<button class="obj-head-btn" title="Stock received" onclick="AssimilisWorld.recordsReceive('${obj.id}','${r.id}')">${svgIcon('plus', 12)}</button>` : ''}<button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.recordsEdit('${obj.id}','${r.id}')">${svgIcon('edit', 12)}</button><button class="obj-head-btn danger" title="Delete" onclick="AssimilisWorld.recordsDelete('${obj.id}','${r.id}')">${svgIcon('trash', 12)}</button></td></tr>`;
+          }).join('')}</tbody></table>`;
+    return `<div class="rec-shell">
+        <div class="o-toolbar">
+          <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find" value="${escHtml(obj.recQuery || '')}" oninput="AssimilisWorld.recordsFilter('${obj.id}', this.value)"></span>
+          <span class="aw-spacer"></span>
+          ${tpl.stock ? `<button class="o-btn${obj.recTill ? ' go' : ''}" onclick="AssimilisWorld.recordsSet('${obj.id}','recTill',${!obj.recTill})">Sell</button>` : ''}
+          <button class="o-btn" onclick="AssimilisWorld.recordsNew('${obj.id}')">${svgIcon('plus', 13)}New</button>
+          <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.recordsRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+        </div>
+        ${sums.length ? `<div class="rec-sums">${sums.map((s) => `<span class="rec-sum${s.bad ? ' bad' : ''}"><b>${escHtml(s.text)}</b>${escHtml(s.label)}</span>`).join('')}</div>` : ''}
+        ${till}${form}
+        <div class="o-scroll rec-list">${body}</div>
+        <div class="o-foot">${(obj.rows || []).length} ${escHtml(tpl.name.toLowerCase())}${obj.recLog && obj.recLog.length ? ' · last change: ' + escHtml(obj.recLog[obj.recLog.length - 1].event + ' ' + obj.recLog[obj.recLog.length - 1].detail).slice(0, 90) : ''}</div>
+      </div>`;
+  }
+
+  function updateRecordsDom(obj) {
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) {
+      const keep = document.activeElement && bodyEl.contains(document.activeElement) && document.activeElement.closest('.rec-form, .rec-till');
+      if (keep) return;                      // never wipe what the user is typing
+      bodyEl.innerHTML = buildRecordsBodyHtml(obj);
+    }
+    if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+    const head = document.querySelector('#dom-' + obj.id + ' .obj-type-ico');
+    if (head) head.innerHTML = objIcon(obj, 15);
+  }
+
+  function recordsOutput(obj) {
+    const tpl = recordsTemplate(obj);
+    const fields = (obj.schema && obj.schema.length ? obj.schema : (tpl ? tpl.fields : []));
+    const sums = recordsSummary(tpl, obj.rows || []).map((s) => `${s.label}: ${s.text}`).join(', ');
+    const lines = (obj.rows || []).slice(-60).map((r) => '- ' + fields.filter((f) => r[f.key] != null && r[f.key] !== '' && f.type !== 'longtext')
+      .map((f) => `${f.label}: ${recordsCell(f, r[f.key])}`).join(' | ') + ` (id ${r.id})`);
+    return (sums ? sums + '\n' : '') + lines.join('\n');
+  }
+
+  function salesTargetFor(obj) {
+    const all = state.objects.filter((o) => o.type === 'records' && o.template === 'sales');
+    return all.find((o) => o.kitId && o.kitId === obj.kitId) || all[0] || null;
+  }
+
+  function kitForWords(text) {
+    if (!bizKits) return null;
+    const t = String(text || '').toLowerCase().trim().replace(/^(a|an|my|the)\s+/, '').replace(/\s+(business|company|firm|office|workspace|kit|setup)$/, '');
+    for (const [id, k] of Object.entries(bizKits.kits)) {
+      if (id === t || k.name.toLowerCase() === t || (k.words || []).includes(t)) return id;
+    }
+    return null;
+  }
+
+  // Set up a whole business or job: its records, a role brain wired to them and,
+  // where useful, a memory for its policies. All laid out in one frame.
+  async function spawnKit(kitId, opts) {
+    await loadBizKits();
+    const kit = bizKits.kits[kitId];
+    if (!kit) return null;
+    const examples = Boolean(opts && opts.examples);
+    const vp = document.getElementById('worldViewport');
+    const r = vp.getBoundingClientRect();
+    const cw = TYPE_META.records.w, ch = TYPE_META.records.h, gap = 40, pad = 40, top = 70, cols = 3;
+    const items = kit.objects.length + 1 + (kit.memory ? 1 : 0);
+    const rowsN = Math.ceil(items / cols);
+    const fw = cols * cw + (cols - 1) * gap + pad * 2;
+    const fh = rowsN * ch + (rowsN - 1) * gap + pad + top;
+    const cx = (r.width * 0.5 - state.panX) / state.zoom;
+    const cy = (r.height * 0.5 - state.panY) / state.zoom;
+    const spot = findFreeSpot(cx - fw / 2, cy - fh / 2, fw, fh);
+    const frame = AssimilisWorld.spawnObject('frame', Math.round(spot.x), Math.round(spot.y), { title: kit.name, w: fw, h: fh, kitId });
+    const at = (i) => ({ x: frame.x + pad + (i % cols) * (cw + gap), y: frame.y + top + Math.floor(i / cols) * (ch + gap) });
+    const made = [];
+    const samples = (bizKits.samples || {})[kitId] || {};
+    kit.objects.forEach((o, i) => {
+      const p = at(i);
+      made.push(AssimilisWorld.spawnObject('records', p.x, p.y, { template: o.template, title: o.title, kitId,
+        examples: examples && samples[o.template] && !made.some((m) => m.template === o.template) ? samples[o.template] : [] }));
+    });
+    let mem = null;
+    if (kit.memory) {
+      const p = at(made.length);
+      mem = AssimilisWorld.spawnObject('mpu', p.x, p.y, { title: kit.memory, kitId, w: cw, h: ch });
+      mpuApi(mem, { op: 'describe', name: kit.memory, recall: true }).then(() => { mem.recall = true; }).catch(() => {});
+    }
+    const pb = at(made.length + (mem ? 1 : 0));
+    const brain = AssimilisWorld.spawnObject('ai', pb.x, pb.y, { title: kit.brain.title, rolePrompt: kit.brain.role, kitId, w: cw, h: ch });
+    made.concat(mem ? [mem] : []).forEach((o) => connectObjects(o.id, brain.id, mem && o.id === mem.id ? 'out' : 'out', 'in', false));
+    rebuildObjectElement(frame);
+    renderWires();
+    saveWorld();
+    flyToObject(frame.id);
+    return frame;
+  }
+
+  // The kits are small; load them up front so "set up a restaurant" works at once.
+  if (typeof fetch === 'function' && typeof document !== 'undefined' && document.querySelector) {
+    loadBizKits().then(() => state.objects.filter((o) => o.type === 'records').forEach((o) => {
+      const head = document.querySelector('#dom-' + o.id + ' .obj-type-ico'); if (head) head.innerHTML = objIcon(o, 15);
+    })).catch(() => {});
+  }
+
+  // ==========================================================================
   // B4: the tools of Assimilis as objects, and Assimilis Memory's System view.
   // ==========================================================================
   // url: where the tool lives. embed: a page of this app that may be framed
@@ -4289,6 +4597,7 @@
 
   function objIcon(obj, size) {
     if (obj && obj.type === 'app' && APP_SPECS[obj.appId]) return svgIcon(APP_SPECS[obj.appId].glyph, size);
+    if (obj && obj.type === 'records' && bizKits && bizKits.templates[obj.template]) return svgIcon(bizKits.templates[obj.template].glyph, size);
     return typeIcon(obj ? obj.type : 'note', size);
   }
 
@@ -5554,6 +5863,7 @@
       case 'tasks': case 'board': case 'skills': case 'agents': case 'logs': return buildDashBodyHtml(obj);
       case 'app':         return buildAppBodyHtml(obj);
       case 'sysmap':      return buildSysmapBodyHtml(obj);
+      case 'records':     return buildRecordsBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -8540,6 +8850,7 @@
     if (DASH_SPECS[obj.type] && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); dashRefresh(obj); }
     if (obj.type === 'app' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); appRefresh(obj); }
     if (obj.type === 'sysmap') sysmapMount(obj);
+    if (obj.type === 'records' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); recordsRefresh(obj); }
     if (obj.type === 'math') renderMathKatex(obj);
     if (obj.type === 'code') updateAsciDom(obj);
     if (obj.type === 'ppu') updatePpuDom(obj);
@@ -9660,6 +9971,10 @@
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
       openFixedMenu(btn, `
+        <div class="aw-menu-label">Business kits</div>
+        ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${id}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
+        <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">A list for anything else; the agent can shape it for any job</span></div></button>
+        <hr>
         <div class="aw-menu-label">Tools of Assimilis</div>
         <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">System view: the server, this canvas, tools and memory as one live galaxy</span></div></button>
         ${APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${id}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
@@ -9844,6 +10159,72 @@
       const o = getObject(id); if (!o) return;
       if (key === 'logFile') { o.logFile = ['agent', 'errors', 'gateway'].includes(value) ? value : 'agent'; dashRefresh(o); return; }
       if (key === 'showForm') { o.showForm = Boolean(value); updateDashDom(o); }
+    },
+    spawnKit(kitId, opts) { closeMenus(); return spawnKit(kitId, opts); },
+    recordsRefresh(id) { const o = getObject(id); if (o) recordsRefresh(o); },
+    recordsFilter(id, q) { const o = getObject(id); if (!o) return; o.recQuery = String(q || ''); const list = document.querySelector('#body-' + id + ' .rec-list'); if (list) { const tmp = document.createElement('div'); tmp.innerHTML = buildRecordsBodyHtml(o); const fresh = tmp.querySelector('.rec-list'); if (fresh) list.replaceWith(fresh); } },
+    recordsSet(id, key, value) { const o = getObject(id); if (!o || !['recForm', 'recTill'].includes(key)) return; o[key] = Boolean(value); if (key === 'recForm' && !value) { o.recEdit = null; o.recFormError = ''; } o.recTillMsg = ''; const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildRecordsBodyHtml(o); },
+    recordsNew(id) { const o = getObject(id); if (!o) return; o.recEdit = null; o.recFormError = ''; AssimilisWorld.recordsSet(id, 'recForm', true); },
+    recordsEdit(id, rowId) { const o = getObject(id); if (!o) return; o.recEdit = rowId; o.recFormError = ''; AssimilisWorld.recordsSet(id, 'recForm', true); o.recEdit = rowId; const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildRecordsBodyHtml(o); },
+    async recordsSave(id, form) {
+      const o = getObject(id); if (!o) return;
+      const fields = o.schema && o.schema.length ? o.schema : (recordsTemplate(o) || {}).fields || [];
+      const values = {};
+      fields.forEach((f) => {
+        const el = form.elements[f.key]; if (!el) return;
+        const v = el.value;
+        values[f.key] = f.type === 'parts' ? parseParts(v) : f.type === 'bool' ? v === 'yes' : v;
+      });
+      try {
+        await recordsApi(o.recEdit ? { op: 'update', collection: o.collection, id: o.recEdit, values, by: 'canvas' } : { op: 'add', collection: o.collection, values, by: 'canvas' });
+        o.recForm = false; o.recEdit = null; o.recFormError = '';
+        if (document.activeElement) document.activeElement.blur();
+        await recordsRefresh(o);
+      } catch (e) {
+        o.recFormError = e.message || String(e);
+        const b = document.getElementById('body-' + id); if (b) { const err = b.querySelector('.rec-form .mpu-error'); if (err) err.textContent = o.recFormError; else { const d = document.createElement('div'); d.className = 'mpu-error'; d.textContent = o.recFormError; b.querySelector('.rec-form .dash-form-row').before(d); } }
+      }
+    },
+    async recordsDelete(id, rowId) {
+      const o = getObject(id); if (!o) return;
+      const r = (o.rows || []).find((x) => x.id === rowId);
+      if (!window.confirm(`Delete "${r ? (r.name || r.part_no || r.subject || r.job || r.matter || r.number || rowId) : rowId}" from ${o.title}?`)) return;
+      await recordsApi({ op: 'delete', collection: o.collection, id: rowId, by: 'canvas' }).catch((e) => toast(e.message || String(e)));
+      recordsRefresh(o);
+    },
+    async recordsReceive(id, rowId) {
+      const o = getObject(id); if (!o) return;
+      const n = window.prompt('How many came in? (use a minus number to write stock off)', '1');
+      if (n == null || !String(n).trim() || isNaN(Number(n))) return;
+      await recordsApi({ op: 'adjust', collection: o.collection, ref: rowId, field: 'qty', delta: Number(n), by: 'canvas' }).catch((e) => toast(e.message || String(e)));
+      recordsRefresh(o);
+    },
+    recordsCartAdd(id) {
+      const o = getObject(id); if (!o) return;
+      const ref = (document.getElementById('rec-pick-' + id) || {}).value || '';
+      const qty = Number((document.getElementById('rec-qty-' + id) || {}).value || 1);
+      if (!ref.trim() || !(qty > 0)) return;
+      o.recCart = (o.recCart || []).concat([{ ref: ref.trim(), qty }]);
+      o.recTillMsg = '';
+      const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildRecordsBodyHtml(o);
+      const pick = document.getElementById('rec-pick-' + id); if (pick) pick.focus();
+    },
+    recordsCartRemove(id, i) { const o = getObject(id); if (!o) return; o.recCart = (o.recCart || []).filter((_, k) => k !== i); const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildRecordsBodyHtml(o); },
+    async recordsSell(id) {
+      const o = getObject(id); if (!o || !(o.recCart || []).length) return;
+      const sales = salesTargetFor(o);
+      const customer = (document.getElementById('rec-cust-' + id) || {}).value || '';
+      try {
+        const res = await recordsApi({ op: 'sell', collection: o.collection, items: o.recCart, sales: sales ? sales.collection : '', customer, by: 'till' });
+        o.recCart = []; o.recTillOk = true;
+        o.recTillMsg = `Sold: ${fmtMoney(res.total)}${sales ? ' · recorded in ' + sales.title : ''}`;
+        if (document.activeElement) document.activeElement.blur();
+        await recordsRefresh(o);
+        if (sales) recordsRefresh(sales);
+      } catch (e) {
+        o.recTillOk = false; o.recTillMsg = e.message || String(e);
+        const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildRecordsBodyHtml(o);
+      }
     },
     spawnApp(appId) { closeMenus(); return spawnApp(appId); },
     spawnAllTools() { closeMenus(); return spawnAllTools(); },

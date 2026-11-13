@@ -18112,6 +18112,13 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_memory.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/records":
+        # Business records (Assimilis World): inventory, sales, customers, tickets, invoices...
+        from api import world_records
+
+        payload, status = world_records.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path in ("/api/asci/run", "/api/mcp/execute", "/api/http/proxy"):
         # Object World runs: refuse canvas-started runs that were not approved,
         # and journal every run (what, why, outcome; never arguments or bodies).

@@ -16,7 +16,8 @@ infinite canvas of working objects, where the canvas is the chat.
 | B3 | Dashboard sections as objects (tasks, board, skills, agents, logs) | done |
 | B4 | Tools as objects; Assimilis Memory = live "System view" galaxy | done |
 | B5 | Memory restructure (docs/OBJECT_WORLD_MEMORY.md) | done |
-| **B6** | **Organisations, roles, invites, Prime, marketplace** | **next: design doc first** |
+| B6 | Business records, kits for any business or job, role brains (done); people half designed in docs/B6_ORGANISATIONS_DESIGN.md | part 1 done |
+| **B6 part 2** | **People: business-scoped records, positions, People object, Prime centre, export, marketplace** | **next, in the order in the design doc** |
 | later | Business objects (Accounts, POS, Customers, Invoices, Inventory, Bookings); app objects (browser, web apps, Blender) | |
 
 The live server only updates when the owner runs `sudo /opt/assimilis/controlplane/deploy_live.sh`.
@@ -44,7 +45,7 @@ Never deploy by SSH/SCP/tar; push to git only.
 ## Rules you must keep
 
 - **Asset versions:** after any change to `assimilis-notes.js` or `assimilis-notes.css`, bump the
-  `?v=` version in `notes.html`, `service_worker.js` and `sw.js`. It is now `0.24.0-b5`.
+  `?v=` version in `notes.html`, `service_worker.js` and `sw.js`. It is now `0.25.0-b6`.
 - **Branches:** work on a `claude/...` branch. Push to `main` only when the owner asks, and never
   force-push. If main moved, merge it in; do not rebase.
 - **Security:**
