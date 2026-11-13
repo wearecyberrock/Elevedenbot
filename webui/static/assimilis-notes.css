@@ -2650,3 +2650,36 @@ body.has-maximized-obj {
 .tpu-hrow { display: flex; justify-content: space-between; gap: 10px; font-size: 0.85em; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .tpu-hrow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 680px) { .tpu-grid { grid-template-columns: 1fr; } }
+
+/* ---------------- PPU routes ---------------- */
+.ppu-routes { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.ppu-routes-head { display: flex; align-items: baseline; gap: 8px; font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.ppu-routes-head .o-muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.ppu-route { display: flex; align-items: center; gap: 6px; padding: 2px; border-radius: var(--radius-sm); }
+.ppu-route.taken { box-shadow: inset 2px 0 0 var(--accent2); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ppu-route .ppu-route-name { width: 32%; min-width: 80px; font-weight: 600; }
+.ppu-route .ppu-route-rule { flex: 1; }
+.ppu-route.other { padding: 4px 8px; gap: 10px; }
+.ppu-routes > .o-btn { align-self: flex-start; }
+
+/* ---------------- ARCI ---------------- */
+.arci-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.arci-status { font-size: 0.82em; color: var(--muted); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.arci-status.s-success { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.arci-status.s-running { color: var(--accent2); }
+.arci-status:is(.s-compile_error, .s-runtime_error, .s-timeout, .s-error) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.arci-status:is(.s-disabled, .s-unsupported) { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.arci-params { padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--line); }
+.arci-params .o-label { margin: 0; }
+.arci-param { display: flex; gap: 6px; align-items: center; }
+.arci-param .o-input:first-child { width: 34%; font-family: var(--mono); }
+.arci-param .o-input:nth-child(2) { flex: 1; }
+.arci-params > .o-btn { align-self: flex-start; }
+.arci-code { flex: 1; min-height: 120px; resize: none; border: 0; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 0.88em; line-height: 1.5; padding: 10px 12px; tab-size: 2; outline: none; }
+.arci-out { max-height: 32%; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.arci-out pre { margin: 0; white-space: pre-wrap; font-family: var(--mono); font-size: 0.84em; }
+.arci-stderr, .arci-err { color: var(--danger); }
+.arci-err { padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); line-height: 1.45; }
+.arci-wf { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.arci-wf .o-input { flex: 1; min-width: 120px; }
+.arci-wf select { height: 28px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); padding: 0 6px; max-width: 40%; }

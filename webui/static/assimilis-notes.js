@@ -46,8 +46,9 @@
     graph:       { icon: '📈', label: 'Algebraic Graph Plotter',              group: 'grp-math',         w: 460, h: 420 },
     circuit:     { icon: '⚡', label: 'Logic Circuit Simulator',              group: 'grp-circuit',      w: 500, h: 430 },
     math:        { icon: '🧮', label: 'Math Formula & Pipe',                  group: 'grp-math',         w: 360, h: 290 },
-    code:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',         w: 520, h: 480 },
-    asci:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',         w: 520, h: 480 },
+    code:        { icon: '💻', label: 'ASCI (Learn: AI explains & simulates code)', group: 'grp-data',   w: 520, h: 480 },
+    asci:        { icon: '💻', label: 'ASCI (Learn: AI explains & simulates code)', group: 'grp-data',   w: 520, h: 480 },
+    arci:        { icon: '⚙️', label: 'ARCI (Real compiler & interpreter)', group: 'grp-data',        w: 560, h: 600 },
     table:       { icon: '📋', label: 'Data Table',                           group: 'grp-data',         w: 400, h: 300 },
     frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 },
     mpu:         { icon: '🗄️', label: 'MPU (Memory Processing Unit)',         group: 'grp-mpu',          w: 480, h: 520 },
@@ -106,6 +107,7 @@
     eyeDim:   '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="3"/>',
     eyeOff:   '<path d="M3.5 3.5l17 17M10.6 5.6A10 10 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.7M6.6 6.6C4 8.4 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     search:   '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+    terminal: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>',
     gauge:    '<path d="M4.2 16.5a8.2 8.2 0 1 1 15.6 0"/><path d="M12 16.2l4.2-5.2"/><circle cx="12" cy="16.2" r="1.4"/>',
     memory:   '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>'
   };
@@ -115,7 +117,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal'
   };
 
   function svgIcon(name, size) {
@@ -692,6 +694,26 @@
   // ==========================================================================
   // 3. Algebraic Expression Parser & Evaluator (Safe, Real Math)
   // ==========================================================================
+  // Guard for the math evaluators below. They run text that the AI or a program
+  // may have written, so only arithmetic is allowed: numbers, text values,
+  // operators, brackets, and known names. No property access (".name", "[...]"),
+  // no assignment, no backticks: nothing can reach the page or its globals.
+  function unsafeExpression(src, allowedNames) {
+    const text = String(src || '');
+    if (text.length > 2000) return 'expression too long';
+    if (/[`;{}\[\]\\]/.test(text)) return 'brackets [ ] { }, backticks and ; are not allowed';
+    const noStrings = text.replace(/'[^'\n]*'|"[^"\n]*"/g, '0');
+    if (/['"]/.test(noStrings)) return 'unclosed text value';
+    if (/(^|[^=!<>])=(?!=)/.test(noStrings)) return 'assignment is not allowed';
+    if (/\.\s*[A-Za-z_$]/.test(noStrings)) return 'property access is not allowed';
+    if (/[^\w\s.+\-*\/%(),<>=!&|?:^]/.test(noStrings)) return 'unexpected character';
+    const names = noStrings.match(/[A-Za-z_$][\w$]*/g) || [];
+    for (const n of names) {
+      if (!allowedNames.has(n) && !['true', 'false', 'null'].includes(n)) return `unknown name "${n}"`;
+    }
+    return null;
+  }
+
   function evalMathExpr(exprStr, xVal) {
     if (!exprStr || typeof exprStr !== 'string') return NaN;
     let s = exprStr.trim();
@@ -714,6 +736,7 @@
       pi: Math.PI, PI: Math.PI, e: Math.E, E: Math.E,
       max: Math.max, min: Math.min, pow: Math.pow
     };
+    if (unsafeExpression(s, new Set(Object.keys(scope)))) return NaN;
     try {
       const fn = new Function('scope', 'with (scope) { return (' + s + '); }');
       const v = Number(fn(scope));
@@ -1305,6 +1328,25 @@
       }, extra || {});
     }
 
+    if (type === 'arci') {
+      const o = Object.assign(base, {
+        title: (extra && extra.title) || 'ARCI Program',
+        language: 'python',
+        code: ARCI_TEMPLATES.python,
+        params: [{ name: 'name', value: 'world' }],
+        workflowName: '',
+        lastRun: null,
+        status: 'idle',
+        ports: (extra && extra.ports) || {
+          trig: { mode: 'in',  label: 'TRIG', side: 'left',  top: 44, title: 'Run the program' },
+          out:  { mode: 'out', label: 'OUT',  side: 'right', top: 44, title: 'What the program printed' },
+          err:  { mode: 'out', label: 'ERR',  side: 'right', top: 76, title: 'Errors (fires on failure)' }
+        }
+      }, extra || {});
+      syncArciParamPorts(o);
+      return o;
+    }
+
     if (type === 'tpu') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Token Processor',
@@ -1436,6 +1478,7 @@
         if (portId === 'stat') return JSON.stringify(obj.flags || {});
         if (portId === 'true') return (obj.flags && obj.flags.match) ? (obj.result || obj.registers?.r0 || '') : '';
         if (portId === 'false') return (obj.flags && !obj.flags.match) ? (obj.result || obj.registers?.r0 || '') : '';
+        if (String(portId || '').startsWith('route_')) return obj.activeRoute === portId ? (obj.registers?.r0 || '') : '';
         return obj.result || obj.registers?.r0 || '';
       }
       case 'fanout': {
@@ -1492,6 +1535,11 @@
       }
       case 'tpu': {
         return obj.output || '';
+      }
+      case 'arci': {
+        const lr = obj.lastRun || {};
+        if (portId === 'err') return lr.status && lr.status !== 'success' ? String(lr.stderr || lr.error || lr.status) : '';
+        return String(lr.stdout || '');
       }
       default:
         return obj.title || '';
@@ -1748,6 +1796,10 @@
         if (rawMut.registers && typeof rawMut.registers === 'object') {
           Object.assign(obj.registers, rawMut.registers);
         }
+        if (Array.isArray(rawMut.routes)) {
+          obj.routes = rawMut.routes.slice(0, 12).map((r) => ({ id: 'route_' + Math.random().toString(36).slice(2, 8), name: String(r.name || 'Route').slice(0, 24), rule: String(r.rule || '').slice(0, 300) }));
+        }
+        if (rawMut.opcode || Array.isArray(rawMut.routes)) { syncPpuRoutePorts(obj); rebuildObjectElement(obj); }
         if (rawMut.run) runObject(obj.id, { cause: 'ai' });
         else refreshObjectBody(obj.id);
         description = `Updated PPU (${obj.opcode}) on "${obj.title}"`;
@@ -2072,6 +2124,12 @@
       return `[REST API Object "${obj.title}" (${obj.id}) — ${obj.method} ${obj.endpoint} | Status: ${obj.responseStatus || 'uncalled'} (${obj.elapsedMs || 0}ms)]:\n` +
         `Response Data:\n${typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || '(empty)')}`;
     }
+    if (obj.type === 'arci') {
+      const lr = obj.lastRun || {};
+      return `[ARCI Program "${obj.title}" (${obj.id}) — ${obj.language}, last run: ${lr.status || 'never'}]:\n` +
+        `Parameters: ${(obj.params || []).map((p) => p.name).join(', ') || '(none)'}\n` +
+        `Code:\n${String(obj.code || '').slice(0, 3000)}\n` + (lr.stdout ? `Output:\n${String(lr.stdout).slice(0, 2000)}` : '');
+    }
     if (obj.type === 'tpu') {
       return obj.output ? `[Context selected by TPU "${obj.title}" (${obj.id})]:\n${obj.output}` : '';
     }
@@ -2178,7 +2236,7 @@
       `• Edit Math Formula: <CANVAS_MUTATE>{"action":"edit_math", "id":"<objId>", "expr":"...", "evalX":2}</CANVAS_MUTATE>\n` +
       `• Edit Table: <CANVAS_MUTATE>{"action":"edit_table", "id":"<objId>", "headers":[...], "rows":[[...]]}</CANVAS_MUTATE>\n` +
       `• Edit Circuit: <CANVAS_MUTATE>{"action":"edit_circuit", "id":"<objId>", "inputs":[...], "gates":[...]}</CANVAS_MUTATE>\n` +
-      `• Configure PPU: <CANVAS_MUTATE>{"action":"edit_ppu", "id":"<objId>", "opcode":"BRANCH_IF"|"TRANSFORM"|"EXTRACT", "ir":"...", "run":true}</CANVAS_MUTATE>\n` +
+      `• Configure PPU: <CANVAS_MUTATE>{"action":"edit_ppu", "id":"<objId>", "opcode":"BRANCH_IF"|"TRANSFORM"|"EXTRACT"|"ROUTE", "ir":"...", "routes":[{"name":"Support","rule":"refund, broken"}], "run":true}</CANVAS_MUTATE>\n` +
       `• Configure Fan-Out: <CANVAS_MUTATE>{"action":"edit_fanout", "id":"<objId>", "strategy":"angles"|"aspects", "n":10, "spawnGrid":true}</CANVAS_MUTATE>\n` +
       `• Configure Image: <CANVAS_MUTATE>{"action":"edit_image", "id":"<objId>", "prompt":"...", "aspect":"9:16"|"1:1", "style":"spiderverse"}</CANVAS_MUTATE>\n` +
       `• Configure Audio: <CANVAS_MUTATE>{"action":"edit_audio", "id":"<objId>", "prompt":"...", "genre":"synthwave"}</CANVAS_MUTATE>\n` +
@@ -2572,6 +2630,8 @@
       str: (v) => String(v),
       len: (v) => (v && v.length !== undefined ? v.length : 0)
     }, env || {});
+    const refused = unsafeExpression(s, new Set(Object.keys(scope)));
+    if (refused) return { value: undefined, syntaxError: 'Not allowed in an expression: ' + refused };
     try {
       const fn = new Function('scope', 'with (scope) { return (' + s + '); }');
       return { value: fn(scope) };
@@ -4120,6 +4180,7 @@
       case 'table':       return buildTableBodyHtml(obj);
       case 'mpu':         return buildMpuBodyHtml(obj);
       case 'tpu':         return buildTpuBodyHtml(obj);
+      case 'arci':        return buildArciBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -4154,6 +4215,7 @@
             <option value="BRANCH_IF" ${obj.opcode === 'BRANCH_IF' ? 'selected' : ''}>OP: BRANCH_IF (Conditional Logic Gate)</option>
             <option value="SYNTHESIZE" ${obj.opcode === 'SYNTHESIZE' ? 'selected' : ''}>OP: SYNTHESIZE (R0..R3 + IR Fusion)</option>
             <option value="PASS_THROUGH" ${obj.opcode === 'PASS_THROUGH' ? 'selected' : ''}>OP: PASS_THROUGH (Zero-Token Bypass)</option>
+            <option value="ROUTE" ${obj.opcode === 'ROUTE' ? 'selected' : ''}>OP: ROUTE (Send to one of several outputs)</option>
           </select>
           <div class="ppu-mode-toggle">
             <button class="ppu-mode-btn ${isGate ? 'active' : ''}" onclick="AssimilisWorld.setPpuAluMode('${obj.id}','gate')" title="Fast Deterministic Gate ALU (0 Tokens, 0ms)">Gate ALU (0-tok)</button>
@@ -4183,6 +4245,18 @@
           </div>
         </div>
 
+        ${obj.opcode === 'ROUTE' ? `
+        <div class="ppu-routes">
+          <div class="ppu-routes-head"><span>Routes</span><span class="o-muted">${isGate ? 'words that must appear (comma = or), or /regex/' : 'the model picks one; rules are hints'}</span></div>
+          ${(obj.routes || []).map((r) => `
+            <div class="ppu-route${obj.activeRoute === r.id ? ' taken' : ''}">
+              <input class="o-input ppu-route-name" value="${escHtml(r.name)}" onchange="AssimilisWorld.setPpuRoute('${obj.id}','${r.id}','name',this.value)" aria-label="Route name">
+              <input class="o-input ppu-route-rule" value="${escHtml(r.rule)}" placeholder="refund, return, broken" onchange="AssimilisWorld.setPpuRoute('${obj.id}','${r.id}','rule',this.value)" aria-label="Rule for ${escHtml(r.name)}">
+              <button class="obj-head-btn danger" title="Remove route" onclick="AssimilisWorld.setPpuRoute('${obj.id}','${r.id}','remove')">${svgIcon('close', 13)}</button>
+            </div>`).join('')}
+          <div class="ppu-route other${obj.activeRoute === 'route_other' ? ' taken' : ''}"><span class="ppu-route-name">Other</span><span class="o-muted">when nothing matches</span></div>
+          <button class="o-btn" onclick="AssimilisWorld.setPpuRoute('${obj.id}',null,'add')">${svgIcon('plus', 13)}Add route</button>
+        </div>` : ''}
         <div class="ppu-ir-shell">
           <div class="ppu-ir-head">
             <span>INSTRUCTION REGISTER (IR)</span>
@@ -4224,6 +4298,29 @@
     const obj = getObject(objId);
     if (!obj) return;
     obj.opcode = opcode;
+    if (opcode === 'ROUTE' && !(obj.routes || []).length) {
+      obj.routes = [{ id: 'route_' + Math.random().toString(36).slice(2, 8), name: 'Support', rule: 'refund, return, broken, complaint' },
+                    { id: 'route_' + Math.random().toString(36).slice(2, 8), name: 'Sales', rule: 'price, quote, buy, order' }];
+    }
+    syncPpuRoutePorts(obj);
+    rebuildObjectElement(obj);
+    saveWorld();
+  }
+
+  function setPpuRoute(objId, routeId, key, value) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    obj.routes = obj.routes || [];
+    if (key === 'add') {
+      obj.routes.push({ id: 'route_' + Math.random().toString(36).slice(2, 8), name: 'Route ' + (obj.routes.length + 1), rule: '' });
+    } else if (key === 'remove') {
+      obj.routes = obj.routes.filter((r) => r.id !== routeId);
+    } else {
+      const r = obj.routes.find((x) => x.id === routeId);
+      if (r) r[key === 'name' ? 'name' : 'rule'] = String(value || '').slice(0, key === 'name' ? 24 : 300);
+    }
+    syncPpuRoutePorts(obj);
+    rebuildObjectElement(obj);
     saveWorld();
   }
 
@@ -4249,6 +4346,66 @@
     if (!obj) return;
     obj.ir = ir;
     saveWorld();
+  }
+
+  // "> 100", ">= 2.5", "== paid", "!= 0": compare a value without running code.
+  // Returns true/false, or null when the condition is not a comparison.
+  function safeCompare(value, cond) {
+    const m = /^\s*(>=|<=|==|!=|=|>|<)\s*(.+?)\s*$/.exec(String(cond || ''));
+    if (!m) return null;
+    const op = m[1] === '=' ? '==' : m[1];
+    const rhsRaw = m[2].replace(/^["']|["']$/g, '');
+    const a = parseFloat(String(value).trim());
+    const b = parseFloat(rhsRaw);
+    const numeric = Number.isFinite(a) && Number.isFinite(b) && /^-?[\d.]+$/.test(rhsRaw.trim());
+    const l = numeric ? a : String(value).trim().toLowerCase();
+    const r = numeric ? b : rhsRaw.trim().toLowerCase();
+    switch (op) {
+      case '>': return numeric ? l > r : false;
+      case '<': return numeric ? l < r : false;
+      case '>=': return numeric ? l >= r : false;
+      case '<=': return numeric ? l <= r : false;
+      case '==': return l === r;
+      case '!=': return l !== r;
+      default: return null;
+    }
+  }
+
+  // ROUTE: choose one of several named outputs.
+  function routeMatches(text, rule) {
+    const r = String(rule || '').trim();
+    if (!r) return false;
+    const re = /^\/(.+)\/([a-z]*)$/.exec(r);
+    if (re) { try { return new RegExp(re[1], re[2].includes('i') ? re[2] : re[2] + 'i').test(text); } catch (_) { return false; } }
+    const have = wordsOf(text);
+    return r.split(/[|,]/).map((k) => k.trim()).filter(Boolean).some((k) => {
+      const kw = wordsOf(k);
+      if (!kw.size) return String(text).toLowerCase().includes(k.toLowerCase());
+      for (const w of kw) if (!have.has(w)) return false;
+      return true;
+    });
+  }
+
+  function syncPpuRoutePorts(obj) {
+    obj.ports = obj.ports || {};
+    const want = obj.opcode === 'ROUTE' ? (obj.routes || []) : [];
+    const keepIds = new Set(want.map((r) => r.id).concat(want.length ? ['route_other'] : []));
+    Object.keys(obj.ports).forEach((k) => { if (k.startsWith('route_') && !keepIds.has(k)) delete obj.ports[k]; });
+    state.wires = state.wires.filter((w) => !((w.from === obj.id && String(w.fromPort || '').startsWith('route_') && !keepIds.has(w.fromPort))));
+    let top = 172;
+    want.concat(want.length ? [{ id: 'route_other', name: 'Other' }] : []).forEach((r) => {
+      obj.ports[r.id] = { mode: 'out', label: String(r.name || 'Route').toUpperCase().slice(0, 14), side: 'right', top, type: 'text', title: `Taken when the input matches "${r.name}"` };
+      top += 32;
+    });
+  }
+
+  function rebuildObjectElement(obj) {
+    const old = document.getElementById('dom-' + obj.id);
+    if (!old) return;
+    const el = buildObjectElement(obj);
+    old.replaceWith(el);
+    afterObjectMount(obj);
+    requestWireRender();
   }
 
   async function executePpu(objId, runCtx) {
@@ -4347,13 +4504,9 @@
             let isTrue = false;
             if (!cond) {
               isTrue = Boolean(r0 && r0.trim());
-            } else if (/^[><=!]+/.test(cond) || /^\d+/.test(r0)) {
-              const num0 = parseFloat(r0);
-              try {
-                isTrue = new Function('val', `return val ${cond};`)(num0);
-              } catch (_) {
-                isTrue = r0.includes(cond);
-              }
+            } else if (safeCompare(r0, cond) !== null) {
+              // Comparisons like "> 100" or "== paid" (never run as code).
+              isTrue = safeCompare(r0, cond);
             } else {
               try {
                 const re = new RegExp(cond, 'i');
@@ -4366,6 +4519,15 @@
             obj.flags.zero = !isTrue;
             obj.flags.error = false;
             obj.result = isTrue ? `[BRANCH_TRUE]: Condition satisfied (${cond || 'truthy'})` : `[BRANCH_FALSE]: Condition failed (${cond})`;
+            break;
+          }
+          case 'ROUTE': {
+            const hit = (obj.routes || []).find((r) => routeMatches(r0, r.rule));
+            obj.activeRoute = hit ? hit.id : 'route_other';
+            obj.result = r0;
+            obj.flags.match = Boolean(hit);
+            obj.flags.zero = !r0;
+            obj.flags.error = false;
             break;
           }
           case 'SYNTHESIZE': {
@@ -4389,7 +4551,13 @@
           }
         }
       } else {
-        const aiPrompt =
+        const routeNames = (obj.routes || []).map((r) => r.name).filter(Boolean);
+        const aiPrompt = opcode === 'ROUTE'
+          ? `Choose where this input should go. Reply with exactly one of: ${routeNames.concat(['Other']).join(', ')}.\n` +
+            (ir ? `How to decide: ${ir}\n` : '') +
+            (obj.routes || []).map((r) => r.rule ? `- ${r.name}: ${r.rule}` : '').filter(Boolean).join('\n') +
+            `\n\nInput:\n${r0}`
+          :
           `[PPU Instruction Register]: ${ir || 'Execute transformation'}\n` +
           `[Opcode]: ${opcode}\n` +
           `[R0 Primary Context]:\n${r0}\n` +
@@ -4406,7 +4574,15 @@
             obj.result = reply || '(Neural Core returned empty)';
             obj.flags.error = false;
             if (opcode === 'BRANCH_IF') {
-              obj.flags.match = reply.includes('[BRANCH_TRUE]') || !reply.includes('[BRANCH_FALSE]');
+              // True only when the model clearly says so (unclear counts as false).
+              obj.flags.match = reply.includes('[BRANCH_TRUE]') && !reply.includes('[BRANCH_FALSE]');
+            } else if (opcode === 'ROUTE') {
+              const said = String(reply || '').trim().toLowerCase();
+              const hit = (obj.routes || []).find((r) => said === String(r.name).toLowerCase()) ||
+                          (obj.routes || []).find((r) => said.startsWith(String(r.name).toLowerCase()));
+              obj.activeRoute = hit ? hit.id : 'route_other';
+              obj.result = r0;
+              obj.flags.match = Boolean(hit);
             } else {
               obj.flags.match = Boolean(reply);
             }
@@ -5639,6 +5815,171 @@
       propagateDownstreamFrom(obj.id);
       toast(`MCP [${obj.tool || 'tool'}]: ${obj.status === 'ok' ? '✓ OK' : '✕ Error'}`);
     }
+  }
+
+  // ---- ARCI: Agent Real Compiler & Interpreter ----------------------------
+  // Runs code for real in the server sandbox (no network, own account, limits).
+  // Parameters are inputs; they reach the program as JSON on standard input.
+  // ASCI is the learning tool (the AI explains and simulates code); ARCI runs it.
+  const ARCI_LANGS = [['python', 'Python'], ['javascript', 'JavaScript (Node)'], ['bash', 'Bash'], ['c', 'C'], ['cpp', 'C++']];
+  const ARCI_TEMPLATES = {
+    python: 'import json, sys\nparams = json.loads(sys.stdin.read() or "{}")\n\nname = params.get("name", "world")\nprint(f"Hello, {name}!")\n',
+    javascript: 'const params = JSON.parse(require("fs").readFileSync(0, "utf8") || "{}");\n\nconst name = params.name || "world";\nconsole.log(`Hello, ${name}!`);\n',
+    bash: '#!/bin/bash\n# Parameters arrive as JSON on standard input.\nparams=$(cat)\necho "Parameters: $params"\n',
+    c: '#include <stdio.h>\n\nint main(void) {\n  char buf[4096];\n  size_t n = fread(buf, 1, sizeof buf - 1, stdin);\n  buf[n] = 0;\n  printf("Parameters: %s\\n", buf);\n  return 0;\n}\n',
+    cpp: '#include <iostream>\n#include <iterator>\n#include <string>\n\nint main() {\n  std::string params((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());\n  std::cout << "Parameters: " << params << std::endl;\n  return 0;\n}\n'
+  };
+
+  function paramPortId(name) {
+    return 'p_' + String(name || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 24);
+  }
+
+  function syncArciParamPorts(obj) {
+    obj.ports = obj.ports || {};
+    const want = new Map((obj.params || []).filter((p) => p.name).map((p) => [paramPortId(p.name), p]));
+    Object.keys(obj.ports).forEach((k) => { if (k.startsWith('p_') && !want.has(k)) delete obj.ports[k]; });
+    state.wires = state.wires.filter((w) => !(w.to === obj.id && String(w.toPort || '').startsWith('p_') && !want.has(w.toPort)));
+    let top = 76;
+    want.forEach((p, id) => {
+      obj.ports[id] = { mode: 'in', label: String(p.name).toUpperCase().slice(0, 14), side: 'left', top, type: 'text', title: `Parameter "${p.name}"` };
+      top += 32;
+    });
+  }
+
+  function arciParamValues(obj) {
+    const out = {};
+    (obj.params || []).forEach((p) => {
+      if (!p.name) return;
+      const wired = getPortInputData(obj.id, paramPortId(p.name));
+      out[p.name] = wired && wired.trim() ? wired.trim() : (p.value || '');
+    });
+    return out;
+  }
+
+  async function runArci(objId, ctx) {
+    const obj = getObject(objId);
+    if (!obj || obj.busy) return;
+    obj.busy = true;
+    obj.status = 'running';
+    updateArciDom(obj);
+    const t0 = Date.now();
+    try {
+      const res = await assimilisApi('/api/asci/run', Object.assign({
+        language: obj.language,
+        code: obj.code || '',
+        stdin: JSON.stringify(arciParamValues(obj))
+      }, worldRunFields(obj, ctx)));
+      if (res && res.status === 'disabled') {
+        obj.lastRun = { status: 'disabled', error: 'Real code execution is switched off on this server. An administrator can turn it on (ASSIMILIS_ASCI_NATIVE=1); code then runs in a sandbox with no network.', ms: Date.now() - t0 };
+      } else if (res && res.supported === false) {
+        obj.lastRun = { status: 'unsupported', error: res.error || 'This language is not available on the server.', ms: Date.now() - t0 };
+      } else {
+        // The server reports "ok" for a clean run; keep one name for success.
+        const st = (res.status === 'ok' || res.status === 'success') ? 'success' : (res.status || 'error');
+        obj.lastRun = { status: st, exit: res.exit_code, stdout: res.stdout || '', stderr: res.stderr || '', ms: Math.round(res.elapsed_ms || (Date.now() - t0)) };
+      }
+    } catch (e) {
+      obj.lastRun = { status: 'error', error: e && e.status === 409 ? 'Not approved: ' + e.message : (e.message || String(e)), ms: Date.now() - t0 };
+    } finally {
+      obj.busy = false;
+      obj.status = obj.lastRun && obj.lastRun.status === 'success' ? 'ok' : 'error';
+      updateArciDom(obj);
+      saveWorld();
+      propagateDownstreamFrom(obj.id);
+    }
+  }
+
+  function mpuObjects() {
+    return state.objects.filter((o) => o.type === 'mpu');
+  }
+
+  function buildArciBodyHtml(obj) {
+    const lr = obj.lastRun;
+    const langOpts = ARCI_LANGS.map(([k, l]) => `<option value="${k}" ${obj.language === k ? 'selected' : ''}>${l}</option>`).join('');
+    const statusText = obj.busy ? 'Running…' : !lr ? 'Not run yet' :
+      lr.status === 'success' ? `Finished · exit ${lr.exit ?? 0} · ${formatMs(lr.ms || 0)}` :
+      ({ compile_error: 'Did not compile', runtime_error: `Failed · exit ${lr.exit}`, timeout: 'Timed out', disabled: 'Execution is off', unsupported: 'Language unavailable' }[lr.status] || 'Error');
+    const mpus = mpuObjects();
+    return `
+      <div class="arci-shell">
+        <div class="o-toolbar">
+          <select onchange="AssimilisWorld.arciSet('${obj.id}','language',this.value)" title="Language">${langOpts}</select>
+          <span class="arci-status s-${obj.busy ? 'running' : (lr ? lr.status : 'idle')}">${escHtml(statusText)}</span>
+          <span class="aw-spacer"></span>
+          <button class="o-btn go" ${obj.busy ? 'disabled' : ''} onclick="AssimilisWorld.runFromHere('${obj.id}')">${svgIcon('play', 13)}Run</button>
+        </div>
+        <div class="arci-params">
+          <div class="o-label">Parameters <span class="o-muted">(each is an input port; the program reads them as JSON)</span></div>
+          ${(obj.params || []).map((p, i) => `
+            <div class="arci-param">
+              <input class="o-input" value="${escHtml(p.name)}" placeholder="name" onchange="AssimilisWorld.arciParam('${obj.id}',${i},'name',this.value)" aria-label="Parameter name">
+              <input class="o-input" value="${escHtml(p.value)}" placeholder="value when nothing is wired" onchange="AssimilisWorld.arciParam('${obj.id}',${i},'value',this.value)" aria-label="Value for ${escHtml(p.name)}">
+              <button class="obj-head-btn danger" title="Remove parameter" onclick="AssimilisWorld.arciParam('${obj.id}',${i},'remove')">${svgIcon('close', 13)}</button>
+            </div>`).join('')}
+          <button class="o-btn" onclick="AssimilisWorld.arciParam('${obj.id}',-1,'add')">${svgIcon('plus', 13)}Add parameter</button>
+        </div>
+        <textarea class="arci-code" spellcheck="false" onchange="AssimilisWorld.arciSet('${obj.id}','code',this.value)" onkeydown="if(event.key==='Tab'){event.preventDefault();const t=this,s=t.selectionStart;t.value=t.value.slice(0,s)+'  '+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+2;}" aria-label="Program code">${escHtml(obj.code || '')}</textarea>
+        <div class="arci-out">
+          ${lr && lr.error ? `<div class="arci-err">${escHtml(lr.error)}</div>` : ''}
+          ${lr && lr.stdout ? `<pre class="arci-stdout">${escHtml(lr.stdout)}</pre>` : ''}
+          ${lr && lr.stderr ? `<pre class="arci-stderr">${escHtml(lr.stderr)}</pre>` : ''}
+          ${!lr ? '<div class="o-muted">Output appears here. In a flow, wire OUT onward, or ERR to handle failures.</div>' : ''}
+        </div>
+        <div class="arci-wf">
+          <input class="o-input" id="arci-wfname-${obj.id}" value="${escHtml(obj.workflowName || '')}" placeholder="Workflow name" aria-label="Workflow name">
+          <select id="arci-wfmem-${obj.id}" title="Memory to save into">${mpus.length ? mpus.map((m) => `<option value="${m.id}">${escHtml(m.title)}</option>`).join('') : '<option value="">Add an MPU to save workflows</option>'}</select>
+          <button class="o-btn" ${mpus.length ? '' : 'disabled'} onclick="AssimilisWorld.arciSaveWorkflow('${obj.id}')">Save as workflow</button>
+          <button class="o-btn" ${mpus.length ? '' : 'disabled'} onclick="AssimilisWorld.arciLoadMenu('${obj.id}', event)">Load…</button>
+        </div>
+      </div>`;
+  }
+
+  function updateArciDom(obj) {
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (!bodyEl) return;
+    const code = bodyEl.querySelector('.arci-code');
+    if (code && document.activeElement === code) obj.code = code.value;   // keep unsaved typing
+    bodyEl.innerHTML = buildArciBodyHtml(obj);
+    if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+  }
+
+  async function arciSaveWorkflow(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const nameEl = document.getElementById('arci-wfname-' + objId);
+    const memEl = document.getElementById('arci-wfmem-' + objId);
+    const name = String(nameEl ? nameEl.value : '').trim() || obj.title;
+    const mem = getObject(memEl ? memEl.value : '');
+    if (!mem) { toast('Add an MPU to save workflows into'); return; }
+    obj.workflowName = name;
+    const record = JSON.stringify({ workflow: name, language: obj.language, params: (obj.params || []).map((p) => ({ name: p.name, value: p.value })), code: obj.code || '' });
+    try {
+      await assimilisApi('/api/world/memory', { op: 'add', store: mem.storeId, text: record, kind: 'procedural', tags: ['workflow', obj.language], source: obj.title });
+      toast(`Saved workflow "${name}" in ${mem.title}`);
+      mpuRefresh(mem);
+    } catch (e) {
+      toast('Could not save: ' + (e.message || String(e)));
+    }
+  }
+
+  async function arciLoadMenu(objId, ev) {
+    if (ev) ev.stopPropagation();
+    const obj = getObject(objId);
+    if (!obj) return;
+    const found = [];
+    for (const m of mpuObjects()) {
+      try {
+        const res = await assimilisApi('/api/world/memory', { op: 'search', store: m.storeId, query: '', kind: 'procedural', limit: 100 });
+        (res.entries || []).forEach((e) => {
+          try { const wf = JSON.parse(e.text); if (wf && wf.workflow && wf.code) found.push({ wf, from: m.title }); } catch (_) {}
+        });
+      } catch (_) {}
+    }
+    window.__arciWorkflows = found;
+    const btn = ev && ev.target ? ev.target.closest('button') : document.getElementById('dom-' + objId);
+    openFixedMenu(btn, found.length
+      ? `<div class="aw-menu-label">Saved workflows</div>` + found.map((f, i) => `<button onclick="AssimilisWorld.arciLoad('${objId}', ${i})"><span class="ico">${svgIcon('terminal', 16)}</span><div><strong>${escHtml(f.wf.workflow)}</strong><span class="sub">${escHtml(f.wf.language)} · ${(f.wf.params || []).map((p) => escHtml(p.name)).join(', ') || 'no parameters'} · in ${escHtml(f.from)}</span></div></button>`).join('')
+      : `<div class="aw-menu-label">No saved workflows yet</div><div class="o-muted" style="padding:6px 10px">Write a program that works, then Save as workflow.</div>`);
   }
 
   // ---- TPU: Token Processing Unit ------------------------------------------
@@ -6922,6 +7263,7 @@
     code:  { trig: 'signal' },
     mpu:   { query: 'text', write: 'text', trig: 'signal', out: 'text' },
     tpu:   { context: 'text', query: 'text', trig: 'signal', out: 'text' },
+    arci:  { trig: 'signal', out: 'text', err: 'text' },
     table: { out: 'table' },
     image: { ref: 'media', out: 'media' },
     audio: { out: 'media' },
@@ -6995,6 +7337,12 @@
       effect: (o) => (o.engineMode === 'native' ? 'code' : 'ai'),
       what: (o) => `${getAsciLanguageLabel(o)} program${o.engineMode === 'native' ? ' on the server' : ' (AI simulated)'}`
     },
+    arci: {
+      run: (o, ctx) => runArci(o.id, ctx),
+      ok: (o) => Boolean(o.lastRun && o.lastRun.status === 'success'),
+      effect: () => 'code',
+      what: (o) => `${o.title} (${o.language}) on the server`
+    },
     tpu: {
       run: async (o) => {
         const q = getPortInputData(o.id, 'query');
@@ -7013,6 +7361,13 @@
     ppu: {
       run: (o, ctx) => executePpu(o.id, ctx),
       ok: (o) => !(o.flags && o.flags.error),
+      // Only the branch actually taken fires its trigger wires.
+      firesFrom: (o, port) => {
+        if (port === 'true') return Boolean(o.flags && o.flags.match);
+        if (port === 'false') return !(o.flags && o.flags.match);
+        if (String(port).startsWith('route_')) return o.activeRoute === port;
+        return true;
+      },
       effect: (o) => (o.aluMode === 'gate' ? 'none' : 'ai'),
       what: (o) => `PPU ${o.opcode || 'cycle'}`
     }
@@ -7241,8 +7596,10 @@
         if (w.from !== objId) return;
         const target = getObject(w.to);
         if (!target || !isRunnable(target) || !isSignalPort(target, w.toPort || 'in')) return;
-        const fromErr = (w.fromPort || 'out') === 'err';
-        if ((ok && !fromErr) || (!ok && fromErr)) next.push(target.id);
+        const fromPort = w.fromPort || 'out';
+        const fromErr = fromPort === 'err';
+        const branchOk = !runner.firesFrom || runner.firesFrom(obj, fromPort);
+        if (((ok && !fromErr) || (!ok && fromErr)) && branchOk) next.push(target.id);
       });
       for (const id of next) {
         if (flow.cancelled) break;
@@ -7806,6 +8163,7 @@
 
     // PPU
     setPpuOpcode,
+    setPpuRoute,
     setPpuAluMode,
     setPpuRegister,
     setPpuIr,
@@ -7919,7 +8277,8 @@
         <button onclick="AssimilisWorld.spawnObject('tpu')"><span class="ico">${typeIcon('tpu', 16)}</span><div><strong>TPU (Token Processing Unit)</strong><span class="sub">Sends an AI only the relevant context, within a budget; shows tokens saved</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('mpu')"><span class="ico">${typeIcon('mpu', 16)}</span><div><strong>MPU (Memory Processing Unit)</strong><span class="sub">Memory you can wire: search, remember, pin, forget</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">${typeIcon('ppu', 16)}</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">${typeIcon('code', 16)}</span><div><strong>ASCI (Compiler &amp; Interpreter)</strong><span class="sub">Agent Simulated Compiler &amp; Interpreter — Any Language</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('arci')"><span class="ico">${typeIcon('arci', 16)}</span><div><strong>ARCI (Real compiler &amp; interpreter)</strong><span class="sub">Runs code for real in the server sandbox; parameters as inputs; save as a workflow</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">${typeIcon('code', 16)}</span><div><strong>ASCI (Learn code)</strong><span class="sub">The AI explains and simulates code in any language, for learning</span></div></button>
         <hr>
         <div class="aw-menu-label">MCP &amp; External Integrations</div>
         <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">${typeIcon('mcp', 16)}</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across Hermes MCP servers (GitHub, DB, etc.)</span></div></button>
@@ -8075,6 +8434,47 @@
 
     flyTo(objId) { return flyToObject(objId); },
     mpuAdd(objId) { return mpuAdd(objId); },
+    arciSet(objId, key, value) {
+      const o = getObject(objId);
+      if (!o || o.type !== 'arci') return;
+      if (key === 'language' && ARCI_TEMPLATES[value]) {
+        const wasTemplate = Object.values(ARCI_TEMPLATES).includes(o.code || '');
+        o.language = value;
+        if (wasTemplate || !String(o.code || '').trim()) o.code = ARCI_TEMPLATES[value];
+        updateArciDom(o);
+      } else if (key === 'code') {
+        o.code = String(value || '');
+      }
+      saveWorld();
+    },
+    arciParam(objId, index, key, value) {
+      const o = getObject(objId);
+      if (!o || o.type !== 'arci') return;
+      o.params = o.params || [];
+      if (key === 'add') o.params.push({ name: 'param' + (o.params.length + 1), value: '' });
+      else if (key === 'remove') o.params.splice(index, 1);
+      else if (o.params[index]) o.params[index][key === 'name' ? 'name' : 'value'] = String(value || '').slice(0, key === 'name' ? 24 : 2000);
+      syncArciParamPorts(o);
+      rebuildObjectElement(o);
+      saveWorld();
+    },
+    arciSaveWorkflow,
+    arciLoadMenu,
+    arciLoad(objId, i) {
+      closeMenus();
+      const o = getObject(objId);
+      const f = (window.__arciWorkflows || [])[i];
+      if (!o || !f) return;
+      o.language = ARCI_TEMPLATES[f.wf.language] ? f.wf.language : 'python';
+      o.code = String(f.wf.code || '');
+      o.params = (f.wf.params || []).map((p) => (typeof p === 'string' ? { name: p, value: '' } : { name: String(p.name || ''), value: String(p.value || '') }));
+      o.workflowName = f.wf.workflow;
+      o.title = f.wf.workflow;
+      syncArciParamPorts(o);
+      rebuildObjectElement(o);
+      saveWorld();
+      toast(`Loaded workflow "${f.wf.workflow}"`);
+    },
     tpuSet(objId, key, value) {
       const o = getObject(objId);
       if (!o || o.type !== 'tpu') return;

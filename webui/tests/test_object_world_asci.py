@@ -13,7 +13,7 @@ NOTES_CSS = (REPO / "static" / "assimilis-notes.css").read_text(encoding="utf-8"
 def test_asci_registered_in_html_js_css():
     assert 'id="quickAsciBtn"' in NOTES_HTML
     assert "AssimilisWorld.spawnObject('asci')" in NOTES_HTML
-    assert "ASCI (Compiler & Interpreter)" in NOTES_JS
+    assert "ASCI (Learn: AI explains & simulates code)" in NOTES_JS
     assert "ASCI_LANGUAGES" in NOTES_JS
     assert "runAsciCompiler" in NOTES_JS
     assert "highlightCodeWithGuides" in NOTES_JS
@@ -198,7 +198,7 @@ vm.runInContext(jsCode, sandbox);
 
   // Verify default ASCI properties
   if (asciObj.type !== 'code') throw new Error('Expected asci alias to normalize to code type');
-  if (asciObj.title !== 'ASCI (Compiler & Interpreter)') throw new Error('Unexpected title: ' + asciObj.title);
+  if (asciObj.title !== 'ASCI (Learn: AI explains & simulates code)') throw new Error('Unexpected title: ' + asciObj.title);
   if (asciObj.language !== 'python') throw new Error('Expected default python');
 
   // 2. Switch language to Java, then to Custom ("Zig")
