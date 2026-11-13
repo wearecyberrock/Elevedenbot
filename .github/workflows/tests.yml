@@ -80,3 +80,6 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           node --test tests/*.test.js tests/test_quant_engine.js tests/test_quantgent_imports_and_context.js tests/test_quantgent_research.js tests/test_quantgent_trader.js tests/test_quantgent_workstation.js
+      - name: Assimilis engine (assimilation pipeline, website copy tool)
+        working-directory: components/assimilis-engine
+        run: node --test test/*.test.mjs

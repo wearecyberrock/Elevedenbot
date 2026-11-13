@@ -33,7 +33,7 @@ notes below are historical baseline evidence, not current deployment assertions.
 | # | Part | Status | Evidence |
 |---|------|--------|----------|
 | 0 | Terminal (Assimilis TUI, `assimilis` / `assimilated`) | fused | red skin `assimilis`, SSH login boots into it, F2 menu; fixed top chrome (title → status → USD/JMD → system details / commands / skills dropdowns) outside the scrolling transcript; tests in /root/.local/state/hermes-terminal |
-| 0b | Assimilation engine (REA 6.5.0 + Consumer intake) | staged (no auto-promotion) | /opt/assimilis-engine, `assimilis engine status` |
+| 0b | Assimilation engine (REA 6.5.0 + Consumer intake) | staged (no auto-promotion); one front door built | /opt/assimilis-engine, `assimilis engine status`; `components/assimilis-engine` (`engine.mjs assimilate <anything>`, website copy tool, Assimilation Skill+), 6 tests in CI; first run: `digestion/reports/assimilation-roamies.md` |
 
 ## Queue (in order)
 

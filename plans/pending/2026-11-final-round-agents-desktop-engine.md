@@ -152,3 +152,21 @@ Sources (read access, licences checked):
 * Commit to a branch, run the tests, and push to `main` only when they are green. Never force-push.
 * Never print or commit secrets.
 * Ask the owner on WhatsApp only for commands that change the live server.
+
+## Status update: the engine (2026-11-13)
+
+`components/assimilis-engine` is built (see its `PLAN.md`): `engine.mjs assimilate <anything>`.
+* **Code:**
+  * classify, pin, licence verdict and security scan, reusing the Consumer;
+  * deconstruct into sockets;
+  * adapter, quarantine, shadow and fusion plans;
+  * evidence in `digestion/reports`.
+* **Websites:** the copy tool (brand, structure, an owned rebuild with placeholder copy; private addresses refused).
+* **Apps:** handed to REA.
+* **Assimilation Skill+:** `skill/assimilation-plus/SKILL.md`.
+* **Tests:** 6, in CI.
+* **First real run:** Roamies (MIT, ok). It plans as a desktop component with its own CI builds. Its scan risk is
+  high because its safety layer and tests name dangerous patterns on purpose, so read the findings before the
+  quarantine run.
+
+**Server step:** link `components/assimilis-engine/skill/assimilation-plus` into the owner's Hermes skills.
