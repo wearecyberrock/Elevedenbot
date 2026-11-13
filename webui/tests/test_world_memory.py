@@ -89,3 +89,32 @@ def test_search_ignores_common_words_and_merges_word_forms():
     wm.add("mpu-g", "The fridge is cleaned on Thursdays")
     hits = [h["text"] for h in wm.search("mpu-g", "when can we deliver")]
     assert hits == ["Deliveries run Monday to Friday"]
+
+
+def test_stores_are_listed_named_and_recalled_for_chats():
+    wm.add("shop", "Jane prefers delivery on Fridays")
+    wm.add("private-notes", "Jane delivery code word is mango")
+    wm.add(wm.MAIN_STORE, "Delivery van is the blue one")
+    wm.describe("shop", name="  Shop   memory ", recall=True)
+    listed = {s["store"]: s for s in wm.list_stores()}
+    assert set(listed) == {"shop", "private-notes", wm.MAIN_STORE}          # sidecar meta files are not stores
+    assert listed["shop"]["name"] == "Shop memory" and listed["shop"]["recall"] is True
+    assert listed[wm.MAIN_STORE]["recall"] is True                          # the main store is on by default
+    assert listed["private-notes"]["recall"] is False
+    wm.describe("empty-store", name="Not used yet")                          # named, nothing stored yet
+    assert any(s["store"] == "empty-store" and s["count"] == 0 for s in wm.list_stores())
+    hits = wm.recall("when does jane get her delivery")
+    assert [h["store"] for h in hits][0] == "shop"                         # two words match
+    assert all(h["store"] != "private-notes" for h in hits)                # not marked for chats
+    assert any(h["store"] == wm.MAIN_STORE for h in hits)
+    assert wm.recall("") == []
+    # a store named in the request is searched too
+    assert any(h["store"] == "private-notes" for h in wm.recall("jane delivery", stores=["private-notes"]))
+
+
+def test_describe_and_recall_through_handle_fail_closed():
+    assert wm.handle({"op": "describe", "store": "../x", "name": "a"})[1] == 400
+    assert wm.handle({"op": "describe", "store": "s1", "name": "sk-or-v1-abcdefghijklmnopqrstuvwx"})[1] == 400
+    payload, status = wm.handle({"op": "recall", "query": "anything", "stores": ["../etc", 5]})
+    assert status == 200 and payload["entries"] == []
+    assert wm.handle({"op": "list"})[0]["stores"] == []

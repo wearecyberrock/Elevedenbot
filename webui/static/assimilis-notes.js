@@ -1900,6 +1900,21 @@
         description = `Compiled Document on "${obj.title}"`;
         break;
       }
+      case 'remember': {
+        const text = String(rawMut.text || '').trim().slice(0, 1000);
+        if (!text) throw new Error('Nothing to remember');
+        const store = /^[A-Za-z0-9_-]{1,80}$/.test(String(rawMut.store || '')) ? String(rawMut.store) : MAIN_MEMORY_STORE;
+        const kind = MPU_KINDS.some(([k]) => k === rawMut.kind) ? rawMut.kind : 'project';
+        assimilisApi('/api/world/memory', { op: 'add', store, text, kind, source: 'chat' })
+          .then((r) => {
+            if (r && r.entry) lastRemembered.push({ store, id: r.entry.id, text });
+            toast(`Remembered: "${text.slice(0, 60)}" (say "forget that" to undo)`);
+            state.objects.filter((o) => o.type === 'mpu' && o.storeId === store).forEach((o) => mpuRefresh(o));
+          })
+          .catch((e) => toast('Not remembered: ' + (e.message || String(e))));
+        description = `Remembering "${text.slice(0, 60)}"`;
+        break;
+      }
       case 'focus':
       case 'navigate':
       case 'show': {
@@ -2301,12 +2316,20 @@
       `• Wire / Connect Objects: <CANVAS_MUTATE>{"action":"connect", "from":"<id1>", "to":"<id2>", "bidirectional":true}</CANVAS_MUTATE>\n` +
       `• Create an object: <CANVAS_MUTATE>{"action":"spawn", "type":"note"|"table"|"mpu"|"tpu"|"ppu"|"arci"|"code"|"api"|"mcp"|"graph"|"math"|"circuit"|"frame"|"ai", "title":"..."}</CANVAS_MUTATE>\n` +
       `• Take the user to an object: <CANVAS_MUTATE>{"action":"focus", "id":"<objId>"}</CANVAS_MUTATE> or {"action":"focus", "query":"<name or topic>"}\n` +
+      `• Remember something for later chats (never passwords or keys): <CANVAS_MUTATE>{"action":"remember", "text":"<one fact>", "kind":"project"|"procedural"|"episodic"|"working"}</CANVAS_MUTATE>\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
 
     // Conversations from the prompt bar see a compact index of the canvas, so the
     // agent can take the user to objects, create them and wire them by id.
+    let recalled = [];
     if (aiObj.isConversation) {
+      // One memory: the stores marked "Use in chats" are searched for every message.
+      try {
+        const r = await assimilisApi('/api/world/memory', { op: 'recall', query: userText, limit: 6 });
+        recalled = (r.entries || []).map((e) => ({ id: e.id, text: String(e.text || ''), store: e.store, storeName: e.store_name || e.store }));
+      } catch (_) { recalled = []; }
+      if (recalled.length) contextSummaries.unshift(`[Memories that may help (from Assimilis memory)]:\n` + recalled.map((e) => `- ${e.text}`).join('\n'));
       const index = state.objects.filter((o) => !o.isConversation).slice(0, 80)
         .map((o) => `${o.id} | ${o.type} | ${String(o.title || '').slice(0, 60)}`);
       contextSummaries.unshift(`[Canvas objects (id | type | title), ${state.objects.length} in total]:\n` + (index.length ? index.join('\n') : '(the canvas is empty)'));
@@ -2322,6 +2345,7 @@
     const attachments = (opts && opts.attachments) || [];
     aiObj.messages.push({ role: 'user', content: userText + (attachments.length ? '\n' + attachments.map((a) => '[attached: ' + a.name + ']').join(' ') : ''), ts: Date.now() });
     const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
+    if (recalled.length) assistantMsg.memories = recalled.map((e) => ({ text: e.text.slice(0, 300), storeName: e.storeName }));
     aiObj.messages.push(assistantMsg);
     aiObj.busy = true; updateMascotMood();
     aiObj.pendingApproval = null;
@@ -3744,6 +3768,20 @@
     const lower = t.toLowerCase();
     if (/^(new|start a new|start new) (chat|conversation)$/.test(lower)) { newConversation(false); return 'Started a new conversation'; }
     if (/^(show everything|overview|zoom out|fit|show all)$/.test(lower)) { AssimilisWorld.fitWorld(); return 'Showing everything'; }
+    if (/^(forget that|undo remember|forget the last memory)$/.test(lower)) {
+      const last = lastRemembered.pop();
+      if (!last) return 'Nothing to forget yet';
+      assimilisApi('/api/world/memory', { op: 'forget', store: last.store, id: last.id }).catch(() => {});
+      return `Forgot "${last.text.slice(0, 60)}"`;
+    }
+    const rem = /^remember( that)?[:,]?\s+(.{3,1000})$/i.exec(t);
+    if (rem) {
+      const text = rem[2].trim();
+      assimilisApi('/api/world/memory', { op: 'add', store: MAIN_MEMORY_STORE, text, kind: 'project', source: 'prompt bar' })
+        .then((r) => { if (r && r.entry) lastRemembered.push({ store: MAIN_MEMORY_STORE, id: r.entry.id, text }); flashCommandHint('Remembered. Say "forget that" to undo.'); })
+        .catch((e) => flashCommandHint('Not remembered: ' + (e.message || String(e))));
+      return 'Remembering…';
+    }
     let m = /^(open|show( me)?|go to|goto|find|take me to|where is|where'?s)\s+(the |my )?(.+)$/i.exec(t);
     if (m) {
       const word0 = m[4].toLowerCase().trim();
@@ -4371,6 +4409,7 @@
   const SM_MAX_LEAVES = 240;
   const SM_GROUP_COLORS = { core: '#5fb08f', server: '#7fa3c4', world: '#b5a283', tools: '#9d8ec7', memory: '#a3b8d6', convos: '#c48b7c' };
   const smRuntime = new Map();     // objId -> layout and view (not saved)
+  let memStoresCache = [];         // every memory store on the server (op: list)
 
   function smRt(obj) {
     let rt = smRuntime.get(obj.id);
@@ -4445,6 +4484,11 @@
                         info: `Memory store${o.stats ? ', ' + o.stats.count + ' memories' : ''}. Wire it to an object to give that object access.` });
         if (n) wireable.add(o.id);
       });
+      // Stores on the server that are not on this canvas: one memory, many canvases.
+      const onCanvas = new Set(state.objects.filter((o) => o.type === 'mpu').map((o) => o.storeId));
+      memStoresCache.filter((m) => !onCanvas.has(m.store)).slice(0, 60).forEach((m) => add({
+        id: 'store:' + m.store, label: m.name || m.store, kind: 'leaf', group: 'memory', parent: memHub, storeId: m.store,
+        info: `${m.count} memories${m.recall ? ', used in chats' : ''}. Not on this canvas yet.` }));
     }
     if (show.world) {
       const objs = state.objects.filter((o) => !o.isConversation && !['mpu', 'app', 'sysmap', 'frame'].includes(o.type));
@@ -4513,6 +4557,7 @@
     rt.byId = byId;
     if (rt.selected && !byId.has(rt.selected)) rt.selected = null;
     rt.alpha = isNew ? 1 : Math.max(rt.alpha, 0.25);
+    if (isNew && !rt.userMoved) rt.fitted = false;     // re-frame until the user takes over
     rt.sig = smWorldSig();
   }
 
@@ -4768,6 +4813,7 @@
       const [lx, ly] = sysmapLocal(obj, e);
       const hit = sysmapHit(obj, rt, lx, ly);
       down = { x: lx, y: ly, panX: rt.panX, panY: rt.panY, node: hit, moved: false };
+      rt.userMoved = true;
       if (hit && hit.id !== 'core') { rt.dragNode = hit; hit.fixed = true; }
       try { cv.setPointerCapture(e.pointerId); } catch (_) { /* old browsers */ }
       sysmapKick(obj);
@@ -4812,6 +4858,7 @@
     cv.addEventListener('wheel', (e) => {
       e.preventDefault(); e.stopPropagation();
       const [lx, ly] = sysmapLocal(obj, e);
+      rt.userMoved = true;
       const next = Math.min(3, Math.max(0.3, rt.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
       const wx = (lx - cv.clientWidth / 2 - rt.panX) / rt.zoom;
       const wy = (ly - cv.clientHeight / 2 - rt.panY) / rt.zoom;
@@ -4828,7 +4875,8 @@
   }
 
   async function sysmapRefresh(obj, force) {
-    await fetchLiveMap(force);
+    const lists = assimilisApi('/api/world/memory', { op: 'list' }).then((r) => { memStoresCache = r.stores || []; }).catch(() => {});
+    await Promise.all([fetchLiveMap(force), lists]);
     const live = getObject(obj.id);
     if (!live) return;
     sysmapBuildGraph(live);
@@ -4859,7 +4907,7 @@
     const groupWord = { core: 'Assimilis', server: 'On this server', world: 'On this canvas', tools: 'Tool', memory: 'Memory', convos: 'Conversation' }[n.group] || '';
     let act = '';
     if (n.objId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('right', 13)}Go to it</button>`;
-    else if (n.appId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('plus', 13)}Put on canvas</button>`;
+    else if (n.appId || n.storeId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('plus', 13)}Put on canvas</button>`;
     else if (n.convId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('chat', 13)}Open chat</button>`;
     else if (n.href && /^\/[A-Za-z0-9/_-]*$/.test(n.href)) act = `<a class="o-btn" href="${escHtml(n.href)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open page</a>`;
     return `<div class="sm-detail">
@@ -7451,7 +7499,9 @@
 
   // ---- MPU: Memory Processing Unit ----------------------------------------
   const mpuLoaded = new Set();   // loaded this session (not saved with the world)
-  const MPU_KINDS = [['working', 'Working'], ['project', 'Project'], ['procedural', 'How-to'], ['episodic', 'History']];
+  const MPU_KINDS = [['working', 'Short-term'], ['project', 'Facts'], ['procedural', 'How-to'], ['episodic', 'History']];
+  const MAIN_MEMORY_STORE = 'assimilis';      // where chats remember things; on for recall by default
+  const lastRemembered = [];                  // {store, id, text}: "forget that" undoes the newest
 
   function mpuApi(obj, body) {
     return assimilisApi('/api/world/memory', Object.assign({ store: obj.storeId }, body));
@@ -7488,6 +7538,7 @@
           <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" type="text" placeholder="Search memory" value="${escHtml(obj.query || '')}"
             onkeydown="if(event.key==='Enter'){AssimilisWorld.mpuSearch('${obj.id}', this.value)}"></span>
           <select onchange="AssimilisWorld.mpuSetFilter('${obj.id}', this.value)" title="Kind of memory">${kindOpts}</select>
+          <label class="mpu-recall" title="When on, every conversation in the prompt bar can recall from this memory"><input type="checkbox" ${obj.recall ? 'checked' : ''} onchange="AssimilisWorld.mpuSetRecall('${obj.id}', this.checked)">Use in chats</label>
         </div>
         <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || `<div class="mpu-empty">${obj.status === 'loading' ? 'Loading…' : (obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
         <div class="mpu-add">
@@ -7514,7 +7565,10 @@
       const res = await mpuApi(obj, { op: 'search', query: obj.query || '', kind: obj.kindFilter === 'all' ? null : obj.kindFilter, limit: 50 });
       obj.results = res.entries || [];
       obj.stats = res.stats || null;
+      if (res.meta) obj.recall = Boolean(res.meta.recall);
       obj.status = 'ok';
+      // The store carries the object's name, so it reads the same in the System view and on other canvases.
+      if (res.meta && res.meta.name !== obj.title) mpuApi(obj, { op: 'describe', name: obj.title }).catch(() => {});
       obj.error = '';
     } catch (e) {
       obj.status = 'error';
@@ -7772,6 +7826,7 @@
             : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="22" height="22" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
+              ${Array.isArray(m.memories) && m.memories.length ? `<details class="ai-mem"><summary>${svgIcon('memory', 12)}Used ${m.memories.length} memor${m.memories.length === 1 ? 'y' : 'ies'}</summary>${m.memories.map((x) => `<div class="ai-mem-row">${escHtml(x.text)}<span>${escHtml(x.storeName || '')}</span></div>`).join('')}</details>` : ''}
               ${body}
               ${!m.streaming && m.content ? `
                 <div class="meta">
@@ -9795,7 +9850,7 @@
     openApp(id) { const o = getObject(id); if (o && maximizedObjId !== id) AssimilisWorld.toggleMaximize(id); },
     appRefresh(id) { const o = getObject(id); if (o) appRefresh(o); },
     sysmapRefresh(id) { const o = getObject(id); if (o) sysmapRefresh(o, true); },
-    sysmapReset(id) { const o = getObject(id); if (!o) return; const rt = smRt(o); rt.pos.clear(); rt.fitted = false; sysmapBuildGraph(o); sysmapKick(o); },
+    sysmapReset(id) { const o = getObject(id); if (!o) return; const rt = smRt(o); rt.pos.clear(); rt.fitted = false; rt.userMoved = false; sysmapBuildGraph(o); sysmapKick(o); },
     sysmapToggle(id, key) {
       const o = getObject(id); if (!o || !['server', 'world', 'tools', 'memory'].includes(key)) return;
       o.smShow = Object.assign(smShow(o), { [key]: !smShow(o)[key] });
@@ -9806,8 +9861,9 @@
     sysmapAct(id, nodeId) {
       const o = getObject(id); if (!o) return;
       const n = smRt(o).byId.get(decodeURIComponent(nodeId)); if (!n) return;
-      if (maximizedObjId === id && (n.objId || n.appId)) AssimilisWorld.toggleMaximize(id);
+      if (maximizedObjId === id && (n.objId || n.appId || n.storeId)) AssimilisWorld.toggleMaximize(id);
       if (n.objId) flyToObject(n.objId);
+      else if (n.storeId) { const m = AssimilisWorld.spawnObject('mpu', undefined, undefined, { storeId: n.storeId, title: n.label }); flyToObject(m.id); }
       else if (n.appId) spawnApp(n.appId);
       else if (n.convId) { state.activeConversationId = n.convId; openCommandPanel(true); renderCommandPanel(); }
       else sysmapSelect(o, n.id);
@@ -9926,6 +9982,13 @@
     mpuSearch(objId, q) { const o = getObject(objId); if (!o) return; o.query = String(q || '').trim(); return mpuRefresh(o); },
     mpuSetFilter(objId, k) { const o = getObject(objId); if (!o) return; o.kindFilter = k; return mpuRefresh(o); },
     async mpuForget(objId, entryId) { const o = getObject(objId); if (!o) return; await mpuApi(o, { op: 'forget', id: entryId }).catch(() => {}); return mpuRefresh(o); },
+    async mpuSetRecall(objId, on) {
+      const o = getObject(objId); if (!o) return;
+      o.recall = Boolean(on);
+      try { await mpuApi(o, { op: 'describe', recall: o.recall, name: o.title }); toast(o.recall ? `Chats will use "${o.title}"` : `Chats will no longer use "${o.title}"`); }
+      catch (e) { toast('Could not change it: ' + (e.message || String(e))); }
+      saveWorld();
+    },
     async mpuPin(objId, entryId, pinned) { const o = getObject(objId); if (!o) return; await mpuApi(o, { op: 'pin', id: entryId, pinned }).catch(() => {}); return mpuRefresh(o); },
     openSearch,
     cycleGroupLayer,

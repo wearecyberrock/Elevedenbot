@@ -194,6 +194,99 @@ def stats(store: str) -> dict:
     return {"count": len(entries), "by_kind": by_kind, "chars": sum(len(e.get("text", "")) for e in entries)}
 
 
+# ---- Stores as one memory: names, "use in chats", listing and recall -------
+# Each store may have a small sidecar file <store>.meta.json: {"name", "recall"}.
+# "recall" stores are searched for every prompt-bar conversation.
+MAIN_STORE = "assimilis"
+DEFAULT_META = {
+    MAIN_STORE: {"name": "Main memory", "recall": True},
+    "history-chats": {"name": "Chat history", "recall": False},
+}
+MAX_STORES = 500
+
+
+def _meta_path(store: str) -> Path:
+    _path(store)                                  # validates the id
+    return _root() / f"{store}.meta.json"
+
+
+def get_meta(store: str) -> dict:
+    meta = dict(DEFAULT_META.get(store, {"name": "", "recall": False}))
+    p = _meta_path(store)
+    if p.exists():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                if isinstance(data.get("name"), str):
+                    meta["name"] = data["name"]
+                if isinstance(data.get("recall"), bool):
+                    meta["recall"] = data["recall"]
+        except (OSError, ValueError):
+            pass
+    return meta
+
+
+def describe(store: str, name=None, recall=None) -> dict:
+    """Name a store and choose whether chats recall from it."""
+    with _LOCK:
+        meta = get_meta(store)
+        if name is not None:
+            clean = re.sub(r"\s+", " ", str(name)).strip()[:80]
+            if looks_like_credential(clean):
+                raise MemoryError_("That name looks like a password or key")
+            meta["name"] = clean
+        if recall is not None:
+            meta["recall"] = bool(recall)
+        p = _meta_path(store)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+    return dict(meta, store=store)
+
+
+def list_stores() -> list[dict]:
+    """Every memory store on this server, newest first."""
+    root = _root()
+    out = []
+    if root.exists():
+        ids = {}
+        for p in root.glob("*.json"):
+            # <store>.json holds memories; <store>.meta.json alone is a named store with none yet.
+            sid = p.name[:-10] if p.name.endswith(".meta.json") else p.name[:-5]
+            if STORE_ID_RE.match(sid):
+                ids[sid] = max(ids.get(sid, 0), p.stat().st_mtime)
+        for sid, updated in ids.items():
+            st = stats(sid)
+            meta = get_meta(sid)
+            out.append({"store": sid, "name": meta["name"] or sid, "recall": meta["recall"],
+                        "count": st["count"], "by_kind": st["by_kind"], "updated": updated})
+    out.sort(key=lambda s: s["updated"], reverse=True)
+    return out[:MAX_STORES]
+
+
+def recall(query: str, stores=None, limit=6) -> list[dict]:
+    """The best memories for a message, from every store marked for chats (plus any named)."""
+    limit = max(1, min(int(limit or 6), 30))
+    q = _words(query or "")
+    if not q:
+        return []
+    names = {s["store"]: s for s in list_stores() if s["recall"]}
+    if MAIN_STORE not in names and get_meta(MAIN_STORE)["recall"]:
+        names[MAIN_STORE] = {"store": MAIN_STORE, "name": get_meta(MAIN_STORE)["name"]}
+    for extra in stores or []:
+        if isinstance(extra, str) and STORE_ID_RE.match(extra) and extra not in names:
+            names[extra] = {"store": extra, "name": get_meta(extra)["name"] or extra}
+    scored = []
+    for sid, info in list(names.items())[:50]:
+        for e in search(sid, query, limit=limit):
+            overlap = len(q & _words(e.get("text", "") + " " + " ".join(e.get("tags", []))))
+            scored.append((overlap, 1 if e.get("pinned") else 0, e.get("created", 0),
+                           dict(e, store=sid, store_name=info.get("name") or sid)))
+    scored.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
+    return [t[3] for t in scored[:limit]]
+
+
 def handle(body: dict) -> tuple[dict, int]:
     """One entry point for the HTTP route: {"op", "store", ...} -> (payload, status)."""
     if not isinstance(body, dict):
@@ -206,7 +299,7 @@ def handle(body: dict) -> tuple[dict, int]:
                                  body.get("source", ""), body.get("ttl_seconds"), body.get("pinned", False))}, 200
         if op == "search":
             return {"entries": search(store, body.get("query", ""), body.get("kind"), body.get("limit", 20)),
-                    "stats": stats(store)}, 200
+                    "stats": stats(store), "meta": get_meta(store)}, 200
         if op == "forget":
             return {"forgotten": forget(store, str(body.get("id") or ""))}, 200
         if op == "pin":
@@ -214,6 +307,13 @@ def handle(body: dict) -> tuple[dict, int]:
             return ({"entry": e}, 200) if e else ({"error": "No such memory"}, 404)
         if op == "stats":
             return {"stats": stats(store)}, 200
+        if op == "list":
+            return {"stores": list_stores()}, 200
+        if op == "describe":
+            return {"store": describe(store, body.get("name"), body.get("recall"))}, 200
+        if op == "recall":
+            stores = body.get("stores") if isinstance(body.get("stores"), list) else None
+            return {"entries": recall(str(body.get("query") or ""), stores, body.get("limit", 6))}, 200
     except MemoryError_ as exc:
         return {"error": str(exc)}, 400
-    return {"error": "Unknown operation; use add, search, forget, pin or stats"}, 400
+    return {"error": "Unknown operation; use add, search, forget, pin, stats, list, describe or recall"}, 400
