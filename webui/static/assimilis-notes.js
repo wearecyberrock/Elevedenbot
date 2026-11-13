@@ -10901,6 +10901,81 @@
     } catch (_) {}
   }
 
+  // ---- Settings: one panel in the World (appearance, model, memory, connections, account) ----
+  const WORLD_SKINS = [['default', 'Assimilis', '#3d8c6e', '#121820'], ['charcoal', 'Charcoal', '#8ab4f8', '#262624'], ['graphite', 'Graphite', '#6366f1', '#1a1d23'],
+    ['poseidon', 'Poseidon', '#0ea5e9', '#0c2136'], ['catppuccin', 'Catppuccin', '#cba6f7', '#1e1e2e'], ['codex', 'Codex', '#34d399', '#0e261c'],
+    ['terracotta', 'Terracotta', '#e05d34', '#26160e'], ['neon', 'Neon', '#f43f5e', '#100726']];
+
+  function settingsHtml(models) {
+    let theme = 'dark', skin = 'default', size = 'default';
+    try {
+      theme = (localStorage.getItem('hermes-theme') || 'dark').toLowerCase();
+      skin = (localStorage.getItem('hermes-skin') || 'default').toLowerCase();
+      size = localStorage.getItem('hermes-font-size') || 'default';
+    } catch (_) {}
+    const choice = (on, label, call) => `<button type="button" class="aw-btn${on ? ' on' : ''}" onclick="${call}">${label}</button>`;
+    const current = models && models.current;
+    const modelSel = !models
+      ? '<p class="o-muted">Loading models…</p>'
+      : (models.list.length
+        ? `<select id="settingsModel" aria-label="Default model">${models.list.map((m) => `<option value="${escHtml(m.id)}" data-provider="${escHtml(m.provider || '')}"${m.id === current ? ' selected' : ''}>${escHtml(m.label)}${m.group ? ' · ' + escHtml(m.group) : ''}</option>`).join('')}${current && !models.list.some((m) => m.id === current) ? `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>` : ''}</select>
+           <button type="button" class="aw-btn primary" onclick="AssimilisWorld.saveDefaultModel()">Save</button>`
+        : '<p class="o-muted">No models are set up yet. Add a provider in the classic settings.</p>');
+    return `
+      <div class="aw-settings-head"><h2>${svgIcon('sliders', 18)}Settings</h2>
+        <button type="button" class="aw-btn icon" onclick="AssimilisWorld.closeSettings()" title="Close" aria-label="Close settings">${svgIcon('close', 16)}</button></div>
+      <div class="aw-settings-body">
+        <section><h3>Appearance</h3>
+          <div class="aw-set-row"><span>Mode</span><div class="aw-theme-row">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([t, n]) => choice(t === theme, n, `AssimilisWorld.settingsAppearance('${t}', null)`)).join('')}</div></div>
+          <div class="aw-set-row top"><span>Theme</span><div class="aw-theme-swatches">${WORLD_SKINS.map(([id, n, a, b]) =>
+            `<button type="button" class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.settingsAppearance(null, '${id}')"><i style="background:linear-gradient(135deg, ${b} 50%, ${a} 50%)"></i>${n}</button>`).join('')}</div></div>
+          <div class="aw-set-row"><span>Text size</span><div class="aw-theme-row">${[['small', 'Small'], ['default', 'Normal'], ['large', 'Large']].map(([v, n]) => choice(v === size, n, `AssimilisWorld.settingsFontSize('${v}')`)).join('')}</div></div>
+          <p class="o-muted">Saved for this browser, and shared with the classic chat and the sign-in pages.</p>
+        </section>
+        <section><h3>Model</h3>
+          <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
+          <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
+        </section>
+        <section><h3>Memory</h3>
+          <div class="aw-set-row"><span>What your agent remembers</span><button type="button" class="aw-btn" onclick="AssimilisWorld.openMemoryFromSettings()">${svgIcon('memory', 14)}Open Assimilis Memory</button></div>
+        </section>
+        <section><h3>Connections</h3>
+          <div class="aw-set-links">
+            <a class="aw-btn" href="/wahgwan" target="_blank" rel="noopener">${svgIcon('chat', 14)}Wha Gwan · WhatsApp lines and bots</a>
+            <a class="aw-btn" href="/hes" target="_blank" rel="noopener">${svgIcon('gauge', 14)}HES · life stats and alerts</a>
+            <a class="aw-btn" href="../notes/" target="_blank" rel="noopener">${svgIcon('note', 14)}Assimilis Notes</a>
+          </div>
+        </section>
+        <section><h3>Account</h3>
+          <div class="aw-set-links">
+            <a class="aw-btn" href="/assimilis-account?session=creator">${svgIcon('user', 14)}Your account and invitations</a>
+            <a class="aw-btn" href="../classic?panel=settings">${svgIcon('sliders', 14)}More settings (providers, keys, voice, password)</a>
+            <a class="aw-btn" href="../classic">${svgIcon('history', 14)}Classic chat</a>
+            <button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.signOut()">${svgIcon('close', 14)}Sign out</button>
+          </div>
+        </section>
+      </div>`;
+  }
+
+  let settingsModels = null;
+  async function renderSettings() {
+    const box = document.getElementById('worldSettings');
+    if (!box) return;
+    box.innerHTML = settingsHtml(settingsModels);
+    if (settingsModels) return;
+    try {
+      const data = await assimilisApi('/api/models');
+      const list = [];
+      ((data && data.groups) || []).forEach((g) => (g.models || []).forEach((m) => {
+        if (m && m.id) list.push({ id: String(m.id), label: String(m.label || m.name || m.id), group: String(g.label || g.provider || g.name || ''), provider: String(g.provider || g.provider_id || '') });
+      }));
+      settingsModels = { list: list.slice(0, 400), current: String((data && data.default_model) || '') };
+    } catch (_) {
+      settingsModels = { list: [], current: '' };
+    }
+    if (document.getElementById('worldSettings')) box.innerHTML = settingsHtml(settingsModels);
+  }
+
   // ==========================================================================
   // 11. Public API (`window.AssimilisWorld` & `window.AssimilisNotes`)
   // ==========================================================================
@@ -11162,6 +11237,73 @@
           `<button class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.setAppearance(null, '${id}')"><i style="background:linear-gradient(135deg, ${b} 50%, ${a} 50%)"></i>${n}</button>`).join('')}</div>
         <div class="aw-menu-label" style="text-transform:none;font-weight:400">Saved for the main chat too.</div>
       `);
+    },
+
+    openSettings() {
+      closeMenus();
+      let host = document.getElementById('worldSettingsHost');
+      if (!host) {
+        host = document.createElement('div');
+        host.id = 'worldSettingsHost';
+        host.className = 'aw-settings-backdrop';
+        host.innerHTML = '<div class="aw-settings" id="worldSettings" role="dialog" aria-modal="true" aria-label="Settings"></div>';
+        host.addEventListener('click', (e) => { if (e.target === host) AssimilisWorld.closeSettings(); });
+        host.addEventListener('keydown', (e) => { if (e.key === 'Escape') AssimilisWorld.closeSettings(); });
+        document.body.appendChild(host);
+      }
+      renderSettings();
+      setTimeout(() => { const b = host.querySelector('.aw-settings-head button'); if (b) b.focus(); }, 0);
+    },
+
+    closeSettings() {
+      const host = document.getElementById('worldSettingsHost');
+      if (host) host.remove();
+      const btn = document.getElementById('settingsBtn');
+      if (btn) btn.focus();
+    },
+
+    settingsAppearance(theme, skin) {
+      applyThemeAndSkin(theme, skin);
+      state.objects.filter((o) => o.type === 'graph').forEach(drawGraphCanvas);
+      renderSettings();
+    },
+
+    settingsFontSize(size) {
+      const v = ['small', 'large'].includes(size) ? size : 'default';
+      try { localStorage.setItem('hermes-font-size', v); } catch (_) {}
+      if (v === 'default') delete document.documentElement.dataset.fontSize;
+      else document.documentElement.dataset.fontSize = v;
+      renderSettings();
+    },
+
+    async saveDefaultModel() {
+      const sel = document.getElementById('settingsModel');
+      if (!sel || !sel.value) return;
+      const opt = sel.selectedOptions[0];
+      try {
+        await assimilisApi('/api/default-model', { model: sel.value, provider: (opt && opt.dataset.provider) || undefined });
+        if (settingsModels) settingsModels.current = sel.value;
+        modelCatalog = null;
+        toast('Default model saved');
+      } catch (e) {
+        toast('Could not save the model: ' + (e.message || String(e)));
+      }
+    },
+
+    openMemoryFromSettings() {
+      this.closeSettings();
+      const have = state.objects.find((o) => o.type === 'sysmap');
+      const made = have || this.spawnObject('sysmap');
+      flyToObject(made.id).then(() => { if (maximizedObjId !== made.id) this.toggleMaximize(made.id); });
+    },
+
+    async signOut() {
+      try {
+        const res = await assimilisApi('/api/auth/logout', {});
+        window.location.href = (res && res.trusted_logout_url) || '/assimilis-login';
+      } catch (e) {
+        window.location.href = '/assimilis-login';
+      }
     },
 
     setAppearance(theme, skin) {

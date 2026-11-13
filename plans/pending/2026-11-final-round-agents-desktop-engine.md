@@ -323,3 +323,40 @@ come from the code paths, and must be checked against the real chats after deplo
   * whether the retired legacy bot (`controlplane/retire_legacy_bot.sh`) is really stopped on the server, since two
     engines on one line would also double replies;
   * the real chat history, for any repeat these fixes do not explain.
+
+## Web UI retirement, step one: the World is home (2026-11-13)
+
+The owner asked to "do the web UI". Done in this step:
+* **Home page:** `/assimilis/` now opens Assimilis World on the Assimilis deployment, recognised by the owner gate
+  (`HERMES_WEBUI_TRUSTED_AUTH_HEADER=X-Assimilis-Owner`). Other installs and the test suite keep the classic home.
+* **Rollback:** the classic chat stays at `/assimilis/classic`.
+  * Its own links still work: `/sessions`, `/session/<id>`, `/?session=...`.
+  * Setting `ASSIMILIS_HOME=classic` on the web UI service puts the classic chat back at `/` without a redeploy;
+    `ASSIMILIS_HOME=world` forces the World.
+  * The World's logo opens the classic chat.
+* **Settings:** one panel in the World, from the top-bar Settings button:
+  * appearance: mode, 8 themes, text size;
+  * default model, from the same `/api/default-model` the classic chat uses;
+  * memory: opens Assimilis Memory;
+  * connections: Wha Gwan, HES, Notes;
+  * account: the account page and sign out.
+  * Providers, keys, voice and password are linked to `/classic?panel=settings`, which opens the classic Settings
+    directly.
+* **Login and account pages** now use the Assimilis design language:
+  * the World's colours, the logo and the mascot;
+  * light, dark and Charcoal, following the person's saved choice;
+  * every form, ID and script unchanged.
+* **Live browser tests** that open the classic shell on port 8790 now open `/classic`.
+
+**Retirement checklist (old files are deleted only after every item is proven and the owner confirms):**
+1. **Chat parity:**
+   * stream, stop, steer, thinking, clarify, approvals, diagrams and rich media are done;
+   * attachments work through the prompt bar;
+   * still to prove on the live server with real models.
+2. **Sessions:** list and past chats are in the World. Search, rename and delete inside the World are still to do;
+   the classic chat has them.
+3. **Settings parity:** everyday settings are done. Providers, keys, voice and password are still in classic.
+4. **Tools and skills / files:** reachable as World objects; to prove in the stress tests.
+5. **Login and account pages in the design language:** done.
+6. **Mobile layout:** World, settings, login and account were checked at phone width.
+7. **System view:** one view to keep (classic system view vs Assimilis Memory sysmap) is still to decide.

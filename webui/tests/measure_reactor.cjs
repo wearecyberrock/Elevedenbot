@@ -1,7 +1,7 @@
 const puppeteer=require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
 const fs=require('node:fs');
 (async()=>{const b=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});try{
- const p=await b.newPage();await p.setViewport({width:1440,height:900});await p.setExtraHTTPHeaders({'X-Assimilis-Owner':'owner-reactor-performance'});await p.goto('http://127.0.0.1:8790/',{waitUntil:'domcontentloaded'});await p.waitForSelector('#assimilisPresence');await new Promise(r=>setTimeout(r,3500));
+ const p=await b.newPage();await p.setViewport({width:1440,height:900});await p.setExtraHTTPHeaders({'X-Assimilis-Owner':'owner-reactor-performance'});await p.goto('http://127.0.0.1:8790/classic',{waitUntil:'domcontentloaded'});await p.waitForSelector('#assimilisPresence');await new Promise(r=>setTimeout(r,3500));
  const out={environment:'Headless Chrome on VPS, 1440x900; short samples, not GPU/power certification',samples:[]};
  for(const mode of ['ambient','engaged','animation-paused']){
   if(mode==='engaged'){await p.click('#assimilisFaceButton');await new Promise(r=>setTimeout(r,700));}

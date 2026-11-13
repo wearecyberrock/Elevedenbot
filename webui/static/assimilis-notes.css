@@ -3061,3 +3061,25 @@ a.o-btn { text-decoration: none; color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .ai-step.run .ai-step-dot, .ai-steps .spin .ic { animation: none; } }
 /* A reply with a table, diagram, code or media gets the full width, so the output is readable. */
 .ai-msg.assistant:has(.aw-out, .ai-steps[open]) { align-self: stretch; }
+
+/* ---- World settings panel ---- */
+.aw-settings-backdrop { position: fixed; inset: 0; z-index: 20000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
+.aw-settings { width: min(720px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.aw-settings-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.aw-settings-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.25em; }
+.aw-settings-body { overflow: auto; padding: 6px 18px 18px; }
+.aw-settings section { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.aw-settings section:last-child { border-bottom: 0; }
+.aw-settings h3 { margin: 0 0 10px; font-size: 1.05em; }
+.aw-set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 8px 0; flex-wrap: wrap; }
+.aw-set-row.top { align-items: flex-start; }
+.aw-set-row > span { color: var(--muted); min-width: 120px; }
+.aw-set-row .aw-theme-swatches { flex: 1; min-width: 260px; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.aw-set-model { display: flex; gap: 8px; flex: 1; min-width: 240px; }
+.aw-set-model select { flex: 1; min-width: 0; padding: 7px 9px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; }
+.aw-set-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.aw-set-links .aw-btn { text-decoration: none; }
+.aw-settings .o-muted { font-size: 0.88em; margin: 6px 0 0; }
+@media (max-width: 560px) { .aw-set-row { flex-direction: column; align-items: stretch; } .aw-set-row > span { min-width: 0; } .aw-set-links .aw-btn { width: 100%; justify-content: flex-start; } }
+.aw-settings .aw-btn.on { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.aw-btn.danger-text:hover { color: var(--danger); border-color: var(--danger); }

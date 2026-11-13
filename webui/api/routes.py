@@ -15451,6 +15451,39 @@ def _save_saved_prompts(prompts: list) -> None:
     p.write_text(json.dumps(prompts, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _assimilis_home(parsed) -> str:
+    """'world' or 'classic' for the home page.
+
+    ASSIMILIS_HOME=world|classic decides when set (classic is the one-line rollback). Otherwise the
+    Assimilis deployment (owner gate: HERMES_WEBUI_TRUSTED_AUTH_HEADER=X-Assimilis-Owner) opens the
+    World and every other install keeps the classic chat. Old chat links (?session=...) always open
+    the classic chat so nothing that points at a conversation breaks.
+    """
+    from urllib.parse import parse_qs
+
+    if "session" in parse_qs(parsed.query or ""):
+        return "classic"
+    choice = os.getenv("ASSIMILIS_HOME", "").strip().lower()
+    if choice in ("world", "classic"):
+        return choice
+    header = os.getenv("HERMES_WEBUI_TRUSTED_AUTH_HEADER", "").strip().lower()
+    return "world" if header == "x-assimilis-owner" else "classic"
+
+
+def _serve_world_home(handler):
+    """The Assimilis World page (static/notes.html) as the home page."""
+    world = (Path(__file__).parent.parent / "static" / "notes.html").resolve()
+    try:
+        handler._frame_same_origin_preset = True
+        html = world.read_text(encoding="utf-8")
+        # A real <base> before any asset, so the browser's preloader fetches static/... (behind nginx
+        # /assimilis/static/) instead of guessing from "/" first; the page's own base script then agrees.
+        html = html.replace("<head>", '<head>\n  <base href="static/">', 1)
+        return t(handler, html, content_type="text/html; charset=utf-8")
+    except Exception as exc:
+        return _serve_shell_unavailable(handler, exc)
+
+
 # In-process cache for the app-shell template. The `/`, `/index.html`, and
 # `/session/<id>` routes are the hottest navigations and each re-read the
 # ~190 KB static/index.html from disk and re-ran the two process-constant
@@ -16178,7 +16211,12 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path in ("/session/manifest.json", "/session/manifest.webmanifest"):
         return _serve_manifest(handler)
 
-    if parsed.path in ("/", "/index.html", "/sessions") or parsed.path.startswith("/session/"):
+    # Assimilis World is the home page of the Assimilis deployment; the classic chat stays at /classic
+    # (and for its own deep links: /sessions, /session/<id>, ?session=) as the rollback.
+    if parsed.path in ("/", "/index.html") and _assimilis_home(parsed) == "world":
+        return _serve_world_home(handler)
+
+    if parsed.path in ("/", "/index.html", "/classic", "/sessions") or parsed.path.startswith("/session/"):
         try:
             from api.extensions import inject_extension_tags
 

@@ -4691,3 +4691,14 @@ function _showServerStopped() {
   var stoppedMsg = (typeof t === 'function' ? t('settings_shutdown_stopped_message') : 'Server stopped. You can close this tab.');
   document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;color:var(--muted);font-family:var(--font-ui);font-size:14px"><p>' + stoppedMsg + '</p></div>';
 }
+
+// Assimilis World's settings panel links here for everything it does not cover yet:
+// /classic?panel=settings opens this chat straight on Settings (after boot has wired the panels).
+(function openSettingsFromLink() {
+  try {
+    if (new URLSearchParams(location.search).get('panel') !== 'settings') return;
+    const open = () => { if (typeof switchPanel === 'function') switchPanel('settings'); };
+    if (document.readyState === 'complete') setTimeout(open, 600);
+    else window.addEventListener('load', () => setTimeout(open, 600), { once: true });
+  } catch (_) {}
+})();

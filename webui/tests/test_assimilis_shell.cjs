@@ -8,7 +8,7 @@ test('Assimilis tools open only same-origin preview tools and preserve keyboard/
  const browser=await puppeteer.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const page=await browser.newPage();await page.setViewport({width:1440,height:900});await page.setExtraHTTPHeaders({'X-Assimilis-Owner':'owner-browser-regression'});
-  await page.goto('http://127.0.0.1:8790/',{waitUntil:'domcontentloaded'});
+  await page.goto('http://127.0.0.1:8790/classic',{waitUntil:'domcontentloaded'});
   await page.waitForSelector('.as-tools-btn');
   assert.equal(await page.title(),'Assimilis');
   const tools=JSON.parse(fs.readFileSync(path.join(root,'static/assimilis-tools.json'),'utf8'));
@@ -59,7 +59,7 @@ test('Assimilis tools link only same-origin single-segment paths for preview or 
    {id:'nourl',name:'No url',icon:'NU',desc:'missing',status:'preview'}]};
   await page.setRequestInterception(true);
   page.on('request',req=>{if(new URL(req.url()).pathname.endsWith('/assimilis-tools.json'))return req.respond({status:200,contentType:'application/json',body:JSON.stringify(registry)});req.continue();});
-  await page.goto('http://127.0.0.1:8790/',{waitUntil:'domcontentloaded'});
+  await page.goto('http://127.0.0.1:8790/classic',{waitUntil:'domcontentloaded'});
   await page.waitForSelector('.as-tools-btn');
   await page.click('.rail .as-tools-btn');await page.waitForSelector('#assimilisToolsMenu .as-tool');
   assert.deepEqual(await page.$$eval('#assimilisToolsMenu a.as-tool',es=>es.map(e=>e.getAttribute('href'))),['/ok-preview','/ok-live']);

@@ -36,13 +36,13 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.30.0-c9">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.30.0-c10">
 </head>
 <body>
   <!-- Top Header Bar -->
   <header class="aw-topbar">
     <button class="aw-btn icon" id="sidebarToggleBtn" title="Show or hide the sidebar" aria-label="Show or hide the sidebar" onclick="AssimilisWorld.toggleSidebar()"><span data-ic="menu"></span></button>
-    <a class="aw-logo" id="backToAssimilisLink" href="../" title="Back to Assimilis" aria-label="Back to Assimilis"><img src="brand/assimilis-icon-64.png" width="30" height="30" alt=""></a>
+    <a class="aw-logo" id="backToAssimilisLink" href="../classic" title="Open the classic Assimilis chat" aria-label="Open the classic Assimilis chat"><img src="brand/assimilis-icon-64.png" width="30" height="30" alt=""></a>
     <input class="aw-world-name" id="worldNameInput" type="text" value="Assimilis Object World" title="World name" aria-label="World name" onchange="AssimilisWorld.renameWorld(this.value)">
     <button class="aw-btn" id="canvasMenuBtn" onclick="AssimilisWorld.openCanvasMenu(event)" title="Switch, add or manage canvases">
       <span data-ic="layers"></span><span class="lbl" id="canvasMenuBtnLbl">Canvases</span><span data-ic="down" data-ic-size="12"></span>
@@ -67,6 +67,7 @@
     <button class="aw-btn icon" id="inkToggleBtn" onclick="AssimilisWorld.toggleInkMode()" title="Ink: draw on the canvas" aria-label="Ink"><span data-ic="pen"></span></button>
     <button class="aw-btn icon" id="collapseAllBtn" onclick="AssimilisWorld.toggleCollapseAll()" title="Collapse or expand all objects" aria-label="Collapse or expand all"><span data-ic="fold"></span></button>
     <button class="aw-btn icon" id="appearanceBtn" onclick="AssimilisWorld.openAppearanceMenu(event)" title="Appearance: mode and theme" aria-label="Appearance"><span data-ic="brush"></span></button>
+    <button class="aw-btn icon" id="settingsBtn" onclick="AssimilisWorld.openSettings()" title="Settings: appearance, model, memory, connections, account" aria-label="Settings"><span data-ic="sliders"></span></button>
     <button class="aw-btn icon" id="worldMenuBtn" onclick="AssimilisWorld.openWorldMenu(event)" title="World settings, appearance, export and clear" aria-label="World settings"><span data-ic="sliders"></span></button>
     <!-- Milestone Compatibility: Assimilis v0.12.0-alpha v=0.12.0-alpha v0.13.0-alpha v0.14.0-alpha -->
     <span class="aw-status" id="worldStatusBadge" data-milestone="v=0.12.0-alpha">● v0.14.0-alpha</span>
@@ -195,6 +196,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.30.0-c9"></script>
+  <script src="assimilis-notes.js?v=0.30.0-c10"></script>
 </body>
 </html>

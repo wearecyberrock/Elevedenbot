@@ -1,5 +1,14 @@
 'use strict';
 (() => {
+ // The same appearance as the World and the main chat (saved per browser): theme and skin.
+ try {
+  const theme = (localStorage.getItem('hermes-theme') || 'system').toLowerCase();
+  const skin = (localStorage.getItem('hermes-skin') || 'default').toLowerCase();
+  const root = document.documentElement;
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  else root.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  if (/^[a-z0-9-]{1,32}$/.test(skin) && skin !== 'default') root.dataset.skin = skin;
+ } catch {}
  const byId = id => document.getElementById(id);
  // A selector chooses an existing cookie; only the server grants authority.
  // Never fall back from an explicit creator/account surface to the other one.
