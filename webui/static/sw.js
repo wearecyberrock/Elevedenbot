@@ -48,7 +48,7 @@ const SHELL_ASSETS = [
   './static/assimilis-notes.css',
   './static/assimilis-notes.css?v=0.30.0-c4',
   './static/assimilis-notes.js',
-  './static/assimilis-notes.js?v=0.30.0-c5',
+  './static/assimilis-notes.js?v=0.30.0-c6',
   './static/favicon.svg',
   './static/favicon-32.png',
   './manifest.json',

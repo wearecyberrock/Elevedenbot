@@ -2473,7 +2473,21 @@
       if (tpuModel) startBody.model = tpuModel;
       else if (aiObj.modelOverride) startBody.model = aiObj.modelOverride;
       if (attachments.length) startBody.attachments = attachments;
-      const startRes = await assimilisApi('/api/chat/start', startBody);
+      let startRes;
+      try {
+        startRes = await assimilisApi('/api/chat/start', startBody);
+      } catch (busy) {
+        // A previous turn is still running or unwinding: cancel it and try once more, so the owner never has to.
+        if (!(busy.status === 409 || /already has an active stream/i.test(busy.message || ''))) throw busy;
+        let stuck = (busy.data && busy.data.active_stream_id) || '';
+        if (!stuck) {
+          try { const sRes = await assimilisApi('/api/session?session_id=' + encodeURIComponent(sid) + '&messages=0'); stuck = (sRes && sRes.session && sRes.session.active_stream_id) || ''; } catch (_) {}
+        }
+        if (stuck) { try { await assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(stuck), undefined, 'GET'); } catch (_) {} }
+        await new Promise((r) => setTimeout(r, 1500));
+        try { startRes = await assimilisApi('/api/chat/start', startBody); }
+        catch (again) { again.stuckStreamId = stuck; throw again; }
+      }
       const streamId = startRes && startRes.stream_id;
       if (!streamId) throw new Error('No stream_id returned from /api/chat/start');
 
@@ -2481,11 +2495,18 @@
     } catch (err) {
       const is409Conflict = err.status === 409 || /already has an active stream/i.test(err.message || '');
       if (is409Conflict) {
-        const activeStreamId = (err.data && err.data.active_stream_id) || '';
-        assistantMsg.content = `**Session Busy:** This AI Brain session (${escHtml(aiObj.sessionId ? aiObj.sessionId.slice(0, 12) : '')}) has an active turn running or unwinding in the backend.\n\n` +
-          `• Click **⏹ Stop** below to cancel it, or wait a few moments for the turn to clear.\n` +
-          `• Or click **＋ New Chat** in the toolbar to start an immediate fresh turn.`;
+        const activeStreamId = err.stuckStreamId || (err.data && err.data.active_stream_id) || '';
+        assistantMsg.content = `**Still finishing the last answer.** I tried to stop it and send again, but it has not cleared yet.\n\n` +
+          `• Press **⏹** (the send button, now a stop button) to stop it, then send again.\n` +
+          `• Or press **＋** in the conversation bar for a fresh conversation.`;
         assistantMsg.error = true;
+        assistantMsg.streaming = false;
+        // Keep the stop button showing, and let it cancel exactly the stuck turn.
+        activeStreams.set(aiObj.id, { source: null, streamId: activeStreamId });
+        aiObj.busy = true; updateMascotMood();
+        updateAiBrainDom(aiObj);
+        saveWorld();
+        return;
       } else {
         const isNetworkOrOffline = !err.status || err.status >= 500;
         if (isNetworkOrOffline && contextSummaries.length) {
@@ -2506,6 +2527,33 @@
     }
   }
 
+  // Conversations get a real name after their first answer, like the main dashboard: the server's
+  // generated session title when it exists, otherwise the first words of the owner's first message.
+  async function autoTitleConversation(aiObj) {
+    if (!aiObj || !aiObj.isConversation || !/^Conversation \d+$/.test(String(aiObj.title || ''))) return;
+    const apply = (t) => {
+      const title = String(t || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!title || /^untitled|^new (chat|session)$/i.test(title) || !/^Conversation \d+$/.test(String(aiObj.title || ''))) return false;
+      aiObj.title = title;
+      saveWorld();
+      try { renderSidebar(); } catch (_) {}
+      try { renderCommandPanel(); } catch (_) {}
+      try { updateAiBrainDom(aiObj); } catch (_) {}
+      const head = document.querySelector('#dom-' + aiObj.id + ' .obj-title');
+      if (head) head.textContent = title;
+      return true;
+    };
+    for (const wait of [2500, 8000]) {
+      await new Promise((r) => setTimeout(r, wait));
+      try {
+        const r = aiObj.sessionId && await assimilisApi('/api/session?session_id=' + encodeURIComponent(aiObj.sessionId) + '&messages=0');
+        if (r && r.session && apply(r.session.title)) return;
+      } catch (_) {}
+    }
+    const first = (aiObj.messages || []).find((m) => m.role === 'user');
+    if (first) apply(String(first.content || '').split('\n')[0].split(/\s+/).slice(0, 6).join(' '));
+  }
+
   function attachAiBrainStream(aiObj, streamId, assistantMsg) {
     const existing = activeStreams.get(aiObj.id);
     if (existing && existing.source) {
@@ -2518,6 +2566,7 @@
     let settled = false;
     const finish = () => {
       if (settled) return;
+      autoTitleConversation(aiObj);
       settled = true;
       assistantMsg.streaming = false;
       aiObj.busy = false; updateMascotMood();
