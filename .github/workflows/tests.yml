@@ -53,9 +53,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Object World and UWI security tests
+      - name: Object World, flows, zoom and UWI security tests
         working-directory: webui
-        run: ./scripts/test.sh tests/test_object_world_security.py tests/test_canvas_tool_policy.py tests/test_uwi_escaping.py -q
+        run: ./scripts/test.sh tests/test_object_world_security.py tests/test_canvas_tool_policy.py tests/test_uwi_escaping.py tests/test_world_runs.py tests/test_object_world_zoom_layers.py -q
 
   node:
     runs-on: ubuntu-latest

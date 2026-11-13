@@ -36,7 +36,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.15.0-flow">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.16.0-zoom">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -61,6 +61,7 @@
 
     <div class="aw-spacer"></div>
 
+    <button class="aw-btn aw-search-btn" id="searchBtn" onclick="AssimilisWorld.openSearch()" title="Find an object (Ctrl+K or /)" aria-label="Find an object"><span data-ic="search"></span><span class="lbl">Find</span><kbd class="lbl">Ctrl K</kbd></button>
     <button class="aw-btn icon disabled" id="undoCanvasBtn" onclick="AssimilisWorld.undo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span data-ic="undo"></span></button>
     <button class="aw-btn icon disabled" id="redoCanvasBtn" onclick="AssimilisWorld.redo()" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><span data-ic="redo"></span></button>
     <button class="aw-btn icon" id="inkToggleBtn" onclick="AssimilisWorld.toggleInkMode()" title="Ink: draw on the canvas" aria-label="Ink"><span data-ic="pen"></span></button>
@@ -166,6 +167,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.15.0-flow"></script>
+  <script src="assimilis-notes.js?v=0.16.0-zoom"></script>
 </body>
 </html>

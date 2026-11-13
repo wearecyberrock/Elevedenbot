@@ -98,7 +98,12 @@
     play:     '<path d="M8 5.5v13l10.5-6.5z"/>',
     stop:     '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
     check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    history:  '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4"/><path d="M12 8v4.5l3 2"/>'
+    history:  '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4"/><path d="M12 8v4.5l3 2"/>',
+    pin:      '<path d="M9.5 3.5h5l-1 5 3.5 3.5v1.5H7V12l3.5-3.5z"/><path d="M12 13.5v7"/>',
+    eye:      '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeDim:   '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff:   '<path d="M3.5 3.5l17 17M10.6 5.6A10 10 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.7M6.6 6.6C4 8.4 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+    search:   '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>'
   };
 
   // Object type -> icon. Emoji stay in TYPE_META for text-only places (exports).
@@ -415,6 +420,7 @@
         }
         saveToIndexedDB(raw, storeKey);
         touchCanvasMeta(activeCanvasId, state.worldName || 'Untitled Canvas', (state.objects || []).length);
+        if (currentLod && currentLod !== 'object') refreshAllSummaries();
       } catch (e) {
         console.warn('[AssimilisWorld] Save warning:', e);
       }
@@ -1740,6 +1746,22 @@
         description = `Compiled Document on "${obj.title}"`;
         break;
       }
+      case 'focus':
+      case 'navigate':
+      case 'show': {
+        let target = rawMut.id ? getObject(rawMut.id) : null;
+        if (!target && rawMut.query) {
+          const hit = searchObjects(rawMut.query)[0];
+          target = hit ? hit.o : null;
+        }
+        if (target) {
+          flyToObject(target.id);
+          description = `Took you to "${target.title}"`;
+        } else {
+          description = `Could not find an object matching "${rawMut.query || rawMut.id || ''}"`;
+        }
+        break;
+      }
       case 'connect':
       case 'wire': {
         const fromId = rawMut.from || rawMut.fromId;
@@ -2082,6 +2104,7 @@
       `• Configure Audio: <CANVAS_MUTATE>{"action":"edit_audio", "id":"<objId>", "prompt":"...", "genre":"synthwave"}</CANVAS_MUTATE>\n` +
       `• Compile Document: <CANVAS_MUTATE>{"action":"edit_doc", "id":"<objId>", "outline":"..."}</CANVAS_MUTATE>\n` +
       `• Wire / Connect Objects: <CANVAS_MUTATE>{"action":"connect", "from":"<id1>", "to":"<id2>", "bidirectional":true}</CANVAS_MUTATE>\n` +
+      `• Take the user to an object: <CANVAS_MUTATE>{"action":"focus", "id":"<objId>"}</CANVAS_MUTATE> or {"action":"focus", "query":"<name or topic>"}\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
 
@@ -3387,8 +3410,248 @@
       } else {
         vp.classList.remove('zoom-far');
       }
+      // Zoom levels: universe (icons), system (summary cards), object (full).
+      const level = lodLevelFor(state.zoom);
+      vp.style.setProperty('--lod-scale', String(Math.min(8, 1 / Math.max(state.zoom, 0.05))));
+      vp.classList.toggle('lod-tiny', state.zoom < 0.12);   // icons only; names on hover
+      if (level !== currentLod) {
+        vp.classList.remove('lod-universe', 'lod-system', 'lod-object');
+        vp.classList.add('lod-' + level);
+        currentLod = level;
+        if (level !== 'object') refreshAllSummaries();
+        requestWireRender();
+      }
     }
   }
+
+  // ---- Zoom levels -------------------------------------------------------
+  const LOD_UNIVERSE_BELOW = 0.3;
+  const LOD_SYSTEM_BELOW = 0.6;
+  let currentLod = null;
+
+  function lodLevelFor(zoom) {
+    if (zoom < LOD_UNIVERSE_BELOW) return 'universe';
+    if (zoom < LOD_SYSTEM_BELOW) return 'system';
+    return 'object';
+  }
+
+  // Is this object's full content on screen right now (worth animating)?
+  function isObjectDetailVisible(obj) {
+    if (!obj) return false;
+    if (obj.id === maximizedObjId) return true;
+    const el = typeof document !== 'undefined' ? document.getElementById('dom-' + obj.id) : null;
+    if (!el || el.classList.contains('is-culled') || el.classList.contains('layer-hidden') || obj.collapsed) return false;
+    return currentLod === 'object' || currentLod === null || Boolean(obj.keepDetail);
+  }
+
+  function objectSummaryText(obj) {
+    let text = '';
+    try {
+      if (obj.type === 'ai') {
+        const last = (obj.messages || []).slice().reverse().find((m) => m && m.content);
+        text = last ? last.content : '';
+      } else if (obj.type === 'frame') {
+        text = `${getFrameMemberObjects(obj).length} objects`;
+      } else {
+        text = getObjectOutputData(obj, 'out');
+      }
+    } catch (_) { text = ''; }
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    return text.length > 140 ? text.slice(0, 139) + '…' : text;
+  }
+
+  function summaryHtml(obj) {
+    const meta = TYPE_META[obj.type] || TYPE_META.note;
+    const typeLabel = String(meta.label || obj.type).replace(/\s*\(.*\)\s*$/, '');
+    const text = objectSummaryText(obj);
+    return `<div class="obj-summary-in" title="${escHtml(obj.title)}">
+        <div class="obj-sum-top"><span class="obj-sum-ico">${typeIcon(obj.type, 18)}</span><span class="obj-sum-title">${escHtml(obj.title)}</span></div>
+        <div class="obj-sum-type">${escHtml(typeLabel)}<span class="obj-run-slot">${runPillHtml(obj.id)}</span></div>
+        ${text ? `<div class="obj-sum-text">${escHtml(text)}</div>` : ''}
+      </div>`;
+  }
+
+  function refreshSummary(objId) {
+    const obj = getObject(objId);
+    const el = typeof document !== 'undefined' ? document.getElementById('dom-' + objId) : null;
+    if (!obj || !el) return;
+    const box = el.querySelector('.obj-summary');
+    if (box) box.innerHTML = summaryHtml(obj);
+  }
+
+  function refreshAllSummaries() {
+    state.objects.forEach((o) => refreshSummary(o.id));
+  }
+
+  // ---- Camera: smooth flights between places ---------------------------------
+  let cameraToken = 0;
+
+  function cancelCameraFlight() { cameraToken += 1; }
+
+  function animateCamera(toCenterX, toCenterY, toZoom, ms) {
+    const vp = document.getElementById('worldViewport');
+    if (!vp) return Promise.resolve();
+    const r = vp.getBoundingClientRect();
+    const token = ++cameraToken;
+    const fromZoom = state.zoom;
+    const fromCx = (r.width / 2 - state.panX) / fromZoom;
+    const fromCy = (r.height / 2 - state.panY) / fromZoom;
+    const z1 = Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, toZoom));
+    const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const dur = reduce ? 0 : (ms == null ? 520 : ms);
+    const t0 = Date.now();
+    return new Promise((resolve) => {
+      const step = () => {
+        if (token !== cameraToken) { resolve(false); return; }
+        const t = dur ? Math.min(1, (Date.now() - t0) / dur) : 1;
+        const e = 1 - Math.pow(1 - t, 3);
+        const z = Math.exp(Math.log(fromZoom) + (Math.log(z1) - Math.log(fromZoom)) * e);
+        const cx = fromCx + (toCenterX - fromCx) * e;
+        const cy = fromCy + (toCenterY - fromCy) * e;
+        state.zoom = z;
+        state.panX = Math.round(r.width / 2 - cx * z);
+        state.panY = Math.round(r.height / 2 - cy * z);
+        applyWorldTransform();
+        updateViewportCulling();
+        if (t < 1) raf(step);
+        else { saveWorld(); resolve(true); }
+      };
+      raf(step);
+    });
+  }
+
+  function flashObject(objId) {
+    const el = document.getElementById('dom-' + objId);
+    if (!el) return;
+    el.classList.remove('obj-flash');
+    void el.offsetWidth;
+    el.classList.add('obj-flash');
+    setTimeout(() => el.classList.remove('obj-flash'), 1600);
+  }
+
+  async function flyToObject(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    if (layerStateOf(obj.groupId) === 'hidden') {
+      setGroupLayer(obj.groupId, 'shown');
+      toast(`Showing the "${(state.groups.find((g) => g.id === obj.groupId) || {}).name || 'hidden'}" layer`);
+    }
+    const vp = document.getElementById('worldViewport');
+    const r = vp.getBoundingClientRect();
+    const w = obj.w || 420, h = obj.h || 320;
+    const fit = Math.min((r.width * 0.72) / w, (r.height * 0.72) / h);
+    const zoom = Math.max(LOD_SYSTEM_BELOW, Math.min(1.2, fit));
+    focusObjectZ(objId);
+    await animateCamera(obj.x + w / 2, obj.y + h / 2, zoom);
+    flashObject(objId);
+  }
+
+  // ---- Search palette (Ctrl+K or /) ------------------------------------------
+  function searchObjects(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const rows = state.objects.map((o) => {
+      const meta = TYPE_META[o.type] || TYPE_META.note;
+      const grp = state.groups.find((g) => g.id === o.groupId);
+      const title = String(o.title || '').toLowerCase();
+      const kind = String(meta.label || o.type).toLowerCase();
+      const group = String(grp ? grp.name : '').toLowerCase();
+      let score = 0;
+      if (!q) score = 1;
+      else if (title.startsWith(q)) score = 100;
+      else if (title.includes(q)) score = 70;
+      else if (kind.includes(q) || group.includes(q)) score = 40;
+      else {
+        const text = objectSummaryText(o).toLowerCase();
+        if (text.includes(q)) score = 20;
+      }
+      return { o, meta, grp, score };
+    }).filter((r) => r.score > 0);
+    rows.sort((a, b) => b.score - a.score || String(a.o.title).localeCompare(String(b.o.title)));
+    return rows.slice(0, 30);
+  }
+
+  function openSearch() {
+    closeMenus();
+    const host = document.getElementById('modalHost');
+    if (!host) return;
+    host.innerHTML = `<div class="aw-search-back" onclick="if(event.target===this)AssimilisWorld.closeModal()">
+      <div class="aw-search" role="dialog" aria-label="Find an object">
+        <div class="aw-search-bar">${svgIcon('search', 16)}<input id="awSearchInput" type="text" placeholder="Find an object by name, type, group or content" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+        <div class="aw-search-list" id="awSearchList" role="listbox"></div>
+      </div></div>`;
+    const input = document.getElementById('awSearchInput');
+    const list = document.getElementById('awSearchList');
+    let active = 0;
+    let rows = [];
+    const draw = () => {
+      rows = searchObjects(input.value);
+      if (active >= rows.length) active = Math.max(0, rows.length - 1);
+      list.innerHTML = rows.length ? rows.map((r, i) => `
+        <button class="aw-search-row${i === active ? ' active' : ''}" role="option" aria-selected="${i === active}" data-id="${r.o.id}">
+          <span class="aw-search-ico">${typeIcon(r.o.type, 16)}</span>
+          <span class="aw-search-main"><strong>${escHtml(r.o.title)}</strong><span>${escHtml(String(r.meta.label || r.o.type).replace(/\s*\(.*\)\s*$/, ''))}${r.grp ? ' · ' + escHtml(r.grp.name) : ''}</span></span>
+          ${layerStateOf(r.o.groupId) === 'hidden' ? '<span class="aw-search-tag">hidden layer</span>' : ''}
+        </button>`).join('') : `<div class="aw-search-empty">No object matches "${escHtml(input.value)}".</div>`;
+      list.querySelectorAll('.aw-search-row').forEach((b) => b.addEventListener('click', () => choose(b.getAttribute('data-id'))));
+      const act = list.querySelector('.aw-search-row.active');
+      if (act) act.scrollIntoView({ block: 'nearest' });
+    };
+    const choose = (id) => {
+      host.innerHTML = '';
+      if (id) flyToObject(id);
+    };
+    input.addEventListener('input', () => { active = 0; draw(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(rows.length - 1, active + 1); draw(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (rows[active]) choose(rows[active].o.id); }
+      else if (e.key === 'Escape') { e.preventDefault(); host.innerHTML = ''; }
+    });
+    draw();
+    input.focus();
+  }
+
+  // ---- Layers: show, dim or hide object groups and wire kinds ---------------
+  function layerSettings() {
+    if (!state.layers || typeof state.layers !== 'object') state.layers = {};
+    if (!state.layers.groups || typeof state.layers.groups !== 'object') state.layers.groups = {};
+    if (!state.layers.wires || typeof state.layers.wires !== 'object') state.layers.wires = { data: true, signal: true };
+    return state.layers;
+  }
+
+  function layerStateOf(groupId) {
+    const v = layerSettings().groups[groupId];
+    return v === 'dim' || v === 'hidden' ? v : 'shown';
+  }
+
+  function applyLayers() {
+    if (typeof document === 'undefined') return;
+    state.objects.forEach((o) => {
+      const el = document.getElementById('dom-' + o.id);
+      if (!el) return;
+      const ls = layerStateOf(o.groupId);
+      el.classList.toggle('layer-dim', ls === 'dim');
+      el.classList.toggle('layer-hidden', ls === 'hidden');
+    });
+    requestWireRender();
+  }
+
+  function setGroupLayer(groupId, value) {
+    layerSettings().groups[groupId] = value;
+    applyLayers();
+    renderSidebar();
+    saveWorld();
+  }
+
+  function cycleGroupLayer(groupId) {
+    const next = { shown: 'dim', dim: 'hidden', hidden: 'shown' }[layerStateOf(groupId)];
+    setGroupLayer(groupId, next);
+  }
+
+  function wireLayerVisible(kind) {
+    return layerSettings().wires[kind] !== false;
+  }
+
 
   function updateCanvasSwitcherUi() {
     const btnLbl = document.getElementById('canvasMenuBtnLbl');
@@ -3455,6 +3718,7 @@
             <span class="aw-group-dot" style="background:${escHtml(g.color)}"></span>
             <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(g.name)}</span>
             <span class="aw-group-count">${objs.length}</span>
+            <button class="aw-layer-btn ls-${layerStateOf(g.id)}" onclick="event.stopPropagation();AssimilisWorld.cycleGroupLayer('${g.id}')" title="Layer: ${layerStateOf(g.id)} (click: shown → dimmed → hidden)" aria-label="Layer ${escHtml(g.name)}: ${layerStateOf(g.id)}">${svgIcon({ shown: 'eye', dim: 'eyeDim', hidden: 'eyeOff' }[layerStateOf(g.id)], 14)}</button>
             <span class="aw-group-actions" onclick="event.stopPropagation()">
               <button title="Rename group" aria-label="Rename group" onclick="AssimilisWorld.renameGroup('${g.id}')">${svgIcon('edit', 13)}</button>
             </span>
@@ -3471,7 +3735,14 @@
           }).join('') : ''}
         </div>
       `;
-    }).join('');
+    }).join('') + `
+      <div class="aw-wire-layers">
+        <div class="aw-wire-layers-head">Wires</div>
+        ${[['data', 'Data wires'], ['signal', 'Trigger wires']].map(([k, label]) => `
+          <button class="aw-wire-layer ${wireLayerVisible(k) ? 'on' : ''}" onclick="AssimilisWorld.toggleWireLayer('${k}')" aria-pressed="${wireLayerVisible(k)}">
+            <span class="aw-wire-swatch ${k}"></span><span>${label}</span>${svgIcon(wireLayerVisible(k) ? 'eye' : 'eyeOff', 14)}
+          </button>`).join('')}
+      </div>`;
   }
 
   function getPortCoords(obj, portId) {
@@ -3509,13 +3780,17 @@
       if (!fromObj || !toObj) return;
       const fromPort = w.fromPort || 'out';
       const toPort = w.toPort || 'in';
+      const hiddenEnd = layerStateOf(fromObj.groupId) === 'hidden' || layerStateOf(toObj.groupId) === 'hidden';
+      const sigWire = isSignalPort(toObj, toPort);
+      if (hiddenEnd || !wireLayerVisible(sigWire ? 'signal' : 'data')) return;
+      const dimEnd = layerStateOf(fromObj.groupId) === 'dim' || layerStateOf(toObj.groupId) === 'dim';
       const p1 = getPortCoords(fromObj, fromPort);
       const p2 = getPortCoords(toObj, toPort);
       const d = bezierPath(p1.x, p1.y, p2.x, p2.y);
       const bidi = isWireBidirectional(w);
       const sig = isSignalPort(toObj, toPort);
       const errWire = fromPort === 'err';
-      const cls = ['aw-wire', bidi ? 'bidi' : '', sig ? 'signal' : '', errWire ? 'on-error' : '', flowingWires.has(w.id) ? 'flowing' : ''].filter(Boolean).join(' ');
+      const cls = ['aw-wire', bidi ? 'bidi' : '', sig ? 'signal' : '', errWire ? 'on-error' : '', dimEnd ? 'dimmed' : '', flowingWires.has(w.id) ? 'flowing' : ''].filter(Boolean).join(' ');
       const kind = sig ? (errWire ? 'runs it when this fails' : 'runs it when this finishes') : (bidi ? 'two-way data' : 'data');
       parts.push(`
         <g onclick="AssimilisWorld.deleteWire('${w.id}')" data-wire="${w.id}">
@@ -3649,6 +3924,9 @@
       (obj.collapsed && !isMax ? ' collapsed' : '') +
       (isMax ? ' maximized' : '') +
       (runStates.get(obj.id) ? ' run-' + runStates.get(obj.id).state : '') +
+      (obj.keepDetail ? ' keep-detail' : '') +
+      (layerStateOf(obj.groupId) === 'dim' ? ' layer-dim' : '') +
+      (layerStateOf(obj.groupId) === 'hidden' ? ' layer-hidden' : '') +
       (' obj-' + obj.type);
     el.id = 'dom-' + obj.id;
     el.dataset.objId = obj.id;
@@ -3709,6 +3987,7 @@
       headActions = `
           ${isRunnable(obj) ? headBtn('play', 'Run, then run what it triggers', 'runFromHere', 'obj-run-btn') : ''}
           <span class="obj-head-actions">
+            ${headBtn('pin', obj.keepDetail ? 'Stop showing full details when zoomed out' : 'Keep showing full details when zoomed out', 'toggleKeepDetail', 'obj-pin-btn' + (obj.keepDetail ? ' on' : ''))}
             ${headBtn('edit', 'Rename', 'renameObject')}
             ${headBtn(obj.collapsed ? 'right' : 'down', obj.collapsed ? 'Expand' : 'Collapse', 'toggleCollapse', 'obj-collapse-btn')}
             ${headBtn('expand', 'Full view', 'toggleMaximize')}
@@ -3727,6 +4006,7 @@
       <div class="obj-body" id="body-${obj.id}">
         ${buildObjectBodyHtml(obj)}
       </div>
+      <div class="obj-summary" aria-hidden="true" ondblclick="AssimilisWorld.flyTo('${obj.id}')">${currentLod && currentLod !== 'object' ? summaryHtml(obj) : ''}</div>
       <div class="obj-edge-r" data-resize="e" data-obj="${obj.id}"></div>
       <div class="obj-edge-b" data-resize="s" data-obj="${obj.id}"></div>
       <div class="obj-resize" data-resize="se" data-obj="${obj.id}" title="Drag to resize"></div>
@@ -4753,6 +5033,10 @@
 
   function animateAudioWaveform(obj) {
     if (!obj.isPlaying) return;
+    if (!isObjectDetailVisible(obj)) {      // not on screen: check again later, draw nothing
+      setTimeout(() => raf(() => animateAudioWaveform(obj)), 500);
+      return;
+    }
     drawAudioWaveform(obj);
     raf(() => animateAudioWaveform(obj));
   }
@@ -4850,6 +5134,10 @@
 
   function runVideoLoop(obj) {
     if (!obj.isPlaying) return;
+    if (!isObjectDetailVisible(obj)) {      // not on screen: check again later, draw nothing
+      setTimeout(() => raf(() => runVideoLoop(obj)), 500);
+      return;
+    }
     renderVideoStage(obj);
     setTimeout(() => {
       raf(() => runVideoLoop(obj));
@@ -6399,6 +6687,7 @@
   function setRunState(objId, state, extra) {
     runStates.set(objId, Object.assign({ state, at: Date.now() }, extra || {}));
     renderRunPill(objId);
+    if (currentLod && currentLod !== 'object') refreshSummary(objId);
     const el = document.getElementById('dom-' + objId);
     if (el) {
       ['running', 'waiting', 'done', 'error', 'skipped'].forEach((s2) => el.classList.toggle('run-' + s2, s2 === state));
@@ -6427,7 +6716,7 @@
     if (!el) return;
     const head = el.querySelector('.obj-head');
     if (!head) return;
-    let slot = head.querySelector('.obj-run-slot');
+    let slot = head.querySelector(':scope > .obj-run-slot');
     if (!slot) {
       slot = document.createElement('span');
       slot.className = 'obj-run-slot';
@@ -6725,6 +7014,8 @@
     }
 
     // Wheel zoom on viewport (unless scrolling inside an object body)
+    vp.addEventListener('wheel', cancelCameraFlight, { capture: true, passive: true });
+    vp.addEventListener('pointerdown', cancelCameraFlight, { capture: true });
     vp.addEventListener('wheel', (e) => {
       if (e.target.closest('.o-scroll, .note-desk, .ai-log, .code-area, .asci-editor-shell, .asci-gutter, .asci-stage, .asci-hl-layer, .code-out, .graph-exprs')) {
         if (!e.ctrlKey && !e.metaKey) return;
@@ -7412,14 +7703,35 @@
         renderAllObjects();
         return;
       }
-      focusObjectZ(objId);
-      const vp = document.getElementById('worldViewport');
-      const r = vp.getBoundingClientRect();
-      state.panX = Math.round(r.width * 0.5 - (obj.x + (obj.w || 420) * 0.5) * state.zoom);
-      state.panY = Math.round(r.height * 0.5 - (obj.y + (obj.h || 320) * 0.5) * state.zoom);
-      applyWorldTransform();
       if (window.innerWidth <= 1024) this.toggleSidebar(false);
+      flyToObject(objId);
+    },
+
+    flyTo(objId) { return flyToObject(objId); },
+    openSearch,
+    cycleGroupLayer,
+    toggleWireLayer(kind) {
+      const w = layerSettings().wires;
+      w[kind] = !wireLayerVisible(kind);
+      requestWireRender();
+      renderSidebar();
       saveWorld();
+    },
+    toggleKeepDetail(objId) {
+      const obj = getObject(objId);
+      if (!obj) return;
+      obj.keepDetail = !obj.keepDetail;
+      const el = document.getElementById('dom-' + objId);
+      if (el) {
+        el.classList.toggle('keep-detail', obj.keepDetail);
+        const pin = el.querySelector('.obj-pin-btn');
+        if (pin) {
+          pin.classList.toggle('on', obj.keepDetail);
+          pin.title = obj.keepDetail ? 'Stop showing full details when zoomed out' : 'Keep showing full details when zoomed out';
+        }
+      }
+      saveWorld();
+      toast(obj.keepDetail ? 'Shows full details at every zoom' : 'Shows a summary when zoomed out');
     },
 
     renameObject(objId) {
@@ -8904,6 +9216,12 @@
           }
           // Global Canvas Undo / Redo shortcuts
           const isMod = e.ctrlKey || e.metaKey;
+          const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
+          if ((isMod && (e.key === 'k' || e.key === 'K')) || (!isMod && !typing && e.key === '/')) {
+            e.preventDefault();
+            openSearch();
+            return;
+          }
           if (isMod && (e.key === 'z' || e.key === 'Z')) {
             const inInput = e.target.closest('input, textarea, [contenteditable="true"]');
             if (!inInput) {
