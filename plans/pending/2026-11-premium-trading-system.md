@@ -244,11 +244,68 @@ Built from this plan so far (pure Python, standard library only, unit tested: `o
   * support and resistance zones by clustering swing prices within k x ATR, with touches and age;
   * least-squares trendlines with R² and touch counts.
 
-Next in the plan's order:
-1. A Gold H1/H4 history store from Deriv `ticks_history` candles (public).
-2. Features: Parkinson, Garman-Klass and Yang-Zhang volatility, higher moments, confluence.
-3. Similarity search with bootstrap confidence intervals.
-4. Walk-forward validation.
-5. Trade construction and a portfolio risk engine.
-6. AI notes and teaching on the canvas: a Trading object showing Quantgent status, charts and research notes, with the AI never deciding.
-7. Allow `frxXAUUSD` in Quantgent only after the validation gates pass on demo.
+### Done on 2026-11-13 (second round, `organelle/quant/`, 30 more unit tests)
+
+Reports are in `organelle/quant/reports/` and reproduce offline from `organelle/quant/data/`.
+
+1. **Gold history (1.1).**
+   * `deriv_ws.py` is a read-only client for the public WebSocket (`ticks_history`, no login, no buy).
+   * `history_store.py` stores candles in SQLite/CSV, with point-in-time loads.
+   * Deriv's public feed keeps about one year of gold: 5,792 H1 and 1,539 H4 candles (2025-11-13 to 2026-11-13).
+   * It returns at most ~670 candles per request, so backfill pages, pauses and backs off on the rate limit.
+   * A partial first candle comes back when a window starts mid-candle; backfill aligns windows and drops it.
+   * Gaps are classed as weekend, daily break or US-holiday early close. None is unexplained on H1.
+2. **Features (1.3)** in `features.py`:
+   * realised, Parkinson, Garman-Klass and Yang-Zhang volatility;
+   * a trailing-percentile volatility regime;
+   * rolling skew and kurtosis;
+   * ATR distances to zones and trendlines;
+   * side-specific confluence scores (0-5).
+   * A test proves there is no look-ahead (features on a prefix equal features on the full history).
+3. **History matching (1.4)** in `history_match.py`:
+   * Mahalanobis nearest neighbours, a minimum of 30 samples, bootstrap CI for expectancy, Wilson CI for win rate;
+   * profit factor, drawdown in R and the R distribution.
+4. **Walk-forward (1.4-1.8)** in `walkforward.py`:
+   * zone-bounce setups;
+   * entry at the next open, stop-first when a bar hits both, gap fills;
+   * 0.60 USD/oz round-trip costs, and a 2x cost stress;
+   * a library that only holds setups already exited (the purge);
+   * six out-of-sample folds;
+   * strict gates: at least 30 trades, CI above 0, PF >= 1.2, drawdown <= 10R, 60% of folds positive, positive at 2x costs.
+   * **Result: no gold setup passes.** H1 primary: every setup -0.09R per trade; history-matched -0.17R (CI -0.41 to +0.08).
+     H4 primary: every setup -0.15R; matched +0.01R (CI -0.37 to +0.45, only 36 trades).
+     frxXAUUSD therefore stays out of Quantgent. One year is short; this is "no evidence of an edge".
+5. **Deriv bot repositories (Part B).**
+   * `dbot_xml.py` reads the 209 XML files in Free-Dbots, Deriv-Bots-XML and DDBOt as untrusted data.
+   * Stake and recovery:
+     * 147 are martingale (multiplied stake, lost amount added back, or stake ladders);
+     * 5 use d'Alembert-style additive recovery;
+     * 8 compound after wins;
+     * 49 have a fixed stake.
+   * All loss recovery is rejected.
+   * 18 files download code from gists at load time; 13 message Telegram.
+   * 48 have a usable Rise/Fall entry rule. `dbot_strategies.py` rewrites 21 entry families from scratch; no code is copied.
+   * Licences are recorded in `NOTICE.md`: two repos are MIT, Free-Dbots has no licence.
+6. **Synthetic results** on 24 h of recorded R_10 and R_25 ticks, with live payouts (0.953, break-even 51.2%, ties lose):
+   * **no rule beats break-even** (every Holm-adjusted p = 1.00).
+   * Every digit contract has a negative EV at its true probability.
+   * With no edge, a $20 start at 0.5% (floored at the $0.35 minimum, really 1.75%) over 100 sessions has
+     about a 1.4% risk of ruin and a median of about $17.
+   * Staying within the plan's 0.5% needs at least $70.
+
+### Next
+
+1. Owner: demo credentials (PAT, App ID, demo account ID) through Quantgent Settings, for the 24-hour
+   demo run, settlement tracking and statement reconciliation. Without them nothing can be verified on
+   a broker account.
+2. Decide whether to wire this layer into Quantgent:
+   * show the reports in the workstation;
+   * a hard check that refuses frxXAUUSD unless a recorded gate result says "passed".
+3. Gold research, only if wanted:
+   * more setups (trend pullback, breakout-retest), pre-registered before testing;
+   * EUR/USD for robustness;
+   * a longer history source than Deriv's one-year public feed.
+4. Trade construction and a portfolio risk engine (1.5-1.6) only once a setup passes the gates.
+5. AI notes and teaching on the canvas: a Trading object showing Quantgent status, charts and research
+   notes, with the AI never deciding.
+6. Allow `frxXAUUSD` in Quantgent only after the validation gates pass on demo and the owner explicitly approves.
