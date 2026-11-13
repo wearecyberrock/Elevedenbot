@@ -26,7 +26,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan'))
-from engine import commands, pipeline  # noqa: E402
+from engine import commands, identities, pipeline  # noqa: E402
 # HES (organelle/hes) is imported only where it is used, so the link runs without it.
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'organelle'))
 import assimilis_tools  # noqa: E402
@@ -93,6 +93,11 @@ def google_parts(scopes):
 STANDING_APPROVAL_SECONDS = 30 * 60
 ASKS_ENGINE = re.compile(r'(?i)\b(?:what|which|who)\b.{0,40}\b(?:agent|model|engine|ai|llm|answered|running)\b')
 OLD_BOT = re.compile(r'(?is)^\s*(?:\[eden\]|\[hermes\]|cmd[a-z]*\b)')
+# The owner's private line: "auto mode" (on) lets the agent act without approvals, as in the web chat;
+# "auto mode off" goes back to work mode plus approvals for commands.
+AUTO_MODE = re.compile(r'(?i)^\s*(?:/|cmd:\s*)?auto(?:\s*mode)?(?:\s*(\?)|\s+(on|off|status)\s*[.!]*)?\s*[.!]*\s*$')
+OWNER_ZONE = 'America/Jamaica'   # the owner's default when HES has no timezone set
+DUPLICATE_WINDOW = 600           # the same reply to the same chat within 10 minutes is not sent twice
 QR_TTL = 60
 NUMBER = re.compile(r'\+[1-9][0-9]{6,14}')
 QR_IMAGE = re.compile(r'data:image/png;base64,[A-Za-z0-9+/=]{100,90000}')
@@ -247,6 +252,8 @@ class LinkService:
                  memory_socket_path=None, workers=4, poll=1.0, hes=None, memory=None):
         self.store, self.hub = store, hub
         self._standing = {}   # conversation -> standing approval expiry (owner self chat)
+        self._recent_sends = {}   # (account, conversation, text hash) -> monotonic time of the last identical send
+        self._auto_path = Path(getattr(hub, 'root', '.')) / 'owner-auto-mode.json'
         # HES life stats (organelle/hes HesStore): passive signals, [HES] replies, pings.
         self.hes = hes
         self.hes_lock = threading.Lock()  # hes_jobs
@@ -1067,6 +1074,65 @@ class LinkService:
             if self.owner_channel is channel:
                 self.owner_channel = None
 
+    # The owner's clock: every agent prompt gets the local time, so times and dates are not guessed.
+
+    def owner_zone(self, user_id):
+        """The person's timezone: their HES setting, else the owner default (Jamaica)."""
+        from zoneinfo import ZoneInfo
+        name = ''
+        if self.hes and user_id:
+            try:
+                name = str((self.hes.subject({'id': user_id}).get('settings') or {}).get('timezone') or '')
+            except Exception:
+                name = ''
+        for candidate in (name, OWNER_ZONE):
+            if not candidate:
+                continue
+            try:
+                return ZoneInfo(candidate)
+            except Exception:
+                continue
+        return None
+
+    def owner_now(self, user_id, at=None):
+        """'Friday 13 November 2026, 3:42 PM (America/Jamaica)' for prompts and replies."""
+        from datetime import datetime, timezone
+        zone = self.owner_zone(user_id) or timezone.utc
+        moment = datetime.fromtimestamp(time.time() if at is None else at, zone)
+        hour = moment.strftime('%I').lstrip('0') or '12'
+        return '%s, %s:%s %s (%s)' % (moment.strftime('%A %d %B %Y'), hour, moment.strftime('%M'), moment.strftime('%p'),
+                                      getattr(zone, 'key', 'UTC'))
+
+    def owner_clock(self, user_id, at):
+        """A short local time ('3:42 PM') for replies such as the standing window's end."""
+        from datetime import datetime, timezone
+        moment = datetime.fromtimestamp(at, self.owner_zone(user_id) or timezone.utc)
+        return '%s:%s %s' % (moment.strftime('%I').lstrip('0') or '12', moment.strftime('%M'), moment.strftime('%p'))
+
+    # Auto mode on the owner's private line (persisted, so a restart keeps the owner's choice).
+
+    def auto_mode(self, conversation):
+        try:
+            return bool(json.loads(self._auto_path.read_text()).get(conversation))
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def set_auto_mode(self, conversation, on):
+        try:
+            data = json.loads(self._auto_path.read_text())
+            data = data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            data = {}
+        if on:
+            data[conversation] = True
+        else:
+            data.pop(conversation, None)
+        tmp = self._auto_path.with_suffix('.tmp')
+        fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'w') as handle:
+            json.dump(data, handle)
+        os.replace(tmp, self._auto_path)
+
     def owner_agent(self, kind, *, actor=None, **request):
         with self.channel_lock:
             channel = self.owner_channel
@@ -1076,6 +1142,8 @@ class LinkService:
             return dict(ok=False, error='Creator media authority required')
         # Only server-resolved actor IDs, never display names/roles or caller-supplied env.
         request.pop('tool_env', None)
+        if kind == 'owner_turn' and actor and not request.get('now'):
+            request['now'] = self.owner_now(actor.get('id'))
         if kind == 'owner_turn' and actor and actor.get('id') == self.store.creator_id:
             saved = self.store.tool_env(self.store.creator_id)
             request['tool_env'] = {k: saved[k] for k in ('GOOGLE_BRIDGE_URL', 'GOOGLE_BRIDGE_TOKEN') if k in saved}
@@ -1624,6 +1692,23 @@ class LinkService:
         quick = self.hes_self_chat(actor, request) if self.hes else None
         if quick:
             return self.send_text(actor, state, conversation, number, 'self:' + identifier, quick)
+        owner_self = bool(self.owner_line(state) and actor['id'] == self.store.creator_id)
+        auto = AUTO_MODE.match(request) if owner_self else None
+        if auto:
+            return self.send_text(actor, state, conversation, number, 'self:' + identifier,
+                                  pipeline.OWNER_MARK + self.auto_mode_command(conversation, auto[1] or auto[2], trusted))
+        if owner_self and trusted and self.auto_mode(conversation) and not (ASKS_ENGINE.search(request) and len(request) < 120):
+            # Auto mode: the agent acts with its full tools, no approval prompt; the answer is sent when it is done,
+            # so the chat (and "auto mode off") is never blocked behind a long job.
+            def run_auto():
+                try:
+                    reply = self.owner_reply(actor, state, account_id, conversation, request, auto=True)
+                except Exception:
+                    log.exception('auto mode turn failed')
+                    reply = pipeline.OWNER_ERROR + 'that job failed before it could answer.'
+                self.send_text(actor, state, conversation, number, 'self:' + identifier, reply)
+            threading.Thread(target=run_auto, daemon=True, name='wahgwan-auto').start()
+            return None
         if self.owner_line(state):
             if ASKS_ENGINE.search(request) and len(request) < 120:
                 reply = pipeline.OWNER_MARK + self.engine_note(account_id)
@@ -1641,7 +1726,7 @@ class LinkService:
                     if decided and decided['status'] == 'approved':
                         threading.Thread(target=self.run_approved, args=(actor, decided), daemon=True).start()
                         reply = (pipeline.OWNER_MARK + 'Running under your approval (until %s). Send stop to end it.'
-                                 % time.strftime('%H:%M', time.localtime(standing)))
+                                 % self.owner_clock(actor['id'], standing))
                 elif trusted and actor['id'] == self.store.creator_id:
                     rows = self.hub.show_owner_chat_requests(actor, creator_id=self.store.creator_id,
                         source='whatsapp', conversation=conversation, account_id=account_id,
@@ -1651,34 +1736,8 @@ class LinkService:
                 else:
                     reply += ' Review this request in your authenticated workspace.'
             else:
-                history = self.hub.conversation_turns(account_id, conversation)[:-1]
-                tenant = self.tenant_id(state['scope']) if self.memory else None
-                if note_language and tenant and self.memory:
-                    try:
-                        directives = note_language.parse(request)
-                        facts = note_language.remembered_facts(directives)
-                        if facts:
-                            self.memory.learn_steps(tenant, note_language.remember_block(facts))
-                    except Exception:
-                        pass
-                remembered, _ = self.memory.recall_steps(tenant, request) if (tenant and self.memory) else ('', [])
-                extra = dict(hes=self.hes_context(actor)) if self.hes else {}
-                if remembered:
-                    extra['remembered'] = remembered
-                if self.memory:
-                    extra['memory_prompt'] = assimilis_memory.PROMPT
-                result = self.owner_agent('owner_turn', actor=actor, text=request, history=history,
-                                          who=self.store.user(state['owner_id'])['username'], act=False,
-                                          work=bool(trusted and actor['id'] == self.store.creator_id),
-                                          **{k: v for k, v in extra.items() if v})
-                if result.get('ok'):
-                    raw_text = str(result.get('text') or '')
-                    if tenant and self.memory and '```remember' in raw_text:
-                        raw_text, _ = self.memory.learn_steps(tenant, raw_text)
-                        result['text'] = raw_text
-                    if self.hes:
-                        result = dict(result, text=self.hes_reply(actor, raw_text, 'agent_owner'))
-                reply = self.owner_text(result, account_id)
+                reply = self.owner_reply(actor, state, account_id, conversation, request,
+                                         work=bool(trusted and actor['id'] == self.store.creator_id))
         else:
             # A client's self chat is their own Assimilis agent when it is set up and running.
             settings = self.hub.agent_settings(actor)
@@ -1708,11 +1767,58 @@ class LinkService:
             return pipeline.OWNER_MARK + text[:3500]
         return pipeline.OWNER_ERROR + 'none of my agents could answer just now. Ask "which agent?" for details.'
 
+    def owner_reply(self, actor, state, account_id, conversation, request, *, work=False, auto=False):
+        """One owner-agent answer in the owner's chat: recent history, memory, HES and the local time."""
+        history = self.hub.conversation_turns(account_id, conversation)[:-1]
+        tenant = self.tenant_id(state['scope']) if self.memory else None
+        if note_language and tenant and self.memory:
+            try:
+                directives = note_language.parse(request)
+                facts = note_language.remembered_facts(directives)
+                if facts:
+                    self.memory.learn_steps(tenant, note_language.remember_block(facts))
+            except Exception:
+                pass
+        remembered, _ = self.memory.recall_steps(tenant, request) if (tenant and self.memory) else ('', [])
+        extra = dict(hes=self.hes_context(actor)) if self.hes else {}
+        if remembered:
+            extra['remembered'] = remembered
+        if self.memory:
+            extra['memory_prompt'] = assimilis_memory.PROMPT
+        result = self.owner_agent('owner_turn', actor=actor, text=request, history=history,
+                                  who=self.store.user(state['owner_id'])['username'], act=False,
+                                  work=bool(work and not auto), auto=bool(auto),
+                                  **{k: v for k, v in extra.items() if v})
+        if result.get('ok'):
+            raw_text = str(result.get('text') or '')
+            if tenant and self.memory and '```remember' in raw_text:
+                raw_text, _ = self.memory.learn_steps(tenant, raw_text)
+                result['text'] = raw_text
+            if self.hes:
+                result = dict(result, text=self.hes_reply(actor, raw_text, 'agent_owner'))
+        return self.owner_text(result, account_id)
+
+    def auto_mode_command(self, conversation, word, trusted):
+        """'auto mode' / 'auto mode on' / 'auto mode off' / 'auto mode?' from the verified owner."""
+        word = (word or 'on').lower()
+        current = self.auto_mode(conversation)
+        if word in ('status', '?'):
+            return ('Auto mode is ON: I act on what you ask here without approval prompts. Send "auto mode off" to go back.'
+                    if current else 'Auto mode is OFF: work runs at once, commands ask for approval first. Send "auto mode" to turn it on.')
+        if not trusted:
+            return 'Auto mode was not changed: send it as a fresh, unforwarded message from your own connected chat.'
+        self.set_auto_mode(conversation, word == 'on')
+        self._standing.pop(conversation, None)
+        if word == 'on':
+            return ('Auto mode ON. I will do what you ask in this chat without asking for approval, like the web chat: '
+                    'commands, files, servers, documents, images, research. Send "auto mode off" to go back to asking first.')
+        return 'Auto mode OFF. Work still runs at once; commands, code, server changes, payments and messages to others ask for your approval first.'
+
     def engine_note(self, account_id):
         last = self.engines.get(account_id)
         if not last:
             return 'I am Assimilis. Nothing has run in this chat since I last restarted.'
-        when = time.strftime('%H:%M UTC', time.gmtime(last['at']))
+        when = self.owner_clock(self.store.creator_id, last['at'])
         if last['engine']:
             failed = '; '.join(last['failed'])
             return 'Last answer (%s) came from %s.%s' % (when, last['engine'], ' Before that: ' + failed if failed else '')
@@ -1735,11 +1841,33 @@ class LinkService:
         channel = self.connected()
         if not channel:
             return None
+        if self.duplicate_send(state['account']['id'], conversation, text):
+            log.info('identical reply to the same chat within %d s not sent again', DUPLICATE_WINDOW)
+            return dict(ok=False, duplicate=True)
         result = channel.request(dict(type='send', account=state['account']['id'], to=number[1:], text=text[:4096]), 'op', SEND_TIMEOUT)
         if result.get('ok'):
             self.own_sends[result['provider_id']] = time.monotonic()
             self.hub.record_agent_message(state['account']['id'], conversation, text[:4096], result['provider_id'])
         return result
+
+    def duplicate_send(self, account_id, conversation, text):
+        """True when this exact reply already went to this chat in the last ten minutes (then it is not resent).
+        Short control replies ("Nothing is running...") may repeat; a repeated answer or alert may not."""
+        import hashlib
+        body = re.sub(r'\s+', ' ', str(text or '')).strip().lower()
+        if len(body) < 40:
+            return False
+        now = time.monotonic()
+        recent = getattr(self, '_recent_sends', None)
+        if recent is None:
+            recent = self._recent_sends = {}
+        for key in [k for k, at in recent.items() if now - at > DUPLICATE_WINDOW]:
+            del recent[key]
+        key = (account_id, conversation, hashlib.sha256(body.encode()).hexdigest())
+        if key in recent:
+            return True
+        recent[key] = now
+        return False
 
     # Approvals for system requests from the owner's self chat.
 
@@ -1891,10 +2019,14 @@ class LinkService:
         bot = state['bot']
         profile = {k: v for k, v in state['profile'].items() if v and k in (
             'name', 'country', 'experience_level', 'budget_tier', 'communication_style', 'interest')}
-        parts = ['You are %s, replying on WhatsApp for this business. Follow the business playbook below.' % bot['label'],
+        name = str(bot.get('identity_name') or '').strip() or bot['label']
+        parts = ['You are %s, replying on WhatsApp for this business. Follow the business playbook below.' % name,
+                 identities.prompt(bot),
                  'Write like a person texting: one to four short lines, warm and clear. No headings or markdown. '
                  'Never invent prices, links, dates or promises that are not in the playbook; when unsure, say a team '
                  'member will confirm. Never ask for passwords, PINs or one-time codes.',
+                 # The local date and time, so "today", "tomorrow" and opening hours are right.
+                 'It is now %s.' % self.owner_now(state.get('owner_id')),
                  '=== Playbook ===\n' + (bot.get('approved_playbook') or '').strip()]
         pay = assimilis_tools.payment_prompt(self.hub.payment_options(state['scope'])) if state.get('scope') else ''
         if pay:

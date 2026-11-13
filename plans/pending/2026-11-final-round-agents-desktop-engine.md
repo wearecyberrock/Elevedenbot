@@ -281,11 +281,45 @@ The World chat now has its own renderers in `assimilis-notes.js` ("7Z. World cha
 * **Browser check:** with Playwright, Mermaid drew, KaTeX rendered and a table dropped onto the canvas, with no
   page errors, at desktop and phone widths.
 
-**Not done yet (next):**
-1. **The WhatsApp approval state in the chat.**
-   * The owner line's standing window lives in memory in `controlplane/wahgwan_link.py`.
-   * It needs a small authenticated read endpoint before the World can show it.
-2. **Rich outputs placed between tool steps,** as the old UI does. Today the timeline sits above the answer.
-3. **Mermaid theme on a light/dark switch.** The theme is fixed when Mermaid loads, so diagrams keep it until the
-   page reloads.
-4. **Then:** system views, settings, and the retirement checklist (see above).
+**Done in part 2 (2026-11-13):** tool steps now sit between the text they came between, and diagrams redraw in the
+new colours on a light/dark switch.
+
+**Next:**
+1. **The WhatsApp approval and auto-mode state in the World chat.** It needs a small authenticated read endpoint
+   from the link service.
+2. **Then:** system views, settings, and the retirement checklist (see above).
+
+## Owner WhatsApp fixes, auto mode and bot identities (2026-11-13)
+
+The owner reported repetition, wrong times and HES misbehaving on the two numbers: the bot line (…8090451) and the
+owner's own number. The live chat history is on the VPS and could not be read from the cloud session. These fixes
+come from the code paths, and must be checked against the real chats after deploy.
+* **Wrong time:**
+  * no agent prompt carried the current time, so the model guessed;
+  * HES asks the agent for exact "at" and "date" values but never told it the date.
+  * **Fix:**
+    * every owner turn now starts with "It is now <weekday date, time> (America/Jamaica)", taken from the HES
+      timezone, else Jamaica;
+    * HES context starts with the local time;
+    * customer bots get the date too;
+    * the standing-window end and "which agent?" replies use local time, not server time or UTC.
+* **Repetition:**
+  * owner prompts now say to answer only the new message;
+  * history drops our markers, [HES] alerts and errors, and collapses repeats;
+  * the same reply (40 characters or more) to the same chat within 10 minutes is not sent twice.
+* **Auto mode** (owner line, creator only, fresh unforwarded message from the verified chat):
+  * **"auto mode" / "auto mode on":** the agent acts with full tools and no approval prompts, like the web chat. It
+    runs in the background so the chat stays free.
+  * **"auto mode off":** back to work mode, where commands ask first.
+  * **"auto mode?":** shows the state.
+  * The setting is kept in `owner-auto-mode.json` in the hub folder, so it survives restarts.
+* **Bot identities** (`organelle/channels/wahgwan/engine/identities.py`):
+  * Each line's bot picks one: normal assistant, marketer, sales, customer service, receptionist, natural
+    (human-sounding) or a custom soul.
+  * Each can have an optional persona name and the owner's own words, set in Wha Gwan bot settings → Identity.
+  * Every identity is honest when sincerely asked whether it is a person or an AI, and never invents prices or uses
+    fake urgency.
+* **To check after deploy:**
+  * whether the retired legacy bot (`controlplane/retire_legacy_bot.sh`) is really stopped on the server, since two
+    engines on one line would also double replies;
+  * the real chat history, for any repeat these fixes do not explain.

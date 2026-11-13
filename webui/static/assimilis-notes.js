@@ -2640,7 +2640,8 @@
         if (d && d.name) {
           assistantMsg.tools = assistantMsg.tools || [];
           if (assistantMsg.tools.length < 200) {
-            assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false });
+            // "at": where the answer had got to, so the step shows between the text before and after it.
+            assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false, at: (assistantMsg.content || '').length });
           }
           updateAiBrainDom(aiObj);
         }
@@ -3834,8 +3835,8 @@
       const first = clean.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('%%')) || '';
       if (MERMAID_START.test(first)) {
         const key = registerChatOutput(ctx, { kind: 'diagram', code: clean.trim() });
-        const svg = mermaidSvgCache.get(clean.trim());
-        return `<div class="aw-out aw-out-diagram"><div class="aw-mermaid"${svg ? ' data-rendered="1"' : ''}>${svg || `<pre class="aw-mermaid-src">${chatEsc(clean.trim())}</pre>`}</div><div class="aw-out-foot"><span class="aw-out-name">Diagram</span>${chatOutActions(key, `<button type="button" class="aw-out-btn" onclick="AssimilisWorld.copyChatOutput('${key}')">Copy</button>`)}</div></div>`;
+        const svg = mermaidSvgCache.get(mermaidKey(clean.trim()));
+        return `<div class="aw-out aw-out-diagram"><div class="aw-mermaid" data-src="${chatEsc(clean.trim())}"${svg ? ' data-rendered="1"' : ''}>${svg || `<pre class="aw-mermaid-src">${chatEsc(clean.trim())}</pre>`}</div><div class="aw-out-foot"><span class="aw-out-name">Diagram</span>${chatOutActions(key, `<button type="button" class="aw-out-btn" onclick="AssimilisWorld.copyChatOutput('${key}')">Copy</button>`)}</div></div>`;
       }
     }
     if (lang === 'csv' && !open) {
@@ -3992,6 +3993,34 @@
     return restore(out.join('')) || '<p></p>';
   }
 
+  function mermaidTheme() {
+    return (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light') ? 'default' : 'dark';
+  }
+  function mermaidKey(src) { return mermaidTheme() + '\n' + src; }
+
+  // A light/dark switch redraws every diagram in the new colours (the cache is per theme).
+  function watchMermaidTheme() {
+    if (typeof MutationObserver === 'undefined' || watchMermaidTheme.on) return;
+    watchMermaidTheme.on = true;
+    let last = mermaidTheme();
+    new MutationObserver(() => {
+      const now = mermaidTheme();
+      if (now === last) return;
+      last = now;
+      if (mermaidState !== 'ready') return;
+      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: now, themeVariables: { fontFamily: 'inherit', fontSize: '14px' } });
+      document.querySelectorAll('.aw-mermaid[data-src]').forEach((block) => {
+        const src = block.getAttribute('data-src');
+        const svg = mermaidSvgCache.get(mermaidKey(src));
+        if (svg) { block.innerHTML = svg; block.dataset.rendered = '1'; return; }
+        block.removeAttribute('data-rendered');
+        block.classList.remove('failed');
+        block.innerHTML = `<pre class="aw-mermaid-src">${chatEsc(src)}</pre>`;
+      });
+      renderChatDiagrams(document);
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+  }
+
   function loadMermaid() {
     if (mermaidState !== 'idle') return;
     mermaidState = 'loading';
@@ -4001,9 +4030,9 @@
     script.crossOrigin = 'anonymous';
     script.onload = () => {
       if (typeof window.mermaid === 'undefined') { mermaidState = 'failed'; return; }
-      const dark = document.documentElement.dataset.theme !== 'light';
-      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default', themeVariables: { fontFamily: 'inherit', fontSize: '14px' } });
+      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: mermaidTheme(), themeVariables: { fontFamily: 'inherit', fontSize: '14px' } });
       mermaidState = 'ready';
+      watchMermaidTheme();
       renderChatDiagrams(document);
     };
     script.onerror = () => { mermaidState = 'failed'; };
@@ -4019,11 +4048,13 @@
     if (mermaidState !== 'ready') { loadMermaid(); return; }
     blocks.forEach(async (block) => {
       block.dataset.rendered = '1';
-      const src = block.textContent.trim();
+      const src = block.getAttribute('data-src') || block.textContent.trim();
+      const key = mermaidKey(src);
       const id = 'awm-' + Math.random().toString(36).slice(2, 10);
       try {
         const { svg } = await window.mermaid.render(id, src);
-        mermaidSvgCache.set(src, svg);
+        mermaidSvgCache.set(key, svg);
+        if (mermaidKey(src) !== key) { block.removeAttribute('data-rendered'); return; }   // theme changed meanwhile
         if (mermaidSvgCache.size > 100) mermaidSvgCache.delete(mermaidSvgCache.keys().next().value);
         block.innerHTML = svg;
       } catch (_) {
@@ -4073,6 +4104,49 @@
       return `<li class="ai-step ${st}"><span class="ai-step-dot"></span><span class="ai-step-main"><span class="ai-step-name">${escHtml(toolLabel(t.name))}<span class="ai-step-tool">${escHtml(t.name)}</span></span>${t.arg ? `<span class="ai-step-arg">${escHtml(t.arg)}</span>` : ''}${t.result ? `<details class="ai-step-res"><summary>Result</summary><pre>${escHtml(t.result)}</pre></details>` : ''}</span><span class="ai-step-dur">${st === 'run' ? '…' : escHtml(fmtMs(t.ms))}</span></li>`;
     }).join('');
     return `<details class="ai-steps"${m.streaming && running.length ? ' open' : ''}><summary>${head}</summary><ol class="ai-steps-list">${rows}</ol></details>`;
+  }
+
+  // The answer with its tool steps where they happened: text, then the steps the agent took, then the
+  // text it wrote after them (as in the main chat). Old messages without positions show the steps first.
+  function chatBodyWithSteps(m, ctx) {
+    const text = String(m.content || '');
+    const tools = Array.isArray(m.tools) ? m.tools : [];
+    if (!tools.length) return renderChatMarkdown(text, ctx);
+    const safeCut = (at) => {
+      // Never cut inside a fenced code block or a canvas mutation: move to its end.
+      const before = text.slice(0, at);
+      if ((before.match(/(^|\n)[ ]{0,3}```/g) || []).length % 2 === 1) {
+        const close = text.indexOf('\n```', at);
+        if (close === -1) return text.length;
+        const eol = text.indexOf('\n', close + 4);
+        return eol === -1 ? text.length : eol;
+      }
+      const open = before.lastIndexOf('<CANVAS_MUTATE>');
+      if (open !== -1 && before.indexOf('</CANVAS_MUTATE>', open) === -1) {
+        const end = text.indexOf('</CANVAS_MUTATE>', at);
+        return end === -1 ? text.length : end + 16;
+      }
+      return at;
+    };
+    const groups = [];
+    tools.forEach((t) => {
+      const raw = Number.isFinite(t.at) ? Math.max(0, Math.min(text.length, t.at)) : 0;
+      const at = safeCut(raw);
+      const last = groups[groups.length - 1];
+      if (last && last.at >= at) last.tools.push(t);
+      else groups.push({ at, tools: [t] });
+    });
+    let out = '';
+    let pos = 0;
+    groups.forEach((g) => {
+      const seg = text.slice(pos, g.at);
+      if (seg.trim()) out += renderChatMarkdown(seg, ctx);
+      out += chatStepsHtml(Object.assign({}, m, { tools: g.tools, streaming: m.streaming && g === groups[groups.length - 1] }));
+      pos = g.at;
+    });
+    const rest = text.slice(pos);
+    if (rest.trim()) out += renderChatMarkdown(rest, ctx);
+    return out;
   }
 
   function chatObjectsHtml(m) {
@@ -9121,8 +9195,7 @@
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
               ${m.reasoning ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${svgIcon('spark', 12)}${m.streaming && !m.content ? 'Thinking…' : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
               ${chatMemoriesHtml(m)}
-              ${chatStepsHtml(m)}
-              ${body}
+              ${m.content ? chatBodyWithSteps(m, ctx) : chatStepsHtml(m) + body}
               ${chatObjectsHtml(m)}
               ${chatDecisionsHtml(m)}
               ${!m.streaming && m.content ? `
@@ -11741,7 +11814,7 @@
           rows: (out.rows || []).slice(0, 500).map((r) => Array.from({ length: width }, (_, i) => String(r[i] == null ? '' : r[i]).slice(0, 2000)))
         });
       } else if (out.kind === 'diagram') {
-        const svg = mermaidSvgCache.get(out.code);
+        const svg = mermaidSvgCache.get(mermaidKey(out.code));
         const content = svg
           ? `<p><img alt="Diagram" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" style="max-width:100%"></p><pre>${escHtml(out.code)}</pre>`
           : `<pre>${escHtml(out.code)}</pre>`;

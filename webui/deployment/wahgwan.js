@@ -35,6 +35,15 @@ SOFTWARE.
  const el = (tag, text, className) => {const node = document.createElement(tag); if(text !== undefined) node.textContent = text; if(className) node.className = className; return node;};
  function option(select, value, label) {const node = el('option',label); node.value = value; select.append(node);}
  // autocomplete off everywhere: the API-key box made browsers pour the saved login (SHAKIRCREATOR) into nearby fields.
+ // Mirrors organelle/channels/wahgwan/engine/identities.py (the server validates the key).
+ const BOT_IDENTITIES=[
+  ['assistant','Normal assistant','Helpful and clear: answers questions and points people to the right next step.'],
+  ['marketer','Marketer','Brings in new clients: starts warm conversations, shares value, turns interest into leads.'],
+  ['sales','Sales','Closes sales: finds the need, recommends the right product, answers objections honestly, asks for the order.'],
+  ['customer_service','Customer service','Looks after customers: calm, patient, solves problems, hands over to a person when needed.'],
+  ['receptionist','Personal assistant / receptionist','Bookings, reminders, hours and messages: organised and polite.'],
+  ['natural','Natural (sounds like a person)','Texts like a real person on the team: casual, local, short; still honest when asked.'],
+  ['custom','Custom soul','Your own words: who the bot is, how it talks and what it is trying to do.']];
  function field(form, label, id, type = 'input') {const caption = el('label',label); caption.htmlFor = id; const input = el(type); input.id = id; input.required = true; if(type === 'input') input.maxLength = 160; if(type !== 'select') input.autocomplete = 'off'; input.setAttribute('data-lpignore','true'); form.append(caption,input); return input;}
  function details(target, title) {const box=el('details'), form=el('form'); box.append(el('summary',title),form); $(target).append(box); return form;}
  function saveDraft() {if($('draft') && selected) {const value={conversation:$('conversation').value,text:$('draft').value}; drafts.set(JSON.stringify([selected,botId]),value); conversationDrafts.set(JSON.stringify([selected,botId,value.conversation]),value.text);}}
@@ -868,6 +877,16 @@ SOFTWARE.
    const fm=field(target,'Fallback '+(index+1)+' model','bot-fallback-model-'+index);fm.required=false;fm.maxLength=128;fm.value=current.model||'';
    return [fp,fm];
   });
+  // Who this bot is when it texts customers (engine/identities.py). Each line's bot can have its own.
+  target=section('Identity (who this bot is)');
+  const identity=field(target,'Identity','bot-identity','select');identity.required=false;
+  for(const [value,label]of BOT_IDENTITIES)option(identity,value,label);
+  identity.value=BOT_IDENTITIES.some(([v])=>v===bot.identity)?bot.identity:'assistant';
+  const identityHelp=el('p','','muted');identityHelp.id='bot-identity-help';target.append(identityHelp);
+  const identityName=field(target,'Name it uses (optional, for example Kim from the shop)','bot-identity-name');identityName.required=false;identityName.maxLength=60;identityName.value=bot.identity_name||'';
+  const identitySoul=field(target,'Its soul in your words (optional: how it talks, what it is trying to do; required for Custom)','bot-identity-soul','textarea');identitySoul.required=false;identitySoul.maxLength=8000;identitySoul.value=bot.identity_soul||'';
+  const showIdentity=()=>{const found=BOT_IDENTITIES.find(([v])=>v===identity.value);identityHelp.textContent=(found?found[2]:'')+' It always says it is the business\'s AI assistant if someone sincerely asks.';};
+  identity.onchange=showIdentity;showIdentity();
   target=section('Follow-ups, hunt & replies');
   const followUp=field(target,'Follow up quiet leads after this many minutes (0 = off; hunt mode follows up sooner, twice)','bot-follow-up');followUp.type='number';followUp.min='0';followUp.max='1440';followUp.required=false;followUp.value=String(bot.follow_up_minutes||0);
   const testNumbers=field(target,'Testing: reply only to these numbers (one per line, +country code; empty = everyone)','bot-test-numbers','textarea');testNumbers.required=false;testNumbers.value=(bot.reply_only_to||[]).join('\n');
@@ -881,7 +900,7 @@ SOFTWARE.
   const holdText=field(target,'Holding message wording ({ref} = reference; empty = built-in message)','bot-hold-text','textarea');holdText.required=false;holdText.maxLength=1000;holdText.value=bot.hold_text||'';
   const enabledLabel=el('label');const enabled=el('input');enabled.type='checkbox';enabled.id='bot-enabled';enabled.checked=bot.enabled;enabledLabel.append(enabled,' Bot switched on (off stops unsent AI replies)');target.append(enabledLabel);
   const settings=el('button','Save settings');settings.id='save-settings';settings.type='button';settings.disabled=disabled;
-  settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value),hold_enabled:hold.checked,hold_minutes:Number(holdMinutes.value),hold_text:holdText.value.trim()||null,auto_reply:auto.checked,hunt_playbook:huntText.value,
+  settings.onclick=()=>saveBotConfig('settings',{revision,provider:provider.value||null,model:model.value.trim(),enabled:enabled.checked,daily_allowance_usd:Number(daily.value),task_allowance_usd:Number(task.value),hold_enabled:hold.checked,hold_minutes:Number(holdMinutes.value),hold_text:holdText.value.trim()||null,auto_reply:auto.checked,hunt_playbook:huntText.value,identity:identity.value,identity_name:identityName.value.trim(),identity_soul:identitySoul.value,
    fallbacks:fallbackFields.filter(([fp,fm])=>fp.value&&fm.value.trim()).map(([fp,fm])=>({provider:fp.value,model:fm.value.trim()})),
    follow_up_minutes:Math.max(0,Math.min(1440,Number(followUp.value)||0)),
    reply_only_to:testNumbers.value.split(/\s+/).map(n=>n.trim()).filter(Boolean)});

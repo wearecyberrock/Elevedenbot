@@ -37,7 +37,7 @@ jobs:
         run: python -B -m unittest tests.test_deploy_units
       - name: Businesses (shared records, positions, directory)
         working-directory: controlplane
-        run: python -B -m unittest tests.test_business tests.test_webchat_api tests.test_owner_chat_approvals
+        run: python -B -m unittest tests.test_business tests.test_webchat_api tests.test_owner_chat_approvals tests.test_owner_whatsapp_modes
       - name: Trading plan cores (synthetic risk, structure, history store, features, history matching, walk-forward, bot reader and strategies)
         working-directory: organelle/quantgent/research
         run: python -B -m unittest discover -s tests -p 'test_*.py'

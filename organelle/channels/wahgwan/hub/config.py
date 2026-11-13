@@ -10,7 +10,8 @@ from typing import Any
 
 PROVIDERS = ('openai', 'anthropic', 'openrouter', 'gemini')
 SETTINGS = ('provider', 'model', 'enabled', 'daily_allowance_usd', 'task_allowance_usd',
-            'hold_enabled', 'hold_minutes', 'hold_text', 'auto_reply', 'hunt_playbook', 'fallbacks', 'reply_only_to', 'follow_up_minutes')
+            'hold_enabled', 'hold_minutes', 'hold_text', 'auto_reply', 'hunt_playbook', 'fallbacks', 'reply_only_to', 'follow_up_minutes',
+            'identity', 'identity_name', 'identity_soul')
 # Holding defaults preserve legacy instance behaviour (10 minutes, built-in text).
 DEFAULTS = dict(revision=0, playbook_version=1, approved_version=1, provider=None, model='',
                 enabled=True, daily_allowance_usd=0, task_allowance_usd=0,
@@ -22,7 +23,10 @@ DEFAULTS = dict(revision=0, playbook_version=1, approved_version=1, provider=Non
                 # Testing: when set, AI answers only these numbers.
                 reply_only_to=[],
                 # Minutes a lead may stay quiet before one follow-up (hunt mode: two). 0 = off.
-                follow_up_minutes=0)
+                follow_up_minutes=0,
+                # Who the bot is (engine/identities.py): assistant, marketer, sales, customer_service, receptionist,
+                # natural or custom, with an optional persona name and the owner's own words.
+                identity='assistant', identity_name='', identity_soul='')
 
 
 class ConfigMethods:
@@ -144,6 +148,8 @@ class ConfigMethods:
             raise ValueError('Follow-up wait must be 0 (off) to 1440 minutes')
         if 'hunt_playbook' in data and (not isinstance(data['hunt_playbook'], str) or len(data['hunt_playbook']) > 20000):
             raise ValueError('Hunt playbook must be at most 20000 characters')
+        from engine import identities
+        identities.validate(data)
         for key in ('enabled', 'hold_enabled', 'auto_reply'):
             if key in data and type(data[key]) is not bool:
                 raise ValueError('Switches must be Boolean')

@@ -159,7 +159,10 @@ class CommandTests(StoreCase):
         for i in range(12):
             self.store.apply_ops(actor('dev'), [dict(op='define_tracker', name='Hobby number %d' % i, kind='duration', unit='min')], 'web')
         text = self.store.prompt_context(actor('dev'))
-        self.assertTrue(text.startswith('HES: Shak · Lv 1 '))
+        # Their local clock comes first (ops carry times and dates), then the HES summary.
+        first, second = text.split('\n')[:2]
+        self.assertEqual(first, 'Their local time now: Tuesday 2026-10-27 10:00 (America/Jamaica); write "at" and "date" values in this time.')
+        self.assertTrue(second.startswith('HES: Shak · Lv 1 '))
         self.assertLessEqual(len(text.encode('utf-8')), 1500)
 
 

@@ -47,6 +47,34 @@ log = logging.getLogger('wahgwan.owner')
 FAILED = re.compile(r'(?i)billing|credits? (?:remaining|exhausted)|quota|rate.?limit|request was not processed|'
                     r'HTTP [45]\d\d|switch providers|no (?:llm )?provider|api key was rejected|traceback')
 TIMEOUT = {'hermes': 150, 'agy': 150, 'claude': 240}
+# Auto mode does real work (commands, files, deploys): Hermes gets longer, the fallbacks share the rest.
+AUTO_TIMEOUT = {'hermes': 360, 'agy': 110, 'claude': 110}
+# Our own markers; stripped from history so the agent never copies them or re-answers alerts.
+MARKS = ('Assimilis · ', 'Wha Gwan · ')
+NOISE = ('[HES] ', 'Assimilis error: ')
+NO_REPEAT = ('Answer only the new message. Do not repeat, re-send or closely reword your earlier replies, and do not answer '
+             'earlier messages again unless the new message asks you to.')
+
+
+def clean_history(history, limit=12):
+    """Recent turns for the prompt: our markers removed, alerts and errors dropped, repeats collapsed."""
+    out = []
+    for m in history or []:
+        if not isinstance(m, dict) or not isinstance(m.get('text'), str):
+            continue
+        text = m['text'].strip()
+        if text.startswith(NOISE):
+            continue
+        for mark in MARKS:
+            if text.startswith(mark):
+                text = text[len(mark):].lstrip()
+        if not text:
+            continue
+        role = 'user' if m.get('role') == 'user' else 'assistant'
+        if out and out[-1]['role'] == role and out[-1]['text'] == text:
+            continue
+        out.append(dict(role=role, text=text))
+    return out[-limit:]
 
 
 # Work mode (owner line, no approval): research, writing, images, memory and plans, with no terminal,
@@ -56,6 +84,7 @@ WORK_TOOLSETS = 'safe,memory,skills,todo,session_search,tts,clarify'
 
 def agents(act, work=False):
     """(engine, argv builder) in the owner's chosen order."""
+    # act=True means full tools (an approved request, or auto mode); work=True means the no-terminal toolsets.
     yolo = ['--yolo'] if act else []
     skip = ['--dangerously-skip-permissions'] if act else []
     tools = ['-t', WORK_TOOLSETS] if work and not act else []
@@ -88,8 +117,22 @@ def run(argv, timeout, cwd, tool_env=None):
 
 def owner_turn(request, workdir):
     history = '\n'.join('%s: %s' % ('Owner' if m['role'] == 'user' else 'You', m['text'][:800])
-                        for m in request.get('history', [])[-12:])
-    if request.get('act'):
+                        for m in clean_history(request.get('history', [])))
+    clock = str(request.get('now') or '').strip()[:120]
+    clock = ('It is now %s. Use this for every time and date you mention or log.\n\n' % clock) if clock else ''
+    if request.get('auto'):
+        # Auto mode, switched on by the verified owner in their own chat: like the web chat, no approval prompts.
+        prompt = ('You are Assimilis, %s\'s own agent (never call yourself Hermes, Claude, agy or a model name unless asked), '
+                  'working in their private WhatsApp chat with auto mode ON: they have allowed you to act without asking, '
+                  'exactly as in their web chat. Do what they ask end to end with your tools (commands, files, code, servers, '
+                  'research, documents, images, memory). Be careful with anything destructive or irreversible: say what you will '
+                  'do first and stop if it looks like a mistake. Never message other people unless they clearly asked you to. '
+                  '%s Reply in WhatsApp-sized messages with what you did and the result, truthfully (say what failed). %s\n\n'
+                  'Recent chat:\n%s\n\nNew message: %s'
+                  % (request['who'], NO_REPEAT, TOOL, history or '(none)', request['text']))
+        if isinstance(request.get('hes'), str) and request['hes'].strip():
+            prompt += '\n\n' + request['hes'][:8000]
+    elif request.get('act'):
         prompt = ('You are Assimilis. %s approved this request in the Wha Gwan workspace. Carry it out carefully, then reply '
                   'with a short WhatsApp-sized report of what you did. %s\n\nRequest: %s' % (request['who'], TOOL, request['text']))
     elif request.get('work'):
@@ -98,19 +141,20 @@ def owner_turn(request, workdir):
                   'make images, remember things. Reply in WhatsApp-sized messages. You have no terminal in this mode: never claim to '
                   'have changed servers, files, code or settings, and never message anyone else. If the request truly needs commands, '
                   'code or server changes, a payment or a message to other people, do everything else and end with one line: '
-                  '"Needs your approval: <what, in a few words>".\n\nRecent chat:\n%s\n\nNew message: %s'
-                  % (request['who'], history or '(none)', request['text']))
+                  '"Needs your approval: <what, in a few words>". %s\n\nRecent chat:\n%s\n\nNew message: %s'
+                  % (request['who'], NO_REPEAT, history or '(none)', request['text']))
         if isinstance(request.get('hes'), str) and request['hes'].strip():
             prompt += '\n\n' + request['hes'][:8000]
     else:
         prompt = ('You are Assimilis, %s\'s own agent (never call yourself Hermes, Claude, agy or a model name unless asked), answering in their WhatsApp chat with themselves. Reply in a '
                   'few short lines suitable for WhatsApp. Answer and advise; do not change systems, files or '
                   'services in this turn. The verified owner can approve the presented request here by replying approve or yes, or stop it with no. '
-                  'Do not send them to Wha Gwan or ask them to copy IDs. Never interpret conversational assent yourself as tool authority; the approval controller grants act=true.\n\nRecent chat:\n%s\n\nNew message: %s'
-                  % (request['who'], history or '(none)', request['text']))
+                  'Do not send them to Wha Gwan or ask them to copy IDs. Never interpret conversational assent yourself as tool authority; the approval controller grants act=true. %s\n\nRecent chat:\n%s\n\nNew message: %s'
+                  % (request['who'], NO_REPEAT, history or '(none)', request['text']))
         if isinstance(request.get('hes'), str) and request['hes'].strip():
             # HES contract and summary from the accounts service; the reply's ```hes block is stripped there.
             prompt += '\n\n' + request['hes'][:8000]
+    prompt = clock + prompt
     if isinstance(request.get('remembered'), str) and request['remembered'].strip():
         prompt += '\n\n' + request['remembered'][:8000]
     if isinstance(request.get('memory_prompt'), str) and request['memory_prompt'].strip():
@@ -119,9 +163,11 @@ def owner_turn(request, workdir):
     bridge = request.get('tool_env')
     bridge = bridge if isinstance(bridge, dict) and all(isinstance(bridge.get(k), str) and bridge[k] for k in BRIDGE_KEYS) else {}
     failures = []
-    for engine, argv in agents(bool(request.get('act')), work=bool(request.get('work'))):
+    full = bool(request.get('act') or request.get('auto'))
+    limits = AUTO_TIMEOUT if request.get('auto') else TIMEOUT
+    for engine, argv in agents(full, work=bool(request.get('work')) and not full):
         engine_prompt = prompt + BRIDGE_PROMPT if engine == 'hermes' and bridge else prompt
-        text, error = run(argv(engine_prompt), TIMEOUT[engine], workdir, tool_env=bridge if engine == 'hermes' else None)
+        text, error = run(argv(engine_prompt), limits[engine], workdir, tool_env=bridge if engine == 'hermes' else None)
         if text:
             # Room for a trailing ```hes or ```remember block; the accounts service strips it and trims the reply.
             return dict(ok=True, text=text[:8000 if (request.get('hes') or request.get('memory_prompt')) else 3500], engine=engine, failed=failures)

@@ -2255,7 +2255,11 @@ class HesStore:
                         money_line += '; %s: %s' % (label, ', '.join('%s %d%%' % (r['category'], r['pct']) for r in rows[:3]))
         names = self._names(subj)
         s = subj['settings']
-        lines = ['HES: %s · Lv %d %s · Rank %s · Power %s · %d coins' % (s.get('name', ''), r['level'], r['class'], r['rank'], r['power'], r['coins'])]
+        lnow = local(now, tz)
+        # Their clock first: HES ops carry "at"/"date" values, so the agent must not guess the time or the day.
+        lines = ['Their local time now: %s %s (%s); write "at" and "date" values in this time.' % (
+                     lnow.strftime('%A %Y-%m-%d'), lnow.strftime('%H:%M'), getattr(tz, 'key', None) or str(tz)),
+                 'HES: %s · Lv %d %s · Rank %s · Power %s · %d coins' % (s.get('name', ''), r['level'], r['class'], r['rank'], r['power'], r['coins'])]
         if s.get('teach_mode'):
             lines.append('Teach mode ON: guide them to do it themselves; do not do graded work for them.')
         if daily:

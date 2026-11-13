@@ -439,7 +439,7 @@ test('owner bot settings approve drafts explicitly and save validated settings',
   await page.$eval('#bot-hold-minutes',e=>{e.value='15';});await page.type('#bot-hold-text','Hold on ({ref})');
   await page.click('#save-settings');
   await page.waitForFunction(()=>!!document.querySelector('#save-settings')&&!document.querySelector('#save-settings').disabled);
-  assert.deepEqual(state.configWrites.find(w=>w.action==='settings').body,{revision:3,provider:'anthropic',model:'fixture-model',enabled:true,daily_allowance_usd:5,task_allowance_usd:1,hold_enabled:true,hold_minutes:15,hold_text:'Hold on ({ref})',auto_reply:true,hunt_playbook:'',fallbacks:[],follow_up_minutes:0,reply_only_to:[]});
+  assert.deepEqual(state.configWrites.find(w=>w.action==='settings').body,{revision:3,provider:'anthropic',model:'fixture-model',enabled:true,daily_allowance_usd:5,task_allowance_usd:1,hold_enabled:true,hold_minutes:15,hold_text:'Hold on ({ref})',auto_reply:true,hunt_playbook:'',identity:'assistant',identity_name:'',identity_soul:'',fallbacks:[],follow_up_minutes:0,reply_only_to:[]});
   await page.type('#clone-label','Night shift');await page.click('#clone-bot');
   await page.waitForFunction(()=>document.querySelector('#config-status')?.textContent.includes('switched off'));
   assert.deepEqual(state.configWrites.find(w=>w.action==='clone').body,{label:'Night shift',account_id:'a'});

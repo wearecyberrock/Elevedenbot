@@ -37,6 +37,11 @@ out.__steps = chatStepsHtml({ streaming: true, tools: [
   { name: 'terminal', arg: 'ls <b>', done: false } ] });
 out.__objs = chatObjectsHtml({ objectsRead: [{ id: 'obj-a', title: 'Stock' }], objectsChanged: [{ id: 'obj-gone', title: 'Old' }] });
 out.__clarify = chatClarifyHtml({ id: 'conv1', pendingClarify: { question: 'Which <one>?', choices_offered: ['A', 'B'] } });
+const said = 'Let me check the price.\n\nIt is J$400 a bag.\n\n```py\nprint(1)\nprint(2)\n```\nDone.';
+out.__between = chatBodyWithSteps({ content: said, streaming: false, tools: [
+  { name: 'web_search', arg: 'rice price', done: true, ms: 900, at: said.indexOf('It is') },
+  { name: 'terminal', arg: 'python3 x.py', done: true, ms: 100, at: said.indexOf('print(2)') } ] }, { objId: 'c', msgIdx: 9, sessionId: '', n: 0 });
+out.__oldsteps = chatBodyWithSteps({ content: 'Hi', tools: [{ name: 'memory', done: true }] }, { objId: 'c', msgIdx: 10, sessionId: '', n: 0 });
 out.__approval = chatApprovalHtml({ id: 'conv1', pendingApproval: { command: 'rm -rf /tmp/x', description: 'delete files', pending_count: 2 } });
 console.log(JSON.stringify(out));
 """
@@ -131,6 +136,23 @@ def test_tool_timeline_objects_clarify_and_approval_cards(rendered):
     assert "1 more waiting" in ap and "rm -rf /tmp/x" in ap
 
 
+def test_tool_steps_sit_between_the_text_they_came_between(rendered):
+    html = rendered["__between"]
+    a, b, c = html.index("Let me check"), html.index("Searched the web"), html.index("It is J$400")
+    assert a < b < c                                                     # text, step, text
+    code, step2 = html.index("print(2)"), html.index("Ran a command")
+    assert code < step2 and html.index("Done.") > step2                  # never inside the code block
+    assert html.count("aw-out-code") == 1
+    old = rendered["__oldsteps"]
+    assert old.index("Used memory") < old.index("Hi")                   # old messages: steps first
+
+
+def test_diagrams_keep_their_source_so_a_theme_switch_redraws_them(rendered):
+    assert 'data-src="graph TD\n  A--&gt;B"' in rendered["mermaid"]
+    assert "attributeFilter: ['data-theme', 'class']" in JS
+    assert "mermaidSvgCache.set(key, svg)" in JS and "function mermaidKey(src)" in JS
+
+
 def test_stream_events_feed_the_renderers():
     assert "source.addEventListener('clarify'" in JS and "aiObj.pendingClarify = " in JS
     assert "source.addEventListener('memory'" in JS and "assistantMsg.agentMemory" in JS
@@ -139,7 +161,8 @@ def test_stream_events_feed_the_renderers():
     assert "noteObjectsChanged(assistantMsg, mut, before)" in JS
     assert "assistantMsg.objectsRead = upstream" in JS
     assert "conv0.pendingClarify" in JS                                             # typing answers the question
-    assert "renderChatMarkdown(m.content, ctx)" in JS
+    assert "chatBodyWithSteps(m, ctx)" in JS
+    assert "at: (assistantMsg.content || '').length" in JS
     assert "renderChatDiagrams(logEl)" in JS and "renderChatDiagrams(log)" in JS
 
 
