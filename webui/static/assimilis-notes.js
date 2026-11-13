@@ -1969,6 +1969,13 @@
         description = `Remembering "${text.slice(0, 60)}"`;
         break;
       }
+      case 'preview':
+      case 'open_beside': {
+        const t = rawMut.id ? getObject(rawMut.id) : (rawMut.query ? (searchObjects(rawMut.query)[0] || {}).o : null);
+        if (t) { AssimilisWorld.openBeside(t.id); description = `Opened "${t.title}" beside the canvas`; }
+        else description = 'Nothing to open beside the canvas';
+        break;
+      }
       case 'focus':
       case 'navigate':
       case 'show': {
@@ -2377,6 +2384,7 @@
       `• Add or change a business record: <CANVAS_MUTATE>{"action":"add_record", "id":"<records objId>", "values":{"<field>":"..."}}</CANVAS_MUTATE> or {"action":"update_record", "id":"<objId>", "row":"<row id>", "values":{...}}\n` +
       `• Set up a business or job: <CANVAS_MUTATE>{"action":"set_up_business", "kit":"retail"|"restaurant"|"car_parts"|"customer_service"|"marketing"|"tradesman"|"accountant"|"lawyer"}</CANVAS_MUTATE>\n` +
       `• Make records for any other job: <CANVAS_MUTATE>{"action":"create_records", "title":"...", "fields":[{"key":"name","label":"Name","type":"text"|"number"|"money"|"date"|"choice"|"bool"|"email"|"phone"|"longtext","options":["only for choice"]}]}</CANVAS_MUTATE>\n` +
+      `• Show an object beside the canvas so the user can read and edit it (documents, notes, images, code): <CANVAS_MUTATE>{"action":"preview", "id":"<objId>"}</CANVAS_MUTATE>\n` +
       `• Remember something for later chats (never passwords or keys): <CANVAS_MUTATE>{"action":"remember", "text":"<one fact>", "kind":"project"|"procedural"|"episodic"|"working"}</CANVAS_MUTATE>\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
@@ -2486,6 +2494,19 @@
         if (d && d.text) {
           assistantMsg.content += d.text;
           processAiStreamMutations(aiObj, assistantMsg);
+          updateAiBrainDom(aiObj);
+        }
+      } catch (_) {}
+    });
+
+    // The agent's thinking, shown above its answer (open while it works, folded after).
+    source.addEventListener('reasoning', (e) => {
+      if (settled) return;
+      try {
+        const d = JSON.parse(e.data);
+        if (d && d.text) {
+          assistantMsg.reasoning = (assistantMsg.reasoning || '') + d.text;
+          if (assistantMsg.reasoning.length > 20000) assistantMsg.reasoning = assistantMsg.reasoning.slice(-20000);
           updateAiBrainDom(aiObj);
         }
       } catch (_) {}
@@ -3724,6 +3745,7 @@
   const LOD_UNIVERSE_BELOW = 0.3;
   const LOD_SYSTEM_BELOW = 0.6;
   let currentLod = null;
+  let maximizedSide = false;      // full view docked beside the canvas instead of over it
 
   function lodLevelFor(zoom) {
     if (zoom < LOD_UNIVERSE_BELOW) return 'universe';
@@ -3861,6 +3883,11 @@
         .then((r) => { if (r && r.entry) lastRemembered.push({ store: MAIN_MEMORY_STORE, id: r.entry.id, text }); flashCommandHint('Remembered. Say "forget that" to undo.'); })
         .catch((e) => flashCommandHint('Not remembered: ' + (e.message || String(e))));
       return 'Remembering…';
+    }
+    const beside = /^(?:preview|open|show)\s+(?:the |my )?(.+?)\s+(?:beside|on the side|at the side|side by side)$/i.exec(t) || /^preview\s+(?:the |my )?(.+)$/i.exec(t);
+    if (beside) {
+      const hit = searchObjects(beside[1])[0];
+      if (hit) { AssimilisWorld.openBeside(hit.o.id); return `Opened "${hit.o.title}" beside the canvas`; }
     }
     let m = /^(open|show( me)?|go to|goto|find|take me to|where is|where'?s)\s+(the |my )?(.+)$/i.exec(t);
     if (m) {
@@ -5838,7 +5865,8 @@
       maxHost.innerHTML = '';
       maxHost.classList.toggle('active', !!maximizedObjId);
       maxHost.classList.toggle('hidden', !maximizedObjId);
-      document.body.classList.toggle('has-maximized-obj', !!maximizedObjId);
+      maxHost.classList.toggle('side', !!maximizedObjId && maximizedSide);   // docked beside the canvas
+      document.body.classList.toggle('has-maximized-obj', !!maximizedObjId && !maximizedSide);
     }
 
     layer.innerHTML = '';
@@ -5943,8 +5971,9 @@
     let headActions;
     if (isMax) {
       headActions = `
-          <span class="obj-max-badge">Full view · Esc to exit</span>
+          <span class="obj-max-badge">${maximizedSide ? 'Beside the canvas' : 'Full view'} · Esc to exit</span>
           <div class="aw-spacer"></div>
+          ${headBtn(maximizedSide ? 'expand' : 'split', maximizedSide ? 'Full view' : 'Show beside the canvas', 'toggleSide')}
           ${headBtn('edit', 'Rename', 'renameObject')}
           ${headBtn('shrink', 'Restore size (Esc)', 'toggleMaximize', 'obj-head-btn-restore')}`;
     } else if (obj.type === 'frame') {
@@ -5963,6 +5992,7 @@
             ${headBtn('pin', obj.keepDetail ? 'Stop showing full details when zoomed out' : 'Keep showing full details when zoomed out', 'toggleKeepDetail', 'obj-pin-btn' + (obj.keepDetail ? ' on' : ''))}
             ${headBtn('edit', 'Rename', 'renameObject')}
             ${headBtn(obj.collapsed ? 'right' : 'down', obj.collapsed ? 'Expand' : 'Collapse', 'toggleCollapse', 'obj-collapse-btn')}
+            ${headBtn('split', 'Open beside the canvas', 'openBeside')}
             ${headBtn('expand', 'Full view', 'toggleMaximize')}
             ${headBtn('close', 'Delete object', 'deleteObject', 'danger')}
           </span>`;
@@ -8290,6 +8320,7 @@
             : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="22" height="22" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
+              ${m.reasoning ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${svgIcon('spark', 12)}${m.streaming && !m.content ? 'Thinking…' : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
               ${Array.isArray(m.memories) && m.memories.length ? `<details class="ai-mem"><summary>${svgIcon('memory', 12)}Used ${m.memories.length} memor${m.memories.length === 1 ? 'y' : 'ies'}</summary>${m.memories.map((x) => `<div class="ai-mem-row">${escHtml(x.text)}<span>${escHtml(x.storeName || '')}</span></div>`).join('')}</details>` : ''}
               ${body}
               ${!m.streaming && m.content ? `
@@ -10672,7 +10703,18 @@
         syncActiveInputToState(objId);
       }
       maximizedObjId = maximizedObjId === objId ? null : objId;
+      if (!maximizedObjId) maximizedSide = false;
       renderAllObjects();
+    },
+    // Open an object beside the canvas (documents, images, code, previews), still editable.
+    openBeside(objId) {
+      if (!getObject(objId)) return;
+      maximizedSide = true;
+      if (maximizedObjId !== objId) AssimilisWorld.toggleMaximize(objId); else renderAllObjects();
+    },
+    toggleSide(objId) {
+      maximizedSide = !maximizedSide;
+      if (maximizedObjId !== objId) AssimilisWorld.toggleMaximize(objId); else renderAllObjects();
     },
 
     deleteObject(objId) {
@@ -11349,6 +11391,7 @@
       const delName = item ? item.name : 'Canvas';
 
       const remaining = list.filter((c) => c.id !== cid);
+      if (cid === activeCanvasId && saveTimer) { clearTimeout(saveTimer); saveTimer = null; }   // a pending save would re-add it
       saveCanvasesList(remaining);
       try {
         localStorage.removeItem(getCanvasStorageKey(cid));
@@ -11360,7 +11403,9 @@
           if (o.type === 'ai') stopAiBrainStream(o.id);
           if (o.type === 'code') stopAsciStream(o.id);
         });
-        activeCanvasId = remaining[0].id;
+        const next = remaining.find((c) => !c.archived) || remaining[0];
+        if (next.archived) { next.archived = false; saveCanvasesList(remaining); }   // never leave you in an archived canvas
+        activeCanvasId = next.id;
         try { localStorage.setItem(ACTIVE_CANVAS_ID_KEY, activeCanvasId); } catch (_) {}
         loadWorld(() => {
           historyStack.length = 0;
@@ -11420,6 +11465,7 @@
           Canvases / Workspaces (${canvases.length})
         </div>
         ${canvases.map((c) => `
+          <div class="aw-canvas-row">
           <button onclick="AssimilisWorld.switchCanvas('${c.id}')" class="${c.id === activeCanvasId ? 'active' : ''}">
             <span class="ico">${c.id === activeCanvasId ? '✓' : svgIcon('layers', 16)}</span>
             <div style="flex:1;text-align:left">
@@ -11427,12 +11473,17 @@
               <span class="sub">${c.objectCount || 0} objects · ${c.id === activeCanvasId ? 'Active Canvas' : 'Click to Switch'}</span>
             </div>
           </button>
+          ${allCanvases.length > 1 ? `<button class="aw-canvas-del" title="Delete this canvas" aria-label="Delete canvas ${escHtml(c.name)}" onclick="event.stopPropagation();AssimilisWorld.deleteCanvasConfirm('${c.id}')">${svgIcon('trash', 14)}</button>` : ''}
+          </div>
         `).join('')}
         ${archivedCanvases.length ? `<div class="aw-menu-label">Archived (${archivedCanvases.length})</div>` + archivedCanvases.map((c) => `
+          <div class="aw-canvas-row">
           <button onclick="AssimilisWorld.switchCanvas('${c.id}')">
             <span class="ico">${svgIcon('history', 16)}</span>
             <div><strong>${escHtml(c.name)}</strong><span class="sub">${c.objectCount || 0} objects · archived, open any time</span></div>
-          </button>`).join('') : ''}
+          </button>
+          <button class="aw-canvas-del" title="Delete this canvas" aria-label="Delete canvas ${escHtml(c.name)}" onclick="event.stopPropagation();AssimilisWorld.deleteCanvasConfirm('${c.id}')">${svgIcon('trash', 14)}</button>
+          </div>`).join('') : ''}
         <hr>
         <button onclick="AssimilisWorld.createCanvasPrompt()">
           <span class="ico">${svgIcon('plus', 16)}</span>
@@ -11459,7 +11510,7 @@
           <span class="ico">🚀</span>
           <div><strong style="color:var(--accent)">Burmonte x Deriv Ad Pipeline</strong><span class="sub">10 Image Ads + PPU Transformer + Fan-Out Demux</span></div>
         </button>
-        ${canvases.length > 1 ? `
+        ${allCanvases.length > 1 ? `
         <hr>
         <button onclick="AssimilisWorld.deleteCanvasConfirm('${activeCanvasId}')">
           <span class="ico">🗑️</span>

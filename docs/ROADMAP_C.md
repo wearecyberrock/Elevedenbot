@@ -1,0 +1,74 @@
+# Roadmap C: the owner's wishlist (November 2026)
+
+Done in this round:
+* **Deleting canvases.** Every canvas, archived ones included, has its own delete button. A pending autosave can no longer bring a deleted canvas back, and deleting the canvas you are on moves you to one that is not archived.
+* **Thinking in every chat.** The agent's reasoning streams into a "Thinking" fold above each answer: open while it works, folded after.
+* **Open beside.** Any object (document, note, image, code, records) can be docked beside the canvas and edited there. Use the header button, "preview Pitch for Carol" or "open X beside" in the prompt bar, or the agent's `preview` action.
+
+The rest, in a suggested order. Each one ships with tests and is checked in a browser before it goes to main.
+
+## C1. Studio: one prompt, many outputs
+
+**Question: is it one super media object?** No, and it should not become one. Today the
+Fan-Out object makes several versions of one kind of output. Image, audio, video and
+document objects are **viewers**: they show what the agent makes with its tools. They do
+not generate media themselves.
+
+**Plan.** Add a **Studio** object. You give it one prompt (or several) and tick the kinds
+you want: images, voice/audio, video, document, slides, chart, table, code, diagram.
+* It asks the agent to make each kind in parallel.
+* Each result becomes its own object around the Studio, so it can be reused, wired and opened beside the canvas.
+* A gallery in the Studio shows everything at once.
+* Generation runs through the agent's tools and MCP servers (voice and video providers are added as MCP servers, with keys in the agent's settings).
+
+It is one place to ask, with separate objects for the results.
+
+## C2. Living charts and diagrams (the canvas should excel here)
+
+* A **Chart** object: line, bar, area, pie and live-updating series. It is fed by records, ARCI output or any wire, and animates as data arrives.
+* A **Diagram** object with Mermaid (flowcharts, sequences, mind maps, timelines, entity diagrams): text in, a drawing out, editable beside the canvas. The `wearecyberrock/mermaid` fork can be used.
+* **Understand-Anything**: turn a repository or document into a diagram of its parts on the canvas.
+
+## C3. Assimilation engine object
+
+One object that takes in **new code, skills, repositories and ideas**:
+1. Give it a source (a GitHub repo, a skill, a URL), or let it **watch for updates** to repos it knows. It uses Agent Reach for web reading.
+2. It reads and summarises the source, then proposes what to adopt.
+   * REA can be the reading and evaluation component.
+   * dembrandt can extract design tokens and brand from sites.
+3. It adds the result as a skill, a kit, an object template or a code change. Every change is shown and approved; nothing is installed silently.
+
+It is also available in chat: "assimilate wearecyberrock/rea".
+
+## C4. Wha Gwan, perfect communication
+
+* One **customer memory per contact**: what they bought, asked about and prefer, recalled whenever they write. This uses B5 memory and B6 records (Customers).
+* **Funnels**: stages from New, Interested and Quoted to Bought and Repeat, with follow-ups per stage, broadcast lists and campaigns. This reuses the Leads and Campaigns records.
+* Handles hundreds of conversations: a queue, priority, and hand-over to a person.
+* `aaron-marketing-skills` and LangBot are sources for marketing flows and channel adapters.
+
+## C5. Quantgent: a better Deriv bot (gold and synthetics first)
+
+* Strategy objects for **gold (XAU/USD)** and **synthetic indices**, taken from the
+  `Free-Dbots`, `Deriv-Bots-XML` and `DDBOt` repos. Their XML bots are converted into
+  rules Quantgent can test.
+* Backtest on history, then **demo first**, with risk limits (stake, daily loss, stop) the owner sets.
+* Live P&L and position charts on the canvas (C2).
+* Trading risks real money, so it never goes live without the owner's explicit switch.
+
+## C6. Agent delegation (Roamies, CrewAI)
+
+* The AI Brain can **hand tasks to other brains** (role brains from the kits, or new ones), watch their progress and combine the results. On the canvas this shows as wires and a task board.
+* Roamies and CrewAI show the patterns: roles, tasks, crews and hand-offs.
+* vigil can be considered for monitoring agents.
+
+## C7. Social media and marketing
+
+* Content calendar to scheduled posts through connectors, ad results back into Campaigns, and charts of what works (C2).
+
+## Notes
+
+* The repositories listed by the owner are used as references and sources. Each one is read
+  and checked before any code is adopted (licence, security).
+* Order of work: C1 Studio, then C2 charts and diagrams, C3 assimilation engine, C4 Wha Gwan,
+  C5 Quantgent, C6 delegation, C7 social. The owner can reorder.
