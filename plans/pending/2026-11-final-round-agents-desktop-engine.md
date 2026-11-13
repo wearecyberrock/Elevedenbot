@@ -221,3 +221,23 @@ Sources (read access, licences checked):
    * files;
    * login and account pages in the design language;
    * mobile layout.
+
+## Owner rule: one backend, one front end (2026-11-13)
+
+* **No embedding of the old web UI.** No iframe and no `?embed=` mode. That would keep the old screens alive forever.
+* **One backend:** the Assimilis server (`webui/api`, `webui/server.py`) is the single backend. The World already uses
+  it (chat start/stream/cancel, sessions, models, memory, approvals). It stays.
+* **The World chat gets its own renderers,** ported from the old front end into `assimilis-notes.js`, reading the
+  same stream events:
+  * thinking/reasoning blocks;
+  * clarify questions with answer buttons;
+  * approval cards (once, session, deny);
+  * Mermaid diagrams;
+  * code blocks;
+  * tool step timeline;
+  * inline images, video, audio and files.
+
+  Each output gets "drop on canvas" to become an object.
+* **When the World passes the retirement checklist above,** delete the old front-end files: `index.html` and the old
+  chat, sessions, panels, settings and boot scripts. Their tests move to World equivalents. Point `/assimilis/` at the
+  World. Keep the deleted files only in git history as the rollback.
