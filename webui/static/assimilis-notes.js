@@ -49,7 +49,8 @@
     code:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',         w: 520, h: 480 },
     asci:        { icon: '💻', label: 'ASCI (Compiler & Interpreter)',        group: 'grp-data',         w: 520, h: 480 },
     table:       { icon: '📋', label: 'Data Table',                           group: 'grp-data',         w: 400, h: 300 },
-    frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 }
+    frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 },
+    mpu:         { icon: '🗄️', label: 'MPU (Memory Processing Unit)',         group: 'grp-mpu',          w: 480, h: 520 }
   };
 
   // --------------------------------------------------------------------------
@@ -103,7 +104,8 @@
     eye:      '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
     eyeDim:   '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="3"/>',
     eyeOff:   '<path d="M3.5 3.5l17 17M10.6 5.6A10 10 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.7M6.6 6.6C4 8.4 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-    search:   '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>'
+    search:   '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+    memory:   '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>'
   };
 
   // Object type -> icon. Emoji stay in TYPE_META for text-only places (exports).
@@ -111,7 +113,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory'
   };
 
   function svgIcon(name, size) {
@@ -163,7 +165,8 @@
     { id: 'grp-math',         name: 'Math & Graphs',      color: '#7db0b5', open: true },
     { id: 'grp-circuit',      name: 'Logic Circuits',     color: '#c7a35e', open: true },
     { id: 'grp-data',         name: 'Data & ASCI',        color: '#8fae7d', open: true },
-    { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#8a9bb5', open: true }
+    { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#8a9bb5', open: true },
+    { id: 'grp-mpu',          name: 'Memory (MPU)',       color: '#a3b8d6', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -1299,6 +1302,27 @@
       }, extra || {});
     }
 
+    if (type === 'mpu') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'Memory',
+        storeId: (extra && extra.storeId) || base.id.replace(/[^A-Za-z0-9_-]/g, '-'),
+        query: '',
+        kindFilter: 'all',
+        writeKind: 'project',
+        outLimit: 8,
+        results: [],
+        stats: null,
+        status: 'idle',
+        error: '',
+        ports: (extra && extra.ports) || {
+          query: { mode: 'in',  label: 'QUERY',  side: 'left',  top: 44,  title: 'What to look up' },
+          write: { mode: 'in',  label: 'WRITE',  side: 'left',  top: 76,  title: 'Text to remember when triggered' },
+          trig:  { mode: 'in',  label: 'TRIG',   side: 'left',  top: 108, title: 'Remember WRITE, then look up QUERY' },
+          out:   { mode: 'out', label: 'MEMORY', side: 'right', top: 44,  title: 'Matching memories as text' }
+        }
+      }, extra || {});
+    }
+
     if (type === 'api') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'REST API Client',
@@ -1438,6 +1462,9 @@
       }
       case 'table': {
         return (obj.rows || []).map((r) => r.join(', ')).join('\n');
+      }
+      case 'mpu': {
+        return (obj.results || []).slice(0, obj.outLimit || 8).map((e) => `- ${e.text}`).join('\n');
       }
       default:
         return obj.title || '';
@@ -2011,6 +2038,11 @@
     if (obj.type === 'api') {
       return `[REST API Object "${obj.title}" (${obj.id}) — ${obj.method} ${obj.endpoint} | Status: ${obj.responseStatus || 'uncalled'} (${obj.elapsedMs || 0}ms)]:\n` +
         `Response Data:\n${typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || '(empty)')}`;
+    }
+    if (obj.type === 'mpu') {
+      const lines = (obj.results || []).slice(0, obj.outLimit || 8).map((e) => `- (${e.kind}) ${e.text}`);
+      return `[Memory Object (MPU) "${obj.title}" (${obj.id}) — ${obj.query ? 'matches for "' + obj.query + '"' : 'recent memories'}, ${lines.length} shown]:\n` +
+        (lines.length ? lines.join('\n') : '(no memories yet)');
     }
     return `[Object "${obj.title}" (${obj.id})]`;
   }
@@ -4036,6 +4068,7 @@
       case 'math':        return buildMathBodyHtml(obj);
       case 'code':        return buildCodeBodyHtml(obj);
       case 'table':       return buildTableBodyHtml(obj);
+      case 'mpu':         return buildMpuBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -5557,6 +5590,118 @@
     }
   }
 
+  // ---- MPU: Memory Processing Unit ----------------------------------------
+  const mpuLoaded = new Set();   // loaded this session (not saved with the world)
+  const MPU_KINDS = [['working', 'Working'], ['project', 'Project'], ['procedural', 'How-to'], ['episodic', 'History']];
+
+  function mpuApi(obj, body) {
+    return assimilisApi('/api/world/memory', Object.assign({ store: obj.storeId }, body));
+  }
+
+  function timeAgo(ts) {
+    const s = Math.max(0, Date.now() / 1000 - (ts || 0));
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s / 60) + ' min ago';
+    if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+    return Math.floor(s / 86400) + ' d ago';
+  }
+
+  function buildMpuBodyHtml(obj) {
+    const st = obj.stats || {};
+    const kindOpts = [['all', 'All kinds']].concat(MPU_KINDS)
+      .map(([k, l]) => `<option value="${k}" ${obj.kindFilter === k ? 'selected' : ''}>${l}</option>`).join('');
+    const writeOpts = MPU_KINDS.map(([k, l]) => `<option value="${k}" ${obj.writeKind === k ? 'selected' : ''}>${l}</option>`).join('');
+    const rows = (obj.results || []).map((e) => `
+      <div class="mpu-row${e.pinned ? ' pinned' : ''}">
+        <div class="mpu-row-text">${escHtml(e.text)}</div>
+        <div class="mpu-row-meta">
+          <span class="mpu-kind k-${escHtml(e.kind)}">${escHtml((MPU_KINDS.find(([k]) => k === e.kind) || [0, e.kind])[1])}</span>
+          ${(e.tags || []).map((t) => `<span class="mpu-tag">${escHtml(t)}</span>`).join('')}
+          <span class="o-muted">${escHtml(timeAgo(e.created))}${e.source ? ' · ' + escHtml(e.source) : ''}</span>
+          <span class="aw-spacer"></span>
+          <button class="obj-head-btn${e.pinned ? ' on' : ''}" title="${e.pinned ? 'Unpin' : 'Pin: always ranked first'}" onclick="AssimilisWorld.mpuPin('${obj.id}','${e.id}',${!e.pinned})">${svgIcon('pin', 13)}</button>
+          <button class="obj-head-btn danger" title="Forget" onclick="AssimilisWorld.mpuForget('${obj.id}','${e.id}')">${svgIcon('trash', 13)}</button>
+        </div>
+      </div>`).join('');
+    return `
+      <div class="mpu-shell">
+        <div class="o-toolbar">
+          <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" type="text" placeholder="Search memory" value="${escHtml(obj.query || '')}"
+            onkeydown="if(event.key==='Enter'){AssimilisWorld.mpuSearch('${obj.id}', this.value)}"></span>
+          <select onchange="AssimilisWorld.mpuSetFilter('${obj.id}', this.value)" title="Kind of memory">${kindOpts}</select>
+        </div>
+        <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || `<div class="mpu-empty">${obj.status === 'loading' ? 'Loading…' : (obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
+        <div class="mpu-add">
+          <textarea id="mpu-new-${obj.id}" rows="2" placeholder="Something to remember (no passwords or keys)"></textarea>
+          <div class="mpu-add-row">
+            <select id="mpu-kind-${obj.id}" title="Kind of memory">${writeOpts}</select>
+            <span class="aw-spacer"></span>
+            <button class="o-btn go" onclick="AssimilisWorld.mpuAdd('${obj.id}')">Remember</button>
+          </div>
+        </div>
+        <div class="o-foot">${st.count != null ? `${st.count} memories · about ${Math.ceil((st.chars || 0) / 4).toLocaleString()} tokens if all were sent` : 'Memory on this Assimilis server'}</div>
+      </div>`;
+  }
+
+  function updateMpuDom(obj) {
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) bodyEl.innerHTML = buildMpuBodyHtml(obj);
+    if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+  }
+
+  async function mpuRefresh(obj) {
+    obj.status = 'loading';
+    try {
+      const res = await mpuApi(obj, { op: 'search', query: obj.query || '', kind: obj.kindFilter === 'all' ? null : obj.kindFilter, limit: 50 });
+      obj.results = res.entries || [];
+      obj.stats = res.stats || null;
+      obj.status = 'ok';
+      obj.error = '';
+    } catch (e) {
+      obj.status = 'error';
+      obj.error = 'Memory unavailable: ' + (e.message || String(e));
+    }
+    updateMpuDom(obj);
+    saveWorld();
+  }
+
+  async function mpuAdd(objId, text, kind, source) {
+    const obj = getObject(objId);
+    if (!obj) return false;
+    const box = document.getElementById('mpu-new-' + objId);
+    const kindSel = document.getElementById('mpu-kind-' + objId);
+    const value = String(text != null ? text : (box ? box.value : '')).trim();
+    if (!value) return false;
+    try {
+      await mpuApi(obj, { op: 'add', text: value, kind: kind || (kindSel ? kindSel.value : obj.writeKind), source: source || 'canvas' });
+      if (box && text == null) box.value = '';
+      obj.error = '';
+      await mpuRefresh(obj);
+      propagateDownstreamFrom(obj.id);
+      return true;
+    } catch (e) {
+      obj.status = 'error';
+      obj.error = e.message || String(e);
+      updateMpuDom(obj);
+      return false;
+    }
+  }
+
+  // Runner: remember WRITE (if wired), then look up QUERY (or the typed query).
+  async function runMpu(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const writeIn = getPortInputData(obj.id, 'write');
+    if (writeIn && writeIn.trim()) {
+      const ok = await mpuAdd(obj.id, writeIn.trim().slice(0, 4000), obj.writeKind, 'flow');
+      if (!ok) return;
+    }
+    const queryIn = getPortInputData(obj.id, 'query');
+    if (queryIn && queryIn.trim()) obj.query = queryIn.trim().slice(0, 300);
+    await mpuRefresh(obj);
+    propagateDownstreamFrom(obj.id);
+  }
+
   // ---- 8.18 Dedicated REST API Client Object ----
   function buildApiBodyHtml(obj) {
     const isRunning = Boolean(obj.busy);
@@ -6472,6 +6617,7 @@
     if (obj.collapsed && obj.id !== maximizedObjId) return;
     if (obj.type === 'ai') updateAiBrainDom(obj);
     if (obj.type === 'graph') raf(() => drawGraphCanvas(obj));
+    if (obj.type === 'mpu' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); mpuRefresh(obj); }
     if (obj.type === 'math') renderMathKatex(obj);
     if (obj.type === 'code') updateAsciDom(obj);
     if (obj.type === 'ppu') updatePpuDom(obj);
@@ -6536,6 +6682,8 @@
         updateVideoDom(target);
       } else if (target.type === 'doc') {
         updateDocDom(target);
+      } else if (target.type === 'mpu') {
+        updateMpuDom(target);
       } else if (target.type === 'mcp') {
         const argsIn = getPortInputData(target.id, 'args');
         if (argsIn && !target.busy) {
@@ -6577,6 +6725,7 @@
     api:   { url: 'url', body: 'text', hdrs: 'json', trig: 'signal', out: 'text', stat: 'text' },
     ppu:   { clk: 'signal', stat: 'json' },
     code:  { trig: 'signal' },
+    mpu:   { query: 'text', write: 'text', trig: 'signal', out: 'text' },
     table: { out: 'table' },
     image: { ref: 'media', out: 'media' },
     audio: { out: 'media' },
@@ -6649,6 +6798,12 @@
       ok: (o) => o.compileStatus !== 'error',
       effect: (o) => (o.engineMode === 'native' ? 'code' : 'ai'),
       what: (o) => `${getAsciLanguageLabel(o)} program${o.engineMode === 'native' ? ' on the server' : ' (AI simulated)'}`
+    },
+    mpu: {
+      run: (o) => runMpu(o.id),
+      ok: (o) => o.status !== 'error',
+      effect: () => 'none',
+      what: (o) => `memory ${o.title}`
     },
     ppu: {
       run: (o, ctx) => executePpu(o.id, ctx),
@@ -7554,8 +7709,9 @@
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
       openFixedMenu(btn, `
-        <div class="aw-menu-label">Computational &amp; AI Units</div>
+        <div class="aw-menu-label">Processing Units &amp; AI</div>
         <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session wired to objects</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('mpu')"><span class="ico">${typeIcon('mpu', 16)}</span><div><strong>MPU (Memory Processing Unit)</strong><span class="sub">Memory you can wire: search, remember, pin, forget</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">${typeIcon('ppu', 16)}</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">${typeIcon('code', 16)}</span><div><strong>ASCI (Compiler &amp; Interpreter)</strong><span class="sub">Agent Simulated Compiler &amp; Interpreter — Any Language</span></div></button>
         <hr>
@@ -7649,6 +7805,10 @@
       const meta = TYPE_META[type] || TYPE_META.note;
       pushHistorySnapshot('Spawn ' + (meta.label || type));
       const placeLater = customX == null || customY == null;
+      if (meta.group && !state.groups.some((g) => g.id === meta.group)) {
+        const def = DEFAULT_GROUPS.find((g) => g.id === meta.group);
+        if (def) state.groups.push(Object.assign({}, def));
+      }
       const obj = createObjectData(type, customX ?? 0, customY ?? 0, extra);
       if (placeLater) {
         // On narrow screens, fit the new object to the visible width.
@@ -7708,6 +7868,11 @@
     },
 
     flyTo(objId) { return flyToObject(objId); },
+    mpuAdd(objId) { return mpuAdd(objId); },
+    mpuSearch(objId, q) { const o = getObject(objId); if (!o) return; o.query = String(q || '').trim(); return mpuRefresh(o); },
+    mpuSetFilter(objId, k) { const o = getObject(objId); if (!o) return; o.kindFilter = k; return mpuRefresh(o); },
+    async mpuForget(objId, entryId) { const o = getObject(objId); if (!o) return; await mpuApi(o, { op: 'forget', id: entryId }).catch(() => {}); return mpuRefresh(o); },
+    async mpuPin(objId, entryId, pinned) { const o = getObject(objId); if (!o) return; await mpuApi(o, { op: 'pin', id: entryId, pinned }).catch(() => {}); return mpuRefresh(o); },
     openSearch,
     cycleGroupLayer,
     toggleWireLayer(kind) {

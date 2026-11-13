@@ -18105,6 +18105,13 @@ def handle_post(handler, parsed) -> bool:
         logger.info("update check completed")
         return j(handler, payload)
 
+    if parsed.path == "/api/world/memory":
+        # MPU memory stores (Assimilis World): add, search, forget, pin, stats.
+        from api import world_memory
+
+        payload, status = world_memory.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path in ("/api/asci/run", "/api/mcp/execute", "/api/http/proxy"):
         # Object World runs: refuse canvas-started runs that were not approved,
         # and journal every run (what, why, outcome; never arguments or bodies).

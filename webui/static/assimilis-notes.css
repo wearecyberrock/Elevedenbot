@@ -2600,3 +2600,27 @@ body.has-maximized-obj {
   background: var(--panel); border: 1px solid var(--line2); text-shadow: none; z-index: 2;
 }
 .aw-viewport.lod-tiny .obj:is(:hover, .selected) { z-index: 9000 !important; }
+
+/* ---------------- MPU: Memory Processing Unit ---------------- */
+.mpu-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.mpu-search { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 120px; color: var(--dim); }
+.mpu-search .o-input { flex: 1; }
+.mpu-list { padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+.mpu-row { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); padding: 8px 10px; }
+.mpu-row.pinned { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.mpu-row-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.mpu-row-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 0.8em; }
+.mpu-row-meta .obj-head-btn { width: 22px; height: 22px; flex-basis: 22px; }
+.mpu-row-meta .obj-head-btn.on { color: var(--accent2); }
+.mpu-kind { padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line2); color: var(--muted); }
+.mpu-kind.k-procedural { color: var(--accent2); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.mpu-kind.k-working { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.mpu-tag { color: var(--dim); }
+.mpu-tag::before { content: "#"; }
+.mpu-empty { padding: 16px; color: var(--dim); text-align: center; line-height: 1.5; }
+.mpu-error { padding: 8px 10px; border-radius: var(--radius-sm); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.mpu-add { border-top: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.mpu-add textarea { width: 100%; resize: vertical; min-height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); padding: 6px 8px; }
+.mpu-add textarea:focus { outline: none; border-color: var(--accent); }
+.mpu-add-row { display: flex; align-items: center; gap: 6px; }
+.mpu-add-row select { height: 28px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); padding: 0 6px; }
