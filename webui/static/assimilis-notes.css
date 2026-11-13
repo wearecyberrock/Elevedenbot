@@ -2918,3 +2918,31 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-maximized-stage.side { left: auto; right: 0; width: min(50vw, 860px); background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 10px 10px 10px 0; }
 .aw-maximized-stage.side .obj.maximized { max-width: 100% !important; box-shadow: -18px 0 50px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 @media (max-width: 768px) { .aw-maximized-stage.side { width: 100%; padding: 8px; } }
+
+/* ---- Communication object --------------------------------------------- */
+.comm-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.comm-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.comm-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 38%) 1fr; }
+.comm-list { overflow: auto; border-right: 1px solid var(--line); }
+.comm-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.comm-row:hover, .comm-row.on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.comm-row .biz-main span { white-space: nowrap; }
+.comm-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 0.7em; color: var(--muted); }
+.comm-badges i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.comm-badges .b-wait { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+.comm-badges .b-hunt { background: var(--accent2); }
+.comm-badges em { font-style: normal; text-transform: capitalize; }
+.comm-conv { display: flex; flex-direction: column; min-height: 0; }
+.comm-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.comm-state { font-size: 0.76em; color: var(--muted); padding: 4px 10px; border-bottom: 1px solid var(--line); }
+.comm-msgs { flex: 1; min-height: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.comm-msg { max-width: 78%; padding: 7px 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); font-size: 0.86em; align-self: flex-start; white-space: pre-wrap; }
+.comm-msg span { display: block; font-size: 0.78em; color: var(--muted); margin-top: 3px; }
+.comm-msg.ai, .comm-msg.human, .comm-msg.agent, .comm-msg.bot { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--panel2)); }
+.comm-msg.human { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.comm-mem { font-size: 0.78em; color: var(--muted); padding: 4px 10px; border-top: 1px solid var(--line); }
+.comm-mem summary { cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+.comm-mem div { padding: 2px 0; } .comm-mem b { color: var(--text); }
+.comm-reply { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.comm-reply textarea { font: inherit; resize: vertical; }
+@media (max-width: 700px) { .comm-split { grid-template-columns: 1fr; } .comm-list { max-height: 40%; border-right: 0; border-bottom: 1px solid var(--line); } }

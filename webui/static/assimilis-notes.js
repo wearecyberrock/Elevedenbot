@@ -62,7 +62,8 @@
     sysmap:      { icon: '🌌', label: 'System view (Assimilis Memory)',       group: 'grp-tools',        w: 780, h: 580 },
     records:     { icon: '🧾', label: 'Business records',                     group: 'grp-biz',          w: 620, h: 460 },
     people:      { icon: '👥', label: 'People & positions',                   group: 'grp-biz',          w: 560, h: 560 },
-    hq:          { icon: '🏢', label: 'Business HQ',                          group: 'grp-biz',          w: 640, h: 440 }
+    hq:          { icon: '🏢', label: 'Business HQ',                          group: 'grp-biz',          w: 640, h: 440 },
+    comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 }
   };
 
   // --------------------------------------------------------------------------
@@ -140,7 +141,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat'
   };
 
   function svgIcon(name, size) {
@@ -1433,6 +1434,14 @@
       }, extra || {});
     }
 
+    if (type === 'comms') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'Inbox',
+        commAccount: '', commConv: '', commFilter: 'all', commQuery: '',
+        ports: (extra && extra.ports) || { out: { mode: 'out', label: 'INBOX', side: 'right', top: 12, title: 'Conversations and who needs a person, as text' } }
+      }, extra || {});
+    }
+
     if (type === 'people' || type === 'hq') {
       return Object.assign(base, {
         title: (extra && extra.title) || (type === 'hq' ? 'Business HQ' : 'People'),
@@ -1607,6 +1616,9 @@
       }
       case 'hq': {
         return hqReport();
+      }
+      case 'comms': {
+        return commReport(obj);
       }
       case 'people': {
         return ((obj.ppl && obj.ppl.people) || []).map((u) => `${u.name}: ${u.position || 'no position'}`).join('\n');
@@ -3822,7 +3834,7 @@
     [/^(ai|brain|ai brain|assistant)$/, 'ai'],
     [/^(tasks|scheduled tasks|jobs|schedules?|crons?)$/, 'tasks'], [/^(board|workboard|kanban)$/, 'board'],
     [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs'],
-    [/^(people|team|staff|positions|employees)$/, 'people'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
+    [/^(people|team|staff|positions|employees)$/, 'people'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
   ];
 
   function conversationObjects() {
@@ -3908,7 +3920,7 @@
         // "open logs" / "show my tasks": create the object if it does not exist yet.
         const word = m[4].toLowerCase().trim();
         const kind = SPAWN_WORDS.find(([re]) => re.test(word));
-        if (!kind || !(DASH_SPECS[kind[1]] || kind[1] === 'people' || kind[1] === 'hq')) return null;   // let the agent work it out
+        if (!kind || !(DASH_SPECS[kind[1]] || ['people', 'hq', 'comms'].includes(kind[1]))) return null;   // let the agent work it out
         const made = AssimilisWorld.spawnObject(kind[1]);
         flyToObject(made.id);
         return `Opened ${String((TYPE_META[kind[1]] || {}).label || kind[1])}`;
@@ -4591,6 +4603,153 @@
     saveWorld();
     flyToObject(frame.id);
     return frame;
+  }
+
+  // ==========================================================================
+  // C: the Communication object. One inbox for every channel the Wha Gwan hub
+  // carries (WhatsApp now; more as their adapters are built), with each
+  // customer's memory, funnel stage, take over / hand back, replies and an AI
+  // draft. Everything goes through the hub's own API, so its rules hold: you
+  // reply only after taking over, to the verified customer, and every send is
+  // tracked to delivery.
+  // ==========================================================================
+  const commRt = new Map();       // objId -> live inbox data (never saved: customer messages stay on the server)
+  const COMM_STAGES = ['new', 'interested', 'quoted', 'won', 'repeat', 'lost'];
+
+  async function acctFetch(path, body, method) {
+    const m = method || (body !== undefined ? 'POST' : 'GET');
+    const res = await fetch('/assimilis-api/v1/' + path, { method: m, credentials: 'same-origin',
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined });
+    let data = {};
+    try { data = await res.json(); } catch (_) { data = {}; }
+    if (!res.ok) {
+      const e = new Error(data.error === 'forbidden' ? 'Your account cannot do this' : data.error === 'not_found' ? 'Not available on this server' : (data.error || 'HTTP ' + res.status));
+      e.status = res.status;
+      throw e;
+    }
+    return data;
+  }
+
+  function commData(obj) {
+    if (!commRt.has(obj.id)) commRt.set(obj.id, { accounts: [], channels: [], chats: [], chat: null, desk: null, status: 'loading', error: '' });
+    return commRt.get(obj.id);
+  }
+
+  async function commRefresh(obj) {
+    const d = commData(obj);
+    d.status = 'loading';
+    updateCommDom(obj);
+    try {
+      const [acc, ch] = await Promise.all([acctFetch('wahgwan/accounts'), acctFetch('wahgwan/channels').catch(() => ({ channels: [] }))]);
+      d.accounts = acc.accounts || [];
+      d.channels = ch.channels || [];
+      if (!obj.commAccount || !d.accounts.some((a) => a.id === obj.commAccount)) obj.commAccount = d.accounts[0] ? d.accounts[0].id : '';
+      d.desk = await acctFetch('wahgwan/desk').then((x) => x.desk).catch(() => null);
+      d.chats = obj.commAccount ? (await acctFetch('wahgwan/chats?account_id=' + encodeURIComponent(obj.commAccount))).chats || [] : [];
+      d.status = 'ok';
+      d.error = '';
+      if (obj.commConv) await commOpen(obj, obj.commConv, true);
+    } catch (e) {
+      d.status = e.status === 401 || e.status === 404 || e instanceof TypeError ? 'offline' : 'error';
+      d.error = e.message || String(e);
+    }
+    updateCommDom(obj);
+    propagateDownstreamFrom(obj.id);
+  }
+
+  async function commOpen(obj, convId, quiet) {
+    const d = commData(obj);
+    obj.commConv = convId;
+    try {
+      d.chat = (await acctFetch('wahgwan/chat?account_id=' + encodeURIComponent(obj.commAccount) + '&conversation_id=' + encodeURIComponent(convId))).chat;
+      d.chatError = '';
+    } catch (e) { d.chat = null; d.chatError = e.message || String(e); }
+    if (!quiet) updateCommDom(obj);
+  }
+
+  function commHandoff(d, chat) {
+    if (!chat || !d.desk) return chat && chat.handoff ? chat.handoff : null;
+    return (d.desk.handoffs || []).find((h) => h.bot_id === chat.bot_id && h.conversation_id === chat.conversation_id) || chat.handoff || null;
+  }
+
+  function commSummary(obj) {
+    const d = commData(obj);
+    const chats = d.chats || [];
+    const byStage = {};
+    chats.forEach((c) => { const s = String(c.stage || 'new').toLowerCase(); byStage[s] = (byStage[s] || 0) + 1; });
+    return { total: chats.length, waiting: chats.filter((c) => c.ai_paused).length, hunting: chats.filter((c) => c.hunt).length, byStage };
+  }
+
+  function buildCommBodyHtml(obj) {
+    const d = commData(obj);
+    if (d.status === 'offline') return `<div class="o-pad biz-note"><b>The inbox lives on your Assimilis server.</b><br>Sign in on the server to see WhatsApp and other channels here. ${d.error ? '<br><span class="o-muted">' + escHtml(d.error) + '</span>' : ''}</div>`;
+    if (d.status === 'error') return `<div class="mpu-error">${escHtml(d.error)}</div>`;
+    if (d.status === 'loading' && !d.accounts.length) return '<div class="mpu-empty">Loading the inbox…</div>';
+    const sum = commSummary(obj);
+    const f = obj.commFilter || 'all';
+    const q = String(obj.commQuery || '').toLowerCase();
+    const chats = (d.chats || []).filter((c) => (f === 'all' || (f === 'waiting' && c.ai_paused) || (f === 'hunt' && c.hunt) || String(c.stage || 'new').toLowerCase() === f)
+      && (!q || [c.name, c.address, c.last_text].join(' ').toLowerCase().includes(q)));
+    const live = (d.channels || []).filter((c) => c.status === 'live').map((c) => c.name);
+    const soon = (d.channels || []).filter((c) => c.status !== 'live').map((c) => c.name);
+    const chip = (k, label, n) => `<button class="sm-chip${f === k ? ' on' : ''}" style="--c:var(--accent2)" onclick="AssimilisWorld.commSet('${obj.id}','commFilter','${k}')"><i></i>${escHtml(label)}${n != null ? ' ' + n : ''}</button>`;
+    const chat = d.chat && d.chat.conversation_id === obj.commConv ? d.chat : null;
+    const h = commHandoff(d, chat);
+    const canReply = h && h.ai_paused && !h.assignee_id;
+    const prof = chat ? chat.profile || {} : {};
+    const mem = Object.entries(prof.memory || {}).slice(0, 12);
+    const conv = chat ? `
+      <div class="comm-head">
+        <div class="biz-main"><b>${escHtml(prof.name || chat.address || chat.conversation_id)}</b><span>${escHtml(chat.address || '')}${prof.country ? ' · ' + escHtml(prof.country) : ''}${prof.stage ? ' · ' + escHtml(prof.stage) : ''}</span></div>
+        <button class="o-btn${prof.hunt ? ' go' : ''}" title="Hunt mode: the AI follows up to win this customer" onclick="AssimilisWorld.commHunt('${obj.id}', ${!prof.hunt})">Hunt ${prof.hunt ? 'on' : 'off'}</button>
+        ${h && h.ai_paused ? `<button class="o-btn" onclick="AssimilisWorld.commHandoffAct('${obj.id}','resolve')">Give back to AI</button>` : `<button class="o-btn go" onclick="AssimilisWorld.commHandoffAct('${obj.id}','open')">Take over</button>`}
+      </div>
+      ${h ? `<div class="comm-state">${h.ai_paused ? 'A person is handling this; the AI is paused' : 'The AI is handling this'}${h.assignee_id ? ' · assigned to ' + escHtml(h.assignee_id) : ''}${h.reason ? ' · ' + escHtml(h.reason) : ''}</div>` : ''}
+      <div class="comm-msgs" id="comm-msgs-${obj.id}">${(chat.messages || []).map((m) => `<div class="comm-msg ${escHtml(m.origin || 'customer')}"><div>${escHtml(m.text || (m.unsupported_type ? '[' + m.unsupported_type + ']' : ''))}${(m.attachments || []).length ? ' 📎' : ''}</div><span>${escHtml(m.origin || '')}${m.at ? ' · ' + escHtml(new Date(m.at * 1000).toLocaleString()) : ''}${m.delivery ? ' · ' + escHtml(m.delivery) : ''}</span></div>`).join('') || '<div class="mpu-empty">No messages yet.</div>'}</div>
+      ${mem.length ? `<details class="comm-mem"><summary>${svgIcon('memory', 12)}What Assimilis remembers about ${escHtml(prof.name || 'this customer')}</summary>${mem.map(([k, v]) => `<div><b>${escHtml(k)}</b> ${escHtml(typeof v === 'object' ? (v.value != null ? v.value : JSON.stringify(v)) : v)}</div>`).join('')}</details>` : ''}
+      <div class="comm-reply">
+        <textarea id="comm-text-${obj.id}" rows="2" maxlength="4096" placeholder="${canReply ? 'Write your reply' : 'Take over to reply yourself; the AI is answering'}" ${canReply ? '' : 'disabled'}>${escHtml(obj.commDraft || '')}</textarea>
+        <div class="dash-form-row"><button class="o-btn" onclick="AssimilisWorld.commAiDraft('${obj.id}')">${svgIcon('spark', 13)}Draft with AI</button><span class="aw-spacer"></span><button class="o-btn go" ${canReply ? '' : 'disabled'} onclick="AssimilisWorld.commReply('${obj.id}')">${svgIcon('send', 13)}Send</button></div>
+        ${obj.commMsg ? `<div class="${obj.commMsgOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.commMsg)}</div>` : ''}
+      </div>` : `<div class="mpu-empty">${d.chatError ? escHtml(d.chatError) : 'Pick a conversation.'}</div>`;
+    return `<div class="comm-shell">
+      <div class="o-toolbar">
+        <select onchange="AssimilisWorld.commSet('${obj.id}','commAccount',this.value)" aria-label="Account">${d.accounts.map((a) => `<option value="${escHtml(a.id)}" ${a.id === obj.commAccount ? 'selected' : ''}>${escHtml(a.label || a.name || a.id)} · ${escHtml(a.channel || '')}</option>`).join('') || '<option>No accounts yet</option>'}</select>
+        <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find a customer" value="${escHtml(obj.commQuery || '')}" onkeydown="if(event.key==='Enter')AssimilisWorld.commSet('${obj.id}','commQuery',this.value)"></span>
+        <span class="aw-spacer"></span>
+        <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.commRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+      </div>
+      <div class="comm-chips">${chip('all', 'All', sum.total)}${chip('waiting', 'Needs a person', sum.waiting)}${chip('hunt', 'Hunting', sum.hunting)}${COMM_STAGES.filter((s) => sum.byStage[s]).map((s) => chip(s, s[0].toUpperCase() + s.slice(1), sum.byStage[s])).join('')}</div>
+      <div class="comm-split">
+        <div class="comm-list">${chats.map((c) => `<button class="comm-row${c.conversation_id === obj.commConv ? ' on' : ''}" onclick="AssimilisWorld.commOpen('${obj.id}','${encodeURIComponent(c.conversation_id)}')">
+            <span class="biz-avatar">${escHtml(String(c.name || c.address || '?').slice(0, 1).toUpperCase())}</span>
+            <span class="biz-main"><b>${escHtml(c.name || c.address || c.conversation_id)}</b><span>${escHtml(c.last_text || '')}</span></span>
+            <span class="comm-badges">${c.ai_paused ? '<i class="b-wait" title="Needs a person"></i>' : ''}${c.hunt ? '<i class="b-hunt" title="Hunting"></i>' : ''}<em>${escHtml(c.stage || '')}</em></span></button>`).join('') || '<div class="mpu-empty">No conversations here.</div>'}</div>
+        <div class="comm-conv">${conv}</div>
+      </div>
+      <div class="o-foot">Channels live: ${escHtml(live.join(', ') || 'none yet')}${soon.length ? ' · coming: ' + escHtml(soon.join(', ')) : ''}</div>
+    </div>`;
+  }
+
+  function updateCommDom(obj) {
+    const b = document.getElementById('body-' + obj.id);
+    if (b) {
+      const ta = document.getElementById('comm-text-' + obj.id);
+      if (ta) obj.commDraft = ta.value;
+      if (document.activeElement && document.activeElement === ta) return;     // never wipe a reply being typed
+      b.innerHTML = buildCommBodyHtml(obj);
+      const msgs = document.getElementById('comm-msgs-' + obj.id);
+      if (msgs) msgs.scrollTop = msgs.scrollHeight;
+    }
+    if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+  }
+
+  function commReport(obj) {
+    const s = commSummary(obj);
+    const d = commData(obj);
+    if (d.status !== 'ok') return 'Inbox not loaded.';
+    return `Inbox: ${s.total} conversations, ${s.waiting} need a person, ${s.hunting} hunting. By stage: ${Object.entries(s.byStage).map(([k, v]) => k + ' ' + v).join(', ') || 'none'}.\n` +
+      (d.chats || []).slice(0, 20).map((c) => `- ${c.name || c.address}: "${String(c.last_text || '').slice(0, 80)}" (${c.stage || 'new'}${c.ai_paused ? ', needs a person' : ''})`).join('\n');
   }
 
   // ---- B6 part 2: the business you are signed in to ---------------------------
@@ -6047,6 +6206,7 @@
       case 'sysmap':      return buildSysmapBodyHtml(obj);
       case 'records':     return buildRecordsBodyHtml(obj);
       case 'people':      return buildPeopleBodyHtml(obj);
+      case 'comms':       return buildCommBodyHtml(obj);
       case 'hq':          return buildHqBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
@@ -9037,6 +9197,7 @@
     if (obj.type === 'sysmap') sysmapMount(obj);
     if (obj.type === 'records' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); recordsRefresh(obj); }
     if (obj.type === 'people' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); peopleRefresh(obj); }
+    if (obj.type === 'comms') { if (!mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); commRefresh(obj); } else updateCommDom(obj); }
     if (obj.type === 'hq') whenBusinessKnown().then(() => { const b = document.getElementById('body-' + obj.id); if (b) b.innerHTML = buildHqBodyHtml(obj); });
     if (obj.type === 'math') renderMathKatex(obj);
     if (obj.type === 'code') updateAsciDom(obj);
@@ -10160,6 +10321,7 @@
       openFixedMenu(btn, `
         <div class="aw-menu-label">Business kits</div>
         ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${id}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
+        <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('hq')"><span class="ico">${typeIcon('hq', 16)}</span><div><strong>Business HQ</strong><span class="sub">Today's figures from every record, alerts, people</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('people')"><span class="ico">${typeIcon('people', 16)}</span><div><strong>People &amp; positions</strong><span class="sub">Staff, what each position may do, invites, directory listing</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">A list for anything else; the agent can shape it for any job</span></div></button>
@@ -10350,6 +10512,59 @@
       if (key === 'showForm') { o.showForm = Boolean(value); updateDashDom(o); }
     },
     spawnKit(kitId, opts) { closeMenus(); return spawnKit(kitId, opts); },
+    commRefresh(id) { const o = getObject(id); if (o) commRefresh(o); },
+    commSet(id, key, value) {
+      const o = getObject(id); if (!o || !['commAccount', 'commFilter', 'commQuery'].includes(key)) return;
+      o[key] = String(value || '');
+      if (key === 'commAccount') { o.commConv = ''; commRefresh(o); } else updateCommDom(o);
+      saveWorld();
+    },
+    async commOpen(id, conv) { const o = getObject(id); if (!o) return; o.commMsg = ''; o.commDraft = ''; await commOpen(o, decodeURIComponent(conv)); saveWorld(); },
+    async commHandoffAct(id, action) {
+      const o = getObject(id); if (!o) return;
+      const d = commData(o); const chat = d.chat; if (!chat || !chat.bot_id) { toast('This conversation has no AI bot to take over from'); return; }
+      const h = commHandoff(d, chat);
+      const reason = action === 'open' ? 'Taken over in Assimilis World' : 'Handed back to the AI in Assimilis World';   // kept in the team log
+      try {
+        await acctFetch('wahgwan/handoffs', { bot_id: chat.bot_id, conversation_id: chat.conversation_id, action, version: (h && h.version) || 0, reason: reason.slice(0, 500) });
+        o.commMsg = action === 'open' ? 'You have the conversation. The AI is paused.' : 'Handed back to the AI.'; o.commMsgOk = true;
+      } catch (e) { o.commMsg = e.message || String(e); o.commMsgOk = false; }
+      await commRefresh(o);
+    },
+    async commReply(id) {
+      const o = getObject(id); if (!o) return;
+      const d = commData(o); const chat = d.chat; const ta = document.getElementById('comm-text-' + id);
+      const text = ta ? ta.value.trim() : ''; if (!chat || !text) return;
+      if (!o.commRequest || o.commRequestText !== text) { o.commRequest = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()); o.commRequestText = text; }
+      try {
+        await acctFetch('wahgwan/handoff-replies', { bot_id: chat.bot_id, conversation_id: chat.conversation_id, request_id: o.commRequest, text });
+        o.commMsg = 'Queued. Delivery shows on the message.'; o.commMsgOk = true; o.commDraft = ''; o.commRequest = '';
+        if (ta) { ta.value = ''; ta.blur(); }
+      } catch (e) { o.commMsg = e.message || String(e); o.commMsgOk = false; if (ta) ta.blur(); }
+      await commOpen(o, chat.conversation_id);
+    },
+    async commHunt(id, on) {
+      const o = getObject(id); if (!o) return; const chat = commData(o).chat; if (!chat) return;
+      try { await acctFetch('wahgwan/hunt', { account_id: o.commAccount, conversation_id: chat.conversation_id, on: Boolean(on) }); } catch (e) { toast(e.message || String(e)); }
+      await commRefresh(o);
+    },
+    // The AI drafts a reply from the conversation and what Assimilis remembers about the customer.
+    async commAiDraft(id) {
+      const o = getObject(id); if (!o) return; const chat = commData(o).chat; if (!chat) return;
+      const prof = chat.profile || {};
+      const lines = (chat.messages || []).slice(-15).map((m) => `${m.origin === 'customer' ? 'Customer' : 'Us'}: ${m.text}`).join('\n');
+      const conv = activeConversation(true);
+      openCommandPanel(true);
+      await sendAiBrainMessage(conv.id, `Draft one short, friendly reply to ${prof.name || 'this customer'} for me to send on ${chat.address || 'their channel'}. Only the reply text, no notes.\nWhat we know about them: ${JSON.stringify(prof.memory || {}).slice(0, 800)}; stage ${prof.stage || 'new'}.\nConversation:\n${lines}`);
+      for (let i = 0; i < 360 && conv.busy; i += 1) await new Promise((res) => setTimeout(res, 250));   // the answer streams in
+      const last = (conv.messages || []).slice().reverse().find((m) => m.role === 'assistant' && m.content);
+      if (last) {
+        o.commDraft = last.content.replace(/<CANVAS_MUTATE>[\s\S]*?<\/CANVAS_MUTATE>/g, '').trim();
+        o.commMsg = commHandoff(commData(o), chat) && commHandoff(commData(o), chat).ai_paused ? 'Draft ready: check it, then Send.' : 'Draft ready. Take over to send it yourself.'; o.commMsgOk = true;
+        const ta = document.getElementById('comm-text-' + id); if (ta) { ta.disabled = false; ta.value = o.commDraft; }
+        updateCommDom(o);
+      }
+    },
     async peopleAssign(id, uid, position) {
       const o = getObject(id); if (!o) return;
       try { await bizFetch('people/' + encodeURIComponent(uid), { position }); toast('Position changed'); } catch (e) { toast(e.message || String(e)); }

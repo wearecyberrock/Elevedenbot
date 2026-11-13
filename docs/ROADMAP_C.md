@@ -72,3 +72,35 @@ It is also available in chat: "assimilate wearecyberrock/rea".
   and checked before any code is adopted (licence, security).
 * Order of work: C1 Studio, then C2 charts and diagrams, C3 assimilation engine, C4 Wha Gwan,
   C5 Quantgent, C6 delegation, C7 social. The owner can reorder.
+
+## Progress
+
+* **Order agreed with the owner:**
+  1. Communication.
+  2. Education: general, for students and teachers at any school, with UWI as one connector.
+  3. Trading: demo only until the owner switches it on.
+  4. Desktop overlay, after these.
+* **Channels requested:** everything the agent can reach, plus WhatsApp, email, Instagram and Facebook DMs, and a website chat widget.
+
+### Communication object: step 1 done
+
+The **Inbox** object ("open inbox", or Add object → Communication) sits on the Wha Gwan hub API:
+* accounts, with a filter by "needs a person", "hunting" and funnel stage;
+* the conversation, with delivery state on every message;
+* **Take over** and **Give back to AI**, and a reply once you have taken over (verified recipient, tracked delivery);
+* hunt mode;
+* what Assimilis remembers about the customer;
+* **Draft with AI**, which uses the conversation and that memory and never sends by itself.
+
+Its INBOX output feeds an AI Brain. Customer messages stay on the server and are never saved into the canvas.
+
+### Communication: next
+
+Each new channel is an adapter in `organelle/channels/wahgwan/engine/adapters.py`, made of an inbound webhook and a send operation through the egress broker. Today WhatsApp is live, Gmail can only send, and the rest are marked "coming soon". In order:
+1. **Web chat widget.** Fully under our control: a script a business adds to its site, with replies through the same inbox.
+2. **Gmail inbound** (reading replies).
+3. **Telegram.**
+4. **Instagram and Facebook DMs.** Needs the owner's Meta app approval and keys.
+5. Discord, Slack, Signal, Matrix and Teams.
+
+**Bulk follow-ups and broadcasts for hundreds of customers.** These use the hub's existing per-stage policy and hunt mode, with campaign records (B6) for tracking.
