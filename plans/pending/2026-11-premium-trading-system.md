@@ -232,7 +232,7 @@ Quantgent 0.3.1-preview.2 (`components/quantgent/`) is the base:
   * four strategies, backtest, Monte Carlo and a workstation.
 * **Markets:** synthetics only (R_10 to R_100). Gold (frxXAUUSD) is not allowed yet.
 
-Built from this plan so far (pure Python, standard library only, unit tested: `organelle/quant/`):
+Built from this plan so far (pure Python, standard library only, unit tested: `organelle/quantgent/research/`):
 * `synthetic_risk.py` (**Part B**):
   * the expected value and Kelly fraction of a binary contract (no edge means no Kelly bet);
   * fractional stakes with drawdown reduction;
@@ -244,9 +244,9 @@ Built from this plan so far (pure Python, standard library only, unit tested: `o
   * support and resistance zones by clustering swing prices within k x ATR, with touches and age;
   * least-squares trendlines with R² and touch counts.
 
-### Done on 2026-11-13 (second round, `organelle/quant/`, 30 more unit tests)
+### Done on 2026-11-13 (second round, `organelle/quantgent/research/`, 30 more unit tests)
 
-Reports are in `organelle/quant/reports/` and reproduce offline from `organelle/quant/data/`.
+Reports are in `organelle/quantgent/research/reports/` and reproduce offline from `organelle/quantgent/research/data/`.
 
 1. **Gold history (1.1).**
    * `deriv_ws.py` is a read-only client for the public WebSocket (`ticks_history`, no login, no buy).

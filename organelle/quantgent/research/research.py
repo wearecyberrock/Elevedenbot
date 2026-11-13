@@ -3,6 +3,7 @@
   python -B research.py fetch      # network: Deriv public candles and ticks into data/ (no login)
   python -B research.py bots DIR... # read Deriv Bot XML files (read only, never run) -> reports/BOTS_REPORT.md
   python -B research.py gold       # walk-forward on data/frxXAUUSD_*.csv.gz -> reports/GOLD_REPORT.md
+  python -B research.py gold --from-json   # rewrite GOLD_REPORT.md from reports/gold.json without re-running
   python -B research.py synthetic  # entry rules on data/R_*_ticks.csv.gz -> reports/SYNTHETIC_REPORT.md
 
 Everything after `fetch` runs offline from the recorded files, deterministically.
@@ -276,6 +277,9 @@ def write_synthetic_report(out: dict, balance: float) -> None:
 
 # -- gold --------------------------------------------------------------------
 def cmd_gold(args) -> None:
+    if args.from_json:
+        write_gold_report(json.loads((REPORTS / "gold.json").read_text()))
+        return
     import features as ft
     import history_store as hs
     import walkforward as wf
@@ -310,7 +314,7 @@ def cmd_gold(args) -> None:
 def _srow(label: str, s: dict) -> str:
     if not s.get("n"):
         return f"| {label} | 0 | - | - | - | - | - | - |"
-    q = s["r_quantiles"]
+    q = {float(k): v for k, v in s["r_quantiles"].items()}
     return (f"| {label} | {s['n']} | {s['win_rate']:.1%} ({s['win_rate_ci'][0]:.0%}-{s['win_rate_ci'][1]:.0%}) | "
             f"{s['expectancy']:+.3f}R ({_ci(s['expectancy_ci'])}) | {s['profit_factor']:.2f} | {s['max_drawdown_r']:.1f}R | "
             f"{q[0.05]:+.2f} / {q[0.5]:+.2f} / {q[0.95]:+.2f} | {s['total_r']:+.1f}R |")
@@ -371,9 +375,10 @@ def write_gold_report(out: dict) -> None:
           "",
           ("Setups that passed every gate: " + ", ".join(f"{n} {l}" for n, l in passed) + ". They still need the demo run."
            if passed else
-           "**No gold setup passed the gates.** Nothing moves on to trade construction or demo. frxXAUUSD stays out of "
-           "Quantgent's markets. One year of data is short: every interval is wide, so this is \"no evidence of an edge\","
-           " not proof that none exists."),
+           "**No gold setup passed the gates.** One year of data is short: every interval is wide, so this is \"no evidence"
+           " of an edge\", not proof that none exists. At the owner's request Quantgent trades gold on the DEMO account"
+           " (Multipliers with a stop-loss on every position) to collect broker evidence; real-money gold stays locked"
+           " until a setup passes these gates and the demo run, and the owner approves it."),
           ""]
     (REPORTS / "GOLD_REPORT.md").write_text("\n".join(L) + "\n")
 
@@ -387,6 +392,7 @@ def main(argv=None) -> None:
     b.add_argument("dirs", nargs="+")
     g = sub.add_parser("gold")
     g.add_argument("--quick", action="store_true", help="primary configuration only")
+    g.add_argument("--from-json", action="store_true", help="rewrite the report from reports/gold.json")
     s = sub.add_parser("synthetic")
     s.add_argument("--balance", type=float, default=20.0)
     s.add_argument("--paths", type=int, default=2000)

@@ -39,7 +39,7 @@ jobs:
         working-directory: controlplane
         run: python -B -m unittest tests.test_business tests.test_webchat_api
       - name: Trading plan cores (synthetic risk, structure, history store, features, history matching, walk-forward, bot reader and strategies)
-        working-directory: organelle/quant
+        working-directory: organelle/quantgent/research
         run: python -B -m unittest discover -s tests -p 'test_*.py'
       - name: Assimilis Memory and legacy import
         working-directory: controlplane

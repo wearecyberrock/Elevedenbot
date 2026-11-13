@@ -1,7 +1,7 @@
-# organelle/quant: the trading plan's research layer
+# Quantgent research: the trading plan's research layer
 
 Pure, deterministic Python (standard library only) for `plans/pending/2026-11-premium-trading-system.md`.
-It sits in front of Quantgent (`components/quantgent/`): Quantgent executes and enforces risk; this layer
+It is part of Quantgent (`organelle/quantgent/`): the Node service executes and enforces risk; this layer
 decides, with evidence, whether anything is worth giving it. The AI never decides; it may only explain
 these results.
 
@@ -19,11 +19,11 @@ these results.
 | `research.py` | - | `fetch` (network), then offline `bots`, `gold` and `synthetic` reports into `reports/`. |
 
 ```bash
-cd organelle/quant && python -B -m unittest discover -s tests -p 'test_*.py'
+cd organelle/quantgent/research && python -B -m unittest discover -s tests -p 'test_*.py'
 ```
 
 ```bash
-cd organelle/quant && python -B research.py synthetic && python -B research.py gold
+cd organelle/quantgent/research && python -B research.py synthetic && python -B research.py gold
 ```
 
 `data/` holds the recorded public data the reports were made from, so they reproduce offline. See `NOTICE.md`.
