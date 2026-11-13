@@ -2747,3 +2747,17 @@ body.has-maximized-obj .aw-command { display: none; }
   .aw-flowbar { bottom: 72px; }
 }
 @media print { .aw-command { display: none !important; } }
+/* Conversations live in the panel unless pinned to the canvas. */
+.obj.conv-unpinned:not(.maximized) { display: none !important; }
+#cmdPin.on { color: var(--accent2); }
+.aw-cmd-head select.aw-cmd-model { font-weight: 400; font-size: 0.85em; color: var(--muted); max-width: 34%; }
+label.aw-cmd-icon { cursor: pointer; }
+.aw-cmd-files { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.cmd-file { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line2); font-size: 0.85em; box-shadow: var(--shadow); }
+.cmd-file button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); padding: 0; }
+.cmd-file button:hover { background: var(--hover); color: var(--text); }
+.cmd-past-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cmd-past-row { display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); color: var(--text); }
+.cmd-past-row:hover { border-color: var(--line2); background: var(--hover); }
+.cmd-past-row span { font-size: 0.82em; color: var(--dim); }
+.ai-msg.user.steer::before { content: "↪ "; color: var(--accent2); }

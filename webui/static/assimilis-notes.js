@@ -107,6 +107,7 @@
     eyeDim:   '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="3"/>',
     eyeOff:   '<path d="M3.5 3.5l17 17M10.6 5.6A10 10 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.7M6.6 6.6C4 8.4 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     search:   '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+    clip:     '<path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
     send:     '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
     chat:     '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/>',
     terminal: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>',
@@ -2202,7 +2203,7 @@
     return aiObj.sessionId;
   }
 
-  async function sendAiBrainMessage(objId, rawText) {
+  async function sendAiBrainMessage(objId, rawText, opts) {
     const aiObj = getObject(objId);
     if (!aiObj || aiObj.type !== 'ai') return;
     const inputEl = document.getElementById('ai-input-' + objId);
@@ -2265,7 +2266,8 @@
         `\nUser message:\n` + userText
       : userText;
 
-    aiObj.messages.push({ role: 'user', content: userText, ts: Date.now() });
+    const attachments = (opts && opts.attachments) || [];
+    aiObj.messages.push({ role: 'user', content: userText + (attachments.length ? '\n' + attachments.map((a) => '[attached: ' + a.name + ']').join(' ') : ''), ts: Date.now() });
     const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
     aiObj.messages.push(assistantMsg);
     aiObj.busy = true; updateMascotMood();
@@ -2281,6 +2283,8 @@
         goal_continuation_id: ''
       };
       if (tpuModel) startBody.model = tpuModel;
+      else if (aiObj.modelOverride) startBody.model = aiObj.modelOverride;
+      if (attachments.length) startBody.attachments = attachments;
       const startRes = await assimilisApi('/api/chat/start', startBody);
       const streamId = startRes && startRes.stream_id;
       if (!streamId) throw new Error('No stream_id returned from /api/chat/start');
@@ -3703,17 +3707,31 @@
   }
 
   async function submitCommand(raw) {
-    const text = String(raw || '').trim();
+    const text = String(raw || '').trim() || (stagedFiles.length ? 'Here are some files.' : '');
     if (!text) return;
     const input = document.getElementById('cmdInput');
     const conv0 = activeConversation(false);
-    if (conv0 && conv0.busy) { flashCommandHint('Still answering. Press stop to interrupt.'); return; }
-    const done = runLocalCommand(text);
+    if (conv0 && conv0.busy) {             // typing during an answer steers it
+      if (input) { input.value = ''; autosizeCommand(); }
+      await steerConversation(conv0, text);
+      return;
+    }
+    const done = stagedFiles.length ? null : runLocalCommand(text);
     if (input) { input.value = ''; autosizeCommand(); }
     if (done) { flashCommandHint(done); return; }
     const conv = activeConversation(true);
     openCommandPanel(true);
-    await sendAiBrainMessage(conv.id, text);
+    let attachments = [];
+    if (stagedFiles.length) {
+      try {
+        const sid = await ensureAiBrainSession(conv);
+        attachments = await uploadStagedFiles(sid);
+      } catch (e) {
+        flashCommandHint(e.message || String(e));
+        return;
+      }
+    }
+    await sendAiBrainMessage(conv.id, text, { attachments });
     renderCommandPanel();
   }
 
@@ -3750,20 +3768,26 @@
     const conv = activeConversation(false);
     const busy = Boolean(conv && conv.busy);
     if (sendBtn) {
-      sendBtn.innerHTML = svgIcon(busy ? 'stop' : 'send', 16);
-      sendBtn.title = busy ? 'Stop the answer' : 'Send (Enter)';
-      sendBtn.classList.toggle('stop', busy);
+      const typed = Boolean((document.getElementById('cmdInput') || {}).value);
+      const stop = busy && !typed;
+      sendBtn.innerHTML = svgIcon(stop ? 'stop' : 'send', 16);
+      sendBtn.title = stop ? 'Stop the answer' : (busy ? 'Send to the running answer (Enter)' : 'Send (Enter)');
+      sendBtn.classList.toggle('stop', stop);
     }
     if (!panel || panel.classList.contains('hidden')) return;
     const convs = conversationObjects();
     const title = document.getElementById('cmdConvTitle');
     if (title) {
-      title.innerHTML = convs.length
+      title.innerHTML = (convs.length
         ? convs.map((c) => `<option value="${c.id}" ${conv && c.id === conv.id ? 'selected' : ''}>${escHtml(c.title)}</option>`).join('')
-        : '<option>New conversation</option>';
+        : '<option value="">New conversation</option>') + '<option value="__past">Past chats…</option>';
     }
-    const model = document.getElementById('cmdModel');
-    if (model) model.textContent = conv && conv.modelLabel ? formatModelName(conv.modelLabel) : '';
+    const pin = document.getElementById('cmdPin');
+    if (pin) {
+      pin.classList.toggle('on', Boolean(conv && conv.pinned));
+      pin.title = conv && conv.pinned ? 'Unpin from the canvas' : 'Pin to the canvas (as an object you can wire)';
+    }
+    fillModelPicker();
     const log = document.getElementById('cmdLog');
     if (!log) return;
     const html = conv ? aiLogHtml(conv, true) : '';
@@ -3772,6 +3796,185 @@
         <span>"open UWI" · "show my memory" · "new table called Stock" · "route refund emails to support"</span>
       </div>`;
     log.scrollTop = log.scrollHeight;
+  }
+
+
+  // ---- B1: models, attachments, steering, past chats ------------------------
+  let modelCatalog = null;          // [{ id, label, group }]
+  const stagedFiles = [];           // files waiting to be sent with the next message
+
+  async function loadModelCatalog() {
+    if (modelCatalog) return modelCatalog;
+    try {
+      const data = await assimilisApi('/api/models');
+      const out = [];
+      ((data && data.groups) || []).forEach((g) => (g.models || []).forEach((m) => {
+        if (m && m.id) out.push({ id: String(m.id), label: String(m.label || m.name || m.id), group: String(g.label || g.provider || g.name || '') });
+      }));
+      modelCatalog = out;
+    } catch (_) { modelCatalog = []; }
+    return modelCatalog;
+  }
+
+  async function fillModelPicker() {
+    const sel = document.getElementById('cmdModelSel');
+    if (!sel) return;
+    const conv = activeConversation(false);
+    const cur = conv ? (conv.modelOverride || '') : '';
+    const list = await loadModelCatalog();
+    const opts = ['<option value="">Default model</option>'].concat(list.slice(0, 300).map((m) =>
+      `<option value="${escHtml(m.id)}" ${m.id === cur ? 'selected' : ''}>${escHtml(m.label)}${m.group ? ' · ' + escHtml(m.group) : ''}</option>`));
+    if (cur && !list.some((m) => m.id === cur)) opts.push(`<option value="${escHtml(cur)}" selected>${escHtml(cur)}</option>`);
+    sel.innerHTML = opts.join('');
+  }
+
+  function renderStagedFiles() {
+    const box = document.getElementById('cmdFiles');
+    if (!box) return;
+    box.innerHTML = stagedFiles.map((f, i) => `<span class="cmd-file">${svgIcon('note', 12)}${escHtml(f.name)}<button type="button" title="Remove" aria-label="Remove ${escHtml(f.name)}" onclick="AssimilisWorld.unstageFile(${i})">${svgIcon('close', 12)}</button></span>`).join('');
+    box.classList.toggle('hidden', !stagedFiles.length);
+  }
+
+  async function uploadStagedFiles(sessionId) {
+    const out = [];
+    for (const f of stagedFiles.splice(0)) {
+      const fd = new FormData();
+      fd.append('session_id', sessionId);
+      fd.append('file', f, f.name);
+      const headers = {};
+      const csrf = await ensureCsrfToken(false).catch(() => '');
+      if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
+      const res = await fetch(apiRoot() + 'api/upload', { method: 'POST', credentials: 'include', headers, body: fd });
+      let data = null;
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok || !data) throw new Error((data && data.error) || `Upload of ${f.name} failed (HTTP ${res.status})`);
+      out.push({ name: data.filename || f.name, path: data.path, mime: data.mime, size: data.size, is_image: Boolean(data.is_image) });
+    }
+    renderStagedFiles();
+    return out;
+  }
+
+  async function steerConversation(conv, text) {
+    try {
+      await assimilisApi('/api/chat/steer', { session_id: conv.sessionId, text });
+      conv.messages.push({ role: 'user', content: text, steer: true, ts: Date.now() });
+      updateAiBrainDom(conv);
+      flashCommandHint('Sent to the running answer');
+      saveWorld();
+    } catch (e) {
+      flashCommandHint('Could not steer: ' + (e.message || String(e)));
+    }
+  }
+
+  function historyCutoff() {
+    try { return Number(localStorage.getItem('assimilis-history-cutoff')) || 0; } catch (_) { return 0; }
+  }
+
+  function sessionTime(s) {
+    const t = Number(s.last_message_at || s.updated_at || s.created_at || 0);
+    return t > 1e12 ? t / 1000 : t;   // seconds
+  }
+
+  async function showPastChats(includeArchived) {
+    const log = document.getElementById('cmdLog');
+    if (!log) return;
+    log.innerHTML = '<div class="cmd-empty"><span>Loading past chats…</span></div>';
+    let sessions = [];
+    try {
+      const data = await assimilisApi('/api/sessions' + (includeArchived ? '?include_archived=1' : ''));
+      sessions = (data && data.sessions) || [];
+    } catch (e) {
+      log.innerHTML = `<div class="cmd-empty"><span>Could not load past chats: ${escHtml(e.message || String(e))}</span></div>`;
+      return;
+    }
+    const cutoff = historyCutoff();
+    const hidden = cutoff ? sessions.filter((s) => sessionTime(s) && sessionTime(s) < cutoff).length : 0;
+    const shown = includeArchived || !cutoff ? sessions : sessions.filter((s) => !sessionTime(s) || sessionTime(s) >= cutoff);
+    window.__pastChats = shown;
+    log.innerHTML = `
+      <div class="cmd-past-head"><strong>Past chats</strong>
+        ${hidden && !includeArchived ? `<button class="o-btn" onclick="AssimilisWorld.showPastChats(true)">Show ${hidden} from before the fresh start</button>` : ''}
+        <span class="aw-spacer"></span><button class="o-btn" onclick="AssimilisWorld.toggleCommandPanel(true)">Back</button></div>
+      ${shown.length ? shown.slice(0, 200).map((s, i) => `
+        <button class="cmd-past-row" onclick="AssimilisWorld.openPastChat(${i})">
+          <strong>${escHtml(s.title || 'Untitled chat')}</strong>
+          <span>${s.message_count != null ? escHtml(String(s.message_count)) + ' messages · ' : ''}${sessionTime(s) ? escHtml(new Date(sessionTime(s) * 1000).toLocaleString()) : ''}</span>
+        </button>`).join('') : '<div class="cmd-empty"><span>No past chats to show.</span></div>'}`;
+  }
+
+  function messageText(content) {
+    if (typeof content === 'string') return content;
+    if (Array.isArray(content)) return content.map((c) => (c && (c.text || (typeof c === 'string' ? c : ''))) || '').join('');
+    return content ? String(content.text || '') : '';
+  }
+
+  async function openPastChat(index) {
+    const s = (window.__pastChats || [])[index];
+    if (!s) return;
+    let conv = conversationObjects().find((c) => c.sessionId === s.session_id);
+    if (!conv) {
+      conv = newConversation(true);
+      conv.title = String(s.title || 'Past chat').slice(0, 80);
+      conv.sessionId = s.session_id;
+      try {
+        const data = await assimilisApi('/api/session?session_id=' + encodeURIComponent(s.session_id) + '&messages=1&resolve_model=0&msg_limit=40');
+        const msgs = (data && data.session && data.session.messages) || [];
+        conv.messages = msgs.filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
+          .map((m) => ({ role: m.role, content: messageText(m.content), ts: Date.now() }))
+          .filter((m) => m.content.trim());
+        if (data && data.session && data.session.model) conv.modelLabel = data.session.model;
+      } catch (e) {
+        conv.messages = [{ role: 'assistant', content: 'Could not load this chat: ' + (e.message || String(e)), error: true }];
+      }
+    }
+    state.activeConversationId = conv.id;
+    saveWorld();
+    renderSidebar();
+    openCommandPanel(true);
+  }
+
+  // ---- B2: fresh start (nothing deleted) -----------------------------------
+  async function freshStart() {
+    closeMenus();
+    const host = document.getElementById('modalHost');
+    if (!host) return;
+    host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal" role="dialog" aria-label="Fresh start">
+      <h3>Start fresh?</h3>
+      <p>You get a new, empty canvas and a clean chat list. <strong>Nothing is deleted.</strong></p>
+      <p>Your current canvases move to <em>Archived</em> in the canvas menu, where you can open them any time. Past chats are hidden from the chat list and indexed in a <em>Chat history</em> memory; "Past chats" can still show and reopen them.</p>
+      <div class="row"><button class="o-btn" onclick="AssimilisWorld.closeModal()">Cancel</button><button class="o-btn go" id="freshGo" onclick="AssimilisWorld.confirmFreshStart()">Start fresh</button></div>
+    </div></div>`;
+  }
+
+  async function confirmFreshStart() {
+    const go = document.getElementById('freshGo');
+    if (go) { go.disabled = true; go.textContent = 'Archiving…'; }
+    const cutoff = Math.floor(Date.now() / 1000);
+    // 1. Index past chats into a history memory (title, date, size, session id).
+    let indexed = 0;
+    try {
+      const data = await assimilisApi('/api/sessions?include_archived=1');
+      const sessions = ((data && data.sessions) || []).filter((s) => !sessionTime(s) || sessionTime(s) < cutoff + 1);
+      let done = new Set();
+      try { done = new Set(JSON.parse(localStorage.getItem('assimilis-history-indexed') || '[]')); } catch (_) {}
+      for (const s of sessions.slice(0, 1000)) {
+        if (!s.session_id || done.has(s.session_id)) continue;
+        const when = sessionTime(s) ? new Date(sessionTime(s) * 1000).toISOString().slice(0, 10) : 'unknown date';
+        const text = `Chat "${String(s.title || 'Untitled').slice(0, 200)}" on ${when}${s.message_count != null ? `, ${s.message_count} messages` : ''} (session ${s.session_id})`;
+        try {
+          await assimilisApi('/api/world/memory', { op: 'add', store: 'history-chats', text, kind: 'episodic', tags: ['chat-history'], source: 'fresh start' });
+          done.add(s.session_id); indexed += 1;
+        } catch (_) { /* e.g. a title that looks like a credential: skip it */ }
+      }
+      try { localStorage.setItem('assimilis-history-indexed', JSON.stringify(Array.from(done))); } catch (_) {}
+    } catch (_) { /* no server: still archive the canvases */ }
+    try { localStorage.setItem('assimilis-history-cutoff', String(cutoff)); } catch (_) {}
+    // 2. Archive every current canvas and start a new one.
+    const list = getCanvasesList().map((c) => Object.assign(c, { archived: true }));
+    saveCanvasesList(list);
+    AssimilisWorld.closeModal();
+    AssimilisWorld.createCanvas('Assimilis');
+    toast(`Fresh start. ${list.length} canvas${list.length === 1 ? '' : 'es'} archived${indexed ? `, ${indexed} past chats indexed` : ''}. Nothing was deleted.`);
   }
 
   // ---- Camera: smooth flights between places ---------------------------------
@@ -3840,7 +4043,7 @@
   // ---- Search palette (Ctrl+K or /) ------------------------------------------
   function searchObjects(query) {
     const q = String(query || '').trim().toLowerCase();
-    const rows = state.objects.map((o) => {
+    const rows = state.objects.filter((o) => !(o.isConversation && !o.pinned)).map((o) => {
       const meta = TYPE_META[o.type] || TYPE_META.note;
       const grp = state.groups.find((g) => g.id === o.groupId);
       const title = String(o.title || '').toLowerCase();
@@ -3962,7 +4165,7 @@
   function renderSidebarCanvases() {
     const container = document.getElementById('sidebarCanvasesList');
     if (!container) return;
-    const canvases = getCanvasesList();
+    const canvases = getCanvasesList().filter((c) => !c.archived || c.id === activeCanvasId);
     container.innerHTML = canvases.map((c) => {
       const isActive = c.id === activeCanvasId;
       return `
@@ -4017,7 +4220,7 @@
           ${g.open ? objs.map((o) => {
             const meta = TYPE_META[o.type] || TYPE_META.note;
             return `
-              <div class="aw-obj-item ${o.id === selectedObjId ? 'selected' : ''}" onclick="AssimilisWorld.focusObject('${o.id}')">
+              <div class="aw-obj-item ${o.id === selectedObjId ? 'selected' : ''}" onclick="AssimilisWorld.${o.isConversation && !o.pinned ? 'openConversation' : 'focusObject'}('${o.id}')">
                 <span class="aw-obj-ico">${typeIcon(o.type, 14)}</span>
                 <span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${escHtml(o.title)}</span>
                 <span style="font-size:0.78em;color:var(--dim)">${o.collapsed ? '▸' : ''}</span>
@@ -4122,7 +4325,7 @@
 
   function renderEmptyState() {
     const empty = document.getElementById('worldEmptyState');
-    if (empty) empty.classList.toggle('hidden', state.objects.length > 0);
+    if (empty) empty.classList.toggle('hidden', state.objects.some((o) => !(o.isConversation && !o.pinned)));
   }
 
   function syncActiveInputToState(objId) {
@@ -4216,6 +4419,7 @@
       (isMax ? ' maximized' : '') +
       (runStates.get(obj.id) ? ' run-' + runStates.get(obj.id).state : '') +
       (obj.keepDetail ? ' keep-detail' : '') +
+      (obj.isConversation && !obj.pinned ? ' conv-unpinned' : '') +
       (layerStateOf(obj.groupId) === 'dim' ? ' layer-dim' : '') +
       (layerStateOf(obj.groupId) === 'hidden' ? ' layer-hidden' : '') +
       (' obj-' + obj.type);
@@ -6584,7 +6788,7 @@
       const html = [];
       aiObj.messages.forEach((m, idx) => {
         if (m.role === 'user') {
-          html.push(`<div class="ai-msg user">${escHtml(m.content)}</div>`);
+          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}">${escHtml(m.content)}</div>`);
         } else {
           if (Array.isArray(m.tools) && m.tools.length) {
             m.tools.forEach((t) => {
@@ -8474,6 +8678,10 @@
           <span class="ico">${svgIcon('palette', 16)}</span>
           <div><strong>Cycle Color Skin (${escHtml(curSkin)})</strong><span class="sub">Default · Poseidon · Catppuccin · Graphite · Codex · Terracotta · Neon</span></div>
         </button>
+        <button onclick="AssimilisWorld.freshStart()">
+          <span class="ico">${svgIcon('plus', 16)}</span>
+          <div><strong>Fresh start…</strong><span class="sub">New canvas and clean chat list; nothing is deleted</span></div>
+        </button>
         <button onclick="AssimilisWorld.openRunHistory()">
           <span class="ico">${svgIcon('history', 16)}</span>
           <div><strong>Run history</strong><span class="sub">What ran, what started it, and whether it was approved</span></div>
@@ -8588,17 +8796,47 @@
 
     flyTo(objId) { return flyToObject(objId); },
     submitCommand,
+    openConversation(id) { const c = getObject(id); if (c && c.isConversation) { state.activeConversationId = id; saveWorld(); openCommandPanel(true); } },
+    showPastChats,
+    openPastChat,
+    freshStart,
+    confirmFreshStart,
+    stageFiles(input) { Array.from((input && input.files) || []).slice(0, 10).forEach((f) => stagedFiles.push(f)); if (input) input.value = ''; renderStagedFiles(); },
+    unstageFile(i) { stagedFiles.splice(i, 1); renderStagedFiles(); },
+    setConversationModel(id) { const c = activeConversation(true); c.modelOverride = String(id || ''); saveWorld(); },
+    togglePinConversation() {
+      const c = activeConversation(false);
+      if (!c) return;
+      c.pinned = !c.pinned;
+      rebuildObjectElement(c);
+      renderEmptyState();
+      renderCommandPanel();
+      saveWorld();
+      if (c.pinned) { openCommandPanel(false); flyToObject(c.id); flashCommandHint('Pinned to the canvas'); }
+    },
     newConversation() { return newConversation(false); },
     toggleCommandPanel(open) { openCommandPanel(open); },
-    autosizeCommand,
-    selectConversation(id) { const c = getObject(id); if (c && c.isConversation) { state.activeConversationId = id; saveWorld(); renderCommandPanel(); } },
+    autosizeCommand() { autosizeCommand(); renderCommandPanel(); },
+    selectConversation(id) {
+      if (id === '__past') { showPastChats(false); return; }
+      const c = getObject(id);
+      if (c && c.isConversation) { state.activeConversationId = id; saveWorld(); renderCommandPanel(); }
+    },
     commandSendOrStop() {
       const conv = activeConversation(false);
-      if (conv && conv.busy) { stopAiBrainStream(conv.id); return; }
       const el = document.getElementById('cmdInput');
-      submitCommand(el ? el.value : '');
+      const text = el ? el.value : '';
+      // While an answer runs: text steers it, an empty send stops it.
+      if (conv && conv.busy && !text.trim() && !stagedFiles.length) { stopAiBrainStream(conv.id); return; }
+      submitCommand(text);
     },
-    expandConversation() { const c = activeConversation(false); if (c) { openCommandPanel(false); flyToObject(c.id).then(() => { if (maximizedObjId !== c.id) AssimilisWorld.toggleMaximize(c.id); }); } },
+    expandConversation() {
+      const c = activeConversation(false);
+      if (!c) return;
+      openCommandPanel(false);
+      if (!c.pinned) { if (maximizedObjId !== c.id) AssimilisWorld.toggleMaximize(c.id); return; }
+      flyToObject(c.id).then(() => { if (maximizedObjId !== c.id) AssimilisWorld.toggleMaximize(c.id); });
+    },
     mpuAdd(objId) { return mpuAdd(objId); },
     arciSet(objId, key, value) {
       const o = getObject(objId);
@@ -9296,12 +9534,13 @@
       saveWorld();
     },
     fitWorld() {
-      if (!state.objects.length) { this.resetView(); return; }
+      const shown = state.objects.filter((o) => !(o.isConversation && !o.pinned));
+      if (!shown.length) { this.resetView(); return; }
       const vp = document.getElementById('worldViewport');
       if (!vp) return;
       const r = vp.getBoundingClientRect();
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      state.objects.forEach((o) => {
+      shown.forEach((o) => {
         minX = Math.min(minX, o.x);
         minY = Math.min(minY, o.y);
         maxX = Math.max(maxX, o.x + (o.w || 420));
@@ -9474,7 +9713,9 @@
     openCanvasMenu(ev) {
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('canvasMenuBtn') || document.getElementById('worldNameInput');
-      const canvases = getCanvasesList();
+      const allCanvases = getCanvasesList();
+      const canvases = allCanvases.filter((c) => !c.archived || c.id === activeCanvasId);
+      const archivedCanvases = allCanvases.filter((c) => c.archived && c.id !== activeCanvasId);
       const curMeta = getCanvasMeta(activeCanvasId);
       const curName = state.worldName || (curMeta ? curMeta.name : 'Main Canvas');
 
@@ -9491,17 +9732,22 @@
             </div>
           </button>
         `).join('')}
+        ${archivedCanvases.length ? `<div class="aw-menu-label">Archived (${archivedCanvases.length})</div>` + archivedCanvases.map((c) => `
+          <button onclick="AssimilisWorld.switchCanvas('${c.id}')">
+            <span class="ico">${svgIcon('history', 16)}</span>
+            <div><strong>${escHtml(c.name)}</strong><span class="sub">${c.objectCount || 0} objects · archived, open any time</span></div>
+          </button>`).join('') : ''}
         <hr>
         <button onclick="AssimilisWorld.createCanvasPrompt()">
-          <span class="ico">＋</span>
+          <span class="ico">${svgIcon('plus', 16)}</span>
           <div><strong>New Empty Canvas</strong><span class="sub">Create a fresh clean canvas workspace</span></div>
         </button>
         <button onclick="AssimilisWorld.duplicateCanvas()">
-          <span class="ico">📋</span>
+          <span class="ico">${svgIcon('layers', 16)}</span>
           <div><strong>Duplicate Current Canvas</strong><span class="sub">Clone all objects and wires to a new canvas</span></div>
         </button>
         <button onclick="AssimilisWorld.renameCanvasPrompt()">
-          <span class="ico">✏️</span>
+          <span class="ico">${svgIcon('edit', 16)}</span>
           <div><strong>Rename Current Canvas</strong><span class="sub">Change name of "${escHtml(curName)}"</span></div>
         </button>
         <hr>

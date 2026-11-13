@@ -36,7 +36,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.20.0-prompt">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.21.0-b1b2">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -136,8 +136,9 @@
       <div class="aw-cmd-head">
         <span data-ic="chat"></span>
         <select id="cmdConvTitle" aria-label="Conversation" onchange="AssimilisWorld.selectConversation(this.value)"></select>
-        <span class="aw-cmd-model" id="cmdModel"></span>
+        <select id="cmdModelSel" class="aw-cmd-model" aria-label="Model" title="Model for this conversation" onchange="AssimilisWorld.setConversationModel(this.value)"><option value="">Default model</option></select>
         <span class="aw-spacer"></span>
+        <button class="obj-head-btn" id="cmdPin" title="Pin to the canvas" aria-label="Pin to the canvas" onclick="AssimilisWorld.togglePinConversation()"><span data-ic="pin" data-ic-size="15"></span></button>
         <button class="obj-head-btn" title="New conversation" aria-label="New conversation" onclick="AssimilisWorld.newConversation()"><span data-ic="plus" data-ic-size="15"></span></button>
         <button class="obj-head-btn" title="Open as a full view" aria-label="Open as a full view" onclick="AssimilisWorld.expandConversation()"><span data-ic="expand" data-ic-size="15"></span></button>
         <button class="obj-head-btn" title="Hide (Esc)" aria-label="Hide conversation" onclick="AssimilisWorld.toggleCommandPanel(false)"><span data-ic="down" data-ic-size="15"></span></button>
@@ -145,8 +146,10 @@
       <div class="aw-cmd-log" id="cmdLog"></div>
     </div>
     <div class="aw-cmd-hint" id="cmdHint" role="status" aria-live="polite"></div>
+    <div class="aw-cmd-files hidden" id="cmdFiles"></div>
     <form class="aw-cmd-bar" onsubmit="event.preventDefault();AssimilisWorld.commandSendOrStop()">
       <button type="button" class="aw-cmd-icon" title="Show or hide the conversation" aria-label="Show or hide the conversation" onclick="AssimilisWorld.toggleCommandPanel()"><span data-ic="chat"></span></button>
+      <label class="aw-cmd-icon" title="Attach files" aria-label="Attach files"><span data-ic="clip"></span><input type="file" multiple hidden onchange="AssimilisWorld.stageFiles(this)"></label>
       <textarea id="cmdInput" rows="1" placeholder="Ask Assimilis, or say what to do…" aria-label="Ask Assimilis"
         oninput="AssimilisWorld.autosizeCommand()"
         onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();AssimilisWorld.commandSendOrStop();}else if(event.key==='Escape'){AssimilisWorld.toggleCommandPanel(false);this.blur();}"></textarea>
@@ -191,6 +194,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.20.0-prompt"></script>
+  <script src="assimilis-notes.js?v=0.21.0-b1b2"></script>
 </body>
 </html>

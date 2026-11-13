@@ -43,3 +43,27 @@ Zoom levels: `lodLevelFor()`, `summaryHtml()`, CSS `.lod-universe` / `.lod-syste
 Camera: `animateCamera()`, `flyToObject()`. Search: `searchObjects()`,
 `openSearch()`. Layers: `state.layers`, `layerStateOf()`, `applyLayers()`.
 Tests: `webui/tests/test_object_world_zoom_layers.py`.
+
+## The prompt bar (the canvas is the chat)
+
+Type in the bar at the bottom (or press **/**):
+
+* **Plain commands act at once, with no AI call:** "open stock", "show my memory",
+  "go to Pitch Deck", "new table called Stock", "new chat", "show everything".
+* **Anything else is a conversation with Assimilis.** It appears in the panel above
+  the bar; the agent also sees a short list of what is on the canvas, so it can take
+  you to objects, create them and wire them.
+* **Conversations live in the panel**: switch between them, start new ones, or pick
+  **Past chats…** to reopen any earlier chat. A conversation only appears on the
+  canvas if you **pin** it (then you can wire it like an AI Brain).
+* **Model**: choose per conversation in the panel header.
+* **Files**: the paperclip attaches files to your next message.
+* **While an answer runs**: typing and pressing Enter sends your message to the
+  running answer (steering); the button with nothing typed stops it.
+
+## Fresh start
+
+**World menu → Fresh start…** gives you a new, empty canvas and a clean chat list.
+Nothing is deleted: earlier canvases move to **Archived** in the canvas menu, and
+earlier chats are hidden from the chat list, indexed in a *Chat history* memory
+(title, date, size), and can still be shown and reopened from **Past chats…**.
