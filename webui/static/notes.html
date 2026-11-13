@@ -36,7 +36,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.19.0-units">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.20.0-prompt">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -101,7 +101,7 @@
     <div class="aw-empty" id="worldEmptyState">
       <img class="aw-empty-logo" src="brand/assimilis-logo-animated.svg" width="88" height="88" alt="">
       <h2>An empty world</h2>
-      <p>Add objects and wire their ports together. Each object is a tool: an AI Brain, a PPU, code, a note, an API call, a circuit.</p>
+      <p>Type in the bar below to ask anything or say what to make. Or add objects and wire them together: each object is a working tool.</p>
       <div class="aw-empty-actions">
         <button class="aw-btn primary" onclick="AssimilisWorld.openSpawnMenu(event)"><span data-ic="plus"></span>Add object</button>
         <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('ai')"><span data-ic="spark"></span>AI Brain</button>
@@ -128,6 +128,30 @@
     <button class="aw-btn" onclick="AssimilisWorld.undoInk()"><span data-ic="undo"></span>Undo</button>
     <button class="aw-btn" onclick="AssimilisWorld.clearInk()"><span data-ic="trash"></span>Clear</button>
     <button class="aw-btn primary" onclick="AssimilisWorld.toggleInkMode(false)">Done</button>
+  </div>
+
+  <!-- Prompt bar: the canvas is the chat. Ask, or say where to go / what to make. -->
+  <div class="aw-command" id="worldCommand">
+    <div class="aw-cmd-panel hidden" id="cmdPanel" role="region" aria-label="Conversation">
+      <div class="aw-cmd-head">
+        <span data-ic="chat"></span>
+        <select id="cmdConvTitle" aria-label="Conversation" onchange="AssimilisWorld.selectConversation(this.value)"></select>
+        <span class="aw-cmd-model" id="cmdModel"></span>
+        <span class="aw-spacer"></span>
+        <button class="obj-head-btn" title="New conversation" aria-label="New conversation" onclick="AssimilisWorld.newConversation()"><span data-ic="plus" data-ic-size="15"></span></button>
+        <button class="obj-head-btn" title="Open as a full view" aria-label="Open as a full view" onclick="AssimilisWorld.expandConversation()"><span data-ic="expand" data-ic-size="15"></span></button>
+        <button class="obj-head-btn" title="Hide (Esc)" aria-label="Hide conversation" onclick="AssimilisWorld.toggleCommandPanel(false)"><span data-ic="down" data-ic-size="15"></span></button>
+      </div>
+      <div class="aw-cmd-log" id="cmdLog"></div>
+    </div>
+    <div class="aw-cmd-hint" id="cmdHint" role="status" aria-live="polite"></div>
+    <form class="aw-cmd-bar" onsubmit="event.preventDefault();AssimilisWorld.commandSendOrStop()">
+      <button type="button" class="aw-cmd-icon" title="Show or hide the conversation" aria-label="Show or hide the conversation" onclick="AssimilisWorld.toggleCommandPanel()"><span data-ic="chat"></span></button>
+      <textarea id="cmdInput" rows="1" placeholder="Ask Assimilis, or say what to do…" aria-label="Ask Assimilis"
+        oninput="AssimilisWorld.autosizeCommand()"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();AssimilisWorld.commandSendOrStop();}else if(event.key==='Escape'){AssimilisWorld.toggleCommandPanel(false);this.blur();}"></textarea>
+      <button type="submit" class="aw-cmd-send" id="cmdSend" title="Send (Enter)" aria-label="Send"><span data-ic="send"></span></button>
+    </form>
   </div>
 
   <!-- Flow progress: shown while a chain of triggered objects runs. -->
@@ -167,6 +191,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.19.0-units"></script>
+  <script src="assimilis-notes.js?v=0.20.0-prompt"></script>
 </body>
 </html>

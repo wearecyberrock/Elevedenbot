@@ -107,6 +107,8 @@
     eyeDim:   '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="3"/>',
     eyeOff:   '<path d="M3.5 3.5l17 17M10.6 5.6A10 10 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.7M6.6 6.6C4 8.4 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     search:   '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+    send:     '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
+    chat:     '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/>',
     terminal: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>',
     gauge:    '<path d="M4.2 16.5a8.2 8.2 0 1 1 15.6 0"/><path d="M12 16.2l4.2-5.2"/><circle cx="12" cy="16.2" r="1.4"/>',
     memory:   '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>'
@@ -171,7 +173,8 @@
     { id: 'grp-data',         name: 'Data & ASCI',        color: '#8fae7d', open: true },
     { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#8a9bb5', open: true },
     { id: 'grp-mpu',          name: 'Memory (MPU)',       color: '#a3b8d6', open: true },
-    { id: 'grp-tpu',          name: 'Efficiency (TPU)',   color: '#d4b483', open: true }
+    { id: 'grp-tpu',          name: 'Efficiency (TPU)',   color: '#d4b483', open: true },
+    { id: 'grp-convo',        name: 'Conversations',      color: '#5fb08f', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -2242,10 +2245,18 @@
       `• Configure Audio: <CANVAS_MUTATE>{"action":"edit_audio", "id":"<objId>", "prompt":"...", "genre":"synthwave"}</CANVAS_MUTATE>\n` +
       `• Compile Document: <CANVAS_MUTATE>{"action":"edit_doc", "id":"<objId>", "outline":"..."}</CANVAS_MUTATE>\n` +
       `• Wire / Connect Objects: <CANVAS_MUTATE>{"action":"connect", "from":"<id1>", "to":"<id2>", "bidirectional":true}</CANVAS_MUTATE>\n` +
+      `• Create an object: <CANVAS_MUTATE>{"action":"spawn", "type":"note"|"table"|"mpu"|"tpu"|"ppu"|"arci"|"code"|"api"|"mcp"|"graph"|"math"|"circuit"|"frame"|"ai", "title":"..."}</CANVAS_MUTATE>\n` +
       `• Take the user to an object: <CANVAS_MUTATE>{"action":"focus", "id":"<objId>"}</CANVAS_MUTATE> or {"action":"focus", "query":"<name or topic>"}\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
 
+    // Conversations from the prompt bar see a compact index of the canvas, so the
+    // agent can take the user to objects, create them and wire them by id.
+    if (aiObj.isConversation) {
+      const index = state.objects.filter((o) => !o.isConversation).slice(0, 80)
+        .map((o) => `${o.id} | ${o.type} | ${String(o.title || '').slice(0, 60)}`);
+      contextSummaries.unshift(`[Canvas objects (id | type | title), ${state.objects.length} in total]:\n` + (index.length ? index.join('\n') : '(the canvas is empty)'));
+    }
     const fullOutgoingPrompt = contextSummaries.length
       ? `[Assimilis Object World — Wired Context (${contextSummaries.length} connected object${contextSummaries.length === 1 ? '' : 's'})]\n` +
         contextSummaries.join('\n\n') +
@@ -3623,6 +3634,144 @@
 
   function refreshAllSummaries() {
     state.objects.forEach((o) => refreshSummary(o.id));
+  }
+
+
+  // ==========================================================================
+  // Prompt bar: the canvas is the chat. Plain commands act at once (no model
+  // call); everything else goes to the active conversation (an AI Brain object).
+  // ==========================================================================
+  const SPAWN_WORDS = [
+    [/^(note|page|doc(ument)?)$/, 'note'], [/^(table|sheet|spreadsheet)$/, 'table'], [/^(graph|plot|chart)$/, 'graph'],
+    [/^(memory|mpu)$/, 'mpu'], [/^(tpu|token processor|context filter)$/, 'tpu'], [/^(ppu|router|decision)$/, 'ppu'],
+    [/^(arci|program|script)$/, 'arci'], [/^(asci|code|lesson)$/, 'code'], [/^(api|request|rest api)$/, 'api'],
+    [/^(mcp|tool)$/, 'mcp'], [/^(circuit|logic circuit|gate)$/, 'circuit'], [/^(math|formula)$/, 'math'],
+    [/^(frame|group)$/, 'frame'], [/^(image|picture)$/, 'image'], [/^(audio|sound)$/, 'audio'], [/^(video)$/, 'video'],
+    [/^(ai|brain|ai brain|assistant)$/, 'ai']
+  ];
+
+  function conversationObjects() {
+    return state.objects.filter((o) => o.isConversation);
+  }
+
+  function activeConversation(create) {
+    let conv = getObject(state.activeConversationId);
+    if ((!conv || !conv.isConversation) && create) conv = newConversation(true);
+    return conv && conv.isConversation ? conv : null;
+  }
+
+  function newConversation(silent) {
+    if (!state.groups.some((g) => g.id === 'grp-convo')) state.groups.push(Object.assign({}, DEFAULT_GROUPS.find((g) => g.id === 'grp-convo')));
+    const vp = document.getElementById('worldViewport');
+    const r = vp.getBoundingClientRect();
+    const others = conversationObjects();
+    // Conversations live in a column to the left of the view, out of the way.
+    const x = (r.width * 0.05 - state.panX) / state.zoom - 520;
+    const y = (r.height * 0.1 - state.panY) / state.zoom + others.length * 40;
+    const conv = AssimilisWorld.spawnObject('ai', x, y, { title: 'Conversation ' + (others.length + 1), isConversation: true, groupId: 'grp-convo' });
+    state.activeConversationId = conv.id;
+    renderSidebar();
+    saveWorld();
+    if (!silent) { openCommandPanel(true); flashCommandHint('New conversation'); }
+    return conv;
+  }
+
+  // Commands that need no model: go to / open / show, new <object>, overview.
+  function runLocalCommand(text) {
+    const t = text.trim().replace(/^\/+\s*/, '').replace(/[.!?]+$/, '');   // "/open x" works too
+    const lower = t.toLowerCase();
+    if (/^(new|start a new|start new) (chat|conversation)$/.test(lower)) { newConversation(false); return 'Started a new conversation'; }
+    if (/^(show everything|overview|zoom out|fit|show all)$/.test(lower)) { AssimilisWorld.fitWorld(); return 'Showing everything'; }
+    let m = /^(open|show( me)?|go to|goto|find|take me to|where is|where'?s)\s+(the |my )?(.+)$/i.exec(t);
+    if (m) {
+      const hit = searchObjects(m[4])[0];
+      if (!hit) return null;   // let the agent work it out
+      const open = /^open/i.test(m[1]);
+      flyToObject(hit.o.id).then(() => { if (open && maximizedObjId !== hit.o.id) AssimilisWorld.toggleMaximize(hit.o.id); });
+      return `${open ? 'Opened' : 'Showing'} "${hit.o.title}"`;
+    }
+    m = /^(new|add|create|make)\s+(an?\s+|another\s+)?(.+?)(\s+(called|named)\s+(.+))?$/i.exec(t);
+    if (m) {
+      const word = m[3].toLowerCase().trim();
+      const found = SPAWN_WORDS.find(([re]) => re.test(word));
+      if (!found) return null;
+      const obj = AssimilisWorld.spawnObject(found[1], undefined, undefined, m[6] ? { title: m[6].trim().slice(0, 80) } : undefined);
+      flyToObject(obj.id);
+      return `Added ${TYPE_META[found[1]] ? String(TYPE_META[found[1]].label).replace(/\s*\(.*\)\s*$/, '') : found[1]} "${obj.title}"`;
+    }
+    return null;
+  }
+
+  async function submitCommand(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return;
+    const input = document.getElementById('cmdInput');
+    const conv0 = activeConversation(false);
+    if (conv0 && conv0.busy) { flashCommandHint('Still answering. Press stop to interrupt.'); return; }
+    const done = runLocalCommand(text);
+    if (input) { input.value = ''; autosizeCommand(); }
+    if (done) { flashCommandHint(done); return; }
+    const conv = activeConversation(true);
+    openCommandPanel(true);
+    await sendAiBrainMessage(conv.id, text);
+    renderCommandPanel();
+  }
+
+  function flashCommandHint(text) {
+    const el = document.getElementById('cmdHint');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(flashCommandHint._t);
+    flashCommandHint._t = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  function autosizeCommand() {
+    const el = document.getElementById('cmdInput');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(160, el.scrollHeight) + 'px';
+  }
+
+  function openCommandPanel(open) {
+    const panel = document.getElementById('cmdPanel');
+    if (!panel) return;
+    const want = open == null ? panel.classList.contains('hidden') : open;
+    panel.classList.toggle('hidden', !want);
+    const wrap = document.getElementById('worldCommand');
+    if (wrap) wrap.classList.toggle('panel-open', want);
+    if (want) renderCommandPanel();
+  }
+
+  function renderCommandPanel() {
+    if (typeof document === 'undefined') return;
+    const panel = document.getElementById('cmdPanel');
+    const sendBtn = document.getElementById('cmdSend');
+    const conv = activeConversation(false);
+    const busy = Boolean(conv && conv.busy);
+    if (sendBtn) {
+      sendBtn.innerHTML = svgIcon(busy ? 'stop' : 'send', 16);
+      sendBtn.title = busy ? 'Stop the answer' : 'Send (Enter)';
+      sendBtn.classList.toggle('stop', busy);
+    }
+    if (!panel || panel.classList.contains('hidden')) return;
+    const convs = conversationObjects();
+    const title = document.getElementById('cmdConvTitle');
+    if (title) {
+      title.innerHTML = convs.length
+        ? convs.map((c) => `<option value="${c.id}" ${conv && c.id === conv.id ? 'selected' : ''}>${escHtml(c.title)}</option>`).join('')
+        : '<option>New conversation</option>';
+    }
+    const model = document.getElementById('cmdModel');
+    if (model) model.textContent = conv && conv.modelLabel ? formatModelName(conv.modelLabel) : '';
+    const log = document.getElementById('cmdLog');
+    if (!log) return;
+    const html = conv ? aiLogHtml(conv, true) : '';
+    log.innerHTML = html || `<div class="cmd-empty">
+        <strong>Ask anything, or tell the canvas what to do.</strong>
+        <span>"open UWI" · "show my memory" · "new table called Stock" · "route refund emails to support"</span>
+      </div>`;
+    log.scrollTop = log.scrollHeight;
   }
 
   // ---- Camera: smooth flights between places ---------------------------------
@@ -6422,33 +6571,10 @@
     `;
   }
 
-  function updateAiBrainDom(aiObj) {
-    const sessEl = document.getElementById('ai-sess-' + aiObj.id);
-    if (sessEl) {
-      sessEl.innerHTML = aiObj.sessionId ? '<span class="o-live"></span>' + escHtml(aiObj.sessionId.slice(0, 14)) : 'Assimilis Agent';
-    }
-    const modelEl = document.getElementById('ai-model-' + aiObj.id);
-    if (modelEl) {
-      const modelTag = aiObj.modelLabel ? formatModelName(aiObj.modelLabel) : '';
-      if (modelTag) {
-        modelEl.textContent = modelTag;
-        modelEl.style.display = '';
-      } else {
-        modelEl.style.display = 'none';
-      }
-    }
-    const ctxEl = document.getElementById('ai-ctx-' + aiObj.id);
-    if (ctxEl) {
-      const upstream = getUpstreamObjects(aiObj.id);
-      ctxEl.innerHTML = upstream.length
-        ? upstream.map((u) => `<span class="o-chip">${escHtml(u.title)}</span>`).join('')
-        : `<span class="o-muted">Wire any object's ● OUT port to ● IN to auto-attach live context</span>`;
-    }
-    const logEl = document.getElementById('ai-log-' + aiObj.id);
-    if (!logEl) return;
-
+  // Message list of an AI Brain / conversation (also used by the prompt bar panel).
+  function aiLogHtml(aiObj, compact) {
     if (!aiObj.messages || !aiObj.messages.length) {
-      logEl.innerHTML = `
+      return compact ? '' : `
         <div class="o-muted" style="padding:12px;border:1px dashed var(--line2);border-radius:10px;line-height:1.55;">
           <strong>Assimilis AI Brain Chat</strong><br>
           Ask anything or wire <strong>Note</strong>, <strong>Graph</strong>, <strong>Logic Circuit</strong>, <strong>Math</strong>, <strong>Code</strong>, or <strong>Table</strong> objects into this brain's left port (<code>● IN</code>). Every message you send uses your live Assimilis agent session and tools.
@@ -6495,9 +6621,37 @@
           </div>
         `);
       }
-      logEl.innerHTML = html.join('');
-      logEl.scrollTop = logEl.scrollHeight;
+      return html.join('');
     }
+  }
+
+  function updateAiBrainDom(aiObj) {
+    const sessEl = document.getElementById('ai-sess-' + aiObj.id);
+    if (sessEl) {
+      sessEl.innerHTML = aiObj.sessionId ? '<span class="o-live"></span>' + escHtml(aiObj.sessionId.slice(0, 14)) : 'Assimilis Agent';
+    }
+    const modelEl = document.getElementById('ai-model-' + aiObj.id);
+    if (modelEl) {
+      const modelTag = aiObj.modelLabel ? formatModelName(aiObj.modelLabel) : '';
+      if (modelTag) {
+        modelEl.textContent = modelTag;
+        modelEl.style.display = '';
+      } else {
+        modelEl.style.display = 'none';
+      }
+    }
+    const ctxEl = document.getElementById('ai-ctx-' + aiObj.id);
+    if (ctxEl) {
+      const upstream = getUpstreamObjects(aiObj.id);
+      ctxEl.innerHTML = upstream.length
+        ? upstream.map((u) => `<span class="o-chip">${escHtml(u.title)}</span>`).join('')
+        : `<span class="o-muted">Wire any object's ● OUT port to ● IN to auto-attach live context</span>`;
+    }
+    if (aiObj.isConversation) renderCommandPanel();
+    const logEl = document.getElementById('ai-log-' + aiObj.id);
+    if (!logEl) return;
+    logEl.innerHTML = aiLogHtml(aiObj, false);
+    logEl.scrollTop = logEl.scrollHeight;
 
     // Update Send/Stop button in composer
     const compose = logEl.parentElement && logEl.parentElement.querySelector('.ai-compose');
@@ -8433,6 +8587,18 @@
     },
 
     flyTo(objId) { return flyToObject(objId); },
+    submitCommand,
+    newConversation() { return newConversation(false); },
+    toggleCommandPanel(open) { openCommandPanel(open); },
+    autosizeCommand,
+    selectConversation(id) { const c = getObject(id); if (c && c.isConversation) { state.activeConversationId = id; saveWorld(); renderCommandPanel(); } },
+    commandSendOrStop() {
+      const conv = activeConversation(false);
+      if (conv && conv.busy) { stopAiBrainStream(conv.id); return; }
+      const el = document.getElementById('cmdInput');
+      submitCommand(el ? el.value : '');
+    },
+    expandConversation() { const c = activeConversation(false); if (c) { openCommandPanel(false); flyToObject(c.id).then(() => { if (maximizedObjId !== c.id) AssimilisWorld.toggleMaximize(c.id); }); } },
     mpuAdd(objId) { return mpuAdd(objId); },
     arciSet(objId, key, value) {
       const o = getObject(objId);
@@ -9952,6 +10118,7 @@
   // ==========================================================================
   function boot() {
     hydrateIcons();
+    setTimeout(renderCommandPanel, 0);
     applyMascotVisibility();
     backupAndWipeLegacyIfNeeded();
     // Pre-warm CSRF token from same-origin Assimilis WebUI session
@@ -9998,9 +10165,15 @@
           // Global Canvas Undo / Redo shortcuts
           const isMod = e.ctrlKey || e.metaKey;
           const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
-          if ((isMod && (e.key === 'k' || e.key === 'K')) || (!isMod && !typing && e.key === '/')) {
+          if (isMod && (e.key === 'k' || e.key === 'K')) {
             e.preventDefault();
             openSearch();
+            return;
+          }
+          if (!isMod && !typing && e.key === '/') {
+            e.preventDefault();
+            const ci = document.getElementById('cmdInput');
+            if (ci) ci.focus();
             return;
           }
           if (isMod && (e.key === 'z' || e.key === 'Z')) {

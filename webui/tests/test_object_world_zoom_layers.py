@@ -57,10 +57,10 @@ def test_camera_flights_can_be_interrupted():
 
 def test_search_palette_and_shortcuts():
     assert 'id="searchBtn"' in HTML and "AssimilisWorld.openSearch()" in HTML
-    keys = block(JS, "const typing = e.target", "openSearch();")
-    assert "'k'" in keys and "'/'" in keys
-    # typing in a field must not open search on "/"
-    assert "!typing && e.key === '/'" in keys
+    keys = block(JS, "const typing = e.target", "if (ci) ci.focus();")
+    assert "'k'" in keys and "openSearch();" in keys            # Ctrl+K: search
+    # "/" focuses the prompt bar, but not while typing in a field
+    assert "!typing && e.key === '/'" in keys and "getElementById('cmdInput')" in keys
 
 
 def test_ai_can_take_the_user_to_an_object():

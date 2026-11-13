@@ -2683,3 +2683,67 @@ body.has-maximized-obj {
 .arci-wf { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .arci-wf .o-input { flex: 1; min-width: 120px; }
 .arci-wf select { height: 28px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); padding: 0 6px; max-width: 40%; }
+
+/* ==========================================================================
+   Prompt bar: the canvas is the chat
+   ========================================================================== */
+.aw-command {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 970;
+  width: min(760px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px;
+}
+.aw-viewport:not(.sidebar-closed) ~ .aw-command { left: calc(50% + var(--sidebar-w, 260px) / 2); width: min(760px, calc(100vw - var(--sidebar-w, 260px) - 32px)); }
+.aw-cmd-bar {
+  display: flex; align-items: flex-end; gap: 6px; padding: 6px;
+  background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; box-shadow: var(--shadow);
+}
+.aw-cmd-bar:focus-within { border-color: color-mix(in srgb, var(--accent) 65%, var(--line2)); }
+.aw-cmd-bar textarea {
+  flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
+  font-size: 1em; line-height: 1.45; padding: 8px 4px; max-height: 160px;
+}
+.aw-cmd-icon, .aw-cmd-send { width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center; border-radius: 10px; border: 0; }
+.aw-cmd-icon { background: transparent; color: var(--muted); }
+.aw-cmd-icon:hover { background: var(--hover); color: var(--text); }
+.aw-cmd-send { background: var(--accent); color: var(--on-accent, #fff); }
+.aw-cmd-send:hover { background: color-mix(in srgb, var(--accent) 86%, #fff); }
+.aw-cmd-send.stop { background: var(--panel2); color: var(--text); border: 1px solid var(--line2); }
+.aw-cmd-panel {
+  display: flex; flex-direction: column; max-height: min(58vh, 560px); min-height: 160px;
+  background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden;
+  animation: cmdIn 0.18s ease-out;
+}
+@keyframes cmdIn { from { opacity: 0; transform: translateY(8px); } }
+.aw-cmd-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.aw-cmd-head select { max-width: 50%; height: 28px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font-weight: 600; padding: 0 4px; }
+.aw-cmd-head select:hover, .aw-cmd-head select:focus { border-color: var(--line2); outline: none; }
+.aw-cmd-model { font-size: 0.8em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-cmd-log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cmd-empty { margin: auto; text-align: center; color: var(--muted); display: flex; flex-direction: column; gap: 6px; line-height: 1.5; padding: 18px; }
+.cmd-empty strong { color: var(--text); font-weight: 600; }
+.cmd-empty span { font-size: 0.88em; color: var(--dim); }
+.aw-cmd-hint {
+  align-self: center; padding: 5px 12px; border-radius: 999px; font-size: 0.85em;
+  background: var(--panel); border: 1px solid var(--line2); color: var(--text); box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(6px); transition: opacity 0.15s, transform 0.15s; pointer-events: none;
+}
+.aw-cmd-hint:empty { display: none; }
+.aw-cmd-hint.show { opacity: 1; transform: none; }
+/* Keep the other floating controls clear of the bar. */
+.aw-flowbar { bottom: 84px; }
+.aw-command.panel-open ~ .aw-flowbar { display: none; }
+body.has-maximized-obj .aw-command { display: none; }
+@media (max-width: 1100px) {
+  .aw-hud { bottom: 84px; }
+  .aw-pet { bottom: 140px; }
+}
+@media (max-width: 1024px) {
+  .aw-viewport:not(.sidebar-closed) ~ .aw-command { left: 50%; width: min(760px, calc(100vw - 32px)); }
+}
+@media (max-width: 680px) {
+  .aw-command { bottom: 8px; width: calc(100vw - 16px); }
+  .aw-cmd-panel { max-height: 62vh; }
+  .aw-hud { bottom: 72px; }
+  .aw-pet { bottom: 124px; }
+  .aw-flowbar { bottom: 72px; }
+}
+@media print { .aw-command { display: none !important; } }
