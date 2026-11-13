@@ -37,7 +37,7 @@ jobs:
         run: python -B -m unittest tests.test_deploy_units
       - name: Businesses (shared records, positions, directory)
         working-directory: controlplane
-        run: python -B -m unittest tests.test_business
+        run: python -B -m unittest tests.test_business tests.test_webchat_api
       - name: Assimilis Memory and legacy import
         working-directory: controlplane
         run: python -B -m unittest tests.test_memory_unify tests.test_legacy_import_cli tests.test_owner_memory

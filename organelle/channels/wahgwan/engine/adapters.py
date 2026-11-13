@@ -68,14 +68,24 @@ class Gmail(Adapter):
         return 'gmail_send', {'raw': base64.urlsafe_b64encode(message.as_bytes()).decode('ascii').rstrip('=')}
 
 
+class WebChat(Adapter):
+    """The chat bubble on the business's own website. Inbound arrives through the public
+    webchat route; replies are delivered when the visitor's widget fetches them."""
+    id, name, status = 'webchat', 'Web chat', 'live'
+    capabilities = ('receive_text', 'send_text')
+
+    def send_operation(self, recipient, text, **_):
+        raise NotBuilt('Web chat replies are delivered by the widget, never through the broker')
+
+
 class ComingSoon(Adapter):
     def __init__(self, identifier, name):
         self.id, self.name = identifier, name
 
 
-REGISTRY = (WhatsAppCloud(), Gmail(), ComingSoon('telegram', 'Telegram'), ComingSoon('discord', 'Discord'),
+REGISTRY = (WhatsAppCloud(), Gmail(), WebChat(), ComingSoon('telegram', 'Telegram'), ComingSoon('discord', 'Discord'),
             ComingSoon('slack', 'Slack'), ComingSoon('signal', 'Signal'), ComingSoon('matrix', 'Matrix'),
-            ComingSoon('teams', 'Microsoft Teams'), ComingSoon('webchat', 'Web chat'))
+            ComingSoon('teams', 'Microsoft Teams'))
 
 
 def get(identifier):

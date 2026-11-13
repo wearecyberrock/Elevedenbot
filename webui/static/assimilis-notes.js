@@ -3908,11 +3908,11 @@
       if (app && app[1] === 'all') { spawnAllTools(); return 'Showing the tools of Assimilis'; }
       // A tool word always means the tool; only plain "memory" may mean a memory store on the canvas.
       const hit = app && word0 !== 'memory' ? null : searchObjects(m[4])[0];
-      const appObj = app && state.objects.find((o) => (app[1] === 'sysmap' ? o.type === 'sysmap' : o.type === 'app' && o.appId === app[1]));
+      const appObj = app && state.objects.find((o) => (app[1] === 'sysmap' ? o.type === 'sysmap' : app[1] === 'wahgwan' ? o.type === 'comms' : o.type === 'app' && o.appId === app[1]));
       if (app && (!hit || appObj)) {
         const made = appObj || spawnApp(app[1], { quiet: true });
         const spec = APP_SPECS[app[1]];
-        const opens = /^open/i.test(m[1]) && (app[1] === 'sysmap' || (spec && spec.embed));
+        const opens = /^open/i.test(m[1]) && (app[1] === 'sysmap' || app[1] === 'wahgwan' || (spec && spec.embed));
         flyToObject(made.id).then(() => { if (opens && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id); });
         return `${opens ? 'Opened' : 'Showing'} ${made.title}`;
       }
@@ -4727,7 +4727,7 @@
             <span class="comm-badges">${c.ai_paused ? '<i class="b-wait" title="Needs a person"></i>' : ''}${c.hunt ? '<i class="b-hunt" title="Hunting"></i>' : ''}<em>${escHtml(c.stage || '')}</em></span></button>`).join('') || '<div class="mpu-empty">No conversations here.</div>'}</div>
         <div class="comm-conv">${conv}</div>
       </div>
-      <div class="o-foot">Channels live: ${escHtml(live.join(', ') || 'none yet')}${soon.length ? ' · coming: ' + escHtml(soon.join(', ')) : ''}</div>
+      <div class="o-foot"><span>Channels live: ${escHtml(live.join(', ') || 'none yet')}${soon.length ? ' · coming: ' + escHtml(soon.join(', ')) : ''}</span><span class="aw-spacer"></span>${(d.accounts.find((a) => a.id === obj.commAccount) || {}).channel === 'webchat' ? `<button class="o-btn" onclick="AssimilisWorld.commWidgetCode('${obj.id}')" title="Code to put the chat bubble on your website">Website code</button>` : ''}<a class="o-btn" href="/wahgwan" target="_blank" rel="noopener" title="Phones, bots, AI behaviour, policies, team and exports">Wha Gwan settings</a></div>
     </div>`;
   }
 
@@ -4909,7 +4909,7 @@
   const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign'];
   // Words for the prompt bar: "open quantgent", "show the system".
   const APP_WORDS = [
-    [/^(wha ?gwan|whatsapp|business whatsapp)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
+    [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
     [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'], [/^(carmic|carmic studio|studio)$/, 'carmic'],
     [/^(chappa|security|osint|sekki)$/, 'chappa'], [/^(quantgent|trading|trading desk|deriv)$/, 'quantgent'],
     [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'],
@@ -5006,6 +5006,14 @@
 
   function spawnApp(appId, opts) {
     if (appId === 'sysmap') return spawnSystemView(opts);
+    if (appId === 'wahgwan') {
+      // Wha Gwan on the canvas is its inbox; its full settings open from the inbox.
+      const have = state.objects.find((o) => o.type === 'comms');
+      if (have && !(opts && opts.duplicate)) { if (!(opts && opts.quiet)) flyToObject(have.id); return have; }
+      const o = AssimilisWorld.spawnObject('comms', opts && opts.x, opts && opts.y, { title: 'Wha Gwan' });
+      if (!(opts && opts.quiet)) flyToObject(o.id);
+      return o;
+    }
     const spec = APP_SPECS[appId];
     if (!spec) return null;
     const have = state.objects.find((o) => o.type === 'app' && o.appId === appId);
@@ -5114,7 +5122,7 @@
       add({ id: 'tools', label: 'Tools', kind: 'hub', group: 'tools', parent: 'core', info: 'The tools of Assimilis. Click one to put it on the canvas.' });
       APP_ORDER.forEach((id) => {
         const spec = APP_SPECS[id];
-        const onCanvas = state.objects.find((o) => o.type === 'app' && o.appId === id);
+        const onCanvas = state.objects.find((o) => (o.type === 'app' && o.appId === id) || (id === 'wahgwan' && o.type === 'comms'));
         const ln = live && spec.live && live.nodes.find((n) => n.id === spec.live);
         add({ id: 'tool:' + id, label: spec.name, kind: 'leaf', group: 'tools', parent: 'tools', appId: id, color: spec.color,
               state: ln ? ln.state : (onCanvas && onCanvas.appStatus) || '', info: spec.tagline + ': ' + spec.does.join(', ') + '.',
@@ -10513,6 +10521,12 @@
     },
     spawnKit(kitId, opts) { closeMenus(); return spawnKit(kitId, opts); },
     commRefresh(id) { const o = getObject(id); if (o) commRefresh(o); },
+    commWidgetCode(id) {
+      const o = getObject(id); if (!o || !o.commAccount) return;
+      const code = `<script src="${location.origin}/assimilis-api/v1/wahgwan/webchat/widget.js" data-account="${o.commAccount}" data-title="Chat with us" defer></script>`;
+      try { navigator.clipboard.writeText(code); toast('Website code copied: paste it before </body> on your site'); }
+      catch (_) { window.prompt('Paste this before </body> on your website:', code); }
+    },
     commSet(id, key, value) {
       const o = getObject(id); if (!o || !['commAccount', 'commFilter', 'commQuery'].includes(key)) return;
       o[key] = String(value || '');

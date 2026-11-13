@@ -52,6 +52,9 @@ class Application:
                 return self.reply(start_response,403,{'error':'forbidden'},headers)
             method = env.get('REQUEST_METHOD','')
             path = env.get('PATH_INFO','')
+            # Web chat: public, for visitors on a business's own website (no account, no cookie).
+            if self.hub is not None and path.startswith('/v1/wahgwan/webchat/'):
+                return self.webchat_response(env, start_response, method, path[len('/v1/wahgwan/webchat/'):])
             hook = '/v1/wahgwan/webhooks/whatsapp/'
             if self.ingress is not None and path.startswith(hook) and '/' not in path[len(hook):]:
                 status,content_type,payload = self.ingress.response(env,path[len(hook):])
@@ -252,6 +255,70 @@ class Application:
         except Exception as exc:
             code,error=self.exception_status(exc)
             return self.reply(start_response,code,{'error':error},headers)
+
+    def webchat_response(self, env, start_response, method, rest):
+        """Visitors only post to and read their own conversation on a webchat account."""
+        from pathlib import Path
+        if rest == 'widget.js' and method == 'GET':
+            data = (Path(__file__).resolve().parent / 'webchat_widget.js').read_bytes()
+            start_response('200 OK', [('Content-Type', 'application/javascript; charset=utf-8'), ('Content-Length', str(len(data))),
+                                      ('Cache-Control', 'public, max-age=300'), ('X-Content-Type-Options', 'nosniff'),
+                                      ('Cross-Origin-Resource-Policy', 'cross-origin')])
+            return [data]
+        parts = rest.split('/')
+        origin = env.get('HTTP_ORIGIN')
+        headers = [('Content-Type', 'application/json'), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Vary', 'Origin')]
+        if len(parts) != 2 or parts[1] != 'messages' or not parts[0]:
+            return self.reply(start_response, 404, {'error': 'not_found'}, headers)
+        account_id = parts[0]
+        try:
+            if origin is not None and not self.hub.webchat_origin_allowed(account_id, origin):
+                return self.reply(start_response, 403, {'error': 'This website may not use this chat'}, headers)
+        except LookupError:
+            return self.reply(start_response, 404, {'error': 'Chat unavailable'}, headers)
+        if origin:
+            headers += [('Access-Control-Allow-Origin', origin), ('Access-Control-Allow-Methods', 'GET, POST'),
+                        ('Access-Control-Allow-Headers', 'Content-Type'), ('Access-Control-Max-Age', '600')]
+        if method == 'OPTIONS':
+            return self.reply(start_response, 200, {}, headers)
+        # A per-address bound, separate from sign-in attempts.
+        address = env.get('REMOTE_ADDR', 'unknown')
+        now = time.monotonic()
+        with self._login_lock:
+            bucket = getattr(self, '_webchat_hits', {})
+            bucket = {k: v for k, v in bucket.items() if v[1] > now}
+            count, until = bucket.get(address, (0, now + 60))
+            if count >= 60 or len(bucket) >= 20000:
+                self._webchat_hits = bucket
+                return self.reply(start_response, 429, {'error': 'Too many requests; wait a minute'}, headers)
+            bucket[address] = (count + 1, until)
+            self._webchat_hits = bucket
+        try:
+            if method == 'GET':
+                query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True, max_num_fields=3)
+                if set(query) - {'visitor', 'after'} or any(len(v) > 1 for v in query.values()):
+                    raise ValueError('Invalid query')
+                after = query.get('after', ['0'])[0]
+                if not after.isdigit():
+                    raise ValueError('Invalid cursor')
+                return self.reply(start_response, 200, self.hub.webchat_poll(account_id, query.get('visitor', [''])[0], int(after)), headers)
+            if method == 'POST':
+                if env.get('CONTENT_TYPE', '').split(';')[0] != 'application/json':
+                    return self.reply(start_response, 415, {'error': 'json_required'}, headers)
+                length = int(env.get('CONTENT_LENGTH', '0') or 0)
+                if not 0 < length <= 8192:
+                    return self.reply(start_response, 413, {'error': 'Message too large'}, headers)
+                body = json.loads(env['wsgi.input'].read(length) or b'{}')
+                if not isinstance(body, dict) or set(body) - {'visitor', 'text', 'client_id', 'name'}:
+                    raise ValueError('Unsupported field')
+                return self.reply(start_response, 200, self.hub.webchat_post(account_id, body.get('visitor'), body.get('text'),
+                                                                              body.get('client_id'), body.get('name')), headers)
+            return self.reply(start_response, 405, {'error': 'method_not_allowed'}, headers)
+        except LookupError:
+            return self.reply(start_response, 404, {'error': 'Chat unavailable'}, headers)
+        except ValueError as exc:
+            status = 429 if type(exc).__name__ == 'CapacityError' else 400
+            return self.reply(start_response, status, {'error': str(exc)[:200]}, headers)
 
     def session_cookie(self, env):
         """Return (cookie name, token) for this request, or None when ambiguous.

@@ -104,3 +104,17 @@ Each new channel is an adapter in `organelle/channels/wahgwan/engine/adapters.py
 5. Discord, Slack, Signal, Matrix and Teams.
 
 **Bulk follow-ups and broadcasts for hundreds of customers.** These use the hub's existing per-stage policy and hunt mode, with campaign records (B6) for tracking.
+
+### Communication: web chat channel done; Wha Gwan and Inbox are one object
+
+* **Wha Gwan on the canvas is the inbox.** "open wha gwan", "open inbox" and the Tools menu all open the same object. Its footer links to the full Wha Gwan settings (phones, bots, AI behaviour, policies, team).
+* **Web chat channel (live).**
+  * A business adds one script tag to its website (**Website code** in the Inbox, when a web chat account is selected).
+  * Visitors chat in a bubble, and their messages land in the same inbox with the hub's duplicate checks, rate bounds, audit, holds and hand-overs.
+  * Replies reach the visitor when the widget fetches them; replies waiting for approval or cancelled never do.
+  * Each visitor sees only their own conversation (an unguessable id kept in their browser).
+  * The owner can limit which websites may carry the chat (`webchat_origins` on the account).
+  * Requests are rate-limited per address.
+  * Code: `organelle/channels/wahgwan/hub/webchat.py`, `controlplane/api.py` (`/v1/wahgwan/webchat/...`), `controlplane/webchat_widget.js`.
+  * Tests: `organelle/channels/wahgwan/tests/test_webchat.py`, `controlplane/tests/test_webchat_api.py`.
+* **Next channels:** Gmail inbound, Telegram, Instagram and Facebook (needs the owner's Meta app approval and keys), then Discord, Slack, Signal, Matrix and Teams.

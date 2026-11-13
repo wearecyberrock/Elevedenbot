@@ -21,6 +21,7 @@ class CapacityError(ValueError):
 
 
 from .dispatch import DispatchMethods
+from .webchat import WebchatMethods
 from .team import TeamMethods
 from .config import ConfigMethods
 from .ingress import IngressMethods
@@ -33,7 +34,7 @@ from .engine_state import EngineStateMethods
 from .legacy import LegacyImportMethods
 from .linked import LinkedMethods
 
-class HubStore(DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods, SystemMethods, EngineStateMethods, LegacyImportMethods, LinkedMethods):
+class HubStore(WebchatMethods, DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods, SystemMethods, EngineStateMethods, LegacyImportMethods, LinkedMethods):
     def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536, max_inbound_per_hour=3600,
                  max_active_per_scope=4, max_active_per_account=1):

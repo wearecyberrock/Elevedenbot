@@ -107,6 +107,8 @@ CREATE TABLE IF NOT EXISTS dispatch_audit (
             valid=re.fullmatch(r'\+[1-9][0-9]{7,14}',recipient)
         elif channel in ('gmail','email'):
             valid=re.fullmatch(r'[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+',recipient)
+        elif channel=='webchat':
+            valid=re.fullmatch(r'web:[A-Za-z0-9_-]{22,64}',recipient)
         else:raise ValueError('Transport not enabled for outbound proposals')
         if not valid:raise ValueError('Invalid explicit recipient')
 

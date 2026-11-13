@@ -40,12 +40,12 @@ def context(**extra):
 class AdapterTests(unittest.TestCase):
     def test_registry_lists_live_adapters_first_and_others_truthfully_coming_soon(self):
         listed = adapters.channels()
-        self.assertEqual([c['id'] for c in listed[:2]], ['whatsapp','gmail'])
-        self.assertTrue(all(c['status']=='live' for c in listed[:2]))
-        self.assertEqual([c['id'] for c in listed[2:]], ['telegram','discord','slack','signal','matrix','teams','webchat'])
-        self.assertTrue(all(c['status']=='coming_soon' and c['capabilities']==[] for c in listed[2:]))
+        self.assertEqual([c['id'] for c in listed[:3]], ['whatsapp','gmail','webchat'])
+        self.assertTrue(all(c['status']=='live' for c in listed[:3]))
+        self.assertEqual([c['id'] for c in listed[3:]], ['telegram','discord','slack','signal','matrix','teams'])
+        self.assertTrue(all(c['status']=='coming_soon' and c['capabilities']==[] for c in listed[3:]))
         self.assertIn('send_text', listed[0]['capabilities'])
-        for coming in adapters.REGISTRY[2:]:
+        for coming in adapters.REGISTRY[3:]:
             with self.assertRaises(adapters.NotBuilt):
                 coming.normalize({})
             with self.assertRaises(adapters.NotBuilt):
