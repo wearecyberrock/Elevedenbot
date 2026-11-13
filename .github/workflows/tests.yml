@@ -38,6 +38,9 @@ jobs:
       - name: Businesses (shared records, positions, directory)
         working-directory: controlplane
         run: python -B -m unittest tests.test_business tests.test_webchat_api
+      - name: Trading plan cores (synthetic risk, structure)
+        working-directory: organelle/quant
+        run: python -B -m unittest discover -s tests -p 'test_*.py'
       - name: Assimilis Memory and legacy import
         working-directory: controlplane
         run: python -B -m unittest tests.test_memory_unify tests.test_legacy_import_cli tests.test_owner_memory
