@@ -60,7 +60,9 @@
     tpu:         { icon: '⏱️', label: 'TPU (Token Processing Unit)',          group: 'grp-tpu',          w: 480, h: 560 },
     app:         { icon: '🧰', label: 'Tool',                                 group: 'grp-tools',        w: 360, h: 330 },
     sysmap:      { icon: '🌌', label: 'System view (Assimilis Memory)',       group: 'grp-tools',        w: 780, h: 580 },
-    records:     { icon: '🧾', label: 'Business records',                     group: 'grp-biz',          w: 620, h: 460 }
+    records:     { icon: '🧾', label: 'Business records',                     group: 'grp-biz',          w: 620, h: 460 },
+    people:      { icon: '👥', label: 'People & positions',                   group: 'grp-biz',          w: 560, h: 560 },
+    hq:          { icon: '🏢', label: 'Business HQ',                          group: 'grp-biz',          w: 640, h: 440 }
   };
 
   // --------------------------------------------------------------------------
@@ -138,7 +140,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse'
   };
 
   function svgIcon(name, size) {
@@ -1431,6 +1433,14 @@
       }, extra || {});
     }
 
+    if (type === 'people' || type === 'hq') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || (type === 'hq' ? 'Business HQ' : 'People'),
+        ports: (extra && extra.ports) || (type === 'hq' ? { out: { mode: 'out', label: 'TODAY', side: 'right', top: 12, title: "The business's key figures as text" } }
+          : { out: { mode: 'out', label: 'TEAM', side: 'right', top: 12, title: 'Who is on the team and their positions' } })
+      }, extra || {});
+    }
+
     if (type === 'sysmap') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Assimilis Memory',
@@ -1594,6 +1604,12 @@
       }
       case 'records': {
         return recordsOutput(obj);
+      }
+      case 'hq': {
+        return hqReport();
+      }
+      case 'people': {
+        return ((obj.ppl && obj.ppl.people) || []).map((u) => `${u.name}: ${u.position || 'no position'}`).join('\n');
       }
       case 'tasks': case 'board': case 'skills': case 'agents': case 'logs': {
         return (obj.rows || []).slice(0, 60).map((r) => `- ${r.title}${r.sub ? ' — ' + r.sub : ''}${r.status ? ' (' + r.status + ')' : ''}`).join('\n');
@@ -1934,7 +1950,7 @@
       case 'create_records': {
         const fields = Array.isArray(rawMut.fields) ? rawMut.fields.slice(0, 40) : [];
         if (!fields.length) throw new Error('Records need fields');
-        const made = AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: String(rawMut.title || 'Records').slice(0, 80), customSchema: fields });
+        const made = AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: String(rawMut.title || 'Records').slice(0, 80), customSchema: fields, collection: 'custom-' + slugId(rawMut.title) });
         description = `Made records "${made.title}"`;
         break;
       }
@@ -3783,7 +3799,8 @@
     [/^(frame|group)$/, 'frame'], [/^(image|picture)$/, 'image'], [/^(audio|sound)$/, 'audio'], [/^(video)$/, 'video'],
     [/^(ai|brain|ai brain|assistant)$/, 'ai'],
     [/^(tasks|scheduled tasks|jobs|schedules?|crons?)$/, 'tasks'], [/^(board|workboard|kanban)$/, 'board'],
-    [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs']
+    [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs'],
+    [/^(people|team|staff|positions|employees)$/, 'people'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
   ];
 
   function conversationObjects() {
@@ -3824,6 +3841,13 @@
       spawnKit(kitId, { examples: Boolean(kitM[2]) });
       return `Setting up ${bizKits.kits[kitId].name}`;
     }
+    const who = /^(?:who (?:has|sells|got)|where can i (?:get|buy)|find elsewhere)\s+(.{2,120}?)\??$/i.exec(t);
+    if (who) {
+      directorySearch(who[1]).then((res) => flashCommandHint(res.length
+        ? res.slice(0, 3).map((r) => `${r.business}${r.area ? ' (' + r.area + ')' : ''}: ${r.item}${r.price != null ? ' ' + fmtMoney(r.price) : ''}${r.in_stock ? '' : ', out of stock'}${r.phone ? ', ' + r.phone : ''}`).join(' · ')
+        : (businessCtx ? `No listed business has ${who[1]} yet` : 'The business directory works when you are signed in to a business on the server')));
+      return 'Asking other businesses…';
+    }
     if (/^(forget that|undo remember|forget the last memory)$/.test(lower)) {
       const last = lastRemembered.pop();
       if (!last) return 'Nothing to forget yet';
@@ -3857,7 +3881,7 @@
         // "open logs" / "show my tasks": create the object if it does not exist yet.
         const word = m[4].toLowerCase().trim();
         const kind = SPAWN_WORDS.find(([re]) => re.test(word));
-        if (!kind || !DASH_SPECS[kind[1]]) return null;   // let the agent work it out
+        if (!kind || !(DASH_SPECS[kind[1]] || kind[1] === 'people' || kind[1] === 'hq')) return null;   // let the agent work it out
         const made = AssimilisWorld.spawnObject(kind[1]);
         flyToObject(made.id);
         return `Opened ${String((TYPE_META[kind[1]] || {}).label || kind[1])}`;
@@ -4316,8 +4340,9 @@
     return (bizKits && bizKits.templates[obj.template]) || null;
   }
 
-  function recordsApi(body) {
-    return assimilisApi('/api/world/records', body);
+  async function recordsApi(body) {
+    await whenBusinessKnown();
+    return businessCtx ? bizFetch('records', body) : assimilisApi('/api/world/records', body);
   }
 
   const fmtMoney = (n) => (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -4435,7 +4460,7 @@
           <input class="o-input" id="rec-cust-${obj.id}" placeholder="Customer (optional)">
           <button class="o-btn go" ${cart.length ? '' : 'disabled'} onclick="AssimilisWorld.recordsSell('${obj.id}')">Complete sale</button>
         </div>
-        ${obj.recTillMsg ? `<div class="${obj.recTillOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.recTillMsg)}</div>` : ''}
+        ${obj.recTillMsg ? `<div class="${obj.recTillOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.recTillMsg)}</div>` : ''}${!obj.recTillOk && obj.recElsewhere ? obj.recElsewhere : ''}
       </div>` : '';
     const body = obj.recStatus === 'error' ? `<div class="mpu-error">${escHtml(obj.recError)}</div>`
       : !rows.length ? `<div class="mpu-empty">${obj.recStatus === 'loading' ? 'Loading…' : (q ? 'Nothing matches.' : 'Nothing here yet. Add the first one.')}</div>`
@@ -4468,6 +4493,7 @@
       bodyEl.innerHTML = buildRecordsBodyHtml(obj);
     }
     if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+    state.objects.filter((h) => h.type === 'hq').forEach((h) => { const hb = document.getElementById('body-' + h.id); if (hb) hb.innerHTML = buildHqBodyHtml(h); });
     const head = document.querySelector('#dom-' + obj.id + ' .obj-type-ico');
     if (head) head.innerHTML = objIcon(obj, 15);
   }
@@ -4518,7 +4544,7 @@
     const samples = (bizKits.samples || {})[kitId] || {};
     kit.objects.forEach((o, i) => {
       const p = at(i);
-      made.push(AssimilisWorld.spawnObject('records', p.x, p.y, { template: o.template, title: o.title, kitId,
+      made.push(AssimilisWorld.spawnObject('records', p.x, p.y, { template: o.template, title: o.title, kitId, collection: `${kitId}-${o.template}`.replace(/_/g, '-'),
         examples: examples && samples[o.template] && !made.some((m) => m.template === o.template) ? samples[o.template] : [] }));
     });
     let mem = null;
@@ -4531,10 +4557,136 @@
     const brain = AssimilisWorld.spawnObject('ai', pb.x, pb.y, { title: kit.brain.title, rolePrompt: kit.brain.role, kitId, w: cw, h: ch });
     made.concat(mem ? [mem] : []).forEach((o) => connectObjects(o.id, brain.id, mem && o.id === mem.id ? 'out' : 'out', 'in', false));
     rebuildObjectElement(frame);
+    if (!state.objects.some((o) => o.type === 'hq')) {
+      AssimilisWorld.spawnObject('hq', frame.x - TYPE_META.hq.w - 80, frame.y, { title: 'Business HQ' });
+    }
     renderWires();
     saveWorld();
     flyToObject(frame.id);
     return frame;
+  }
+
+  // ---- B6 part 2: the business you are signed in to ---------------------------
+  // On the server, the accounts service knows your business and position. Records
+  // then live in the business (shared with your team, checked per position).
+  // Without it (a PC with no accounts service, or a test server), records stay in
+  // this workspace.
+  let businessCtx = null;
+  let businessReady = null;
+  function bizUrl(path) { return '/assimilis-api/v1/business/' + path; }
+  async function bizFetch(path, body, method) {
+    const m = method || (body !== undefined ? 'POST' : 'GET');
+    const res = await fetch(bizUrl(path), { method: m, credentials: 'same-origin', headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined });
+    let data = {};
+    try { data = await res.json(); } catch (_) { data = {}; }
+    if (!res.ok) {
+      const msg = data.error === 'forbidden' ? 'Your position does not allow this' : (data.error || ('HTTP ' + res.status));
+      throw new Error(msg);
+    }
+    return data;
+  }
+  function whenBusinessKnown() {
+    if (!businessReady) {
+      businessReady = (typeof fetch === 'function' ? bizFetch('me') : Promise.reject(new Error('offline')))
+        .then((d) => { businessCtx = d && d.business ? d : null; return businessCtx; })
+        .catch(() => { businessCtx = null; return null; });
+    }
+    return businessReady;
+  }
+
+  function slugId(text) {
+    return String(text || 'records').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'records';
+  }
+
+  // Other businesses that have what you were looking for (only what they chose to list).
+  async function directorySearch(query) {
+    await whenBusinessKnown();
+    if (!businessCtx) return [];
+    try { return (await bizFetch('directory?q=' + encodeURIComponent(String(query).slice(0, 120)))).results || []; } catch (_) { return []; }
+  }
+
+  function directoryHtml(results, what) {
+    if (!results.length) return '';
+    return `<div class="biz-elsewhere"><div class="biz-elsewhere-head">${svgIcon('globe', 13)}Other Assimilis businesses have ${escHtml(what)}</div>
+      ${results.slice(0, 5).map((r) => `<div class="biz-elsewhere-row"><b>${escHtml(r.business || '')}</b>${r.area ? ' · ' + escHtml(r.area) : ''}${r.phone ? ' · <a href="tel:' + escHtml(r.phone.replace(/[^+\d]/g, '')) + '">' + escHtml(r.phone) + '</a>' : ''}
+        <span>${escHtml(r.item || '')}${r.part_no ? ' (' + escHtml(r.part_no) + ')' : ''}${r.price != null ? ' · ' + fmtMoney(r.price) : ''} · ${r.in_stock ? 'in stock' : 'out of stock'}</span></div>`).join('')}</div>`;
+  }
+
+  // ---- People: positions, invites, staff, directory listing, export ------------
+  const ACCESS_WORDS = [['none', 'No access'], ['read', 'Can view'], ['add', 'Can add & sell'], ['edit', 'Full']];
+
+  async function peopleRefresh(obj) {
+    await whenBusinessKnown();
+    if (!businessCtx) { obj.pplStatus = 'local'; updatePeopleDom(obj); return; }
+    if (!businessCtx.owner) { obj.pplStatus = 'staff'; updatePeopleDom(obj); return; }
+    try {
+      const [ppl, cols] = await Promise.all([bizFetch('people'), bizFetch('records', { op: 'list' })]);
+      obj.ppl = ppl; obj.pplCollections = cols.collections || []; obj.pplStatus = 'ok'; obj.pplError = '';
+    } catch (e) { obj.pplStatus = 'error'; obj.pplError = e.message || String(e); }
+    updatePeopleDom(obj);
+  }
+
+  function buildPeopleBodyHtml(obj) {
+    if (obj.pplStatus === 'local') return `<div class="o-pad biz-note"><b>People need a business account.</b><br>On the Assimilis server, sign in as a business owner to give your staff positions and invite them. Here, records stay in this workspace.</div>`;
+    if (obj.pplStatus === 'staff') return `<div class="o-pad biz-note">You are in <b>${escHtml(businessCtx.business)}</b> as <b>${escHtml(businessCtx.position || 'staff (no position yet)')}</b>. Only the owner manages people.</div>`;
+    if (obj.pplStatus === 'error') return `<div class="mpu-error">${escHtml(obj.pplError)}</div>`;
+    if (!obj.ppl) return '<div class="mpu-empty">Loading…</div>';
+    const p = obj.ppl;
+    const positions = Object.keys(p.positions || {});
+    const cols = obj.pplCollections || [];
+    const posSelect = (cur, attrs) => `<select ${attrs}><option value="none">No position</option>${positions.map((n) => `<option ${n === cur ? 'selected' : ''}>${escHtml(n)}</option>`).join('')}</select>`;
+    const editing = obj.pplEditPos != null ? (p.positions[obj.pplEditPos] || { access: {} }) : null;
+    return `<div class="rec-shell">
+      <div class="o-scroll biz-people">
+        <div class="biz-sec">Team of ${escHtml(p.business)}</div>
+        ${(p.people || []).map((u) => `<div class="biz-row"><span class="biz-avatar">${escHtml((u.name || u.username).slice(0, 1).toUpperCase())}</span><div class="biz-main"><b>${escHtml(u.name)}</b><span>${escHtml(u.username)}${u.enabled ? '' : ' · disabled'}</span></div>
+          ${u.role === 'client' ? '<span class="o-chip">Owner</span>' : posSelect(u.position, `onchange="AssimilisWorld.peopleAssign('${obj.id}','${escHtml(u.id)}',this.value)" aria-label="Position of ${escHtml(u.name)}"`)}</div>`).join('') || '<div class="mpu-empty">Only you so far.</div>'}
+        <div class="biz-sec">Invite someone</div>
+        <div class="rec-till-row">${posSelect('', `id="ppl-inv-pos-${obj.id}" aria-label="Position for the invite"`)}<button class="o-btn go" onclick="AssimilisWorld.peopleInvite('${obj.id}')">${svgIcon('plus', 13)}Make invite link</button></div>
+        ${obj.pplInvite ? `<div class="biz-invite">Send this link once; it works for one person and expires in a day:<input class="o-input" readonly value="${escHtml(obj.pplInvite)}" onclick="this.select()"></div>` : ''}
+        ${(p.invites || []).filter((i) => i.status === 'pending').map((i) => `<div class="biz-row small"><div class="biz-main"><b>Invite ${escHtml(i.position || 'with no position')}</b><span>expires ${escHtml(new Date(i.expires_at * 1000).toLocaleString())}</span></div></div>`).join('')}
+        <div class="biz-sec">Positions <button class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}','')">${svgIcon('plus', 12)}New</button></div>
+        ${positions.map((n) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(n)}</b><span>${escHtml(Object.entries(p.positions[n].access || {}).map(([k, v]) => `${k === '*' ? 'everything else' : ((cols.find((c) => c.collection === k) || {}).name || k.replace(/^kind:/, ''))}: ${(ACCESS_WORDS.find(([w]) => w === v) || [0, v])[1]}`).join(', ') || 'no access')}</span></div>
+          <button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.peopleEditPos('${obj.id}','${escHtml(n)}')">${svgIcon('edit', 12)}</button></div>`).join('') || '<div class="mpu-empty">No positions yet. Make one, such as Cashier or Chef.</div>'}
+        ${editing ? `<form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.peopleSavePos('${obj.id}', this)">
+          <label>Position name<input class="o-input" name="pname" value="${escHtml(obj.pplEditPos)}" required maxlength="40" ${obj.pplEditPos ? 'readonly' : ''}></label>
+          <div class="rec-form-grid">${[{ collection: '*', name: 'Everything else' }].concat(cols).map((c) => `<label>${escHtml(c.name || c.collection)}<select name="acc:${escHtml(c.collection)}">${ACCESS_WORDS.map(([w, l]) => `<option value="${w}" ${(editing.access[c.collection] || 'none') === w ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
+          <div class="dash-form-row">${obj.pplEditPos ? `<button type="button" class="o-btn danger-text" onclick="AssimilisWorld.peopleDeletePos('${obj.id}')">Delete</button>` : ''}<span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}',null)">Cancel</button><button class="o-btn go">Save</button></div>
+        </form>` : ''}
+        <div class="biz-sec">Business directory</div>
+        <label class="mpu-recall"><input type="checkbox" ${p.directory && p.directory.listed ? 'checked' : ''} id="ppl-dir-${obj.id}"> List my stock so other Assimilis businesses can send customers to me (item, price and in stock only)</label>
+        <div class="rec-till-row"><input class="o-input" id="ppl-dir-name-${obj.id}" placeholder="Business name" value="${escHtml((p.directory && p.directory.name) || '')}"><input class="o-input" id="ppl-dir-area-${obj.id}" placeholder="Area, e.g. Half Way Tree" value="${escHtml((p.directory && p.directory.area) || '')}"><input class="o-input" id="ppl-dir-phone-${obj.id}" placeholder="Phone" value="${escHtml((p.directory && p.directory.phone) || '')}"></div>
+        <button class="o-btn" onclick="AssimilisWorld.peopleDirectory('${obj.id}')">Save listing</button>
+      </div>
+      <div class="o-foot"><a class="o-btn" href="${bizUrl('export')}" download="assimilis-business.json">Export business</a><label class="o-btn">Import<input type="file" accept="application/json,.json" hidden onchange="AssimilisWorld.peopleImport('${obj.id}', this.files[0])"></label><span class="o-muted">Move a business between the server and a PC.</span></div>
+    </div>`;
+  }
+
+  function updatePeopleDom(obj) {
+    const b = document.getElementById('body-' + obj.id);
+    if (b && !(document.activeElement && b.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && obj.pplEditPos != null)) b.innerHTML = buildPeopleBodyHtml(obj);
+    if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+  }
+
+  // ---- Business HQ: the centre of a business (Prime for the owner) -------------
+  function buildHqBodyHtml(obj) {
+    const recs = state.objects.filter((o) => o.type === 'records');
+    const cards = recs.map((o) => {
+      const sums = recordsSummary(recordsTemplate(o), o.rows || []);
+      return `<button class="biz-card" onclick="AssimilisWorld.flyTo('${o.id}')"><span class="biz-card-title">${objIcon(o, 14)}${escHtml(o.title)}</span>${sums.map((s) => `<span class="${s.bad ? 'bad' : ''}"><b>${escHtml(s.text)}</b> ${escHtml(s.label)}</span>`).join('')}</button>`;
+    }).join('');
+    const who = businessCtx ? `${escHtml(businessCtx.business)} · ${escHtml(businessCtx.position || 'no position yet')}` : 'This workspace (not signed in to a business)';
+    const alerts = recs.flatMap((o) => recordsSummary(recordsTemplate(o), o.rows || []).filter((s) => s.bad).map((s) => `${s.text} ${s.label} in ${o.title}`));
+    return `<div class="rec-shell">
+      <div class="biz-hq-head"><img src="brand/assimilis-icon-64.png" alt="" width="36" height="36"><div><b>${escHtml(obj.title)}</b><span>${who}</span></div><span class="aw-spacer"></span>
+        <button class="o-btn" onclick="AssimilisWorld.spawnObject('people')">People</button><button class="o-btn" onclick="AssimilisWorld.spawnApp('sysmap')">System</button></div>
+      ${alerts.length ? `<div class="biz-alerts">${alerts.map((a) => `<span>${escHtml(a)}</span>`).join('')}</div>` : ''}
+      <div class="o-scroll biz-cards">${cards || '<div class="mpu-empty">No business records yet. Type "set up a restaurant" (or shop, car parts, accountant…) in the bar below.</div>'}</div>
+    </div>`;
+  }
+
+  function hqReport() {
+    return state.objects.filter((o) => o.type === 'records').map((o) => `${o.title}: ` + recordsSummary(recordsTemplate(o), o.rows || []).map((s) => `${s.text} ${s.label}`).join(', ')).join('\n');
   }
 
   // The kits are small; load them up front so "set up a restaurant" works at once.
@@ -5864,6 +6016,8 @@
       case 'app':         return buildAppBodyHtml(obj);
       case 'sysmap':      return buildSysmapBodyHtml(obj);
       case 'records':     return buildRecordsBodyHtml(obj);
+      case 'people':      return buildPeopleBodyHtml(obj);
+      case 'hq':          return buildHqBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -8851,6 +9005,8 @@
     if (obj.type === 'app' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); appRefresh(obj); }
     if (obj.type === 'sysmap') sysmapMount(obj);
     if (obj.type === 'records' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); recordsRefresh(obj); }
+    if (obj.type === 'people' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); peopleRefresh(obj); }
+    if (obj.type === 'hq') whenBusinessKnown().then(() => { const b = document.getElementById('body-' + obj.id); if (b) b.innerHTML = buildHqBodyHtml(obj); });
     if (obj.type === 'math') renderMathKatex(obj);
     if (obj.type === 'code') updateAsciDom(obj);
     if (obj.type === 'ppu') updatePpuDom(obj);
@@ -9973,6 +10129,8 @@
       openFixedMenu(btn, `
         <div class="aw-menu-label">Business kits</div>
         ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${id}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
+        <button onclick="AssimilisWorld.spawnObject('hq')"><span class="ico">${typeIcon('hq', 16)}</span><div><strong>Business HQ</strong><span class="sub">Today's figures from every record, alerts, people</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('people')"><span class="ico">${typeIcon('people', 16)}</span><div><strong>People &amp; positions</strong><span class="sub">Staff, what each position may do, invites, directory listing</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">A list for anything else; the agent can shape it for any job</span></div></button>
         <hr>
         <div class="aw-menu-label">Tools of Assimilis</div>
@@ -10161,6 +10319,58 @@
       if (key === 'showForm') { o.showForm = Boolean(value); updateDashDom(o); }
     },
     spawnKit(kitId, opts) { closeMenus(); return spawnKit(kitId, opts); },
+    async peopleAssign(id, uid, position) {
+      const o = getObject(id); if (!o) return;
+      try { await bizFetch('people/' + encodeURIComponent(uid), { position }); toast('Position changed'); } catch (e) { toast(e.message || String(e)); }
+      peopleRefresh(o);
+    },
+    async peopleInvite(id) {
+      const o = getObject(id); if (!o) return;
+      const pos = (document.getElementById('ppl-inv-pos-' + id) || {}).value || '';
+      try {
+        const r = await bizFetch('invite', pos && pos !== 'none' ? { position: pos } : {});
+        o.pplInvite = location.origin + '/assimilis-login#invite=' + encodeURIComponent(r.invite.token);
+      } catch (e) { toast(e.message || String(e)); }
+      await peopleRefresh(o);
+    },
+    async peopleImport(id, file) {
+      const o = getObject(id); if (!o || !file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (!window.confirm(`Import ${(data.collections || []).length} record lists into ${businessCtx ? businessCtx.business : 'this business'}? Lists that already have records are left as they are.`)) return;
+        const r = await bizFetch('import', data);
+        toast(`Imported ${r.imported.length} record list(s)`);
+      } catch (e) { toast('Import failed: ' + (e.message || String(e))); }
+      peopleRefresh(o);
+    },
+    peopleEditPos(id, name) { const o = getObject(id); if (!o) return; o.pplEditPos = name; updatePeopleDom(o); },
+    async peopleSavePos(id, form) {
+      const o = getObject(id); if (!o) return;
+      const name = String(form.pname.value || '').trim();
+      const access = {};
+      [...form.elements].forEach((el) => { if (el.name && el.name.startsWith('acc:') && el.value !== 'none') access[el.name.slice(4)] = el.value; });
+      try { await bizFetch('positions/' + encodeURIComponent(name), { access }); o.pplEditPos = null; toast(`Saved position "${name}"`); }
+      catch (e) { toast(e.message || String(e)); return; }
+      if (document.activeElement) document.activeElement.blur();
+      peopleRefresh(o);
+    },
+    async peopleDeletePos(id) {
+      const o = getObject(id); if (!o || !o.pplEditPos) return;
+      if (!window.confirm(`Delete the position "${o.pplEditPos}"? People in it lose their access.`)) return;
+      try { await bizFetch('positions/' + encodeURIComponent(o.pplEditPos), undefined, 'DELETE'); o.pplEditPos = null; } catch (e) { toast(e.message || String(e)); }
+      peopleRefresh(o);
+    },
+    async peopleDirectory(id) {
+      const o = getObject(id); if (!o) return;
+      const listed = Boolean((document.getElementById('ppl-dir-' + id) || {}).checked);
+      const stock = (o.pplCollections || []).filter((c) => ['inventory', 'kitchen', 'parts_catalog'].includes(c.kind)).map((c) => c.collection);
+      try {
+        await bizFetch('directory', { listed, name: document.getElementById('ppl-dir-name-' + id).value, area: document.getElementById('ppl-dir-area-' + id).value,
+          phone: document.getElementById('ppl-dir-phone-' + id).value, collections: stock });
+        toast(listed ? `Listed ${stock.length} stock list(s) in the directory` : 'Removed from the directory');
+      } catch (e) { toast(e.message || String(e)); }
+      peopleRefresh(o);
+    },
     recordsRefresh(id) { const o = getObject(id); if (o) recordsRefresh(o); },
     recordsFilter(id, q) { const o = getObject(id); if (!o) return; o.recQuery = String(q || ''); const list = document.querySelector('#body-' + id + ' .rec-list'); if (list) { const tmp = document.createElement('div'); tmp.innerHTML = buildRecordsBodyHtml(o); const fresh = tmp.querySelector('.rec-list'); if (fresh) list.replaceWith(fresh); } },
     recordsSet(id, key, value) { const o = getObject(id); if (!o || !['recForm', 'recTill'].includes(key)) return; o[key] = Boolean(value); if (key === 'recForm' && !value) { o.recEdit = null; o.recFormError = ''; } o.recTillMsg = ''; const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildRecordsBodyHtml(o); },
@@ -10223,7 +10433,15 @@
         if (sales) recordsRefresh(sales);
       } catch (e) {
         o.recTillOk = false; o.recTillMsg = e.message || String(e);
+        o.recElsewhere = '';
         const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildRecordsBodyHtml(o);
+        const short = /Not enough ([^:]+):|No such item: (.+)$/.exec(o.recTillMsg);
+        const what = short && (short[1] || short[2]).trim();
+        if (what) {
+          const res = await directorySearch(what);
+          o.recElsewhere = directoryHtml(res, what);
+          const b2 = document.getElementById('body-' + id); if (b2 && o.recElsewhere) b2.innerHTML = buildRecordsBodyHtml(o);
+        }
       }
     },
     spawnApp(appId) { closeMenus(); return spawnApp(appId); },

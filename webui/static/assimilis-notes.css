@@ -2876,3 +2876,32 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .rec-cart button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 0 0 4px; }
 .rec-ok { color: var(--accent2); font-size: 0.85em; font-weight: 600; }
 .rec-acts .obj-head-btn { display: inline-flex; vertical-align: middle; }
+
+/* ---- B6 part 2: people, HQ, directory ----------------------------------- */
+.biz-note { color: var(--muted); line-height: 1.5; }
+.biz-note b { color: var(--text); }
+.biz-people { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.biz-sec { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-top: 8px; font-size: 0.75em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.biz-row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+.biz-row.small { padding: 5px 9px; }
+.biz-avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 35%, var(--panel)); font-weight: 700; flex: none; }
+.biz-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.biz-main span { font-size: 0.78em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.biz-invite { font-size: 0.8em; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.biz-elsewhere { margin-top: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent2) 40%, transparent); background: color-mix(in srgb, var(--accent2) 8%, transparent); font-size: 0.82em; }
+.biz-elsewhere-head { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--accent2); margin-bottom: 4px; }
+.biz-elsewhere-row { padding: 3px 0; }
+.biz-elsewhere-row span { display: block; color: var(--muted); }
+.biz-elsewhere a { color: var(--accent2); }
+.biz-hq-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.biz-hq-head img { border-radius: 10px; }
+.biz-hq-head div { display: flex; flex-direction: column; }
+.biz-hq-head span { font-size: 0.8em; color: var(--muted); }
+.biz-alerts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.biz-alerts span { font-size: 0.78em; padding: 3px 9px; border-radius: 999px; color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }
+.biz-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; padding: 12px; align-content: start; }
+.biz-card { display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: var(--muted); font-size: 0.8em; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; }
+.biz-card:hover { border-color: var(--accent); }
+.biz-card-title { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; font-size: 1.1em; margin-bottom: 2px; }
+.biz-card b { color: var(--text); font-variant-numeric: tabular-nums; }
+.biz-card .bad b { color: var(--danger); }

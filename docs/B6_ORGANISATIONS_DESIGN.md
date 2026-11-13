@@ -121,14 +121,32 @@ signature before installing. A listing never contains code that runs in the page
 Buying one adds its kit or objects to the canvas. Prime/creator accounts publish;
 businesses install.
 
-### Order of work (each one small and reviewed)
+### Status
 
-1. Business-scoped collections and the access check in `world_records` (with tests that a staff member of business A cannot read business B).
-2. Positions table and API in the accounts service, with audit.
-3. People object (list, invite, change position, remove).
-4. Prime centre object and per-position canvases.
-5. Export and import of a business (server and local).
-6. Marketplace: package format, signature check and install flow.
+**Built (B6 part 2)**: `controlplane/business.py`, served at `/v1/business/` by the accounts service (switch off with `ASSIMILIS_BUSINESS=0`).
+
+| Step | Status |
+| --- | --- |
+| 1. Records kept per business, checked against each request's business and position | Done: `records` (create, list, get, add, update, delete, adjust, sell) |
+| 2. Positions (none, read, add, edit per list, kind or everything), recorded in the audit log | Done: `positions/<name>`; staff with no position see nothing |
+| 3. People object: team, invite with a position (the key goes in the link fragment), change position | Done: `people`, `invite`, `people/<id>` |
+| 4. Business HQ (the Prime centre): today's figures from every list, alerts, people | Done (canvas object) |
+| 5. Export and import a business (server and PC) | Done: `export`, `import`; never overwrites live records |
+| 6. Business directory: when business A doesn't have it, suggest business B | Done: `directory` (owner opts in; item, price and in stock only) and "who has …" in the prompt bar |
+| Kit marketplace (signed packages to share or sell kits) | Next: package format plus signature check; directory and export are the base |
+| Prime overview of all businesses (creator only) | Next |
+
+Tests: `controlplane/tests/test_business.py` covers:
+- isolation between businesses;
+- positions;
+- assigning staff across businesses being refused;
+- the directory never showing quantities or costs;
+- export and import;
+- Prime and strangers.
+
+The page tests are in `webui/tests/test_object_world_business.py`.
+
+On a PC install without the accounts service, records stay in that workspace (`/api/world/records`).
 
 ## Media, voice and video tools: is a new object needed?
 

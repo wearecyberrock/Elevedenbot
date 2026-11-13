@@ -18,7 +18,7 @@ AGENTS_SOCKET='/run/assimilis-wahgwan-link/agents.sock'
 MEMORY_SOCKET='/run/assimilis-wahgwan-link/memory.sock'
 
 class AccountDeployment:
- def __init__(self,store,hub=None,link=None,hes=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link,hes=hes)
+ def __init__(self,store,hub=None,link=None,hes=None,business=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link,hes=hes,business=business)
  def __call__(self,env,start_response):
   path=env.get('PATH_INFO','');method=env.get('REQUEST_METHOD','')
   if path=='/__health' and method=='GET':
@@ -31,6 +31,8 @@ class AccountDeployment:
   key_path=path=='/v1/credentials' or (path.startswith('/v1/credentials/') and method in ('POST','DELETE'))
   # HES life stats: only when the operator switched it on (ASSIMILIS_HES=1).
   hes_path=self.application.hes is not None and path.startswith('/v1/hes/')
+  # Businesses (shared records, people, directory): on unless ASSIMILIS_BUSINESS=0.
+  hes_path=hes_path or (self.application.business is not None and path.startswith('/v1/business/'))
   if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites','/v1/recover','/v1/password/change'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path and not hes_path and not (path=='/v1/users' or (method=='POST' and path.startswith('/v1/users/') and (path.endswith('/role') or path.endswith('/enabled')))):
    return Application.reply(start_response,404,{'error':'not_found'},[('Content-Type','application/json'),('Cache-Control','no-store')])
   forwarded=env.get('HTTP_X_REAL_IP')
@@ -84,7 +86,11 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=Fal
   # The owner's own Hermes (main chat) reads and proposes the creator's memory on MEMORY_SOCKET.
   link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid),owner_socket_path=OWNER_SOCKET,owner_uid=0,
                    agents_socket_path=AGENTS_SOCKET,memory_socket_path=MEMORY_SOCKET,hes=hes).start()
- return AccountDeployment(store,hub=hub,link=link,hes=hes)
+ business=None
+ if os.environ.get('ASSIMILIS_BUSINESS','1')!='0':
+  from business import BusinessService
+  business=BusinessService(store,store.root/'business')
+ return AccountDeployment(store,hub=hub,link=link,hes=hes,business=business)
 
 if __name__=='__main__':
  sys.path.insert(0,str(Path(__file__).resolve().parent/'vendor'))

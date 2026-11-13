@@ -82,3 +82,24 @@ console.log(JSON.stringify(out));
     assert out["accountant/invoices"]["overdue"] == [1, True]
     assert out["lawyer/time_entries"]["billable"][0] == 375                     # only billable hours
     assert out["customer_service/tickets"]["urgent"] == [1, True]
+
+
+def test_signed_in_businesses_keep_records_in_the_accounts_service():
+    api = block("async function recordsApi(body)")
+    assert "businessCtx ? bizFetch('records', body) : assimilisApi('/api/world/records', body)" in api
+    assert "'/assimilis-api/v1/business/' + path" in JS and "credentials: 'same-origin'" in block("async function bizFetch(path, body, method)")
+    # kits use stable ids, so the whole team opens the same records
+    assert "collection: `${kitId}-${o.template}`" in JS
+
+
+def test_people_object_uses_the_owner_only_api_and_invites_by_fragment():
+    assert "bizFetch('people')" in block("async function peopleRefresh(obj)")
+    invite = block("    async peopleInvite(id) {", "\n    },")
+    assert "'/assimilis-login#invite='" in invite        # the key stays in the fragment, never in server logs
+
+
+def test_missing_items_suggest_other_businesses():
+    sell = block("    async recordsSell(id) {", "\n    },")
+    assert "directorySearch(what)" in sell and "directoryHtml(res, what)" in sell
+    local = block("function runLocalCommand(text)", "\n  async function submitCommand")
+    assert "who (?:has|sells|got)" in local and "directorySearch(who[1])" in local

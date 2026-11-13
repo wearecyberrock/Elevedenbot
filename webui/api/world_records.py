@@ -17,9 +17,11 @@ Every change is written to the collection's log (what, when, by which object).
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import re
 import threading
+from contextlib import contextmanager
 import time
 import uuid
 from pathlib import Path
@@ -38,9 +40,41 @@ class RecordsError(ValueError):
     pass
 
 
+_ROOT = contextvars.ContextVar("world_records_root", default=None)
+
+
 def _root() -> Path:
+    override = _ROOT.get()
+    if override is not None:
+        return override
     from api.config import STATE_DIR
     return Path(STATE_DIR) / "world_records"
+
+
+@contextmanager
+def at_root(path):
+    """Use another folder for this request only (the accounts service keeps one per business)."""
+    token = _ROOT.set(Path(path))
+    try:
+        yield
+    finally:
+        _ROOT.reset(token)
+
+
+def list_collections() -> list[dict]:
+    root = _root()
+    out = []
+    if root.exists():
+        for p in sorted(root.glob("*.json")):
+            cid = p.name[:-5]
+            if not COLLECTION_RE.match(cid):
+                continue
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            out.append({"collection": cid, "name": data.get("name"), "kind": data.get("kind"), "rows": len(data.get("rows", []))})
+    return out[:500]
 
 
 def _path(collection: str) -> Path:
@@ -362,6 +396,8 @@ def handle(body: dict) -> tuple[dict, int]:
     try:
         if op == "create":
             return create(col, body.get("name", ""), body.get("schema"), body.get("kind", "")), 200
+        if op == "list":
+            return {"collections": list_collections()}, 200
         if op == "get":
             return get(col, body.get("query", ""), body.get("limit", 500)), 200
         if op == "add":
@@ -377,4 +413,4 @@ def handle(body: dict) -> tuple[dict, int]:
                         note=str(body.get("note") or "")[:200]), 200
     except RecordsError as exc:
         return {"error": str(exc)}, 400
-    return {"error": "Unknown operation; use create, get, add, update, delete, adjust or sell"}, 400
+    return {"error": "Unknown operation; use create, list, get, add, update, delete, adjust or sell"}, 400
