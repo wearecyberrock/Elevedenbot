@@ -293,5 +293,66 @@ class OwnerChatApprovalTests(unittest.TestCase):
         self.execute.assert_not_called()
 
 
+class OwnerLinePolicyTests(OwnerChatApprovalTests):
+    """Owner's verified WhatsApp: content work runs without approval; commands ask once, then a standing window."""
+
+    def connect(self):
+        number = '+1' + '8765550100'
+        self.hub.set_link_enabled(self.creator, self.account['id'], True)
+        self.hub.set_link_state(self.account['id'], 'connected', number=number)
+        self.service.send_text = mock.Mock(return_value={'ok': True})
+        return number
+
+    def test_only_commands_and_messages_to_other_people_need_approval(self):
+        from engine import commands
+        for work in ('create a flyer for the Friday sale', 'write a sales message I can use', 'make an image of a gold bar',
+                     'change my notes for tomorrow', 'fix the grammar in this paragraph', 'update my shopping list'):
+            self.assertFalse(commands.is_command_request(work), work)
+        for command in ('restart nginx', 'deploy the new release', 'delete the old backups', 'install docker',
+                        'push the code to main', 'send this to the client', 'pay the invoice', 'git pull on the vps'):
+            self.assertTrue(commands.is_command_request(command), command)
+
+    def test_work_mode_runs_without_a_terminal(self):
+        import owner_agent
+        argv = dict(owner_agent.agents(False, work=True))['hermes']('do it')
+        self.assertEqual(argv[argv.index('-t') + 1], owner_agent.WORK_TOOLSETS)
+        self.assertNotIn('terminal', owner_agent.WORK_TOOLSETS.split(','))
+        self.assertNotIn('--yolo', argv)
+        self.assertIn('--yolo', dict(owner_agent.agents(True))['hermes']('do it'))
+        self.assertNotIn('-t', dict(owner_agent.agents(True))['hermes']('do it'))
+
+    def test_content_request_runs_as_work_without_saving_a_request(self):
+        number = self.connect()
+        self.service.owner_agent = mock.Mock(return_value={'ok': True, 'text': 'Here is your flyer text.'})
+        with mock.patch.object(self.service, 'owner_line', return_value=True):
+            self.service.self_chat(self.account['id'], 'wa:' + number, number, 'w1', 'create a flyer for the Friday sale')
+        self.assertEqual(self.hub.owner_requests(self.creator), [])
+        kwargs = self.service.owner_agent.call_args.kwargs
+        self.assertEqual((kwargs['act'], kwargs['work']), (False, True))
+        self.execute.assert_not_called()
+
+    def test_one_approval_covers_follow_up_commands_until_stop(self):
+        number = self.connect()
+        with mock.patch.object(self.service, 'owner_line', return_value=True):
+            self.service.self_chat(self.account['id'], 'wa:' + number, number, 'c1', 'restart fixture service')
+            self.assertIn('approve', self.service.send_text.call_args.args[-1])
+            self.service.self_chat(self.account['id'], 'wa:' + number, number, 'c2', 'approve')
+            self.assertEqual(self.execute.call_count, 1)
+            self.assertIn('without asking', self.service.send_text.call_args.args[-1])
+            self.service.self_chat(self.account['id'], 'wa:' + number, number, 'c3', 'deploy fixture release')
+            self.assertEqual(self.execute.call_count, 2)                      # no second prompt
+            self.assertIn('Running under your approval', self.service.send_text.call_args.args[-1])
+            self.service.self_chat(self.account['id'], 'wa:' + number, number, 'c4', 'stop')
+            self.assertIn('Standing approval ended', self.service.send_text.call_args.args[-1])
+            self.service.self_chat(self.account['id'], 'wa:' + number, number, 'c5', 'restart fixture service again')
+            self.assertEqual(self.execute.call_count, 2)                      # asks again after stop
+            self.assertIn('approve', self.service.send_text.call_args.args[-1])
+
+    def test_standing_window_expires(self):
+        number = self.connect()
+        self.service._standing['wa:' + number] = 1.0                            # long expired
+        self.assertEqual(self.service.standing_until('wa:' + number), 0)
+
+
 if __name__ == '__main__':
     unittest.main()

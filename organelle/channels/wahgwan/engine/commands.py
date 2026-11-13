@@ -63,6 +63,22 @@ def tier(identity):
     return identity.get('role') if identity.get('role') in TIERS else None
 
 
+# Owner's private line: only these need an approval. Content work (create a document, write a message,
+# make an image, update notes...) runs straight away in the no-terminal work mode instead.
+COMMAND_WORDS = re.compile(r'\b(restart|reboot|kill|deploy|install|uninstall|upgrade|delete|rm|drop|truncate|wipe|'
+                           r'execute|exec|commit|push|merge|git|chmod|chown|sudo|systemctl|pm2|docker|nginx|terminal|'
+                           r'shell|bash|script|code|coding|server|vps|database|config|configure|migrate|rollback|'
+                           r'transfer|pay|payment|grant|revoke|firewall|cron|ssh|repo|repository)\b', re.I)
+OTHER_PEOPLE = re.compile(r'\b(send|message|text|email|whatsapp|call|post|publish)\b.{0,40}\b(to|them|him|her|client|'
+                          r'customer|group|everyone|list|contacts?)\b', re.I)
+
+
+def is_command_request(text):
+    """Owner line: commands, code, server changes, money and messages to other people need approval."""
+    text = str(text or '')
+    return bool(COMMAND_WORDS.search(text) or OTHER_PEOPLE.search(text))
+
+
 def is_system_request(text):
     return bool(SYSTEM_WORDS.search(str(text or '')))
 

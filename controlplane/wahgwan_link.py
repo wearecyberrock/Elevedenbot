@@ -88,6 +88,9 @@ def google_parts(scopes):
 # The old ElevEden bot may share a line while it is retired: its replies and its
 # cmd… commands are never requests to us (and answering them would ping-pong).
 # Assimilis is the identity; which agent or model answered is shown only when asked.
+# After the owner approves a command in their verified WhatsApp chat, follow-up commands there run without
+# another prompt for this long; "stop" ends it. In memory only: a restart always starts from asking.
+STANDING_APPROVAL_SECONDS = 30 * 60
 ASKS_ENGINE = re.compile(r'(?i)\b(?:what|which|who)\b.{0,40}\b(?:agent|model|engine|ai|llm|answered|running)\b')
 OLD_BOT = re.compile(r'(?is)^\s*(?:\[eden\]|\[hermes\]|cmd[a-z]*\b)')
 QR_TTL = 60
@@ -243,6 +246,7 @@ class LinkService:
     def __init__(self, store, hub, *, socket_path, link_uid, owner_socket_path=None, owner_uid=0, agents_socket_path=None,
                  memory_socket_path=None, workers=4, poll=1.0, hes=None, memory=None):
         self.store, self.hub = store, hub
+        self._standing = {}   # conversation -> standing approval expiry (owner self chat)
         # HES life stats (organelle/hes HesStore): passive signals, [HES] replies, pings.
         self.hes = hes
         self.hes_lock = threading.Lock()  # hes_jobs
@@ -1623,11 +1627,22 @@ class LinkService:
         if self.owner_line(state):
             if ASKS_ENGINE.search(request) and len(request) < 120:
                 reply = pipeline.OWNER_MARK + self.engine_note(account_id)
-            elif commands.is_system_request(request) and not (
+            elif commands.is_command_request(request) and not (
                     HES_PERSONAL.match(request) and not HES_INFRA.search(request) and self.hes_enabled(actor['id'])):
                 request_id = self.hub.add_owner_request(account_id, request)
                 reply = pipeline.OWNER_MARK + 'Saved. Nothing has run yet.'
-                if trusted and actor['id'] == self.store.creator_id:
+                standing = self.standing_until(conversation) if (trusted and actor['id'] == self.store.creator_id) else 0
+                if standing:
+                    # A recent "approve" in this verified chat covers follow-up commands: no prompt per step.
+                    context = dict(creator_id=self.store.creator_id, source='whatsapp', conversation=conversation,
+                                   account_id=account_id, number=number)
+                    self.hub.show_owner_chat_requests(actor, request_id=request_id, **context)
+                    decided = self.hub.decide_owner_request(actor, request_id, True, chat=context)
+                    if decided and decided['status'] == 'approved':
+                        threading.Thread(target=self.run_approved, args=(actor, decided), daemon=True).start()
+                        reply = (pipeline.OWNER_MARK + 'Running under your approval (until %s). Send stop to end it.'
+                                 % time.strftime('%H:%M', time.localtime(standing)))
+                elif trusted and actor['id'] == self.store.creator_id:
                     rows = self.hub.show_owner_chat_requests(actor, creator_id=self.store.creator_id,
                         source='whatsapp', conversation=conversation, account_id=account_id,
                         number=number, request_id=request_id)
@@ -1653,7 +1668,9 @@ class LinkService:
                 if self.memory:
                     extra['memory_prompt'] = assimilis_memory.PROMPT
                 result = self.owner_agent('owner_turn', actor=actor, text=request, history=history,
-                                          who=self.store.user(state['owner_id'])['username'], act=False, **{k: v for k, v in extra.items() if v})
+                                          who=self.store.user(state['owner_id'])['username'], act=False,
+                                          work=bool(trusted and actor['id'] == self.store.creator_id),
+                                          **{k: v for k, v in extra.items() if v})
                 if result.get('ok'):
                     raw_text = str(result.get('text') or '')
                     if tenant and self.memory and '```remember' in raw_text:
@@ -1729,6 +1746,10 @@ class LinkService:
     def owner_chat_decision(self, actor, text, *, source='web', conversation='agent', account_id=None, number=None, trusted=True):
         """Creator-only deterministic Requests control; never delegate approval to a model."""
         value = text.strip()
+        if re.fullmatch(r'(?i)(?:/|cmd:\s*)?stop', value) and actor.get('id') == self.store.creator_id and source in ('web', 'whatsapp'):
+            ended = self.standing_until(conversation)
+            self._standing.pop(conversation, None)
+            return 'Standing approval ended. Commands will ask again.' if ended else 'Nothing is running under a standing approval.'
         match = re.fullmatch(r'(?i)(?:/|cmd:\s*)?(requests|approve|reject|yes|no)(?:\s+(.*))?', value)
         if not match:
             if source in ('web', 'whatsapp') and actor.get('id') == self.store.creator_id:
@@ -1763,8 +1784,22 @@ class LinkService:
             return None if verb in ('yes', 'no') else 'No pending confirmation in this chat. Send requests to review pending work or use an exact ID.'
         if decided['status'] == 'approved':
             threading.Thread(target=self.run_approved, args=(actor, decided), daemon=True).start()
+            if trusted and source == 'whatsapp':
+                self._standing[conversation] = time.time() + STANDING_APPROVAL_SECONDS
+        else:
+            self._standing.pop(conversation, None)
         return 'Request %s %s.%s' % (decided['id'], decided['status'],
-                                    ' Execution queued.' if decided['status'] == 'approved' else '')
+                                    (' Execution queued. Follow-up commands in this chat run without asking for %d minutes; send stop to end that.'
+                                     % (STANDING_APPROVAL_SECONDS // 60)) if decided['status'] == 'approved' and trusted and source == 'whatsapp'
+                                    else ' Execution queued.' if decided['status'] == 'approved' else '')
+
+    def standing_until(self, conversation):
+        """Expiry of the owner's standing approval in this chat, or 0 when there is none."""
+        until = getattr(self, '_standing', {}).get(conversation, 0)
+        if until and until < time.time():
+            self._standing.pop(conversation, None)
+            return 0
+        return until
 
     def owner_requests_response(self, actor, method, request_id, body):
         if method == 'GET' and request_id is None:

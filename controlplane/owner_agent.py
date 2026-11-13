@@ -49,11 +49,17 @@ FAILED = re.compile(r'(?i)billing|credits? (?:remaining|exhausted)|quota|rate.?l
 TIMEOUT = {'hermes': 150, 'agy': 150, 'claude': 240}
 
 
-def agents(act):
+# Work mode (owner line, no approval): research, writing, images, memory and plans, with no terminal,
+# no file writes and no code execution. Commands need the approval controller (act=True).
+WORK_TOOLSETS = 'safe,memory,skills,todo,session_search,tts,clarify'
+
+
+def agents(act, work=False):
     """(engine, argv builder) in the owner's chosen order."""
     yolo = ['--yolo'] if act else []
     skip = ['--dangerously-skip-permissions'] if act else []
-    return [('hermes', lambda p: ['hermes', '-z', p, *yolo]),
+    tools = ['-t', WORK_TOOLSETS] if work and not act else []
+    return [('hermes', lambda p: ['hermes', '-z', p, *yolo, *tools]),
             ('agy', lambda p: ['agy', '-p', p, '--print-timeout', '140s', *skip]),
             ('claude', lambda p: ['claude', '-p', p, '--no-session-persistence', *skip])]
 
@@ -86,6 +92,16 @@ def owner_turn(request, workdir):
     if request.get('act'):
         prompt = ('You are Assimilis. %s approved this request in the Wha Gwan workspace. Carry it out carefully, then reply '
                   'with a short WhatsApp-sized report of what you did. %s\n\nRequest: %s' % (request['who'], TOOL, request['text']))
+    elif request.get('work'):
+        prompt = ('You are Assimilis, %s\'s own agent (never call yourself Hermes, Claude, agy or a model name unless asked), working in their '
+                  'private WhatsApp chat. Do the work they ask now, without asking for approval: answer, research, write, draft, plan, '
+                  'make images, remember things. Reply in WhatsApp-sized messages. You have no terminal in this mode: never claim to '
+                  'have changed servers, files, code or settings, and never message anyone else. If the request truly needs commands, '
+                  'code or server changes, a payment or a message to other people, do everything else and end with one line: '
+                  '"Needs your approval: <what, in a few words>".\n\nRecent chat:\n%s\n\nNew message: %s'
+                  % (request['who'], history or '(none)', request['text']))
+        if isinstance(request.get('hes'), str) and request['hes'].strip():
+            prompt += '\n\n' + request['hes'][:8000]
     else:
         prompt = ('You are Assimilis, %s\'s own agent (never call yourself Hermes, Claude, agy or a model name unless asked), answering in their WhatsApp chat with themselves. Reply in a '
                   'few short lines suitable for WhatsApp. Answer and advise; do not change systems, files or '
@@ -103,7 +119,7 @@ def owner_turn(request, workdir):
     bridge = request.get('tool_env')
     bridge = bridge if isinstance(bridge, dict) and all(isinstance(bridge.get(k), str) and bridge[k] for k in BRIDGE_KEYS) else {}
     failures = []
-    for engine, argv in agents(bool(request.get('act'))):
+    for engine, argv in agents(bool(request.get('act')), work=bool(request.get('work'))):
         engine_prompt = prompt + BRIDGE_PROMPT if engine == 'hermes' and bridge else prompt
         text, error = run(argv(engine_prompt), TIMEOUT[engine], workdir, tool_env=bridge if engine == 'hermes' else None)
         if text:
