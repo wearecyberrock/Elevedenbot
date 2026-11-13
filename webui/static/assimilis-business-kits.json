@@ -1383,6 +1383,518 @@
      "op": "count"
     }
    ]
+  },
+  "courses": {
+   "name": "Courses",
+   "glyph": "cap",
+   "fields": [
+    {
+     "key": "code",
+     "label": "Code",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "name",
+     "label": "Course",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "teacher",
+     "label": "Teacher / lecturer",
+     "type": "text"
+    },
+    {
+     "key": "credits",
+     "label": "Credits",
+     "type": "number"
+    },
+    {
+     "key": "target",
+     "label": "Target grade %",
+     "type": "number"
+    },
+    {
+     "key": "current",
+     "label": "Current grade %",
+     "type": "number"
+    },
+    {
+     "key": "link",
+     "label": "Course page",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "courses",
+     "op": "count"
+    },
+    {
+     "label": "average",
+     "op": "avg",
+     "field": "current",
+     "pct": true
+    },
+    {
+     "label": "below target",
+     "op": "belowTarget",
+     "a": "current",
+     "b": "target",
+     "bad": true
+    }
+   ]
+  },
+  "assignments": {
+   "name": "Assignments & tests",
+   "glyph": "note",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Assignment",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "course",
+     "label": "Course",
+     "type": "text"
+    },
+    {
+     "key": "kind",
+     "label": "Kind",
+     "type": "choice",
+     "options": [
+      "Assignment",
+      "Quiz",
+      "Test",
+      "Exam",
+      "Project",
+      "Lab"
+     ]
+    },
+    {
+     "key": "due",
+     "label": "Due",
+     "type": "date"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "To do",
+      "In progress",
+      "Submitted",
+      "Graded"
+     ]
+    },
+    {
+     "key": "score",
+     "label": "Score",
+     "type": "number"
+    },
+    {
+     "key": "out_of",
+     "label": "Out of",
+     "type": "number"
+    },
+    {
+     "key": "weight",
+     "label": "Weight %",
+     "type": "number"
+    },
+    {
+     "key": "link",
+     "label": "Link",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "due this week",
+     "op": "dueSoon",
+     "field": "due",
+     "days": 7,
+     "doneField": "status",
+     "done": [
+      "Submitted",
+      "Graded"
+     ],
+     "bad": true
+    },
+    {
+     "label": "to do",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "To do",
+      "In progress"
+     ]
+    },
+    {
+     "label": "average score",
+     "op": "pct",
+     "a": "score",
+     "b": "out_of",
+     "pct": true
+    }
+   ]
+  },
+  "timetable": {
+   "name": "Timetable",
+   "glyph": "history",
+   "fields": [
+    {
+     "key": "course",
+     "label": "Course / class",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "day",
+     "label": "Day",
+     "type": "choice",
+     "options": [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday"
+     ]
+    },
+    {
+     "key": "start",
+     "label": "Starts",
+     "type": "text"
+    },
+    {
+     "key": "end",
+     "label": "Ends",
+     "type": "text"
+    },
+    {
+     "key": "room",
+     "label": "Room / link",
+     "type": "text"
+    }
+   ],
+   "summary": [
+    {
+     "label": "sessions a week",
+     "op": "count"
+    }
+   ]
+  },
+  "study_log": {
+   "name": "Study log",
+   "glyph": "pulse",
+   "fields": [
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date",
+     "required": true
+    },
+    {
+     "key": "course",
+     "label": "Course",
+     "type": "text"
+    },
+    {
+     "key": "topic",
+     "label": "Topic",
+     "type": "text"
+    },
+    {
+     "key": "minutes",
+     "label": "Minutes",
+     "type": "number"
+    },
+    {
+     "key": "confidence",
+     "label": "How well I know it",
+     "type": "choice",
+     "options": [
+      "Lost",
+      "Shaky",
+      "OK",
+      "Solid"
+     ]
+    }
+   ],
+   "summary": [
+    {
+     "label": "hours studied",
+     "op": "sum",
+     "field": "minutes",
+     "div": 60
+    },
+    {
+     "label": "shaky topics",
+     "op": "countWhere",
+     "field": "confidence",
+     "in": [
+      "Lost",
+      "Shaky"
+     ],
+     "bad": true
+    }
+   ]
+  },
+  "classes": {
+   "name": "Classes",
+   "glyph": "board",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Class",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "subject",
+     "label": "Subject",
+     "type": "text"
+    },
+    {
+     "key": "level",
+     "label": "Level / form",
+     "type": "text"
+    },
+    {
+     "key": "room",
+     "label": "Room",
+     "type": "text"
+    },
+    {
+     "key": "size",
+     "label": "Students",
+     "type": "number"
+    }
+   ],
+   "summary": [
+    {
+     "label": "classes",
+     "op": "count"
+    },
+    {
+     "label": "students",
+     "op": "sum",
+     "field": "size"
+    }
+   ]
+  },
+  "students": {
+   "name": "Students",
+   "glyph": "user",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Student",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "class",
+     "label": "Class",
+     "type": "text"
+    },
+    {
+     "key": "guardian",
+     "label": "Parent / guardian",
+     "type": "text"
+    },
+    {
+     "key": "phone",
+     "label": "Phone",
+     "type": "phone"
+    },
+    {
+     "key": "email",
+     "label": "Email",
+     "type": "email"
+    },
+    {
+     "key": "notes",
+     "label": "Notes",
+     "type": "longtext"
+    }
+   ],
+   "summary": [
+    {
+     "label": "students",
+     "op": "count"
+    }
+   ]
+  },
+  "lessons": {
+   "name": "Lesson plans",
+   "glyph": "book",
+   "fields": [
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date"
+    },
+    {
+     "key": "class",
+     "label": "Class",
+     "type": "text"
+    },
+    {
+     "key": "topic",
+     "label": "Topic",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "objectives",
+     "label": "Objectives",
+     "type": "longtext"
+    },
+    {
+     "key": "homework",
+     "label": "Homework",
+     "type": "text"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Planned",
+      "Taught",
+      "Needs review"
+     ]
+    }
+   ],
+   "summary": [
+    {
+     "label": "planned",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Planned"
+     ]
+    },
+    {
+     "label": "taught",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Taught"
+     ]
+    }
+   ]
+  },
+  "attendance": {
+   "name": "Attendance",
+   "glyph": "history",
+   "fields": [
+    {
+     "key": "date",
+     "label": "Date",
+     "type": "date",
+     "required": true
+    },
+    {
+     "key": "class",
+     "label": "Class",
+     "type": "text"
+    },
+    {
+     "key": "student",
+     "label": "Student",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "choice",
+     "options": [
+      "Present",
+      "Absent",
+      "Late",
+      "Excused"
+     ]
+    }
+   ],
+   "summary": [
+    {
+     "label": "attendance",
+     "op": "share",
+     "field": "status",
+     "in": [
+      "Present",
+      "Late"
+     ],
+     "pct": true
+    },
+    {
+     "label": "absences",
+     "op": "countWhere",
+     "field": "status",
+     "in": [
+      "Absent"
+     ],
+     "bad": true
+    }
+   ]
+  },
+  "marks": {
+   "name": "Marks",
+   "glyph": "chart",
+   "fields": [
+    {
+     "key": "student",
+     "label": "Student",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "class",
+     "label": "Class",
+     "type": "text"
+    },
+    {
+     "key": "assessment",
+     "label": "Assessment",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "score",
+     "label": "Score",
+     "type": "number"
+    },
+    {
+     "key": "out_of",
+     "label": "Out of",
+     "type": "number"
+    }
+   ],
+   "summary": [
+    {
+     "label": "class average",
+     "op": "pct",
+     "a": "score",
+     "b": "out_of",
+     "pct": true
+    },
+    {
+     "label": "below 50%",
+     "op": "belowPct",
+     "a": "score",
+     "b": "out_of",
+     "at": 50,
+     "bad": true
+    }
+   ]
   }
  },
  "kits": {
@@ -1666,6 +2178,83 @@
     "title": "Practice assistant",
     "role": "You support a law practice: matters, clients, court dates, deadlines, time and billing. Draft and organise; legal advice and filings are always reviewed by the lawyer."
    }
+  },
+  "student": {
+   "name": "Student",
+   "words": [
+    "student",
+    "studying",
+    "school work",
+    "university",
+    "college",
+    "high school",
+    "cxc",
+    "csec",
+    "cape",
+    "exams",
+    "study"
+   ],
+   "objects": [
+    {
+     "template": "courses",
+     "title": "Courses"
+    },
+    {
+     "template": "assignments",
+     "title": "Assignments & tests"
+    },
+    {
+     "template": "timetable",
+     "title": "Timetable"
+    },
+    {
+     "template": "study_log",
+     "title": "Study log"
+    }
+   ],
+   "memory": "Notes and things I learned",
+   "brain": {
+    "title": "Study coach",
+    "role": "You coach this student: plan study time around deadlines and the timetable, explain topics simply with examples, make practice quizzes, and focus on courses below target and topics marked shaky. Never do graded work for them; help them learn it."
+   }
+  },
+  "teacher": {
+   "name": "Teacher",
+   "words": [
+    "teacher",
+    "teaching",
+    "lecturer",
+    "tutor",
+    "classroom",
+    "educator"
+   ],
+   "objects": [
+    {
+     "template": "classes",
+     "title": "Classes"
+    },
+    {
+     "template": "students",
+     "title": "Students"
+    },
+    {
+     "template": "lessons",
+     "title": "Lesson plans"
+    },
+    {
+     "template": "attendance",
+     "title": "Attendance"
+    },
+    {
+     "template": "marks",
+     "title": "Marks"
+    }
+   ],
+   "memory": "Syllabus and teaching notes",
+   "brain": {
+    "title": "Teaching assistant",
+    "role": "You help a teacher: draft lesson plans and objectives, make quizzes and marking schemes, spot students who are absent often or below 50%, and draft clear notes to parents. The teacher reviews everything before it is used."
+   }
   }
  },
  "samples": {
@@ -1868,6 +2457,112 @@
      "rate": 150,
      "billable": false,
      "description": "Admin"
+    }
+   ]
+  },
+  "student": {
+   "courses": [
+    {
+     "code": "COMP2201",
+     "name": "Discrete Mathematics",
+     "credits": 3,
+     "target": 75,
+     "current": 68
+    },
+    {
+     "code": "COMP2140",
+     "name": "Software Engineering",
+     "credits": 3,
+     "target": 70,
+     "current": 81
+    }
+   ],
+   "assignments": [
+    {
+     "title": "Assignment 2: proofs",
+     "course": "COMP2201",
+     "kind": "Assignment",
+     "due": "2026-11-18",
+     "status": "In progress",
+     "out_of": 100,
+     "weight": 10
+    },
+    {
+     "title": "Quiz 3",
+     "course": "COMP2140",
+     "kind": "Quiz",
+     "status": "Graded",
+     "score": 17,
+     "out_of": 20,
+     "weight": 5
+    }
+   ],
+   "study_log": [
+    {
+     "date": "2026-11-10",
+     "course": "COMP2201",
+     "topic": "Induction",
+     "minutes": 90,
+     "confidence": "Shaky"
+    },
+    {
+     "date": "2026-11-11",
+     "course": "COMP2140",
+     "topic": "UML",
+     "minutes": 45,
+     "confidence": "Solid"
+    }
+   ]
+  },
+  "teacher": {
+   "classes": [
+    {
+     "name": "4B Math",
+     "subject": "Mathematics",
+     "level": "Form 4",
+     "size": 32
+    }
+   ],
+   "attendance": [
+    {
+     "date": "2026-11-12",
+     "class": "4B Math",
+     "student": "Kayla",
+     "status": "Present"
+    },
+    {
+     "date": "2026-11-12",
+     "class": "4B Math",
+     "student": "Andre",
+     "status": "Absent"
+    },
+    {
+     "date": "2026-11-12",
+     "class": "4B Math",
+     "student": "Rohan",
+     "status": "Late"
+    },
+    {
+     "date": "2026-11-12",
+     "class": "4B Math",
+     "student": "Tia",
+     "status": "Present"
+    }
+   ],
+   "marks": [
+    {
+     "student": "Kayla",
+     "class": "4B Math",
+     "assessment": "Test 1",
+     "score": 42,
+     "out_of": 50
+    },
+    {
+     "student": "Andre",
+     "class": "4B Math",
+     "assessment": "Test 1",
+     "score": 21,
+     "out_of": 50
     }
    ]
   }

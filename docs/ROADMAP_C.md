@@ -118,3 +118,32 @@ Each new channel is an adapter in `organelle/channels/wahgwan/engine/adapters.py
   * Code: `organelle/channels/wahgwan/hub/webchat.py`, `controlplane/api.py` (`/v1/wahgwan/webchat/...`), `controlplane/webchat_widget.js`.
   * Tests: `organelle/channels/wahgwan/tests/test_webchat.py`, `controlplane/tests/test_webchat_api.py`.
 * **Next channels:** Gmail inbound, Telegram, Instagram and Facebook (needs the owner's Meta app approval and keys), then Discord, Slack, Signal, Matrix and Teams.
+
+### Channels that need the owner's setup first
+
+* **Gmail inbound** needs:
+  * the owner's Google Cloud OAuth app with the `gmail.readonly` scope;
+  * a broker read operation (`gmail_list` / `gmail_get` with a route allowlist for gmail.googleapis.com);
+  * a polling worker.
+
+  Today only `gmail_send` exists in the broker, and no deployed worker calls it yet.
+* **Telegram** needs a bot token from @BotFather, a webhook with a secret header, a `telegram_send` broker operation and a worker.
+* **Instagram and Facebook DMs** need a Meta app with Messenger and Instagram messaging approval, and keys.
+
+### Education: step 1 done
+
+* **Student kit** ("I'm a student", optionally "with examples"):
+  * Courses (average, how many are below target), Assignments and tests (due this week, average score), Timetable, Study log (hours, shaky topics);
+  * a Study coach brain and a notes memory;
+  * **From UWI** imports UWI courses and deadlines (UWI is one connector; other schools can connect the same way).
+* **Teacher kit:** Classes, Students, Lesson plans, Attendance (attendance %, absences), Marks (class average, how many are below 50%), with a Teaching assistant brain.
+* **Quiz object:**
+  * "quiz me on <topic>" in the prompt bar: the AI makes it and it opens beside the canvas;
+  * instant score with an explanation for every answer and a history of scores;
+  * "New questions on my mistakes".
+  * The agent action is `make_quiz`.
+* **Next:**
+  * flashcards with spaced repetition;
+  * diagrams and charts for lessons (Mermaid, live charts);
+  * a parent report from marks and attendance;
+  * more school connectors.

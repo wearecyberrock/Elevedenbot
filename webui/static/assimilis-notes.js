@@ -63,7 +63,8 @@
     records:     { icon: '🧾', label: 'Business records',                     group: 'grp-biz',          w: 620, h: 460 },
     people:      { icon: '👥', label: 'People & positions',                   group: 'grp-biz',          w: 560, h: 560 },
     hq:          { icon: '🏢', label: 'Business HQ',                          group: 'grp-biz',          w: 640, h: 440 },
-    comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 }
+    comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 },
+    quiz:        { icon: '🎓', label: 'Quiz',                                 group: 'grp-notes',        w: 520, h: 560 }
   };
 
   // --------------------------------------------------------------------------
@@ -141,7 +142,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap'
   };
 
   function svgIcon(name, size) {
@@ -1434,6 +1435,14 @@
       }, extra || {});
     }
 
+    if (type === 'quiz') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'Quiz',
+        questions: cleanQuiz(extra && extra.questions), quizAnswers: {}, quizDone: false, quizResults: [],
+        ports: (extra && extra.ports) || { in: { mode: 'in', label: 'NOTES', side: 'left', top: 12, title: 'What the quiz is about' }, out: { mode: 'out', label: 'RESULTS', side: 'right', top: 12, title: 'Questions and scores, as text' } }
+      }, extra && extra.questions ? Object.assign({}, extra, { questions: cleanQuiz(extra.questions) }) : (extra || {}));
+    }
+
     if (type === 'comms') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Inbox',
@@ -1619,6 +1628,9 @@
       }
       case 'comms': {
         return commReport(obj);
+      }
+      case 'quiz': {
+        return quizReport(obj);
       }
       case 'people': {
         return ((obj.ppl && obj.ppl.people) || []).map((u) => `${u.name}: ${u.position || 'no position'}`).join('\n');
@@ -1964,6 +1976,22 @@
         if (!fields.length) throw new Error('Records need fields');
         const made = AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: String(rawMut.title || 'Records').slice(0, 80), customSchema: fields, collection: 'custom-' + slugId(rawMut.title) });
         description = `Made records "${made.title}"`;
+        break;
+      }
+      case 'make_quiz': {
+        const questions = cleanQuiz(rawMut.questions);
+        if (!questions.length) throw new Error('The quiz had no usable questions');
+        const existing = rawMut.id ? getObject(rawMut.id) : null;
+        if (existing && existing.type === 'quiz') {
+          Object.assign(existing, { questions, quizAnswers: {}, quizDone: false });
+          if (rawMut.title) existing.title = String(rawMut.title).slice(0, 80);
+          rebuildObjectElement(existing);
+          description = `Updated quiz "${existing.title}"`;
+        } else {
+          const made = AssimilisWorld.spawnObject('quiz', undefined, undefined, { title: String(rawMut.title || 'Quiz').slice(0, 80), questions });
+          AssimilisWorld.openBeside(made.id);
+          description = `Made quiz "${made.title}" (${questions.length} questions)`;
+        }
         break;
       }
       case 'remember': {
@@ -2397,6 +2425,7 @@
       `• Set up a business or job: <CANVAS_MUTATE>{"action":"set_up_business", "kit":"retail"|"restaurant"|"car_parts"|"customer_service"|"marketing"|"tradesman"|"accountant"|"lawyer"}</CANVAS_MUTATE>\n` +
       `• Make records for any other job: <CANVAS_MUTATE>{"action":"create_records", "title":"...", "fields":[{"key":"name","label":"Name","type":"text"|"number"|"money"|"date"|"choice"|"bool"|"email"|"phone"|"longtext","options":["only for choice"]}]}</CANVAS_MUTATE>\n` +
       `• Show an object beside the canvas so the user can read and edit it (documents, notes, images, code): <CANVAS_MUTATE>{"action":"preview", "id":"<objId>"}</CANVAS_MUTATE>\n` +
+      `• Make a quiz (multiple choice, with the index of the right answer and a short explanation): <CANVAS_MUTATE>{"action":"make_quiz", "title":"...", "questions":[{"q":"...","choices":["...","..."],"answer":0,"explain":"..."}]}</CANVAS_MUTATE>\n` +
       `• Remember something for later chats (never passwords or keys): <CANVAS_MUTATE>{"action":"remember", "text":"<one fact>", "kind":"project"|"procedural"|"episodic"|"working"}</CANVAS_MUTATE>\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
@@ -3834,7 +3863,7 @@
     [/^(ai|brain|ai brain|assistant)$/, 'ai'],
     [/^(tasks|scheduled tasks|jobs|schedules?|crons?)$/, 'tasks'], [/^(board|workboard|kanban)$/, 'board'],
     [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs'],
-    [/^(people|team|staff|positions|employees)$/, 'people'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
+    [/^(people|team|staff|positions|employees)$/, 'people'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
   ];
 
   function conversationObjects() {
@@ -3881,6 +3910,13 @@
         ? res.slice(0, 3).map((r) => `${r.business}${r.area ? ' (' + r.area + ')' : ''}: ${r.item}${r.price != null ? ' ' + fmtMoney(r.price) : ''}${r.in_stock ? '' : ', out of stock'}${r.phone ? ', ' + r.phone : ''}`).join(' · ')
         : (businessCtx ? `No listed business has ${who[1]} yet` : 'The business directory works when you are signed in to a business on the server')));
       return 'Asking other businesses…';
+    }
+    const quizMe = /^(?:quiz me|test me|make (?:me )?a quiz)(?: on| about| for)?\s+(.{2,200})$/i.exec(t);
+    if (quizMe) {
+      const conv = activeConversation(true);
+      openCommandPanel(true);
+      sendAiBrainMessage(conv.id, `Make a quiz of 6 multiple-choice questions about: ${quizMe[1]}. Mix easy and harder questions, give a one-line explanation for each answer, and create it with the make_quiz canvas action. Keep your chat reply to one short line.`);
+      return 'Making your quiz…';
     }
     if (/^(forget that|undo remember|forget the last memory)$/.test(lower)) {
       const last = lastRemembered.pop();
@@ -4400,13 +4436,23 @@
       else if (s.op === 'low') v = rows.filter((r) => r[s.at] != null && r[s.field] != null && num(r[s.field]) <= num(r[s.at])).length;
       else if (s.op === 'diff') v = rows.reduce((a, r) => a + num(r[s.a]) - num(r[s.b]), 0);
       else if (s.op === 'margin') v = rows.reduce((a, r) => a + num(r[s.a]) - num(r[s.b]), 0);
+      else if (s.op === 'avg') { const xs = rows.map((r) => r[s.field]).filter((x) => x != null && x !== ''); v = xs.length ? xs.reduce((a2, x) => a2 + num(x), 0) / xs.length : 0; }
+      else if (s.op === 'pct') { const xs = rows.filter((r) => r[s.a] != null && num(r[s.b]) > 0); const b = xs.reduce((a2, r) => a2 + num(r[s.b]), 0); v = b ? 100 * xs.reduce((a2, r) => a2 + num(r[s.a]), 0) / b : 0; }
+      else if (s.op === 'share') { v = rows.length ? 100 * rows.filter((r) => inSet(r, s.field, s.in)).length / rows.length : 0; }
+      else if (s.op === 'belowTarget') v = rows.filter((r) => r[s.a] != null && r[s.b] != null && num(r[s.a]) < num(r[s.b])).length;
+      else if (s.op === 'belowPct') v = rows.filter((r) => num(r[s.b]) > 0 && r[s.a] != null && 100 * num(r[s.a]) / num(r[s.b]) < s.at).length;
+      else if (s.op === 'dueSoon') {
+        const now = Date.now(), end = now + (s.days || 7) * 864e5;
+        v = rows.filter((r) => { const t = r[s.field] ? Date.parse(r[s.field]) : NaN; return t >= now - 864e5 && t <= end && !inSet(r, s.doneField, s.done); }).length;
+      }
       else if (s.op === 'ratio') {
         const b = rows.reduce((a, r) => a + num(r[s.b]), 0);
         v = b ? rows.reduce((a, r) => a + num(r[s.a]), 0) / b : 0;
       }
-      v = Math.round(v * 100) / 100;
+      if (s.div) v = v / s.div;
+      v = Math.round(v * (s.pct ? 10 : 100)) / (s.pct ? 10 : 100);
       const bad = Boolean((s.bad && v > 0) || (s.badIfNonZero && Math.abs(v) > 0.004));
-      return { label: s.label, value: v, text: s.money ? fmtMoney(v) : String(v), bad };
+      return { label: s.label, value: v, text: s.money ? fmtMoney(v) : s.pct ? v + '%' : String(v), bad };
     });
   }
 
@@ -4514,6 +4560,7 @@
           <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find" value="${escHtml(obj.recQuery || '')}" oninput="AssimilisWorld.recordsFilter('${obj.id}', this.value)"></span>
           <span class="aw-spacer"></span>
           ${tpl.stock ? `<button class="o-btn${obj.recTill ? ' go' : ''}" onclick="AssimilisWorld.recordsSet('${obj.id}','recTill',${!obj.recTill})">Sell</button>` : ''}
+          ${['courses', 'assignments'].includes(obj.template) ? `<button class="o-btn" title="Bring in courses and deadlines from UWI (more schools can connect the same way)" onclick="AssimilisWorld.recordsImportUwi('${obj.id}')">${svgIcon('cap', 13)}From UWI</button>` : ''}
           <button class="o-btn" onclick="AssimilisWorld.recordsNew('${obj.id}')">${svgIcon('plus', 13)}New</button>
           <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.recordsRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
         </div>
@@ -4750,6 +4797,53 @@
     if (d.status !== 'ok') return 'Inbox not loaded.';
     return `Inbox: ${s.total} conversations, ${s.waiting} need a person, ${s.hunting} hunting. By stage: ${Object.entries(s.byStage).map(([k, v]) => k + ' ' + v).join(', ') || 'none'}.\n` +
       (d.chats || []).slice(0, 20).map((c) => `- ${c.name || c.address}: "${String(c.last_text || '').slice(0, 80)}" (${c.stage || 'new'}${c.ai_paused ? ', needs a person' : ''})`).join('\n');
+  }
+
+  // ==========================================================================
+  // Education: the Quiz object. The AI writes it from notes or a topic; the
+  // student takes it, gets a score and an explanation for every answer, and
+  // the results build up so progress shows over time.
+  // ==========================================================================
+  function cleanQuiz(raw) {
+    const qs = Array.isArray(raw) ? raw.slice(0, 30) : [];
+    return qs.map((q) => {
+      const choices = (Array.isArray(q && q.choices) ? q.choices : []).slice(0, 6).map((c) => String(c).slice(0, 200));
+      const answer = Number.isInteger(q && q.answer) ? q.answer : choices.findIndex((c) => c === String(q && q.answer));
+      return { q: String((q && (q.q || q.question)) || '').slice(0, 500), choices, answer, explain: String((q && q.explain) || '').slice(0, 600) };
+    }).filter((q) => q.q && q.choices.length >= 2 && q.answer >= 0 && q.answer < q.choices.length);
+  }
+
+  function buildQuizBodyHtml(obj) {
+    const qs = obj.questions || [];
+    const done = obj.quizDone;
+    const ans = obj.quizAnswers || {};
+    const results = obj.quizResults || [];
+    if (!qs.length) {
+      return `<div class="o-pad biz-note"><b>No questions yet.</b><br>Type "quiz me on photosynthesis" (or any topic) in the bar below, or wire a Note into this quiz and ask the AI to make one from it.</div>`;
+    }
+    const score = qs.filter((q, i) => ans[i] === q.answer).length;
+    return `<div class="rec-shell">
+      <div class="rec-sums"><span class="rec-sum"><b>${qs.length}</b>questions</span>
+        ${done ? `<span class="rec-sum${score / qs.length < 0.5 ? ' bad' : ''}"><b>${score}/${qs.length}</b>this try</span>` : ''}
+        ${results.length ? `<span class="rec-sum"><b>${Math.round(100 * results.reduce((a, r) => a + r.score / r.total, 0) / results.length)}%</b>average of ${results.length} tries</span>` : ''}
+        ${results.length > 1 ? `<span class="quiz-spark" title="Your scores over time">${results.slice(-12).map((r) => `<i style="height:${Math.max(8, Math.round(100 * r.score / r.total))}%"></i>`).join('')}</span>` : ''}</div>
+      <div class="o-scroll quiz-list">${qs.map((q, i) => `
+        <div class="quiz-q${done ? (ans[i] === q.answer ? ' right' : ' wrong') : ''}">
+          <div class="quiz-text"><b>${i + 1}.</b> ${escHtml(q.q)}</div>
+          ${q.choices.map((c, k) => `<label class="quiz-choice${done && k === q.answer ? ' correct' : ''}${done && ans[i] === k && k !== q.answer ? ' picked' : ''}">
+            <input type="radio" name="quiz-${obj.id}-${i}" ${ans[i] === k ? 'checked' : ''} ${done ? 'disabled' : ''} onchange="AssimilisWorld.quizPick('${obj.id}',${i},${k})">${escHtml(c)}</label>`).join('')}
+          ${done && q.explain ? `<div class="quiz-explain">${escHtml(q.explain)}</div>` : ''}
+        </div>`).join('')}</div>
+      <div class="o-foot">${done ? `<button class="o-btn go" onclick="AssimilisWorld.quizReset('${obj.id}')">Try again</button><button class="o-btn" onclick="AssimilisWorld.quizMore('${obj.id}')">${svgIcon('spark', 13)}New questions on my mistakes</button>`
+        : `<button class="o-btn go" onclick="AssimilisWorld.quizSubmit('${obj.id}')">Check my answers</button><span class="o-muted">${Object.keys(ans).length} of ${qs.length} answered</span>`}</div>
+    </div>`;
+  }
+
+  function quizReport(obj) {
+    const qs = obj.questions || [];
+    const r = (obj.quizResults || []).slice(-1)[0];
+    return `Quiz "${obj.title}": ${qs.length} questions${r ? `, last score ${r.score}/${r.total}` : ''}.\n` +
+      qs.map((q, i) => `${i + 1}. ${q.q} (answer: ${q.choices[q.answer]})`).join('\n');
   }
 
   // ---- B6 part 2: the business you are signed in to ---------------------------
@@ -6215,6 +6309,7 @@
       case 'records':     return buildRecordsBodyHtml(obj);
       case 'people':      return buildPeopleBodyHtml(obj);
       case 'comms':       return buildCommBodyHtml(obj);
+      case 'quiz':        return buildQuizBodyHtml(obj);
       case 'hq':          return buildHqBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
@@ -10327,6 +10422,11 @@
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
       openFixedMenu(btn, `
+        <div class="aw-menu-label">Education</div>
+        <button onclick="AssimilisWorld.spawnKit('student')"><span class="ico">${svgIcon('cap', 16)}</span><div><strong>Student</strong><span class="sub">Courses, assignments, timetable, study log and a study coach</span></div></button>
+        <button onclick="AssimilisWorld.spawnKit('teacher')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>Teacher</strong><span class="sub">Classes, students, lessons, attendance, marks and an assistant</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('quiz')"><span class="ico">${typeIcon('quiz', 16)}</span><div><strong>Quiz</strong><span class="sub">Practice questions with scores and explanations</span></div></button>
+        <hr>
         <div class="aw-menu-label">Business kits</div>
         ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${id}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
         <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
@@ -10520,6 +10620,50 @@
       if (key === 'showForm') { o.showForm = Boolean(value); updateDashDom(o); }
     },
     spawnKit(kitId, opts) { closeMenus(); return spawnKit(kitId, opts); },
+    quizPick(id, i, k) { const o = getObject(id); if (!o || o.quizDone) return; o.quizAnswers = Object.assign({}, o.quizAnswers, { [i]: k }); const f = document.querySelector('#body-' + id + ' .o-foot .o-muted'); if (f) f.textContent = `${Object.keys(o.quizAnswers).length} of ${(o.questions || []).length} answered`; saveWorld(); },
+    quizSubmit(id) {
+      const o = getObject(id); if (!o) return;
+      const qs = o.questions || []; const score = qs.filter((q, i) => (o.quizAnswers || {})[i] === q.answer).length;
+      o.quizDone = true; o.quizResults = (o.quizResults || []).concat([{ at: Date.now(), score, total: qs.length }]).slice(-50);
+      const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildQuizBodyHtml(o);
+      saveWorld(); propagateDownstreamFrom(id);
+      toast(`You got ${score} of ${qs.length}`);
+    },
+    quizReset(id) { const o = getObject(id); if (!o) return; o.quizDone = false; o.quizAnswers = {}; const b = document.getElementById('body-' + id); if (b) b.innerHTML = buildQuizBodyHtml(o); saveWorld(); },
+    quizMore(id) {
+      const o = getObject(id); if (!o) return;
+      const wrong = (o.questions || []).filter((q, i) => (o.quizAnswers || {})[i] !== q.answer).map((q) => q.q);
+      const conv = activeConversation(true); openCommandPanel(true);
+      sendAiBrainMessage(conv.id, `I got these quiz questions wrong: ${wrong.join(' | ') || '(none)'}. Explain the ideas behind them simply, then replace the quiz ${o.id} with 6 new questions on the same ideas using the make_quiz canvas action with "id":"${o.id}".`);
+    },
+    // UWI is one school connector: its courses and deadlines become ordinary records.
+    async recordsImportUwi(id) {
+      const o = getObject(id); if (!o) return;
+      try {
+        const courses = (await assimilisApi('/api/assimilis/uwi/courses')).courses || [];
+        const byId = Object.fromEntries(courses.map((c) => [c.course_id, c.shortname]));
+        let rows = [];
+        if (o.template === 'courses') {
+          rows = courses.map((c) => ({ code: c.shortname, name: c.fullname || c.shortname, link: c.url }));
+        } else {
+          const acts = (await assimilisApi('/api/assimilis/uwi/deadlines')).all || [];
+          const kinds = { assign: 'Assignment', quiz: 'Quiz', workshop: 'Project' };
+          rows = acts.map((a) => ({ title: a.title, course: byId[a.course_id] || '', kind: kinds[a.mod_type] || 'Assignment',
+            due: a.due_timestamp ? new Date(a.due_timestamp * 1000).toISOString().slice(0, 10) : '',
+            status: a.submission_status === 'GRADED' ? 'Graded' : a.submission_status === 'SUBMITTED' ? 'Submitted' : 'To do', link: a.url }));
+        }
+        const have = new Set((o.rows || []).map((r) => String(r.code || r.title || '').toLowerCase() + '|' + String(r.course || '').toLowerCase()));
+        let added = 0;
+        for (const r of rows) {
+          const k = String(r.code || r.title || '').toLowerCase() + '|' + String(r.course || '').toLowerCase();
+          if (!r.code && !r.title || have.has(k)) continue;
+          Object.keys(r).forEach((key) => { if (r[key] === '' || r[key] == null) delete r[key]; });
+          try { await recordsApi({ op: 'add', collection: o.collection, values: r, by: 'uwi' }); added += 1; have.add(k); } catch (_) { /* skip a row that does not fit */ }
+        }
+        toast(added ? `Imported ${added} from UWI` : 'Nothing new from UWI');
+      } catch (e) { toast('UWI is not connected here: ' + (e.message || String(e))); }
+      recordsRefresh(o);
+    },
     commRefresh(id) { const o = getObject(id); if (o) commRefresh(o); },
     commWidgetCode(id) {
       const o = getObject(id); if (!o || !o.commAccount) return;

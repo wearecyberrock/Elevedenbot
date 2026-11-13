@@ -2946,3 +2946,18 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .comm-reply { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .comm-reply textarea { font: inherit; resize: vertical; }
 @media (max-width: 700px) { .comm-split { grid-template-columns: 1fr; } .comm-list { max-height: 40%; border-right: 0; border-bottom: 1px solid var(--line); } }
+
+/* ---- Education: Quiz --------------------------------------------------- */
+.quiz-list { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; }
+.quiz-q { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.quiz-q.right { border-color: color-mix(in srgb, var(--accent2) 55%, transparent); }
+.quiz-q.wrong { border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+.quiz-text { margin-bottom: 8px; line-height: 1.45; }
+.quiz-choice { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 0.92em; }
+.quiz-choice:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.quiz-choice input { accent-color: var(--accent); }
+.quiz-choice.correct { background: color-mix(in srgb, var(--accent2) 18%, transparent); color: var(--text); font-weight: 600; }
+.quiz-choice.picked { background: color-mix(in srgb, var(--danger) 16%, transparent); text-decoration: line-through; }
+.quiz-explain { margin-top: 6px; font-size: 0.82em; color: var(--muted); border-left: 2px solid var(--accent); padding-left: 8px; }
+.quiz-spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 26px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 8px; }
+.quiz-spark i { width: 5px; background: var(--accent2); border-radius: 2px; }

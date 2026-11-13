@@ -103,3 +103,31 @@ def test_missing_items_suggest_other_businesses():
     assert "directorySearch(what)" in sell and "directoryHtml(res, what)" in sell
     local = block("function runLocalCommand(text)", "\n  async function submitCommand")
     assert "who (?:has|sells|got)" in local and "directorySearch(who[1])" in local
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_education_totals():
+    code = "const fmtMoney = (n) => (Number(n) || 0).toFixed(2);\n" + _extract("recordsSummary")
+    script = code + "\nconst K = " + json.dumps(KITS) + r""";
+const out = {};
+for (const kit of ['student', 'teacher']) for (const [t, rows] of Object.entries(K.samples[kit]))
+  out[kit + '/' + t] = Object.fromEntries(recordsSummary(K.templates[t], rows).map((s) => [s.label, s.text]));
+console.log(JSON.stringify(out));
+"""
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    out = json.loads(res.stdout)
+    assert out["student/courses"] == {"courses": "2", "average": "74.5%", "below target": "1"}
+    assert out["student/study_log"]["hours studied"] == "2.25" and out["student/study_log"]["shaky topics"] == "1"
+    assert out["student/assignments"]["average score"] == "85%"
+    assert out["teacher/attendance"] == {"attendance": "75%", "absences": "1"}
+    assert out["teacher/marks"] == {"class average": "63%", "below 50%": "1"}
+
+
+def test_quiz_object_is_checked_and_made_by_the_agent():
+    clean = block("function cleanQuiz(raw)")
+    assert "slice(0, 30)" in clean and "q.answer >= 0 && q.answer < q.choices.length" in clean
+    assert '"action":"make_quiz"' in JS and "case 'make_quiz':" in JS
+    local = block("function runLocalCommand(text)", "\n  async function submitCommand")
+    assert "quiz me" in local
+    assert "escHtml(q.q)" in JS and "escHtml(c)" in JS          # questions from the AI are text, never HTML
