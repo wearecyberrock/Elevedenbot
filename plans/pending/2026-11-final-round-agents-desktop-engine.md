@@ -98,3 +98,57 @@ Sources (read access, licences checked):
        Do not loosen the hash check.
 3. **Desktop companion, 4. engine tools, 5. stress tests, 6. web UI retirement:** next, in that order.
    * The stress tests need the live VPS: real models, WhatsApp and the owner's accounts.
+
+## Handoff: next agent's work (owner asked to continue on the server)
+
+### A. Assimilis Desktop (the Assimilis version of Roamies)
+* **Source:** github.com/wearecyberrock/Roamies (MIT, the owner's).
+* **Fork into `components/assimilis-desktop/`**, keeping every Roamies function:
+  * the click-through overlay, ask bar, chat panel and character (ink/3D);
+  * voice in and out;
+  * screenshots;
+  * hands (click and type in other apps);
+  * onboarding;
+  * updates;
+  * macOS, Windows and Linux builds.
+* **Rebrand** to Assimilis (name, icons, colours from the Assimilis design language). Keep the MIT notice.
+* **Point the sidecar's agent at Assimilis** (the owner's Hermes or Prime agent over the authenticated Assimilis API)
+  instead of Roamies' own model login. Keep `sidecar/safety.mjs` and its tests, and the `HANDS_OFF` lists.
+* **Face mode:** the character floats on the desktop and shows live info: Quantgent P&L and position, new Wha Gwan
+  messages, HES. It reads them from `/api/assimilis/quantgent/status` and the Wha Gwan and HES APIs.
+* **Floating chat:** an always-on-top chat box, usable anywhere.
+* **Hands:** clicking and typing in other apps needs the same approval as WhatsApp commands. Approve once, then a
+  30-minute standing window; "stop" ends it.
+* **CI:** GitHub Actions builds the signed macOS DMG, the Windows installer and the Linux AppImage. Run the sidecar
+  tests and keep `cargo test` green. The app cannot be tried on the VPS; the owner installs it on their computer.
+
+### B. Website copy tool (Assimilis engine)
+* **Input:** a URL. It runs only after a safety check: http(s) only, no private or internal hosts.
+* **Capture:**
+  * **Brand:** colours, type and spacing, using `components/dembrandt` plus the logic of open-design
+    `clipper/brand-capture.js` (Apache-2.0, keep the notice).
+  * **Page structure:** sections, components and copy outline, with a full-page screenshot through Playwright.
+* **Output:** an owned rebuild in Assimilis Design (a design system plus a template). It is never a verbatim clone of
+  someone else's site or assets: text and images are replaced or marked as placeholders.
+* **Where it is exposed:**
+  * an Object World tool;
+  * a Hermes skill;
+  * a WhatsApp work-mode capability ("copy the style of <url>").
+
+### C. Assimilation Skill+
+* One skill that takes any repo, app or URL and runs the digestion pipeline: queued → triage → deconstruct → adapter
+  → quarantine → shadow → fused.
+* It works through the REA engine at `/opt/assimilis-engine`.
+* Every run:
+  * pins the source and licence;
+  * blocks unknown licences;
+  * writes evidence;
+  * updates `ASSIMILATION_QUEUE.md`.
+
+### D. Then the stress tests (see "Order of work" step 5), then the web UI retirement (step 6), after the owner confirms.
+
+### Rules for the next agent
+* Read the root `AGENTS.md` and `webui/AGENTS.md` first.
+* Commit to a branch, run the tests, and push to `main` only when they are green. Never force-push.
+* Never print or commit secrets.
+* Ask the owner on WhatsApp only for commands that change the live server.
