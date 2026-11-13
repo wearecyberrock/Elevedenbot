@@ -2761,3 +2761,30 @@ label.aw-cmd-icon { cursor: pointer; }
 .cmd-past-row:hover { border-color: var(--line2); background: var(--hover); }
 .cmd-past-row span { font-size: 0.82em; color: var(--dim); }
 .ai-msg.user.steer::before { content: "↪ "; color: var(--accent2); }
+
+/* ---------------- B3: dashboard objects ---------------- */
+.dash-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.dash-shell .o-toolbar a.o-btn { text-decoration: none; color: var(--text); }
+.dash-list { padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+.dash-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.dash-row.mono { padding: 2px 8px; border: 0; border-radius: 0; background: transparent; font-family: var(--mono); font-size: 0.8em; }
+.dash-row.mono .dash-title { font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+.dash-row.mono.st-error .dash-title { color: var(--danger); }
+.dash-row.mono.st-warn .dash-title { color: var(--warn); }
+.dash-main { flex: 1; min-width: 0; }
+.dash-title { font-weight: 600; overflow-wrap: anywhere; }
+.dash-sub { font-size: 0.82em; color: var(--dim); margin-top: 2px; overflow-wrap: anywhere; }
+.dash-err { font-size: 0.82em; color: var(--danger); margin-top: 2px; }
+.dash-chip { font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; }
+.dash-row.st-active .dash-chip, .dash-row.st-on .dash-chip, .dash-row.st-scheduled .dash-chip, .dash-row.st-enabled .dash-chip { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.dash-row.st-paused .dash-chip, .dash-row.st-off .dash-chip { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.o-btn.danger-text:hover { color: var(--danger); }
+.dash-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.dash-form textarea { resize: vertical; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); padding: 6px 8px; }
+.dash-form-row { display: flex; gap: 6px; }
+.dash-board { display: grid; grid-template-columns: repeat(6, minmax(130px, 1fr)); gap: 8px; min-width: 0; }
+.dash-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dash-col-head { display: flex; justify-content: space-between; font-size: 0.78em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 2px 4px; }
+.dash-col-head span { color: var(--dim); }
+.dash-card { padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); display: flex; flex-direction: column; gap: 6px; }
+.dash-card select { height: 24px; font-size: 0.8em; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg); color: var(--muted); }

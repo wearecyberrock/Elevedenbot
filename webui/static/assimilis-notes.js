@@ -49,6 +49,11 @@
     code:        { icon: '💻', label: 'ASCI (Learn: AI explains & simulates code)', group: 'grp-data',   w: 520, h: 480 },
     asci:        { icon: '💻', label: 'ASCI (Learn: AI explains & simulates code)', group: 'grp-data',   w: 520, h: 480 },
     arci:        { icon: '⚙️', label: 'ARCI (Real compiler & interpreter)', group: 'grp-data',        w: 560, h: 600 },
+    tasks:       { icon: '⏰', label: 'Scheduled Tasks',                      group: 'grp-os',           w: 520, h: 480 },
+    board:       { icon: '🗂️', label: 'Workboard',                            group: 'grp-os',           w: 860, h: 520 },
+    skills:      { icon: '🧩', label: 'Skills',                               group: 'grp-os',           w: 480, h: 520 },
+    agents:      { icon: '🤖', label: 'Agents',                               group: 'grp-os',           w: 460, h: 400 },
+    logs:        { icon: '📜', label: 'Logs',                                 group: 'grp-os',           w: 640, h: 460 },
     table:       { icon: '📋', label: 'Data Table',                           group: 'grp-data',         w: 400, h: 300 },
     frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 },
     mpu:         { icon: '🗄️', label: 'MPU (Memory Processing Unit)',         group: 'grp-mpu',          w: 480, h: 520 },
@@ -107,6 +112,8 @@
     eyeDim:   '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="3"/>',
     eyeOff:   '<path d="M3.5 3.5l17 17M10.6 5.6A10 10 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.7M6.6 6.6C4 8.4 2.5 12 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.5 4.6-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     search:   '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+    board:    '<rect x="3.5" y="4.5" width="5" height="15" rx="1.5"/><rect x="9.5" y="4.5" width="5" height="10" rx="1.5"/><rect x="15.5" y="4.5" width="5" height="12.5" rx="1.5"/>',
+    user:     '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
     clip:     '<path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
     send:     '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
     chat:     '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/>',
@@ -120,7 +127,7 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal'
   };
 
   function svgIcon(name, size) {
@@ -1540,6 +1547,9 @@
       case 'tpu': {
         return obj.output || '';
       }
+      case 'tasks': case 'board': case 'skills': case 'agents': case 'logs': {
+        return (obj.rows || []).slice(0, 60).map((r) => `- ${r.title}${r.sub ? ' — ' + r.sub : ''}${r.status ? ' (' + r.status + ')' : ''}`).join('\n');
+      }
       case 'arci': {
         const lr = obj.lastRun || {};
         if (portId === 'err') return lr.status && lr.status !== 'success' ? String(lr.stderr || lr.error || lr.status) : '';
@@ -2127,6 +2137,9 @@
     if (obj.type === 'api') {
       return `[REST API Object "${obj.title}" (${obj.id}) — ${obj.method} ${obj.endpoint} | Status: ${obj.responseStatus || 'uncalled'} (${obj.elapsedMs || 0}ms)]:\n` +
         `Response Data:\n${typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : (obj.responseData || '(empty)')}`;
+    }
+    if (DASH_SPECS[obj.type]) {
+      return `[${(TYPE_META[obj.type] || {}).label || obj.type} "${obj.title}" (${obj.id}), ${(obj.rows || []).length} items]:\n` + (getObjectOutputData(obj, 'out') || '(empty)');
     }
     if (obj.type === 'arci') {
       const lr = obj.lastRun || {};
@@ -3651,7 +3664,9 @@
     [/^(arci|program|script)$/, 'arci'], [/^(asci|code|lesson)$/, 'code'], [/^(api|request|rest api)$/, 'api'],
     [/^(mcp|tool)$/, 'mcp'], [/^(circuit|logic circuit|gate)$/, 'circuit'], [/^(math|formula)$/, 'math'],
     [/^(frame|group)$/, 'frame'], [/^(image|picture)$/, 'image'], [/^(audio|sound)$/, 'audio'], [/^(video)$/, 'video'],
-    [/^(ai|brain|ai brain|assistant)$/, 'ai']
+    [/^(ai|brain|ai brain|assistant)$/, 'ai'],
+    [/^(tasks|scheduled tasks|jobs|schedules?|crons?)$/, 'tasks'], [/^(board|workboard|kanban)$/, 'board'],
+    [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs']
   ];
 
   function conversationObjects() {
@@ -3689,7 +3704,15 @@
     let m = /^(open|show( me)?|go to|goto|find|take me to|where is|where'?s)\s+(the |my )?(.+)$/i.exec(t);
     if (m) {
       const hit = searchObjects(m[4])[0];
-      if (!hit) return null;   // let the agent work it out
+      if (!hit) {
+        // "open logs" / "show my tasks": create the object if it does not exist yet.
+        const word = m[4].toLowerCase().trim();
+        const kind = SPAWN_WORDS.find(([re]) => re.test(word));
+        if (!kind || !DASH_SPECS[kind[1]]) return null;   // let the agent work it out
+        const made = AssimilisWorld.spawnObject(kind[1]);
+        flyToObject(made.id);
+        return `Opened ${String((TYPE_META[kind[1]] || {}).label || kind[1])}`;
+      }
       const open = /^open/i.test(m[1]);
       flyToObject(hit.o.id).then(() => { if (open && maximizedObjId !== hit.o.id) AssimilisWorld.toggleMaximize(hit.o.id); });
       return `${open ? 'Opened' : 'Showing'} "${hit.o.title}"`;
@@ -3975,6 +3998,149 @@
     AssimilisWorld.closeModal();
     AssimilisWorld.createCanvas('Assimilis');
     toast(`Fresh start. ${list.length} canvas${list.length === 1 ? '' : 'es'} archived${indexed ? `, ${indexed} past chats indexed` : ''}. Nothing was deleted.`);
+  }
+
+
+  // ==========================================================================
+  // B3: dashboard sections as objects. One list framework; each spec says how
+  // to load rows from the existing endpoints and what each row can do.
+  // ==========================================================================
+  const BOARD_COLUMNS = [['triage', 'Triage'], ['todo', 'To do'], ['ready', 'Ready'], ['running', 'Running'], ['blocked', 'Blocked'], ['done', 'Done']];
+  function fmtWhen(t) {
+    if (!t) return '';
+    const n = Number(t);
+    const d = Number.isFinite(n) ? new Date(n > 1e12 ? n : n * 1000) : new Date(t);
+    return isNaN(d) ? String(t) : d.toLocaleString();
+  }
+  const DASH_SPECS = {
+    tasks: {
+      panel: 'tasks', empty: 'No scheduled tasks yet.',
+      load: async () => ((await assimilisApi('/api/crons')).jobs || []).map((j) => ({
+        id: j.id, title: j.name || j.id,
+        sub: [j.schedule_display || j.schedule, j.next_run_at ? 'next ' + fmtWhen(j.next_run_at) : ''].filter(Boolean).join(' · '),
+        status: j.state || (j.enabled === false ? 'paused' : 'scheduled'), error: j.last_error || '', readOnly: Boolean(j.read_only)
+      })),
+      actions: (r) => r.readOnly ? [] : [['run', 'Run now'], [r.status === 'paused' ? 'resume' : 'pause', r.status === 'paused' ? 'Resume' : 'Pause'], ['delete', 'Delete']],
+      act: async (o, r, a) => {
+        if (a === 'delete' && !window.confirm(`Delete the scheduled task "${r.title}"?`)) return false;
+        await assimilisApi('/api/crons/' + a, { job_id: r.id });
+        return true;
+      },
+      form: [['name', 'Name'], ['schedule', 'When (e.g. "every day at 9am" or a cron line)'], ['prompt', 'What should Assimilis do?', 'textarea']],
+      create: (f) => assimilisApi('/api/crons/create', { name: f.name, schedule: f.schedule, prompt: f.prompt })
+    },
+    skills: {
+      panel: 'skills', empty: 'No skills installed.', searchable: true,
+      load: async () => ((await assimilisApi('/api/skills')).skills || []).map((s) => ({
+        id: s.name, title: s.name, sub: [s.category, s.description].filter(Boolean).join(' · '), status: s.disabled ? 'off' : 'on'
+      })),
+      actions: (r) => [['toggle', r.status === 'on' ? 'Turn off' : 'Turn on']],
+      act: async (o, r) => { await assimilisApi('/api/skills/toggle', { name: r.id, enabled: r.status !== 'on' }); return true; }
+    },
+    agents: {
+      panel: 'profiles', empty: 'No agents found.',
+      load: async () => {
+        const d = await assimilisApi('/api/profiles');
+        return (d.profiles || []).map((p) => ({ id: p.name, title: p.display_name || p.name, sub: [p.model, p.description].filter(Boolean).join(' · '), status: p.name === d.active ? 'active' : '' }));
+      },
+      actions: (r) => r.status === 'active' ? [] : [['switch', 'Make active']],
+      act: async (o, r) => {
+        if (!window.confirm(`Switch Assimilis to the "${r.title}" agent? Conversations will use it from now on.`)) return false;
+        await assimilisApi('/api/profile/switch', { name: r.id });
+        return true;
+      }
+    },
+    logs: {
+      panel: 'logs', empty: 'The log is empty.', mono: true,
+      load: async (o) => {
+        const d = await assimilisApi('/api/logs?file=' + encodeURIComponent(o.logFile || 'agent') + '&tail=' + (o.logTail || 200));
+        return (d.lines || []).slice(-(o.logTail || 200)).map((line, i) => ({ id: String(i), title: String(line), status: /error|exception|traceback/i.test(line) ? 'error' : (/warn/i.test(line) ? 'warn' : '') }));
+      },
+      actions: () => []
+    },
+    board: {
+      panel: 'kanban', empty: 'No cards on this board.', board: true,
+      load: async (o) => {
+        const d = await assimilisApi('/api/kanban/tasks' + (o.boardId ? '?board=' + encodeURIComponent(o.boardId) : ''));
+        const list = Array.isArray(d) ? d : (d.tasks || d.items || []);
+        return list.filter((t) => t.status !== 'archived').map((t) => ({ id: t.id, title: t.title || t.body || t.id, sub: [t.assignee, t.priority != null ? 'priority ' + t.priority : ''].filter(Boolean).join(' · '), status: t.status || 'todo' }));
+      },
+      move: (o, r, status) => assimilisApi('/api/kanban/tasks/bulk' + (o.boardId ? '?board=' + encodeURIComponent(o.boardId) : ''), { ids: [r.id], status }),
+      form: [['title', 'New card']],
+      create: (f, o) => assimilisApi('/api/kanban/tasks' + (o.boardId ? '?board=' + encodeURIComponent(o.boardId) : ''), { title: f.title, status: 'todo' })
+    }
+  };
+
+  async function dashRefresh(obj) {
+    const spec = DASH_SPECS[obj.type];
+    if (!spec) return;
+    obj.dashStatus = 'loading';
+    updateDashDom(obj);
+    try {
+      obj.rows = await spec.load(obj);
+      obj.dashStatus = 'ok';
+      obj.dashError = '';
+      obj.loadedAt = Date.now();
+    } catch (e) {
+      obj.dashStatus = 'error';
+      obj.dashError = e.message || String(e);
+    }
+    updateDashDom(obj);
+    saveWorld();
+    propagateDownstreamFrom(obj.id);
+  }
+
+  function dashRowHtml(obj, spec, r) {
+    const acts = spec.actions ? spec.actions(r) : [];
+    return `<div class="dash-row${spec.mono ? ' mono' : ''} st-${escHtml(r.status || 'none')}">
+        <div class="dash-main"><div class="dash-title">${escHtml(r.title)}</div>${r.sub ? `<div class="dash-sub">${escHtml(r.sub)}</div>` : ''}${r.error ? `<div class="dash-err">${escHtml(r.error)}</div>` : ''}</div>
+        ${r.status && !spec.mono ? `<span class="dash-chip">${escHtml(r.status)}</span>` : ''}
+        ${acts.map(([a, l]) => `<button class="o-btn${a === 'delete' ? ' danger-text' : ''}" onclick="AssimilisWorld.dashAct('${obj.id}','${encodeURIComponent(r.id)}','${a}')">${escHtml(l)}</button>`).join('')}
+      </div>`;
+  }
+
+  function buildDashBodyHtml(obj) {
+    const spec = DASH_SPECS[obj.type];
+    const q = String(obj.dashQuery || '').toLowerCase();
+    const rows = (obj.rows || []).filter((r) => !q || (r.title + ' ' + (r.sub || '')).toLowerCase().includes(q));
+    const toolbar = `
+      <div class="o-toolbar">
+        ${spec.searchable || (obj.rows || []).length > 8 ? `<span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Filter" value="${escHtml(obj.dashQuery || '')}" oninput="AssimilisWorld.dashFilter('${obj.id}', this.value)"></span>` : '<span class="aw-spacer"></span>'}
+        ${obj.type === 'logs' ? `<select onchange="AssimilisWorld.dashSet('${obj.id}','logFile',this.value)">${['agent', 'errors', 'gateway'].map((f) => `<option value="${f}" ${(obj.logFile || 'agent') === f ? 'selected' : ''}>${f}.log</option>`).join('')}</select>` : ''}
+        ${spec.form ? `<button class="o-btn" onclick="AssimilisWorld.dashSet('${obj.id}','showForm',${!obj.showForm})">${svgIcon('plus', 13)}${obj.type === 'board' ? 'Card' : 'New'}</button>` : ''}
+        <button class="o-btn" title="Refresh" onclick="AssimilisWorld.dashRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+        <a class="o-btn" href="../?panel=${spec.panel}" target="_blank" rel="noopener" title="Open the full classic view">Classic</a>
+      </div>`;
+    const form = spec.form && obj.showForm ? `
+      <form class="dash-form" onsubmit="event.preventDefault();AssimilisWorld.dashCreate('${obj.id}', this)">
+        ${spec.form.map(([k, l, kind]) => kind === 'textarea' ? `<textarea name="${k}" rows="3" placeholder="${escHtml(l)}" required></textarea>` : `<input class="o-input" name="${k}" placeholder="${escHtml(l)}" required>`).join('')}
+        <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.dashSet('${obj.id}','showForm',false)">Cancel</button><button class="o-btn go">Create</button></div>
+      </form>` : '';
+    let body;
+    if (obj.dashStatus === 'loading' && !(obj.rows || []).length) body = '<div class="mpu-empty">Loading…</div>';
+    else if (obj.dashStatus === 'error') body = `<div class="mpu-error">${escHtml(obj.dashError)}</div>`;
+    else if (spec.board) {
+      body = `<div class="dash-board">${BOARD_COLUMNS.map(([k, l]) => {
+        const cards = rows.filter((r) => (r.status || 'todo') === k);
+        return `<div class="dash-col"><div class="dash-col-head">${l}<span>${cards.length}</span></div>${cards.map((r) => `
+          <div class="dash-card"><div class="dash-title">${escHtml(r.title)}</div>${r.sub ? `<div class="dash-sub">${escHtml(r.sub)}</div>` : ''}
+            <select aria-label="Move ${escHtml(r.title)}" onchange="AssimilisWorld.dashMove('${obj.id}','${encodeURIComponent(r.id)}',this.value)">${BOARD_COLUMNS.map(([k2, l2]) => `<option value="${k2}" ${k2 === k ? 'selected' : ''}>${l2}</option>`).join('')}</select>
+          </div>`).join('')}</div>`;
+      }).join('')}</div>`;
+    } else body = rows.length ? rows.map((r) => dashRowHtml(obj, spec, r)).join('') : `<div class="mpu-empty">${escHtml(spec.empty)}</div>`;
+    return `<div class="dash-shell">${toolbar}${form}<div class="o-scroll dash-list">${body}</div>
+      <div class="o-foot">${(obj.rows || []).length} item${(obj.rows || []).length === 1 ? '' : 's'}${obj.loadedAt ? ' · updated ' + escHtml(new Date(obj.loadedAt).toLocaleTimeString()) : ''}</div></div>`;
+  }
+
+  function updateDashDom(obj) {
+    const bodyEl = document.getElementById('body-' + obj.id);
+    if (bodyEl) bodyEl.innerHTML = buildDashBodyHtml(obj);
+    if (currentLod && currentLod !== 'object') refreshSummary(obj.id);
+  }
+
+  function dashRowById(obj, encodedId) {
+    const id = decodeURIComponent(encodedId);
+    return (obj.rows || []).find((r) => String(r.id) === id);
   }
 
   // ---- Camera: smooth flights between places ---------------------------------
@@ -4534,6 +4700,7 @@
       case 'mpu':         return buildMpuBodyHtml(obj);
       case 'tpu':         return buildTpuBodyHtml(obj);
       case 'arci':        return buildArciBodyHtml(obj);
+      case 'tasks': case 'board': case 'skills': case 'agents': case 'logs': return buildDashBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -7510,6 +7677,7 @@
     if (obj.type === 'ai') updateAiBrainDom(obj);
     if (obj.type === 'graph') raf(() => drawGraphCanvas(obj));
     if (obj.type === 'mpu' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); mpuRefresh(obj); }
+    if (DASH_SPECS[obj.type] && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); dashRefresh(obj); }
     if (obj.type === 'math') renderMathKatex(obj);
     if (obj.type === 'code') updateAsciDom(obj);
     if (obj.type === 'ppu') updatePpuDom(obj);
@@ -8630,6 +8798,13 @@
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
       openFixedMenu(btn, `
+        <div class="aw-menu-label">Workspace</div>
+        <button onclick="AssimilisWorld.spawnObject('tasks')"><span class="ico">${typeIcon('tasks', 16)}</span><div><strong>Scheduled Tasks</strong><span class="sub">Jobs Assimilis runs on a schedule: run, pause, create</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('board')"><span class="ico">${typeIcon('board', 16)}</span><div><strong>Workboard</strong><span class="sub">Cards by stage: triage, to do, running, done</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('skills')"><span class="ico">${typeIcon('skills', 16)}</span><div><strong>Skills</strong><span class="sub">What the agent knows how to do; turn skills on or off</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('agents')"><span class="ico">${typeIcon('agents', 16)}</span><div><strong>Agents</strong><span class="sub">Agent profiles and which one is active</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('logs')"><span class="ico">${typeIcon('logs', 16)}</span><div><strong>Logs</strong><span class="sub">The agent, error and gateway logs</span></div></button>
+        <hr>
         <div class="aw-menu-label">Processing Units &amp; AI</div>
         <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session wired to objects</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('tpu')"><span class="ico">${typeIcon('tpu', 16)}</span><div><strong>TPU (Token Processing Unit)</strong><span class="sub">Sends an AI only the relevant context, within a budget; shows tokens saved</span></div></button>
@@ -8796,6 +8971,31 @@
 
     flyTo(objId) { return flyToObject(objId); },
     submitCommand,
+    dashRefresh(id) { const o = getObject(id); if (o) dashRefresh(o); },
+    dashFilter(id, q) { const o = getObject(id); if (!o) return; o.dashQuery = String(q || ''); const list = document.querySelector('#body-' + id + ' .dash-list'); if (list) { const keep = document.activeElement; updateDashDom(o); const inp = document.querySelector('#body-' + id + ' .mpu-search input'); if (inp && keep && keep.tagName === 'INPUT') { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } } },
+    dashSet(id, key, value) {
+      const o = getObject(id); if (!o) return;
+      if (key === 'logFile') { o.logFile = ['agent', 'errors', 'gateway'].includes(value) ? value : 'agent'; dashRefresh(o); return; }
+      if (key === 'showForm') { o.showForm = Boolean(value); updateDashDom(o); }
+    },
+    async dashAct(id, rowId, action) {
+      const o = getObject(id); const spec = o && DASH_SPECS[o.type]; const r = o && dashRowById(o, rowId);
+      if (!spec || !r || !spec.act) return;
+      try { if (await spec.act(o, r, action) !== false) { flashCommandHint('Done'); await dashRefresh(o); } }
+      catch (e) { toast('Could not ' + action + ': ' + (e.message || String(e))); }
+    },
+    async dashMove(id, rowId, status) {
+      const o = getObject(id); const spec = o && DASH_SPECS[o.type]; const r = o && dashRowById(o, rowId);
+      if (!spec || !r || !spec.move) return;
+      try { await spec.move(o, r, status); await dashRefresh(o); } catch (e) { toast('Could not move: ' + (e.message || String(e))); }
+    },
+    async dashCreate(id, form) {
+      const o = getObject(id); const spec = o && DASH_SPECS[o.type];
+      if (!spec || !spec.create) return;
+      const f = Object.fromEntries(new FormData(form).entries());
+      try { await spec.create(f, o); o.showForm = false; await dashRefresh(o); flashCommandHint('Created'); }
+      catch (e) { toast('Could not create: ' + (e.message || String(e))); }
+    },
     openConversation(id) { const c = getObject(id); if (c && c.isConversation) { state.activeConversationId = id; saveWorld(); openCommandPanel(true); } },
     showPastChats,
     openPastChat,

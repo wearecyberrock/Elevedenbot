@@ -14659,3 +14659,16 @@ function updateNotificationPermissionStatus(){
   }
   if(btnWrap) btnWrap.title=label;
 }
+
+// Deep link: index.html?panel=tasks (or kanban, skills, profiles, logs, insights,
+// memory, settings) opens that section. Used by Assimilis World's objects.
+(function openPanelFromLink() {
+  try {
+    const want = new URLSearchParams(location.search).get('panel');
+    const allowed = ['tasks', 'kanban', 'skills', 'profiles', 'logs', 'insights', 'memory', 'settings', 'workspaces', 'todos'];
+    if (!want || !allowed.includes(want)) return;
+    const go = () => { if (typeof switchPanel === 'function') switchPanel(want); };
+    if (document.readyState === 'complete') setTimeout(go, 300);
+    else window.addEventListener('load', () => setTimeout(go, 300), { once: true });
+  } catch (_) { /* no deep link */ }
+})();
