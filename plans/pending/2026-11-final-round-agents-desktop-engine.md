@@ -170,3 +170,54 @@ Sources (read access, licences checked):
   quarantine run.
 
 **Server step:** link `components/assimilis-engine/skill/assimilation-plus` into the owner's Hermes skills.
+
+## Owner decisions on Assimilis World vs the old web UI (2026-11-13)
+
+**Answers:**
+* **Retire:** the old web UI goes only after the World passes a written checklist, and stays as rollback.
+* **System views:** compare both, then keep one fully working view.
+* **Appearance:** full settings with multiple appearances and themes, the owner's charcoal screenshot style, a quick
+  theme switcher and an object search bar.
+* **Chat:** a special World chat that shows what makes this agent different. Reuse the web UI's renderers where that
+  integrates best.
+
+**Done in this round:**
+* object search in Add object;
+* an Appearance button in the World top bar (Dark/Light/System and 8 themes in one click);
+* the new **Charcoal** theme (dark and light).
+
+**Next, in order:**
+1. **World chat ("special chat"):** reuse the main web UI's message renderer for:
+   * thinking blocks;
+   * clarify questions with buttons;
+   * approvals;
+   * Mermaid diagrams;
+   * code;
+   * tool cards.
+
+   Add rich outputs: images, video, audio players, charts and files as inline cards, each with "drop on canvas" to
+   become an object. Agent-specific parts:
+   * which memories it used;
+   * which objects it read or changed (click to jump);
+   * a live tool timeline;
+   * the WhatsApp approval state.
+
+   Make the floating chat the World's main chat, using the main web UI's session API (one session list for both).
+2. **System views:** compare the web UI's system view with the World's Assimilis Memory (sysmap). Keep the better
+   one as the only one, merge in what the other has, and link the old entry to it.
+3. **Settings:** one settings panel in the World, equal to the web UI's:
+   * models and providers;
+   * appearance (every skin, font size, density);
+   * memory;
+   * connections;
+   * account.
+
+   Register Charcoal in the main web UI skin list too.
+4. **Retirement checklist** (each item proven with a test or screenshot):
+   * chat parity (stream, stop, steer, thinking, clarify, approvals, attachments, diagrams, rich media);
+   * sessions (list, search, rename, delete, auto-name);
+   * settings parity;
+   * tools and skills;
+   * files;
+   * login and account pages in the design language;
+   * mobile layout.

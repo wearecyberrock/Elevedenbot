@@ -10323,6 +10323,8 @@
     const top = Math.max(54, r.bottom + 6);
     host.dataset.anchor = anchorEl?.id || 'menu';
     host.innerHTML = `<div class="aw-menu" style="left:${left}px;top:${top}px" onclick="event.stopPropagation()">${itemsHtml}</div>`;
+    const auto = host.querySelector('[data-autofocus]');
+    if (auto) setTimeout(() => auto.focus(), 0);
   }
 
   function toast(msg) {
@@ -10473,6 +10475,9 @@
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
       openFixedMenu(btn, `
+        <div class="aw-menu-search"><input id="spawnSearch" data-autofocus type="search" placeholder="Search objects and tools…" autocomplete="off"
+          oninput="AssimilisWorld.filterSpawn(this.value)" onkeydown="if(event.key==='Enter'){const b=[...document.querySelectorAll('.aw-menu button')].find(x=>x.offsetParent);if(b)b.click();}"></div>
+        <div class="aw-menu-empty" id="spawnEmpty" hidden>Nothing matches. Try another word.</div>
         <div class="aw-menu-label">Education</div>
         <button onclick="AssimilisWorld.spawnKit('student')"><span class="ico">${svgIcon('cap', 16)}</span><div><strong>Student</strong><span class="sub">Courses, assignments, timetable, study log and a study coach</span></div></button>
         <button onclick="AssimilisWorld.spawnKit('teacher')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>Teacher</strong><span class="sub">Classes, students, lessons, attendance, marks and an assistant</span></div></button>
@@ -10573,6 +10578,39 @@
         <hr>
         <button onclick="AssimilisWorld.exportWorldJson()"><span class="ico">${svgIcon('down', 16)}</span><div><strong>Export Full World Backup</strong><span class="sub">Download complete Object World JSON state</span></div></button>
         <button onclick="AssimilisWorld.clearWorldConfirm()"><span class="ico">${svgIcon('trash', 16)}</span><div><strong style="color:var(--danger)">Clear World (Wipe Canvas)</strong><span class="sub">Remove all objects, wires &amp; ink</span></div></button>
+      `);
+    },
+
+    filterSpawn(query) {
+      const q = String(query || '').trim().toLowerCase();
+      const menu = document.getElementById('spawnSearch')?.closest('.aw-menu');
+      if (!menu) return;
+      let shown = 0;
+      menu.querySelectorAll('button').forEach((b) => {
+        const hit = !q || b.textContent.toLowerCase().includes(q);
+        b.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      menu.querySelectorAll('.aw-menu-label, hr').forEach((el) => { el.style.display = q ? 'none' : ''; });
+      const empty = document.getElementById('spawnEmpty');
+      if (empty) empty.hidden = shown > 0;
+    },
+
+    openAppearanceMenu(ev) {
+      if (ev) ev.stopPropagation();
+      const theme = (localStorage.getItem('hermes-theme') || 'dark').toLowerCase();
+      const skin = document.documentElement.dataset.skin || 'default';
+      const skins = [['default', 'Assimilis', '#3d8c6e', '#121820'], ['charcoal', 'Charcoal', '#8ab4f8', '#262624'], ['graphite', 'Graphite', '#6366f1', '#1a1d23'],
+        ['poseidon', 'Poseidon', '#0ea5e9', '#0c2136'], ['catppuccin', 'Catppuccin', '#cba6f7', '#1e1e2e'], ['codex', 'Codex', '#34d399', '#0e261c'],
+        ['terracotta', 'Terracotta', '#e05d34', '#26160e'], ['neon', 'Neon', '#f43f5e', '#100726']];
+      openFixedMenu(document.getElementById('appearanceBtn') || document.getElementById('worldMenuBtn'), `
+        <div class="aw-menu-label">Mode</div>
+        <div class="aw-theme-row">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([t, n]) =>
+          `<button class="aw-btn${t === theme ? ' on' : ''}" onclick="AssimilisWorld.setAppearance('${t}', null)">${n}</button>`).join('')}</div>
+        <div class="aw-menu-label">Theme</div>
+        <div class="aw-theme-swatches">${skins.map(([id, n, a, b]) =>
+          `<button class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.setAppearance(null, '${id}')"><i style="background:linear-gradient(135deg, ${b} 50%, ${a} 50%)"></i>${n}</button>`).join('')}</div>
+        <div class="aw-menu-label" style="text-transform:none;font-weight:400">Saved for the main chat too.</div>
       `);
     },
 
@@ -12569,7 +12607,7 @@
       } catch (_) {}
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('click', (e) => {
-          if (!e.target.closest('.aw-menu') && !e.target.closest('#spawnMenuBtn') && !e.target.closest('#worldMenuBtn')) {
+          if (!e.target.closest('.aw-menu') && !e.target.closest('#spawnMenuBtn') && !e.target.closest('#worldMenuBtn') && !e.target.closest('#appearanceBtn')) {
             closeMenus();
           }
         });

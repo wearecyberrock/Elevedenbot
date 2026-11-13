@@ -36,7 +36,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.30.0-c4">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.30.0-c7">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -66,6 +66,7 @@
     <button class="aw-btn icon disabled" id="redoCanvasBtn" onclick="AssimilisWorld.redo()" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><span data-ic="redo"></span></button>
     <button class="aw-btn icon" id="inkToggleBtn" onclick="AssimilisWorld.toggleInkMode()" title="Ink: draw on the canvas" aria-label="Ink"><span data-ic="pen"></span></button>
     <button class="aw-btn icon" id="collapseAllBtn" onclick="AssimilisWorld.toggleCollapseAll()" title="Collapse or expand all objects" aria-label="Collapse or expand all"><span data-ic="fold"></span></button>
+    <button class="aw-btn icon" id="appearanceBtn" onclick="AssimilisWorld.openAppearanceMenu(event)" title="Appearance: mode and theme" aria-label="Appearance"><span data-ic="brush"></span></button>
     <button class="aw-btn icon" id="worldMenuBtn" onclick="AssimilisWorld.openWorldMenu(event)" title="World settings, appearance, export and clear" aria-label="World settings"><span data-ic="sliders"></span></button>
     <!-- Milestone Compatibility: Assimilis v0.12.0-alpha v=0.12.0-alpha v0.13.0-alpha v0.14.0-alpha -->
     <span class="aw-status" id="worldStatusBadge" data-milestone="v=0.12.0-alpha">● v0.14.0-alpha</span>
@@ -194,6 +195,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.30.0-c6"></script>
+  <script src="assimilis-notes.js?v=0.30.0-c7"></script>
 </body>
 </html>
