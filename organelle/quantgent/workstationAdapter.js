@@ -27,6 +27,7 @@ function createOwnerWorkstation({controller,credentials,stateDir,store,marketCli
  app.post('/api/quant/readiness-review',json,wrap(async(q,r)=>{if(locks.size)throw Error('Reconciliation is in progress');r.json(await controller.reviewReadiness(q.body));}));
  app.get('/api/quant/me',(_q,r)=>r.json({user:publicUser()}));
  app.get('/api/quant/strategies',(_q,r)=>r.json({strategies:listStrategies(),symbols:catalog.list(),primary:catalog.primary()}));
+ app.get('/api/quant/review',(_q,r)=>r.json(require('./modules/quantgent/review').build(controller.status(),{trades:controller.entry()?.engine?.trades})));
  app.get('/api/quant/research-gates',(_q,r)=>r.json(require('./modules/quantgent/researchGates').gates()));
  let catalogRefresh=null;
  app.get('/api/quant/markets',wrap(async(_q,r)=>{if(!catalog.refreshedAt||Date.now()-catalog.refreshedAt>600000){catalogRefresh??=withPublic(c=>catalog.refresh(c)).finally(()=>{catalogRefresh=null;});try{await catalogRefresh;}catch{}}r.json({primary:catalog.primary(),markets:catalog.list(),refreshedAt:catalog.refreshedAt});}));
@@ -47,7 +48,7 @@ function createOwnerWorkstation({controller,credentials,stateDir,store,marketCli
   if(previous&&Date.now()-previous.at<10000)pending=previous.promise;else{pending=withPublic(c=>c.history(symbol,{count:300,style:'candles',granularity}));cache.set(key,{at:Date.now(),promise:pending});}
   let rows;try{rows=await pending;}catch(e){cache.delete(key);throw e;}
   const candles=validateCandles(rows).filter(c=>c.time+granularity<=Date.now()/1000);if(candles.length<30)throw Error('Insufficient closed broker candles');
-  r.json({symbol,source:'Deriv public market data',execution:true,granularity,candles,analysis:analyzeCandles(candles),asOf:candles.at(-1).time,observedAt:Date.now()});
+  let bot=null;try{bot=require('./modules/quantgent/structure').overlay(candles);}catch{}r.json({symbol,source:'Deriv public market data',execution:true,granularity,candles,analysis:analyzeCandles(candles),bot,asOf:candles.at(-1).time,observedAt:Date.now()});
  }));
  const cache=new Map();
  app.get('/api/quant/history',wrap(async(q,r)=>{const symbol=String(q.query.symbol||catalog.primary()),end=q.query.end?Number(q.query.end):'latest';if(!catalog.isValid(symbol)||end!=='latest'&&(!Number.isInteger(end)||end<1||end>Date.now()/1000+60))throw Error('Invalid history request');const data=await withPublic(c=>c.history(symbol,{count:5000,end}));r.json({...data,symbol,source:'Deriv public historical ticks',downloadedAt:Date.now()});}));

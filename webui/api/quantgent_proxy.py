@@ -73,3 +73,47 @@ def post_control(action: str, body: dict[str, Any] | None = None) -> dict[str, A
         return {"ok": False, "error": f"Failed to execute {action}: {exc}"}
     finally:
         connection.close()
+
+
+def get_review() -> dict[str, Any]:
+    """The professional (deterministic) review packet from Quantgent: numbers, risk state and research gates."""
+    connection = QuantgentUnixConnection("localhost", timeout=8)
+    try:
+        connection.request("GET", "/api/quant/review", headers={"X-Assimilis-Owner": "1"})
+        resp = connection.getresponse()
+        raw = resp.read()
+        if resp.status != 200:
+            return {"ok": False, "error": f"Quantgent returned HTTP {resp.status}"}
+        data = json.loads(raw.decode("utf-8"))
+        data["ok"] = True
+        return data
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        logger.debug("Quantgent review unavailable: %s", exc)
+        return {"ok": False, "error": "Quantgent service is not running or socket is unavailable."}
+    finally:
+        connection.close()
+
+
+AI_REVIEW_SYSTEM = (
+    "You are Assimilis, reviewing a Quantgent trading session for its owner. You explain and teach; you never "
+    "decide trades, never give signals, never suggest raising stakes or martingale, and never promise profit. "
+    "Use only the numbers in the packet. Write plain English in four short parts: 1) what happened, "
+    "2) what the statistics can and cannot say (sample size, confidence ranges, break-even), 3) risk observations, "
+    "4) what to check or learn next. If the evidence is thin, say so. Under 250 words."
+)
+
+
+def ai_review(llm) -> dict[str, Any]:
+    """Ask the owner's configured model to explain the professional review. `llm(system, user) -> str`."""
+    packet = get_review()
+    if not packet.get("ok"):
+        return packet
+    slim = {k: packet.get(k) for k in ("session", "performance", "risk", "verdict")}
+    research = packet.get("research") or {}
+    slim["research"] = {"gold": (research.get("gold") or {}).get("summary"), "synthetic": (research.get("synthetic") or {}).get("summary")}
+    try:
+        text = llm(AI_REVIEW_SYSTEM, "Quantgent session review packet (JSON):\n" + json.dumps(slim, default=str)[:12000])
+    except Exception as exc:  # the model being unavailable must not break the page
+        logger.warning("Quantgent AI review failed: %s", exc)
+        return {"ok": False, "error": "The AI model is unavailable right now. The professional review is still shown.", "review": packet}
+    return {"ok": True, "text": text or "", "review": packet}

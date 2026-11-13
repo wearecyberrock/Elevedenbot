@@ -91,4 +91,34 @@ function analyse(rawCandles, { swingK = 2, near = 1, minTouches = 3, r2 = 0.7, r
     confShort: side(dRes, resistance?.touches || 0, dSup, lines.high, -1) };
 }
 
-module.exports = { atr, swings, zones, trendline, analyse, norm };
+/** Drawing objects for the chart: zones as price bands, swing trendlines as segments, recent swings. */
+function overlay(rawCandles, opts = {}) {
+  const candles = rawCandles.map(norm), a = analyse(rawCandles, opts);
+  if (!a) return null;
+  const i = candles.length - 1, at = k => candles[Math.max(0, Math.min(i, k))].t;
+  const known = swings(candles).filter(s => s.confirmedAt <= i).slice(-40);
+  const segment = tl => tl && { from: { time: at(i - 60), value: tl.intercept + tl.slope * (i - 60) }, to: { time: at(i), value: tl.intercept + tl.slope * i }, r2: tl.r2, slope: tl.slope };
+  return { atr: a.atr, close: a.close, confLong: a.confLong, confShort: a.confShort, mom20: a.mom20,
+    zones: zones(known, a.atr).slice(0, 6).map(z => ({ low: z.low, high: z.high, touches: z.touches, role: z.role })),
+    support: a.support && { low: a.support.low, high: a.support.high, touches: a.support.touches, distanceAtr: a.dSupport },
+    resistance: a.resistance && { low: a.resistance.low, high: a.resistance.high, touches: a.resistance.touches, distanceAtr: a.dResistance },
+    trendLow: segment(a.trendLow), trendHigh: segment(a.trendHigh),
+    swings: known.slice(-12).map(s => ({ time: at(s.index), price: s.price, kind: s.kind })), explanation: explain(a) };
+}
+
+/** Plain English: what the structure says right now (no prediction, no advice). */
+function explain(a) {
+  if (!a) return 'Not enough closed candles yet to read structure.';
+  const f = (x, d = 2) => Number(x).toFixed(d), parts = [];
+  parts.push('Price ' + f(a.close) + ', average range (ATR) ' + f(a.atr) + '.');
+  if (a.support) parts.push('Nearest support zone ' + f(a.support.low) + '-' + f(a.support.high) + ' (' + a.support.touches + ' touches), ' + (a.dSupport === 0 ? 'price is inside it' : f(a.dSupport, 1) + ' ATR below price') + '.');
+  else parts.push('No support zone below price yet.');
+  if (a.resistance) parts.push('Nearest resistance zone ' + f(a.resistance.low) + '-' + f(a.resistance.high) + ' (' + a.resistance.touches + ' touches), ' + (a.dResistance === 0 ? 'price is inside it' : f(a.dResistance, 1) + ' ATR above price') + '.');
+  else parts.push('No resistance zone above price yet.');
+  if (a.trendLow) parts.push('Swing-low trendline is ' + (a.trendLow.slope > 0 ? 'rising' : 'falling') + ' (fit R² ' + f(a.trendLow.r2) + ').');
+  if (a.mom20 !== null) parts.push('20-candle momentum is ' + (Math.abs(a.mom20) < 1 ? 'ordinary' : a.mom20 > 0 ? 'stretched up' : 'stretched down') + ' (z ' + f(a.mom20, 1) + ').');
+  parts.push('Confluence: long ' + a.confLong + '/5, short ' + a.confShort + '/5. The zone bounce needs at least 2 and price within 1 ATR of the zone.');
+  return parts.join(' ');
+}
+
+module.exports = { atr, swings, zones, trendline, analyse, norm, overlay, explain };

@@ -20040,6 +20040,11 @@ def handle_post(handler, parsed) -> bool:
         from api import chappa
         return j(handler, chappa.sekki_post(parsed.path.rsplit("/", 1)[-1], body))
 
+    if parsed.path == "/api/assimilis/quantgent/ai-review":
+        # The AI explains the deterministic review; it never decides trades.
+        from api import quantgent_proxy
+        return j(handler, quantgent_proxy.ai_review(lambda system, user: _llm_update_summary(system, user)))
+
     if parsed.path in tuple("/api/assimilis/quantgent/control/" + act for act in ("start", "stop", "kill")):
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.post_control(parsed.path.rsplit("/", 1)[-1], body))

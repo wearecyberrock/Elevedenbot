@@ -206,3 +206,25 @@ test('research gates are read from the recorded reports', () => {
   assert.ok(r.synthetic.bestHolmP > 0.05);
   assert.equal(gates('/nonexistent').gold.evidence, false);
 });
+
+test('chart overlay and explanation come from closed candles only', () => {
+  const cs = goldCandles(400), o = structure.overlay(cs);
+  assert.ok(o.zones.length > 0 && o.zones.every(z => z.low <= z.high));
+  assert.match(o.explanation, /Confluence: long \d\/5, short \d\/5/);
+  assert.ok(o.swings.every(s => s.time <= cs.at(-1).time));
+  assert.deepEqual(structure.overlay(cs.slice(0, 300)), structure.overlay(cs.slice(0, 300)));
+  assert.equal(structure.explain(null), 'Not enough closed candles yet to read structure.');
+});
+
+test('professional review is computed from the trades and is honest about small samples', () => {
+  const { build } = require('../modules/quantgent/review');
+  assert.match(build(null).text, /No trading session/);
+  const trades = Array.from({ length: 12 }, (_, i) => ({ profit: i % 3 ? -0.35 : 0.7 }));
+  const r = build({ trading: { strategy: { name: 'Gold Zone Bounce' }, symbol: 'frxXAUUSD', contract: 'multiplier', granularity: 3600, account: { isVirtual: true }, risk: {}, recentTrades: [] } }, { trades });
+  assert.equal(r.performance.trades, 12);
+  assert.equal(r.performance.wins, 4);
+  assert.ok(Math.abs(r.performance.breakEvenWinRate - 1 / 3) < 1e-9);
+  assert.match(r.text, /Fewer than 30 trades/);
+  assert.match(r.text, /keep this on demo/);
+  assert.match(r.text, /No gold setup has passed/);
+});

@@ -62,5 +62,37 @@ class QuantgentProxyUnitTests(unittest.TestCase):
         self.assertIn("Invalid Quantgent action", res.get("error", ""))
 
 
+class QuantgentAiReviewTests(unittest.TestCase):
+    packet = {"ok": True, "session": {"symbol": "frxXAUUSD"}, "performance": {"trades": 3}, "risk": {}, "verdict": ["3 trades"],
+              "research": {"gold": {"summary": "No gold setup has passed."}, "synthetic": {"summary": "no edge"}}}
+
+    @patch("api.quantgent_proxy.get_review")
+    def test_ai_review_explains_the_packet_with_a_teaching_only_prompt(self, mock_review):
+        mock_review.return_value = dict(self.packet)
+        seen = {}
+
+        def llm(system, user):
+            seen["system"], seen["user"] = system, user
+            return "Explanation"
+        res = quantgent_proxy.ai_review(llm)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["text"], "Explanation")
+        self.assertIn("never decide trades", seen["system"])
+        self.assertIn("frxXAUUSD", seen["user"])
+        self.assertIn("No gold setup has passed.", seen["user"])
+
+    @patch("api.quantgent_proxy.get_review")
+    def test_ai_review_survives_model_failure_and_service_down(self, mock_review):
+        mock_review.return_value = dict(self.packet)
+
+        def broken(system, user):
+            raise RuntimeError("provider down")
+        res = quantgent_proxy.ai_review(broken)
+        self.assertFalse(res["ok"])
+        self.assertIn("review", res)
+        mock_review.return_value = {"ok": False, "error": "offline"}
+        self.assertFalse(quantgent_proxy.ai_review(lambda s, u: "x")["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
