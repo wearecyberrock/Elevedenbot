@@ -2819,9 +2819,17 @@ label.aw-cmd-icon { cursor: pointer; }
 .cmd-file button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); padding: 0; }
 .cmd-file button:hover { background: var(--hover); color: var(--text); }
 .cmd-past-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cmd-past-row { display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); color: var(--text); }
-.cmd-past-row:hover { border-color: var(--line2); background: var(--hover); }
-.cmd-past-row span { font-size: 0.82em; color: var(--dim); }
+.cmd-past-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 4px 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); color: var(--text); }
+.cmd-past-row:hover, .cmd-past-row:focus-within { border-color: var(--line2); background: var(--hover); }
+.cmd-past-row.archived { opacity: 0.75; }
+.cmd-past-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 4px 6px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.cmd-past-open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-past-open span { font-size: 0.82em; color: var(--dim); }
+.cmd-past-acts { display: flex; gap: 4px; flex-shrink: 0; }
+.cmd-past-acts .o-btn { padding: 4px 6px; }
+.cmd-past-head input[type=search] { flex: 1; min-width: 160px; padding: 6px 9px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; }
+.cmd-past-more { margin-bottom: 4px; }
+@media (hover: hover) { .cmd-past-acts { opacity: 0.55; } .cmd-past-row:hover .cmd-past-acts, .cmd-past-row:focus-within .cmd-past-acts { opacity: 1; } }
 .ai-msg.user.steer::before { content: "↪ "; color: var(--accent2); }
 
 /* ---------------- B3: dashboard objects ---------------- */
@@ -3132,3 +3140,19 @@ a.o-btn { text-decoration: none; color: var(--text); }
 @media (max-width: 560px) { .aw-set-row { flex-direction: column; align-items: stretch; } .aw-set-row > span { min-width: 0; } .aw-set-links .aw-btn { width: 100%; justify-content: flex-start; } }
 .aw-settings .aw-btn.on { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .aw-btn.danger-text:hover { color: var(--danger); border-color: var(--danger); }
+.aw-cmd-icon.recording { color: var(--danger); animation: aiStepPulse 1.2s ease-in-out infinite; }
+.aw-set-providers { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow: auto; padding-right: 2px; }
+.aw-set-provider { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.aw-set-provider.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.aw-set-provider-name { display: flex; flex-direction: column; min-width: 150px; flex: 1; }
+.aw-set-provider-name span { font-size: 0.85em; color: var(--muted); }
+.aw-set-key, .aw-set-password { display: flex; gap: 6px; flex: 2; min-width: 240px; flex-wrap: wrap; }
+.aw-set-key input, .aw-set-password input { flex: 1; min-width: 140px; padding: 6px 9px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); font: inherit; }
+.aw-set-check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.aw-set-row input[type=range] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .aw-cmd-icon.recording { animation: none; } }
+.aw-settings a:not(.aw-btn) { color: var(--accent2); }
+.sm-recent { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; font-size: 0.82em; color: var(--muted); }
+.sm-recent strong { color: var(--text); font-size: 1.05em; }
+.sm-recent time { font-family: var(--mono); color: var(--dim); margin-right: 4px; }
+.sm-stat b { font-weight: 700; }

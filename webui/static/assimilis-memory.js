@@ -66,7 +66,7 @@
    if(!alive()){close();return;}++generation;body.replaceChildren();notice.textContent='';
    nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.memoryView===view)));
    if(view==='map'){
-    const live=card('Live map','Every part of Assimilis on this server, checked every 5 seconds: what is running, what is working right now, what flows between them and which devices have your notes.','Open live map',()=>{location.href=new URL('live-map',document.baseURI).href;});live.dataset.memoryLive='';
+    const live=card('Live map','Every part of Assimilis on this server, checked every 5 seconds: what is running, what is working right now, what flows between them and which devices have your notes.','Open live map',()=>{location.href=new URL('static/notes.html?open=memory',document.baseURI).href;});live.dataset.memoryLive='';
     const devices=card('Devices','Pair your phone and laptop with your notes vault and see which ones are up to date.','Open devices',()=>{location.href=new URL('devices',document.baseURI).href;});devices.dataset.memoryDevices='';
     
    }else if(view==='notes'){

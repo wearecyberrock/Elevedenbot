@@ -72,5 +72,6 @@ def test_fresh_start_hides_and_indexes_but_deletes_nothing():
     assert "store: 'history-chats'" in fresh and "assimilis-history-cutoff" in fresh
     for word in ("deleteCanvas", "removeItem", "op: 'forget'", "/api/session/delete"):
         assert word not in fresh
-    past = block("async function showPastChats(includeArchived)")
+    # The past-chats list (showPastChats draws it, loadPastChats fills it) still offers the hidden chats.
+    past = block("async function showPastChats(includeArchived)") + block("async function loadPastChats(query)")
     assert "include_archived" in past and "from before the fresh start" in past

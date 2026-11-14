@@ -12,8 +12,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.31.0-c1">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.31.0-c1">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.31.0-c2">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.31.0-c2">
   <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,7 +37,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.31.0-c1">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.31.0-c2">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -166,6 +166,7 @@
     <form class="aw-cmd-bar" onsubmit="event.preventDefault();AssimilisWorld.commandSendOrStop()">
       <button type="button" class="aw-cmd-icon" title="Show or hide the conversation" aria-label="Show or hide the conversation" onclick="AssimilisWorld.toggleCommandPanel()"><span data-ic="chat"></span></button>
       <label class="aw-cmd-icon" title="Attach files" aria-label="Attach files"><span data-ic="clip"></span><input type="file" multiple hidden onchange="AssimilisWorld.stageFiles(this)"></label>
+      <button type="button" class="aw-cmd-icon" id="cmdMic" title="Speak instead of typing" aria-label="Voice input" aria-pressed="false" onclick="AssimilisWorld.toggleVoiceInput()"><span data-ic="mic"></span></button>
       <textarea id="cmdInput" rows="1" placeholder="Ask Assimilis, or say what to do…" aria-label="Ask Assimilis"
         oninput="AssimilisWorld.autosizeCommand()"
         onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();AssimilisWorld.commandSendOrStop();}else if(event.key==='Escape'){AssimilisWorld.toggleCommandPanel(false);this.blur();}"></textarea>
@@ -204,6 +205,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.31.0-c1"></script>
+  <script src="assimilis-notes.js?v=0.31.0-c2"></script>
 </body>
 </html>

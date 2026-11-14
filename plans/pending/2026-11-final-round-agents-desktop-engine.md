@@ -360,3 +360,32 @@ The owner asked to "do the web UI". Done in this step:
 5. **Login and account pages in the design language:** done.
 6. **Mobile layout:** World, settings, login and account were checked at phone width.
 7. **System view:** one view to keep (classic system view vs Assimilis Memory sysmap) is still to decide.
+
+### Owner decisions and step two (2026-11-14)
+
+* **One system view: Assimilis Memory (the World's sysmap)**, the owner's choice.
+  * It now also shows the live map's mood, devices synced, chats now and the recent-changes feed.
+  * `/live-map` redirects to `static/notes.html?open=memory`, which opens it full-screen.
+  * The classic Memory hub's "Open live map" goes there too.
+  * The live-map page file stays only as git history after retirement; `/devices` keeps its page.
+* **Sessions in the World:**
+  * search over titles and message content, rename, archive/unarchive and delete;
+  * this uses the classic chat's own APIs, so there is one list;
+  * deleting a chat also removes its conversation from the canvas.
+* **Settings in the World:**
+  * providers and keys: write-only, and keys set on the server cannot be edited here;
+  * voice: replies read aloud, with speed, through the browser's speech;
+  * a prompt-bar microphone using `/api/transcribe`, else browser dictation;
+  * password: changeable on installs that use one; Assimilis account sign-in points to the account page.
+* **Retirement:** the owner approved deleting the old front-end files automatically once every checklist item is
+  proven. Their git history is the rollback. What remains:
+  1. chat parity and tools/files proven on the live server with real models (the stress tests);
+  2. the remaining classic-only settings (bot name, max tokens, workspace defaults, notifications and similar
+     toggles) moved in or dropped.
+
+  When both are done, delete:
+  * `static/index.html`;
+  * the classic chat, sessions, panels, settings and boot scripts;
+  * `static/live-map.html`.
+
+  Then move their tests to World equivalents and remove the `/classic` route.

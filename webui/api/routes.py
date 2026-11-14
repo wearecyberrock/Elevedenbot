@@ -16507,10 +16507,20 @@ def handle_get(handler, parsed) -> bool:
             return True
         return j(handler, {"error": "not found"}, status=404)
 
-    if parsed.path in ("/live-map", "/live-map/", "/devices", "/devices/"):
-        # The live system map (static/live-map.html, fed by /api/assimilis/live-map) and pairing phones and
-        # laptops with the notes vault (static/devices.html, using /api/assimilis/devices).
-        page = "live-map.html" if parsed.path.startswith("/live-map") else "devices.html"
+    if parsed.path in ("/live-map", "/live-map/"):
+        # One system view: the live map now lives in Assimilis World's Assimilis Memory (same
+        # /api/assimilis/live-map data). Relative, so it works behind /assimilis/ and locally.
+        handler.send_response(302)
+        handler.send_header("Location", ("../" if parsed.path.endswith("/") else "") + "static/notes.html?open=memory")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        _security_headers(handler)
+        handler.end_headers()
+        return True
+
+    if parsed.path in ("/devices", "/devices/"):
+        # Pairing phones and laptops with the notes vault (static/devices.html, using /api/assimilis/devices).
+        page = "devices.html"
         data = (api_config.get_static_root() / page).read_bytes()
         handler.send_response(200)
         handler.send_header("Content-Type", "text/html; charset=utf-8")

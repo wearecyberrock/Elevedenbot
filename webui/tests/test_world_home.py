@@ -95,3 +95,44 @@ def test_sign_in_and_account_pages_keep_every_control():
                   "launch-workspace", "invite-form", "invite-role", "invite-tenant", "invite-ttl", "issue-invite",
                   "invite-list", "token-dialog", "issued-token", "copy-token", "close-token"):
         assert re.search(r'id="%s"' % ident, account), ident
+
+
+def test_world_past_chats_search_rename_archive_delete():
+    i = JS.index("async function showPastChats(includeArchived)")
+    block = JS[i:JS.index("function messageText(content)", i)]
+    assert "'/api/sessions/search?content=1&q=' + encodeURIComponent(q)" in block   # titles and messages
+    assert "if (ticket !== pastChatsSearch) return;" in block                      # a stale search never wins
+    assert "assimilisApi('/api/session/rename', { session_id: s.session_id, title })" in block
+    assert "assimilisApi('/api/session/archive', { session_id: s.session_id, archived: !s.archived })" in block
+    assert "assimilisApi('/api/session/delete', { session_id: s.session_id })" in block
+    assert "window.confirm(" in block                                               # delete asks first
+    assert "c.sessionId === s.session_id" in block                                  # its canvas conversation follows
+    for name in ("searchPastChats,", "renamePastChat,", "archivePastChat,", "deletePastChat,"):
+        assert name in JS
+
+
+def test_world_settings_providers_voice_password_and_mic():
+    for part in ("<h3>Providers and keys</h3>", "<h3>Voice</h3>", "<h3>Password</h3>"):
+        assert part in JS
+    assert "assimilisApi('/api/providers', { provider, api_key: key })" in JS      # keys are write-only
+    assert "assimilisApi('/api/providers/delete', { provider })" in JS
+    assert "p.key_source !== 'env'" in JS                                            # server keys are not editable here
+    assert "tts_enabled: Boolean(auto && auto.checked), tts_auto_read:" in JS
+    assert "speakReply(assistantMsg);" in JS and "new SpeechSynthesisUtterance(text)" in JS
+    assert "_current_password: current.value, _set_password: next.value" in JS
+    assert "if (!prefs.password_auth_enabled)" in JS                                 # account sign-in: no local password
+    assert 'id="cmdMic"' in NOTES_HTML and "AssimilisWorld.toggleVoiceInput()" in NOTES_HTML
+    assert "apiRoot() + 'api/transcribe'" in JS and "window.SpeechRecognition || window.webkitSpeechRecognition" in JS
+
+
+def test_one_system_view_is_assimilis_memory():
+    # The live map's health strip and recent changes are part of Assimilis Memory now.
+    assert "function sysmapRecentHtml()" in JS and "liveMapCache.recent" in JS
+    assert "liveMapCache.mood" in JS and "hud.devices_ready" in JS and "hud.chats" in JS
+    assert 'href="../live-map"' not in JS                                       # no second system view
+    # The old Live map address and the classic Memory hub button open it.
+    assert '"static/notes.html?open=memory"' in ROUTES
+    assert "urlParams.get('open') === 'memory'" in JS
+    hub = (REPO / "static" / "assimilis-memory.js").read_text(encoding="utf-8")
+    assert "static/notes.html?open=memory" in hub
+    assert 'if parsed.path in ("/devices", "/devices/"):' in ROUTES             # device pairing still has its page

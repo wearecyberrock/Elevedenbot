@@ -134,7 +134,8 @@
     trend:    '<path d="M3.5 17.5l5.5-5.5 3.5 3.5 7.5-7.5"/><path d="M15 8h5v5"/>',
     radar:    '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/>',
     brush:    '<path d="M14.5 4.5l5 5-7.8 7.8-5-5z"/><path d="M6.7 12.3c-2.4.4-3.2 2.3-3.2 4.2 0 1.2-.5 2-1 2.5 3.5.6 6.6-.6 7.2-3.7"/>',
-    memory:   '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>'
+    memory:   '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
+    mic:      '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>'
   };
 
   // Object type -> icon. Emoji stay in TYPE_META for text-only places (exports).
@@ -3638,6 +3639,103 @@
     }
   }
 
+  // Voice input in the prompt bar, as in the classic chat: record and transcribe on the server
+  // (/api/transcribe) when it can, otherwise the browser's own dictation. Text lands in the prompt bar.
+  const voiceInput = { recorder: null, chunks: [], recognition: null, active: false };
+  function setMicActive(on) {
+    voiceInput.active = on;
+    const btn = document.getElementById('cmdMic');
+    if (btn) { btn.classList.toggle('recording', on); btn.title = on ? 'Stop and use what I said' : 'Speak instead of typing'; btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  }
+  function addSpokenText(text) {
+    const input = document.getElementById('cmdInput');
+    const said = String(text || '').trim();
+    if (!input || !said) return;
+    input.value = (input.value.trim() ? input.value.trim() + ' ' : '') + said;
+    autosizeCommand();
+    input.focus();
+  }
+  async function toggleVoiceInput() {
+    if (voiceInput.active) {
+      if (voiceInput.recorder && voiceInput.recorder.state !== 'inactive') voiceInput.recorder.stop();
+      if (voiceInput.recognition) voiceInput.recognition.stop();
+      return;
+    }
+    let server = false;
+    try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+    if (server && navigator.mediaDevices && window.MediaRecorder) {
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (_) { flashCommandHint('Microphone blocked: allow it in the browser to speak'); return; }
+      voiceInput.chunks = [];
+      const rec = new MediaRecorder(stream);
+      voiceInput.recorder = rec;
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) voiceInput.chunks.push(e.data); };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setMicActive(false);
+        const blob = new Blob(voiceInput.chunks, { type: rec.mimeType || 'audio/webm' });
+        if (!blob.size) return;
+        flashCommandHint('Transcribing…');
+        try {
+          const fd = new FormData();
+          fd.append('file', new File([blob], 'voice-input.' + (blob.type.includes('ogg') ? 'ogg' : 'webm'), { type: blob.type }));
+          const headers = {};
+          const csrf = await ensureCsrfToken(false).catch(() => '');
+          if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
+          const res = await fetch(apiRoot() + 'api/transcribe', { method: 'POST', credentials: 'include', headers, body: fd });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'Transcription failed');
+          addSpokenText(data.transcript);
+        } catch (e) {
+          flashCommandHint(e.message || 'Transcription failed');
+        }
+      };
+      rec.start();
+      setMicActive(true);
+      return;
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) { flashCommandHint('Voice input is not available in this browser'); return; }
+    const r = new Recognition();
+    voiceInput.recognition = r;
+    r.lang = navigator.language || 'en-US';
+    r.interimResults = false;
+    r.onresult = (e) => addSpokenText(Array.from(e.results).map((x) => x[0] && x[0].transcript).join(' '));
+    r.onerror = (e) => flashCommandHint('Voice input: ' + (e.error || 'failed'));
+    r.onend = () => { voiceInput.recognition = null; setMicActive(false); };
+    r.start();
+    setMicActive(true);
+  }
+
+  // Read a finished reply aloud when the owner turned that on in Settings (browser speech; code, mutations
+  // and media are skipped). The setting is the classic chat's tts_enabled + tts_auto_read.
+  let speechPrefs = null;
+  async function speakReply(msg) {
+    try {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window) || !msg || msg.error) return;
+      if (!speechPrefs) speechPrefs = settingsPrefs || (await assimilisApi('/api/settings')) || {};
+      const prefs = settingsPrefs || speechPrefs;
+      if (!prefs.tts_enabled || !prefs.tts_auto_read) return;
+      const text = String(msg.content || '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '')
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/MEDIA:\S+/g, ' ')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/[#*_`>|~]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 4000);
+      if (!text) return;
+      const say = new SpeechSynthesisUtterance(text);
+      say.rate = Math.min(2, Math.max(0.5, Number(prefs.tts_rate) || 1));
+      say.pitch = Math.min(2, Math.max(0, Number(prefs.tts_pitch) || 1));
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(say);
+    } catch (_) {}
+  }
+
   // Conversations get a real name after their first answer, like the main dashboard: the server's
   // generated session title when it exists, otherwise the first words of the owner's first message.
   async function autoTitleConversation(aiObj) {
@@ -3678,6 +3776,7 @@
     const finish = () => {
       if (settled) return;
       autoTitleConversation(aiObj);
+      speakReply(assistantMsg);
       settled = true;
       assistantMsg.streaming = false;
       aiObj.busy = false; updateMascotMood();
@@ -5841,31 +5940,118 @@
     return t > 1e12 ? t / 1000 : t;   // seconds
   }
 
+  // Past chats: the same sessions as the classic chat (one list), with search, rename, archive and delete.
+  let pastChatsArchived = false;
+  let pastChatsSearch = 0;
   async function showPastChats(includeArchived) {
     const log = document.getElementById('cmdLog');
     if (!log) return;
-    log.innerHTML = '<div class="cmd-empty"><span>Loading past chats…</span></div>';
-    let sessions = [];
-    try {
-      const data = await assimilisApi('/api/sessions' + (includeArchived ? '?include_archived=1' : ''));
-      sessions = (data && data.sessions) || [];
-    } catch (e) {
-      log.innerHTML = `<div class="cmd-empty"><span>Could not load past chats: ${escHtml(e.message || String(e))}</span></div>`;
-      return;
-    }
-    const cutoff = historyCutoff();
-    const hidden = cutoff ? sessions.filter((s) => sessionTime(s) && sessionTime(s) < cutoff).length : 0;
-    const shown = includeArchived || !cutoff ? sessions : sessions.filter((s) => !sessionTime(s) || sessionTime(s) >= cutoff);
-    window.__pastChats = shown;
+    pastChatsArchived = Boolean(includeArchived);
     log.innerHTML = `
       <div class="cmd-past-head"><strong>Past chats</strong>
-        ${hidden && !includeArchived ? `<button class="o-btn" onclick="AssimilisWorld.showPastChats(true)">Show ${hidden} from before the fresh start</button>` : ''}
-        <span class="aw-spacer"></span><button class="o-btn" onclick="AssimilisWorld.toggleCommandPanel(true)">Back</button></div>
-      ${shown.length ? shown.slice(0, 200).map((s, i) => `
-        <button class="cmd-past-row" onclick="AssimilisWorld.openPastChat(${i})">
-          <strong>${escHtml(s.title || 'Untitled chat')}</strong>
-          <span>${s.message_count != null ? escHtml(String(s.message_count)) + ' messages · ' : ''}${sessionTime(s) ? escHtml(new Date(sessionTime(s) * 1000).toLocaleString()) : ''}</span>
-        </button>`).join('') : '<div class="cmd-empty"><span>No past chats to show.</span></div>'}`;
+        <input type="search" id="cmdPastSearch" placeholder="Search titles and messages" aria-label="Search past chats"
+          oninput="AssimilisWorld.searchPastChats(this.value)">
+        <button class="o-btn" onclick="AssimilisWorld.showPastChats(${pastChatsArchived ? 'false' : 'true'})">${pastChatsArchived ? 'Hide archived' : 'Show archived'}</button>
+        <button class="o-btn" onclick="AssimilisWorld.toggleCommandPanel(true)">Back</button></div>
+      <div id="cmdPastList"><div class="cmd-empty"><span>Loading past chats…</span></div></div>`;
+    await loadPastChats('');
+  }
+
+  async function loadPastChats(query) {
+    const ticket = ++pastChatsSearch;
+    const q = String(query || '').trim();
+    let sessions = [];
+    try {
+      const data = q.length >= 2
+        ? await assimilisApi('/api/sessions/search?content=1&q=' + encodeURIComponent(q))
+        : await assimilisApi('/api/sessions' + (pastChatsArchived ? '?include_archived=1' : ''));
+      sessions = (data && data.sessions) || [];
+    } catch (e) {
+      const list = document.getElementById('cmdPastList');
+      if (list && ticket === pastChatsSearch) list.innerHTML = `<div class="cmd-empty"><span>Could not load past chats: ${escHtml(e.message || String(e))}</span></div>`;
+      return;
+    }
+    if (ticket !== pastChatsSearch) return;          // a newer search already answered
+    const cutoff = historyCutoff();
+    const hidden = !q && cutoff ? sessions.filter((s) => sessionTime(s) && sessionTime(s) < cutoff).length : 0;
+    const shown = q || pastChatsArchived || !cutoff ? sessions : sessions.filter((s) => !sessionTime(s) || sessionTime(s) >= cutoff);
+    window.__pastChats = shown;
+    const list = document.getElementById('cmdPastList');
+    if (!list) return;
+    list.innerHTML = (hidden && !pastChatsArchived ? `<button class="o-btn cmd-past-more" onclick="AssimilisWorld.showPastChats(true)">Show ${hidden} from before the fresh start</button>` : '') +
+      (shown.length ? shown.slice(0, 200).map((s, i) => `
+        <div class="cmd-past-row${s.archived ? ' archived' : ''}">
+          <button class="cmd-past-open" onclick="AssimilisWorld.openPastChat(${i})">
+            <strong>${escHtml(s.title || 'Untitled chat')}</strong>
+            <span>${s.archived ? 'Archived · ' : ''}${s.message_count != null ? escHtml(String(s.message_count)) + ' messages · ' : ''}${sessionTime(s) ? escHtml(new Date(sessionTime(s) * 1000).toLocaleString()) : ''}</span>
+          </button>
+          <span class="cmd-past-acts">
+            <button class="o-btn" onclick="AssimilisWorld.renamePastChat(${i})" title="Rename" aria-label="Rename ${escHtml(s.title || 'chat')}">${svgIcon('edit', 13)}</button>
+            <button class="o-btn" onclick="AssimilisWorld.archivePastChat(${i})" title="${s.archived ? 'Unarchive' : 'Archive'}" aria-label="${s.archived ? 'Unarchive' : 'Archive'} ${escHtml(s.title || 'chat')}">${svgIcon(s.archived ? 'undo' : 'down', 13)}</button>
+            <button class="o-btn danger" onclick="AssimilisWorld.deletePastChat(${i})" title="Delete" aria-label="Delete ${escHtml(s.title || 'chat')}">${svgIcon('trash', 13)}</button>
+          </span>
+        </div>`).join('') : `<div class="cmd-empty"><span>${q ? 'No chats match "' + escHtml(q) + '".' : 'No past chats to show.'}</span></div>`);
+  }
+
+  let pastSearchTimer = null;
+  function searchPastChats(query) {
+    clearTimeout(pastSearchTimer);
+    pastSearchTimer = setTimeout(() => loadPastChats(query), 250);
+  }
+
+  function pastChatQuery() {
+    const box = document.getElementById('cmdPastSearch');
+    return box ? box.value : '';
+  }
+
+  async function renamePastChat(index) {
+    const s = (window.__pastChats || [])[index];
+    if (!s) return;
+    const title = (window.prompt('New name for this chat', s.title || '') || '').trim().slice(0, 120);
+    if (!title || title === s.title) return;
+    try {
+      await assimilisApi('/api/session/rename', { session_id: s.session_id, title });
+      conversationObjects().filter((c) => c.sessionId === s.session_id).forEach((c) => { c.title = title.slice(0, 80); });
+      saveWorld();
+      renderSidebar();
+      toast('Chat renamed');
+    } catch (e) {
+      toast('Could not rename: ' + (e.message || String(e)));
+    }
+    loadPastChats(pastChatQuery());
+  }
+
+  async function archivePastChat(index) {
+    const s = (window.__pastChats || [])[index];
+    if (!s) return;
+    try {
+      await assimilisApi('/api/session/archive', { session_id: s.session_id, archived: !s.archived });
+      toast(s.archived ? 'Chat unarchived' : 'Chat archived');
+    } catch (e) {
+      toast('Could not change it: ' + (e.message || String(e)));
+    }
+    loadPastChats(pastChatQuery());
+  }
+
+  async function deletePastChat(index) {
+    const s = (window.__pastChats || [])[index];
+    if (!s) return;
+    if (!window.confirm(`Delete "${s.title || 'Untitled chat'}"? This removes the chat for good, here and in the classic chat.`)) return;
+    try {
+      await assimilisApi('/api/session/delete', { session_id: s.session_id });
+      // Its conversation on the canvas goes too; nothing can send to a deleted session.
+      conversationObjects().filter((c) => c.sessionId === s.session_id).forEach((c) => {
+        state.objects = state.objects.filter((o) => o.id !== c.id);
+        if (state.activeConversationId === c.id) state.activeConversationId = null;
+      });
+      saveWorld();
+      renderSidebar();
+      renderAllObjects();
+      toast('Chat deleted');
+    } catch (e) {
+      toast('Could not delete: ' + (e.message || String(e)));
+    }
+    loadPastChats(pastChatQuery());
   }
 
   function messageText(content) {
@@ -7349,7 +7535,7 @@
   function sysmapDetailHtml(obj) {
     const rt = smRt(obj);
     const n = rt.selected && rt.byId.get(rt.selected);
-    if (!n) return '<div class="sm-hint">Click a star to see what it is. Double-click to go there. Drag to move around, scroll to zoom.</div>';
+    if (!n) return sysmapRecentHtml() + '<div class="sm-hint">Click a star to see what it is. Double-click to go there. Drag to move around, scroll to zoom.</div>';
     const groupWord = { core: 'Assimilis', server: 'On this server', world: 'On this canvas', tools: 'Tool', memory: 'Memory', convos: 'Conversation' }[n.group] || '';
     let act = '';
     if (n.objId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('right', 13)}Go to it</button>`;
@@ -7366,10 +7552,25 @@
         </div>${act}</div>`;
   }
 
+  // From the live map (merged in when the classic Live map page was retired): what changed lately.
+  function sysmapRecentHtml() {
+    const recent = (liveMapCache && !liveMapCache.error && Array.isArray(liveMapCache.recent)) ? liveMapCache.recent.slice(0, 5) : [];
+    if (!recent.length) return '';
+    const when = (at) => { try { return new Date(Number(at) * (Number(at) > 1e12 ? 1 : 1000)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+    return `<div class="sm-recent"><strong>Recent changes</strong>${recent.map((e) =>
+      `<span><time>${escHtml(when(e.at))}</time> ${escHtml(e.label || e.id || '')}: ${escHtml((STATE_WORDS[e.from] || e.from || '?').toLowerCase())} → ${escHtml((STATE_WORDS[e.to] || e.to || '?').toLowerCase())}</span>`).join('')}</div>`;
+  }
+
   function sysmapStatsHtml(obj) {
     const c = sysmapCounts(obj);
     const err = liveMapCache && liveMapCache.error;
-    return `${err ? '<span class="sm-stat warn">Server map unavailable</span>' : `<span class="sm-stat">${c.parts} server parts</span>`}
+    const mood = (!err && liveMapCache && liveMapCache.mood) || {};
+    const hud = (!err && liveMapCache && liveMapCache.hud) || {};
+    const moodWord = mood.alarm ? ['bad', 'Something is down'] : mood.attention ? ['warn', 'Needs attention'] : mood.working ? ['ok', 'Working'] : (liveMapCache && !err ? ['ok', 'All quiet'] : null);
+    return `${moodWord ? `<span class="sm-stat ${moodWord[0]}"><b>${moodWord[1]}</b></span>` : ''}
+      ${err ? '<span class="sm-stat warn">Server map unavailable</span>' : `<span class="sm-stat">${c.parts} server parts</span>`}
+      ${hud.devices ? `<span class="sm-stat" title="Devices whose notes are up to date">${Number(hud.devices_ready) || 0}/${Number(hud.devices)} devices synced</span>` : ''}
+      ${hud.chats ? `<span class="sm-stat">${Number(hud.chats)} chat${Number(hud.chats) === 1 ? '' : 's'} now</span>` : ''}
       ${c.working ? `<span class="sm-stat ok">${c.working} working now</span>` : ''}
       ${c.attention.length ? `<span class="sm-stat bad" title="${escHtml(c.attention.map((n) => n.label).join(', '))}">${c.attention.length} need a look</span>` : (err ? '' : '<span class="sm-stat ok">all healthy</span>')}
       <span class="sm-stat">${c.objects} objects · ${c.wires} wires</span>`;
@@ -7384,7 +7585,6 @@
           <span class="aw-spacer"></span>
           <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.sysmapRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
           <button class="o-btn" title="Reset the view" onclick="AssimilisWorld.sysmapReset('${obj.id}')">${svgIcon('fit', 13)}Reset</button>
-          <a class="o-btn" href="../live-map" target="_blank" rel="noopener" title="The full live map of this server">Live map</a>
           <a class="o-btn" href="../?tool=system-map" target="_blank" rel="noopener" title="Notes, recall and kept facts">Memory hub</a>
         </div>
         <div class="sm-stage"><canvas class="sm-canvas" id="sm-canvas-${obj.id}" aria-label="System view of Assimilis"></canvas>
@@ -12034,6 +12234,9 @@
           <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
           <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
         </section>
+        <section><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
+        <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
+        <section><h3>Password</h3>${passwordHtml(settingsPrefs)}</section>
         <section><h3>Memory</h3>
           <div class="aw-set-row"><span>What your agent remembers</span><button type="button" class="aw-btn" onclick="AssimilisWorld.openMemoryFromSettings()">${svgIcon('memory', 14)}Open Assimilis Memory</button></div>
         </section>
@@ -12047,7 +12250,7 @@
         <section><h3>Account</h3>
           <div class="aw-set-links">
             <a class="aw-btn" href="/assimilis-account?session=creator">${svgIcon('user', 14)}Your account and invitations</a>
-            <a class="aw-btn" href="../classic?panel=settings">${svgIcon('sliders', 14)}More settings (providers, keys, voice, password)</a>
+            <a class="aw-btn" href="../classic?panel=settings">${svgIcon('sliders', 14)}Advanced settings (classic)</a>
             <a class="aw-btn" href="../classic">${svgIcon('history', 14)}Classic chat</a>
             <button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.signOut()">${svgIcon('close', 14)}Sign out</button>
           </div>
@@ -12055,11 +12258,74 @@
       </div>`;
   }
 
+  // Providers: the same list and key store as the classic chat. Keys are write-only here.
+  function providersHtml(list) {
+    if (!list) return '<p class="o-muted">Loading providers…</p>';
+    const shown = list.filter((p) => p.configurable || p.has_key || p.is_oauth);
+    if (!shown.length) return '<p class="o-muted">No providers are available on this server.</p>';
+    return `<div class="aw-set-providers">${shown.map((p) => {
+      const id = escHtml(p.id);
+      const name = escHtml(p.display_name || p.id);
+      const status = p.has_key
+        ? (p.key_source === 'env' ? 'Key set on the server' : (p.is_oauth ? 'Connected' : 'Key saved'))
+        : (p.is_oauth ? 'Sign in from the classic settings' : 'No key');
+      const removable = p.has_key && p.configurable && p.key_source !== 'env' && !p.is_oauth;
+      return `<div class="aw-set-provider${p.has_key ? ' on' : ''}">
+          <div class="aw-set-provider-name"><strong>${name}</strong><span>${escHtml(status)}${p.models_total ? ' · ' + escHtml(String(p.models_total)) + ' models' : ''}</span></div>
+          ${p.configurable && p.key_source !== 'env' ? `<form class="aw-set-key" onsubmit="event.preventDefault();AssimilisWorld.saveProviderKey('${id}', this)">
+            <input type="password" autocomplete="new-password" spellcheck="false" placeholder="${p.has_key ? 'Replace key' : 'Paste API key'}" aria-label="API key for ${name}">
+            <button type="submit" class="aw-btn">Save</button>
+            ${removable ? `<button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.removeProviderKey('${id}')">Remove</button>` : ''}
+          </form>` : ''}
+        </div>`;
+    }).join('')}</div>`;
+  }
+
+  // Voice: replies read aloud in the World chat (browser speech), saved with the classic chat's settings.
+  function voiceHtml(prefs) {
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    const rate = Number(prefs.tts_rate) || 1;
+    return `
+      <label class="aw-set-check"><input type="checkbox" id="setTtsAuto" ${prefs.tts_enabled && prefs.tts_auto_read ? 'checked' : ''}
+        onchange="AssimilisWorld.saveVoice()"> Read replies aloud when they finish</label>
+      <div class="aw-set-row"><span>Speed</span><input type="range" id="setTtsRate" min="0.5" max="2" step="0.1" value="${rate}"
+        onchange="AssimilisWorld.saveVoice()" aria-label="Speech speed"><output>${rate.toFixed(1)}×</output></div>
+      <p class="o-muted">Uses this device's voice. Voice input is the microphone in the prompt bar.</p>`;
+  }
+
+  function passwordHtml(prefs) {
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs.password_auth_enabled) {
+      return `<p class="o-muted">You sign in with your Assimilis account. To change its password, open
+        <a href="/assimilis-account?session=creator">your account</a>; a recovery link sets a new one.</p>`;
+    }
+    if (prefs.password_env_var) return '<p class="o-muted">The password is set on the server (environment variable) and cannot be changed here.</p>';
+    return `<form class="aw-set-password" onsubmit="event.preventDefault();AssimilisWorld.savePassword(this)">
+        <input type="password" autocomplete="current-password" placeholder="Current password" aria-label="Current password" required>
+        <input type="password" autocomplete="new-password" placeholder="New password (8 or more characters)" aria-label="New password" minlength="8" required>
+        <button type="submit" class="aw-btn">Change password</button>
+      </form>`;
+  }
+
   let settingsModels = null;
+  let settingsProviders = null;
+  let settingsPrefs = null;
+  async function loadSettingsExtras(force) {
+    if (force || !settingsProviders) {
+      try { settingsProviders = ((await assimilisApi('/api/providers')) || {}).providers || []; } catch (_) { settingsProviders = []; }
+    }
+    if (force || !settingsPrefs) {
+      try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; }
+    }
+  }
   async function renderSettings() {
     const box = document.getElementById('worldSettings');
     if (!box) return;
     box.innerHTML = settingsHtml(settingsModels);
+    if (!settingsProviders || !settingsPrefs) {
+      await loadSettingsExtras(false);
+      if (document.getElementById('worldSettings')) box.innerHTML = settingsHtml(settingsModels);
+    }
     if (settingsModels) return;
     try {
       const data = await assimilisApi('/api/models');
@@ -12346,8 +12612,13 @@
         host.className = 'aw-settings-backdrop';
         host.innerHTML = '<div class="aw-settings" id="worldSettings" role="dialog" aria-modal="true" aria-label="Settings"></div>';
         host.addEventListener('click', (e) => { if (e.target === host) AssimilisWorld.closeSettings(); });
-        host.addEventListener('keydown', (e) => { if (e.key === 'Escape') AssimilisWorld.closeSettings(); });
         document.body.appendChild(host);
+        // Escape closes it wherever focus is (the panel redraws when its data arrives, which drops focus).
+        const onKey = (e) => {
+          if (!document.getElementById('worldSettingsHost')) { document.removeEventListener('keydown', onKey, true); return; }
+          if (e.key === 'Escape') { e.stopPropagation(); AssimilisWorld.closeSettings(); }
+        };
+        document.addEventListener('keydown', onKey, true);
       }
       renderSettings();
       setTimeout(() => { const b = host.querySelector('.aw-settings-head button'); if (b) b.focus(); }, 0);
@@ -12385,6 +12656,63 @@
         toast('Default model saved');
       } catch (e) {
         toast('Could not save the model: ' + (e.message || String(e)));
+      }
+    },
+
+    async saveProviderKey(provider, form) {
+      const input = form && form.querySelector('input');
+      const key = input ? input.value.trim() : '';
+      if (!key) { toast('Paste the API key first'); return; }
+      if (input) input.value = '';
+      try {
+        const res = await assimilisApi('/api/providers', { provider, api_key: key });
+        if (res && res.ok === false) throw new Error(res.error || 'not saved');
+        settingsModels = null; modelCatalog = null;
+        await loadSettingsExtras(true);
+        renderSettings();
+        toast('Key saved for ' + provider);
+      } catch (e) {
+        toast('Key not saved: ' + (e.message || String(e)));
+      }
+    },
+
+    async removeProviderKey(provider) {
+      if (!window.confirm('Remove the saved key for ' + provider + '?')) return;
+      try {
+        await assimilisApi('/api/providers/delete', { provider });
+        settingsModels = null; modelCatalog = null;
+        await loadSettingsExtras(true);
+        renderSettings();
+        toast('Key removed');
+      } catch (e) {
+        toast('Could not remove it: ' + (e.message || String(e)));
+      }
+    },
+
+    async saveVoice() {
+      const auto = document.getElementById('setTtsAuto');
+      const rate = document.getElementById('setTtsRate');
+      const body = { tts_enabled: Boolean(auto && auto.checked), tts_auto_read: Boolean(auto && auto.checked),
+                     tts_rate: rate ? Number(rate.value) || 1 : 1 };
+      const out = rate && rate.parentElement.querySelector('output');
+      if (out) out.textContent = body.tts_rate.toFixed(1) + '×';
+      try {
+        const saved = await assimilisApi('/api/settings', body);
+        settingsPrefs = Object.assign({}, settingsPrefs || {}, saved && typeof saved === 'object' ? saved : body);
+        toast(body.tts_auto_read ? 'Replies will be read aloud' : 'Voice saved');
+      } catch (e) {
+        toast('Voice not saved: ' + (e.message || String(e)));
+      }
+    },
+
+    async savePassword(form) {
+      const [current, next] = form.querySelectorAll('input');
+      try {
+        await assimilisApi('/api/settings', { _current_password: current.value, _set_password: next.value });
+        form.reset();
+        toast('Password changed');
+      } catch (e) {
+        toast('Password not changed: ' + (e.message || String(e)));
       }
     },
 
@@ -12772,6 +13100,11 @@
     openConversation(id) { const c = getObject(id); if (c && c.isConversation) { state.activeConversationId = id; saveWorld(); openCommandPanel(true); } },
     showPastChats,
     openPastChat,
+    searchPastChats,
+    toggleVoiceInput,
+    renamePastChat,
+    archivePastChat,
+    deletePastChat,
     freshStart,
     confirmFreshStart,
     stageFiles(input) { Array.from((input && input.files) || []).slice(0, 10).forEach((f) => stagedFiles.push(f)); if (input) input.value = ''; renderStagedFiles(); },
@@ -14450,6 +14783,8 @@
             AssimilisWorld.loadUwiAcademicCanvas(course || 'COMP2201', quizId);
           }, 150);
         }
+        // ?open=memory (the old Live map address redirects here): open Assimilis Memory, the one system view.
+        if (urlParams.get('open') === 'memory') setTimeout(() => AssimilisWorld.openMemoryFromSettings(), 200);
       } catch (_) {}
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('click', (e) => {
