@@ -1,14 +1,32 @@
 # Master plan: Assimilis Desktop (full Roamies-style abilities), branding, setup, mobile
 
-Owner feedback (2026-11-14) and what each part fixes. Order = build order. Questions marked **Q** are for the owner.
+Owner feedback (2026-11-14) and what each part fixes. Order = build order.
+
+## Owner decisions (2026-11-14)
+* **Link:** separate systems plus an agent-to-agent link (section 1).
+* **Shortcut:** Ctrl+Shift+Space, changeable in Settings.
+* **Code signing:** later, before selling.
+* **Licence:** the owner offered `wearecyberrock/clean-r-2` as "the open-source version to use where clean-room
+  doesn't help". It was checked on 2026-11-14 and is **not a clean-room version**:
+  * it is a copy of Roamies;
+  * its `THIRD_PARTY_NOTICES.md` says "Roamies is licensed under AGPL-3.0";
+  * its sidecar `package.json` says `"license": "AGPL-3.0-only"` and depends on `@kenkaiiii/gg-agent` (AGPL);
+  * its top `LICENSE` says MIT, but a copy cannot relicense someone else's AGPL code.
+
+  So its code is treated as AGPL. Until the owner decides between A and B in section 6, Assimilis uses it only the
+  clean-room way:
+  * people read its docs and behaviour, and the build agent writes its own code;
+  * nothing is copied, translated or closely paraphrased.
+
+  If the owner picks **B**, the desktop becomes a separate AGPL repository and may reuse its code there.
 
 ## 0. Quick fixes (first, small)
 1. **Quick box:**
    * a close (X) button;
    * the answer shows ABOVE the input, not under it;
    * the box can be dragged anywhere and remembers where it was left.
-2. **Shortcut:** Ctrl+Alt+Space clashed for the owner. The new default is **Ctrl+Shift+Space** to ask, and every
-   shortcut can be changed in Settings.
+2. **Shortcut (decided):** Ctrl+Alt+Space clashed for the owner. The new default is **Ctrl+Shift+Space** to ask,
+   and every shortcut can be changed in Settings.
    * Electron cannot use a chord like Ctrl+A+S+K (its global shortcuts are one modifier set plus one key).
    * A typed chord like that would need a keyboard hook (phase 3).
 3. **Voice error** "API key expired (401)": the transcription key on the server has expired.
