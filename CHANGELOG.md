@@ -7,6 +7,42 @@ and this project adheres to Semantic Versioning.
 
 ---
 
+## [1.1.0-world] - 2026-11-14
+
+### Milestone: Assimilis World is the home of Assimilis
+The infinite canvas (Object World) replaces the classic web UI as the page the owner lands on. The classic chat is
+kept at `/classic` as the rollback until the live stress tests pass and the last tool pages move into the World.
+
+### Added
+1. **Assimilis World as home:** sign-in and account pages in the World design language; one Settings panel
+   (appearance, model, agent, providers and keys, voice, notifications, password, privacy and updates, memory,
+   connections, canvas, account); past chats with search, rename, archive and delete; voice input and spoken
+   replies; greeting by account name.
+2. **World chat renderers:** Markdown, code, maths, tables, Mermaid that follows light and dark, and tool steps shown
+   in place between the text.
+3. **Objects:** processing units (TPU, MPU, PPU, ARCI), flows with typed ports and approvals, Assimilis Memory with
+   its System view, the Communication object (Wha Gwan inbox), businesses and directories (B6), education kits and
+   the Quiz object, Quantgent (gold first, any Deriv market).
+4. **Assimilis Code:** OpenCode 1.19.5 as a World object. The panel talks to OpenCode through the Assimilis server
+   (`/api/opencode/call`, `/api/opencode/events`, an allow-list): no DNS, no subdomain, no second sign-in. The raw
+   terminal, direct shell and config writes are never reachable.
+5. **Wha Gwan owner line:** knows the time, stops repeating, `auto mode` / `auto mode off`, bot identities
+   (normal, marketer, sales, customer service, assistant, human-like, custom) for many phones per business.
+6. **Brand:** the seven-armed icon whose arms morph between round and spike, the eye-particle animation, and the
+   pixel-art mascot that inhales like Kirby with squash and stretch; animations rest when hidden and respect
+   reduced motion.
+7. **Stress tests and retirement:** `webui/scripts/stress/assimilis_stress.py` (11 scenarios: image, marketing,
+   honest sales, follow-up, POS, charts, maths, documents, memory, onboarding, understanding) and
+   `webui/scripts/retire_classic_ui.py`, which deletes the classic web UI only after a real all-passing run and only
+   when nothing in the World still needs it.
+
+### Fixed
+- `?tool=` pages and the World's CSRF token after the World became the home page.
+
+### Not yet done
+- The live stress run (needs the server's models and accounts) and so the classic web UI deletion. The World still
+  opens four tool pages from the classic shell (Agent Reach, Carmic, Quantgent HUD, System Map).
+
 ## [1.0.0-foundation] - 2026-11-08
 
 ### Major Milestone: Core Foundation & Vibe Coding Pause

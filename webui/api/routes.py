@@ -15456,12 +15456,15 @@ def _assimilis_home(parsed) -> str:
 
     ASSIMILIS_HOME=world|classic decides when set (classic is the one-line rollback). Otherwise the
     Assimilis deployment (owner gate: HERMES_WEBUI_TRUSTED_AUTH_HEADER=X-Assimilis-Owner) opens the
-    World and every other install keeps the classic chat. Old chat links (?session=...) always open
-    the classic chat so nothing that points at a conversation breaks.
+    World and every other install keeps the classic chat. Old chat links (?session=...) and tool pages
+    (?tool=...) always open the classic shell so nothing that points at them breaks.
     """
     from urllib.parse import parse_qs
 
-    if "session" in parse_qs(parsed.query or ""):
+    query = parse_qs(parsed.query or "")
+    # Old chat links (?session=) and the tool pages the World opens (?tool=carmic, quantgent-hud, agent-reach,
+    # system-map) live in the classic shell until they move into the World.
+    if "session" in query or "tool" in query:
         return "classic"
     choice = os.getenv("ASSIMILIS_HOME", "").strip().lower()
     if choice in ("world", "classic"):
@@ -15476,9 +15479,23 @@ def _serve_world_home(handler):
     try:
         handler._frame_same_origin_preset = True
         html = world.read_text(encoding="utf-8")
+        # The CSRF token for this signed-in session, as the classic shell provides it: the World reads it from
+        # window.__HERMES_CONFIG__ (it used to scrape the classic home page, which is the World itself now).
+        csrf_token = ""
+        try:
+            from api.auth import csrf_token_for_session, is_auth_enabled, parse_cookie, verify_session
+
+            if is_auth_enabled():
+                cookie_val = parse_cookie(handler) or getattr(handler, "_trusted_auth_session_cookie_value", None)
+                if cookie_val and verify_session(cookie_val):
+                    csrf_token = csrf_token_for_session(cookie_val) or ""
+        except Exception:
+            csrf_token = ""
+        config = ("<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
+                  % json.dumps(csrf_token).replace("<", "\\u003c"))
         # A real <base> before any asset, so the browser's preloader fetches static/... (behind nginx
         # /assimilis/static/) instead of guessing from "/" first; the page's own base script then agrees.
-        html = html.replace("<head>", '<head>\n  <base href="static/">', 1)
+        html = html.replace("<head>", '<head>\n  <base href="static/">\n  ' + config, 1)
         return t(handler, html, content_type="text/html; charset=utf-8")
     except Exception as exc:
         return _serve_shell_unavailable(handler, exc)

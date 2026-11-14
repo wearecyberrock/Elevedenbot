@@ -36,6 +36,8 @@ def test_the_assimilis_deployment_opens_the_world(env):
     env.setenv("HERMES_WEBUI_TRUSTED_AUTH_HEADER", "X-Assimilis-Owner")
     assert home("/") == "world"
     assert home("/?session=abc123") == "classic"          # old chat links still open that chat
+    for tool in ("carmic", "quantgent-hud", "agent-reach", "system-map"):
+        assert home("/?tool=" + tool) == "classic", tool     # the tool pages the World opens still load
     env.setenv("ASSIMILIS_HOME", "classic")                # one-line rollback
     assert home("/") == "classic"
 
@@ -176,3 +178,12 @@ def test_animations_sleep_when_there_is_nothing_to_draw():
     assert "if (logoCtrl) logoCtrl.wake();" in JS                               # the welcome screen wakes the logo
     brand = (REPO / "static" / "brand" / "assimilis-brand-reference.jpg")
     assert brand.exists() and brand.stat().st_size > 10000
+
+
+def test_world_home_carries_the_csrf_token():
+    # The World used to scrape the token from the classic home page; with the World as home it must carry it itself.
+    i = ROUTES.index("def _serve_world_home(handler):")
+    serve = ROUTES[i:ROUTES.index("\ndef ", i + 10)]
+    assert "csrf_token_for_session(cookie_val)" in serve and "verify_session(cookie_val)" in serve
+    assert "window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});" in serve
+    assert '.replace("<", "\\\\u003c")' in serve                       # the token cannot close the script tag

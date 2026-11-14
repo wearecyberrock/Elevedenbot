@@ -61,7 +61,7 @@ jobs:
           python-version: "3.12"
       - name: Object World, flows, zoom and UWI security tests
         working-directory: webui
-        run: ./scripts/test.sh tests/test_object_world_security.py tests/test_canvas_tool_policy.py tests/test_uwi_escaping.py tests/test_world_runs.py tests/test_world_memory.py tests/test_object_world_zoom_layers.py tests/test_object_world_units.py tests/test_object_world_prompt.py tests/test_object_world_dashboard.py tests/test_object_world_tools.py tests/test_object_world_memory.py tests/test_business_kits.py tests/test_object_world_business.py tests/test_object_world_canvas_chat.py tests/test_object_world_comms.py tests/test_object_world_chat_renderers.py tests/test_world_home.py tests/test_brand_and_code.py -q
+        run: ./scripts/test.sh tests/test_object_world_security.py tests/test_canvas_tool_policy.py tests/test_uwi_escaping.py tests/test_world_runs.py tests/test_world_memory.py tests/test_object_world_zoom_layers.py tests/test_object_world_units.py tests/test_object_world_prompt.py tests/test_object_world_dashboard.py tests/test_object_world_tools.py tests/test_object_world_memory.py tests/test_business_kits.py tests/test_object_world_business.py tests/test_object_world_canvas_chat.py tests/test_object_world_comms.py tests/test_object_world_chat_renderers.py tests/test_world_home.py tests/test_brand_and_code.py tests/test_stress_and_retire.py -q
 
   node:
     runs-on: ubuntu-latest

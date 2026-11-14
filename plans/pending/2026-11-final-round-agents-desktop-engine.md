@@ -435,3 +435,34 @@ pass, the old front end is deleted automatically, as approved.
   * `install.sh` finds the binary through `npm prefix -g`, checks the version, and restarts a running service.
 
   **Owner steps:** DNS and certbot for `code.`, `install.sh`, add `nginx-code.conf`, reload nginx.
+
+> **Superseded (same day):** the owner asked why Assimilis Code needs DNS at all. It no longer does: see below.
+
+### Milestone v1.1.0-world (2026-11-14)
+
+* **Assimilis Code without DNS:** the World object draws its own panel and talks to OpenCode's API through the
+  Assimilis server (`webui/api/opencode_proxy.py`: `POST /api/opencode/call`, `GET /api/opencode/events`, an
+  allow-list). The `code.` subdomain, its nginx file and the sign-in hand-off are removed. `opencode serve` runs on
+  loopback only. **Owner step:** `sudo bash /opt/assimilis/webui/deployment/assimilis-code/install.sh`, then open
+  Assimilis Code in the World and connect a model.
+* **Brand:** the lights at the tentacle tips are gone; the mascot's eating is a Kirby inhale (long-range suction
+  streaks, a spiral pull, squash and stretch, a puffed-up swallow).
+* **Fixes after the World became home:** `?tool=` pages open in the classic shell again, and the World carries its
+  own CSRF token (posts were refused with 403).
+* **Stress tests:** `webui/scripts/stress/assimilis_stress.py`, 11 scenarios from this plan, scored on the reply and
+  the tools used, with a scorecard and transcripts in `stress-results/<run>/`. CI runs the dry run.
+* **Auto-delete of the classic web UI:** `webui/scripts/retire_classic_ui.py` (also `--retire-on-pass` on the
+  stress runner). It refuses unless the scorecard is real and all-passing, and nothing in the World still needs the
+  classic shell. It works out the files to delete from `index.html` and keeps anything another page loads.
+
+**Run on the server (owner):**
+
+    python3 webui/scripts/stress/assimilis_stress.py --base http://127.0.0.1:8790 --owner <creator id> --retire-on-pass
+
+**Blocking the deletion today** (reported by the retire script):
+* the World opens four tool pages that live in the classic shell: `?tool=agent-reach`, `?tool=carmic`,
+  `?tool=quantgent-hud`, `?tool=system-map`;
+* it links to `../classic` (the rollback) and to the classic settings (`panel=settings`).
+
+**Next:** move those four tool pages into World objects, drop the two links, then run the stress tests; on a pass
+the classic UI deletes itself, and `/classic` then points at the World.

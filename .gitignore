@@ -72,3 +72,4 @@ components/angel/board.json.*.tmp
 components/angel/runners.json.lock
 components/angel/runs/
 components/angel/cloud-applied.json
+stress-results/
