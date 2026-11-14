@@ -129,3 +129,18 @@ Report any failure with its output. Fix it with a commit to `main` if the cause 
 ## 8. Report
 Write a short status at the end of this file: each step passed or failed, with the error, and anything the owner
 must do. Commit it to `main` (docs only) and push.
+
+### Rollout status (2026-11-14 UTC)
+* **Step 1 (Pull release):** Passed — fast-forwarded `deploy` to `origin/main` (`8bdd578d`). Branch audit confirmed `origin/claude/trusting-heisenberg-7raq3g` is at `8bdd578d` and `origin/review/brand-animations` (`817ee3a7`) remains a separate review branch.
+* **Step 2 (Nginx merge & reload):** Passed — backed up `/etc/nginx/sites-available/eleveden` to `/root/nginx-site.backup-20261114-131243`, selectively merged the release rules while preserving existing server-only locations/Certbot directives, and verified `nginx -t` + `systemctl reload nginx`.
+* **Step 3 (Restart services):** Passed — restarted `assimilis-accounts.service`, `assimilis-webui.service`, `assimilis-owner-agent.service`, `assimilis-parallel.service`, and `assimilis-wahgwan-link.service` (all `active`).
+* **Step 4 (System email route check):** Passed — verified for `SHAKIRCREATOR` under `/var/lib/assimilis-controlplane` that `GOOGLE_BRIDGE_URL` and `GOOGLE_BRIDGE_TOKEN` are set (`AGENTMAIL_API_KEY` and `AGENTMAIL_INBOX_ID` unset).
+* **Step 5 (Live endpoint checks):** Passed for CLI checks — HTTP `200` on `/assimilis-brand/assimilis-logo-animated.svg`, `/assimilis-login`, `/assimilis-login.css`, `/assimilis-privacy`, `/assimilis-brand.css`, `POST /assimilis-help-chat`, and `POST /assimilis-api/v1/password/forgot` (`{"sent": true}`). Interactive end-to-end email reset (5.6) and visual signed-out browser check (5.7) await owner action/permission.
+* **Step 6 (Server-only Puppeteer + regression tests):** Passed after commit `4e49293f` (adjusted `.check` `min-height: 44px` in `webui/deployment/login.css`, updated `webui/tests/test_assimilis_auth_ui.cjs` for checkbox label target, `Assimilis by Agentsar` footer, and `#show-forgot` tab stop, and updated `webui/tests/test_assimilis_help.cjs` for async `/assimilis-help-chat`):
+  * `node --test tests/test_assimilis_auth_ui.cjs tests/test_assimilis_help.cjs tests/test_assimilis_recovery.cjs tests/test_assimilis_help_native_chat.cjs`: `34/34` passed in `test_assimilis_auth_ui.cjs`, `15/15` passed across the other three files.
+  * `./scripts/test.sh tests/test_world_home.py tests/test_public_help.py tests/test_brand_and_code.py -q`: `38 passed`.
+  * `python3 -m unittest controlplane/tests/test_email_reset.py`: `6 tests OK`.
+* **Step 7 (Owner pending items):**
+  * `assimilis-code.socket` (`active`, unit files match repo) and OpenCode `1.19.5` are already installed on the VPS. Owner still needs to open **Assimilis Code** in Assimilis World and enter their API key in the panel if connecting a model.
+  * Owner decision still needed on milestone git tag numbering (`v3.1.0-beta.1` exists in git tags vs `v1.1.0-world` in `VERSION`).
+
