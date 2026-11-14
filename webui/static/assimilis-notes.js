@@ -265,7 +265,8 @@
     return accountPromise;
   }
 
-  function buildTaperedRibbonPath(pts) {
+  function buildTaperedRibbonPath(pts, tipFactor) {
+    const capK = typeof tipFactor === 'number' ? tipFactor : 1.32;
     const n = pts.length;
     if (n < 2) return '';
     const left = [];
@@ -290,8 +291,8 @@
     }
     const tip = pts[n - 1];
     const tipCap = {
-      x: tip.x + endDx * tip.r * 1.32,
-      y: tip.y + endDy * tip.r * 1.32
+      x: tip.x + endDx * tip.r * capK,
+      y: tip.y + endDy * tip.r * capK
     };
     const root = pts[0];
     const rootCap = {
@@ -314,6 +315,37 @@
     }
     d += ` Q ${f(right[0].x)} ${f(right[0].y)}, ${f(rootCap.x)} ${f(rootCap.y)}`;
     d += ` Q ${f(left[0].x)} ${f(left[0].y)}, ${f(left[0].x)} ${f(left[0].y)} Z`;
+    return d;
+  }
+
+  // The mascot is pixel art (brand rule): its moving tentacles are drawn as whole grid cells. Every cell whose
+  // centre lies within the tentacle's radius of its spine is filled; rows become runs in one crisp path.
+  function buildPixelRibbonPath(pts) {
+    if (!pts || pts.length < 2) return '';
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    pts.forEach((p) => { minX = Math.min(minX, p.x - p.r); minY = Math.min(minY, p.y - p.r); maxX = Math.max(maxX, p.x + p.r); maxY = Math.max(maxY, p.y + p.r); });
+    const x0 = Math.floor(minX), x1 = Math.ceil(maxX), y0 = Math.floor(minY), y1 = Math.ceil(maxY);
+    const covered = (cx, cy) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const vx = b.x - a.x, vy = b.y - a.y;
+        const L2 = vx * vx + vy * vy || 1;
+        const t = Math.max(0, Math.min(1, ((cx - a.x) * vx + (cy - a.y) * vy) / L2));
+        const r = a.r + (b.r - a.r) * t;
+        const dx = cx - (a.x + vx * t), dy = cy - (a.y + vy * t);
+        if (dx * dx + dy * dy <= r * r) return true;
+      }
+      return false;
+    };
+    let d = '';
+    for (let y = y0; y < y1; y++) {
+      let run = null;              // coordinates are negative too, so "no run" cannot be -1
+      for (let x = x0; x <= x1; x++) {
+        const on = x < x1 && covered(x + 0.5, y + 0.5);
+        if (on && run === null) run = x;
+        if (!on && run !== null) { d += `M${run} ${y}h${x - run}v1h${run - x}z`; run = null; }
+      }
+    }
     return d;
   }
 
@@ -357,15 +389,20 @@
     host.appendChild(svg);
     host.classList.add('js-ready');
 
+    // Eight arms, as in the brand reference. Each arm morphs between the reference's round, curling
+    // tentacle (spike 0) and the sharp spike (spike 1); the change ripples around the ring.
     const ARMS = [
-      { angle: -1.48, len: 48, bend:  0.52, curl:  1.15, w0: 11.4, w1: 3.8, phase: 0.0, freq: 1.00 },
-      { angle: -0.50, len: 55, bend: -0.44, curl:  0.98, w0: 11.4, w1: 3.6, phase: 0.9, freq: 1.08 },
-      { angle:  0.30, len: 49, bend:  0.50, curl: -1.06, w0: 11.2, w1: 3.8, phase: 1.8, freq: 0.94 },
-      { angle:  1.24, len: 52, bend: -0.42, curl:  1.02, w0: 11.2, w1: 3.8, phase: 2.7, freq: 1.13 },
-      { angle:  2.18, len: 48, bend:  0.46, curl: -0.96, w0: 11.0, w1: 3.6, phase: 3.6, freq: 0.97 },
-      { angle:  3.04, len: 49, bend: -0.48, curl:  0.95, w0: 11.0, w1: 3.6, phase: 4.5, freq: 1.05 },
-      { angle: -2.42, len: 50, bend:  0.44, curl: -1.08, w0: 11.2, w1: 3.8, phase: 5.4, freq: 1.11 },
+      { angle: -1.57, len: 50, bend:  0.52, curl:  1.15, w0: 11.4, w1: 3.8, phase: 0.0, freq: 1.00 },
+      { angle: -0.80, len: 54, bend: -0.44, curl:  0.98, w0: 11.4, w1: 3.6, phase: 0.8, freq: 1.08 },
+      { angle: -0.02, len: 49, bend:  0.50, curl: -1.06, w0: 11.2, w1: 3.8, phase: 1.6, freq: 0.94 },
+      { angle:  0.77, len: 52, bend: -0.42, curl:  1.02, w0: 11.2, w1: 3.8, phase: 2.4, freq: 1.13 },
+      { angle:  1.58, len: 48, bend:  0.46, curl: -0.96, w0: 11.0, w1: 3.6, phase: 3.2, freq: 0.97 },
+      { angle:  2.35, len: 51, bend: -0.48, curl:  0.95, w0: 11.0, w1: 3.6, phase: 4.0, freq: 1.05 },
+      { angle:  3.12, len: 50, bend:  0.44, curl: -1.08, w0: 11.2, w1: 3.8, phase: 4.8, freq: 1.11 },
+      { angle: -2.36, len: 53, bend: -0.46, curl:  1.04, w0: 11.2, w1: 3.7, phase: 5.6, freq: 1.02 },
     ];
+    const ROUND = { len: 45, w0: 9.4, w1: 6.8, taperPow: 2.2, curlBoost: 1.6, cap: 0.95 };
+    let spikeLevel = 0.35;            // eased, shared by all arms; each arm adds its ripple offset
 
     const armsLayer = svg.getElementById('awLogoArms');
     const voxelsLayer = svg.getElementById('awLogoVoxels');
@@ -447,7 +484,8 @@
         simTime += dt * speedMult;
 
         // Smooth bidirectional angular velocity: spins CW, slows smoothly, reverses CCW
-        const targetOmega = 0.72 * Math.sin(simTime * 0.48) + 0.36 * Math.sin(simTime * 1.14 + 0.7);
+        // A sway rather than a whirl: the body turns a little one way, then the other.
+        const targetOmega = 0.34 * Math.sin(simTime * 0.48) + 0.14 * Math.sin(simTime * 1.14 + 0.7);
         const prevOmega = smoothOmega;
         smoothOmega += (targetOmega - smoothOmega) * Math.min(1, dt * 5.2);
         const omegaAccel = (smoothOmega - prevOmega) / dt;
@@ -476,6 +514,11 @@
           }
         }
 
+        // Round <-> spike: a slow breath (about 9 s), sharper while thinking, bristling under the pointer.
+        const breath = 0.5 - 0.5 * Math.cos(simTime * (Math.PI * 2 / 9));
+        const spikeTarget = Math.min(1, Math.max(thinking ? 0.65 : 0, breath) + (hovered ? 0.45 : 0));
+        spikeLevel += (spikeTarget - spikeLevel) * Math.min(1, dt * 2.4);
+
         // Global + per-arm shrink/expand pulse with living curl response
         const globalPulse = 0.90 + 0.14 * Math.sin(simTime * 0.92);
         const anchorTips = [];
@@ -484,7 +527,12 @@
           const a = ARMS[aIdx];
           const armScale = globalPulse * (0.84 + 0.20 * Math.sin(simTime * 1.5 * a.freq + a.phase));
           const intactFactor = Math.max(0.14, 1 - disperseAmt * 0.82);
-          const reach = a.len * armScale * intactFactor;
+          // This arm's spike amount: the shared level plus a ripple that travels around the ring.
+          const ripple = 0.22 * Math.sin(simTime * 0.7 - aIdx * (Math.PI / 4));
+          const sk0 = Math.min(1, Math.max(0, spikeLevel + ripple));
+          const sk = sk0 * sk0 * (3 - 2 * sk0);
+          const mix = (r0, s1) => r0 + (s1 - r0) * sk;
+          const reach = mix(ROUND.len, a.len) * armScale * intactFactor;
           const step = reach / STEPS;
           const curlTighten = 1 + Math.max(0, 1 - armScale) * 1.5;
           const pts = [];
@@ -495,17 +543,18 @@
             const spineLag = -smoothOmega * (0.35 * s + 1.08 * s * s) - omegaAccel * 0.22 * s * s;
             const wave1 = Math.sin(simTime * 3.1 * a.freq - s * 5.2 + a.phase) * (0.14 + 0.64 * s * s);
             const wave2 = Math.sin(simTime * 5.3 * a.freq - s * 8.4 + a.phase * 1.63) * (0.26 * s * s * s);
-            const curve = a.bend * Math.sin(s * Math.PI * 1.15) + a.curl * curlTighten * s * s * 0.46;
+            const curve = a.bend * Math.sin(s * Math.PI * 1.15) + a.curl * curlTighten * mix(ROUND.curlBoost, 1) * s * s * 0.46;
             const theta = baseAngle + a.angle + spineLag + (wave1 + wave2 + curve) * Math.min(1, s * 1.55);
             if (i > 0) {
               px += Math.cos(theta) * step;
               py += Math.sin(theta) * step;
             }
-            const taper = Math.pow(s, 0.85);
-            const r = ((a.w0 * (1 - taper) + a.w1 * taper) * 0.5) * (1 - disperseAmt * 0.42 * s);
+            const taper = Math.pow(s, mix(ROUND.taperPow, 0.85));
+            const w0 = mix(ROUND.w0, a.w0), w1 = mix(ROUND.w1, a.w1);
+            const r = ((w0 * (1 - taper) + w1 * taper) * 0.5) * (1 - disperseAmt * 0.42 * s);
             pts.push({ x: px, y: py, r: Math.max(1.5, r) });
           }
-          armPaths[aIdx].setAttribute('d', buildTaperedRibbonPath(pts));
+          armPaths[aIdx].setAttribute('d', buildTaperedRibbonPath(pts, mix(ROUND.cap, 1.32)));
           armPaths[aIdx].setAttribute('opacity', (1 - disperseAmt * 0.62).toFixed(3));
           anchorTips.push({ pts, thetaOut: baseAngle + a.angle });
         }
@@ -636,12 +685,12 @@
         <!-- Upper Torso + Eye + Mouth + Smooth Fluid Head & Side Tentacles -->
         <g id="petUpper">
           <!-- Always-alive gentle shoulder/cheek feelers -->
-          <path id="petFeelerL" fill="#3d8c6e"/>
-          <path id="petFeelerR" fill="#3d8c6e"/>
+          <path id="petFeelerL" fill="#3d8c6e" shape-rendering="crispEdges"/>
+          <path id="petFeelerR" fill="#3d8c6e" shape-rendering="crispEdges"/>
 
           <!-- Smooth Fluid Kinematic Head Tentacle -->
-          <path id="petHeadTentaclePath" fill="#409070"/>
-          <circle id="petHeadTipBud" cx="0" cy="-32" r="1.1" fill="#52e0a8" opacity="0.8"/>
+          <path id="petHeadTentaclePath" fill="#409070" shape-rendering="crispEdges"/>
+          <rect id="petHeadTipBud" x="0" y="-32" width="1" height="1" fill="#52e0a8" opacity="0.8" shape-rendering="crispEdges"/>
 
           <!-- Crisp Pixel Torso Silhouette -->
           <g shape-rendering="crispEdges">
@@ -733,9 +782,12 @@
     const sproutVisuals = SPROUT_ARMS.map((arm, idx) => {
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('fill', idx % 2 === 0 ? '#409070' : '#4da682');
+      p.setAttribute('shape-rendering', 'crispEdges');
       sproutLayer.appendChild(p);
-      const bud = document.createElementNS(NS, 'circle');
-      bud.setAttribute('r', '1.25');
+      const bud = document.createElementNS(NS, 'rect');
+      bud.setAttribute('width', '2');
+      bud.setAttribute('height', '2');
+      bud.setAttribute('shape-rendering', 'crispEdges');
       bud.setAttribute('fill', idx % 2 === 0 ? '#ff4fa3' : '#65f0b8');
       sproutLayer.appendChild(bud);
       return { path: p, bud };
@@ -743,7 +795,8 @@
 
     function buildMascotHeadTentacle(unfoldFrac, timeVal, velDrag, excite) {
       const steps = 14;
-      const reach = 19.5 * Math.max(0.08, unfoldFrac);
+      // Like the brand reference: a thick, even tentacle that rises and hooks over the top, leaving a hollow.
+      const reach = 24 * Math.max(0.08, unfoldFrac);
       const step = reach / steps;
       const coilExtra = (1 - unfoldFrac) * 2.7; // spirals tight during plant boot uncurl
       const pts = [];
@@ -752,7 +805,7 @@
       for (let i = 0; i <= steps; i++) {
         const s = i / steps;
         // Arches upward and curls forward over brow like classic Assimilis tendril, with fluid double S-waves
-        const arch = -1.42 - 0.55 * s - (1.28 + coilExtra) * Math.pow(s, 1.85);
+        const arch = -1.40 - 0.35 * s - (2.35 + coilExtra) * Math.pow(s, 2.3);
         const w1 = Math.sin(timeVal * 4.2 - s * 5.2) * (0.10 + 0.34 * excite * s * s);
         const w2 = Math.sin(timeVal * 6.9 - s * 8.4) * (0.18 * excite * s * s * s);
         const drag = velDrag * s * s;
@@ -761,13 +814,13 @@
           px += Math.cos(theta) * step;
           py += Math.sin(theta) * step;
         }
-        const r = (3.4 * (1 - s * 0.72) + 0.55) * Math.min(1, 0.35 + unfoldFrac * 0.75);
+        const r = (2.7 * (1 - s * 0.42) + 0.6) * Math.min(1, 0.35 + unfoldFrac * 0.75);
         pts.push({ x: px, y: py, r: Math.max(0.85, r) });
       }
-      headTentaclePath.setAttribute('d', buildTaperedRibbonPath(pts));
+      headTentaclePath.setAttribute('d', buildPixelRibbonPath(pts));
       const tip = pts[pts.length - 1];
-      headTipBud.setAttribute('cx', tip.x.toFixed(2));
-      headTipBud.setAttribute('cy', tip.y.toFixed(2));
+      headTipBud.setAttribute('x', String(Math.floor(tip.x)));
+      headTipBud.setAttribute('y', String(Math.floor(tip.y)));
       headTipBud.setAttribute('opacity', (unfoldFrac * (0.55 + 0.35 * Math.sin(timeVal * 5))).toFixed(2));
     }
 
@@ -788,7 +841,7 @@
         const r = 1.65 * (1 - s * 0.68);
         pts.push({ x: px, y: py, r: Math.max(0.55, r) });
       }
-      pathEl.setAttribute('d', buildTaperedRibbonPath(pts));
+      pathEl.setAttribute('d', buildPixelRibbonPath(pts));
     }
 
     const bodyBtn = pet.querySelector('.aw-pet-body');
@@ -1245,10 +1298,10 @@
                 const r = ((arm.w0 * (1 - s) + arm.w1 * s) * 0.5) * Math.min(1, 0.35 + sproutAmt * 0.8);
                 pts.push({ x: px, y: py, r: Math.max(0.55, r) });
               }
-              vis.path.setAttribute('d', buildTaperedRibbonPath(pts));
+              vis.path.setAttribute('d', buildPixelRibbonPath(pts));
               const tip = pts[pts.length - 1];
-              vis.bud.setAttribute('cx', tip.x.toFixed(2));
-              vis.bud.setAttribute('cy', tip.y.toFixed(2));
+              vis.bud.setAttribute('x', String(Math.floor(tip.x) - 1));
+              vis.bud.setAttribute('y', String(Math.floor(tip.y) - 1));
               vis.bud.setAttribute('opacity', (sproutAmt * 0.9).toFixed(2));
             }
           } else {

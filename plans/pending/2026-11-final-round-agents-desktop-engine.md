@@ -413,3 +413,25 @@ The owner asked to "do the web UI". Done in this step:
 
 **Retirement checklist now:** only the stress tests on the live server remain (the owner said not yet). When they
 pass, the old front end is deleted automatically, as approved.
+
+### Brand animation and Assimilis Code fixes (2026-11-14)
+
+* **Logo:** eight arms, as in the brand reference.
+  * Each arm morphs between the reference's round, curling tentacle and the owner's spike. The change ripples
+    around the ring on a 9-second breath; arms go spiky while thinking and bristle on hover.
+  * The body sways instead of spinning; the eye and its pixel dispersion are kept.
+  * The static fallback and thinking icons are generated from the same model by
+    `webui/scripts/gen_brand_logo_svg.mjs`.
+* **Mascot:** the head tentacle, feelers and sprouts are now pixel art (`buildPixelRibbonPath`). The head hooks over
+  the top like the reference, with the same motion.
+* **Assimilis Code** had three faults:
+  * `opencode-ai@2.3.0` does not exist on npm;
+  * `opencode serve` is headless, with no interface;
+  * the `__Host-` login cookies never reach `code.elevedenbot.tech`.
+
+  The owner's commit d9c05217 fixed the version and added a one-time sign-in hand-off for `code.`. On top of it:
+  * the service runs `opencode web` (the bundled app; browser opening is a no-op);
+  * the main site now routes `/assimilis-code-handoff` (it was a 404, so the hand-off could not start);
+  * `install.sh` finds the binary through `npm prefix -g`, checks the version, and restarts a running service.
+
+  **Owner steps:** DNS and certbot for `code.`, `install.sh`, add `nginx-code.conf`, reload nginx.

@@ -46,13 +46,13 @@ const SHELL_ASSETS = [
   './static/vendor/katex/0.16.22/fonts/KaTeX_Size1-Regular.woff2',
   './static/notes.html',
   './static/assimilis-notes.css',
-  './static/assimilis-notes.css?v=0.31.0-c3',
+  './static/assimilis-notes.css?v=0.31.0-c4',
   './static/assimilis-notes.js',
-  './static/assimilis-notes.js?v=0.31.0-c3',
+  './static/assimilis-notes.js?v=0.31.0-c4',
   './static/favicon.svg',
-  './static/favicon.svg?v=0.31.0-c3',
+  './static/favicon.svg?v=0.31.0-c4',
   './static/favicon-32.png',
-  './static/favicon-32.png?v=0.31.0-c3',
+  './static/favicon-32.png?v=0.31.0-c4',
   './manifest.json',
 ];
 

@@ -5,10 +5,12 @@ StartLimitIntervalSec=0
 StopWhenUnneeded=yes
 
 [Service]
-Environment=HOME=/var/lib/assimilis-code OPENCODE_CONFIG=/opt/assimilis/webui/deployment/assimilis-code/opencode.json
+# BROWSER=/bin/true: "opencode web" would try to open a browser on the server; this makes that a no-op.
+Environment=HOME=/var/lib/assimilis-code OPENCODE_CONFIG=/opt/assimilis/webui/deployment/assimilis-code/opencode.json BROWSER=/bin/true
 StateDirectory=assimilis-code
 WorkingDirectory=/var/lib/assimilis-code
-ExecStart=/usr/local/bin/opencode serve --hostname 127.0.0.1 --port 7459 --cors https://code.elevedenbot.tech
+# "web" serves the bundled web app and its API; "serve" is the headless API only (no interface at all).
+ExecStart=/usr/local/bin/opencode web --hostname 127.0.0.1 --port 7459 --cors https://code.elevedenbot.tech
 ExecStartPost=/bin/bash -c 'for i in {1..90}; do (exec 3<>/dev/tcp/127.0.0.1/7459) 2>/dev/null && exit 0; sleep 1; done; exit 1'
 Restart=on-failure
 RestartSec=5
