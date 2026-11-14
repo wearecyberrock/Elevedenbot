@@ -12,7 +12,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.31.0-c1">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.31.0-c1">
   <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -36,13 +37,13 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.30.0-c10">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.31.0-c1">
 </head>
 <body>
   <!-- Top Header Bar -->
   <header class="aw-topbar">
     <button class="aw-btn icon" id="sidebarToggleBtn" title="Show or hide the sidebar" aria-label="Show or hide the sidebar" onclick="AssimilisWorld.toggleSidebar()"><span data-ic="menu"></span></button>
-    <a class="aw-logo" id="backToAssimilisLink" href="../classic" title="Open the classic Assimilis chat" aria-label="Open the classic Assimilis chat"><img src="brand/assimilis-icon-64.png" width="30" height="30" alt=""></a>
+    <a class="aw-logo" id="backToAssimilisLink" href="../classic" title="Open the classic Assimilis chat" aria-label="Open the classic Assimilis chat"><img src="favicon.svg" width="28" height="28" alt=""></a>
     <input class="aw-world-name" id="worldNameInput" type="text" value="Assimilis Object World" title="World name" aria-label="World name" onchange="AssimilisWorld.renameWorld(this.value)">
     <button class="aw-btn" id="canvasMenuBtn" onclick="AssimilisWorld.openCanvasMenu(event)" title="Switch, add or manage canvases">
       <span data-ic="layers"></span><span class="lbl" id="canvasMenuBtnLbl">Canvases</span><span data-ic="down" data-ic-size="12"></span>
@@ -101,9 +102,13 @@
 
     <!-- Empty World Prompt -->
     <div class="aw-empty" id="worldEmptyState">
-      <img class="aw-empty-logo" src="brand/assimilis-logo-animated.svg" width="88" height="88" alt="">
-      <h2>An empty world</h2>
-      <p>Type in the bar below to ask anything or say what to make. Or add objects and wire them together: each object is a working tool.</p>
+      <div class="aw-empty-hero">
+        <div class="aw-empty-logo" id="worldEmptyLogo" role="button" tabindex="0" title="Assimilis — click to trigger digital dispersion" aria-label="Assimilis animated icon">
+          <img class="aw-empty-logo-fallback" src="brand/assimilis-logo-animated.svg" width="64" height="64" alt="">
+        </div>
+        <h2 id="worldEmptyTitle">Good evening, Assimilis</h2>
+      </div>
+      <p class="aw-empty-sub">Type in the bar below to ask anything or say what to make. Or add objects and wire them together: each object is a working tool.</p>
       <div class="aw-empty-actions">
         <button class="aw-btn primary" onclick="AssimilisWorld.openSpawnMenu(event)"><span data-ic="plus"></span>Add object</button>
         <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('ai')"><span data-ic="spark"></span>AI Brain</button>
@@ -134,6 +139,15 @@
 
   <!-- Prompt bar: the canvas is the chat. Ask, or say where to go / what to make. -->
   <div class="aw-command" id="worldCommand">
+    <!-- Mascot: an interactive living companion that walks on the prompt bar. -->
+    <div class="aw-pet-fx" id="worldPetFx" aria-hidden="true"></div>
+    <div class="aw-pet hidden" id="worldPet">
+      <button class="aw-pet-body" type="button" onclick="AssimilisWorld.petMascot(event)" title="Assimilis companion — click to interact" aria-label="Assimilis mascot">
+        <span id="worldPetSvgHost" class="aw-pet-stage" aria-hidden="true"></span>
+        <img id="worldPetImg" class="aw-pet-fallback" src="brand/assimilis-mascot-animated.svg" width="68" height="68" alt="" draggable="false">
+      </button>
+      <button class="aw-pet-close" type="button" onclick="AssimilisWorld.setMascotVisible(false)" title="Hide mascot (World menu shows it again)" aria-label="Hide mascot">&times;</button>
+    </div>
     <div class="aw-cmd-panel hidden" id="cmdPanel" role="region" aria-label="Conversation">
       <div class="aw-cmd-head">
         <span data-ic="chat"></span>
@@ -161,12 +175,6 @@
 
   <!-- Flow progress: shown while a chain of triggered objects runs. -->
   <div class="aw-flowbar hidden" id="worldFlowBar" role="status" aria-live="polite"></div>
-
-  <!-- Mascot: a small on-screen companion. Thinks while an AI Brain works. -->
-  <div class="aw-pet hidden" id="worldPet">
-    <button class="aw-pet-body" type="button" onclick="AssimilisWorld.petMascot()" title="Hello" aria-label="Assimilis mascot"><img id="worldPetImg" src="brand/assimilis-mascot-animated.svg" width="76" height="76" alt="" draggable="false"></button>
-    <button class="aw-pet-close" type="button" onclick="AssimilisWorld.setMascotVisible(false)" title="Hide mascot (World menu shows it again)" aria-label="Hide mascot">&times;</button>
-  </div>
 
   <!-- Zoom & Fit HUD -->
   <div class="aw-hud">
@@ -196,6 +204,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.30.0-c10"></script>
+  <script src="assimilis-notes.js?v=0.31.0-c1"></script>
 </body>
 </html>

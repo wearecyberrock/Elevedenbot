@@ -165,24 +165,1118 @@
   }
 
   // --------------------------------------------------------------------------
-  // Mascot overlay: decorative only. Hidden state is a per-viewer preference.
+  // Living Brand Icon (7-tentacle kinematic spine + digital dispersion + eye)
+  // & Prompt-Bar Companion Mascot (plant boot, walk, mouse track, eat 1/0, sprout)
   // --------------------------------------------------------------------------
   const MASCOT_PREF_KEY = 'assimilis-world-mascot';
   function mascotPreferred() {
     try { return localStorage.getItem(MASCOT_PREF_KEY) !== 'off'; } catch (_) { return true; }
   }
+
+  const pointerTracker = {
+    x: typeof window !== 'undefined' ? window.innerWidth * 0.5 : 400,
+    y: typeof window !== 'undefined' ? window.innerHeight * 0.45 : 300,
+    active: false,
+    bound: false,
+    ensure() {
+      if (this.bound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+      this.bound = true;
+      window.addEventListener('pointermove', (e) => {
+        this.x = e.clientX;
+        this.y = e.clientY;
+        this.active = true;
+      }, { passive: true });
+    }
+  };
+
+  function reducedMotionPreferred() {
+    try {
+      return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch (_) { return false; }
+  }
+
+  let logoCtrl = null;
+  let mascotCtrl = null;
+
   function applyMascotVisibility() {
     const pet = typeof document !== 'undefined' ? document.getElementById('worldPet') : null;
-    if (pet) pet.classList.toggle('hidden', !mascotPreferred());
+    if (!pet) return;
+    const vis = mascotPreferred();
+    pet.classList.toggle('hidden', !vis);
+    if (mascotCtrl) mascotCtrl.setVisible(vis);
   }
+
   // Called whenever an AI Brain starts or stops working.
   function updateMascotMood() {
-    const img = typeof document !== 'undefined' ? document.getElementById('worldPetImg') : null;
-    if (!img) return;
     const busy = state.objects.some((o) => o && o.type === 'ai' && o.busy);
-    const want = busy ? 'brand/assimilis-mascot-thinking.svg' : 'brand/assimilis-mascot-animated.svg';
-    if (img.getAttribute('src') !== want) img.setAttribute('src', want);
+    const img = typeof document !== 'undefined' ? document.getElementById('worldPetImg') : null;
+    if (img) {
+      const want = busy ? 'brand/assimilis-mascot-thinking.svg' : 'brand/assimilis-mascot-animated.svg';
+      if (img.getAttribute('src') !== want) img.setAttribute('src', want);
+    }
+    if (mascotCtrl) mascotCtrl.setThinking(busy);
+    if (logoCtrl) logoCtrl.setThinking(busy);
   }
+
+  function updateWelcomeGreeting() {
+    if (typeof document === 'undefined') return;
+    const title = document.getElementById('worldEmptyTitle');
+    if (!title) return;
+    const hr = new Date().getHours();
+    const greet = hr < 12 ? 'Good morning' : (hr < 18 ? 'Good afternoon' : 'Good evening');
+    title.textContent = `${greet}, Assimilis`;
+  }
+
+  function buildTaperedRibbonPath(pts) {
+    const n = pts.length;
+    if (n < 2) return '';
+    const left = [];
+    const right = [];
+    let endDx = 0, endDy = -1;
+    let startDx = 0, startDy = -1;
+    for (let i = 0; i < n; i++) {
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(n - 1, i + 1)];
+      let dx = next.x - prev.x;
+      let dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      dx /= len;
+      dy /= len;
+      if (i === 0) { startDx = dx; startDy = dy; }
+      if (i === n - 1) { endDx = dx; endDy = dy; }
+      const nx = -dy;
+      const ny = dx;
+      const r = pts[i].r;
+      left.push({ x: pts[i].x + nx * r, y: pts[i].y + ny * r });
+      right.push({ x: pts[i].x - nx * r, y: pts[i].y - ny * r });
+    }
+    const tip = pts[n - 1];
+    const tipCap = {
+      x: tip.x + endDx * tip.r * 1.32,
+      y: tip.y + endDy * tip.r * 1.32
+    };
+    const root = pts[0];
+    const rootCap = {
+      x: root.x - startDx * root.r * 0.72,
+      y: root.y - startDy * root.r * 0.72
+    };
+    const f = (v) => v.toFixed(2);
+    let d = `M ${f(left[0].x)} ${f(left[0].y)}`;
+    for (let i = 1; i < n - 1; i++) {
+      const mx = (left[i].x + left[i + 1].x) * 0.5;
+      const my = (left[i].y + left[i + 1].y) * 0.5;
+      d += ` Q ${f(left[i].x)} ${f(left[i].y)}, ${f(mx)} ${f(my)}`;
+    }
+    d += ` Q ${f(left[n - 1].x)} ${f(left[n - 1].y)}, ${f(tipCap.x)} ${f(tipCap.y)}`;
+    d += ` Q ${f(right[n - 1].x)} ${f(right[n - 1].y)}, ${f((right[n - 2].x + right[n - 1].x) * 0.5)} ${f((right[n - 2].y + right[n - 1].y) * 0.5)}`;
+    for (let i = n - 2; i >= 1; i--) {
+      const mx = (right[i].x + right[i - 1].x) * 0.5;
+      const my = (right[i].y + right[i - 1].y) * 0.5;
+      d += ` Q ${f(right[i].x)} ${f(right[i].y)}, ${f(mx)} ${f(my)}`;
+    }
+    d += ` Q ${f(right[0].x)} ${f(right[0].y)}, ${f(rootCap.x)} ${f(rootCap.y)}`;
+    d += ` Q ${f(left[0].x)} ${f(left[0].y)}, ${f(left[0].x)} ${f(left[0].y)} Z`;
+    return d;
+  }
+
+  function initWelcomeLogo() {
+    if (typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined') return;
+    const host = document.getElementById('worldEmptyLogo');
+    if (!host || logoCtrl) return;
+    updateWelcomeGreeting();
+    pointerTracker.ensure();
+
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 128 128');
+    svg.setAttribute('aria-hidden', 'true');
+
+    svg.innerHTML = `
+      <defs>
+        <radialGradient id="awLogoMagGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ff7bc1" stop-opacity="1"/>
+          <stop offset="45%" stop-color="#e61478" stop-opacity="0.78"/>
+          <stop offset="100%" stop-color="#e61478" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="awLogoCoreHalo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#52b58f" stop-opacity="0.32"/>
+          <stop offset="100%" stop-color="#3d8c6e" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <circle id="awLogoHalo" cx="64" cy="64" r="28" fill="url(#awLogoCoreHalo)"/>
+      <g id="awLogoArms" fill="#3d8c6e"></g>
+      <circle id="awLogoHub" cx="64" cy="64" r="12.8" fill="#3d8c6e"/>
+      <g id="awLogoVoxels" shape-rendering="crispEdges"></g>
+      <circle id="awLogoEyeAura" cx="64" cy="64" r="13" fill="url(#awLogoMagGlow)" opacity="0.55"/>
+      <circle id="awLogoEyeRing" cx="64" cy="64" r="9.5" fill="none" stroke="#ff4fa3" stroke-width="1.3" opacity="0"/>
+      <g id="awLogoEyeGroup">
+        <rect id="awLogoSocket" x="58.5" y="58.5" width="11" height="11" rx="2.4" fill="#11191f" fill-opacity="0.78"/>
+        <rect id="awLogoIris" x="60" y="60" width="8" height="8" rx="1.6" fill="#e61478"/>
+        <rect id="awLogoGlint" x="62" y="61.5" width="2.4" height="2.4" fill="#ffe6f3"/>
+      </g>
+    `;
+
+    host.appendChild(svg);
+    host.classList.add('js-ready');
+
+    const ARMS = [
+      { angle: -1.48, len: 48, bend:  0.52, curl:  1.15, w0: 11.4, w1: 3.8, phase: 0.0, freq: 1.00 },
+      { angle: -0.50, len: 55, bend: -0.44, curl:  0.98, w0: 11.4, w1: 3.6, phase: 0.9, freq: 1.08 },
+      { angle:  0.30, len: 49, bend:  0.50, curl: -1.06, w0: 11.2, w1: 3.8, phase: 1.8, freq: 0.94 },
+      { angle:  1.24, len: 52, bend: -0.42, curl:  1.02, w0: 11.2, w1: 3.8, phase: 2.7, freq: 1.13 },
+      { angle:  2.18, len: 48, bend:  0.46, curl: -0.96, w0: 11.0, w1: 3.6, phase: 3.6, freq: 0.97 },
+      { angle:  3.04, len: 49, bend: -0.48, curl:  0.95, w0: 11.0, w1: 3.6, phase: 4.5, freq: 1.05 },
+      { angle: -2.42, len: 50, bend:  0.44, curl: -1.08, w0: 11.2, w1: 3.8, phase: 5.4, freq: 1.11 },
+    ];
+
+    const armsLayer = svg.getElementById('awLogoArms');
+    const voxelsLayer = svg.getElementById('awLogoVoxels');
+    const hubEl = svg.getElementById('awLogoHub');
+    const haloEl = svg.getElementById('awLogoHalo');
+    const eyeAuraEl = svg.getElementById('awLogoEyeAura');
+    const eyeRingEl = svg.getElementById('awLogoEyeRing');
+    const eyeGroupEl = svg.getElementById('awLogoEyeGroup');
+    const socketEl = svg.getElementById('awLogoSocket');
+    const irisEl = svg.getElementById('awLogoIris');
+
+    const armPaths = ARMS.map(() => {
+      const p = document.createElementNS(NS, 'path');
+      armsLayer.appendChild(p);
+      return p;
+    });
+
+    const voxels = [];
+    for (let i = 0; i < ARMS.length; i++) {
+      for (let j = 0; j < 6; j++) {
+        const r = document.createElementNS(NS, 'rect');
+        const sz = (3.2 + ((i + j) % 3) * 1.2).toFixed(1);
+        r.setAttribute('width', sz);
+        r.setAttribute('height', sz);
+        const color = (j === 5 && i % 2 === 0) ? '#e61478' : (j % 2 === 0 ? '#52b58f' : '#3d8c6e');
+        r.setAttribute('fill', color);
+        r.setAttribute('opacity', '0');
+        voxelsLayer.appendChild(r);
+        voxels.push({
+          el: r,
+          armIdx: i,
+          sFrac: 0.32 + (j / 5) * 0.68,
+          radialBoost: 15 + (j * 5.2) + ((i * 7 + j * 3) % 11),
+          tangentSign: ((i + j) % 2 === 0 ? 1 : -1) * (0.45 + (j % 3) * 0.25),
+          spinSeed: (i * 1.7 + j * 0.9),
+          size: Number(sz)
+        });
+      }
+    }
+
+    let baseAngle = 0;
+    let smoothOmega = 0;
+    let simTime = 0;
+    let lastTs = performance.now();
+    let hovered = false;
+    let thinking = false;
+    let dispersePhase = -1; // -1 = idle solid; 0..1 = progress of dispersion+reform
+    let nextDisperseAt = 7.0;
+    let pupilX = 0;
+    let pupilY = 0;
+
+    function triggerDispersion() {
+      if (dispersePhase < 0) dispersePhase = 0;
+    }
+
+    host.addEventListener('pointerenter', () => { hovered = true; });
+    host.addEventListener('pointerleave', () => { hovered = false; });
+    host.addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerDispersion();
+    });
+    host.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        triggerDispersion();
+      }
+    });
+
+    const STEPS = 18;
+
+    function frame(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      const emptyEl = document.getElementById('worldEmptyState');
+      const visible = emptyEl && !emptyEl.classList.contains('hidden');
+      if (visible && !reducedMotionPreferred()) {
+        const speedMult = thinking ? 2.15 : (hovered ? 1.45 : 1.0);
+        simTime += dt * speedMult;
+
+        // Smooth bidirectional angular velocity: spins CW, slows smoothly, reverses CCW
+        const targetOmega = 0.72 * Math.sin(simTime * 0.48) + 0.36 * Math.sin(simTime * 1.14 + 0.7);
+        const prevOmega = smoothOmega;
+        smoothOmega += (targetOmega - smoothOmega) * Math.min(1, dt * 5.2);
+        const omegaAccel = (smoothOmega - prevOmega) / dt;
+        baseAngle += smoothOmega * dt * (thinking ? 1.55 : 1.0);
+
+        // Manage periodic digital dispersion & reformation
+        if (dispersePhase < 0 && simTime >= nextDisperseAt) {
+          dispersePhase = 0;
+        }
+        let disperseAmt = 0;
+        if (dispersePhase >= 0) {
+          dispersePhase += dt * (thinking ? 0.42 : 0.28);
+          if (dispersePhase >= 1) {
+            dispersePhase = -1;
+            nextDisperseAt = simTime + (thinking ? 5.5 : 11.0);
+          } else {
+            if (dispersePhase < 0.36) {
+              const u = dispersePhase / 0.36;
+              disperseAmt = u * u * (3 - 2 * u);
+            } else if (dispersePhase < 0.62) {
+              disperseAmt = 1;
+            } else {
+              const u = 1 - (dispersePhase - 0.62) / 0.38;
+              disperseAmt = u * u * (3 - 2 * u);
+            }
+          }
+        }
+
+        // Global + per-arm shrink/expand pulse with living curl response
+        const globalPulse = 0.90 + 0.14 * Math.sin(simTime * 0.92);
+        const anchorTips = [];
+
+        for (let aIdx = 0; aIdx < ARMS.length; aIdx++) {
+          const a = ARMS[aIdx];
+          const armScale = globalPulse * (0.84 + 0.20 * Math.sin(simTime * 1.5 * a.freq + a.phase));
+          const intactFactor = Math.max(0.14, 1 - disperseAmt * 0.82);
+          const reach = a.len * armScale * intactFactor;
+          const step = reach / STEPS;
+          const curlTighten = 1 + Math.max(0, 1 - armScale) * 1.5;
+          const pts = [];
+          let px = 64, py = 64;
+          for (let i = 0; i <= STEPS; i++) {
+            const s = i / STEPS;
+            // Fluid kinematic spine: rotational drag + whip on spin reversal + dual traveling S-waves
+            const spineLag = -smoothOmega * (0.35 * s + 1.08 * s * s) - omegaAccel * 0.22 * s * s;
+            const wave1 = Math.sin(simTime * 3.1 * a.freq - s * 5.2 + a.phase) * (0.14 + 0.64 * s * s);
+            const wave2 = Math.sin(simTime * 5.3 * a.freq - s * 8.4 + a.phase * 1.63) * (0.26 * s * s * s);
+            const curve = a.bend * Math.sin(s * Math.PI * 1.15) + a.curl * curlTighten * s * s * 0.46;
+            const theta = baseAngle + a.angle + spineLag + (wave1 + wave2 + curve) * Math.min(1, s * 1.55);
+            if (i > 0) {
+              px += Math.cos(theta) * step;
+              py += Math.sin(theta) * step;
+            }
+            const taper = Math.pow(s, 0.85);
+            const r = ((a.w0 * (1 - taper) + a.w1 * taper) * 0.5) * (1 - disperseAmt * 0.42 * s);
+            pts.push({ x: px, y: py, r: Math.max(1.5, r) });
+          }
+          armPaths[aIdx].setAttribute('d', buildTaperedRibbonPath(pts));
+          armPaths[aIdx].setAttribute('opacity', (1 - disperseAmt * 0.62).toFixed(3));
+          anchorTips.push({ pts, thetaOut: baseAngle + a.angle });
+        }
+
+        // Hub & halo breathe organically
+        const hubR = 12.4 * (0.93 + 0.09 * Math.sin(simTime * 1.6)) * (1 - disperseAmt * 0.25);
+        hubEl.setAttribute('r', hubR.toFixed(2));
+        hubEl.setAttribute('opacity', (1 - disperseAmt * 0.48).toFixed(3));
+        haloEl.setAttribute('r', (26 + 8 * Math.sin(simTime * 1.2) + disperseAmt * 14).toFixed(2));
+
+        // Digital voxels peel off actual writhing tentacle spine points
+        for (let vIdx = 0; vIdx < voxels.length; vIdx++) {
+          const v = voxels[vIdx];
+          if (disperseAmt <= 0.02) {
+            v.el.setAttribute('opacity', '0');
+            continue;
+          }
+          const armInfo = anchorTips[v.armIdx];
+          const spineIdx = Math.min(STEPS, Math.max(1, Math.round(v.sFrac * STEPS)));
+          const originPt = armInfo.pts[spineIdx] || { x: 64, y: 64 };
+          const outAng = Math.atan2(originPt.y - 64, originPt.x - 64) + v.tangentSign * disperseAmt * 0.85;
+          const burst = v.radialBoost * disperseAmt;
+          const jitterX = Math.sin(simTime * 7.5 + v.spinSeed) * 1.8 * disperseAmt;
+          const jitterY = Math.cos(simTime * 7.0 + v.spinSeed * 1.3) * 1.8 * disperseAmt;
+          const vx = originPt.x + Math.cos(outAng) * burst + jitterX - v.size * 0.5;
+          const vy = originPt.y + Math.sin(outAng) * burst + jitterY - v.size * 0.5;
+          v.el.setAttribute('x', vx.toFixed(2));
+          v.el.setAttribute('y', vy.toFixed(2));
+          const blink = 0.65 + 0.35 * Math.sin(simTime * 12 + v.spinSeed * 2);
+          v.el.setAttribute('opacity', (Math.min(1, disperseAmt * 1.35) * blink).toFixed(3));
+        }
+
+        // Central Magenta Eye / Light: tracks pointer, opens wider on shrink/dispersion
+        const rect = svg.getBoundingClientRect();
+        if (rect.width > 0 && pointerTracker.active) {
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.5;
+          const dx = pointerTracker.x - cx;
+          const dy = pointerTracker.y - cy;
+          const d = Math.hypot(dx, dy) || 1;
+          const maxShift = 2.8;
+          const targetX = (dx / d) * Math.min(maxShift, d * 0.03);
+          const targetY = (dy / d) * Math.min(maxShift, d * 0.03);
+          pupilX += (targetX - pupilX) * Math.min(1, dt * 10);
+          pupilY += (targetY - pupilY) * Math.min(1, dt * 10);
+        } else {
+          pupilX += (Math.sin(simTime * 0.9) * 1.4 - pupilX) * Math.min(1, dt * 4);
+          pupilY += (Math.cos(simTime * 0.7) * 0.9 - pupilY) * Math.min(1, dt * 4);
+        }
+
+        const shrinkWake = Math.max(0, 1 - globalPulse) * 2.2;
+        const eyeEnergy = Math.min(1, 0.32 + disperseAmt * 0.85 + shrinkWake + (hovered ? 0.25 : 0) + (thinking ? 0.35 : 0));
+        const eyeScale = 0.82 + eyeEnergy * 0.44;
+        eyeGroupEl.setAttribute('transform', `translate(${(64 + pupilX).toFixed(2)} ${(64 + pupilY).toFixed(2)}) scale(${eyeScale.toFixed(3)}) translate(-64 -64)`);
+        eyeAuraEl.setAttribute('r', (11 + eyeEnergy * 15).toFixed(2));
+        eyeAuraEl.setAttribute('opacity', (0.35 + eyeEnergy * 0.65).toFixed(3));
+        eyeRingEl.setAttribute('r', (10 + disperseAmt * 11).toFixed(2));
+        eyeRingEl.setAttribute('opacity', (disperseAmt * 0.75).toFixed(3));
+        socketEl.setAttribute('fill-opacity', (0.55 + eyeEnergy * 0.4).toFixed(3));
+        irisEl.setAttribute('fill', disperseAmt > 0.3 ? '#ff3ca0' : '#e61478');
+      }
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+    logoCtrl = {
+      triggerDispersion,
+      setThinking(b) { thinking = !!b; }
+    };
+  }
+
+  function initPromptMascot() {
+    if (typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined') return;
+    const pet = document.getElementById('worldPet');
+    const host = document.getElementById('worldPetSvgHost');
+    const fxLayer = document.getElementById('worldPetFx');
+    const cmdEl = document.getElementById('worldCommand');
+    if (!pet || !host || !fxLayer || !cmdEl || mascotCtrl) return;
+
+    pointerTracker.ensure();
+
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 48 48');
+    svg.setAttribute('aria-hidden', 'true');
+
+    // Bio-digital mascot: pixel body + smooth fluid undulating spline tentacles
+    // Body center at x=24, feet touching y=46..47
+    svg.innerHTML = `
+      <!-- Plant Boot-Up Layer (seed -> stem -> unfolding leaves) -->
+      <g id="petBootLayer" opacity="0" shape-rendering="crispEdges">
+        <rect id="petSoil" x="17" y="45" width="14" height="2" fill="#2b6b52"/>
+        <rect id="petRootL" x="19" y="44" width="3" height="2" fill="#3d8c6e"/>
+        <rect id="petRootR" x="26" y="44" width="3" height="2" fill="#3d8c6e"/>
+        <rect id="petSeed" x="22" y="41" width="4" height="4" fill="#409070"/>
+        <rect id="petSeedCore" x="23" y="42" width="2" height="2" fill="#e61478"/>
+        <rect id="petStem" x="22.5" y="30" width="3" height="16" fill="#409070"/>
+        <path id="petLeafL" fill="#52b58f" d="M22 38 h-4 v-1 h-2 v-2 h4 v1 h2 z"/>
+        <path id="petLeafR" fill="#52b58f" d="M26 36 h4 v-1 h2 v-2 h-4 v1 h-2 z"/>
+      </g>
+
+      <!-- Main Living Bio-Digital Creature -->
+      <g id="petCreature" transform="translate(24 46)">
+        <!-- Extra Sprouted Fluid Tentacles (smooth anti-aliased ribbons + tip buds) -->
+        <g id="petSproutLayer" opacity="0"></g>
+
+        <!-- Pixel Legs (animated walking gait) -->
+        <g id="petLegL" fill="#409070" shape-rendering="crispEdges">
+          <rect x="-10" y="-5" width="7" height="3"/>
+          <rect x="-11" y="-2" width="7" height="2"/>
+        </g>
+        <g id="petLegR" fill="#409070" shape-rendering="crispEdges">
+          <rect x="2" y="-5" width="7" height="3"/>
+          <rect x="3" y="-2" width="6" height="2"/>
+        </g>
+
+        <!-- Upper Torso + Eye + Mouth + Smooth Fluid Head & Side Tentacles -->
+        <g id="petUpper">
+          <!-- Always-alive gentle shoulder/cheek feelers -->
+          <path id="petFeelerL" fill="#3d8c6e"/>
+          <path id="petFeelerR" fill="#3d8c6e"/>
+
+          <!-- Smooth Fluid Kinematic Head Tentacle -->
+          <path id="petHeadTentaclePath" fill="#409070"/>
+          <circle id="petHeadTipBud" cx="0" cy="-32" r="1.1" fill="#52e0a8" opacity="0.8"/>
+
+          <!-- Crisp Pixel Torso Silhouette -->
+          <g shape-rendering="crispEdges">
+            <path fill="#409070" d="
+              M -6 -20 h 14 v 2 h -15 v 2 h 16 v 2 h -17 v 2 h 18 v 3 h -18 v 2 h 17 v 3 h -16 z
+            "/>
+            <rect x="-5" y="-21" width="12" height="2" fill="#409070"/>
+            <rect x="-9" y="-17" width="17" height="10" fill="#409070"/>
+            <rect x="-10" y="-11" width="19" height="4" fill="#409070"/>
+            <rect x="-9" y="-7" width="17" height="2" fill="#409070"/>
+
+            <!-- White Square Eye Socket + Mouse-Reactive Magenta Pupil + Eyelid -->
+            <g id="petEyeSocket">
+              <rect x="-4" y="-18" width="5" height="5" fill="#ffffff"/>
+              <rect id="petPupil" x="-2.5" y="-16.5" width="2.5" height="2.5" fill="#e61478"/>
+              <rect id="petPupilGlow" x="-2.5" y="-16.5" width="1" height="1" fill="#ff9bd0"/>
+              <rect id="petEyelid" x="-4" y="-18" width="5" height="5" fill="#409070" transform="scale(1 0)"/>
+            </g>
+
+            <!-- Classic Zigzag Pixel Mouth (Closed vs Chomping Open) -->
+            <g id="petMouthClosed" fill="#0d1117">
+              <rect x="-7" y="-11" width="1" height="2"/>
+              <rect x="-6" y="-10" width="2" height="1"/>
+              <rect x="-4" y="-11" width="1" height="1"/>
+              <rect x="-3" y="-10" width="2" height="1"/>
+              <rect x="-1" y="-11" width="1" height="1"/>
+              <rect x="0"  y="-10" width="2" height="1"/>
+              <rect x="2"  y="-11" width="1" height="1"/>
+              <rect x="3"  y="-10" width="2" height="1"/>
+              <rect x="5"  y="-11" width="1" height="2"/>
+            </g>
+            <g id="petMouthOpen" opacity="0">
+              <rect x="-7" y="-12" width="13" height="4" fill="#0d1117"/>
+              <rect x="-5" y="-12" width="2" height="1" fill="#409070"/>
+              <rect x="0"  y="-12" width="2" height="1" fill="#409070"/>
+              <rect x="-3" y="-9"  width="2" height="1" fill="#409070"/>
+              <rect x="2"  y="-9"  width="2" height="1" fill="#409070"/>
+              <rect x="-4" y="-10.5" width="7" height="1" fill="#e61478" opacity="0.55"/>
+            </g>
+
+            <!-- Digital Pixel Particles Trailing Behind Creature -->
+            <g id="petTrailBits" fill="#409070">
+              <rect id="ptb0" x="11" y="-32" width="2" height="2" opacity="0.8"/>
+              <rect id="ptb1" x="15" y="-29" width="2" height="2" opacity="0.55"/>
+              <rect id="ptb2" x="12" y="-24" width="2" height="2" opacity="0.7"/>
+              <rect id="ptb3" x="14" y="-19" width="2" height="2" opacity="0.65"/>
+              <rect id="ptb4" x="10" y="-14" width="3" height="3" opacity="0.85"/>
+              <rect id="ptb5" x="16" y="-17" width="2" height="2" opacity="0.5"/>
+            </g>
+          </g>
+        </g>
+      </g>
+    `;
+
+    host.appendChild(svg);
+    pet.classList.add('js-ready');
+
+    const bootLayer = svg.getElementById('petBootLayer');
+    const seedEl = svg.getElementById('petSeed');
+    const seedCoreEl = svg.getElementById('petSeedCore');
+    const stemEl = svg.getElementById('petStem');
+    const leafLEl = svg.getElementById('petLeafL');
+    const leafREl = svg.getElementById('petLeafR');
+    const creatureEl = svg.getElementById('petCreature');
+    const upperEl = svg.getElementById('petUpper');
+    const legLEl = svg.getElementById('petLegL');
+    const legREl = svg.getElementById('petLegR');
+    const headTentaclePath = svg.getElementById('petHeadTentaclePath');
+    const headTipBud = svg.getElementById('petHeadTipBud');
+    const feelerLPath = svg.getElementById('petFeelerL');
+    const feelerRPath = svg.getElementById('petFeelerR');
+    const pupilEl = svg.getElementById('petPupil');
+    const pupilGlowEl = svg.getElementById('petPupilGlow');
+    const eyelidEl = svg.getElementById('petEyelid');
+    const mouthClosedEl = svg.getElementById('petMouthClosed');
+    const mouthOpenEl = svg.getElementById('petMouthOpen');
+    const sproutLayer = svg.getElementById('petSproutLayer');
+    const trailBits = [0, 1, 2, 3, 4, 5].map((i) => svg.getElementById('ptb' + i));
+
+    // Pre-build 6 smooth ribbon sprouting tentacles + glowing bioluminescent tip buds
+    const SPROUT_ARMS = [
+      { ox: -7, oy: -20, baseAng: -2.25, len: 19, curl: -0.90, w0: 3.6, w1: 1.0, phase: 0.0 },
+      { ox: -9, oy: -15, baseAng: -2.78, len: 21, curl:  0.80, w0: 3.8, w1: 1.0, phase: 1.1 },
+      { ox: -8, oy: -10, baseAng: -3.22, len: 18, curl:  0.65, w0: 3.4, w1: 0.95, phase: 2.2 },
+      { ox:  6, oy: -20, baseAng: -0.88, len: 19, curl:  0.90, w0: 3.6, w1: 1.0, phase: 0.6 },
+      { ox:  8, oy: -15, baseAng: -0.36, len: 21, curl: -0.82, w0: 3.8, w1: 1.0, phase: 1.9 },
+      { ox:  7, oy: -10, baseAng:  0.08, len: 18, curl: -0.65, w0: 3.4, w1: 0.95, phase: 3.1 },
+    ];
+    const sproutVisuals = SPROUT_ARMS.map((arm, idx) => {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('fill', idx % 2 === 0 ? '#409070' : '#4da682');
+      sproutLayer.appendChild(p);
+      const bud = document.createElementNS(NS, 'circle');
+      bud.setAttribute('r', '1.25');
+      bud.setAttribute('fill', idx % 2 === 0 ? '#ff4fa3' : '#65f0b8');
+      sproutLayer.appendChild(bud);
+      return { path: p, bud };
+    });
+
+    function buildMascotHeadTentacle(unfoldFrac, timeVal, velDrag, excite) {
+      const steps = 14;
+      const reach = 19.5 * Math.max(0.08, unfoldFrac);
+      const step = reach / steps;
+      const coilExtra = (1 - unfoldFrac) * 2.7; // spirals tight during plant boot uncurl
+      const pts = [];
+      let px = 3.0;
+      let py = -19.5;
+      for (let i = 0; i <= steps; i++) {
+        const s = i / steps;
+        // Arches upward and curls forward over brow like classic Assimilis tendril, with fluid double S-waves
+        const arch = -1.42 - 0.55 * s - (1.28 + coilExtra) * Math.pow(s, 1.85);
+        const w1 = Math.sin(timeVal * 4.2 - s * 5.2) * (0.10 + 0.34 * excite * s * s);
+        const w2 = Math.sin(timeVal * 6.9 - s * 8.4) * (0.18 * excite * s * s * s);
+        const drag = velDrag * s * s;
+        const theta = arch + w1 + w2 + drag;
+        if (i > 0) {
+          px += Math.cos(theta) * step;
+          py += Math.sin(theta) * step;
+        }
+        const r = (3.4 * (1 - s * 0.72) + 0.55) * Math.min(1, 0.35 + unfoldFrac * 0.75);
+        pts.push({ x: px, y: py, r: Math.max(0.85, r) });
+      }
+      headTentaclePath.setAttribute('d', buildTaperedRibbonPath(pts));
+      const tip = pts[pts.length - 1];
+      headTipBud.setAttribute('cx', tip.x.toFixed(2));
+      headTipBud.setAttribute('cy', tip.y.toFixed(2));
+      headTipBud.setAttribute('opacity', (unfoldFrac * (0.55 + 0.35 * Math.sin(timeVal * 5))).toFixed(2));
+    }
+
+    function buildSideFeeler(pathEl, ox, oy, baseAng, phase, timeVal, excite) {
+      const steps = 9;
+      const reach = 6.2 + excite * 1.4;
+      const step = reach / steps;
+      const pts = [];
+      let px = ox, py = oy;
+      for (let i = 0; i <= steps; i++) {
+        const s = i / steps;
+        const wave = Math.sin(timeVal * 4.8 - s * 5.5 + phase) * (0.28 + 0.42 * s * s);
+        const theta = baseAng + wave * Math.min(1, s * 1.6);
+        if (i > 0) {
+          px += Math.cos(theta) * step;
+          py += Math.sin(theta) * step;
+        }
+        const r = 1.65 * (1 - s * 0.68);
+        pts.push({ x: px, y: py, r: Math.max(0.55, r) });
+      }
+      pathEl.setAttribute('d', buildTaperedRibbonPath(pts));
+    }
+
+    const bodyBtn = pet.querySelector('.aw-pet-body');
+    let hovered = false;
+    if (bodyBtn) {
+      bodyBtn.addEventListener('pointerenter', () => { hovered = true; });
+      bodyBtn.addEventListener('pointerleave', () => { hovered = false; });
+    }
+
+    // Companion simulation state
+    const st = {
+      visible: !pet.classList.contains('hidden'),
+      thinking: false,
+      mode: 'boot', // 'boot' | 'patrol' | 'idle' | 'eat' | 'sprout'
+      modeTime: 0,
+      bootProgress: 0,
+      x: 42,
+      vx: 0,
+      smoothVx: 0,
+      targetX: 160,
+      facing: 1, // -1 = left (native), 1 = right (flipped)
+      walkPhase: 0,
+      nextActionIn: 2.5,
+      clickCycle: 0,
+      blinkTimer: 2.5,
+      blinkLeft: 0,
+      eyeFlash: 0,
+      chompTimer: 0,
+      pupilLocalX: 0,
+      pupilLocalY: 0,
+      bits: [],
+      sparks: [],
+      t: 0
+    };
+
+    function getBounds() {
+      const w = cmdEl.clientWidth || 320;
+      const petW = pet.offsetWidth || 68;
+      return { minX: 10, maxX: Math.max(24, w - petW - 10), petW };
+    }
+
+    function clearFxBits() {
+      st.bits.forEach((b) => { if (b.el.parentNode) b.el.parentNode.removeChild(b.el); });
+      st.bits = [];
+    }
+
+    function spawnSparks(cx, cy, count) {
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement('span');
+        el.className = 'aw-pet-spark' + (i % 3 === 0 ? ' mag' : '');
+        fxLayer.appendChild(el);
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.6;
+        const spd = 28 + Math.random() * 44;
+        st.sparks.push({
+          el,
+          x: cx,
+          y: cy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 20,
+          life: 0,
+          maxLife: 0.45 + Math.random() * 0.25
+        });
+      }
+    }
+
+    function spawnBinaryMeal(count) {
+      clearFxBits();
+      const { minX, maxX, petW } = getBounds();
+      const span = Math.max(40, maxX - minX);
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement('span');
+        const val = (i + Math.floor(Math.random() * 2)) % 2 === 0 ? '1' : '0';
+        el.className = 'aw-pet-bit' + (val === '1' && i % 2 === 1 ? ' magenta' : '');
+        el.textContent = val;
+        fxLayer.appendChild(el);
+        const bx = minX + petW * 0.35 + Math.random() * span * 0.9;
+        const by = 22 + Math.random() * 34; // px above prompt bar
+        st.bits.push({
+          el,
+          x: bx,
+          y: by,
+          baseY: by,
+          phase: Math.random() * Math.PI * 2,
+          attracted: false,
+          eaten: false
+        });
+      }
+    }
+
+    function startBoot() {
+      clearFxBits();
+      const { minX, maxX } = getBounds();
+      st.x = Math.min(maxX, Math.max(minX, (minX + maxX) * 0.25));
+      st.vx = 0;
+      st.smoothVx = 0;
+      st.facing = 1;
+      st.mode = 'boot';
+      st.modeTime = 0;
+      st.bootProgress = 0;
+    }
+
+    function startEat(count) {
+      if (st.mode === 'boot') return;
+      st.mode = 'eat';
+      st.modeTime = 0;
+      spawnBinaryMeal(count || 4);
+    }
+
+    function startSprout() {
+      if (st.mode === 'boot') return;
+      clearFxBits();
+      st.mode = 'sprout';
+      st.modeTime = 0;
+      st.vx = 0;
+    }
+
+    function pickPatrolTarget() {
+      const { minX, maxX } = getBounds();
+      if (maxX <= minX + 8) return minX;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const candidate = minX + Math.random() * (maxX - minX);
+        if (Math.abs(candidate - st.x) > 45) return candidate;
+      }
+      return st.x < (minX + maxX) * 0.5 ? maxX : minX;
+    }
+
+    function triggerInteraction(ev) {
+      if (!st.visible) return;
+      if (ev && ev.shiftKey) {
+        startBoot();
+        return;
+      }
+      st.clickCycle = (st.clickCycle + 1) % 3;
+      if (st.clickCycle === 1) {
+        startEat(4);
+      } else if (st.clickCycle === 2) {
+        startSprout();
+      } else {
+        st.eyeFlash = 0.8;
+        spawnSparks(st.x + (pet.offsetWidth || 68) * 0.5, 32, 8);
+        st.mode = 'patrol';
+        st.modeTime = 0;
+        st.targetX = pickPatrolTarget();
+      }
+    }
+
+    let lastTs = performance.now();
+
+    function tick(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      if (st.visible && !pet.classList.contains('hidden')) {
+        const reduced = reducedMotionPreferred();
+        st.t += dt * (st.thinking ? 1.85 : 1.0);
+        st.modeTime += dt;
+        const { minX, maxX, petW } = getBounds();
+        st.x = Math.min(maxX, Math.max(minX, st.x));
+
+        // Update sparks
+        for (let i = st.sparks.length - 1; i >= 0; i--) {
+          const sp = st.sparks[i];
+          sp.life += dt;
+          if (sp.life >= sp.maxLife) {
+            if (sp.el.parentNode) sp.el.parentNode.removeChild(sp.el);
+            st.sparks.splice(i, 1);
+          } else {
+            sp.vy += 120 * dt;
+            sp.x += sp.vx * dt;
+            sp.y += sp.vy * dt;
+            const op = 1 - sp.life / sp.maxLife;
+            sp.el.style.transform = `translate3d(${sp.x.toFixed(1)}px, ${(-sp.y).toFixed(1)}px, 0)`;
+            sp.el.style.opacity = op.toFixed(2);
+          }
+        }
+
+        if (reduced) {
+          bootLayer.setAttribute('opacity', '0');
+          creatureEl.setAttribute('opacity', '1');
+          buildMascotHeadTentacle(1, 0, 0, 0.2);
+          feelerLPath.setAttribute('d', '');
+          feelerRPath.setAttribute('d', '');
+          creatureEl.setAttribute('transform', 'translate(24 46) scale(1 1)');
+          pet.style.transform = `translate3d(${st.x.toFixed(1)}px, 0, 0)`;
+          requestAnimationFrame(tick);
+          return;
+        }
+
+        // Decay transient flashes & chomps
+        if (st.eyeFlash > 0) st.eyeFlash = Math.max(0, st.eyeFlash - dt * 2.2);
+        if (st.chompTimer > 0) st.chompTimer = Math.max(0, st.chompTimer - dt);
+
+        // Blinking
+        st.blinkTimer -= dt;
+        if (st.blinkTimer <= 0) {
+          st.blinkLeft = 0.14;
+          st.blinkTimer = 3.2 + Math.random() * 3.2;
+        }
+        if (st.blinkLeft > 0) {
+          st.blinkLeft = Math.max(0, st.blinkLeft - dt);
+          const lidScale = Math.sin((1 - st.blinkLeft / 0.14) * Math.PI);
+          eyelidEl.setAttribute('transform', `scale(1 ${lidScale.toFixed(2)})`);
+        } else {
+          eyelidEl.setAttribute('transform', 'scale(1 0)');
+        }
+
+        let jumpOffsetPx = 0;
+        let squashX = 1;
+        let squashY = 1;
+        let leanDeg = 0;
+        let sproutAmt = 0;
+
+        // ---------------- STATE MACHINE ----------------
+        if (st.mode === 'boot') {
+          st.bootProgress = Math.min(1, st.modeTime / 1.85);
+          const p = st.bootProgress;
+          bootLayer.setAttribute('opacity', p < 0.88 ? '1' : Math.max(0, (1 - p) / 0.12).toFixed(2));
+
+          if (p < 0.22) {
+            const u = p / 0.22;
+            const sy = 26 + u * 15 - Math.abs(Math.sin(u * Math.PI)) * 4;
+            seedEl.setAttribute('y', sy.toFixed(1));
+            seedCoreEl.setAttribute('y', (sy + 1).toFixed(1));
+            seedEl.setAttribute('opacity', '1');
+            seedCoreEl.setAttribute('opacity', '1');
+            stemEl.setAttribute('height', '0');
+            leafLEl.setAttribute('opacity', '0');
+            leafREl.setAttribute('opacity', '0');
+            creatureEl.setAttribute('opacity', '0');
+          } else if (p < 0.56) {
+            const u = (p - 0.22) / 0.34;
+            seedEl.setAttribute('opacity', Math.max(0, 1 - u * 2).toFixed(2));
+            seedCoreEl.setAttribute('opacity', Math.max(0, 1 - u * 2).toFixed(2));
+            const stemH = Math.max(1, u * 18);
+            stemEl.setAttribute('y', (46 - stemH).toFixed(1));
+            stemEl.setAttribute('height', stemH.toFixed(1));
+            const lu = Math.max(0, Math.min(1, (u - 0.3) / 0.7));
+            leafLEl.setAttribute('opacity', lu.toFixed(2));
+            leafREl.setAttribute('opacity', lu.toFixed(2));
+            leafLEl.setAttribute('transform', `translate(${(1 - lu) * 4} ${(1 - lu) * 4}) scale(${lu.toFixed(2)})`);
+            leafREl.setAttribute('transform', `translate(${-(1 - lu) * 4} ${(1 - lu) * 4}) scale(${lu.toFixed(2)})`);
+            creatureEl.setAttribute('opacity', '0');
+          } else {
+            const u = (p - 0.56) / 0.44;
+            const ease = 1 - Math.pow(1 - u, 3);
+            stemEl.setAttribute('opacity', Math.max(0, 1 - u * 1.5).toFixed(2));
+            leafLEl.setAttribute('opacity', Math.max(0, 1 - u * 1.6).toFixed(2));
+            leafREl.setAttribute('opacity', Math.max(0, 1 - u * 1.6).toFixed(2));
+            creatureEl.setAttribute('opacity', Math.min(1, u * 2.2).toFixed(2));
+            squashX = 0.65 + 0.35 * ease;
+            squashY = 0.25 + 0.75 * ease;
+            buildMascotHeadTentacle(ease, st.t, 0, 1.1);
+            feelerLPath.setAttribute('d', '');
+            feelerRPath.setAttribute('d', '');
+            if (p > 0.85 && st.eyeFlash <= 0) {
+              st.eyeFlash = 0.75;
+              spawnSparks(st.x + petW * 0.5, 28, 6);
+            }
+          }
+
+          if (st.bootProgress >= 1) {
+            bootLayer.setAttribute('opacity', '0');
+            creatureEl.setAttribute('opacity', '1');
+            st.mode = 'patrol';
+            st.modeTime = 0;
+            st.targetX = pickPatrolTarget();
+            st.nextActionIn = 5.0;
+          }
+        } else if (st.mode === 'eat') {
+          bootLayer.setAttribute('opacity', '0');
+          creatureEl.setAttribute('opacity', '1');
+          const remaining = st.bits.filter((b) => !b.eaten);
+          if (remaining.length === 0 || st.modeTime > 9) {
+            clearFxBits();
+            st.mode = 'idle';
+            st.modeTime = 0;
+            st.vx = 0;
+            st.nextActionIn = 3.0;
+          } else {
+            const petCenter = st.x + petW * 0.5;
+            let nearest = remaining[0];
+            let bestDist = Math.abs(nearest.x - petCenter);
+            for (let i = 1; i < remaining.length; i++) {
+              const d = Math.abs(remaining[i].x - petCenter);
+              if (d < bestDist) { bestDist = d; nearest = remaining[i]; }
+            }
+            const targetMascotX = Math.min(maxX, Math.max(minX, nearest.x - petW * 0.5));
+            const dx = targetMascotX - st.x;
+            const speed = st.thinking ? 92 : 76;
+            if (Math.abs(dx) > 6) {
+              const dir = Math.sign(dx);
+              st.vx = dir * speed;
+              st.x += st.vx * dt;
+              st.facing = dir;
+              st.walkPhase += dt * 13;
+            } else {
+              st.vx = 0;
+              st.facing = nearest.x >= petCenter ? 1 : -1;
+              nearest.attracted = true;
+            }
+
+            const mouthScreenX = st.x + petW * 0.5 + st.facing * 4;
+            const mouthScreenY = 18;
+            remaining.forEach((b) => {
+              if (b.attracted || Math.abs(b.x - mouthScreenX) < 34) {
+                b.attracted = true;
+                b.x += (mouthScreenX - b.x) * Math.min(1, dt * 8.5);
+                b.y += (mouthScreenY - b.y) * Math.min(1, dt * 8.5);
+                const dMouth = Math.hypot(b.x - mouthScreenX, b.y - mouthScreenY);
+                if (dMouth < 22) st.chompTimer = 0.24;
+                if (dMouth < 9) {
+                  b.eaten = true;
+                  b.el.style.opacity = '0';
+                  st.eyeFlash = 1.0;
+                  st.chompTimer = 0.28;
+                  spawnSparks(mouthScreenX, mouthScreenY + 4, 7);
+                } else {
+                  const sc = Math.max(0.35, Math.min(1.15, dMouth / 26));
+                  b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${(-b.y).toFixed(1)}px, 0) scale(${sc.toFixed(2)})`;
+                  b.el.style.opacity = '1';
+                }
+              } else {
+                b.y = b.baseY + Math.sin(st.t * 3.5 + b.phase) * 4.5;
+                b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${(-b.y).toFixed(1)}px, 0)`;
+                b.el.style.opacity = '0.95';
+              }
+            });
+            if (st.chompTimer > 0) {
+              jumpOffsetPx = -Math.sin((st.chompTimer / 0.28) * Math.PI) * 5;
+            }
+          }
+        } else if (st.mode === 'sprout') {
+          bootLayer.setAttribute('opacity', '0');
+          creatureEl.setAttribute('opacity', '1');
+          st.vx = 0;
+          const dur = 4.5;
+          const u = st.modeTime / dur;
+          if (u < 0.2) {
+            sproutAmt = u / 0.2;
+          } else if (u < 0.8) {
+            sproutAmt = 1;
+          } else if (u < 1.0) {
+            sproutAmt = 1 - (u - 0.8) / 0.2;
+          } else {
+            sproutAmt = 0;
+            st.mode = 'patrol';
+            st.modeTime = 0;
+            st.targetX = pickPatrolTarget();
+            st.nextActionIn = 4.0;
+          }
+          if (sproutAmt > 0.2) st.eyeFlash = Math.max(st.eyeFlash, 0.45 * sproutAmt);
+          squashX = 1 + sproutAmt * 0.06;
+          squashY = 1 - sproutAmt * 0.05;
+        } else if (st.mode === 'patrol') {
+          bootLayer.setAttribute('opacity', '0');
+          creatureEl.setAttribute('opacity', '1');
+          const dx = st.targetX - st.x;
+          const speed = st.thinking ? 68 : 42;
+          if (Math.abs(dx) > 4) {
+            const dir = Math.sign(dx);
+            st.vx = dir * speed;
+            st.x += st.vx * dt;
+            st.facing = dir;
+            st.walkPhase += dt * (st.thinking ? 13 : 9);
+          } else {
+            st.vx = 0;
+            st.mode = 'idle';
+            st.modeTime = 0;
+            st.nextActionIn = st.thinking ? 1.4 : (2.2 + Math.random() * 2.5);
+          }
+        } else {
+          // IDLE: stand, breathe, look toward mouse, pick next autonomous behavior
+          bootLayer.setAttribute('opacity', '0');
+          creatureEl.setAttribute('opacity', '1');
+          st.vx = 0;
+          const petRect = pet.getBoundingClientRect();
+          if (pointerTracker.active && petRect.width > 0) {
+            const petCx = petRect.left + petRect.width * 0.5;
+            const petCy = petRect.top + petRect.height * 0.5;
+            const distCursor = Math.hypot(pointerTracker.x - petCx, pointerTracker.y - petCy);
+            if (distCursor < 190) {
+              const cursorDir = pointerTracker.x >= petCx ? 1 : -1;
+              st.facing = cursorDir;
+              leanDeg = Math.max(-5, Math.min(5, (pointerTracker.x - petCx) * 0.035));
+            }
+          }
+          if (st.modeTime >= st.nextActionIn) {
+            const roll = Math.random();
+            if (roll < 0.28) {
+              startEat(3 + Math.floor(Math.random() * 2));
+            } else if (roll < 0.50) {
+              startSprout();
+            } else {
+              st.mode = 'patrol';
+              st.modeTime = 0;
+              st.targetX = pickPatrolTarget();
+            }
+          }
+        }
+
+        // ---------------- BODY & FLUID TENTACLE KINEMATICS ----------------
+        st.smoothVx += (st.vx - st.smoothVx) * Math.min(1, dt * 8);
+        if (st.mode !== 'boot') {
+          const isWalking = Math.abs(st.vx) > 2;
+          const bob = isWalking
+            ? -Math.abs(Math.sin(st.walkPhase)) * 1.4
+            : Math.sin(st.t * 2.4) * 0.35;
+
+          const breatheY = isWalking ? 1 : (1 + Math.sin(st.t * 2.4) * 0.025 + (hovered ? 0.04 : 0));
+          const breatheX = isWalking ? 1 : (1 - Math.sin(st.t * 2.4) * 0.015);
+          upperEl.setAttribute('transform', `translate(0 ${bob.toFixed(2)}) scale(${breatheX.toFixed(3)} ${breatheY.toFixed(3)})`);
+
+          // Walking legs gait
+          if (isWalking) {
+            const lLift = Math.max(0, Math.sin(st.walkPhase)) * 2.3;
+            const rLift = Math.max(0, -Math.sin(st.walkPhase)) * 2.3;
+            const lStride = Math.cos(st.walkPhase) * 1.6;
+            const rStride = -Math.cos(st.walkPhase) * 1.6;
+            legLEl.setAttribute('transform', `translate(${lStride.toFixed(2)} ${(-lLift).toFixed(2)})`);
+            legREl.setAttribute('transform', `translate(${rStride.toFixed(2)} ${(-rLift).toFixed(2)})`);
+          } else {
+            legLEl.setAttribute('transform', 'translate(0 0)');
+            legREl.setAttribute('transform', 'translate(0 0)');
+          }
+
+          // Head tentacle smooth kinematic spine + permanent subtle living side feelers
+          const excite = (st.thinking ? 1.55 : (hovered ? 1.35 : 1.0)) + sproutAmt * 0.55;
+          const velDrag = (st.smoothVx * st.facing) * 0.0085;
+          buildMascotHeadTentacle(1, st.t, velDrag, excite);
+          buildSideFeeler(feelerLPath, -9.0, -14.0, -2.85, 0.2, st.t, excite);
+          buildSideFeeler(feelerRPath, 7.5, -14.5, -0.30, 2.5, st.t, excite);
+
+          // Extra Sprouting Fluid Tentacles Layer (6 sinuous tapered ribbons)
+          if (sproutAmt > 0.01) {
+            sproutLayer.setAttribute('opacity', Math.min(1, sproutAmt * 1.35).toFixed(2));
+            const S_STEPS = 12;
+            for (let a = 0; a < SPROUT_ARMS.length; a++) {
+              const arm = SPROUT_ARMS[a];
+              const vis = sproutVisuals[a];
+              const reach = arm.len * sproutAmt;
+              const step = reach / S_STEPS;
+              const pts = [];
+              let px = arm.ox, py = arm.oy;
+              for (let k = 0; k <= S_STEPS; k++) {
+                const s = k / S_STEPS;
+                const wave1 = Math.sin(st.t * 5.2 - s * 5.6 + arm.phase) * (0.22 + 0.62 * s * s) * sproutAmt;
+                const wave2 = Math.sin(st.t * 8.1 - s * 8.8 + arm.phase * 1.4) * (0.24 * s * s * s) * sproutAmt;
+                const curl = arm.curl * s * s * 0.55;
+                const theta = arm.baseAng + curl + wave1 + wave2;
+                if (k > 0) {
+                  px += Math.cos(theta) * step;
+                  py += Math.sin(theta) * step;
+                }
+                const r = ((arm.w0 * (1 - s) + arm.w1 * s) * 0.5) * Math.min(1, 0.35 + sproutAmt * 0.8);
+                pts.push({ x: px, y: py, r: Math.max(0.55, r) });
+              }
+              vis.path.setAttribute('d', buildTaperedRibbonPath(pts));
+              const tip = pts[pts.length - 1];
+              vis.bud.setAttribute('cx', tip.x.toFixed(2));
+              vis.bud.setAttribute('cy', tip.y.toFixed(2));
+              vis.bud.setAttribute('opacity', (sproutAmt * 0.9).toFixed(2));
+            }
+          } else {
+            sproutLayer.setAttribute('opacity', '0');
+          }
+        }
+
+        // Mouse-tracking magenta eye pupil (compensates for facing horizontal flip!)
+        const petRect = pet.getBoundingClientRect();
+        let targetPupilX = 0;
+        let targetPupilY = 0;
+        if (pointerTracker.active && petRect.width > 0) {
+          const cx = petRect.left + petRect.width * 0.5;
+          const cy = petRect.top + petRect.height * 0.58;
+          const dxS = pointerTracker.x - cx;
+          const dyS = pointerTracker.y - cy;
+          const dS = Math.hypot(dxS, dyS) || 1;
+          const screenXNorm = (dxS / dS) * Math.min(1.25, dS * 0.012);
+          const screenYNorm = (dyS / dS) * Math.min(1.15, dS * 0.012);
+          // When facing right (+1), creature is mirrored scaleX(-1), so local X = -screenXNorm
+          targetPupilX = -st.facing * screenXNorm;
+          targetPupilY = screenYNorm;
+        }
+        st.pupilLocalX += (targetPupilX - st.pupilLocalX) * Math.min(1, dt * 12);
+        st.pupilLocalY += (targetPupilY - st.pupilLocalY) * Math.min(1, dt * 12);
+        pupilEl.setAttribute('x', (-2.5 + st.pupilLocalX).toFixed(2));
+        pupilEl.setAttribute('y', (-16.5 + st.pupilLocalY).toFixed(2));
+        pupilGlowEl.setAttribute('x', (-2.5 + st.pupilLocalX).toFixed(2));
+        pupilGlowEl.setAttribute('y', (-16.5 + st.pupilLocalY).toFixed(2));
+        const flashColor = (st.eyeFlash > 0.25 || st.thinking || hovered) ? '#ff2b95' : '#e61478';
+        pupilEl.setAttribute('fill', flashColor);
+
+        // Chomp mouth toggle during eating
+        const mouthChomp = st.mode === 'eat' && st.chompTimer > 0 && Math.floor(st.chompTimer * 18) % 2 === 0;
+        mouthClosedEl.setAttribute('opacity', mouthChomp ? '0' : '1');
+        mouthOpenEl.setAttribute('opacity', mouthChomp ? '1' : '0');
+
+        // Digital trailing pixel bits flicker
+        trailBits.forEach((b, idx) => {
+          const phase = st.t * (st.thinking ? 6.5 : 2.8) + idx * 1.1;
+          const dx = Math.sin(phase) * 1.4;
+          const dy = -((st.t * 3 + idx * 0.7) % 3);
+          b.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)})`);
+          b.setAttribute('opacity', (0.35 + 0.55 * (0.5 + 0.5 * Math.sin(phase * 1.5))).toFixed(2));
+        });
+
+        // Apply world & creature transforms
+        const flipX = st.facing === 1 ? -1 : 1;
+        const leaned = leanDeg * flipX;
+        creatureEl.setAttribute(
+          'transform',
+          `translate(24 46) rotate(${leaned.toFixed(2)}) scale(${(flipX * squashX).toFixed(3)} ${squashY.toFixed(3)})`
+        );
+        pet.style.transform = `translate3d(${st.x.toFixed(1)}px, ${jumpOffsetPx.toFixed(1)}px, 0)`;
+      }
+      requestAnimationFrame(tick);
+    }
+
+    // Start boot growth right away if visible
+    if (st.visible) startBoot();
+    requestAnimationFrame(tick);
+
+    mascotCtrl = {
+      setVisible(v) {
+        const was = st.visible;
+        st.visible = !!v;
+        if (st.visible && !was) startBoot();
+        if (!st.visible) clearFxBits();
+      },
+      setThinking(b) { st.thinking = !!b; },
+      interact: triggerInteraction,
+      triggerEat: startEat,
+      triggerSprout: startSprout,
+      triggerBoot: startBoot
+    };
+  }
+
 
   const DEFAULT_GROUPS = [
     { id: 'grp-ai',           name: 'AI Brains',          color: '#9d8ec7', open: true },
@@ -6694,7 +7788,11 @@
 
   function renderEmptyState() {
     const empty = document.getElementById('worldEmptyState');
-    if (empty) empty.classList.toggle('hidden', state.objects.some((o) => !(o.isConversation && !o.pinned)));
+    if (empty) {
+      const hasObj = state.objects.some((o) => !(o.isConversation && !o.pinned));
+      empty.classList.toggle('hidden', hasObj);
+      if (!hasObj) updateWelcomeGreeting();
+    }
   }
 
   function syncActiveInputToState(objId) {
@@ -11369,13 +12467,14 @@
       if (on) updateMascotMood();
     },
 
-    petMascot() {
+    petMascot(ev) {
       const pet = document.getElementById('worldPet');
       if (!pet) return;
       pet.classList.remove('hop');
       void pet.offsetWidth;
       pet.classList.add('hop');
       setTimeout(() => pet.classList.remove('hop'), 700);
+      if (mascotCtrl) mascotCtrl.interact(ev);
     },
 
     focusObject(objId) {
@@ -13317,8 +14416,11 @@
   // ==========================================================================
   function boot() {
     hydrateIcons();
+    initWelcomeLogo();
+    initPromptMascot();
     setTimeout(renderCommandPanel, 0);
     applyMascotVisibility();
+    updateMascotMood();
     backupAndWipeLegacyIfNeeded();
     // Pre-warm CSRF token from same-origin Assimilis WebUI session
     ensureCsrfToken(false).catch(() => {});

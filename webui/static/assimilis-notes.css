@@ -122,13 +122,14 @@ button { cursor: pointer; }
 }
 .aw-logo {
   width: 30px; height: 30px; flex: 0 0 30px;
-  display: block;
-  border-radius: 8px;
-  overflow: hidden;
+  display: grid; place-items: center;
+  background: transparent;
   text-decoration: none;
+  transition: transform 0.2s ease, filter 0.2s ease;
 }
-.aw-logo img { display: block; width: 30px; height: 30px; }
-.aw-logo:hover, .aw-logo:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+.aw-logo img { display: block; width: 28px; height: 28px; filter: drop-shadow(0 0 6px rgba(61, 140, 110, 0.25)); transition: transform 0.2s ease, filter 0.2s ease; }
+.aw-logo:hover img { transform: scale(1.08) rotate(-6deg); filter: drop-shadow(0 0 10px rgba(61, 140, 110, 0.55)); }
+.aw-logo:hover, .aw-logo:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
 .aw-divider { width: 1px; height: 22px; background: var(--line); flex: 0 0 1px; margin: 0 2px; }
 .ic { display: block; flex: 0 0 auto; }
 .aw-world-name {
@@ -326,47 +327,96 @@ button { cursor: pointer; }
 .aw-ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 
 .aw-empty {
-  position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
-  text-align: center; color: var(--muted); width: min(520px, calc(100% - 32px)); padding: 20px; pointer-events: none;
+  position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%);
+  text-align: center; color: var(--muted); width: min(580px, calc(100% - 32px)); padding: 20px; pointer-events: none;
 }
-.aw-empty h2 { color: var(--text); margin: 0 0 8px; font-size: 1.35em; font-weight: 600; }
-.aw-empty p { line-height: 1.55; margin: 0; }
-.aw-empty-logo { display: block; margin: 0 auto 16px; width: 88px; height: 88px; }
+.aw-empty-hero {
+  display: inline-flex; align-items: center; justify-content: center; gap: 16px;
+  margin-bottom: 14px; max-width: 100%;
+}
+.aw-empty-logo {
+  position: relative; width: 68px; height: 68px; flex: 0 0 68px;
+  display: grid; place-items: center;
+  background: transparent; border: 0; border-radius: 50%;
+  cursor: pointer; pointer-events: auto;
+  transition: transform 0.2s ease;
+}
+.aw-empty-logo:hover { transform: scale(1.05); }
+.aw-empty-logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.aw-empty-logo svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.aw-empty-logo.js-ready .aw-empty-logo-fallback { display: none; }
+.aw-empty h2 {
+  color: var(--text); margin: 0;
+  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
+  font-size: clamp(1.55em, 3vw, 2.05em); font-weight: 500; letter-spacing: -0.015em; line-height: 1.15;
+}
+.aw-empty p, .aw-empty-sub { line-height: 1.55; margin: 0 auto; max-width: 480px; }
 
-/* Mascot overlay: decorative, sits above the zoom controls. */
+/* Mascot companion: walks along top of the prompt bar, eats 1/0s, sprouts tendrils. */
+.aw-pet-fx {
+  position: absolute; left: 0; right: 0; bottom: 100%; height: 112px;
+  pointer-events: none; overflow: visible; z-index: 6;
+}
+.aw-pet-bit {
+  position: absolute; bottom: 6px; left: 0;
+  font-family: var(--mono); font-weight: 700; font-size: 13px; line-height: 1;
+  color: #52e0a8;
+  text-shadow: 0 0 8px rgba(61, 140, 110, 0.75), 0 0 2px rgba(230, 20, 120, 0.45);
+  user-select: none; will-change: transform, opacity;
+}
+.aw-pet-bit.magenta {
+  color: #ff4fa3;
+  text-shadow: 0 0 9px rgba(230, 20, 120, 0.85);
+}
+.aw-pet-spark {
+  position: absolute; width: 4px; height: 4px;
+  background: #52e0a8; box-shadow: 0 0 6px rgba(82, 224, 168, 0.85);
+  pointer-events: none; will-change: transform, opacity;
+}
+.aw-pet-spark.mag {
+  background: #ff3ca0; box-shadow: 0 0 7px rgba(230, 20, 120, 0.9);
+}
 .aw-pet {
-  position: fixed; right: 18px; bottom: 68px; z-index: 940;
-  width: 76px; height: 76px;
-  animation: petIn 0.5s cubic-bezier(.2, .9, .3, 1.3) both;
+  position: absolute; left: 0; bottom: calc(100% - 2px); z-index: 7;
+  width: 68px; height: 68px;
+  pointer-events: none;
+  will-change: transform;
 }
+.aw-pet.hidden { display: none !important; }
 .aw-pet-body {
-  display: block; width: 76px; height: 76px; padding: 0; border: 0; background: transparent;
-  cursor: pointer; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+  display: block; width: 68px; height: 68px; padding: 0; border: 0; background: transparent;
+  cursor: pointer; pointer-events: auto;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.35));
   transform-origin: 50% 100%;
+  transition: filter 0.18s ease;
 }
-.aw-pet-body img { display: block; width: 76px; height: 76px; pointer-events: none; user-select: none; }
-.aw-pet-body:hover { transform: translateY(-2px); }
+.aw-pet-stage { display: block; width: 100%; height: 100%; }
+.aw-pet-stage svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.aw-pet.js-ready .aw-pet-fallback { display: none; }
+.aw-pet-body img { display: block; width: 68px; height: 68px; pointer-events: none; user-select: none; }
+.aw-pet-body:hover { filter: drop-shadow(0 4px 12px rgba(61, 140, 110, 0.55)); }
 .aw-pet-body:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; border-radius: 12px; }
-.aw-pet.hop .aw-pet-body { animation: petHop 0.65s cubic-bezier(.3, .7, .4, 1) both; }
+.aw-pet.hop .aw-pet-body { animation: petHop 0.62s cubic-bezier(.3, .7, .4, 1) both; }
 .aw-pet-close {
-  position: absolute; top: -6px; right: -6px;
-  width: 20px; height: 20px; border-radius: 50%;
+  position: absolute; top: 2px; right: 0;
+  width: 18px; height: 18px; border-radius: 50%;
   display: grid; place-items: center; padding: 0;
   border: 1px solid var(--line2); background: var(--panel); color: var(--muted);
-  font-size: 13px; line-height: 1;
+  font-size: 12px; line-height: 1;
+  pointer-events: auto;
   opacity: 0; transition: opacity 0.12s;
 }
 .aw-pet:hover .aw-pet-close, .aw-pet-close:focus-visible { opacity: 1; }
-@media (hover: none) { .aw-pet-close { opacity: 0.8; } }
-@keyframes petIn { from { opacity: 0; transform: translateY(16px) scale(.8); } }
+@media (hover: none) { .aw-pet-close { opacity: 0.78; } }
 @keyframes petHop {
   0% { transform: translateY(0) scale(1, 1); }
-  18% { transform: translateY(0) scale(1.08, .9); }
-  45% { transform: translateY(-22px) scale(.94, 1.08); }
-  70% { transform: translateY(0) scale(1.06, .94); }
+  18% { transform: translateY(0) scale(1.1, .88); }
+  45% { transform: translateY(-18px) scale(.92, 1.09); }
+  72% { transform: translateY(0) scale(1.06, .94); }
   100% { transform: translateY(0) scale(1, 1); }
 }
-body.has-maximized-obj .aw-pet { display: none; }
+body.has-maximized-obj .aw-pet,
+body.has-maximized-obj .aw-pet-fx { display: none; }
 @media (prefers-reduced-motion: reduce) { .aw-pet, .aw-pet.hop .aw-pet-body { animation: none; } }
 .aw-empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
 .aw-empty .aw-btn { pointer-events: auto; }
@@ -2401,8 +2451,9 @@ body.has-maximized-obj {
   .aw-quick, .aw-divider, #collapseAllBtn { display: none; }
   .aw-status { display: none; }
   .aw-hud { right: 8px; bottom: 8px; }
-  .aw-pet, .aw-pet-body, .aw-pet-body img { width: 60px; height: 60px; }
-  .aw-pet { right: 10px; bottom: 60px; }
+  .aw-empty-hero { flex-direction: column; gap: 10px; }
+  .aw-empty-logo { width: 58px; height: 58px; flex-basis: 58px; }
+  .aw-pet, .aw-pet-body, .aw-pet-body img { width: 54px; height: 54px; }
   .aw-inkbar { bottom: 58px; }
   .aw-maximized-stage { padding: 0 !important; }
   .aw-maximized-stage .obj.maximized { max-width: 100vw !important; max-height: 100vh !important; border-radius: 0 !important; border: none !important; }
@@ -2747,7 +2798,6 @@ body.has-maximized-obj {
 body.has-maximized-obj .aw-command { display: none; }
 @media (max-width: 1100px) {
   .aw-hud { bottom: 84px; }
-  .aw-pet { bottom: 140px; }
 }
 @media (max-width: 1024px) {
   .aw-viewport:not(.sidebar-closed) ~ .aw-command { left: 50%; width: min(760px, calc(100vw - 32px)); }
@@ -2756,7 +2806,6 @@ body.has-maximized-obj .aw-command { display: none; }
   .aw-command { bottom: 8px; width: calc(100vw - 16px); }
   .aw-cmd-panel { max-height: 62vh; }
   .aw-hud { bottom: 72px; }
-  .aw-pet { bottom: 124px; }
   .aw-flowbar { bottom: 72px; }
 }
 @media print { .aw-command { display: none !important; } }
