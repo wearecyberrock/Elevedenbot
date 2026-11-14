@@ -22,7 +22,10 @@ and this project adheres to Semantic Versioning.
 ### Changed
 1. **The floating character is the icon and the eye only:** the arms burst into the eye and grow back. The mascot is
    no longer part of it, in Assimilis Desktop and on the assimilated layer.
-2. **The Assimilis Desktop app icon** is the icon without the eye.
+2. **The Assimilis Desktop app icon** is the owner's reference icon (seven smooth curling arms on the navy square,
+   no eye). It is cut straight from `brand/assimilis-brand-reference.jpg` by `webui/scripts/gen_app_icon.py`, rather
+   than drawn from a frame of the animated logo, and it is used for the installer, the window, the tray and the
+   quick box.
 
 ---
 

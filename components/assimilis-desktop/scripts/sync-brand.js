@@ -5,13 +5,17 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.resolve(ROOT, '..', '..', 'webui', 'static', 'brand');
-const FILES = ['assimilis-logo-live.js', 'assimilis-buddy.js', 'assimilis-tendrils-64.png', 'assimilis-tendrils-128.png'];
+const FILES = ['assimilis-logo-live.js', 'assimilis-buddy.js', 'assimilis-app-icon-64.png', 'assimilis-app-icon-256.png'];
+// The installer icon is the owner's reference icon (webui/scripts/gen_app_icon.py makes it from the brand reference).
+const APP_ICON = 'assimilis-app-icon-512.png';
 
 function sync(dest = path.join(ROOT, 'app', 'brand')) {
   fs.mkdirSync(dest, { recursive: true });
   for (const f of FILES) fs.copyFileSync(path.join(SRC, f), path.join(dest, f));
+  fs.mkdirSync(path.join(ROOT, 'build'), { recursive: true });
+  fs.copyFileSync(path.join(SRC, APP_ICON), path.join(ROOT, 'build', 'icon.png'));
   return FILES.length;
 }
 
 if (require.main === module) console.log(`brand: ${sync()} files copied`);
-module.exports = { sync, FILES, SRC };
+module.exports = { sync, FILES, SRC, APP_ICON };

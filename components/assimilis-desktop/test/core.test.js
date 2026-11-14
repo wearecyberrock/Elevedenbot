@@ -86,7 +86,8 @@ test('windows are locked down: no Node in pages, the World gets no bridge, local
 
 test('the character is the shared brand buddy, not a copy, and no third-party agent code is in the app', () => {
   const sync = require('../scripts/sync-brand');
-  assert.ok(sync.FILES.includes('assimilis-buddy.js') && sync.FILES.includes('assimilis-tendrils-64.png'));
+  assert.ok(sync.FILES.includes('assimilis-buddy.js') && sync.FILES.includes('assimilis-app-icon-64.png'));
+  assert.equal(sync.APP_ICON, 'assimilis-app-icon-512.png');                                  // the reference icon, not a logo frame
   assert.ok(!sync.FILES.some((f) => /mascot/.test(f)));                                     // the icon and the eye only
   assert.ok(fs.existsSync(path.join(sync.SRC, 'assimilis-buddy.js')));
   assert.ok(fs.statSync(path.join(ROOT, 'build', 'icon.png')).size > 10000);                // a real 512px installer icon

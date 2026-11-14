@@ -48,3 +48,23 @@ def test_desktop_app_is_clean_room_and_uses_the_shared_brand():
     assert "'webui', 'static', 'brand'" in sync and "'assimilis-buddy.js'" in sync
     code = "\n".join(p.read_text(encoding="utf-8") for p in [DESKTOP / "main.js", DESKTOP / "preload.js", *sorted((DESKTOP / "app").glob("*.js"))])
     assert "roamies" not in code.lower() and "gg-agent" not in code
+
+
+def test_app_icon_is_the_owners_reference_icon():
+    # Owner, 2026-11-14: the app icon is the reference's left icon (seven smooth curling arms, no eye), not a frame
+    # of the animated logo.
+    from PIL import Image
+    gen = (REPO / "scripts" / "gen_app_icon.py").read_text(encoding="utf-8")
+    assert "assimilis-brand-reference.jpg" in gen
+    for size in (512, 256, 64):
+        im = Image.open(BRAND / f"assimilis-app-icon-{size}.png")
+        assert im.size == (size, size) and im.mode == "RGBA"
+        assert im.getpixel((0, 0))[3] == 0                                       # rounded, transparent corners
+        r, g, b, _ = im.getpixel((size // 8, size // 2 + size // 4))
+        assert (r, g, b) != (255, 255, 255)
+    big = Image.open(BRAND / "assimilis-app-icon-512.png").convert("RGB")
+    greens = sum(1 for x in range(0, 512, 4) for y in range(0, 512, 4) if big.getpixel((x, y))[1] > 110 and big.getpixel((x, y))[0] < 110)
+    magentas = sum(1 for x in range(0, 512, 4) for y in range(0, 512, 4) if big.getpixel((x, y))[0] > 180 and big.getpixel((x, y))[1] < 80)
+    assert greens > 2000 and magentas == 0                                        # green arms, no eye
+    sync = (DESKTOP / "scripts" / "sync-brand.js").read_text(encoding="utf-8")
+    assert "const APP_ICON = 'assimilis-app-icon-512.png';" in sync

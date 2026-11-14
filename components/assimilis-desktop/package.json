@@ -12,8 +12,7 @@
     "test": "node --test test/*.test.js",
     "smoke": "node scripts/sync-brand.js && electron . --smoke-test",
     "dist": "node scripts/sync-brand.js && electron-builder --publish never",
-    "e2e": "node scripts/sync-brand.js && xvfb-run -a node test/electron.e2e.js",
-    "icon": "node scripts/render-icon.js"
+    "e2e": "node scripts/sync-brand.js && xvfb-run -a node test/electron.e2e.js"
   },
   "devDependencies": {
     "electron": "45.3.2",

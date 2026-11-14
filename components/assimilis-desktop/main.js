@@ -23,7 +23,7 @@ const webPrefs = (extra) => Object.assign({
 const localPrefs = () => webPrefs({ preload: path.join(__dirname, 'preload.js') });
 
 function save() { settings = core.saveSettings(settingsFile, settings); }
-function iconPath() { return path.join(APP_DIR, 'brand', 'assimilis-tendrils-64.png'); }   // the icon without the eye
+function iconPath() { return path.join(APP_DIR, 'brand', 'assimilis-app-icon-64.png'); }   // the owner's reference icon
 
 // ---------- The character ----------
 function createBuddy() {
@@ -232,7 +232,7 @@ function refreshTray() {
   ]));
 }
 function createTray() {
-  const img = nativeImage.createFromPath(iconPath()).resize({ width: 18, height: 18 });
+  const img = nativeImage.createFromPath(path.join(APP_DIR, 'brand', 'assimilis-app-icon-64.png')).resize({ width: 32, height: 32, quality: 'best' });
   tray = new Tray(img);
   tray.setToolTip('Assimilis');
   tray.on('click', showWorld);
