@@ -3852,7 +3852,7 @@
             contextSummaries.map((s) => '- ' + s.replace(/\n/g, '\n  ')).join('\n') +
             `\n\n> Connect to the live Assimilis server to run full agent tools and model reasoning on this session.`;
         } else {
-          assistantMsg.content = `**Connection notice:** ${err.message}.`;
+          assistantMsg.content = `**Connection notice:** ${friendlyModelError(err.message, 'answers')}`;
           assistantMsg.error = true;
         }
       }
@@ -3916,7 +3916,7 @@
         try {
           addSpokenText(await transcribeBlob(blob));
         } catch (e) {
-          flashCommandHint(e.message || 'Transcription failed');
+          flashCommandHint(friendlyModelError(e.message || 'Transcription failed', 'voice (speech to text)'));
         }
       };
       rec.start();
@@ -4179,7 +4179,7 @@
       if (e && typeof e.data === 'string' && e.data) {
         try {
           const d = JSON.parse(e.data);
-          if (d && d.error) assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + '**Error:** ' + d.error;
+          if (d && d.error) assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + '**Error:** ' + friendlyModelError(d.error, 'answers');
         } catch (_) {}
       }
       finish();
@@ -14642,6 +14642,39 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     ['poseidon', 'Poseidon', '#0ea5e9', '#0c2136'], ['catppuccin', 'Catppuccin', '#cba6f7', '#1e1e2e'], ['codex', 'Codex', '#34d399', '#0e261c'],
     ['terracotta', 'Terracotta', '#e05d34', '#26160e'], ['neon', 'Neon', '#f43f5e', '#100726']];
 
+  // ---- The model layer (owner, 2026-11-14): backups tried in order when a model fails, and local models ----
+  let settingsFallback = null;
+  // Provider errors in plain words (a raw "Error code: 401 ... expired_secret_key" is no help to anyone).
+  function friendlyModelError(raw, what) {
+    const text = String(raw || '');
+    const job = what || 'that';
+    if (/expired/i.test(text) && /key/i.test(text)) return `The AI key used for ${job} has expired. Renew it in Settings > Providers and keys.`;
+    if (/\b401\b|invalid[_ ]api[_ ]key|incorrect api key|unauthori[sz]ed/i.test(text)) return `The AI key used for ${job} was refused. Check it in Settings > Providers and keys.`;
+    if (/\b429\b|rate.?limit|insufficient[_ ]quota|billing/i.test(text)) return `The AI provider for ${job} is out of quota or busy. Try again soon, or add a backup model in Settings.`;
+    if (/ECONNREFUSED|Failed to fetch|NetworkError|timed? ?out/i.test(text)) return `Could not reach the AI for ${job}. Check the connection, or that your local model is running.`;
+    return text.replace(/\s+/g, ' ').slice(0, 240);
+  }
+  function fallbackHtml(models) {
+    const chain = (settingsFallback && settingsFallback.chain) || [];
+    const opts = (models && models.list) || [];
+    const row = (entry, i) => `<div class="aw-set-row"><span>Backup ${i + 1}</span><div class="aw-set-model">
+        <select class="aw-fallback" aria-label="Backup model ${i + 1}"><option value="">(none)</option>${opts.map((m) => `<option value="${escHtml(m.id)}" data-provider="${escHtml(m.provider || '')}"${entry && entry.model === m.id && (!entry.provider || entry.provider === m.provider) ? ' selected' : ''}>${escHtml(m.label)}${m.group ? ' · ' + escHtml(m.group) : ''}</option>`).join('')}${entry && !opts.some((m) => m.id === entry.model) ? `<option value="${escHtml(entry.model)}" data-provider="${escHtml(entry.provider)}" selected>${escHtml(entry.model)} · ${escHtml(entry.provider)}</option>` : ''}</select></div></div>`;
+    const rows = [0, 1, 2].map((i) => row(chain[i], i)).join('');
+    return `${rows}<div class="aw-set-row"><span></span><button type="button" class="aw-btn primary" onclick="AssimilisWorld.saveFallbackChain()">Save backups</button></div>
+      <p class="o-muted">If the main model fails (an expired key, no quota, the provider is down), Assimilis tries these in order and tells you once. A local model makes a good last backup: it needs no key or internet.</p>`;
+  }
+  function localModelHtml() {
+    return `<div class="aw-set-row"><span>Runs on</span><div class="aw-theme-row">
+        <label class="aw-set-check"><input type="radio" name="localKind" value="ollama" checked> Ollama</label>
+        <label class="aw-set-check"><input type="radio" name="localKind" value="lmstudio"> LM Studio</label></div></div>
+      <div class="aw-set-row"><span>Address</span><input id="localBase" class="aw-input" placeholder="http://localhost:11434/v1" value="http://localhost:11434/v1"></div>
+      <div class="aw-set-row"><span>Model</span><input id="localModel" class="aw-input" placeholder="llama3.1:8b"></div>
+      <div class="aw-set-row"><span></span><div class="aw-set-links">
+        <button type="button" class="aw-btn" onclick="AssimilisWorld.connectLocalModel(false)">Add it</button>
+        <button type="button" class="aw-btn primary" onclick="AssimilisWorld.connectLocalModel(true)">Add and use it</button></div></div>
+      <p class="o-muted">Free and private: the model runs on your own computer or server, with no key. Install Ollama, run <code>ollama pull llama3.1:8b</code>, then add it here. For LM Studio use <code>http://localhost:1234/v1</code>.</p>`;
+  }
+
   function settingsHtml(models) {
     let theme = 'dark', skin = 'default', size = 'default';
     try {
@@ -14672,6 +14705,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
           <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
         </section>
+        <section><h3>Backup models</h3>${fallbackHtml(models)}</section>
+        <section><h3>Local models (Ollama, LM Studio)</h3>${localModelHtml()}</section>
         <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
           <label class="aw-set-check"><input type="checkbox" ${autoBuildPreferred() ? 'checked' : ''} onchange="AssimilisWorld.setAutoBuild(this.checked)"> Build systems without asking (no plan card; the agent builds, checks and fixes on its own)</label></section>
         <section><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
@@ -14813,6 +14848,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     }
     if (force || !settingsPrefs) {
       try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; }
+    }
+    if (force || !settingsFallback) {
+      try { settingsFallback = (await assimilisApi('/api/fallback-chain')) || { chain: [] }; } catch (_) { settingsFallback = { chain: [] }; }
     }
   }
   async function renderSettings() {
@@ -15137,6 +15175,27 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       } catch (e) {
         toast('Could not save the model: ' + (e.message || String(e)));
       }
+    },
+    async saveFallbackChain() {
+      const chain = [...document.querySelectorAll('#worldSettings select.aw-fallback')]
+        .map((sel) => ({ model: sel.value, provider: (sel.selectedOptions[0] && sel.selectedOptions[0].dataset.provider) || '' }))
+        .filter((e) => e.model && e.provider);
+      try {
+        settingsFallback = await assimilisApi('/api/fallback-chain', { chain });
+        toast(chain.length ? `Saved ${chain.length} backup model${chain.length === 1 ? '' : 's'}` : 'Backups cleared');
+      } catch (e) { toast('Could not save the backups: ' + (e.message || String(e))); }
+    },
+    async connectLocalModel(use) {
+      const kind = (document.querySelector('#worldSettings input[name="localKind"]:checked') || {}).value || 'ollama';
+      const base_url = ((document.getElementById('localBase') || {}).value || '').trim();
+      const model = ((document.getElementById('localModel') || {}).value || '').trim();
+      if (!model) { toast('Type the model name first, e.g. llama3.1:8b'); return; }
+      try {
+        await assimilisApi('/api/providers/self-hosted', { provider: kind, base_url, model, activate: !!use });
+        settingsModels = null; modelCatalog = null; settingsProviders = null;
+        toast(use ? `Now using ${model} on ${kind === 'ollama' ? 'Ollama' : 'LM Studio'}` : `Added ${model}. Pick it as the default or as a backup.`);
+        renderSettings();
+      } catch (e) { toast(friendlyModelError(e.message || String(e), 'the local model')); }
     },
 
     async saveProviderKey(provider, form) {

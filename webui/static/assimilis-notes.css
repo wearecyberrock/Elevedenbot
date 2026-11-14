@@ -3192,6 +3192,9 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-set-agent label.aw-set-check { flex-direction: row; align-items: center; color: var(--text); }
 .aw-set-agent input:not([type=checkbox]), .aw-set-agent select { padding: 7px 9px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; min-width: 0; }
 .aw-set-agent button { justify-self: start; }
+/* Local models form (the model layer). */
+.aw-input { padding: 7px 9px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; min-width: 0; width: min(100%, 360px); }
+.aw-input:focus-visible { outline: 2px solid var(--accent, #3d8c6e); outline-offset: 1px; }
 @media (max-width: 560px) { .aw-set-agent { grid-template-columns: 1fr; } }
 /* Suction streaks while the mascot inhales (Kirby-style). */
 .aw-pet-wind {

@@ -16766,6 +16766,10 @@ def handle_get(handler, parsed) -> bool:
         return True
 
     # ── Providers (GET) ──
+    if parsed.path == "/api/fallback-chain":
+        from api.config import get_fallback_chain_settings
+        return j(handler, get_fallback_chain_settings())
+
     if parsed.path == "/api/providers":
         # Apply the active per-request profile's env so provider auth probes
         # resolve against that profile's credentials, not the process-default
@@ -18758,6 +18762,13 @@ def handle_post(handler, parsed) -> bool:
                 },
             )
         except Exception as e:
+            return bad(handler, str(e))
+
+    if parsed.path == "/api/fallback-chain":
+        from api.config import set_fallback_chain
+        try:
+            return j(handler, set_fallback_chain((body or {}).get("chain")))
+        except ValueError as e:
             return bad(handler, str(e))
 
     if parsed.path == "/api/default-model":

@@ -6588,6 +6588,65 @@ def _apply_advanced_model_options(model_cfg: dict, advanced: dict | None) -> Non
         model_cfg["api_key"] = api_key
 
 
+_FALLBACK_MAX = 5
+_FALLBACK_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,63}$")
+
+
+def get_fallback_chain_settings() -> dict:
+    """The backup models tried in order when the main one fails (Hermes `fallback_providers`)."""
+    cfg = _load_yaml_config_file(_get_config_path())
+    chain = []
+    for entry in (cfg.get("fallback_providers") or []) if isinstance(cfg, dict) else []:
+        if isinstance(entry, dict) and entry.get("provider") and entry.get("model"):
+            item = {"provider": str(entry["provider"]), "model": str(entry["model"])}
+            if entry.get("base_url"):
+                item["base_url"] = str(entry["base_url"])
+            chain.append(item)
+    return {"chain": chain, "max": _FALLBACK_MAX}
+
+
+def set_fallback_chain(entries) -> dict:
+    """Save the backup-model chain (owner, 2026-11-14: a key that expires must not stop Assimilis).
+
+    Each entry is {provider, model[, base_url]}; at most five; duplicates dropped; order kept. Hermes re-reads the
+    chain for the next turn, so no restart is needed."""
+    if not isinstance(entries, list):
+        raise ValueError("send a list of {provider, model}")
+    clean, seen = [], set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("each backup is {provider, model}")
+        provider = str(entry.get("provider") or "").strip().lower()
+        model = str(entry.get("model") or "").strip()
+        base_url = str(entry.get("base_url") or "").strip()
+        if not provider or not model:
+            continue
+        if not _FALLBACK_PROVIDER_RE.match(provider) or len(model) > 200 or any(c in model for c in "\n\r"):
+            raise ValueError(f"not a valid backup: {provider} / {model}")
+        if base_url and not re.match(r"^https?://[^\s]{1,300}$", base_url):
+            raise ValueError("base_url must start with http:// or https://")
+        key = (provider, model, base_url)
+        if key in seen:
+            continue
+        seen.add(key)
+        item = {"provider": provider, "model": model}
+        if base_url:
+            item["base_url"] = base_url
+        clean.append(item)
+    if len(clean) > _FALLBACK_MAX:
+        raise ValueError(f"at most {_FALLBACK_MAX} backup models")
+    config_path = _get_config_path()
+    with _cfg_lock:
+        config_data = _load_yaml_config_file(config_path)
+        if clean:
+            config_data["fallback_providers"] = clean
+        else:
+            config_data.pop("fallback_providers", None)
+        _save_yaml_config_file(config_path, config_data)
+    reload_config()
+    return {"ok": True, "chain": clean}
+
+
 def set_hermes_default_model(model_id: str, provider: str | None = None, advanced: dict | None = None) -> dict:
     """Persist the Hermes default model in config.yaml and reload runtime config."""
     selected_model = str(model_id or "").strip()
