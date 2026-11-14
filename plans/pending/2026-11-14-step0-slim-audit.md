@@ -16,12 +16,13 @@ needs:
 * the Docker image will ship only the server parts, chosen by a `.dockerignore` and a list of what goes in. Tests,
   the Obsidian vault, hacking-tool sources and old builds are left out.
 
-**Clean-up candidates** (tracked files that no package needs). They are archived to a separate branch only with the
-owner's OK, never deleted from history:
-* `EDEN NODE PROJECT/node_budding/dist/*.exe`: built programs committed to git (~8 MB);
-* `assimilis-memory/.copilot/model-catalog-cache.json` and `.smart-env/` caches (~10 MB, they rebuild
-  themselves);
-* `hackingtools/sources/*.tar.gz`: downloaded third-party source archives (~12 MB, can be fetched again).
+**Clean-up done (owner OK, 2026-11-14):** removed from the repo; still in git history (before commit `dfe19020`):
+* `EDEN NODE PROJECT/node_budding/dist/`: built programs and their copied data;
+* `assimilis-memory/.copilot/` and `assimilis-memory/.smart-env/`: plugin caches (they rebuild themselves).
+Both are now in `.gitignore`.
+
+**Kept:** `hackingtools/sources/*.tar.gz` is listed in `hackingtools/collection.json` (the toolbox's pinned
+sources), so it is in use.
 
 **Next in Step 0:** the one-codebase layout (`core/` plus `shells/`), the Docker manifest (what goes in the image),
 and the model layer (Ollama first, fallback chains).

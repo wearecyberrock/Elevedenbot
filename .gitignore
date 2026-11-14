@@ -73,3 +73,8 @@ components/angel/runners.json.lock
 components/angel/runs/
 components/angel/cloud-applied.json
 stress-results/
+
+# Built output and plugin caches (rebuild themselves; removed 2026-11-14, recoverable from git history)
+EDEN NODE PROJECT/node_budding/dist/
+assimilis-memory/.copilot/
+assimilis-memory/.smart-env/

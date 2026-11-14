@@ -11,10 +11,12 @@ copy protection) are in `2026-11-14-desktop-roamies-mobile-master-plan.md`. This
   Desktop), and the phone app.
 * **Licence:** clean-room for AGPL and GPL code; MIT and Apache code is reused with credit; repos with no licence
   file but an author who publicly says "open source" are used as separate, swappable modules.
-* **The phone app** is **hands plus a light brain**:
-  * it controls the phone's screen: buy, subscribe, download X, search X, text X;
-  * the thinking happens on your VPS or PC over the agent link;
-  * a small optional on-device model handles offline basics.
+* **Full Assimilis on every device (owner, 2026-11-14).** Phone, desktop and VPS each get the **whole**
+  Assimilis: the agent, the World, memory, objects, living agents, the World manager, and control of that device.
+  * Someone who wants an AI agent to run their life may only have a phone, so the phone must stand on its own.
+  * Size is acceptable: the owner compares it to 2.5 GB phone games and 6 GB PC games.
+  * Each device can still use the others over the agent link, and any device can use a model API directly, local
+    models, or the shared brain.
 * **Cross-device commands:** Ask mode by default. A command from another device shows a one-tap OK; a pair of
   devices can be switched to Auto.
 * **Users:** the owner and businesses from the start.
@@ -33,13 +35,13 @@ copy protection) are in `2026-11-14-desktop-roamies-mobile-master-plan.md`. This
 | Whole repo (code and assets) | ~540 MB on disk (≈210 MB git), 238 MB of it `ElevEden Platform` |
 | World UI (what browsers, the desktop and the phone load) | 1.1 MB (≈250 KB compressed) |
 | Desktop app installer | ~121 MB (Electron) |
-| Phone app (target) | 30–60 MB |
+| Phone app (target) | ~1–2.5 GB full app with a small local model (less without one) |
 | Server core RAM (agent, World, WhatsApp hub) | ~1.5–3 GB; services wake only when used (World manager) |
 | Docker image (target) | core ~1.5 GB; each tool service separate and pulled only when first used |
 | Local models (optional) | from ~4 GB (a 7–8B chat model) to 12–24 GB of GPU memory for video |
 
-So the phone never runs the whole server. It runs the World UI, the phone controls and the link, and the brain
-stays on the VPS or PC.
+Every device runs the full Assimilis (owner's decision). On phones the World manager keeps it light: objects sleep,
+and heavy jobs wait for charging and Wi-Fi.
 
 ## The build order (each step unlocks the next)
 Why this order:
@@ -100,20 +102,31 @@ Why this order:
    * a 5-step Excel task works in Auto mode;
    * the panic key stops everything.
 
-### Step 5: The phone (Android hands, light brain)
-1. The same World UI in a Capacitor shell.
-2. An **Android adapter** for the act interface (Accessibility Service, private-agent approach, in its own
-   module).
-3. Phone jobs: **buy, subscribe, download, search, text**:
-   * buying, subscribing and sending always confirm;
-   * the brain is the VPS or PC over the link, **or a model API directly** (the owner's key), or an optional
-     small on-device model for offline basics.
-4. Camera (receipts, IDs), share-to Assimilis, notifications, voice.
-5. iPhone gets talk, share, notifications and Shortcuts only (Apple blocks control of other apps).
+### Step 5: The phone (full Assimilis on Android, the most Apple allows on iPhone)
+1. **Android, full app:**
+   * the same World UI in a Capacitor shell;
+   * **the Hermes agent runs on the phone** (embedded Python and Node, the same code as the server);
+   * memory and canvases are stored on the phone;
+   * the World manager keeps battery and memory use low: objects sleep, and heavy jobs wait for charging and
+     Wi-Fi.
+   * Expected install size is about 1–2.5 GB with a small local model, less without one.
+2. **Brain choice in Settings:**
+   * on-phone (local model via llama.cpp, e.g. 1–4B models on recent phones);
+   * a model API directly with your key;
+   * or your VPS or PC over the link.
+   * Default: an API or link for quality, and the on-phone model when offline.
+3. **Phone control:** an Android adapter for the act interface (Accessibility Service, private-agent approach,
+   in its own module).
+   * Jobs: buy, subscribe, download, search, text. Buying, subscribing and sending always confirm.
+4. Camera (receipts, IDs), share-to Assimilis, notifications, voice, background tasks (within Android's limits).
+5. **iPhone:**
+   * the full World, agent and memory run in the app;
+   * Apple blocks controlling other apps and long background work, so iPhone control is Shortcuts, share-to and
+     notifications.
 6. **Done when:**
-   * "open WhatsApp and text Y 'on my way'" works in Ask mode;
-   * "search for X on Amazon" works;
-   * the app is under 60 MB.
+   * on Android, with no PC or VPS and only an API key, "open WhatsApp and text Y 'on my way'" works in Ask mode;
+   * canvases, memory and objects work offline;
+   * a living agent runs on its schedule.
 
 ### Step 6: Premium setup, branding, business-ready
 1. A branded installer with terms to accept, start with Windows and a shortcut.
