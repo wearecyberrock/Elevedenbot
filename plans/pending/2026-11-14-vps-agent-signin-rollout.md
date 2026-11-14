@@ -141,6 +141,7 @@ must do. Commit it to `main` (docs only) and push.
   * `./scripts/test.sh tests/test_world_home.py tests/test_public_help.py tests/test_brand_and_code.py -q`: `38 passed`.
   * `python3 -m unittest controlplane/tests/test_email_reset.py`: `6 tests OK`.
 * **Step 7 (Owner pending items):**
-  * `assimilis-code.socket` (`active`, unit files match repo) and OpenCode `1.19.5` are already installed on the VPS. Owner still needs to open **Assimilis Code** in Assimilis World and enter their API key in the panel if connecting a model.
-  * Owner decision still needed on milestone git tag numbering (`v3.1.0-beta.1` exists in git tags vs `v1.1.0-world` in `VERSION`).
+  * **Assimilis Code:** OpenCode `1.19.5` / `assimilis-code.socket` (`active`, unit files match repo) verified working by the owner with its built-in model.
+  * **Interactive sign-in:** Verified working by the owner.
+  * **Milestone tag:** Owner selected the beta numbering; updated `VERSION`/`CHANGELOG.md` and tagged `v3.1.0-beta.2`.
 

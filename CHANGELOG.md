@@ -7,6 +7,14 @@ and this project adheres to Semantic Versioning.
 
 ---
 
+## [3.1.0-beta.2] - 2026-11-14
+
+### Release: Assimilis Beta 2 — World sign-in, email password recovery, AI sign-in helper & Assimilis Code
+1. **Centred sign-in & privacy notice:** Updated `/assimilis-login`, `/assimilis-privacy`, and account shell styling in the Assimilis brand system with mandatory privacy/terms acceptance (`PRIVACY_VERSION 2026-11-14`).
+2. **Email password recovery:** Added `Forgot password?`, 6-digit one-time reset code flow (`/assimilis-api/v1/password/forgot` and reset endpoints), and creator Google Bridge mail integration.
+3. **Brand indicators & AI sign-in helper:** Eye-based animated SVG logo and thinking/loading/assimilating indicators; rate-limited `/assimilis-help-chat` sign-in helper with strict secret-rejection guard.
+4. **Verified on VPS:** Live sign-in, Assimilis Code (OpenCode 1.19.5 on-demand socket with default model), and server-only Puppeteer/Python test suites verified passing.
+
 ## [1.1.0-world] - 2026-11-14
 
 ### Milestone: Assimilis World is the home of Assimilis
