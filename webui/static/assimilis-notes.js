@@ -449,7 +449,7 @@
     let hovered = false;
     let thinking = false;
     let dispersePhase = -1; // -1 = idle solid; 0..1 = progress of dispersion+reform
-    let nextDisperseAt = 7.0;
+    let nextDisperseAt = 2.5;
     let pupilX = 0;
     let pupilY = 0;
 
@@ -457,7 +457,7 @@
       if (dispersePhase < 0) dispersePhase = 0;
     }
 
-    host.addEventListener('pointerenter', () => { hovered = true; });
+    host.addEventListener('pointerenter', () => { hovered = true; triggerDispersion(); });
     host.addEventListener('pointerleave', () => { hovered = false; });
     host.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -499,7 +499,7 @@
           dispersePhase += dt * (thinking ? 0.42 : 0.28);
           if (dispersePhase >= 1) {
             dispersePhase = -1;
-            nextDisperseAt = simTime + (thinking ? 5.5 : 11.0);
+            nextDisperseAt = simTime + (thinking ? 2.2 : 4.5);
           } else {
             if (dispersePhase < 0.36) {
               const u = dispersePhase / 0.36;
@@ -691,12 +691,12 @@
           <path id="petHeadTentaclePath" fill="#409070" shape-rendering="crispEdges"/>
           <rect id="petHeadTipBud" x="0" y="-32" width="1" height="1" fill="#52e0a8" opacity="0" display="none"/>
 
-          <!-- Crisp Pixel Torso Silhouette -->
+          <!-- Crisp Pixel Torso Silhouette (smooth diagonal slope into head tentacle) -->
           <g shape-rendering="crispEdges">
-            <path fill="#409070" d="
-              M -6 -20 h 14 v 2 h -15 v 2 h 16 v 2 h -17 v 2 h 18 v 3 h -18 v 2 h 17 v 3 h -16 z
-            "/>
-            <rect x="-5" y="-21" width="12" height="2" fill="#409070"/>
+            <rect x="-1" y="-21" width="8"  height="1" fill="#409070"/>
+            <rect x="-3" y="-20" width="10" height="1" fill="#409070"/>
+            <rect x="-5" y="-19" width="12" height="1" fill="#409070"/>
+            <rect x="-7" y="-18" width="15" height="1" fill="#409070"/>
             <rect x="-9" y="-17" width="17" height="10" fill="#409070"/>
             <rect x="-10" y="-11" width="19" height="4" fill="#409070"/>
             <rect x="-9" y="-7" width="17" height="2" fill="#409070"/>
@@ -798,9 +798,11 @@
       const reach = 24 * Math.max(0.08, unfoldFrac);
       const step = reach / steps;
       const coilExtra = (1 - unfoldFrac) * 2.7; // spirals tight during plant boot uncurl
-      const pts = [];
-      let px = 3.0;
-      let py = -19.5;
+      const pts = [
+        { x: 1.5, y: -18.5, r: 4.8 * Math.min(1, 0.35 + unfoldFrac * 0.75) }
+      ];
+      let px = 3.2;
+      let py = -20.5;
       for (let i = 0; i <= steps; i++) {
         const s = i / steps;
         // Arches upward and curls forward over brow like classic Assimilis tendril, with fluid double S-waves
@@ -813,7 +815,7 @@
           px += Math.cos(theta) * step;
           py += Math.sin(theta) * step;
         }
-        const r = (2.7 * (1 - s * 0.42) + 0.6) * Math.min(1, 0.35 + unfoldFrac * 0.75);
+        const r = (3.0 * (1 - s * 0.45) + 0.6) * Math.min(1, 0.35 + unfoldFrac * 0.75);
         pts.push({ x: px, y: py, r: Math.max(0.85, r) });
       }
       headTentaclePath.setAttribute('d', buildPixelRibbonPath(pts));
@@ -896,12 +898,12 @@
 
     // Suction streaks: short lines that fly into the open mouth while it inhales.
     function stepWinds(dt, mouthX, mouthY, strength) {
-      if (strength > 0.25 && st.winds.length < 5 && Math.random() < dt * 9 * strength) {
+      if (strength > 0.25 && st.winds.length < 10 && Math.random() < dt * 18 * strength) {
         const el = document.createElement('span');
         el.className = 'aw-pet-wind';
         fxLayer.appendChild(el);
         const side = st.facing;
-        st.winds.push({ el, x: mouthX + side * (46 + Math.random() * 34), y: mouthY + (Math.random() - 0.5) * 34, life: 0 });
+        st.winds.push({ el, x: mouthX + side * (42 + Math.random() * 44), y: mouthY + (Math.random() - 0.5) * 40, life: 0 });
       }
       for (let i = st.winds.length - 1; i >= 0; i--) {
         const w = st.winds[i];
@@ -941,14 +943,15 @@
       clearFxBits();
       const { minX, maxX, petW } = getBounds();
       const span = Math.max(40, maxX - minX);
-      for (let i = 0; i < count; i++) {
+      const total = Math.max(8, count || 10);
+      for (let i = 0; i < total; i++) {
         const el = document.createElement('span');
         const val = (i + Math.floor(Math.random() * 2)) % 2 === 0 ? '1' : '0';
-        el.className = 'aw-pet-bit' + (val === '1' && i % 2 === 1 ? ' magenta' : '');
+        el.className = 'aw-pet-bit' + (i % 3 === 1 ? ' magenta' : '');
         el.textContent = val;
         fxLayer.appendChild(el);
         const bx = minX + petW * 0.35 + Math.random() * span * 0.9;
-        const by = 22 + Math.random() * 34; // px above prompt bar
+        const by = 18 + Math.random() * 40; // px above prompt bar
         st.bits.push({
           el,
           x: bx,
@@ -959,6 +962,7 @@
           eaten: false
         });
       }
+      spawnSparks(st.x + petW * 0.5, 26, 6);
     }
 
     function startBoot() {
@@ -977,7 +981,7 @@
       if (st.mode === 'boot') return;
       st.mode = 'eat';
       st.modeTime = 0;
-      spawnBinaryMeal(count || 4);
+      spawnBinaryMeal(count || 10);
     }
 
     function startSprout() {
@@ -1006,7 +1010,7 @@
       }
       st.clickCycle = (st.clickCycle + 1) % 3;
       if (st.clickCycle === 1) {
-        startEat(4);
+        startEat(10);
       } else if (st.clickCycle === 2) {
         startSprout();
       } else {
@@ -1200,7 +1204,7 @@
                   st.eyeFlash = 1.0;
                   st.chompTimer = 0.22;
                   st.puffVel += 16;         // gulp: puff out
-                  spawnSparks(mouthScreenX, mouthScreenY + 4, 5);
+                  spawnSparks(mouthScreenX, mouthScreenY + 4, 9);
                 } else {
                   const speed = Math.hypot(b.vx, b.vy);
                   const ang = Math.atan2(-b.vy, b.vx) * 180 / Math.PI;
@@ -1233,7 +1237,7 @@
             st.mode = 'patrol';
             st.modeTime = 0;
             st.targetX = pickPatrolTarget();
-            st.nextActionIn = 4.0;
+            st.nextActionIn = 3.2;
           }
           if (sproutAmt > 0.2) st.eyeFlash = Math.max(st.eyeFlash, 0.45 * sproutAmt);
           squashX = 1 + sproutAmt * 0.06;
@@ -1253,7 +1257,7 @@
             st.vx = 0;
             st.mode = 'idle';
             st.modeTime = 0;
-            st.nextActionIn = st.thinking ? 1.4 : (2.2 + Math.random() * 2.5);
+            st.nextActionIn = st.thinking ? 1.2 : (1.8 + Math.random() * 2.0);
           }
         } else {
           // IDLE: stand, breathe, look toward mouse, pick next autonomous behavior
@@ -1273,9 +1277,9 @@
           }
           if (st.modeTime >= st.nextActionIn) {
             const roll = Math.random();
-            if (roll < 0.28) {
-              startEat(3 + Math.floor(Math.random() * 2));
-            } else if (roll < 0.50) {
+            if (roll < 0.30) {
+              startEat(8 + Math.floor(Math.random() * 4));
+            } else if (roll < 0.62) {
               startSprout();
             } else {
               st.mode = 'patrol';
@@ -5487,6 +5491,10 @@
   }
   function fmtMs(ms) { return ms == null ? '' : (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s'); }
 
+  function assimilisLoadingHtml(label = 'Loading…') {
+    return `<span class="aw-loading"><img src="brand/assimilis-loader.svg" width="28" height="28" alt=""><span>${escHtml(label)}</span></span>`;
+  }
+
   function chatStepsHtml(m) {
     const tools = Array.isArray(m.tools) ? m.tools : [];
     if (!tools.length) return '';
@@ -5494,7 +5502,7 @@
     const errors = tools.filter((t) => t.error).length;
     const total = tools.reduce((s, t) => s + (Number(t.ms) || 0), 0);
     const head = running.length && m.streaming
-      ? `<span class="spin">${svgIcon('spark', 12)}</span>${escHtml(toolLabel(running[running.length - 1].name))}… <span class="o-muted">· step ${tools.length}</span>`
+      ? `<img src="brand/assimilis-logo-thinking.svg" width="20" height="20" alt="">${escHtml(toolLabel(running[running.length - 1].name))}… <span class="o-muted">· step ${tools.length}</span>`
       : `${svgIcon(errors ? 'close' : 'check', 12)}${tools.length} step${tools.length === 1 ? '' : 's'}${total ? ` · ${fmtMs(total)}` : ''}${errors ? ` · ${errors} failed` : ''}`;
     const rows = tools.map((t) => {
       const st = t.error ? 'err' : (t.done ? 'done' : (m.streaming ? 'run' : 'stopped'));
@@ -6450,7 +6458,7 @@
         <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.dashSet('${obj.id}','showForm',false)">Cancel</button><button class="o-btn go">Create</button></div>
       </form>` : '';
     let body;
-    if (obj.dashStatus === 'loading' && !(obj.rows || []).length) body = '<div class="mpu-empty">Loading…</div>';
+    if (obj.dashStatus === 'loading' && !(obj.rows || []).length) body = `<div class="mpu-empty">${assimilisLoadingHtml('Loading…')}</div>`;
     else if (obj.dashStatus === 'error') body = `<div class="mpu-error">${escHtml(obj.dashError)}</div>`;
     else if (spec.board) {
       body = `<div class="dash-board">${BOARD_COLUMNS.map(([k, l]) => {
@@ -6603,7 +6611,7 @@
 
   function buildRecordsBodyHtml(obj) {
     const tpl = recordsTemplate(obj);
-    if (!tpl) return `<div class="mpu-empty">${obj.recStatus === 'error' ? escHtml(obj.recError) : 'Loading…'}</div>`;
+    if (!tpl) return `<div class="mpu-empty">${obj.recStatus === 'error' ? escHtml(obj.recError) : assimilisLoadingHtml('Loading…')}</div>`;
     const fields = obj.schema && obj.schema.length ? obj.schema : tpl.fields;
     const cols = fields.filter((f) => !['longtext', 'parts'].includes(f.type)).slice(0, obj.id === maximizedObjId ? 12 : 6);
     const q = String(obj.recQuery || '').toLowerCase();
@@ -6633,7 +6641,7 @@
         ${obj.recTillMsg ? `<div class="${obj.recTillOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.recTillMsg)}</div>` : ''}${!obj.recTillOk && obj.recElsewhere ? obj.recElsewhere : ''}
       </div>` : '';
     const body = obj.recStatus === 'error' ? `<div class="mpu-error">${escHtml(obj.recError)}</div>`
-      : !rows.length ? `<div class="mpu-empty">${obj.recStatus === 'loading' ? 'Loading…' : (q ? 'Nothing matches.' : 'Nothing here yet. Add the first one.')}</div>`
+      : !rows.length ? `<div class="mpu-empty">${obj.recStatus === 'loading' ? assimilisLoadingHtml('Loading…') : (q ? 'Nothing matches.' : 'Nothing here yet. Add the first one.')}</div>`
       : `<table class="rec-table"><thead><tr>${cols.map((f) => `<th class="t-${f.type}">${escHtml(f.label)}</th>`).join('')}<th></th></tr></thead><tbody>
           ${rows.slice(-300).reverse().map((r) => {
             const low = tpl.stock && r.reorder_at != null && r.qty != null && Number(r.qty) <= Number(r.reorder_at);
@@ -6995,7 +7003,7 @@
     if (obj.pplStatus === 'local') return `<div class="o-pad biz-note"><b>People need a business account.</b><br>On the Assimilis server, sign in as a business owner to give your staff positions and invite them. Here, records stay in this workspace.</div>`;
     if (obj.pplStatus === 'staff') return `<div class="o-pad biz-note">You are in <b>${escHtml(businessCtx.business)}</b> as <b>${escHtml(businessCtx.position || 'staff (no position yet)')}</b>. Only the owner manages people.</div>`;
     if (obj.pplStatus === 'error') return `<div class="mpu-error">${escHtml(obj.pplError)}</div>`;
-    if (!obj.ppl) return '<div class="mpu-empty">Loading…</div>';
+    if (!obj.ppl) return `<div class="mpu-empty">${assimilisLoadingHtml('Loading…')}</div>`;
     const p = obj.ppl;
     const positions = Object.keys(p.positions || {});
     const cols = obj.pplCollections || [];
@@ -7233,7 +7241,7 @@
       const body = parts.map((p) => ocPartHtml(p, ctx)).join('');
       const err = info.error ? `<div class="o-muted oc-err">${escHtml((info.error.data && info.error.data.message) || info.error.name || 'Error')}</div>` : '';
       const pending = !info.time || !info.time.completed;
-      return `<div class="ai-msg assistant${pending ? ' ai-typing' : ''}">${body || (pending ? '<span class="o-muted">Working…</span>' : '')}${err}
+      return `<div class="ai-msg assistant${pending ? ' ai-typing' : ''}">${body || (pending ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="28" height="28" alt=""><span class="o-muted">Working…</span></span>' : '')}${err}
         ${info.modelID ? `<div class="o-muted oc-meta">${escHtml(info.modelID)}${info.cost ? ' · $' + Number(info.cost).toFixed(4) : ''}</div>` : ''}</div>`;
     }).join('');
     const perm = rt.perm ? `<div class="ai-approval" role="group" aria-label="Assimilis Code asks first">
@@ -11116,7 +11124,7 @@
           <select onchange="AssimilisWorld.mpuSetFilter('${obj.id}', this.value)" title="Kind of memory">${kindOpts}</select>
           <label class="mpu-recall" title="When on, every conversation in the prompt bar can recall from this memory"><input type="checkbox" ${obj.recall ? 'checked' : ''} onchange="AssimilisWorld.mpuSetRecall('${obj.id}', this.checked)">Use in chats</label>
         </div>
-        <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || `<div class="mpu-empty">${obj.status === 'loading' ? 'Loading…' : (obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
+        <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || `<div class="mpu-empty">${obj.status === 'loading' ? assimilisLoadingHtml('Loading…') : (obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
         <div class="mpu-add">
           <textarea id="mpu-new-${obj.id}" rows="2" placeholder="Something to remember (no passwords or keys)"></textarea>
           <div class="mpu-add-row">
@@ -11395,7 +11403,7 @@
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
             ? renderChatMarkdown(m.content, ctx)
-            : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="22" height="22" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
+            : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="28" height="28" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
               ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${svgIcon('spark', 12)}${m.streaming && !m.content ? 'Thinking…' : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
@@ -12573,7 +12581,7 @@
     if (!host) return;
     host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-history" role="dialog" aria-label="Run history">
       <div class="aw-modal-head"><strong>Run history</strong><span class="o-muted">Runs that reached the server: MCP tools, web requests, server code</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
-      <div class="aw-history-body"><div class="o-muted" style="padding:12px">Loading…</div></div></div></div>`;
+      <div class="aw-history-body"><div class="o-muted" style="padding:12px">${assimilisLoadingHtml('Loading…')}</div></div></div></div>`;
     const body = host.querySelector('.aw-history-body');
     try {
       const res = await assimilisApi('/api/world/runs?limit=60');
@@ -13121,7 +13129,7 @@
     const choice = (on, label, call) => `<button type="button" class="aw-btn${on ? ' on' : ''}" onclick="${call}">${label}</button>`;
     const current = models && models.current;
     const modelSel = !models
-      ? '<p class="o-muted">Loading models…</p>'
+      ? `<p class="o-muted">${assimilisLoadingHtml('Loading models…')}</p>`
       : (models.list.length
         ? `<select id="settingsModel" aria-label="Default model">${models.list.map((m) => `<option value="${escHtml(m.id)}" data-provider="${escHtml(m.provider || '')}"${m.id === current ? ' selected' : ''}>${escHtml(m.label)}${m.group ? ' · ' + escHtml(m.group) : ''}</option>`).join('')}${current && !models.list.some((m) => m.id === current) ? `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>` : ''}</select>
            <button type="button" class="aw-btn primary" onclick="AssimilisWorld.saveDefaultModel()">Save</button>`
@@ -13182,7 +13190,7 @@
 
   // Providers: the same list and key store as the classic chat. Keys are write-only here.
   function providersHtml(list) {
-    if (!list) return '<p class="o-muted">Loading providers…</p>';
+    if (!list) return `<p class="o-muted">${assimilisLoadingHtml('Loading providers…')}</p>`;
     const shown = list.filter((p) => p.configurable || p.has_key || p.is_oauth);
     if (!shown.length) return '<p class="o-muted">No providers are available on this server.</p>';
     return `<div class="aw-set-providers">${shown.map((p) => {
@@ -13205,7 +13213,7 @@
 
   // Voice: replies read aloud in the World chat (browser speech), saved with the classic chat's settings.
   function voiceHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return `<p class="o-muted">${assimilisLoadingHtml('Loading…')}</p>`;
     const rate = Number(prefs.tts_rate) || 1;
     return `
       <label class="aw-set-check"><input type="checkbox" id="setTtsAuto" ${prefs.tts_enabled && prefs.tts_auto_read ? 'checked' : ''}
@@ -13217,7 +13225,7 @@
 
   // The classic chat's settings that matter to the agent itself (the rest only shaped the classic screens).
   function agentHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return `<p class="o-muted">${assimilisLoadingHtml('Loading…')}</p>`;
     const send = prefs.send_key || 'enter';
     return `<form class="aw-set-agent" onsubmit="event.preventDefault();AssimilisWorld.saveAgentSettings(this)">
         <label>Its name<input name="bot_name" maxlength="60" value="${escHtml(prefs.bot_name || 'Assimilis')}"></label>
@@ -13230,7 +13238,7 @@
   }
 
   function notifyHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return `<p class="o-muted">${assimilisLoadingHtml('Loading…')}</p>`;
     const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
     return `<label class="aw-set-check"><input type="checkbox" id="setNotify"${prefs.notifications_enabled ? ' checked' : ''}${blocked ? ' disabled' : ''}
           onchange="AssimilisWorld.saveToggle('notifications_enabled', this.checked)"> Tell me when a reply finishes while I am in another tab</label>
@@ -13240,7 +13248,7 @@
   }
 
   function privacyHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return `<p class="o-muted">${assimilisLoadingHtml('Loading…')}</p>`;
     return `<label class="aw-set-check"><input type="checkbox"${prefs.api_redact_enabled === false ? '' : ' checked'}
           onchange="AssimilisWorld.saveToggle('api_redact_enabled', this.checked)"> Hide keys and secrets in tool output</label>
       <label class="aw-set-check"><input type="checkbox"${prefs.check_for_updates === false ? '' : ' checked'}
@@ -13248,7 +13256,7 @@
   }
 
   function passwordHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return `<p class="o-muted">${assimilisLoadingHtml('Loading…')}</p>`;
     if (!prefs.password_auth_enabled) {
       if (settingsAccount) {
         return `<p class="o-muted">Your Assimilis account (${escHtml(settingsAccount.username || '')}). Changing it signs out every other device.</p>
