@@ -1,6 +1,6 @@
 // End to end (needs a display; on Linux run it under xvfb-run): Assimilis Desktop against a stand-in Assimilis
 // server. Proves the quick box asks the World and gets the answer, voice goes through the World's transcriber,
-// the World window refuses other sites, and the character cycles tentacles > eye > mascot.
+// the World window refuses other sites, and the character cycles tentacles > eye > tentacles.
 //   npm i --no-save electron@45.3.2 playwright && xvfb-run -a node test/electron.e2e.js
 const http = require('http');
 const fs = require('fs');
@@ -14,6 +14,7 @@ const WORLD = `<!doctype html><title>World</title><script>
   window.asked = [];
   window.AssimilisWorld = {
     async ask(t) { window.asked.push(t); await new Promise((r) => setTimeout(r, 300)); return 'Echo: ' + t; },
+    async syncNow() { window.synced = (window.synced || 0) + 1; return false; },
     async transcribeAudio(b64, mime) { return 'heard ' + atob(b64).length + ' bytes of ' + mime.split(';')[0]; },
     stopAsking() { window.stopped = true; }
   };
@@ -42,8 +43,9 @@ const WORLD = `<!doctype html><title>World</title><script>
     const buddy = await find('buddy.html');
     await buddy.waitForFunction(() => window.__buddyMode && window.__buddyMode() === 'tentacles');
     await buddy.waitForFunction(() => window.__buddyMode() === 'eye', null, { timeout: 12000 });
-    await buddy.waitForFunction(() => window.__buddyMode() === 'mascot', null, { timeout: 8000 });
-    console.log('ok character cycles tentacles > eye > mascot');
+    await buddy.waitForFunction(() => window.__buddyMode() === 'tentacles', null, { timeout: 8000 });
+    assert.strictEqual(await buddy.evaluate(() => document.querySelectorAll('img, canvas').length), 0);   // no mascot
+    console.log('ok character cycles tentacles > eye > tentacles');
 
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
     await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:quick', { senderFrame: { url: 'file:///x' } }, false));

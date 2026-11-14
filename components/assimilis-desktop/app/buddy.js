@@ -1,18 +1,17 @@
-// The floating character: the shared AssimilisBuddy (tentacles > eye > mascot), plus clicking and dragging.
+// The floating character: the shared AssimilisBuddy (the icon's tentacles > eye > tentacles), plus clicking and dragging.
 (function () {
   'use strict';
   const host = document.getElementById('buddy');
   const desk = window.assimilisDesktop;
   let shown = true;
-  host.style.position = 'absolute';                    // the page's inset sizing, not the module's fixed size
-  const buddy = window.AssimilisBuddy.mount(host, { assetBase: 'brand/', isVisible: () => shown && !document.hidden });
-  host.style.width = host.style.height = '';
+  host.style.width = host.style.height = '100%';        // fills the page (the window is the character's size)
+  const buddy = window.AssimilisBuddy.mount(host, { isVisible: () => shown && !document.hidden });
   window.__buddyMode = () => buddy && buddy.mode;
   if (!desk) return;
 
   desk.onThinking((on) => buddy.setThinking(!!on));
   desk.onReact((why) => {
-    if (why === 'answer') buddy.setMode('mascot');     // the answer is ready: the mascot pops out
+    if (why === 'answer') buddy.setMode('eye');        // the answer is ready: the eye opens
     host.classList.remove('react'); void host.offsetWidth; host.classList.add('react');
   });
   desk.onVisible((on) => { shown = !!on; if (shown) buddy.wake(); });

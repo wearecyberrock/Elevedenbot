@@ -5,7 +5,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.resolve(ROOT, '..', '..', 'webui', 'static', 'brand');
-const FILES = ['assimilis-logo-live.js', 'assimilis-buddy.js', 'assimilis-mascot-animated.svg', 'assimilis-icon-128.png', 'assimilis-icon-64.png'];
+const FILES = ['assimilis-logo-live.js', 'assimilis-buddy.js', 'assimilis-tendrils-64.png', 'assimilis-tendrils-128.png'];
 
 function sync(dest = path.join(ROOT, 'app', 'brand')) {
   fs.mkdirSync(dest, { recursive: true });

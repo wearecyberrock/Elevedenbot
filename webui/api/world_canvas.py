@@ -101,6 +101,11 @@ def handle(body: dict) -> tuple[dict, int]:
             old = _read(path) or {}
             if (old.get("saved_at") or 0) > saved_at:
                 return {"stored": False, "reason": "The server has a newer copy", "saved_at": old.get("saved_at")}, 409
+            # The World says which server copy its change was made on; if another device saved after that, it must
+            # merge first (it fetches, merges by object and saves again), so no device's change is overwritten.
+            base = body.get("base_saved_at")
+            if isinstance(base, (int, float)) and not isinstance(base, bool) and old and (old.get("saved_at") or 0) > base:
+                return {"stored": False, "reason": "Another device saved this canvas; merge first", "saved_at": old.get("saved_at")}, 409
             _write(path, {"id": cid, "name": str(body.get("name") or parsed.get("worldName") or "")[:120], "saved_at": saved_at,
                           "objects": len(parsed["objects"]), "data": data})
         return {"stored": True, "saved_at": saved_at}, 200

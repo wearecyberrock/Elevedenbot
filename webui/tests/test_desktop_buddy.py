@@ -10,26 +10,24 @@ DEPLOY = REPO / "deployment"
 DESKTOP = REPO.parent / "components" / "assimilis-desktop"
 
 
-def test_buddy_cycles_tentacles_eye_mascot_with_the_brand_pieces():
-    assert "const ORDER = ['tentacles', 'eye', 'mascot', 'eye'];" in BUDDY
-    assert "window.AssimilisLogo.mount(logoEl" in BUDDY                       # the same live seven-armed logo
-    assert "logo.triggerDispersion()" in BUDDY                                # arms burst into the eye
-    assert "assimilis-mascot-animated.svg" in BUDDY and "image-rendering:pixelated" in BUDDY
-    assert "'#3d8c6e'" in BUDDY and "'#e61478'" in BUDDY                      # Assimilis green and the eye's magenta
-    assert "burst('gather')" in BUDDY and "burst('scatter')" in BUDDY         # pixels gather into the mascot and back
+def test_buddy_is_the_icon_and_the_eye_only():
+    # Owner, 2026-11-14: the mascot did not fit; the floating character is the tentacles and the eye.
+    assert "const ORDER = ['tentacles', 'eye'];" in BUDDY
+    assert "window.AssimilisLogo.mount(host, {" in BUDDY                    # the same live seven-armed logo
+    assert "logo.triggerDispersion()" in BUDDY                              # arms burst into the eye
+    assert "mascot" not in BUDDY.split("*/", 1)[1] and "<img" not in BUDDY
 
 
 def test_buddy_rests_under_reduced_motion_and_while_hidden():
     assert "prefers-reduced-motion: reduce" in BUDDY
-    assert "if (opts.cycle === false || reduced() || thinking) return;" in BUDDY
-    assert "if (alive && visible()) raf = requestAnimationFrame(frame);" in BUDDY
-    assert "isVisible: () => visible() && mode !== 'mascot'" in BUDDY        # the logo sleeps behind the mascot
-    assert "mascotEl.style.visibility = 'hidden'" in BUDDY
+    assert "if (opts.cycle === false || reduced()) return;" in BUDDY
+    assert "timer = setTimeout(() => { if (!visible()) { schedule(); return; } next(); }, wait);" in BUDDY
+    assert "isVisible: visible" in BUDDY                                    # the logo draws no frames while hidden
 
 
 def test_assimilated_overlay_floats_the_buddy():
     js = (DEPLOY / "assimilated" / "assimilated.js").read_text(encoding="utf-8")
-    assert "window.AssimilisBuddy.mount(el.firstChild" in js and "assetBase: '/assimilis-brand/'" in js
+    assert "window.AssimilisBuddy.mount(el.firstChild" in js
     for conf in ("assimilis-code/nginx-opencode-8443.conf", "assimilis-opendesign/nginx-opendesign.conf"):
         text = (DEPLOY / conf).read_text(encoding="utf-8")
         assert text.count('assimilis-logo-live.js"></script><script defer src="/assimilis-brand/assimilis-buddy.js"></script>') == text.count("<script defer src=\"/assimilis-assimilated.js\"") >= 1

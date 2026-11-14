@@ -7,6 +7,25 @@ and this project adheres to Semantic Versioning.
 
 ---
 
+## [1.5.1-alpha] - 2026-11-14
+
+### Fixed
+1. **Every device shows the same canvas.** An object made in the browser did not appear in Assimilis Desktop, and a
+   save from one device could overwrite a change made on another. Now:
+   * every open World checks the server every 20 s, and again when it comes back into view;
+   * the desktop also checks before each question, and when its World window opens;
+   * changes are merged object by object (objects, wires, groups and ink) against the last copy both sides agreed
+     on, so new objects, edits and deletions all reach the other devices;
+   * the server refuses a save made on an old copy, so the device merges first and saves again;
+   * the view (pan and zoom) stays per device.
+
+### Changed
+1. **The floating character is the icon and the eye only:** the arms burst into the eye and grow back. The mascot is
+   no longer part of it, in Assimilis Desktop and on the assimilated layer.
+2. **The Assimilis Desktop app icon** is the icon without the eye.
+
+---
+
 ## [1.5.0-alpha] - 2026-11-14
 
 ### Milestone: Assimilis on the desktop

@@ -1,6 +1,6 @@
 // Assimilis Desktop (clean-room, own code; plans/pending/2026-11-14-assimilis-desktop-cleanroom.md).
 // Three kinds of window:
-//   * the character: a small transparent window that floats above everything (tentacles > eye > mascot),
+//   * the character: a small transparent window that floats above everything (the icon: tentacles > eye > tentacles),
 //   * the quick box: type or hold to talk, the answer shows under it,
 //   * the World: the owner's Assimilis server in a window (sign-in, memory, reminders, canvases all live there).
 // Only the local windows get the preload bridge. The World window is a normal web page with no Node and no bridge;
@@ -23,7 +23,7 @@ const webPrefs = (extra) => Object.assign({
 const localPrefs = () => webPrefs({ preload: path.join(__dirname, 'preload.js') });
 
 function save() { settings = core.saveSettings(settingsFile, settings); }
-function iconPath() { return path.join(APP_DIR, 'brand', 'assimilis-icon-64.png'); }
+function iconPath() { return path.join(APP_DIR, 'brand', 'assimilis-tendrils-64.png'); }   // the icon without the eye
 
 // ---------- The character ----------
 function createBuddy() {
@@ -107,7 +107,10 @@ function createWorld() {
 function showWorld() {
   if (!settings.origin) { showSetup(); return; }
   const w = createWorld();
-  if (w) { w.show(); w.focus(); }
+  if (!w) return;
+  w.show(); w.focus();
+  // Bring in what was made on your other devices since this window last looked.
+  w.webContents.executeJavaScript('window.AssimilisWorld && window.AssimilisWorld.syncNow && window.AssimilisWorld.syncNow()', true).catch(() => {});
 }
 
 // Waits for the World page to be ready; when it is the sign-in page instead, shows it so the owner can sign in.

@@ -18,14 +18,11 @@ not code-signed yet:
 
 ## The floating character
 
-It is the Assimilis icon:
-* the seven green arms burst into the **magenta eye** and its pixel cloud;
-* the pixels gather into the **pixel mascot**;
-* then back again: tentacles > eye > mascot > eye > tentacles.
-
-While Assimilis is thinking, it holds the eye. When the answer is ready, the mascot pops out. The character is the
-shared `webui/static/brand/assimilis-buddy.js`. `npm run sync-brand` copies it in, so it is always the same as on
-the web. It rests under "reduce motion" and stops drawing while hidden.
+It is the Assimilis icon: the seven green arms burst into the **magenta eye** and its pixel cloud, then grow back,
+again and again. While Assimilis is thinking, the eye comes round sooner and moves faster. When an answer is ready,
+the eye opens. The character is the shared `webui/static/brand/assimilis-buddy.js`, and `npm run sync-brand` copies
+it in, so it is always the same as on the web. It rests under "reduce motion" and stops drawing while hidden. The
+app icon is the icon without the eye.
 
 * **Follow the cursor** (on by default): it drifts beside the pointer and is click-through, so it never gets in
   the way.

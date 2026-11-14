@@ -1400,8 +1400,76 @@
   }
 
   // ---- Server copy of canvases (owner, 2026-11-14): the World follows you between devices and the agent can see
-  // what was built. Saves go to the server a few seconds after the last change; a newer server copy loads on open.
-  let syncTimer = null, syncPending = null, syncFailures = 0;
+  // what was built. Saves go to the server a few seconds after the last change. Every open World (browser tabs,
+  // Assimilis Desktop) checks the server copy every 20 s and when it comes back into view, and MERGES it: objects,
+  // wires, groups and ink are matched by id against the last copy both sides agreed on (the "base", kept as small
+  // fingerprints), so a change made on one device is never wiped by a save from another. Where both changed the
+  // same object, the one being edited here wins. The view (pan, zoom) stays per device.
+  let syncTimer = null, syncPending = null, syncFailures = 0, syncBusy = false;
+  const SYNC_KEYS = ['objects', 'wires', 'groups', 'ink'];
+  const syncBaseKey = (cid) => 'assimilis-sync-base:' + cid;
+  // Same content, same fingerprint, whatever order the fields were written in.
+  function stableJson(v) {
+    if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).filter((k) => v[k] !== undefined && typeof v[k] !== 'function').sort().map((k) => JSON.stringify(k) + ':' + stableJson(v[k])).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  function itemHash(v) {
+    const str = stableJson(v);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36) + str.length.toString(36);
+  }
+  const itemKey = (it) => (it && typeof it === 'object' && it.id) ? String(it.id) : '#' + itemHash(it);
+  function readSyncBase(cid) {
+    try { const b = JSON.parse(localStorage.getItem(syncBaseKey(cid)) || 'null'); return b && typeof b === 'object' ? b : null; } catch (_) { return null; }
+  }
+  function writeSyncBase(cid, root, savedAt) {
+    const base = { savedAt: savedAt || 0, h: {} };
+    SYNC_KEYS.forEach((k) => { base.h[k] = {}; (root[k] || []).forEach((it) => { base.h[k][itemKey(it)] = itemHash(it); }); });
+    try { localStorage.setItem(syncBaseKey(cid), JSON.stringify(base)); } catch (_) {}
+  }
+  // Three-way merge of one list. With no base (first sync on this device) it is a union, and an item both sides
+  // have in different versions comes from the newer copy.
+  function mergeList(localList, remoteList, baseH, remoteNewer) {
+    const L = new Map((localList || []).map((it) => [itemKey(it), it]));
+    const R = new Map((remoteList || []).map((it) => [itemKey(it), it]));
+    const out = [];
+    const seen = new Set();
+    const pick = (k) => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      const l = L.get(k), r = R.get(k), b = baseH ? baseH[k] : undefined;
+      if (l && r) {
+        if (!baseH) { out.push(remoteNewer ? r : l); return; }
+        const lh = itemHash(l), rh = itemHash(r);
+        out.push(lh === b ? r : (rh === b ? l : l));
+        return;
+      }
+      if (l) { if (baseH && b !== undefined && itemHash(l) === b) return; out.push(l); return; }   // deleted there
+      if (r) { if (baseH && b !== undefined) return; out.push(r); }                                // deleted here
+    };
+    // Keep this device's order, then add what is new from the other side.
+    L.forEach((_, k) => pick(k));
+    R.forEach((_, k) => pick(k));
+    return out;
+  }
+  function mergeCanvas(local, remote, base, remoteSavedAt) {
+    const merged = Object.assign({}, local);
+    const remoteNewer = (remoteSavedAt || 0) > (local.savedAt || 0);
+    SYNC_KEYS.forEach((k) => { merged[k] = mergeList(local[k], remote[k], base && base.h ? (base.h[k] || {}) : null, remoteNewer); });
+    if (remote.worldName && remoteNewer) merged.worldName = remote.worldName;
+    // Wires to objects that no longer exist go.
+    const ids = new Set(merged.objects.map((o) => o.id));
+    merged.wires = merged.wires.filter((w) => ids.has(w.from) && ids.has(w.to));
+    return merged;
+  }
+  // Same items (in any order) on both sides.
+  function sameLists(a, b) {
+    const sig = (list) => (list || []).map((it) => itemKey(it) + '=' + itemHash(it)).sort().join('|');
+    return SYNC_KEYS.every((k) => sig(a[k]) === sig(b[k]));
+  }
+
   function scheduleServerSync(canvasId, raw, savedAt, name) {
     syncPending = { id: canvasId, data: raw, saved_at: savedAt, name: name || '' };
     if (syncTimer || syncFailures > 5) return;
@@ -1409,13 +1477,48 @@
       syncTimer = null;
       const job = syncPending; syncPending = null;
       if (!job) return;
-      try { await assimilisApi('/api/world/canvas', Object.assign({ op: 'put' }, job)); syncFailures = 0; }
-      catch (_) { syncFailures += 1; }
+      try {
+        const base = readSyncBase(job.id);
+        const res = await assimilisApi('/api/world/canvas', Object.assign({ op: 'put', base_saved_at: base ? base.savedAt : 0 }, job));
+        syncFailures = 0;
+        if (res && res.stored) { try { writeSyncBase(job.id, JSON.parse(job.data), res.saved_at || job.saved_at); } catch (_) {} }
+      } catch (e) {
+        if (e && e.status === 409) await pullServerCanvas(job.id, rerenderAfterSync);   // another device saved: merge, then save
+        else syncFailures += 1;
+      }
       if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
     }, 3000);
   }
 
+  // Save this canvas to the server now (merging first if another device saved since), e.g. before a server run.
+  async function pushCanvasNow(retried) {
+    const root = rootState();
+    const base = readSyncBase(activeCanvasId);
+    const raw = JSON.stringify(root);
+    try {
+      const res = await assimilisApi('/api/world/canvas', { op: 'put', id: activeCanvasId, data: raw, saved_at: root.savedAt || Date.now(), name: root.worldName, base_saved_at: base ? base.savedAt : 0 });
+      if (res && res.stored) writeSyncBase(activeCanvasId, root, res.saved_at);
+      return true;
+    } catch (e) {
+      if (e && e.status === 409 && !retried) {
+        await pullServerCanvas(activeCanvasId, rerenderAfterSync);
+        if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; syncPending = null; }
+        root.savedAt = Math.max(Date.now(), (root.savedAt || 0) + 1);
+        return pushCanvasNow(true);
+      }
+      throw e;
+    }
+  }
+
+  function rerenderAfterSync() {
+    renderAllObjects(); renderInk(); renderSidebar(); applyWorldTransform(); renderEmptyState();
+    try { renderCommandPanel(); } catch (_) {}
+  }
+
+  // Fetches the server copy and merges it in. Returns true when this canvas changed.
   async function pullServerCanvas(canvasId, onNewer) {
+    if (syncBusy) return false;
+    syncBusy = true;
     try {
       const res = await assimilisApi('/api/world/canvas', { op: 'get', id: canvasId });
       if (!res || typeof res.data !== 'string') {
@@ -1423,16 +1526,55 @@
         if (state && Array.isArray(state.objects) && state.objects.length) scheduleServerSync(canvasId, JSON.stringify(rootState()), state.savedAt || Date.now(), state.worldName);
         return false;
       }
-      if (canvasId !== activeCanvasId || navStack.length) return false;
-      if ((res.saved_at || 0) <= (state.savedAt || 0) + 1000) return false;
-      const parsed = JSON.parse(res.data);
-      if (!parsed || !Array.isArray(parsed.objects)) return false;
-      state = Object.assign(createEmptyWorldState(), parsed);
-      normalizeStateObjects(state);
-      try { localStorage.setItem(getCanvasStorageKey(canvasId), res.data); } catch (_) {}
-      if (onNewer) onNewer();
-      return true;
+      if (canvasId !== activeCanvasId || navStack.length) return false;     // never swap the canvas under a sub-canvas
+      const base = readSyncBase(canvasId);
+      const remoteAt = res.saved_at || 0;
+      if (base && remoteAt <= base.savedAt) return false;                    // nobody else has saved since
+      const remote = JSON.parse(res.data);
+      if (!remote || !Array.isArray(remote.objects)) return false;
+      const local = rootState();
+      const merged = mergeCanvas(local, remote, base, remoteAt);
+      const changedHere = !sameLists(merged, local);
+      const remoteMissing = !sameLists(merged, remote);
+      if (changedHere) {
+        SYNC_KEYS.forEach((k) => { local[k] = merged[k]; });                // in place: open references stay valid
+        if (merged.worldName) local.worldName = merged.worldName;
+        normalizeStateObjects(local);
+      }
+      writeSyncBase(canvasId, remote, remoteAt);
+      if (remoteMissing) {
+        // This device has changes the server copy lacks: save the merged canvas (newer than the server's).
+        local.savedAt = Math.max(Date.now(), remoteAt + 1);
+        const raw = JSON.stringify(local);
+        try { localStorage.setItem(getCanvasStorageKey(canvasId), raw); } catch (_) {}
+        scheduleServerSync(canvasId, raw, local.savedAt, local.worldName);
+      } else {
+        local.savedAt = remoteAt;
+        try { localStorage.setItem(getCanvasStorageKey(canvasId), JSON.stringify(local)); } catch (_) {}
+      }
+      if (changedHere && onNewer) onNewer();
+      return changedHere;
     } catch (_) { return false; }
+    finally { syncBusy = false; }
+  }
+
+  // Every open World keeps up with the others: every 20 s while it is in view, and at once when it comes back.
+  let syncPollTimer = null;
+  function startServerSyncPolling() {
+    if (syncPollTimer) return;
+    const tick = () => {
+      if (document.hidden || navStack.length || syncPending || syncTimer) return;
+      pullServerCanvas(activeCanvasId, () => { rerenderAfterSync(); toast('Updated with changes from another device'); });
+    };
+    syncPollTimer = setInterval(tick, 20000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); syncCanvasListAndTypes(); } });
+    window.addEventListener('focus', tick);
+  }
+  async function syncNow() {
+    if (navStack.length) return false;
+    const changed = await pullServerCanvas(activeCanvasId, rerenderAfterSync);
+    syncCanvasListAndTypes();
+    return changed;
   }
 
   async function syncCanvasListAndTypes() {
@@ -15611,9 +15753,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     async runAutomation(id) {
       const o = getObject(id); if (!o) return;
       saveWorld(true);
-      const root = rootState();
       try {
-        await assimilisApi('/api/world/canvas', { op: 'put', id: activeCanvasId, data: JSON.stringify(root), saved_at: root.savedAt || Date.now(), name: root.worldName });
+        await pushCanvasNow();
         toast('Running on the server…');
         await assimilisApi('/api/world/canvas', { op: 'run', id: activeCanvasId, object: id });
         await pollInbox();
@@ -15706,6 +15847,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     async ask(text) {
       const said = String(text || '').trim().slice(0, 20000);
       if (!said) return '';
+      await syncNow().catch(() => false);                  // see what was made on the other devices first
       openCommandPanel(true);
       const before = (activeConversation(false) || { messages: [] }).messages.length;
       await submitCommand(said);
@@ -15724,6 +15866,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const last = conv && [...conv.messages].reverse().find((m) => m.role === 'assistant');
       return last ? String(last.content || '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim() : '';
     },
+    // Bring in what other devices saved (Assimilis Desktop calls this when its World window is shown).
+    syncNow() { return syncNow(); },
     // Esc in Assimilis Desktop: stop the answer that is being written.
     stopAsking() { const c = activeConversation(false); return c && c.busy ? stopAiBrainStream(c.id) : null; },
     // Assimilis Desktop records in its own small window and hands the audio over (base64) to be transcribed here,
@@ -17507,9 +17651,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       requestAnimationFrame(finishBoot);
       // A newer copy saved from another device (or by the agent) replaces this one.
       setTimeout(() => {
-        pullServerCanvas(activeCanvasId, () => { renderAllObjects(); renderInk(); renderSidebar(); applyWorldTransform(); renderEmptyState(); toast('Loaded the newer copy of this canvas from the server'); });
+        pullServerCanvas(activeCanvasId, () => { rerenderAfterSync(); toast('Updated with changes from your other devices'); });
         syncCanvasListAndTypes();
         startInboxPolling();
+        startServerSyncPolling();
       }, 600);
       // Clean up any stale emitExpr left over from default template if code no longer defines emit_expr
       state.objects.forEach((o) => {
