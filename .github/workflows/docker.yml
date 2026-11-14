@@ -33,6 +33,7 @@ jobs:
           docker compose -f docker-compose.assimilis.yml up -d assimilis
           for i in $(seq 1 90); do
             if curl -fsS http://127.0.0.1:8787/health >/dev/null 2>&1; then echo "up after $((i*10))s"; break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' assimilis 2>/dev/null)" != "true" ]; then echo "the container stopped"; exit 1; fi
             sleep 10
           done
           curl -fsS http://127.0.0.1:8787/health

@@ -16,6 +16,8 @@ COPY --chown=root:root controlplane /opt/assimilis/controlplane
 COPY --chown=root:root components/assimilis-engine /opt/assimilis/components/assimilis-engine
 
 ENV HERMES_WEBUI_BOT_NAME=Assimilis \
+    HERMES_WEBUI_STATE_DIR=/home/hermeswebui/.hermes/webui \
+    HERMES_WEBUI_DEFAULT_WORKSPACE=/workspace \
     HERMES_WEBUI_AGENT_DIR=/opt/hermes \
     ASSIMILIS_HOME=/opt/assimilis
 
