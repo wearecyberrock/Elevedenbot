@@ -143,5 +143,5 @@ must do. Commit it to `main` (docs only) and push.
 * **Step 7 (Owner pending items):**
   * **Assimilis Code:** OpenCode `1.19.5` / `assimilis-code.socket` (`active`, unit files match repo) verified working by the owner with its built-in model.
   * **Interactive sign-in:** Verified working by the owner.
-  * **Milestone tag:** Owner selected the beta numbering; updated `VERSION`/`CHANGELOG.md` and tagged `v3.1.0-beta.2`.
+  * **Milestone tag:** Owner selected the alpha numbering (`v1.2.0-alpha`); updated `VERSION`/`CHANGELOG.md`, replaced the temporary beta tag, and tagged `v1.2.0-alpha`.
 
