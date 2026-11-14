@@ -108,3 +108,17 @@ allows `PATCH /config` with `{model}` only.
 ## 6. Report
 Append a short status to the end of this file: each step passed or failed, with the error, and anything the owner
 must do (such as the provider firewall). Commit it to `main` (docs only) and push.
+
+### Rollout status (2026-11-14 UTC)
+* **Step 1 (Pull):** Passed — fast-forwarded `deploy` to `origin/main` (`40c12358`), clean working tree. Applied world-read (`chmod a+r`) permissions to pulled web assets after initial checkout under root `umask` caused a transient `403` on `/assimilis-login`.
+* **Step 2 (Main site nginx):** Passed — backed up `/etc/nginx/sites-available/eleveden` to `/root/nginx-site.backup-20261114-142406`, updated `/assimilis-brand/` regex to allow `.js`, added `/assimilis-assimilated.js` and `/assimilis-assimilated.css` locations (Open Design `/design/` and `/projects/` already load directly via `include .../nginx-opendesign.conf`), and verified `nginx -t` + `systemctl reload nginx`.
+* **Step 3 (Full OpenCode on port 8443):** Passed — confirmed `http://127.0.0.1:7458/` already serves OpenCode's web app (`/assets/index-pLP2E0sC.js`, `/assets/index-DLiUNAg_.css`), installed `/etc/nginx/sites-available/assimilis-code-8443` + symlink in `sites-enabled`, reloaded nginx, added `ufw allow 8443/tcp` (note `ufw` service is inactive), and verified `curl https://elevedenbot.tech:8443/` returns `302 https://elevedenbot.tech/assimilis-login`.
+* **Step 4 (Restart web UI):** Passed — restarted `assimilis-webui.service` (`active (running)`).
+* **Step 5 (Verify):** Passed for CLI checks & automated suites:
+  * HTTP `200` on `/assimilis-brand/assimilis-logo-live.js`, `/assimilis-assimilated.js`, `/assimilis-assimilated.css`, `/assimilis-login`, `/assimilis-login.css`, `/assimilis-login.js`.
+  * `./scripts/test.sh tests/test_brand_and_code.py tests/test_world_home.py tests/test_public_help.py -q`: `46 passed`.
+  * `node --test tests/test_assimilis_auth_ui.cjs tests/test_assimilis_help.cjs`: `34/34` passed in `test_assimilis_auth_ui.cjs`, `7/7` test entries (`pass 7, fail 0`) across both suites.
+* **Owner actions / manual visual checks:**
+  * If using a hosting-provider network firewall outside the VPS, allow inbound **TCP 8443**.
+  * Signed-out visual check of `/assimilis-login`, signed-in World checks (top-left "Assimilis", grouped searchable model picker, OpenCode **Models** -> *Use my Assimilis keys*, **Full OpenCode ↗** on `:8443` + one prompt), and `/design/` assimilated dark view + toggle chip.
+
