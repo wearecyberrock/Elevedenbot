@@ -936,7 +936,7 @@ async function toggleSavedPromptsPopup(){
     if(btn)btn.setAttribute('aria-expanded','false');
     return;
   }
-  popup.innerHTML='<div class="saved-prompts-loading">Loading…</div>';
+  popup.innerHTML='<div class="saved-prompts-loading"><img class="assimilis-loader-ico" src="static/brand/assimilis-loader.svg?v=0.31.0-c2" width="20" height="20" alt=""> Loading…</div>';
   popup.style.display='flex';
   if(btn)btn.setAttribute('aria-expanded','true');
   const prompts=await _loadSavedPrompts();

@@ -4208,15 +4208,15 @@ function _inlineMediaHtmlForRef(ref, sessionId, altText){
   }
   if(_PDF_EXTS.test(ref)){
     const fname=esc(ref.split('/').pop()||ref);
-    return `<div class="pdf-preview-load" data-path="${esc(ref)}"><span class="pdf-preview-spinner">⏳</span> ${esc(typeof t==='function'?t('pdf_loading'):'Loading')} ${fname}...</div>`;
+    return `<div class="pdf-preview-load" data-path="${esc(ref)}"><span class="pdf-preview-spinner"><img class="assimilis-loader-ico" src="static/brand/assimilis-loader.svg?v=0.31.0-c2" width="20" height="20" alt="">⏳</span> ${esc(typeof t==='function'?t('pdf_loading'):'Loading')} ${fname}...</div>`;
   }
   if(_HTML_EXTS.test(ref)){
-    return `<div class="html-preview-load" data-path="${esc(ref)}"><span class="html-preview-spinner">⏳</span> ${esc(typeof t==='function'?t('html_loading'):'Loading')}...</div>`;
+    return `<div class="html-preview-load" data-path="${esc(ref)}"><span class="html-preview-spinner"><img class="assimilis-loader-ico" src="static/brand/assimilis-loader.svg?v=0.31.0-c2" width="20" height="20" alt="">⏳</span> ${esc(typeof t==='function'?t('html_loading'):'Loading')}...</div>`;
   }
   const fname=esc(ref.split('/').pop()||ref);
-  if(/\.(patch|diff)$/i.test(ref)) return `<div class="diff-inline-load" data-path="${esc(ref)}">${esc(typeof t==='function'?t('diff_loading'):'Loading diff')} ${fname}...</div>`;
-  if(_CSV_EXTS.test(ref)) return `<div class="csv-inline-load" data-path="${esc(ref)}">${esc(typeof t==='function'?t('csv_loading'):'Loading')} ${fname}...</div>`;
-  if(_EXCALIDRAW_EXTS.test(ref)) return `<div class="excalidraw-inline-load" data-path="${esc(ref)}">${esc(typeof t==='function'?t('excalidraw_loading'):'Loading')} ${fname}...</div>`;
+  if(/\.(patch|diff)$/i.test(ref)) return `<div class="diff-inline-load" data-path="${esc(ref)}"><img class="assimilis-loader-ico" src="static/brand/assimilis-loader.svg?v=0.31.0-c2" width="18" height="18" alt=""> ${esc(typeof t==='function'?t('diff_loading'):'Loading diff')} ${fname}...</div>`;
+  if(_CSV_EXTS.test(ref)) return `<div class="csv-inline-load" data-path="${esc(ref)}"><img class="assimilis-loader-ico" src="static/brand/assimilis-loader.svg?v=0.31.0-c2" width="18" height="18" alt=""> ${esc(typeof t==='function'?t('csv_loading'):'Loading')} ${fname}...</div>`;
+  if(_EXCALIDRAW_EXTS.test(ref)) return `<div class="excalidraw-inline-load" data-path="${esc(ref)}"><img class="assimilis-loader-ico" src="static/brand/assimilis-loader.svg?v=0.31.0-c2" width="18" height="18" alt=""> ${esc(typeof t==='function'?t('excalidraw_loading'):'Loading')} ${fname}...</div>`;
   return `<a class="msg-media-link" href="${esc(apiUrl+'&download=1')}" download="${fname}">📎 ${fname}</a>`;
 }
 function _renderAttachmentHtml(fname, url){
@@ -24986,8 +24986,8 @@ function _thinkingMarkup(text=''){
   const clean=_sanitizeThinkingDisplayText(text);
   const openClass=_worklogDetailsExpandedDefault()?' open':'';
   return (clean&&String(clean).trim())
-    ? `<div class="thinking-card${openClass}"><div class="thinking-card-header" onclick="_toggleThinkingCard(this.parentElement)"><span class="thinking-card-icon">${li('lightbulb',14)}</span><span class="thinking-card-label">${t('thinking')}</span><span class="thinking-card-toggle">${li('chevron-right',12)}</span></div><div class="thinking-card-body"><pre>${esc(String(clean).trim())}</pre></div></div>`
-    : `<div class="thinking"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
+    ? `<div class="thinking-card${openClass}"><div class="thinking-card-header" onclick="_toggleThinkingCard(this.parentElement)"><span class="thinking-card-icon"><img class="assimilis-thinking-ico" src="static/brand/assimilis-logo-thinking.svg?v=0.31.0-c2" width="18" height="18" alt="">${li('lightbulb',14)}</span><span class="thinking-card-label">${t('thinking')}</span><span class="thinking-card-toggle">${li('chevron-right',12)}</span></div><div class="thinking-card-body"><pre>${esc(String(clean).trim())}</pre></div></div>`
+    : `<div class="thinking"><img class="assimilis-thinking-orb" src="static/brand/assimilis-logo-thinking.svg?v=0.31.0-c2" width="38" height="38" alt=""><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
 }
 function _renderThinkingInto(row,text=''){
   if(!row) return;
