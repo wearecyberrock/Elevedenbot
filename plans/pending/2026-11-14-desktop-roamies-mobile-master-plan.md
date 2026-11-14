@@ -191,6 +191,36 @@ Hermes.
 * **One codebase:** the catalogue, the blueprints and the start/sleep logic are ours. The services are the reused
   (MIT/Apache) or rebuilt (clean-room) parts, each behind the same object interface.
 
+### Living objects and the World manager (owner, 2026-11-14)
+* **An unused object costs only storage.**
+  * When a service is asleep (its container stopped), it uses **no memory and no CPU**, only disk for its program
+    and its saved data.
+  * Waking it takes a few seconds to about a minute. Objects you use daily can be marked **keep warm**.
+* **Living objects are agents with a job:** an object can be a whole sub-agent with its own skills, memory and
+  schedule, not just a tool. For example:
+  * **Vigil (SOC agent)** with its full abilities as a sub-agent (see `plans/pending/2026-11-chappa-cyber-with-vigil.md`):
+    it watches logs and alerts, checks the server and sites, and reports or acts within its permission mode;
+  * a research agent (Phase 8), a bookkeeping agent, a social-media agent, and so on.
+  * Each has **on/off schedules** ("Vigil on every night and all weekend", "the marketing agent on Mondays"), and
+    can be woken by an event (an alert, a WhatsApp message, a webhook).
+* **The World manager (a Hermes role):** one manager agent looks after all objects and living agents. It:
+  1. keeps a live list of every object: on, asleep or scheduled, and how much memory, CPU, disk and model use
+     each has;
+  2. **wakes what is demanded and puts idle things to sleep**, following each object's schedule and the
+     keep-warm list;
+  3. **keeps within a budget**: a memory and CPU limit for the machine, and a token or cost limit for paid
+     models. When busy it sleeps low-priority objects first, never the ones marked critical (WhatsApp hub, Vigil
+     during its watch);
+  4. **covers for failures**: if a system goes down, it can switch on a stand-by agent (e.g. Vigil wakes to look
+     into the cause), restart the service, or move the job to the backup model; then it tells you;
+  5. **learns the pattern**, e.g. "bookings are busy on Fridays", and proposes schedule changes (you approve them,
+     like other proposals);
+  6. shows all this as a **Manager object** in the World: a dashboard of what is running, what is asleep, the
+     costs, and on/off switches.
+* **Same rules everywhere:** on the VPS it manages Docker services, on a PC it manages Docker Desktop and the
+  .exe's buddies, and on the phone it only manages what the phone runs. Permission modes (Auto/Ask) apply to
+  anything it does.
+
 ### Licence rules (owner decision)
 * **MIT and Apache:** code may be reused, with the original copyright kept in `NOTICE.md`.
 * **AGPL and GPL** (Roamies, clean-r-2, AppFlowy, VoiceStudio, openproject): **clean-room only**. Using their code
@@ -236,7 +266,9 @@ medium · 9 medium.
   * **5:** `docker compose up` starts Assimilis on a clean VPS and on Docker Desktop; the virtual computer opens a
     site.
   * **6:** on Android, "open WhatsApp and send X to Y" works in Ask mode.
-  * **7:** "I want a video making studio" builds a working studio canvas with nothing else typed.
+  * **7:** "I want a video making studio" builds a working studio canvas with nothing else typed; an idle object
+    sleeps (no memory used) and wakes when used; Vigil turns on by its schedule and when a service goes down; the
+    Manager object shows what is on, asleep and costing.
   * **8:** a weekly digest arrives on WhatsApp with links and summaries.
   * **9:** a scan of the public site finds no secrets and is rate-limited.
 * **Works with no internet AI:** with only Ollama installed, chat, agent, voice, documents, bookings, inbox and
