@@ -56,9 +56,12 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build the installer
         working-directory: components/assimilis-desktop
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
+          # Every build gets a higher version, so installed apps know an update is newer.
+          npm version --no-git-tag-version --allow-same-version "0.2.${{ github.run_number }}"
           node scripts/sync-brand.js
           npx electron-builder ${{ matrix.target }} --publish never
       - uses: actions/upload-artifact@v4
@@ -86,7 +89,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -la installers
-          version=$(node -p "require('./components/assimilis-desktop/package.json').version")
+          version="0.2.${{ github.run_number }}"
+          # The update manifest: each installer's name, size and SHA-512 (the app and the server both check it).
+          python3 - "$version" <<'PY'
+          import base64, hashlib, json, os, sys
+          files = {}
+          for name, key in (("Assimilis-Setup.exe", "win-x64"), ("Assimilis-mac-arm64.dmg", "mac-arm64"), ("Assimilis-mac-x64.dmg", "mac-x64")):
+              p = os.path.join("installers", name)
+              if os.path.exists(p):
+                  data = open(p, "rb").read()
+                  files[key] = {"name": name, "size": len(data), "sha512": base64.b64encode(hashlib.sha512(data).digest()).decode()}
+          json.dump({"version": sys.argv[1], "files": files}, open("installers/latest.json", "w"), indent=2)
+          PY
+          cat installers/latest.json
           short=$(git rev-parse --short HEAD)
           cat > notes.md <<EOF
           **Assimilis Desktop ${version}** (built from ${short}). The floating Assimilis character, the quick ask box and the World on your desktop.
@@ -94,7 +109,7 @@ jobs:
           * **Windows:** download **Assimilis-Setup.exe** and open it. Windows may say "Windows protected your PC": click **More info**, then **Run anyway** (the app is not code-signed yet).
           * **Mac:** **Assimilis-mac-arm64.dmg** for Apple silicon (M1 and newer), **Assimilis-mac-x64.dmg** for Intel. It is not signed yet: right-click the app, choose **Open**, then **Open** again.
           * First start: enter your Assimilis address (https://elevedenbot.tech) and sign in once.
-          * Shortcuts: Ctrl+Alt+Space ask, Ctrl+Alt+V talk, Ctrl+Alt+A show/hide the character, Ctrl+Alt+W the World.
+          * Shortcuts: Ctrl+Shift+Space ask, Ctrl+Shift+Alt+Space talk (all changeable in Settings). After this install, new versions install themselves from your Assimilis server.
           EOF
           gh release delete desktop-latest --cleanup-tag --yes 2>/dev/null || true
           gh release create desktop-latest installers/* --target "$GITHUB_SHA" --prerelease \

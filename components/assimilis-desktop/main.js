@@ -8,6 +8,9 @@
 const path = require('path');
 const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session } = require('electron');
 const core = require('./lib/core');
+const updater = require('./lib/update');
+const fs = require('fs');
+const { spawn } = require('child_process');
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -238,6 +241,7 @@ function refreshTray() {
     { label: 'Size', submenu: sizes },
     { type: 'separator' },
     { label: 'Settings (address, shortcuts)…', click: showSetup },
+    { label: 'Check for updates (version ' + app.getVersion() + ')', click: () => checkForUpdates(true).catch(() => {}) },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
   ]));
 }
@@ -247,6 +251,57 @@ function createTray() {
   tray.setToolTip('Assimilis');
   tray.on('click', showWorld);
   refreshTray();
+}
+
+// ---------- Updates from the owner's server ----------
+// The server copies each new build (webui/deployment/desktop-updates). The app checks a minute after start and
+// every 6 hours with the signed-in session, checks the SHA-512, and on Windows installs silently and restarts.
+let updateState = { state: 'idle' }, updateTimer = null;
+async function checkForUpdates(byHand) {
+  if (!settings.origin || updateState.state === 'downloading' || updateState.state === 'installing') return updateState;
+  const ses = session.fromPartition(PARTITION);
+  const fetchJson = async (url) => {
+    const res = await ses.fetch(url, { cache: 'no-store' });
+    if (res.status === 401) throw new Error('signed out');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  };
+  const found = await updater.check({ origin: settings.origin, current: app.getVersion(), platform: process.platform, arch: process.arch, fetchJson });
+  updateState = found;
+  if (found.state !== 'available') { if (byHand) notify(found.state === 'current' ? 'Assimilis is up to date (' + app.getVersion() + ').' : 'Could not check for updates now.'); return found; }
+  try {
+    updateState = { state: 'downloading', version: found.version };
+    const res = await ses.fetch(found.url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if ((found.file.size && buf.length !== found.file.size) || updater.sha512Base64(buf) !== found.file.sha512) throw new Error('the download did not match its checksum');
+    const dir = path.join(app.getPath('temp'), 'assimilis-update');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, found.file.name);
+    fs.writeFileSync(file, buf);
+    installUpdate(file, found.version);
+  } catch (e) {
+    updateState = { state: 'failed', error: String((e && e.message) || e) };
+    if (byHand) notify('The update could not be downloaded: ' + updateState.error);
+  }
+  return updateState;
+}
+function installUpdate(file, version) {
+  if (asking) { setTimeout(() => installUpdate(file, version), 30000); return; }   // never in the middle of an answer
+  updateState = { state: 'installing', version };
+  if (process.platform === 'win32') {
+    notify('Assimilis is updating to ' + version + '. It restarts by itself in a moment.');
+    spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();   // silent install, then start again
+    setTimeout(() => { quitting = true; app.quit(); }, 1500);
+  } else {
+    notify('Assimilis ' + version + ' is downloaded. Open it to install.');
+    shell.openPath(file);
+  }
+}
+function startUpdateChecks() {
+  if (updateTimer || SMOKE) return;
+  setTimeout(() => checkForUpdates(false).catch(() => {}), 60 * 1000);
+  updateTimer = setInterval(() => checkForUpdates(false).catch(() => {}), 6 * 60 * 60 * 1000);
 }
 
 // ---------- Shortcuts (Settings can change them) ----------
@@ -343,6 +398,7 @@ app.whenReady().then(() => {
   createBuddy();
   createTray();
   registerShortcuts();
+  startUpdateChecks();
   if (!settings.origin) showSetup(); else createWorld();
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
