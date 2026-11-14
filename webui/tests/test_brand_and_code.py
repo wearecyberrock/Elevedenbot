@@ -1,4 +1,4 @@
-"""The brand animations follow the owner's reference (eight arms that morph round <-> spike, a pixel-art mascot),
+"""The brand animations follow the owner's reference (seven arms that morph round <-> spike, a pixel-art mascot),
 and Assimilis Code is set up so it can actually install, show its web app and pass the owner gate."""
 import json
 import re
@@ -14,13 +14,13 @@ BRAND = REPO / "static" / "brand"
 CODE = REPO / "deployment" / "assimilis-code"
 
 
-def test_welcome_logo_has_eight_arms_that_morph_round_to_spike():
+def test_welcome_logo_has_seven_arms_that_morph_round_to_spike():
     i = JS.index("const ARMS = [", JS.index("function initWelcomeLogo()"))
     arms = JS[i:JS.index("];", i)]
-    assert arms.count("{ angle:") == 8                                   # brand: eight arms
+    assert arms.count("{ angle:") == 7                                   # brand reference: seven arms
     assert "const ROUND = { len: 45, w0: 9.4, w1: 6.8, taperPow: 2.2, curlBoost: 1.6, cap: 0.95 };" in JS
     assert "buildTaperedRibbonPath(pts, mix(ROUND.cap, 1.32))" in JS        # round tip <-> the owner's spike tip
-    assert "const ripple = 0.22 * Math.sin(simTime * 0.7 - aIdx * (Math.PI / 4));" in JS
+    assert "const ripple = 0.22 * Math.sin(simTime * 0.7 - aIdx * (Math.PI * 2 / ARMS.length));" in JS
     assert "0.34 * Math.sin(simTime * 0.48)" in JS                        # a sway, not a whirl
     assert "awLogoEyeGroup" in JS and "voxels.push(" in JS                # the eye and its particles stay
 
@@ -28,7 +28,7 @@ def test_welcome_logo_has_eight_arms_that_morph_round_to_spike():
 @pytest.mark.parametrize("name", ["assimilis-logo-animated.svg", "assimilis-logo-thinking.svg"])
 def test_static_logo_animations_match_the_live_logo(name):
     svg = (BRAND / name).read_text(encoding="utf-8")
-    assert svg.count('<animate attributeName="d"') == 8
+    assert svg.count('<animate attributeName="d"') == 7
     assert "rotate(230deg)" not in svg and "rotate(22deg)" in svg          # sway instead of spin
     assert 'class="eye-core"' in svg and 'class="vx vx1"' in svg           # eye and pixel bits untouched
     assert len(svg.encode()) < 90_000

@@ -389,17 +389,16 @@
     host.appendChild(svg);
     host.classList.add('js-ready');
 
-    // Eight arms, as in the brand reference. Each arm morphs between the reference's round, curling
-    // tentacle (spike 0) and the sharp spike (spike 1); the change ripples around the ring.
+    // Seven arms, as in the brand reference (the owner's original layout). Each arm morphs between the
+    // reference's round, curling tentacle (spike 0) and the sharp spike (spike 1); the change ripples around the ring.
     const ARMS = [
-      { angle: -1.57, len: 50, bend:  0.52, curl:  1.15, w0: 11.4, w1: 3.8, phase: 0.0, freq: 1.00 },
-      { angle: -0.80, len: 54, bend: -0.44, curl:  0.98, w0: 11.4, w1: 3.6, phase: 0.8, freq: 1.08 },
-      { angle: -0.02, len: 49, bend:  0.50, curl: -1.06, w0: 11.2, w1: 3.8, phase: 1.6, freq: 0.94 },
-      { angle:  0.77, len: 52, bend: -0.42, curl:  1.02, w0: 11.2, w1: 3.8, phase: 2.4, freq: 1.13 },
-      { angle:  1.58, len: 48, bend:  0.46, curl: -0.96, w0: 11.0, w1: 3.6, phase: 3.2, freq: 0.97 },
-      { angle:  2.35, len: 51, bend: -0.48, curl:  0.95, w0: 11.0, w1: 3.6, phase: 4.0, freq: 1.05 },
-      { angle:  3.12, len: 50, bend:  0.44, curl: -1.08, w0: 11.2, w1: 3.8, phase: 4.8, freq: 1.11 },
-      { angle: -2.36, len: 53, bend: -0.46, curl:  1.04, w0: 11.2, w1: 3.7, phase: 5.6, freq: 1.02 },
+      { angle: -1.48, len: 48, bend:  0.52, curl:  1.15, w0: 11.4, w1: 3.8, phase: 0.0, freq: 1.00 },
+      { angle: -0.50, len: 55, bend: -0.44, curl:  0.98, w0: 11.4, w1: 3.6, phase: 0.9, freq: 1.08 },
+      { angle:  0.30, len: 49, bend:  0.50, curl: -1.06, w0: 11.2, w1: 3.8, phase: 1.8, freq: 0.94 },
+      { angle:  1.24, len: 52, bend: -0.42, curl:  1.02, w0: 11.2, w1: 3.8, phase: 2.7, freq: 1.13 },
+      { angle:  2.18, len: 48, bend:  0.46, curl: -0.96, w0: 11.0, w1: 3.6, phase: 3.6, freq: 0.97 },
+      { angle:  3.04, len: 49, bend: -0.48, curl:  0.95, w0: 11.0, w1: 3.6, phase: 4.5, freq: 1.05 },
+      { angle: -2.42, len: 50, bend:  0.44, curl: -1.08, w0: 11.2, w1: 3.8, phase: 5.4, freq: 1.11 },
     ];
     const ROUND = { len: 45, w0: 9.4, w1: 6.8, taperPow: 2.2, curlBoost: 1.6, cap: 0.95 };
     let spikeLevel = 0.35;            // eased, shared by all arms; each arm adds its ripple offset
@@ -528,7 +527,7 @@
           const armScale = globalPulse * (0.84 + 0.20 * Math.sin(simTime * 1.5 * a.freq + a.phase));
           const intactFactor = Math.max(0.14, 1 - disperseAmt * 0.82);
           // This arm's spike amount: the shared level plus a ripple that travels around the ring.
-          const ripple = 0.22 * Math.sin(simTime * 0.7 - aIdx * (Math.PI / 4));
+          const ripple = 0.22 * Math.sin(simTime * 0.7 - aIdx * (Math.PI * 2 / ARMS.length));
           const sk0 = Math.min(1, Math.max(0, spikeLevel + ripple));
           const sk = sk0 * sk0 * (3 - 2 * sk0);
           const mix = (r0, s1) => r0 + (s1 - r0) * sk;

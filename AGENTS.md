@@ -93,7 +93,7 @@ These rules are permanently stored in agent memory and apply to all development 
 The owner's reference image is `webui/static/brand/assimilis-brand-reference.jpg`. Every logo, favicon, app icon,
 animation and mascot must stay true to it.
 
-* **Icon:** an eight-armed tentacle creature.
+* **Icon:** a seven-armed tentacle creature (count the tips in the reference: seven).
   * The arms are smooth, rounded and curling, and grow out of one round hub.
   * It is Assimilis green (`#3d8c6e`) on a dark navy rounded square (`#171b26`; the World's `#121820` family).
   * Where a transparent icon is used, the arms and hub keep the same shape and green.

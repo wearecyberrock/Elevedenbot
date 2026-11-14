@@ -1,6 +1,6 @@
 // Regenerates the arms of the two static logo animations (static/brand/assimilis-logo-animated.svg and
 // assimilis-logo-thinking.svg) from the same model as the World's live welcome logo (initWelcomeLogo in
-// static/assimilis-notes.js): eight arms that morph between the brand reference's round, curling tentacle
+// static/assimilis-notes.js): seven arms that morph between the brand reference's round, curling tentacle
 // and the sharp spike, with the change rippling around the ring. Only the arms group and the spin keyframes
 // are replaced; the eye, glow and pixel-dispersion CSS stay as they are.
 //
@@ -16,14 +16,13 @@ const BRAND = path.join(HERE, '..', 'static', 'brand');
 
 // Keep in step with ARMS / ROUND in initWelcomeLogo.
 const ARMS = [
-  { angle: -1.57, len: 50, bend:  0.52, curl:  1.15, w0: 11.4, w1: 3.8, phase: 0.0 },
-  { angle: -0.80, len: 54, bend: -0.44, curl:  0.98, w0: 11.4, w1: 3.6, phase: 0.8 },
-  { angle: -0.02, len: 49, bend:  0.50, curl: -1.06, w0: 11.2, w1: 3.8, phase: 1.6 },
-  { angle:  0.77, len: 52, bend: -0.42, curl:  1.02, w0: 11.2, w1: 3.8, phase: 2.4 },
-  { angle:  1.58, len: 48, bend:  0.46, curl: -0.96, w0: 11.0, w1: 3.6, phase: 3.2 },
-  { angle:  2.35, len: 51, bend: -0.48, curl:  0.95, w0: 11.0, w1: 3.6, phase: 4.0 },
-  { angle:  3.12, len: 50, bend:  0.44, curl: -1.08, w0: 11.2, w1: 3.8, phase: 4.8 },
-  { angle: -2.36, len: 53, bend: -0.46, curl:  1.04, w0: 11.2, w1: 3.7, phase: 5.6 },
+  { angle: -1.48, len: 48, bend:  0.52, curl:  1.15, w0: 11.4, w1: 3.8, phase: 0.0 },
+  { angle: -0.50, len: 55, bend: -0.44, curl:  0.98, w0: 11.4, w1: 3.6, phase: 0.9 },
+  { angle:  0.30, len: 49, bend:  0.50, curl: -1.06, w0: 11.2, w1: 3.8, phase: 1.8 },
+  { angle:  1.24, len: 52, bend: -0.42, curl:  1.02, w0: 11.2, w1: 3.8, phase: 2.7 },
+  { angle:  2.18, len: 48, bend:  0.46, curl: -0.96, w0: 11.0, w1: 3.6, phase: 3.6 },
+  { angle:  3.04, len: 49, bend: -0.48, curl:  0.95, w0: 11.0, w1: 3.6, phase: 4.5 },
+  { angle: -2.42, len: 50, bend:  0.44, curl: -1.08, w0: 11.2, w1: 3.8, phase: 5.4 },
 ];
 const ROUND = { len: 45, w0: 9.4, w1: 6.8, taperPow: 2.2, curlBoost: 1.6, cap: 0.95 };
 const STEPS = 9;
@@ -61,7 +60,7 @@ function ribbon(pts, capK) {
 function arm(a, idx, u, spikeBias) {
   const w = Math.PI * 2 * u;
   const breath = 0.5 - 0.5 * Math.cos(w);
-  const ripple = 0.22 * Math.sin(w - idx * (Math.PI / 4));
+  const ripple = 0.22 * Math.sin(w - idx * (Math.PI * 2 / ARMS.length));
   const sk0 = Math.min(1, Math.max(0, Math.max(spikeBias, breath) + ripple));
   const sk = sk0 * sk0 * (3 - 2 * sk0);
   const mix = (r0, s1) => r0 + (s1 - r0) * sk;

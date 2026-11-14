@@ -416,7 +416,7 @@ pass, the old front end is deleted automatically, as approved.
 
 ### Brand animation and Assimilis Code fixes (2026-11-14)
 
-* **Logo:** eight arms, as in the brand reference.
+* **Logo:** seven arms, as in the brand reference (the owner's original count).
   * Each arm morphs between the reference's round, curling tentacle and the owner's spike. The change ripples
     around the ring on a 9-second breath; arms go spiky while thinking and bristle on hover.
   * The body sways instead of spinning; the eye and its pixel dispersion are kept.
