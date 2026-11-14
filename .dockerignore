@@ -1,0 +1,25 @@
+# The Assimilis Docker image takes only what the server needs (deploy/docker/Dockerfile).
+**/.git
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/tests
+**/test
+.env
+.env.*
+**/*.pem
+**/*.key
+**/auth.json
+**/vault.key
+assimilis-memory
+hackingtools
+EDEN NODE PROJECT
+plans
+docs
+components/assimilis-desktop
+ElevEden Platform/gods-eye-view
+ElevEden Platform/gemini-whatsapp-bot-clean
+ElevEden Platform/eden-agent/contributors
+webui/static/chappa-vendor

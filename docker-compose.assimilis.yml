@@ -1,0 +1,40 @@
+# Assimilis in Docker: the same image on a VPS or on your own PC with Docker Desktop.
+#
+#   1. Put a password in a file named .env next to this file:   ASSIMILIS_PASSWORD=choose-a-long-one
+#   2. docker compose -f docker-compose.assimilis.yml up -d --build
+#   3. Open http://localhost:8787 and sign in with that password.
+#
+# Your canvases, memory, settings and keys live in the "assimilis-home" volume, so they survive updates
+# (docker compose ... up -d --build again). Back it up with:  docker run --rm -v assimilis-home:/d -v "$PWD":/b alpine tar czf /b/assimilis-backup.tgz -C /d .
+services:
+  assimilis-base:
+    # The WebUI base (Python, safe SQLite, uv, start-up script). Built first; not run on its own.
+    build:
+      context: ./webui
+      dockerfile: Dockerfile
+    image: assimilis-webui-base:local
+    profiles: ["build-only"]
+
+  assimilis:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+      additional_contexts:
+        base: "service:assimilis-base"
+    image: assimilis:local
+    container_name: assimilis
+    restart: unless-stopped
+    ports:
+      # Only this machine can reach it. To reach it from other devices, put it behind HTTPS (e.g. Caddy or nginx)
+      # rather than opening the port.
+      - "127.0.0.1:8787:8787"
+    environment:
+      HERMES_WEBUI_PASSWORD: ${ASSIMILIS_PASSWORD:?Put ASSIMILIS_PASSWORD=... in a .env file next to this compose file}
+      HERMES_WEBUI_BOT_NAME: Assimilis
+    volumes:
+      - assimilis-home:/home/hermeswebui/.hermes
+      - assimilis-workspace:/workspace
+
+volumes:
+  assimilis-home:
+  assimilis-workspace:
