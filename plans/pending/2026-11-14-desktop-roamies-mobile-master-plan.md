@@ -205,3 +205,25 @@ No software can be made impossible to copy. The aim is to make copying useless a
 * **Docker is a box that runs the same Assimilis on a server.** It cannot touch your PC. It controls its own
   virtual computer instead (Nod-style), for jobs that run without you.
 * **Both are the same code** (section 4). You use the .exe, your VPS uses Docker, and your phone uses the phone app.
+
+## 11. "The nine" (licences checked from each repo's LICENSE file, 2026-11-14)
+| Repo | What it adds | Licence | Use |
+| --- | --- | --- | --- |
+| duckduckdeploy/openseo | SEO tools | MIT | Reuse (credit) |
+| OpenWhispr/openwhispr | Desktop voice dictation | MIT | Reuse: desktop push-to-talk and local speech |
+| calcom/cal.com | Bookings and scheduling | MIT, except `/ee` (commercial) | Reuse the core, not `/ee` |
+| chatwoot/chatwoot | Customer inbox (website chat, WhatsApp, email) | MIT, except the enterprise folder | Reuse the core, not the enterprise folder |
+| CapSoftware/Cap | Screen recording | Mixed (per folder) | Check each folder before use |
+| AppFlowy-IO/AppFlowy | Notion-style docs | AGPL-3.0 | Clean-room only |
+| debpalash/VoiceStudio | Voice studio | AGPL-3.0 | Clean-room only |
+| opf/openproject | Project management | GPL-3.0 | Clean-room only |
+| wide-trace/open-higgsfield | AI video | No licence file | Learn only, until it has a licence |
+
+* **private-agent:** the owner says the author called it free on YouTube. That is not a licence in law.
+  * Ask the author to add a LICENSE file (MIT or Apache) or to give written permission. Until then, clean-room.
+* **Forking** (the owner's own GitHub account) is fine for reading and keeping a copy. A fork keeps the original
+  licence, so the table above still decides what may go into Assimilis.
+
+**Scope freeze (owner, 2026-11-14: "I have practically everything"):** no new repos. From here on the work is
+building and joining what is listed, in the order of this plan. New finds come only through the research engine
+(section 8).
