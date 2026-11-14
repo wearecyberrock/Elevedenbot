@@ -94,18 +94,38 @@ Owner feedback (2026-11-14) and what each part fixes. Order = build order.
   * Mac notarisation later.
 * **Auto-update** through the owner's server (private repo, so no GitHub token goes in the app).
 
-## 4. Distribution: .exe vs Docker
-* **.exe / .dmg (the app):** for people's PCs. Desktop control can only run on the real desktop, so this is
-  required for Roamies-style abilities.
-* **Docker:** for servers only (the Assimilis server, or a "headless desktop" agent that drives a virtual screen in
-  a container for web tasks at night).
-  * This is useful for running many buddies on the VPS without a PC.
-  * It is not a replacement for the app.
-* So both are offered: the app for people, and Docker images for the server and headless buddies.
+## 4. One codebase (owner, 2026-11-14: "I want one codebase truthfully")
+All of Assimilis lives in **one repository and one codebase**. What changes per device is only the thin shell that
+packages it, never the logic.
+
+* **Shared by every device:**
+  * the World UI (`webui/static`);
+  * the agent and agent link (Hermes, the line/message model);
+  * memory, permissions (Auto and Ask), recipes and the buddy character (`brand/`).
+* **Thin shells** (each one only starts the shared code and adds what that device can do):
+
+| Shell | Runs on | Adds |
+| --- | --- | --- |
+| **Server** (Docker image) | the VPS, or anyone's server | the always-on agent, WhatsApp hub, automations and **headless buddies** (they drive a virtual browser or screen inside the container for web tasks such as YouTube) |
+| **Desktop** (`.exe`, `.dmg`, AppImage) | people's PCs | the real screen, mouse, keyboard and apps (Excel, Access), plus the tray and the floating buddy |
+| **Mobile** (Android, then iOS) | phones | the camera, share-to, notifications and voice |
+
+* The **same Docker image** is the server. A desktop app can also *start* the same image locally, for people who
+  want the agent fully on their own PC; that needs Docker Desktop, so it is optional.
+* **What Docker cannot do:** a container cannot click on a person's real Windows desktop. So controlling the user's
+  own PC always comes from the Desktop shell, with the same code inside.
+* Each platform-specific part is a small adapter with one interface (`see()`, `click()`, `type()`, `open()`):
+  * Windows UI Automation;
+  * macOS Accessibility;
+  * a Linux or Docker virtual screen;
+  * Android Accessibility.
+
+  The agent calls the interface and never the platform directly.
+* One build (GitHub Actions) makes everything from the same commit: the Docker image, the installers and the
+  phone apps.
 
 ## 5. Mobile (full plan, after 0–3)
-* One codebase with the desktop panel: the World's web code in a native shell (Capacitor) for Android first, then
-  iOS.
+* The same codebase (section 4): the World's web code in a native shell (Capacitor) for Android first, then iOS.
 * The phone is a third agent on the same link (section 1):
   * talk to Assimilis;
   * share to Assimilis (photo, link, file);
