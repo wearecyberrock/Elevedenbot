@@ -29,6 +29,18 @@ copy protection) are in `2026-11-14-desktop-roamies-mobile-master-plan.md`. This
   model API directly** (your key: OpenAI, Google, OpenRouter, etc.), or a small on-device model offline.
 * **Slim down:** check `ElevEden Platform` (238 MB, nearly half the repo) and archive what is unused.
 
+## Progress (updated 2026-11-14)
+| Step | State |
+| --- | --- |
+| 0.1 Slim-down | **Done.** Unused built output and plugin caches removed; the rest is in use (`2026-11-14-step0-slim-audit.md`). |
+| 0.3 Model layer | **Done.** Backup models (`/api/fallback-chain`, Settings > Backup models), local models (Settings > Ollama / LM Studio), plain-word key errors in chat, voice and desktop. |
+| 1 Desktop fixes | **Done.** Quick box has an X, the answer shows above the input, and it can be dragged; Ctrl+Shift+Space and changeable shortcuts. |
+| 1 Auto-update | **Done in code.** CI publishes `latest.json`; the VPS mirrors it (needs the VPS steps in `2026-11-14-vps-agent-desktop-updates.md` and a read-only token from the owner). |
+| 3 Docker image | **Image done.** `docker-compose.assimilis.yml` builds, starts and answers in about 25 s (CI `docker.yml` checks it every change). Moving the VPS onto it, the World manager and the virtual computer are still to do. |
+| 0.2 One-codebase layout (`core/` + `shells/`) | Next. |
+| 2 Agent link | Next. |
+| 3 (rest), 4–9 | To do, in order. |
+
 ## How big Assimilis is (measured 2026-11-14)
 | Part | Size |
 | --- | --- |
