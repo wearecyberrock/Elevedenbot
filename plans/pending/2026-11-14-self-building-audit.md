@@ -67,3 +67,10 @@ your HRCC (human review and correction cycle).
    cd /opt/assimilis && git tag -a v1.3.0-alpha -m "The self-building World" && git push origin v1.3.0-alpha
    ```
 7. Append a short status here and push it (docs only).
+
+### Rollout status (2026-11-14 UTC)
+* **Step 1 (Pull):** Passed — fast-forwarded `deploy` to `origin/main` (`d2244107`, `12 files changed`).
+* **Step 2 (Permissions):** Passed — ran `chmod -R a+rX /opt/assimilis/webui/static /opt/assimilis/webui/deployment`.
+* **Step 3 (Restart web UI):** Passed — restarted `assimilis-webui.service` (`active`); verified `/api/world/canvas` returns `401` unauthenticated.
+* **Step 4 (Tests):** Passed — `./scripts/test.sh tests/test_world_builder.py tests/test_world_home.py tests/test_brand_and_code.py -q` ran `47 passed in 7.25s`.
+* **Steps 5–6 (Live check & `v1.3.0-alpha` tag):** Awaiting signed-in owner live check and confirmation to tag `v1.3.0-alpha`.
