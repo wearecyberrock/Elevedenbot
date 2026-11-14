@@ -93,6 +93,9 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   const pkg = JSON.parse(read('package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies || {}), []);                                // nothing ships but our code
   assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['electron', 'electron-builder']);
+  assert.equal(pkg.build.win.artifactName, 'Assimilis-Setup.${ext}');                         // the download link's file name
+  assert.equal(pkg.build.publish, null);                                                     // CI publishes, not the builder
+  assert.ok(fs.existsSync(path.join(ROOT, 'package-lock.json')));
   const all = ['main.js', 'preload.js', 'lib/core.js', 'app/buddy.js', 'app/quick.js', 'app/setup.js'].map(read).join('\n');
   assert.ok(!/roamies|gg-agent|AGPL/i.test(all));
 });

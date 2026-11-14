@@ -11,7 +11,7 @@
     "start": "node scripts/sync-brand.js && electron .",
     "test": "node --test test/*.test.js",
     "smoke": "node scripts/sync-brand.js && electron . --smoke-test",
-    "dist": "node scripts/sync-brand.js && electron-builder",
+    "dist": "node scripts/sync-brand.js && electron-builder --publish never",
     "e2e": "node scripts/sync-brand.js && xvfb-run -a node test/electron.e2e.js",
     "icon": "node scripts/render-icon.js"
   },
@@ -34,15 +34,44 @@
       "output": "dist"
     },
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Assimilis-Setup.${ext}"
     },
     "mac": {
-      "target": "dmg",
-      "category": "public.app-category.productivity"
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "artifactName": "Assimilis-mac-${arch}.${ext}"
     },
     "linux": {
-      "target": "AppImage",
-      "category": "Utility"
-    }
+      "target": [
+        "AppImage"
+      ],
+      "category": "Utility",
+      "artifactName": "Assimilis-linux-${arch}.${ext}"
+    },
+    "artifactName": "Assimilis-${os}-${arch}.${ext}",
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "Assimilis",
+      "runAfterFinish": true
+    },
+    "publish": null
   }
 }

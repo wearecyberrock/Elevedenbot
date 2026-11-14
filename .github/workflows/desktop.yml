@@ -1,0 +1,101 @@
+# Builds Assimilis Desktop installers and puts them on one download page:
+#   https://github.com/wearecyberrock/Elevedenbot/releases/tag/desktop-latest
+# Windows: Assimilis-Setup.exe   Mac: Assimilis-mac-arm64.dmg (Apple silicon), Assimilis-mac-x64.dmg (Intel)
+# Runs when the desktop app or the shared brand files change on main, or by hand (Actions > desktop > Run workflow).
+# The installers are not code-signed yet: Windows shows "Windows protected your PC" (More info > Run anyway).
+name: desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "components/assimilis-desktop/**"
+      - "webui/static/brand/**"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests
+        working-directory: components/assimilis-desktop
+        run: node --test test/*.test.js
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: macos-latest
+            target: --mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        working-directory: components/assimilis-desktop
+        run: npm ci --no-audit --no-fund
+      - name: Build the installer
+        working-directory: components/assimilis-desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          node scripts/sync-brand.js
+          npx electron-builder ${{ matrix.target }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.os }}
+          path: |
+            components/assimilis-desktop/dist/Assimilis-Setup.exe
+            components/assimilis-desktop/dist/Assimilis-mac-*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish to the desktop-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la installers
+          version=$(node -p "require('./components/assimilis-desktop/package.json').version")
+          short=$(git rev-parse --short HEAD)
+          cat > notes.md <<EOF
+          **Assimilis Desktop ${version}** (built from ${short}). The floating Assimilis character, the quick ask box and the World on your desktop.
+
+          * **Windows:** download **Assimilis-Setup.exe** and open it. Windows may say "Windows protected your PC": click **More info**, then **Run anyway** (the app is not code-signed yet).
+          * **Mac:** **Assimilis-mac-arm64.dmg** for Apple silicon (M1 and newer), **Assimilis-mac-x64.dmg** for Intel. It is not signed yet: right-click the app, choose **Open**, then **Open** again.
+          * First start: enter your Assimilis address (https://elevedenbot.tech) and sign in once.
+          * Shortcuts: Ctrl+Alt+Space ask, Ctrl+Alt+V talk, Ctrl+Alt+A show/hide the character, Ctrl+Alt+W the World.
+          EOF
+          gh release delete desktop-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create desktop-latest installers/* --target "$GITHUB_SHA" --prerelease \
+            --title "Assimilis Desktop ${version} (latest build)" --notes-file notes.md

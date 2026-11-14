@@ -4,6 +4,18 @@ Assimilis on your computer. It is our own clean-room build of a desktop companio
 of the behaviour only (see `plans/pending/2026-11-14-assimilis-desktop-cleanroom.md`). It contains no code from
 Roamies or any other AGPL project.
 
+## Download
+
+Get the newest installers from
+[desktop-latest](https://github.com/wearecyberrock/Elevedenbot/releases/tag/desktop-latest):
+* **Windows:** `Assimilis-Setup.exe`.
+* **Mac:** `Assimilis-mac-arm64.dmg` for Apple silicon, `Assimilis-mac-x64.dmg` for Intel.
+
+They are rebuilt by `.github/workflows/desktop.yml` whenever the app or the brand files change on `main`. They are
+not code-signed yet:
+* **Windows:** if it says "Windows protected your PC", click **More info**, then **Run anyway**.
+* **Mac:** right-click the app, choose **Open**, then **Open** again.
+
 ## The floating character
 
 It is the Assimilis icon:
