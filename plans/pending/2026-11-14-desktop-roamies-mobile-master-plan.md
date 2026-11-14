@@ -19,6 +19,38 @@ Owner decisions, 2026-11-14. Build order is top to bottom. One codebase througho
 other agent to agent (the desktop asks the VPS, the VPS asks the desktop, the phone asks either). Nothing is
 mirrored, so nothing breaks from syncing.
 
+## Self-sufficient: Assimilis only needs a model (owner, 2026-11-14)
+With the repos in this plan, Assimilis runs **everything itself**: bookings, inbox, SEO, docs, projects, voice,
+screen recording, media and video studio, a virtual computer, and desktop and phone control. The only thing it
+needs is **a model**.
+
+* **One model layer for everything** (agent, objects, voice, vision, video). Each job picks from:
+  1. **Local models (no cost, private):**
+     * **Ollama**, LM Studio, llama.cpp or vLLM, using any OpenAI-compatible URL;
+     * local speech-to-text (Whisper) and text-to-speech;
+     * local image and video models through ComfyUI for the AI video object (open-higgsfield, the free
+       self-hosted version).
+  2. **Your provider keys:** OpenAI, Anthropic, Google, DeepSeek, OpenRouter and the rest.
+  3. **The originals' own APIs and MCP servers** (cal.com API, chatwoot API, higgsfield, etc.). These are
+     optional: use them when you want the hosted service, and a wrapped MCP server is added as a tool.
+* **A fallback chain per job, set in Settings** (e.g. local Ollama → OpenRouter → off). If one fails, such as an
+  expired key (today's 401), it moves to the next and tells you once.
+* **Hardware is honest, and checked at setup:**
+
+| Job | Runs locally on | Otherwise |
+| --- | --- | --- |
+| Chat, agent, planning | any modern PC (7–8B model, 16 GB RAM); bigger models need more | a provider key |
+| Voice (speech-to-text, read-aloud) | any PC (small Whisper) | a provider key |
+| Vision (reading the screen, receipts) | a PC with a small vision model; better with a GPU | a provider key |
+| Images | a GPU with 8 GB or more | a provider key |
+| **Video** | a GPU with **12–24 GB** (local video models are heavy) | a provider key or the original API |
+
+  The setup checks the machine and offers the best mix ("your PC can run chat and voice locally; video will use
+  your key").
+* **Tool use on local models:** small local models are weaker at multi-step tool use. So Assimilis keeps steps
+  short, checks each result (the TPU's loop nudges), and can send only the hard steps to a stronger model if you
+  allow it.
+
 ## Docker explained: on the VPS, and on a PC with Docker Desktop
 * **Docker** is a sealed box that holds a complete, ready-to-run Assimilis (the agent, the World, its tools). The
   same box runs the same way anywhere Docker is installed.
@@ -134,7 +166,7 @@ Hermes.
 | **Docs** (Notion-style) | AppFlowy | AGPL | Clean-room, our own object |
 | **Voice studio** | VoiceStudio | AGPL | Clean-room, our own object |
 | **Projects** | openproject | GPL | Clean-room, our own object |
-| **AI video** | open-higgsfield | No licence file, author says open source | See the rules below |
+| **AI video** (free, self-hosted) | open-higgsfield | No licence file, author says open source | Separate module; local models via ComfyUI, or keys |
 | **Phone control** | private-agent | No licence file, author says open source | See the rules below |
 
 ### How the objects stay efficient (owner question, 2026-11-14)
@@ -149,11 +181,12 @@ Hermes.
   * **Always on** (small): WhatsApp hub, customer inbox, bookings.
   * **On demand:** the service (a Docker container) starts when its object is used, and sleeps after about
     15 minutes idle. This covers video, docs, projects, the screen recorder and SEO.
-  * **API only:** for heavy AI (video, images, voice) the object calls the model provider with your key, rather
-    than running models on the VPS. No GPU is needed.
+  * **Local or API, your choice:** heavy AI (video, images, voice) runs on a local model when the machine has the
+    GPU for it (open-higgsfield self-hosted), and otherwise uses your key or the original's API. A VPS with no GPU
+    uses keys for video.
 * **The VPS is protected:**
   * before starting a big service it checks free memory and disk;
-  * if they are too low, it says so and offers the API-only way or a bigger server;
+  * if they are too low, it says so and offers a provider key, the original's API, or a bigger server;
   * one Postgres and one Redis are shared by every service, not one each.
 * **One codebase:** the catalogue, the blueprints and the start/sleep logic are ours. The services are the reused
   (MIT/Apache) or rebuilt (clean-room) parts, each behind the same object interface.
@@ -190,3 +223,31 @@ Hermes.
 
 **Size:** Phase 1 small · 2 medium · 3 large · 4 medium · 5 medium · 6 large · 7 large (one object at a time) · 8
 medium · 9 medium.
+
+## Making it foolproof
+* **Every phase ends with a "done when" check, run on a real machine, not only in tests:**
+  * **1:** the quick box has an X, shows the answer above the input and can be dragged; Ctrl+Shift+Space works
+    beside other apps; the reference icon shows in Start, the taskbar and the tray; an update installs itself.
+  * **2:** a fresh Windows PC installs from the download, accepts the terms and finishes onboarding in under
+    3 minutes.
+  * **3:** "open YouTube and comment X" works in Ask mode (each step approved); the panic key stops it; a
+    5-step Excel task works in Auto mode.
+  * **4:** an object made on the VPS is visible when asked from the desktop, and the desktop works offline.
+  * **5:** `docker compose up` starts Assimilis on a clean VPS and on Docker Desktop; the virtual computer opens a
+    site.
+  * **6:** on Android, "open WhatsApp and send X to Y" works in Ask mode.
+  * **7:** "I want a video making studio" builds a working studio canvas with nothing else typed.
+  * **8:** a weekly digest arrives on WhatsApp with links and summaries.
+  * **9:** a scan of the public site finds no secrets and is rate-limited.
+* **Works with no internet AI:** with only Ollama installed, chat, agent, voice, documents, bookings, inbox and
+  desktop control all work. A test runs the main flows against a local model.
+* **Safe by default:** Ask mode on first run, the panic key everywhere, risky actions always confirmed, and every
+  action logged so you can see and undo it.
+* **Never stuck:** each service has a health check. When one fails it restarts, and if it still fails it says
+  plainly what is wrong and how to fix it.
+* **Nothing lost:** canvases, memory and settings are backed up daily (VPS) and can be exported at any time.
+* **Licences:** every reused part is listed in `NOTICE.md`. The engine's licence gate blocks AGPL and GPL code
+  from entering. Modules taken from repos with no licence file stay separate and can be swapped out.
+* **Releases:** one build makes the Docker image, the installers and the Android app from the same commit, and
+  nothing ships unless all tests pass.
+
