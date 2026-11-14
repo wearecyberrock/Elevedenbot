@@ -1,229 +1,171 @@
-# Master plan: Assimilis Desktop (full Roamies-style abilities), branding, setup, mobile
+# Assimilis master plan: from Roamies-style desktop down to the .exe and Docker
 
-Owner feedback (2026-11-14) and what each part fixes. Order = build order.
+Owner decisions, 2026-11-14. Build order is top to bottom. One codebase throughout.
 
-## Owner decisions (2026-11-14)
-* **Link:** separate systems plus an agent-to-agent link (section 1).
-* **Shortcut:** Ctrl+Shift+Space, changeable in Settings.
-* **Code signing:** later, before selling.
-* **Licence: A, clean-room (decided by the owner on 2026-11-14).** Assimilis stays under PolyForm. No Roamies or
-  `clean-r-2` code is copied, translated or closely paraphrased. Both are used only to learn what the app does.
-* **Licence:** the owner offered `wearecyberrock/clean-r-2` as "the open-source version to use where clean-room
-  doesn't help". It was checked on 2026-11-14 and is **not a clean-room version**:
-  * it is a copy of Roamies;
-  * its `THIRD_PARTY_NOTICES.md` says "Roamies is licensed under AGPL-3.0";
-  * its sidecar `package.json` says `"license": "AGPL-3.0-only"` and depends on `@kenkaiiii/gg-agent` (AGPL);
-  * its top `LICENSE` says MIT, but a copy cannot relicense someone else's AGPL code.
+## The big picture (one codebase, three ways to run it)
 
-  So its code is treated as AGPL. Until the owner decides between A and B in section 6, Assimilis uses it only the
-  clean-room way:
-  * people read its docs and behaviour, and the build agent writes its own code;
-  * nothing is copied, translated or closely paraphrased.
+```
+                        ONE CODEBASE (this repo)
+     World UI · Hermes agent · memory · permissions · objects · buddy
+                 │                    │                    │
+        Desktop app (.exe/.dmg)   Docker image          Phone app
+        on your PC / laptop       VPS or a PC          Android (iPhone limited)
+        controls YOUR screen      controls its OWN     controls YOUR phone
+                                  virtual computer
+                 └──────────── agent-to-agent link ───────────┘
+```
 
-  If the owner picks **B**, the desktop becomes a separate AGPL repository and may reuse its code there.
+**Hermes is the one brain.** Every place runs the same Hermes agent with the same skills. The places talk to each
+other agent to agent (the desktop asks the VPS, the VPS asks the desktop, the phone asks either). Nothing is
+mirrored, so nothing breaks from syncing.
 
-## 0. Quick fixes (first, small)
-1. **Quick box:**
-   * a close (X) button;
-   * the answer shows ABOVE the input, not under it;
-   * the box can be dragged anywhere and remembers where it was left.
-2. **Shortcut (decided):** Ctrl+Alt+Space clashed for the owner. The new default is **Ctrl+Shift+Space** to ask,
-   and every shortcut can be changed in Settings.
-   * Electron cannot use a chord like Ctrl+A+S+K (its global shortcuts are one modifier set plus one key).
-   * A typed chord like that would need a keyboard hook (phase 3).
-3. **Voice error** "API key expired (401)": the transcription key on the server has expired.
-   * **owner:** renew it in World > Settings > Providers.
-   * The box will then say "your transcription key has expired, renew it in Settings" instead of the raw error.
-4. **Icon everywhere = the owner's reference** (`brand/assimilis-app-icon-*`, cut from the reference image):
-   * window, taskbar, tray, installer, World top-left, sign-in and favicon;
-   * the floating character stays tentacles ↔ eye.
+## Docker explained: on the VPS, and on a PC with Docker Desktop
+* **Docker** is a sealed box that holds a complete, ready-to-run Assimilis (the agent, the World, its tools). The
+  same box runs the same way anywhere Docker is installed.
+* **On the VPS:** this is the main server.
+  * Always on: WhatsApp hub, automations, research engine.
+  * It also has **its own virtual computer** inside: a browser and a workspace it can click and type in. It does web
+    jobs, such as posting, checking sites and filling web forms, while you sleep.
+* **On a PC (Docker Desktop):** the same box can run on your own computer instead of, or as well as, the VPS.
+  * This suits people who want everything private on their own machine, or who have no server.
+  * It needs Docker Desktop installed (free for personal and small-business use; a paid licence for bigger
+    companies).
+  * **The limit:** a Docker box on your PC still **cannot click on your real Windows screen**, because it lives
+    in its own sealed box.
+* **So:**
+  * the **Docker image is the brain plus a virtual computer** (VPS or PC);
+  * the **.exe is the hands on your real PC**;
+  * the **phone app is the hands on your phone**.
 
-## 1. Architecture: Desktop and VPS as two agents that talk (owner's idea)
-* **Today:** the desktop shows the VPS's World in a window. Two copies of one canvas had to be kept in sync, which
-  is fragile.
-* **New:**
-  * Assimilis Desktop runs its **own local agent and its own local World** (canvases, memory and files on the PC).
-  * The VPS keeps its own.
-  * They talk **agent to agent**: "VPS, what's on my business canvas?", "Desktop, open Excel and fill this in".
-  * Each side answers from its own data. Nothing is mirrored, so there are no sync conflicts.
-* **Link:**
-  * one paired, signed channel (desktop ↔ server) with messages: ask, answer, task, result, file;
-  * it reuses Wha Gwan's message model, so WhatsApp, the desktop and the server are all "lines";
-  * the desktop works offline and catches up when the link is back.
-* **Kept from today:** the sign-in, and the shared memory store for things marked "share" (owner's choice per item).
+| You want… | Install |
+| --- | --- |
+| Assimilis to use my real PC (Excel, Access, YouTube in my browser) | the **.exe** |
+| Assimilis running 24/7, WhatsApp, automations, web jobs at night | the **Docker image on the VPS** |
+| All of that, but private on my own PC, no server | **Docker Desktop + the image**, plus the **.exe** for my screen |
+| Assimilis to use my phone | the **phone app** (Android) |
 
-## 2. Full desktop abilities (Roamies-style, our own build) + innovations
-1. **See and act:**
-   * Screen understanding: a screenshot and the accessibility tree are sent to the model (Windows UI Automation
-     first, then macOS).
-   * Then it clicks, types, scrolls, opens apps, sites and files, and uses keyboard shortcuts.
-   * Example: "open YouTube, find X, and comment Y".
-2. **Point and draw:**
-   * the character flies to the button it means;
-   * a highlight ring and step-by-step guide mode;
-   * sketches drawn over the screen.
-3. **Permission modes** (owner's design):
-   * **Auto:** it acts without asking for most things. A short list always asks: send or post publicly, pay,
-     delete, install, and system settings.
-   * **Ask:** every action is shown first, with OK or Skip.
-   * The mode shows on the character and has a one-key toggle.
-   * A **panic key** (Esc held, or Ctrl+Shift+Esc) stops everything at once.
-4. **Innovations:**
-   * **Many buddies at once:** each runs one task, such as "watch my inbox", "fill the Excel sheet" or "post
-     the flyer". Each has its own colour and is shown as its own little eye, and they can hand work to each other.
-   * Tasks run while you work. The buddy tracks the target window, not the whole screen.
-   * **Recipes:** do a task once, save it, and replay it ("every Monday make the sales report").
-   * A **canvas link:** a desktop task can be a World object, and World flows can call desktop actions.
-   * **Watch mode:** "tell me when this page changes".
-5. **Voice:**
-   * Push-to-talk, and a wake word later.
-   * Speech is spoken back with the owner's chosen voice.
-   * Local speech-to-text is the fallback when the key fails.
+## Nod vs Hermes: is Nod redundant?
+* **Hermes stays the brain.** It already has the agent loop, skills, memory, tools, WhatsApp and the World.
+  Running Nod's agent as well would mean two brains, which is redundant.
+* **What Nod has that we lack** is a clean "agent with its own computer": ready Docker images for a sandboxed
+  browser and workspace, and the plumbing to drive them (Apache-2.0, so it may be reused with credit).
+* **Decision:** we take **only Nod's computer** (its browser and workspace containers and its control layer) and
+  make it a **Hermes tool**, `computer`. Nod's own agent is not used.
 
-## 3. Branding and a premium setup
-* **Installer:**
-  * an assisted (not one-click) Windows installer with a branded welcome page (the icon and "Assimilis");
-  * a **licence and terms page the user must accept**, then choice of folder;
-  * "start with Windows" and "create desktop shortcut" checkboxes, and a branded finish page.
-* **First run:**
-  * a full-window onboarding in the brand (dark navy, green, the tentacles ↔ eye animation);
-  * steps: sign in or connect your Assimilis → choose Auto or Ask mode → microphone check → pick shortcut → a
-    30-second tour (the buddy shows itself).
-* **Signing:**
-  * buy a code-signing certificate so Windows stops warning (**Q**: budget);
-  * Mac notarisation later.
-* **Auto-update** through the owner's server (private repo, so no GitHub token goes in the app).
+## Phase 1: Desktop fixes (small, first)
+1. The quick box:
+   * an X button;
+   * the answer shows above the input;
+   * it can be dragged anywhere and remembers its place.
+2. Shortcut **Ctrl+Shift+Space**, and every shortcut can be changed in Settings.
+3. The owner's reference icon everywhere: window, taskbar, tray, installer, World, sign-in, favicon.
+4. Clear messages, e.g. "your voice key has expired, renew it in Settings".
+5. **Auto-update** through your own server (the repo is private, so the app holds no GitHub token).
 
-## 4. One codebase (owner, 2026-11-14: "I want one codebase truthfully")
-All of Assimilis lives in **one repository and one codebase**. What changes per device is only the thin shell that
-packages it, never the logic.
+## Phase 2: Premium setup and branding
+1. A Windows installer with:
+   * a branded welcome page;
+   * **terms you must accept**;
+   * a folder choice;
+   * "start with Windows" and "desktop shortcut" options;
+   * a branded finish page.
+2. First-run onboarding:
+   * sign in;
+   * choose **Auto** or **Ask** mode;
+   * a microphone check;
+   * the shortcut;
+   * a 30-second tour by the buddy.
+3. A consistent premium look, using the Astryx design system (MIT) restyled to the Assimilis brand.
+4. Code signing later, before selling.
 
-* **Shared by every device:**
-  * the World UI (`webui/static`);
-  * the agent and agent link (Hermes, the line/message model);
-  * memory, permissions (Auto and Ask), recipes and the buddy character (`brand/`).
-* **Thin shells** (each one only starts the shared code and adds what that device can do):
+## Phase 3: Full Roamies-style desktop (clean-room, our own code)
+1. **See and act on your real PC:**
+   * Assimilis reads the screen (a screenshot and Windows UI Automation), then clicks, types, scrolls, and opens
+     apps, sites and files;
+   * e.g. "open YouTube, find X, comment Y", "fill this Excel sheet".
+2. **Permission modes:**
+   * **Auto:** no asking, except for posting publicly, paying, deleting, installing and system settings.
+   * **Ask:** every step is shown first, with OK or Skip.
+   * A **panic key** stops everything.
+3. **Point and draw:** the buddy flies to the button, highlights it, and guides you step by step.
+4. **Voice:** push-to-talk, using OpenWhispr's approach (MIT): local and private, with spoken replies.
+5. **Innovations:**
+   * **many buddies at once**, each on its own task, each a coloured eye, and they hand work to each other;
+   * **recipes** (do it once, replay it on a schedule);
+   * desktop tasks as **World objects**;
+   * **watch mode**.
 
-| Shell | Runs on | Adds |
-| --- | --- | --- |
-| **Server** (Docker image) | the VPS, or anyone's server | the always-on agent, WhatsApp hub, automations and **headless buddies** (they drive a virtual browser or screen inside the container for web tasks such as YouTube) |
-| **Desktop** (`.exe`, `.dmg`, AppImage) | people's PCs | the real screen, mouse, keyboard and apps (Excel, Access), plus the tray and the floating buddy |
-| **Mobile** (Android, then iOS) | phones | the camera, share-to, notifications and voice |
+## Phase 4: The agent link (desktop ↔ VPS ↔ phone)
+* The desktop has its own local agent, World and files, and the VPS has its own.
+* They talk over one paired, signed channel (ask, answer, task, result, file), built on Wha Gwan's line model.
+* It works offline and catches up later.
+* Items marked "share" go into the shared memory.
 
-* The **same Docker image** is the server. A desktop app can also *start* the same image locally, for people who
-  want the agent fully on their own PC; that needs Docker Desktop, so it is optional.
-* **What Docker cannot do:** a container cannot click on a person's real Windows desktop. So controlling the user's
-  own PC always comes from the Desktop shell, with the same code inside.
-* Each platform-specific part is a small adapter with one interface (`see()`, `click()`, `type()`, `open()`):
-  * Windows UI Automation;
-  * macOS Accessibility;
-  * a Linux or Docker virtual screen;
-  * Android Accessibility.
+## Phase 5: Docker image (the VPS, and Docker Desktop at home)
+1. One `assimilis` Docker image built from this repo:
+   * the agent, the World, the WhatsApp hub, automations;
+   * the **Nod-derived virtual computer** as Hermes's `computer` tool.
+2. The VPS moves to this image, so updates are "pull the new image".
+3. A home guide: "Run Assimilis on your own PC with Docker Desktop" (one command), and pairing the .exe to it.
+4. **Headless buddies** on the server do web tasks with no PC on.
 
-  The agent calls the interface and never the platform directly.
-* One build (GitHub Actions) makes everything from the same commit: the Docker image, the installers and the
-  phone apps.
+## Phase 6: Phone (Android full, iPhone limited)
+1. The Assimilis phone app is the same World code in a Capacitor shell (one codebase).
+2. **Android control:**
+   * an accessibility service reads the screen, then taps, types and scrolls in any app;
+   * same Auto/Ask modes;
+   * built using private-agent's approach (see the licence rules below).
+3. Camera (receipts and IDs, linked to the WhatsApp proof checks), share-to Assimilis, notifications, voice.
+4. **iPhone:** Apple allows no control of other apps. It gets talk, share, notifications and Shortcuts only.
 
-## 5. Mobile (full plan, after 0–3)
-* The same codebase (section 4): the World's web code in a native shell (Capacitor) for Android first, then iOS.
-* The phone is a third agent on the same link (section 1):
-  * talk to Assimilis;
-  * share to Assimilis (photo, link, file);
-  * notifications;
-  * the camera for receipts and IDs (the WhatsApp proof checks);
-  * offline notes.
-* Phone "act" abilities are limited by the OS. On Android: the accessibility service with Ask mode only, plus
-  share-to and shortcuts. On iOS: Shortcuts.
+## Phase 7: The repos become World objects
+Each one is an object you add to a canvas. It runs as a service next to the server image (Docker) and is driven by
+Hermes.
 
-## 6. Licence (must decide before reading Roamies code)
-* `wearecyberrock/Roamies` is open source, but its own notices say **AGPL-3.0** (it is built on KenKaiii's AGPL
-  code).
-* Copying or adapting its code makes the program that contains it AGPL. **Q:** choose one:
-  * **A. Clean-room (current):** we read its README and behaviour only, and write our own code. Assimilis stays
-    PolyForm.
-  * **B. Desktop as a separate AGPL app:**
-    * Assimilis Desktop becomes its own open-source AGPL program and may reuse Roamies code;
-    * it talks to the Assimilis server only over the network, so the server stays PolyForm;
-    * the desktop's source must be published.
-
-## Build order and size
-* **0. Quick fixes:** small.
-* **1. Agent link:** medium.
-* **2.1 + 2.3 See, act and permission modes:** large.
-* **3. Setup and branding:** medium.
-* **2.2 and 2.4 Pointing and many buddies:** medium.
-* **Auto-update:** small.
-* **4. Docker headless:** medium.
-* **5. Mobile:** large.
-
-## 7. Phone control and the "ultimate agent" repos (owner, 2026-11-14)
-Licences were checked on 2026-11-14. Licence decides whether we may reuse code (with credit in NOTICE.md) or only
-learn from it (clean-room).
-
-| Repo | What it is | Licence | How we use it |
+| Object | From | Licence | How it goes in |
 | --- | --- | --- | --- |
-| `wearecyberrock/nod` | n8n's personal agent that "has its own computer": Docker browser and workspace, desktop app | Apache-2.0 | **May reuse code** (keep its NOTICE). The model for headless buddies in the server Docker image. |
-| `wearecyberrock/parallax` | AI image, video and audio studio with an agent chat on Hermes | MIT | **May reuse code** (credit). Media studios as World objects. |
-| `wearecyberrock/astryx` | Meta's open design system (React) | MIT | **May reuse** for a premium, consistent UI (setup, onboarding, desktop panels). |
-| `wearecyberrock/private-agent` | Android agent (Flutter, Accessibility Service, taps by coordinates) | **No licence file = all rights reserved** | **Learn only** (clean-room). We write our own Android control. |
-| Roamies, `clean-r-2` | Desktop companion | AGPL | Clean-room only (decision A). |
-| viralmethod.net/repos | A list of repos | not checked (a web page) | **Q:** which are "the 9"? Each one gets the same licence check before use. |
+| **Bookings** | cal.com | MIT (not `/ee`) | Reuse the core |
+| **Customer inbox** (web chat, WhatsApp, email) | chatwoot | MIT (not the enterprise folder) | Reuse the core, linked to Wha Gwan |
+| **SEO** | openseo | MIT | Reuse |
+| **Voice typing** | openwhispr | MIT | Reuse (desktop) |
+| **Media studio** (image, video, audio) | parallax | MIT | Reuse |
+| **Virtual computer** | nod | Apache-2.0 | Reuse the computer part only (Hermes tool) |
+| **Screen recorder** | Cap | Mixed per folder | Reuse only the MIT folders |
+| **Docs** (Notion-style) | AppFlowy | AGPL | Clean-room, our own object |
+| **Voice studio** | VoiceStudio | AGPL | Clean-room, our own object |
+| **Projects** | openproject | GPL | Clean-room, our own object |
+| **AI video** | open-higgsfield | No licence file, author says open source | See the rules below |
+| **Phone control** | private-agent | No licence file, author says open source | See the rules below |
 
-**Phone control (Android):**
-* The Assimilis phone app gets an Android Accessibility Service: it reads the screen, then taps, types and scrolls in
-  any app.
-* It is driven by the same agent and the same Auto/Ask permission modes as the desktop.
-* **iPhone cannot be controlled this way:** Apple allows no other-app control. There it is Shortcuts, share-to and
-  notifications only.
+### Licence rules (owner decision)
+* **MIT and Apache:** code may be reused, with the original copyright kept in `NOTICE.md`.
+* **AGPL and GPL** (Roamies, clean-r-2, AppFlowy, VoiceStudio, openproject): **clean-room only**. Using their code
+  would force Assimilis open source (decision A).
+* **No licence file, but the author publicly says it is open source** (private-agent, open-higgsfield): the owner
+  accepts this.
+  * Their code is **kept in its own separate module** with the author's name and the link to their statement, so
+    it can be swapped out quickly if the author ever objects.
+  * We ask each author to add a LICENSE file. Without one the law treats the code as "all rights reserved", so a
+    written statement is the safe step.
 
-## 8. Research and assimilation engine (keeps Assimilis current)
-* A daily server job (an automation in the World) watches:
-  * GitHub trending and releases for agents and models;
+## Phase 8: Research and assimilation engine
+* A daily server job watches:
+  * GitHub (trending, releases);
   * model providers' changelogs;
   * arXiv and Hugging Face;
-  * AI law and regulation news;
-  * chosen YouTube channels (titles and transcripts).
-* Each find is scored for "useful to Assimilis", with a licence check for repos (the engine's existing licence
-  gate).
-* Then it **sends you a link and a short summary** (WhatsApp and the World inbox), with buttons: **Assimilate**
-  (proposes a plan), **Save**, **Ignore**.
-* Nothing is merged without your OK. AGPL or unlicensed code is only ever studied clean-room.
+  * AI law news;
+  * your chosen YouTube channels.
+* For anything useful it sends you a **link and a short summary** (WhatsApp and the World inbox), with **Assimilate,
+  Save, Ignore**.
+* It checks licences first, and nothing goes in without your OK.
+* This is the only way new things come in. **Scope freeze:** no other new repos.
 
-## 9. Protecting Assimilis from being copied
-No software can be made impossible to copy. The aim is to make copying useless and provable:
-* **The brains stay on the server:** agents, prompts, skills and the TPU run server-side. What ships to browsers,
-  the desktop and the phone is a thin shell.
-* **Shipped code is minified and obfuscated.** It carries no secrets, and every user has their own key, so
-  scraping gets nothing that works.
-* **Licence key and account check** in the desktop and phone apps, with signed updates.
-* **Rate limits and bot blocking** on public pages and APIs, so mass scanning is throttled and logged.
-* **Watermarks:** hidden ownership markers in code and outputs, the private repo, and the PolyForm licence with
-  clear terms, so a copy can be proven and acted on.
+## Phase 9: Protecting Assimilis from copying
+* The brains (agent, prompts, skills, TPU) stay on the server.
+* The apps people download are thin, obfuscated shells with no secrets in them.
+* Per-user keys and licence checks, and signed updates.
+* Rate limits and bot blocking on public pages and APIs.
+* Hidden ownership watermarks, a private repo and your PolyForm licence, so a copy can be proven and acted on.
 
-## 10. Plain answer: app (.exe) vs Docker
-* **The .exe is what a person installs on their PC.** It can see and control that PC.
-* **Docker is a box that runs the same Assimilis on a server.** It cannot touch your PC. It controls its own
-  virtual computer instead (Nod-style), for jobs that run without you.
-* **Both are the same code** (section 4). You use the .exe, your VPS uses Docker, and your phone uses the phone app.
-
-## 11. "The nine" (licences checked from each repo's LICENSE file, 2026-11-14)
-| Repo | What it adds | Licence | Use |
-| --- | --- | --- | --- |
-| duckduckdeploy/openseo | SEO tools | MIT | Reuse (credit) |
-| OpenWhispr/openwhispr | Desktop voice dictation | MIT | Reuse: desktop push-to-talk and local speech |
-| calcom/cal.com | Bookings and scheduling | MIT, except `/ee` (commercial) | Reuse the core, not `/ee` |
-| chatwoot/chatwoot | Customer inbox (website chat, WhatsApp, email) | MIT, except the enterprise folder | Reuse the core, not the enterprise folder |
-| CapSoftware/Cap | Screen recording | Mixed (per folder) | Check each folder before use |
-| AppFlowy-IO/AppFlowy | Notion-style docs | AGPL-3.0 | Clean-room only |
-| debpalash/VoiceStudio | Voice studio | AGPL-3.0 | Clean-room only |
-| opf/openproject | Project management | GPL-3.0 | Clean-room only |
-| wide-trace/open-higgsfield | AI video | No licence file | Learn only, until it has a licence |
-
-* **private-agent:** the owner says the author called it free on YouTube. That is not a licence in law.
-  * Ask the author to add a LICENSE file (MIT or Apache) or to give written permission. Until then, clean-room.
-* **Forking** (the owner's own GitHub account) is fine for reading and keeping a copy. A fork keeps the original
-  licence, so the table above still decides what may go into Assimilis.
-
-**Scope freeze (owner, 2026-11-14: "I have practically everything"):** no new repos. From here on the work is
-building and joining what is listed, in the order of this plan. New finds come only through the research engine
-(section 8).
+**Size:** Phase 1 small · 2 medium · 3 large · 4 medium · 5 medium · 6 large · 7 large (one object at a time) · 8
+medium · 9 medium.
