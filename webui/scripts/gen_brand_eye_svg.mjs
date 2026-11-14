@@ -3,6 +3,7 @@
 //   assimilis-eye-thinking.svg      the eye with a few crisp pixels that drift out and are pulled back (thinking)
 //   assimilis-eye-loading.svg       pixels fly in and assemble into the eye, hold, disperse, repeat (loading)
 //   assimilis-eye-assimilating.svg  pixels spiral into the eye and it gulps them (assimilating)
+//   assimilis-eye-lite-*.svg        the same three at low detail: one centre pixel and seven particles
 // Pure CSS animation (no script), crisp pixel edges, a still frame under prefers-reduced-motion.
 //   node webui/scripts/gen_brand_eye_svg.mjs
 import { writeFileSync } from 'node:fs';
@@ -98,8 +99,75 @@ function assimilating() {
   return svg('Assimilis assimilating', style, body + eye());
 }
 
+// ── Low detail (owner, 2026-11-14): one centre pixel and seven particles, for the small places (buttons, chat,
+//    objects loading) where the full animation would be too busy. No glow, no highlight: a clean look.
+const LITE_N = 7;
+const liteFill = (i) => (i % 3 === 0 ? MAGENTA : i % 3 === 1 ? GREEN : MINT);
+const liteCore = (cls = 'core') => `<rect class="${cls}" x="${C - 3}" y="${C - 3}" width="6" height="6" fill="${MAGENTA}"/>`;
+// Particles are 4 x 4 on the 32 grid so they still read as pixels at 14-22 px.
+const litePixel = (i) => `<rect class="q${i}" x="${C - 2}" y="${C - 2}" width="4" height="4" fill="${liteFill(i)}"/>\n`;
+const ring = (fn, steps) => Array.from({ length: steps + 1 }, (_, k) => fn(k / steps)).join(' ');
+
+// Thinking: the seven particles circle the centre, breathing in and out a little.
+function liteThinking() {
+  const dur = 3.2;
+  let style = `.core { ${ORIGIN} animation: core ${dur / 2}s ease-in-out infinite alternate; }
+@keyframes core { from { transform: scale(1); } to { transform: scale(.75); } }`;
+  let body = '';
+  for (let i = 0; i < LITE_N; i++) {
+    const a0 = (i / LITE_N) * Math.PI * 2;
+    const frames = ring((t) => {
+      const a = a0 + t * Math.PI * 2, r = 10 + Math.sin(t * Math.PI * 4 + i) * 1.5;
+      return `${f(t * 100)}% { transform: translate(${f(Math.cos(a) * r)}px, ${f(Math.sin(a) * r)}px); }`;
+    }, 16);
+    style += `
+.q${i} { animation: q${i} ${dur}s linear infinite; }
+@keyframes q${i} { ${frames} }`;
+    body += litePixel(i);
+  }
+  return svg('Assimilis thinking', style, body + liteCore());
+}
+
+// Loading: the seven particles gather into the centre (it grows as they land), then spread out again.
+function liteLoading() {
+  const dur = 2.2;
+  let style = `.core { ${ORIGIN} animation: core ${dur}s ease-in-out infinite; }
+@keyframes core { 0%, 30% { transform: scale(.5); } 50%, 62% { transform: scale(1.25); } 85%, 100% { transform: scale(.5); } }`;
+  let body = '';
+  for (let i = 0; i < LITE_N; i++) {
+    const a = (i / LITE_N) * Math.PI * 2 - Math.PI / 2, b = a + 0.8;
+    const p = (ang, r) => `translate(${f(Math.cos(ang) * r)}px, ${f(Math.sin(ang) * r)}px)`;
+    style += `
+.q${i} { animation: q${i} ${dur}s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes q${i} { 0% { transform: ${p(a, 12)}; opacity: .3; } 45% { transform: ${p(a + 0.4, 2)}; opacity: 1; } 60% { transform: ${p(a + 0.4, 2)}; opacity: 0; } 61% { transform: ${p(b, 3)}; opacity: 0; } 100% { transform: ${p(b + 0.4, 12)}; opacity: .3; } }`;
+    body += litePixel(i);
+  }
+  return svg('Assimilis loading', style, body + liteCore());
+}
+
+// Assimilating: the seven particles spiral into the centre one after another and it gulps.
+function liteAssimilating() {
+  const dur = 1.8;
+  let style = `.core { ${ORIGIN} animation: gulp ${dur / LITE_N * 2}s ease-in-out infinite; }
+@keyframes gulp { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2, .85); } }`;
+  let body = '';
+  for (let i = 0; i < LITE_N; i++) {
+    const a0 = (i / LITE_N) * Math.PI * 2;
+    const frames = ring((t) => {
+      const r = 13 * (1 - t) ** 1.3 + 1, a = a0 + t * 2.2;
+      return `${f(t * 100)}% { transform: translate(${f(Math.cos(a) * r)}px, ${f(Math.sin(a) * r)}px); opacity: ${t === 0 || t === 1 ? 0 : 1}; }`;
+    }, 8);
+    style += `
+.q${i} { animation: q${i} ${dur}s cubic-bezier(.5,0,.9,.6) ${f(-i * dur / LITE_N)}s infinite; }
+@keyframes q${i} { ${frames} }`;
+    body += litePixel(i);
+  }
+  return svg('Assimilis assimilating', style, body + liteCore());
+}
+
 for (const [name, text] of [['assimilis-eye-thinking.svg', thinking()], ['assimilis-eye-loading.svg', loading()],
-  ['assimilis-eye-assimilating.svg', assimilating()]]) {
+  ['assimilis-eye-assimilating.svg', assimilating()], ['assimilis-eye-lite-thinking.svg', liteThinking()],
+  ['assimilis-eye-lite-loading.svg', liteLoading()], ['assimilis-eye-lite-assimilating.svg', liteAssimilating()]]) {
   writeFileSync(join(OUT, name), text);
   console.log(name, text.length, 'bytes');
 }

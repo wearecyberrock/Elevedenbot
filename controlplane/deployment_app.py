@@ -33,7 +33,7 @@ class AccountDeployment:
   hes_path=self.application.hes is not None and path.startswith('/v1/hes/')
   # Businesses (shared records, people, directory): on unless ASSIMILIS_BUSINESS=0.
   hes_path=hes_path or (self.application.business is not None and path.startswith('/v1/business/'))
-  if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites','/v1/recover','/v1/password/change'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path and not hes_path and not (path=='/v1/users' or (method=='POST' and path.startswith('/v1/users/') and (path.endswith('/role') or path.endswith('/enabled')))):
+  if path not in {'/v1/login','/v1/register','/v1/logout','/v1/me','/v1/invites','/v1/recover','/v1/password/change','/v1/password/forgot','/v1/password/reset','/v1/email'} and not (method=='DELETE' and path.startswith('/v1/invites/')) and not hub_path and not key_path and not hes_path and not (path=='/v1/users' or (method=='POST' and path.startswith('/v1/users/') and (path.endswith('/role') or path.endswith('/enabled')))):
    return Application.reply(start_response,404,{'error':'not_found'},[('Content-Type','application/json'),('Cache-Control','no-store')])
   forwarded=env.get('HTTP_X_REAL_IP')
   if env.get('REMOTE_ADDR')=='127.0.0.1' and forwarded:

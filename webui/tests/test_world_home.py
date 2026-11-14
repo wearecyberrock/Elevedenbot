@@ -90,7 +90,8 @@ def test_sign_in_and_account_pages_use_the_design_language(page):
     html = (DEPLOY / f"{page}.html").read_text(encoding="utf-8")
     css = (DEPLOY / f"{page}.css").read_text(encoding="utf-8")
     js = (DEPLOY / f"{page}.js").read_text(encoding="utf-8")
-    assert "/assimilis/static/brand/assimilis-icon-64.png" in html
+    # The animated logo from the public brand path (signed-out visitors cannot load /assimilis/static/).
+    assert "/assimilis-brand/assimilis-logo-animated.svg" in html and "/assimilis/static/" not in html
     assert "--accent: #3d8c6e" in css and ':root[data-theme="light"]' in css and '[data-skin="charcoal"]' in css
     assert "#ed1637" not in css                                    # the old red Eden palette is gone
     assert "localStorage.getItem('hermes-theme')" in js and "localStorage.getItem('hermes-skin')" in js
@@ -102,13 +103,16 @@ def test_sign_in_and_account_pages_keep_every_control():
     for ident in ("login", "username", "password", "submit", "error", "show-register", "register", "invite-token",
                   "register-username", "register-password", "display-name", "register-submit", "register-error",
                   "show-signin", "reset-panel", "reset-form", "reset-password", "reset-confirm", "reset-submit",
-                  "reset-error", "reset-success", "registration-status"):
+                  "reset-error", "reset-success", "registration-status", "show-forgot", "forgot-panel", "forgot-form",
+                  "forgot-login", "code-form", "code", "code-password", "code-confirm", "resend", "register-email",
+                  "accept-privacy"):
         assert re.search(r'id="%s"' % ident, login), ident
     account = (DEPLOY / "account.html").read_text(encoding="utf-8")
     for ident in ("logout", "verification-status", "account-error", "account-panel", "account-username", "account-role",
                   "account-tenant", "account-status", "open-dashboard", "team-panel", "team-form", "creator-panel",
                   "launch-workspace", "invite-form", "invite-role", "invite-tenant", "invite-ttl", "issue-invite",
-                  "invite-list", "token-dialog", "issued-token", "copy-token", "close-token"):
+                  "invite-list", "token-dialog", "issued-token", "copy-token", "close-token", "email-panel", "email-form",
+                  "email-address", "email-password"):
         assert re.search(r'id="%s"' % ident, account), ident
 
 
@@ -200,3 +204,26 @@ def test_world_home_carries_the_csrf_token():
     assert "csrf_token_for_session(cookie_val)" in serve and "verify_session(cookie_val)" in serve
     assert "window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});" in serve
     assert '.replace("<", "\\\\u003c")' in serve                       # the token cannot close the script tag
+
+
+def test_sign_in_is_one_flat_centred_column_with_no_mascot():
+    html = (DEPLOY / "login.html").read_text(encoding="utf-8")
+    css = (DEPLOY / "login.css").read_text(encoding="utf-8")
+    assert "<aside" not in html and "mascot" not in html                     # owner: no mascot panel
+    assert "grid-template-columns" not in css and "box-shadow" not in css     # no split screen, no nested card
+    assert "Assimilis by Agentsar" in html and 'href="/assimilis-privacy"' in html
+    assert "Pick up where you left off." in html                              # the owner kept the words
+
+
+def test_privacy_page_covers_privacy_terms_and_licences():
+    html = (DEPLOY / "privacy.html").read_text(encoding="utf-8")
+    for anchor in ("summary", "collect", "ai", "google", "email", "help", "cookies", "keep", "security", "rights",
+                   "terms", "licences", "contact"):
+        assert f'id="{anchor}"' in html, anchor
+    assert "Limited Use requirements" in html                                 # Google's required statement
+    assert "PolyForm Noncommercial License 1.0.0" in html and "Required Notice: Copyright (c) 2026" in html
+    assert "VERSION 2026-11-14" in html
+    import sys
+    sys.path.insert(0, str(DEPLOY.parent.parent / "controlplane"))
+    import email_reset
+    assert email_reset.PRIVACY_VERSION == "2026-11-14"                         # acceptances record this version

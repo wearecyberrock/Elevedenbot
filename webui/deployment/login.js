@@ -26,8 +26,22 @@
   if (!response.ok) throw Error(typeof data.error === 'string' ? data.error : 'Request failed. Please try again.');
   return data;
  }
+ // One panel at a time: sign in, forgot password, create account.
+ function showPanel(name) {
+  for (const id of ['signin', 'forgot', 'register', 'reset']) byId(id + '-panel').hidden = id !== name;
+ }
+ function showForgot(show) {
+  showPanel(show ? 'forgot' : 'signin');
+  byId('forgot-error').textContent = ''; byId('code-error').textContent = '';
+  if (show) {
+   const typed = byId('username').value.trim();
+   if (typed && !byId('forgot-login').value) byId('forgot-login').value = typed;
+   byId('forgot-form').hidden = false; byId('code-form').hidden = true; byId('code-form').reset();
+   byId('forgot-heading').focus();
+  } else byId('username').focus();
+ }
  function showRegistration(show) {
-  byId('signin-panel').hidden = show; byId('register-panel').hidden = !show;
+  showPanel(show ? 'register' : 'signin');
   byId('error').textContent = ''; byId('register-error').textContent = '';
   byId('password').value = '';
   if (!show) byId('register').reset();
@@ -35,8 +49,7 @@
  }
  // keygenerate links carry the key in the fragment, which never reaches the server or its logs.
  if (recoveryToken) {
-  byId('signin-panel').hidden = true; byId('register-panel').hidden = true;
-  byId('reset-panel').hidden = false; byId('reset-heading').focus();
+  showPanel('reset'); byId('reset-heading').focus();
  } else if (invite) { showRegistration(true); byId('invite-token').value = invite; }
  byId('reset-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -70,13 +83,69 @@
   button.disabled = true; byId('register-error').textContent = '';
   try {
    const username = byId('register-username').value.trim();
+   if (!byId('accept-privacy').checked) throw Error('Please read and accept the privacy notice, terms and licences.');
+   const email = byId('register-email').value.trim();
    await api('register', {token: byId('invite-token').value.trim(), username,
-    password: byId('register-password').value, ...(byId('display-name').value.trim() ? {display_name: byId('display-name').value.trim()} : {})});
+    password: byId('register-password').value, accept_privacy: true, ...(email ? {email} : {}),
+    ...(byId('display-name').value.trim() ? {display_name: byId('display-name').value.trim()} : {})});
    showRegistration(false); byId('username').value = username;
    byId('registration-status').textContent = 'Account created. Sign in with your new username and password.';
    byId('password').focus();
-  } catch (error) { byId('register-error').textContent = error.message || 'Connection failed. Please try again.'; }
+  } catch (error) { byId('register-error').textContent = friendly(error.message) || 'Connection failed. Please try again.'; }
   finally { button.disabled = false; }
+ });
+ // Server errors are codes; say them in words.
+ function friendly(message) {
+  return ({invalid_request: 'Check the details and try again.', forbidden: 'That invitation is invalid, used or expired.',
+   retry_later: 'Too many attempts. Wait a few minutes, then try again.', authentication_required: 'Wrong username or password.'})[message] || message;
+ }
+ // Forgot password: email a 6-digit code, then set a new password with it.
+ let resendTimer = null;
+ function startResendTimer() {
+  const button = byId('resend'); let left = 60; button.disabled = true;
+  clearInterval(resendTimer);
+  const tick = () => { button.textContent = left > 0 ? `Send a new code (${left}s)` : 'Send a new code'; if (left-- <= 0) { button.disabled = false; clearInterval(resendTimer); } };
+  tick(); resendTimer = setInterval(tick, 1000);
+ }
+ async function requestCode() {
+  const login = byId('forgot-login').value.trim();
+  if (!login) { byId('forgot-error').textContent = 'Enter your username or email.'; return false; }
+  await api('password/forgot', {login});
+  return true;
+ }
+ byId('show-forgot').addEventListener('click', () => showForgot(true));
+ byId('forgot-back').addEventListener('click', () => showForgot(false));
+ byId('forgot-form').addEventListener('submit', async event => {
+  event.preventDefault(); const button = byId('forgot-submit'); button.disabled = true; byId('forgot-error').textContent = '';
+  try {
+   if (!await requestCode()) return;
+   byId('forgot-form').hidden = true; byId('code-form').hidden = false; startResendTimer(); byId('code').focus();
+  } catch (error) { byId('forgot-error').textContent = friendly(error.message) || 'Connection failed. Please try again.'; }
+  finally { button.disabled = false; }
+ });
+ byId('resend').addEventListener('click', async () => {
+  byId('code-error').textContent = '';
+  try { await requestCode(); byId('code-sent').textContent = 'A new code is on its way if an account matches. Only the newest code works.'; startResendTimer(); }
+  catch (error) { byId('code-error').textContent = friendly(error.message); }
+ });
+ byId('code-form').addEventListener('submit', async event => {
+  event.preventDefault(); byId('code-error').textContent = '';
+  const code = byId('code').value.trim(), password = byId('code-password').value;
+  if (!/^\d{6}$/.test(code)) { byId('code-error').textContent = 'Enter the 6-digit code from the email.'; return; }
+  if (password.length < 12 || password.length > 128) { byId('code-error').textContent = 'Use a password of 12–128 characters.'; return; }
+  if (password !== byId('code-confirm').value) { byId('code-error').textContent = 'The passwords must match.'; return; }
+  const button = byId('code-submit'); button.disabled = true;
+  try {
+   const login = byId('forgot-login').value.trim();
+   const result = await api('password/reset', {login, code, password});
+   if (result.changed !== true) throw Error('Invalid response');
+   byId('code-form').reset(); clearInterval(resendTimer); showForgot(false);
+   if (!login.includes('@')) byId('username').value = login;
+   byId('registration-status').textContent = 'Password changed. Sign in with your new password.';
+   byId(login.includes('@') ? 'username' : 'password').focus();
+  } catch (error) {
+   byId('code-error').textContent = error.message === 'retry_later' ? friendly('retry_later') : 'That code is wrong or expired. Check the newest email, or send a new code.';
+  } finally { button.disabled = false; }
  });
  byId('login').addEventListener('submit', async event => {
   event.preventDefault(); const button = byId('submit'); button.disabled = true; byId('error').textContent = '';
@@ -88,7 +157,7 @@
    if (!user || typeof user.role !== 'string') throw Error('Unable to verify your account. Please sign in again.');
    // Same native dashboard for every non-creator role, each in its own sealed workspace.
     location.replace(user.is_creator === true ? '/assimilis/' : '/assimilis-client/');
-  } catch (error) { byId('error').textContent = error.message || 'Connection failed. Please try again.'; }
+  } catch (error) { byId('error').textContent = friendly(error.message) || 'Connection failed. Please try again.'; }
   finally { button.disabled = false; }
  });
 })();

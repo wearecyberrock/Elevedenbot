@@ -1543,6 +1543,27 @@ class LinkService:
             return False
         return True
 
+    def send_system_email(self, to, subject, body):
+        """Account email from Assimilis itself (password codes): the creator's Gmail through the Google Bridge first,
+        else the creator's AgentMail inbox. Sent by AssimilisParallel (this service cannot open connections)."""
+        creator = self.store.tool_env(self.store.creator_id)
+        routes = []
+        url, token = creator.get('GOOGLE_BRIDGE_URL', ''), creator.get('GOOGLE_BRIDGE_TOKEN', '')
+        if url.startswith('https://script.google.com/') and token:
+            routes.append(dict(transport='bridge', url=url, token=token))
+        if creator.get('AGENTMAIL_API_KEY') and creator.get('AGENTMAIL_INBOX_ID'):
+            routes.append(dict(transport='agentmail', key=creator['AGENTMAIL_API_KEY'], inbox=creator['AGENTMAIL_INBOX_ID']))
+        if not routes:
+            log.warning('No system email route: connect the creator Gmail (Google Bridge) or an AgentMail inbox')
+            return False
+        for transport in routes:
+            reply = self.runner('send_email', {'id': self.store.creator_id}, timeout=90, to=to, subject=subject[:200],
+                                body=body[:20000], **transport)
+            if reply.get('ok'):
+                return True
+            log.warning('System email not sent (%s): %s', transport['transport'], str(reply.get('error'))[:200])
+        return False
+
     def hes_escalate_email(self, user_id, alarm, now):
         """Gmail step of the alarm chain: to the address the person set in HES (the operator's address for the
         creator if they set none), sent by send_email."""

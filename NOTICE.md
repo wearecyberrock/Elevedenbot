@@ -23,6 +23,7 @@ keep their own licence files, which must stay with any copy.
 | Obsidian plugin: Smart Connections | `assimilis-memory/.obsidian/plugins/smart-connections/` | Jobsi, Inc. | Smart Plugins licence (custom) |
 | Agent Reach (multi-platform reader) | `components/agent-reach/` | Neo Reid / Agent Eyes | MIT |
 | Dembrandt (design system extractor & MCP) | `components/dembrandt/` | Esa Juhana / thevangelist | MIT |
+| KaTeX (maths rendering) | `webui/static/vendor/katex/` | Khan Academy and contributors | MIT |
 | Mermaid (diagramming parser & headless renderer) | `components/mermaid/` | Knut Sveidqvist / Mermaid-JS contributors | MIT |
 | Aaron Marketing Skills (120 marketing skills suite) | `components/aaron-marketing/` | Aaron He Zhu | Apache-2.0 |
 

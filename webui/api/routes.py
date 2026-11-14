@@ -18037,6 +18037,29 @@ def _llm_update_summary(system_prompt: str, user_prompt: str, active_profile: st
         return str(result.get("final_response") or "").strip()
 
 
+def _handle_public_help_chat(handler) -> bool:
+    from api import public_help
+
+    origin = handler.headers.get("Origin") or ""
+    host = handler.headers.get("Host") or ""
+    if origin and origin not in (f"https://{host}", f"http://{host}"):
+        return j(handler, {"error": "forbidden"}, status=403)
+    if handler.headers.get("Sec-Fetch-Site") == "cross-site":
+        return j(handler, {"error": "forbidden"}, status=403)
+    peer = (handler.client_address or ("",))[0]
+    # Behind nginx the peer is loopback and the visitor's address is in X-Real-IP.
+    address = (handler.headers.get("X-Real-IP") or peer) if peer in ("127.0.0.1", "::1") else peer
+    try:
+        if int(handler.headers.get("Content-Length") or 0) > 16384:
+            handler.close_connection = True
+            return j(handler, {"error": "Message too large"}, status=413)
+        body = read_body(handler)
+    except Exception:
+        return j(handler, {"error": "Send JSON"}, status=400)
+    status, payload = public_help.answer(body, address, _llm_update_summary)
+    return j(handler, payload, status=status)
+
+
 def handle_post(handler, parsed) -> bool:
     """Handle all POST routes. Returns True if handled, False for 404."""
     diag = RequestDiagnostics.maybe_start("POST", parsed.path, logger=logger, print_fn=getattr(handler, '_safe_webui_print', None))
@@ -18082,6 +18105,13 @@ def handle_post(handler, parsed) -> bool:
                 extra_headers={"X-Replaced-By": "/api/bg-task-complete-ack"},
             )
             return True
+        finally:
+            if diag:
+                diag.finish()
+    # Public sign-in help chat (no session yet, so no CSRF token): same-origin only, no tools, rate limited.
+    if parsed.path == "/api/public/help-chat":
+        try:
+            return _handle_public_help_chat(handler)
         finally:
             if diag:
                 diag.finish()

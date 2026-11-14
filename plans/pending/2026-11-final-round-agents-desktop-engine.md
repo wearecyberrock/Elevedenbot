@@ -478,3 +478,40 @@ The owner kept the current logo and mascot over agy's review branch, and asked f
 * **Assimilating:** on `assimilate(...)` turns the chat says "Assimilating…" with pixels spiralling into the eye,
   and the mascot keeps inhaling (Kirby) instead of the thinking pose.
 * `webui/static/brand-review.html` (agy's review page) is removed; agy's draft PR is closed.
+
+### Sign-in, password reset by email, help AI, privacy (2026-11-14)
+
+Owner decisions: sign-in centred on a flat background with the welcome's animated logo on top (no mascot, no
+card), the same words; "Forgot password?" by emailed code (Gmail first, AgentMail if Gmail is unavailable); the
+help button a real AI for sign-in questions only; footer "Assimilis by Agentsar"; a full privacy, terms and
+licences page accepted at sign-up; low-detail indicators (one centre pixel, seven particles) in buttons, chat and
+object loading.
+
+* **Indicators:** `brand/assimilis-eye-lite-{thinking,loading,assimilating}.svg`; the World uses them everywhere,
+  the full eye stays on the boot screen.
+* **Sign-in page** (`webui/deployment/login.*`): one centred column, the animated logo from the new public path
+  `/assimilis-brand/` (signed-out visitors cannot load `/assimilis/static/`), Forgot password (username or email
+  → 6-digit code → new password), email and privacy acceptance at sign-up.
+* **Accounts service** (`controlplane/email_reset.py`, routes in `api.py`, allow-list in `deployment_app.py`):
+  * `POST /v1/password/forgot {login}`: the same answer whether or not an account matches; emails a code in the
+    background. 15 minutes, 5 tries, newest code only, 1 a minute and 5 an hour per account, hashed at rest.
+  * `POST /v1/password/reset {login, code, password}`: signs every session out.
+  * `GET/POST /v1/email`: own account; changing it needs the current password.
+  * `/v1/register` now requires `accept_privacy: true` (recorded with version 2026-11-14) and takes `email`.
+  * The creator is never reset by email.
+  * Sending: `LinkService.send_system_email` (the creator's Google Bridge Gmail, else the creator's AgentMail
+    inbox), carried out by AssimilisParallel because the accounts service cannot open connections.
+* **Help AI:** `webui/api/public_help.py` at `POST /api/public/help-chat`, public through nginx at
+  `/assimilis-help-chat` (no owner header, no cookies, `limit_req`). No tools; the auxiliary model (else the main
+  model with no toolsets); 8 messages per visitor per 10 minutes, 240 an hour; secrets refused before the model.
+  `help.js` falls back to the local guide when it is unavailable.
+* **Privacy, terms and licences:** `webui/deployment/privacy.html` (version 2026-11-14); KaTeX added to NOTICE.md.
+* **Fixed:** `/assimilis-brand.css` (client workspace styles) pointed at `static/assimilis.css`, deleted by the
+  classic retirement; it is now `webui/deployment/assimilis-brand.css`.
+
+**Owner steps on the server:**
+1. Install the updated nginx site (`webui/deployment/nginx-site.conf`, or `assimilis-nginx-site.conf` if that is the
+   one in use), then `nginx -t` and reload. It adds `/assimilis-brand/`, `/assimilis-help-chat` and the reset rate limit.
+2. Restart the accounts service and the web UI so the new routes load.
+3. Make sure the creator's Google Bridge (Gmail) or an AgentMail inbox is connected, or reset codes cannot be sent
+   (the server logs "No system email route").

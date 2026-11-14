@@ -22,6 +22,24 @@
   if (!response.ok) throw Error(typeof data.error === 'string' ? data.error : 'Request failed. Please try again.');
   return data;
  }
+ // Email for password resets: shown masked; changed only with the current password.
+ async function loadEmail() {
+  try {
+   const {email, masked} = await api('email');
+   byId('email-current').textContent = email ? 'Codes go to ' + masked + '.' : 'No email yet: add one so you can reset a forgotten password yourself.';
+   if (email && !byId('email-address').value) byId('email-address').value = email;
+  } catch (e) { byId('email-current').textContent = ''; }
+ }
+ byId('email-form').addEventListener('submit', async event => {
+  event.preventDefault(); byId('email-error').textContent = ''; byId('email-status').textContent = '';
+  const button = byId('email-save'); button.disabled = true;
+  try {
+   await api('email', 'POST', {email: byId('email-address').value.trim(), current_password: byId('email-password').value});
+   byId('email-password').value = ''; byId('email-status').textContent = 'Saved.'; await loadEmail();
+  } catch (e) {
+   byId('email-error').textContent = e.message === 'retry_later' ? 'Too many attempts. Wait a few minutes.' : 'Check the email address and your current password.';
+  } finally { button.disabled = false; }
+ });
  let isCreator = false;
  let canonicalCreator = false;
  let authEpoch = 0;
@@ -172,6 +190,8 @@
    byId('account-tenant').textContent = typeof user.tenant_id === 'string' ? user.tenant_id : 'No business assigned';
    byId('account-status').textContent = typeof user.status === 'string' ? user.status : 'Unknown';
    byId('account-panel').hidden = false;
+   // The creator's own recovery stays with the server, never email.
+   if (!(user.is_creator === true)) { byId('email-panel').hidden = false; loadEmail(); }
    if (selectedSession === 'creator' && user.role === 'developer') byId('open-dashboard').href = '/assimilis/';
    byId('verification-status').textContent = 'Account details verified with the server.';
    if (user.role === 'developer') {

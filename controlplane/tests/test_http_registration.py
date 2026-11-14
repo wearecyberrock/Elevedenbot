@@ -37,7 +37,7 @@ class RegistrationHttpTests(unittest.TestCase):
                 barrier=threading.Barrier(2)
                 def register(index):
                     barrier.wait(timeout=5)
-                    return index,request('POST','/v1/register',dict(token=token,username='client_'+str(index),password='Disposable-customer-http-pass'))[0]
+                    return index,request('POST','/v1/register',dict(token=token,username='client_'+str(index),password='Disposable-customer-http-pass',accept_privacy=True))[0]
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(register,range(2)))
                 self.assertEqual(sorted(status for _,status in results),[201,403])
                 winner=next(index for index,status in results if status==201)

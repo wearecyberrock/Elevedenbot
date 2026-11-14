@@ -1,4 +1,5 @@
-/* Assimilis help. Signed out: local, deterministic sign-in guidance (no network calls).
+/* Assimilis help. Signed out: an AI sign-in helper (POST /assimilis-help-chat: no tools, rate limited, nothing
+   stored), with the local guidance below as the fallback when it is unavailable.
    Signed in: a movable Chat button and window holding the person's real Assimilis chat. */
 (() => {
  'use strict';
@@ -65,11 +66,11 @@
   root.id = 'assimilis-help';
   root.innerHTML = `<button id="assimilis-help-open" type="button" aria-haspopup="dialog" aria-controls="assimilis-help-dialog">${login ? 'Need help signing in?' : 'Help & chat'}</button>
    <dialog id="assimilis-help-dialog" aria-labelledby="assimilis-help-heading">
-    <header><div id="assimilis-help-move" tabindex="0" role="button" aria-label="Move help window: drag or use arrow keys" title="Drag to move · Arrow keys also move the window"><h2 id="assimilis-help-heading">${login ? 'Need help signing in?' : 'How can we help?'}</h2><p>Guided support · not AI · Drag to move</p></div><button id="assimilis-help-close" type="button" aria-label="Close help">Close</button></header>
-    <p class="ah-notice">Local guidance only. I cannot check accounts, reset passwords or access any agent. Never share passwords, invitation keys, tokens or personal details here. Messages stay in this tab until reload.</p>
+    <header><div id="assimilis-help-move" tabindex="0" role="button" aria-label="Move help window: drag or use arrow keys" title="Drag to move · Arrow keys also move the window"><h2 id="assimilis-help-heading">${login ? 'Need help signing in?' : 'How can we help?'}</h2><p>AI helper · sign-in questions · Drag to move</p></div><button id="assimilis-help-close" type="button" aria-label="Close help">Close</button></header>
+    <p class="ah-notice">An AI answers sign-in questions. It cannot see, unlock or change accounts. Never type passwords, codes, invitation keys or tokens here. Nothing is saved; the chat ends when you leave the page.</p>
     <div id="assimilis-help-log" role="log" aria-label="Guided support conversation" aria-live="polite" tabindex="0"></div>
-    <div id="assimilis-help-topics" aria-label="Help topics"><button type="button">Sign in</button><button type="button">Invitation</button><button type="button">Password help</button></div>
-    <form id="assimilis-help-form"><label for="assimilis-help-input">Describe the issue, without private details</label><div class="ah-compose"><textarea id="assimilis-help-input" rows="2" maxlength="500" autocomplete="off" spellcheck="false" placeholder="For example: my invitation expired"></textarea><button id="assimilis-help-send" type="submit">Ask</button></div></form>
+    <div id="assimilis-help-topics" aria-label="Help topics"><button type="button">I can't sign in</button><button type="button">I forgot my password</button><button type="button">My invitation doesn't work</button></div>
+    <form id="assimilis-help-form"><label for="assimilis-help-input">Describe the issue, without private details</label><div class="ah-compose"><textarea id="assimilis-help-input" rows="2" maxlength="600" autocomplete="off" spellcheck="true" placeholder="Ask anything about signing in"></textarea><button id="assimilis-help-send" type="submit">Ask</button></div></form>
    </dialog>`;
   document.body.append(root);
   const get = id => document.getElementById('assimilis-help-' + id);
@@ -90,9 +91,35 @@
    window.visualViewport.addEventListener('resize', fitViewport);
    window.visualViewport.addEventListener('scroll', fitViewport);
   }
-  function message(text) {
-   const p = document.createElement('p'); p.textContent = text; get('log').append(p);
+  function message(text, who) {
+   const p = document.createElement('p'); p.textContent = text; if (who) p.className = 'ah-' + who; get('log').append(p);
    get('log').scrollTop = get('log').scrollHeight;
+   return p;
+  }
+  // The AI conversation (this tab only). The local answer() is the fallback and the secret filter.
+  const history = [];
+  let asking = false;
+  async function ask(text) {
+   if (asking) return;
+   const local = answer(text);
+   // Passwords, codes, keys and tokens never leave this tab (the server refuses them too).
+   if (/(?:password|passwd|token|secret|(?:api|invitation)[ -]?key)\s*(?:is\b|[:=])|\b(?:sk-|ghp_|github_pat_|Bearer\s|eyJ)[\w.-]+|[A-Za-z0-9_+/=-]{24,}|^\s*\d{6}\s*$/i.test(text)) {
+    message('Please don’t type passwords, codes, keys or tokens here. Use only the secure fields on the page. Describe what’s going wrong instead.', 'bot'); return;
+   }
+   message(text, 'me'); history.push({role: 'user', content: text.slice(0, 600)});
+   asking = true; get('send').disabled = true;
+   const wait = message('', 'bot ah-wait');
+   wait.innerHTML = '<img src="/assimilis-brand/assimilis-eye-lite-thinking.svg" width="20" height="20" alt=""> Thinking…';
+   try {
+    const r = await fetch('/assimilis-help-chat', {method: 'POST', credentials: 'omit', cache: 'no-store',
+     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({messages: history.slice(-8)})});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || typeof data.reply !== 'string') throw Error(typeof data.error === 'string' ? data.error : 'unavailable');
+    wait.remove(); message(data.reply, 'bot'); history.push({role: 'assistant', content: data.reply.slice(0, 600)});
+   } catch (e) {
+    wait.remove(); history.pop();
+    message((e.message && e.message !== 'unavailable' && !/fetch/i.test(e.message) ? e.message + ' ' : 'The AI helper is unavailable, so here is the guide: ') + local, 'bot');
+   } finally { asking = false; get('send').disabled = false; get('input').focus(); }
   }
   let lastTopic = '';
   function answer(text) {
@@ -106,7 +133,7 @@
    else if (/privacy|private|data/i.test(text)) lastTopic = 'privacy';
    else if (/password|forgot|reset|invit|register|sign.?up|sign.?in|login/i.test(text)) lastTopic = '';
    if (lastTopic) return guidance[lastTopic];
-   if (/password|forgot|reset/i.test(text)) return 'For a forgotten password, use the dedicated password recovery controls on the sign-in page if offered. Otherwise contact your inviter or account administrator through your usual trusted channel for the approved recovery process. Never send your password or a reset key in chat. I cannot reset it, verify an account exists or bypass sign-in.';
+   if (/password|forgot|reset/i.test(text)) return 'Click “Forgot password?” next to the Password label, enter your username or the email on your account, and we email you a 6-digit code (check spam). Enter it with a new password; it works for 15 minutes, once. No email on your account? Ask your creator for a recovery link. Never type your password or a code in this chat.';
    if (/invit|register|sign.?up|create.*account/i.test(text)) return 'To create an account, choose “Have an invitation? Create an account” on the sign-in page. Put the invitation key only in its secure field, not here. If it is expired, already used or rejected, ask your inviter for a fresh invitation through your usual trusted channel. I cannot validate invitations or confirm an account exists.';
    return 'Use your username and password only in the sign-in form. Check keyboard layout, Caps Lock and your password manager. If sign-in still fails, contact your inviter through your usual trusted channel. I cannot check whether an account exists or sign in for you. What happens: a rejected sign-in, an invitation problem, or a forgotten password?';
   }
@@ -115,9 +142,10 @@
   get('dialog').addEventListener('close', () => get('open').focus());
   get('form').addEventListener('submit', event => {
    event.preventDefault(); const text = get('input').value.trim(); if (!text) return;
-   get('input').value = ''; message(answer(text));
+   get('input').value = ''; ask(text);
   });
-  get('topics').addEventListener('click', event => { if (event.target.tagName === 'BUTTON') message(answer(event.target.textContent)); });
+  get('input').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); get('form').requestSubmit(); } });
+  get('topics').addEventListener('click', event => { if (event.target.tagName === 'BUTTON') ask(event.target.textContent); });
   const guidance = {
    hes: 'HES shows your life stats, quests and evidence. Open a quest to check its own deadline and status; this guide cannot change stats or mark work complete. If access is denied, use your own authorized account, not the creator workspace.',
    account: 'Your verified account controls your role and business access. Check the account page’s status. An invitation cannot grant creator access. If your role looks wrong, contact your inviter; this guide cannot change permissions or inspect another business.',
@@ -131,7 +159,7 @@
    if (/wahgwan/i.test(location.pathname)) return guidance.wahgwan;
    if (/privacy/i.test(location.pathname)) return guidance.privacy;
    if (!login) return guidance.connect;
-   return 'Tell me what is going wrong without sharing credentials. Choose a topic below or describe the symptom. This is guided support, not a live agent.';
+   return 'Hi! I can help you sign in, reset a forgotten password or use an invitation. What’s going wrong? (Never type a password or code here.)';
   }
   message(context());
  }

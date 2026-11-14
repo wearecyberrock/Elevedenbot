@@ -40,6 +40,9 @@ class Application:
         self.store = store
         from recovery import PasswordRecovery
         self.recovery = PasswordRecovery(store)
+        # Account email and "forgot password" codes; email goes out through the linked-phone engine when present.
+        from email_reset import EmailReset
+        self.email_reset = EmailReset(store, send=getattr(link, 'send_system_email', None))
         self.origin = origin
         self.host = parsed.netloc
         self._login_attempts = {}
@@ -77,11 +80,12 @@ class Application:
                     if not isinstance(body,dict): raise ValueError()
                 except (ValueError, UnicodeError):
                     return self.reply(start_response,400,{'error':'invalid_json'},headers)
-            if path in ('/v1/recover','/v1/password/change') and env.get('QUERY_STRING'):
+            if path in ('/v1/recover','/v1/password/change','/v1/password/forgot','/v1/password/reset','/v1/email') and env.get('QUERY_STRING'):
                 raise ValueError('Password query fields prohibited')
-            if method == 'POST' and path in ('/v1/login','/v1/register','/v1/recover','/v1/password/change'):
-                # This per-process admission limiter is not a distributed edge limiter.
-                address = env.get('REMOTE_ADDR','unknown')
+            if method == 'POST' and path in ('/v1/login','/v1/register','/v1/recover','/v1/password/change','/v1/password/forgot','/v1/password/reset','/v1/email'):
+                # This per-process admission limiter is not a distributed edge limiter. Emailed-code requests
+                # and redemptions have their own bucket so a reset does not lock the person out of signing in.
+                address = env.get('REMOTE_ADDR','unknown') + ('|reset' if path in ('/v1/password/forgot','/v1/password/reset') else '')
                 now = time.monotonic()
                 with self._login_lock:
                     self._login_attempts = {key:value for key,value in self._login_attempts.items() if value[1] > now}
@@ -95,10 +99,24 @@ class Application:
                     self.recovery.redeem(body['token'],body['password'])
                     return self.reply(start_response,200,{'changed':True},headers)
                 if path == '/v1/register':
-                    if set(body)-{'token','username','password','display_name'}:
+                    if set(body)-{'token','username','password','display_name','email','accept_privacy'}:
                         raise ValueError('Unsupported registration field')
-                    self.store.redeem_invite(body.get('token'),body.get('username'),body.get('password'),body.get('display_name'))
+                    if body.get('accept_privacy') is not True:
+                        raise ValueError('Please read and accept the privacy notice and terms')
+                    if body.get('email'):
+                        from email_reset import clean_email
+                        clean_email(body['email'])                    # refuse a bad address before redeeming
+                    user = self.store.redeem_invite(body.get('token'),body.get('username'),body.get('password'),body.get('display_name'))
+                    self.email_reset.on_register(user['id'], body.get('email') or None, accepted_privacy=True)
                     return self.reply(start_response,201,{'registered':True},headers)
+                if path == '/v1/password/forgot':
+                    if set(body) != {'login'}:
+                        raise ValueError('Enter your username or email')
+                    return self.reply(start_response,200,self.email_reset.request(body['login']),headers)
+                if path == '/v1/password/reset':
+                    if set(body) != {'login','code','password'}:
+                        raise ValueError('Invalid reset fields')
+                    return self.reply(start_response,200,self.email_reset.reset(body['login'],body['code'],body['password']),headers)
             if method == 'POST' and path == '/v1/login':
                 if set(body)-{'username','password'}:
                     raise ValueError('Unsupported login field')
@@ -116,6 +134,14 @@ class Application:
             actor = self.store.resolve_session(token)
             if not actor:
                 return self.reply(start_response,401,{'error':'authentication_required'},headers)
+            if path == '/v1/email' and method == 'GET':
+                from email_reset import mask
+                email = self.email_reset.email(actor)
+                return self.reply(start_response,200,{'email':email,'masked':mask(email)},headers)
+            if path == '/v1/email' and method == 'POST':
+                if set(body) != {'email','current_password'}:
+                    raise ValueError('Invalid email fields')
+                return self.reply(start_response,200,{'email':self.email_reset.set_email(actor,body['email'],body['current_password'])},headers)
             if method == 'POST' and path == '/v1/password/change':
                 if set(body) != {'current_password','password'}:
                     raise ValueError('Invalid password fields')

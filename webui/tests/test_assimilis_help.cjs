@@ -117,11 +117,11 @@ test('mobile touch can drag launcher and titlebar without accidental activation'
  await page.tap('#assimilis-help-close');await page.waitForFunction(()=>!document.querySelector('#assimilis-help-dialog').open,{timeout:2500});
 }));
 
-test('login has truthful guided support with invitation troubleshooting',()=>fixture('/assimilis-login',async page=>{
+test('login has a truthful AI sign-in helper that falls back to the guide',()=>fixture('/assimilis-login',async page=>{
  assert.ok(await page.$('#assimilis-help-open'),'floating help entry exists');
  await page.click('#assimilis-help-open');
  assert.equal(await page.$eval('#assimilis-help-heading',e=>e.textContent),'Need help signing in?');
- assert.match(await page.$eval('#assimilis-help-dialog',e=>e.textContent),/Guided support.*not AI/s);
+ assert.match(await page.$eval('#assimilis-help-dialog',e=>e.textContent),/AI helper.*cannot see, unlock or change accounts/s);
  await send(page,'My invitation expired');
  assert.match(await page.$eval('#assimilis-help-log',e=>e.textContent),/fresh invitation/i);
 }));

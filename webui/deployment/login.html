@@ -9,33 +9,65 @@
 </head>
 <body>
  <main>
-  <div class="brand"><img src="/assimilis/static/brand/assimilis-icon-64.png" width="40" height="40" alt=""><div class="wordmark">Assimilis<span>Agent workspace</span></div></div>
-  <p class="eyebrow">Your account · your workspace</p>
-  <h1>Pick up where<br>you left off.</h1>
-  <p class="intro">Sign in to your account, or create one with an invitation from your creator.</p>
+  <header class="hero">
+   <img class="logo" src="/assimilis-brand/assimilis-logo-animated.svg" width="88" height="88" alt="">
+   <div class="wordmark">Assimilis<span>Agent workspace</span></div>
+   <p class="eyebrow">Your account · your workspace</p>
+   <h1>Pick up where you left off.</h1>
+   <p class="intro">Sign in to your account, or create one with an invitation from your creator.</p>
+  </header>
   <p id="registration-status" role="status" aria-live="polite"></p>
+
   <section id="signin-panel" aria-label="Sign in">
    <form id="login">
     <label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="48" autocapitalize="none" spellcheck="false">
-    <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128">
-    <button id="submit" type="submit">Sign in →</button>
+    <div class="label-row"><label for="password">Password</label><button class="link" id="show-forgot" type="button">Forgot password?</button></div>
+    <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+    <button id="submit" type="submit">Sign in</button>
     <p id="error" role="alert"></p>
    </form>
+   <div class="divider"><span>New here?</span></div>
    <button class="secondary" id="show-register" type="button">Have an invitation? Create an account</button>
   </section>
+
+  <section id="forgot-panel" aria-labelledby="forgot-heading" hidden>
+   <h2 id="forgot-heading" tabindex="-1">Reset your password</h2>
+   <form id="forgot-form">
+    <p class="intro">Enter your username or the email on your account. We email you a 6-digit code.</p>
+    <label for="forgot-login">Username or email</label><input id="forgot-login" autocomplete="username" required maxlength="254" autocapitalize="none" spellcheck="false">
+    <button id="forgot-submit" type="submit">Email me a code</button>
+    <p id="forgot-error" role="alert"></p>
+   </form>
+   <form id="code-form" hidden>
+    <p class="intro" id="code-sent" role="status">If an account with an email matches, a code is on its way. It works for 15 minutes, once.</p>
+    <label for="code">6-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6" spellcheck="false">
+    <label for="code-password">New password</label><input id="code-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="code-help">
+    <p id="code-help" class="note">Use 12–128 characters. Do not reuse another account's password.</p>
+    <label for="code-confirm">Confirm new password</label><input id="code-confirm" type="password" autocomplete="new-password" required minlength="12" maxlength="128">
+    <button id="code-submit" type="submit">Save new password</button>
+    <p id="code-error" role="alert"></p>
+    <button class="link" id="resend" type="button" disabled>Send a new code</button>
+   </form>
+   <p class="note">No email on your account yet, or you are the creator? Ask your creator for a recovery link.</p>
+   <button class="secondary" id="forgot-back" type="button">Back to sign in</button>
+  </section>
+
   <section id="register-panel" aria-labelledby="register-heading" hidden>
    <h2 id="register-heading" tabindex="-1">Create your account</h2>
    <p class="intro" id="invitation-help">Your invitation sets your role and business. It is checked and redeemed only when you create the account.</p>
    <form id="register">
     <label for="invite-token">Invitation key</label><input id="invite-token" name="token" required autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="invitation-help">
     <label for="register-username">Username</label><input id="register-username" name="username" autocomplete="username" required maxlength="48" autocapitalize="none" spellcheck="false">
+    <label for="register-email">Email <span class="muted">(for password resets)</span></label><input id="register-email" name="email" type="email" autocomplete="email" maxlength="254" spellcheck="false">
     <label for="register-password">Password</label><input id="register-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="password-help">
     <p class="note" id="password-help">Use 12–128 characters. Do not reuse another account's password.</p>
     <label for="display-name">Display name <span class="muted">(optional)</span></label><input id="display-name" name="display_name" autocomplete="nickname" maxlength="80">
+    <label class="check"><input id="accept-privacy" type="checkbox" required> <span>I have read and accept the <a href="/assimilis-privacy" target="_blank" rel="noopener">privacy notice, terms and licences</a>.</span></label>
     <button id="register-submit" type="submit">Create account</button><p id="register-error" role="alert"></p>
    </form>
    <button id="show-signin" class="secondary" type="button">Back to sign in</button>
   </section>
+
   <section id="reset-panel" aria-labelledby="reset-heading" hidden>
    <h2 id="reset-heading" tabindex="-1">Choose a new password</h2>
    <p class="intro">Your password stays unchanged until you submit this form. Recovery links expire and can only be used once.</p>
@@ -49,9 +81,8 @@
    <p id="reset-success" role="status" hidden>Password updated. All previous sign-ins have been revoked.</p>
    <a id="reset-signin" href="/assimilis-login">Back to sign in</a>
   </section>
-  <p class="note">Forgot your password? Ask your creator privately for a recovery link. Never share your password. Access follows your verified server account.</p>
-  <footer>Assimilis by Shakir Russell · Built on Hermes Agent by Nous Research</footer>
+
+  <footer>Assimilis by Agentsar · <a href="/assimilis-privacy" target="_blank" rel="noopener">Privacy, terms &amp; licences</a></footer>
  </main>
- <aside aria-hidden="true"><div class="plate"><img src="/assimilis/static/brand/assimilis-mascot-256.png" alt=""></div><p>CONTROLLED<br>ASSIMILATION</p></aside>
 </body>
 </html>

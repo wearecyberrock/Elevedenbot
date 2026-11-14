@@ -151,7 +151,8 @@
   // assimilating = pixels spiralling into the eye.
   function eyeIcon(kind, size) {
     const s = size || 16;
-    return `<img class="aw-eye aw-eye-${kind}" src="brand/assimilis-eye-${kind}.svg" width="${s}" height="${s}" alt="" aria-hidden="true">`;
+    // Low detail (one centre pixel, seven particles) everywhere in the World; the full eye is for the boot screen.
+    return `<img class="aw-eye aw-eye-${kind}" src="brand/assimilis-eye-lite-${kind}.svg" width="${s}" height="${s}" alt="" aria-hidden="true">`;
   }
   function loadingHtml(text, tag, cls) {
     const t = tag || 'div';

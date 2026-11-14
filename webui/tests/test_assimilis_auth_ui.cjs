@@ -74,8 +74,9 @@ test('invitation registration is redeemed only with full details then signs in',
  await f.fill('#register-username','new-user'); await f.fill('#register-password','short');
  await f.page.click('#register-submit'); assert.equal(f.calls.length,0,'short passwords must not submit');
  await f.fill('#register-password','fixture-password-123'); await f.fill('#display-name','New user');
- await f.page.click('#register-submit'); await f.wait(()=>document.getElementById('registration-status').textContent.includes('Account created'));
- assert.deepEqual(f.calls[0].body,{token:'fixture-registration-key',username:'new-user',password:'fixture-password-123',display_name:'New user'});
+ await f.page.click('#register-submit'); await sleep(100); assert.equal(f.calls.length,0,'the privacy notice must be accepted first');
+ await f.page.click('#accept-privacy'); await f.page.click('#register-submit'); await f.wait(()=>document.getElementById('registration-status').textContent.includes('Account created'));
+ assert.deepEqual(f.calls[0].body,{token:'fixture-registration-key',username:'new-user',password:'fixture-password-123',accept_privacy:true,display_name:'New user'});
  assert.equal(f.calls[0].endpoint,'register'); assert.equal(await f.page.$eval('#invite-token',e=>e.value),'');
  assert.equal(await f.page.$eval('#username',e=>e.value),'new-user');
  await f.fill('#password','fixture-password-123'); await f.page.click('#submit'); await f.wait(()=>location.pathname==='/assimilis-client/');
@@ -96,7 +97,7 @@ test('registration and sign-in errors are accessible text without redirect',asyn
  await f.open('login'); await f.fill('#username','fixture-user'); await f.fill('#password','wrong'); await f.page.click('#submit');
  await f.wait(()=>document.getElementById('error').textContent.length>0); assert.equal(new URL(f.page.url()).pathname,'/assimilis-login');
  await f.page.click('#show-register'); await f.fill('#invite-token','invalid-key'); await f.fill('#register-username','new-user'); await f.fill('#register-password','fixture-password-123');
- await f.page.click('#register-submit'); await f.wait(()=>document.getElementById('register-error').textContent.length>0);
+ await f.page.click('#accept-privacy'); await f.page.click('#register-submit'); await f.wait(()=>document.getElementById('register-error').textContent.length>0);
  assert.equal(await f.page.$eval('#register-submit',e=>e.disabled),false); assert.equal(f.errors.length,0);
  }finally{await f.close();}
 });
@@ -193,7 +194,7 @@ test('logout clears keys and fences a pending invitation response',async()=>{
 });
 test('blank optional display name is omitted for server-side username fallback',async()=>{
  const f=await fixture();try{
- await f.open('login');await f.page.click('#show-register');await f.fill('#invite-token','fixture-registration-key');await f.fill('#register-username','new-user');await f.fill('#register-password','fixture-password-123');await f.page.click('#register-submit');await f.wait(()=>document.getElementById('registration-status').textContent.includes('Account created'));
+ await f.open('login');await f.page.click('#show-register');await f.fill('#invite-token','fixture-registration-key');await f.fill('#register-username','new-user');await f.fill('#register-password','fixture-password-123');await f.page.click('#accept-privacy');await f.page.click('#register-submit');await f.wait(()=>document.getElementById('registration-status').textContent.includes('Account created'));
  await sleep(150);const call=f.calls.find(x=>x.endpoint==='register');assert.ok(call);assert.equal(Object.hasOwn(call.body,'display_name'),false);
  }finally{await f.close();}
 });

@@ -20,6 +20,9 @@
 #assimilis-help-log { flex:1 1 0; min-height:32px; overflow-y:auto; overscroll-behavior:contain; border:1px solid var(--ah-line); border-radius:12px; padding:10px; scrollbar-gutter:stable; }
 #assimilis-help-log p { margin:0 0 12px; padding:10px; background:var(--raised,#241d2a); border-radius:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
 #assimilis-help-log p:last-child { margin-bottom:0; }
+#assimilis-help-log p.ah-me { margin-left:18%; background:var(--ah-accent,#3d8c6e); color:#fff; }
+#assimilis-help-log p.ah-wait { display:flex; align-items:center; gap:8px; color:var(--ah-muted); }
+#assimilis-help-log p.ah-wait img { flex:none; image-rendering:pixelated; }
 #assimilis-help-topics, #assimilis-help-dialog .ah-handoff { display:flex; gap:6px; flex-wrap:wrap; flex:none; }
 #assimilis-help-topics button, #assimilis-help-dialog .ah-handoff :is(button,a) { font-size:12px; padding:6px 8px; min-height:36px; }
 #assimilis-help-form { margin:0; flex:none; }

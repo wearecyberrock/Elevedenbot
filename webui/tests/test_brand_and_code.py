@@ -160,7 +160,8 @@ def test_mascot_has_no_tip_lights_and_eats_with_a_kirby_inhale():
 def test_eye_indicators_are_generated_pixel_svgs_that_rest_under_reduced_motion():
     import subprocess
     gen = REPO / "scripts" / "gen_brand_eye_svg.mjs"
-    before = {k: (STATIC / "brand" / f"assimilis-eye-{k}.svg").read_text() for k in ("thinking", "loading", "assimilating")}
+    kinds = ("thinking", "loading", "assimilating", "lite-thinking", "lite-loading", "lite-assimilating")
+    before = {k: (STATIC / "brand" / f"assimilis-eye-{k}.svg").read_text() for k in kinds}
     subprocess.run(["node", str(gen)], check=True, capture_output=True, timeout=60)
     for kind, text in before.items():
         assert (STATIC / "brand" / f"assimilis-eye-{kind}.svg").read_text() == text, f"{kind} is out of date: run {gen.name}"
@@ -178,5 +179,14 @@ def test_the_world_uses_the_eye_for_thinking_loading_and_assimilating():
     assert 'id="awBoot"' in html and "assimilis-eye-loading.svg" in html and "finishBoot" in js
     assert "<span class=\"spin\">" not in js                                          # the old spinning spark
     sw = (STATIC / "service_worker.js").read_text(encoding="utf-8")
-    assert all(f"brand/assimilis-eye-{k}.svg" in sw for k in ("thinking", "loading", "assimilating"))
+    assert all(f"brand/assimilis-eye-{k}.svg" in sw for k in ("loading", "lite-thinking", "lite-loading", "lite-assimilating"))
+    assert "assimilis-eye-lite-${kind}.svg" in js                                     # low detail in the World
+
+
+def test_low_detail_eye_is_one_centre_pixel_and_seven_particles():
+    import re
+    for kind in ("thinking", "loading", "assimilating"):
+        svg = (STATIC / "brand" / f"assimilis-eye-lite-{kind}.svg").read_text()
+        assert len(re.findall(r'<rect class="q\d"', svg)) == 7 and svg.count('<rect class="core"') == 1, kind
+        assert "radialGradient id" not in svg.split("</defs>")[1]                      # no glow drawn
     assert not (STATIC / "brand-review.html").exists()
