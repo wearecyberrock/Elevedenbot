@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   transcribe: (base64, mime) => ipcRenderer.invoke('assimilis:transcribe', String(base64 || ''), String(mime || '')),
   settings: () => ipcRenderer.invoke('assimilis:settings'),
   setOrigin: (origin) => ipcRenderer.invoke('assimilis:set-origin', String(origin || '')),
+  setShortcuts: (keys) => ipcRenderer.invoke('assimilis:set-shortcuts', Object.assign({}, keys || {})),
   openWorld: () => ipcRenderer.send('assimilis:open-world'),
   openQuick: (listenNow) => ipcRenderer.send('assimilis:quick', !!listenNow),
   hideQuick: () => ipcRenderer.send('assimilis:hide-quick'),

@@ -9,14 +9,43 @@ const DEFAULTS = Object.freeze({
   size: 'medium',        // the character: small | medium | large
   follow: true,          // drift near the cursor (click-through); off = stays where it is dragged
   visible: true,
-  position: null         // where it was left when follow is off
+  position: null,        // where it was left when follow is off
+  quickAnchor: null,     // where the quick box was dragged to: its left edge and its bottom (it grows upwards)
+  shortcuts: null        // the owner's own shortcuts (Settings); null = the defaults below
 });
+// Owner, 2026-11-14: Ctrl+Alt+Space clashed; Ctrl+Shift+Space asks. All of them can be changed in Settings.
 const SHORTCUTS = Object.freeze({
-  ask: 'CommandOrControl+Alt+Space',   // the quick box by the cursor
-  talk: 'CommandOrControl+Alt+V',      // the quick box, already listening
-  buddy: 'CommandOrControl+Alt+A',     // show or hide the character
-  world: 'CommandOrControl+Alt+W'      // the Assimilis World window
+  ask: 'CommandOrControl+Shift+Space',      // the quick box
+  talk: 'CommandOrControl+Shift+Alt+Space', // the quick box, already listening
+  buddy: 'CommandOrControl+Shift+Alt+A',    // show or hide the character
+  world: 'CommandOrControl+Shift+Alt+W'     // the Assimilis World window
 });
+
+// A global shortcut Electron accepts: one or more modifiers, then exactly one key.
+const MODIFIERS = ['CommandOrControl', 'CmdOrCtrl', 'Command', 'Cmd', 'Control', 'Ctrl', 'Alt', 'Option', 'AltGr', 'Shift', 'Super', 'Meta'];
+const KEYS = /^([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Backspace|Delete|Insert|Return|Enter|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Plus|[`\-=\[\];',./\\])$/;
+function isShortcut(value) {
+  const parts = String(value || '').split('+').map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return false;
+  const key = parts.pop();
+  if (!KEYS.test(key.length === 1 ? key.toUpperCase() : key)) return false;
+  return parts.every((m) => MODIFIERS.includes(m)) && new Set(parts).size === parts.length;
+}
+function effectiveShortcuts(settings) {
+  const own = (settings && settings.shortcuts) || {};
+  const out = {};
+  for (const name of Object.keys(SHORTCUTS)) out[name] = isShortcut(own[name]) ? own[name] : SHORTCUTS[name];
+  return out;
+}
+// Where the quick box goes: where it was dragged to (kept on screen), else just under the cursor.
+function quickBoxPlace(anchor, cursor, width, height, area) {
+  const x = anchor ? anchor.x : cursor.x - Math.round(width / 2);
+  const bottom = anchor ? anchor.bottom : cursor.y + 28 + height;
+  return {
+    x: Math.min(Math.max(x, area.x), area.x + area.width - width),
+    y: Math.min(Math.max(bottom - height, area.y), area.y + area.height - height)
+  };
+}
 
 // Only https (or http on this machine, for development). No path, query or credentials: just the origin.
 function normaliseOrigin(input) {
@@ -87,6 +116,12 @@ function cleanSettings(obj) {
   if (typeof obj.follow === 'boolean') out.follow = obj.follow;
   if (typeof obj.visible === 'boolean') out.visible = obj.visible;
   if (obj.position && Number.isFinite(obj.position.x) && Number.isFinite(obj.position.y)) out.position = { x: Math.round(obj.position.x), y: Math.round(obj.position.y) };
+  if (obj.quickAnchor && Number.isFinite(obj.quickAnchor.x) && Number.isFinite(obj.quickAnchor.bottom)) out.quickAnchor = { x: Math.round(obj.quickAnchor.x), bottom: Math.round(obj.quickAnchor.bottom) };
+  if (obj.shortcuts && typeof obj.shortcuts === 'object') {
+    const own = {};
+    for (const name of Object.keys(SHORTCUTS)) if (isShortcut(obj.shortcuts[name])) own[name] = String(obj.shortcuts[name]);
+    if (Object.keys(own).length) out.shortcuts = own;
+  }
   return out;
 }
 
@@ -102,13 +137,24 @@ function saveSettings(file, settings) {
   return clean;
 }
 
+// Provider errors in plain words (owner, 2026-11-14: a raw "Error code: 401 ... expired_secret_key" reached the box).
+function friendlyError(raw, what) {
+  const text = String(raw || '');
+  const job = what || 'that';
+  if (/expired/i.test(text) && /key/i.test(text)) return `The AI key used for ${job} has expired. Renew it in World > Settings > Providers.`;
+  if (/\b401\b|invalid[_ ]api[_ ]key|incorrect api key|unauthori[sz]ed/i.test(text)) return `The AI key used for ${job} was refused. Check it in World > Settings > Providers.`;
+  if (/\b429\b|rate.?limit|quota|insufficient[_ ]quota|billing/i.test(text)) return `The AI provider for ${job} is out of quota or busy. Try again soon, or add a backup model in Settings.`;
+  if (/ECONNREFUSED|ENOTFOUND|network|timed? ?out|fetch failed/i.test(text)) return `Could not reach the AI for ${job}. Check the connection (or that your local model is running).`;
+  return text.replace(/\s+/g, ' ').slice(0, 220);
+}
+
 // Text that goes from the quick box into the World: trimmed and bounded.
 function cleanQuestion(text) {
   return String(text == null ? '' : text).replace(/\u0000/g, '').trim().slice(0, 20000);
 }
 
 module.exports = {
-  SIZES, DEFAULTS, SHORTCUTS,
+  SIZES, DEFAULTS, SHORTCUTS, isShortcut, effectiveShortcuts, quickBoxPlace,
   normaliseOrigin, worldUrl, isSameOrigin, isExternalLink, sizeOf,
-  followStep, clampToArea, quickBoxPosition, cleanSettings, loadSettings, saveSettings, cleanQuestion
+  followStep, clampToArea, quickBoxPosition, cleanSettings, friendlyError, loadSettings, saveSettings, cleanQuestion
 };

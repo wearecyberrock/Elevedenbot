@@ -73,6 +73,7 @@
     desk.hideQuick();
   });
   $('world').addEventListener('click', () => desk.openWorld());
+  $('close').addEventListener('click', () => { if (busy) desk.stop(); desk.hideQuick(); });
 
   if (desk) {
     desk.onQuickOpen((opts) => {
@@ -80,7 +81,7 @@
       if (opts && opts.listen) { if (rec) stopTalking(); else startTalking(); }
     });
     desk.settings().then((s) => {
-      if (s && s.shortcuts) $('hint').textContent = `Enter to ask · Esc closes or stops · ${s.shortcuts.talk.replace('CommandOrControl', 'Ctrl')} to talk`;
+      if (s && s.shortcuts) $('hint').textContent = `Enter to ask · Esc closes or stops · ${s.shortcuts.talk.replace('CommandOrControl', 'Ctrl')} to talk · drag the top bar to move`;
     });
   }
   fit();

@@ -16,6 +16,15 @@
   input:focus-visible { outline: 2px solid var(--green-hi); }
   #go { margin-top: 12px; width: 100%; padding: 10px; background: var(--green); border-color: var(--green); font-weight: 600; }
   #err { color: #ff8fb8; min-height: 20px; margin-top: 8px; font-size: 13px; }
+  #f, #keys { display: block; }
+  .keys { text-align: left; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .keys h2 { font-size: 15px; margin: 0 0 4px; } .keys p { margin: 0 0 10px; font-size: 12.5px; }
+  .keys label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; margin: 6px 0; }
+  .keys input { width: 220px; padding: 7px 9px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  .row button { padding: 8px 12px; } #k-save { background: var(--green); border-color: var(--green); font-weight: 600; }
+  #kmsg { font-size: 12.5px; min-height: 18px; margin-top: 6px; color: var(--dim); }
+  kbd { background: #222a38; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font: 12px ui-monospace, monospace; }
 </style>
 </head>
 <body>
@@ -27,6 +36,16 @@
     <input id="origin" type="url" inputmode="url" placeholder="https://your-assimilis.example" aria-label="Assimilis address" required>
     <button id="go" type="submit">Connect</button>
     <div id="err" role="alert"></div>
+  </form>
+  <form id="keys" class="keys">
+    <h2>Shortcuts</h2>
+    <p>Modifiers and one key, e.g. <kbd>Ctrl+Shift+Space</kbd>. If another app already uses one, you will be told.</p>
+    <label>Ask <input id="k-ask" spellcheck="false"></label>
+    <label>Talk <input id="k-talk" spellcheck="false"></label>
+    <label>Show or hide the character <input id="k-buddy" spellcheck="false"></label>
+    <label>Open the World <input id="k-world" spellcheck="false"></label>
+    <div class="row"><button type="button" id="k-reset" class="ghost">Defaults</button><button type="submit" id="k-save">Save shortcuts</button></div>
+    <div id="kmsg" role="status"></div>
   </form>
 </main>
 <script src="brand/assimilis-logo-live.js"></script>

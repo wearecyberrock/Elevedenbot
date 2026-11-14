@@ -34,10 +34,12 @@ app icon is the icon without the eye.
 
 | Shortcut | Does |
 | --- | --- |
-| Ctrl+Alt+Space (⌘⌥Space) | the quick box by the cursor: type, Enter asks, Esc closes or stops the answer |
-| Ctrl+Alt+V | the quick box, already listening (press again to stop and ask); or hold the mic button |
-| Ctrl+Alt+A | show or hide the character |
-| Ctrl+Alt+W | the Assimilis World window |
+| Ctrl+Shift+Space (⌘⇧Space) | the quick box: type, Enter asks, Esc closes or stops the answer |
+| Ctrl+Shift+Alt+Space | the quick box, already listening (press again to stop and ask); or hold the mic button |
+| Ctrl+Shift+Alt+A | show or hide the character |
+| Ctrl+Shift+Alt+W | the Assimilis World window |
+
+All shortcuts can be changed in the tray menu under **Settings (address, shortcuts)**.
 
 The answer shows under the box. If the box was closed, the answer comes as a notification. Voice is transcribed by
 your Assimilis server, and replies are read aloud when voice is on in the World's Settings. Memory, reminders

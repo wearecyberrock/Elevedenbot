@@ -55,7 +55,7 @@ test('settings survive a restart and bad values fall back to safe defaults', () 
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
   const back = core.loadSettings(file);
-  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 } });
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null });
   fs.writeFileSync(file, '{"origin":"http://evil.example","size":"huge","follow":"yes"}');
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   fs.writeFileSync(file, 'not json');
@@ -100,4 +100,39 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   assert.ok(fs.existsSync(path.join(ROOT, 'package-lock.json')));
   const all = ['main.js', 'preload.js', 'lib/core.js', 'app/buddy.js', 'app/quick.js', 'app/setup.js'].map(read).join('\n');
   assert.ok(!/roamies|gg-agent|AGPL/i.test(all));
+});
+
+test('shortcuts: Ctrl+Shift+Space by default, the owner can change them, bad ones are refused', () => {
+  assert.equal(core.SHORTCUTS.ask, 'CommandOrControl+Shift+Space');
+  assert.ok(core.isShortcut('CommandOrControl+Shift+K') && core.isShortcut('Alt+F9') && core.isShortcut('Ctrl+Shift+Space'));
+  assert.ok(!core.isShortcut('Ctrl+A+S+K'));                 // a chord of letters is not a global shortcut
+  assert.ok(!core.isShortcut('Space') && !core.isShortcut('Shift+Shift+A') && !core.isShortcut('Hyper+A'));
+  const s = core.cleanSettings({ shortcuts: { ask: 'Alt+Shift+K', talk: 'nonsense', extra: 'Ctrl+X' } });
+  assert.deepEqual(s.shortcuts, { ask: 'Alt+Shift+K' });
+  assert.deepEqual(core.effectiveShortcuts(s), Object.assign({}, core.SHORTCUTS, { ask: 'Alt+Shift+K' }));
+});
+
+test('the quick box stays where it was dragged and grows upwards; else it opens under the cursor', () => {
+  const area = { x: 0, y: 0, width: 1366, height: 728 };
+  assert.deepEqual(core.quickBoxPlace({ x: 300, bottom: 700 }, { x: 5, y: 5 }, 460, 132, area), { x: 300, y: 568 });
+  assert.deepEqual(core.quickBoxPlace({ x: 300, bottom: 700 }, { x: 5, y: 5 }, 460, 400, area), { x: 300, y: 300 });
+  assert.deepEqual(core.quickBoxPlace(null, { x: 683, y: 300 }, 460, 132, area), { x: 453, y: 328 });
+  assert.deepEqual(core.quickBoxPlace({ x: 5000, bottom: 9000 }, { x: 0, y: 0 }, 460, 132, area), { x: 906, y: 596 });
+  const back = core.cleanSettings({ quickAnchor: { x: 10.2, bottom: 600 } });
+  assert.deepEqual(back.quickAnchor, { x: 10, bottom: 600 });
+});
+
+test('provider errors are explained in plain words', () => {
+  assert.match(core.friendlyError("API error: Error code: 401 - {'error': {'message': 'Your API key has expired.', 'code': 'expired_secret_key'}}", 'voice'), /has expired\. Renew it in World > Settings > Providers/);
+  assert.match(core.friendlyError('Error code: 401 invalid_api_key', 'answers'), /was refused/);
+  assert.match(core.friendlyError('429 insufficient_quota'), /out of quota/);
+  assert.match(core.friendlyError('connect ECONNREFUSED 127.0.0.1:11434'), /local model is running/);
+});
+
+test('the quick box has a close button, a drag bar, and the answer above the input', () => {
+  const html = read('app/quick.html');
+  assert.ok(html.indexOf('id="answer"') < html.indexOf('id="form"'));
+  assert.match(html, /id="close" aria-label="Close"/);
+  assert.match(read('app/quick.css'), /#head \{[^}]*-webkit-app-region: drag/);
+  assert.match(read('main.js'), /quickWin\.setBounds\(\{ x, y: Math\.max\(area\.y, bottom - height\)/);
 });

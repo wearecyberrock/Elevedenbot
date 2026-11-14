@@ -15,7 +15,7 @@ const PARTITION = 'persist:assimilis';
 let settingsFile = '';
 let settings = core.cleanSettings(null);
 let buddyWin = null, quickWin = null, worldWin = null, setupWin = null, tray = null;
-let followTimer = null, quitting = false, asking = false;
+let followTimer = null, quitting = false, asking = false, quickBottom = 0, quickMovedByUs = 0;
 
 const webPrefs = (extra) => Object.assign({
   contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false
@@ -144,7 +144,7 @@ async function ask(text) {
     if (!quickWin || !quickWin.isVisible()) notify(out);
     return { ok: true, answer: out };
   } catch (e) {
-    return { ok: false, error: 'The World could not answer: ' + String((e && e.message) || e).slice(0, 200) };
+    return { ok: false, error: core.friendlyError((e && e.message) || e, 'answers') };
   } finally {
     asking = false;
     buddySay('buddy:thinking', false);
@@ -167,7 +167,7 @@ async function transcribe(b64, mime) {
     const text = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.transcribeAudio(${JSON.stringify(b64)}, ${JSON.stringify(type)})`, true);
     return { ok: true, text: String(text || '') };
   } catch (e) {
-    return { ok: false, error: 'Could not hear that: ' + String((e && e.message) || e).slice(0, 200) };
+    return { ok: false, error: core.friendlyError((e && e.message) || e, 'voice (speech to text)') };
   }
 }
 
@@ -185,6 +185,13 @@ function createQuick() {
     transparent: true, backgroundColor: '#00000000', hasShadow: true, title: 'Ask Assimilis', webPreferences: localPrefs()
   });
   quickWin.loadFile(path.join(APP_DIR, 'quick.html'));
+  // Dragged by its top bar: remember where (its left edge and bottom, so a long answer grows upwards).
+  quickWin.on('moved', () => {
+    if (!quickWin || Date.now() - quickMovedByUs < 600) return;     // our own placing is not a drag
+    const [x, y] = quickWin.getPosition(); const [, h] = quickWin.getSize();
+    quickBottom = y + h;
+    settings.quickAnchor = { x, bottom: quickBottom }; save();
+  });
   quickWin.on('blur', () => { if (quickWin && !quickWin.webContents.isDevToolsOpened() && !asking) quickWin.hide(); });
   quickWin.on('closed', () => { quickWin = null; });
 }
@@ -194,8 +201,10 @@ function showQuick(listen) {
   const cursor = screen.getCursorScreenPoint();
   const area = screen.getDisplayNearestPoint(cursor).workArea;
   const [w, h] = quickWin.getSize();
-  const p = core.quickBoxPosition(cursor, w, h, area);
+  const p = core.quickBoxPlace(settings.quickAnchor, cursor, w, h, area);
+  quickMovedByUs = Date.now();
   quickWin.setPosition(p.x, p.y, false);
+  quickBottom = p.y + h;
   quickWin.show(); quickWin.focus();
   quickWin.webContents.send('quick:open', { listen: !!listen });
   buddySay('buddy:react', 'listen');
@@ -205,7 +214,7 @@ function showQuick(listen) {
 function showSetup() {
   if (setupWin) { setupWin.show(); setupWin.focus(); return; }
   setupWin = new BrowserWindow({
-    width: 480, height: 420, resizable: false, title: 'Assimilis', backgroundColor: '#121820', icon: iconPath(),
+    width: 500, height: 800, resizable: true, title: 'Assimilis settings', backgroundColor: '#121820', icon: iconPath(),
     autoHideMenuBar: true, webPreferences: localPrefs()
   });
   setupWin.loadFile(path.join(APP_DIR, 'setup.html'));
@@ -218,16 +227,17 @@ function refreshTray() {
   const sizes = Object.keys(core.SIZES).map((name) => ({
     label: name[0].toUpperCase() + name.slice(1), type: 'radio', checked: settings.size === name, click: () => setSize(name)
   }));
+  const keys = core.effectiveShortcuts(settings);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Ask…', accelerator: core.SHORTCUTS.ask, click: () => showQuick(false) },
-    { label: 'Talk…', accelerator: core.SHORTCUTS.talk, click: () => showQuick(true) },
-    { label: 'Open Assimilis World', accelerator: core.SHORTCUTS.world, click: showWorld },
+    { label: 'Ask…', accelerator: keys.ask, click: () => showQuick(false) },
+    { label: 'Talk…', accelerator: keys.talk, click: () => showQuick(true) },
+    { label: 'Open Assimilis World', accelerator: keys.world, click: showWorld },
     { type: 'separator' },
-    { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: core.SHORTCUTS.buddy, click: (i) => setBuddyVisible(i.checked) },
+    { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: keys.buddy, click: (i) => setBuddyVisible(i.checked) },
     { label: 'Follow the cursor', type: 'checkbox', checked: settings.follow, click: (i) => setFollow(i.checked) },
     { label: 'Size', submenu: sizes },
     { type: 'separator' },
-    { label: 'Assimilis address…', click: showSetup },
+    { label: 'Settings (address, shortcuts)…', click: showSetup },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
   ]));
 }
@@ -239,6 +249,21 @@ function createTray() {
   refreshTray();
 }
 
+// ---------- Shortcuts (Settings can change them) ----------
+const SHORTCUT_ACTIONS = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld() };
+function registerShortcuts() {
+  globalShortcut.unregisterAll();
+  const keys = core.effectiveShortcuts(settings);
+  const failed = [];
+  for (const [name, accel] of Object.entries(keys)) {
+    let ok = false;
+    try { ok = globalShortcut.register(accel, SHORTCUT_ACTIONS[name]); } catch (_) { ok = false; }
+    if (!ok) failed.push(name);
+  }
+  refreshTray();
+  return { keys, failed };
+}
+
 // ---------- Messages from the local windows (preload.js) ----------
 function fromLocal(e) {
   const url = e.senderFrame && e.senderFrame.url;
@@ -247,7 +272,20 @@ function fromLocal(e) {
 ipcMain.handle('assimilis:ask', (e, text) => fromLocal(e) ? ask(text) : null);
 ipcMain.handle('assimilis:stop', (e) => fromLocal(e) ? stopAsking() : null);
 ipcMain.handle('assimilis:transcribe', (e, b64, mime) => fromLocal(e) ? transcribe(b64, mime) : null);
-ipcMain.handle('assimilis:settings', (e) => fromLocal(e) ? { origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.SHORTCUTS } : null);
+ipcMain.handle('assimilis:settings', (e) => fromLocal(e) ? { origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS } : null);
+ipcMain.handle('assimilis:set-shortcuts', (e, wanted) => {
+  if (!fromLocal(e) || !wanted || typeof wanted !== 'object') return null;
+  const bad = Object.keys(core.SHORTCUTS).filter((n) => wanted[n] && !core.isShortcut(wanted[n]));
+  if (bad.length) return { ok: false, error: 'Not a shortcut: ' + bad.join(', ') + '. Use modifiers and one key, e.g. Ctrl+Shift+Space.' };
+  const before = settings.shortcuts;
+  settings.shortcuts = Object.assign({}, wanted); save();
+  const res = registerShortcuts();
+  if (res.failed.length) {                       // taken by another app: put the old ones back
+    settings.shortcuts = before; save(); registerShortcuts();
+    return { ok: false, error: 'Another app already uses: ' + res.failed.join(', ') + '. Pick different keys.' };
+  }
+  return { ok: true, shortcuts: res.keys };
+});
 ipcMain.handle('assimilis:set-origin', (e, value) => {
   if (!fromLocal(e)) return null;
   const origin = core.normaliseOrigin(value);
@@ -255,7 +293,6 @@ ipcMain.handle('assimilis:set-origin', (e, value) => {
   const changed = origin !== settings.origin;
   settings.origin = origin; save();
   if (changed && worldWin) { quitting = true; worldWin.destroy(); quitting = false; worldWin = null; }
-  if (setupWin) setupWin.close();
   showWorld();
   return { ok: true, origin };
 });
@@ -264,8 +301,14 @@ ipcMain.on('assimilis:quick', (e, listen) => { if (fromLocal(e)) showQuick(!!lis
 ipcMain.on('assimilis:hide-quick', (e) => { if (fromLocal(e) && quickWin) quickWin.hide(); });
 ipcMain.on('assimilis:quick-height', (e, h) => {
   if (!fromLocal(e) || !quickWin) return;
-  const height = Math.min(520, Math.max(120, Math.round(Number(h) || 132)));
-  quickWin.setSize(quickWin.getSize()[0], height);
+  const height = Math.min(560, Math.max(120, Math.round(Number(h) || 132)));
+  const [x, y] = quickWin.getPosition(); const [w, oldH] = quickWin.getSize();
+  if (height === oldH) return;
+  const bottom = quickBottom || (y + oldH);
+  const area = screen.getDisplayMatching({ x, y, width: w, height: oldH }).workArea;
+  // Keep the input where it is: the box grows upwards, so the answer appears above it.
+  quickMovedByUs = Date.now();
+  quickWin.setBounds({ x, y: Math.max(area.y, bottom - height), width: w, height });
 });
 ipcMain.on('assimilis:drag', (e, dx, dy) => {   // dragging the resting character
   if (!fromLocal(e) || !buddyWin || settings.follow) return;
@@ -299,8 +342,7 @@ app.whenReady().then(() => {
 
   createBuddy();
   createTray();
-  const shortcuts = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: showWorld };
-  for (const [name, fn] of Object.entries(shortcuts)) { try { globalShortcut.register(core.SHORTCUTS[name], fn); } catch (_) {} }
+  registerShortcuts();
   if (!settings.origin) showSetup(); else createWorld();
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
