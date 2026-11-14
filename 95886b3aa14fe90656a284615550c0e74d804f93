@@ -1,0 +1,9 @@
+VPS vs origin/main comparison (2026-11-14T06:51Z):
+- VPS deploy HEAD: 95886b3a
+- origin/main HEAD: 7b637cec (2 commits ahead: 4797ed08, 7b637cec)
+- Diff (4 files):
+  * webui/static/brand-review.html (added on origin/main)
+  * webui/static/notes.html (cache tag 0.33.0-w1 -> 0.33.0-w3 on origin/main)
+  * webui/static/service_worker.js (cache tag 0.33.0-w1 -> 0.33.0-w3 on origin/main)
+  * webui/static/sw.js (cache tag 0.33.0-w1 -> 0.33.0-w3 on origin/main)
+- All other files match between VPS and origin/main.
