@@ -18,10 +18,13 @@ copy protection) are in `2026-11-14-desktop-roamies-mobile-master-plan.md`. This
 * **Cross-device commands:** Ask mode by default. A command from another device shows a one-tap OK; a pair of
   devices can be switched to Auto.
 * **Users:** the owner and businesses from the start.
-* **No paid code signing.** Instead:
-  * Windows: publish through the **Microsoft Store** (free individual developer account; the Store signs the
-    app, so there is no "unknown app" warning), with the direct .exe as the alternative;
-  * Android: Google Play (one-time US$25) or a direct APK.
+* **Nothing paid for distribution:** no code signing, no Microsoft Store, no Google Play fee.
+  * Windows: the direct .exe (GitHub download and auto-update from your server). People see "Windows protected
+    your PC" once (More info, then Run anyway); the installer and website say so plainly.
+  * Android: a direct APK download from your server, with an "install from this source" step in the guide.
+  * Free options can be added later if the owner wants (e.g. a free Store developer account).
+* **The phone's brain, the owner's choice in its settings:** the VPS or PC over the agent link (default), **or a
+  model API directly** (your key: OpenAI, Google, OpenRouter, etc.), or a small on-device model offline.
 * **Slim down:** check `ElevEden Platform` (238 MB, nearly half the repo) and archive what is unused.
 
 ## How big Assimilis is (measured 2026-11-14)
@@ -60,7 +63,6 @@ Why this order:
 2. Ctrl+Shift+Space, with every shortcut changeable.
 3. The reference icon everywhere.
 4. **Auto-update** through your server.
-5. A Microsoft Store package (signed by the Store).
 6. **Done when:** these work on your PC and an update installs itself.
 
 ### Step 2: The agent link (VPS ↔ desktop ↔ phone)
@@ -104,8 +106,8 @@ Why this order:
    module).
 3. Phone jobs: **buy, subscribe, download, search, text**:
    * buying, subscribing and sending always confirm;
-   * the brain is the VPS or PC over the link;
-   * an optional small on-device model for offline basics.
+   * the brain is the VPS or PC over the link, **or a model API directly** (the owner's key), or an optional
+     small on-device model for offline basics.
 4. Camera (receipts, IDs), share-to Assimilis, notifications, voice.
 5. iPhone gets talk, share, notifications and Shortcuts only (Apple blocks control of other apps).
 6. **Done when:**
@@ -145,9 +147,9 @@ Why this order:
 
 ### Step 9: Protection and release
 1. The brains stay on the server; the shipped apps are thin, obfuscated shells with no secrets.
-2. Per-user keys and licence checks, signed updates (through the Stores), rate limits and bot blocking,
+2. Per-user keys and licence checks, updates checked against a hash from your own server, rate limits and bot blocking,
    watermarks.
-3. A release checklist: one build, all tests pass, then the Store, the direct download and the Docker image.
+3. A release checklist: one build, all tests pass, then the direct downloads (.exe, APK) and the Docker image.
 4. **Done when:** a scan of the public site finds no secrets and is rate-limited; v2.0 is released.
 
 ### Then: Assimilis Marketplace (the next project, separate software)
