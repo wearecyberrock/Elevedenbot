@@ -6,6 +6,8 @@ Owner feedback (2026-11-14) and what each part fixes. Order = build order.
 * **Link:** separate systems plus an agent-to-agent link (section 1).
 * **Shortcut:** Ctrl+Shift+Space, changeable in Settings.
 * **Code signing:** later, before selling.
+* **Licence: A, clean-room (decided by the owner on 2026-11-14).** Assimilis stays under PolyForm. No Roamies or
+  `clean-r-2` code is copied, translated or closely paraphrased. Both are used only to learn what the app does.
 * **Licence:** the owner offered `wearecyberrock/clean-r-2` as "the open-source version to use where clean-room
   doesn't help". It was checked on 2026-11-14 and is **not a clean-room version**:
   * it is a copy of Roamies;
