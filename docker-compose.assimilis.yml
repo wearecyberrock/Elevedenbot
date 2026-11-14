@@ -13,7 +13,9 @@ services:
       context: ./webui
       dockerfile: Dockerfile
     image: assimilis-webui-base:local
-    profiles: ["build-only"]
+    # Built first (the Assimilis image starts FROM it). Started on its own it just exits.
+    command: ["true"]
+    restart: "no"
 
   assimilis:
     build:
@@ -29,6 +31,7 @@ services:
       # rather than opening the port.
       - "127.0.0.1:8787:8787"
     environment:
+      # Required: the World asks for this password (compose refuses to start without it).
       HERMES_WEBUI_PASSWORD: ${ASSIMILIS_PASSWORD:?Put ASSIMILIS_PASSWORD=... in a .env file next to this compose file}
       HERMES_WEBUI_BOT_NAME: Assimilis
     volumes:

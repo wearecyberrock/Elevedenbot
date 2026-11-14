@@ -20,17 +20,15 @@ jobs:
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ASSIMILIS_PASSWORD: ci-only-password-not-secret
     steps:
       - uses: actions/checkout@v4
       - name: Build (base, then Assimilis)
-        env:
-          ASSIMILIS_PASSWORD: ci-only-password-not-secret
-        run: docker compose -f docker-compose.assimilis.yml build
+        run: docker compose -f docker-compose.assimilis.yml build assimilis
       - name: Size
         run: docker image ls assimilis:local --format '{{.Repository}}:{{.Tag}} {{.Size}}'
       - name: Start and wait until it answers (the first start installs the agent's packages)
-        env:
-          ASSIMILIS_PASSWORD: ci-only-password-not-secret
         run: |
           docker compose -f docker-compose.assimilis.yml up -d assimilis
           for i in $(seq 1 90); do

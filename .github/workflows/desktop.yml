@@ -111,6 +111,12 @@ jobs:
           * First start: enter your Assimilis address (https://elevedenbot.tech) and sign in once.
           * Shortcuts: Ctrl+Shift+Space ask, Ctrl+Shift+Alt+Space talk (all changeable in Settings). After this install, new versions install themselves from your Assimilis server.
           EOF
-          gh release delete desktop-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release create desktop-latest installers/* --target "$GITHUB_SHA" --prerelease \
-            --title "Assimilis Desktop ${version} (latest build)" --notes-file notes.md
+          # Update the release in place (never delete it first: if anything is refused, the old download stays).
+          if gh release view desktop-latest >/dev/null 2>&1; then
+            gh release upload desktop-latest installers/* --clobber
+            gh release edit desktop-latest --title "Assimilis Desktop ${version} (latest build)" --notes-file notes.md --prerelease
+          elif ! gh release create desktop-latest installers/* --target "$GITHUB_SHA" --prerelease \
+                 --title "Assimilis Desktop ${version} (latest build)" --notes-file notes.md; then
+            echo "::error::GitHub refused to create the release. In the repository: Settings > Actions > General > Workflow permissions must be 'Read and write', and no tag ruleset may block the tag desktop-latest. The installers are attached to this run as artifacts meanwhile."
+            exit 1
+          fi
