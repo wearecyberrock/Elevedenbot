@@ -466,3 +466,15 @@ pass, the old front end is deleted automatically, as approved.
 
 **Next:** move those four tool pages into World objects, drop the two links, then run the stress tests; on a pass
 the classic UI deletes itself, and `/classic` then points at the World.
+
+### Eye indicators (2026-11-14, after agy's review branch)
+
+The owner kept the current logo and mascot over agy's review branch, and asked for small indicators from the eye:
+* **Thinking:** the eye with eight crisp pixels that drift out and are pulled back (readable at 16-22 px). Shown
+  in the reasoning summary and on the running tool step.
+* **Loading:** pixels fly in and assemble into the eye, hold, scatter, repeat. Shown at start-up (`#awBoot`), in
+  objects while they load, on busy buttons and on the flow-running bar. In chat it runs alongside thinking from the
+  moment you send until the first words arrive (no switch).
+* **Assimilating:** on `assimilate(...)` turns the chat says "Assimilating…" with pixels spiralling into the eye,
+  and the mascot keeps inhaling (Kirby) instead of the thinking pose.
+* `webui/static/brand-review.html` (agy's review page) is removed; agy's draft PR is closed.

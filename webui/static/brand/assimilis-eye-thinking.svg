@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Assimilis thinking" shape-rendering="crispEdges">
+<style>
+.aura { transform-box: view-box; transform-origin: 16px 16px; animation: aura 1.2s ease-in-out infinite alternate; }
+.eye { transform-box: view-box; transform-origin: 16px 16px; animation: eye 2.4s ease-in-out infinite; }
+@keyframes aura { from { opacity: .55; transform: scale(.85); } to { opacity: 1; transform: scale(1.1); } }
+@keyframes eye { 0%, 100% { transform: scale(1); } 50% { transform: scale(.9); } }
+.p0 { animation: p0 2.4s ease-in-out 0s infinite; }
+@keyframes p0 { 0%, 100% { transform: translate(6.21px, 1.92px); opacity: .95; } 50% { transform: translate(10.99px, 3.4px); opacity: .4; } }
+.p1 { animation: p1 2.4s ease-in-out -0.3s infinite; }
+@keyframes p1 { 0%, 100% { transform: translate(3.03px, 5.75px); opacity: .95; } 50% { transform: translate(6.07px, 11.5px); opacity: .4; } }
+.p2 { animation: p2 2.4s ease-in-out -0.6s infinite; }
+@keyframes p2 { 0%, 100% { transform: translate(-1.92px, 6.21px); opacity: .95; } 50% { transform: translate(-3.4px, 10.99px); opacity: .4; } }
+.p3 { animation: p3 2.4s ease-in-out -0.9s infinite; }
+@keyframes p3 { 0%, 100% { transform: translate(-5.75px, 3.03px); opacity: .95; } 50% { transform: translate(-11.5px, 6.07px); opacity: .4; } }
+.p4 { animation: p4 2.4s ease-in-out -1.2s infinite; }
+@keyframes p4 { 0%, 100% { transform: translate(-6.21px, -1.92px); opacity: .95; } 50% { transform: translate(-10.99px, -3.4px); opacity: .4; } }
+.p5 { animation: p5 2.4s ease-in-out -1.5s infinite; }
+@keyframes p5 { 0%, 100% { transform: translate(-3.03px, -5.75px); opacity: .95; } 50% { transform: translate(-6.07px, -11.5px); opacity: .4; } }
+.p6 { animation: p6 2.4s ease-in-out -1.8s infinite; }
+@keyframes p6 { 0%, 100% { transform: translate(1.92px, -6.21px); opacity: .95; } 50% { transform: translate(3.4px, -10.99px); opacity: .4; } }
+.p7 { animation: p7 2.4s ease-in-out -2.1s infinite; }
+@keyframes p7 { 0%, 100% { transform: translate(5.75px, -3.03px); opacity: .95; } 50% { transform: translate(11.5px, -6.07px); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><radialGradient id="aura"><stop offset="0%" stop-color="#ff2b95" stop-opacity="0.55"/><stop offset="100%" stop-color="#e61478" stop-opacity="0"/></radialGradient></defs>
+<circle class="aura" cx="16" cy="16" r="11" fill="url(#aura)"/>
+<rect class="p0" x="15" y="15" width="2" height="2" fill="#e61478" transform="translate(6.21 1.92)"/>
+<rect class="p1" x="15" y="15" width="2" height="2" fill="#3d8c6e" transform="translate(3.03 5.75)"/>
+<rect class="p2" x="15" y="15" width="2" height="2" fill="#6fd3a5" transform="translate(-1.92 6.21)"/>
+<rect class="p3" x="15" y="15" width="2" height="2" fill="#e61478" transform="translate(-5.75 3.03)"/>
+<rect class="p4" x="15" y="15" width="2" height="2" fill="#3d8c6e" transform="translate(-6.21 -1.92)"/>
+<rect class="p5" x="15" y="15" width="2" height="2" fill="#6fd3a5" transform="translate(-3.03 -5.75)"/>
+<rect class="p6" x="15" y="15" width="2" height="2" fill="#e61478" transform="translate(1.92 -6.21)"/>
+<rect class="p7" x="15" y="15" width="2" height="2" fill="#3d8c6e" transform="translate(5.75 -3.03)"/>
+<g class="eye"><rect x="12" y="12" width="8" height="8" rx="1" fill="#e61478"/><rect x="13" y="13" width="3" height="3" fill="#ffe6f3"/></g>
+</svg>

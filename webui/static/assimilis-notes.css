@@ -1146,6 +1146,18 @@ body.has-maximized-obj {
 .ai-msg.error { align-self: stretch; border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); white-space: pre-wrap; }
 .ai-thinking { display: inline-flex; align-items: center; gap: 8px; }
 .ai-thinking img { display: block; flex: 0 0 22px; }
+/* Brand indicators made from the logo's eye: thinking, loading, assimilating (brand/assimilis-eye-*.svg). */
+.aw-eye { display: inline-block; vertical-align: middle; flex: 0 0 auto; image-rendering: pixelated; }
+.aw-loading { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.aw-loading > span { opacity: .8; }
+.aw-busy { display: inline-flex; align-items: center; gap: 6px; }
+.ai-steps summary .aw-eye, .ai-reason summary .aw-eye { margin-right: 6px; }
+.aw-flow-ico .aw-eye { display: block; }
+/* Start-up: the loading eye until the World has drawn itself. */
+.aw-boot { position: fixed; inset: 0; z-index: 100000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; background: #121820; color: #9fb3c8; font: 500 13px/1.4 system-ui, sans-serif; transition: opacity .35s ease; }
+.aw-boot.done { opacity: 0; pointer-events: none; }
+html[data-theme="light"] .aw-boot { background: #f4f1ea; color: #4a5568; }
 .ai-msg .meta { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .ai-msg .meta button { border: 1px solid var(--line2); background: var(--panel); border-radius: 6px; padding: 2px 8px; font-size: 0.8em; color: var(--muted); }
 .ai-msg .meta button:hover { color: var(--text); }

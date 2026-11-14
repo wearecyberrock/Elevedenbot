@@ -146,6 +146,31 @@
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap'
   };
 
+  // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
+  // thinking = the eye with a few drifting pixels, loading = pixels assembling into the eye,
+  // assimilating = pixels spiralling into the eye.
+  function eyeIcon(kind, size) {
+    const s = size || 16;
+    return `<img class="aw-eye aw-eye-${kind}" src="brand/assimilis-eye-${kind}.svg" width="${s}" height="${s}" alt="" aria-hidden="true">`;
+  }
+  function loadingHtml(text, tag, cls) {
+    const t = tag || 'div';
+    return `<${t} class="${cls || 'mpu-empty'} aw-loading" role="status">${eyeIcon('loading', 28)}<span>${text || 'Loading…'}</span></${t}>`;
+  }
+  // A reply that has not started: the loading eye runs alongside "Thinking…" until the first words arrive
+  // (no switch), or the assimilating eye on an assimilate(...) turn.
+  function chatWaitingHtml(m) {
+    return m && m.assimilate
+      ? `<span class="ai-thinking">${eyeIcon('assimilating', 22)}<span class="o-muted">Assimilating…</span></span>`
+      : `<span class="ai-thinking">${eyeIcon('loading', 22)}<span class="o-muted">Thinking…</span></span>`;
+  }
+  function busyLabel(text) { return `<span class="aw-busy">${eyeIcon('loading', 14)}${text}</span>`; }
+  // assimilate(...) turns show "Assimilating" instead of "Thinking" (the same rule as the classic chat).
+  function isAssimilationTurn(text) {
+    const bare = String(text || '').replace(/`[^`]*`/g, '');
+    return /(^|[^A-Za-z0-9_.])assimilate\s*\(/.test(bare);
+  }
+
   function svgIcon(name, size) {
     const body = ICON_PATHS[name] || ICON_PATHS.note;
     const s = size || 16;
@@ -215,15 +240,24 @@
   }
 
   // Called whenever an AI Brain starts or stops working.
+  // On an assimilate(...) turn the World assimilates instead of thinking: the mascot keeps inhaling.
+  let assimilateTimer = null;
   function updateMascotMood() {
-    const busy = state.objects.some((o) => o && o.type === 'ai' && o.busy);
+    const working = state.objects.filter((o) => o && o.type === 'ai' && o.busy);
+    const assimilating = working.some((o) => { const last = (o.messages || [])[o.messages.length - 1]; return !!(last && last.assimilate && last.streaming); });
+    const busy = working.length > 0 && !assimilating;
     const img = typeof document !== 'undefined' ? document.getElementById('worldPetImg') : null;
     if (img) {
       const want = busy ? 'brand/assimilis-mascot-thinking.svg' : 'brand/assimilis-mascot-animated.svg';
       if (img.getAttribute('src') !== want) img.setAttribute('src', want);
     }
-    if (mascotCtrl) mascotCtrl.setThinking(busy);
+    if (mascotCtrl) { mascotCtrl.setThinking(busy); mascotCtrl.setAssimilating(assimilating); }
     if (logoCtrl) logoCtrl.setThinking(busy);
+    if (assimilating && !assimilateTimer) {
+      assimilateTimer = setInterval(() => { if (mascotCtrl && !document.hidden) mascotCtrl.setAssimilating(true); }, 4000);
+    } else if (!assimilating && assimilateTimer) {
+      clearInterval(assimilateTimer); assimilateTimer = null;
+    }
   }
 
   function updateWelcomeGreeting() {
@@ -1437,6 +1471,13 @@
         wakeMascot();
       },
       setThinking(b) { st.thinking = !!b; wakeMascot(); },
+      // Assimilating: keep inhaling bits (a new mouthful whenever the last one is swallowed).
+      setAssimilating(b) {
+        st.assimilating = !!b;
+        if (!b) return;
+        wakeMascot();
+        if (st.visible && st.mode !== 'eat' && st.mode !== 'boot') startEat(5);
+      },
       interact(ev) { wakeMascot(); return triggerInteraction(ev); },
       triggerEat(n) { wakeMascot(); return startEat(n); },
       triggerSprout() { wakeMascot(); return startSprout(); },
@@ -3733,6 +3774,7 @@
     const attachments = (opts && opts.attachments) || [];
     aiObj.messages.push({ role: 'user', content: userText + (attachments.length ? '\n' + attachments.map((a) => '[attached: ' + a.name + ']').join(' ') : ''), ts: Date.now() });
     const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
+    if (isAssimilationTurn(userText)) assistantMsg.assimilate = true;
     if (recalled.length) assistantMsg.memories = recalled.map((e) => ({ text: e.text.slice(0, 300), storeName: e.storeName }));
     if (upstream.length) assistantMsg.objectsRead = upstream.slice(0, 24).map((u) => ({ id: u.id, title: String(u.title || u.type || '').slice(0, 60) }));
     aiObj.messages.push(assistantMsg);
@@ -5494,7 +5536,7 @@
     const errors = tools.filter((t) => t.error).length;
     const total = tools.reduce((s, t) => s + (Number(t.ms) || 0), 0);
     const head = running.length && m.streaming
-      ? `<span class="spin">${svgIcon('spark', 12)}</span>${escHtml(toolLabel(running[running.length - 1].name))}… <span class="o-muted">· step ${tools.length}</span>`
+      ? `${eyeIcon('thinking', 16)}${escHtml(toolLabel(running[running.length - 1].name))}… <span class="o-muted">· step ${tools.length}</span>`
       : `${svgIcon(errors ? 'close' : 'check', 12)}${tools.length} step${tools.length === 1 ? '' : 's'}${total ? ` · ${fmtMs(total)}` : ''}${errors ? ` · ${errors} failed` : ''}`;
     const rows = tools.map((t) => {
       const st = t.error ? 'err' : (t.done ? 'done' : (m.streaming ? 'run' : 'stopped'));
@@ -6450,7 +6492,7 @@
         <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.dashSet('${obj.id}','showForm',false)">Cancel</button><button class="o-btn go">Create</button></div>
       </form>` : '';
     let body;
-    if (obj.dashStatus === 'loading' && !(obj.rows || []).length) body = '<div class="mpu-empty">Loading…</div>';
+    if (obj.dashStatus === 'loading' && !(obj.rows || []).length) body = loadingHtml();
     else if (obj.dashStatus === 'error') body = `<div class="mpu-error">${escHtml(obj.dashError)}</div>`;
     else if (spec.board) {
       body = `<div class="dash-board">${BOARD_COLUMNS.map(([k, l]) => {
@@ -6603,7 +6645,7 @@
 
   function buildRecordsBodyHtml(obj) {
     const tpl = recordsTemplate(obj);
-    if (!tpl) return `<div class="mpu-empty">${obj.recStatus === 'error' ? escHtml(obj.recError) : 'Loading…'}</div>`;
+    if (!tpl) return obj.recStatus === 'error' ? `<div class="mpu-empty">${escHtml(obj.recError)}</div>` : loadingHtml();
     const fields = obj.schema && obj.schema.length ? obj.schema : tpl.fields;
     const cols = fields.filter((f) => !['longtext', 'parts'].includes(f.type)).slice(0, obj.id === maximizedObjId ? 12 : 6);
     const q = String(obj.recQuery || '').toLowerCase();
@@ -6633,7 +6675,7 @@
         ${obj.recTillMsg ? `<div class="${obj.recTillOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.recTillMsg)}</div>` : ''}${!obj.recTillOk && obj.recElsewhere ? obj.recElsewhere : ''}
       </div>` : '';
     const body = obj.recStatus === 'error' ? `<div class="mpu-error">${escHtml(obj.recError)}</div>`
-      : !rows.length ? `<div class="mpu-empty">${obj.recStatus === 'loading' ? 'Loading…' : (q ? 'Nothing matches.' : 'Nothing here yet. Add the first one.')}</div>`
+      : !rows.length ? (obj.recStatus === 'loading' ? loadingHtml() : `<div class="mpu-empty">${q ? 'Nothing matches.' : 'Nothing here yet. Add the first one.'}</div>`)
       : `<table class="rec-table"><thead><tr>${cols.map((f) => `<th class="t-${f.type}">${escHtml(f.label)}</th>`).join('')}<th></th></tr></thead><tbody>
           ${rows.slice(-300).reverse().map((r) => {
             const low = tpl.stock && r.reorder_at != null && r.qty != null && Number(r.qty) <= Number(r.reorder_at);
@@ -6995,7 +7037,7 @@
     if (obj.pplStatus === 'local') return `<div class="o-pad biz-note"><b>People need a business account.</b><br>On the Assimilis server, sign in as a business owner to give your staff positions and invite them. Here, records stay in this workspace.</div>`;
     if (obj.pplStatus === 'staff') return `<div class="o-pad biz-note">You are in <b>${escHtml(businessCtx.business)}</b> as <b>${escHtml(businessCtx.position || 'staff (no position yet)')}</b>. Only the owner manages people.</div>`;
     if (obj.pplStatus === 'error') return `<div class="mpu-error">${escHtml(obj.pplError)}</div>`;
-    if (!obj.ppl) return '<div class="mpu-empty">Loading…</div>';
+    if (!obj.ppl) return loadingHtml();
     const p = obj.ppl;
     const positions = Object.keys(p.positions || {});
     const cols = obj.pplCollections || [];
@@ -7588,7 +7630,7 @@
             ${actions.map((a) => `<option value="${escHtml(a)}"${rt.action === a ? ' selected' : ''}>${escHtml(a.toUpperCase())}</option>`).join('')}
           </select>` : ''}
           <input id="ar-q-${obj.id}" type="text" value="${escHtml(rt.query)}" placeholder="${rt.mode === '__auto_read__' ? 'Paste any URL…' : 'Query or identifier…'}" oninput="AssimilisWorld.arSetQuery('${obj.id}', this.value)">
-          <button type="submit" class="o-btn go" ${rt.busy ? 'disabled' : ''}>${rt.busy ? '…' : 'Execute'}</button>
+          <button type="submit" class="o-btn go" ${rt.busy ? 'disabled' : ''}>${rt.busy ? busyLabel('') : 'Execute'}</button>
         </form>
         <div class="ar-pills">${AR_EXAMPLES.map((ex, i) => `<button type="button" class="o-btn" onclick="AssimilisWorld.arQuickExample('${obj.id}', ${i})">${escHtml(ex.label)}</button>`).join('')}</div>
         <div class="ar-results">${resHtml}</div>`;
@@ -7605,7 +7647,7 @@
       }).join('')}</div>`;
     } else {
       content = `<div class="ar-diag">
-        <button type="button" class="o-btn go" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.arRunCheck('${obj.id}')">${rt.busy ? 'Checking…' : 'Run Full Doctor Check'}</button>
+        <button type="button" class="o-btn go" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.arRunCheck('${obj.id}')">${rt.busy ? busyLabel('Checking…') : 'Run Full Doctor Check'}</button>
         ${rt.diag ? `<pre class="ar-raw">${escHtml(JSON.stringify(rt.diag, null, 2).slice(0, 8000))}</pre>` : '<p class="o-muted">Verify cookies, CLI binaries and upstream reachability across 14 channels.</p>'}
       </div>`;
     }
@@ -11116,7 +11158,7 @@
           <select onchange="AssimilisWorld.mpuSetFilter('${obj.id}', this.value)" title="Kind of memory">${kindOpts}</select>
           <label class="mpu-recall" title="When on, every conversation in the prompt bar can recall from this memory"><input type="checkbox" ${obj.recall ? 'checked' : ''} onchange="AssimilisWorld.mpuSetRecall('${obj.id}', this.checked)">Use in chats</label>
         </div>
-        <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || `<div class="mpu-empty">${obj.status === 'loading' ? 'Loading…' : (obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
+        <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || (obj.status === 'loading' ? loadingHtml() : '') || `<div class="mpu-empty">${(obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
         <div class="mpu-add">
           <textarea id="mpu-new-${obj.id}" rows="2" placeholder="Something to remember (no passwords or keys)"></textarea>
           <div class="mpu-add-row">
@@ -11395,10 +11437,10 @@
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
             ? renderChatMarkdown(m.content, ctx)
-            : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="22" height="22" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
+            : (m.streaming ? chatWaitingHtml(m) : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
-              ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${svgIcon('spark', 12)}${m.streaming && !m.content ? 'Thinking…' : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
+              ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${m.streaming && !m.content ? eyeIcon(m.assimilate ? 'assimilating' : 'thinking', 16) : svgIcon('spark', 12)}${m.streaming && !m.content ? (m.assimilate ? 'Assimilating…' : 'Thinking…') : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
               ${chatMemoriesHtml(m)}
               ${m.content ? chatBodyWithSteps(m, ctx) : chatStepsHtml(m) + body}
               ${chatObjectsHtml(m)}
@@ -12451,7 +12493,7 @@
     bar.innerHTML = flow.done
       ? `<span class="aw-flow-ico">${svgIcon(flow.errors ? 'close' : 'check', 14)}</span><span class="aw-flow-text"><strong>Flow ${flow.cancelled ? 'stopped' : 'finished'}</strong><span class="aw-flow-detail"> · ${escHtml(summary)}</span></span>
          <button class="aw-btn" onclick="AssimilisWorld.openRunHistory()">${svgIcon('history', 14)}<span class="lbl">History</span></button>`
-      : `<span class="aw-flow-ico spin">${svgIcon('spark', 14)}</span><span class="aw-flow-text"><strong>${waiting ? 'Needs your approval' : 'Flow running'}</strong><span class="aw-flow-detail"> · from ${escHtml(flow.rootTitle)} · ${escHtml(summary)}</span></span>
+      : `<span class="aw-flow-ico">${eyeIcon('loading', 16)}</span><span class="aw-flow-text"><strong>${waiting ? 'Needs your approval' : 'Flow running'}</strong><span class="aw-flow-detail"> · from ${escHtml(flow.rootTitle)} · ${escHtml(summary)}</span></span>
          <button class="aw-btn" onclick="AssimilisWorld.stopFlows()">${svgIcon('stop', 14)}<span class="lbl">Stop</span></button>`;
   }
 
@@ -12573,7 +12615,7 @@
     if (!host) return;
     host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-history" role="dialog" aria-label="Run history">
       <div class="aw-modal-head"><strong>Run history</strong><span class="o-muted">Runs that reached the server: MCP tools, web requests, server code</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
-      <div class="aw-history-body"><div class="o-muted" style="padding:12px">Loading…</div></div></div></div>`;
+      <div class="aw-history-body">${loadingHtml('Loading…', 'div', 'o-muted')}</div></div></div>`;
     const body = host.querySelector('.aw-history-body');
     try {
       const res = await assimilisApi('/api/world/runs?limit=60');
@@ -13205,7 +13247,7 @@
 
   // Voice: replies read aloud in the World chat (browser speech), saved with the classic chat's settings.
   function voiceHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return loadingHtml('Loading…', 'p', 'o-muted');
     const rate = Number(prefs.tts_rate) || 1;
     return `
       <label class="aw-set-check"><input type="checkbox" id="setTtsAuto" ${prefs.tts_enabled && prefs.tts_auto_read ? 'checked' : ''}
@@ -13217,7 +13259,7 @@
 
   // The classic chat's settings that matter to the agent itself (the rest only shaped the classic screens).
   function agentHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return loadingHtml('Loading…', 'p', 'o-muted');
     const send = prefs.send_key || 'enter';
     return `<form class="aw-set-agent" onsubmit="event.preventDefault();AssimilisWorld.saveAgentSettings(this)">
         <label>Its name<input name="bot_name" maxlength="60" value="${escHtml(prefs.bot_name || 'Assimilis')}"></label>
@@ -13230,7 +13272,7 @@
   }
 
   function notifyHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return loadingHtml('Loading…', 'p', 'o-muted');
     const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
     return `<label class="aw-set-check"><input type="checkbox" id="setNotify"${prefs.notifications_enabled ? ' checked' : ''}${blocked ? ' disabled' : ''}
           onchange="AssimilisWorld.saveToggle('notifications_enabled', this.checked)"> Tell me when a reply finishes while I am in another tab</label>
@@ -13240,7 +13282,7 @@
   }
 
   function privacyHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return loadingHtml('Loading…', 'p', 'o-muted');
     return `<label class="aw-set-check"><input type="checkbox"${prefs.api_redact_enabled === false ? '' : ' checked'}
           onchange="AssimilisWorld.saveToggle('api_redact_enabled', this.checked)"> Hide keys and secrets in tool output</label>
       <label class="aw-set-check"><input type="checkbox"${prefs.check_for_updates === false ? '' : ' checked'}
@@ -13248,7 +13290,7 @@
   }
 
   function passwordHtml(prefs) {
-    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    if (!prefs) return loadingHtml('Loading…', 'p', 'o-muted');
     if (!prefs.password_auth_enabled) {
       if (settingsAccount) {
         return `<p class="o-muted">Your Assimilis account (${escHtml(settingsAccount.username || '')}). Changing it signs out every other device.</p>
@@ -15817,7 +15859,16 @@
     backupAndWipeLegacyIfNeeded();
     // Pre-warm CSRF token from same-origin Assimilis WebUI session
     ensureCsrfToken(false).catch(() => {});
+    // The start-up loading eye leaves once the World has drawn itself (or after 10 s whatever happens).
+    const finishBoot = () => {
+      const el = document.getElementById('awBoot');
+      if (!el || el.classList.contains('done')) return;
+      el.classList.add('done');
+      setTimeout(() => el.remove(), 400);
+    };
+    setTimeout(finishBoot, 10000);
     loadWorld(() => {
+      requestAnimationFrame(finishBoot);
       // Clean up any stale emitExpr left over from default template if code no longer defines emit_expr
       state.objects.forEach((o) => {
         if (o && o.type === 'code') {

@@ -25,6 +25,7 @@ const window = { location: { origin: 'https://box.example', pathname: '/assimili
 const document = undefined;
 function apiRoot() { return 'https://box.example/assimilis/'; }
 function svgIcon(n) { return '<i data-ic="' + n + '"></i>'; }
+function eyeIcon(k) { return '<img data-eye="' + k + '">'; }
 function escHtml(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function getObject(id) { return id === 'obj-a' ? { id: 'obj-a', title: 'Stock' } : null; }
 %SECTION%

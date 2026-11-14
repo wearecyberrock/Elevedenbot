@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
+STATIC = REPO / "static"
 JS = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
 BRAND = REPO / "static" / "brand"
 CODE = REPO / "deployment" / "assimilis-code"
@@ -152,3 +153,30 @@ def test_mascot_has_no_tip_lights_and_eats_with_a_kirby_inhale():
     assert "st.puffVel += 16;" in mascot                                  # each gulp kicks the spring
     assert "st.puffVel += (-150 * st.puff - 9 * st.puffVel) * dt;" in mascot   # damped squash & stretch
     assert "squashX *= 1 + p + st.inhale * 0.24" in mascot                # swells while inhaling
+
+
+# ── The eye indicators: thinking, loading, assimilating (owner, 2026-11-14) ──────────────────────────────────
+
+def test_eye_indicators_are_generated_pixel_svgs_that_rest_under_reduced_motion():
+    import subprocess
+    gen = REPO / "scripts" / "gen_brand_eye_svg.mjs"
+    before = {k: (STATIC / "brand" / f"assimilis-eye-{k}.svg").read_text() for k in ("thinking", "loading", "assimilating")}
+    subprocess.run(["node", str(gen)], check=True, capture_output=True, timeout=60)
+    for kind, text in before.items():
+        assert (STATIC / "brand" / f"assimilis-eye-{kind}.svg").read_text() == text, f"{kind} is out of date: run {gen.name}"
+        assert 'shape-rendering="crispEdges"' in text and "prefers-reduced-motion" in text and "#e61478" in text
+        assert "<script" not in text
+
+
+def test_the_world_uses_the_eye_for_thinking_loading_and_assimilating():
+    js = (STATIC / "assimilis-notes.js").read_text(encoding="utf-8")
+    html = (STATIC / "notes.html").read_text(encoding="utf-8")
+    assert "function chatWaitingHtml(m)" in js and "eyeIcon('loading', 22)" in js and "eyeIcon('assimilating', 22)" in js
+    assert "if (isAssimilationTurn(userText)) assistantMsg.assimilate = true;" in js
+    assert "Assimilating…" in js and "mascotCtrl.setAssimilating(assimilating)" in js
+    assert js.count("loadingHtml(") >= 10 and "busyLabel('Checking…')" in js
+    assert 'id="awBoot"' in html and "assimilis-eye-loading.svg" in html and "finishBoot" in js
+    assert "<span class=\"spin\">" not in js                                          # the old spinning spark
+    sw = (STATIC / "service_worker.js").read_text(encoding="utf-8")
+    assert all(f"brand/assimilis-eye-{k}.svg" in sw for k in ("thinking", "loading", "assimilating"))
+    assert not (STATIC / "brand-review.html").exists()

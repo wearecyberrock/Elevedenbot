@@ -1,25 +1,28 @@
-// Assimilis World PWA Service Worker (v0.33.0-w3)
+// Assimilis World PWA Service Worker (v0.34.0-e1)
 // Network-First strategy with Cache Fallback for instant updates and offline support
 
-const CACHE_NAME = 'assimilis-notes-v0.33.0-w3';
+const CACHE_NAME = 'assimilis-notes-v0.34.0-e1';
 
 const PRECACHE_ASSETS = [
   './',
   'notes.html',
-  'notes.html?v=0.33.0-w3',
+  'notes.html?v=0.34.0-e1',
   'assimilis-notes.css',
-  'assimilis-notes.css?v=0.33.0-w3',
+  'assimilis-notes.css?v=0.34.0-e1',
   'assimilis-notes.js',
-  'assimilis-notes.js?v=0.33.0-w3',
+  'assimilis-notes.js?v=0.34.0-e1',
   'favicon.svg',
-  'favicon.svg?v=0.33.0-w3',
+  'favicon.svg?v=0.34.0-e1',
   'favicon-32.png',
-  'favicon-32.png?v=0.33.0-w3',
+  'favicon-32.png?v=0.34.0-e1',
   'brand/assimilis-icon-64.png',
   'brand/assimilis-mascot-animated.svg',
   'brand/assimilis-mascot-thinking.svg',
   'brand/assimilis-logo-animated.svg',
   'brand/assimilis-logo-thinking.svg',
+  'brand/assimilis-eye-thinking.svg',
+  'brand/assimilis-eye-loading.svg',
+  'brand/assimilis-eye-assimilating.svg',
   'vendor/katex/0.16.22/katex.min.css',
   'vendor/katex/0.16.22/katex.min.js',
   'vendor/katex/0.16.22/fonts/KaTeX_Main-Regular.woff2',
