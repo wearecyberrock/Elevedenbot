@@ -1218,6 +1218,8 @@ def check_auth(handler, parsed) -> bool:
     if (
         parsed.path in PUBLIC_PATHS
         or parsed.path.startswith('/share/')
+        or parsed.path.startswith('/api/public/hook/')   # website/app events to automations (token only, rate limited)
+        or parsed.path.startswith('/api/public/page/')   # hosted landing pages (rendered from fields, no scripts)
         or (
             parsed.path.startswith('/api/share/')
             and parsed.path not in {'/api/share/create', '/api/share/revoke'}

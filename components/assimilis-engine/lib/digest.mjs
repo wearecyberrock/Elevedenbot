@@ -109,7 +109,13 @@ export function digestFolder(root, { source, pin, name, mine = false } = {}) {
   const lic = detectLicense(root, pkg?.license);
   const dec = deconstruct(root, files);
   const kind = dec.sockets.some((x) => /MCP/.test(x)) ? 'mcp' : dec.sockets.some((x) => /command line/.test(x)) ? 'cli' : 'code';
-  const [verdict, why] = licenseVerdict(lic.spdx, kind, cfg, mine);
+  let [verdict, why] = licenseVerdict(lic.spdx, kind, cfg, mine);
+  // Licence gate (owner, 2026-11-14): strong copyleft code is never copied into Assimilis, which is sold under its own
+  // licence. Run it unmodified as a separate program, or clean-room it: write down what it does and build it ourselves.
+  if (!mine && /^(AGPL|GPL|SSPL|EUPL|OSL|RPL|CPAL)/i.test(String(lic.spdx || '')) && !['cli', 'mcp'].includes(kind)) {
+    verdict = 'block';
+    why = `${lic.spdx} is strong copyleft: its code can never be copied into Assimilis. Clean-room it (describe what it does, never read its code while building) or run it unmodified as a separate program.`;
+  }
   const scanned = scan(files.filter((f) => TEXT.test(f.rel) && f.size < 400000).map((f) => ({ rel: f.rel, text: fs.readFileSync(f.abs, 'utf8') }))
     .concat(files.filter((f) => !TEXT.test(f.rel)).map((f) => ({ rel: f.rel, text: null }))));
   const langs = {};

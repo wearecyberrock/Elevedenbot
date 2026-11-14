@@ -146,8 +146,9 @@ class LinkEngineTests(unittest.TestCase):
             owner.reset_mock()
             self.service.media_text(account['id'],'wa:+18765550999','foreign','image','',own=True)
             owner.assert_not_called()
+            # A customer's image on the creator's own line (no media key of its own) is read as evidence.
             self.service.media_text(account['id'],'wa:+18765550100','forwarded','image','',own=False)
-            owner.assert_not_called()
+            self.assertEqual(owner.call_args.kwargs.get('purpose'),'evidence')
 
     def test_owner_prefix_is_not_duplicated(self):
         result=self.service.owner_text({'ok':True,'text':'Assimilis · Assimilis · Hello','engine':'fixture'},self.account['id'])
@@ -444,6 +445,26 @@ class OwnerLineTests(LinkEngineTests):
                                    owner_uid=os.getuid(), workers=2, poll=0.05).start()
         self.addCleanup(self.service.close)
         self.owner_path = root / 'owner.sock'
+
+    def test_customer_image_on_the_creators_line_is_read_as_evidence(self):
+        # Owner decision 2026-11-14: receipts, bank transfers and IDs that customers send to the creator's own line are
+        # read (tool-free, evidence prompt) with the creator's vision when the line has no media key of its own.
+        from unittest.mock import patch, Mock
+        self.hub.set_link_state(self.account['id'], 'connected', number='+18765550100')
+        channel=Mock();channel.request.return_value={'ok':True,'media':{'mimetype':'image/jpeg','data':'fixture'}}
+        with patch.object(self.service,'attempts',return_value=[]),patch.object(self.service,'connected',return_value=channel), \
+                patch.object(self.service,'owner_agent',return_value={'ok':True,'text':'Kind: payment receipt\nConfidence: high'}) as owner:
+            result=self.service.media_text(self.account['id'],'wa:+18765550000','client-image','image','')
+            self.assertEqual(owner.call_args.kwargs.get('purpose'),'evidence')
+            self.assertIn('Kind: payment receipt',result)
+        # A client business's line (not the creator's) never uses the creator's vision.
+        other=self.store.create_user(self.client,dict(username='biz',role='client',tenant_id='biz',password='Fixture-password-123'))
+        acc=self.hub.create_account(other,dict(label='Biz',channel='whatsapp',connection_mode='qr'))
+        with patch.object(self.service,'attempts',return_value=[]),patch.object(self.service,'owner_agent') as owner:
+            self.service.media_text(acc['id'],'wa:+18765550001','biz-image','image','')
+            owner.assert_not_called()
+
+    test_client_image_never_borrows_creator_vision = None
 
     # The business-line tests from the parent class do not apply here.
     test_customer_message_gets_an_automatic_ai_reply_through_the_outbox = None

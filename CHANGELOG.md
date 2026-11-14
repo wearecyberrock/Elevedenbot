@@ -7,6 +7,46 @@ and this project adheres to Semantic Versioning.
 
 ---
 
+## [1.4.0-alpha] - 2026-11-14
+
+### Milestone: self-running and business-ready
+Systems keep running and improving without a browser open, and the Caribbean business workflow (WhatsApp, landing
+page, Gmail, Google Workspace, Microsoft Office) is set up from one place.
+
+### Added
+1. **Automations on the server:** an Automation object runs on a schedule, when a website or app sends an event
+   (`/assimilis-hook/<token>`), or on demand. Its inputs are what is wired into it. A systemd timer runs it every
+   minute (`assimilis-world-runner.timer`).
+2. **Builds from anywhere:** the `assimilis-world` skill and `controlplane/world_canvas_cli.py` let the agent read
+   canvases, tune them at once and propose new parts from WhatsApp, Gmail or schedules. Proposals appear in the World
+   with Apply and Dismiss.
+3. **Weekly self-review:** an automation reviews how a canvas is used and proposes at most three improvements.
+   Structural changes always wait for your OK.
+4. **Connect your business (Wha Gwan is the hub):** one checklist for WhatsApp, Gmail, Google Workspace, Microsoft,
+   website and payments, each with its state and fastest setup. It is also in Settings > Connections.
+5. **Website object:**
+   * a WhatsApp button for any site;
+   * events from the site into automations;
+   * a daily site check;
+   * a hosted landing page at `/p/<name>`, rendered by the server, with no scripts.
+6. **Microsoft object:** opens Excel, Word and Access files with no sign-in, turns sheets into records and exports to
+   Excel. Outlook and OneDrive go through ClawLink or Composio; desktop Excel and Access go through the Assimilis
+   Desktop companion (next).
+7. **Assimilis Engine object:** assimilate a repository, package or website from the World.
+   * **Licence gate:** strong copyleft code (AGPL, GPL) is never copied in; it gets a clean-room plan instead.
+8. **TPU upgrade** (TokenEconomizer's ideas, credited): instructions a turn will not use are left out, and the agent
+   steps out of failure loops.
+
+### Fixed
+- **WhatsApp images:** images are read with any vision route the owner's agent has (not only three sign-ins).
+  Customers' images on the owner's own line are read as evidence.
+- **Proof checks:** receipts, bank transfers and IDs are checked by kind, confidence, details and concerns, and the
+  bot never says yes to a random image or audio.
+
+### Decided
+- **Roamies:** clean-room only (AGPL). The spec is `plans/pending/2026-11-14-assimilis-desktop-cleanroom.md`.
+- **Next:** the mobile and one-codebase plan, after documentation, licensing and marketing.
+
 ## [1.3.0-alpha] - 2026-11-14
 
 ### Milestone: the self-building World

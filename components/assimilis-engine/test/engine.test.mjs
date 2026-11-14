@@ -72,3 +72,11 @@ test('full copy run with a stub network', async () => {
   assert.ok(r.brand.radii.includes('16px') || r.brand.radii.includes('10px'));
   assert.match(r.designMd, /no text or images were copied/);
 });
+
+test('licence gate: strong copyleft (AGPL) is never copied into Assimilis; clean-room advice instead', () => {
+  const r = digestFolder(fx('agpl-app'), { name: 'agpl' });
+  assert.match(r.licence.spdx, /AGPL/);
+  assert.equal(r.licence.verdict, 'block');
+  assert.match(r.licence.why, /Clean-room it/);
+  assert.equal(r.stage, 'blocked at triage');
+});

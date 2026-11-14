@@ -68,7 +68,12 @@
     subcanvas:   { icon: '🪟', label: 'Sub-canvas',                           group: 'grp-frames',       w: 420, h: 360 },
     port_in:     { icon: '➡️', label: 'Input',                                group: 'grp-frames',       w: 280, h: 220 },
     port_out:    { icon: '⬅️', label: 'Output',                               group: 'grp-frames',       w: 280, h: 220 },
-    custom:      { icon: '🧩', label: 'Custom object',                        group: 'grp-data',         w: 420, h: 340 }
+    custom:      { icon: '🧩', label: 'Custom object',                        group: 'grp-data',         w: 420, h: 340 },
+    automation:  { icon: '⏱️', label: 'Automation (runs on the server)',      group: 'grp-os',           w: 460, h: 420 },
+    bizhub:      { icon: '🔗', label: 'Connect your business',                group: 'grp-biz',          w: 560, h: 560 },
+    website:     { icon: '🌐', label: 'Website',                              group: 'grp-biz',          w: 520, h: 520 },
+    office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
+    engine:      { icon: '🧬', label: 'Assimilis Engine',                     group: 'grp-tools',        w: 620, h: 560 }
   };
 
   // --------------------------------------------------------------------------
@@ -157,7 +162,7 @@
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
-    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip'
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', bizhub: 'plug', website: 'globe', office: 'table', engine: 'nodes'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -2216,6 +2221,11 @@
       }, extra || {});
     }
 
+    if (type === 'automation') {
+      const o = Object.assign(base, { title: (extra && extra.title) || 'Automation', prompt: '', trigger: 'schedule', schedule: 'daily 08:00', action: 'none' }, extra || {});
+      if (o.trigger === 'webhook' && !o.hookToken) o.hookToken = uid('hk').replace(/[^A-Za-z0-9]/g, '') + Math.random().toString(36).slice(2, 12);
+      return o;
+    }
     if (type === 'custom') {
       const def = (extra && extra.def) || findObjectType(extra && (extra.defId || extra.objectType));
       const o = Object.assign(base, { title: (extra && extra.title) || (def ? def.name : 'Custom object'), defId: def ? def.id : '', def: def ? JSON.parse(JSON.stringify(def)) : null, data: {}, outputs: {} }, extra || {}, { def: def ? JSON.parse(JSON.stringify(def)) : null });
@@ -2641,6 +2651,10 @@
       case 'port_in': return portInValue(obj);
       case 'port_out': return getPortInputData(obj.id, 'in');
       case 'custom': return customOutput(obj, portId);
+      case 'automation': return String((obj.serverRun && obj.serverRun.output) || '');
+      case 'office': return officeOutput(obj);
+      case 'engine': return String((obj.engineResult && (obj.engineResult.report || obj.engineResult.log)) || '');
+      case 'website': return [obj.url && 'Website: ' + obj.url, obj.pageUrl && 'Landing page: ' + location.origin + obj.pageUrl, obj.whatsapp && 'WhatsApp: ' + obj.whatsapp].filter(Boolean).join('\n');
       case 'ai': {
         // An AI Brain passes on its latest answer (without its canvas actions).
         const last = [...(obj.messages || [])].reverse().find((m) => m.role === 'assistant' && m.content && !m.streaming);
@@ -3210,6 +3224,31 @@
   }
 
   let lastBuildResult = null;
+
+  // ---- TPU upgrade (owner, 2026-11-14), after TokenEconomizer's ideas (UC Berkeley and Microsoft Research,
+  // Apache-2.0; ideas only, no code): don't send instructions a turn will not use, and step in on failure loops.
+  const TPU_OPTIONAL = {
+    edit_ppu: [/\bppu\b|prompt processing/i, 'ppu'], edit_fanout: [/fan.?out|variations/i, 'fanout'],
+    edit_image: [/image|picture|photo|logo|poster/i, 'image'], edit_audio: [/audio|music|song|sound/i, 'audio'],
+    edit_doc: [/\bdoc|pitch|report|proposal/i, 'doc'], edit_circuit: [/circuit|logic gate|\bgate/i, 'circuit'],
+    edit_graph: [/graph|plot|curve/i, 'graph'], edit_math: [/math|formula|equation|calculat/i, 'math'],
+    make_quiz: [/quiz|exam|test me|questions/i, 'quiz'], set_up_business: [/business|shop|store|restaurant|salon|barber|job/i, 'records']
+  };
+  function tpuPrune(text, userText) {
+    const types = new Set(state.objects.map((o) => o.type));
+    return String(text).split('\n').filter((line) => {
+      const m = line.match(/^• .*?"action":"([a-z_]+)"/);
+      if (!m || !TPU_OPTIONAL[m[1]]) return true;
+      const [re, type] = TPU_OPTIONAL[m[1]];
+      return re.test(userText || '') || types.has(type);
+    }).join('\n');
+  }
+  function tpuLoopNudge(aiObj) {
+    const f = aiObj._failures || [];
+    if (f.length < 2) return '';
+    aiObj._failures = [];
+    return `\n[Assimilis TPU: your last ${f.length} canvas actions failed: ${f.slice(-3).join(' | ')}. Do not repeat them. Check the object ids in the canvas index and the fields each action takes, try another way, or ask one short question.]\n`;
+  }
   function processAiStreamMutations(aiObj, assistantMsg) {
     if (!assistantMsg || !assistantMsg.content) return;
     const re = /<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi;
@@ -3245,6 +3284,8 @@
         });
       } catch (err) {
         console.warn('[AssimilisWorld] Failed to parse AI mutation JSON:', err, rawJson);
+        // TPU: remember failures so the next turn can step out of a loop instead of repeating them.
+        aiObj._failures = (aiObj._failures || []).concat([String(err && err.message || err).slice(0, 200)]).slice(-6);
       }
     }
   }
@@ -3573,7 +3614,7 @@
       `[Assimilis World builder playbook]\n` +
       `1. Understand the goal and who uses it; ask one short question only if the goal is truly unclear.\n` +
       `2. Prefer one "build" over many small steps. Put a system with more than two parts in a sub-canvas with named inputs and outputs, so the main canvas stays tidy and the system can be wired like one object.\n` +
-      `3. Use records for anything people add to (stock, sales, customers, bookings), notes for instructions, AI Brains (with a "rolePrompt") for writing and judgement, and define_object for anything that computes, filters, shows or converts.\n` +
+      `3. Use records for anything people add to (stock, sales, customers, bookings), notes for instructions, AI Brains (with a "rolePrompt") for writing and judgement, and define_object for anything that computes, filters, shows or converts. For work that must happen without anyone watching, add an "automation" object ({"type":"automation","prompt":"…","trigger":"schedule"|"webhook"|"manual","schedule":"daily 08:00"|"every 15m"|"weekly mon 09:00","action":"none"|"propose"}); it runs on the server and its inputs are what is wired into it. A "website" object connects a business site (WhatsApp button, events, daily check, a hosted landing page); an "office" object opens Excel, Word and Access files; "bizhub" is the Connect your business checklist.\n` +
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
@@ -3599,7 +3640,7 @@
       ? `[Assimilis Object World — Wired Context (${contextSummaries.length} connected object${contextSummaries.length === 1 ? '' : 's'})]\n` +
         contextSummaries.join('\n\n') +
         `\n[/Assimilis Object World — Wired Context]\n` +
-        mutationInstructions +
+        tpuPrune(mutationInstructions, userText) + tpuLoopNudge(aiObj) +
         `\nUser message:\n` + userText
       : userText;
 
@@ -9556,6 +9597,194 @@
   }
 
   // ==========================================================================
+  // Automations and the server inbox (owner, 2026-11-14): systems keep running without a browser.
+  // An Automation object runs on the server (webui/api/world_runner.py) on a schedule, when a website or app sends
+  // it an event (webhook), or when you press Run. Its result, the agent's tunings and its proposals come back through
+  // the canvas's inbox: tunings and results apply at once, proposals wait for "Apply".
+  // ==========================================================================
+  const AUTOMATION_ACTIONS = [['none', 'Keep the result here'], ['propose', 'Propose improvements to this canvas']];
+  let inboxTimer = null, inboxProposals = [];
+
+  function hookUrl(obj) { return obj.hookToken ? location.origin + '/assimilis-hook/' + obj.hookToken : ''; }
+
+  function buildAutomationBodyHtml(obj) {
+    const run = obj.serverRun || {};
+    const when = run.at ? new Date(run.at).toLocaleString() : 'not yet';
+    return `<div class="auto-shell">
+        <label class="o-muted">What to do<textarea rows="3" onchange="AssimilisWorld.setAutomation('${obj.id}', 'prompt', this.value)" placeholder="For example: every morning, list today's bookings and who to remind">${escHtml(obj.prompt || '')}</textarea></label>
+        <div class="auto-row">
+          <label class="o-muted">When<select onchange="AssimilisWorld.setAutomation('${obj.id}', 'trigger', this.value)">
+            ${[['schedule', 'On a schedule'], ['webhook', 'When my website or app sends an event'], ['manual', 'Only when I press Run']].map(([v, n]) => `<option value="${v}"${obj.trigger === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          ${obj.trigger === 'schedule' ? `<label class="o-muted">Schedule<input value="${escHtml(obj.schedule || '')}" placeholder="daily 08:00 · every 15m · hourly · weekly mon 09:00" onchange="AssimilisWorld.setAutomation('${obj.id}', 'schedule', this.value)"></label>` : ''}
+          <label class="o-muted">Then<select onchange="AssimilisWorld.setAutomation('${obj.id}', 'action', this.value)">${AUTOMATION_ACTIONS.map(([v, n]) => `<option value="${v}"${(obj.action || 'none') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        </div>
+        ${obj.trigger === 'webhook' ? `<div class="auto-hook"><span class="o-muted">Send events (POST JSON) to:</span><code>${escHtml(hookUrl(obj))}</code><button class="o-btn" onclick="navigator.clipboard&&navigator.clipboard.writeText('${escHtml(hookUrl(obj))}');AssimilisWorld.toast('Copied')">Copy</button></div>` : ''}
+        <div class="auto-row"><button class="o-btn go" onclick="AssimilisWorld.runAutomation('${obj.id}')">${svgIcon('play', 12)}Run now</button><span class="o-muted">Runs on the server, also when this page is closed. Last run: ${escHtml(when)}${run.ok === false && run.error ? ' · ' + escHtml(run.error) : ''}</span></div>
+        ${run.output ? `<div class="auto-out">${renderChatMarkdown(String(run.output).slice(0, 6000), { objId: obj.id, msgIdx: 0, sessionId: '' })}</div>` : ''}
+      </div>`;
+  }
+
+  function findAnywhere(id) {
+    const visit = (objects, depth) => {
+      for (const o of objects || []) {
+        if (o.id === id) return o;
+        if (o.type === 'subcanvas' && o.inner && depth < 6) { const f = visit(o.inner.objects, depth + 1); if (f) return f; }
+      }
+      return null;
+    };
+    return visit(rootState().objects, 0);
+  }
+
+  async function pollInbox() {
+    try {
+      const res = await assimilisApi('/api/world/canvas', { op: 'inbox', id: activeCanvasId, take_tunings: true });
+      let changed = false;
+      (res.tunings || []).forEach((t) => {
+        const o = findAnywhere(t.id);
+        if (!o || !t.set) return;
+        const set = Object.assign({}, t.set);
+        if (o.type === 'note' && set.content != null) { const a = getNoteActivePage(o); if (a) a.page.content = String(set.content); delete set.content; }
+        Object.assign(o, set);
+        changed = true;
+        if (getObject(o.id)) refreshObjectBody(o.id);
+      });
+      Object.entries(res.runs || {}).forEach(([id, run]) => {
+        const o = findAnywhere(id);
+        if (!o || (o.serverRun && o.serverRun.at === run.at)) return;
+        o.serverRun = run; changed = true;
+        if (getObject(id)) { refreshObjectBody(id); propagateDownstreamFrom(id); }
+      });
+      inboxProposals = res.proposals || [];
+      renderProposals();
+      if (changed) saveWorld();
+    } catch (_) {}
+  }
+
+  function renderProposals() {
+    const bar = document.getElementById('worldProposals');
+    if (!bar) return;
+    if (!inboxProposals.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+    const p = inboxProposals[0];
+    bar.innerHTML = `<span class="ico">${svgIcon('spark', 15)}</span><div class="txt"><strong>${escHtml(p.title)}</strong><span class="o-muted">${escHtml(p.reason || 'Proposed by ' + (p.by || 'Assimilis'))}${inboxProposals.length > 1 ? ' · ' + (inboxProposals.length - 1) + ' more' : ''}</span></div>
+      <button class="o-btn go" onclick="AssimilisWorld.applyProposal('${escHtml(p.id)}')">Apply</button><button class="o-btn" onclick="AssimilisWorld.dismissProposal('${escHtml(p.id)}')">Dismiss</button>`;
+    bar.classList.remove('hidden');
+  }
+
+  function startInboxPolling() {
+    if (inboxTimer) return;
+    pollInbox();
+    inboxTimer = setInterval(() => { if (!document.hidden) pollInbox(); }, 60000);
+  }
+
+  // ==========================================================================
+  // Connect your business (owner, 2026-11-14): in the Caribbean the business workflow is WhatsApp, a landing page,
+  // Gmail, Google Workspace and Microsoft Office. Wha Gwan is the connection hub: this checklist shows each one with
+  // its state and the fastest way to set it up. The same steps are in Settings > Connections.
+  // ==========================================================================
+  const HUB_STEPS = [
+    { id: 'whatsapp', name: 'WhatsApp (Wha Gwan)', ids: ['whatsapp'], how: 'Open Wha Gwan, add a line and scan the QR code with the business phone. Choose a bot identity (sales, customer service…) and turn on proof checks for receipts.', open: '/wahgwan' },
+    { id: 'gmail', name: 'Gmail', ids: ['google-bridge', 'google', 'agentmail'], how: 'Fastest: the Google Bridge (a script in your own Google account, no Google review). Or Google sign-in. No Gmail? AgentMail gives Assimilis its own inbox.', open: '/assimilis-app#connect' },
+    { id: 'workspace', name: 'Google Workspace (Docs, Sheets, Drive, Calendar)', ids: ['google', 'google-bridge'], how: 'The same Google Bridge or Google sign-in covers Docs, Sheets, Slides, Drive and Calendar.', open: '/assimilis-app#connect' },
+    { id: 'microsoft', name: 'Microsoft (Excel, Word, Access, Outlook)', ids: ['docs', 'clawlink', 'composio'], how: 'Files work now: add a Microsoft object and drop in Excel, Word or Access files. Outlook and OneDrive online: connect ClawLink or Composio. Excel and Access on your own PC: the Assimilis Desktop companion (coming).', spawn: 'office' },
+    { id: 'website', name: 'Website or web app', ids: [], how: 'Add a Website object: chat bubble and WhatsApp button for your site, events from your site into automations, a daily site check, or a landing page Assimilis hosts for you.', spawn: 'website' },
+    { id: 'payments', name: 'Payment links', ids: ['payments'], how: 'Add WiPay, Lynk, PayPal, Stripe or bank details in Wha Gwan so the bot sends the right link, and checks receipts before confirming.', open: '/wahgwan' }
+  ];
+  let hubStates = null;
+  async function loadHubStates(obj) {
+    try {
+      const res = await acctFetch('assimilis/agent/integrations');
+      hubStates = {};
+      (res.integrations || []).forEach((i) => { hubStates[i.id] = i.state; });
+    } catch (e) { hubStates = { _error: e.message || String(e) }; }
+    refreshObjectBody(obj.id);
+  }
+  function hubStepState(step) {
+    if (!hubStates) return 'checking';
+    if (step.id === 'website') return state.objects.some((o) => o.type === 'website' && o.url) ? 'live' : 'ready';
+    const states = step.ids.map((id) => hubStates[id]).filter(Boolean);
+    return states.includes('live') ? 'live' : states.length ? 'ready' : 'ready';
+  }
+  function buildBizHubBodyHtml(obj) {
+    if (!hubStates) setTimeout(() => loadHubStates(obj), 0);
+    const done = HUB_STEPS.filter((s) => hubStepState(s) === 'live').length;
+    return `<div class="hub-shell">
+        <div class="hub-head"><strong>${done} of ${HUB_STEPS.length} connected</strong><span class="o-muted">Wha Gwan is the hub: lines, bots, payments and channels live there.</span>
+          <button class="o-btn" onclick="AssimilisWorld.refreshHub('${obj.id}')">${svgIcon('redo', 12)}Check again</button></div>
+        ${hubStates && hubStates._error ? `<div class="o-muted">Could not check connections: ${escHtml(hubStates._error)}</div>` : ''}
+        <ol class="hub-steps">${HUB_STEPS.map((s) => {
+          const st = hubStepState(s);
+          return `<li class="hub-step ${st}"><span class="hub-dot" title="${st}">${st === 'live' ? svgIcon('check', 13) : ''}</span>
+            <div><strong>${escHtml(s.name)}</strong><span class="o-muted">${escHtml(s.how)}</span></div>
+            ${s.spawn ? `<button class="o-btn${st === 'live' ? '' : ' go'}" onclick="AssimilisWorld.spawnObject('${s.spawn}')">Add</button>` : `<a class="o-btn${st === 'live' ? '' : ' go'}" href="${s.open}" target="_blank" rel="noopener">${st === 'live' ? 'Manage' : 'Set up'}</a>`}</li>`;
+        }).join('')}</ol>
+      </div>`;
+  }
+
+  // ---- Website object --------------------------------------------------------------------------------------
+  function buildWebsiteBodyHtml(obj) {
+    const wa = String(obj.whatsapp || '').replace(/[^0-9]/g, '');
+    const waLink = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(obj.waMessage || 'Hi, I saw your website')}` : '';
+    const button = waLink ? `<a href="${waLink}" target="_blank" rel="noopener" style="position:fixed;right:18px;bottom:18px;background:#25d366;color:#fff;padding:12px 18px;border-radius:999px;font:600 15px system-ui;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:9999">WhatsApp us</a>` : '';
+    const slug = obj.pageSlug || slugId(obj.businessName || obj.title || 'my-business').slice(0, 40);
+    const f = (key, label, ph) => `<label class="o-muted">${label}<input value="${escHtml(obj[key] || '')}" placeholder="${escHtml(ph || '')}" onchange="AssimilisWorld.setWebsite('${obj.id}', '${key}', this.value)"></label>`;
+    return `<div class="web-shell">
+        <div class="web-grid">${f('url', 'Your website', 'https://…')}${f('whatsapp', 'WhatsApp number', '+1 876 …')}${f('businessName', 'Business name', '')}</div>
+        <details open><summary><strong>Chat and WhatsApp on your site</strong></summary>
+          <p class="o-muted">Paste before &lt;/body&gt; on your site. For the chat bubble, add a web chat line in Wha Gwan, then use "Website code" on its Communication object.</p>
+          ${button ? `<textarea readonly rows="3" onclick="this.select()">${escHtml(button)}</textarea>` : '<p class="o-muted">Add the WhatsApp number above.</p>'}</details>
+        <details><summary><strong>Events from your site</strong></summary>
+          <p class="o-muted">New order, form filled, booking made: your site sends it to an automation, which runs on the server.</p>
+          <button class="o-btn go" onclick="AssimilisWorld.websiteHook('${obj.id}')">${svgIcon('plug', 12)}Add an automation for my site's events</button></details>
+        <details><summary><strong>Watch the site</strong></summary>
+          <p class="o-muted">Every morning the server checks the site is up and tells you what changed or broke.</p>
+          <button class="o-btn go" onclick="AssimilisWorld.websiteWatch('${obj.id}')">${svgIcon('history', 12)}Add a daily site check</button></details>
+        <details><summary><strong>A landing page Assimilis hosts</strong></summary>
+          <div class="web-grid">${f('tagline', 'Tagline', 'What you do in one line')}${f('hours', 'Opening hours', 'Mon–Sat 9–6')}${f('location', 'Where', 'Half Way Tree, Kingston')}</div>
+          <label class="o-muted">About and offer<textarea rows="3" onchange="AssimilisWorld.setWebsite('${obj.id}', 'about', this.value)">${escHtml(obj.about || '')}</textarea></label>
+          <div class="auto-row"><label class="o-muted">Page address<input value="${escHtml(slug)}" onchange="AssimilisWorld.setWebsite('${obj.id}', 'pageSlug', this.value)"></label>
+            <button class="o-btn go" onclick="AssimilisWorld.publishPage('${obj.id}')">Publish</button>
+            ${obj.pageUrl ? `<a class="o-btn" href="${escHtml(obj.pageUrl)}" target="_blank" rel="noopener">Open ${escHtml(obj.pageUrl)}</a>` : ''}</div>
+          <p class="o-muted">Want better words? Ask Assimilis: "write my landing page copy" and paste it in.</p></details>
+      </div>`;
+  }
+
+  // ---- Microsoft object (files first) -----------------------------------------------------------------------
+  function buildOfficeBodyHtml(obj) {
+    const f = obj.officeFile;
+    const sheets = (f && f.sheets) || [];
+    const cur = sheets[obj.officeSheet || 0];
+    const table = cur ? `<div class="office-table"><table>${cur.rows.slice(0, 60).map((r, i) => `<tr>${r.map((c) => i === 0 ? `<th>${escHtml(c)}</th>` : `<td>${escHtml(c)}</td>`).join('')}</tr>`).join('')}</table></div>` : '';
+    return `<div class="office-shell">
+        <div class="auto-row"><label class="o-btn go office-pick">${svgIcon('clip', 12)}Open Excel, Word or Access file<input type="file" accept=".xlsx,.xlsm,.docx,.accdb,.mdb" hidden onchange="AssimilisWorld.officeOpen('${obj.id}', this.files[0])"></label>
+          ${f ? `<span class="o-muted">${escHtml(f.fileName || '')}${obj.officeBusy ? ' · reading…' : ''}</span>` : '<span class="o-muted">No sign-in needed. Outlook and OneDrive online: connect ClawLink or Composio in Connect your business.</span>'}</div>
+        ${obj.officeError ? `<div class="mpu-error">${escHtml(obj.officeError)}</div>` : ''}
+        ${sheets.length > 1 ? `<div class="auto-row">${sheets.map((s, i) => `<button class="o-btn${i === (obj.officeSheet || 0) ? ' on' : ''}" onclick="AssimilisWorld.officeSheet('${obj.id}', ${i})">${escHtml(s.name)}</button>`).join('')}</div>` : ''}
+        ${cur ? `<div class="auto-row"><button class="o-btn" onclick="AssimilisWorld.officeToRecords('${obj.id}')">${svgIcon('table', 12)}Make records from this ${f.kind === 'access' ? 'table' : 'sheet'}</button><button class="o-btn" onclick="AssimilisWorld.officeExport('${obj.id}')">${svgIcon('down', 12)}Download as Excel</button></div>${table}` : ''}
+        ${f && f.kind === 'word' ? `<div class="office-text">${escHtml(String(f.text || '').slice(0, 4000))}</div>` : ''}
+      </div>`;
+  }
+  function officeOutput(obj) {
+    const f = obj.officeFile;
+    if (!f) return '';
+    if (f.kind === 'word') return String(f.text || '');
+    const s = (f.sheets || [])[obj.officeSheet || 0];
+    return s ? s.rows.map((r) => r.join(', ')).join('\n') : '';
+  }
+
+  // ---- Assimilis Engine object ---------------------------------------------------------------------------
+  function buildEngineBodyHtml(obj) {
+    const r = obj.engineResult;
+    return `<div class="office-shell">
+        <p class="o-muted">Assimilate a GitHub repository, a package (npm:name, pypi:name) or a website. It is checked (licence, risks), taken apart and planned; nothing foreign runs and nothing goes live without you. Strong copyleft code (AGPL, GPL) is never copied in: it gets a clean-room plan instead.</p>
+        <div class="auto-row"><label class="o-muted" style="flex:1">What to assimilate<input id="eng-${obj.id}" value="${escHtml(obj.engineTarget || '')}" placeholder="https://github.com/owner/repo"></label>
+          <button class="o-btn go" ${obj.engineBusy ? 'disabled' : ''} onclick="AssimilisWorld.engineRun('${obj.id}')">${obj.engineBusy ? busyLabel('Working…') : 'Assimilate'}</button></div>
+        ${obj.engineError ? `<div class="mpu-error">${escHtml(obj.engineError)}</div>` : ''}
+        ${r ? `<div class="eng-verdict ${escHtml(r.verdict || '')}"><strong>${escHtml(r.stage || r.kind || '')}</strong>${r.licence ? ` · licence ${escHtml(r.licence)}: <b>${escHtml(r.verdict || '')}</b>` : ''}${r.risk ? ` · risk ${escHtml(r.risk)}` : ''}</div>
+          ${r.why ? `<div class="o-muted">${escHtml(r.why)}</div>` : ''}<div class="auto-out">${renderChatMarkdown(String(r.report || r.log || '').slice(0, 12000), { objId: obj.id, msgIdx: 0, sessionId: '' })}</div>` : ''}
+      </div>`;
+  }
+
+  // ==========================================================================
   // Custom objects: new object types made by the AI or by people (the object-making skill, owner 2026-11-14).
   // A type is a small app (HTML, CSS, JS) with named inputs and outputs. Each object of that type runs in a
   // sandboxed frame (scripts only: no access to the World, this site, cookies or the network) and talks through
@@ -10221,6 +10450,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'port_in':
       case 'port_out':    return buildPortObjectBodyHtml(obj);
       case 'custom':      return buildCustomBodyHtml(obj);
+      case 'automation':  return buildAutomationBodyHtml(obj);
+      case 'bizhub':      return buildBizHubBodyHtml(obj);
+      case 'website':     return buildWebsiteBodyHtml(obj);
+      case 'office':      return buildOfficeBodyHtml(obj);
+      case 'engine':      return buildEngineBodyHtml(obj);
       case 'ai':          return buildAiBodyHtml(obj);
       case 'ppu':         return buildPpuBodyHtml(obj);
       case 'fanout':      return buildFanoutBodyHtml(obj);
@@ -14258,6 +14492,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         </section>
         <section><h3>Connections</h3>
           <div class="aw-set-links">
+            <button type="button" class="aw-btn" onclick="AssimilisWorld.closeSettings();AssimilisWorld.spawnObject('bizhub')">${svgIcon('plug', 14)}Connect your business (WhatsApp, Gmail, Google, Microsoft, website)</button>
             <a class="aw-btn" href="/wahgwan" target="_blank" rel="noopener">${svgIcon('chat', 14)}Wha Gwan · WhatsApp lines and bots</a>
             <a class="aw-btn" href="/hes" target="_blank" rel="noopener">${svgIcon('gauge', 14)}HES · life stats and alerts</a>
             <a class="aw-btn" href="../notes/" target="_blank" rel="noopener">${svgIcon('note', 14)}Assimilis Notes</a>
@@ -14560,6 +14795,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-label">Your objects</div>
         ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${escHtml(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
+        <hr>
+        <div class="aw-menu-label">Your business online</div>
+        <button onclick="AssimilisWorld.spawnObject('bizhub')"><span class="ico">${typeIcon('bizhub', 16)}</span><div><strong>Connect your business</strong><span class="sub">WhatsApp, Gmail, Google Workspace, Microsoft, website and payments: one checklist (Wha Gwan is the hub)</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('website')"><span class="ico">${typeIcon('website', 16)}</span><div><strong>Website</strong><span class="sub">Chat and WhatsApp on your site, events from it, a daily check, or a landing page we host</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('office')"><span class="ico">${typeIcon('office', 16)}</span><div><strong>Microsoft (Excel, Word, Access)</strong><span class="sub">Open files, turn sheets into records, export to Excel</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('engine')"><span class="ico">${typeIcon('engine', 16)}</span><div><strong>Assimilis Engine</strong><span class="sub">Assimilate a repository, package or website: licence, risks, plan</span></div></button>
+        <hr>
+        <div class="aw-menu-label">Runs on its own</div>
+        <button onclick="AssimilisWorld.spawnObject('automation')"><span class="ico">${typeIcon('automation', 16)}</span><div><strong>Automation</strong><span class="sub">Runs on the server on a schedule, from your website's events, or on demand</span></div></button>
+        <button onclick="AssimilisWorld.addSelfReview()"><span class="ico">${svgIcon('spark', 16)}</span><div><strong>Weekly self-review</strong><span class="sub">Assimilis reviews how this canvas is used and proposes improvements</span></div></button>
         <hr>
         <div class="aw-menu-label">Build systems</div>
         <button onclick="AssimilisWorld.spawnObject('subcanvas')"><span class="ico">${typeIcon('subcanvas', 16)}</span><div><strong>Sub-canvas</strong><span class="sub">A canvas inside this canvas, with inputs and outputs like a function</span></div></button>
@@ -15232,6 +15477,118 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     stageFiles(input) { Array.from((input && input.files) || []).slice(0, 10).forEach((f) => stagedFiles.push(f)); if (input) input.value = ''; renderStagedFiles(); },
     unstageFile(i) { stagedFiles.splice(i, 1); renderStagedFiles(); },
     openModelMenu(key, anchor) { openModelMenu(key, anchor); },
+    // ---- Connect your business, Website, Microsoft, Engine ----
+    refreshHub(id) { hubStates = null; const o = getObject(id); if (o) loadHubStates(o); },
+    setWebsite(id, key, value) { const o = getObject(id); if (!o) return; o[key] = String(value || '').slice(0, 4000); saveWorld(); refreshObjectBody(id); },
+    websiteHook(id) {
+      const w = getObject(id); if (!w) return;
+      const a = this.spawnObject('automation', w.x + w.w + 80, w.y, { title: 'Events from ' + (w.businessName || 'my site'), trigger: 'webhook',
+        prompt: 'An event arrived from my website. Say in one or two lines what happened and what to do next (reply to the customer, prepare the order, book the slot).' });
+      connectObjects(w.id, a.id); refreshObjectBody(a.id);
+      toast('Copy the address in the automation into your site (POST JSON)');
+    },
+    websiteWatch(id) {
+      const w = getObject(id); if (!w) return;
+      if (!/^https:\/\//.test(w.url || '')) { toast('Add your website address (https://…) first'); return; }
+      const a = this.spawnObject('automation', w.x + w.w + 80, w.y + 120, { title: 'Daily site check', trigger: 'schedule', schedule: 'daily 07:30', watchUrl: w.url,
+        prompt: 'Check the website result. Say if it is up and fast, and point out anything broken, missing or out of date (prices, hours, contact). Keep it short.' });
+      connectObjects(w.id, a.id);
+    },
+    async publishPage(id) {
+      const o = getObject(id); if (!o) return;
+      const slug = String(o.pageSlug || slugId(o.businessName || o.title || 'my-business')).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+      try {
+        const res = await assimilisApi('/api/world/canvas', { op: 'page_put', slug, page: { name: o.businessName || o.title, tagline: o.tagline || '', about: o.about || '', hours: o.hours || '', location: o.location || '', whatsapp: o.whatsapp || '' } });
+        o.pageSlug = slug; o.pageUrl = res.url; saveWorld(); refreshObjectBody(id); toast('Published ' + location.origin + res.url);
+      } catch (e) { toast('Not published: ' + (e.message || e)); }
+    },
+    officeOpen(id, file) {
+      const o = getObject(id); if (!o || !file) return;
+      if (file.size > 15 * 1024 * 1024) { toast('Files up to 15 MB'); return; }
+      o.officeBusy = true; o.officeError = ''; refreshObjectBody(id);
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const data = String(reader.result).split(',')[1] || '';
+          const res = await assimilisApi('/api/world/office', { op: 'read', name: file.name, data });
+          o.officeFile = Object.assign({ fileName: file.name }, res); o.officeSheet = 0;
+        } catch (e) { o.officeError = e.message || String(e); }
+        o.officeBusy = false; saveWorld(); refreshObjectBody(id); propagateDownstreamFrom(id);
+      };
+      reader.readAsDataURL(file);
+    },
+    officeSheet(id, i) { const o = getObject(id); if (!o) return; o.officeSheet = i; saveWorld(); refreshObjectBody(id); propagateDownstreamFrom(id); },
+    async officeToRecords(id) {
+      const o = getObject(id); const s = o && o.officeFile && o.officeFile.sheets && o.officeFile.sheets[o.officeSheet || 0];
+      if (!s || s.rows.length < 2) { toast('That sheet has no rows under its header'); return; }
+      const head = s.rows[0].map((h, i) => String(h || 'Column ' + (i + 1)).trim());
+      const fields = head.map((h) => ({ key: (slugId(h).replace(/-/g, '_').replace(/^[^a-z]+/, '') || 'col').slice(0, 39), label: h.slice(0, 60), type: 'text' }));
+      const made = this.spawnObject('records', o.x + o.w + 80, o.y, { template: 'custom', title: s.name, customSchema: fields, collection: 'custom-' + slugId(s.name) + '-' + Math.random().toString(36).slice(2, 6) });
+      let added = 0;
+      for (const r of s.rows.slice(1, 501)) {
+        const values = {}; fields.forEach((f, i) => { if (r[i] !== '' && r[i] != null) values[f.key] = String(r[i]); });
+        try { await recordsApi({ op: 'add', collection: made.collection, values, by: 'import' }); added += 1; } catch (_) {}
+      }
+      connectObjects(o.id, made.id);
+      toast(`Made "${made.title}" with ${added} records`); refreshObjectBody(made.id);
+    },
+    async officeExport(id) {
+      const o = getObject(id); const s = o && o.officeFile && o.officeFile.sheets && o.officeFile.sheets[o.officeSheet || 0];
+      if (!s) return;
+      try {
+        const res = await assimilisApi('/api/world/office', { op: 'xlsx', sheet: s.name, rows: s.rows });
+        const a = document.createElement('a'); a.href = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + res.data; a.download = res.name; a.click();
+      } catch (e) { toast('Not exported: ' + (e.message || e)); }
+    },
+    async engineRun(id) {
+      const o = getObject(id); if (!o) return;
+      o.engineTarget = ((document.getElementById('eng-' + id) || {}).value || '').trim();
+      if (!o.engineTarget) { toast('Paste a link first'); return; }
+      o.engineBusy = true; o.engineError = ''; refreshObjectBody(id);
+      try { o.engineResult = await assimilisApi('/api/world/engine', { target: o.engineTarget }); }
+      catch (e) { o.engineError = e.message || String(e); }
+      o.engineBusy = false; saveWorld(); refreshObjectBody(id); propagateDownstreamFrom(id);
+    },
+
+    // ---- Automations, inbox and proposals ----
+    toast(msg) { toast(msg); },
+    setAutomation(id, key, value) {
+      const o = getObject(id); if (!o) return;
+      o[key] = String(value || '').slice(0, 8000);
+      if (key === 'trigger' && o.trigger === 'webhook' && !o.hookToken) o.hookToken = uid('hk').replace(/[^A-Za-z0-9]/g, '') + Math.random().toString(36).slice(2, 12);
+      saveWorld(); refreshObjectBody(id);
+    },
+    async runAutomation(id) {
+      const o = getObject(id); if (!o) return;
+      saveWorld(true);
+      const root = rootState();
+      try {
+        await assimilisApi('/api/world/canvas', { op: 'put', id: activeCanvasId, data: JSON.stringify(root), saved_at: root.savedAt || Date.now(), name: root.worldName });
+        toast('Running on the server…');
+        await assimilisApi('/api/world/canvas', { op: 'run', id: activeCanvasId, object: id });
+        await pollInbox();
+        toast('Done');
+      } catch (e) { toast('Not run: ' + (e.message || e)); }
+    },
+    async applyProposal(pid) {
+      const p = inboxProposals.find((x) => x.id === pid); if (!p) return;
+      let applied = 0;
+      pushHistorySnapshot('Apply ' + p.title);
+      (p.mutations || []).forEach((m) => { try { if (applyCanvasMutation(m)) applied += 1; } catch (e) { toast('Part not applied: ' + (e.message || e)); } });
+      renderAllObjects(); renderWires(); renderSidebar(); saveWorld();
+      try { await assimilisApi('/api/world/canvas', { op: 'proposal_done', id: activeCanvasId, proposal: pid, applied: true }); } catch (_) {}
+      inboxProposals = inboxProposals.filter((x) => x.id !== pid); renderProposals();
+      toast(`Applied "${p.title}" (${applied} change${applied === 1 ? '' : 's'}) · Undo with Ctrl+Z`);
+    },
+    async dismissProposal(pid) {
+      try { await assimilisApi('/api/world/canvas', { op: 'proposal_done', id: activeCanvasId, proposal: pid, applied: false }); } catch (_) {}
+      inboxProposals = inboxProposals.filter((x) => x.id !== pid); renderProposals();
+    },
+    addSelfReview() {
+      return this.spawnObject('automation', undefined, undefined, { title: 'Weekly self-review', trigger: 'schedule', schedule: 'weekly mon 08:00', action: 'propose',
+        prompt: 'Review how the systems on this canvas are used: parts never wired, outputs that stay empty, steps people repeat by hand, missing How to use notes. Propose at most three improvements.' });
+    },
+
     // ---- World builder and object-making skill ----
     setAutoBuild(on) { try { localStorage.setItem(AUTOBUILD_KEY, on ? 'on' : 'off'); } catch (_) {} toast(on ? 'The agent builds systems without asking' : 'The agent shows a plan first'); },
     applyBlueprint(bp) { return applyBlueprint(bp); },
@@ -17057,6 +17414,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       setTimeout(() => {
         pullServerCanvas(activeCanvasId, () => { renderAllObjects(); renderInk(); renderSidebar(); applyWorldTransform(); renderEmptyState(); toast('Loaded the newer copy of this canvas from the server'); });
         syncCanvasListAndTypes();
+        startInboxPolling();
       }, 600);
       // Clean up any stale emitExpr left over from default template if code no longer defines emit_expr
       state.objects.forEach((o) => {

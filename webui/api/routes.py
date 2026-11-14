@@ -16207,6 +16207,22 @@ def _handle_session_get(handler, parsed) -> bool:
 
 
 def handle_get(handler, parsed) -> bool:
+    # Hosted landing pages (/p/<name> through nginx): rendered from fields, no scripts, sandboxed.
+    if parsed.path.startswith("/api/public/page/"):
+        from api import world_canvas
+        page = world_canvas.page_html(parsed.path.rsplit("/", 1)[-1])
+        if page is None:
+            return j(handler, {"error": "not found"}, status=404)
+        data = page.encode("utf-8")
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/html; charset=utf-8")
+        handler.send_header("Content-Length", str(len(data)))
+        handler.send_header("Cache-Control", "public, max-age=300")
+        handler.send_header("Content-Security-Policy", "sandbox allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.end_headers()
+        handler.wfile.write(data)
+        return True
     """Handle all GET routes. Returns True if handled, False for 404."""
     proxy_result = _handle_extension_sidecar_proxy(handler, parsed, "GET")
     if proxy_result is not False:
@@ -18108,6 +18124,19 @@ def handle_post(handler, parsed) -> bool:
         finally:
             if diag:
                 diag.finish()
+    # A business's website or app sends events to an automation's webhook (public, token only, rate limited by nginx).
+    if parsed.path.startswith("/api/public/hook/"):
+        from api import world_canvas
+        try:
+            if int(handler.headers.get("Content-Length") or 0) > 65536:
+                handler.close_connection = True
+                return j(handler, {"error": "Too large"}, status=413)
+            payload = read_body(handler)
+        except Exception:
+            payload = {}
+        res, status = world_canvas.queue_hook(parsed.path.rsplit("/", 1)[-1], payload)
+        return j(handler, res, status=status)
+
     # Public sign-in help chat (no session yet, so no CSRF token): same-origin only, no tools, rate limited.
     if parsed.path == "/api/public/help-chat":
         try:
@@ -18221,6 +18250,18 @@ def handle_post(handler, parsed) -> bool:
         from api import world_memory
 
         payload, status = world_memory.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/office":
+        # Excel, Word and Access files for the Microsoft object (read, import as records, export to Excel).
+        from api import world_office
+        payload, status = world_office.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/engine":
+        # The Assimilis engine as a World object: triage, licence gate, plan and report. Nothing foreign is run.
+        from api import world_engine
+        payload, status = world_engine.handle(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/canvas":

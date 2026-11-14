@@ -180,7 +180,7 @@ def owner_media(request):
     """Fixed tool-free native image reader; never a caller-selected executable/path."""
     try:
         done=subprocess.run(['/opt/assimilis-wahgwan-hermes/bin/python','-I','-B',str(Path(__file__).with_name('owner_media.py'))],
-            input=json.dumps(request.get('media')),capture_output=True,text=True,timeout=100,
+            input=json.dumps(dict(request.get('media') or {},purpose='evidence' if request.get('purpose')=='evidence' else 'owner')),capture_output=True,text=True,timeout=100,
             env={'PATH':'/usr/bin:/bin','HOME':'/root','HERMES_HOME':'/root/.hermes','PYTHONDONTWRITEBYTECODE':'1'})
         if done.returncode!=0:return dict(ok=False,error='Image reader unavailable')
         result=json.loads(done.stdout)

@@ -1624,18 +1624,24 @@ class LinkService:
         attempts = self.attempts(actor, state['bot']) if actor and state['bot'] else []
         channel = self.connected()
         result = dict(ok=False)
-        creator_image = bool(own and kind == 'image' and actor and actor['id'] == self.store.creator_id
-                             and state['scope_kind'] == 'personal' and state['owner_id'] == self.store.creator_id)
+        # The creator's own lines (every chat, not only the self chat) read images with the creator's signed-in
+        # vision when the line has no media-capable key of its own.
+        creator_line = bool(kind == 'image' and actor and actor['id'] == self.store.creator_id
+                            and state['scope_kind'] == 'personal' and state['owner_id'] == self.store.creator_id)
+        creator_image = creator_line and (own or not attempts)
         if creator_image and channel:
             link = self.hub.link_status(actor, account_id)
-            if link['enabled'] and link['state'] == 'connected' and (conversation == 'wa:' + str(link.get('number')) or conversation == 'wa:+18763293677'):
+            self_chat = conversation == 'wa:' + str(link.get('number'))
+            # Own images: only in the owner's self chat. Customer images on the owner's line: read as evidence.
+            if link['enabled'] and link['state'] == 'connected' and ((own and self_chat) or (not own and not attempts)):
                 downloaded = channel.request(dict(type='media_fetch', account=account_id, id=identifier), 'req', 15)
                 # Re-resolve after network I/O; disabled/changed principals cannot use owner vision.
                 fresh = self.hub.engine_context(account_id, conversation)
                 current = self.scope_actor(fresh['scope'])
                 current_link=self.hub.link_status(actor,account_id)
-                if downloaded.get('ok') and current and current['id'] == self.store.creator_id and fresh['scope'] == state['scope'] and current_link['enabled'] and current_link['state']=='connected' and (current_link.get('number')==link.get('number') or conversation == 'wa:+18763293677'):
-                    result = self.owner_agent('owner_media', actor=current, media=downloaded.get('media'))
+                if downloaded.get('ok') and current and current['id'] == self.store.creator_id and fresh['scope'] == state['scope'] and current_link['enabled'] and current_link['state']=='connected' and current_link.get('number')==link.get('number'):
+                    result = self.owner_agent('owner_media', actor=current, media=downloaded.get('media'),
+                                              purpose='owner' if own else 'evidence')
         elif channel and actor and (kind == 'voice' or attempts):
             result = channel.request(dict(type='media_text', account=account_id, id=identifier, kind=kind, attempts=attempts), 'req', 110)
         label = 'Voice note' if kind == 'voice' else 'Image'
@@ -2046,6 +2052,14 @@ class LinkService:
                  'Write like a person texting: one to four short lines, warm and clear. No headings or markdown. '
                  'Never invent prices, links, dates or promises that are not in the playbook; when unsure, say a team '
                  'member will confirm. Never ask for passwords, PINs or one-time codes.',
+                 # Proof of payment, bank transfers and IDs (owner, 2026-11-14): images and voice notes arrive as checked text.
+                 'Proof rules: an image arrives as "[Image] Kind: … Confidence: … Details: … Concerns: …" and a voice note as '
+                 '"[Voice note] transcript". Accept something as proof of payment, a bank transfer or an ID only when Kind '
+                 'matches what you asked for, Confidence is high, the Details include what is needed (amount and date for a '
+                 'payment; name for an ID) and match what is expected, and Concerns is none. Otherwise do not confirm: say what '
+                 'is missing or unclear and ask politely for a clear photo, or say the team will check it. When you asked for a '
+                 'spoken confirmation, accept it only if the transcript says what you asked for. Never say yes to a random '
+                 'image or audio, and never read out full ID or account numbers.',
                  # The local date and time, so "today", "tomorrow" and opening hours are right.
                  'It is now %s.' % self.owner_now(state.get('owner_id')),
                  '=== Playbook ===\n' + (bot.get('approved_playbook') or '').strip()]

@@ -1,0 +1,10 @@
+[Unit]
+Description=Assimilis World automations (runs what is due on every canvas)
+After=assimilis-webui.service
+
+[Service]
+Type=oneshot
+# The web server does the work (it holds the canvases, records and the AI); this only knocks, as the owner, on loopback.
+ExecStart=/usr/bin/curl -fsS -m 290 -X POST -H "Content-Type: application/json" -H "X-Assimilis-Owner: SHAKIRCREATOR" --data "{\"op\":\"run_due\"}" http://127.0.0.1:8790/api/world/canvas
+NoNewPrivileges=yes
+PrivateTmp=yes

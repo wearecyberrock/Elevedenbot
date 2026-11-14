@@ -1,0 +1,223 @@
+"""Assimilis World automations on the server (owner, 2026-11-14): systems keep running without a browser.
+
+An *automation* object on a canvas has a prompt, a trigger (schedule, webhook or manual) and an action. Every minute
+(systemd timer: assimilis-world-runner.timer) the runner looks at the server copy of every canvas, runs what is due,
+feeds it what is wired into it (notes, records, tables, custom objects, AI answers, other automations, sub-canvas
+outputs), and keeps the result in the canvas's inbox, which the World shows. The action "propose" turns the result
+into a proposal the owner applies (the weekly self-review uses it). Nothing here sends messages or changes a live
+system on its own.
+"""
+from __future__ import annotations
+
+import html
+import json
+import re
+import time
+from datetime import datetime
+
+from api import world_canvas as wc
+
+MAX_INPUT = 12000
+WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def is_due(schedule: str, last_ms: int, now: datetime) -> bool:
+    s = str(schedule or "").strip().lower()
+    if not s:
+        return False
+    last = datetime.fromtimestamp(last_ms / 1000) if last_ms else None
+    m = re.fullmatch(r"every\s+(\d+)\s*(m|min|minutes?|h|hours?)", s)
+    if m:
+        step = int(m.group(1)) * (60 if m.group(2).startswith("h") else 1)
+        return last is None or (now - last).total_seconds() >= max(5, step) * 60 - 20
+    if s == "hourly":
+        return last is None or (now - last).total_seconds() >= 3580
+    m = re.fullmatch(r"(daily|weekly\s+(mon|tue|wed|thu|fri|sat|sun))\s+(\d{1,2}):(\d{2})", s)
+    if m:
+        if m.group(2) and WEEKDAYS[now.weekday()] != m.group(2):
+            return False
+        at = now.replace(hour=int(m.group(3)) % 24, minute=int(m.group(4)) % 60, second=0, microsecond=0)
+        return now >= at and (last is None or last < at)
+    return False
+
+
+def _strip(text: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", " ", str(text or ""))).replace("\xa0", " ").strip()
+
+
+class Level:
+    """One canvas level (the canvas, or the inside of a sub-canvas)."""
+    def __init__(self, objects, wires):
+        self.objects = {o.get("id"): o for o in objects or [] if isinstance(o, dict)}
+        self.wires = [w for w in wires or [] if isinstance(w, dict)]
+
+
+def _levels(canvas):
+    out = {}
+    def visit(objects, wires, depth):
+        lv = Level(objects, wires)
+        for oid, o in lv.objects.items():
+            out[oid] = lv
+            if o.get("type") == "subcanvas" and isinstance(o.get("inner"), dict) and depth < 6:
+                visit(o["inner"].get("objects"), o["inner"].get("wires"), depth + 1)
+    visit(canvas.get("objects"), canvas.get("wires"), 0)
+    return out
+
+
+def output_of(o, levels, runs, depth=0):
+    """What an object passes on, computed on the server (no browser)."""
+    if not o or depth > 8:
+        return ""
+    t = o.get("type")
+    if t == "note":
+        try:
+            return _strip(o["books"][0]["sections"][0]["pages"][0]["content"])
+        except (KeyError, IndexError, TypeError):
+            return ""
+    if t == "records":
+        try:
+            from api import world_records
+            res, status = world_records.handle({"op": "get", "collection": o.get("collection"), "limit": 200})
+            rows = res.get("rows") or [] if status == 200 else []
+            return "\n".join("- " + " | ".join(f"{k}: {v}" for k, v in r.items() if k not in ("id", "_by", "_at") and v not in (None, "")) for r in rows)
+        except Exception:
+            return ""
+    if t == "table":
+        return "\n".join(", ".join(str(c) for c in r) for r in o.get("rows") or [])
+    if t == "math":
+        return str(o.get("expr") or "")
+    if t == "custom":
+        outs = o.get("outputs") or {}
+        return str(outs.get("out") or next(iter(outs.values()), "") or "")
+    if t == "ai":
+        for m in reversed(o.get("messages") or []):
+            if m.get("role") == "assistant" and m.get("content"):
+                return re.sub(r"<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?</(?:canvas_mutate|CANVAS_MUTATE)>", "", m["content"]).strip()
+        return ""
+    if t == "automation":
+        return str((runs.get(o.get("id")) or {}).get("output") or "")
+    if t == "port_out":
+        return inputs_of(o, levels, runs, depth + 1)
+    if t == "subcanvas":
+        inner = o.get("inner") or {}
+        return "\n\n".join(filter(None, (output_of(x, levels, runs, depth + 1) for x in inner.get("objects") or [] if x.get("type") == "port_out")))
+    if t == "port_in":
+        return str(o.get("sample") or "")
+    return ""
+
+
+def inputs_of(o, levels, runs, depth=0):
+    lv = levels.get(o.get("id"))
+    if not lv:
+        return ""
+    parts = []
+    for w in lv.wires:
+        if w.get("to") == o.get("id") and w.get("from") in lv.objects:
+            src = lv.objects[w["from"]]
+            val = output_of(src, levels, runs, depth + 1)
+            if val:
+                parts.append(f"[{src.get('title') or src.get('type')}]\n{val}")
+    return "\n\n".join(parts)[:MAX_INPUT]
+
+
+SYSTEM = ("You are an Assimilis automation running on the server for a business. Do the task with the inputs given. "
+          "Be concise and practical. Never invent prices, payments or facts that are not in the inputs.")
+PROPOSE = ("Reply ONLY with a JSON array of Assimilis World actions that would improve this system (at most three), "
+           'for example [{"action":"build","title":"…","objects":[…],"wires":[…]}] or tuning '
+           '[{"action":"update","id":"obj-…","updates":{"title":"…"}}]. Reply [] if nothing is worth changing.')
+
+
+def watch(url: str) -> str:
+    """A website check for an automation: status, time, title and the start of the text (public https only)."""
+    import socket, ipaddress, urllib.request
+    from urllib.parse import urlsplit
+    parts = urlsplit(str(url or ""))
+    if parts.scheme != "https" or not parts.hostname:
+        return "[Website check] Only https addresses can be watched."
+    try:
+        addrs = {a[4][0] for a in socket.getaddrinfo(parts.hostname, 443)}
+        if not addrs or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs):
+            return "[Website check] That address is not a public website."
+        t0 = time.time()
+        req = urllib.request.Request(url, headers={"User-Agent": "AssimilisSiteWatch/1.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            body = r.read(400_000).decode("utf-8", "replace")
+            status = r.status
+        title = re.search(r"<title[^>]*>([^<]{0,200})", body, re.I)
+        return f"[Website check] {url}: HTTP {status} in {time.time() - t0:.1f}s. Title: {title.group(1).strip() if title else '(none)'}\n" + _strip(body)[:3000]
+    except Exception as e:
+        return f"[Website check] {url}: NOT REACHABLE ({type(e).__name__})"
+
+
+def _complete(system, prompt):
+    from api.routes import _llm_update_summary
+    return _llm_update_summary(system, prompt)
+
+
+def run(cid=None, only=None, now=None, complete=None):
+    complete = complete or _complete
+    now = now or datetime.now()
+    root = wc._root()
+    ids = [cid] if cid else [p.stem for p in sorted(root.glob("*.json")) if not p.name.startswith("_")] if root.is_dir() else []
+    report = []
+    for canvas_id in ids:
+        if not wc.ID_RE.fullmatch(canvas_id):
+            continue
+        meta, canvas = wc._load_canvas(root, canvas_id)
+        if not canvas:
+            continue
+        levels = _levels(canvas)
+        with wc._LOCK:
+            box = wc.inbox(root, canvas_id)
+        runs = box["runs"]
+        events = box["events"]
+        used = set()
+        for oid, lv in levels.items():
+            o = lv.objects[oid]
+            if o.get("type") != "automation":
+                continue
+            mine = [e for e in events if e.get("object") == oid]
+            due = (only == oid) or (not only and (o.get("trigger") == "schedule" and is_due(o.get("schedule"), (runs.get(oid) or {}).get("at", 0), now)
+                                                  or (o.get("trigger") == "webhook" and mine)))
+            if not due:
+                continue
+            ins = inputs_of(o, levels, runs)
+            if o.get("watchUrl"):
+                ins = (ins + "\n\n" if ins else "") + watch(o["watchUrl"])
+            prompt = "Task: " + str(o.get("prompt") or o.get("title") or "")[:4000]
+            if ins:
+                prompt += "\n\nInputs:\n" + ins
+            if mine:
+                prompt += "\n\nEvents received:\n" + "\n".join(json.dumps(e.get("payload"), ensure_ascii=False)[:2000] for e in mine[-10:])
+            action = o.get("action") or "none"
+            system = SYSTEM
+            if action == "propose":
+                summary, _ = wc._agent_op("summary", {"id": canvas_id}, root)
+                prompt += "\n\nThe canvas now:\n" + json.dumps(summary, ensure_ascii=False)[:MAX_INPUT]
+                system = SYSTEM + " " + PROPOSE
+            entry = {"at": int(now.timestamp() * 1000), "ok": False}
+            try:
+                out = (complete(system, prompt) or "").strip()
+                entry.update(ok=bool(out), output=out[:20000])
+                if action == "propose" and out:
+                    m = re.search(r"\[[\s\S]*\]", out)
+                    muts = json.loads(m.group(0)) if m else []
+                    if isinstance(muts, list) and muts:
+                        with wc._LOCK:
+                            b2 = wc.inbox(root, canvas_id)
+                            b2["proposals"].append({"id": "prop-%d" % entry["at"], "title": str(o.get("title") or "Weekly review")[:120],
+                                                    "reason": "From the automation's review", "by": "automation", "status": "pending",
+                                                    "at": entry["at"], "mutations": muts[:3]})
+                            wc.save_inbox(root, canvas_id, b2)
+            except Exception as e:  # a failing automation never stops the others
+                entry["error"] = str(e)[:300]
+            runs[oid] = entry
+            used.update(id(e) for e in mine)
+            report.append({"canvas": canvas_id, "object": oid, "ok": entry["ok"]})
+        if report or used:
+            with wc._LOCK:
+                box = wc.inbox(root, canvas_id)
+                box["runs"].update(runs)
+                box["events"] = [e for e in box["events"] if not any(e.get("object") == r["object"] and r["canvas"] == canvas_id for r in report)]
+                wc.save_inbox(root, canvas_id, box)
+    return {"ran": report}, 200
