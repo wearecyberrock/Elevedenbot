@@ -3117,7 +3117,7 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .media-file-name { font-size: 0.8em; }
 @media (prefers-reduced-motion: reduce) { .ai-step.run .ai-step-dot, .ai-steps .spin .ic { animation: none; } }
 /* A reply with a table, diagram, code or media gets the full width, so the output is readable. */
-.ai-msg.assistant:has(.aw-out, .ai-steps[open]) { align-self: stretch; }
+.ai-msg.assistant:has(.aw-out, .ai-steps[open], .oc-tool) { align-self: stretch; }
 
 /* ---- World settings panel ---- */
 .aw-settings-backdrop { position: fixed; inset: 0; z-index: 20000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
@@ -3162,3 +3162,20 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-set-agent input:not([type=checkbox]), .aw-set-agent select { padding: 7px 9px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; min-width: 0; }
 .aw-set-agent button { justify-self: start; }
 @media (max-width: 560px) { .aw-set-agent { grid-template-columns: 1fr; } }
+/* Suction streaks while the mascot inhales (Kirby-style). */
+.aw-pet-wind {
+  position: absolute; bottom: 6px; left: 0; width: 14px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(82, 224, 168, 0), rgba(82, 224, 168, 0.85));
+  pointer-events: none; transform-origin: 100% 50%; will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) { .aw-pet-wind { display: none; } }
+/* Assimilis Code (OpenCode) inside the World */
+.oc-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.oc-bar select { max-width: 220px; }
+.oc-log { flex: 1; min-height: 120px; overflow: auto; }
+.oc-connect { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; margin: 6px 8px; border: 1px dashed var(--line2); border-radius: var(--radius-sm); font-size: 0.88em; color: var(--muted); }
+.oc-connect input, .oc-connect select { padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; }
+.oc-tool { margin: 4px 0; border-left: 0; padding-left: 0; }
+.oc-files { font-size: 0.82em; color: var(--muted); display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.oc-meta { font-size: 0.75em; margin-top: 4px; }
+.oc-err { color: var(--danger); font-size: 0.85em; }

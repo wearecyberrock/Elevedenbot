@@ -26,9 +26,6 @@ test('caller identity headers cannot establish or elevate an actor',async()=>{
 test('host origin and cross-site policies remain fail-closed',async()=>{
  for(const host of ['evil.example','elevedenbot.tech:443','ELEVEDENBOT.TECH','elevedenbot.tech.evil.example',undefined])assert.equal((await authorize({...h,host},options)).status,403);
  assert.equal((await authorize({...h,host:'www.elevedenbot.tech'},options)).status,204);
- assert.equal((await authorize({...h,host:'code.elevedenbot.tech'},options)).status,204);
- assert.equal((await authorize({...h,host:'code.elevedenbot.tech','x-original-method':'POST',origin:'https://code.elevedenbot.tech'},options)).status,204);
- assert.equal((await authorize({...h,host:'code.elevedenbot.tech','x-original-method':'POST',origin:'https://elevedenbot.tech'},options)).status,403);
  assert.equal((await authorize({...h,'sec-fetch-site':'cross-site','sec-fetch-mode':'navigate','sec-fetch-dest':'document'},options)).status,204);
  assert.equal((await authorize({...h,'sec-fetch-site':'cross-site','sec-fetch-mode':'cors'},options)).status,403);
  assert.equal((await authorize({...h,'x-original-method':'POST'},options)).status,403);

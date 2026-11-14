@@ -60,24 +60,95 @@ def test_pixel_rasteriser_handles_negative_coordinates():
     assert all(seg.endswith("z") for seg in d.split("M")[1:])
 
 
-def test_assimilis_code_installs_a_real_release_with_its_web_app():
+def test_assimilis_code_installs_a_real_release():
     install = (CODE / "install.sh").read_text(encoding="utf-8")
     assert "VERSION=1.19.5" in install and "2.3.0" not in install          # 2.x was never published on npm
     assert 'OPENCODE_BIN="$(npm prefix -g)/bin/opencode"' in install       # works when npm's bin is not on PATH
-    assert '"$INSTALLED" != "$VERSION"' in install and "systemctl try-restart assimilis-code.service" in install
+    assert '"$INSTALLED" != "$VERSION"' in install and "nginx" not in install.split("echo")[0]
     service = (CODE / "assimilis-code.service").read_text(encoding="utf-8")
-    assert "/usr/local/bin/opencode web --hostname 127.0.0.1 --port 7459" in service   # "serve" has no interface
-    assert " serve " not in service and "BROWSER=/bin/true" in service
+    assert "/usr/local/bin/opencode serve --hostname 127.0.0.1 --port 7459" in service   # headless: the World is the UI
 
 
-def test_assimilis_code_sign_in_hand_off_is_routed():
-    # code. sends unsigned visitors to the main site's hand-off; that route must exist in nginx (not the 404 catch-all).
-    for conf in ("nginx-site.conf", "assimilis-nginx-site.conf"):
-        site = (REPO / "deployment" / conf).read_text(encoding="utf-8")
-        assert "location = /assimilis-code-handoff {" in site, conf
-        assert "proxy_pass http://127.0.0.1:8793/v1/code-handoff;" in site and "limit_except GET { deny all; }" in site
-        assert site.index("location = /assimilis-code-handoff {") < site.index("    location /assimilis-api/ {")
-    nginx = (CODE / "nginx-code.conf").read_text(encoding="utf-8")
-    assert "return 302 https://elevedenbot.tech/assimilis-code-handoff;" in nginx
-    assert "location = /_assimilis_code_auth {" in nginx and 'proxy_set_header Cookie "";' in nginx
-    assert "url: 'https://code.elevedenbot.tech/'" in JS
+def test_assimilis_code_needs_no_dns_or_subdomain():
+    assert not (CODE / "nginx-code.conf").exists()
+    for rel in ("deployment/nginx-site.conf", "deployment/assimilis-nginx-site.conf", "deployment/owner-gate.mjs",
+                "deployment/login.js", "deployment/assimilis-code/assimilis-code.service", "static/assimilis-notes.js"):
+        assert "code.elevedenbot.tech" not in (REPO / rel).read_text(encoding="utf-8"), rel
+        assert "code-handoff" not in (REPO / rel).read_text(encoding="utf-8"), rel
+    deploy = (REPO.parent / "controlplane" / "deployment_app.py").read_text(encoding="utf-8")
+    assert "code-handoff" not in deploy and "code-redeem" not in deploy
+    # The World draws it and reaches OpenCode through the Assimilis server.
+    assert "if (obj.appId === 'opencode') return buildCodeAgentHtml(obj);" in JS
+    assert "assimilisApi('/api/opencode/call', { method, path, body })" in JS
+    assert "apiRoot() + 'api/opencode/events'" in JS
+    routes = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
+    assert 'if parsed.path == "/api/opencode/call":' in routes and 'if parsed.path == "/api/opencode/events":' in routes
+
+
+def test_opencode_bridge_allows_only_safe_requests():
+    from api import opencode_proxy as oc
+    for method, path in (("GET", "/session"), ("POST", "/session/ses_1/prompt_async"), ("POST", "/session/ses_1/abort"),
+                         ("GET", "/session/ses_1/message"), ("GET", "/config/providers")):
+        assert oc.allowed(method, path), (method, path)
+    for method, path in (("POST", "/pty"), ("GET", "/pty/x/connect"), ("POST", "/session/ses_1/shell"), ("PATCH", "/config"),
+                         ("POST", "/tui/submit-prompt"), ("POST", "/mcp"), ("POST", "/instance/dispose"), ("DELETE", "/session")):
+        assert not oc.allowed(method, path), (method, path)
+    with pytest.raises(oc.OpenCodeError):
+        oc.call("GET", "/session/../pty")
+    with pytest.raises(oc.OpenCodeError):
+        oc.call("POST", "/session/s/permissions/p", {"response": "yes-please"})
+    with pytest.raises(oc.OpenCodeError):
+        oc.call("PUT", "/auth/anthropic", {"type": "oauth", "key": "x" * 20})
+
+
+def test_opencode_bridge_forwards_to_the_local_service(monkeypatch):
+    import http.server
+    import threading
+    from api import opencode_proxy as oc
+    seen = []
+
+    class Fake(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _reply(self, payload):
+            data = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            seen.append(("GET", self.path))
+            self._reply([{"id": "ses_1", "title": "Fix the login page"}])
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            seen.append(("POST", self.path, json.loads(body or b"null")))
+            self._reply(True)
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr(oc, "PORT", server.server_address[1])
+        assert oc.call("GET", "/session") == (200, [{"id": "ses_1", "title": "Fix the login page"}])
+        body = {"parts": [{"type": "text", "text": "hello"}]}
+        assert oc.call("POST", "/session/ses_1/prompt_async", body) == (200, True)
+        assert seen == [("GET", "/session"), ("POST", "/session/ses_1/prompt_async", body)]
+        monkeypatch.setattr(oc, "PORT", 1)               # nothing listens: a clear "not running" answer
+        status, data = oc.call("GET", "/session")
+        assert status == 503 and "install.sh" in data["error"]
+    finally:
+        server.shutdown()
+
+
+def test_mascot_has_no_tip_lights_and_eats_with_a_kirby_inhale():
+    i = JS.index("function initPromptMascot()")
+    mascot = JS[i:JS.index("mascotCtrl = {", i)]
+    assert "headTipBud.setAttribute('opacity', '0');" in mascot and "vis.bud.setAttribute('opacity', '0');" in mascot
+    assert "const INHALE_RANGE = 240;" in mascot                          # plants and inhales from a distance
+    assert "stepWinds(dt, mouthScreenX, mouthScreenY, st.inhale);" in mascot  # suction streaks
+    assert "st.puffVel += 16;" in mascot                                  # each gulp kicks the spring
+    assert "st.puffVel += (-150 * st.puff - 9 * st.puffVel) * dt;" in mascot   # damped squash & stretch
+    assert "squashX *= 1 + p + st.inhale * 0.24" in mascot                # swells while inhaling

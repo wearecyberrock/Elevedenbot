@@ -87,8 +87,7 @@
    const {user} = await api('me', undefined, session === 'creator' ? 'creator' : 'account');
    if (!user || typeof user.role !== 'string') throw Error('Unable to verify your account. Please sign in again.');
    // Same native dashboard for every non-creator role, each in its own sealed workspace.
-    const nextCode = new URLSearchParams(location.search).get('next') === 'code';
-    location.replace(user.is_creator === true ? (nextCode ? '/assimilis-code-handoff' : '/assimilis/') : '/assimilis-client/');
+    location.replace(user.is_creator === true ? '/assimilis/' : '/assimilis-client/');
   } catch (error) { byId('error').textContent = error.message || 'Connection failed. Please try again.'; }
   finally { button.disabled = false; }
  });

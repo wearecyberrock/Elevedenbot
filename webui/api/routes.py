@@ -17454,6 +17454,21 @@ def handle_get(handler, parsed) -> bool:
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.get_status())
 
+    if parsed.path == "/api/opencode/events":
+        # Assimilis Code: OpenCode's live events (permission requests, message parts) for the World's code object.
+        from api import opencode_proxy
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        handler.send_header("Cache-Control", "no-cache")
+        handler.send_header("X-Accel-Buffering", "no")
+        handler.send_header("Connection", "close")
+        end_sse_headers(handler)
+        try:
+            opencode_proxy.stream_events(handler.wfile.write, flush=handler.wfile.flush)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return True
+
     if parsed.path == "/api/assimilis/agent-reach/overview":
         from api import agent_reach_api
         return j(handler, agent_reach_api.overview())
@@ -20092,6 +20107,15 @@ def handle_post(handler, parsed) -> bool:
         # The AI explains the deterministic review; it never decides trades.
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.ai_review(lambda system, user: _llm_update_summary(system, user)))
+
+    if parsed.path == "/api/opencode/call":
+        # Assimilis Code: one allow-listed OpenCode request from the World (no subdomain, no second sign-in).
+        from api import opencode_proxy
+        try:
+            status, data = opencode_proxy.call(body.get("method", "GET"), body.get("path", ""), body.get("body"), body.get("query"))
+        except opencode_proxy.OpenCodeError as exc:
+            return bad(handler, str(exc), 400)
+        return j(handler, {"status": status, "data": data}, status=200 if status < 500 else 502)
 
     if parsed.path in tuple("/api/assimilis/quantgent/control/" + act for act in ("start", "stop", "kill")):
         from api import quantgent_proxy

@@ -689,7 +689,7 @@
 
           <!-- Smooth Fluid Kinematic Head Tentacle -->
           <path id="petHeadTentaclePath" fill="#409070" shape-rendering="crispEdges"/>
-          <rect id="petHeadTipBud" x="0" y="-32" width="1" height="1" fill="#52e0a8" opacity="0.8" shape-rendering="crispEdges"/>
+          <rect id="petHeadTipBud" x="0" y="-32" width="1" height="1" fill="#52e0a8" opacity="0" display="none"/>
 
           <!-- Crisp Pixel Torso Silhouette -->
           <g shape-rendering="crispEdges">
@@ -820,7 +820,7 @@
       const tip = pts[pts.length - 1];
       headTipBud.setAttribute('x', String(Math.floor(tip.x)));
       headTipBud.setAttribute('y', String(Math.floor(tip.y)));
-      headTipBud.setAttribute('opacity', (unfoldFrac * (0.55 + 0.35 * Math.sin(timeVal * 5))).toFixed(2));
+      headTipBud.setAttribute('opacity', '0');   // owner: no lights at the tentacle tips
     }
 
     function buildSideFeeler(pathEl, ox, oy, baseAng, phase, timeVal, excite) {
@@ -873,6 +873,10 @@
       pupilLocalY: 0,
       bits: [],
       sparks: [],
+      inhale: 0,        // 0..1: how hard it is sucking (Kirby-style inhale)
+      puff: 0,          // squash & stretch spring: + = puffed wide and short, - = stretched tall
+      puffVel: 0,
+      winds: [],        // suction streaks flying into the mouth
       t: 0
     };
 
@@ -885,6 +889,33 @@
     function clearFxBits() {
       st.bits.forEach((b) => { if (b.el.parentNode) b.el.parentNode.removeChild(b.el); });
       st.bits = [];
+      (st.winds || []).forEach((w) => { if (w.el.parentNode) w.el.parentNode.removeChild(w.el); });
+      st.winds = [];
+      st.inhale = 0;
+    }
+
+    // Suction streaks: short lines that fly into the open mouth while it inhales.
+    function stepWinds(dt, mouthX, mouthY, strength) {
+      if (strength > 0.25 && st.winds.length < 5 && Math.random() < dt * 9 * strength) {
+        const el = document.createElement('span');
+        el.className = 'aw-pet-wind';
+        fxLayer.appendChild(el);
+        const side = st.facing;
+        st.winds.push({ el, x: mouthX + side * (46 + Math.random() * 34), y: mouthY + (Math.random() - 0.5) * 34, life: 0 });
+      }
+      for (let i = st.winds.length - 1; i >= 0; i--) {
+        const w = st.winds[i];
+        w.life += dt;
+        const dx = mouthX - w.x, dy = mouthY - w.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const sp = (220 + 900 / Math.max(10, d)) * dt;
+        w.x += (dx / d) * Math.min(d, sp);
+        w.y += (dy / d) * Math.min(d, sp);
+        const ang = Math.atan2(-dy, dx) * 180 / Math.PI;
+        w.el.style.transform = `translate3d(${w.x.toFixed(1)}px, ${(-w.y).toFixed(1)}px, 0) rotate(${(-ang).toFixed(1)}deg) scaleX(${Math.min(1.6, 0.5 + d / 40).toFixed(2)})`;
+        w.el.style.opacity = (Math.min(1, d / 30) * 0.7).toFixed(2);
+        if (d < 6 || w.life > 1.2) { if (w.el.parentNode) w.el.parentNode.removeChild(w.el); st.winds.splice(i, 1); }
+      }
     }
 
     function spawnSparks(cx, cy, count) {
@@ -1130,7 +1161,8 @@
             const targetMascotX = Math.min(maxX, Math.max(minX, nearest.x - petW * 0.5));
             const dx = targetMascotX - st.x;
             const speed = st.thinking ? 92 : 76;
-            if (Math.abs(dx) > 6) {
+            const INHALE_RANGE = 240;       // Kirby plants his feet and inhales from a distance
+            if (Math.abs(dx) > INHALE_RANGE) {
               const dir = Math.sign(dx);
               st.vx = dir * speed;
               st.x += st.vx * dt;
@@ -1142,24 +1174,39 @@
               nearest.attracted = true;
             }
 
+            // Kirby-style inhale: it plants its feet, opens wide and sucks the bits in on a tightening spiral;
+            // each swallow puffs the body out (squash), then it springs tall (stretch) and settles.
             const mouthScreenX = st.x + petW * 0.5 + st.facing * 4;
             const mouthScreenY = 18;
+            const sucking = remaining.some((b) => b.attracted || Math.abs(b.x - mouthScreenX) < INHALE_RANGE + 40);
+            st.inhale += ((sucking ? 1 : 0) - st.inhale) * Math.min(1, dt * (sucking ? 5 : 3));
+            if (sucking) { st.vx = 0; }
+            stepWinds(dt, mouthScreenX, mouthScreenY, st.inhale);
             remaining.forEach((b) => {
-              if (b.attracted || Math.abs(b.x - mouthScreenX) < 34) {
+              if (b.attracted || Math.abs(b.x - mouthScreenX) < INHALE_RANGE + 40) {
                 b.attracted = true;
-                b.x += (mouthScreenX - b.x) * Math.min(1, dt * 8.5);
-                b.y += (mouthScreenY - b.y) * Math.min(1, dt * 8.5);
-                const dMouth = Math.hypot(b.x - mouthScreenX, b.y - mouthScreenY);
-                if (dMouth < 22) st.chompTimer = 0.24;
-                if (dMouth < 9) {
+                b.vx = b.vx || 0; b.vy = b.vy || 0;
+                const dx = mouthScreenX - b.x, dy = mouthScreenY - b.y;
+                const dMouth = Math.hypot(dx, dy) || 1;
+                // Pull grows as it nears the mouth; a sideways swirl makes the path a spiral.
+                const pull = (380 + 7000 / Math.max(8, dMouth)) * st.inhale;
+                b.vx += ((dx / dMouth) * pull + (-dy / dMouth) * 90 * st.facing) * dt;
+                b.vy += ((dy / dMouth) * pull + (dx / dMouth) * 90 * st.facing) * dt;
+                b.vx *= Math.pow(0.12, dt); b.vy *= Math.pow(0.12, dt);
+                b.x += b.vx * dt; b.y += b.vy * dt;
+                if (dMouth < 8) {
                   b.eaten = true;
                   b.el.style.opacity = '0';
                   st.eyeFlash = 1.0;
-                  st.chompTimer = 0.28;
-                  spawnSparks(mouthScreenX, mouthScreenY + 4, 7);
+                  st.chompTimer = 0.22;
+                  st.puffVel += 16;         // gulp: puff out
+                  spawnSparks(mouthScreenX, mouthScreenY + 4, 5);
                 } else {
-                  const sc = Math.max(0.35, Math.min(1.15, dMouth / 26));
-                  b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${(-b.y).toFixed(1)}px, 0) scale(${sc.toFixed(2)})`;
+                  const speed = Math.hypot(b.vx, b.vy);
+                  const ang = Math.atan2(-b.vy, b.vx) * 180 / Math.PI;
+                  const stretch = Math.min(2.4, 1 + speed / 260);
+                  const shrink = Math.max(0.3, Math.min(1.1, dMouth / 34));
+                  b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${(-b.y).toFixed(1)}px, 0) rotate(${(-ang).toFixed(1)}deg) scale(${(stretch * shrink).toFixed(2)}, ${(shrink / Math.sqrt(stretch)).toFixed(2)})`;
                   b.el.style.opacity = '1';
                 }
               } else {
@@ -1168,9 +1215,6 @@
                 b.el.style.opacity = '0.95';
               }
             });
-            if (st.chompTimer > 0) {
-              jumpOffsetPx = -Math.sin((st.chompTimer / 0.28) * Math.PI) * 5;
-            }
           }
         } else if (st.mode === 'sprout') {
           bootLayer.setAttribute('opacity', '0');
@@ -1301,7 +1345,7 @@
               const tip = pts[pts.length - 1];
               vis.bud.setAttribute('x', String(Math.floor(tip.x) - 1));
               vis.bud.setAttribute('y', String(Math.floor(tip.y) - 1));
-              vis.bud.setAttribute('opacity', (sproutAmt * 0.9).toFixed(2));
+              vis.bud.setAttribute('opacity', '0');   // owner: no lights at the tentacle tips
             }
           } else {
             sproutLayer.setAttribute('opacity', '0');
@@ -1346,6 +1390,18 @@
           b.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)})`);
           b.setAttribute('opacity', (0.35 + 0.55 * (0.5 + 0.5 * Math.sin(phase * 1.5))).toFixed(2));
         });
+
+        // Squash & stretch: inhaling leans back and widens; each gulp kicks a damped spring (puff, then stretch).
+        st.puffVel += (-150 * st.puff - 9 * st.puffVel) * dt;
+        st.puff += st.puffVel * dt;
+        if (Math.abs(st.puff) < 0.0005 && Math.abs(st.puffVel) < 0.005) { st.puff = 0; st.puffVel = 0; }
+        if (st.mode !== 'eat') st.inhale += (0 - st.inhale) * Math.min(1, dt * 4);
+        const p = Math.max(-0.45, Math.min(0.45, st.puff * 0.15));
+        // Inhaling swells the body like a balloon (wider, a little taller) and leans it back.
+        squashX *= 1 + p + st.inhale * 0.24 + Math.sin(st.t * 22) * 0.02 * st.inhale;
+        squashY *= 1 - p * 0.9 + st.inhale * 0.1;
+        leanDeg += -st.inhale * 11;
+        if (st.inhale > 0.3) { mouthClosedEl.setAttribute('opacity', '0'); mouthOpenEl.setAttribute('opacity', '1'); }
 
         // Apply world & creature transforms
         const flipX = st.facing === 1 ? -1 : 1;
@@ -7029,7 +7085,7 @@
     opendesign:   { name: 'Assimilis Design', tagline: 'Design workspace for agents', glyph: 'brush', color: '#b98aa2',
                     does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null },
     opencode:     { name: 'Assimilis Code', tagline: 'Coding agent (OpenCode)', glyph: 'code', color: '#7fb8a4',
-                    does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: 'https://code.elevedenbot.tech/', embed: null }
+                    does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true }
   };
   const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode'];
   // Words for the prompt bar: "open quantgent", "show the system".
@@ -7093,6 +7149,7 @@
   function buildAppBodyHtml(obj) {
     const spec = APP_SPECS[obj.appId];
     if (!spec) return '<div class="o-pad">This tool is not available here.</div>';
+    if (obj.appId === 'opencode') return buildCodeAgentHtml(obj);
     if (obj.id === maximizedObjId && spec.embed) {
       // Only while in full view: the tool page loads when you open it, never on the canvas.
       return `<div class="app-frame-wrap"><iframe class="app-frame" src="${escHtml(spec.embed)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
@@ -7115,7 +7172,175 @@
       </div>`;
   }
 
+  // ---- Assimilis Code: OpenCode as a World object, over the Assimilis server (no subdomain, no DNS) ----
+  // The World calls /api/opencode/call (an allow-listed bridge to the loopback OpenCode service) and
+  // /api/opencode/events (its live events, for permission requests). Edits and shell commands ask first.
+  async function oc(method, path, body) {
+    const r = await assimilisApi('/api/opencode/call', { method, path, body });
+    const data = r && r.data;
+    if (!r || r.status >= 400) {
+      const msg = (data && (data.error || (data.data && data.data.message) || data.message || data.name)) || ('HTTP ' + (r && r.status));
+      const e = new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      e.status = r && r.status;
+      throw e;
+    }
+    return data;
+  }
+
+  const ocRuntime = new Map();     // objId -> { messages, sessions, providers, busy, perm, error, poll }
+  function ocRt(obj) {
+    if (!ocRuntime.has(obj.id)) ocRuntime.set(obj.id, { messages: [], sessions: null, providers: null, busy: false, perm: null, error: '', poll: 0 });
+    return ocRuntime.get(obj.id);
+  }
+
+  function ocPartHtml(part, ctx) {
+    if (!part || part.synthetic || part.ignored) return '';
+    if (part.type === 'text') return renderChatMarkdown(part.text || '', ctx);
+    if (part.type === 'reasoning' && part.text) return `<details class="ai-reason"><summary>${svgIcon('spark', 12)}Thinking</summary><div class="ai-reason-text">${escHtml(part.text)}</div></details>`;
+    if (part.type === 'tool') {
+      const st = part.state || {};
+      const input = st.input || {};
+      const arg = String(input.filePath || input.path || input.command || input.pattern || input.url || input.description || '').slice(0, 160);
+      const status = st.status === 'completed' ? 'done' : (st.status === 'error' ? 'err' : 'run');
+      const result = st.status === 'completed' ? st.output : (st.status === 'error' ? st.error : '');
+      return `<ol class="ai-steps-list oc-tool"><li class="ai-step ${status}"><span class="ai-step-dot"></span><span class="ai-step-main">
+          <span class="ai-step-name">${escHtml(st.title || toolLabel(part.tool))}<span class="ai-step-tool">${escHtml(part.tool || '')}</span></span>
+          ${arg ? `<span class="ai-step-arg">${escHtml(arg)}</span>` : ''}
+          ${result ? `<details class="ai-step-res"><summary>${st.status === 'error' ? 'Error' : 'Result'}</summary><pre>${escHtml(String(result).slice(0, 4000))}</pre></details>` : ''}
+        </span></li></ol>`;
+    }
+    if (part.type === 'patch' && Array.isArray(part.files) && part.files.length) {
+      return `<div class="oc-files">${svgIcon('edit', 12)}Changed ${part.files.length} file${part.files.length === 1 ? '' : 's'}: ${part.files.slice(0, 8).map((f) => `<code>${escHtml(String(f).split('/').pop())}</code>`).join(' ')}</div>`;
+    }
+    return '';
+  }
+
+  function ocLogHtml(obj) {
+    const rt = ocRt(obj);
+    if (rt.error) return `<div class="ai-msg assistant error">${escHtml(rt.error)}</div>`;
+    if (!obj.ocSession) return '<div class="cmd-empty"><strong>Start a coding session.</strong><span>Ask it to read, explain, fix or build code on this server. Edits and commands ask you first.</span></div>';
+    const html = rt.messages.map((m, idx) => {
+      const info = m.info || {};
+      const parts = Array.isArray(m.parts) ? m.parts : [];
+      if (info.role === 'user') {
+        const text = parts.filter((p) => p.type === 'text' && !p.synthetic).map((p) => p.text).join('\n');
+        return text ? `<div class="ai-msg user">${escHtml(text)}</div>` : '';
+      }
+      const ctx = { objId: obj.id, msgIdx: idx, sessionId: '', n: 0 };
+      const body = parts.map((p) => ocPartHtml(p, ctx)).join('');
+      const err = info.error ? `<div class="o-muted oc-err">${escHtml((info.error.data && info.error.data.message) || info.error.name || 'Error')}</div>` : '';
+      const pending = !info.time || !info.time.completed;
+      return `<div class="ai-msg assistant${pending ? ' ai-typing' : ''}">${body || (pending ? '<span class="o-muted">Working…</span>' : '')}${err}
+        ${info.modelID ? `<div class="o-muted oc-meta">${escHtml(info.modelID)}${info.cost ? ' · $' + Number(info.cost).toFixed(4) : ''}</div>` : ''}</div>`;
+    }).join('');
+    const perm = rt.perm ? `<div class="ai-approval" role="group" aria-label="Assimilis Code asks first">
+        <strong>${svgIcon('shield', 14)}${escHtml(rt.perm.title || 'Allow this?')}</strong>
+        ${rt.perm.pattern ? `<pre>${escHtml([].concat(rt.perm.pattern).join('\n'))}</pre>` : ''}
+        <div class="row">
+          <button class="o-btn go" onclick="AssimilisWorld.ocPermission('${obj.id}','once')">Allow once</button>
+          <button class="o-btn" onclick="AssimilisWorld.ocPermission('${obj.id}','always')">Always for this</button>
+          <button class="o-btn danger" onclick="AssimilisWorld.ocPermission('${obj.id}','reject')">Deny</button>
+        </div></div>` : '';
+    return (html || '<div class="cmd-empty"><span>Ask something to begin.</span></div>') + perm;
+  }
+
+  function buildCodeAgentHtml(obj) {
+    const rt = ocRt(obj);
+    if (!rt.loaded) { rt.loaded = true; setTimeout(() => ocLoad(obj, true), 0); }   // first time it is drawn
+    const sessions = rt.sessions || [];
+    const providers = rt.providers;
+    const models = [];
+    (providers && providers.providers || []).forEach((p) => Object.values(p.models || {}).forEach((m) => models.push({ id: p.id + '/' + m.id, label: (m.name || m.id) + ' · ' + (p.name || p.id) })));
+    const noModel = providers && !models.length;
+    return `<div class="oc-shell">
+        <div class="o-toolbar oc-bar">
+          <select aria-label="Coding session" onchange="AssimilisWorld.ocOpenSession('${obj.id}', this.value)">
+            <option value="">${sessions.length ? 'Choose a session…' : 'No sessions yet'}</option>
+            ${sessions.slice(0, 60).map((x) => `<option value="${escHtml(x.id)}"${x.id === obj.ocSession ? ' selected' : ''}>${escHtml(x.title || x.id)}</option>`).join('')}
+          </select>
+          <button class="o-btn" onclick="AssimilisWorld.ocNewSession('${obj.id}')">${svgIcon('plus', 13)}New</button>
+          ${models.length ? `<select aria-label="Model" onchange="AssimilisWorld.ocSetModel('${obj.id}', this.value)"><option value="">Default model</option>${models.slice(0, 200).map((m) => `<option value="${escHtml(m.id)}"${m.id === obj.ocModel ? ' selected' : ''}>${escHtml(m.label)}</option>`).join('')}</select>` : ''}
+          <span class="aw-spacer"></span>
+          <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.ocRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+        </div>
+        ${noModel ? `<form class="oc-connect" onsubmit="event.preventDefault();AssimilisWorld.ocConnect('${obj.id}', this)">
+            <span>Connect a model for Assimilis Code (the key is kept by OpenCode on this server):</span>
+            <select name="provider">${['anthropic', 'openai', 'google', 'openrouter', 'deepseek', 'groq'].map((p) => `<option value="${p}">${p}</option>`).join('')}</select>
+            <input name="key" type="password" autocomplete="off" placeholder="API key" required minlength="8">
+            <button class="o-btn go" type="submit">Connect</button></form>` : ''}
+        <div class="ai-log oc-log" id="oc-log-${obj.id}">${ocLogHtml(obj)}</div>
+        <form class="ai-compose" onsubmit="event.preventDefault();AssimilisWorld.ocSend('${obj.id}')">
+          <textarea id="oc-input-${obj.id}" rows="2" placeholder="Ask Assimilis Code to read, fix or build something…"
+            onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();AssimilisWorld.ocSend('${obj.id}');}"></textarea>
+          ${rt.busy ? `<button type="button" class="stop" onclick="AssimilisWorld.ocStop('${obj.id}')" title="Stop">⏹</button>` : `<button type="submit" title="Send (Ctrl+Enter)">Send</button>`}
+        </form>
+      </div>`;
+  }
+
+  function ocRender(obj) {
+    const body = document.getElementById('body-' + obj.id);
+    if (!body) return;
+    const input = document.getElementById('oc-input-' + obj.id);
+    const draft = input ? input.value : '';
+    const focused = input && document.activeElement === input;
+    body.innerHTML = buildCodeAgentHtml(obj);
+    const again = document.getElementById('oc-input-' + obj.id);
+    if (again) { again.value = draft; if (focused) again.focus(); }
+    const log = document.getElementById('oc-log-' + obj.id);
+    if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; }
+  }
+
+  async function ocLoad(obj, withLists) {
+    const rt = ocRt(obj);
+    rt.error = '';
+    try {
+      if (withLists || !rt.sessions) rt.sessions = await oc('GET', '/session') || [];
+      if (withLists || !rt.providers) rt.providers = await oc('GET', '/config/providers') || { providers: [] };
+      if (obj.ocSession) rt.messages = await oc('GET', '/session/' + obj.ocSession + '/message') || [];
+    } catch (e) {
+      rt.error = e.status === 503 ? 'Assimilis Code is not running on this server yet. Install it with webui/deployment/assimilis-code/install.sh.' : ('Assimilis Code: ' + (e.message || String(e)));
+    }
+    ocRender(obj);
+  }
+
+  let ocEvents = null;
+  function ocListen() {
+    if (ocEvents || typeof EventSource === 'undefined') return;
+    ocEvents = new EventSource(apiRoot() + 'api/opencode/events', { withCredentials: true });
+    ocEvents.onmessage = (e) => {
+      let ev;
+      try { ev = JSON.parse(e.data); } catch (_) { return; }
+      const props = (ev && ev.properties) || {};
+      const sid = props.sessionID || (props.info && props.info.sessionID) || (props.part && props.part.sessionID);
+      state.objects.filter((o) => o.type === 'app' && o.appId === 'opencode' && o.ocSession && o.ocSession === sid).forEach((o) => {
+        const rt = ocRt(o);
+        if (ev.type === 'permission.updated') { rt.perm = props; ocRender(o); }
+        else if (ev.type === 'permission.replied') { rt.perm = null; ocRender(o); }
+        else if (ev.type === 'session.idle') { rt.busy = false; ocLoad(o, false); }
+      });
+    };
+    ocEvents.addEventListener('unavailable', () => { if (ocEvents) { ocEvents.close(); ocEvents = null; } });
+    ocEvents.onerror = () => { if (ocEvents) { ocEvents.close(); ocEvents = null; } };
+  }
+
+  async function ocPollWhileBusy(obj) {
+    const rt = ocRt(obj);
+    const ticket = ++rt.poll;
+    while (rt.busy && ticket === rt.poll) {
+      await new Promise((r) => setTimeout(r, 1500));
+      if (ticket !== rt.poll) return;
+      try {
+        rt.messages = await oc('GET', '/session/' + obj.ocSession + '/message') || [];
+        const status = await oc('GET', '/session/status') || {};
+        const mine = status[obj.ocSession];
+        if (!mine || mine.type === 'idle') rt.busy = false;
+      } catch (_) { rt.busy = false; }
+      ocRender(obj);
+    }
+  }
+
   function updateAppDom(obj) {
+    if (obj.appId === 'opencode') { if (!ocRuntime.has(obj.id)) ocLoad(obj, true); else ocRender(obj); return; }
     if (obj.id === maximizedObjId) return;          // never reload a tool that is open
     const bodyEl = document.getElementById('body-' + obj.id);
     if (bodyEl) bodyEl.innerHTML = buildAppBodyHtml(obj);
@@ -13566,6 +13791,54 @@
     stopAi(objId) { return stopAiBrainStream(objId); },
     approveAi(objId, choice) { return respondAiBrainApproval(objId, choice); },
     answerClarify(objId, answer) { return answerAiClarify(objId, answer); },
+    async ocNewSession(objId) {
+      const o = getObject(objId); if (!o) return;
+      try {
+        const sess = await oc('POST', '/session', { title: 'Assimilis Code ' + new Date().toLocaleString() });
+        o.ocSession = sess && sess.id; saveWorld();
+        await ocLoad(o, true);
+      } catch (e) { toast('Could not start a session: ' + (e.message || e)); }
+    },
+    ocOpenSession(objId, sid) { const o = getObject(objId); if (!o) return; o.ocSession = sid || null; saveWorld(); ocLoad(o, false); },
+    ocSetModel(objId, value) { const o = getObject(objId); if (!o) return; o.ocModel = value || ''; saveWorld(); },
+    ocRefresh(objId) { const o = getObject(objId); if (o) ocLoad(o, true); },
+    async ocConnect(objId, form) {
+      const o = getObject(objId); if (!o) return;
+      const provider = form.elements.provider.value, key = form.elements.key.value.trim();
+      form.elements.key.value = '';
+      try { await oc('PUT', '/auth/' + provider, { type: 'api', key }); toast('Model connected'); ocRt(o).providers = null; await ocLoad(o, true); }
+      catch (e) { toast('Not connected: ' + (e.message || e)); }
+    },
+    async ocSend(objId) {
+      const o = getObject(objId); if (!o) return;
+      const input = document.getElementById('oc-input-' + objId);
+      const text = input ? input.value.trim() : '';
+      if (!text) return;
+      if (input) input.value = '';           // clear now: a new session redraws the panel
+      if (!o.ocSession) { await this.ocNewSession(objId); if (!o.ocSession) { const again = document.getElementById('oc-input-' + objId); if (again) again.value = text; return; } }
+      const rt = ocRt(o);
+      const body = { parts: [{ type: 'text', text }] };
+      if (o.ocModel && o.ocModel.includes('/')) { const [providerID, ...rest] = o.ocModel.split('/'); body.model = { providerID, modelID: rest.join('/') }; }
+      rt.messages.push({ info: { role: 'user' }, parts: [{ type: 'text', text }] }, { info: { role: 'assistant' }, parts: [] });
+      rt.busy = true;
+      ocRender(o);
+      ocListen();
+      try { await oc('POST', '/session/' + o.ocSession + '/prompt_async', body); }
+      catch (e) { rt.busy = false; rt.error = 'Not sent: ' + (e.message || e); ocRender(o); return; }
+      ocPollWhileBusy(o);
+    },
+    async ocStop(objId) {
+      const o = getObject(objId); if (!o || !o.ocSession) return;
+      try { await oc('POST', '/session/' + o.ocSession + '/abort', {}); } catch (_) {}
+      ocRt(o).busy = false; ocLoad(o, false);
+    },
+    async ocPermission(objId, response) {
+      const o = getObject(objId); if (!o) return;
+      const rt = ocRt(o);
+      if (!rt.perm) return;
+      try { await oc('POST', '/session/' + o.ocSession + '/permissions/' + rt.perm.id, { response }); rt.perm = null; ocRender(o); }
+      catch (e) { toast('Could not answer: ' + (e.message || e)); }
+    },
     copyChatOutput(key) {
       const out = chatOutputs.get(key);
       const txt = out ? (out.code != null ? out.code : (out.url || '')) : '';

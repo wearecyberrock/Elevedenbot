@@ -16,4 +16,4 @@ systemctl daemon-reload
 systemctl enable --now assimilis-code.socket
 # A server still running the old headless "serve" picks up "web" (the app) now.
 systemctl try-restart assimilis-code.service || true
-echo "Installed OpenCode ${VERSION}. Add nginx-code.conf to nginx (after certbot for code.elevedenbot.tech), then: nginx -t && systemctl reload nginx"
+echo "Installed OpenCode ${VERSION}. Open Assimilis Code from the World (Add object > Assimilis Code); no DNS or nginx change is needed."

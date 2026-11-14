@@ -2,12 +2,8 @@
 import ipaddress
 import os
 import json
-import secrets
-import threading
-import time
 from pathlib import Path
 import sys
-from urllib.parse import parse_qs
 from api import Application
 from storage import Store
 
@@ -22,55 +18,11 @@ AGENTS_SOCKET='/run/assimilis-wahgwan-link/agents.sock'
 MEMORY_SOCKET='/run/assimilis-wahgwan-link/memory.sock'
 
 class AccountDeployment:
- def __init__(self,store,hub=None,link=None,hes=None,business=None):
-  self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link,hes=hes,business=business)
-  self._code_handoffs={}
-  self._code_lock=threading.Lock()
- def _redirect(self,start_response,location,extra_headers=()):
-  headers=[('Location',location),('Cache-Control','no-store'),('X-Content-Type-Options','nosniff'),*extra_headers]
-  start_response('302 Found',headers);return [b'']
- def _code_handoff(self,env,start_response):
-  if env.get('HTTP_HOST')!='elevedenbot.tech':
-   return Application.reply(start_response,403,{'error':'forbidden'},[('Content-Type','application/json'),('Cache-Control','no-store')])
-  selected=self.application.session_cookie(dict(env,HTTP_X_ASSIMILIS_SESSION='creator'))
-  if not selected or not selected[1]:
-   selected=self.application.session_cookie(env)
-  actor=self.application.store.resolve_session(selected[1]) if selected and selected[1] else None
-  if not actor:
-   return self._redirect(start_response,'https://elevedenbot.tech/assimilis-login?next=code')
-  if (actor.get('id')!=self.application.store.creator_id or actor.get('enabled') is not True
-      or actor.get('role')!='developer' or actor.get('username')!='SHAKIRCREATOR'):
-   return self._redirect(start_response,'https://elevedenbot.tech/assimilis-access')
-  code=secrets.token_urlsafe(24)
-  now=time.monotonic()
-  with self._code_lock:
-   self._code_handoffs={k:v for k,v in self._code_handoffs.items() if v>now}
-   while len(self._code_handoffs)>=64:
-    self._code_handoffs.pop(next(iter(self._code_handoffs)))
-   self._code_handoffs[code]=now+60.0
-  return self._redirect(start_response,f'https://code.elevedenbot.tech/_assimilis_code_auth?code={code}',[('Referrer-Policy','no-referrer')])
- def _code_redeem(self,env,start_response):
-  if env.get('REMOTE_ADDR')!='127.0.0.1' or env.get('HTTP_X_REAL_IP') or env.get('HTTP_HOST')!='elevedenbot.tech':
-   return Application.reply(start_response,403,{'error':'forbidden'},[('Content-Type','application/json'),('Cache-Control','no-store')])
-  code=parse_qs(env.get('QUERY_STRING',''),keep_blank_values=False).get('code',[None])[0]
-  now=time.monotonic()
-  expires=None
-  if code:
-   with self._code_lock:
-    self._code_handoffs={k:v for k,v in self._code_handoffs.items() if v>now}
-    expires=self._code_handoffs.pop(code,None)
-  if not expires or expires<=now:
-   return self._redirect(start_response,'https://elevedenbot.tech/assimilis-code-handoff')
-  token=self.application.store.session(self.application.store.creator_id)
-  return self._redirect(start_response,'https://code.elevedenbot.tech/',[('Set-Cookie',f'{CREATOR_COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800')])
+ def __init__(self,store,hub=None,link=None,hes=None,business=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link,hes=hes,business=business)
  def __call__(self,env,start_response):
   path=env.get('PATH_INFO','');method=env.get('REQUEST_METHOD','')
   if path=='/__health' and method=='GET':
    return Application.reply(start_response,200,{'ready':True,'customer_runtime':False},[('Content-Type','application/json'),('Cache-Control','no-store')])
-  if path=='/v1/code-handoff' and method=='GET':
-   return self._code_handoff(env,start_response)
-  if path=='/v1/code-redeem' and method=='GET':
-   return self._code_redeem(env,start_response)
   # Release only enrollment and account controls, never the staged runtime APIs.
   # Every scoped hub route the workspace uses; provider webhooks stay off (no ingress here).
   hub_path=self.application.hub is not None and ((path.startswith('/v1/wahgwan/') and not path.startswith('/v1/wahgwan/webhooks/'))
