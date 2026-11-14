@@ -30,7 +30,7 @@ export async function resolveCanonicalActor(headers,{url='http://127.0.0.1:8793/
 export async function authorize(headers,{resolveActor,report=()=>{}}={}){
  const deny=(status,reason)=>{report(reason);return {status};};
  const host=headers.host;
- if(!['elevedenbot.tech','www.elevedenbot.tech'].includes(host))return deny(403,'host_denied');
+ if(!['elevedenbot.tech','www.elevedenbot.tech','code.elevedenbot.tech'].includes(host))return deny(403,'host_denied');
  const unsafe=!['GET','HEAD','OPTIONS'].includes(headers['x-original-method']||'GET');
  const topLevelNavigation=!unsafe&&['GET','HEAD'].includes(headers['x-original-method']||'GET')&&headers['sec-fetch-mode']==='navigate'&&headers['sec-fetch-dest']==='document';
  if(headers['sec-fetch-site']==='cross-site'&&!topLevelNavigation)return deny(403,'cross_site_denied');

@@ -46,4 +46,35 @@ class DeploymentTests(unittest.TestCase):
    self.assertEqual(request('GET','/v1/me',cookie=cookie)[0],401)
    self.assertEqual(request('GET','/v1/me',cookie='assimilis_session=unrelated')[0],401)
 
+ def test_code_handoff_and_redeem_is_creator_only_and_single_use(self):
+  from deployment_app import AccountDeployment
+  from storage import Store
+  with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as root:
+   store=Store(root,'SHAKIRCREATOR');creator_token=store.session(store.creator_id)
+   client=store.create_user(store.developer(),dict(username='bob',role='client',tenant_id='fixturebusiness',password='Disposable-client-pass-123!'));client_token=store.session(client['id'])
+   app=AccountDeployment(store)
+   def raw_get(path,cookie='',query='',remote='127.0.0.1',real_ip=None):
+    env=dict(REQUEST_METHOD='GET',PATH_INFO=path,QUERY_STRING=query,HTTP_HOST='elevedenbot.tech',HTTP_COOKIE=cookie,REMOTE_ADDR=remote,**{'wsgi.input':io.BytesIO(b'')})
+    if real_ip is not None:env['HTTP_X_REAL_IP']=real_ip
+    res=[];hdrs=[]
+    def start(s,h):res.append(int(s.split()[0]));hdrs.extend(h)
+    b''.join(app(env,start));return res[0],dict(hdrs),hdrs
+   st,h,_=raw_get('/v1/code-handoff')
+   self.assertEqual(st,302);self.assertEqual(h['Location'],'https://elevedenbot.tech/assimilis-login?next=code')
+   st,h,_=raw_get('/v1/code-handoff',cookie='__Host-assimilis_account='+client_token)
+   self.assertEqual(st,302);self.assertEqual(h['Location'],'https://elevedenbot.tech/assimilis-access')
+   st,h,_=raw_get('/v1/code-handoff',cookie='__Host-assimilis_account='+client_token+'; __Host-assimilis_creator='+creator_token)
+   self.assertEqual(st,302);self.assertTrue(h['Location'].startswith('https://code.elevedenbot.tech/_assimilis_code_auth?code='))
+   code=h['Location'].split('code=',1)[1]
+   self.assertEqual(raw_get('/v1/code-redeem',query='code='+code,real_ip='1.2.3.4')[0],403)
+   self.assertEqual(raw_get('/v1/code-redeem',query='code='+code,remote='1.2.3.4')[0],403)
+   st,h,all_h=raw_get('/v1/code-redeem',query='code='+code)
+   self.assertEqual(st,302);self.assertEqual(h['Location'],'https://code.elevedenbot.tech/')
+   set_cookie=next(v for k,v in all_h if k=='Set-Cookie')
+   self.assertTrue(set_cookie.startswith('__Host-assimilis_creator='))
+   # Replay fails and redirects back to handoff.
+   st2,h2,all_h2=raw_get('/v1/code-redeem',query='code='+code)
+   self.assertEqual(st2,302);self.assertEqual(h2['Location'],'https://elevedenbot.tech/assimilis-code-handoff')
+   self.assertFalse(any(k=='Set-Cookie' for k,_ in all_h2))
+
 if __name__=='__main__':unittest.main()
