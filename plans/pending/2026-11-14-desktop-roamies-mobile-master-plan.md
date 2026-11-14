@@ -155,3 +155,53 @@ packages it, never the logic.
 * **Auto-update:** small.
 * **4. Docker headless:** medium.
 * **5. Mobile:** large.
+
+## 7. Phone control and the "ultimate agent" repos (owner, 2026-11-14)
+Licences were checked on 2026-11-14. Licence decides whether we may reuse code (with credit in NOTICE.md) or only
+learn from it (clean-room).
+
+| Repo | What it is | Licence | How we use it |
+| --- | --- | --- | --- |
+| `wearecyberrock/nod` | n8n's personal agent that "has its own computer": Docker browser and workspace, desktop app | Apache-2.0 | **May reuse code** (keep its NOTICE). The model for headless buddies in the server Docker image. |
+| `wearecyberrock/parallax` | AI image, video and audio studio with an agent chat on Hermes | MIT | **May reuse code** (credit). Media studios as World objects. |
+| `wearecyberrock/astryx` | Meta's open design system (React) | MIT | **May reuse** for a premium, consistent UI (setup, onboarding, desktop panels). |
+| `wearecyberrock/private-agent` | Android agent (Flutter, Accessibility Service, taps by coordinates) | **No licence file = all rights reserved** | **Learn only** (clean-room). We write our own Android control. |
+| Roamies, `clean-r-2` | Desktop companion | AGPL | Clean-room only (decision A). |
+| viralmethod.net/repos | A list of repos | not checked (a web page) | **Q:** which are "the 9"? Each one gets the same licence check before use. |
+
+**Phone control (Android):**
+* The Assimilis phone app gets an Android Accessibility Service: it reads the screen, then taps, types and scrolls in
+  any app.
+* It is driven by the same agent and the same Auto/Ask permission modes as the desktop.
+* **iPhone cannot be controlled this way:** Apple allows no other-app control. There it is Shortcuts, share-to and
+  notifications only.
+
+## 8. Research and assimilation engine (keeps Assimilis current)
+* A daily server job (an automation in the World) watches:
+  * GitHub trending and releases for agents and models;
+  * model providers' changelogs;
+  * arXiv and Hugging Face;
+  * AI law and regulation news;
+  * chosen YouTube channels (titles and transcripts).
+* Each find is scored for "useful to Assimilis", with a licence check for repos (the engine's existing licence
+  gate).
+* Then it **sends you a link and a short summary** (WhatsApp and the World inbox), with buttons: **Assimilate**
+  (proposes a plan), **Save**, **Ignore**.
+* Nothing is merged without your OK. AGPL or unlicensed code is only ever studied clean-room.
+
+## 9. Protecting Assimilis from being copied
+No software can be made impossible to copy. The aim is to make copying useless and provable:
+* **The brains stay on the server:** agents, prompts, skills and the TPU run server-side. What ships to browsers,
+  the desktop and the phone is a thin shell.
+* **Shipped code is minified and obfuscated.** It carries no secrets, and every user has their own key, so
+  scraping gets nothing that works.
+* **Licence key and account check** in the desktop and phone apps, with signed updates.
+* **Rate limits and bot blocking** on public pages and APIs, so mass scanning is throttled and logged.
+* **Watermarks:** hidden ownership markers in code and outputs, the private repo, and the PolyForm licence with
+  clear terms, so a copy can be proven and acted on.
+
+## 10. Plain answer: app (.exe) vs Docker
+* **The .exe is what a person installs on their PC.** It can see and control that PC.
+* **Docker is a box that runs the same Assimilis on a server.** It cannot touch your PC. It controls its own
+  virtual computer instead (Nod-style), for jobs that run without you.
+* **Both are the same code** (section 4). You use the .exe, your VPS uses Docker, and your phone uses the phone app.
