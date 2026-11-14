@@ -137,6 +137,27 @@ Hermes.
 | **AI video** | open-higgsfield | No licence file, author says open source | See the rules below |
 | **Phone control** | private-agent | No licence file, author says open source | See the rules below |
 
+### How the objects stay efficient (owner question, 2026-11-14)
+* **Ask in plain words, and the right tool is picked.**
+  * Each object has a catalogue entry: what it does, example requests and what it needs.
+  * When you say "I want a video making studio", Hermes matches the request to the catalogue (AI video + media
+    studio).
+  * It builds the system as a blueprint, e.g. a sub-canvas: prompt → AI video → library → post to WhatsApp or a
+    site.
+  * It starts only the services that system needs.
+* **Nothing heavy runs until it is used.** Three kinds:
+  * **Always on** (small): WhatsApp hub, customer inbox, bookings.
+  * **On demand:** the service (a Docker container) starts when its object is used, and sleeps after about
+    15 minutes idle. This covers video, docs, projects, the screen recorder and SEO.
+  * **API only:** for heavy AI (video, images, voice) the object calls the model provider with your key, rather
+    than running models on the VPS. No GPU is needed.
+* **The VPS is protected:**
+  * before starting a big service it checks free memory and disk;
+  * if they are too low, it says so and offers the API-only way or a bigger server;
+  * one Postgres and one Redis are shared by every service, not one each.
+* **One codebase:** the catalogue, the blueprints and the start/sleep logic are ours. The services are the reused
+  (MIT/Apache) or rebuilt (clean-room) parts, each behind the same object interface.
+
 ### Licence rules (owner decision)
 * **MIT and Apache:** code may be reused, with the original copyright kept in `NOTICE.md`.
 * **AGPL and GPL** (Roamies, clean-r-2, AppFlowy, VoiceStudio, openproject): **clean-room only**. Using their code
