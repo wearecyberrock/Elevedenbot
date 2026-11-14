@@ -1,0 +1,48 @@
+{
+  "name": "assimilis-desktop",
+  "productName": "Assimilis",
+  "version": "0.1.0",
+  "description": "Assimilis on the desktop: the floating Assimilis character (tentacles, eye, mascot), a quick ask box, voice, and the Assimilis World in a window. Clean-room, own code.",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "sync-brand": "node scripts/sync-brand.js",
+    "start": "node scripts/sync-brand.js && electron .",
+    "test": "node --test test/*.test.js",
+    "smoke": "node scripts/sync-brand.js && electron . --smoke-test",
+    "dist": "node scripts/sync-brand.js && electron-builder",
+    "e2e": "node scripts/sync-brand.js && xvfb-run -a node test/electron.e2e.js",
+    "icon": "node scripts/render-icon.js"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.assimilis.desktop",
+    "productName": "Assimilis",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "app/**",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility"
+    }
+  }
+}

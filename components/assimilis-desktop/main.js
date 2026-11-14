@@ -1,0 +1,314 @@
+// Assimilis Desktop (clean-room, own code; plans/pending/2026-11-14-assimilis-desktop-cleanroom.md).
+// Three kinds of window:
+//   * the character: a small transparent window that floats above everything (tentacles > eye > mascot),
+//   * the quick box: type or hold to talk, the answer shows under it,
+//   * the World: the owner's Assimilis server in a window (sign-in, memory, reminders, canvases all live there).
+// Only the local windows get the preload bridge. The World window is a normal web page with no Node and no bridge;
+// this process talks to it through AssimilisWorld.ask / transcribeAudio / stopAsking.
+const path = require('path');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session } = require('electron');
+const core = require('./lib/core');
+
+const SMOKE = process.argv.includes('--smoke-test');
+const APP_DIR = path.join(__dirname, 'app');
+const PARTITION = 'persist:assimilis';
+let settingsFile = '';
+let settings = core.cleanSettings(null);
+let buddyWin = null, quickWin = null, worldWin = null, setupWin = null, tray = null;
+let followTimer = null, quitting = false, asking = false;
+
+const webPrefs = (extra) => Object.assign({
+  contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false
+}, extra || {});
+const localPrefs = () => webPrefs({ preload: path.join(__dirname, 'preload.js') });
+
+function save() { settings = core.saveSettings(settingsFile, settings); }
+function iconPath() { return path.join(APP_DIR, 'brand', 'assimilis-icon-64.png'); }
+
+// ---------- The character ----------
+function createBuddy() {
+  const box = core.sizeOf(settings.size);
+  const area = screen.getPrimaryDisplay().workArea;
+  const start = settings.position || { x: area.x + area.width - box - 40, y: area.y + area.height - box - 40 };
+  buddyWin = new BrowserWindow({
+    width: box, height: box, x: start.x, y: start.y,
+    transparent: true, frame: false, resizable: false, movable: true, hasShadow: false,
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false, backgroundColor: '#00000000',
+    title: 'Assimilis', webPreferences: localPrefs()
+  });
+  buddyWin.setAlwaysOnTop(true, 'screen-saver');
+  buddyWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  buddyWin.loadFile(path.join(APP_DIR, 'buddy.html'), { query: { size: String(box) } });
+  buddyWin.once('ready-to-show', () => { if (settings.visible) buddyWin.showInactive(); applyFollow(); });
+  buddyWin.on('closed', () => { buddyWin = null; stopFollow(); });
+}
+
+function applyFollow() {
+  if (!buddyWin) return;
+  buddyWin.setIgnoreMouseEvents(settings.follow, { forward: true });   // following: click-through; resting: clickable
+  if (settings.follow && buddyWin.isVisible()) startFollow(); else stopFollow();
+}
+function startFollow() {
+  if (followTimer) return;
+  followTimer = setInterval(() => {
+    if (!buddyWin || !buddyWin.isVisible()) { stopFollow(); return; }
+    const cursor = screen.getCursorScreenPoint();
+    const area = screen.getDisplayNearestPoint(cursor).workArea;
+    const [x, y] = buddyWin.getPosition();
+    const next = core.followStep({ x, y }, cursor, core.sizeOf(settings.size), area);
+    if (next.x !== x || next.y !== y) buddyWin.setPosition(next.x, next.y, false);
+  }, 33);
+}
+function stopFollow() { if (followTimer) { clearInterval(followTimer); followTimer = null; } }
+
+function setBuddyVisible(on) {
+  settings.visible = !!on; save();
+  if (!buddyWin) return;
+  if (on) { buddyWin.showInactive(); applyFollow(); } else { buddyWin.hide(); stopFollow(); }
+  buddyWin.webContents.send('buddy:visible', !!on);
+  refreshTray();
+}
+function setSize(name) {
+  settings.size = core.SIZES[name] ? name : 'medium'; save();
+  const box = core.sizeOf(settings.size);
+  if (buddyWin) { buddyWin.setSize(box, box); buddyWin.webContents.send('buddy:size', box); }
+  refreshTray();
+}
+function setFollow(on) {
+  settings.follow = !!on;
+  if (!on && buddyWin) { const [x, y] = buddyWin.getPosition(); settings.position = { x, y }; }
+  save(); applyFollow(); refreshTray();
+}
+function buddySay(channel, value) { if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send(channel, value); }
+
+// ---------- The World window ----------
+function createWorld() {
+  if (worldWin || !settings.origin) return worldWin;
+  worldWin = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 420, minHeight: 520, show: false, title: 'Assimilis World',
+    backgroundColor: '#121820', icon: iconPath(), autoHideMenuBar: true,
+    webPreferences: webPrefs({ partition: PARTITION })
+  });
+  const wc = worldWin.webContents;
+  // Only the owner's Assimilis server loads here; links elsewhere open in the normal browser.
+  wc.setWindowOpenHandler(({ url }) => {
+    if (core.isExternalLink(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (e, url) => {
+    if (!core.isSameOrigin(url, settings.origin)) { e.preventDefault(); if (core.isExternalLink(url)) shell.openExternal(url); }
+  });
+  wc.on('will-redirect', (e, url) => { if (!core.isSameOrigin(url, settings.origin)) e.preventDefault(); });
+  worldWin.on('close', (e) => { if (!quitting) { e.preventDefault(); worldWin.hide(); } });
+  worldWin.on('closed', () => { worldWin = null; });
+  worldWin.loadURL(core.worldUrl(settings.origin));
+  return worldWin;
+}
+function showWorld() {
+  if (!settings.origin) { showSetup(); return; }
+  const w = createWorld();
+  if (w) { w.show(); w.focus(); }
+}
+
+// Waits for the World page to be ready; when it is the sign-in page instead, shows it so the owner can sign in.
+async function worldReady(timeoutMs = 30000) {
+  const w = createWorld();
+  if (!w) return { ok: false, error: 'Set your Assimilis address first.' };
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    try {
+      const st = await w.webContents.executeJavaScript(
+        '({ ready: !!(window.AssimilisWorld && window.AssimilisWorld.ask), path: location.pathname })', true);
+      if (st.ready) return { ok: true };
+      if (/login|sign/i.test(st.path)) { w.show(); return { ok: false, error: 'Sign in to Assimilis in the window that just opened, then ask again.' }; }
+    } catch (_) { /* still loading */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return { ok: false, error: 'Assimilis did not answer. Check the address and your connection.' };
+}
+
+async function ask(text) {
+  const q = core.cleanQuestion(text);
+  if (!q) return { ok: false, error: 'Type or say something first.' };
+  if (asking) return { ok: false, error: 'Still answering the last one (Esc stops it).' };
+  const ready = await worldReady();
+  if (!ready.ok) return ready;
+  asking = true;
+  buddySay('buddy:thinking', true);
+  try {
+    const answer = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.ask(${JSON.stringify(q)})`, true);
+    const out = String(answer || '').trim() || 'Done.';
+    if (!quickWin || !quickWin.isVisible()) notify(out);
+    return { ok: true, answer: out };
+  } catch (e) {
+    return { ok: false, error: 'The World could not answer: ' + String((e && e.message) || e).slice(0, 200) };
+  } finally {
+    asking = false;
+    buddySay('buddy:thinking', false);
+    buddySay('buddy:react', 'answer');
+  }
+}
+
+async function stopAsking() {
+  if (!worldWin) return false;
+  try { await worldWin.webContents.executeJavaScript('window.AssimilisWorld && window.AssimilisWorld.stopAsking && window.AssimilisWorld.stopAsking()', true); } catch (_) {}
+  return true;
+}
+
+async function transcribe(b64, mime) {
+  if (typeof b64 !== 'string' || b64.length > 34 * 1024 * 1024 || !/^[A-Za-z0-9+/=]*$/.test(b64)) return { ok: false, error: 'That recording could not be used.' };
+  const type = /^audio\/[a-z0-9.+-]+(;\s*codecs=[a-z0-9.,+-]+)?$/i.test(String(mime || '')) ? String(mime) : 'audio/webm';
+  const ready = await worldReady();
+  if (!ready.ok) return ready;
+  try {
+    const text = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.transcribeAudio(${JSON.stringify(b64)}, ${JSON.stringify(type)})`, true);
+    return { ok: true, text: String(text || '') };
+  } catch (e) {
+    return { ok: false, error: 'Could not hear that: ' + String((e && e.message) || e).slice(0, 200) };
+  }
+}
+
+function notify(text) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: 'Assimilis', body: text.replace(/\s+/g, ' ').slice(0, 240), icon: iconPath(), silent: false });
+  n.on('click', () => showQuick(false));
+  n.show();
+}
+
+// ---------- The quick box ----------
+function createQuick() {
+  quickWin = new BrowserWindow({
+    width: 460, height: 132, show: false, frame: false, resizable: false, skipTaskbar: true, alwaysOnTop: true,
+    transparent: true, backgroundColor: '#00000000', hasShadow: true, title: 'Ask Assimilis', webPreferences: localPrefs()
+  });
+  quickWin.loadFile(path.join(APP_DIR, 'quick.html'));
+  quickWin.on('blur', () => { if (quickWin && !quickWin.webContents.isDevToolsOpened() && !asking) quickWin.hide(); });
+  quickWin.on('closed', () => { quickWin = null; });
+}
+function showQuick(listen) {
+  if (!settings.origin) { showSetup(); return; }
+  if (!quickWin) createQuick();
+  const cursor = screen.getCursorScreenPoint();
+  const area = screen.getDisplayNearestPoint(cursor).workArea;
+  const [w, h] = quickWin.getSize();
+  const p = core.quickBoxPosition(cursor, w, h, area);
+  quickWin.setPosition(p.x, p.y, false);
+  quickWin.show(); quickWin.focus();
+  quickWin.webContents.send('quick:open', { listen: !!listen });
+  buddySay('buddy:react', 'listen');
+}
+
+// ---------- First start: where is Assimilis? ----------
+function showSetup() {
+  if (setupWin) { setupWin.show(); setupWin.focus(); return; }
+  setupWin = new BrowserWindow({
+    width: 480, height: 420, resizable: false, title: 'Assimilis', backgroundColor: '#121820', icon: iconPath(),
+    autoHideMenuBar: true, webPreferences: localPrefs()
+  });
+  setupWin.loadFile(path.join(APP_DIR, 'setup.html'));
+  setupWin.on('closed', () => { setupWin = null; });
+}
+
+// ---------- Tray ----------
+function refreshTray() {
+  if (!tray) return;
+  const sizes = Object.keys(core.SIZES).map((name) => ({
+    label: name[0].toUpperCase() + name.slice(1), type: 'radio', checked: settings.size === name, click: () => setSize(name)
+  }));
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Ask…', accelerator: core.SHORTCUTS.ask, click: () => showQuick(false) },
+    { label: 'Talk…', accelerator: core.SHORTCUTS.talk, click: () => showQuick(true) },
+    { label: 'Open Assimilis World', accelerator: core.SHORTCUTS.world, click: showWorld },
+    { type: 'separator' },
+    { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: core.SHORTCUTS.buddy, click: (i) => setBuddyVisible(i.checked) },
+    { label: 'Follow the cursor', type: 'checkbox', checked: settings.follow, click: (i) => setFollow(i.checked) },
+    { label: 'Size', submenu: sizes },
+    { type: 'separator' },
+    { label: 'Assimilis address…', click: showSetup },
+    { label: 'Quit', click: () => { quitting = true; app.quit(); } }
+  ]));
+}
+function createTray() {
+  const img = nativeImage.createFromPath(iconPath()).resize({ width: 18, height: 18 });
+  tray = new Tray(img);
+  tray.setToolTip('Assimilis');
+  tray.on('click', showWorld);
+  refreshTray();
+}
+
+// ---------- Messages from the local windows (preload.js) ----------
+function fromLocal(e) {
+  const url = e.senderFrame && e.senderFrame.url;
+  return typeof url === 'string' && url.startsWith('file://');
+}
+ipcMain.handle('assimilis:ask', (e, text) => fromLocal(e) ? ask(text) : null);
+ipcMain.handle('assimilis:stop', (e) => fromLocal(e) ? stopAsking() : null);
+ipcMain.handle('assimilis:transcribe', (e, b64, mime) => fromLocal(e) ? transcribe(b64, mime) : null);
+ipcMain.handle('assimilis:settings', (e) => fromLocal(e) ? { origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.SHORTCUTS } : null);
+ipcMain.handle('assimilis:set-origin', (e, value) => {
+  if (!fromLocal(e)) return null;
+  const origin = core.normaliseOrigin(value);
+  if (!origin) return { ok: false, error: 'Use the https address of your Assimilis server.' };
+  const changed = origin !== settings.origin;
+  settings.origin = origin; save();
+  if (changed && worldWin) { quitting = true; worldWin.destroy(); quitting = false; worldWin = null; }
+  if (setupWin) setupWin.close();
+  showWorld();
+  return { ok: true, origin };
+});
+ipcMain.on('assimilis:open-world', (e) => { if (fromLocal(e)) showWorld(); });
+ipcMain.on('assimilis:quick', (e, listen) => { if (fromLocal(e)) showQuick(!!listen); });
+ipcMain.on('assimilis:hide-quick', (e) => { if (fromLocal(e) && quickWin) quickWin.hide(); });
+ipcMain.on('assimilis:quick-height', (e, h) => {
+  if (!fromLocal(e) || !quickWin) return;
+  const height = Math.min(520, Math.max(120, Math.round(Number(h) || 132)));
+  quickWin.setSize(quickWin.getSize()[0], height);
+});
+ipcMain.on('assimilis:drag', (e, dx, dy) => {   // dragging the resting character
+  if (!fromLocal(e) || !buddyWin || settings.follow) return;
+  const [x, y] = buddyWin.getPosition();
+  const nx = Math.round(x + (Number(dx) || 0)), ny = Math.round(y + (Number(dy) || 0));
+  buddyWin.setPosition(nx, ny, false);
+  settings.position = { x: nx, y: ny };
+});
+ipcMain.on('assimilis:drag-end', (e) => { if (fromLocal(e)) save(); });
+
+// ---------- Start ----------
+if (!SMOKE && !app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => showQuick(false));
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
+
+app.whenReady().then(() => {
+  settingsFile = path.join(app.getPath('userData'), 'settings.json');
+  settings = core.loadSettings(settingsFile);
+  if (process.platform === 'darwin' && app.dock) app.dock.hide();   // no taskbar button: it lives in the tray
+
+  // Microphone only for the quick box and the owner's own server; nothing else asks for anything.
+  const allow = (wc, permission, origin) => {
+    if (!['media', 'clipboard-sanitized-write', 'notifications'].includes(permission)) return false;
+    const url = origin || (wc && wc.getURL()) || '';
+    return url.startsWith('file://') || core.isSameOrigin(url, settings.origin);
+  };
+  for (const s of [session.defaultSession, session.fromPartition(PARTITION)]) {
+    s.setPermissionRequestHandler((wc, permission, cb, details) => cb(allow(wc, permission, details && details.requestingUrl)));
+    s.setPermissionCheckHandler((wc, permission, origin) => allow(wc, permission, origin));
+  }
+
+  createBuddy();
+  createTray();
+  const shortcuts = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: showWorld };
+  for (const [name, fn] of Object.entries(shortcuts)) { try { globalShortcut.register(core.SHORTCUTS[name], fn); } catch (_) {} }
+  if (!settings.origin) showSetup(); else createWorld();
+
+  if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
+    setTimeout(async () => {
+      const mode = buddyWin ? await buddyWin.webContents.executeJavaScript('window.__buddyMode && window.__buddyMode()', true).catch(() => '') : '';
+      console.log(JSON.stringify({ smoke: 'ok', buddy: !!buddyWin, mode, tray: !!tray, setup: !!setupWin }));
+      quitting = true; app.quit();
+    }, 4000);
+  }
+});
+
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopFollow(); });
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', (e) => { if (!quitting) e.preventDefault(); });

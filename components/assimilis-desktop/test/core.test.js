@@ -1,0 +1,98 @@
+// Assimilis Desktop: settings, which pages may load, how the character moves, and the safety of the bridge.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const core = require('../lib/core');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+test('the Assimilis address is an https origin only (http just on this machine)', () => {
+  assert.equal(core.normaliseOrigin('assimilis.example.com/assimilis/?x=1'), 'https://assimilis.example.com');
+  assert.equal(core.normaliseOrigin('https://a.example:8443/path'), 'https://a.example:8443');
+  assert.equal(core.normaliseOrigin('http://localhost:8787'), 'http://localhost:8787');
+  assert.equal(core.normaliseOrigin('http://assimilis.example.com'), '');
+  assert.equal(core.normaliseOrigin('https://user:pw@a.example'), '');
+  assert.equal(core.normaliseOrigin('javascript:alert(1)'), '');
+  assert.equal(core.normaliseOrigin('file:///etc/passwd'), '');
+  assert.equal(core.worldUrl('a.example'), 'https://a.example/assimilis/');
+});
+
+test('the World window only shows the owner\'s server; other links go to the browser', () => {
+  assert.ok(core.isSameOrigin('https://a.example/assimilis/', 'https://a.example'));
+  assert.ok(!core.isSameOrigin('https://a.example.evil.com/', 'https://a.example'));
+  assert.ok(!core.isSameOrigin('http://a.example/', 'https://a.example'));
+  assert.ok(!core.isSameOrigin('https://a.example/', ''));
+  assert.ok(core.isExternalLink('https://wa.me/1876'));
+  assert.ok(!core.isExternalLink('file:///C:/Windows'));
+  assert.ok(!core.isExternalLink('javascript:void 0'));
+});
+
+test('the character drifts beside the cursor, never under it, and stays on screen', () => {
+  const area = { x: 0, y: 0, width: 1920, height: 1080 };
+  let pos = { x: 0, y: 0 };
+  for (let i = 0; i < 200; i++) pos = core.followStep(pos, { x: 500, y: 400 }, 112, area);
+  assert.deepEqual(pos, { x: 522, y: 422, settled: true });
+  pos = { x: 0, y: 0 };
+  for (let i = 0; i < 200; i++) pos = core.followStep(pos, { x: 1910, y: 1075 }, 112, area);
+  assert.ok(pos.x + 112 <= 1920 && pos.y + 112 <= 1080);
+  assert.ok(pos.x + 112 < 1910 && pos.y + 112 < 1075);                 // flipped to the other side of the pointer
+  const one = core.followStep({ x: 0, y: 0 }, { x: 500, y: 400 }, 112, area);
+  assert.ok(one.x > 0 && one.x < 522 && !one.settled);                  // eases, does not jump
+});
+
+test('the quick box opens by the cursor inside the screen', () => {
+  const area = { x: 0, y: 0, width: 1280, height: 720 };
+  assert.deepEqual(core.quickBoxPosition({ x: 640, y: 300 }, 460, 132, area), { x: 410, y: 328 });
+  assert.deepEqual(core.quickBoxPosition({ x: 5, y: 710 }, 460, 132, area), { x: 0, y: 588 });
+});
+
+test('settings survive a restart and bad values fall back to safe defaults', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-'));
+  const file = path.join(dir, 'settings.json');
+  assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
+  core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
+  const back = core.loadSettings(file);
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 } });
+  fs.writeFileSync(file, '{"origin":"http://evil.example","size":"huge","follow":"yes"}');
+  assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
+  fs.writeFileSync(file, 'not json');
+  assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
+  assert.equal(core.sizeOf('small'), 72); assert.equal(core.sizeOf('nope'), 112);
+  assert.equal(core.cleanQuestion('  hi\u0000 '), 'hi');
+  assert.equal(core.cleanQuestion('x'.repeat(30000)).length, 20000);
+});
+
+test('windows are locked down: no Node in pages, the World gets no bridge, local pages have a strict CSP', () => {
+  const main = read('main.js');
+  assert.match(main, /contextIsolation: true, sandbox: true, nodeIntegration: false/);
+  assert.match(main, /webPreferences: webPrefs\(\{ partition: PARTITION \}\)/);         // World: no preload
+  assert.ok(!/nodeIntegration: true|contextIsolation: false|webSecurity: false/.test(main));
+  assert.match(main, /setWindowOpenHandler/);
+  assert.match(main, /will-navigate/);
+  assert.match(main, /url\.startsWith\('file:\/\/'\)/);                                   // IPC only from local pages
+  assert.match(main, /JSON\.stringify\(q\)/);                                              // text reaches the World as data
+  for (const page of ['app/buddy.html', 'app/quick.html', 'app/setup.html']) {
+    const html = read(page);
+    assert.match(html, /Content-Security-Policy" content="default-src 'none'; script-src 'self'/, page);
+    assert.ok(!/<script>(?!<\/script>)/.test(html) && !/\son[a-z]+="/.test(html), page + ': no inline script');
+  }
+  const preload = read('preload.js');
+  assert.ok(!/require\('(fs|child_process|path|os)'\)/.test(preload));
+  assert.match(preload, /contextBridge\.exposeInMainWorld\('assimilisDesktop'/);
+});
+
+test('the character is the shared brand buddy, not a copy, and no third-party agent code is in the app', () => {
+  const sync = require('../scripts/sync-brand');
+  assert.ok(sync.FILES.includes('assimilis-buddy.js') && sync.FILES.includes('assimilis-mascot-animated.svg'));
+  assert.ok(fs.existsSync(path.join(sync.SRC, 'assimilis-buddy.js')));
+  assert.ok(fs.statSync(path.join(ROOT, 'build', 'icon.png')).size > 10000);                // a real 512px installer icon
+  assert.match(read('app/buddy.html'), /brand\/assimilis-logo-live\.js[\s\S]*brand\/assimilis-buddy\.js[\s\S]*buddy\.js/);
+  const pkg = JSON.parse(read('package.json'));
+  assert.deepEqual(Object.keys(pkg.dependencies || {}), []);                                // nothing ships but our code
+  assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['electron', 'electron-builder']);
+  const all = ['main.js', 'preload.js', 'lib/core.js', 'app/buddy.js', 'app/quick.js', 'app/setup.js'].map(read).join('\n');
+  assert.ok(!/roamies|gg-agent|AGPL/i.test(all));
+});

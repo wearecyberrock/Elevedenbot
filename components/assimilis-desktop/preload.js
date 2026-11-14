@@ -1,0 +1,28 @@
+// The bridge for Assimilis Desktop's own local windows (the character, the quick box, the address page). It offers a
+// few named actions and nothing else: no Node, no file system, no shell. The World window never gets this preload.
+const { contextBridge, ipcRenderer } = require('electron');
+
+const listen = (channel) => (fn) => {
+  const handler = (_e, value) => { try { fn(value); } catch (_) {} };
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+};
+
+contextBridge.exposeInMainWorld('assimilisDesktop', {
+  ask: (text) => ipcRenderer.invoke('assimilis:ask', String(text || '')),
+  stop: () => ipcRenderer.invoke('assimilis:stop'),
+  transcribe: (base64, mime) => ipcRenderer.invoke('assimilis:transcribe', String(base64 || ''), String(mime || '')),
+  settings: () => ipcRenderer.invoke('assimilis:settings'),
+  setOrigin: (origin) => ipcRenderer.invoke('assimilis:set-origin', String(origin || '')),
+  openWorld: () => ipcRenderer.send('assimilis:open-world'),
+  openQuick: (listenNow) => ipcRenderer.send('assimilis:quick', !!listenNow),
+  hideQuick: () => ipcRenderer.send('assimilis:hide-quick'),
+  setQuickHeight: (h) => ipcRenderer.send('assimilis:quick-height', Number(h) || 0),
+  drag: (dx, dy) => ipcRenderer.send('assimilis:drag', Number(dx) || 0, Number(dy) || 0),
+  dragEnd: () => ipcRenderer.send('assimilis:drag-end'),
+  onQuickOpen: listen('quick:open'),
+  onThinking: listen('buddy:thinking'),
+  onReact: listen('buddy:react'),
+  onSize: listen('buddy:size'),
+  onVisible: listen('buddy:visible')
+});

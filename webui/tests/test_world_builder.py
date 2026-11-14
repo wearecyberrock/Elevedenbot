@@ -193,3 +193,12 @@ def test_whatsapp_reads_proof_images_and_refuses_random_ones():
     assert "Never say yes to a random" in py and "purpose='owner' if own else 'evidence'" in py
     media = (REPO.parent / "controlplane" / "owner_media.py").read_text(encoding="utf-8")
     assert "openai-codex','nous','xai-oauth'" not in media and "EVIDENCE_PROMPT" in media
+
+
+def test_closed_subcanvases_still_compute_custom_objects_and_can_run_inside():
+    # Custom objects inside a closed sub-canvas run in hidden sandboxed frames, so its outputs are real.
+    assert "function runHeadlessCustoms(sub)" in JS and "const headless = new Map();" in JS
+    assert "setTimeout(() => runHeadlessCustoms(obj), 0)" in JS
+    assert "hidden = [...headless.values()].find(" in JS
+    # "Run inside" goes in and runs the steps its inputs feed.
+    assert "async runSubcanvas(id) {" in JS and "AssimilisWorld.runSubcanvas('${obj.id}')" in JS

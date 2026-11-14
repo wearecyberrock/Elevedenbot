@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:">
+<title>Assimilis</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+  #buddy { position: absolute; inset: 14%; cursor: pointer; }
+  #buddy.react { animation: hop .5s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes hop { 40% { transform: translateY(-10%) scale(1.06, .94); } }
+  @media (prefers-reduced-motion: reduce) { #buddy.react { animation: none; } }
+</style>
+</head>
+<body>
+<div id="buddy" title="Assimilis: click to ask, drag to move"></div>
+<script src="brand/assimilis-logo-live.js"></script>
+<script src="brand/assimilis-buddy.js"></script>
+<script src="buddy.js"></script>
+</body>
+</html>

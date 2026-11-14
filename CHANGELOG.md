@@ -7,6 +7,39 @@ and this project adheres to Semantic Versioning.
 
 ---
 
+## [1.5.0-alpha] - 2026-11-14
+
+### Milestone: Assimilis on the desktop
+The Roamies-style upgrade is done clean-room: we wrote our own code from a description of the behaviour.
+
+### Added
+1. **The floating character** (`brand/assimilis-buddy.js`):
+   * the Assimilis icon's seven arms burst into the magenta eye;
+   * the eye's pixels gather into the pixel mascot;
+   * then back again: tentacles > eye > mascot > eye > tentacles.
+   * It holds the eye while thinking. It rests under reduce-motion and stops drawing while hidden.
+2. **The assimilated layer:** OpenCode and Open Design now float this character instead of the plain logo.
+3. **Assimilis Desktop** (`components/assimilis-desktop`, Electron):
+   * The character lives on the desktop. It drifts beside the cursor and is click-through, or it stays where it is
+     dragged. It comes in three sizes.
+   * A tray menu, and no taskbar button.
+   * The quick box: **Ctrl+Alt+Space** to type, **Ctrl+Alt+V** or hold the mic to talk, Esc to stop.
+   * Answers come as notifications when the box is closed.
+   * The Assimilis World opens in its own window.
+   * It is one Assimilis: the same sign-in, memory, reminders, canvases and voice.
+   * Locked down: there is no Node in pages, the World window gets no bridge and stays on your server, and the
+     microphone is only for the quick box and your server.
+4. **World hooks for the desktop:** `AssimilisWorld.ask(text)`, `transcribeAudio(base64, mime)` and `stopAsking()`.
+5. **Closed sub-canvases compute:** custom objects inside a closed sub-canvas run in hidden sandboxed frames, so
+   its outputs are real. **Run inside** runs the steps its inputs feed.
+
+### Notes
+* The `wearecyberrock/roamies` fork says MIT in `LICENSE` but AGPL-3.0 in its own notices. It is treated as AGPL,
+  and none of its code is used.
+* Next: pointing and drawing on screen, app control with approvals (Excel, Access), then the mobile plan.
+
+---
+
 ## [1.4.0-alpha] - 2026-11-14
 
 ### Milestone: self-running and business-ready

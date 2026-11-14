@@ -89,7 +89,12 @@
     chip.addEventListener('click', () => { hidden = !hidden; store.set('assimilis-overlay', hidden ? 'off' : 'on'); resume(); });
     document.body.append(el, chip);
     pos.x = innerWidth * 0.7; pos.y = innerHeight * 0.3; newTarget(); place();
-    if (window.AssimilisLogo) {
+    if (window.AssimilisBuddy && window.AssimilisLogo) {
+      // The floating character: the icon's arms turn into the eye, and the eye's pixels into the mascot, and back.
+      ctrl = window.AssimilisBuddy.mount(el.firstChild, {
+        assetBase: '/assimilis-brand/', size: 72, isVisible: () => !hidden && !document.hidden
+      });
+    } else if (window.AssimilisLogo) {
       ctrl = window.AssimilisLogo.mount(el.firstChild, {
         idPrefix: 'assimLogo', firstDispersionAt: 2, dispersionEvery: 6,
         isVisible: () => !hidden && !document.hidden

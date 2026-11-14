@@ -29,7 +29,9 @@ keep their own licence files, which must stay with any copy.
 
 Ideas credited (no code copied): the TPU's instruction pruning and failure-loop nudges follow TokenEconomizer
 (Aaron J. Li et al., UC Berkeley and Microsoft Research, Apache-2.0). Assimilis Desktop's abilities are a
-clean-room design from Roamies' public description (KenKaiii, AGPL-3.0); no Roamies code is used.
+clean-room design from Roamies' public description (KenKaiii, AGPL-3.0); no Roamies code is used, nor any code
+from forks of it. Assimilis Desktop (`components/assimilis-desktop/`) is built with Electron and electron-builder
+(MIT), which are development dependencies and are not copied into this repository.
 
 The Obsidian plugins are kept only so the vault opens with them in Obsidian;
 their code is not part of Assimilis and must not be copied into it.

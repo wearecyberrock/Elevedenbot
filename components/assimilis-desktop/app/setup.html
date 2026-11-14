@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Assimilis</title>
+<link rel="stylesheet" href="quick.css">
+<style>
+  html, body { background: #121820; overflow: auto; }
+  main { max-width: 380px; margin: 0 auto; padding: 28px 22px; text-align: center; }
+  #logo { width: 112px; height: 112px; margin: 0 auto 10px; }
+  h1 { font-size: 20px; margin: 4px 0 6px; }
+  p { color: var(--dim); margin: 0 0 18px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #171b26; color: var(--text); font: inherit; }
+  input:focus-visible { outline: 2px solid var(--green-hi); }
+  #go { margin-top: 12px; width: 100%; padding: 10px; background: var(--green); border-color: var(--green); font-weight: 600; }
+  #err { color: #ff8fb8; min-height: 20px; margin-top: 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="logo"></div>
+  <h1>Assimilis on your desktop</h1>
+  <p>Enter the address of your Assimilis. You sign in there once; your memory, reminders and canvases are the same everywhere.</p>
+  <form id="f">
+    <input id="origin" type="url" inputmode="url" placeholder="https://your-assimilis.example" aria-label="Assimilis address" required>
+    <button id="go" type="submit">Connect</button>
+    <div id="err" role="alert"></div>
+  </form>
+</main>
+<script src="brand/assimilis-logo-live.js"></script>
+<script src="brand/assimilis-buddy.js"></script>
+<script src="setup.js"></script>
+</body>
+</html>

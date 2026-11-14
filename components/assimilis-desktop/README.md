@@ -1,0 +1,65 @@
+# Assimilis Desktop
+
+Assimilis on your computer. It is our own clean-room build of a desktop companion, written from a plain description
+of the behaviour only (see `plans/pending/2026-11-14-assimilis-desktop-cleanroom.md`). It contains no code from
+Roamies or any other AGPL project.
+
+## The floating character
+
+It is the Assimilis icon:
+* the seven green arms burst into the **magenta eye** and its pixel cloud;
+* the pixels gather into the **pixel mascot**;
+* then back again: tentacles > eye > mascot > eye > tentacles.
+
+While Assimilis is thinking, it holds the eye. When the answer is ready, the mascot pops out. The character is the
+shared `webui/static/brand/assimilis-buddy.js`. `npm run sync-brand` copies it in, so it is always the same as on
+the web. It rests under "reduce motion" and stops drawing while hidden.
+
+* **Follow the cursor** (on by default): it drifts beside the pointer and is click-through, so it never gets in
+  the way.
+* **Follow off:** it stays where you leave it. Drag it to move it, click it to ask, and double-click it to open the
+  World.
+* Three sizes and a show/hide toggle are in the tray menu.
+
+## Use
+
+| Shortcut | Does |
+| --- | --- |
+| Ctrl+Alt+Space (⌘⌥Space) | the quick box by the cursor: type, Enter asks, Esc closes or stops the answer |
+| Ctrl+Alt+V | the quick box, already listening (press again to stop and ask); or hold the mic button |
+| Ctrl+Alt+A | show or hide the character |
+| Ctrl+Alt+W | the Assimilis World window |
+
+The answer shows under the box. If the box was closed, the answer comes as a notification. Voice is transcribed by
+your Assimilis server, and replies are read aloud when voice is on in the World's Settings. Memory, reminders
+("every weekday at 9"), canvases and Wha Gwan are the same as on the web and WhatsApp, because the desktop asks the
+same World.
+
+## Safe by default
+
+* Only the app's own pages get a small named bridge (`preload.js`): no Node, no files and no shell.
+* The World window is a normal web page for your server only. Other links open in your browser.
+* Only the quick box and your server may use the microphone.
+* The app keeps no keys or passwords. You sign in on your server, and the session stays in the app's own profile.
+* Clicking and typing in other apps (Excel, Access, Word, Outlook) is the next phase. It always asks first.
+
+## Develop
+
+```bash
+npm install
+```
+```bash
+npm start
+```
+```bash
+npm test
+```
+```bash
+npm run e2e
+```
+```bash
+npm run dist
+```
+* `npm test` runs the unit tests and needs no display.
+* `npm run e2e` runs the real Electron app against a stand-in server under Xvfb.
+* `npm run dist` builds the installers (electron-builder).

@@ -3737,6 +3737,18 @@
     autosizeCommand();
     input.focus();
   }
+  // Speech to text on the Assimilis server (the owner's transcription settings). Also used by Assimilis Desktop.
+  async function transcribeBlob(blob) {
+    const fd = new FormData();
+    fd.append('file', new File([blob], 'voice-input.' + (String(blob.type).includes('ogg') ? 'ogg' : 'webm'), { type: blob.type || 'audio/webm' }));
+    const headers = {};
+    const csrf = await ensureCsrfToken(false).catch(() => '');
+    if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
+    const res = await fetch(apiRoot() + 'api/transcribe', { method: 'POST', credentials: 'include', headers, body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Transcription failed');
+    return String(data.transcript || '');
+  }
   async function toggleVoiceInput() {
     if (voiceInput.active) {
       if (voiceInput.recorder && voiceInput.recorder.state !== 'inactive') voiceInput.recorder.stop();
@@ -3760,15 +3772,7 @@
         if (!blob.size) return;
         flashCommandHint('Transcribing…');
         try {
-          const fd = new FormData();
-          fd.append('file', new File([blob], 'voice-input.' + (blob.type.includes('ogg') ? 'ogg' : 'webm'), { type: blob.type }));
-          const headers = {};
-          const csrf = await ensureCsrfToken(false).catch(() => '');
-          if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
-          const res = await fetch(apiRoot() + 'api/transcribe', { method: 'POST', credentials: 'include', headers, body: fd });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || 'Transcription failed');
-          addSpokenText(data.transcript);
+          addSpokenText(await transcribeBlob(blob));
         } catch (e) {
           flashCommandHint(e.message || 'Transcription failed');
         }
@@ -9910,6 +9914,40 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       </div>`;
   }
 
+  // Custom objects inside a sub-canvas that is not open still compute: each runs in a hidden sandboxed frame with
+  // the sub-canvas's own wires (owner, 2026-11-14: "finish all").
+  const headless = new Map();           // obj.id -> { frame, obj, inner, subId }
+  function headlessHost() {
+    let h = document.getElementById('customHeadless');
+    if (!h) { h = document.createElement('div'); h.id = 'customHeadless'; h.setAttribute('aria-hidden', 'true'); h.style.cssText = 'position:fixed;left:-9999px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden'; document.body.appendChild(h); }
+    return h;
+  }
+  function headlessInputs(entry) { return withState(entry.inner, () => customInputs(entry.obj)); }
+  function runHeadlessCustoms(sub) {
+    if (typeof document === 'undefined') return;
+    const inner = ensureInner(sub);
+    // Records inside a closed sub-canvas load their rows too (once a minute at most), then feed the objects again.
+    inner.objects.filter((o) => o.type === 'records' && o.recStatus !== 'loading' && Date.now() - (o._headlessAt || 0) > 60000).forEach((o) => {
+      o._headlessAt = Date.now();
+      recordsRefresh(o).then(() => runHeadlessCustoms(sub)).catch(() => {});
+    });
+    inner.objects.filter((o) => o.type === 'custom' && o.def).forEach((o) => {
+      let entry = headless.get(o.id);
+      if (!entry || entry.inner !== inner) {
+        if (entry && entry.frame) entry.frame.remove();
+        const frame = document.createElement('iframe');
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.setAttribute('referrerpolicy', 'no-referrer');
+        frame.srcdoc = customSrcdoc(o);
+        headlessHost().appendChild(frame);
+        entry = { frame, obj: o, inner, subId: sub.id };
+        headless.set(o.id, entry);
+      } else if (entry.frame.contentWindow) {
+        entry.frame.contentWindow.postMessage({ __assimilis: 'in', inputs: headlessInputs(entry), data: o.data || {} }, '*');
+      }
+    });
+  }
+
   function postCustomInputs(obj) {
     const f = document.getElementById('cw-' + obj.id);
     if (f && f.contentWindow) f.contentWindow.postMessage({ __assimilis: 'in', inputs: customInputs(obj), data: obj.data || {} }, '*');
@@ -9919,9 +9957,18 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     window.addEventListener('message', (e) => {
       const m = e.data;
       if (!m || typeof m.__assimilis !== 'string' || m.__assimilis === 'in') return;
-      const obj = state.objects.find((o) => o.type === 'custom' && (document.getElementById('cw-' + o.id) || {}).contentWindow === e.source);
-      if (!obj) return;
-      if (m.__assimilis === 'ready') { postCustomInputs(obj); return; }
+      let obj = state.objects.find((o) => o.type === 'custom' && (document.getElementById('cw-' + o.id) || {}).contentWindow === e.source);
+      let hidden = null;
+      if (!obj) {
+        hidden = [...headless.values()].find((h) => h.frame.contentWindow === e.source);
+        if (!hidden) return;
+        obj = hidden.obj;
+      }
+      if (m.__assimilis === 'ready') {
+        if (hidden) e.source.postMessage({ __assimilis: 'in', inputs: headlessInputs(hidden), data: obj.data || {} }, '*');
+        else postCustomInputs(obj);
+        return;
+      }
       if (m.__assimilis === 'out') {
         const outs = (obj.def && obj.def.outputs) || ['out'];
         const name = outs.includes(portSlug(m.name)) ? portSlug(m.name) : outs[0];
@@ -9930,7 +9977,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         if (obj.outputs[name] === value) return;
         obj.outputs[name] = value;
         saveWorld();
-        propagateDownstreamFrom(obj.id);
+        if (hidden) { if (getObject(hidden.subId)) { refreshObjectBody(hidden.subId); propagateDownstreamFrom(hidden.subId); } }
+        else propagateDownstreamFrom(obj.id);
         return;
       }
       if (m.__assimilis === 'save') {
@@ -10353,6 +10401,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
   function buildSubcanvasBodyHtml(obj) {
     const inner = ensureInner(obj);
+    if (inner.objects.some((o) => o.type === 'custom')) setTimeout(() => runHeadlessCustoms(obj), 0);
     const ins = inner.objects.filter((o) => o.type === 'port_in').length;
     const outs = inner.objects.filter((o) => o.type === 'port_out').length;
     const count = inner.objects.filter((o) => !o.isConversation).length;
@@ -10362,6 +10411,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="sub-meta"><span>${count} object${count === 1 ? '' : 's'}</span><span>${ins} input${ins === 1 ? '' : 's'}</span><span>${outs} output${outs === 1 ? '' : 's'}</span></div>
         ${out ? `<div class="sub-out"><span class="o-muted">Output</span><div class="sub-out-text">${escHtml(out.slice(0, 400))}</div></div>` : ''}
         <div class="o-toolbar"><button class="o-btn go" onclick="AssimilisWorld.enterSubcanvas('${obj.id}')">${svgIcon('expand', 13)}Open</button>
+          <button class="o-btn" onclick="AssimilisWorld.runSubcanvas('${obj.id}')" title="Go in and run the steps that start from its inputs (AI, code, web requests); automations inside it run on the server by themselves">${svgIcon('play', 12)}Run inside</button>
           <span class="o-muted">${obj.blueprint ? 'Built from a blueprint · ' : ''}a canvas inside this canvas</span></div>
       </div>`;
   }
@@ -15640,6 +15690,51 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     // ---- Sub-canvas ----
     enterSubcanvas(id) { return enterSubcanvas(id); },
+    async runSubcanvas(id) {
+      if (!enterSubcanvas(id)) return 0;
+      // Every runnable step the inputs feed (and what follows from it through trigger wires).
+      const starts = new Set();
+      state.objects.filter((o) => o.type === 'port_in').forEach((pin) => getDownstreamObjects(pin.id).forEach((t) => { if (isRunnable(t)) starts.add(t.id); }));
+      if (!starts.size) state.objects.filter((o) => isRunnable(o) && !getUpstreamObjects(o.id).some(isRunnable)).forEach((o) => starts.add(o.id));
+      let ran = 0;
+      for (const sid of starts) { await runObject(sid, { cause: 'manual' }); ran += 1; }
+      toast(ran ? `Ran ${ran} step${ran === 1 ? '' : 's'} inside` : 'Nothing to run inside: it computes as data flows in');
+      return ran;
+    },
+    // Ask from outside the page (Assimilis Desktop's quick box, a buddy, a test): the same path as typing in the
+    // prompt bar. Resolves with the answer's text once the conversation is no longer busy (at most ten minutes).
+    async ask(text) {
+      const said = String(text || '').trim().slice(0, 20000);
+      if (!said) return '';
+      openCommandPanel(true);
+      const before = (activeConversation(false) || { messages: [] }).messages.length;
+      await submitCommand(said);
+      const start = Date.now();
+      let sawBusy = false;
+      await new Promise((r) => setTimeout(r, 300));
+      for (;;) {
+        const conv = activeConversation(false);
+        if (conv && conv.busy) sawBusy = true;
+        if (!conv || (!conv.busy && conv.messages.length > before)) break;
+        if (!sawBusy && Date.now() - start > 4000) break;             // a canvas command that needed no answer
+        if (Date.now() - start > 600000) break;
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      const conv = activeConversation(false);
+      const last = conv && [...conv.messages].reverse().find((m) => m.role === 'assistant');
+      return last ? String(last.content || '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim() : '';
+    },
+    // Esc in Assimilis Desktop: stop the answer that is being written.
+    stopAsking() { const c = activeConversation(false); return c && c.busy ? stopAiBrainStream(c.id) : null; },
+    // Assimilis Desktop records in its own small window and hands the audio over (base64) to be transcribed here,
+    // where the signed-in session is.
+    async transcribeAudio(base64, mime) {
+      const bin = atob(String(base64 || ''));
+      if (!bin.length || bin.length > 25 * 1024 * 1024) return '';
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return transcribeBlob(new Blob([bytes], { type: String(mime || 'audio/webm') }));
+    },
     exitSubcanvas(levels) { return exitSubcanvas(levels); },
     subcanvasPath() { return navStack.map((f) => f.title); },
     setPortName(id, name) {

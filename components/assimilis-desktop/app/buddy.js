@@ -1,0 +1,43 @@
+// The floating character: the shared AssimilisBuddy (tentacles > eye > mascot), plus clicking and dragging.
+(function () {
+  'use strict';
+  const host = document.getElementById('buddy');
+  const desk = window.assimilisDesktop;
+  let shown = true;
+  host.style.position = 'absolute';                    // the page's inset sizing, not the module's fixed size
+  const buddy = window.AssimilisBuddy.mount(host, { assetBase: 'brand/', isVisible: () => shown && !document.hidden });
+  host.style.width = host.style.height = '';
+  window.__buddyMode = () => buddy && buddy.mode;
+  if (!desk) return;
+
+  desk.onThinking((on) => buddy.setThinking(!!on));
+  desk.onReact((why) => {
+    if (why === 'answer') buddy.setMode('mascot');     // the answer is ready: the mascot pops out
+    host.classList.remove('react'); void host.offsetWidth; host.classList.add('react');
+  });
+  desk.onVisible((on) => { shown = !!on; if (shown) buddy.wake(); });
+  desk.onSize(() => buddy.wake());
+
+  // Resting (not following the cursor): drag it anywhere; a click without a drag opens the quick box.
+  let drag = null;
+  host.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    drag = { x: e.screenX, y: e.screenY, moved: 0 };
+    host.setPointerCapture(e.pointerId);
+  });
+  host.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+    if (!dx && !dy) return;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    drag.x = e.screenX; drag.y = e.screenY;
+    if (drag.moved > 4) desk.drag(dx, dy);
+  });
+  host.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const click = drag.moved <= 4;
+    drag = null;
+    if (click) desk.openQuick(false); else desk.dragEnd();
+  });
+  host.addEventListener('dblclick', () => desk.openWorld());
+})();

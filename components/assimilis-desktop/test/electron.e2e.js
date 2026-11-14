@@ -1,0 +1,75 @@
+// End to end (needs a display; on Linux run it under xvfb-run): Assimilis Desktop against a stand-in Assimilis
+// server. Proves the quick box asks the World and gets the answer, voice goes through the World's transcriber,
+// the World window refuses other sites, and the character cycles tentacles > eye > mascot.
+//   npm i --no-save electron@45.3.2 playwright && xvfb-run -a node test/electron.e2e.js
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('assert');
+const { _electron: electron } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..');
+const WORLD = `<!doctype html><title>World</title><script>
+  window.asked = [];
+  window.AssimilisWorld = {
+    async ask(t) { window.asked.push(t); await new Promise((r) => setTimeout(r, 300)); return 'Echo: ' + t; },
+    async transcribeAudio(b64, mime) { return 'heard ' + atob(b64).length + ' bytes of ' + mime.split(';')[0]; },
+    stopAsking() { window.stopped = true; }
+  };
+</script>`;
+
+(async () => {
+  const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(WORLD); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const origin = `http://localhost:${server.address().port}`;
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-e2e-'));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ origin, follow: true }));
+  const app = await electron.launch({
+    executablePath: require('electron'),
+    args: [ROOT, '--no-sandbox', `--user-data-dir=${profile}`],
+    env: Object.assign({}, process.env, { NODE_OPTIONS: '' })
+  });
+  try {
+    const find = async (name) => {
+      for (let i = 0; i < 60; i++) {
+        const w = app.windows().find((p) => p.url().includes(name));
+        if (w) return w;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      throw new Error('no window ' + name);
+    };
+    const buddy = await find('buddy.html');
+    await buddy.waitForFunction(() => window.__buddyMode && window.__buddyMode() === 'tentacles');
+    await buddy.waitForFunction(() => window.__buddyMode() === 'eye', null, { timeout: 12000 });
+    await buddy.waitForFunction(() => window.__buddyMode() === 'mascot', null, { timeout: 8000 });
+    console.log('ok character cycles tentacles > eye > mascot');
+
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+    await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:quick', { senderFrame: { url: 'file:///x' } }, false));
+    const quick = await find('quick.html');
+    const answer = await quick.evaluate(() => window.assimilisDesktop.ask('hello there'));
+    assert.deepStrictEqual(answer, { ok: true, answer: 'Echo: hello there' });
+    console.log('ok quick box asks the World and gets the answer');
+
+    const heard = await quick.evaluate(() => window.assimilisDesktop.transcribe(btoa('0123456789'), 'audio/webm;codecs=opus'));
+    assert.deepStrictEqual(heard, { ok: true, text: 'heard 10 bytes of audio/webm' });
+    const bad = await quick.evaluate(() => window.assimilisDesktop.transcribe('"); alert(1); ("', 'audio/webm'));
+    assert.strictEqual(bad.ok, false);
+    console.log('ok voice goes through the World\'s transcriber, bad input refused');
+
+    const world = await find(origin);
+    assert.strictEqual(await world.evaluate(() => typeof window.assimilisDesktop), 'undefined');   // no bridge in the World
+    await world.evaluate(() => { location.href = 'https://example.com/'; });
+    await new Promise((r) => setTimeout(r, 800));
+    assert.ok(world.url().startsWith(origin), 'navigated away to ' + world.url());
+    assert.deepStrictEqual(await world.evaluate(() => window.asked), ['hello there']);
+    console.log('ok the World window has no bridge and stays on the owner\'s server');
+
+    await buddy.screenshot({ path: path.join(profile, 'buddy.png') });
+    console.log('ALL OK', profile);
+  } finally {
+    await app.close().catch(() => {});
+    server.close();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

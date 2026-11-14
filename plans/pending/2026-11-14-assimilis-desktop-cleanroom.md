@@ -9,6 +9,25 @@
   Assimilis Desktop must not read Roamies's source.
 * The Assimilis engine's licence gate refuses AGPL/GPL code (see `components/assimilis-engine`).
 
+**About the wearecyberrock/roamies copy (checked 2026-11-14):**
+* Its `LICENSE` file says MIT, but its own `THIRD_PARTY_NOTICES.md` says it is AGPL-3.0 and that it uses an
+  AGPL-3.0-only agent package.
+* A fork of AGPL code stays AGPL, whatever its LICENSE file says. So it is treated exactly like the original.
+* Only its notices were read. None of its code, and nothing derived from it, is in Assimilis.
+* Before anyone ships that fork, its licence should be corrected to AGPL-3.0, or it should be withdrawn.
+
+## Status
+* **Done (v1.5.0-alpha):** phase 1 in `components/assimilis-desktop` (Electron, MIT shell, our own code).
+  * The floating character is the Assimilis icon: tentacles > eye > mascot.
+  * It follows the cursor, or stays where it is dragged, in three sizes.
+  * A tray with a panel, and no taskbar button.
+  * The quick box: type or hold to talk. Esc stops the answer, and answers come as notifications when the box is
+    closed.
+  * Speak back, memory, reminders and canvases all come through the same World (`AssimilisWorld.ask`,
+    `transcribeAudio`, `stopAsking`).
+* **Next:** pointing and drawing on screen, then app control with approvals (Excel, Access, Word, Outlook). Then
+  the mobile plan.
+
 ## What it must do (behaviour, in our own words)
 1. **Lives on the desktop:**
    * the Assimilis mascot (our pixel creature, AGENTS.md section 6) near the cursor, in three sizes;
