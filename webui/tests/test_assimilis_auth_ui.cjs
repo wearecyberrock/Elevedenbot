@@ -159,10 +159,10 @@ for (const width of [1280,390,320]) for (const shell of ['login','account']) tes
  if(shell==='login'){await f.page.click('#show-register');}
  const audit=await f.page.evaluate(()=>{
   const visible=e=>e.getClientRects().length>0;
-  return {overflow:document.documentElement.scrollWidth>innerWidth,unlabelled:[...document.querySelectorAll('input,select')].filter(visible).filter(e=>!e.labels?.length).length,smallTargets:[...document.querySelectorAll('button,input,select')].filter(visible).filter(e=>e.getBoundingClientRect().height<44).length,attribution:document.querySelector('footer').textContent};
+  return {overflow:document.documentElement.scrollWidth>innerWidth,unlabelled:[...document.querySelectorAll('input,select')].filter(visible).filter(e=>!e.labels?.length).length,smallTargets:[...document.querySelectorAll('button,input,select')].filter(visible).filter(e=>(e.type==='checkbox'&&e.closest('label')?e.closest('label'):e).getBoundingClientRect().height<44).length,attribution:document.querySelector('footer').textContent};
  });
- assert.equal(audit.overflow,false);assert.equal(audit.unlabelled,0);assert.equal(audit.smallTargets,0);assert.match(audit.attribution,/Hermes Agent by Nous Research/);
- if(shell==='login'){await f.page.click('#show-signin');await f.page.keyboard.press('Tab');assert.equal(await f.page.evaluate(()=>document.activeElement.id),'password');}
+ assert.equal(audit.overflow,false);assert.equal(audit.unlabelled,0);assert.equal(audit.smallTargets,0);assert.match(audit.attribution,/Assimilis by Agentsar/);
+ if(shell==='login'){await f.page.click('#show-signin');await f.page.keyboard.press('Tab');assert.equal(await f.page.evaluate(()=>document.activeElement.id),'show-forgot');await f.page.keyboard.press('Tab');assert.equal(await f.page.evaluate(()=>document.activeElement.id),'password');}
  if(process.env.AUTH_UI_SCREENSHOTS){const out=path.join(process.env.TMPDIR||'/root/.hermes/cache/scratch',`assimilis-${shell}-${width}.png`);await f.page.screenshot({path:out,fullPage:true});console.log(`SCREENSHOT ${out}`);}
  assert.equal(f.errors.length,0);
  }finally{await f.close();}

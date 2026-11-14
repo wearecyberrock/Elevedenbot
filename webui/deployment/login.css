@@ -57,7 +57,7 @@ input:not([type=checkbox]) {
 input:not([type=checkbox]):hover { border-color: var(--dim); }
 input#code { font: 600 20px/1 var(--mono); letter-spacing: 0.4em; text-align: center; }
 input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; color: var(--muted); margin-top: 16px; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 400; color: var(--muted); margin-top: 16px; }
 .check input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); flex: 0 0 auto; }
 button {
   display: block; width: 100%; text-align: center; margin-top: 20px; min-height: 46px; padding: 11px 16px;

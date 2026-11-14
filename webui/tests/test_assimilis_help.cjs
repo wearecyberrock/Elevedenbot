@@ -20,9 +20,15 @@ async function fixture(route, run, extra = '') {
   await run(page,calls);
  } finally { await browser.close(); }
 }
-async function send(page, text) {
+async function send(page, text, waitForReply = false) {
  await page.$eval('#assimilis-help-input',(e,t)=>{e.value=t;},text);
  await page.click('#assimilis-help-send');
+ if (waitForReply) {
+  await page.waitForFunction(()=>{
+   const el = document.querySelector('#assimilis-help-log')?.lastElementChild;
+   return el && !el.classList.contains('ah-wait');
+  },{timeout:3000});
+ }
 }
 test('secret submissions are rejected without echo, persistence, lookups or form reads',()=>fixture('/assimilis-login?token=QUERY_SECRET#HASH_SECRET',async (page,calls)=>{
  await page.click('#assimilis-help-open');
@@ -32,15 +38,15 @@ test('secret submissions are rejected without echo, persistence, lookups or form
   assert.match(log,/secure fields/i); assert.ok(!log.includes(secret));
   assert.equal(await page.$eval('#assimilis-help-input',e=>e.value),'');
  }
- await send(page,'I forgot my password');
- assert.match(await page.$eval('#assimilis-help-log',e=>e.lastElementChild.textContent),/trusted channel/i);
- assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
  assert.deepEqual(calls.map(x=>x.path),['/assimilis-login','/help.css','/help.js']);
  assert.ok(calls.every(x=>x.method==='GET'));
+ await send(page,'I forgot my password',true);
+ assert.match(await page.$eval('#assimilis-help-log',e=>e.lastElementChild.textContent),/6-digit code|Forgot password/i);
+ assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
  const source = fs.readFileSync(path.join(root,'help.js'),'utf8');
- // Signed-out guidance makes no calls (asserted above); the one fetch is the signed-in owner probe.
+ // Signed-out secret guard makes no calls (asserted above); non-secret questions call /assimilis-help-chat, plus the signed-in owner probe.
  assert.doesNotMatch(source,/location\.(?:hash|href)|localStorage|sessionStorage|XMLHttpRequest|document\.cookie/);
- assert.deepEqual(source.match(/fetch\([^,]*/g),["fetch('/assimilis/static/assimilis-tools.json'"]);
+ assert.deepEqual(source.match(/fetch\([^,]*/g),["fetch('/assimilis-help-chat'","fetch('/assimilis/static/assimilis-tools.json'"]);
  assert.equal((source.match(/\.value/g)||[]).length,2,'only own input read and clear');
 }));
 test('bounded mobile dialog keeps composer reachable, restores focus and draft',async()=>{
@@ -122,6 +128,6 @@ test('login has a truthful AI sign-in helper that falls back to the guide',()=>f
  await page.click('#assimilis-help-open');
  assert.equal(await page.$eval('#assimilis-help-heading',e=>e.textContent),'Need help signing in?');
  assert.match(await page.$eval('#assimilis-help-dialog',e=>e.textContent),/AI helper.*cannot see, unlock or change accounts/s);
- await send(page,'My invitation expired');
+ await send(page,'My invitation expired',true);
  assert.match(await page.$eval('#assimilis-help-log',e=>e.textContent),/fresh invitation/i);
 }));
