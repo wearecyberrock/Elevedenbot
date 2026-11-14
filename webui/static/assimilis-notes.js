@@ -449,7 +449,7 @@
     let hovered = false;
     let thinking = false;
     let dispersePhase = -1; // -1 = idle solid; 0..1 = progress of dispersion+reform
-    let nextDisperseAt = 1.5;
+    let nextDisperseAt = 7.0;
     let pupilX = 0;
     let pupilY = 0;
 
@@ -490,24 +490,24 @@
         const omegaAccel = (smoothOmega - prevOmega) / dt;
         baseAngle += smoothOmega * dt * (thinking ? 1.55 : 1.0);
 
-        // Manage frequent automatic digital dispersion & central magenta-eye transformation
+        // Manage periodic digital dispersion & reformation
         if (dispersePhase < 0 && simTime >= nextDisperseAt) {
           dispersePhase = 0;
         }
         let disperseAmt = 0;
         if (dispersePhase >= 0) {
-          dispersePhase += dt * (thinking ? 0.62 : 0.45);
+          dispersePhase += dt * (thinking ? 0.42 : 0.28);
           if (dispersePhase >= 1) {
             dispersePhase = -1;
-            nextDisperseAt = simTime + (thinking ? 1.8 : 3.2);
+            nextDisperseAt = simTime + (thinking ? 5.5 : 11.0);
           } else {
-            if (dispersePhase < 0.32) {
-              const u = dispersePhase / 0.32;
+            if (dispersePhase < 0.36) {
+              const u = dispersePhase / 0.36;
               disperseAmt = u * u * (3 - 2 * u);
-            } else if (dispersePhase < 0.66) {
+            } else if (dispersePhase < 0.62) {
               disperseAmt = 1;
             } else {
-              const u = 1 - (dispersePhase - 0.66) / 0.34;
+              const u = 1 - (dispersePhase - 0.62) / 0.38;
               disperseAmt = u * u * (3 - 2 * u);
             }
           }
@@ -681,34 +681,25 @@
           <rect x="3" y="-2" width="6" height="2"/>
         </g>
 
-        <!-- Upper Torso + Eye + Mouth + Seamless Head Tentacle & Mouth-Wrap Maw -->
+        <!-- Upper Torso + Eye + Mouth + Smooth Fluid Head & Side Tentacles -->
         <g id="petUpper">
-          <!-- Hidden side feelers (retained for API parity, hidden for clean seamless silhouette) -->
-          <path id="petFeelerL" fill="#3d8c6e" shape-rendering="crispEdges" opacity="0"/>
-          <path id="petFeelerR" fill="#3d8c6e" shape-rendering="crispEdges" opacity="0"/>
+          <!-- Always-alive gentle shoulder/cheek feelers -->
+          <path id="petFeelerL" fill="#3d8c6e" shape-rendering="crispEdges"/>
+          <path id="petFeelerR" fill="#3d8c6e" shape-rendering="crispEdges"/>
 
-          <!-- Seamless Kinematic Spine from Torso through Cranium into Hooked Head Tentacle -->
+          <!-- Smooth Fluid Kinematic Head Tentacle -->
           <path id="petHeadTentaclePath" fill="#409070" shape-rendering="crispEdges"/>
           <rect id="petHeadTipBud" x="0" y="-32" width="1" height="1" fill="#52e0a8" opacity="0" display="none"/>
 
           <!-- Crisp Pixel Torso Silhouette -->
           <g shape-rendering="crispEdges">
-            <rect x="-8" y="-17" width="16" height="10" fill="#409070"/>
+            <path fill="#409070" d="
+              M -6 -20 h 14 v 2 h -15 v 2 h 16 v 2 h -17 v 2 h 18 v 3 h -18 v 2 h 17 v 3 h -16 z
+            "/>
+            <rect x="-5" y="-21" width="12" height="2" fill="#409070"/>
+            <rect x="-9" y="-17" width="17" height="10" fill="#409070"/>
             <rect x="-10" y="-11" width="19" height="4" fill="#409070"/>
             <rect x="-9" y="-7" width="17" height="2" fill="#409070"/>
-
-            <!-- Elastic Mouth-Wrap Maw (stretches forward & wraps around 1/0 cluster when eating) -->
-            <g id="petMouthOpen" opacity="0">
-              <rect id="petJawTopRim" x="-18" y="-16" width="20" height="3" fill="#409070"/>
-              <rect id="petJawBotRim" x="-18" y="-7"  width="20" height="3" fill="#409070"/>
-              <rect id="petJawTipPinch" x="-20" y="-14" width="3" height="8" fill="#409070" opacity="0"/>
-              <rect id="petJawCavity" x="-17" y="-13" width="19" height="6" fill="#0d1117"/>
-              <rect id="petJawTongue" x="-13" y="-10" width="14" height="2" fill="#e61478" opacity="0.65"/>
-              <rect id="petToothT1" x="-14" y="-13" width="2" height="1.5" fill="#409070"/>
-              <rect id="petToothT2" x="-8"  y="-13" width="2" height="1.5" fill="#409070"/>
-              <rect id="petToothB1" x="-12" y="-8.5" width="2" height="1.5" fill="#409070"/>
-              <rect id="petToothB2" x="-6"  y="-8.5" width="2" height="1.5" fill="#409070"/>
-            </g>
 
             <!-- White Square Eye Socket + Mouse-Reactive Magenta Pupil + Eyelid -->
             <g id="petEyeSocket">
@@ -718,7 +709,7 @@
               <rect id="petEyelid" x="-4" y="-18" width="5" height="5" fill="#409070" transform="scale(1 0)"/>
             </g>
 
-            <!-- Classic Zigzag Pixel Mouth (Closed Resting State) -->
+            <!-- Classic Zigzag Pixel Mouth (Closed vs Chomping Open) -->
             <g id="petMouthClosed" fill="#0d1117">
               <rect x="-7" y="-11" width="1" height="2"/>
               <rect x="-6" y="-10" width="2" height="1"/>
@@ -729,6 +720,14 @@
               <rect x="2"  y="-11" width="1" height="1"/>
               <rect x="3"  y="-10" width="2" height="1"/>
               <rect x="5"  y="-11" width="1" height="2"/>
+            </g>
+            <g id="petMouthOpen" opacity="0">
+              <rect x="-7" y="-12" width="13" height="4" fill="#0d1117"/>
+              <rect x="-5" y="-12" width="2" height="1" fill="#409070"/>
+              <rect x="0"  y="-12" width="2" height="1" fill="#409070"/>
+              <rect x="-3" y="-9"  width="2" height="1" fill="#409070"/>
+              <rect x="2"  y="-9"  width="2" height="1" fill="#409070"/>
+              <rect x="-4" y="-10.5" width="7" height="1" fill="#e61478" opacity="0.55"/>
             </g>
 
             <!-- Digital Pixel Particles Trailing Behind Creature -->
@@ -762,33 +761,22 @@
     const headTipBud = svg.getElementById('petHeadTipBud');
     const feelerLPath = svg.getElementById('petFeelerL');
     const feelerRPath = svg.getElementById('petFeelerR');
-    const eyeSocketEl = svg.getElementById('petEyeSocket');
     const pupilEl = svg.getElementById('petPupil');
     const pupilGlowEl = svg.getElementById('petPupilGlow');
     const eyelidEl = svg.getElementById('petEyelid');
     const mouthClosedEl = svg.getElementById('petMouthClosed');
     const mouthOpenEl = svg.getElementById('petMouthOpen');
-    const jawTopRim = svg.getElementById('petJawTopRim');
-    const jawBotRim = svg.getElementById('petJawBotRim');
-    const jawTipPinch = svg.getElementById('petJawTipPinch');
-    const jawCavity = svg.getElementById('petJawCavity');
-    const jawTongue = svg.getElementById('petJawTongue');
-    const toothT1 = svg.getElementById('petToothT1');
-    const toothT2 = svg.getElementById('petToothT2');
-    const toothB1 = svg.getElementById('petToothB1');
-    const toothB2 = svg.getElementById('petToothB2');
     const sproutLayer = svg.getElementById('petSproutLayer');
     const trailBits = [0, 1, 2, 3, 4, 5].map((i) => svg.getElementById('ptb' + i));
 
-    // 7 thick-rooted Majin-Buu sprouting tentacles (pure organic tendrils, no tip lights)
+    // Pre-build 6 smooth ribbon sprouting tentacles + glowing bioluminescent tip buds
     const SPROUT_ARMS = [
-      { ox: -4, oy: -18, baseAng: -2.35, len: 22, curl: -1.10, w0: 5.2, w1: 1.0, phase: 0.0 },
-      { ox: -6, oy: -14, baseAng: -2.78, len: 24, curl:  1.02, w0: 5.6, w1: 1.0, phase: 0.9 },
-      { ox: -5, oy: -10, baseAng: -3.15, len: 20, curl:  0.86, w0: 4.8, w1: 0.95, phase: 1.8 },
-      { ox:  4, oy: -22, baseAng: -0.95, len: 23, curl:  1.15, w0: 5.4, w1: 1.0, phase: 0.5 },
-      { ox:  5, oy: -18, baseAng: -0.48, len: 25, curl: -1.05, w0: 5.8, w1: 1.0, phase: 1.4 },
-      { ox:  6, oy: -13, baseAng: -0.12, len: 22, curl:  0.92, w0: 5.2, w1: 0.95, phase: 2.3 },
-      { ox:  5, oy:  -9, baseAng:  0.22, len: 19, curl: -0.82, w0: 4.8, w1: 0.95, phase: 3.2 },
+      { ox: -7, oy: -20, baseAng: -2.25, len: 19, curl: -0.90, w0: 3.6, w1: 1.0, phase: 0.0 },
+      { ox: -9, oy: -15, baseAng: -2.78, len: 21, curl:  0.80, w0: 3.8, w1: 1.0, phase: 1.1 },
+      { ox: -8, oy: -10, baseAng: -3.22, len: 18, curl:  0.65, w0: 3.4, w1: 0.95, phase: 2.2 },
+      { ox:  6, oy: -20, baseAng: -0.88, len: 19, curl:  0.90, w0: 3.6, w1: 1.0, phase: 0.6 },
+      { ox:  8, oy: -15, baseAng: -0.36, len: 21, curl: -0.82, w0: 3.8, w1: 1.0, phase: 1.9 },
+      { ox:  7, oy: -10, baseAng:  0.08, len: 18, curl: -0.65, w0: 3.4, w1: 0.95, phase: 3.1 },
     ];
     const sproutVisuals = SPROUT_ARMS.map((arm, idx) => {
       const p = document.createElementNS(NS, 'path');
@@ -806,24 +794,18 @@
 
     function buildMascotHeadTentacle(unfoldFrac, timeVal, velDrag, excite) {
       const steps = 14;
-      // Like the brand reference: a thick, even tentacle that rises seamlessly out of the torso/cranium and hooks over the top.
+      // Like the brand reference: a thick, even tentacle that rises and hooks over the top, leaving a hollow.
       const reach = 24 * Math.max(0.08, unfoldFrac);
       const step = reach / steps;
       const coilExtra = (1 - unfoldFrac) * 2.7; // spirals tight during plant boot uncurl
-      // Continuous spine from torso (-13.5) through cranium (-21.0) into the tentacle stalk so there is zero step/seam!
-      const pts = [
-        { x:  0.0, y: -13.5, r: 8.8 },
-        { x:  0.8, y: -16.2, r: 7.8 },
-        { x:  1.8, y: -18.6, r: 6.4 },
-        { x:  2.7, y: -20.5, r: 5.1 },
-      ];
-      let px = 3.3;
-      let py = -21.8;
+      const pts = [];
+      let px = 3.0;
+      let py = -19.5;
       for (let i = 0; i <= steps; i++) {
         const s = i / steps;
         // Arches upward and curls forward over brow like classic Assimilis tendril, with fluid double S-waves
-        const arch = -1.42 - 0.35 * s - (2.40 + coilExtra) * Math.pow(s, 2.05);
-        const w1 = Math.sin(timeVal * 4.2 - s * 5.2) * (0.12 + 0.36 * excite * s * s);
+        const arch = -1.40 - 0.35 * s - (2.35 + coilExtra) * Math.pow(s, 2.3);
+        const w1 = Math.sin(timeVal * 4.2 - s * 5.2) * (0.10 + 0.34 * excite * s * s);
         const w2 = Math.sin(timeVal * 6.9 - s * 8.4) * (0.18 * excite * s * s * s);
         const drag = velDrag * s * s;
         const theta = arch + w1 + w2 + drag;
@@ -831,56 +813,14 @@
           px += Math.cos(theta) * step;
           py += Math.sin(theta) * step;
         }
-        const r = (4.2 * Math.pow(1 - s, 0.78) + 0.9 * s) * Math.min(1, 0.38 + unfoldFrac * 0.65);
-        pts.push({ x: px, y: py, r: Math.max(0.9, r) });
+        const r = (2.7 * (1 - s * 0.42) + 0.6) * Math.min(1, 0.35 + unfoldFrac * 0.75);
+        pts.push({ x: px, y: py, r: Math.max(0.85, r) });
       }
       headTentaclePath.setAttribute('d', buildPixelRibbonPath(pts));
       const tip = pts[pts.length - 1];
       headTipBud.setAttribute('x', String(Math.floor(tip.x)));
       headTipBud.setAttribute('y', String(Math.floor(tip.y)));
       headTipBud.setAttribute('opacity', '0');   // owner: no lights at the tentacle tips
-    }
-
-    // Stretches the mascot's elastic jaws out to wrap completely around the 1/0 cluster
-    function updateMouthWrapJaws(wrapAmt) {
-      if (wrapAmt <= 0.05) {
-        eyeSocketEl.setAttribute('transform', 'translate(0 0)');
-        return;
-      }
-      const reachX = Math.round(-8 - wrapAmt * 18); // stretches out to -26 around the cluster
-      const width = Math.max(10, 2 - reachX);
-      const halfGape = Math.round(2 + wrapAmt * 5.5);
-      const topY = -11 - halfGape;
-      const botY = -11 + halfGape - 2;
-      const cavH = Math.max(4, botY - topY - 1);
-      eyeSocketEl.setAttribute('transform', `translate(${(wrapAmt * 1.2).toFixed(1)} ${(-wrapAmt * 2.0).toFixed(1)})`);
-      jawTopRim.setAttribute('x', String(reachX));
-      jawTopRim.setAttribute('y', String(topY - 2));
-      jawTopRim.setAttribute('width', String(width));
-      jawBotRim.setAttribute('x', String(reachX));
-      jawBotRim.setAttribute('y', String(botY));
-      jawBotRim.setAttribute('width', String(width));
-      jawCavity.setAttribute('x', String(reachX + 1));
-      jawCavity.setAttribute('y', String(topY));
-      jawCavity.setAttribute('width', String(Math.max(8, width - 1)));
-      jawCavity.setAttribute('height', String(cavH));
-      jawTongue.setAttribute('x', String(reachX + 3));
-      jawTongue.setAttribute('y', String(botY - 2));
-      jawTongue.setAttribute('width', String(Math.max(6, width - 4)));
-      // Pinch front tips of jaws shut around the cluster when wrapAmt > 0.65
-      const pinch = wrapAmt > 0.65 ? Math.min(1, (wrapAmt - 0.65) / 0.35) : 0;
-      jawTipPinch.setAttribute('x', String(reachX - 2));
-      jawTipPinch.setAttribute('y', String(topY - 1));
-      jawTipPinch.setAttribute('height', String(cavH + 3));
-      jawTipPinch.setAttribute('opacity', pinch.toFixed(2));
-      toothT1.setAttribute('x', String(Math.round(reachX * 0.72)));
-      toothT1.setAttribute('y', String(topY));
-      toothT2.setAttribute('x', String(Math.round(reachX * 0.38)));
-      toothT2.setAttribute('y', String(topY));
-      toothB1.setAttribute('x', String(Math.round(reachX * 0.65)));
-      toothB1.setAttribute('y', String(botY - 1.5));
-      toothB2.setAttribute('x', String(Math.round(reachX * 0.32)));
-      toothB2.setAttribute('y', String(botY - 1.5));
     }
 
     function buildSideFeeler(pathEl, ox, oy, baseAng, phase, timeVal, excite) {
@@ -923,7 +863,7 @@
       targetX: 160,
       facing: 1, // -1 = left (native), 1 = right (flipped)
       walkPhase: 0,
-      nextActionIn: 1.5,
+      nextActionIn: 2.5,
       clickCycle: 0,
       blinkTimer: 2.5,
       blinkLeft: 0,
@@ -933,7 +873,7 @@
       pupilLocalY: 0,
       bits: [],
       sparks: [],
-      inhale: 0,        // 0..1: how wide the mouth opens & wraps around the 1/0 cluster
+      inhale: 0,        // 0..1: how hard it is sucking (Kirby-style inhale)
       puff: 0,          // squash & stretch spring: + = puffed wide and short, - = stretched tall
       puffVel: 0,
       winds: [],        // suction streaks flying into the mouth
@@ -954,7 +894,7 @@
       st.inhale = 0;
     }
 
-    // Suction streaks: short lines that fly into the open mouth while it engulfs the cluster.
+    // Suction streaks: short lines that fly into the open mouth while it inhales.
     function stepWinds(dt, mouthX, mouthY, strength) {
       if (strength > 0.25 && st.winds.length < 5 && Math.random() < dt * 9 * strength) {
         const el = document.createElement('span');
@@ -997,36 +937,24 @@
       }
     }
 
-    // Spawns a tight cluster of 1s and 0s right in front of the mascot so its mouth wraps around the cluster
     function spawnBinaryMeal(count) {
       clearFxBits();
-      const n = Math.max(6, count || 8);
       const { minX, maxX, petW } = getBounds();
-      const petCenter = st.x + petW * 0.5;
-      let dir = st.facing;
-      let clusterCx = petCenter + dir * 28;
-      if (clusterCx > maxX + petW * 0.35 || clusterCx < minX + petW * 0.65) {
-        dir = -dir;
-        st.facing = dir;
-        clusterCx = Math.min(maxX + petW * 0.3, Math.max(minX + petW * 0.7, petCenter + dir * 28));
-      }
-      const clusterCy = 19;
-      for (let i = 0; i < n; i++) {
+      const span = Math.max(40, maxX - minX);
+      for (let i = 0; i < count; i++) {
         const el = document.createElement('span');
-        const val = i % 2 === 0 ? '1' : '0';
-        el.className = 'aw-pet-bit' + (i % 3 === 0 ? ' magenta' : '');
+        const val = (i + Math.floor(Math.random() * 2)) % 2 === 0 ? '1' : '0';
+        el.className = 'aw-pet-bit' + (val === '1' && i % 2 === 1 ? ' magenta' : '');
         el.textContent = val;
         fxLayer.appendChild(el);
-        const ang = (Math.PI * 2 * i) / n;
-        const ringR = i < 2 ? 2.5 : (7.0 + (i % 2) * 3.5);
-        const bx = clusterCx + Math.cos(ang) * ringR;
-        const by = clusterCy + Math.sin(ang) * ringR * 0.82;
+        const bx = minX + petW * 0.35 + Math.random() * span * 0.9;
+        const by = 22 + Math.random() * 34; // px above prompt bar
         st.bits.push({
           el,
           x: bx,
           y: by,
           baseY: by,
-          phase: i * 0.85,
+          phase: Math.random() * Math.PI * 2,
           attracted: false,
           eaten: false
         });
@@ -1049,7 +977,7 @@
       if (st.mode === 'boot') return;
       st.mode = 'eat';
       st.modeTime = 0;
-      spawnBinaryMeal(count || 8);
+      spawnBinaryMeal(count || 4);
     }
 
     function startSprout() {
@@ -1078,7 +1006,7 @@
       }
       st.clickCycle = (st.clickCycle + 1) % 3;
       if (st.clickCycle === 1) {
-        startEat(8);
+        startEat(4);
       } else if (st.clickCycle === 2) {
         startSprout();
       } else {
@@ -1207,24 +1135,21 @@
           if (st.bootProgress >= 1) {
             bootLayer.setAttribute('opacity', '0');
             creatureEl.setAttribute('opacity', '1');
-            // Sprout Majin-Buu tentacles right after plant boot completes!
-            startSprout();
+            st.mode = 'patrol';
+            st.modeTime = 0;
+            st.targetX = pickPatrolTarget();
+            st.nextActionIn = 5.0;
           }
         } else if (st.mode === 'eat') {
           bootLayer.setAttribute('opacity', '0');
           creatureEl.setAttribute('opacity', '1');
           const remaining = st.bits.filter((b) => !b.eaten);
-          if (remaining.length === 0 || st.modeTime > 5.5) {
+          if (remaining.length === 0 || st.modeTime > 9) {
             clearFxBits();
-            // 55% chance to sprout Majin-Buu tentacles right after engulfing the cluster
-            if (Math.random() < 0.55) {
-              startSprout();
-            } else {
-              st.mode = 'idle';
-              st.modeTime = 0;
-              st.vx = 0;
-              st.nextActionIn = 1.5;
-            }
+            st.mode = 'idle';
+            st.modeTime = 0;
+            st.vx = 0;
+            st.nextActionIn = 3.0;
           } else {
             const petCenter = st.x + petW * 0.5;
             let nearest = remaining[0];
@@ -1249,7 +1174,8 @@
               nearest.attracted = true;
             }
 
-            // Mouth opens wide and stretches out around the 1/0 cluster, then pulls the cluster in and returns to normal shape
+            // Kirby-style inhale: it plants its feet, opens wide and sucks the bits in on a tightening spiral;
+            // each swallow puffs the body out (squash), then it springs tall (stretch) and settles.
             const mouthScreenX = st.x + petW * 0.5 + st.facing * 4;
             const mouthScreenY = 18;
             const sucking = remaining.some((b) => b.attracted || Math.abs(b.x - mouthScreenX) < INHALE_RANGE + 40);
@@ -1260,17 +1186,15 @@
               if (b.attracted || Math.abs(b.x - mouthScreenX) < INHALE_RANGE + 40) {
                 b.attracted = true;
                 b.vx = b.vx || 0; b.vy = b.vy || 0;
-                // Hold the cluster right inside the wrapping jaws until st.modeTime > 0.55s, then pull into mouth
-                const wrapHold = st.modeTime < 0.55 ? 0.12 : 1.0;
                 const dx = mouthScreenX - b.x, dy = mouthScreenY - b.y;
                 const dMouth = Math.hypot(dx, dy) || 1;
                 // Pull grows as it nears the mouth; a sideways swirl makes the path a spiral.
-                const pull = (380 + 7000 / Math.max(8, dMouth)) * st.inhale * wrapHold;
+                const pull = (380 + 7000 / Math.max(8, dMouth)) * st.inhale;
                 b.vx += ((dx / dMouth) * pull + (-dy / dMouth) * 90 * st.facing) * dt;
                 b.vy += ((dy / dMouth) * pull + (dx / dMouth) * 90 * st.facing) * dt;
                 b.vx *= Math.pow(0.12, dt); b.vy *= Math.pow(0.12, dt);
                 b.x += b.vx * dt; b.y += b.vy * dt;
-                if (dMouth < 8 && st.modeTime >= 0.55) {
+                if (dMouth < 8) {
                   b.eaten = true;
                   b.el.style.opacity = '0';
                   st.eyeFlash = 1.0;
@@ -1296,7 +1220,7 @@
           bootLayer.setAttribute('opacity', '0');
           creatureEl.setAttribute('opacity', '1');
           st.vx = 0;
-          const dur = 3.8;
+          const dur = 4.5;
           const u = st.modeTime / dur;
           if (u < 0.2) {
             sproutAmt = u / 0.2;
@@ -1309,7 +1233,7 @@
             st.mode = 'patrol';
             st.modeTime = 0;
             st.targetX = pickPatrolTarget();
-            st.nextActionIn = 1.6;
+            st.nextActionIn = 4.0;
           }
           if (sproutAmt > 0.2) st.eyeFlash = Math.max(st.eyeFlash, 0.45 * sproutAmt);
           squashX = 1 + sproutAmt * 0.06;
@@ -1318,7 +1242,7 @@
           bootLayer.setAttribute('opacity', '0');
           creatureEl.setAttribute('opacity', '1');
           const dx = st.targetX - st.x;
-          const speed = st.thinking ? 68 : 44;
+          const speed = st.thinking ? 68 : 42;
           if (Math.abs(dx) > 4) {
             const dir = Math.sign(dx);
             st.vx = dir * speed;
@@ -1329,10 +1253,10 @@
             st.vx = 0;
             st.mode = 'idle';
             st.modeTime = 0;
-            st.nextActionIn = st.thinking ? 0.9 : (1.2 + Math.random() * 1.2);
+            st.nextActionIn = st.thinking ? 1.4 : (2.2 + Math.random() * 2.5);
           }
         } else {
-          // IDLE: stand, breathe, look toward mouse, frequently sprout Majin-Buu tentacles or eat 1/0 cluster
+          // IDLE: stand, breathe, look toward mouse, pick next autonomous behavior
           bootLayer.setAttribute('opacity', '0');
           creatureEl.setAttribute('opacity', '1');
           st.vx = 0;
@@ -1349,10 +1273,10 @@
           }
           if (st.modeTime >= st.nextActionIn) {
             const roll = Math.random();
-            if (roll < 0.48) {
+            if (roll < 0.28) {
+              startEat(3 + Math.floor(Math.random() * 2));
+            } else if (roll < 0.50) {
               startSprout();
-            } else if (roll < 0.78) {
-              startEat(8);
             } else {
               st.mode = 'patrol';
               st.modeTime = 0;
@@ -1386,14 +1310,14 @@
             legREl.setAttribute('transform', 'translate(0 0)');
           }
 
-          // Seamless head tentacle kinematic spine + Majin-Buu sprouting tentacles
-          const excite = (st.thinking ? 1.55 : (hovered ? 1.35 : 1.0)) + sproutAmt * 0.65;
+          // Head tentacle smooth kinematic spine + permanent subtle living side feelers
+          const excite = (st.thinking ? 1.55 : (hovered ? 1.35 : 1.0)) + sproutAmt * 0.55;
           const velDrag = (st.smoothVx * st.facing) * 0.0085;
           buildMascotHeadTentacle(1, st.t, velDrag, excite);
           buildSideFeeler(feelerLPath, -9.0, -14.0, -2.85, 0.2, st.t, excite);
           buildSideFeeler(feelerRPath, 7.5, -14.5, -0.30, 2.5, st.t, excite);
 
-          // Majin-Buu Sprouting Tentacles Layer (7 thick-rooted tapered tentacles)
+          // Extra Sprouting Fluid Tentacles Layer (6 sinuous tapered ribbons)
           if (sproutAmt > 0.01) {
             sproutLayer.setAttribute('opacity', Math.min(1, sproutAmt * 1.35).toFixed(2));
             const S_STEPS = 12;
@@ -1453,7 +1377,7 @@
         const flashColor = (st.eyeFlash > 0.25 || st.thinking || hovered) ? '#ff2b95' : '#e61478';
         pupilEl.setAttribute('fill', flashColor);
 
-        // Chomp / Mouth-wrap toggle during eating
+        // Chomp mouth toggle during eating
         const mouthChomp = st.mode === 'eat' && st.chompTimer > 0 && Math.floor(st.chompTimer * 18) % 2 === 0;
         mouthClosedEl.setAttribute('opacity', mouthChomp ? '0' : '1');
         mouthOpenEl.setAttribute('opacity', mouthChomp ? '1' : '0');
@@ -1477,7 +1401,6 @@
         squashX *= 1 + p + st.inhale * 0.24 + Math.sin(st.t * 22) * 0.02 * st.inhale;
         squashY *= 1 - p * 0.9 + st.inhale * 0.1;
         leanDeg += -st.inhale * 11;
-        updateMouthWrapJaws(st.inhale);
         if (st.inhale > 0.3) { mouthClosedEl.setAttribute('opacity', '0'); mouthOpenEl.setAttribute('opacity', '1'); }
 
         // Apply world & creature transforms
@@ -1521,181 +1444,6 @@
       wake: wakeMascot
     };
   }
-
-  // =========================================================================
-  // LIVE THINKING & LOADING ORB INDICATORS (Chat Thinking = 40px Eye Morph,
-  // General Loading = 36px Orbital Vortex Variant around Magenta Eye)
-  // =========================================================================
-  function assimilisInlineOrbHtml(mode = 'thinking', size = 40) {
-    const fallbackSrc = mode === 'loading' ? 'brand/assimilis-loader.svg' : 'brand/assimilis-logo-thinking.svg';
-    return `<span class="aw-live-orb" data-orb-mode="${mode}" style="width:${size}px;height:${size}px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true"><img src="${fallbackSrc}" alt="" width="${size}" height="${size}" style="width:100%;height:100%;display:block;"/></span>`;
-  }
-
-  function assimilisThinkingHtml(label = 'Assimilis is thinking…', size = 40) {
-    return `<div class="ai-thinking" role="status" aria-live="polite">${assimilisInlineOrbHtml('thinking', size)}<span class="ai-thinking-label">${label}</span></div>`;
-  }
-
-  function assimilisLoadingHtml(label = 'Loading…', sizeClass = '') {
-    const sz = sizeClass === 'sm' ? 26 : 36;
-    const cls = sizeClass ? `aw-loading-state ${sizeClass}` : 'aw-loading-state';
-    return `<div class="${cls}" role="status" aria-live="polite">${assimilisInlineOrbHtml('loading', sz)}<span class="aw-loading-label">${label}</span></div>`;
-  }
-
-  let liveOrbsRunning = false;
-  function initLiveOrbsDriver() {
-    if (liveOrbsRunning || typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined') return;
-    liveOrbsRunning = true;
-    const NS = 'http://www.w3.org/2000/svg';
-    const ORB_ARMS = [
-      { angle: -1.48, len: 44, curl:  1.10, w0: 9.2, w1: 2.0, phase: 0.0 },
-      { angle: -0.50, len: 46, curl: -0.95, w0: 9.0, w1: 1.9, phase: 0.9 },
-      { angle:  0.30, len: 43, curl:  1.05, w0: 8.8, w1: 1.9, phase: 1.8 },
-      { angle:  1.24, len: 45, curl: -1.00, w0: 9.0, w1: 2.0, phase: 2.7 },
-      { angle:  2.18, len: 43, curl:  0.96, w0: 8.8, w1: 1.9, phase: 3.6 },
-      { angle:  3.04, len: 44, curl: -0.95, w0: 8.8, w1: 1.9, phase: 4.5 },
-      { angle: -2.42, len: 45, curl:  1.08, w0: 9.0, w1: 2.0, phase: 5.4 },
-    ];
-    const instances = new Map();
-
-    function upgradeOrbHost(el) {
-      const mode = el.getAttribute('data-orb-mode') || 'thinking';
-      const svg = document.createElementNS(NS, 'svg');
-      svg.setAttribute('viewBox', '-64 -64 128 128');
-      svg.setAttribute('width', '100%');
-      svg.setAttribute('height', '100%');
-      svg.style.overflow = 'visible';
-      svg.innerHTML = `
-        <circle class="orb-vortex-ring" cx="0" cy="0" r="50" fill="none" stroke="#3d8c6e" stroke-width="3.6" stroke-dasharray="14 10" opacity="${mode === 'loading' ? '0.72' : '0'}"/>
-        <g class="orb-arms" fill="#3d8c6e"></g>
-        <circle class="orb-hub" cx="0" cy="0" r="13" fill="#3d8c6e"/>
-        <g class="orb-voxels" shape-rendering="crispEdges" opacity="0"></g>
-        <g class="orb-eye" opacity="${mode === 'loading' ? '0.92' : '0.35'}">
-          <circle cx="0" cy="0" r="15" fill="#e61478" opacity="0.34"/>
-          <rect x="-7.5" y="-7.5" width="15" height="15" rx="2.2" fill="#e61478"/>
-          <rect class="orb-glint" x="-3.5" y="-3.5" width="6.5" height="6.5" fill="#ffe6f3"/>
-        </g>
-      `;
-      el.innerHTML = '';
-      el.appendChild(svg);
-      const armsG = svg.querySelector('.orb-arms');
-      const voxelsG = svg.querySelector('.orb-voxels');
-      const armPaths = ORB_ARMS.map(() => {
-        const p = document.createElementNS(NS, 'path');
-        armsG.appendChild(p);
-        return p;
-      });
-      const voxEls = [];
-      for (let i = 0; i < 14; i++) {
-        const r = document.createElementNS(NS, 'rect');
-        const sz = i % 3 === 0 ? 5.2 : 3.8;
-        r.setAttribute('width', String(sz));
-        r.setAttribute('height', String(sz));
-        r.setAttribute('fill', i % 3 === 0 ? '#e61478' : '#52b58f');
-        voxelsG.appendChild(r);
-        voxEls.push({ el: r, ang: (Math.PI * 2 * i) / 14, dist: 26 + (i % 4) * 7, sz });
-      }
-      instances.set(el, {
-        el, mode,
-        ring: svg.querySelector('.orb-vortex-ring'),
-        armPaths, voxG: voxelsG, voxEls,
-        eyeG: svg.querySelector('.orb-eye'),
-        glint: svg.querySelector('.orb-glint'),
-        t: Math.random() * 2,
-        theta: 0,
-        dispPhase: mode === 'thinking' ? 0.08 : -1,
-        nextDisp: 0.4
-      });
-    }
-
-    let lastOrbTs = performance.now();
-    function stepOrbs(now) {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastOrbTs) / 1000));
-      lastOrbTs = now;
-      if (!reducedMotionPreferred()) {
-        const nodes = document.querySelectorAll('.aw-live-orb');
-        nodes.forEach((node) => {
-          if (!instances.has(node)) upgradeOrbHost(node);
-        });
-        for (const [node, inst] of instances.entries()) {
-          if (!node.isConnected) { instances.delete(node); continue; }
-          inst.t += dt;
-          let disp = 0;
-          if (inst.mode === 'thinking') {
-            if (inst.dispPhase < 0) {
-              inst.nextDisp -= dt;
-              if (inst.nextDisp <= 0) inst.dispPhase = 0;
-            }
-            if (inst.dispPhase >= 0) {
-              inst.dispPhase += dt * 0.65;
-              if (inst.dispPhase >= 1) {
-                inst.dispPhase = -1;
-                inst.nextDisp = 1.4;
-              } else if (inst.dispPhase < 0.3) {
-                const u = inst.dispPhase / 0.3;
-                disp = u * u * (3 - 2 * u);
-              } else if (inst.dispPhase < 0.7) {
-                disp = 1;
-              } else {
-                const u = 1 - (inst.dispPhase - 0.7) / 0.3;
-                disp = u * u * (3 - 2 * u);
-              }
-            }
-          }
-          const omega = inst.mode === 'loading' ? 2.4 : (0.55 * Math.sin(inst.t * 0.9));
-          inst.theta += omega * dt * (1 + disp * 0.7);
-          if (inst.mode === 'loading' && inst.ring) {
-            inst.ring.setAttribute('transform', `rotate(${(-inst.t * 95).toFixed(1)})`);
-          }
-          const reachScale = inst.mode === 'loading'
-            ? (0.68 + 0.14 * Math.sin(inst.t * 4.2))
-            : (1 - disp * 0.62) * (0.94 + 0.10 * Math.sin(inst.t * 3.0));
-          const STEPS = 10;
-          for (let a = 0; a < ORB_ARMS.length; a++) {
-            const arm = ORB_ARMS[a];
-            const baseRad = arm.angle + inst.theta;
-            const len = arm.len * reachScale;
-            const step = len / STEPS;
-            const pts = [];
-            let px = Math.cos(baseRad) * 9, py = Math.sin(baseRad) * 9;
-            for (let k = 0; k <= STEPS; k++) {
-              const s = k / STEPS;
-              const wave = Math.sin(inst.t * 5.4 - s * 5.2 + arm.phase) * (0.20 + 0.46 * s * s);
-              const curl = arm.curl * Math.pow(s, 1.55) * 0.62;
-              const ang = baseRad + wave + curl;
-              if (k > 0) { px += Math.cos(ang) * step; py += Math.sin(ang) * step; }
-              const tp = Math.pow(s, 0.85);
-              const r = ((arm.w0 * (1 - tp) + arm.w1 * tp) * 0.5) * (1 - disp * 0.45);
-              pts.push({ x: px, y: py, r: Math.max(0.6, r) });
-            }
-            inst.armPaths[a].setAttribute('d', buildTaperedRibbonPath(pts, 1.15));
-            inst.armPaths[a].setAttribute('opacity', (1 - disp * 0.65).toFixed(2));
-          }
-          if (disp > 0.02 || inst.mode === 'loading') {
-            inst.voxG.setAttribute('opacity', (inst.mode === 'loading' ? 0.78 : disp).toFixed(2));
-            inst.voxEls.forEach((v, i) => {
-              const a = v.ang + inst.t * (i % 2 === 0 ? 2.4 : -2.1);
-              const rad = inst.mode === 'loading'
-                ? (35 + Math.sin(inst.t * 4 + i) * 5)
-                : (14 + disp * v.dist + Math.sin(inst.t * 6 + i) * 4);
-              v.el.setAttribute('x', (Math.cos(a) * rad - v.sz * 0.5).toFixed(1));
-              v.el.setAttribute('y', (Math.sin(a) * rad - v.sz * 0.5).toFixed(1));
-            });
-          } else {
-            inst.voxG.setAttribute('opacity', '0');
-          }
-          const eyeShow = inst.mode === 'loading' ? 0.92 : Math.max(0.32, disp);
-          inst.eyeG.setAttribute('opacity', eyeShow.toFixed(2));
-          const eyeScale = 0.72 + eyeShow * 0.48 + Math.sin(inst.t * 6) * 0.05;
-          inst.eyeG.setAttribute('transform', `scale(${eyeScale.toFixed(2)})`);
-          inst.glint.setAttribute('x', (-3.5 + Math.cos(inst.t * 2.5) * 1.3).toFixed(2));
-          inst.glint.setAttribute('y', (-3.5 + Math.sin(inst.t * 3.1) * 1.3).toFixed(2));
-        }
-      }
-      requestAnimationFrame(stepOrbs);
-    }
-    requestAnimationFrame(stepOrbs);
-  }
-
 
 
   const DEFAULT_GROUPS = [
@@ -5746,7 +5494,7 @@
     const errors = tools.filter((t) => t.error).length;
     const total = tools.reduce((s, t) => s + (Number(t.ms) || 0), 0);
     const head = running.length && m.streaming
-      ? `${assimilisInlineOrbHtml('thinking', 20)}${escHtml(toolLabel(running[running.length - 1].name))}… <span class="o-muted">· step ${tools.length}</span>`
+      ? `<span class="spin">${svgIcon('spark', 12)}</span>${escHtml(toolLabel(running[running.length - 1].name))}… <span class="o-muted">· step ${tools.length}</span>`
       : `${svgIcon(errors ? 'close' : 'check', 12)}${tools.length} step${tools.length === 1 ? '' : 's'}${total ? ` · ${fmtMs(total)}` : ''}${errors ? ` · ${errors} failed` : ''}`;
     const rows = tools.map((t) => {
       const st = t.error ? 'err' : (t.done ? 'done' : (m.streaming ? 'run' : 'stopped'));
@@ -6409,7 +6157,7 @@
           oninput="AssimilisWorld.searchPastChats(this.value)">
         <button class="o-btn" onclick="AssimilisWorld.showPastChats(${pastChatsArchived ? 'false' : 'true'})">${pastChatsArchived ? 'Hide archived' : 'Show archived'}</button>
         <button class="o-btn" onclick="AssimilisWorld.toggleCommandPanel(true)">Back</button></div>
-      <div id="cmdPastList"><div class="cmd-empty">${assimilisLoadingHtml('Loading past chats…')}</div></div>`;
+      <div id="cmdPastList"><div class="cmd-empty"><span>Loading past chats…</span></div></div>`;
     await loadPastChats('');
   }
 
@@ -6702,7 +6450,7 @@
         <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.dashSet('${obj.id}','showForm',false)">Cancel</button><button class="o-btn go">Create</button></div>
       </form>` : '';
     let body;
-    if (obj.dashStatus === 'loading' && !(obj.rows || []).length) body = `<div class="mpu-empty">${assimilisLoadingHtml('Loading…')}</div>`;
+    if (obj.dashStatus === 'loading' && !(obj.rows || []).length) body = '<div class="mpu-empty">Loading…</div>';
     else if (obj.dashStatus === 'error') body = `<div class="mpu-error">${escHtml(obj.dashError)}</div>`;
     else if (spec.board) {
       body = `<div class="dash-board">${BOARD_COLUMNS.map(([k, l]) => {
@@ -6855,7 +6603,7 @@
 
   function buildRecordsBodyHtml(obj) {
     const tpl = recordsTemplate(obj);
-    if (!tpl) return `<div class="mpu-empty">${obj.recStatus === 'error' ? escHtml(obj.recError) : assimilisLoadingHtml('Loading…')}</div>`;
+    if (!tpl) return `<div class="mpu-empty">${obj.recStatus === 'error' ? escHtml(obj.recError) : 'Loading…'}</div>`;
     const fields = obj.schema && obj.schema.length ? obj.schema : tpl.fields;
     const cols = fields.filter((f) => !['longtext', 'parts'].includes(f.type)).slice(0, obj.id === maximizedObjId ? 12 : 6);
     const q = String(obj.recQuery || '').toLowerCase();
@@ -6885,7 +6633,7 @@
         ${obj.recTillMsg ? `<div class="${obj.recTillOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.recTillMsg)}</div>` : ''}${!obj.recTillOk && obj.recElsewhere ? obj.recElsewhere : ''}
       </div>` : '';
     const body = obj.recStatus === 'error' ? `<div class="mpu-error">${escHtml(obj.recError)}</div>`
-      : !rows.length ? `<div class="mpu-empty">${obj.recStatus === 'loading' ? assimilisLoadingHtml('Loading…') : (q ? 'Nothing matches.' : 'Nothing here yet. Add the first one.')}</div>`
+      : !rows.length ? `<div class="mpu-empty">${obj.recStatus === 'loading' ? 'Loading…' : (q ? 'Nothing matches.' : 'Nothing here yet. Add the first one.')}</div>`
       : `<table class="rec-table"><thead><tr>${cols.map((f) => `<th class="t-${f.type}">${escHtml(f.label)}</th>`).join('')}<th></th></tr></thead><tbody>
           ${rows.slice(-300).reverse().map((r) => {
             const low = tpl.stock && r.reorder_at != null && r.qty != null && Number(r.qty) <= Number(r.reorder_at);
@@ -7247,7 +6995,7 @@
     if (obj.pplStatus === 'local') return `<div class="o-pad biz-note"><b>People need a business account.</b><br>On the Assimilis server, sign in as a business owner to give your staff positions and invite them. Here, records stay in this workspace.</div>`;
     if (obj.pplStatus === 'staff') return `<div class="o-pad biz-note">You are in <b>${escHtml(businessCtx.business)}</b> as <b>${escHtml(businessCtx.position || 'staff (no position yet)')}</b>. Only the owner manages people.</div>`;
     if (obj.pplStatus === 'error') return `<div class="mpu-error">${escHtml(obj.pplError)}</div>`;
-    if (!obj.ppl) return `<div class="mpu-empty">${assimilisLoadingHtml('Loading…')}</div>`;
+    if (!obj.ppl) return '<div class="mpu-empty">Loading…</div>';
     const p = obj.ppl;
     const positions = Object.keys(p.positions || {});
     const cols = obj.pplCollections || [];
@@ -7482,7 +7230,7 @@
       const body = parts.map((p) => ocPartHtml(p, ctx)).join('');
       const err = info.error ? `<div class="o-muted oc-err">${escHtml((info.error.data && info.error.data.message) || info.error.name || 'Error')}</div>` : '';
       const pending = !info.time || !info.time.completed;
-      return `<div class="ai-msg assistant${pending ? ' ai-typing' : ''}">${body || (pending ? assimilisThinkingHtml('Working…', 38) : '')}${err}
+      return `<div class="ai-msg assistant${pending ? ' ai-typing' : ''}">${body || (pending ? '<span class="o-muted">Working…</span>' : '')}${err}
         ${info.modelID ? `<div class="o-muted oc-meta">${escHtml(info.modelID)}${info.cost ? ' · $' + Number(info.cost).toFixed(4) : ''}</div>` : ''}</div>`;
     }).join('');
     const perm = rt.perm ? `<div class="ai-approval" role="group" aria-label="Assimilis Code asks first">
@@ -10834,7 +10582,7 @@
           <select onchange="AssimilisWorld.mpuSetFilter('${obj.id}', this.value)" title="Kind of memory">${kindOpts}</select>
           <label class="mpu-recall" title="When on, every conversation in the prompt bar can recall from this memory"><input type="checkbox" ${obj.recall ? 'checked' : ''} onchange="AssimilisWorld.mpuSetRecall('${obj.id}', this.checked)">Use in chats</label>
         </div>
-        <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || `<div class="mpu-empty">${obj.status === 'loading' ? assimilisLoadingHtml('Loading…') : (obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
+        <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || `<div class="mpu-empty">${obj.status === 'loading' ? 'Loading…' : (obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
         <div class="mpu-add">
           <textarea id="mpu-new-${obj.id}" rows="2" placeholder="Something to remember (no passwords or keys)"></textarea>
           <div class="mpu-add-row">
@@ -11113,7 +10861,7 @@
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
             ? renderChatMarkdown(m.content, ctx)
-            : (m.streaming ? assimilisThinkingHtml('Assimilis is thinking…', 40) : '<span class="o-muted">(no text)</span>');
+            : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="22" height="22" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
               ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${svgIcon('spark', 12)}${m.streaming && !m.content ? 'Thinking…' : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
@@ -12291,7 +12039,7 @@
     if (!host) return;
     host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-history" role="dialog" aria-label="Run history">
       <div class="aw-modal-head"><strong>Run history</strong><span class="o-muted">Runs that reached the server: MCP tools, web requests, server code</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
-      <div class="aw-history-body"><div class="o-muted" style="padding:12px">${assimilisLoadingHtml('Loading…')}</div></div></div></div>`;
+      <div class="aw-history-body"><div class="o-muted" style="padding:12px">Loading…</div></div></div></div>`;
     const body = host.querySelector('.aw-history-body');
     try {
       const res = await assimilisApi('/api/world/runs?limit=60');
@@ -12925,7 +12673,7 @@
 
   // Voice: replies read aloud in the World chat (browser speech), saved with the classic chat's settings.
   function voiceHtml(prefs) {
-    if (!prefs) return assimilisLoadingHtml('Loading…', 'sm');
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
     const rate = Number(prefs.tts_rate) || 1;
     return `
       <label class="aw-set-check"><input type="checkbox" id="setTtsAuto" ${prefs.tts_enabled && prefs.tts_auto_read ? 'checked' : ''}
@@ -12937,7 +12685,7 @@
 
   // The classic chat's settings that matter to the agent itself (the rest only shaped the classic screens).
   function agentHtml(prefs) {
-    if (!prefs) return assimilisLoadingHtml('Loading…', 'sm');
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
     const send = prefs.send_key || 'enter';
     return `<form class="aw-set-agent" onsubmit="event.preventDefault();AssimilisWorld.saveAgentSettings(this)">
         <label>Its name<input name="bot_name" maxlength="60" value="${escHtml(prefs.bot_name || 'Assimilis')}"></label>
@@ -12950,7 +12698,7 @@
   }
 
   function notifyHtml(prefs) {
-    if (!prefs) return assimilisLoadingHtml('Loading…', 'sm');
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
     const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
     return `<label class="aw-set-check"><input type="checkbox" id="setNotify"${prefs.notifications_enabled ? ' checked' : ''}${blocked ? ' disabled' : ''}
           onchange="AssimilisWorld.saveToggle('notifications_enabled', this.checked)"> Tell me when a reply finishes while I am in another tab</label>
@@ -12960,7 +12708,7 @@
   }
 
   function privacyHtml(prefs) {
-    if (!prefs) return assimilisLoadingHtml('Loading…', 'sm');
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
     return `<label class="aw-set-check"><input type="checkbox"${prefs.api_redact_enabled === false ? '' : ' checked'}
           onchange="AssimilisWorld.saveToggle('api_redact_enabled', this.checked)"> Hide keys and secrets in tool output</label>
       <label class="aw-set-check"><input type="checkbox"${prefs.check_for_updates === false ? '' : ' checked'}
@@ -12968,7 +12716,7 @@
   }
 
   function passwordHtml(prefs) {
-    if (!prefs) return assimilisLoadingHtml('Loading…', 'sm');
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
     if (!prefs.password_auth_enabled) {
       if (settingsAccount) {
         return `<p class="o-muted">Your Assimilis account (${escHtml(settingsAccount.username || '')}). Changing it signs out every other device.</p>
@@ -15502,7 +15250,6 @@
     loadPrefsOnce();
     initWelcomeLogo();
     initPromptMascot();
-    initLiveOrbsDriver();
     setTimeout(renderCommandPanel, 0);
     applyMascotVisibility();
     updateMascotMood();
