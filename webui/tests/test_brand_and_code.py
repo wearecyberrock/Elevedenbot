@@ -15,15 +15,32 @@ BRAND = REPO / "static" / "brand"
 CODE = REPO / "deployment" / "assimilis-code"
 
 
+LOGO = (BRAND / "assimilis-logo-live.js").read_text(encoding="utf-8")
+
+
 def test_welcome_logo_has_seven_arms_that_morph_round_to_spike():
-    i = JS.index("const ARMS = [", JS.index("function initWelcomeLogo()"))
-    arms = JS[i:JS.index("];", i)]
+    i = LOGO.index("const ARMS = [")
+    arms = LOGO[i:LOGO.index("];", i)]
     assert arms.count("{ angle:") == 7                                   # brand reference: seven arms
-    assert "const ROUND = { len: 45, w0: 9.4, w1: 6.8, taperPow: 2.2, curlBoost: 1.6, cap: 0.95 };" in JS
-    assert "buildTaperedRibbonPath(pts, mix(ROUND.cap, 1.32))" in JS        # round tip <-> the owner's spike tip
-    assert "const ripple = 0.22 * Math.sin(simTime * 0.7 - aIdx * (Math.PI * 2 / ARMS.length));" in JS
-    assert "0.34 * Math.sin(simTime * 0.48)" in JS                        # a sway, not a whirl
-    assert "awLogoEyeGroup" in JS and "voxels.push(" in JS                # the eye and its particles stay
+    assert "const ROUND = { len: 45, w0: 9.4, w1: 6.8, taperPow: 2.2, curlBoost: 1.6, cap: 0.95 };" in LOGO
+    assert "buildTaperedRibbonPath(pts, mix(ROUND.cap, 1.32))" in LOGO      # round tip <-> the owner's spike tip
+    assert "const ripple = 0.22 * Math.sin(simTime * 0.7 - aIdx * (Math.PI * 2 / ARMS.length));" in LOGO
+    assert "0.34 * Math.sin(simTime * 0.48)" in LOGO                      # a sway, not a whirl
+    assert "EyeGroup" in LOGO and "voxels.push(" in LOGO                  # the eye and its particles stay
+
+
+def test_one_live_logo_for_the_world_and_the_sign_in_page():
+    # The owner's favourite: the arms turning into the eye's pixel cloud. One copy, used everywhere.
+    assert "window.AssimilisLogo.mount(host, {" in JS and "idPrefix: 'awLogo'" in JS and "const ARMS = [" not in JS
+    html = (STATIC / "notes.html").read_text(encoding="utf-8")
+    assert html.index("brand/assimilis-logo-live.js") < html.index("assimilis-notes.js?v=")
+    login_html = (REPO / "deployment" / "login.html").read_text(encoding="utf-8")
+    login_js = (REPO / "deployment" / "login.js").read_text(encoding="utf-8")
+    assert login_html.index("/assimilis-brand/assimilis-logo-live.js") < login_html.index("/assimilis-login.js")
+    assert "AssimilisLogo.mount(byId('logo'), {idPrefix: 'signinLogo', firstDispersionAt: 1.2, dispersionEvery: 4.5})" in login_js
+    for conf in ("nginx-site.conf", "assimilis-nginx-site.conf"):
+        assert "(?:svg|png|js))$" in (REPO / "deployment" / conf).read_text(encoding="utf-8")
+    assert "if (visible && (!reduced() || !drawnOnce))" in LOGO            # a still frame under reduced motion
 
 
 @pytest.mark.parametrize("name", ["assimilis-logo-animated.svg", "assimilis-logo-thinking.svg"])
@@ -51,7 +68,7 @@ def test_pixel_rasteriser_handles_negative_coordinates():
     if not node:
         pytest.skip("node is not installed")
     i = JS.index("  function buildPixelRibbonPath(pts) {")
-    src = JS[i:JS.index("\n  function initWelcomeLogo()", i)]
+    src = JS[i:JS.index("\n  }\n", i) + 4]
     script = src + "\nconsole.log(JSON.stringify(buildPixelRibbonPath([{x:-6,y:-4,r:1.6},{x:-1,y:-4,r:1.6},{x:4,y:-4,r:1.6}])));"
     out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
@@ -91,9 +108,11 @@ def test_opencode_bridge_allows_only_safe_requests():
     for method, path in (("GET", "/session"), ("POST", "/session/ses_1/prompt_async"), ("POST", "/session/ses_1/abort"),
                          ("GET", "/session/ses_1/message"), ("GET", "/config/providers")):
         assert oc.allowed(method, path), (method, path)
-    for method, path in (("POST", "/pty"), ("GET", "/pty/x/connect"), ("POST", "/session/ses_1/shell"), ("PATCH", "/config"),
+    for method, path in (("POST", "/pty"), ("GET", "/pty/x/connect"), ("POST", "/session/ses_1/shell"), ("PUT", "/config"),
                          ("POST", "/tui/submit-prompt"), ("POST", "/mcp"), ("POST", "/instance/dispose"), ("DELETE", "/session")):
         assert not oc.allowed(method, path), (method, path)
+    with pytest.raises(oc.OpenCodeError):                                # PATCH /config: the default model only
+        oc.call("PATCH", "/config", {"permission": {"bash": "allow"}})
     with pytest.raises(oc.OpenCodeError):
         oc.call("GET", "/session/../pty")
     with pytest.raises(oc.OpenCodeError):
@@ -190,3 +209,81 @@ def test_low_detail_eye_is_one_centre_pixel_and_seven_particles():
         assert len(re.findall(r'<rect class="q\d"', svg)) == 7 and svg.count('<rect class="core"') == 1, kind
         assert "radialGradient id" not in svg.split("</defs>")[1]                      # no glow drawn
     assert not (STATIC / "brand-review.html").exists()
+
+
+# ── Assimilated, not renamed: OpenCode and Open Design (owner, 2026-11-14) ────────────────────────────────────
+
+DEPLOY = REPO / "deployment"
+
+
+def test_apps_are_assimilated_not_renamed():
+    assert "name: 'OpenCode · assimilated'" in JS and "name: 'Open Design · assimilated'" in JS
+    assert "name: 'Assimilis Code'" not in JS and "name: 'Assimilis Design'" not in JS
+    assert "obj.title === 'Assimilis Code') obj.title = 'OpenCode · assimilated'" in JS        # saved objects follow
+    design = (DEPLOY / "assimilis-opendesign" / "nginx-opendesign.conf").read_text(encoding="utf-8")
+    assert 'content:"Assimilis Design"' not in design and ".home-hero__title" not in design   # upstream title kept
+    assert design.count('/assimilis-assimilated.js" data-app="Open Design"') == 2              # /design/ and /projects/
+
+
+def test_assimilated_layer_overlay_is_click_through_hideable_and_calm():
+    js = (DEPLOY / "assimilated" / "assimilated.js").read_text(encoding="utf-8")
+    css = (DEPLOY / "assimilated" / "assimilated.css").read_text(encoding="utf-8")
+    assert "pointer-events: none" in css                                        # never blocks a click
+    assert "store.set('assimilis-overlay', hidden ? 'off' : 'on')" in js         # the hide toggle is remembered
+    assert "reduced()" in js and "document.hidden" in js                         # still under reduced motion, rests hidden
+    assert "window.AssimilisLogo.mount(" in js                                   # the same live logo
+    assert "store.get('hermes-theme')" in js and "assimilis-force-dark" in css   # follows the Assimilis theme
+    for conf in ("nginx-site.conf", "assimilis-nginx-site.conf"):
+        text = (DEPLOY / conf).read_text(encoding="utf-8")
+        assert "location = /assimilis-assimilated.js" in text and "location = /assimilis-assimilated.css" in text
+
+
+def test_full_opencode_on_8443_is_owner_gated_and_cookie_free():
+    conf = (CODE / "nginx-opencode-8443.conf").read_text(encoding="utf-8")
+    assert "listen 8443 ssl" in conf and "auth_request /_assimilis_owner_check;" in conf
+    assert '"https://elevedenbot.tech:8443" "https://elevedenbot.tech";' in conf    # only its own origin is mapped
+    assert "proxy_set_header Origin $assimilis_code_gate_origin;" in conf
+    assert "proxy_pass http://127.0.0.1:7458;" in conf and 'proxy_set_header Cookie "";' in conf
+    assert 'data-app="OpenCode"' in conf
+    assert "ocOpenFull() { window.open('https://' + location.hostname + ':8443/'" in JS
+
+
+def test_opencode_models_share_keys_default_and_follow_assimilis():
+    from api import opencode_proxy as ocp
+    assert ocp.allowed("PATCH", "/config")
+    with pytest.raises(ocp.OpenCodeError):
+        ocp._check("PATCH", "/config", {"permission": {"edit": "allow"}})          # never a general config write
+    with pytest.raises(ocp.OpenCodeError):
+        ocp._check("PATCH", "/config", {"model": "anthropic/x", "share": "auto"})
+    ocp._check("PATCH", "/config", {"model": "anthropic/claude-sonnet-5-5"})
+    assert ocp.ASSIMILIS_TO_OPENCODE["gemini"] == "google"
+    for route in ('"/api/opencode/share-keys"', '"/api/opencode/assimilis-model"'):
+        assert route in (REPO / "api" / "routes.py").read_text(encoding="utf-8")
+    assert "{ id: '@assimilis', label: 'Same as Assimilis chat'" in JS
+    assert "oc('PATCH', '/config', { model: o.ocModel })" in JS
+
+
+def test_share_keys_sends_keys_server_side_only(monkeypatch, tmp_path):
+    from api import opencode_proxy as ocp, providers
+    (tmp_path / ".env").write_text("ANTHROPIC_API_KEY=sk-ant-test-123456\nOPENROUTER_API_KEY=or-test-abcdef12\n")
+    monkeypatch.setattr(providers, "_get_hermes_home", lambda: tmp_path)
+    sent = []
+    monkeypatch.setattr(ocp, "call", lambda m, p, body=None, query=None: sent.append((m, p, body)) or (200, True))
+    status, data = ocp.share_keys()
+    assert status == 200 and sorted(data["shared"]) == ["anthropic", "openrouter"]
+    assert "sk-ant" not in str(data)                                             # the reply never carries a key
+    assert ("PUT", "/auth/anthropic", {"type": "api", "key": "sk-ant-test-123456"}) in sent
+
+
+def test_conversation_model_picker_is_themed_grouped_and_searchable():
+    html = (STATIC / "notes.html").read_text(encoding="utf-8")
+    assert 'id="mp-conv"' in html and 'id="cmdModelSel"' not in html            # no native white list
+    assert "function openModelMenu(key, anchor)" in JS and 'placeholder="Search ${(picker.list || []).length} models…"' in JS
+    assert "aw-mm-group" in JS and "ArrowDown" in JS
+    css = (STATIC / "assimilis-notes.css").read_text(encoding="utf-8")
+    assert ".aw-model-menu .aw-mm-item" in css and "color: var(--text)" in css
+
+
+def test_world_shows_the_name_beside_the_icon():
+    html = (STATIC / "notes.html").read_text(encoding="utf-8")
+    assert '<span class="aw-wordmark">Assimilis</span></a>' in html

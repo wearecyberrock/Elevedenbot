@@ -49,7 +49,9 @@ ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = tuple((m, re.compile(p)) for 
     ("GET", r"/path"),
     ("GET", r"/project/current"),
     ("PUT", rf"/auth/{_ID}"),               # connect a model with an API key (stored by OpenCode, not here)
+    ("PATCH", r"/config"),                  # only {"model": "provider/model"}: the default model (checked below)
 ))
+MODEL_REF = re.compile(r"[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.:@/+-]{1,160}")
 PERMISSION_REPLIES = frozenset(("once", "always", "reject"))
 
 
@@ -71,6 +73,11 @@ def _check(method: str, path: str, body: Any) -> None:
         if not isinstance(body, dict) or body.get("type") != "api" or not isinstance(body.get("key"), str) \
                 or not 8 <= len(body["key"]) <= 4096 or set(body) - {"type", "key"}:
             raise OpenCodeError("Send an API key: {type: 'api', key: '...'}")
+    if path == "/config":
+        # Never a general config write (that could switch "ask first" off): the default model only.
+        if not isinstance(body, dict) or set(body) != {"model"} or not isinstance(body["model"], str) \
+                or not MODEL_REF.fullmatch(body["model"]):
+            raise OpenCodeError("Only the default model can be changed: {model: 'provider/model'}")
     if "/permissions/" in path:
         if not isinstance(body, dict) or body.get("response") not in PERMISSION_REPLIES or set(body) != {"response"}:
             raise OpenCodeError("Permission reply must be once, always or reject")
@@ -139,3 +146,58 @@ def stream_events(write, *, flush=None) -> None:
             pass
     finally:
         connection.close()
+
+
+# ── Assimilis models in OpenCode (owner, 2026-11-14) ───────────────────────────────────────────────────────────
+# Assimilis provider (Hermes) -> OpenCode provider id (models.dev ids). Only key-based providers.
+ASSIMILIS_TO_OPENCODE = {
+    "anthropic": "anthropic", "openai": "openai", "openrouter": "openrouter", "gemini": "google", "google": "google",
+    "deepseek": "deepseek", "mistralai": "mistral", "x-ai": "xai", "zai": "zai", "kimi-coding": "moonshotai",
+    "minimax": "minimax", "nvidia": "nvidia",
+}
+
+
+def assimilis_keys() -> dict[str, str]:
+    """{opencode provider id: key} for the providers Assimilis has a key for. Server side only: the keys never go
+    to the browser or into a log."""
+    from api import providers
+    env = providers._load_env_file(providers._get_hermes_home() / ".env")
+    out: dict[str, str] = {}
+    for pid, oc_id in ASSIMILIS_TO_OPENCODE.items():
+        var = providers._provider_env_var_for(pid)
+        if not var:
+            continue
+        key = (env.get(var) or os.environ.get(var) or "").strip()
+        if 8 <= len(key) <= 4096 and oc_id not in out:
+            out[oc_id] = key
+    return out
+
+
+def share_keys() -> tuple[int, dict]:
+    """Give OpenCode the provider keys Assimilis already has (PUT /auth/{id}). Returns which providers were shared."""
+    keys = assimilis_keys()
+    if not keys:
+        return 200, {"shared": [], "message": "Assimilis has no provider keys to share. Add one in Settings, Providers and keys."}
+    shared, failed = [], []
+    for oc_id, key in keys.items():
+        status, _ = call("PUT", f"/auth/{oc_id}", {"type": "api", "key": key})
+        (shared if status < 300 else failed).append(oc_id)
+        if status == 503:
+            return 503, {"error": "Assimilis Code is not running on this server.", "available": False}
+    return 200, {"shared": shared, "failed": failed}
+
+
+def assimilis_model() -> dict:
+    """The model Assimilis chat uses now, as an OpenCode reference ("provider/model") when OpenCode knows the provider."""
+    from api.config import get_effective_default_model, resolve_model_provider
+    model = get_effective_default_model() or ""
+    try:
+        resolved, provider, _ = resolve_model_provider(model)
+    except Exception:
+        resolved, provider = model, ""
+    resolved = str(resolved or model)
+    oc_provider = ASSIMILIS_TO_OPENCODE.get(str(provider or "").lower(), "")
+    if "/" in resolved and not oc_provider:                    # e.g. openrouter style "vendor/model"
+        oc_provider = "openrouter" if str(provider).lower() == "openrouter" else ""
+    ref = f"{oc_provider}/{resolved}" if oc_provider and resolved else ""
+    return {"model": resolved, "provider": provider or "", "opencode": ref if MODEL_REF.fullmatch(ref or "-") else ""}

@@ -20156,6 +20156,16 @@ def handle_post(handler, parsed) -> bool:
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.ai_review(lambda system, user: _llm_update_summary(system, user)))
 
+    if parsed.path == "/api/opencode/share-keys":
+        # Assimilis Code: hand OpenCode the provider keys Assimilis already has (server to server).
+        from api import opencode_proxy
+        status, data = opencode_proxy.share_keys()
+        return j(handler, data, status=status)
+
+    if parsed.path == "/api/opencode/assimilis-model":
+        from api import opencode_proxy
+        return j(handler, opencode_proxy.assimilis_model())
+
     if parsed.path == "/api/opencode/call":
         # Assimilis Code: one allow-listed OpenCode request from the World (no subdomain, no second sign-in).
         from api import opencode_proxy

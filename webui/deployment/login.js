@@ -17,6 +17,10 @@
  // Reload only for a new fragment so the secure form captures it and scrubs it as at first load.
  window.addEventListener('hashchange', () => { if (location.hash) location.reload(); });
  const byId = id => document.getElementById(id);
+ // The World's live logo, fully automatic here: the arms turn into the eye's pixel cloud every few seconds.
+ try {
+  if (window.AssimilisLogo && byId('logo')) window.AssimilisLogo.mount(byId('logo'), {idPrefix: 'signinLogo', firstDispersionAt: 1.2, dispersionEvery: 4.5});
+ } catch {}
  async function api(endpoint, body, session) {
   const response = await fetch('/assimilis-api/v1/' + endpoint, {
    method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store',

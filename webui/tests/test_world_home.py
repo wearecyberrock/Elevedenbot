@@ -187,8 +187,10 @@ def test_account_password_and_greeting_by_name():
 
 
 def test_animations_sleep_when_there_is_nothing_to_draw():
-    assert "if (visible && !reducedMotionPreferred()) requestAnimationFrame(frame);" in JS
-    assert "else logoSleeping = true;" in JS and "wake: wakeLogo" in JS
+    logo = (REPO / "static" / "brand" / "assimilis-logo-live.js").read_text(encoding="utf-8")
+    assert "if (visible && !reduced()) requestAnimationFrame(frame);" in logo
+    assert "else logoSleeping = true;" in logo and "wake: wakeLogo" in logo
+    assert "reducedMotion: reducedMotionPreferred" in JS                       # the World's single query
     assert "else mascotSleeping = true;" in JS and "wake: wakeMascot" in JS
     assert "mascotSleeping = true;          // a still picture" in JS            # reduced motion: one still frame
     assert "reducedMotionQuery.addEventListener('change', wakeAll)" in JS

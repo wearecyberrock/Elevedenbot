@@ -1,4 +1,4 @@
-# Assimilis Code (OpenCode)
+# OpenCode · assimilated
 
 Assimilis Code is [OpenCode](https://github.com/wearecyberrock/opencode) 1.19.5 (MIT, npm `opencode-ai`), a coding
 agent. It works like the other World objects: open **Assimilis Code** in Assimilis World (Add object, or say
@@ -29,3 +29,14 @@ agent. It works like the other World objects: open **Assimilis Code** in Assimil
 1. **Install:** `sudo bash /opt/assimilis/webui/deployment/assimilis-code/install.sh`
 2. **Open Assimilis Code in the World.** If no model is connected yet, the object asks for a provider and an API
    key. OpenCode keeps the key in its own store under `/var/lib/assimilis-code`, never in this repository.
+
+## Full OpenCode app on port 8443 (owner only, no DNS)
+The panel's **Full OpenCode** button opens `https://elevedenbot.tech:8443`: OpenCode's own web app (sessions,
+terminal, everything), with the Assimilis layer on top. It sits behind the same owner sign-in.
+Install with `nginx-opencode-8443.conf` (the steps are at the top of that file) and open port 8443 in the firewall.
+
+## Models
+* **Use my Assimilis keys:** gives OpenCode the provider keys already saved in Assimilis, server to server.
+* **Default model:** "Make the chosen model my default" saves it in OpenCode's config. That is the only config
+  write the bridge allows.
+* **Same as Assimilis chat:** follows the model Assimilis chat uses.

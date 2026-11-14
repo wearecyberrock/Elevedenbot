@@ -31,6 +31,7 @@ async function fixture({role='client', width=1280, anonymous=false, fail={}, use
       if(delay[req.method()+' '+endpoint]) await sleep(delay[req.method()+' '+endpoint]);
       await req.respond({status:empty.includes(endpoint)?204:status,contentType:'application/json',body:empty.includes(endpoint)?'':JSON.stringify(data)}).catch(()=>{}); return;
     }
+    if(u.pathname.startsWith('/assimilis-brand/')){const f=path.join(root,'../static/brand',path.basename(u.pathname));if(fs.existsSync(f))return req.respond({status:200,contentType:f.endsWith('.js')?'application/javascript':f.endsWith('.svg')?'image/svg+xml':'image/png',body:fs.readFileSync(f)});}
     if(u.pathname==='/assimilis-shared-models.js')return req.respond({status:200,contentType:'application/javascript',body:fs.readFileSync(path.join(root,'../static/assimilis-shared-models.js'))});
     const match=u.pathname.match(/^\/assimilis-(login|account)(?:\.(js|css))?$/);
     if(match) {const ext=match[2]||'html',file=path.join(root,`${match[1]}.${ext}`); await req.respond({status:200,contentType:{html:'text/html',js:'application/javascript',css:'text/css'}[ext],body:fs.existsSync(file)?fs.readFileSync(file):'<!doctype html><title>Missing shell</title>'}); return;}

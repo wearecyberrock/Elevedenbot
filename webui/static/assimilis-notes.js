@@ -300,59 +300,6 @@
     return accountPromise;
   }
 
-  function buildTaperedRibbonPath(pts, tipFactor) {
-    const capK = typeof tipFactor === 'number' ? tipFactor : 1.32;
-    const n = pts.length;
-    if (n < 2) return '';
-    const left = [];
-    const right = [];
-    let endDx = 0, endDy = -1;
-    let startDx = 0, startDy = -1;
-    for (let i = 0; i < n; i++) {
-      const prev = pts[Math.max(0, i - 1)];
-      const next = pts[Math.min(n - 1, i + 1)];
-      let dx = next.x - prev.x;
-      let dy = next.y - prev.y;
-      const len = Math.hypot(dx, dy) || 1;
-      dx /= len;
-      dy /= len;
-      if (i === 0) { startDx = dx; startDy = dy; }
-      if (i === n - 1) { endDx = dx; endDy = dy; }
-      const nx = -dy;
-      const ny = dx;
-      const r = pts[i].r;
-      left.push({ x: pts[i].x + nx * r, y: pts[i].y + ny * r });
-      right.push({ x: pts[i].x - nx * r, y: pts[i].y - ny * r });
-    }
-    const tip = pts[n - 1];
-    const tipCap = {
-      x: tip.x + endDx * tip.r * capK,
-      y: tip.y + endDy * tip.r * capK
-    };
-    const root = pts[0];
-    const rootCap = {
-      x: root.x - startDx * root.r * 0.72,
-      y: root.y - startDy * root.r * 0.72
-    };
-    const f = (v) => v.toFixed(2);
-    let d = `M ${f(left[0].x)} ${f(left[0].y)}`;
-    for (let i = 1; i < n - 1; i++) {
-      const mx = (left[i].x + left[i + 1].x) * 0.5;
-      const my = (left[i].y + left[i + 1].y) * 0.5;
-      d += ` Q ${f(left[i].x)} ${f(left[i].y)}, ${f(mx)} ${f(my)}`;
-    }
-    d += ` Q ${f(left[n - 1].x)} ${f(left[n - 1].y)}, ${f(tipCap.x)} ${f(tipCap.y)}`;
-    d += ` Q ${f(right[n - 1].x)} ${f(right[n - 1].y)}, ${f((right[n - 2].x + right[n - 1].x) * 0.5)} ${f((right[n - 2].y + right[n - 1].y) * 0.5)}`;
-    for (let i = n - 2; i >= 1; i--) {
-      const mx = (right[i].x + right[i - 1].x) * 0.5;
-      const my = (right[i].y + right[i - 1].y) * 0.5;
-      d += ` Q ${f(right[i].x)} ${f(right[i].y)}, ${f(mx)} ${f(my)}`;
-    }
-    d += ` Q ${f(right[0].x)} ${f(right[0].y)}, ${f(rootCap.x)} ${f(rootCap.y)}`;
-    d += ` Q ${f(left[0].x)} ${f(left[0].y)}, ${f(left[0].x)} ${f(left[0].y)} Z`;
-    return d;
-  }
-
   // The mascot is pixel art (brand rule): its moving tentacles are drawn as whole grid cells. Every cell whose
   // centre lies within the tentacle's radius of its spine is filled; rows become runs in one crisp path.
   function buildPixelRibbonPath(pts) {
@@ -384,291 +331,21 @@
     return d;
   }
 
+  // The welcome logo is the shared live logo (brand/assimilis-logo-live.js, also on the sign-in page): seven arms
+  // breathing between round and spike, turning into the eye's pixel cloud every few seconds.
   function initWelcomeLogo() {
     if (typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined') return;
     const host = document.getElementById('worldEmptyLogo');
     if (!host || logoCtrl) return;
     updateWelcomeGreeting();
-    pointerTracker.ensure();
-
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 128 128');
-    svg.setAttribute('aria-hidden', 'true');
-
-    svg.innerHTML = `
-      <defs>
-        <radialGradient id="awLogoMagGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#ff7bc1" stop-opacity="1"/>
-          <stop offset="45%" stop-color="#e61478" stop-opacity="0.78"/>
-          <stop offset="100%" stop-color="#e61478" stop-opacity="0"/>
-        </radialGradient>
-        <radialGradient id="awLogoCoreHalo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#52b58f" stop-opacity="0.32"/>
-          <stop offset="100%" stop-color="#3d8c6e" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <circle id="awLogoHalo" cx="64" cy="64" r="28" fill="url(#awLogoCoreHalo)"/>
-      <g id="awLogoArms" fill="#3d8c6e"></g>
-      <circle id="awLogoHub" cx="64" cy="64" r="12.8" fill="#3d8c6e"/>
-      <g id="awLogoVoxels" shape-rendering="crispEdges"></g>
-      <circle id="awLogoEyeAura" cx="64" cy="64" r="13" fill="url(#awLogoMagGlow)" opacity="0.55"/>
-      <circle id="awLogoEyeRing" cx="64" cy="64" r="9.5" fill="none" stroke="#ff4fa3" stroke-width="1.3" opacity="0"/>
-      <g id="awLogoEyeGroup">
-        <rect id="awLogoSocket" x="58.5" y="58.5" width="11" height="11" rx="2.4" fill="#11191f" fill-opacity="0.78"/>
-        <rect id="awLogoIris" x="60" y="60" width="8" height="8" rx="1.6" fill="#e61478"/>
-        <rect id="awLogoGlint" x="62" y="61.5" width="2.4" height="2.4" fill="#ffe6f3"/>
-      </g>
-    `;
-
-    host.appendChild(svg);
-    host.classList.add('js-ready');
-
-    // Seven arms, as in the brand reference (the owner's original layout). Each arm morphs between the
-    // reference's round, curling tentacle (spike 0) and the sharp spike (spike 1); the change ripples around the ring.
-    const ARMS = [
-      { angle: -1.48, len: 48, bend:  0.52, curl:  1.15, w0: 11.4, w1: 3.8, phase: 0.0, freq: 1.00 },
-      { angle: -0.50, len: 55, bend: -0.44, curl:  0.98, w0: 11.4, w1: 3.6, phase: 0.9, freq: 1.08 },
-      { angle:  0.30, len: 49, bend:  0.50, curl: -1.06, w0: 11.2, w1: 3.8, phase: 1.8, freq: 0.94 },
-      { angle:  1.24, len: 52, bend: -0.42, curl:  1.02, w0: 11.2, w1: 3.8, phase: 2.7, freq: 1.13 },
-      { angle:  2.18, len: 48, bend:  0.46, curl: -0.96, w0: 11.0, w1: 3.6, phase: 3.6, freq: 0.97 },
-      { angle:  3.04, len: 49, bend: -0.48, curl:  0.95, w0: 11.0, w1: 3.6, phase: 4.5, freq: 1.05 },
-      { angle: -2.42, len: 50, bend:  0.44, curl: -1.08, w0: 11.2, w1: 3.8, phase: 5.4, freq: 1.11 },
-    ];
-    const ROUND = { len: 45, w0: 9.4, w1: 6.8, taperPow: 2.2, curlBoost: 1.6, cap: 0.95 };
-    let spikeLevel = 0.35;            // eased, shared by all arms; each arm adds its ripple offset
-
-    const armsLayer = svg.getElementById('awLogoArms');
-    const voxelsLayer = svg.getElementById('awLogoVoxels');
-    const hubEl = svg.getElementById('awLogoHub');
-    const haloEl = svg.getElementById('awLogoHalo');
-    const eyeAuraEl = svg.getElementById('awLogoEyeAura');
-    const eyeRingEl = svg.getElementById('awLogoEyeRing');
-    const eyeGroupEl = svg.getElementById('awLogoEyeGroup');
-    const socketEl = svg.getElementById('awLogoSocket');
-    const irisEl = svg.getElementById('awLogoIris');
-
-    const armPaths = ARMS.map(() => {
-      const p = document.createElementNS(NS, 'path');
-      armsLayer.appendChild(p);
-      return p;
+    if (typeof window === 'undefined' || !window.AssimilisLogo) return;      // the static icon stays
+    logoCtrl = window.AssimilisLogo.mount(host, {
+      idPrefix: 'awLogo',
+      isVisible: () => { const e = document.getElementById('worldEmptyState'); return !!e && !e.classList.contains('hidden'); },
+      reducedMotion: reducedMotionPreferred,
+      firstDispersionAt: 7,
+      dispersionEvery: 11
     });
-
-    const voxels = [];
-    for (let i = 0; i < ARMS.length; i++) {
-      for (let j = 0; j < 6; j++) {
-        const r = document.createElementNS(NS, 'rect');
-        const sz = (3.2 + ((i + j) % 3) * 1.2).toFixed(1);
-        r.setAttribute('width', sz);
-        r.setAttribute('height', sz);
-        const color = (j === 5 && i % 2 === 0) ? '#e61478' : (j % 2 === 0 ? '#52b58f' : '#3d8c6e');
-        r.setAttribute('fill', color);
-        r.setAttribute('opacity', '0');
-        voxelsLayer.appendChild(r);
-        voxels.push({
-          el: r,
-          armIdx: i,
-          sFrac: 0.32 + (j / 5) * 0.68,
-          radialBoost: 15 + (j * 5.2) + ((i * 7 + j * 3) % 11),
-          tangentSign: ((i + j) % 2 === 0 ? 1 : -1) * (0.45 + (j % 3) * 0.25),
-          spinSeed: (i * 1.7 + j * 0.9),
-          size: Number(sz)
-        });
-      }
-    }
-
-    let baseAngle = 0;
-    let smoothOmega = 0;
-    let simTime = 0;
-    let lastTs = performance.now();
-    let hovered = false;
-    let thinking = false;
-    let dispersePhase = -1; // -1 = idle solid; 0..1 = progress of dispersion+reform
-    let nextDisperseAt = 7.0;
-    let pupilX = 0;
-    let pupilY = 0;
-
-    function triggerDispersion() {
-      if (dispersePhase < 0) dispersePhase = 0;
-    }
-
-    host.addEventListener('pointerenter', () => { hovered = true; });
-    host.addEventListener('pointerleave', () => { hovered = false; });
-    host.addEventListener('click', (e) => {
-      e.stopPropagation();
-      triggerDispersion();
-    });
-    host.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        triggerDispersion();
-      }
-    });
-
-    const STEPS = 18;
-
-    function frame(now) {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const emptyEl = document.getElementById('worldEmptyState');
-      const visible = emptyEl && !emptyEl.classList.contains('hidden');
-      if (visible && !reducedMotionPreferred()) {
-        const speedMult = thinking ? 2.15 : (hovered ? 1.45 : 1.0);
-        simTime += dt * speedMult;
-
-        // Smooth bidirectional angular velocity: spins CW, slows smoothly, reverses CCW
-        // A sway rather than a whirl: the body turns a little one way, then the other.
-        const targetOmega = 0.34 * Math.sin(simTime * 0.48) + 0.14 * Math.sin(simTime * 1.14 + 0.7);
-        const prevOmega = smoothOmega;
-        smoothOmega += (targetOmega - smoothOmega) * Math.min(1, dt * 5.2);
-        const omegaAccel = (smoothOmega - prevOmega) / dt;
-        baseAngle += smoothOmega * dt * (thinking ? 1.55 : 1.0);
-
-        // Manage periodic digital dispersion & reformation
-        if (dispersePhase < 0 && simTime >= nextDisperseAt) {
-          dispersePhase = 0;
-        }
-        let disperseAmt = 0;
-        if (dispersePhase >= 0) {
-          dispersePhase += dt * (thinking ? 0.42 : 0.28);
-          if (dispersePhase >= 1) {
-            dispersePhase = -1;
-            nextDisperseAt = simTime + (thinking ? 5.5 : 11.0);
-          } else {
-            if (dispersePhase < 0.36) {
-              const u = dispersePhase / 0.36;
-              disperseAmt = u * u * (3 - 2 * u);
-            } else if (dispersePhase < 0.62) {
-              disperseAmt = 1;
-            } else {
-              const u = 1 - (dispersePhase - 0.62) / 0.38;
-              disperseAmt = u * u * (3 - 2 * u);
-            }
-          }
-        }
-
-        // Round <-> spike: a slow breath (about 9 s), sharper while thinking, bristling under the pointer.
-        const breath = 0.5 - 0.5 * Math.cos(simTime * (Math.PI * 2 / 9));
-        const spikeTarget = Math.min(1, Math.max(thinking ? 0.65 : 0, breath) + (hovered ? 0.45 : 0));
-        spikeLevel += (spikeTarget - spikeLevel) * Math.min(1, dt * 2.4);
-
-        // Global + per-arm shrink/expand pulse with living curl response
-        const globalPulse = 0.90 + 0.14 * Math.sin(simTime * 0.92);
-        const anchorTips = [];
-
-        for (let aIdx = 0; aIdx < ARMS.length; aIdx++) {
-          const a = ARMS[aIdx];
-          const armScale = globalPulse * (0.84 + 0.20 * Math.sin(simTime * 1.5 * a.freq + a.phase));
-          const intactFactor = Math.max(0.14, 1 - disperseAmt * 0.82);
-          // This arm's spike amount: the shared level plus a ripple that travels around the ring.
-          const ripple = 0.22 * Math.sin(simTime * 0.7 - aIdx * (Math.PI * 2 / ARMS.length));
-          const sk0 = Math.min(1, Math.max(0, spikeLevel + ripple));
-          const sk = sk0 * sk0 * (3 - 2 * sk0);
-          const mix = (r0, s1) => r0 + (s1 - r0) * sk;
-          const reach = mix(ROUND.len, a.len) * armScale * intactFactor;
-          const step = reach / STEPS;
-          const curlTighten = 1 + Math.max(0, 1 - armScale) * 1.5;
-          const pts = [];
-          let px = 64, py = 64;
-          for (let i = 0; i <= STEPS; i++) {
-            const s = i / STEPS;
-            // Fluid kinematic spine: rotational drag + whip on spin reversal + dual traveling S-waves
-            const spineLag = -smoothOmega * (0.35 * s + 1.08 * s * s) - omegaAccel * 0.22 * s * s;
-            const wave1 = Math.sin(simTime * 3.1 * a.freq - s * 5.2 + a.phase) * (0.14 + 0.64 * s * s);
-            const wave2 = Math.sin(simTime * 5.3 * a.freq - s * 8.4 + a.phase * 1.63) * (0.26 * s * s * s);
-            const curve = a.bend * Math.sin(s * Math.PI * 1.15) + a.curl * curlTighten * mix(ROUND.curlBoost, 1) * s * s * 0.46;
-            const theta = baseAngle + a.angle + spineLag + (wave1 + wave2 + curve) * Math.min(1, s * 1.55);
-            if (i > 0) {
-              px += Math.cos(theta) * step;
-              py += Math.sin(theta) * step;
-            }
-            const taper = Math.pow(s, mix(ROUND.taperPow, 0.85));
-            const w0 = mix(ROUND.w0, a.w0), w1 = mix(ROUND.w1, a.w1);
-            const r = ((w0 * (1 - taper) + w1 * taper) * 0.5) * (1 - disperseAmt * 0.42 * s);
-            pts.push({ x: px, y: py, r: Math.max(1.5, r) });
-          }
-          armPaths[aIdx].setAttribute('d', buildTaperedRibbonPath(pts, mix(ROUND.cap, 1.32)));
-          armPaths[aIdx].setAttribute('opacity', (1 - disperseAmt * 0.62).toFixed(3));
-          anchorTips.push({ pts, thetaOut: baseAngle + a.angle });
-        }
-
-        // Hub & halo breathe organically
-        const hubR = 12.4 * (0.93 + 0.09 * Math.sin(simTime * 1.6)) * (1 - disperseAmt * 0.25);
-        hubEl.setAttribute('r', hubR.toFixed(2));
-        hubEl.setAttribute('opacity', (1 - disperseAmt * 0.48).toFixed(3));
-        haloEl.setAttribute('r', (26 + 8 * Math.sin(simTime * 1.2) + disperseAmt * 14).toFixed(2));
-
-        // Digital voxels peel off actual writhing tentacle spine points
-        for (let vIdx = 0; vIdx < voxels.length; vIdx++) {
-          const v = voxels[vIdx];
-          if (disperseAmt <= 0.02) {
-            v.el.setAttribute('opacity', '0');
-            continue;
-          }
-          const armInfo = anchorTips[v.armIdx];
-          const spineIdx = Math.min(STEPS, Math.max(1, Math.round(v.sFrac * STEPS)));
-          const originPt = armInfo.pts[spineIdx] || { x: 64, y: 64 };
-          const outAng = Math.atan2(originPt.y - 64, originPt.x - 64) + v.tangentSign * disperseAmt * 0.85;
-          const burst = v.radialBoost * disperseAmt;
-          const jitterX = Math.sin(simTime * 7.5 + v.spinSeed) * 1.8 * disperseAmt;
-          const jitterY = Math.cos(simTime * 7.0 + v.spinSeed * 1.3) * 1.8 * disperseAmt;
-          const vx = originPt.x + Math.cos(outAng) * burst + jitterX - v.size * 0.5;
-          const vy = originPt.y + Math.sin(outAng) * burst + jitterY - v.size * 0.5;
-          v.el.setAttribute('x', vx.toFixed(2));
-          v.el.setAttribute('y', vy.toFixed(2));
-          const blink = 0.65 + 0.35 * Math.sin(simTime * 12 + v.spinSeed * 2);
-          v.el.setAttribute('opacity', (Math.min(1, disperseAmt * 1.35) * blink).toFixed(3));
-        }
-
-        // Central Magenta Eye / Light: tracks pointer, opens wider on shrink/dispersion
-        const rect = svg.getBoundingClientRect();
-        if (rect.width > 0 && pointerTracker.active) {
-          const cx = rect.left + rect.width * 0.5;
-          const cy = rect.top + rect.height * 0.5;
-          const dx = pointerTracker.x - cx;
-          const dy = pointerTracker.y - cy;
-          const d = Math.hypot(dx, dy) || 1;
-          const maxShift = 2.8;
-          const targetX = (dx / d) * Math.min(maxShift, d * 0.03);
-          const targetY = (dy / d) * Math.min(maxShift, d * 0.03);
-          pupilX += (targetX - pupilX) * Math.min(1, dt * 10);
-          pupilY += (targetY - pupilY) * Math.min(1, dt * 10);
-        } else {
-          pupilX += (Math.sin(simTime * 0.9) * 1.4 - pupilX) * Math.min(1, dt * 4);
-          pupilY += (Math.cos(simTime * 0.7) * 0.9 - pupilY) * Math.min(1, dt * 4);
-        }
-
-        const shrinkWake = Math.max(0, 1 - globalPulse) * 2.2;
-        const eyeEnergy = Math.min(1, 0.32 + disperseAmt * 0.85 + shrinkWake + (hovered ? 0.25 : 0) + (thinking ? 0.35 : 0));
-        const eyeScale = 0.82 + eyeEnergy * 0.44;
-        eyeGroupEl.setAttribute('transform', `translate(${(64 + pupilX).toFixed(2)} ${(64 + pupilY).toFixed(2)}) scale(${eyeScale.toFixed(3)}) translate(-64 -64)`);
-        eyeAuraEl.setAttribute('r', (11 + eyeEnergy * 15).toFixed(2));
-        eyeAuraEl.setAttribute('opacity', (0.35 + eyeEnergy * 0.65).toFixed(3));
-        eyeRingEl.setAttribute('r', (10 + disperseAmt * 11).toFixed(2));
-        eyeRingEl.setAttribute('opacity', (disperseAmt * 0.75).toFixed(3));
-        socketEl.setAttribute('fill-opacity', (0.55 + eyeEnergy * 0.4).toFixed(3));
-        irisEl.setAttribute('fill', disperseAmt > 0.3 ? '#ff3ca0' : '#e61478');
-      }
-      // Nothing to draw (welcome hidden, or reduced motion): sleep instead of waking 60 times a second.
-      if (visible && !reducedMotionPreferred()) requestAnimationFrame(frame);
-      else logoSleeping = true;
-    }
-
-    let logoSleeping = false;
-    function wakeLogo() {
-      if (!logoSleeping) return;
-      logoSleeping = false;
-      lastTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      requestAnimationFrame(frame);
-    }
-
-    requestAnimationFrame(frame);
-    logoCtrl = {
-      triggerDispersion(...args) { wakeLogo(); return triggerDispersion(...args); },
-      setThinking(b) { thinking = !!b; wakeLogo(); },
-      wake: wakeLogo
-    };
   }
 
   function initPromptMascot() {
@@ -1822,6 +1499,9 @@
     if (!s || !Array.isArray(s.objects)) return;
     s.objects.forEach((obj, idx) => {
       if (!obj) return;
+      // Assimilated, not renamed (owner, 2026-11-14): objects saved under the old names take the new ones.
+      if (obj.type === 'app' && obj.appId === 'opencode' && obj.title === 'Assimilis Code') obj.title = 'OpenCode · assimilated';
+      if (obj.type === 'app' && obj.appId === 'opendesign' && obj.title === 'Assimilis Design') obj.title = 'Open Design · assimilated';
       if (obj.type === 'frame') {
         obj.z = 1;
       }
@@ -6128,16 +5808,91 @@
     return modelCatalog;
   }
 
+  // ---- Themed model picker: a button, then a searchable menu grouped by provider (owner: the native list was
+  // white with light text and hard to search). Used by conversations and Assimilis Code (OpenCode).
+  const modelPickers = {};          // key -> { list: [{id,label,group}], current, extras: [{id,label,sub}], onPick }
+  function modelLabelFor(picker) {
+    const cur = picker.current || '';
+    const extra = (picker.extras || []).find((e) => e.id === cur);
+    if (extra) return extra.label;
+    const m = (picker.list || []).find((x) => x.id === cur);
+    return m ? m.label : (cur || ((picker.extras || [])[0] || {}).label || 'Default model');
+  }
+  function registerModelPicker(key, picker) {
+    modelPickers[key] = picker;
+    const btn = typeof document !== 'undefined' && document.getElementById('mp-' + key);
+    if (btn) { const lbl = btn.querySelector('.lbl'); if (lbl) lbl.textContent = modelLabelFor(picker); btn.title = 'Model: ' + modelLabelFor(picker); }
+  }
+  function modelButtonHtml(key, picker, cls) {
+    if (picker) modelPickers[key] = picker;
+    const label = picker ? modelLabelFor(picker) : 'Default model';
+    return `<button type="button" class="aw-model-btn ${cls || ''}" id="mp-${escHtml(key)}" title="Model: ${escHtml(label)}" aria-haspopup="listbox" onclick="event.stopPropagation();AssimilisWorld.openModelMenu('${escHtml(key)}', this)"><span class="lbl">${escHtml(label)}</span>${svgIcon('down', 12)}</button>`;
+  }
+  function openModelMenu(key, anchor) {
+    const picker = modelPickers[key];
+    const host = document.getElementById('menuHost');
+    if (!picker || !host || !anchor) return;
+    if (host.innerHTML && host.dataset.anchor === anchor.id) { closeMenus(); host.dataset.anchor = ''; return; }
+    const groups = new Map();
+    (picker.list || []).forEach((m, i) => {
+      const g = m.group || 'Other';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(i);
+    });
+    const item = (value, label, sub, search) => `<button type="button" role="option" class="aw-mm-item${value === (picker.current || '') ? ' on' : ''}" data-v="${escHtml(value)}" data-s="${escHtml(String(search).toLowerCase())}"><span class="aw-mm-check">${value === (picker.current || '') ? svgIcon('check', 14) : ''}</span><span class="aw-mm-name">${escHtml(label)}</span>${sub ? `<span class="aw-mm-sub">${escHtml(sub)}</span>` : ''}</button>`;
+    const extras = (picker.extras || []).map((e) => item(e.id, e.label, e.sub || '', e.label + ' ' + (e.sub || ''))).join('');
+    const body = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([g, idx]) =>
+      `<div class="aw-mm-group"><div class="aw-menu-label">${escHtml(g)} <span class="aw-mm-count">${idx.length}</span></div>${idx.map((i) => { const m = picker.list[i]; return item(m.id, m.label, m.label === m.id ? '' : m.id, m.label + ' ' + m.id + ' ' + g); }).join('')}</div>`).join('');
+    const r = anchor.getBoundingClientRect();
+    const width = Math.min(380, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, r.left));
+    const below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+    const up = below < 320 && above > below;
+    const maxH = Math.max(200, Math.min(460, up ? above : below));
+    const pos = up ? `bottom:${Math.round(window.innerHeight - r.top + 6)}px` : `top:${Math.round(r.bottom + 6)}px`;
+    host.dataset.anchor = anchor.id || 'model';
+    host.innerHTML = `<div class="aw-menu aw-model-menu" role="listbox" aria-label="Models" style="left:${left}px;${pos};width:${width}px;max-height:${maxH}px" onclick="event.stopPropagation()">
+      <div class="aw-menu-search"><input type="search" placeholder="Search ${(picker.list || []).length} models…" autocomplete="off" spellcheck="false" aria-label="Search models"></div>
+      <div class="aw-mm-list">${extras ? `<div class="aw-mm-group">${extras}</div>` : ''}${body || '<div class="aw-menu-empty">No models found. Add a provider key in Settings.</div>'}</div>
+      <div class="aw-menu-empty aw-mm-none" hidden>Nothing matches.</div></div>`;
+    const menu = host.querySelector('.aw-model-menu');
+    const input = menu.querySelector('input');
+    const visible = () => [...menu.querySelectorAll('.aw-mm-item')].filter((b) => !b.hidden);
+    input.addEventListener('input', () => {
+      const q = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      menu.querySelectorAll('.aw-mm-item').forEach((b) => { b.hidden = q.some((w) => !b.dataset.s.includes(w)); });
+      menu.querySelectorAll('.aw-mm-group').forEach((g) => { g.hidden = !g.querySelector('.aw-mm-item:not([hidden])'); });
+      menu.querySelector('.aw-mm-none').hidden = visible().length > 0;
+    });
+    menu.addEventListener('keydown', (e) => {
+      const items = visible(); const i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); (items[i + 1] || items[0] || input).focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); (i <= 0 ? input : items[i - 1]).focus(); }
+      else if (e.key === 'Enter' && document.activeElement === input) { e.preventDefault(); if (items[0]) items[0].click(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeMenus(); anchor.focus(); }
+    });
+    menu.addEventListener('click', (e) => {
+      const b = e.target.closest('.aw-mm-item');
+      if (!b) return;
+      closeMenus();
+      picker.current = b.dataset.v;
+      registerModelPicker(key, picker);
+      try { picker.onPick(b.dataset.v); } catch (_) {}
+    });
+    const on = menu.querySelector('.aw-mm-item.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+    setTimeout(() => input.focus(), 0);
+  }
+
   async function fillModelPicker() {
-    const sel = document.getElementById('cmdModelSel');
-    if (!sel) return;
     const conv = activeConversation(false);
     const cur = conv ? (conv.modelOverride || '') : '';
     const list = await loadModelCatalog();
-    const opts = ['<option value="">Default model</option>'].concat(list.slice(0, 300).map((m) =>
-      `<option value="${escHtml(m.id)}" ${m.id === cur ? 'selected' : ''}>${escHtml(m.label)}${m.group ? ' · ' + escHtml(m.group) : ''}</option>`));
-    if (cur && !list.some((m) => m.id === cur)) opts.push(`<option value="${escHtml(cur)}" selected>${escHtml(cur)}</option>`);
-    sel.innerHTML = opts.join('');
+    registerModelPicker('conv', {
+      list, current: cur,
+      extras: [{ id: '', label: 'Default model', sub: 'The model set in Settings' }],
+      onPick: (id) => API.setConversationModel(id)
+    });
   }
 
   function renderStagedFiles() {
@@ -7125,9 +6880,9 @@
                     does: ['Live charts', 'Strategy lab', 'Demo-first trading bot'], url: '/assimilis/quantgent/', embed: null, probe: 'quantgent', native: true },
     'agent-reach': { name: 'Agent Reach', tagline: 'Reads the web for your agent', glyph: 'radar', color: '#9d8ec7',
                     does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '', embed: null, native: true },
-    opendesign:   { name: 'Assimilis Design', tagline: 'Design workspace for agents', glyph: 'brush', color: '#b98aa2',
+    opendesign:   { name: 'Open Design · assimilated', tagline: 'Design workspace for agents (Open Design, Apache-2.0)', glyph: 'brush', color: '#b98aa2',
                     does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null },
-    opencode:     { name: 'Assimilis Code', tagline: 'Coding agent (OpenCode)', glyph: 'code', color: '#7fb8a4',
+    opencode:     { name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)', glyph: 'code', color: '#7fb8a4',
                     does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true }
   };
   const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode'];
@@ -7279,7 +7034,7 @@
       return `<div class="ai-msg assistant${pending ? ' ai-typing' : ''}">${body || (pending ? '<span class="o-muted">Working…</span>' : '')}${err}
         ${info.modelID ? `<div class="o-muted oc-meta">${escHtml(info.modelID)}${info.cost ? ' · $' + Number(info.cost).toFixed(4) : ''}</div>` : ''}</div>`;
     }).join('');
-    const perm = rt.perm ? `<div class="ai-approval" role="group" aria-label="Assimilis Code asks first">
+    const perm = rt.perm ? `<div class="ai-approval" role="group" aria-label="OpenCode asks first">
         <strong>${svgIcon('shield', 14)}${escHtml(rt.perm.title || 'Allow this?')}</strong>
         ${rt.perm.pattern ? `<pre>${escHtml([].concat(rt.perm.pattern).join('\n'))}</pre>` : ''}
         <div class="row">
@@ -7296,8 +7051,23 @@
     const sessions = rt.sessions || [];
     const providers = rt.providers;
     const models = [];
-    (providers && providers.providers || []).forEach((p) => Object.values(p.models || {}).forEach((m) => models.push({ id: p.id + '/' + m.id, label: (m.name || m.id) + ' · ' + (p.name || p.id) })));
+    (providers && providers.providers || []).forEach((p) => Object.values(p.models || {}).forEach((m) => models.push({ id: p.id + '/' + m.id, label: m.name || m.id, group: p.name || p.id })));
     const noModel = providers && !models.length;
+    const am = rt.assimilisModel;
+    const picker = {
+      list: models, current: obj.ocModel || '',
+      extras: [{ id: '', label: 'OpenCode default', sub: "OpenCode's own default model" },
+               { id: '@assimilis', label: 'Same as Assimilis chat', sub: am ? (am.opencode || am.model || 'Follows Assimilis chat') : 'Follows the model Assimilis chat uses' }],
+      onPick: (v) => API.ocSetModel(obj.id, v)
+    };
+    const modelsPanel = rt.showModels ? `<div class="oc-models">
+        <div><strong>Models for OpenCode</strong><span class="o-muted"> · assimilated: it can use the providers and model Assimilis uses.</span></div>
+        <div class="oc-models-row">
+          <button class="o-btn" onclick="AssimilisWorld.ocShareKeys('${obj.id}')" title="Give OpenCode the provider keys already saved in Assimilis (server to server; keys never reach the browser)">${svgIcon('lock', 13)}Use my Assimilis keys</button>
+          <button class="o-btn" ${obj.ocModel && obj.ocModel !== '@assimilis' ? '' : 'disabled'} onclick="AssimilisWorld.ocMakeDefault('${obj.id}')" title="Save the chosen model as OpenCode's default (also in the full OpenCode app)">${svgIcon('check', 13)}Make the chosen model my default</button>
+        </div>
+        ${rt.modelsNote ? `<div class="o-muted">${escHtml(rt.modelsNote)}</div>` : ''}
+      </div>` : '';
     return `<div class="oc-shell">
         <div class="o-toolbar oc-bar">
           <select aria-label="Coding session" onchange="AssimilisWorld.ocOpenSession('${obj.id}', this.value)">
@@ -7305,18 +7075,22 @@
             ${sessions.slice(0, 60).map((x) => `<option value="${escHtml(x.id)}"${x.id === obj.ocSession ? ' selected' : ''}>${escHtml(x.title || x.id)}</option>`).join('')}
           </select>
           <button class="o-btn" onclick="AssimilisWorld.ocNewSession('${obj.id}')">${svgIcon('plus', 13)}New</button>
-          ${models.length ? `<select aria-label="Model" onchange="AssimilisWorld.ocSetModel('${obj.id}', this.value)"><option value="">Default model</option>${models.slice(0, 200).map((m) => `<option value="${escHtml(m.id)}"${m.id === obj.ocModel ? ' selected' : ''}>${escHtml(m.label)}</option>`).join('')}</select>` : ''}
+          ${models.length ? modelButtonHtml('oc-' + obj.id, picker, 'oc-model') : ''}
+          <button class="o-btn${rt.showModels ? ' on' : ''}" onclick="AssimilisWorld.ocToggleModels('${obj.id}')" title="Assimilis keys, default model">Models</button>
           <span class="aw-spacer"></span>
+          <button class="o-btn" onclick="AssimilisWorld.ocOpenFull()" title="Open OpenCode's full app (sessions, terminal, everything) in a new tab, owner only">Full OpenCode ↗</button>
           <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.ocRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
         </div>
+        ${modelsPanel}
         ${noModel ? `<form class="oc-connect" onsubmit="event.preventDefault();AssimilisWorld.ocConnect('${obj.id}', this)">
-            <span>Connect a model for Assimilis Code (the key is kept by OpenCode on this server):</span>
+            <span>Connect a model for OpenCode (the key is kept by OpenCode on this server), or use the keys Assimilis already has:</span>
             <select name="provider">${['anthropic', 'openai', 'google', 'openrouter', 'deepseek', 'groq'].map((p) => `<option value="${p}">${p}</option>`).join('')}</select>
             <input name="key" type="password" autocomplete="off" placeholder="API key" required minlength="8">
-            <button class="o-btn go" type="submit">Connect</button></form>` : ''}
+            <button class="o-btn go" type="submit">Connect</button>
+            <button class="o-btn" type="button" onclick="AssimilisWorld.ocShareKeys('${obj.id}')">Use my Assimilis keys</button></form>` : ''}
         <div class="ai-log oc-log" id="oc-log-${obj.id}">${ocLogHtml(obj)}</div>
         <form class="ai-compose" onsubmit="event.preventDefault();AssimilisWorld.ocSend('${obj.id}')">
-          <textarea id="oc-input-${obj.id}" rows="2" placeholder="Ask Assimilis Code to read, fix or build something…"
+          <textarea id="oc-input-${obj.id}" rows="2" placeholder="Ask OpenCode to read, fix or build something…"
             onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();AssimilisWorld.ocSend('${obj.id}');}"></textarea>
           ${rt.busy ? `<button type="button" class="stop" onclick="AssimilisWorld.ocStop('${obj.id}')" title="Stop">⏹</button>` : `<button type="submit" title="Send (Ctrl+Enter)">Send</button>`}
         </form>
@@ -7336,6 +7110,14 @@
     if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; }
   }
 
+  // "Same as Assimilis chat": the model Assimilis uses now, as an OpenCode reference.
+  async function ocAssimilisModel(obj, fresh) {
+    const rt = ocRt(obj);
+    if (rt.assimilisModel && !fresh) return rt.assimilisModel;
+    try { rt.assimilisModel = await assimilisApi('/api/opencode/assimilis-model', {}); } catch (_) { rt.assimilisModel = null; }
+    return rt.assimilisModel;
+  }
+
   async function ocLoad(obj, withLists) {
     const rt = ocRt(obj);
     rt.error = '';
@@ -7344,7 +7126,7 @@
       if (withLists || !rt.providers) rt.providers = await oc('GET', '/config/providers') || { providers: [] };
       if (obj.ocSession) rt.messages = await oc('GET', '/session/' + obj.ocSession + '/message') || [];
     } catch (e) {
-      rt.error = e.status === 503 ? 'Assimilis Code is not running on this server yet. Install it with webui/deployment/assimilis-code/install.sh.' : ('Assimilis Code: ' + (e.message || String(e)));
+      rt.error = e.status === 503 ? 'OpenCode is not running on this server yet. Install it with webui/deployment/assimilis-code/install.sh.' : ('OpenCode: ' + (e.message || String(e)));
     }
     ocRender(obj);
   }
@@ -14156,6 +13938,7 @@
     confirmFreshStart,
     stageFiles(input) { Array.from((input && input.files) || []).slice(0, 10).forEach((f) => stagedFiles.push(f)); if (input) input.value = ''; renderStagedFiles(); },
     unstageFile(i) { stagedFiles.splice(i, 1); renderStagedFiles(); },
+    openModelMenu(key, anchor) { openModelMenu(key, anchor); },
     setConversationModel(id) { const c = activeConversation(true); c.modelOverride = String(id || ''); saveWorld(); },
     togglePinConversation() {
       const c = activeConversation(false);
@@ -14398,13 +14181,38 @@
     async ocNewSession(objId) {
       const o = getObject(objId); if (!o) return;
       try {
-        const sess = await oc('POST', '/session', { title: 'Assimilis Code ' + new Date().toLocaleString() });
+        const sess = await oc('POST', '/session', { title: 'Assimilis ' + new Date().toLocaleString() });
         o.ocSession = sess && sess.id; saveWorld();
         await ocLoad(o, true);
       } catch (e) { toast('Could not start a session: ' + (e.message || e)); }
     },
     ocOpenSession(objId, sid) { const o = getObject(objId); if (!o) return; o.ocSession = sid || null; saveWorld(); ocLoad(o, false); },
-    ocSetModel(objId, value) { const o = getObject(objId); if (!o) return; o.ocModel = value || ''; saveWorld(); },
+    ocSetModel(objId, value) {
+      const o = getObject(objId); if (!o) return;
+      o.ocModel = value || ''; saveWorld();
+      if (o.ocModel === '@assimilis') ocAssimilisModel(o, true).then(() => ocRender(o));
+      else ocRender(o);
+    },
+    ocToggleModels(objId) { const o = getObject(objId); if (!o) return; const rt = ocRt(o); rt.showModels = !rt.showModels; if (rt.showModels) ocAssimilisModel(o, false).then(() => ocRender(o)); ocRender(o); },
+    // OpenCode's own full web app runs on port 8443 of this server, behind the owner sign-in (no DNS).
+    ocOpenFull() { window.open('https://' + location.hostname + ':8443/', '_blank', 'noopener'); },
+    async ocShareKeys(objId) {
+      const o = getObject(objId); if (!o) return;
+      const rt = ocRt(o);
+      try {
+        const r = await assimilisApi('/api/opencode/share-keys', {});
+        rt.modelsNote = r.shared && r.shared.length ? 'OpenCode can now use: ' + r.shared.join(', ') + (r.failed && r.failed.length ? ' (not: ' + r.failed.join(', ') + ')' : '') : (r.message || 'Nothing shared.');
+        toast(rt.modelsNote);
+        rt.providers = null; await ocLoad(o, true);
+      } catch (e) { rt.modelsNote = 'Not shared: ' + (e.message || e); ocRender(o); }
+    },
+    async ocMakeDefault(objId) {
+      const o = getObject(objId); if (!o || !o.ocModel || o.ocModel === '@assimilis') return;
+      const rt = ocRt(o);
+      try { await oc('PATCH', '/config', { model: o.ocModel }); rt.modelsNote = 'Default model: ' + o.ocModel; toast(rt.modelsNote); }
+      catch (e) { rt.modelsNote = 'Not saved: ' + (e.message || e); }
+      ocRender(o);
+    },
     ocRefresh(objId) { const o = getObject(objId); if (o) ocLoad(o, true); },
     async ocConnect(objId, form) {
       const o = getObject(objId); if (!o) return;
@@ -14422,7 +14230,9 @@
       if (!o.ocSession) { await this.ocNewSession(objId); if (!o.ocSession) { const again = document.getElementById('oc-input-' + objId); if (again) again.value = text; return; } }
       const rt = ocRt(o);
       const body = { parts: [{ type: 'text', text }] };
-      if (o.ocModel && o.ocModel.includes('/')) { const [providerID, ...rest] = o.ocModel.split('/'); body.model = { providerID, modelID: rest.join('/') }; }
+      let modelRef = o.ocModel;
+      if (modelRef === '@assimilis') { const am = await ocAssimilisModel(o, true); modelRef = am && am.opencode; }
+      if (modelRef && modelRef.includes('/')) { const [providerID, ...rest] = modelRef.split('/'); body.model = { providerID, modelID: rest.join('/') }; }
       rt.messages.push({ info: { role: 'user' }, parts: [{ type: 'text', text }] }, { info: { role: 'assistant' }, parts: [] });
       rt.busy = true;
       ocRender(o);

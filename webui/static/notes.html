@@ -12,8 +12,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.34.0-e2">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.34.0-e2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.35.0-a2">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.35.0-a2">
   <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,14 +37,14 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.34.0-e2">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.35.0-a2">
 </head>
 <body>
   <div class="aw-boot" id="awBoot" role="status" aria-label="Loading Assimilis World"><img src="brand/assimilis-eye-loading.svg" width="56" height="56" alt=""><span>Loading Assimilis World…</span></div>
   <!-- Top Header Bar -->
   <header class="aw-topbar">
     <button class="aw-btn icon" id="sidebarToggleBtn" title="Show or hide the sidebar" aria-label="Show or hide the sidebar" onclick="AssimilisWorld.toggleSidebar()"><span data-ic="menu"></span></button>
-    <a class="aw-logo" id="backToAssimilisLink" href="./" title="Assimilis World" aria-label="Assimilis World" onclick="event.preventDefault();if(window.AssimilisWorld&&AssimilisWorld.fitWorld)AssimilisWorld.fitWorld()"><img src="favicon.svg" width="28" height="28" alt=""></a>
+    <a class="aw-logo" id="backToAssimilisLink" href="./" title="Assimilis World" aria-label="Assimilis World" onclick="event.preventDefault();if(window.AssimilisWorld&&AssimilisWorld.fitWorld)AssimilisWorld.fitWorld()"><img src="favicon.svg" width="28" height="28" alt=""><span class="aw-wordmark">Assimilis</span></a>
     <input class="aw-world-name" id="worldNameInput" type="text" value="Assimilis Object World" title="World name" aria-label="World name" onchange="AssimilisWorld.renameWorld(this.value)">
     <button class="aw-btn" id="canvasMenuBtn" onclick="AssimilisWorld.openCanvasMenu(event)" title="Switch, add or manage canvases">
       <span data-ic="layers"></span><span class="lbl" id="canvasMenuBtnLbl">Canvases</span><span data-ic="down" data-ic-size="12"></span>
@@ -152,7 +152,7 @@
       <div class="aw-cmd-head">
         <span data-ic="chat"></span>
         <select id="cmdConvTitle" aria-label="Conversation" onchange="AssimilisWorld.selectConversation(this.value)"></select>
-        <select id="cmdModelSel" class="aw-cmd-model" aria-label="Model" title="Model for this conversation" onchange="AssimilisWorld.setConversationModel(this.value)"><option value="">Default model</option></select>
+        <button type="button" id="mp-conv" class="aw-model-btn aw-cmd-model" aria-haspopup="listbox" title="Model for this conversation" onclick="event.stopPropagation();AssimilisWorld.openModelMenu('conv', this)"><span class="lbl">Default model</span><span data-ic="down" data-ic-size="12"></span></button>
         <span class="aw-spacer"></span>
         <button class="obj-head-btn" id="cmdPin" title="Pin to the canvas" aria-label="Pin to the canvas" onclick="AssimilisWorld.togglePinConversation()"><span data-ic="pin" data-ic-size="15"></span></button>
         <button class="obj-head-btn" title="New conversation" aria-label="New conversation" onclick="AssimilisWorld.newConversation()"><span data-ic="plus" data-ic-size="15"></span></button>
@@ -205,6 +205,7 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.34.0-e2"></script>
+  <script src="brand/assimilis-logo-live.js?v=0.35.0-a2"></script>
+  <script src="assimilis-notes.js?v=0.35.0-a2"></script>
 </body>
 </html>

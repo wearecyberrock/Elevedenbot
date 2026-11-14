@@ -121,12 +121,15 @@ button { cursor: pointer; }
   z-index: 1000;
 }
 .aw-logo {
-  width: 30px; height: 30px; flex: 0 0 30px;
-  display: grid; place-items: center;
+  height: 30px; min-width: 30px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; padding-right: 2px;
   background: transparent;
   text-decoration: none;
   transition: transform 0.2s ease, filter 0.2s ease;
 }
+/* The name beside the icon, top left (owner). */
+.aw-logo .aw-wordmark { margin-left: 8px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; color: var(--text); white-space: nowrap; }
+@media (max-width: 640px) { .aw-logo .aw-wordmark { display: none; } }
 .aw-logo img { display: block; width: 28px; height: 28px; filter: drop-shadow(0 0 6px rgba(61, 140, 110, 0.25)); transition: transform 0.2s ease, filter 0.2s ease; }
 .aw-logo:hover img { transform: scale(1.08) rotate(-6deg); filter: drop-shadow(0 0 10px rgba(61, 140, 110, 0.55)); }
 .aw-logo:hover, .aw-logo:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
@@ -2824,7 +2827,23 @@ body.has-maximized-obj .aw-command { display: none; }
 /* Conversations live in the panel unless pinned to the canvas. */
 .obj.conv-unpinned:not(.maximized) { display: none !important; }
 #cmdPin.on { color: var(--accent2); }
-.aw-cmd-head select.aw-cmd-model { font-weight: 400; font-size: 0.85em; color: var(--muted); max-width: 34%; }
+.aw-cmd-head .aw-model-btn.aw-cmd-model { max-width: 38%; }
+/* Model picker: a themed button and a searchable, grouped menu (never the browser's white list). */
+.aw-model-btn { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 260px; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 0.85em; font-weight: 500; cursor: pointer; }
+.aw-model-btn .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-model-btn:hover, .aw-model-btn[aria-expanded="true"] { background: var(--hover); border-color: var(--line2); color: var(--text); }
+.aw-model-menu { padding: 0 6px 6px; }
+.aw-model-menu .aw-menu-search { padding: 8px 2px; }
+.aw-mm-list { display: flex; flex-direction: column; }
+.aw-mm-group + .aw-mm-group { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
+.aw-mm-count { font-weight: 500; color: var(--dim); opacity: 0.8; margin-left: 4px; }
+.aw-model-menu .aw-mm-item { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; align-items: center; width: 100%; padding: 7px 8px; color: var(--text); font: inherit; cursor: pointer; }
+.aw-model-menu .aw-mm-item:hover, .aw-model-menu .aw-mm-item:focus-visible { background: var(--hover); outline: none; }
+.aw-model-menu .aw-mm-item.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.aw-mm-check { color: var(--accent2); display: grid; place-items: center; }
+.aw-mm-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-mm-sub { grid-column: 2; font-size: 0.78em; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-model-menu [hidden] { display: none !important; }
 label.aw-cmd-icon { cursor: pointer; }
 .aw-cmd-files { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .cmd-file { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line2); font-size: 0.85em; box-shadow: var(--shadow); }
@@ -3184,6 +3203,10 @@ a.o-btn { text-decoration: none; color: var(--text); }
 /* Assimilis Code (OpenCode) inside the World */
 .oc-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .oc-bar select { max-width: 220px; }
+.oc-bar .aw-model-btn { border-color: var(--line2); color: var(--text); max-width: 220px; }
+.oc-bar .o-btn.on { border-color: var(--accent); color: var(--accent2); }
+.oc-models { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin: 6px 8px; border: 1px solid var(--line2); border-radius: var(--radius-sm); font-size: 0.88em; background: var(--panel2); }
+.oc-models-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .oc-log { flex: 1; min-height: 120px; overflow: auto; }
 .oc-connect { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; margin: 6px 8px; border: 1px dashed var(--line2); border-radius: var(--radius-sm); font-size: 0.88em; color: var(--muted); }
 .oc-connect input, .oc-connect select { padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; }

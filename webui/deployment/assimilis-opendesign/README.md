@@ -1,6 +1,6 @@
-# Assimilis Design (OpenDesign)
+# Open Design · assimilated
 
-Assimilis Design is [OpenDesign](https://github.com/nexu-io/open-design) (Apache-2.0), an agent design workspace, running on this server at `/design/` behind the same owner sign-in as the rest of Assimilis.
+Open Design (assimilated) is [OpenDesign](https://github.com/nexu-io/open-design) (Apache-2.0), an agent design workspace, kept under its own name, with the Assimilis appearance and roaming live logo added on top by nginx (`webui/deployment/assimilated/`). It is running on this server at `/design/` behind the same owner sign-in as the rest of Assimilis.
 
 It is embedded whole, not copied from: briefs, design systems, design templates, the plugin runtime and the agent runtimes all work. OpenDesign already knows how to drive local agent CLIs (Claude Code, Codex, OpenCode and others), and this box has them, so Assimilis and any agent you point at it can use it with its own abilities rather than a cut-down version.
 
