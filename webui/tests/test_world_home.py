@@ -136,3 +136,43 @@ def test_one_system_view_is_assimilis_memory():
     hub = (REPO / "static" / "assimilis-memory.js").read_text(encoding="utf-8")
     assert "static/notes.html?open=memory" in hub
     assert 'if parsed.path in ("/devices", "/devices/"):' in ROUTES             # device pairing still has its page
+
+
+def test_one_settings_button_and_the_canvas_menu_lives_in_settings():
+    assert 'id="worldMenuBtn"' not in NOTES_HTML                  # no second "settings" icon in the top bar
+    assert NOTES_HTML.count('data-ic="sliders"') == 1
+    i = JS.index("function settingsHtml(models)")
+    panel = JS[i:JS.index("let settingsModels = null;", i)]
+    for part in ("<h3>This canvas</h3>", "freshStart()", "openRunHistory()", "setMascotVisible(", "exportWorldJson()",
+                 "exportTopology('markdown')", "exportTopology('python')", "clearWorldConfirm()"):
+        assert part in panel, part
+    assert "openWorldMenu(ev) {" in JS and "this.openSettings();" in JS          # old callers land in Settings
+
+
+def test_remaining_agent_settings_are_in_the_world_and_followed():
+    for part in ("<h3>Agent</h3>", "<h3>Notifications</h3>", "<h3>Privacy and updates</h3>"):
+        assert part in JS
+    for key in ("bot_name", "max_tokens", "default_workspace", "send_key", "show_thinking"):
+        assert key in JS[JS.index("async saveAgentSettings(form)"):JS.index("async saveToggle(key, on)")]
+    assert "['notifications_enabled', 'sound_enabled', 'api_redact_enabled', 'check_for_updates'].includes(key)" in JS
+    assert 'onkeydown="AssimilisWorld.commandKey(event)"' in NOTES_HTML         # Enter follows "Send with"
+    assert "!(settingsPrefs && settingsPrefs.show_thinking === false)" in JS     # thinking can be hidden
+    assert "announceReply(aiObj, assistantMsg);" in JS and "new Notification(" in JS
+
+
+def test_account_password_and_greeting_by_name():
+    assert "accountApi('password/change', { current_password: current.value, password: next.value })" in JS
+    assert "'X-Assimilis-Session': 'creator'" in JS
+    assert "title.textContent = name ? `${greet}, ${name}` : greet;" in JS
+    assert "`${greet}, Assimilis`" not in JS                                    # never greets the app instead of the person
+
+
+def test_animations_sleep_when_there_is_nothing_to_draw():
+    assert "if (visible && !reducedMotionPreferred()) requestAnimationFrame(frame);" in JS
+    assert "else logoSleeping = true;" in JS and "wake: wakeLogo" in JS
+    assert "else mascotSleeping = true;" in JS and "wake: wakeMascot" in JS
+    assert "mascotSleeping = true;          // a still picture" in JS            # reduced motion: one still frame
+    assert "reducedMotionQuery.addEventListener('change', wakeAll)" in JS
+    assert "if (logoCtrl) logoCtrl.wake();" in JS                               # the welcome screen wakes the logo
+    brand = (REPO / "static" / "brand" / "assimilis-brand-reference.jpg")
+    assert brand.exists() and brand.stat().st_size > 10000

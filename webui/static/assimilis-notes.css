@@ -3156,3 +3156,9 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .sm-recent strong { color: var(--text); font-size: 1.05em; }
 .sm-recent time { font-family: var(--mono); color: var(--dim); margin-right: 4px; }
 .sm-stat b { font-weight: 700; }
+.aw-set-agent { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: end; }
+.aw-set-agent label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9em; color: var(--muted); }
+.aw-set-agent label.aw-set-check { flex-direction: row; align-items: center; color: var(--text); }
+.aw-set-agent input:not([type=checkbox]), .aw-set-agent select { padding: 7px 9px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; min-width: 0; }
+.aw-set-agent button { justify-self: start; }
+@media (max-width: 560px) { .aw-set-agent { grid-template-columns: 1fr; } }

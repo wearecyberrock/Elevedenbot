@@ -12,8 +12,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.31.0-c2">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.31.0-c2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.31.0-c3">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.31.0-c3">
   <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,7 +37,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.31.0-c2">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.31.0-c3">
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -68,8 +68,7 @@
     <button class="aw-btn icon" id="inkToggleBtn" onclick="AssimilisWorld.toggleInkMode()" title="Ink: draw on the canvas" aria-label="Ink"><span data-ic="pen"></span></button>
     <button class="aw-btn icon" id="collapseAllBtn" onclick="AssimilisWorld.toggleCollapseAll()" title="Collapse or expand all objects" aria-label="Collapse or expand all"><span data-ic="fold"></span></button>
     <button class="aw-btn icon" id="appearanceBtn" onclick="AssimilisWorld.openAppearanceMenu(event)" title="Appearance: mode and theme" aria-label="Appearance"><span data-ic="brush"></span></button>
-    <button class="aw-btn icon" id="settingsBtn" onclick="AssimilisWorld.openSettings()" title="Settings: appearance, model, memory, connections, account" aria-label="Settings"><span data-ic="sliders"></span></button>
-    <button class="aw-btn icon" id="worldMenuBtn" onclick="AssimilisWorld.openWorldMenu(event)" title="World settings, appearance, export and clear" aria-label="World settings"><span data-ic="sliders"></span></button>
+    <button class="aw-btn icon" id="settingsBtn" onclick="AssimilisWorld.openSettings()" title="Settings: appearance, model, keys, voice, memory, this canvas, account" aria-label="Settings"><span data-ic="sliders"></span></button>
     <!-- Milestone Compatibility: Assimilis v0.12.0-alpha v=0.12.0-alpha v0.13.0-alpha v0.14.0-alpha -->
     <span class="aw-status" id="worldStatusBadge" data-milestone="v=0.12.0-alpha">● v0.14.0-alpha</span>
   </header>
@@ -169,7 +168,7 @@
       <button type="button" class="aw-cmd-icon" id="cmdMic" title="Speak instead of typing" aria-label="Voice input" aria-pressed="false" onclick="AssimilisWorld.toggleVoiceInput()"><span data-ic="mic"></span></button>
       <textarea id="cmdInput" rows="1" placeholder="Ask Assimilis, or say what to do…" aria-label="Ask Assimilis"
         oninput="AssimilisWorld.autosizeCommand()"
-        onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();AssimilisWorld.commandSendOrStop();}else if(event.key==='Escape'){AssimilisWorld.toggleCommandPanel(false);this.blur();}"></textarea>
+        onkeydown="AssimilisWorld.commandKey(event)"></textarea>
       <button type="submit" class="aw-cmd-send" id="cmdSend" title="Send (Enter)" aria-label="Send"><span data-ic="send"></span></button>
     </form>
   </div>
@@ -205,6 +204,6 @@
       });
     }
   </script>
-  <script src="assimilis-notes.js?v=0.31.0-c2"></script>
+  <script src="assimilis-notes.js?v=0.31.0-c3"></script>
 </body>
 </html>

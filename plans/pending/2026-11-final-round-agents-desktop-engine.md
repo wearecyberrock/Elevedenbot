@@ -389,3 +389,27 @@ The owner asked to "do the web UI". Done in this step:
   * `static/live-map.html`.
 
   Then move their tests to World equivalents and remove the `/classic` route.
+
+### Step three: settings complete, one settings button, animations that rest (2026-11-14)
+
+* **One Settings button:** the top bar had two identical slider icons (Settings and the old World menu).
+  * The World menu's items are now the "This canvas" section: fresh start, run history, mascot, exports and clear.
+  * `openWorldMenu` opens Settings.
+* **Remaining classic settings** (retirement item 2) are done:
+  * **Agent:** name, longest reply, working folder, "send with" key and show thinking. The World follows the send
+    key and the thinking setting.
+  * **Notifications:** an alert when a reply finishes in a background tab, and a short sound.
+  * **Privacy and updates:** hide secrets in tool output, check for updates.
+  * **Account password:** changed in the World through `/assimilis-api/v1/password/change`.
+  * The other classic toggles only shaped classic screens and are dropped with them: sidebar density, composer
+    chips, transcript virtualisation, kanban and dashboard panels, UI language.
+* **Greeting:** the welcome greets the person by their account name ("Good morning, Shakir"), not "Assimilis".
+* **The owner's icon and mascot animation** (commit 20a81634):
+  * The welcome logo and prompt-bar mascot now stop scheduling frames when hidden or under reduced motion, and wake
+    when shown. Before: 120 frames a second always; now 0 when there is nothing to draw.
+  * One cached reduced-motion query instead of one per frame.
+* **Brand reference** saved as `webui/static/brand/assimilis-brand-reference.jpg`, with the rule in the root
+  `AGENTS.md` section 6.
+
+**Retirement checklist now:** only the stress tests on the live server remain (the owner said not yet). When they
+pass, the old front end is deleted automatically, as approved.

@@ -85,3 +85,24 @@ These rules are permanently stored in agent memory and apply to all development 
 
 * **Asset Cache Busting Discipline**:
   - Whenever updating `assimilis-notes.js` or `assimilis-notes.css`, ALWAYS increment the query parameter in `notes.html`, `service_worker.js`, and `sw.js` (e.g. `?v=2.6.0`).
+
+---
+
+## 6. Brand: the icon and the mascot (owner reference, 2026-11-14)
+
+The owner's reference image is `webui/static/brand/assimilis-brand-reference.jpg`. Every logo, favicon, app icon,
+animation and mascot must stay true to it.
+
+* **Icon:** an eight-armed tentacle creature.
+  * The arms are smooth, rounded and curling, and grow out of one round hub.
+  * It is Assimilis green (`#3d8c6e`) on a dark navy rounded square (`#171b26`; the World's `#121820` family).
+  * Where a transparent icon is used, the arms and hub keep the same shape and green.
+* **Mascot:** pixel art (crisp edges, no smoothing).
+  * The body is a green `A`-shaped creature whose top curls over like a hook or tentacle.
+  * It has one square white-framed eye with a magenta pupil (`#e61478`, lighter top-left highlight) and a black
+    zigzag pixel mouth.
+  * Loose green pixels break away from its right side.
+* **Animations** (tentacle motion, boot, sparks, the mascot's patrol) may move these shapes but never change their
+  identity: the same arm count, colours, eye and mouth.
+  * They respect `prefers-reduced-motion`.
+  * They stop scheduling frames when they are hidden.

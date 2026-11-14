@@ -190,9 +190,16 @@
     }
   };
 
+  // One media query for the whole page (asking matchMedia every frame allocates a new query object).
+  let reducedMotionQuery = null;
   function reducedMotionPreferred() {
     try {
-      return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reducedMotionQuery && typeof window !== 'undefined' && window.matchMedia) {
+        reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const wakeAll = () => { if (logoCtrl && logoCtrl.wake) logoCtrl.wake(); if (mascotCtrl && mascotCtrl.wake) mascotCtrl.wake(); };
+        if (reducedMotionQuery.addEventListener) reducedMotionQuery.addEventListener('change', wakeAll);
+      }
+      return Boolean(reducedMotionQuery && reducedMotionQuery.matches);
     } catch (_) { return false; }
   }
 
@@ -224,8 +231,38 @@
     const title = document.getElementById('worldEmptyTitle');
     if (!title) return;
     const hr = new Date().getHours();
-    const greet = hr < 12 ? 'Good morning' : (hr < 18 ? 'Good afternoon' : 'Good evening');
-    title.textContent = `${greet}, Assimilis`;
+    const greet = hr < 5 ? 'Working late' : (hr < 12 ? 'Good morning' : (hr < 18 ? 'Good afternoon' : 'Good evening'));
+    let name = '';
+    try { name = localStorage.getItem('assimilis-owner-name') || ''; } catch (_) {}
+    title.textContent = name ? `${greet}, ${name}` : greet;
+    if (!updateWelcomeGreeting.asked) {
+      updateWelcomeGreeting.asked = true;
+      loadAccount().then((me) => {
+        const fresh = me && String(me.display_name || me.username || '').trim().split(/\s+/)[0].slice(0, 40);
+        if (!fresh || fresh === name) return;
+        try { localStorage.setItem('assimilis-owner-name', fresh); } catch (_) {}
+        updateWelcomeGreeting();
+      });
+    }
+  }
+
+  // The signed-in Assimilis account (the account service behind /assimilis-api), or null where there is none.
+  let accountPromise = null;
+  function accountApi(path, body) {
+    return fetch('/assimilis-api/v1/' + path, {
+      method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-Assimilis-Session': 'creator' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    }).then(async (res) => {
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) { const e = new Error(typeof data.error === 'string' ? data.error : 'HTTP ' + res.status); e.status = res.status; throw e; }
+      return data;
+    });
+  }
+  function loadAccount() {
+    if (!accountPromise) accountPromise = accountApi('me').then((d) => (d && d.user) || null).catch(() => null);
+    return accountPromise;
   }
 
   function buildTaperedRibbonPath(pts) {
@@ -530,13 +567,24 @@
         socketEl.setAttribute('fill-opacity', (0.55 + eyeEnergy * 0.4).toFixed(3));
         irisEl.setAttribute('fill', disperseAmt > 0.3 ? '#ff3ca0' : '#e61478');
       }
+      // Nothing to draw (welcome hidden, or reduced motion): sleep instead of waking 60 times a second.
+      if (visible && !reducedMotionPreferred()) requestAnimationFrame(frame);
+      else logoSleeping = true;
+    }
+
+    let logoSleeping = false;
+    function wakeLogo() {
+      if (!logoSleeping) return;
+      logoSleeping = false;
+      lastTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       requestAnimationFrame(frame);
     }
 
     requestAnimationFrame(frame);
     logoCtrl = {
-      triggerDispersion,
-      setThinking(b) { thinking = !!b; }
+      triggerDispersion(...args) { wakeLogo(); return triggerDispersion(...args); },
+      setThinking(b) { thinking = !!b; wakeLogo(); },
+      wake: wakeLogo
     };
   }
 
@@ -925,7 +973,7 @@
           feelerRPath.setAttribute('d', '');
           creatureEl.setAttribute('transform', 'translate(24 46) scale(1 1)');
           pet.style.transform = `translate3d(${st.x.toFixed(1)}px, 0, 0)`;
-          requestAnimationFrame(tick);
+          mascotSleeping = true;          // a still picture needs no more frames until something changes
           return;
         }
 
@@ -1256,6 +1304,15 @@
         );
         pet.style.transform = `translate3d(${st.x.toFixed(1)}px, ${jumpOffsetPx.toFixed(1)}px, 0)`;
       }
+      if (st.visible && !pet.classList.contains('hidden')) requestAnimationFrame(tick);
+      else mascotSleeping = true;      // hidden: no frames until it is shown again
+    }
+
+    let mascotSleeping = false;
+    function wakeMascot() {
+      if (!mascotSleeping) return;
+      mascotSleeping = false;
+      lastTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       requestAnimationFrame(tick);
     }
 
@@ -1269,12 +1326,14 @@
         st.visible = !!v;
         if (st.visible && !was) startBoot();
         if (!st.visible) clearFxBits();
+        wakeMascot();
       },
-      setThinking(b) { st.thinking = !!b; },
-      interact: triggerInteraction,
-      triggerEat: startEat,
-      triggerSprout: startSprout,
-      triggerBoot: startBoot
+      setThinking(b) { st.thinking = !!b; wakeMascot(); },
+      interact(ev) { wakeMascot(); return triggerInteraction(ev); },
+      triggerEat(n) { wakeMascot(); return startEat(n); },
+      triggerSprout() { wakeMascot(); return startSprout(); },
+      triggerBoot() { wakeMascot(); return startBoot(); },
+      wake: wakeMascot
     };
   }
 
@@ -3708,6 +3767,42 @@
     setMicActive(true);
   }
 
+  // A finished reply: a notification when the page is in the background, and a short sound, if turned on.
+  function announceReply(aiObj, msg) {
+    const prefs = settingsPrefs || speechPrefs;
+    if (!prefs || !msg || msg.error) return;
+    try {
+      if (prefs.notifications_enabled && typeof document !== 'undefined' && document.hidden &&
+          typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const text = String(msg.content || '').replace(/<[^>]+>/g, ' ').replace(/[#*_`>]/g, '').replace(/\s+/g, ' ').trim();
+        new Notification(String((aiObj && aiObj.title) || 'Assimilis'), { body: text.slice(0, 140) || 'Reply ready', tag: 'assimilis-' + ((aiObj && aiObj.id) || 'chat') });
+      }
+      if (prefs.sound_enabled && typeof AudioContext !== 'undefined') {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 660;
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.26);
+        osc.onended = () => ctx.close();
+      }
+    } catch (_) {}
+  }
+
+  // Settings the World follows (send key, thinking, notifications): read once at start, updated by Settings.
+  function loadPrefsOnce() {
+    if (settingsPrefs || loadPrefsOnce.started) return;
+    loadPrefsOnce.started = true;
+    assimilisApi('/api/settings').then((p) => { if (!settingsPrefs && p) { settingsPrefs = p; refreshAllConversations(); } }).catch(() => {});
+  }
+
+  function refreshAllConversations() {
+    try { state.objects.filter((o) => o.type === 'ai').forEach((o) => updateAiBrainDom(o)); renderCommandPanel(); } catch (_) {}
+  }
+
   // Read a finished reply aloud when the owner turned that on in Settings (browser speech; code, mutations
   // and media are skipped). The setting is the classic chat's tts_enabled + tts_auto_read.
   let speechPrefs = null;
@@ -3777,6 +3872,7 @@
       if (settled) return;
       autoTitleConversation(aiObj);
       speakReply(assistantMsg);
+      announceReply(aiObj, assistantMsg);
       settled = true;
       assistantMsg.streaming = false;
       aiObj.busy = false; updateMascotMood();
@@ -7991,7 +8087,7 @@
     if (empty) {
       const hasObj = state.objects.some((o) => !(o.isConversation && !o.pinned));
       empty.classList.toggle('hidden', hasObj);
-      if (!hasObj) updateWelcomeGreeting();
+      if (!hasObj) { updateWelcomeGreeting(); if (logoCtrl) logoCtrl.wake(); }
     }
   }
 
@@ -10491,7 +10587,7 @@
             : (m.streaming ? '<span class="ai-thinking"><img src="brand/assimilis-logo-thinking.svg" width="22" height="22" alt=""><span class="o-muted">Thinking…</span></span>' : '<span class="o-muted">(no text)</span>');
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
-              ${m.reasoning ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${svgIcon('spark', 12)}${m.streaming && !m.content ? 'Thinking…' : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
+              ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${svgIcon('spark', 12)}${m.streaming && !m.content ? 'Thinking…' : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
               ${chatMemoriesHtml(m)}
               ${m.content ? chatBodyWithSteps(m, ctx) : chatStepsHtml(m) + body}
               ${chatObjectsHtml(m)}
@@ -12234,9 +12330,12 @@
           <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
           <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
         </section>
+        <section><h3>Agent</h3>${agentHtml(settingsPrefs)}</section>
         <section><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
+        <section><h3>Notifications</h3>${notifyHtml(settingsPrefs)}</section>
         <section><h3>Password</h3>${passwordHtml(settingsPrefs)}</section>
+        <section><h3>Privacy and updates</h3>${privacyHtml(settingsPrefs)}</section>
         <section><h3>Memory</h3>
           <div class="aw-set-row"><span>What your agent remembers</span><button type="button" class="aw-btn" onclick="AssimilisWorld.openMemoryFromSettings()">${svgIcon('memory', 14)}Open Assimilis Memory</button></div>
         </section>
@@ -12246,6 +12345,20 @@
             <a class="aw-btn" href="/hes" target="_blank" rel="noopener">${svgIcon('gauge', 14)}HES · life stats and alerts</a>
             <a class="aw-btn" href="../notes/" target="_blank" rel="noopener">${svgIcon('note', 14)}Assimilis Notes</a>
           </div>
+        </section>
+        <section><h3>This canvas</h3>
+          <div class="aw-set-links">
+            <button type="button" class="aw-btn" onclick="AssimilisWorld.closeSettings();AssimilisWorld.freshStart()">${svgIcon('plus', 14)}Fresh start (nothing is deleted)</button>
+            <button type="button" class="aw-btn" onclick="AssimilisWorld.closeSettings();AssimilisWorld.openRunHistory()">${svgIcon('history', 14)}Run history</button>
+            <button type="button" class="aw-btn" onclick="AssimilisWorld.setMascotVisible(${mascotPreferred() ? 'false' : 'true'});AssimilisWorld.openSettings()">${svgIcon('spark', 14)}${mascotPreferred() ? 'Hide' : 'Show'} the mascot</button>
+          </div>
+          <div class="aw-set-row"><span>Export</span><div class="aw-set-links">
+            <button type="button" class="aw-btn" onclick="AssimilisWorld.exportWorldJson()">${svgIcon('down', 14)}Full backup (JSON)</button>
+            <button type="button" class="aw-btn" onclick="AssimilisWorld.exportTopology('markdown')">${svgIcon('note', 14)}Markdown + diagram</button>
+            <button type="button" class="aw-btn" onclick="AssimilisWorld.exportTopology('python')">${svgIcon('code', 14)}Python pipeline</button>
+            <button type="button" class="aw-btn" onclick="AssimilisWorld.exportTopology('json')">${svgIcon('nodes', 14)}Graph (JSON)</button>
+          </div></div>
+          <div class="aw-set-row"><span>Danger</span><button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.closeSettings();AssimilisWorld.clearWorldConfirm()">${svgIcon('trash', 14)}Clear this canvas…</button></div>
         </section>
         <section><h3>Account</h3>
           <div class="aw-set-links">
@@ -12293,11 +12406,51 @@
       <p class="o-muted">Uses this device's voice. Voice input is the microphone in the prompt bar.</p>`;
   }
 
+  // The classic chat's settings that matter to the agent itself (the rest only shaped the classic screens).
+  function agentHtml(prefs) {
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    const send = prefs.send_key || 'enter';
+    return `<form class="aw-set-agent" onsubmit="event.preventDefault();AssimilisWorld.saveAgentSettings(this)">
+        <label>Its name<input name="bot_name" maxlength="60" value="${escHtml(prefs.bot_name || 'Assimilis')}"></label>
+        <label>Longest reply (tokens, empty = the model's default)<input name="max_tokens" type="number" min="1" step="1" value="${prefs.max_tokens ? escHtml(String(prefs.max_tokens)) : ''}" placeholder="${prefs.max_tokens_effective ? escHtml(String(prefs.max_tokens_effective)) : 'default'}"></label>
+        <label>Working folder<input name="default_workspace" spellcheck="false" value="${escHtml(prefs.default_workspace || '')}"></label>
+        <label>Send with<select name="send_key">${[['enter', 'Enter (Shift+Enter for a new line)'], ['ctrl+enter', 'Ctrl/Cmd+Enter'], ['shift+enter', 'Shift+Enter']].map(([v, n]) => `<option value="${v}"${v === send ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="aw-set-check"><input type="checkbox" name="show_thinking"${prefs.show_thinking === false ? '' : ' checked'}> Show the agent's thinking in replies</label>
+        <button type="submit" class="aw-btn primary">Save</button>
+      </form>`;
+  }
+
+  function notifyHtml(prefs) {
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+    return `<label class="aw-set-check"><input type="checkbox" id="setNotify"${prefs.notifications_enabled ? ' checked' : ''}${blocked ? ' disabled' : ''}
+          onchange="AssimilisWorld.saveToggle('notifications_enabled', this.checked)"> Tell me when a reply finishes while I am in another tab</label>
+      ${blocked ? '<p class="o-muted">This browser blocks notifications for this site; allow them in its site settings.</p>' : ''}
+      <label class="aw-set-check"><input type="checkbox"${prefs.sound_enabled ? ' checked' : ''}
+          onchange="AssimilisWorld.saveToggle('sound_enabled', this.checked)"> Play a short sound when a reply finishes</label>`;
+  }
+
+  function privacyHtml(prefs) {
+    if (!prefs) return '<p class="o-muted">Loading…</p>';
+    return `<label class="aw-set-check"><input type="checkbox"${prefs.api_redact_enabled === false ? '' : ' checked'}
+          onchange="AssimilisWorld.saveToggle('api_redact_enabled', this.checked)"> Hide keys and secrets in tool output</label>
+      <label class="aw-set-check"><input type="checkbox"${prefs.check_for_updates === false ? '' : ' checked'}
+          onchange="AssimilisWorld.saveToggle('check_for_updates', this.checked)"> Check for Assimilis updates</label>`;
+  }
+
   function passwordHtml(prefs) {
     if (!prefs) return '<p class="o-muted">Loading…</p>';
     if (!prefs.password_auth_enabled) {
-      return `<p class="o-muted">You sign in with your Assimilis account. To change its password, open
-        <a href="/assimilis-account?session=creator">your account</a>; a recovery link sets a new one.</p>`;
+      if (settingsAccount) {
+        return `<p class="o-muted">Your Assimilis account (${escHtml(settingsAccount.username || '')}). Changing it signs out every other device.</p>
+          <form class="aw-set-password" onsubmit="event.preventDefault();AssimilisWorld.saveAccountPassword(this)">
+            <input type="password" autocomplete="current-password" placeholder="Current password" aria-label="Current password" required>
+            <input type="password" autocomplete="new-password" placeholder="New password (12 or more characters)" aria-label="New password" minlength="12" maxlength="128" required>
+            <button type="submit" class="aw-btn">Change password</button>
+          </form>`;
+      }
+      return `<p class="o-muted">You sign in with your Assimilis account. Manage it on
+        <a href="/assimilis-account?session=creator">your account page</a>.</p>`;
     }
     if (prefs.password_env_var) return '<p class="o-muted">The password is set on the server (environment variable) and cannot be changed here.</p>';
     return `<form class="aw-set-password" onsubmit="event.preventDefault();AssimilisWorld.savePassword(this)">
@@ -12310,7 +12463,9 @@
   let settingsModels = null;
   let settingsProviders = null;
   let settingsPrefs = null;
+  let settingsAccount = null;
   async function loadSettingsExtras(force) {
+    if (!settingsAccount) settingsAccount = await loadAccount();
     if (force || !settingsProviders) {
       try { settingsProviders = ((await assimilisApi('/api/providers')) || {}).providers || []; } catch (_) { settingsProviders = []; }
     }
@@ -12525,49 +12680,10 @@
       `);
     },
 
+    // The old World menu now lives in Settings ("This canvas"); kept so older links and commands still work.
     openWorldMenu(ev) {
       if (ev) ev.stopPropagation();
-      const btn = document.getElementById('worldMenuBtn');
-      const curTheme = document.documentElement.dataset.theme || 'dark';
-      const curSkin = document.documentElement.dataset.skin || 'default';
-      openFixedMenu(btn, `
-        <button onclick="AssimilisWorld.setAppearance('${curTheme === 'dark' ? 'light' : 'dark'}', null)">
-          <span class="ico">${svgIcon('sliders', 16)}</span>
-          <div><strong>Switch to ${curTheme === 'dark' ? 'Light Paper' : 'Dark'} Mode</strong><span class="sub">Current: ${curTheme}</span></div>
-        </button>
-        <button onclick="AssimilisWorld.cycleSkin()">
-          <span class="ico">${svgIcon('palette', 16)}</span>
-          <div><strong>Cycle Color Skin (${escHtml(curSkin)})</strong><span class="sub">Default · Poseidon · Catppuccin · Graphite · Codex · Terracotta · Neon</span></div>
-        </button>
-        <button onclick="AssimilisWorld.freshStart()">
-          <span class="ico">${svgIcon('plus', 16)}</span>
-          <div><strong>Fresh start…</strong><span class="sub">New canvas and clean chat list; nothing is deleted</span></div>
-        </button>
-        <button onclick="AssimilisWorld.openRunHistory()">
-          <span class="ico">${svgIcon('history', 16)}</span>
-          <div><strong>Run history</strong><span class="sub">What ran, what started it, and whether it was approved</span></div>
-        </button>
-        <button onclick="AssimilisWorld.setMascotVisible(${mascotPreferred() ? 'false' : 'true'})">
-          <span class="ico">${svgIcon('spark', 16)}</span>
-          <div><strong>${mascotPreferred() ? 'Hide' : 'Show'} mascot</strong><span class="sub">The little companion in the corner</span></div>
-        </button>
-        <hr>
-        <button onclick="AssimilisWorld.exportTopology('python')">
-          <span class="ico">${svgIcon('code', 16)}</span>
-          <div><strong>Export Pipeline (Python Script)</strong><span class="sub">Runnable Python pipeline generated from topology</span></div>
-        </button>
-        <button onclick="AssimilisWorld.exportTopology('markdown')">
-          <span class="ico">${svgIcon('note', 16)}</span>
-          <div><strong>Export Topology (Markdown + Mermaid)</strong><span class="sub">Structured research doc with Mermaid DAG diagram</span></div>
-        </button>
-        <button onclick="AssimilisWorld.exportTopology('json')">
-          <span class="ico">${svgIcon('nodes', 16)}</span>
-          <div><strong>Export Topology (JSON DAG)</strong><span class="sub">Graph nodes, ports &amp; bidirectional wires</span></div>
-        </button>
-        <hr>
-        <button onclick="AssimilisWorld.exportWorldJson()"><span class="ico">${svgIcon('down', 16)}</span><div><strong>Export Full World Backup</strong><span class="sub">Download complete Object World JSON state</span></div></button>
-        <button onclick="AssimilisWorld.clearWorldConfirm()"><span class="ico">${svgIcon('trash', 16)}</span><div><strong style="color:var(--danger)">Clear World (Wipe Canvas)</strong><span class="sub">Remove all objects, wires &amp; ink</span></div></button>
-      `);
+      this.openSettings();
     },
 
     filterSpawn(query) {
@@ -12702,6 +12818,56 @@
         toast(body.tts_auto_read ? 'Replies will be read aloud' : 'Voice saved');
       } catch (e) {
         toast('Voice not saved: ' + (e.message || String(e)));
+      }
+    },
+
+    async saveAgentSettings(form) {
+      const f = form.elements;
+      const tokens = String(f.max_tokens.value || '').trim();
+      const body = { bot_name: f.bot_name.value.trim() || 'Assimilis', default_workspace: f.default_workspace.value.trim(),
+                     send_key: f.send_key.value, show_thinking: f.show_thinking.checked, max_tokens: tokens ? Number(tokens) : null };
+      if (!body.default_workspace) delete body.default_workspace;
+      try {
+        const saved = await assimilisApi('/api/settings', body);
+        settingsPrefs = Object.assign({}, settingsPrefs || {}, saved && typeof saved === 'object' ? saved : body);
+        toast('Saved');
+        refreshAllConversations();
+      } catch (e) {
+        toast('Not saved: ' + (e.message || String(e)));
+      }
+    },
+
+    async saveToggle(key, on) {
+      if (!['notifications_enabled', 'sound_enabled', 'api_redact_enabled', 'check_for_updates'].includes(key)) return;
+      if (key === 'notifications_enabled' && on && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch (_) {}
+      }
+      try {
+        const saved = await assimilisApi('/api/settings', { [key]: Boolean(on) });
+        settingsPrefs = Object.assign({}, settingsPrefs || {}, saved && typeof saved === 'object' ? saved : { [key]: Boolean(on) });
+        toast('Saved');
+      } catch (e) {
+        toast('Not saved: ' + (e.message || String(e)));
+      }
+    },
+
+    // The prompt bar's Enter key follows the "Send with" setting.
+    commandKey(e) {
+      if (e.key === 'Escape') { this.toggleCommandPanel(false); e.target.blur(); return; }
+      if (e.key !== 'Enter' || e.isComposing) return;
+      const mode = (settingsPrefs && settingsPrefs.send_key) || 'enter';
+      const send = mode === 'ctrl+enter' ? (e.ctrlKey || e.metaKey) : (mode === 'shift+enter' ? e.shiftKey : !e.shiftKey);
+      if (send) { e.preventDefault(); this.commandSendOrStop(); }
+    },
+
+    async saveAccountPassword(form) {
+      const [current, next] = form.querySelectorAll('input');
+      try {
+        await accountApi('password/change', { current_password: current.value, password: next.value });
+        form.reset();
+        toast('Password changed. Other devices are signed out.');
+      } catch (e) {
+        toast(e.status === 429 ? 'Too many tries. Wait a few minutes.' : 'Password not changed: ' + (e.message || String(e)));
       }
     },
 
@@ -14749,6 +14915,14 @@
   // ==========================================================================
   function boot() {
     hydrateIcons();
+    // Phones: a placeholder that fits on one line of the prompt bar.
+    const fitPlaceholder = () => {
+      const input = document.getElementById('cmdInput');
+      if (input) input.placeholder = window.innerWidth < 520 ? 'Ask Assimilis…' : 'Ask Assimilis, or say what to do…';
+    };
+    fitPlaceholder();
+    window.addEventListener('resize', fitPlaceholder);
+    loadPrefsOnce();
     initWelcomeLogo();
     initPromptMascot();
     setTimeout(renderCommandPanel, 0);
