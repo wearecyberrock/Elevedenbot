@@ -18223,6 +18223,13 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_memory.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/canvas":
+        # Assimilis World canvases and the object-type library on the server (sync across devices, for the agent).
+        from api import world_canvas
+
+        payload, status = world_canvas.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/records":
         # Business records (Assimilis World): inventory, sales, customers, tickets, invoices...
         from api import world_records

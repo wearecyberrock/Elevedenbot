@@ -64,7 +64,11 @@
     people:      { icon: '👥', label: 'People & positions',                   group: 'grp-biz',          w: 560, h: 560 },
     hq:          { icon: '🏢', label: 'Business HQ',                          group: 'grp-biz',          w: 640, h: 440 },
     comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 },
-    quiz:        { icon: '🎓', label: 'Quiz',                                 group: 'grp-notes',        w: 520, h: 560 }
+    quiz:        { icon: '🎓', label: 'Quiz',                                 group: 'grp-notes',        w: 520, h: 560 },
+    subcanvas:   { icon: '🪟', label: 'Sub-canvas',                           group: 'grp-frames',       w: 420, h: 360 },
+    port_in:     { icon: '➡️', label: 'Input',                                group: 'grp-frames',       w: 280, h: 220 },
+    port_out:    { icon: '⬅️', label: 'Output',                               group: 'grp-frames',       w: 280, h: 220 },
+    custom:      { icon: '🧩', label: 'Custom object',                        group: 'grp-data',         w: 420, h: 340 }
   };
 
   // --------------------------------------------------------------------------
@@ -98,6 +102,15 @@
     undo:     '<path d="M9 14L4.5 9.5 9 5M4.5 9.5h10a5 5 0 0 1 0 10h-3"/>',
     redo:     '<path d="M15 14l4.5-4.5L15 5M19.5 9.5h-10a5 5 0 0 0 0 10h3"/>',
     pen:      '<path d="M4 20l4.2-1L19 8.2 15.8 5 5 15.8zM13.8 7l3.2 3.2"/>',
+    pencil:   '<path d="M5 19l1-4L16.5 4.5l3 3L9 18zM14.5 6.5l3 3M5 19l4-1"/><path d="M6 15l3 3" stroke-dasharray="1 2"/>',
+    marker:   '<path d="M7 17l-1.5 3.5L9 19l10.5-10.5-3.5-3.5L5.5 15.5zM14.5 6.5l3 3"/><path d="M4 21h7"/>',
+    highlighter: '<path d="M9 14l7.5-9.5 3 2.5L12 16.5zM9 14l-2 3.5 3.5-1M4 20.5h16"/>',
+    line:     '<path d="M5 19L19 5"/>',
+    arrow:    '<path d="M5 19L19 5M10 5h9v9"/>',
+    square:   '<rect x="4.5" y="4.5" width="15" height="15" rx="1.5"/>',
+    circle:   '<circle cx="12" cy="12" r="8"/>',
+    eraser:   '<path d="M8.5 19.5l-4-4a1.5 1.5 0 0 1 0-2.1l8.9-8.9a1.5 1.5 0 0 1 2.1 0l4 4a1.5 1.5 0 0 1 0 2.1L12 18.1M8.5 19.5h11M7.5 10.4l6.1 6.1"/>',
+    cursor:   '<path d="M5 3.5l13 7.2-5.6 1.6 3.3 6.2-2.3 1.2-3.3-6.2L5.6 17.6z"/>',
     fold:     '<path d="M7 4.5l5 5 5-5M7 19.5l5-5 5 5"/>',
     sliders:  '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     layers:   '<path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8zM3.5 12.5l8.5 4.5 8.5-4.5"/>',
@@ -143,7 +156,8 @@
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
-    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap'
+    code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -1380,6 +1394,64 @@
     }
   }
 
+  // ---- Server copy of canvases (owner, 2026-11-14): the World follows you between devices and the agent can see
+  // what was built. Saves go to the server a few seconds after the last change; a newer server copy loads on open.
+  let syncTimer = null, syncPending = null, syncFailures = 0;
+  function scheduleServerSync(canvasId, raw, savedAt, name) {
+    syncPending = { id: canvasId, data: raw, saved_at: savedAt, name: name || '' };
+    if (syncTimer || syncFailures > 5) return;
+    syncTimer = setTimeout(async () => {
+      syncTimer = null;
+      const job = syncPending; syncPending = null;
+      if (!job) return;
+      try { await assimilisApi('/api/world/canvas', Object.assign({ op: 'put' }, job)); syncFailures = 0; }
+      catch (_) { syncFailures += 1; }
+      if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
+    }, 3000);
+  }
+
+  async function pullServerCanvas(canvasId, onNewer) {
+    try {
+      const res = await assimilisApi('/api/world/canvas', { op: 'get', id: canvasId });
+      if (!res || typeof res.data !== 'string') {
+        // Nothing on the server yet: send this canvas up.
+        if (state && Array.isArray(state.objects) && state.objects.length) scheduleServerSync(canvasId, JSON.stringify(rootState()), state.savedAt || Date.now(), state.worldName);
+        return false;
+      }
+      if (canvasId !== activeCanvasId || navStack.length) return false;
+      if ((res.saved_at || 0) <= (state.savedAt || 0) + 1000) return false;
+      const parsed = JSON.parse(res.data);
+      if (!parsed || !Array.isArray(parsed.objects)) return false;
+      state = Object.assign(createEmptyWorldState(), parsed);
+      normalizeStateObjects(state);
+      try { localStorage.setItem(getCanvasStorageKey(canvasId), res.data); } catch (_) {}
+      if (onNewer) onNewer();
+      return true;
+    } catch (_) { return false; }
+  }
+
+  async function syncCanvasListAndTypes() {
+    try {
+      const res = await assimilisApi('/api/world/canvas', { op: 'list' });
+      const list = getCanvasesList();
+      let added = 0;
+      ((res && res.canvases) || []).forEach((c) => {
+        if (c && c.id && !list.some((x) => x.id === c.id)) { list.push({ id: c.id, name: c.name || 'Canvas', createdAt: c.saved_at || Date.now(), updatedAt: c.saved_at || Date.now(), objectCount: c.objects || 0 }); added += 1; }
+      });
+      if (added) { saveCanvasesList(list); updateCanvasSwitcherUi(); }
+    } catch (_) {}
+    try {
+      const res = await assimilisApi('/api/world/canvas', { op: 'types_get' });
+      const local = loadObjectTypes();
+      const byId = new Map(local.map((d) => [d.id, d]));
+      let changed = false;
+      ((res && res.types) || []).forEach((d) => { const mine = byId.get(d.id); if (!mine || (d.version || 0) > (mine.version || 0)) { byId.set(d.id, d); changed = true; } });
+      if (changed) saveObjectTypes([...byId.values()]);
+      if (changed || local.length) pushObjectTypes();
+    } catch (_) {}
+  }
+  function pushObjectTypes() { assimilisApi('/api/world/canvas', { op: 'types_put', types: loadObjectTypes() }).catch(() => {}); }
+
   function getCanvasesList() {
     try {
       const raw = localStorage.getItem(CANVASES_INDEX_KEY);
@@ -1429,14 +1501,17 @@
     if (saveTimer) clearTimeout(saveTimer);
     const run = () => {
       try {
-        const raw = JSON.stringify(state);
+        const root = rootState();          // inside a sub-canvas, the whole canvas (it holds the sub-canvas) is saved
+        root.savedAt = Date.now();
+        const raw = JSON.stringify(root);
+        scheduleServerSync(activeCanvasId, raw, root.savedAt, root.worldName);
         const storeKey = getCanvasStorageKey(activeCanvasId);
         localStorage.setItem(storeKey, raw);
         if (activeCanvasId === 'default') {
           localStorage.setItem(STORAGE_KEY, raw);
         }
         saveToIndexedDB(raw, storeKey);
-        touchCanvasMeta(activeCanvasId, state.worldName || 'Untitled Canvas', (state.objects || []).length);
+        touchCanvasMeta(activeCanvasId, root.worldName || 'Untitled Canvas', (root.objects || []).length);
         if (currentLod && currentLod !== 'object') refreshAllSummaries();
       } catch (e) {
         console.warn('[AssimilisWorld] Save warning:', e);
@@ -2141,6 +2216,27 @@
       }, extra || {});
     }
 
+    if (type === 'custom') {
+      const def = (extra && extra.def) || findObjectType(extra && (extra.defId || extra.objectType));
+      const o = Object.assign(base, { title: (extra && extra.title) || (def ? def.name : 'Custom object'), defId: def ? def.id : '', def: def ? JSON.parse(JSON.stringify(def)) : null, data: {}, outputs: {} }, extra || {}, { def: def ? JSON.parse(JSON.stringify(def)) : null });
+      if (def) { o.w = (extra && extra.w) || def.w; o.h = (extra && extra.h) || def.h; syncCustomPorts(o); }
+      return o;
+    }
+    if (type === 'subcanvas') {
+      const o = Object.assign(base, { title: (extra && extra.title) || 'Sub-canvas' }, extra || {});
+      ensureInner(o);
+      syncSubcanvasPorts(o);
+      return o;
+    }
+    if (type === 'port_in') {
+      return Object.assign(base, { title: (extra && extra.title) || 'Input', portName: 'in', sample: '',
+        ports: { out: { mode: 'out', label: 'OUT' } } }, extra || {});
+    }
+    if (type === 'port_out') {
+      return Object.assign(base, { title: (extra && extra.title) || 'Output', portName: 'out',
+        ports: { in: { mode: 'in', label: 'IN' } } }, extra || {});
+    }
+
     if (type === 'frame') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Container Frame',
@@ -2482,11 +2578,20 @@
   // 6. Wiring & Upstream/Downstream Data Piping
   // ==========================================================================
   function getObject(id) {
-    return state.objects.find((o) => o.id === id) || null;
+    const here = state.objects.find((o) => o.id === id);
+    if (here || !navStack.length) return here || null;
+    // Inside a sub-canvas, objects of the canvases around it (conversations, running chats) are still found.
+    for (let i = navStack.length - 1; i >= 0; i--) {
+      const o = (navStack[i].outer.objects || []).find((x) => x.id === id);
+      if (o) return o;
+    }
+    return null;
   }
 
   function getObjectPorts(obj) {
     if (!obj) return { in: { mode: 'in', label: 'IN', side: 'left', top: 12 }, out: { mode: 'out', label: 'OUT', side: 'right', top: 12 } };
+    if (obj.type === 'subcanvas') syncSubcanvasPorts(obj);
+    if (obj.type === 'custom' && obj.def) syncCustomPorts(obj);
     if (!obj.ports || !Object.keys(obj.ports).length) {
       obj.ports = {
         in:  { mode: 'in',  label: 'IN',  side: 'left',  top: 12 },
@@ -2532,6 +2637,15 @@
   function getObjectOutputData(obj, portId) {
     if (!obj) return '';
     switch (obj.type) {
+      case 'subcanvas': return subcanvasOutput(obj, portId);
+      case 'port_in': return portInValue(obj);
+      case 'port_out': return getPortInputData(obj.id, 'in');
+      case 'custom': return customOutput(obj, portId);
+      case 'ai': {
+        // An AI Brain passes on its latest answer (without its canvas actions).
+        const last = [...(obj.messages || [])].reverse().find((m) => m.role === 'assistant' && m.content && !m.streaming);
+        return last ? String(last.content).replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim() : '';
+      }
       case 'note': {
         const act = getNoteActivePage(obj);
         return act ? extractPlainText(act.page.content) : '';
@@ -3039,7 +3153,25 @@
         description = `Disconnected wire between ${fromId} and ${toId}`;
         break;
       }
+      case 'define_object':
+      case 'make_object': {
+        const def = defineObjectType(rawMut);
+        description = `Made object type "${def.name}"`;
+        if (rawMut.spawn !== false) {
+          const made = AssimilisWorld.spawnObject('custom', rawMut.x, rawMut.y, { defId: def.id, title: rawMut.title || def.name });
+          description += ` and added "${made.title}"`;
+        }
+        break;
+      }
+      case 'build':
+      case 'blueprint': {
+        const res = applyBlueprint(blueprintFromMutation(rawMut));
+        description = `Built "${res.title}" (${res.check.objects} objects${res.check.ok ? ', check passed' : ', ' + res.check.problems.length + ' to fix'})`;
+        lastBuildResult = res;
+        break;
+      }
       case 'spawn': {
+        if (rawMut.type === 'custom' && !findObjectType(rawMut.objectType || rawMut.defId) && !rawMut.def) throw new Error(`Object type "${rawMut.objectType || rawMut.defId || '?'}" is not defined`);
         const spawned = AssimilisWorld.spawnObject(rawMut.type || 'note', rawMut.x, rawMut.y, rawMut);
         description = `Spawned new ${rawMut.type || 'note'} "${spawned.title}"`;
         break;
@@ -3077,6 +3209,7 @@
     return description;
   }
 
+  let lastBuildResult = null;
   function processAiStreamMutations(aiObj, assistantMsg) {
     if (!assistantMsg || !assistantMsg.content) return;
     const re = /<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi;
@@ -3093,13 +3226,22 @@
         const items = Array.isArray(parsed) ? parsed : [parsed];
         pushHistorySnapshot('AI Mutation (' + (items[0]?.action || 'mutate') + ')');
         items.forEach((mut) => {
+          const act = String((mut && (mut.action || mut.type)) || '').toLowerCase();
+          // A whole system: a plan card ("Build it") unless auto-build is on.
+          if ((act === 'build' || act === 'blueprint') && !autoBuildPreferred()) {
+            pendingPlans.set(planKey(rawJson), mut);
+            appliedList.push('Plan ready: ' + String(mut.title || mut.recipe || 'system'));
+            return;
+          }
           const before = new Set(state.objects.map((o) => o.id));
+          lastBuildResult = null;
           const desc = applyCanvasMutation(mut);
           if (desc) {
             appliedList.push(desc);
             toast(desc);
             noteObjectsChanged(assistantMsg, mut, before);
           }
+          if (lastBuildResult) { builtPlans.add(planKey(rawJson)); const res = lastBuildResult; setTimeout(() => reportBuildToChat(res, true), 300); }
         });
       } catch (err) {
         console.warn('[AssimilisWorld] Failed to parse AI mutation JSON:', err, rawJson);
@@ -3426,6 +3568,15 @@
       `• Show an object beside the canvas so the user can read and edit it (documents, notes, images, code): <CANVAS_MUTATE>{"action":"preview", "id":"<objId>"}</CANVAS_MUTATE>\n` +
       `• Make a quiz (multiple choice, with the index of the right answer and a short explanation): <CANVAS_MUTATE>{"action":"make_quiz", "title":"...", "questions":[{"q":"...","choices":["...","..."],"answer":0,"explain":"..."}]}</CANVAS_MUTATE>\n` +
       `• Remember something for later chats (never passwords or keys): <CANVAS_MUTATE>{"action":"remember", "text":"<one fact>", "kind":"project"|"procedural"|"episodic"|"working"}</CANVAS_MUTATE>\n` +
+      `• Build a whole system in one step (use this whenever someone asks you to build, make or set up a system, tracker, workflow, app or business tool): <CANVAS_MUTATE>{"action":"build", "title":"...", "description":"what it does and how to use it", "into":"subcanvas"|"frame"|"canvas", "objects":[{"key":"stock","type":"records","title":"Stock","fields":[{"key":"name","label":"Name","type":"text"}]},{"key":"low","type":"custom","objectType":"ot-low-stock"},{"key":"howto","type":"note","title":"How to use","content":"<p>…</p>"}], "wires":[{"from":"stock","to":"low","fromPort":"out","toPort":"in"}], "inputs":[{"name":"orders","to":["stock"]}], "outputs":[{"name":"reorder","from":"low"}], "objectTypes":[{...define_object fields...}]}</CANVAS_MUTATE>. Keys are your own names inside the blueprint; layout is automatic. Or start from a recipe and override: {"action":"build","recipe":"${RECIPES.map((r) => r.id).join('"|"')}"}.\n` +
+      `• Make a NEW kind of object when no existing type fits (a calculator, a countdown, a chart, a form, a converter, a mini game…): <CANVAS_MUTATE>{"action":"define_object", "name":"...", "description":"...", "inputs":["in"], "outputs":["out"], "html":"...", "css":"...", "js":"assimilis.onInput(function(inputs){ /* inputs.in is the wired text */ assimilis.output('out', result); }); assimilis.save(data) keeps state; assimilis.data reads it."}</CANVAS_MUTATE>. It runs sandboxed (no network, no access to the page); inputs and outputs are text (JSON as text is fine). Existing types: ${loadObjectTypes().map((d) => d.id + ' (' + d.name + ')').slice(0, 20).join(', ') || 'none yet'}.\n` +
+      `[Assimilis World builder playbook]\n` +
+      `1. Understand the goal and who uses it; ask one short question only if the goal is truly unclear.\n` +
+      `2. Prefer one "build" over many small steps. Put a system with more than two parts in a sub-canvas with named inputs and outputs, so the main canvas stays tidy and the system can be wired like one object.\n` +
+      `3. Use records for anything people add to (stock, sales, customers, bookings), notes for instructions, AI Brains (with a "rolePrompt") for writing and judgement, and define_object for anything that computes, filters, shows or converts.\n` +
+      `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
+      `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
+      `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
 
@@ -4990,7 +5141,26 @@
     return display ? `<pre class="aw-math-src">${chatEsc(src)}</pre>` : `<code>${chatEsc(src)}</code>`;
   }
 
+  function planCardHtml(jsonStr, mut) {
+    const key = planKey(String(jsonStr).trim());
+    const bp = blueprintFromMutation(mut);
+    const objs = (bp.objects || []).slice(0, 14);
+    const done = builtPlans.has(key);
+    return `<div class="aw-plan-card" data-plan="${key}">
+        <div class="aw-plan-head">${svgIcon('layers', 15)}<strong>${chatEsc(bp.title || 'New system')}</strong><span class="o-muted">${(bp.objects || []).length} objects${(bp.inputs || []).length ? ' · ' + bp.inputs.length + ' in' : ''}${(bp.outputs || []).length ? ' · ' + bp.outputs.length + ' out' : ''}</span></div>
+        ${bp.description ? `<div class="aw-plan-desc">${chatEsc(String(bp.description).slice(0, 300))}</div>` : ''}
+        <div class="aw-plan-objs">${objs.map((o) => `<span>${chatEsc(o.title || o.type || '')}</span>`).join('')}</div>
+        <div class="aw-plan-actions">${done ? '<span class="pill">Built ✓</span><button class="aw-revert-btn" onclick="AssimilisWorld.undo()">Undo</button>'
+          : `<button class="o-btn go" onclick="AssimilisWorld.buildPlan('${key}')">Build it</button><span class="o-muted">Turn on "Build systems without asking" in Settings to skip this step.</span>`}</div>
+      </div>`;
+  }
+
   function mutationBadgeHtml(jsonStr) {
+    try {
+      const p = JSON.parse(String(jsonStr).trim());
+      const one = Array.isArray(p) ? p.find((m) => m && /^(build|blueprint)$/i.test(String(m.action || ''))) : (/^(build|blueprint)$/i.test(String(p && p.action || '')) ? p : null);
+      if (one) return planCardHtml(jsonStr, one);
+    } catch (_) {}
     let desc = 'Canvas Object Mutated';
     try {
       const parsed = JSON.parse(String(jsonStr).trim());
@@ -5003,6 +5173,7 @@
         if (act === 'edit_graph') return `Edit Graph Formulas (${m.id || ''})`;
         if (act === 'edit_math') return `Edit Math Formula (${m.expr || m.id || ''})`;
         if (act === 'connect' || act === 'wire') return `Connect Wire (${m.from || ''} ➔ ${m.to || ''})`;
+        if (act === 'define_object' || act === 'make_object') return `New object type: ${m.name || ''}`;
         return `${act} (${m.id || m.title || ''})`;
       });
       if (parts.length) desc = parts.join(' • ');
@@ -5353,7 +5524,8 @@
       time: Date.now(),
       objects: JSON.parse(JSON.stringify(state.objects || [])),
       wires: JSON.parse(JSON.stringify(state.wires || [])),
-      groups: JSON.parse(JSON.stringify(state.groups || []))
+      groups: JSON.parse(JSON.stringify(state.groups || [])),
+      ink: JSON.parse(JSON.stringify(state.ink || []))
     };
   }
 
@@ -5379,6 +5551,7 @@
     state.objects = previous.objects;
     state.wires = previous.wires;
     if (previous.groups) state.groups = previous.groups;
+    if (previous.ink) { state.ink = previous.ink; clearSelection(); renderInkNow(); }
 
     saveWorld();
     renderAllObjects();
@@ -5400,6 +5573,7 @@
     state.objects = next.objects;
     state.wires = next.wires;
     if (next.groups) state.groups = next.groups;
+    if (next.ink) { state.ink = next.ink; clearSelection(); renderInkNow(); }
 
     saveWorld();
     renderAllObjects();
@@ -5582,11 +5756,11 @@
   ];
 
   function conversationObjects() {
-    return state.objects.filter((o) => o.isConversation);
+    return rootState().objects.filter((o) => o.isConversation);
   }
 
   function activeConversation(create) {
-    let conv = getObject(state.activeConversationId);
+    let conv = getObject(rootState().activeConversationId);
     if ((!conv || !conv.isConversation) && create) conv = newConversation(true);
     return conv && conv.isConversation ? conv : null;
   }
@@ -5599,8 +5773,11 @@
     // Conversations live in a column to the left of the view, out of the way.
     const x = (r.width * 0.05 - state.panX) / state.zoom - 520;
     const y = (r.height * 0.1 - state.panY) / state.zoom + others.length * 40;
-    const conv = AssimilisWorld.spawnObject('ai', x, y, { title: 'Conversation ' + (others.length + 1), isConversation: true, groupId: 'grp-convo' });
-    state.activeConversationId = conv.id;
+    // Conversations belong to the whole canvas, even when started inside a sub-canvas.
+    const conv = navStack.length
+      ? withState(rootState(), () => { const c = createObjectData('ai', x, y, { title: 'Conversation ' + (others.length + 1), isConversation: true, groupId: 'grp-convo' }); state.objects.push(c); return c; })
+      : AssimilisWorld.spawnObject('ai', x, y, { title: 'Conversation ' + (others.length + 1), isConversation: true, groupId: 'grp-convo' });
+    rootState().activeConversationId = conv.id;
     renderSidebar();
     saveWorld();
     if (!silent) { openCommandPanel(true); flashCommandHint('New conversation'); }
@@ -8710,13 +8887,7 @@
     requestWireRender(draftWire);
   }
 
-  function renderInk() {
-    const svg = document.getElementById('worldInkSvg');
-    if (!svg) return;
-    svg.innerHTML = (state.ink || []).map((st) =>
-      `<path d="${escHtml(st.d)}" stroke="${escHtml(st.color)}" stroke-width="${Number(st.width) || 3}"></path>`
-    ).join('');
-  }
+  function renderInk() { renderInkNow(); }
 
   function renderEmptyState() {
     const empty = document.getElementById('worldEmptyState');
@@ -8913,8 +9084,1143 @@
     return el;
   }
 
+  // ==========================================================================
+  // Ink toolbox (owner, 2026-11-14): pen, pencil, marker, highlighter, brush, shapes (line, arrow, box, circle),
+  // eraser (whole strokes or part of a stroke), selection (lasso over ink and objects: move, delete, duplicate,
+  // recolour, make a sub-canvas), and the wire tool (draw from one object to another to connect them).
+  // Ink drawn inside an object sticks to it and moves with it.
+  // ==========================================================================
+  const INK_TOOLS = {
+    pen:         { label: 'Pen', icon: 'pen', key: 'p' },
+    pencil:      { label: 'Pencil', icon: 'pencil', key: 'n' },
+    marker:      { label: 'Marker', icon: 'marker', key: 'm' },
+    highlighter: { label: 'Highlighter', icon: 'highlighter', key: 'h' },
+    brush:       { label: 'Brush', icon: 'brush', key: 'b' },
+    line:        { label: 'Line', icon: 'line', key: 'l', shape: true },
+    arrow:       { label: 'Arrow', icon: 'arrow', key: 'a', shape: true },
+    rect:        { label: 'Box', icon: 'square', key: 'r', shape: true },
+    ellipse:     { label: 'Circle', icon: 'circle', key: 'o', shape: true },
+    eraser:      { label: 'Eraser', icon: 'eraser', key: 'e' },
+    select:      { label: 'Select', icon: 'cursor', key: 'v' },
+    wire:        { label: 'Wire', icon: 'plug', key: 'w' }
+  };
+  let inkTool = 'pen';
+  let eraserPart = false;              // false: erase whole strokes; true: erase only where you rub
+  const inkSel = { strokes: new Set(), objects: new Set() };
+  let spaceDown = false;
+  const f1 = (v) => (Math.round(v * 10) / 10).toString();
+
+  function smoothPathD(pts) {
+    if (!pts.length) return '';
+    if (pts.length === 1) return `M ${f1(pts[0][0])} ${f1(pts[0][1])} L ${f1(pts[0][0] + 0.1)} ${f1(pts[0][1])}`;
+    if (pts.length === 2) return `M ${f1(pts[0][0])} ${f1(pts[0][1])} L ${f1(pts[1][0])} ${f1(pts[1][1])}`;
+    let d = `M ${f1(pts[0][0])} ${f1(pts[0][1])}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      d += ` Q ${f1(pts[i][0])} ${f1(pts[i][1])}, ${f1((pts[i][0] + pts[i + 1][0]) / 2)} ${f1((pts[i][1] + pts[i + 1][1]) / 2)}`;
+    }
+    const last = pts[pts.length - 1];
+    return d + ` L ${f1(last[0])} ${f1(last[1])}`;
+  }
+
+  // Brush: a filled outline whose width follows pressure (or speed) and tapers at both ends.
+  function brushOutlineD(pts, width) {
+    if (pts.length < 2) return smoothPathD(pts);
+    const n = pts.length, left = [], right = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let dx = b[0] - a[0], dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+      const taper = Math.min(1, i / 4, (n - 1 - i) / 4 + 0.15);
+      const pressure = pts[i][2] > 0 ? pts[i][2] : 0.6;
+      const r = Math.max(0.6, width * (0.35 + 0.9 * pressure) * (0.25 + 0.75 * taper) / 2);
+      left.push([pts[i][0] - dy * r, pts[i][1] + dx * r]);
+      right.push([pts[i][0] + dy * r, pts[i][1] - dx * r]);
+    }
+    const ring = left.concat(right.reverse());
+    return smoothPathD(ring.concat([ring[0]])) + ' Z';
+  }
+
+  function shapeOf(tool, a, b, snap) {
+    let [x0, y0] = a, [x1, y1] = b;
+    if (snap && (tool === 'rect' || tool === 'ellipse')) { const s = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); x1 = x0 + Math.sign(x1 - x0 || 1) * s; y1 = y0 + Math.sign(y1 - y0 || 1) * s; }
+    if (snap && (tool === 'line' || tool === 'arrow')) { const ang = Math.round(Math.atan2(y1 - y0, x1 - x0) / (Math.PI / 4)) * (Math.PI / 4), len = Math.hypot(x1 - x0, y1 - y0); x1 = x0 + Math.cos(ang) * len; y1 = y0 + Math.sin(ang) * len; }
+    const samples = [];
+    let d = '';
+    if (tool === 'line' || tool === 'arrow') {
+      d = `M ${f1(x0)} ${f1(y0)} L ${f1(x1)} ${f1(y1)}`;
+      if (tool === 'arrow') {
+        const ang = Math.atan2(y1 - y0, x1 - x0), h = Math.max(10, Math.min(28, Math.hypot(x1 - x0, y1 - y0) * 0.25));
+        d += ` M ${f1(x1 - h * Math.cos(ang - 0.45))} ${f1(y1 - h * Math.sin(ang - 0.45))} L ${f1(x1)} ${f1(y1)} L ${f1(x1 - h * Math.cos(ang + 0.45))} ${f1(y1 - h * Math.sin(ang + 0.45))}`;
+      }
+      for (let i = 0; i <= 12; i++) samples.push([x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * i / 12]);
+    } else if (tool === 'rect') {
+      d = `M ${f1(x0)} ${f1(y0)} H ${f1(x1)} V ${f1(y1)} H ${f1(x0)} Z`;
+      [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].forEach((p, i, arr) => { if (i) for (let k = 1; k <= 8; k++) samples.push([arr[i - 1][0] + (p[0] - arr[i - 1][0]) * k / 8, arr[i - 1][1] + (p[1] - arr[i - 1][1]) * k / 8]); });
+    } else {
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = Math.abs(x1 - x0) / 2 || 0.5, ry = Math.abs(y1 - y0) / 2 || 0.5;
+      d = `M ${f1(cx - rx)} ${f1(cy)} A ${f1(rx)} ${f1(ry)} 0 1 0 ${f1(cx + rx)} ${f1(cy)} A ${f1(rx)} ${f1(ry)} 0 1 0 ${f1(cx - rx)} ${f1(cy)} Z`;
+      for (let i = 0; i <= 32; i++) samples.push([cx + rx * Math.cos(i / 32 * Math.PI * 2), cy + ry * Math.sin(i / 32 * Math.PI * 2)]);
+    }
+    return { d, samples };
+  }
+
+  // Older strokes only have a path: read its coordinate pairs back.
+  function strokePoints(s) {
+    if (Array.isArray(s.pts) && s.pts.length) return s.pts;
+    const nums = String(s.d || '').match(/-?\d+(?:\.\d+)?/g) || [];
+    const out = [];
+    for (let i = 0; i + 1 < nums.length; i += 2) out.push([+nums[i], +nums[i + 1]]);
+    return out;
+  }
+  function strokeOffset(s) {
+    if (!s.attach) return [0, 0];
+    const o = getObject(s.attach);
+    return o ? [o.x - (s.ax || 0), o.y - (s.ay || 0)] : [0, 0];
+  }
+  function shiftStroke(s, dx, dy) {
+    if (Array.isArray(s.pts)) s.pts = s.pts.map((p) => [p[0] + dx, p[1] + dy].concat(p.slice(2)));
+    if (Array.isArray(s.hit)) s.hit = s.hit.map((p) => [p[0] + dx, p[1] + dy]);
+    let i = 0;
+    // Shift every x,y pair; arcs ("A rx ry rot large sweep x y") keep their radii and flags.
+    s.d = String(s.d || '').replace(/([MLQHVAZ])([^MLQHVAZ]*)/gi, (_, cmd, args) => {
+      const n = (args.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+      const C = cmd.toUpperCase();
+      if (C === 'Z') return cmd + args;
+      if (C === 'H') return 'H ' + n.map((v) => f1(v + dx)).join(' ') + ' ';
+      if (C === 'V') return 'V ' + n.map((v) => f1(v + dy)).join(' ') + ' ';
+      if (C === 'A') return 'A ' + [n[0], n[1], n[2], n[3], n[4]].map(String).join(' ') + ' ' + f1(n[5] + dx) + ' ' + f1(n[6] + dy) + ' ';
+      i = 0;
+      return C + ' ' + n.map((v) => f1(v + ((i++ % 2) ? dy : dx))).join(' ') + ' ';
+    });
+  }
+  function hitPoints(s) { const pts = Array.isArray(s.hit) && s.hit.length ? s.hit : strokePoints(s); const [ox, oy] = strokeOffset(s); return ox || oy ? pts.map((p) => [p[0] + ox, p[1] + oy]) : pts; }
+  function distToSeg(p, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  }
+  function strokeNear(s, p, r) {
+    const pts = hitPoints(s);
+    if (pts.length === 1) return Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) <= r + (s.width || 3) / 2;
+    for (let i = 1; i < pts.length; i++) if (distToSeg(p, pts[i - 1], pts[i]) <= r + (s.width || 3) / 2) return true;
+    return false;
+  }
+  function pointInPoly(p, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi || 1e-9) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function objectAt(p) {
+    const list = [...state.objects].filter((o) => !(o.isConversation && !o.pinned) && o.type !== 'frame').sort((a, b) => (b.z || 0) - (a.z || 0));
+    return list.find((o) => p[0] >= o.x && p[0] <= o.x + o.w && p[1] >= o.y && p[1] <= o.y + o.h) || null;
+  }
+
+  function inkStyleFor(tool) {
+    const w = inkWidth;
+    switch (tool) {
+      case 'pencil': return { width: Math.max(1, w * 0.6), opacity: 0.82, cap: 'round' };
+      case 'marker': return { width: Math.max(4, w * 2.4), opacity: 0.95, cap: 'round' };
+      case 'highlighter': return { width: Math.max(10, w * 4.5), opacity: 0.32, cap: 'butt', hl: true };
+      case 'brush': return { width: Math.max(2, w * 2), opacity: 1, fill: true };
+      default: return { width: w, opacity: 1, cap: 'round' };
+    }
+  }
+
+  function renderInkNow() {
+    const svg = document.getElementById('worldInkSvg');
+    if (!svg) return;
+    svg.innerHTML = (state.ink || []).map((st) => {
+      const [ox, oy] = strokeOffset(st);
+      const tr = ox || oy ? ` transform="translate(${f1(ox)} ${f1(oy)})"` : '';
+      const sel = inkSel.strokes.has(st.id) ? ' sel' : '';
+      const op = st.opacity != null && st.opacity !== 1 ? ` opacity="${st.opacity}"` : '';
+      if (st.fill) return `<path class="ink-fill${sel}" d="${escHtml(st.d)}" fill="${escHtml(st.color)}"${op}${tr}></path>`;
+      return `<path class="${st.hl ? 'ink-hl' : ''}${sel}" d="${escHtml(st.d)}" stroke="${escHtml(st.color)}" stroke-width="${Number(st.width) || 3}" stroke-linecap="${st.cap || 'round'}"${op}${tr}></path>`;
+    }).join('') + (inkSelDraft ? `<path class="ink-lasso" d="${escHtml(inkSelDraft)}"></path>` : '');
+  }
+  let inkSelDraft = '';
+  let inkRaf = 0;
+  function requestInkRender() { if (!inkRaf) inkRaf = raf(() => { inkRaf = 0; renderInkNow(); }); }
+
+  // ---- selection ------------------------------------------------------------------------------------------
+  function clearSelection() {
+    inkSel.strokes.clear(); inkSel.objects.clear(); inkSelDraft = '';
+    if (typeof document !== 'undefined') document.querySelectorAll('.obj.ink-selected').forEach((el) => el.classList.remove('ink-selected'));
+    renderSelectionBar();
+  }
+  function markSelectedObjects() {
+    document.querySelectorAll('.obj.ink-selected').forEach((el) => el.classList.remove('ink-selected'));
+    inkSel.objects.forEach((id) => { const el = document.getElementById('dom-' + id); if (el) el.classList.add('ink-selected'); });
+  }
+  function selectInPolygon(poly) {
+    inkSel.strokes.clear(); inkSel.objects.clear();
+    (state.ink || []).forEach((s) => {
+      const pts = hitPoints(s);
+      if (!pts.length) return;
+      const inside = pts.filter((p) => pointInPoly(p, poly)).length;
+      if (inside / pts.length >= 0.6) inkSel.strokes.add(s.id);
+    });
+    state.objects.forEach((o) => {
+      if (o.isConversation && !o.pinned) return;
+      if (pointInPoly([o.x + o.w / 2, o.y + Math.min(o.h, 120) / 2], poly)) inkSel.objects.add(o.id);
+    });
+    markSelectedObjects();
+    renderSelectionBar();
+  }
+  function selectionBounds() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    (state.ink || []).filter((s) => inkSel.strokes.has(s.id)).forEach((s) => hitPoints(s).forEach((p) => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }));
+    inkSel.objects.forEach((id) => { const o = getObject(id); if (o) { x0 = Math.min(x0, o.x); y0 = Math.min(y0, o.y); x1 = Math.max(x1, o.x + o.w); y1 = Math.max(y1, o.y + o.h); } });
+    return x0 === Infinity ? null : { x0, y0, x1, y1 };
+  }
+  function selectionCount() { return inkSel.strokes.size + inkSel.objects.size; }
+  function renderSelectionBar() {
+    const bar = document.getElementById('inkSelBar');
+    if (!bar) return;
+    const n = selectionCount();
+    bar.classList.toggle('hidden', !n);
+    if (!n) { bar.innerHTML = ''; return; }
+    bar.innerHTML = `<span class="o-muted">${n} selected</span>
+      <button class="aw-btn" onclick="AssimilisWorld.duplicateSelection()" title="Duplicate (Ctrl+D)">${svgIcon('layers', 14)}<span class="lbl">Duplicate</span></button>
+      ${inkSel.objects.size ? `<button class="aw-btn" onclick="AssimilisWorld.selectionToSubcanvas()" title="Put the selected objects in a sub-canvas">${svgIcon('frame', 14)}<span class="lbl">Sub-canvas</span></button>` : ''}
+      ${inkSel.objects.size ? `<button class="aw-btn" onclick="AssimilisWorld.askAboutSelection()" title="Ask Assimilis about the selection">${svgIcon('spark', 14)}<span class="lbl">Ask</span></button>` : ''}
+      <button class="aw-btn" onclick="AssimilisWorld.deleteSelection()" title="Delete (Del)">${svgIcon('trash', 14)}</button>`;
+  }
+  function moveSelection(dx, dy) {
+    (state.ink || []).forEach((s) => { if (inkSel.strokes.has(s.id) && !(s.attach && inkSel.objects.has(s.attach))) shiftStroke(s, dx, dy); });
+    inkSel.objects.forEach((id) => {
+      const o = getObject(id); if (!o) return;
+      o.x += dx; o.y += dy;
+      const el = document.getElementById('dom-' + id);
+      if (el) { el.style.left = o.x + 'px'; el.style.top = o.y + 'px'; }
+    });
+    requestInkRender(); requestWireRender();
+  }
+
+  function cloneObjectsInto(ids, dx, dy) {
+    const map = new Map();
+    const made = [];
+    ids.forEach((id) => {
+      const o = getObject(id);
+      if (!o || o.isConversation) return;
+      const copy = JSON.parse(JSON.stringify(o));
+      copy.id = uid('obj-' + o.type);
+      copy.x = o.x + dx; copy.y = o.y + dy; copy.z = (zCounter += 1);
+      if (copy.type === 'ai') { copy.sessionId = null; copy.messages = []; copy.busy = false; }
+      if (copy.type === 'records') copy.collection = (copy.collection || 'custom') + '-copy-' + Math.random().toString(36).slice(2, 6);
+      if (copy.title) copy.title = copy.title.replace(/( copy)?$/, ' copy');
+      state.objects.push(copy);
+      map.set(id, copy.id);
+      made.push(copy);
+    });
+    state.wires.slice().forEach((w) => {
+      if (map.has(w.from) && map.has(w.to)) state.wires.push(Object.assign({}, w, { id: uid('conn'), from: map.get(w.from), to: map.get(w.to) }));
+    });
+    return { map, made };
+  }
+
+  function duplicateSelection() {
+    const n = selectionCount();
+    if (!n && selectedObjId) { inkSel.objects.add(selectedObjId); }
+    if (!selectionCount()) { toast('Select something to duplicate'); return; }
+    pushHistorySnapshot('Duplicate');
+    const dx = 40, dy = 40;
+    const newStrokes = [];
+    (state.ink || []).filter((s) => inkSel.strokes.has(s.id)).forEach((s) => {
+      const c = JSON.parse(JSON.stringify(s)); c.id = uid('ink');
+      if (!(c.attach && inkSel.objects.has(c.attach))) shiftStroke(c, dx, dy);
+      newStrokes.push(c);
+    });
+    const { map } = cloneObjectsInto([...inkSel.objects], dx, dy);
+    newStrokes.forEach((c) => { if (c.attach && map.has(c.attach)) { c.attach = map.get(c.attach); c.ax -= dx; c.ay -= dy; } state.ink.push(c); });
+    inkSel.strokes = new Set(newStrokes.map((c) => c.id));
+    inkSel.objects = new Set(map.values());
+    saveWorld(); renderAllObjects(); renderWires(); renderInkNow(); markSelectedObjects(); renderSelectionBar(); renderSidebar();
+    toast(`Duplicated ${selectionCount()} item${selectionCount() === 1 ? '' : 's'}`);
+  }
+
+  function deleteSelection() {
+    if (!selectionCount()) return;
+    pushHistorySnapshot('Delete selection');
+    state.ink = (state.ink || []).filter((s) => !inkSel.strokes.has(s.id));
+    const gone = new Set(inkSel.objects);
+    state.objects = state.objects.filter((o) => !gone.has(o.id));
+    state.wires = state.wires.filter((w) => !gone.has(w.from) && !gone.has(w.to));
+    clearSelection();
+    saveWorld(); renderAllObjects(); renderWires(); renderInkNow(); renderSidebar(); renderEmptyState();
+  }
+
+  // The selected objects (and the wires between them) move into a new sub-canvas; wires that crossed the edge
+  // now go through its Input and Output ports.
+  function selectionToSubcanvas() {
+    const ids = [...inkSel.objects].filter((id) => { const o = getObject(id); return o && !o.isConversation; });
+    if (!ids.length) { toast('Select objects first'); return null; }
+    pushHistorySnapshot('Make sub-canvas');
+    const set = new Set(ids);
+    const objs = ids.map(getObject);
+    const b = { x0: Math.min(...objs.map((o) => o.x)), y0: Math.min(...objs.map((o) => o.y)) };
+    const sub = createObjectData('subcanvas', b.x0, b.y0, { title: 'Sub-canvas' });
+    const inner = ensureInner(sub);
+    objs.forEach((o) => { o.x = o.x - b.x0 + 360; o.y = o.y - b.y0 + 60; inner.objects.push(o); });
+    const keep = [];
+    state.wires.forEach((w) => {
+      const a = set.has(w.from), c = set.has(w.to);
+      if (a && c) inner.wires.push(w);
+      else if (!a && c) {
+        const target = getObject(w.to);
+        const name = portSlug((getObject(w.from) || {}).title || 'in') || 'in';
+        let pin = inner.objects.find((o) => o.type === 'port_in' && o.portName === name);
+        if (!pin) { pin = createObjectData('port_in', 40, 60 + inner.objects.filter((o) => o.type === 'port_in').length * 250, { portName: name, title: 'Input · ' + name }); inner.objects.push(pin); }
+        inner.wires.push({ id: uid('conn'), from: pin.id, to: target.id, fromPort: 'out', toPort: w.toPort || 'in' });
+        keep.push(Object.assign({}, w, { to: sub.id, toPort: name === 'in' ? 'in' : 'in_' + name }));
+      } else if (a && !c) {
+        const source = getObject(w.from);
+        const name = portSlug(source.title || 'out') || 'out';
+        let pout = inner.objects.find((o) => o.type === 'port_out' && o.portName === name);
+        if (!pout) { const maxX = Math.max(...inner.objects.map((o) => o.x + o.w)); pout = createObjectData('port_out', maxX + 120, 60 + inner.objects.filter((o) => o.type === 'port_out').length * 250, { portName: name, title: 'Output · ' + name }); inner.objects.push(pout); }
+        inner.wires.push({ id: uid('conn'), from: source.id, to: pout.id, fromPort: w.fromPort || 'out', toPort: 'in' });
+        keep.push(Object.assign({}, w, { from: sub.id, fromPort: name === 'out' ? 'out' : 'out_' + name }));
+      } else keep.push(w);
+    });
+    state.objects = state.objects.filter((o) => !set.has(o.id));
+    // Ink that was stuck to the moved objects goes with them.
+    inner.ink = (state.ink || []).filter((s) => s.attach && set.has(s.attach)).map((s) => Object.assign({}, s, { ax: s.ax - b.x0 + 360, ay: s.ay - b.y0 + 60 }));
+    state.ink = (state.ink || []).filter((s) => !(s.attach && set.has(s.attach)));
+    state.objects.push(sub);
+    state.wires = keep;
+    syncSubcanvasPorts(sub);
+    clearSelection();
+    saveWorld(); renderAllObjects(); renderWires(); renderInkNow(); renderSidebar();
+    toast('Made a sub-canvas · double-click it to open');
+    return sub;
+  }
+
+  function setInkTool(tool) {
+    if (!INK_TOOLS[tool]) return;
+    if (tool === 'eraser' && inkTool === 'eraser') eraserPart = !eraserPart;      // second click: other eraser
+    inkTool = tool;
+    if (tool !== 'select') clearSelection();
+    const vp = document.getElementById('worldViewport');
+    if (vp) vp.dataset.inkTool = tool;
+    const lbl = document.getElementById('inkToolLbl'), ico = document.getElementById('inkToolIco');
+    const main = ['eraser', 'select', 'wire'].includes(tool) ? null : INK_TOOLS[tool];
+    if (main && lbl) lbl.textContent = main.label;
+    if (main && ico) ico.innerHTML = svgIcon(main.icon, 15);
+    document.querySelectorAll('#worldInkBar [data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool || (b.id === 'inkToolBtn' && !!main)));
+    const er = document.querySelector('#worldInkBar [data-tool="eraser"]');
+    if (er) er.title = eraserPart ? 'Eraser: part of a stroke (click again for whole strokes)' : 'Eraser: whole strokes (click again to erase only where you rub)';
+    if (er) er.classList.toggle('part', eraserPart);
+  }
+
+  function openInkToolMenu(ev) {
+    if (ev) ev.stopPropagation();
+    const btn = document.getElementById('inkToolBtn');
+    const host = document.getElementById('menuHost');
+    if (!btn || !host) return;
+    if (host.innerHTML && host.dataset.anchor === 'inkToolBtn') { closeMenus(); return; }
+    const r = btn.getBoundingClientRect();
+    const items = ['pen', 'pencil', 'marker', 'highlighter', 'brush', 'line', 'arrow', 'rect', 'ellipse'];
+    host.dataset.anchor = 'inkToolBtn';
+    host.innerHTML = `<div class="aw-menu aw-ink-tools" style="left:${Math.max(8, r.left)}px;bottom:${Math.round(window.innerHeight - r.top + 6)}px" onclick="event.stopPropagation()">
+      <div class="aw-menu-label">Draw</div>${items.slice(0, 5).map((t) => `<button class="${t === inkTool ? 'on' : ''}" onclick="AssimilisWorld.setInkTool('${t}');AssimilisWorld.closeMenus()"><span class="ico">${svgIcon(INK_TOOLS[t].icon, 16)}</span><div><strong>${INK_TOOLS[t].label}</strong></div><kbd>${INK_TOOLS[t].key.toUpperCase()}</kbd></button>`).join('')}
+      <hr><div class="aw-menu-label">Shapes (Shift keeps them straight)</div>${items.slice(5).map((t) => `<button class="${t === inkTool ? 'on' : ''}" onclick="AssimilisWorld.setInkTool('${t}');AssimilisWorld.closeMenus()"><span class="ico">${svgIcon(INK_TOOLS[t].icon, 16)}</span><div><strong>${INK_TOOLS[t].label}</strong></div><kbd>${INK_TOOLS[t].key.toUpperCase()}</kbd></button>`).join('')}
+    </div>`;
+  }
+
+  // One pointer gesture in draw mode.
+  function inkPointerDown(e, inkCap) {
+    if (e.button === 1 || spaceDown) { startCanvasPan(e); return; }      // middle button or Space: move around
+    e.preventDefault(); e.stopPropagation();
+    try { inkCap.setPointerCapture(e.pointerId); } catch (_) {}
+    const w0 = clientToWorld(e.clientX, e.clientY);
+    const p0 = [w0.x, w0.y, e.pressure || 0];
+    const tool = inkTool;
+    const cleanup = (onMove, onUp) => { inkCap.removeEventListener('pointermove', onMove); inkCap.removeEventListener('pointerup', onUp); inkCap.removeEventListener('pointercancel', onUp); };
+
+    if (tool === 'eraser') {
+      pushHistorySnapshot('Erase');
+      const r = 10 / state.zoom;
+      const rub = (p) => {
+        if (!eraserPart) {
+          const before = state.ink.length;
+          state.ink = state.ink.filter((s) => !strokeNear(s, p, r));
+          if (state.ink.length !== before) requestInkRender();
+          return;
+        }
+        const next = [];
+        let changed = false;
+        state.ink.forEach((s) => {
+          if (!strokeNear(s, p, r)) { next.push(s); return; }
+          changed = true;
+          if (!Array.isArray(s.pts) || s.fill || s.shape) return;          // shapes and brush strokes go whole
+          const [ox, oy] = strokeOffset(s);
+          let run = [];
+          const runs = [];
+          s.pts.forEach((q) => { if (Math.hypot(q[0] + ox - p[0], q[1] + oy - p[1]) <= r + s.width / 2) { if (run.length > 1) runs.push(run); run = []; } else run.push(q); });
+          if (run.length > 1) runs.push(run);
+          runs.forEach((pts) => next.push(Object.assign({}, s, { id: uid('ink'), pts, d: smoothPathD(pts) })));
+        });
+        if (changed) { state.ink = next; requestInkRender(); }
+      };
+      rub(p0);
+      const onMove = (ev) => { const w = clientToWorld(ev.clientX, ev.clientY); rub([w.x, w.y]); };
+      const onUp = () => { cleanup(onMove, onUp); saveWorld(); };
+      inkCap.addEventListener('pointermove', onMove); inkCap.addEventListener('pointerup', onUp); inkCap.addEventListener('pointercancel', onUp);
+      return;
+    }
+
+    if (tool === 'select') {
+      const b = selectionBounds();
+      if (b && selectionCount() && w0.x >= b.x0 - 6 && w0.x <= b.x1 + 6 && w0.y >= b.y0 - 6 && w0.y <= b.y1 + 6) {
+        pushHistorySnapshot('Move selection');
+        let last = [w0.x, w0.y];
+        const onMove = (ev) => { const w = clientToWorld(ev.clientX, ev.clientY); moveSelection(w.x - last[0], w.y - last[1]); last = [w.x, w.y]; };
+        const onUp = () => { cleanup(onMove, onUp); saveWorld(); renderWires(); };
+        inkCap.addEventListener('pointermove', onMove); inkCap.addEventListener('pointerup', onUp); inkCap.addEventListener('pointercancel', onUp);
+        return;
+      }
+      const poly = [[w0.x, w0.y]];
+      const onMove = (ev) => { const w = clientToWorld(ev.clientX, ev.clientY); poly.push([w.x, w.y]); inkSelDraft = smoothPathD(poly) + ' Z'; requestInkRender(); };
+      const onUp = () => {
+        cleanup(onMove, onUp);
+        inkSelDraft = '';
+        if (poly.length < 3) {                                          // a click: pick the object or stroke under it
+          inkSel.strokes.clear(); inkSel.objects.clear();
+          const s = [...state.ink].reverse().find((x) => strokeNear(x, [w0.x, w0.y], 8 / state.zoom));
+          const o = !s && objectAt([w0.x, w0.y]);
+          if (s) inkSel.strokes.add(s.id); else if (o) inkSel.objects.add(o.id);
+          markSelectedObjects(); renderSelectionBar();
+        } else selectInPolygon(poly);
+        renderInkNow();
+      };
+      inkCap.addEventListener('pointermove', onMove); inkCap.addEventListener('pointerup', onUp); inkCap.addEventListener('pointercancel', onUp);
+      return;
+    }
+
+    if (tool === 'wire') {
+      const from = objectAt([w0.x, w0.y]);
+      const pts = [p0];
+      const onMove = (ev) => { const w = clientToWorld(ev.clientX, ev.clientY); pts.push([w.x, w.y]); inkSelDraft = smoothPathD(pts); requestInkRender(); };
+      const onUp = (ev) => {
+        cleanup(onMove, onUp);
+        inkSelDraft = ''; renderInkNow();
+        const w = clientToWorld(ev.clientX, ev.clientY);
+        const to = objectAt([w.x, w.y]);
+        if (!from || !to || from.id === to.id) { toast('Draw from one object to another to wire them'); return; }
+        const outKey = Object.keys(getObjectPorts(from)).find((k) => getObjectPorts(from)[k].mode !== 'in') || 'out';
+        const inKey = Object.keys(getObjectPorts(to)).find((k) => getObjectPorts(to)[k].mode !== 'out') || 'in';
+        if (connectObjects(from.id, to.id, outKey, inKey) !== false) toast(`Wired ${from.title} → ${to.title}`);
+        renderWires();
+      };
+      inkCap.addEventListener('pointermove', onMove); inkCap.addEventListener('pointerup', onUp); inkCap.addEventListener('pointercancel', onUp);
+      return;
+    }
+
+    // Drawing tools and shapes.
+    pushHistorySnapshot(INK_TOOLS[tool].label);
+    const style = inkStyleFor(tool);
+    const stroke = { id: uid('ink'), tool, color: tool === 'highlighter' && /^#?f{3,6}$/i.test(String(inkColor).replace('#', '')) ? '#f5e663' : inkColor, width: style.width, opacity: style.opacity, cap: style.cap };
+    if (style.hl) stroke.hl = true;
+    if (style.fill) stroke.fill = true;
+    if (INK_TOOLS[tool].shape) stroke.shape = tool;
+    const pts = [p0];
+    stroke.pts = pts;
+    stroke.d = smoothPathD(pts);
+    state.ink.push(stroke);
+    requestInkRender();
+    const onMove = (ev) => {
+      ev.preventDefault();
+      const list = typeof ev.getCoalescedEvents === 'function' ? ev.getCoalescedEvents() : [ev];
+      list.forEach((ce) => { const w = clientToWorld(ce.clientX, ce.clientY); pts.push([w.x, w.y, ce.pressure || 0]); });
+      if (stroke.shape) { const s = shapeOf(tool, pts[0], pts[pts.length - 1], ev.shiftKey); stroke.d = s.d; stroke.hit = s.samples; }
+      else stroke.d = stroke.fill ? brushOutlineD(pts, stroke.width) : smoothPathD(pts);
+      requestInkRender();
+    };
+    const onUp = (ev) => {
+      cleanup(onMove, onUp);
+      if (stroke.shape) { const s = shapeOf(tool, pts[0], pts[pts.length - 1], ev && ev.shiftKey); stroke.d = s.d; stroke.hit = s.samples; stroke.pts = [pts[0].slice(0, 2), pts[pts.length - 1].slice(0, 2)]; }
+      else stroke.pts = pts.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10].concat(stroke.fill && p[2] ? [Math.round(p[2] * 100) / 100] : []));
+      // Ink drawn inside an object sticks to it.
+      const hp = stroke.hit || stroke.pts;
+      const host = hp.length ? objectAt(hp[0]) : null;
+      if (host && host.type !== 'frame' && hp.every((p) => p[0] >= host.x && p[0] <= host.x + host.w && p[1] >= host.y && p[1] <= host.y + host.h)) {
+        stroke.attach = host.id; stroke.ax = host.x; stroke.ay = host.y;
+      }
+      renderInkNow();
+      saveWorld();
+    };
+    inkCap.addEventListener('pointermove', onMove); inkCap.addEventListener('pointerup', onUp); inkCap.addEventListener('pointercancel', onUp);
+  }
+
+  // ==========================================================================
+  // Custom objects: new object types made by the AI or by people (the object-making skill, owner 2026-11-14).
+  // A type is a small app (HTML, CSS, JS) with named inputs and outputs. Each object of that type runs in a
+  // sandboxed frame (scripts only: no access to the World, this site, cookies or the network) and talks through
+  // window.assimilis: onInput(fn), output(name, value), save(data), data. Types live in this browser's library
+  // and every object keeps a copy of its type, so a canvas keeps working wherever it is opened.
+  // ==========================================================================
+  const OBJECT_TYPES_KEY = 'assimilis-object-types';
+  const CUSTOM_MAX_CODE = 60000;
+
+  function loadObjectTypes() {
+    try { const a = JSON.parse(localStorage.getItem(OBJECT_TYPES_KEY) || '[]'); return Array.isArray(a) ? a.filter((d) => d && d.id) : []; }
+    catch (_) { return []; }
+  }
+  function saveObjectTypes(list) { try { localStorage.setItem(OBJECT_TYPES_KEY, JSON.stringify(list.slice(-80))); } catch (_) {} }
+
+  function typeSlug(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); }
+
+  function cleanObjectDef(raw) {
+    if (!raw || typeof raw !== 'object') throw new Error('An object type needs a name and code');
+    const name = String(raw.name || raw.title || '').trim().slice(0, 60);
+    if (!name) throw new Error('An object type needs a name');
+    const names = (v, d) => {
+      const list = (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => portSlug(x)).filter(Boolean);
+      return [...new Set(list.length ? list : [d])].slice(0, 8);
+    };
+    const html = String(raw.html || ''), css = String(raw.css || ''), js = String(raw.js || raw.script || '');
+    if (html.length + css.length + js.length > CUSTOM_MAX_CODE) throw new Error('That object is too big (60 KB of code at most)');
+    if (!html.trim() && !js.trim()) throw new Error('An object type needs HTML or JavaScript');
+    return {
+      id: 'ot-' + (typeSlug(raw.id && String(raw.id).replace(/^ot-/, '')) || typeSlug(name) || uid('t')),
+      name, description: String(raw.description || '').slice(0, 400),
+      glyph: ICON_PATHS[raw.glyph] ? raw.glyph : 'chip',
+      inputs: Array.isArray(raw.inputs) && !raw.inputs.length ? [] : names(raw.inputs, 'in'),
+      outputs: names(raw.outputs, 'out'),
+      html, css, js,
+      w: Math.max(240, Math.min(900, Number(raw.w) || 420)), h: Math.max(180, Math.min(900, Number(raw.h) || 340)),
+      author: raw.author === 'you' ? 'you' : 'ai', updatedAt: Date.now()
+    };
+  }
+
+  function defineObjectType(raw) {
+    const def = cleanObjectDef(raw);
+    const list = loadObjectTypes();
+    const prev = list.find((d) => d.id === def.id);
+    def.version = ((prev && prev.version) || 0) + 1;
+    saveObjectTypes(list.filter((d) => d.id !== def.id).concat([def]));
+    pushObjectTypes();
+    // Objects of this type on the canvas you are looking at take the new version.
+    state.objects.filter((o) => o.type === 'custom' && o.defId === def.id).forEach((o) => {
+      o.def = JSON.parse(JSON.stringify(def)); o._portSig = ''; syncCustomPorts(o); rebuildObjectElement(o);
+    });
+    return def;
+  }
+
+  function findObjectType(ref) {
+    const r = String(ref || '').trim();
+    if (!r) return null;
+    const list = loadObjectTypes();
+    return list.find((d) => d.id === r || d.id === 'ot-' + typeSlug(r.replace(/^ot-/, ''))) || list.find((d) => d.name.toLowerCase() === r.toLowerCase()) || null;
+  }
+
+  const customInKey = (n) => (n === 'in' ? 'in' : 'in_' + n);
+  const customOutKey = (n) => (n === 'out' ? 'out' : 'out_' + n);
+
+  function syncCustomPorts(obj) {
+    const def = obj.def || {};
+    const ins = def.inputs || ['in'], outs = def.outputs || ['out'];
+    const sig = ins.join(',') + '|' + outs.join(',');
+    if (obj._portSig === sig && obj.ports) return;
+    const ports = {};
+    ins.forEach((n, i) => { ports[customInKey(n)] = { mode: 'in', label: n.toUpperCase().slice(0, 12), side: 'left', top: 12 + 30 * i }; });
+    outs.forEach((n, i) => { ports[customOutKey(n)] = { mode: 'out', label: n.toUpperCase().slice(0, 12), side: 'right', top: 12 + 30 * i }; });
+    obj.ports = ports;
+    obj._portSig = sig;
+  }
+
+  function customInputs(obj) {
+    const m = {};
+    ((obj.def && obj.def.inputs) || []).forEach((n) => { m[n] = getPortInputData(obj.id, customInKey(n)); });
+    return m;
+  }
+
+  function customOutput(obj, portId) {
+    const outs = (obj.def && obj.def.outputs) || ['out'];
+    const name = outs.find((n) => customOutKey(n) === (portId || 'out')) || outs[0];
+    const v = (obj.outputs || {})[name];
+    return v == null ? '' : String(v);
+  }
+
+  function customThemeCss() {
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement) : null;
+    const v = (k, d) => (cs && cs.getPropertyValue(k).trim()) || d;
+    return `:root{color-scheme:${document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'};--bg:${v('--bg', '#121820')};--panel:${v('--panel', '#181d29')};--panel2:${v('--panel2', '#1c2230')};--line:${v('--line2', '#343c4f')};--text:${v('--text', '#e8eaee')};--muted:${v('--muted', '#9aa3b2')};--accent:${v('--accent', '#3d8c6e')}}` +
+      'html,body{margin:0;padding:0;background:transparent;color:var(--text);font:13px/1.45 Inter,"Segoe UI",system-ui,sans-serif}' +
+      'body{padding:10px;box-sizing:border-box}button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}' +
+      'button:hover{border-color:var(--accent)}input,select,textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;box-sizing:border-box}' +
+      'table{border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}';
+  }
+
+  const CUSTOM_RUNTIME = `(function(){var L=[],I={},D={};window.assimilis={get inputs(){return I},get data(){return D},
+onInput:function(f){L.push(f);try{f(I)}catch(e){console.error(e)}},
+output:function(n,v){parent.postMessage({__assimilis:'out',name:String(n||'out'),value:typeof v==='string'?v:JSON.stringify(v)},'*')},
+save:function(d){D=d;parent.postMessage({__assimilis:'save',data:d},'*')}};
+addEventListener('message',function(e){var m=e.data;if(!m||m.__assimilis!=='in')return;I=m.inputs||{};if(m.data)D=m.data;L.forEach(function(f){try{f(I)}catch(err){console.error(err)}})});
+addEventListener('error',function(e){parent.postMessage({__assimilis:'error',message:String(e.message||e)},'*')});
+parent.postMessage({__assimilis:'ready'},'*')})();`;
+
+  function customSrcdoc(obj) {
+    const def = obj.def || {};
+    const safeScript = (t) => String(t || '').replace(/<\/script/gi, '<\\/script');
+    return `<!doctype html><html><head><meta charset="utf-8"><style>${customThemeCss()}${String(def.css || '').replace(/<\/style/gi, '')}</style></head>` +
+      `<body>${def.html || ''}<script>${CUSTOM_RUNTIME}</script><script>${safeScript(def.js)}</script></body></html>`;
+  }
+
+  function buildCustomBodyHtml(obj) {
+    const def = obj.def;
+    if (!def) return '<div class="o-muted" style="padding:12px">This object\'s type is missing. Ask Assimilis to make it again.</div>';
+    return `<div class="cust-shell">
+        <iframe class="cust-frame" id="cw-${obj.id}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escHtml(def.name)}" srcdoc="${escHtml(customSrcdoc(obj))}"></iframe>
+        <div class="cust-bar"><span class="o-muted">${escHtml(def.name)} · v${def.version || 1} · made by ${def.author === 'you' ? 'you' : 'Assimilis'}</span>
+          ${obj.customError ? `<span class="cust-err" title="${escHtml(obj.customError)}">error</span>` : ''}
+          <button class="o-btn" onclick="AssimilisWorld.openObjectMaker('${escHtml(def.id)}', '${obj.id}')">${svgIcon('edit', 12)}Edit</button></div>
+      </div>`;
+  }
+
+  function postCustomInputs(obj) {
+    const f = document.getElementById('cw-' + obj.id);
+    if (f && f.contentWindow) f.contentWindow.postMessage({ __assimilis: 'in', inputs: customInputs(obj), data: obj.data || {} }, '*');
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('message', (e) => {
+      const m = e.data;
+      if (!m || typeof m.__assimilis !== 'string' || m.__assimilis === 'in') return;
+      const obj = state.objects.find((o) => o.type === 'custom' && (document.getElementById('cw-' + o.id) || {}).contentWindow === e.source);
+      if (!obj) return;
+      if (m.__assimilis === 'ready') { postCustomInputs(obj); return; }
+      if (m.__assimilis === 'out') {
+        const outs = (obj.def && obj.def.outputs) || ['out'];
+        const name = outs.includes(portSlug(m.name)) ? portSlug(m.name) : outs[0];
+        obj.outputs = obj.outputs || {};
+        const value = String(m.value == null ? '' : m.value).slice(0, 100000);
+        if (obj.outputs[name] === value) return;
+        obj.outputs[name] = value;
+        saveWorld();
+        propagateDownstreamFrom(obj.id);
+        return;
+      }
+      if (m.__assimilis === 'save') {
+        try { const raw = JSON.stringify(m.data); if (raw.length <= 200000) { obj.data = JSON.parse(raw); saveWorld(); } } catch (_) {}
+        return;
+      }
+      if (m.__assimilis === 'error') { obj.customError = String(m.message || 'error').slice(0, 300); }
+    });
+  }
+
+  function openObjectMaker(defId, objId) {
+    const def = (objId && getObject(objId) && getObject(objId).def) || findObjectType(defId) || null;
+    const host = document.getElementById('modalHost');
+    if (!host) return;
+    const v = (k, d) => escHtml(def ? (Array.isArray(def[k]) ? def[k].join(', ') : def[k] || '') : d);
+    host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-objmaker" role="dialog" aria-label="Make an object">
+      <div class="aw-modal-head"><strong>${def ? 'Edit object type' : 'Make an object'}</strong><span class="o-muted">A new kind of object for your canvases: describe it and Assimilis writes it, or write the code yourself.</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
+      <div class="om-body">
+        <label>Describe it<textarea id="omDesc" rows="3" placeholder="For example: a countdown to a date that outputs the days left">${v('description', '')}</textarea></label>
+        <div class="om-row"><button class="o-btn go" onclick="AssimilisWorld.askToMakeObject()">${svgIcon('spark', 13)}Ask Assimilis to make it</button><span class="o-muted">It appears on the canvas when done.</span></div>
+        <details ${def ? 'open' : ''}><summary>Write or edit the code</summary>
+          <div class="om-grid">
+            <label>Name<input id="omName" value="${v('name', '')}" maxlength="60"></label>
+            <label>Inputs<input id="omIn" value="${v('inputs', 'in')}" placeholder="in, date"></label>
+            <label>Outputs<input id="omOut" value="${v('outputs', 'out')}" placeholder="out"></label>
+          </div>
+          <label>HTML<textarea id="omHtml" rows="5" spellcheck="false">${v('html', '<div id="view">Hello</div>')}</textarea></label>
+          <label>CSS<textarea id="omCss" rows="3" spellcheck="false">${v('css', '')}</textarea></label>
+          <label>JavaScript <span class="o-muted">(assimilis.onInput(fn), assimilis.output(name, value), assimilis.save(data))</span><textarea id="omJs" rows="8" spellcheck="false">${v('js', "assimilis.onInput(function (inputs) {\n  document.getElementById('view').textContent = inputs.in || 'Waiting for input';\n  assimilis.output('out', (inputs.in || '').toUpperCase());\n});")}</textarea></label>
+          <div class="om-row"><button class="o-btn go" onclick="AssimilisWorld.saveObjectMaker(${objId ? `'${objId}'` : 'null'})">Save${objId ? '' : ' and add to the canvas'}</button></div>
+        </details>
+      </div></div></div>`;
+    setTimeout(() => { const d = document.getElementById('omDesc'); if (d && !def) d.focus(); }, 0);
+  }
+
+  // ==========================================================================
+  // The World builder (Assimilis World skill): blueprints. The AI (or a recipe) describes a whole system at once:
+  // objects, wires, inputs and outputs. It is laid out neatly (left to right along the wires), built inside a
+  // sub-canvas (or a frame), undoable in one step, and then checked: the result of the check goes back to the
+  // chat so the AI can fix what does not work.
+  // ==========================================================================
+  const BLUEPRINT_MAX = 40;
+  const AUTOBUILD_KEY = 'assimilis-world-autobuild';
+  const pendingPlans = new Map();      // plan key -> blueprint, waiting for "Build it"
+  const builtPlans = new Set();
+
+  function autoBuildPreferred() { try { return localStorage.getItem(AUTOBUILD_KEY) === 'on'; } catch (_) { return false; } }
+  function planKey(text) { let h = 5381; const s = String(text); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return 'plan-' + h.toString(36); }
+
+  function blueprintFromMutation(mut) {
+    const recipe = mut.recipe ? RECIPES.find((r) => r.id === String(mut.recipe)) : null;
+    const bp = Object.assign({}, recipe ? JSON.parse(JSON.stringify(recipe.blueprint)) : {}, mut);
+    delete bp.action; delete bp.recipe;
+    if (!bp.title) bp.title = recipe ? recipe.name : 'New system';
+    return bp;
+  }
+
+  // Columns follow the wires (each object one column right of what feeds it), rows stack within a column.
+  function layoutBlueprint(items, wires) {
+    const keys = items.map((it) => it.key);
+    const col = new Map(keys.map((k) => [k, 0]));
+    for (let pass = 0; pass < keys.length; pass++) {
+      let moved = false;
+      wires.forEach((w) => {
+        if (!col.has(w.from) || !col.has(w.to) || w.from === w.to) return;
+        const want = col.get(w.from) + 1;
+        if (col.get(w.to) < want && want < keys.length) { col.set(w.to, want); moved = true; }
+      });
+      if (!moved) break;
+    }
+    const cols = new Map();
+    items.forEach((it) => { const c = col.get(it.key); if (!cols.has(c)) cols.set(c, []); cols.get(c).push(it); });
+    const pos = new Map();
+    let x = 0;
+    [...cols.keys()].sort((a, b) => a - b).forEach((c) => {
+      let y = 0, widest = 0;
+      cols.get(c).forEach((it) => { pos.set(it.key, { x, y }); y += it.h + 70; widest = Math.max(widest, it.w); });
+      x += widest + 140;
+    });
+    return pos;
+  }
+
+  const BLUEPRINT_SKIP_KEYS = new Set(['key', 'type', 'x', 'y', 'id', 'inner', 'ports', 'objectType', 'defId']);
+
+  function applyBlueprint(rawBp) {
+    const bp = rawBp || {};
+    const items = (Array.isArray(bp.objects) ? bp.objects : []).slice(0, BLUEPRINT_MAX);
+    if (!items.length) throw new Error('A blueprint needs objects');
+    const title = String(bp.title || 'New system').slice(0, 80);
+    // Object types the blueprint brings with it.
+    (Array.isArray(bp.objectTypes) ? bp.objectTypes : []).slice(0, 8).forEach((d) => defineObjectType(d));
+    const specs = items.map((it, i) => {
+      const type = String(it.type || 'note');
+      if (type === 'custom') {
+        const def = it.def ? cleanObjectDef(it.def) : findObjectType(it.objectType || it.defId);
+        if (!def) throw new Error(`Object type "${it.objectType || it.defId || '?'}" is not defined`);
+        return { key: String(it.key || 'o' + i), type, def, it, w: def.w, h: def.h };
+      }
+      if (!TYPE_META[type] || ['sysmap'].includes(type)) throw new Error(`Unknown object type "${type}"`);
+      const meta = TYPE_META[type];
+      return { key: String(it.key || 'o' + i), type, it, w: Number(it.w) || meta.w, h: Number(it.h) || meta.h };
+    });
+    const ins = (Array.isArray(bp.inputs) ? bp.inputs : []).slice(0, 8);
+    const outs = (Array.isArray(bp.outputs) ? bp.outputs : []).slice(0, 8);
+    const into = ['subcanvas', 'frame', 'canvas'].includes(bp.into) ? bp.into : (specs.length > 2 || ins.length || outs.length ? 'subcanvas' : 'canvas');
+    if (into === 'subcanvas') {
+      ins.forEach((p, i) => specs.unshift({ key: '@in:' + (p.name || 'in'), type: 'port_in', it: { portName: portSlug(p.name || 'in'), title: 'Input' + (portSlug(p.name || 'in') === 'in' ? '' : ' · ' + portSlug(p.name)), sample: p.sample || '' }, w: 280, h: 220, i }));
+      outs.forEach((p) => specs.push({ key: '@out:' + (p.name || 'out'), type: 'port_out', it: { portName: portSlug(p.name || 'out'), title: 'Output' + (portSlug(p.name || 'out') === 'out' ? '' : ' · ' + portSlug(p.name)) }, w: 280, h: 220 }));
+    }
+    const wires = (Array.isArray(bp.wires) ? bp.wires : []).slice(0, 120).map((w) => ({ from: String(w.from || ''), to: String(w.to || ''), fromPort: w.fromPort || 'out', toPort: w.toPort || 'in', bidirectional: !!w.bidirectional }));
+    if (into === 'subcanvas') {
+      ins.forEach((p) => { (p.to ? [].concat(p.to) : []).forEach((t) => wires.push({ from: '@in:' + (p.name || 'in'), to: String(t), fromPort: 'out', toPort: p.toPort || 'in' })); });
+      outs.forEach((p) => { if (p.from) wires.push({ from: String(p.from), to: '@out:' + (p.name || 'out'), fromPort: p.fromPort || 'out', toPort: 'in' }); });
+    }
+    const pos = layoutBlueprint(specs, wires);
+
+    pushHistorySnapshot('Build ' + title);
+    const vp = document.getElementById('worldViewport');
+    const r = vp ? vp.getBoundingClientRect() : { width: 1200, height: 800 };
+    const cx = (r.width * 0.5 - state.panX) / state.zoom, cy = (r.height * 0.5 - state.panY) / state.zoom;
+    let target = state, container = null;
+    if (into === 'subcanvas') {
+      container = createObjectData('subcanvas', 0, 0, { title, blueprint: true, description: String(bp.description || bp.notes || '').slice(0, 1000) });
+      const spot = findFreeSpot(cx - container.w / 2, cy - container.h / 2, container.w, container.h);
+      container.x = Math.round(spot.x); container.y = Math.round(spot.y);
+      state.objects.push(container);
+      target = ensureInner(container);
+      target.worldName = title;
+    }
+    const keyToId = new Map();
+    const made = [];
+    const ox = into === 'subcanvas' ? 60 : Math.round(cx - 200), oy = into === 'subcanvas' ? 60 : Math.round(cy - 150);
+    let origin = { x: ox, y: oy };
+    if (into !== 'subcanvas') {
+      let maxX = 0, maxY = 0;
+      specs.forEach((sp) => { const p = pos.get(sp.key); maxX = Math.max(maxX, p.x + sp.w); maxY = Math.max(maxY, p.y + sp.h); });
+      const spot = findFreeSpot(ox, oy, maxX + 80, maxY + 80);
+      origin = { x: Math.round(spot.x + 40), y: Math.round(spot.y + 60) };
+    }
+    withState(target, () => {
+      specs.forEach((sp) => {
+        const p = pos.get(sp.key);
+        const extra = {};
+        Object.keys(sp.it || {}).forEach((k) => { if (!BLUEPRINT_SKIP_KEYS.has(k)) extra[k] = sp.it[k]; });
+        if (sp.type === 'records' && Array.isArray(extra.fields) && !extra.customSchema) {
+          extra.template = 'custom'; extra.customSchema = extra.fields.slice(0, 40); extra.collection = 'custom-' + slugId(extra.title || sp.key); delete extra.fields;
+        }
+        if (sp.type === 'custom') { extra.defId = sp.def.id; extra.def = JSON.parse(JSON.stringify(sp.def)); }
+        extra.w = sp.w; extra.h = sp.h;
+        const meta = TYPE_META[sp.type];
+        if (meta && meta.group && !state.groups.some((g) => g.id === meta.group)) {
+          const g = DEFAULT_GROUPS.find((x) => x.id === meta.group); if (g) state.groups.push(Object.assign({}, g));
+        }
+        const o = createObjectData(sp.type, origin.x + p.x, origin.y + p.y, extra);
+        if (sp.type === 'custom') syncCustomPorts(o);
+        state.objects.push(o);
+        keyToId.set(sp.key, o.id);
+        made.push(o);
+      });
+      wires.forEach((w) => {
+        const from = keyToId.get(w.from), to = keyToId.get(w.to);
+        if (!from || !to || from === to) return;
+        state.wires.push({ id: uid('conn'), from, to, fromPort: w.fromPort, toPort: w.toPort, bidirectional: w.bidirectional });
+      });
+    });
+    if (into === 'frame' && made.length) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      made.forEach((o) => { x0 = Math.min(x0, o.x); y0 = Math.min(y0, o.y); x1 = Math.max(x1, o.x + o.w); y1 = Math.max(y1, o.y + o.h); });
+      const frame = createObjectData('frame', x0 - 40, y0 - 70, { title, w: x1 - x0 + 80, h: y1 - y0 + 110, memberIds: made.map((o) => o.id) });
+      state.objects.push(frame);
+    }
+    if (container) syncSubcanvasPorts(container);
+    saveWorld();
+    renderAllObjects();
+    renderWires();
+    renderSidebar();
+    renderEmptyState();
+    const check = verifyBuild(container, made, target);
+    if (container) setTimeout(() => flyToObject(container.id), 60);
+    else if (made[0]) setTimeout(() => flyToObject(made[0].id), 60);
+    return { title, container, made, check, into };
+  }
+
+  // Read the built system back: every object answers, every wire lands on a real port, nothing is left alone,
+  // the outputs carry something.
+  function verifyBuild(container, made, target) {
+    const problems = [];
+    let filled = 0;
+    withState(target || state, () => {
+      const ids = new Set(made.map((o) => o.id));
+      const wired = new Set();
+      state.wires.forEach((w) => {
+        if (!ids.has(w.from) && !ids.has(w.to)) return;
+        wired.add(w.from); wired.add(w.to);
+        const a = getObject(w.from), b = getObject(w.to);
+        if (a && !getObjectPorts(a)[w.fromPort || 'out']) problems.push(`"${a.title}" has no port ${w.fromPort}`);
+        if (b && !getObjectPorts(b)[w.toPort || 'in']) problems.push(`"${b.title}" has no port ${w.toPort}`);
+      });
+      made.forEach((o) => {
+        if (made.length > 1 && !wired.has(o.id) && !['frame', 'note'].includes(o.type)) problems.push(`"${o.title}" is not wired to anything`);
+        try { if (getObjectOutputData(o, 'out')) filled += 1; } catch (e) { problems.push(`"${o.title}" failed: ${e.message || e}`); }
+      });
+    });
+    let out = '';
+    if (container) { try { out = subcanvasOutput(container, 'out'); } catch (_) {} }
+    const notes = [];
+    const outs = made.filter((o) => o.type === 'port_out');
+    if (outs.length && !out) notes.push('The outputs fill once data is added and the parts inside have run (open the sub-canvas once).');
+    return { ok: problems.length === 0, problems: problems.slice(0, 12), notes, objects: made.length, filled, output: out.slice(0, 300) };
+  }
+
+  function buildReport(res) {
+    const c = res.check;
+    return `Built **${res.title}** ${res.into === 'subcanvas' ? 'as a sub-canvas' : res.into === 'frame' ? 'in a frame' : 'on the canvas'}: ${c.objects} objects. ` +
+      (c.ok ? 'Check passed: everything is wired and answering.' : 'Check found:\n' + c.problems.map((p) => '- ' + p).join('\n')) +
+      ((c.notes || []).length ? '\n\n' + c.notes.join(' ') : '');
+  }
+
+  // After a build from the chat, the check goes back into the conversation. In auto-build mode, problems go
+  // back to the AI once so it can fix them.
+  function reportBuildToChat(res, fromAuto) {
+    const conv = activeConversation(false);
+    if (!conv) { toast(res.check.ok ? `Built ${res.title}` : `Built ${res.title}: ${res.check.problems[0]}`); return; }
+    conv.messages.push({ role: 'assistant', content: buildReport(res), ts: Date.now(), system: true });
+    saveWorld();
+    renderCommandPanel();
+    if (fromAuto && !res.check.ok && !conv._autoFixed) {
+      conv._autoFixed = true;
+      setTimeout(() => sendAiBrainMessage(conv.id, `The build check for "${res.title}" found problems:\n${res.check.problems.map((p) => '- ' + p).join('\n')}\nFix them with mutations on the objects that were built (do not rebuild everything).`), 400);
+    }
+  }
+
+  // ---- Recipes: ready blueprints for common systems (people can build them in one click; the AI starts from them) --
+  // Records objects print one line per record ("- Name: Rice | Quantity: 3 | Reorder at: 5 (id …)"); these small
+  // object types read those lines.
+  const RECORD_LINES_JS = "function rows(t){return String(t||'').split('\\n').filter(function(l){return l.indexOf('- ')===0}).map(function(l){var o={};l.slice(2).replace(/\\s*\\(id [^)]*\\)\\s*$/,'').split(' | ').forEach(function(p){var i=p.indexOf(': ');if(i>0)o[p.slice(0,i).trim().toLowerCase()]=p.slice(i+2).trim()});return o})}function num(v){var n=parseFloat(String(v||'').replace(/[^0-9.\\-]/g,''));return isNaN(n)?0:n}function esc(s){return String(s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}";
+  const RECIPE_TYPES = {
+    lowStock: { id: 'ot-low-stock', name: 'Low stock', glyph: 'gauge', inputs: ['in'], outputs: ['out'], w: 380, h: 300,
+      description: 'Lists items at or below their reorder level, from stock records.',
+      html: '<div id="v">Waiting for stock records…</div>', css: '.low{color:#ff8a82;font-weight:600}li{margin:3px 0}',
+      js: RECORD_LINES_JS + "assimilis.onInput(function(i){var r=rows(i.in).filter(function(o){return o.name&&num(o.quantity)<=num(o['reorder at'])});document.getElementById('v').innerHTML=r.length?'<div class=low>'+r.length+' to reorder</div><ul>'+r.map(function(o){return '<li>'+esc(o.name)+': '+esc(o.quantity||0)+' left (reorder at '+esc(o['reorder at']||0)+')'+(o.supplier?' · '+esc(o.supplier):'')+'</li>'}).join('')+'</ul>':'Nothing to reorder.';assimilis.output('out',r.map(function(o){return 'Reorder '+o.name+(o.supplier?' from '+o.supplier:'')+' ('+(o.quantity||0)+' left)'}).join('\\n'))});" },
+    totals: { id: 'ot-totals', name: 'Totals by group', glyph: 'sigma', inputs: ['in'], outputs: ['out'], w: 380, h: 300,
+      description: 'Adds up an amount per group (category, customer, item) from records.',
+      html: '<div><label>Group by <input id="g" value="category" size="10"></label> <label>Sum <input id="a" value="amount" size="8"></label></div><div id="v"></div>', css: 'table{width:100%;margin-top:8px}td:last-child{text-align:right}',
+      js: RECORD_LINES_JS + "function run(){var g=document.getElementById('g').value.toLowerCase(),a=document.getElementById('a').value.toLowerCase();assimilis.save({g:g,a:a});var t={},all=0;rows(assimilis.inputs.in).forEach(function(o){var k=o[g]||'(none)';t[k]=(t[k]||0)+num(o[a]);all+=num(o[a])});var ks=Object.keys(t).sort(function(x,y){return t[y]-t[x]});document.getElementById('v').innerHTML='<table>'+ks.map(function(k){return '<tr><td>'+esc(k)+'</td><td>'+t[k].toFixed(2)+'</td></tr>'}).join('')+'<tr><td><b>Total</b></td><td><b>'+all.toFixed(2)+'</b></td></tr></table>';assimilis.output('out',ks.map(function(k){return k+': '+t[k].toFixed(2)}).concat(['Total: '+all.toFixed(2)]).join('\\n'))}assimilis.onInput(function(){var d=assimilis.data||{};if(d.g)document.getElementById('g').value=d.g;if(d.a)document.getElementById('a').value=d.a;run()});document.getElementById('g').onchange=run;document.getElementById('a').onchange=run;" },
+    dueSoon: { id: 'ot-due-soon', name: 'Due soon', glyph: 'history', inputs: ['in'], outputs: ['out'], w: 380, h: 300,
+      description: 'Lists records whose date is within the next few days (or overdue).',
+      html: '<div><label>Date field <input id="f" value="due" size="8"></label> <label>Days <input id="d" type="number" value="7" style="width:60px"></label></div><ul id="v"></ul>', css: '.over{color:#ff8a82}',
+      js: RECORD_LINES_JS + "function run(){var f=document.getElementById('f').value.toLowerCase(),days=num(document.getElementById('d').value)||7;assimilis.save({f:f,d:days});var now=Date.now(),r=rows(assimilis.inputs.in).map(function(o){return{o:o,t:Date.parse(o[f])}}).filter(function(x){return !isNaN(x.t)&&x.t-now<days*864e5&&!/^(yes|done|true)$/i.test(x.o.done||'')}).sort(function(a,b){return a.t-b.t});document.getElementById('v').innerHTML=r.map(function(x){var label=x.o.title||x.o.name||x.o.course||'Item';return '<li class=\"'+(x.t<now?'over':'')+'\">'+esc(label)+' · '+esc(x.o[f])+'</li>'}).join('')||'<li>Nothing due.</li>';assimilis.output('out',r.map(function(x){return (x.t<now?'OVERDUE: ':'')+(x.o.title||x.o.name||'Item')+' due '+x.o[f]}).join('\\n'))}assimilis.onInput(function(){var s=assimilis.data||{};if(s.f)document.getElementById('f').value=s.f;if(s.d)document.getElementById('d').value=s.d;run()});document.getElementById('f').onchange=run;document.getElementById('d').onchange=run;" },
+    followUp: { id: 'ot-follow-up', name: 'Follow up today', glyph: 'user', inputs: ['in'], outputs: ['out'], w: 380, h: 300,
+      description: 'Lists people whose last contact is older than a number of days.',
+      html: '<div><label>Days since contact <input id="d" type="number" value="3" style="width:60px"></label></div><ul id="v"></ul>', css: '',
+      js: RECORD_LINES_JS + "function run(){var days=num(document.getElementById('d').value)||3;assimilis.save({d:days});var now=Date.now(),r=rows(assimilis.inputs.in).filter(function(o){var t=Date.parse(o['last contact']);return o.name&&!/won|lost|closed/i.test(o.stage||'')&&(isNaN(t)||now-t>days*864e5)});document.getElementById('v').innerHTML=r.map(function(o){return '<li>'+esc(o.name)+(o.stage?' · '+esc(o.stage):'')+(o['next step']?' · '+esc(o['next step']):'')+'</li>'}).join('')||'<li>Everyone is up to date.</li>';assimilis.output('out',r.map(function(o){return 'Follow up with '+o.name+(o.phone?' ('+o.phone+')':'')+(o['next step']?': '+o['next step']:'')}).join('\\n'))}assimilis.onInput(function(){var s=assimilis.data||{};if(s.d)document.getElementById('d').value=s.d;run()});document.getElementById('d').onchange=run;" }
+  };
+  const howTo = (text) => ({ key: 'howto', type: 'note', title: 'How to use', pageTitle: 'How to use', content: text });
+  const RECIPES = [
+    { id: 'inventory', name: 'Inventory and reorders', description: 'Stock records, a low-stock list and the reorder list as the output.', blueprint: {
+      objectTypes: [RECIPE_TYPES.lowStock],
+      objects: [
+        { key: 'stock', type: 'records', title: 'Stock', fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'quantity', label: 'Quantity', type: 'number' }, { key: 'reorder_at', label: 'Reorder at', type: 'number' }, { key: 'supplier', label: 'Supplier', type: 'text' }, { key: 'price', label: 'Price', type: 'money' }] },
+        { key: 'low', type: 'custom', objectType: 'ot-low-stock', title: 'Low stock' },
+        howTo('<h2>Inventory</h2><p>Add each item to <b>Stock</b> with its quantity and the level at which to reorder. <b>Low stock</b> lists what to reorder; the sub-canvas output is the reorder list (wire it into an AI Brain to draft supplier messages).</p>')],
+      wires: [{ from: 'stock', to: 'low' }], outputs: [{ name: 'reorder', from: 'low' }] } },
+    { id: 'sales', name: 'Sales tracker', description: 'Sales records with totals by item, customer or day.', blueprint: {
+      objectTypes: [RECIPE_TYPES.totals],
+      objects: [
+        { key: 'sales', type: 'records', title: 'Sales', fields: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer', type: 'text' }, { key: 'item', label: 'Item', type: 'text' }, { key: 'amount', label: 'Amount', type: 'money' }] },
+        { key: 'totals', type: 'custom', objectType: 'ot-totals', title: 'Totals', data: { g: 'item', a: 'amount' } },
+        howTo('<h2>Sales</h2><p>Record each sale in <b>Sales</b>. <b>Totals</b> adds them up; change "Group by" to customer or date.</p>')],
+      wires: [{ from: 'sales', to: 'totals' }], outputs: [{ name: 'totals', from: 'totals' }] } },
+    { id: 'budget', name: 'Budget and spending', description: 'Expenses by category, with a running total.', blueprint: {
+      objectTypes: [RECIPE_TYPES.totals],
+      objects: [
+        { key: 'exp', type: 'records', title: 'Expenses', fields: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'category', label: 'Category', type: 'choice', options: ['Food', 'Transport', 'Bills', 'Business', 'Other'] }, { key: 'note', label: 'Note', type: 'text' }, { key: 'amount', label: 'Amount', type: 'money' }] },
+        { key: 'cat', type: 'custom', objectType: 'ot-totals', title: 'By category', data: { g: 'category', a: 'amount' } },
+        howTo('<h2>Budget</h2><p>Add each expense. <b>By category</b> shows where the money goes.</p>')],
+      wires: [{ from: 'exp', to: 'cat' }], outputs: [{ name: 'spending', from: 'cat' }] } },
+    { id: 'study', name: 'Study planner', description: 'Assignments with what is due soon.', blueprint: {
+      objectTypes: [RECIPE_TYPES.dueSoon],
+      objects: [
+        { key: 'work', type: 'records', title: 'Assignments', fields: [{ key: 'course', label: 'Course', type: 'text' }, { key: 'title', label: 'Title', type: 'text' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'done', label: 'Done', type: 'bool' }] },
+        { key: 'soon', type: 'custom', objectType: 'ot-due-soon', title: 'Due soon', data: { f: 'due', d: 7 } },
+        howTo('<h2>Study planner</h2><p>Add assignments with due dates. <b>Due soon</b> lists the next 7 days and anything overdue.</p>')],
+      wires: [{ from: 'work', to: 'soon' }], outputs: [{ name: 'due', from: 'soon' }] } },
+    { id: 'crm', name: 'Customers and follow-ups', description: 'Leads with who to follow up today.', blueprint: {
+      objectTypes: [RECIPE_TYPES.followUp],
+      objects: [
+        { key: 'leads', type: 'records', title: 'Leads', fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'phone', label: 'Phone', type: 'phone' }, { key: 'stage', label: 'Stage', type: 'choice', options: ['New', 'Talking', 'Quoted', 'Won', 'Lost'] }, { key: 'last_contact', label: 'Last contact', type: 'date' }, { key: 'next_step', label: 'Next step', type: 'text' }] },
+        { key: 'fu', type: 'custom', objectType: 'ot-follow-up', title: 'Follow up today', data: { d: 3 } },
+        howTo('<h2>Customers</h2><p>Add each lead with their stage and last contact. <b>Follow up today</b> lists who has waited too long; wire the output into Wha Gwan or an AI Brain to draft messages.</p>')],
+      wires: [{ from: 'leads', to: 'fu' }], outputs: [{ name: 'follow_ups', from: 'fu' }] } },
+    { id: 'content', name: 'Content pipeline', description: 'Ideas, an AI writer and a posts schedule.', blueprint: {
+      objects: [
+        { key: 'ideas', type: 'note', title: 'Ideas', pageTitle: 'Ideas', content: '<h2>Ideas</h2><ul><li>Write one idea per line</li></ul>' },
+        { key: 'writer', type: 'ai', title: 'Writer', rolePrompt: 'Turn the ideas wired in into ready-to-post captions for the platforms asked for. Keep the business voice, add a call to action, never invent facts or prices.' },
+        { key: 'posts', type: 'records', title: 'Posts', fields: [{ key: 'title', label: 'Title', type: 'text' }, { key: 'platform', label: 'Platform', type: 'choice', options: ['Instagram', 'TikTok', 'Facebook', 'X', 'WhatsApp'] }, { key: 'status', label: 'Status', type: 'choice', options: ['Idea', 'Draft', 'Scheduled', 'Posted'] }, { key: 'date', label: 'Date', type: 'date' }] },
+        howTo('<h2>Content</h2><p>Put ideas in <b>Ideas</b>, ask the <b>Writer</b> for posts, and track them in <b>Posts</b>.</p>')],
+      wires: [{ from: 'ideas', to: 'writer' }, { from: 'writer', to: 'posts' }], outputs: [{ name: 'captions', from: 'writer' }] } }
+  ];
+
+  // ==========================================================================
+  // Sub-canvas: a canvas inside a canvas, with Input and Output ports (owner, 2026-11-14).
+  // A sub-canvas object keeps its own objects, wires and ink in obj.inner (a copy, never a link). Inside it, Input
+  // objects receive what is wired into the sub-canvas from outside and Output objects send their value out, so
+  // a whole system packs into one box with ports, like a function. Double-click (or Open) to work inside it.
+  // ==========================================================================
+  const SUBCANVAS_MAX_DEPTH = 6;
+  const navStack = [];                 // while inside sub-canvases: [{ outer, subId, title }]
+  const parentOf = new WeakMap();      // inner state -> { outer, subId }: where its Input objects read from
+  let evalDepth = 0;
+
+  function rootState() { return navStack.length ? navStack[0].outer : state; }
+  function portSlug(name) { return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24); }
+  function portInKey(o) { const s = portSlug(o.portName); return !s || s === 'in' ? 'in' : 'in_' + s; }
+  function portOutKey(o) { const s = portSlug(o.portName); return !s || s === 'out' ? 'out' : 'out_' + s; }
+
+  function ensureInner(sub) {
+    if (!sub.inner || typeof sub.inner !== 'object' || !Array.isArray(sub.inner.objects)) {
+      sub.inner = createEmptyWorldState(sub.title || 'Sub-canvas');
+      sub.inner.panX = 80; sub.inner.panY = 60;
+    }
+    const inner = sub.inner;
+    if (!Array.isArray(inner.wires)) inner.wires = [];
+    if (!Array.isArray(inner.ink)) inner.ink = [];
+    if (!Array.isArray(inner.groups) || !inner.groups.length) inner.groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
+    if (typeof inner.zoom !== 'number') inner.zoom = 1;
+    return inner;
+  }
+
+  function withState(target, fn) {
+    const prev = state;
+    state = target;
+    try { return fn(); } finally { state = prev; }
+  }
+
+  // True when `inner` is (or contains) `target`: a sub-canvas may never end up inside itself.
+  function stateContains(inner, target, depth = 0) {
+    if (!inner || depth > 12) return false;
+    if (inner === target) return true;
+    return (inner.objects || []).some((o) => o && o.type === 'subcanvas' && o.inner && stateContains(o.inner, target, depth + 1));
+  }
+
+  // The sub-canvas's ports follow its Input and Output objects (one IN and one OUT at least).
+  function syncSubcanvasPorts(sub) {
+    const inner = ensureInner(sub);
+    const ins = inner.objects.filter((o) => o.type === 'port_in');
+    const outs = inner.objects.filter((o) => o.type === 'port_out');
+    const want = { in: { mode: 'in', label: 'IN' }, out: { mode: 'out', label: 'OUT' } };
+    ins.forEach((o) => { const k = portInKey(o); if (!want[k]) want[k] = { mode: 'in', label: String(o.portName || k).toUpperCase().slice(0, 12) }; });
+    outs.forEach((o) => { const k = portOutKey(o); if (!want[k]) want[k] = { mode: 'out', label: String(o.portName || k).toUpperCase().slice(0, 12) }; });
+    const sig = Object.keys(want).join('|');
+    if (sub._portSig === sig && sub.ports && Object.keys(sub.ports).join('|') === sig) return;
+    const prev = sub.ports || {};
+    const n = Object.keys(want).length;
+    let li = 0, ri = 0;
+    Object.keys(want).forEach((k) => {
+      const p = want[k];
+      if (prev[k] && prev[k].mode === 'both') p.mode = 'both';
+      p.side = p.mode === 'out' ? 'right' : 'left';
+      p.top = n <= 2 ? 12 : 12 + 30 * (p.side === 'left' ? li++ : ri++);
+    });
+    sub.ports = want;
+    sub._portSig = sig;
+  }
+
+  // What leaves a sub-canvas through one of its ports: the values of its Output objects.
+  function subcanvasOutput(sub, portId) {
+    if (evalDepth >= SUBCANVAS_MAX_DEPTH) return '';
+    const inner = ensureInner(sub);
+    if (inner === state || stateContains(inner, state)) return '';
+    parentOf.set(inner, { outer: state, subId: sub.id });
+    evalDepth += 1;
+    try {
+      return withState(inner, () => {
+        const outs = state.objects.filter((o) => o.type === 'port_out');
+        const key = portId || 'out';
+        let chosen = outs.filter((o) => portOutKey(o) === key);
+        if (!chosen.length && key === 'out') chosen = outs;
+        return chosen.map((o) => getPortInputData(o.id, 'in')).filter(Boolean).join('\n\n');
+      });
+    } finally { evalDepth -= 1; }
+  }
+
+  // What an Input object holds: what is wired into its port on the sub-canvas outside (or its sample when the
+  // sub-canvas is opened on its own).
+  function portInValue(portObj) {
+    const p = parentOf.get(state);
+    if (!p || evalDepth >= SUBCANVAS_MAX_DEPTH) return portObj.sample || '';
+    evalDepth += 1;
+    try {
+      const v = withState(p.outer, () => getPortInputData(p.subId, portInKey(portObj)));
+      return v || portObj.sample || '';
+    } finally { evalDepth -= 1; }
+  }
+
+  function subcanvasPreviewSvg(sub) {
+    const inner = ensureInner(sub);
+    const objs = inner.objects.filter((o) => o && !o.isConversation);
+    if (!objs.length && !(inner.ink || []).length) return '<div class="sub-empty">Empty. Open it and add objects, an Input and an Output.</div>';
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    objs.forEach((o) => { x0 = Math.min(x0, o.x); y0 = Math.min(y0, o.y); x1 = Math.max(x1, o.x + (o.w || 300)); y1 = Math.max(y1, o.y + (o.h || 200)); });
+    if (!objs.length) { x0 = 0; y0 = 0; x1 = 800; y1 = 500; }
+    const pad = 40, vw = Math.max(200, x1 - x0 + 2 * pad), vh = Math.max(120, y1 - y0 + 2 * pad);
+    const centre = (o) => ({ x: o.x + (o.w || 300) / 2, y: o.y + (o.h || 200) / 2 });
+    const byId = new Map(objs.map((o) => [o.id, o]));
+    const wires = (inner.wires || []).map((w) => {
+      const a = byId.get(w.from), b = byId.get(w.to);
+      if (!a || !b) return '';
+      const p = centre(a), q = centre(b);
+      return `<line x1="${p.x.toFixed(0)}" y1="${p.y.toFixed(0)}" x2="${q.x.toFixed(0)}" y2="${q.y.toFixed(0)}" class="sub-wire"/>`;
+    }).join('');
+    const boxes = objs.map((o) => {
+      const kind = o.type === 'port_in' ? ' in' : o.type === 'port_out' ? ' out' : o.type === 'subcanvas' ? ' nest' : '';
+      return `<rect x="${o.x}" y="${o.y}" width="${o.w || 300}" height="${o.h || 200}" rx="14" class="sub-box${kind}"/>` +
+        `<text x="${o.x + 16}" y="${o.y + 40}" class="sub-label">${escHtml(String(o.title || o.type).slice(0, 26))}</text>`;
+    }).join('');
+    const ink = (inner.ink || []).slice(0, 300).map((s) => `<path d="${escHtml(s.d || '')}" stroke="${escHtml(s.color || '#ff1f3d')}" stroke-width="${Number(s.width) || 3}" fill="none" opacity="${s.opacity || 1}"/>`).join('');
+    return `<svg class="sub-mini" viewBox="${(x0 - pad).toFixed(0)} ${(y0 - pad).toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${wires}${boxes}${ink}</svg>`;
+  }
+
+  function buildSubcanvasBodyHtml(obj) {
+    const inner = ensureInner(obj);
+    const ins = inner.objects.filter((o) => o.type === 'port_in').length;
+    const outs = inner.objects.filter((o) => o.type === 'port_out').length;
+    const count = inner.objects.filter((o) => !o.isConversation).length;
+    const out = subcanvasOutput(obj, 'out');
+    return `<div class="sub-shell">
+        <div class="sub-preview" title="Double-click to open" ondblclick="event.stopPropagation();AssimilisWorld.enterSubcanvas('${obj.id}')">${subcanvasPreviewSvg(obj)}</div>
+        <div class="sub-meta"><span>${count} object${count === 1 ? '' : 's'}</span><span>${ins} input${ins === 1 ? '' : 's'}</span><span>${outs} output${outs === 1 ? '' : 's'}</span></div>
+        ${out ? `<div class="sub-out"><span class="o-muted">Output</span><div class="sub-out-text">${escHtml(out.slice(0, 400))}</div></div>` : ''}
+        <div class="o-toolbar"><button class="o-btn go" onclick="AssimilisWorld.enterSubcanvas('${obj.id}')">${svgIcon('expand', 13)}Open</button>
+          <span class="o-muted">${obj.blueprint ? 'Built from a blueprint · ' : ''}a canvas inside this canvas</span></div>
+      </div>`;
+  }
+
+  function buildPortObjectBodyHtml(obj) {
+    const isIn = obj.type === 'port_in';
+    const value = isIn ? portInValue(obj) : getPortInputData(obj.id, 'in');
+    const inside = !!parentOf.get(state);
+    return `<div class="port-shell ${isIn ? 'in' : 'out'}">
+        <label class="o-muted">Port name<input class="port-name" value="${escHtml(obj.portName || (isIn ? 'in' : 'out'))}" maxlength="24"
+          onchange="AssimilisWorld.setPortName('${obj.id}', this.value)"></label>
+        <div class="o-muted">${isIn ? (inside ? 'Receives from outside:' : 'Sample input (used when this canvas runs on its own):') : 'Sends out of the sub-canvas:'}</div>
+        ${isIn && !inside
+          ? `<textarea class="port-sample" rows="3" onchange="AssimilisWorld.setPortSample('${obj.id}', this.value)">${escHtml(obj.sample || '')}</textarea>`
+          : `<div class="port-value">${value ? escHtml(String(value).slice(0, 600)) : '<span class="o-muted">(nothing yet)</span>'}</div>`}
+      </div>`;
+  }
+
+  function renderBreadcrumb() {
+    const bar = document.getElementById('worldCrumbs');
+    if (!bar) return;
+    if (!navStack.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+    const parts = [`<button class="aw-crumb" onclick="AssimilisWorld.exitSubcanvas(${navStack.length})">${escHtml(navStack[0].outer.worldName || 'Canvas')}</button>`];
+    navStack.forEach((f, i) => {
+      const last = i === navStack.length - 1;
+      parts.push(`<span class="aw-crumb-sep">›</span>` + (last
+        ? `<span class="aw-crumb on">${escHtml(f.title || 'Sub-canvas')}</span>`
+        : `<button class="aw-crumb" onclick="AssimilisWorld.exitSubcanvas(${navStack.length - 1 - i})">${escHtml(f.title || 'Sub-canvas')}</button>`));
+    });
+    bar.innerHTML = `<button class="aw-btn" onclick="AssimilisWorld.exitSubcanvas(1)" title="Back out (Esc)">${svgIcon('undo', 14)}<span class="lbl">Back</span></button>${parts.join('')}`;
+    bar.classList.remove('hidden');
+  }
+
+  function leaveAllSubcanvases() {
+    if (!navStack.length) return;
+    state = navStack[0].outer;
+    navStack.length = 0;
+    renderBreadcrumb();
+  }
+
+  function afterNavigate() {
+    historyStack.length = 0;
+    redoStack.length = 0;
+    maximizedObjId = null;
+    selectedObjId = null;
+    if (typeof clearSelection === 'function') clearSelection();
+    closeMenus();
+    renderAllObjects();
+    renderInk();
+    renderSidebar();
+    applyWorldTransform();
+    renderEmptyState();
+    renderBreadcrumb();
+    updateUndoRedoUI();
+    saveWorld();
+  }
+
+  function enterSubcanvas(id) {
+    const sub = getObject(id);
+    if (!sub || sub.type !== 'subcanvas') return false;
+    if (navStack.length >= SUBCANVAS_MAX_DEPTH) { toast(`Sub-canvases go ${SUBCANVAS_MAX_DEPTH} levels deep at most`); return false; }
+    syncActiveInputToState(selectedObjId);
+    const inner = ensureInner(sub);
+    navStack.push({ outer: state, subId: sub.id, title: sub.title || 'Sub-canvas' });
+    parentOf.set(inner, { outer: state, subId: sub.id });
+    state = inner;
+    afterNavigate();
+    toast(`Inside "${sub.title}" · Esc or Back to go out`);
+    return true;
+  }
+
+  function exitSubcanvas(levels) {
+    let n = Math.max(1, Number(levels) || 1);
+    if (!navStack.length) return false;
+    syncActiveInputToState(selectedObjId);
+    let lastSub = null;
+    while (n-- > 0 && navStack.length) { const f = navStack.pop(); state = f.outer; lastSub = f.subId; }
+    afterNavigate();
+    if (lastSub) refreshObjectBody(lastSub);
+    return true;
+  }
+
   function buildObjectBodyHtml(obj) {
     switch (obj.type) {
+      case 'subcanvas':   return buildSubcanvasBodyHtml(obj);
+      case 'port_in':
+      case 'port_out':    return buildPortObjectBodyHtml(obj);
+      case 'custom':      return buildCustomBodyHtml(obj);
       case 'ai':          return buildAiBodyHtml(obj);
       case 'ppu':         return buildPpuBodyHtml(obj);
       case 'fanout':      return buildFanoutBodyHtml(obj);
@@ -12023,6 +13329,11 @@
         ]);
         const bodyEl = document.getElementById('body-' + target.id);
         if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
+      } else if (target.type === 'custom') {
+        postCustomInputs(target);
+      } else if (target.type === 'subcanvas' || target.type === 'port_out' || target.type === 'port_in') {
+        const bodyEl = document.getElementById('body-' + target.id);
+        if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
       }
       propagateDownstreamFrom(targetId, visited);
     });
@@ -12596,43 +13907,11 @@
       }
     });
 
-    // Vector ink capture
+    // Draw mode: the ink toolbox (pen, shapes, eraser, selection, wire).
     if (inkCap) {
       inkCap.addEventListener('pointerdown', (e) => {
         if (!inkMode) return;
-        e.preventDefault();
-        e.stopPropagation();
-        inkCap.setPointerCapture(e.pointerId);
-        const p0 = clientToWorld(e.clientX, e.clientY);
-        const pts = [p0];
-        const stroke = { id: uid('ink'), color: inkColor, width: inkWidth, d: `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)}` };
-        state.ink.push(stroke);
-        renderInk();
-
-        const onMove = (ev) => {
-          ev.preventDefault();
-          const p = clientToWorld(ev.clientX, ev.clientY);
-          pts.push(p);
-          if (pts.length === 2) {
-            stroke.d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
-          } else {
-            let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-            for (let i = 1; i < pts.length - 1; i++) {
-              const mx = 0.5 * (pts[i].x + pts[i + 1].x);
-              const my = 0.5 * (pts[i].y + pts[i + 1].y);
-              d += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}, ${mx.toFixed(1)} ${my.toFixed(1)}`;
-            }
-            stroke.d = d;
-          }
-          renderInk();
-        };
-        const onUp = () => {
-          inkCap.removeEventListener('pointermove', onMove);
-          inkCap.removeEventListener('pointerup', onUp);
-          saveWorld();
-        };
-        inkCap.addEventListener('pointermove', onMove);
-        inkCap.addEventListener('pointerup', onUp);
+        inkPointerDown(e, inkCap);
       });
     }
   }
@@ -12729,6 +14008,7 @@
           });
         }
         requestWireRender();
+        if ((state.ink || []).some((s) => s.attach)) requestInkRender();
       });
     };
 
@@ -12966,7 +14246,8 @@
           <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
           <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
         </section>
-        <section><h3>Agent</h3>${agentHtml(settingsPrefs)}</section>
+        <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
+          <label class="aw-set-check"><input type="checkbox" ${autoBuildPreferred() ? 'checked' : ''} onchange="AssimilisWorld.setAutoBuild(this.checked)"> Build systems without asking (no plan card; the agent builds, checks and fixes on its own)</label></section>
         <section><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
         <section><h3>Notifications</h3>${notifyHtml(settingsPrefs)}</section>
@@ -13272,6 +14553,18 @@
         <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">System view: the server, this canvas, tools and memory as one live galaxy</span></div></button>
         ${APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${id}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.spawnAllTools()"><span class="ico">${svgIcon('grid', 16)}</span><div><strong>All tools</strong><span class="sub">Every tool, laid out in one frame</span></div></button>
+        <hr>
+        <div class="aw-menu-label">Ready-made systems</div>
+        ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${r.id}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
+        <hr>
+        <div class="aw-menu-label">Your objects</div>
+        ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${escHtml(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
+        <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
+        <hr>
+        <div class="aw-menu-label">Build systems</div>
+        <button onclick="AssimilisWorld.spawnObject('subcanvas')"><span class="ico">${typeIcon('subcanvas', 16)}</span><div><strong>Sub-canvas</strong><span class="sub">A canvas inside this canvas, with inputs and outputs like a function</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('port_in')"><span class="ico">${typeIcon('port_in', 16)}</span><div><strong>Input</strong><span class="sub">Inside a sub-canvas: receives what is wired into it</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('port_out')"><span class="ico">${typeIcon('port_out', 16)}</span><div><strong>Output</strong><span class="sub">Inside a sub-canvas: sends its value out</span></div></button>
         <hr>
         <div class="aw-menu-label">Workspace</div>
         <button onclick="AssimilisWorld.spawnObject('tasks')"><span class="ico">${typeIcon('tasks', 16)}</span><div><strong>Scheduled Tasks</strong><span class="sub">Jobs Assimilis runs on a schedule: run, pause, create</span></div></button>
@@ -13926,7 +15219,7 @@
       try { await spec.create(f, o); o.showForm = false; await dashRefresh(o); flashCommandHint('Created'); }
       catch (e) { toast('Could not create: ' + (e.message || String(e))); }
     },
-    openConversation(id) { const c = getObject(id); if (c && c.isConversation) { state.activeConversationId = id; saveWorld(); openCommandPanel(true); } },
+    openConversation(id) { const c = getObject(id); if (c && c.isConversation) { rootState().activeConversationId = id; saveWorld(); openCommandPanel(true); } },
     showPastChats,
     openPastChat,
     searchPastChats,
@@ -13939,6 +15232,66 @@
     stageFiles(input) { Array.from((input && input.files) || []).slice(0, 10).forEach((f) => stagedFiles.push(f)); if (input) input.value = ''; renderStagedFiles(); },
     unstageFile(i) { stagedFiles.splice(i, 1); renderStagedFiles(); },
     openModelMenu(key, anchor) { openModelMenu(key, anchor); },
+    // ---- World builder and object-making skill ----
+    setAutoBuild(on) { try { localStorage.setItem(AUTOBUILD_KEY, on ? 'on' : 'off'); } catch (_) {} toast(on ? 'The agent builds systems without asking' : 'The agent shows a plan first'); },
+    applyBlueprint(bp) { return applyBlueprint(bp); },
+    buildRecipe(id) {
+      closeMenus();
+      const r = RECIPES.find((x) => x.id === id);
+      if (!r) return null;
+      try { const res = applyBlueprint(Object.assign(JSON.parse(JSON.stringify(r.blueprint)), { title: r.name, description: r.description })); toast(res.check.ok ? `Built ${res.title}` : `Built ${res.title}: ${res.check.problems[0]}`); return res; }
+      catch (e) { toast('Not built: ' + (e.message || e)); return null; }
+    },
+    buildPlan(key) {
+      let mut = pendingPlans.get(key);
+      if (!mut) {
+        // After a reload the plan is read again from the conversation.
+        const conv = activeConversation(false);
+        (conv ? conv.messages : []).forEach((m) => String(m.content || '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, (_, j) => {
+          if (planKey(j.trim()) !== key) return '';
+          try { const p = JSON.parse(j.trim()); mut = (Array.isArray(p) ? p : [p]).find((x) => /^(build|blueprint)$/i.test(String(x.action || ''))); } catch (_) {}
+          return '';
+        }));
+      }
+      if (!mut) { toast('That plan is no longer available'); return null; }
+      try {
+        const res = applyBlueprint(blueprintFromMutation(mut));
+        builtPlans.add(key); pendingPlans.delete(key);
+        reportBuildToChat(res, false);
+        return res;
+      } catch (e) { toast('Not built: ' + (e.message || e)); return null; }
+    },
+    recipes() { return RECIPES.map((r) => ({ id: r.id, name: r.name, description: r.description })); },
+    listObjectTypes() { return loadObjectTypes(); },
+    defineObjectType(def) { return defineObjectType(def); },
+    openObjectMaker(defId, objId) { closeMenus(); openObjectMaker(defId, objId); },
+    saveObjectMaker(objId) {
+      const g = (id) => (document.getElementById(id) || {}).value || '';
+      try {
+        const def = defineObjectType({ name: g('omName'), description: g('omDesc'), inputs: g('omIn'), outputs: g('omOut'), html: g('omHtml'), css: g('omCss'), js: g('omJs'), author: 'you' });
+        this.closeModal();
+        if (objId) { const o = getObject(objId); if (o) { o.def = JSON.parse(JSON.stringify(def)); o.defId = def.id; o._portSig = ''; syncCustomPorts(o); rebuildObjectElement(o); renderWires(); saveWorld(); } }
+        else this.spawnObject('custom', undefined, undefined, { defId: def.id });
+        toast(`Saved "${def.name}"`);
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    askToMakeObject() {
+      const desc = ((document.getElementById('omDesc') || {}).value || '').trim();
+      if (!desc) { toast('Describe the object first'); return; }
+      this.closeModal();
+      submitCommand('Make a new kind of object (define_object) and add it to the canvas: ' + desc);
+    },
+    // ---- Sub-canvas ----
+    enterSubcanvas(id) { return enterSubcanvas(id); },
+    exitSubcanvas(levels) { return exitSubcanvas(levels); },
+    subcanvasPath() { return navStack.map((f) => f.title); },
+    setPortName(id, name) {
+      const o = getObject(id); if (!o) return;
+      o.portName = portSlug(name) || (o.type === 'port_in' ? 'in' : 'out');
+      if (!o.title || /^(Input|Output)( · .*)?$/.test(o.title)) o.title = (o.type === 'port_in' ? 'Input' : 'Output') + (['in', 'out'].includes(o.portName) ? '' : ' · ' + o.portName);
+      saveWorld(); renderAllObjects(); renderWires();
+    },
+    setPortSample(id, value) { const o = getObject(id); if (!o) return; o.sample = String(value || '').slice(0, 20000); saveWorld(); propagateDownstreamFrom(id); },
     setConversationModel(id) { const c = activeConversation(true); c.modelOverride = String(id || ''); saveWorld(); },
     togglePinConversation() {
       const c = activeConversation(false);
@@ -13956,7 +15309,7 @@
     selectConversation(id) {
       if (id === '__past') { showPastChats(false); return; }
       const c = getObject(id);
-      if (c && c.isConversation) { state.activeConversationId = id; saveWorld(); renderCommandPanel(); }
+      if (c && c.isConversation) { rootState().activeConversationId = id; saveWorld(); renderCommandPanel(); }
     },
     commandSendOrStop() {
       const conv = activeConversation(false);
@@ -14782,6 +16135,8 @@
     // ---- Ink methods ----
     toggleInkMode(force) {
       inkMode = typeof force === 'boolean' ? force : !inkMode;
+      if (!inkMode) clearSelection();
+      else setInkTool(inkTool);
       const vp = document.getElementById('worldViewport');
       const bar = document.getElementById('worldInkBar');
       const btn = document.getElementById('inkToggleBtn');
@@ -14793,9 +16148,24 @@
       inkColor = color;
       document.querySelectorAll('.aw-swatch').forEach((s) => s.classList.toggle('on', s === btnEl));
     },
-    setInkWidth(w) { inkWidth = parseFloat(w) || 3.5; },
-    undoInk() { state.ink.pop(); renderInk(); saveWorld(); },
-    clearInk() { state.ink = []; renderInk(); saveWorld(); },
+    setInkWidth(w) { inkWidth = Math.max(1, Math.min(40, parseFloat(w) || 3.5)); },
+    undoInk() { undoCanvas(); },
+    clearInk() { if (!(state.ink || []).length) return; pushHistorySnapshot('Clear ink'); state.ink = []; clearSelection(); renderInk(); saveWorld(); },
+    setInkTool(tool) { setInkTool(tool); },
+    inkTool() { return inkTool; },
+    openInkToolMenu(ev) { openInkToolMenu(ev); },
+    closeMenus() { closeMenus(); },
+    duplicateSelection() { duplicateSelection(); },
+    deleteSelection() { deleteSelection(); },
+    selectionToSubcanvas() { return selectionToSubcanvas(); },
+    selectInPolygon(poly) { selectInPolygon(poly); renderInkNow(); return { strokes: [...inkSel.strokes], objects: [...inkSel.objects] }; },
+    askAboutSelection() {
+      const objs = [...inkSel.objects].map(getObject).filter(Boolean);
+      if (!objs.length) return;
+      openCommandPanel(true);
+      const ci = document.getElementById('cmdInput');
+      if (ci) { ci.value = `About ${objs.map((o) => `"${o.title}" (${o.id})`).join(', ')}: `; ci.focus(); }
+    },
 
     // ---- Zoom & World management ----
     MIN_ZOOM: MIN_CANVAS_ZOOM,
@@ -14841,6 +16211,7 @@
     getActiveCanvasId: () => activeCanvasId,
     switchCanvas(targetId) {
       if (!targetId || targetId === activeCanvasId) return;
+      leaveAllSubcanvases();
       saveWorld(true);
       state.objects.forEach((o) => {
         if (o.type === 'ai') stopAiBrainStream(o.id);
@@ -14858,9 +16229,11 @@
         applyWorldTransform();
         updateCanvasSwitcherUi();
         toast(`Switched to "${state.worldName || 'Canvas'}"`);
+        pullServerCanvas(targetId, () => { renderAllObjects(); renderInk(); renderSidebar(); applyWorldTransform(); renderEmptyState(); });
       }, targetId);
     },
     createCanvas(name, initialData) {
+      leaveAllSubcanvases();
       saveWorld(true);
       const newId = 'canvas_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
       const canvasName = (name && name.trim()) || `Canvas ${getCanvasesList().length + 1}`;
@@ -15680,6 +17053,11 @@
     setTimeout(finishBoot, 10000);
     loadWorld(() => {
       requestAnimationFrame(finishBoot);
+      // A newer copy saved from another device (or by the agent) replaces this one.
+      setTimeout(() => {
+        pullServerCanvas(activeCanvasId, () => { renderAllObjects(); renderInk(); renderSidebar(); applyWorldTransform(); renderEmptyState(); toast('Loaded the newer copy of this canvas from the server'); });
+        syncCanvasListAndTypes();
+      }, 600);
       // Clean up any stale emitExpr left over from default template if code no longer defines emit_expr
       state.objects.forEach((o) => {
         if (o && o.type === 'code') {
@@ -15714,10 +17092,27 @@
             closeMenus();
           }
         });
+        window.addEventListener('keyup', (e) => { if (e.key === ' ') spaceDown = false; });
+        window.addEventListener('blur', () => { spaceDown = false; });
         window.addEventListener('keydown', (e) => {
           if (e.key === 'Escape' && maximizedObjId) {
             e.preventDefault();
             AssimilisWorld.toggleMaximize(maximizedObjId);
+            return;
+          }
+          const typingNow = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
+          if (!typingNow && (e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); duplicateSelection(); return; }
+          if (!typingNow && (e.key === 'Delete' || e.key === 'Backspace') && selectionCount()) { e.preventDefault(); deleteSelection(); return; }
+          if (!typingNow && e.key === 'Escape' && selectionCount()) { e.preventDefault(); clearSelection(); renderInkNow(); return; }
+          if (inkMode && !typingNow && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+            const t = Object.keys(INK_TOOLS).find((k) => INK_TOOLS[k].key === e.key.toLowerCase());
+            if (t) { e.preventDefault(); setInkTool(t); return; }
+          }
+          if (e.key === 'Escape' && navStack.length && !(e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]'))
+              && !document.querySelector('#menuHost .aw-menu, #modalHost .aw-modal')) {
+            e.preventDefault();
+            exitSubcanvas(1);
             return;
           }
           // Global Canvas Undo / Redo shortcuts

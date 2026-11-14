@@ -7,6 +7,37 @@ and this project adheres to Semantic Versioning.
 
 ---
 
+## [1.3.0-alpha] - 2026-11-14
+
+### Milestone: the self-building World
+Assimilis can now build systems out of the same blocks people use, and make new blocks when none fits.
+
+### Added
+1. **Sub-canvas:** a canvas inside a canvas, with Input and Output objects that become its ports. A whole
+   system packs into one box and is wired like one object. Double-click to go in; use Esc or the breadcrumbs
+   to come out. It is saved inside its canvas, up to 6 levels deep, and can never contain itself.
+2. **World builder (Assimilis World skill):** the agent describes a whole system as one blueprint (objects, wires,
+   inputs, outputs). It is laid out along the wires, built in a sub-canvas, undoable in one step, and checked;
+   the check goes back to the chat. A plan card ("Build it") comes first unless *Build systems without asking* is
+   on; in that mode the agent also fixes what the check finds, once. A builder playbook is in every World turn.
+3. **Ready-made systems:** inventory and reorders, sales tracker, budget, study planner, customers and follow-ups,
+   content pipeline (Add object > Ready-made systems).
+4. **Object-making skill:** new kinds of objects (HTML, CSS, JS with named inputs and outputs), made by the AI
+   (`define_object`) or by people (*Make an object…*). They run sandboxed (no network, no access to the page) and
+   are kept in a library.
+5. **Ink toolbox:**
+   * Drawing: pen, pencil, marker, highlighter and brush (pressure and taper); shapes: line, arrow, box and circle
+     (Shift keeps them straight).
+   * Eraser for whole strokes or only where you rub.
+   * Lasso selection over ink and objects: move, duplicate (Ctrl+D), delete, ask Assimilis, or turn the selection
+     into a sub-canvas (wires that crossed the edge become its ports).
+   * The wire tool connects two objects by drawing between them.
+   * Ink drawn inside an object moves with it, and ink is undoable.
+6. **Canvases on the server:** each canvas and the object-type library are also saved on the server
+   (`/api/world/canvas`). They follow you between devices, a newer copy loads on open, and the agent can be given
+   access later.
+7. **Also:** an AI Brain passes its latest answer on to whatever it is wired to.
+
 ## [1.2.0-alpha] - 2026-11-14
 
 ### Release: Assimilis v1.2.0-alpha — World sign-in, email password recovery, AI sign-in helper & Assimilis Code

@@ -12,8 +12,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.35.0-a2">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.35.0-a2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.36.0-b1">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.36.0-b1">
   <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,7 +37,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.35.0-a2">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.36.0-b1">
 </head>
 <body>
   <div class="aw-boot" id="awBoot" role="status" aria-label="Loading Assimilis World"><img src="brand/assimilis-eye-loading.svg" width="56" height="56" alt=""><span>Loading Assimilis World…</span></div>
@@ -73,6 +73,7 @@
     <!-- Milestone Compatibility: Assimilis v0.12.0-alpha v=0.12.0-alpha v0.13.0-alpha v0.14.0-alpha -->
     <span class="aw-status" id="worldStatusBadge" data-milestone="v=0.12.0-alpha">● v0.14.0-alpha</span>
   </header>
+  <nav class="aw-crumbs hidden" id="worldCrumbs" aria-label="Sub-canvas path"></nav>
 
   <!-- Resizable & Collapsible Sidebar: Library (World) > Object Groups > Objects -->
   <aside class="aw-sidebar" id="worldSidebar">
@@ -120,20 +121,24 @@
   </main>
 
   <!-- Floating Ink Bar -->
-  <div class="aw-inkbar hidden" id="worldInkBar">
-    <button class="aw-swatch on" style="background:#ff1f3d" onclick="AssimilisWorld.setInkColor('#ff1f3d', this)"></button>
-    <button class="aw-swatch" style="background:#19d3f2" onclick="AssimilisWorld.setInkColor('#19d3f2', this)"></button>
-    <button class="aw-swatch" style="background:#2ecc71" onclick="AssimilisWorld.setInkColor('#2ecc71', this)"></button>
-    <button class="aw-swatch" style="background:#f5a524" onclick="AssimilisWorld.setInkColor('#f5a524', this)"></button>
-    <button class="aw-swatch" style="background:#ffffff" onclick="AssimilisWorld.setInkColor('#ffffff', this)"></button>
-    <select id="inkWidthSelect" onchange="AssimilisWorld.setInkWidth(this.value)">
-      <option value="2">Fine (2px)</option>
-      <option value="3.5" selected>Medium (3.5px)</option>
-      <option value="6">Bold (6px)</option>
-      <option value="14">Marker (14px)</option>
-    </select>
-    <button class="aw-btn" onclick="AssimilisWorld.undoInk()"><span data-ic="undo"></span>Undo</button>
-    <button class="aw-btn" onclick="AssimilisWorld.clearInk()"><span data-ic="trash"></span>Clear</button>
+  <div class="aw-inkbar hidden" id="worldInkBar" role="toolbar" aria-label="Draw and select">
+    <button class="aw-btn aw-tool-pick" id="inkToolBtn" data-tool="pen" aria-haspopup="menu" title="Drawing tool (P, N, M, H, B; shapes L, A, R, O)" onclick="AssimilisWorld.openInkToolMenu(event)"><span id="inkToolIco" data-ic="pen"></span><span class="lbl" id="inkToolLbl">Pen</span><span data-ic="down" data-ic-size="12"></span></button>
+    <button class="aw-btn icon" data-tool="eraser" title="Eraser (E): click again to switch between whole strokes and part of a stroke" onclick="AssimilisWorld.setInkTool('eraser')"><span data-ic="eraser"></span></button>
+    <button class="aw-btn icon" data-tool="select" title="Select (V): draw around ink and objects, then drag to move" onclick="AssimilisWorld.setInkTool('select')"><span data-ic="cursor"></span></button>
+    <button class="aw-btn icon" data-tool="wire" title="Wire (W): draw from one object to another to connect them" onclick="AssimilisWorld.setInkTool('wire')"><span data-ic="plug"></span></button>
+    <span class="aw-divider"></span>
+    <button class="aw-swatch on" style="background:#ff1f3d" title="Red" onclick="AssimilisWorld.setInkColor('#ff1f3d', this)"></button>
+    <button class="aw-swatch" style="background:#19d3f2" title="Blue" onclick="AssimilisWorld.setInkColor('#19d3f2', this)"></button>
+    <button class="aw-swatch" style="background:#3d8c6e" title="Assimilis green" onclick="AssimilisWorld.setInkColor('#3d8c6e', this)"></button>
+    <button class="aw-swatch" style="background:#f5a524" title="Orange" onclick="AssimilisWorld.setInkColor('#f5a524', this)"></button>
+    <button class="aw-swatch" style="background:#e61478" title="Magenta" onclick="AssimilisWorld.setInkColor('#e61478', this)"></button>
+    <button class="aw-swatch" style="background:#ffffff" title="White" onclick="AssimilisWorld.setInkColor('#ffffff', this)"></button>
+    <button class="aw-swatch" style="background:#111111" title="Black" onclick="AssimilisWorld.setInkColor('#111111', this)"></button>
+    <label class="aw-ink-size" title="Size"><span data-ic="minus" data-ic-size="12"></span><input id="inkWidthRange" type="range" min="1" max="24" step="0.5" value="3.5" oninput="AssimilisWorld.setInkWidth(this.value)" aria-label="Size"><span data-ic="plus" data-ic-size="12"></span></label>
+    <div class="aw-inksel hidden" id="inkSelBar"></div>
+    <span class="aw-divider"></span>
+    <button class="aw-btn icon" title="Undo (Ctrl+Z)" onclick="AssimilisWorld.undoInk()"><span data-ic="undo"></span></button>
+    <button class="aw-btn icon" title="Clear all ink" onclick="AssimilisWorld.clearInk()"><span data-ic="trash"></span></button>
     <button class="aw-btn primary" onclick="AssimilisWorld.toggleInkMode(false)">Done</button>
   </div>
 
@@ -205,7 +210,7 @@
       });
     }
   </script>
-  <script src="brand/assimilis-logo-live.js?v=0.35.0-a2"></script>
-  <script src="assimilis-notes.js?v=0.35.0-a2"></script>
+  <script src="brand/assimilis-logo-live.js?v=0.36.0-b1"></script>
+  <script src="assimilis-notes.js?v=0.36.0-b1"></script>
 </body>
 </html>
