@@ -24987,7 +24987,7 @@ function _thinkingMarkup(text=''){
   const openClass=_worklogDetailsExpandedDefault()?' open':'';
   return (clean&&String(clean).trim())
     ? `<div class="thinking-card${openClass}"><div class="thinking-card-header" onclick="_toggleThinkingCard(this.parentElement)"><span class="thinking-card-icon">${li('lightbulb',14)}</span><span class="thinking-card-label">${t('thinking')}</span><span class="thinking-card-toggle">${li('chevron-right',12)}</span></div><div class="thinking-card-body"><pre>${esc(String(clean).trim())}</pre></div></div>`
-    : `<div class="thinking"><img src="static/brand/assimilis-logo-thinking.svg" width="28" height="28" alt=""><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
+    : `<div class="thinking"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
 }
 function _renderThinkingInto(row,text=''){
   if(!row) return;
