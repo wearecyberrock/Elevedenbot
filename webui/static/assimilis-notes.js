@@ -7075,13 +7075,13 @@
     uwi:          { name: 'UWI Academic', tagline: 'Study desk for UWI Mona', glyph: 'cap', color: '#7fa3c4',
                     does: ['Courses', 'Coursework and deadlines', 'Timetable', 'Study planner'], url: '../uwi', embed: '../uwi' },
     carmic:       { name: 'Carmic Studio', tagline: 'Scenes, images and video', glyph: 'film', color: '#c48b7c',
-                    does: ['Scene editing', 'Design Library images', 'Proof sheets', 'MP4 export'], url: '../?tool=carmic', embed: '../?tool=carmic' },
+                    does: ['Scene editing', 'Design Library images', 'Proof sheets', 'MP4 export'], url: '', embed: null, native: true },
     chappa:       { name: 'Chappa', tagline: 'Security mode', glyph: 'shield', color: '#e5534b',
                     does: ["OSINT: God's Red Eye", 'Blue team: Sekki', 'Red team: Malgent (not built yet)'], url: '../chappa', embed: '../chappa', live: 'security' },
     quantgent:    { name: 'Quantgent', tagline: 'Deriv trading desk', glyph: 'trend', color: '#e0a43a',
-                    does: ['Live charts', 'Strategy lab', 'Demo-first trading bot'], url: '../?tool=quantgent-hud', embed: '../?tool=quantgent-hud', probe: 'quantgent' },
+                    does: ['Live charts', 'Strategy lab', 'Demo-first trading bot'], url: '/assimilis/quantgent/', embed: null, probe: 'quantgent', native: true },
     'agent-reach': { name: 'Agent Reach', tagline: 'Reads the web for your agent', glyph: 'radar', color: '#9d8ec7',
-                    does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '../?tool=agent-reach', embed: '../?tool=agent-reach' },
+                    does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '', embed: null, native: true },
     opendesign:   { name: 'Assimilis Design', tagline: 'Design workspace for agents', glyph: 'brush', color: '#b98aa2',
                     does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null },
     opencode:     { name: 'Assimilis Code', tagline: 'Coding agent (OpenCode)', glyph: 'code', color: '#7fb8a4',
@@ -7150,6 +7150,9 @@
     const spec = APP_SPECS[obj.appId];
     if (!spec) return '<div class="o-pad">This tool is not available here.</div>';
     if (obj.appId === 'opencode') return buildCodeAgentHtml(obj);
+    if (obj.appId === 'quantgent') return buildQuantgentHtml(obj);
+    if (obj.appId === 'agent-reach') return buildAgentReachHtml(obj);
+    if (obj.appId === 'carmic') return buildCarmicHtml(obj);
     if (obj.id === maximizedObjId && spec.embed) {
       // Only while in full view: the tool page loads when you open it, never on the canvas.
       return `<div class="app-frame-wrap"><iframe class="app-frame" src="${escHtml(spec.embed)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
@@ -7339,8 +7342,539 @@
     }
   }
 
+  // ---- Quantgent: Deriv trading desk native in the World ----
+  const qgRuntime = new Map();
+  function qgRt(obj) {
+    if (!qgRuntime.has(obj.id)) qgRuntime.set(obj.id, { loaded: false, busy: false, data: null, error: '', timer: null });
+    return qgRuntime.get(obj.id);
+  }
+  function qgRender(obj) {
+    const body = document.getElementById('body-' + obj.id);
+    if (body) body.innerHTML = buildQuantgentHtml(obj);
+  }
+  async function qgRefresh(obj) {
+    const rt = qgRt(obj);
+    rt.loaded = true;
+    try {
+      const data = await assimilisApi('/api/assimilis/quantgent/status');
+      rt.data = data || null;
+      rt.error = (data && data.available === false && data.error) ? String(data.error) : '';
+      const trading = (data && data.trading) || {};
+      obj.appStatus = data && data.available ? (trading.running ? 'active' : 'ok') : 'off';
+      obj.appDoing = data && data.available
+        ? (trading.inTrade ? 'Contract active on broker ticks' : (trading.running ? `Auto-trading ${trading.symbol || 'R_100'}` : 'Desk connected (stopped)'))
+        : (rt.error || 'Quantgent service unavailable');
+    } catch (e) {
+      rt.error = e.message || String(e);
+      obj.appStatus = 'off';
+      obj.appDoing = rt.error;
+    }
+    qgRender(obj);
+    clearTimeout(rt.timer);
+    if (document.getElementById('body-' + obj.id)) {
+      rt.timer = setTimeout(() => {
+        const live = getObject(obj.id);
+        if (live && document.getElementById('body-' + live.id)) qgRefresh(live);
+      }, 4000);
+      if (rt.timer && rt.timer.unref) rt.timer.unref();
+    }
+  }
+  async function qgAction(objId, action) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    if (action === 'kill' && !window.confirm('Activate Emergency Kill Switch for Quantgent?')) return;
+    const rt = qgRt(obj);
+    rt.busy = true;
+    qgRender(obj);
+    try {
+      const body = action === 'start' ? { strategyId: 'trend_follow', symbol: 'R_100', executionMode: 'auto' } : {};
+      await assimilisApi('/api/assimilis/quantgent/control/' + encodeURIComponent(action), body, 'POST');
+      toast(action === 'kill' ? 'Quantgent kill switch activated' : (action === 'start' ? 'Quantgent trading started' : 'Quantgent paused'));
+      await qgRefresh(obj);
+    } catch (e) {
+      rt.error = 'Control failed: ' + (e.message || String(e));
+      toast(rt.error);
+    } finally {
+      rt.busy = false;
+      qgRender(obj);
+    }
+  }
+  function buildQuantgentHtml(obj) {
+    const rt = qgRt(obj);
+    if (!rt.loaded) { rt.loaded = true; setTimeout(() => qgRefresh(obj), 0); }
+    const d = rt.data || {};
+    const trading = d.trading || {};
+    const stats = trading.stats || {};
+    const account = trading.account || {};
+    const running = !!trading.running;
+    const inTrade = !!trading.inTrade;
+    const symbol = trading.symbol || 'R_100';
+    const strat = (trading.strategy && trading.strategy.name) || 'Trend Follow';
+    const isVirtual = account.isVirtual !== false;
+    const currency = account.currency || 'USD';
+    const netProfit = Number(stats.netProfit || 0);
+    const balance = Number(account.balance != null ? account.balance : (stats.balance || 0)).toFixed(2);
+    const trades = Number(stats.trades || 0);
+    const wins = Number(stats.wins || 0);
+    const losses = Number(stats.losses || 0);
+    const winRate = Number(stats.winRatePct || 0).toFixed(1);
+    const stClass = inTrade ? 'in-trade' : (running ? 'running' : 'stopped');
+    const stLabel = inTrade ? '● IN TRADE' : (running ? '● RUNNING' : '○ STOPPED');
+    const recent = (trading.recentTrades && trading.recentTrades[0]) || null;
+    const lastTradeLine = inTrade
+      ? `Active ${escHtml((trading.pendingTrade && trading.pendingTrade.type) || 'CONTRACT')} · Stake $${Number((trading.pendingTrade && trading.pendingTrade.stake) || (d.defaults && d.defaults.stake) || 0.35).toFixed(2)} ${escHtml(currency)}`
+      : (recent
+        ? `Last order: ${Number(recent.profit || 0) >= 0 ? 'WON +' : 'LOST '}$${Math.abs(Number(recent.profit || 0)).toFixed(2)} (${escHtml(recent.type || 'TRADE')})`
+        : `Strategy: ${escHtml(strat)} · ${isVirtual ? 'Demo' : 'Real'} account`);
+    return `<div class="qg-shell">
+      <div class="o-toolbar qg-bar">
+        <span class="qg-badge ${stClass}">${stLabel}</span>
+        <span class="o-muted">${escHtml(symbol)} · ${isVirtual ? 'Demo' : 'Real'}</span>
+        <span class="aw-spacer"></span>
+        <button class="o-btn" title="Refresh status" aria-label="Refresh Quantgent" onclick="AssimilisWorld.qgRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+        <a class="o-btn" href="/assimilis/quantgent/" target="_blank" rel="noopener">${svgIcon('right', 13)}Desk</a>
+      </div>
+      ${rt.error ? `<div class="oc-err qg-err">${escHtml(rt.error)}</div>` : ''}
+      <div class="qg-pulse">${lastTradeLine}</div>
+      <div class="qg-stats">
+        <div class="qg-stat"><span>Trades</span><strong>${trades}</strong></div>
+        <div class="qg-stat"><span>Win rate</span><strong>${winRate}% <small>(${wins}W/${losses}L)</small></strong></div>
+        <div class="qg-stat"><span>Net P&amp;L</span><strong class="${netProfit >= 0 ? 'ok' : 'bad'}">${netProfit >= 0 ? '+' : '-'}$${Math.abs(netProfit).toFixed(2)}</strong></div>
+        <div class="qg-stat"><span>Balance</span><strong>$${balance}</strong></div>
+      </div>
+      <div class="qg-actions">
+        <button class="o-btn ${running ? '' : 'go'}" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${obj.id}','${running ? 'stop' : 'start'}')">${running ? 'Pause' : 'Start Trading'}</button>
+        <button class="o-btn danger" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${obj.id}','kill')">Kill</button>
+      </div>
+    </div>`;
+  }
+
+  // ---- Agent Reach: 14-platform web reader native in the World ----
+  const AR_CHANNELS = {
+    github: { name: 'GitHub', icon: 'GH', desc: 'Repositories, READMEs, Issues, PRs, comments', defaultAction: 'search' },
+    twitter: { name: 'Twitter / X', icon: 'X', desc: 'Tweets, profiles, reply threads, search', defaultAction: 'search' },
+    youtube: { name: 'YouTube', icon: 'YT', desc: 'Metadata, captions, subtitles, transcripts', defaultAction: 'read' },
+    reddit: { name: 'Reddit', icon: 'RD', desc: 'Posts, comment trees, subreddit trends', defaultAction: 'search' },
+    web: { name: 'Web Search', icon: 'WB', desc: 'Neural semantic search and clean reading', defaultAction: 'search' },
+    bilibili: { name: 'Bilibili', icon: 'BL', desc: 'Video search, details, hot lists, subtitles', defaultAction: 'search' },
+    xiaohongshu: { name: 'Xiaohongshu', icon: 'XH', desc: 'Notes, explore feed, public comments', defaultAction: 'search' },
+    v2ex: { name: 'V2EX', icon: 'V2', desc: 'Hot topics, node discussions, user profiles', defaultAction: 'hot' },
+    xueqiu: { name: 'Xueqiu', icon: 'XQ', desc: 'Realtime stock quotes and investor posts', defaultAction: 'hot_stocks' },
+    linkedin: { name: 'LinkedIn', icon: 'IN', desc: 'Public job listings and full JD parsing', defaultAction: 'jobs' },
+    boss: { name: 'Boss Zhipin', icon: 'BZ', desc: 'Tech and industry recruitment positions', defaultAction: 'search' },
+    facebook: { name: 'Facebook', icon: 'FB', desc: 'Public search and profile data extraction', defaultAction: 'search' },
+    instagram: { name: 'Instagram', icon: 'IG', desc: 'User profiles, bio search, recent posts', defaultAction: 'search' },
+    xiaoyuzhou: { name: 'Xiaoyuzhou', icon: 'XZ', desc: 'Podcast episode transcriptions via Whisper', defaultAction: 'transcribe' }
+  };
+  const AR_EXAMPLES = [
+    { label: 'GitHub repo', mode: 'github', action: 'read', q: 'NousResearch/hermes-agent' },
+    { label: 'Reddit r/LocalLLaMA', mode: 'reddit', action: 'subreddit', q: 'LocalLLaMA' },
+    { label: 'V2EX Hot', mode: 'v2ex', action: 'hot', q: '' },
+    { label: 'Xueqiu Hot Stocks', mode: 'xueqiu', action: 'hot_stocks', q: '' },
+    { label: 'Web AI Agents', mode: 'web', action: 'search', q: 'autonomous AI agents open source' }
+  ];
+  const arRuntime = new Map();
+  function arRt(obj) {
+    if (!arRuntime.has(obj.id)) {
+      arRuntime.set(obj.id, { loaded: false, tab: 'omni', overview: null, mode: '__auto_read__', action: 'read', limit: 5, query: '', busy: false, result: null, error: '', diag: null, showRaw: false });
+    }
+    return arRuntime.get(obj.id);
+  }
+  function arRender(obj) {
+    const body = document.getElementById('body-' + obj.id);
+    if (body) body.innerHTML = buildAgentReachHtml(obj);
+  }
+  async function arLoadOverview(obj) {
+    const rt = arRt(obj);
+    rt.loaded = true;
+    try {
+      rt.overview = await assimilisApi('/api/assimilis/agent-reach/overview');
+      const doctorChans = (rt.overview && rt.overview.doctor && rt.overview.doctor.result && rt.overview.doctor.result.channels) || [];
+      const readyCount = doctorChans.filter((c) => c.reach_status === 'ready' || (c.verified_actions && c.verified_actions.length)).length;
+      obj.appStatus = rt.overview && rt.overview.ok === false ? 'warning' : 'ok';
+      obj.appDoing = doctorChans.length ? `${readyCount}/${doctorChans.length} channels ready` : '14-platform reader ready';
+    } catch (e) {
+      rt.error = e.message || String(e);
+      obj.appStatus = 'warning';
+      obj.appDoing = rt.error;
+    }
+    arRender(obj);
+  }
+  async function arRunQuery(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const rt = arRt(obj);
+    const inp = document.getElementById('ar-q-' + objId);
+    if (inp) rt.query = inp.value;
+    const q = (rt.query || '').trim();
+    if (rt.mode === '__auto_read__' && !q) {
+      rt.error = 'Enter a URL to read.';
+      arRender(obj);
+      return;
+    }
+    rt.busy = true;
+    rt.error = '';
+    arRender(obj);
+    try {
+      const payload = rt.mode === '__auto_read__'
+        ? { action: 'read', url: q }
+        : { channel: rt.mode, action: rt.action || (AR_CHANNELS[rt.mode] && AR_CHANNELS[rt.mode].defaultAction) || 'search', query: q, limit: rt.limit || 5 };
+      rt.result = await assimilisApi('/api/assimilis/agent-reach/query', payload, 'POST');
+    } catch (e) {
+      rt.error = e.message || String(e);
+    } finally {
+      rt.busy = false;
+      arRender(obj);
+    }
+  }
+  async function arRunCheck(objId, channel) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const rt = arRt(obj);
+    rt.busy = true;
+    rt.error = '';
+    arRender(obj);
+    try {
+      const body = channel ? { channel, quick: true } : { deep: true };
+      const res = await assimilisApi('/api/assimilis/agent-reach/check', body, 'POST');
+      if (channel) {
+        toast(`${channel}: ${res && res.ok ? 'ready' : 'needs setup'}`);
+        rt.diag = res;
+      } else {
+        rt.diag = res;
+      }
+    } catch (e) {
+      rt.error = e.message || String(e);
+    } finally {
+      rt.busy = false;
+      arRender(obj);
+    }
+  }
+  function arChannelActions(rt, mode) {
+    const chans = (rt.overview && rt.overview.channels && rt.overview.channels.channels) || [];
+    const spec = chans.find((c) => c.name === mode);
+    if (spec && Array.isArray(spec.actions) && spec.actions.length) return spec.actions.map((a) => a.name);
+    return [AR_CHANNELS[mode] ? AR_CHANNELS[mode].defaultAction : 'search', 'read'];
+  }
+  function buildAgentReachHtml(obj) {
+    const rt = arRt(obj);
+    if (!rt.loaded) { rt.loaded = true; setTimeout(() => arLoadOverview(obj), 0); }
+    const tabBtn = (id, label) => `<button type="button" class="o-btn${rt.tab === id ? ' go' : ''}" onclick="AssimilisWorld.arSetTab('${obj.id}','${id}')">${label}</button>`;
+    let content = '';
+    if (rt.tab === 'omni') {
+      const actions = rt.mode === '__auto_read__' ? [] : arChannelActions(rt, rt.mode);
+      if (rt.mode !== '__auto_read__' && !actions.includes(rt.action)) rt.action = actions[0] || 'search';
+      const data = rt.result;
+      const items = (data && data.items) || [];
+      let resHtml = '<div class="o-muted">Paste any URL or pick a platform above to fetch live content.</div>';
+      if (rt.busy) resHtml = '<div class="o-muted">Executing via Agent Reach…</div>';
+      else if (data && !data.ok && !items.length) resHtml = `<div class="oc-err">${escHtml((data.error && data.error.message) || data.error || 'No results returned')}</div>`;
+      else if (data) {
+        const cards = items.map((it) => `<div class="ar-card">
+          ${it.url ? `<a href="${escHtml(it.url)}" target="_blank" rel="noopener noreferrer">${escHtml(it.title || it.url)}</a>` : `<strong>${escHtml(it.title || 'Result')}</strong>`}
+          ${it.author ? `<span class="o-muted"> · ${escHtml(it.author)}</span>` : ''}
+          ${it.text ? `<div class="ar-text">${escHtml(String(it.text).slice(0, 600))}</div>` : ''}
+        </div>`).join('') || '<div class="o-muted">Query executed cleanly, 0 items returned.</div>';
+        resHtml = `<div class="ar-res-bar"><span>${items.length} items${data.backend ? ' · ' + escHtml(data.backend) : ''}</span>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.arToggleRaw('${obj.id}')">${rt.showRaw ? 'Hide JSON' : 'JSON'}</button></div>
+          ${cards}${rt.showRaw ? `<pre class="ar-raw">${escHtml(JSON.stringify(data, null, 2).slice(0, 8000))}</pre>` : ''}`;
+      }
+      content = `<form class="ar-form" onsubmit="event.preventDefault();AssimilisWorld.arRunQuery('${obj.id}')">
+          <select aria-label="Platform" onchange="AssimilisWorld.arSelectMode('${obj.id}', this.value)">
+            <option value="__auto_read__"${rt.mode === '__auto_read__' ? ' selected' : ''}>Auto URL Reader</option>
+            ${Object.entries(AR_CHANNELS).map(([k, m]) => `<option value="${k}"${rt.mode === k ? ' selected' : ''}>${escHtml(m.icon + ' ' + m.name)}</option>`).join('')}
+          </select>
+          ${rt.mode !== '__auto_read__' ? `<select aria-label="Action" onchange="AssimilisWorld.arSelectAction('${obj.id}', this.value)">
+            ${actions.map((a) => `<option value="${escHtml(a)}"${rt.action === a ? ' selected' : ''}>${escHtml(a.toUpperCase())}</option>`).join('')}
+          </select>` : ''}
+          <input id="ar-q-${obj.id}" type="text" value="${escHtml(rt.query)}" placeholder="${rt.mode === '__auto_read__' ? 'Paste any URL…' : 'Query or identifier…'}" oninput="AssimilisWorld.arSetQuery('${obj.id}', this.value)">
+          <button type="submit" class="o-btn go" ${rt.busy ? 'disabled' : ''}>${rt.busy ? '…' : 'Execute'}</button>
+        </form>
+        <div class="ar-pills">${AR_EXAMPLES.map((ex, i) => `<button type="button" class="o-btn" onclick="AssimilisWorld.arQuickExample('${obj.id}', ${i})">${escHtml(ex.label)}</button>`).join('')}</div>
+        <div class="ar-results">${resHtml}</div>`;
+    } else if (rt.tab === 'channels') {
+      const doctorChans = (rt.overview && rt.overview.doctor && rt.overview.doctor.result && rt.overview.doctor.result.channels) || [];
+      content = `<div class="ar-grid">${Object.entries(AR_CHANNELS).map(([k, m]) => {
+        const doc = doctorChans.find((c) => c.channel === k);
+        const st = (doc && (doc.reach_status || (doc.verified_actions && doc.verified_actions.length ? 'ready' : ''))) || 'available';
+        return `<div class="ar-ch">
+          <div class="ar-ch-head"><b>${escHtml(m.icon)}</b><strong>${escHtml(m.name)}</strong><span class="o-muted">${escHtml(st)}</span></div>
+          <p>${escHtml(m.desc)}</p>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.arTestChannel('${obj.id}','${k}')">Test</button>
+        </div>`;
+      }).join('')}</div>`;
+    } else {
+      content = `<div class="ar-diag">
+        <button type="button" class="o-btn go" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.arRunCheck('${obj.id}')">${rt.busy ? 'Checking…' : 'Run Full Doctor Check'}</button>
+        ${rt.diag ? `<pre class="ar-raw">${escHtml(JSON.stringify(rt.diag, null, 2).slice(0, 8000))}</pre>` : '<p class="o-muted">Verify cookies, CLI binaries and upstream reachability across 14 channels.</p>'}
+      </div>`;
+    }
+    return `<div class="ar-shell">
+      <div class="o-toolbar ar-bar">
+        ${tabBtn('omni', 'Omni Reader')}${tabBtn('channels', '14 Channels')}${tabBtn('doctor', 'Diagnostics')}
+        <span class="aw-spacer"></span>
+        <button type="button" class="o-btn" title="Refresh" aria-label="Refresh Agent Reach" onclick="AssimilisWorld.appRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+      </div>
+      ${rt.error ? `<div class="oc-err">${escHtml(rt.error)}</div>` : ''}
+      <div class="ar-body">${content}</div>
+    </div>`;
+  }
+
+  // ---- Carmic Studio: native workspace wrapper + owner editor lease ----
+  let carmicLease = null;
+  let carmicSerial = 0;
+  function currentWorldSessionId() {
+    const conv = activeConversation(false);
+    if (conv && conv.sessionId) return conv.sessionId;
+    const any = conversationObjects().find((c) => c.sessionId);
+    return any ? any.sessionId : '';
+  }
+  function carmicFence(lease) {
+    if (!lease || lease.revoked || carmicLease !== lease) throw Error('Editor lease revoked. Reopen Carmic in this workspace.');
+    if (lease.sid !== currentWorldSessionId() && currentWorldSessionId()) {
+      lease.revoked = true;
+      lease.abort.abort();
+      if (carmicLease === lease) carmicLease = null;
+      throw Error('Workspace session changed. Reopen Carmic.');
+    }
+  }
+  function carmicClaimEditor(frameWindow, sid) {
+    const lease = carmicLease;
+    const frame = lease && document.getElementById('carmic-frame-' + lease.objId);
+    if (!lease || !frame || frameWindow !== frame.contentWindow || sid !== lease.sid) {
+      throw Error('Open Carmic through its owner workspace tool.');
+    }
+    carmicFence(lease);
+    return Object.freeze({ generation: lease.generation, signal: lease.abort.signal, check: () => carmicFence(lease) });
+  }
+  async function carmicPrepareClose() {
+    const lease = carmicLease;
+    if (!lease) return true;
+    const frame = document.getElementById('carmic-frame-' + lease.objId);
+    const editor = frame && frame.contentWindow && frame.contentWindow.CarmicEditor;
+    if (editor && typeof editor.prepareClose === 'function') await editor.prepareClose();
+    lease.revoked = true;
+    lease.abort.abort();
+    carmicLease = null;
+    return true;
+  }
+  window.AssimilisCarmic = Object.freeze({ claimEditor: carmicClaimEditor, prepareClose: carmicPrepareClose });
+
+  const carmicRuntime = new Map();
+  function carmicRt(obj) {
+    if (!carmicRuntime.has(obj.id)) carmicRuntime.set(obj.id, { project: 'integration-proof', sid: '', items: [], note: '', busy: false, importing: false, loadedFor: '' });
+    return carmicRuntime.get(obj.id);
+  }
+  async function carmicLoadLibrary(obj, sid) {
+    const rt = carmicRt(obj);
+    rt.loadedFor = sid;
+    try {
+      const r = await fetch(apiRoot() + 'api/file?' + new URLSearchParams({ session_id: sid, path: '.assimilis-library/index.json' }), { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok) { rt.items = []; rt.note = 'Library empty or not indexed yet.'; }
+      else {
+        const body = await r.json();
+        const data = JSON.parse(body.content || '{}');
+        rt.items = (data.items || []).filter((i) => ['image/png', 'image/jpeg', 'image/webp'].includes(i.mime) && typeof i.id === 'string' && /^\.assimilis-library\/assets\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(png|jpg|jpeg|webp)$/.test(i.path)).slice(0, 200);
+        rt.note = rt.items.length ? `${rt.items.length} approved Library image${rt.items.length === 1 ? '' : 's'} ready.` : 'No approved Library images in this session.';
+      }
+    } catch (e) {
+      rt.items = [];
+      rt.note = (e.message || String(e)) + ' (Library may be empty).';
+    }
+    const sel = document.getElementById('carmic-lib-' + obj.id);
+    if (sel) {
+      sel.innerHTML = rt.items.length
+        ? rt.items.map((it) => `<option value="${escHtml(it.id)}">${escHtml(it.title || it.filename || it.id)}</option>`).join('')
+        : '<option value="">No Library images</option>';
+    }
+    const noteEl = document.getElementById('carmic-note-' + obj.id);
+    if (noteEl) noteEl.textContent = rt.note;
+  }
+  async function carmicInit(obj) {
+    const rt = carmicRt(obj);
+    if (rt.busy) return;
+    rt.busy = true;
+    try {
+      const conv = activeConversation(true);
+      const sid = conv.sessionId || await ensureAiBrainSession(conv);
+      rt.sid = sid;
+      if (!carmicLease || carmicLease.sid !== sid || carmicLease.objId !== obj.id) {
+        if (carmicLease) { carmicLease.revoked = true; carmicLease.abort.abort(); }
+        carmicLease = { objId: obj.id, sid, generation: ++carmicSerial, abort: new AbortController(), revoked: false };
+      }
+      const b = document.getElementById('body-' + obj.id);
+      if (b && obj.id === maximizedObjId) b.innerHTML = buildCarmicHtml(obj);
+      carmicLoadLibrary(obj, sid);
+    } catch (e) {
+      rt.note = 'Could not open Carmic session: ' + (e.message || String(e));
+    } finally {
+      rt.busy = false;
+    }
+  }
+  async function carmicImportSelected(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const rt = carmicRt(obj);
+    const sel = document.getElementById('carmic-lib-' + objId);
+    const item = rt.items.find((i) => i.id === (sel && sel.value));
+    if (!item) { toast('Select a published image first'); return; }
+    const frame = document.getElementById('carmic-frame-' + objId);
+    const editor = frame && frame.contentWindow && frame.contentWindow.CarmicEditor;
+    if (!editor) { toast('Carmic editor is still loading'); return; }
+    rt.importing = true;
+    try {
+      const rawUrl = apiRoot() + 'api/file/raw?' + new URLSearchParams({ session_id: rt.sid, path: item.path });
+      const r = await fetch(rawUrl, { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok) throw Error('Native file read failed: ' + r.status);
+      const blob = await r.blob();
+      if (blob.size > 25 * 1024 * 1024) throw Error('Image exceeds 25 MiB');
+      const bytes = await blob.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const hash = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('');
+      if (hash !== item.sha256) throw Error('Published image checksum mismatch');
+      await editor.importImage(new frame.contentWindow.Blob([bytes], { type: item.mime }), 'library-' + item.id.replace(/[^a-zA-Z0-9_-]/g, '_'));
+      toast('Imported Library image into Carmic');
+    } catch (e) {
+      toast('Import failed: ' + (e.message || String(e)));
+    } finally {
+      rt.importing = false;
+    }
+  }
+  function buildCarmicHtml(obj) {
+    const rt = carmicRt(obj);
+    const sid = rt.sid || currentWorldSessionId();
+    if (obj.id !== maximizedObjId) {
+      return `<div class="app-card" style="--app:#c48b7c">
+        <div class="app-hero">
+          <span class="app-tile">${svgIcon('film', 28)}</span>
+          <div class="app-names"><div class="app-name">Carmic Studio</div><div class="app-tag">Scenes, images and video</div></div>
+          <span class="app-state" style="--st:${STATE_COLORS.ok}"><i></i>Ready</span>
+        </div>
+        <ul class="app-does"><li>Scene editing</li><li>Design Library images</li><li>Proof sheets</li><li>MP4 export</li></ul>
+        <div class="app-actions"><button class="o-btn go" onclick="AssimilisWorld.openApp('${obj.id}')">${svgIcon('expand', 13)}Open studio</button></div>
+      </div>`;
+    }
+    if (!sid || !carmicLease || carmicLease.sid !== sid || carmicLease.objId !== obj.id) {
+      setTimeout(() => carmicInit(obj), 0);
+      return `<div class="o-pad o-muted">Starting Carmic Studio workspace session…</div>`;
+    }
+    if (rt.loadedFor !== sid) setTimeout(() => carmicLoadLibrary(obj, sid), 0);
+    const proj = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$/.test(rt.project) ? rt.project : 'integration-proof';
+    const src = apiRoot() + 'static/carmic/index.html?' + new URLSearchParams({ session_id: sid, p: proj }).toString();
+    return `<div class="carmic-shell">
+      <div class="o-toolbar carmic-bar">
+        <select id="carmic-lib-${obj.id}" aria-label="Approved published image">${rt.items.length ? rt.items.map((it) => `<option value="${escHtml(it.id)}">${escHtml(it.title || it.filename || it.id)}</option>`).join('') : '<option value="">Loading Library…</option>'}</select>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.carmicImportSelected('${obj.id}')">Import Library image</button>
+        <span class="o-muted" id="carmic-note-${obj.id}">${escHtml(rt.note || 'Workspace session bound')}</span>
+      </div>
+      <div class="app-frame-wrap"><iframe class="app-frame" id="carmic-frame-${obj.id}" src="${escHtml(src)}" title="Carmic editor" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>
+    </div>`;
+  }
+
+  // ---- Assimilis Memory: Vault & Notes modal (replaces classic system-map hub) ----
+  const vaultState = { tab: 'overview', notes: null, coord: null, search: '', error: '' };
+  async function vaultFetchFile(sid, path) {
+    const u = apiRoot() + 'api/file?' + new URLSearchParams({ session_id: sid || '', path }).toString();
+    const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' });
+    if (r.status === 404) return null;
+    if (!r.ok) throw Error('File read failed (HTTP ' + r.status + ')');
+    const d = await r.json();
+    if (d.truncated || typeof d.content !== 'string' || d.content.length > 2000000) throw Error('File exceeds bounds.');
+    return d.content;
+  }
+  async function vaultLoadNotes() {
+    const sid = currentWorldSessionId();
+    if (!sid) { vaultState.notes = []; vaultState.error = 'Select or start a chat session first to read workspace Markdown notes.'; vaultRender(); return; }
+    try {
+      const raw = await vaultFetchFile(sid, '.assimilis-memory/index.json');
+      let paths = [];
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d.version !== 1 || d.producer !== 'assimilis-memory' || !Array.isArray(d.notes)) throw Error('Invalid note manifest.');
+        paths = d.notes.map((n) => n.path);
+      }
+      paths = [...new Set(paths)].filter((p) => typeof p === 'string' && /^\.assimilis-memory\/notes\/.+\.md$/.test(p) && !p.includes('\\') && !p.split('/').some((x) => !x || x === '.' || x === '..')).slice(0, 200);
+      const notes = await Promise.all(paths.map(async (path) => ({ path, content: await vaultFetchFile(sid, path) })));
+      vaultState.notes = notes.filter((n) => n.content !== null);
+      vaultState.error = '';
+    } catch (e) {
+      vaultState.error = e.message || String(e);
+      vaultState.notes = [];
+    }
+    vaultRender();
+  }
+  async function vaultLoadCoord() {
+    const sid = currentWorldSessionId();
+    if (!sid) { vaultState.coord = null; vaultState.error = 'Select or start a chat session first.'; vaultRender(); return; }
+    try {
+      const raw = await vaultFetchFile(sid, '.assimilis-memory/coordination.json');
+      if (raw === null) { vaultState.coord = { empty: true }; vaultState.error = ''; }
+      else {
+        const d = JSON.parse(raw);
+        if (d.version !== 1 || d.producer !== 'assimilis-memory' || !Array.isArray(d.tasks)) throw Error('Invalid Coordination snapshot.');
+        vaultState.coord = d;
+        vaultState.error = '';
+      }
+    } catch (e) {
+      vaultState.error = e.message || String(e);
+      vaultState.coord = null;
+    }
+    vaultRender();
+  }
+  function vaultRender() {
+    const body = document.getElementById('vaultModalBody');
+    if (!body) return;
+    document.querySelectorAll('#vaultModalTabs button').forEach((b) => b.classList.toggle('go', b.dataset.tab === vaultState.tab));
+    if (vaultState.tab === 'overview') {
+      body.innerHTML = `<div class="vault-cards">
+        <div class="vault-card"><strong>Assimilis Notes &amp; Obsidian Vault</strong><p>Your notes vault with maths, graphs, runnable code and Obsidian sync.</p><a class="o-btn go" href="${escHtml(apiRoot() + 'notes/')}" target="_blank" rel="noopener">${svgIcon('note', 13)}Open Assimilis Notes</a></div>
+        <div class="vault-card"><strong>Connected Devices</strong><p>Pair your phone and laptop with your notes vault and inspect sync health.</p><a class="o-btn go" href="${escHtml(apiRoot() + 'devices')}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Devices</a></div>
+        <div class="vault-card"><strong>Saved Memory Stores</strong><p>Inspect and manage what your Assimilis agent remembers across chats.</p><button type="button" class="o-btn" onclick="AssimilisWorld.closeModal();AssimilisWorld.openMemoryFromSettings()">${svgIcon('memory', 13)}Open Memory Settings</button></div>
+      </div>`;
+    } else if (vaultState.tab === 'notes') {
+      const q = (vaultState.search || '').toLowerCase();
+      const list = (vaultState.notes || []).filter((n) => (n.path + '\n' + n.content).toLowerCase().includes(q));
+      body.innerHTML = `<input class="vault-search" type="search" placeholder="Search workspace Markdown notes…" value="${escHtml(vaultState.search)}" oninput="AssimilisWorld.vaultSearchNotes(this.value)">
+        ${vaultState.error ? `<p class="oc-err">${escHtml(vaultState.error)}</p>` : ''}
+        <div class="vault-list">${vaultState.notes === null ? '<p class="o-muted">Loading notes…</p>' : (list.length ? list.map((n) => `<details class="vault-note"><summary>${escHtml(n.path)}</summary><pre>${escHtml(n.content)}</pre></details>`).join('') : '<p class="o-muted">No matching indexed workspace Markdown notes.</p>')}</div>`;
+    } else {
+      const d = vaultState.coord;
+      let inner = '<p class="o-muted">Loading snapshot…</p>';
+      if (vaultState.error) inner = `<p class="oc-err">${escHtml(vaultState.error)}</p>`;
+      else if (d && d.empty) inner = '<p class="o-muted">No scoped Coordination snapshot in this workspace yet.</p>';
+      else if (d) {
+        const tasks = (d.tasks || []).filter((t) => /^T-\d{3,6}$/.test(t.id) && ['open', 'claimed', 'blocked', 'review', 'done'].includes(t.status));
+        inner = `<p class="o-muted">Read-only snapshot: ${escHtml(d.captured_at || '')}</p>` + (tasks.length
+          ? tasks.map((t) => `<div class="vault-task">${escHtml(`${t.id} · ${t.status} · ${t.priority || ''} · ${t.owner || t.handoffTo || 'unassigned'}`)}</div>`).join('')
+          : '<p class="o-muted">No tasks in the Coordination snapshot.</p>');
+      }
+      body.innerHTML = `<div class="vault-coord"><h3>Canonical Angel Board Snapshot</h3>${inner}</div>`;
+    }
+  }
+  function openVaultModal(tab) {
+    const host = document.getElementById('modalHost');
+    if (!host) return;
+    vaultState.tab = tab || 'overview';
+    vaultState.notes = null;
+    vaultState.coord = null;
+    vaultState.error = '';
+    host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-vault" role="dialog" aria-label="Vault & Notes">
+      <div class="aw-modal-head"><strong>${svgIcon('memory', 15)}Vault &amp; Notes</strong><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
+      <div class="vault-tabs" id="vaultModalTabs">
+        <button type="button" class="o-btn" data-tab="overview" onclick="AssimilisWorld.vaultSetTab('overview')">Overview</button>
+        <button type="button" class="o-btn" data-tab="notes" onclick="AssimilisWorld.vaultSetTab('notes')">Workspace Notes</button>
+        <button type="button" class="o-btn" data-tab="coord" onclick="AssimilisWorld.vaultSetTab('coord')">Coordination</button>
+      </div>
+      <div id="vaultModalBody" class="vault-body"></div>
+    </div></div>`;
+    vaultRender();
+  }
+
   function updateAppDom(obj) {
     if (obj.appId === 'opencode') { if (!ocRuntime.has(obj.id)) ocLoad(obj, true); else ocRender(obj); return; }
+    if (obj.appId === 'quantgent') { if (!qgRuntime.has(obj.id)) qgRefresh(obj); else qgRender(obj); return; }
+    if (obj.appId === 'agent-reach') { if (!arRuntime.has(obj.id)) arLoadOverview(obj); else arRender(obj); return; }
+    if (obj.appId === 'carmic' && obj.id === maximizedObjId) return;
     if (obj.id === maximizedObjId) return;          // never reload a tool that is open
     const bodyEl = document.getElementById('body-' + obj.id);
     if (bodyEl) bodyEl.innerHTML = buildAppBodyHtml(obj);
@@ -7958,7 +8492,7 @@
           <span class="aw-spacer"></span>
           <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.sysmapRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
           <button class="o-btn" title="Reset the view" onclick="AssimilisWorld.sysmapReset('${obj.id}')">${svgIcon('fit', 13)}Reset</button>
-          <a class="o-btn" href="../?tool=system-map" target="_blank" rel="noopener" title="Notes, recall and kept facts">Memory hub</a>
+          <button class="o-btn" onclick="AssimilisWorld.openVaultModal()" title="Notes, recall and kept facts">${svgIcon('memory', 13)}Vault &amp; Notes</button>
         </div>
         <div class="sm-stage"><canvas class="sm-canvas" id="sm-canvas-${obj.id}" aria-label="System view of Assimilis"></canvas>
           <div class="sm-stats" id="sm-stats-${obj.id}">${sysmapStatsHtml(obj)}</div>
@@ -12591,7 +13125,7 @@
       : (models.list.length
         ? `<select id="settingsModel" aria-label="Default model">${models.list.map((m) => `<option value="${escHtml(m.id)}" data-provider="${escHtml(m.provider || '')}"${m.id === current ? ' selected' : ''}>${escHtml(m.label)}${m.group ? ' · ' + escHtml(m.group) : ''}</option>`).join('')}${current && !models.list.some((m) => m.id === current) ? `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>` : ''}</select>
            <button type="button" class="aw-btn primary" onclick="AssimilisWorld.saveDefaultModel()">Save</button>`
-        : '<p class="o-muted">No models are set up yet. Add a provider in the classic settings.</p>');
+        : '<p class="o-muted">No models are set up yet. Add a provider below.</p>');
     return `
       <div class="aw-settings-head"><h2>${svgIcon('sliders', 18)}Settings</h2>
         <button type="button" class="aw-btn icon" onclick="AssimilisWorld.closeSettings()" title="Close" aria-label="Close settings">${svgIcon('close', 16)}</button></div>
@@ -12601,7 +13135,7 @@
           <div class="aw-set-row top"><span>Theme</span><div class="aw-theme-swatches">${WORLD_SKINS.map(([id, n, a, b]) =>
             `<button type="button" class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.settingsAppearance(null, '${id}')"><i style="background:linear-gradient(135deg, ${b} 50%, ${a} 50%)"></i>${n}</button>`).join('')}</div></div>
           <div class="aw-set-row"><span>Text size</span><div class="aw-theme-row">${[['small', 'Small'], ['default', 'Normal'], ['large', 'Large']].map(([v, n]) => choice(v === size, n, `AssimilisWorld.settingsFontSize('${v}')`)).join('')}</div></div>
-          <p class="o-muted">Saved for this browser, and shared with the classic chat and the sign-in pages.</p>
+          <p class="o-muted">Saved for this browser, and shared with the sign-in pages.</p>
         </section>
         <section><h3>Model</h3>
           <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
@@ -12640,8 +13174,6 @@
         <section><h3>Account</h3>
           <div class="aw-set-links">
             <a class="aw-btn" href="/assimilis-account?session=creator">${svgIcon('user', 14)}Your account and invitations</a>
-            <a class="aw-btn" href="../classic?panel=settings">${svgIcon('sliders', 14)}Advanced settings (classic)</a>
-            <a class="aw-btn" href="../classic">${svgIcon('history', 14)}Classic chat</a>
             <button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.signOut()">${svgIcon('close', 14)}Sign out</button>
           </div>
         </section>
@@ -13502,7 +14034,36 @@
     spawnApp(appId) { closeMenus(); return spawnApp(appId); },
     spawnAllTools() { closeMenus(); return spawnAllTools(); },
     openApp(id) { const o = getObject(id); if (o && maximizedObjId !== id) AssimilisWorld.toggleMaximize(id); },
-    appRefresh(id) { const o = getObject(id); if (o) appRefresh(o); },
+    appRefresh(id) {
+      const o = getObject(id);
+      if (!o) return;
+      if (o.appId === 'quantgent') return qgRefresh(o);
+      if (o.appId === 'agent-reach') return arLoadOverview(o);
+      appRefresh(o);
+    },
+    qgRefresh(id) { const o = getObject(id); if (o) return qgRefresh(o); },
+    qgAction(id, act) { return qgAction(id, act); },
+    arSetTab(id, tab) { const o = getObject(id); if (!o) return; arRt(o).tab = tab; arRender(o); },
+    arSelectMode(id, mode) { const o = getObject(id); if (!o) return; const rt = arRt(o); rt.mode = mode; arRender(o); },
+    arSelectAction(id, act) { const o = getObject(id); if (!o) return; arRt(o).action = act; },
+    arSetQuery(id, q) { const o = getObject(id); if (o) arRt(o).query = q; },
+    arRunQuery(id) { return arRunQuery(id); },
+    arQuickExample(id, idx) {
+      const o = getObject(id); const ex = AR_EXAMPLES[idx]; if (!o || !ex) return;
+      const rt = arRt(o); rt.mode = ex.mode; rt.action = ex.action; rt.query = ex.q; arRunQuery(id);
+    },
+    arToggleRaw(id) { const o = getObject(id); if (!o) return; const rt = arRt(o); rt.showRaw = !rt.showRaw; arRender(o); },
+    arTestChannel(id, ch) { return arRunCheck(id, ch); },
+    arRunCheck(id) { return arRunCheck(id, ''); },
+    carmicImportSelected(id) { return carmicImportSelected(id); },
+    openVaultModal(tab) { return openVaultModal(tab); },
+    vaultSetTab(tab) {
+      vaultState.tab = tab;
+      vaultRender();
+      if (tab === 'notes' && vaultState.notes === null) vaultLoadNotes();
+      if (tab === 'coord' && vaultState.coord === null) vaultLoadCoord();
+    },
+    vaultSearchNotes(q) { vaultState.search = q; vaultRender(); },
     sysmapRefresh(id) { const o = getObject(id); if (o) sysmapRefresh(o, true); },
     sysmapReset(id) { const o = getObject(id); if (!o) return; const rt = smRt(o); rt.pos.clear(); rt.fitted = false; rt.userMoved = false; sysmapBuildGraph(o); sysmapKick(o); },
     sysmapToggle(id, key) {

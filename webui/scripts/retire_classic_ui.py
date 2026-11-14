@@ -34,7 +34,10 @@ CLASSIC_USES = [
 
 def classic_assets() -> list[str]:
     """Local scripts and stylesheets loaded by the classic shell."""
-    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    index_path = STATIC / "index.html"
+    if not index_path.is_file():
+        return []
+    html = index_path.read_text(encoding="utf-8")
     refs = re.findall(r'(?:src|href)="(?:static/)?([A-Za-z0-9_.-]+\.(?:js|css))(?:\?[^"]*)?"', html)
     return sorted({r for r in refs if (STATIC / r).is_file()})
 
@@ -59,7 +62,7 @@ def deletable(assets: list[str]) -> tuple[list[str], dict[str, list[str]]]:
         users = [p.name for p, t in texts.items() if a in t]
         if users:
             keep[a] = users
-    return [a for a in assets if a not in keep] + ["index.html", "live-map.html"], keep
+    return [a for a in assets if a not in keep] + [f for f in ("index.html", "live-map.html") if (STATIC / f).is_file()], keep
 
 
 def main(argv=None) -> int:
@@ -88,6 +91,9 @@ def main(argv=None) -> int:
         for r in reasons:
             print("  - " + r)
         return 2
+    if not files:
+        print("\nClassic web UI is already retired.")
+        return 0
     if not args.apply:
         print("\nReady. Re-run with --apply to delete them (git history keeps them as the rollback).")
         return 0

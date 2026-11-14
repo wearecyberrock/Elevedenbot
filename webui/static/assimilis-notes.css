@@ -3179,3 +3179,46 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .oc-files { font-size: 0.82em; color: var(--muted); display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
 .oc-meta { font-size: 0.75em; margin-top: 4px; }
 .oc-err { color: var(--danger); font-size: 0.85em; }
+
+/* Quantgent, Agent Reach, Carmic & Vault native inside World */
+.qg-shell, .ar-shell, .carmic-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 6px; }
+.qg-badge { font-size: 0.78em; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line2); }
+.qg-badge.running { color: #5fb08f; border-color: #5fb08f; }
+.qg-badge.in-trade { color: #e0a43a; border-color: #e0a43a; }
+.qg-badge.stopped { color: var(--muted); }
+.qg-pulse { padding: 4px 10px; font-size: 0.88em; color: var(--muted); }
+.qg-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 0 10px; }
+.qg-stat { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; }
+.qg-stat span { font-size: 0.75em; color: var(--muted); }
+.qg-stat strong { font-size: 0.98em; }
+.qg-stat strong.ok { color: #5fb08f; }
+.qg-stat strong.bad { color: var(--danger); }
+.qg-actions { display: flex; gap: 8px; padding: 6px 10px 10px; }
+.qg-err { padding: 0 10px; }
+
+.ar-body { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.ar-form { display: flex; flex-wrap: wrap; gap: 6px; }
+.ar-form select, .ar-form input, .carmic-bar select, .vault-search { padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; }
+.ar-form input { flex: 1; min-width: 140px; }
+.ar-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.ar-results { display: flex; flex-direction: column; gap: 6px; }
+.ar-res-bar { display: flex; align-items: center; justify-content: space-between; font-size: 0.82em; color: var(--muted); }
+.ar-card, .ar-ch, .vault-card { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
+.ar-card a { color: var(--accent2); font-weight: 600; text-decoration: none; }
+.ar-text { font-size: 0.86em; margin-top: 4px; color: var(--muted); white-space: pre-wrap; max-height: 120px; overflow: auto; }
+.ar-raw { font-size: 0.78em; max-height: 220px; overflow: auto; background: var(--bg); padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.ar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.ar-ch-head { display: flex; align-items: center; gap: 6px; }
+.ar-ch p { font-size: 0.8em; color: var(--muted); margin: 4px 0 8px; }
+.carmic-bar { flex-wrap: wrap; }
+.carmic-bar select { max-width: 240px; }
+
+.aw-vault { width: min(680px, 94vw); max-height: 82dvh; display: flex; flex-direction: column; gap: 10px; }
+.vault-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.vault-body { overflow: auto; min-height: 180px; display: flex; flex-direction: column; gap: 10px; }
+.vault-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.vault-card p { font-size: 0.86em; color: var(--muted); margin: 6px 0 10px; }
+.vault-search { width: 100%; }
+.vault-note { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; background: var(--panel2); }
+.vault-note pre { white-space: pre-wrap; max-height: 240px; overflow: auto; font-size: 0.82em; margin-top: 6px; }
+.vault-task { padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 0.88em; }

@@ -15454,16 +15454,16 @@ def _save_saved_prompts(prompts: list) -> None:
 def _assimilis_home(parsed) -> str:
     """'world' or 'classic' for the home page.
 
-    ASSIMILIS_HOME=world|classic decides when set (classic is the one-line rollback). Otherwise the
-    Assimilis deployment (owner gate: HERMES_WEBUI_TRUSTED_AUTH_HEADER=X-Assimilis-Owner) opens the
-    World and every other install keeps the classic chat. Old chat links (?session=...) and tool pages
-    (?tool=...) always open the classic shell so nothing that points at them breaks.
+    Once static/index.html is retired, Assimilis World is the only shell and this always returns 'world'.
+    When static/index.html is present, ASSIMILIS_HOME=world|classic decides if set, otherwise the Assimilis
+    deployment (HERMES_WEBUI_TRUSTED_AUTH_HEADER=X-Assimilis-Owner) opens the World and ?session=/tool=
+    deep links fall back to classic.
     """
     from urllib.parse import parse_qs
 
+    if not api_config.get_index_html_path().exists():
+        return "world"
     query = parse_qs(parsed.query or "")
-    # Old chat links (?session=) and the tool pages the World opens (?tool=carmic, quantgent-hud, agent-reach,
-    # system-map) live in the classic shell until they move into the World.
     if "session" in query or "tool" in query:
         return "classic"
     choice = os.getenv("ASSIMILIS_HOME", "").strip().lower()
@@ -16228,12 +16228,13 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path in ("/session/manifest.json", "/session/manifest.webmanifest"):
         return _serve_manifest(handler)
 
-    # Assimilis World is the home page of the Assimilis deployment; the classic chat stays at /classic
-    # (and for its own deep links: /sessions, /session/<id>, ?session=) as the rollback.
-    if parsed.path in ("/", "/index.html") and _assimilis_home(parsed) == "world":
+    # Assimilis World is the home page (and /classic points here now that the classic shell is retired).
+    if parsed.path in ("/", "/index.html", "/classic") and (_assimilis_home(parsed) == "world" or parsed.path == "/classic"):
         return _serve_world_home(handler)
 
     if parsed.path in ("/", "/index.html", "/classic", "/sessions") or parsed.path.startswith("/session/"):
+        if not api_config.get_index_html_path().exists():
+            return _serve_world_home(handler)
         try:
             from api.extensions import inject_extension_tags
 

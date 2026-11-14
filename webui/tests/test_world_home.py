@@ -28,35 +28,47 @@ def home(url):
     return routes._assimilis_home(urlparse(url))
 
 
-def test_other_installs_keep_the_classic_home(env):
+def test_other_installs_keep_the_classic_home_when_present(env, monkeypatch, tmp_path):
+    fake_index = tmp_path / "index.html"
+    fake_index.write_text("<html></html>", encoding="utf-8")
+    monkeypatch.setattr(routes.api_config, "get_index_html_path", lambda: fake_index)
     assert home("/") == "classic"
 
 
-def test_the_assimilis_deployment_opens_the_world(env):
+def test_the_assimilis_deployment_opens_the_world(env, monkeypatch, tmp_path):
+    # Once static/index.html is retired, World is the only home regardless of query params.
+    assert home("/") == "world"
+    assert home("/classic") == "world"
+    # If a classic index.html exists (e.g., fresh upstream install), env & rollback work.
+    fake_index = tmp_path / "index.html"
+    fake_index.write_text("<html></html>", encoding="utf-8")
+    monkeypatch.setattr(routes.api_config, "get_index_html_path", lambda: fake_index)
     env.setenv("HERMES_WEBUI_TRUSTED_AUTH_HEADER", "X-Assimilis-Owner")
     assert home("/") == "world"
-    assert home("/?session=abc123") == "classic"          # old chat links still open that chat
-    for tool in ("carmic", "quantgent-hud", "agent-reach", "system-map"):
-        assert home("/?tool=" + tool) == "classic", tool     # the tool pages the World opens still load
-    env.setenv("ASSIMILIS_HOME", "classic")                # one-line rollback
+    assert home("/?session=abc123") == "classic"
+    env.setenv("ASSIMILIS_HOME", "classic")
     assert home("/") == "classic"
 
 
-def test_explicit_setting_wins(env):
+def test_explicit_setting_wins(env, monkeypatch, tmp_path):
+    fake_index = tmp_path / "index.html"
+    fake_index.write_text("<html></html>", encoding="utf-8")
+    monkeypatch.setattr(routes.api_config, "get_index_html_path", lambda: fake_index)
     env.setenv("ASSIMILIS_HOME", "world")
     assert home("/") == "world"
     env.setenv("ASSIMILIS_HOME", "nonsense")
     assert home("/") == "classic"
 
 
-def test_routes_serve_the_world_and_keep_classic_paths():
-    assert 'if parsed.path in ("/", "/index.html") and _assimilis_home(parsed) == "world":' in ROUTES
-    assert '"/classic", "/sessions"' in ROUTES and 'parsed.path.startswith("/session/")' in ROUTES
+def test_routes_serve_the_world_and_point_classic_to_world():
+    assert 'if parsed.path in ("/", "/index.html", "/classic")' in ROUTES
+    assert 'if not api_config.get_index_html_path().exists():\n            return _serve_world_home(handler)' in ROUTES
     assert 'Path(__file__).parent.parent / "static" / "notes.html"' in ROUTES
     assert '<base href="static/">' in ROUTES                     # assets resolve before any script runs
     # The World's base-href script resolves its assets from /assimilis/ as well as /assimilis/static/.
     assert "p.startsWith('/assimilis') ? '/assimilis/static/'" in NOTES_HTML
-    assert 'href="../classic"' in NOTES_HTML                # the logo opens the classic chat (rollback)
+    assert "../classic" not in NOTES_HTML
+    assert 'id="backToAssimilisLink"' in NOTES_HTML
 
 
 def test_world_settings_panel():
@@ -65,8 +77,9 @@ def test_world_settings_panel():
     panel = JS[i:JS.index("let settingsModels = null;", i)]
     for part in ("<h3>Appearance</h3>", "<h3>Model</h3>", "<h3>Memory</h3>", "<h3>Connections</h3>", "<h3>Account</h3>",
                  "settingsFontSize(", "saveDefaultModel()", "openMemoryFromSettings()", "/wahgwan", "/hes",
-                 "/assimilis-account?session=creator", "../classic?panel=settings", "AssimilisWorld.signOut()"):
+                 "/assimilis-account?session=creator", "AssimilisWorld.signOut()"):
         assert part in panel, part
+    assert "../classic" not in panel
     assert "assimilisApi('/api/default-model', { model: sel.value" in JS
     assert "assimilisApi('/api/auth/logout', {})" in JS
     assert "get('panel') !== 'settings'" in BOOT and "switchPanel('settings')" in BOOT
@@ -132,11 +145,11 @@ def test_one_system_view_is_assimilis_memory():
     assert "function sysmapRecentHtml()" in JS and "liveMapCache.recent" in JS
     assert "liveMapCache.mood" in JS and "hud.devices_ready" in JS and "hud.chats" in JS
     assert 'href="../live-map"' not in JS                                       # no second system view
-    # The old Live map address and the classic Memory hub button open it.
+    # The old Live map address and the native Vault & Notes modal open it.
     assert '"static/notes.html?open=memory"' in ROUTES
     assert "urlParams.get('open') === 'memory'" in JS
-    hub = (REPO / "static" / "assimilis-memory.js").read_text(encoding="utf-8")
-    assert "static/notes.html?open=memory" in hub
+    assert "AssimilisWorld.openVaultModal()" in JS
+    assert ".assimilis-memory/index.json" in JS and ".assimilis-memory/coordination.json" in JS
     assert 'if parsed.path in ("/devices", "/devices/"):' in ROUTES             # device pairing still has its page
 
 

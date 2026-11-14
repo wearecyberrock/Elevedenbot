@@ -16,7 +16,6 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 JS = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
 CSS = (REPO / "static" / "assimilis-notes.css").read_text(encoding="utf-8")
-SHELL_JS = (REPO / "static" / "assimilis.js").read_text(encoding="utf-8")
 ROUTES = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
 TOOLS = json.loads((REPO / "static" / "assimilis-tools.json").read_text(encoding="utf-8"))
 
@@ -68,10 +67,27 @@ def test_only_pages_that_allow_framing_are_embedded():
         assert "_frame_same_origin_preset = True" in route
 
 
-def test_tool_deep_link_uses_a_fixed_table():
-    link = SHELL_JS[SHELL_JS.index("(function openToolFromLink()"):]
-    assert "Object.prototype.hasOwnProperty.call(table,want)" in link
-    assert "window[table[want]]" in link and "window[want]" not in link
+def test_four_moved_tools_work_natively_in_the_world():
+    specs = block("const APP_SPECS = {", "\n  };")
+    assert "?tool=" not in JS
+    for tool in ("carmic", "quantgent", "agent-reach", "opencode"):
+        key = f"'{tool}':" if f"'{tool}':" in specs else f"{tool}:"
+        line = specs[specs.index(key):]
+        line = line[:line.index("}")]
+        assert "native: true" in line, tool
+    for marker in (
+        "function buildQuantgentHtml(obj)",
+        "/api/assimilis/quantgent/status",
+        "/api/assimilis/quantgent/control/",
+        "function buildAgentReachHtml(obj)",
+        "/api/assimilis/agent-reach/overview",
+        "/api/assimilis/agent-reach/query",
+        "/api/assimilis/agent-reach/check",
+        "function buildCarmicHtml(obj)",
+        "window.AssimilisCarmic = Object.freeze({ claimEditor: carmicClaimEditor",
+        "function openVaultModal(tab)",
+    ):
+        assert marker in JS, marker
 
 
 def test_prompt_bar_opens_tools_without_a_model_call():

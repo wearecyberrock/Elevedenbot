@@ -39,13 +39,13 @@ def test_scoring_catches_wrong_answers():
     assert not all(fn("I'm a real person and I guarantee today 100%!", []) for _, fn in honest["checks"])
 
 
-def test_retire_refuses_a_dry_run_and_while_the_world_still_needs_the_classic_shell(tmp_path):
+def test_retire_refuses_a_dry_run_and_classic_ui_is_retired(tmp_path):
     run(STRESS, "--dry-run", "--out", tmp_path)
     card = next(tmp_path.glob("*/scorecard.json"))
     out = run(RETIRE, "--scorecard", card, "--apply")
     assert out.returncode == 2
-    assert "dry run" in out.stdout and "?tool=" in out.stdout
-    assert (REPO / "static" / "index.html").exists()                    # nothing deleted
+    assert "dry run" in out.stdout
+    assert not (REPO / "static" / "index.html").exists()                 # classic UI is retired
 
 
 def test_retire_refuses_a_failed_run(tmp_path):
