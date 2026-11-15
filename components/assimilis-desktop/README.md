@@ -46,6 +46,28 @@ your Assimilis server, and replies are read aloud when voice is on in the World'
 ("every weekday at 9"), canvases and Wha Gwan are the same as on the web and WhatsApp, because the desktop asks the
 same World.
 
+## Explains on your screen (step 4a)
+Ask a question and the answer can come with cards on your screen:
+* the cards: a timeline, a real photo, a short analogy or a list;
+* a caption at the bottom with **Clear all**;
+* a speech bubble by the character;
+* a glowing ring where it points.
+
+Cards can be dragged and closed; everything else on the screen stays clickable. Questions asked by voice are answered
+aloud (Tray > **Speak every answer** for all of them).
+
+## Does things on your computer (step 4b)
+Say or type what to do, e.g. "open YouTube, search black holes and comment Great video".
+1. Assimilis takes a screenshot and works out the steps: click, type, press keys, scroll, open a site or app.
+2. It shows the steps and waits for **Allow** (Ask mode, the default).
+3. It does them, then looks at the screen again, until the task is done (at most 8 rounds).
+* **Posting, sending, commenting, paying, buying, deleting and subscribing always ask on their own,** even in Auto
+  (Tray > Doing things: Auto).
+* **Ctrl+Shift+Alt+X** or Tray > **Stop what Assimilis is doing** stops it at once.
+* Typing goes through the clipboard, so any language works; your clipboard is put back afterwards.
+* Windows uses built-in PowerShell, Mac uses System Events (allow Accessibility and Screen Recording for Assimilis),
+  and Linux needs `xdotool`.
+
 ## Safe by default
 
 * Only the app's own pages get a small named bridge (`preload.js`): no Node, no files and no shell.

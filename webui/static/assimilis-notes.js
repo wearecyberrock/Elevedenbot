@@ -5374,7 +5374,7 @@
   // only the renderer's own tags reach innerHTML.
   function renderChatMarkdown(md, ctx) {
     // Assimilis Desktop's hint and its on-screen cards are for the desktop, not the chat.
-    md = String(md || '').replace(/<desktop_hint>[\s\S]*?<\/desktop_hint>/gi, '').replace(/<desktop_cards>[\s\S]*?<\/desktop_cards>/gi, '').replace(/<desktop_cards>[\s\S]*$/i, '');
+    md = String(md || '').replace(/<desktop_actions>[\s\S]*?<\/desktop_actions>/gi, '').replace(/<desktop_hint>[\s\S]*?<\/desktop_hint>/gi, '').replace(/<desktop_cards>[\s\S]*?<\/desktop_cards>/gi, '').replace(/<desktop_cards>[\s\S]*$/i, '');
     ctx = ctx || { objId: 'x', msgIdx: 0, sessionId: '' };
     ctx.n = ctx.n || 0;
     const stash = [];
@@ -16008,9 +16008,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     // Ask from outside the page (Assimilis Desktop's quick box, a buddy, a test): the same path as typing in the
     // prompt bar. Resolves with the answer's text once the conversation is no longer busy (at most ten minutes).
-    async ask(text) {
+    async ask(text, opts) {
       const said = String(text || '').trim().slice(0, 20000);
       if (!said) return '';
+      // Assimilis Desktop sends what is on the screen (a PNG data URL) when it is asked to do something there.
+      const img = opts && typeof opts.image === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(opts.image) && opts.image.length < 12e6 ? opts.image : '';
+      if (img) {
+        const bin = atob(img.split(',')[1]); const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        stagedFiles.push(new File([bytes], 'screen.' + (img.startsWith('data:image/png') ? 'png' : 'jpg'), { type: img.slice(5, img.indexOf(';')) }));
+      }
       await syncNow().catch(() => false);                  // see what was made on the other devices first
       openCommandPanel(true);
       const before = (activeConversation(false) || { messages: [] }).messages.length;

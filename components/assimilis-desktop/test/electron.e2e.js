@@ -13,7 +13,14 @@ const ROOT = path.resolve(__dirname, '..');
 const WORLD = `<!doctype html><title>World</title><script>
   window.asked = [];
   window.AssimilisWorld = {
-    async ask(t) {
+    async ask(t, opts) {
+      if (opts && opts.image) {
+        window.screens = (window.screens || 0) + 1;
+        window.imageOk = opts.image.indexOf('data:image/jpeg;base64,') === 0;
+        return window.screens === 1
+          ? 'On it. <desktop_actions>{"goal":"wait","done":false,"steps":[{"do":"wait","ms":300},{"do":"wait","ms":300}]}</desktop_actions>'
+          : 'All done. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
+      }
       window.asked.push(t.split('\\n<desktop_hint>')[0]);
       await new Promise((r) => setTimeout(r, 300));
       if (/black hole/.test(t)) return 'A black hole is a collapsed star. <desktop_cards>{"caption":"The edge is the event horizon.","cards":[{"type":"timeline","title":"timeline","steps":[{"label":"Star"},{"label":"Black hole"}]},{"type":"note","title":"analogy","text":"Like a waterfall.","icon":"W"}]}</desktop_cards>';
@@ -40,7 +47,7 @@ const WORLD = `<!doctype html><title>World</title><script>
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://localhost:${server.address().port}`;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-e2e-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ origin, follow: true }));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ origin, follow: true, handsMode: 'auto' }));
   const app = await electron.launch({
     executablePath: require('electron'),
     args: [ROOT, '--no-sandbox', `--user-data-dir=${profile}`],
@@ -77,6 +84,14 @@ const WORLD = `<!doctype html><title>World</title><script>
     assert.equal(await overlay.evaluate(() => document.getElementById('caption').textContent), 'The edge is the event horizon.');
     await overlay.screenshot({ path: path.join(profile, 'overlay.png') });
     console.log('ok the answer shows as cards and a caption on the screen');
+
+    // Doing things: it looks at the screen, gets steps, does them (Auto mode in this profile), looks again, stops when done.
+    const did = await quick.evaluate(() => window.assimilisDesktop.doTask('wait twice please'));
+    assert.deepStrictEqual(did, { ok: true, answer: 'All done.' });
+    const worldNow = await find(origin);
+    assert.equal(await worldNow.evaluate(() => window.screens), 2);
+    assert.equal(await worldNow.evaluate(() => window.imageOk), true);
+    console.log('ok it sees the screen, does the steps, looks again and stops when done');
 
     const heard = await quick.evaluate(() => window.assimilisDesktop.transcribe(btoa('0123456789'), 'audio/webm;codecs=opus'));
     assert.deepStrictEqual(heard, { ok: true, text: 'heard 10 bytes of audio/webm' });

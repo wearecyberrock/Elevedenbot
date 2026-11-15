@@ -68,3 +68,11 @@ def test_app_icon_is_the_owners_reference_icon():
     assert greens > 2000 and magentas == 0                                        # green arms, no eye
     sync = (DESKTOP / "scripts" / "sync-brand.js").read_text(encoding="utf-8")
     assert "const APP_ICON = 'assimilis-app-icon-512.png';" in sync
+
+
+def test_world_takes_a_screenshot_from_the_desktop_and_hides_its_blocks():
+    assert "async ask(text, opts) {" in JS
+    assert "/^data:image\\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(opts.image)" in JS      # only an image data URL
+    assert "stagedFiles.push(new File([bytes], 'screen.'" in JS
+    for block in ("desktop_actions", "desktop_hint", "desktop_cards"):
+        assert f"replace(/<{block}>" in JS

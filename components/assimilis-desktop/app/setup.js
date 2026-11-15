@@ -12,7 +12,7 @@
     if (!res || !res.ok) err.textContent = (res && res.error) || 'That address did not work.';
   });
   // Shortcuts: shown as Ctrl, stored as CommandOrControl (Cmd on a Mac).
-  const NAMES = ['ask', 'talk', 'buddy', 'world'];
+  const NAMES = ['ask', 'talk', 'buddy', 'world', 'stop'];
   const show = (a) => String(a || '').replace(/CommandOrControl/g, 'Ctrl');
   const store = (a) => String(a || '').trim().replace(/\s*\+\s*/g, '+').replace(/^Ctrl\+|\+Ctrl\+/g, (m) => m.replace('Ctrl', 'CommandOrControl'));
   let defaults = {};

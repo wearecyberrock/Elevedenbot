@@ -10,6 +10,7 @@ const listen = (channel) => (fn) => {
 
 contextBridge.exposeInMainWorld('assimilisDesktop', {
   ask: (text, opts) => ipcRenderer.invoke('assimilis:ask', String(text || ''), { voice: !!(opts && opts.voice) }),
+  doTask: (text) => ipcRenderer.invoke('assimilis:do', String(text || '')),
   overlayInteractive: (on) => ipcRenderer.send('assimilis:overlay-interactive', !!on),
   onOverlayShow: listen('overlay:show'),
   onOverlayClear: listen('overlay:clear'),

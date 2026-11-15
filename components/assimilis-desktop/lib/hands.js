@@ -1,0 +1,155 @@
+// Assimilis's hands on your computer (plan step 4b; our own design from the owner's description and screenshots).
+// The agent looks at a screenshot and answers with steps in ONE <desktop_actions> block; this module checks the
+// steps, marks the risky ones (posting, sending, paying, deleting: those always ask), and turns each step into the
+// command for this system. No Electron here, so node --test covers it.
+//
+//   {"goal":"…","done":false,"steps":[
+//     {"do":"click","x":0.42,"y":0.18,"why":"the search box"},   x/y = fractions of the screenshot
+//     {"do":"double_click","x":…,"y":…}, {"do":"right_click","x":…,"y":…},
+//     {"do":"type","text":"black holes"}, {"do":"key","keys":"enter"}  (ctrl+l, alt+tab, cmd+v …),
+//     {"do":"scroll","dy":-5}, {"do":"open","target":"https://youtube.com"}, {"do":"wait","ms":1500}],
+//    "risky":false}
+const ACTIONS = ['click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'open', 'wait'];
+const MAX_STEPS = 12;
+const RISKY_WORDS = /\b(post|publish|send|submit|comment|reply|tweet|pay|buy|purchase|order|checkout|subscribe|unsubscribe|delete|remove|erase|format|uninstall|install|transfer|withdraw|sign out|log ?out|confirm)\b/i;
+
+const HINT = [
+  '<desktop_hint>You are Assimilis on the person\'s computer and can use it. The attached image is their screen right now.',
+  'If they asked you to DO something there, answer with ONE short sentence and ONE block',
+  '<desktop_actions>{"goal":"…","done":false,"risky":false,"steps":[…]}</desktop_actions>.',
+  'Steps: {"do":"click"|"double_click"|"right_click","x":0-1,"y":0-1,"why":"what it is"} (x,y = fractions of the image),',
+  '{"do":"type","text":"…"}, {"do":"key","keys":"enter|tab|esc|ctrl+l|alt+tab|…"}, {"do":"scroll","dy":-5..5},',
+  '{"do":"open","target":"https://… or an app name"}, {"do":"wait","ms":500-5000}. At most 6 steps per round; you will',
+  'see the screen again after them. Set "risky":true when the next steps post, send, pay, buy, delete or subscribe.',
+  'When the task is finished set "done":true with no steps. If you cannot see how, say so instead of guessing.</desktop_hint>'
+].join(' ');
+
+const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
+const frac = (v) => { const n = Number(v); return n >= 0 && n <= 1 ? n : null; };
+
+function cleanStep(s) {
+  if (!s || typeof s !== 'object' || !ACTIONS.includes(s.do)) return null;
+  const why = clip(s.why, 80);
+  if (s.do === 'click' || s.do === 'double_click' || s.do === 'right_click') {
+    const x = frac(s.x), y = frac(s.y);
+    return x == null || y == null ? null : { do: s.do, x, y, why };
+  }
+  if (s.do === 'type') { const text = clip(s.text, 2000); return text ? { do: 'type', text, why } : null; }
+  if (s.do === 'key') {
+    const keys = String(s.keys || '').toLowerCase().replace(/\s+/g, '');
+    return /^((ctrl|alt|shift|cmd|win)\+){0,3}([a-z0-9]|f([1-9]|1[0-2])|enter|tab|esc|escape|space|backspace|delete|up|down|left|right|home|end|pageup|pagedown)$/.test(keys)
+      ? { do: 'key', keys, why } : null;
+  }
+  if (s.do === 'scroll') { const dy = Math.max(-10, Math.min(10, Math.round(Number(s.dy) || 0))); return dy ? { do: 'scroll', dy, why } : null; }
+  if (s.do === 'open') {
+    const target = clip(s.target, 500).trim();
+    if (!target) return null;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target) && !/^(https?|mailto):/i.test(target)) return null;   // web, mail or an app name only
+    return { do: 'open', target, why };
+  }
+  if (s.do === 'wait') return { do: 'wait', ms: Math.max(200, Math.min(5000, Number(s.ms) || 1000)), why };
+  return null;
+}
+
+function isRisky(step, plan) {
+  if (plan && plan.risky) return true;
+  const words = [step.why, step.text, step.target].filter(Boolean).join(' ');
+  return RISKY_WORDS.test(words);
+}
+
+// The agent's answer -> { text, goal, done, risky, steps }.
+function extractActions(answer) {
+  const raw = String(answer || '');
+  const m = raw.match(/<desktop_actions>([\s\S]*?)<\/desktop_actions>/i);
+  const text = raw.replace(/<desktop_actions>[\s\S]*?<\/desktop_actions>/gi, '').replace(/<desktop_actions>[\s\S]*$/i, '').trim();
+  if (!m) {
+    const cut = /<desktop_actions>/i.test(raw);                 // started but cut off: never act on half a plan
+    return { text, goal: '', done: false, risky: false, steps: [], found: cut, broken: cut };
+  }
+  try {
+    const d = JSON.parse(m[1].trim().replace(/^```(?:json)?|```$/g, ''));
+    const steps = (Array.isArray(d.steps) ? d.steps : []).map(cleanStep).filter(Boolean).slice(0, MAX_STEPS);
+    return { text, goal: clip(d.goal, 200), done: !!d.done, risky: !!d.risky, steps, found: true };
+  } catch (_) {
+    return { text, goal: '', done: false, risky: false, steps: [], found: true, broken: true };
+  }
+}
+
+// Does this request ask Assimilis to act on the computer (so a screenshot goes with it)?
+function looksLikeAction(text) {
+  return /^\s*(please\s+)?(open|go to|click|type|search|play|pause|scroll|comment|reply|post|send|fill|log ?in|sign in|download|install|close|find|watch|like|subscribe|write|show me where|navigate|press|select|copy|paste|do)\b/i.test(String(text || ''))
+    || /\b(on my (screen|computer|pc|laptop)|for me on|in (chrome|brave|edge|firefox|youtube|excel|word|outlook|access))\b/i.test(String(text || ''));
+}
+
+// Screenshot fractions -> real screen pixels (the primary display's bounds, in screen points).
+function toScreen(step, bounds) {
+  return { x: Math.round(bounds.x + step.x * bounds.width), y: Math.round(bounds.y + step.y * bounds.height) };
+}
+
+// ---- Commands for each system (no shell string building from model text: arguments are passed separately) ----
+const WIN_KEYS = { enter: '{ENTER}', tab: '{TAB}', esc: '{ESC}', escape: '{ESC}', space: ' ', backspace: '{BACKSPACE}', delete: '{DELETE}',
+  up: '{UP}', down: '{DOWN}', left: '{LEFT}', right: '{RIGHT}', home: '{HOME}', end: '{END}', pageup: '{PGUP}', pagedown: '{PGDN}' };
+function winKeys(keys) {
+  const parts = keys.split('+'); const key = parts.pop();
+  const mods = parts.map((p) => ({ ctrl: '^', alt: '%', shift: '+', cmd: '^', win: '^' }[p] || '')).join('');
+  const k = WIN_KEYS[key] || (/^f\d+$/.test(key) ? '{' + key.toUpperCase() + '}' : key);
+  return mods + k;
+}
+const WIN_PRELUDE = 'Add-Type -AssemblyName System.Windows.Forms; Add-Type @"\nusing System; using System.Runtime.InteropServices;\npublic class AssimilisHands { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);\n[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, int d, UIntPtr e); }\n"@;';
+
+// The PowerShell / osascript / xdotool call for one step. Values come in through environment variables, never
+// through the script text, so nothing the model writes can become code.
+function command(step, platform, at) {
+  if (platform === 'win32') {
+    const ps = (script, env) => ({ file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', WIN_PRELUDE + script], env });
+    if (step.do === 'click' || step.do === 'double_click' || step.do === 'right_click') {
+      const [down, up] = step.do === 'right_click' ? ['0x0008', '0x0010'] : ['0x0002', '0x0004'];
+      const times = step.do === 'double_click' ? 2 : 1;
+      return ps(`[AssimilisHands]::SetCursorPos([int]$env:AX,[int]$env:AY); Start-Sleep -Milliseconds 60; for($i=0;$i -lt ${times};$i++){[AssimilisHands]::mouse_event(${down},0,0,0,[UIntPtr]::Zero);[AssimilisHands]::mouse_event(${up},0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 70}`, { AX: String(at.x), AY: String(at.y) });
+    }
+    if (step.do === 'type') return { clipboard: step.text, then: ps('[System.Windows.Forms.SendKeys]::SendWait("^v")', {}) };
+    if (step.do === 'key') return ps('[System.Windows.Forms.SendKeys]::SendWait($env:AKEYS)', { AKEYS: winKeys(step.keys) });
+    if (step.do === 'scroll') return ps('[AssimilisHands]::mouse_event(0x0800,0,0,[int]$env:ADY,[UIntPtr]::Zero)', { ADY: String(-step.dy * 120) });
+  }
+  if (platform === 'darwin') {
+    const osa = (script, env) => ({ file: 'osascript', args: ['-e', script], env });
+    if (step.do === 'click' || step.do === 'double_click' || step.do === 'right_click') {
+      return osa('tell application "System Events" to click at {(system attribute "AX") as integer, (system attribute "AY") as integer}', { AX: String(at.x), AY: String(at.y) });
+    }
+    if (step.do === 'type') return { clipboard: step.text, then: osa('tell application "System Events" to keystroke "v" using command down', {}) };
+    if (step.do === 'key') {
+      const parts = step.keys.split('+'); const key = parts.pop();
+      const codes = { enter: 36, tab: 48, esc: 53, escape: 53, space: 49, backspace: 51, delete: 117, up: 126, down: 125, left: 123, right: 124, home: 115, end: 119, pageup: 116, pagedown: 121 };
+      const using = parts.map((p) => ({ ctrl: 'control down', alt: 'option down', shift: 'shift down', cmd: 'command down', win: 'command down' }[p])).filter(Boolean);
+      const press = codes[key] != null ? `key code ${codes[key]}` : 'keystroke (system attribute "AKEY")';
+      return osa(`tell application "System Events" to ${press}${using.length ? ' using {' + using.join(', ') + '}' : ''}`, { AKEY: key });
+    }
+    if (step.do === 'scroll') return osa(`tell application "System Events" to key code ${step.dy > 0 ? 121 : 116}`, {});
+  }
+  // Linux (xdotool)
+  if (step.do === 'click' || step.do === 'double_click' || step.do === 'right_click') {
+    const btn = step.do === 'right_click' ? '3' : '1';
+    return { file: 'xdotool', args: ['mousemove', String(at.x), String(at.y), 'click', '--repeat', step.do === 'double_click' ? '2' : '1', btn], env: {} };
+  }
+  if (step.do === 'type') return { file: 'xdotool', args: ['type', '--delay', '12', '--', step.text], env: {} };
+  if (step.do === 'key') return { file: 'xdotool', args: ['key', step.keys.replace(/cmd|win/g, 'super').replace('esc', 'Escape').replace('enter', 'Return')], env: {} };
+  if (step.do === 'scroll') return { file: 'xdotool', args: ['click', '--repeat', String(Math.abs(step.dy)), step.dy > 0 ? '5' : '4'], env: {} };
+  return null;
+}
+
+function describe(step) {
+  const where = step.why ? ' (' + step.why + ')' : '';
+  switch (step.do) {
+    case 'click': return 'Click' + where;
+    case 'double_click': return 'Double-click' + where;
+    case 'right_click': return 'Right-click' + where;
+    case 'type': return 'Type "' + step.text.slice(0, 60) + (step.text.length > 60 ? '…' : '') + '"';
+    case 'key': return 'Press ' + step.keys;
+    case 'scroll': return 'Scroll ' + (step.dy > 0 ? 'down' : 'up');
+    case 'open': return 'Open ' + step.target;
+    case 'wait': return 'Wait ' + (step.ms / 1000).toFixed(1) + ' s';
+    default: return step.do;
+  }
+}
+
+module.exports = { ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };

@@ -6,15 +6,16 @@
 // Only the local windows get the preload bridge. The World window is a normal web page with no Node and no bridge;
 // this process talks to it through AssimilisWorld.ask / transcribeAudio / stopAsking.
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session, dialog, desktopCapturer, clipboard } = require('electron');
 const core = require('./lib/core');
 const updater = require('./lib/update');
 const fs = require('fs');
-const { spawn, exec } = require('child_process');
+const { spawn, exec, execFile } = require('child_process');
 const os = require('os');
 const crypto = require('crypto');
 const link = require('./lib/link');
 const cards = require('./lib/cards');
+const hands = require('./lib/hands');
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -163,6 +164,102 @@ async function ask(text, opts) {
   }
 }
 
+// ---------- Doing things on this computer (plan step 4b) ----------
+// Assimilis looks at the screen (a screenshot goes with the request), the agent answers with steps, you approve
+// them (Ask mode, the default), and it clicks and types; then it looks again, up to 8 rounds. Posting, sending,
+// paying, deleting and subscribing always ask, even in Auto. The stop shortcut or Tray > Stop ends it at once.
+let handsRunning = false, handsStop = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function screenshot() {
+  const d = screen.getPrimaryDisplay();
+  const hidden = [];
+  for (const w of [overlayWin, buddyWin, quickWin]) if (w && w.isVisible()) { w.hide(); hidden.push(w); }
+  await sleep(180);                                         // our own windows are not part of what it sees
+  try {
+    const width = Math.min(1600, d.size.width);
+    const height = Math.round(width * d.size.height / d.size.width);
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
+    const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
+    if (!src) throw new Error('could not see the screen (allow screen recording for Assimilis)');
+    return { url: 'data:image/jpeg;base64,' + src.thumbnail.toJPEG(72).toString('base64'), bounds: d.bounds };
+  } finally {
+    for (const w of hidden) w.showInactive();
+  }
+}
+function runFile(file, args, env) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { env: Object.assign({}, process.env, env || {}), timeout: 15000, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) reject(new Error(String(stderr || err.message).trim().slice(0, 300) || 'the step failed')); else resolve(stdout);
+    });
+  });
+}
+async function runStep(step, bounds) {
+  if (step.do === 'wait') return sleep(step.ms);
+  if (step.do === 'open') {
+    if (/^(https?|mailto):/i.test(step.target)) return shell.openExternal(step.target);
+    if (/[\\/]/.test(step.target)) { const err = await shell.openPath(step.target); if (err) throw new Error(err); return; }
+    if (process.platform === 'win32') return runFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:ATARGET'], { ATARGET: step.target });
+    if (process.platform === 'darwin') return runFile('open', ['-a', step.target]);
+    throw new Error('open an app by its full path on Linux');
+  }
+  const at = hands.toScreen(step, bounds);
+  const cmd = hands.command(step, process.platform, at);
+  if (!cmd) throw new Error('this step cannot be done on this system');
+  if (cmd.clipboard != null) {                                  // typing goes through the clipboard (any language)
+    const before = clipboard.readText();
+    clipboard.writeText(cmd.clipboard);
+    try { await runFile(cmd.then.file, cmd.then.args, cmd.then.env); } finally { setTimeout(() => clipboard.writeText(before), 800); }
+    return;
+  }
+  return runFile(cmd.file, cmd.args, cmd.env);
+}
+async function confirmBox(message, detail, risky) {
+  const r = await dialog.showMessageBox({ type: risky ? 'warning' : 'question', title: 'Assimilis', noLink: true, message, detail,
+    buttons: [risky ? 'Yes, do it' : 'Allow', 'Stop'], defaultId: risky ? 1 : 0, cancelId: 1 });
+  return r.response === 0;
+}
+async function doTask(text) {
+  if (handsRunning) return { ok: false, error: 'Already doing something (Tray > Stop to end it).' };
+  const ready = await worldReady();
+  if (!ready.ok) return ready;
+  handsRunning = true; handsStop = false; asking = true;
+  buddySay('buddy:thinking', true);
+  let request = text, said = '', rounds = 0;
+  try {
+    for (rounds = 1; rounds <= 8 && !handsStop; rounds++) {
+      const shot = await screenshot();
+      const answer = await worldWin.webContents.executeJavaScript(
+        `window.AssimilisWorld.ask(${JSON.stringify(request + '\n' + hands.HINT)}, { image: ${JSON.stringify(shot.url)} })`, true);
+      const plan = hands.extractActions(answer);
+      said = plan.text || said;
+      if (!plan.found || plan.broken) return { ok: true, answer: said || 'I could not work out the steps for that.' };
+      if (plan.done || !plan.steps.length) { showOnScreen({ cards: [], caption: said || 'Done.', text: said }, false); return { ok: true, answer: said || 'Done.' }; }
+      const list = plan.steps.map(hands.describe);
+      showOnScreen({ cards: [{ type: 'list', title: 'step ' + rounds + (plan.goal ? ' · ' + plan.goal.slice(0, 24) : ''), items: list }], caption: said, text: said }, false);
+      if ((settings.handsMode || 'ask') !== 'auto' && !(await confirmBox('Assimilis wants to do this on your computer:', list.map((l, i) => (i + 1) + '. ' + l).join('\n'), false))) {
+        return { ok: true, answer: 'Stopped: you did not allow the steps.' };
+      }
+      for (const step of plan.steps) {
+        if (handsStop) break;
+        if (hands.isRisky(step, plan) && !(await confirmBox('This step may post, send, pay, buy or delete something:', hands.describe(step), true))) {
+          return { ok: true, answer: 'Stopped before: ' + hands.describe(step) };
+        }
+        if (step.x != null) showOnScreen({ cards: [{ type: 'point', x: step.x, y: step.y, label: step.why || '' }], caption: hands.describe(step), text: '' }, false);
+        await runStep(step, shot.bounds);
+        await sleep(step.do === 'open' ? 1500 : 400);
+      }
+      request = 'Done so far: ' + list.join('; ') + '. Here is the screen now. Continue the task "' + (plan.goal || text) + '", or set "done": true.';
+    }
+    return { ok: true, answer: handsStop ? 'Stopped.' : (said || 'I did as many steps as I may in one go (8 rounds).') };
+  } catch (e) {
+    return { ok: false, error: core.friendlyError((e && e.message) || e, 'doing that') };
+  } finally {
+    handsRunning = false; asking = false;
+    buddySay('buddy:thinking', false); buddySay('buddy:react', 'answer');
+  }
+}
+function stopHands() { if (handsRunning) { handsStop = true; notify('Stopped.'); } stopAsking(); }
+
 // ---------- On-screen explanations (cards, caption, speech bubble, pointing) ----------
 function createOverlay() {
   const area = screen.getPrimaryDisplay().workArea;
@@ -279,6 +376,9 @@ function refreshTray() {
     { label: 'Size', submenu: sizes },
     { type: 'separator' },
     { label: 'Settings (address, shortcuts)…', click: showSetup },
+    { label: 'Stop what Assimilis is doing', accelerator: keys.stop, click: stopHands },
+    { label: 'Doing things: ask before each round', type: 'radio', checked: (settings.handsMode || 'ask') !== 'auto', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
+    { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode === 'auto', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
     { type: 'separator' },
@@ -428,7 +528,7 @@ function startLink() {
 }
 
 // ---------- Shortcuts (Settings can change them) ----------
-const SHORTCUT_ACTIONS = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld() };
+const SHORTCUT_ACTIONS = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld(), stop: () => stopHands() };
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   const keys = core.effectiveShortcuts(settings);
@@ -447,14 +547,20 @@ function fromLocal(e) {
   const url = e.senderFrame && e.senderFrame.url;
   return typeof url === 'string' && url.startsWith('file://');
 }
-ipcMain.handle('assimilis:ask', (e, text, opts) => fromLocal(e) ? ask(text, { voice: !!(opts && opts.voice) }) : null);
+ipcMain.handle('assimilis:ask', (e, text, opts) => {
+  if (!fromLocal(e)) return null;
+  // "open YouTube and…", "click…", "type…": Assimilis looks at the screen and does it (with your OK).
+  if (hands.looksLikeAction(text)) return doTask(core.cleanQuestion(text));
+  return ask(text, { voice: !!(opts && opts.voice) });
+});
 ipcMain.on('assimilis:overlay-interactive', (e, on) => {
   if (!fromLocal(e) || !overlayWin) return;
   overlayWin.setIgnoreMouseEvents(!on, { forward: true });
 });
-ipcMain.handle('assimilis:stop', (e) => fromLocal(e) ? stopAsking() : null);
+ipcMain.handle('assimilis:stop', (e) => { if (!fromLocal(e)) return null; stopHands(); return true; });
 ipcMain.handle('assimilis:transcribe', (e, b64, mime) => fromLocal(e) ? transcribe(b64, mime) : null);
 ipcMain.handle('assimilis:settings', (e) => fromLocal(e) ? { origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS } : null);
+ipcMain.handle('assimilis:do', (e, text) => fromLocal(e) ? doTask(core.cleanQuestion(text)) : null);
 ipcMain.handle('assimilis:set-shortcuts', (e, wanted) => {
   if (!fromLocal(e) || !wanted || typeof wanted !== 'object') return null;
   const bad = Object.keys(core.SHORTCUTS).filter((n) => wanted[n] && !core.isShortcut(wanted[n]));
