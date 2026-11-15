@@ -244,6 +244,8 @@ function refreshTray() {
     { label: 'Size', submenu: sizes },
     { type: 'separator' },
     { label: 'Settings (address, shortcuts)…', click: showSetup },
+    { label: linkStatus, enabled: false },
+    { label: 'Link this PC now', click: () => { linkRegistered = false; linkReloaded = false; linkStale = 0; linkTick().catch(() => {}); } },
     { label: 'Check for updates (version ' + app.getVersion() + ')', click: () => checkForUpdates(true).catch(() => {}) },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
   ]));
@@ -311,7 +313,8 @@ function startUpdateChecks() {
 // Every 5 s, through the signed-in World window, this computer fetches what your VPS, World or phone sent it,
 // shows each command for your OK (Ask), runs it, and sends the result back. In Auto, links, files and messages run
 // at once; running a program always asks.
-let linkTimer = null, linkBusy = false, linkRegistered = false;
+let linkTimer = null, linkBusy = false, linkRegistered = false, linkStatus = 'Devices: starting…', linkStale = 0, linkReloaded = false;
+function setLinkStatus(text) { if (text !== linkStatus) { linkStatus = text; refreshTray(); } }
 function deviceId() {
   if (!settings.deviceId) { settings.deviceId = link.deviceIdFor(os.hostname(), crypto.randomBytes(3).toString('hex')); save(); }
   return settings.deviceId;
@@ -328,12 +331,26 @@ async function linkTick() {
   if (linkBusy || !worldWin || asking) return;
   linkBusy = true;
   try {
-    const ready = await worldWin.webContents.executeJavaScript('!!(window.AssimilisWorld && window.AssimilisWorld.deviceLink)', true).catch(() => false);
-    if (!ready) return;
+    const st = await worldWin.webContents.executeJavaScript(
+      '({ world: !!window.AssimilisWorld, link: !!(window.AssimilisWorld && window.AssimilisWorld.deviceLink), path: location.pathname })', true).catch(() => null);
+    if (!st) { setLinkStatus('Devices: waiting for your server'); return; }
+    if (/login|sign/i.test(st.path)) { setLinkStatus('Devices: not linked (sign in: open the World)'); return; }
+    if (!st.link) {
+      // An older World page (cached from before the agent link): load it fresh once.
+      if (st.world && ++linkStale >= 3 && !linkReloaded) { linkReloaded = true; worldWin.webContents.reloadIgnoringCache(); }
+      setLinkStatus(st.world ? 'Devices: updating the World page…' : 'Devices: waiting for the World');
+      return;
+    }
     if (!linkRegistered) { await linkRegister(); linkRegistered = true; }
     let res;
     try { res = await linkCall('poll', { device: deviceId() }); }
-    catch (e) { if (/register/i.test(String((e && e.message) || e))) linkRegistered = false; return; }
+    catch (e) {
+      const m = String((e && e.message) || e);
+      if (/register/i.test(m)) linkRegistered = false;
+      setLinkStatus('Devices: not linked (' + m.slice(0, 60) + ')');
+      return;
+    }
+    setLinkStatus('Devices: linked as ' + os.hostname() + (res.mode === 'auto' ? ' (Auto)' : ' (Ask)'));
     for (const msg of (res && res.messages) || []) await linkHandle(msg, res.mode);
   } catch (_) { /* signed out or offline: try again next time */ }
   finally { linkBusy = false; }

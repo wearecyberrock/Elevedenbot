@@ -14737,7 +14737,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <section><h3>Local models (Ollama, LM Studio)</h3>${localModelHtml()}</section>
         <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
           <label class="aw-set-check"><input type="checkbox" ${autoBuildPreferred() ? 'checked' : ''} onchange="AssimilisWorld.setAutoBuild(this.checked)"> Build systems without asking (no plan card; the agent builds, checks and fixes on its own)</label></section>
-        <section><h3>Devices (VPS, desktop, phone)</h3><div id="awDevices">${devicesHtml()}</div></section>
+        <section><h3>Devices (VPS, desktop, phone) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshDevices()" title="Refresh">${svgIcon('redo', 12)}</button></h3><div id="awDevices">${devicesHtml()}</div></section>
         <section><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
         <section><h3>Notifications</h3>${notifyHtml(settingsPrefs)}</section>
@@ -14878,7 +14878,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (force || !settingsPrefs) {
       try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; }
     }
-    if (force || !settingsDevices) await loadDevices();
+    await loadDevices();                                    // always fresh: a device may have linked since
     if (force || !settingsFallback) {
       try { settingsFallback = (await assimilisApi('/api/fallback-chain')) || { chain: [] }; } catch (_) { settingsFallback = { chain: [] }; }
     }
@@ -15219,6 +15219,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
       } catch (e) { toast('Could not send: ' + (e.message || String(e))); }
     },
+    async refreshDevices() { await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml(); },
     async setDeviceMode(id, mode) {
       try { await assimilisApi('/api/device-link', { op: 'mode', device: id, mode }); } catch (e) { toast(e.message || String(e)); }
       await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
