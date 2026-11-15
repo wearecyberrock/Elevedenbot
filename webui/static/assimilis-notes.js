@@ -15342,6 +15342,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     // For Assimilis Desktop: the same numbers for its own meter, and the one Full Auto switch.
     async usage() { return loadUsage(); },
     async fullAuto(on) { if (typeof on === 'boolean') { fullAutoState = await assimilisApi('/api/full-auto', { enabled: on }); renderMeter(); } else if (!fullAutoState) await loadUsage(); return fullAutoState; },
+    // For Assimilis Desktop: read and add memories (sync between the desktop's World and your VPS World).
+    async memoryApi(body) {
+      const b = body && typeof body === 'object' ? body : {};
+      if (!['search', 'add'].includes(b.op)) throw new Error('memory sync: search or add only');
+      return assimilisApi('/api/world/memory', b);
+    },
     async reportUsage(items) { return assimilisApi('/api/usage', { op: 'record', items: Array.isArray(items) ? items.slice(0, 500) : [] }); },
     async refreshDevices() { await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml(); },
     async setDeviceMode(id, mode) {

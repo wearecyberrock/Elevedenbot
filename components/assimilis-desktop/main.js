@@ -1595,6 +1595,22 @@ async function sendUsageToWorld() {
   await target.webContents.executeJavaScript(`window.AssimilisWorld.reportUsage(${JSON.stringify(batch)})`, true);
   fs.writeFileSync(sentFile, JSON.stringify({ count: sent + batch.length }));
 }
+// Memory both ways: when Assimilis runs on this computer and your VPS is linked, each one's memories (the World's main
+// store) are added to the other, once, matched by their words. Every 5 minutes.
+let lastMemorySync = 0;
+async function syncMemory() {
+  if (!brainIsHere() || !worldWin || !vpsWin || Date.now() - lastMemorySync < 5 * 60 * 1000) return null;
+  lastMemorySync = Date.now();
+  const call = (w, body) => w.webContents.executeJavaScript(`window.AssimilisWorld && window.AssimilisWorld.memoryApi ? window.AssimilisWorld.memoryApi(${JSON.stringify(body)}) : null`, true);
+  const [here, there] = await Promise.all([call(worldWin, { op: 'search', store: 'assimilis', query: '', limit: 200 }), call(vpsWin, { op: 'search', store: 'assimilis', query: '', limit: 200 })]);
+  if (!here || !there) return null;
+  const p = require('./lib/memsync').plan(here.entries, there.entries);
+  for (const e of p.toHere) await call(worldWin, { op: 'add', store: 'assimilis', text: e.text, kind: e.kind, tags: e.tags, source: 'synced from your server' }).catch(() => {});
+  for (const e of p.toThere) await call(vpsWin, { op: 'add', store: 'assimilis', text: e.text, kind: e.kind, tags: e.tags, source: 'synced from ' + os.hostname() }).catch(() => {});
+  const toHere = p.toHere.length, toThere = p.toThere.length;
+  if (toHere || toThere) logAction({ memorySync: { toHere, toThere } });
+  return { toHere, toThere };
+}
 async function linkTick() {
   const lw = linkWin();
   if (linkBusy || !lw || asking) return;
@@ -1621,6 +1637,7 @@ async function linkTick() {
     }
     setLinkStatus('Devices: linked as ' + os.hostname() + (res.mode === 'auto' ? ' (Auto)' : ' (Ask)'));
     sendUsageToWorld().catch(() => {});
+    syncMemory().catch(() => {});
     if (typeof res.full_auto === 'boolean' && res.full_auto !== worldFullAuto) { worldFullAuto = res.full_auto; buddySay('buddy:fullauto', fullAuto()); refreshTray(); }
     for (const msg of (res && res.messages) || []) await linkHandle(msg, fullAuto() ? 'full' : res.mode);
   } catch (_) { /* signed out or offline: try again next time */ }
