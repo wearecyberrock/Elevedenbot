@@ -90,3 +90,13 @@ have to be published. We keep decision A (clean-room): we build our own code fro
 
 ## Order
 D and C first (hours), then B (usage), then A (the big one), then E. Each phase ships when its tests pass.
+
+## Progress (2026-11-15)
+| Phase | State |
+|---|---|
+| D shortcuts | **Done.** Reminders (…+L), Settings (…+S) and the cheat sheet (…+K), in the tray, Settings and the welcome guide. |
+| C Full Auto | **Done.** One switch: World approvals off and the earlier mode restored; linked devices; desktop. Chips on the prompt bar, eye and quick box. |
+| B usage | **Done.** Ledger per turn, /api/usage, limits with 80% and 100% warnings, the prompt bar meter, Settings > Usage, the desktop meter and reporting. |
+| A Assimilis on the desktop | **Built and tested in the e2e.** Bundled runtime (World + Hermes + Python 3.14), local server, brain choice, VPS link window, CI per platform. **Still open:** memory and canvas sync between the desktop's World and the VPS World (the link carries commands, results and usage today). |
+| E parity | **Done:** Check my setup, line charts, cursor size, hide when idle, mute while talking, a voice per look, editing drawings by voice, Yes/No and follow-up buttons. **Still open:** map cards (they need map data), sound effects. |
+| F | The e2e covers every phase, including the demo video replay. Installers come from CI. A real Windows test is next (the owner's local agent). |
