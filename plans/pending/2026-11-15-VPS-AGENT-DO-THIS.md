@@ -1,0 +1,139 @@
+# VPS agent: everything to roll out now (2026-11-15). Start here.
+
+This replaces the separate notes for v1.5, v1.5.1 and desktop updates, and covers everything pushed up to
+`main` @ `b55b14d8` or later.
+
+**Rules:**
+* Do the steps in order. Stop at the first failure and report the exact error.
+* Never print secrets: tokens, passwords, keys.
+* Deploy only through git (AGENTS.md section 5). No SCP or tar.
+* Back up any system file before changing it.
+* Ask the owner where it says **owner**.
+
+At the end, report each step as **passed**, **failed** (with the error) or **skipped** (with the reason).
+
+---
+
+## 1. Pull
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+```bash
+git -C /opt/assimilis log --oneline -1
+```
+```bash
+chmod -R a+rX /opt/assimilis/webui/static /opt/assimilis/webui/deployment
+```
+Expected: the commit is `b55b14d8` or newer.
+
+## 2. nginx (back up first)
+```bash
+sudo cp /etc/nginx/sites-available/eleveden /etc/nginx/sites-available/eleveden.bak-$(date +%Y%m%d%H%M)
+```
+Merge these from the repo into the live site config. Keep the certbot and server-only lines.
+1. From `webui/deployment/nginx-site.conf`: the new block
+   `location ~ ^/assimilis-desktop-updates/(latest\.json|Assimilis-...)$`
+   (owner sign-in required, serves `/opt/assimilis/state/desktop-updates/`).
+2. If OpenCode (:8443) and Open Design are configured from copies rather than the repo files, add
+   `<script defer src="/assimilis-brand/assimilis-buddy.js"></script>` right after `assimilis-logo-live.js` in their
+   `sub_filter` lines. The repo versions are `webui/deployment/assimilis-code/nginx-opencode-8443.conf` and
+   `webui/deployment/assimilis-opendesign/nginx-opendesign.conf`.
+
+Then:
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+## 3. Restart the World server
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+What this brings:
+* canvases sync between devices: objects merge object by object, and the server refuses a save made on an old copy
+  (HTTP 409, then the World merges and saves again, which is expected);
+* backup models and local models (Ollama, LM Studio) in World > Settings;
+* plain-word key errors;
+* the floating character is tentacles ↔ eye (no mascot);
+* the World cache version is now **0.40.0**.
+
+## 4. Desktop auto-updates
+
+**4a. Token (owner).** Ask the owner to make a GitHub fine-grained token:
+* github.com > Settings > Developer settings > Fine-grained tokens;
+* repository: `wearecyberrock/Elevedenbot` only;
+* permission: **Contents: Read-only**;
+* expiry: 1 year.
+
+The owner gives it to you privately. Save it without printing it:
+```bash
+sudo install -d -m 700 /etc/assimilis
+```
+```bash
+sudo sh -c 'umask 077; cat > /etc/assimilis/github-release-token'
+```
+(paste the token, press Enter, then Ctrl+D)
+
+If the owner has not given the token yet, skip 4b and 4c, report "waiting for token", and carry on with step 5.
+
+**4b. Timer:**
+```bash
+sudo cp /opt/assimilis/dist/vps/systemd/assimilis-desktop-updates.service /opt/assimilis/dist/vps/systemd/assimilis-desktop-updates.timer /etc/systemd/system/
+```
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now assimilis-desktop-updates.timer && sudo systemctl start assimilis-desktop-updates.service
+```
+```bash
+journalctl -u assimilis-desktop-updates.service -n 5 --no-pager
+```
+Expected: `desktop updates: 0.2.<number>`, and `/opt/assimilis/state/desktop-updates/` holds `latest.json` and the
+installers.
+
+**4c. Check that it is owner-only.** Signed out, this must print **401**:
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://elevedenbot.tech/assimilis-desktop-updates/latest.json
+```
+
+## 5. World runner timer (from v1.4; install it if it is missing)
+```bash
+systemctl is-enabled assimilis-world-runner.timer || { sudo cp /opt/assimilis/dist/vps/systemd/assimilis-world-runner.service /opt/assimilis/dist/vps/systemd/assimilis-world-runner.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now assimilis-world-runner.timer; }
+```
+
+## 6. Tests on the server
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_world_sync.py tests/test_model_layer.py tests/test_desktop_buddy.py tests/test_world_builder.py tests/test_brand_and_code.py -q
+```
+```bash
+cd /opt/assimilis/components/assimilis-desktop && node --test test/*.test.js
+```
+```bash
+cd /opt/assimilis/controlplane && python3 -B -m unittest tests.test_deploy_units
+```
+
+## 7. Live checks
+1. **Agent:** open https://elevedenbot.tech/assimilis/, then World > Settings. **Backup models** and **Local
+   models** are there.
+2. **Owner, sync:** make an object in the browser. Within 20 seconds it appears in Assimilis Desktop's World
+   window (or at once when that window is opened). Delete it on the desktop, and it disappears in the browser.
+3. **Owner, voice:** renew the transcription key in World > Settings > Providers and keys. Hold the mic in the
+   desktop quick box, and your words are transcribed.
+4. **Owner, desktop:** install the newest `Assimilis-Setup.exe` once from
+   https://github.com/wearecyberrock/Elevedenbot/releases/tag/desktop-latest (version 0.2.6 or newer).
+   * Check: Ctrl+Shift+Space opens the quick box; it has an X; the answer shows above the input; it can be dragged.
+   * Check: Tray > **Check for updates** says it is up to date. After step 4 is done, it updates itself from then on.
+5. **Optional, Docker:** do NOT move production onto it yet (the plan does that later, step 3). To try it on a
+   spare machine:
+   ```bash
+   cd /opt/assimilis && echo "ASSIMILIS_PASSWORD=$(openssl rand -hex 16)" > .env && docker compose -f docker-compose.assimilis.yml up -d --build
+   ```
+   Then `curl http://127.0.0.1:8787/health`. Remove it with `docker compose -f docker-compose.assimilis.yml down`.
+
+## 8. Tag (only after the owner agrees)
+```bash
+cd /opt/assimilis && git tag -a v1.5.1-alpha -m "Floating character, Assimilis Desktop with auto-update, canvas sync, backup and local models" && git push origin v1.5.1-alpha
+```
+
+## Report back
+* The commit you are on.
+* Each step: passed, failed (with the error) or skipped (with the reason).
+* The test summary lines.
+* Anything waiting for the owner (the token, live checks).

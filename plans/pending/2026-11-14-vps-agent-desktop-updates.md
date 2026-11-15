@@ -1,5 +1,7 @@
 # VPS agent: switch on Assimilis Desktop auto-updates
 
+> **Superseded:** use `plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, which includes these steps.
+
 Do the steps in order and stop at the first failure. Report what passed, what failed and the exact error. Never print
 the token. Deploy only through git.
 
