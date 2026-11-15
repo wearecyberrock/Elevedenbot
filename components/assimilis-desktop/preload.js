@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   onOverlaySteps: listen('overlay:steps'),
   onOverlayPick: listen('overlay:pick'),
   onVoiceStart: listen('voice:start'),
+  onInk: listen('voice:ink'),
+  onInkDone: listen('voice:ink-done'),
   onAgents: listen('overlay:agents'),
   quizScore: (title, right, total) => ipcRenderer.send('assimilis:quiz', String(title || ''), Number(right) || 0, Number(total) || 0),
   openAgent: (id) => ipcRenderer.send('assimilis:agent-open', String(id || '')),

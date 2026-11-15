@@ -251,6 +251,20 @@
     agentsEl.querySelectorAll('.agent').forEach((row) => row.addEventListener('click', () => { if (desk) desk.openAgent(row.dataset.id); }));
   }
 
-  window.__overlay = { show, clearAll, steps, pick, startListening, stopListening, agentsShow, count: () => document.querySelectorAll('.card').length };
-  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); if (desk.onAgents) desk.onAgents(agentsShow); if (desk.onVoiceStart) { desk.onVoiceStart(startListening); desk.onVoiceStop(stopListening); } }
+  // Circle while talking: the glowing line follows the mouse; a closed loop snaps shut with a glow, then fades.
+  const NS = 'http://www.w3.org/2000/svg';
+  const inkSvg = document.createElementNS(NS, 'svg'); inkSvg.id = 'ink'; const inkPath = document.createElementNS(NS, 'polyline');
+  inkSvg.appendChild(inkPath); document.body.appendChild(inkSvg);
+  let inkFade = 0;
+  function inkDraw(pts) {
+    clearTimeout(inkFade); inkSvg.classList.remove('done', 'closed');
+    inkPath.setAttribute('points', (pts || []).map((p) => p.x + ',' + p.y).join(' '));
+  }
+  function inkDone(d) {
+    inkSvg.classList.add('done'); if (d && d.closed) inkSvg.classList.add('closed');
+    inkFade = setTimeout(() => inkPath.setAttribute('points', ''), 2500);
+  }
+
+  window.__overlay = { show, clearAll, steps, pick, startListening, stopListening, agentsShow, inkDraw, inkDone, count: () => document.querySelectorAll('.card').length };
+  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); if (desk.onAgents) desk.onAgents(agentsShow); if (desk.onInk) { desk.onInk(inkDraw); desk.onInkDone(inkDone); } if (desk.onVoiceStart) { desk.onVoiceStart(startListening); desk.onVoiceStop(stopListening); } }
 })();

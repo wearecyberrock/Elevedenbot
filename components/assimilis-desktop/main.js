@@ -153,7 +153,7 @@ async function ask(text, opts) {
   try {
     // The hint (hidden in the World's chat) lets the agent add on-screen cards: timeline, photo, note, list, point.
     const image = pendingArea; pendingArea = null;             // "ask about an area": the picked part of the screen
-    const qn = quizNote; quizNote = '';                         // a finished quiz's score goes with the next question
+    const qn = quizNote + (image ? pendingNote : ''); quizNote = ''; pendingNote = '';   // quiz score, "circled this" note
     const answer = await worldWin.webContents.executeJavaScript(
       `window.AssimilisWorld.ask(${JSON.stringify(q + qn + '\n' + cards.HINT)}${image ? ', { image: ' + JSON.stringify(image) + ' }' : ''})`, true);
     const parsed = cards.extractCards(answer);
@@ -174,7 +174,7 @@ async function ask(text, opts) {
 // Assimilis looks at the screen (a screenshot goes with the request), the agent answers with steps, you approve
 // them (Ask mode, the default), and it clicks and types; then it looks again, up to 8 rounds. Posting, sending,
 // paying, deleting and subscribing always ask, even in Auto. The stop shortcut or Tray > Stop ends it at once.
-let handsRunning = false, handsStop = false, pendingArea = null, quizNote = '';
+let handsRunning = false, handsStop = false, pendingArea = null, quizNote = '', pendingNote = '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function screenshot() {
   const d = screen.getPrimaryDisplay();
@@ -419,8 +419,34 @@ function buddyRect() {
   const a = overlayWin.getBounds(), b = buddyWin.getBounds();
   return { x: b.x - a.x, y: b.y - a.y, width: b.width, height: b.height };
 }
+// Circle while talking: moving the mouse while the talk keys are held draws a glowing line; when you let go, the
+// part of the screen you circled goes with your words.
+let ink = [], inkSent = 0;
+function inkPoint(x, y) {
+  if (!overlayWin) return;
+  const p = process.platform === 'win32' ? screen.screenToDipPoint({ x, y }) : { x, y };
+  const o = overlayWin.getBounds();
+  ink.push({ x: Math.round(p.x - o.x), y: Math.round(p.y - o.y) });
+  if (ink.length > 4000) ink.shift();
+  const now = Date.now();
+  if (now - inkSent > 30) { inkSent = now; overlaySend('voice:ink', ink.slice(-400)); }
+}
+async function inkToArea() {
+  const pts = ink; ink = [];
+  if (pts.length < 12) return;
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const rect = { x: Math.min(...xs) - 12, y: Math.min(...ys) - 12, w: Math.max(...xs) - Math.min(...xs) + 24, h: Math.max(...ys) - Math.min(...ys) + 24 };
+  if (rect.w < 40 || rect.h < 40) return;
+  const closed = Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 70;
+  overlaySend('voice:ink-done', { closed });
+  pendingArea = await cropScreen(rect);
+  if (pendingArea) pendingNote = '\n(The person circled this part of their screen while speaking.)';
+}
 function talkAction(act) {
   if (!act) return;
+  if (act === 'start') { ink = []; }
+  if (act === 'stop') inkToArea().catch(() => {});
+  if (act === 'cancel') { ink = []; overlaySend('voice:ink', []); }
   if (act === 'start') { overlaySend('voice:start', { free: talk.state === 'free', buddy: buddyRect() }); buddySay('buddy:react', 'listen'); }
   else overlaySend('voice:stop', { send: act === 'stop' });
 }
@@ -438,7 +464,10 @@ function startTalkHook(force) {
     });
     uIOhook.on('keyup', (e) => { talkAction(talk.keyUp(e.keycode, Date.now())); if (e.keycode === 28 || e.keycode === 3612) userActed('enter'); });
     uIOhook.on('mousedown', (e) => { lastUserInput = Date.now(); userActed('click', e.x, e.y); });
-    uIOhook.on('mousemove', () => { lastUserInput = Date.now(); });
+    uIOhook.on('mousemove', (e) => {
+      lastUserInput = Date.now();
+      if (talk.state === 'hold' || talk.state === 'free') inkPoint(e.x, e.y);   // circle while talking
+    });
     uIOhook.start();
     talkHook = uIOhook;
     talkTimer = setInterval(() => talkAction(talk.tick(Date.now())), 50);
@@ -452,6 +481,7 @@ function stopTalkHook() {
   talk.reset();
 }
 async function heard(b64, mime) {
+  await sleep(150);                                             // let a circled area finish cropping
   const res = await transcribe(b64, mime);
   if (!res || !res.ok) { showOnScreen({ cards: [], caption: (res && res.error) || 'Could not hear that.', text: '' }, false); return; }
   const said = String(res.text || '').trim();
@@ -544,9 +574,8 @@ function pickArea() {
   const go = () => { overlayWin.setIgnoreMouseEvents(false); overlayWin.webContents.send('overlay:pick'); };
   if (overlayWin.webContents.isLoading()) overlayWin.webContents.once('did-finish-load', go); else go();
 }
-async function areaPicked(rect) {
-  overlayWin.setIgnoreMouseEvents(true, { forward: true });
-  if (!rect || !(rect.w >= 8 && rect.h >= 8)) return;          // cancelled or a stray click
+// A part of the screen as a JPEG data URL. rect is in overlay coordinates (screen points from its top-left).
+async function cropScreen(rect) {
   const d = screen.getPrimaryDisplay();
   const o = overlayWin.getBounds();
   const scale = d.scaleFactor || 1;
@@ -556,14 +585,19 @@ async function areaPicked(rect) {
     const size = { width: Math.round(d.size.width * scale), height: Math.round(d.size.height * scale) };
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
     const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
-    if (!src) return;
+    if (!src) return null;
     const img = src.thumbnail;
     const k = img.getSize().width / d.size.width;               // screenshot pixels per screen point
-    const crop = img.crop({ x: Math.round((o.x - d.bounds.x + rect.x) * k), y: Math.round((o.y - d.bounds.y + rect.y) * k), width: Math.round(rect.w * k), height: Math.round(rect.h * k) });
+    const crop = img.crop({ x: Math.max(0, Math.round((o.x - d.bounds.x + rect.x) * k)), y: Math.max(0, Math.round((o.y - d.bounds.y + rect.y) * k)), width: Math.round(rect.w * k), height: Math.round(rect.h * k) });
     const small = crop.getSize().width > 1400 ? crop.resize({ width: 1400 }) : crop;
-    pendingArea = 'data:image/jpeg;base64,' + small.toJPEG(80).toString('base64');
+    return 'data:image/jpeg;base64,' + small.toJPEG(80).toString('base64');
   } finally { for (const w of hidden) w.showInactive(); }
-  showQuick(false, { area: true });
+}
+async function areaPicked(rect) {
+  overlayWin.setIgnoreMouseEvents(true, { forward: true });
+  if (!rect || !(rect.w >= 8 && rect.h >= 8)) return;          // cancelled or a stray click
+  pendingArea = await cropScreen(rect);
+  if (pendingArea) showQuick(false, { area: true });
 }
 
 function clearScreen() { if (overlayWin) overlayWin.webContents.send('overlay:clear'); }
@@ -809,10 +843,24 @@ function startLink() {
   linkTimer = setInterval(() => { linkTick().catch(() => {}); }, 5000);
 }
 
+// ---------- Esc stops things, but only while Assimilis is busy (Esc is yours the rest of the time) ----------
+// Order: listening first, then doing things, then an answer being written.
+let escOn = false;
+function escPressed() {
+  if (talk.state !== 'idle') { talk.reset(); talkAction('cancel'); overlaySend('voice:stop', { send: false }); return; }
+  if (handsRunning) { stopHands(); return; }
+  if (asking) stopAsking();
+}
+function updateEsc() {
+  const busy = asking || handsRunning || talk.state === 'hold' || talk.state === 'free';
+  if (busy && !escOn) { try { escOn = globalShortcut.register('Escape', escPressed); } catch (_) { escOn = false; } }
+  else if (!busy && escOn) { try { globalShortcut.unregister('Escape'); } catch (_) {} escOn = false; }
+}
+
 // ---------- Shortcuts (Settings can change them) ----------
 const SHORTCUT_ACTIONS = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld(), stop: () => stopHands(), area: () => pickArea() };
 function registerShortcuts() {
-  globalShortcut.unregisterAll();
+  globalShortcut.unregisterAll(); escOn = false;
   const keys = core.effectiveShortcuts(settings);
   const failed = [];
   for (const [name, accel] of Object.entries(keys)) {
@@ -929,6 +977,7 @@ app.whenReady().then(() => {
   startUpdateChecks();
   startLink();
   startTalkHook();
+  if (!SMOKE) setInterval(updateEsc, 250);
   if (!settings.origin) showSetup(); else createWorld();
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.

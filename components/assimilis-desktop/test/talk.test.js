@@ -49,3 +49,13 @@ test('the key hook ships as its own replaceable file with its LGPL notice', () =
   assert.match(main, /uIOhook\.on\('keydown', \(e\) => \{/);
   assert.ok(!/fs\.\w+\([^)]*e\.keycode/.test(main));                                       // key codes are never stored
 });
+
+test('circle while talking and Esc: the circled part goes with your words; Esc is only taken while busy', () => {
+  const fs = require('fs'); const path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /if \(talk\.state === 'hold' \|\| talk\.state === 'free'\) inkPoint\(e\.x, e\.y\)/);
+  assert.match(main, /if \(rect\.w < 40 \|\| rect\.h < 40\) return;/);                    // a wobble is not a circle
+  assert.match(main, /The person circled this part of their screen while speaking/);
+  assert.match(main, /if \(busy && !escOn\) \{ try \{ escOn = globalShortcut\.register\('Escape', escPressed\)/);
+  assert.match(main, /else if \(!busy && escOn\) \{ try \{ globalShortcut\.unregister\('Escape'\)/);
+});
