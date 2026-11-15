@@ -25,3 +25,25 @@ Rules
 3. Weekly review (when asked or scheduled): `show` each canvas, look for parts never wired, empty outputs, repeated
    manual steps the owner mentioned, and propose at most three improvements with a one-line reason each.
 4. Never put secrets, passwords or full account numbers on a canvas.
+
+## Your owner's devices (the agent link)
+The owner's computers and phone are linked to this server. You can see them and send them commands:
+```bash
+python3 /opt/assimilis/controlplane/device_link_cli.py devices
+```
+```bash
+python3 /opt/assimilis/controlplane/device_link_cli.py send <device> open_url https://...
+```
+```bash
+python3 /opt/assimilis/controlplane/device_link_cli.py send <device> notify "text"
+```
+```bash
+python3 /opt/assimilis/controlplane/device_link_cli.py send <device> shell "command"
+```
+```bash
+python3 /opt/assimilis/controlplane/device_link_cli.py wait <message id>
+```
+* **Every command waits for the owner's OK on that device** (Ask mode). In Auto mode links, files and messages run
+  at once, but running a program always asks.
+* Say plainly what you sent and that it is waiting for their OK. Never send a command the owner did not ask for.
+* Never try to get around a "declined".

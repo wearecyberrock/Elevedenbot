@@ -3349,3 +3349,11 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .office-table table { border-collapse: collapse; font-size: 0.86em; } .office-table th, .office-table td { border-bottom: 1px solid var(--line); padding: 4px 8px; white-space: nowrap; text-align: left; }
 .office-table th { position: sticky; top: 0; background: var(--panel2); } .office-text { white-space: pre-wrap; max-height: 50%; overflow: auto; }
 .eng-verdict { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line2); } .eng-verdict.block { border-color: var(--danger, #ff8a82); } .eng-verdict.ok { border-color: var(--accent); }
+
+/* The agent link (Settings > Devices). */
+.aw-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line2); margin-right: 7px; vertical-align: middle; }
+.aw-dot.on { background: #3d8c6e; box-shadow: 0 0 6px #52b58f; }
+.aw-link-recent { list-style: none; padding: 0; margin: 10px 0 0; font-size: 0.9em; }
+.aw-link-recent li { padding: 5px 0; border-top: 1px solid var(--line2); }
+.aw-link-recent pre { margin: 4px 0 0; white-space: pre-wrap; max-height: 140px; overflow: auto; font-size: 0.85em; color: var(--muted); }
+.aw-link-state.done { color: #52b58f; } .aw-link-state.failed, .aw-link-state.declined { color: #e0607e; }

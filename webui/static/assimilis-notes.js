@@ -14675,6 +14675,34 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <p class="o-muted">Free and private: the model runs on your own computer or server, with no key. Install Ollama, run <code>ollama pull llama3.1:8b</code>, then add it here. For LM Studio use <code>http://localhost:1234/v1</code>.</p>`;
   }
 
+  // ---- The agent link (plan step 2): your devices send each other commands; Ask mode by default ----
+  let settingsDevices = null;
+  const LINK_KINDS = [['open_url', 'Open a link'], ['notify', 'Show a message'], ['open_path', 'Open a file or app'], ['shell', 'Run a command'], ['status', 'Status']];
+  function devicesHtml() {
+    if (!settingsDevices) return loadingHtml('Loading…', 'p', 'o-muted');
+    const devs = settingsDevices.devices || [];
+    const icon = (p) => ({ windows: 'Windows', mac: 'Mac', linux: 'Linux', android: 'Android', ios: 'iPhone', server: 'Server', web: 'Browser' }[p] || p);
+    const rows = devs.map((d) => `<div class="aw-set-row"><span><i class="aw-dot${d.online ? ' on' : ''}" title="${d.online ? 'online' : 'offline'}"></i>${escHtml(d.name)} <small class="o-muted">${escHtml(icon(d.platform))}</small></span>
+        ${d.id === 'server' ? '<span class="o-muted">always here</span>' : `<div class="aw-theme-row">
+          <button type="button" class="aw-btn${d.mode !== 'auto' ? ' on' : ''}" onclick="AssimilisWorld.setDeviceMode('${escHtml(d.id)}','ask')" title="Every command waits for OK on that device">Ask</button>
+          <button type="button" class="aw-btn${d.mode === 'auto' ? ' on' : ''}" onclick="AssimilisWorld.setDeviceMode('${escHtml(d.id)}','auto')" title="Safe commands run at once; running programs still asks">Auto</button>
+          <button type="button" class="aw-btn" onclick="AssimilisWorld.removeDevice('${escHtml(d.id)}')" title="Unlink">${svgIcon('close', 12)}</button></div>`}</div>`).join('');
+    const recent = (settingsDevices.recent || []).slice(0, 8).map((m) => `<li><b>${escHtml(m.kind)}</b> → ${escHtml(m.to)} · <span class="aw-link-state ${escHtml(m.state)}">${escHtml(m.state)}</span>${m.output ? `<pre>${escHtml(String(m.output).slice(0, 600))}</pre>` : ''}</li>`).join('');
+    return `${rows || '<p class="o-muted">No devices yet. Install Assimilis Desktop (or the phone app) and sign in: it links itself.</p>'}
+      <form class="aw-set-agent" onsubmit="event.preventDefault();AssimilisWorld.sendDeviceCommand(this)">
+        <label>Device<select name="to">${[...devs.filter((d) => d.id !== 'server'), ...devs.filter((d) => d.id === 'server')].map((d) => `<option value="${escHtml(d.id)}">${escHtml(d.name)}</option>`).join('')}</select></label>
+        <label>What<select name="kind">${LINK_KINDS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+        <label style="grid-column:1/-1">Details<input name="text" maxlength="4000" placeholder="e.g. https://youtube.com, or a command line"></label>
+        <button type="submit" class="aw-btn primary">Send</button>
+      </form>
+      ${recent ? `<ul class="aw-link-recent">${recent}</ul>` : ''}
+      <p class="o-muted">Commands from another device wait for your OK on the device that runs them (Ask). In Auto, links, files and messages run at once, but running a program still asks.</p>`;
+  }
+  async function loadDevices() {
+    try { settingsDevices = (await assimilisApi('/api/device-link', { op: 'list' })) || { devices: [] }; }
+    catch (_) { settingsDevices = { devices: [], recent: [] }; }
+  }
+
   function settingsHtml(models) {
     let theme = 'dark', skin = 'default', size = 'default';
     try {
@@ -14709,6 +14737,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <section><h3>Local models (Ollama, LM Studio)</h3>${localModelHtml()}</section>
         <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
           <label class="aw-set-check"><input type="checkbox" ${autoBuildPreferred() ? 'checked' : ''} onchange="AssimilisWorld.setAutoBuild(this.checked)"> Build systems without asking (no plan card; the agent builds, checks and fixes on its own)</label></section>
+        <section><h3>Devices (VPS, desktop, phone)</h3><div id="awDevices">${devicesHtml()}</div></section>
         <section><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
         <section><h3>Notifications</h3>${notifyHtml(settingsPrefs)}</section>
@@ -14849,6 +14878,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (force || !settingsPrefs) {
       try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; }
     }
+    if (force || !settingsDevices) await loadDevices();
     if (force || !settingsFallback) {
       try { settingsFallback = (await assimilisApi('/api/fallback-chain')) || { chain: [] }; } catch (_) { settingsFallback = { chain: [] }; }
     }
@@ -15175,6 +15205,28 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       } catch (e) {
         toast('Could not save the model: ' + (e.message || String(e)));
       }
+    },
+    // The agent link: Assimilis Desktop (and the phone) call this through their World window.
+    async deviceLink(op, body) { return assimilisApi('/api/device-link', Object.assign({}, body || {}, { op: String(op || '') })); },
+    async sendDeviceCommand(form) {
+      const to = form.to.value, kind = form.kind.value, text = form.text.value.trim();
+      if (kind !== 'status' && !text) { toast('Add the details first'); return; }
+      const payload = kind === 'open_url' ? { url: text } : kind === 'open_path' ? { path: text } : kind === 'shell' ? { command: text } : { text };
+      try {
+        const res = await assimilisApi('/api/device-link', { op: 'send', from: 'world', to, kind, payload });
+        toast(res.message.state === 'done' ? 'Done' : 'Sent. It runs when the device says OK.');
+        form.text.value = '';
+        await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
+      } catch (e) { toast('Could not send: ' + (e.message || String(e))); }
+    },
+    async setDeviceMode(id, mode) {
+      try { await assimilisApi('/api/device-link', { op: 'mode', device: id, mode }); } catch (e) { toast(e.message || String(e)); }
+      await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
+    },
+    async removeDevice(id) {
+      if (!confirm('Unlink this device? It links itself again the next time it signs in.')) return;
+      try { await assimilisApi('/api/device-link', { op: 'remove', device: id }); } catch (e) { toast(e.message || String(e)); }
+      await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
     },
     async saveFallbackChain() {
       const chain = [...document.querySelectorAll('#worldSettings select.aw-fallback')]

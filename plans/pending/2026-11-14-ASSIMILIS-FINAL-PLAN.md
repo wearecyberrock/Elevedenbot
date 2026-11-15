@@ -38,7 +38,7 @@ copy protection) are in `2026-11-14-desktop-roamies-mobile-master-plan.md`. This
 | 1 Auto-update | **Done in code.** CI publishes `latest.json`; the VPS mirrors it (needs the VPS steps in `2026-11-14-vps-agent-desktop-updates.md` and a read-only token from the owner). |
 | 3 Docker image | **Image done.** `docker-compose.assimilis.yml` builds, starts and answers in about 25 s (CI `docker.yml` checks it every change). Moving the VPS onto it, the World manager and the virtual computer are still to do. |
 | 0.2 One-codebase layout (`core/` + `shells/`) | Next. |
-| 2 Agent link | Next. |
+| 2 Agent link | **Done (desktop ↔ server ↔ World).** Devices link themselves; commands (open a link, file or app, show a message, run a command, status, ask) go through `/api/device-link`; Ask mode by default with an OK dialog on the device; running programs always asks; results come back; World > Settings > Devices; the agent uses `controlplane/device_link_cli.py`. The phone joins in step 5. |
 | 3 (rest), 4–9 | To do, in order. |
 
 ## How big Assimilis is (measured 2026-11-14)

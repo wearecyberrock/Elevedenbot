@@ -132,6 +132,26 @@ cd /opt/assimilis/controlplane && python3 -B -m unittest tests.test_deploy_units
 cd /opt/assimilis && git tag -a v1.5.1-alpha -m "Floating character, Assimilis Desktop with auto-update, canvas sync, backup and local models" && git push origin v1.5.1-alpha
 ```
 
+## 9. Agent link (added after the first run of this checklist)
+If you already did steps 1–7, do just this:
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+```bash
+python3 /opt/assimilis/controlplane/device_link_cli.py devices
+```
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_device_link.py -q
+```
+* Expected: the device list shows "Assimilis server". Once the owner's desktop app updates (or is reinstalled),
+  their PC appears too.
+* The World cache version is now **0.41.0**.
+* **Owner:** World > Settings > **Devices** > pick your PC > "Open a link" > `https://youtube.com` > Send. Your PC
+  asks "Allow / Decline". Allow, and YouTube opens.
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).

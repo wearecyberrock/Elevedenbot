@@ -14,6 +14,16 @@ const WORLD = `<!doctype html><title>World</title><script>
   window.asked = [];
   window.AssimilisWorld = {
     async ask(t) { window.asked.push(t); await new Promise((r) => setTimeout(r, 300)); return 'Echo: ' + t; },
+    linkCalls: [], linkSent: false,
+    async deviceLink(op, body) {
+      this.linkCalls.push({ op, body });
+      if (op === 'poll') {
+        if (this.linkSent) return { messages: [], mode: 'auto' };
+        this.linkSent = true;
+        return { mode: 'auto', messages: [{ id: 'm1', kind: 'status', from: 'world', payload: {} }] };
+      }
+      return { ok: true };
+    },
     async syncNow() { window.synced = (window.synced || 0) + 1; return false; },
     async transcribeAudio(b64, mime) { return 'heard ' + atob(b64).length + ' bytes of ' + mime.split(';')[0]; },
     stopAsking() { window.stopped = true; }
@@ -67,6 +77,15 @@ const WORLD = `<!doctype html><title>World</title><script>
     assert.ok(world.url().startsWith(origin), 'navigated away to ' + world.url());
     assert.deepStrictEqual(await world.evaluate(() => window.asked), ['hello there']);
     console.log('ok the World window has no bridge and stays on the owner\'s server');
+
+    // The agent link: it registers, picks up a command, runs it (Auto + a safe kind = no dialog) and reports back.
+    const world2 = await find(origin);
+    await world2.waitForFunction(() => window.AssimilisWorld.linkCalls.some((c) => c.op === 'result'), null, { timeout: 20000 });
+    const calls = await world2.evaluate(() => window.AssimilisWorld.linkCalls);
+    assert.ok(calls.find((c) => c.op === 'register' && c.body.platform === 'linux'));
+    const res = calls.find((c) => c.op === 'result');
+    assert.equal(res.body.id, 'm1'); assert.equal(res.body.state, 'done'); assert.match(res.body.output, /Assimilis Desktop/);
+    console.log('ok the agent link registers, runs a command and reports the result');
 
     await buddy.screenshot({ path: path.join(profile, 'buddy.png') });
     console.log('ALL OK', profile);

@@ -6,11 +6,14 @@
 // Only the local windows get the preload bridge. The World window is a normal web page with no Node and no bridge;
 // this process talks to it through AssimilisWorld.ask / transcribeAudio / stopAsking.
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session, dialog } = require('electron');
 const core = require('./lib/core');
 const updater = require('./lib/update');
 const fs = require('fs');
-const { spawn } = require('child_process');
+const { spawn, exec } = require('child_process');
+const os = require('os');
+const crypto = require('crypto');
+const link = require('./lib/link');
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -304,6 +307,71 @@ function startUpdateChecks() {
   updateTimer = setInterval(() => checkForUpdates(false).catch(() => {}), 6 * 60 * 60 * 1000);
 }
 
+// ---------- The agent link (plan step 2): commands from your other devices, Ask mode by default ----------
+// Every 5 s, through the signed-in World window, this computer fetches what your VPS, World or phone sent it,
+// shows each command for your OK (Ask), runs it, and sends the result back. In Auto, links, files and messages run
+// at once; running a program always asks.
+let linkTimer = null, linkBusy = false, linkRegistered = false;
+function deviceId() {
+  if (!settings.deviceId) { settings.deviceId = link.deviceIdFor(os.hostname(), crypto.randomBytes(3).toString('hex')); save(); }
+  return settings.deviceId;
+}
+function linkCall(op, body) {
+  return worldWin.webContents.executeJavaScript(
+    `window.AssimilisWorld.deviceLink(${JSON.stringify(op)}, ${JSON.stringify(body || {})})`, true);
+}
+function linkRegister() {
+  return linkCall('register', { device: deviceId(), name: os.hostname() + ' (Assimilis Desktop)', platform: link.platformName(process.platform),
+    can: ['open_url', 'open_path', 'notify', 'shell', 'status', 'ask'], version: app.getVersion() });
+}
+async function linkTick() {
+  if (linkBusy || !worldWin || asking) return;
+  linkBusy = true;
+  try {
+    const ready = await worldWin.webContents.executeJavaScript('!!(window.AssimilisWorld && window.AssimilisWorld.deviceLink)', true).catch(() => false);
+    if (!ready) return;
+    if (!linkRegistered) { await linkRegister(); linkRegistered = true; }
+    let res;
+    try { res = await linkCall('poll', { device: deviceId() }); }
+    catch (e) { if (/register/i.test(String((e && e.message) || e))) linkRegistered = false; return; }
+    for (const msg of (res && res.messages) || []) await linkHandle(msg, res.mode);
+  } catch (_) { /* signed out or offline: try again next time */ }
+  finally { linkBusy = false; }
+}
+async function linkHandle(msg, mode) {
+  const report = (state, output) => linkCall('result', { id: msg.id, state, output: String(output || '').slice(0, 20000) }).catch(() => {});
+  const c = link.check(msg);
+  if (!c.ok) return report('failed', c.error);
+  if (link.needsApproval(msg.kind, mode)) {
+    const r = await dialog.showMessageBox({
+      type: msg.kind === 'shell' ? 'warning' : 'question', title: 'Assimilis', noLink: true,
+      message: link.describe(msg, c.value), detail: mode === 'auto' ? 'Running programs always asks, even in Auto.' : 'Ask mode: nothing runs without your OK.',
+      buttons: ['Allow', 'Decline'], defaultId: 1, cancelId: 1
+    });
+    if (r.response !== 0) return report('declined', 'Declined on ' + os.hostname() + '.');
+  }
+  try { return report('done', await linkRun(msg.kind, c.value)); }
+  catch (e) { return report('failed', (e && e.message) || String(e)); }
+}
+function linkRun(kind, value) {
+  if (kind === 'open_url') return shell.openExternal(value).then(() => 'Opened ' + value);
+  if (kind === 'open_path') return shell.openPath(value).then((err) => { if (err) throw new Error(err); return 'Opened ' + value; });
+  if (kind === 'notify') { notify(value); return Promise.resolve('Shown.'); }
+  if (kind === 'ask') return ask(value).then((r) => (r.ok ? r.answer : Promise.reject(new Error(r.error))));
+  if (kind === 'status') return Promise.resolve(`${os.hostname()} · ${process.platform} ${os.release()} · Assimilis Desktop ${app.getVersion()} · up ${Math.round(os.uptime() / 3600)} h`);
+  if (kind === 'shell') return new Promise((resolve) => {
+    exec(value, { timeout: 60000, maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+      const out = (String(stdout || '') + (stderr ? '\n' + stderr : '')).trim();
+      resolve((err ? `exit ${err.code != null ? err.code : 'error'}: ` : '') + (out || (err ? err.message : '(no output)')));
+    });
+  });
+  return Promise.reject(new Error('unknown command'));
+}
+function startLink() {
+  if (linkTimer || SMOKE) return;
+  linkTimer = setInterval(() => { linkTick().catch(() => {}); }, 5000);
+}
+
 // ---------- Shortcuts (Settings can change them) ----------
 const SHORTCUT_ACTIONS = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld() };
 function registerShortcuts() {
@@ -399,6 +467,7 @@ app.whenReady().then(() => {
   createTray();
   registerShortcuts();
   startUpdateChecks();
+  startLink();
   if (!settings.origin) showSetup(); else createWorld();
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
@@ -410,6 +479,6 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); stopFollow(); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopFollow(); if (linkTimer) clearInterval(linkTimer); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', (e) => { if (!quitting) e.preventDefault(); });

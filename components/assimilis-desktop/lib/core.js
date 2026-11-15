@@ -11,7 +11,8 @@ const DEFAULTS = Object.freeze({
   visible: true,
   position: null,        // where it was left when follow is off
   quickAnchor: null,     // where the quick box was dragged to: its left edge and its bottom (it grows upwards)
-  shortcuts: null        // the owner's own shortcuts (Settings); null = the defaults below
+  shortcuts: null,       // the owner's own shortcuts (Settings); null = the defaults below
+  deviceId: ''           // this computer's id on the agent link (made once)
 });
 // Owner, 2026-11-14: Ctrl+Alt+Space clashed; Ctrl+Shift+Space asks. All of them can be changed in Settings.
 const SHORTCUTS = Object.freeze({
@@ -116,6 +117,7 @@ function cleanSettings(obj) {
   if (typeof obj.follow === 'boolean') out.follow = obj.follow;
   if (typeof obj.visible === 'boolean') out.visible = obj.visible;
   if (obj.position && Number.isFinite(obj.position.x) && Number.isFinite(obj.position.y)) out.position = { x: Math.round(obj.position.x), y: Math.round(obj.position.y) };
+  if (typeof obj.deviceId === 'string' && /^[a-z0-9][a-z0-9-]{1,47}$/.test(obj.deviceId)) out.deviceId = obj.deviceId;
   if (obj.quickAnchor && Number.isFinite(obj.quickAnchor.x) && Number.isFinite(obj.quickAnchor.bottom)) out.quickAnchor = { x: Math.round(obj.quickAnchor.x), bottom: Math.round(obj.quickAnchor.bottom) };
   if (obj.shortcuts && typeof obj.shortcuts === 'object') {
     const own = {};

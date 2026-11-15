@@ -18275,6 +18275,13 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_canvas.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/device-link":
+        # The agent link: the owner's devices (VPS, desktop, phone) send each other commands; Ask mode by default.
+        from api import device_link
+
+        payload, status = device_link.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/records":
         # Business records (Assimilis World): inventory, sales, customers, tickets, invoices...
         from api import world_records
