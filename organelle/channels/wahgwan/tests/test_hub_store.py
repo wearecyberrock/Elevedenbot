@@ -167,6 +167,7 @@ class HubTests(unittest.TestCase):
     def test_symlink_paths_are_denied_without_chmod_target(self):
         victim = Path(self.tmp.name) / 'victim'
         victim.mkdir(mode=0o755)
+        victim.chmod(0o755)  # ensure deterministic starting mode even under restrictive process umask (e.g. 0077)
         link = Path(self.tmp.name) / 'link'
         link.symlink_to(victim, target_is_directory=True)
         for root in (link, link / 'child'):

@@ -211,7 +211,7 @@ class LinkEngineTests(unittest.TestCase):
         fake = self.link(reply=lambda message: next(drafts))
         self.inbound(fake, 'How much?', identifier='r1')
         wait(lambda: len(fake.sent) == 1)
-        wait(lambda: len(self.chat()['messages']) >= 2)  # the first reply is in the chat history before the customer answers
+        wait(lambda: len(self.chat()['messages']) >= 2 and self.chat()['messages'][-1]['delivery'] == 'provider_accepted')  # the first reply is committed as sent in the chat history before the customer answers
         self.inbound(fake, 'And how long is it?', identifier='r2')
         wait(lambda: len(fake.sent) == 2)
         retry = [m for m in fake.inferred if 'first draft was rejected' in m.get('system', '')]
@@ -232,7 +232,7 @@ class LinkEngineTests(unittest.TestCase):
         wait(lambda: self.chat()['profile']['memory'].get('stage') == 'pricing')
         memory_call = [m for m in fake.inferred if 'JSON only' in m['system']][0]
         self.assertEqual([t['role'] for t in memory_call['messages']], ['user'], 'one transcript message ending with the customer')
-        wait(lambda: len(self.chat()['messages']) >= 2)  # the first reply is in the chat history before the customer answers
+        wait(lambda: len(self.chat()['messages']) >= 2 and self.chat()['messages'][-1]['delivery'] == 'provider_accepted')  # the first reply is committed as sent in the chat history before the customer answers
         self.inbound(fake, 'ok', identifier='m2')
         wait(lambda: len(fake.sent) == 2)
         replies = [m for m in fake.inferred if 'JSON only' not in m['system']]

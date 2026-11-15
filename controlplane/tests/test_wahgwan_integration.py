@@ -213,8 +213,8 @@ class HubHttpTests(unittest.TestCase):
   self.server.set_app(self.app.application)
   status,data=self.call(0,'GET','channels')
   self.assertEqual(status,200)
-  self.assertEqual([(c['id'],c['status']) for c in data['channels'][:2]],[('whatsapp','live'),('gmail','live')])
-  self.assertTrue(all(c['status']=='coming_soon' for c in data['channels'][2:]))
+  self.assertEqual([(c['id'],c['status']) for c in data['channels'][:3]],[('whatsapp','live'),('gmail','live'),('webchat','live')])
+  self.assertTrue(all(c['status']=='coming_soon' for c in data['channels'][3:]))
   self.assertEqual(self.call(0,'POST','channels')[0],405)
 
 if __name__=='__main__':unittest.main()

@@ -12,9 +12,9 @@ class DesignToolSurfaceTests(unittest.TestCase):
         self.assertIn('proxy_set_header Authorization "";', block)
         self.assertIn('proxy_set_header Accept-Encoding "";', block)
         self.assertIn('data-testid=entry-cloud-signin-tip', block)
-        self.assertIn('.home-hero__title,.home-hero__subtitle', block)
+        self.assertIn('/assimilis-assimilated.js', block)
+        self.assertIn('data-app="Open Design"', block)
         self.assertNotIn('.home-hero{display:none', block)
-        self.assertIn('Assimilis Design', block)
         self.assertIn('sub_filter_once on;', block)
 
 if __name__ == '__main__':

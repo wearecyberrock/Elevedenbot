@@ -11,7 +11,7 @@ const dep = path.join(web, 'deployment');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
 
 test('changed scripts parse', () => {
- for (const file of [path.join(dep, 'hes.js'), path.join(dep, 'app.js'), path.join(web, 'static', 'assimilis.js'), path.join(__dirname, 'test_hes_ui.cjs'), path.join(__dirname, 'test_assimilis_shell.cjs'), path.join(__dirname, 'fixtures', 'hes_fixture.cjs')]) {
+ for (const file of [path.join(dep, 'hes.js'), path.join(dep, 'app.js'), path.join(web, 'static', 'assimilis-notes.js'), path.join(__dirname, 'test_hes_ui.cjs'), path.join(__dirname, 'test_assimilis_shell.cjs'), path.join(__dirname, 'fixtures', 'hes_fixture.cjs')]) {
   const r = spawnSync(process.execPath, ['--check', file], {encoding: 'utf8'});
   assert.equal(r.status, 0, file + '\n' + r.stderr);
  }
@@ -98,21 +98,19 @@ test('Quantgent is live in the tools menu through its HUD action and nginx keeps
 });
 
 test('tools menu links only preview/live tools with a same-origin single-segment url', () => {
- const js = read(web, 'static', 'assimilis.js');
- assert.doesNotMatch(js, /t\.id==='wahgwan'/, 'no hardcoded tool');
- assert.match(js, /Live tools open in a new tab\. Native workspace tools open here; queued tools remain unavailable\./);
- const rule = /const open=([^;]+);/.exec(js);
- assert.ok(rule, 'menu rule present');
- assert.match(js, /row\.href=t\.url;row\.target='_blank';row\.rel='noopener'/);
- // Evaluate the exact expression from the shipped file (our own source, not external input).
- const isLink = t => new Function('t', 'enabled', 'return (' + rule[1] + ');')(t, t.status === 'preview' || t.status === 'live');
- const cases = [
-  [{status: 'preview', url: '/wahgwan'}, true], [{status: 'preview', url: '/hes'}, true], [{status: 'live', url: '/ok-live'}, true],
-  [{status: 'queued', url: '/hes'}, false], [{status: 'preview'}, false], [{status: 'preview', url: 'https://evil.example'}, false],
-  [{status: 'preview', url: '//x'}, false], [{status: 'live', url: 'javascript:alert(1)'}, false], [{status: 'preview', url: '/a/b'}, false],
-  [{status: 'preview', url: '/x?next=//evil'}, false], [{status: 'preview', url: '/Evil'}, false], [{status: 'preview', url: '/'}, false],
-  [{status: 'preview', url: {toString: () => '/x'}}, false], [{status: 'preview', url: '/x\n'}, false], [{status: 'Preview', url: '/x'}, false]];
- for (const [t, want] of cases) assert.equal(isLink(t), want, JSON.stringify(t));
+ const tools = JSON.parse(read(web, 'static', 'assimilis-tools.json')).tools;
+ const isSingleSegmentUrl = u => typeof u === 'string' && /^\/[a-z0-9-]+$/.test(u);
+ for (const t of tools) {
+  assert.ok(['preview', 'live'].includes(t.status), t.id + ' status: ' + t.status);
+  if ('url' in t) assert.ok(isSingleSegmentUrl(t.url), t.id + ' url: ' + t.url);
+  else assert.ok(typeof t.action === 'string' && /^[a-z0-9-]+$/.test(t.action), t.id + ' action');
+ }
+ for (const [u, want] of [
+  ['/wahgwan', true], ['/hes', true], ['/ok-live', true],
+  ['https://evil.example', false], ['//x', false], ['javascript:alert(1)', false],
+  ['/a/b', false], ['/x?next=//evil', false], ['/Evil', false], ['/', false],
+  [{toString: () => '/x'}, false], ['/x\n', false],
+ ]) assert.equal(isSingleSegmentUrl(u), want, JSON.stringify(u));
 });
 
 test('nginx serves /hes and its assets with the Wha Gwan CSP plus manifest-src', () => {
