@@ -23,11 +23,11 @@ test('catalog: gold is primary, synthetics trade Rise/Fall, everything else Mult
   assert.equal(catalog.contractMode('R_10'), 'risefall');
   for (const bad of ['', 'R_10;drop', '../etc', 'NOPE_X', 'x'.repeat(30)]) assert.equal(catalog.isValid(bad), false);
   const c = new MarketCatalog();
-  assert.equal(c.isValid('frxAUDJPY'), false);
-  assert.equal(c.merge([{ underlying_symbol: 'frxAUDJPY', underlying_symbol_name: 'AUD/JPY', market: 'forex', submarket: 'minor_pairs', exchange_is_open: 1 },
+  assert.equal(c.isValid('frxUSDSEK'), false);
+  assert.equal(c.merge([{ underlying_symbol: 'frxUSDSEK', underlying_symbol_name: 'USD/SEK', market: 'forex', submarket: 'exotic_pairs', exchange_is_open: 1 },
     { underlying_symbol: 'bad symbol!', market: 'forex' }]), 1);
-  assert.equal(c.isValid('frxAUDJPY'), true);
-  assert.equal(c.contractMode('frxAUDJPY'), 'multiplier');
+  assert.equal(c.isValid('frxUSDSEK'), true);
+  assert.equal(c.contractMode('frxUSDSEK'), 'multiplier');
   assert.deepEqual(catalog.multipliers('frxXAUUSD'), [50, 100, 150, 250, 500]);
 });
 
@@ -284,4 +284,17 @@ test('bots are organised and the worst are cut; a retired bot cannot start; an o
   assert.equal(e.granularity, 3600);
   const retiredId = l.find(s => s.retired).id;
   assert.equal(STRATEGIES[retiredId].retired, true);
+});
+
+test('every Deriv market family, grouped: real (follow world prices) and synthetic (simulated)', () => {
+  const { catalog, familyOf } = require('../modules/quantgent/markets');
+  const g = catalog.grouped();
+  assert.deepEqual(g.real.map((x) => x.label), ['Metals', 'Energy', 'Forex majors', 'Forex minors', 'Stock indices', 'Crypto']);
+  assert.deepEqual(g.synthetic.map((x) => x.label), ['Volatility', 'Crash / Boom', 'Jump', 'Step', 'Range Break', 'DEX', 'Drift Switch', 'Bull / Bear']);
+  assert.equal(catalog.contractMode('BOOM500'), 'risefall');
+  assert.equal(catalog.contractMode('OTC_SPC'), 'multiplier');
+  assert.equal(familyOf({ market: 'derived' }), 'synthetic');                 // Deriv's newer name for synthetics
+  const c = new (require('../modules/quantgent/markets').MarketCatalog)([]);
+  c.merge([{ underlying_symbol: 'NEWIDX1', market: 'synthetic_index', submarket: 'brand_new' }]);
+  assert.equal(c.grouped().synthetic[0].label, 'Other');                      // live markets we do not know yet still show
 });

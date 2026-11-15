@@ -115,6 +115,11 @@ function registerWorkstation(app, ctx) {
     app.get("/api/quant/assets/" + asset, (req, res) =>
       res.sendFile(path.join(__dirname, "public", asset)),
     );
+  // Every Deriv market, grouped: real markets (forex, metals, energy, indices, crypto) and synthetic ones.
+  app.get(
+    "/api/quant/markets",
+    wrap((req, res) => { need(req); res.json(require("./markets").catalog.grouped()); }),
+  );
   app.get(
     "/api/quant/workspace",
     wrap((req, res) => res.json(workspace.get(need(req).email))),

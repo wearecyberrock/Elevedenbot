@@ -136,7 +136,7 @@ function detectAllPatterns(rawCandles, options = {}) {
 
     for (const ln of p.lines || []) overlays.lines.push({ ...ln, category: p.category, patternId: p.id, name: p.name, status: p.status });
     for (const z of p.zones || []) overlays.zones.push({ ...z, category: p.category, patternId: p.id, name: p.name, status: p.status });
-    for (const m of p.markers || []) overlays.markers.push({ ...m, category: p.category, patternId: p.id, name: p.name });
+    for (const m of p.markers || []) overlays.markers.push({ ...m, category: p.category, patternId: p.id, name: p.name, confidence: p.confidence, direction: p.direction });
     for (const pt of p.points || []) overlays.points.push({ ...pt, category: p.category, patternId: p.id, name: p.name });
   }
 

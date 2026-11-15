@@ -56,3 +56,14 @@ html,body{height:auto;min-height:100%;overflow:visible}
 .plot-hist-item{display:flex;flex-direction:column;gap:4px;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:#0d131d;cursor:pointer;text-align:left;width:100%}
 .plot-hist-item:hover{border-color:var(--accent)}
 @media(max-width:760px){.pine-layout{grid-template-columns:minmax(0,1fr)}.insight-panel .form-row{grid-template-columns:1fr}}
+
+/* Market browser: Real and Synthetic, each in groups */
+.market-browser { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.market-browser .mb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; }
+.market-browser .mb-tabs button { font-size: 12px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--line, #2a3342); background: transparent; color: inherit; cursor: pointer; }
+.market-browser .mb-tabs button.selected { border-color: #3dd9a4; color: #3dd9a4; }
+.market-browser details { border-radius: 8px; }
+.market-browser summary { cursor: pointer; font-size: 12px; opacity: .8; padding: 4px 2px; }
+.market-browser .mb-item { display: block; width: 100%; text-align: left; font-size: 12.5px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.market-browser .mb-item:hover, .market-browser .mb-item.selected { background: rgba(61, 217, 164, .12); }
+.market-browser .mb-item.off { opacity: .45; }

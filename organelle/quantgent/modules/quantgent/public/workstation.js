@@ -222,6 +222,65 @@
     user = (await api("me")).user;
     connection();
   }
+  // The market browser: Real markets and Synthetic markets, each in its groups (from /api/quant/markets).
+  let marketGroups = null, browserFamily = "real";
+  async function loadMarkets() {
+    try { marketGroups = await api("markets"); } catch (_) { return; }
+    for (const fam of ["real", "synthetic"])
+      for (const g of marketGroups[fam] || []) for (const mk of g.markets) names[mk.id] = mk.name;
+    const sel = $("mobileMarket");
+    if (sel) {
+      sel.replaceChildren();
+      for (const fam of ["real", "synthetic"])
+        for (const g of marketGroups[fam] || []) {
+          const og = document.createElement("optgroup");
+          og.label = (fam === "real" ? "Real · " : "Synthetic · ") + g.label;
+          for (const mk of g.markets) { const o = document.createElement("option"); o.value = mk.id; o.textContent = mk.name; og.append(o); }
+          sel.append(og);
+        }
+      sel.value = symbol;
+      sel.onchange = () => pickMarket(sel.value);
+    }
+    marketBrowser();
+    watchlist();
+  }
+  async function pickMarket(id) {
+    if (!workspace.watchlist.includes(id)) {
+      workspace.watchlist = [...workspace.watchlist, id].slice(-30);
+      try { workspace = await api("workspace", { watchlist: workspace.watchlist }); } catch (_) {}
+    }
+    selectMarket(id);
+  }
+  function marketBrowser() {
+    const box = $("marketBrowser");
+    if (!box || !marketGroups) return;
+    box.replaceChildren();
+    const tabs = document.createElement("div");
+    tabs.className = "mb-tabs";
+    for (const [fam, label] of [["real", "Real markets"], ["synthetic", "Synthetic markets"]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.className = fam === browserFamily ? "selected" : "";
+      b.title = fam === "real" ? "Follow real-world prices and news" : "Deriv's simulated prices: 24/7, unaffected by news";
+      b.onclick = () => { browserFamily = fam; marketBrowser(); };
+      tabs.append(b);
+    }
+    box.append(tabs);
+    for (const g of marketGroups[browserFamily] || []) {
+      const d = document.createElement("details");
+      d.open = g.markets.some((mk) => mk.id === symbol) || g === marketGroups[browserFamily][0];
+      const sm = document.createElement("summary");
+      sm.textContent = g.label + " (" + g.markets.length + ")";
+      d.append(sm);
+      for (const mk of g.markets) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "mb-item" + (mk.id === symbol ? " selected" : "") + (mk.suspended ? " off" : "");
+        b.textContent = mk.name;
+        b.onclick = () => pickMarket(mk.id);
+        d.append(b);
+      }
+      box.append(d);
+    }
+  }
   function watchlist() {
     const target = $("watchlist");
     target.replaceChildren();
@@ -230,7 +289,7 @@
       b.className = "watch-item" + (id === symbol ? " selected" : "");
       const a = document.createElement("span"),
         tag = document.createElement("small");
-      a.textContent = /^(JSE|US):/.test(id) ? id.split(":")[1] : names[id];
+      a.textContent = /^(JSE|US):/.test(id) ? id.split(":")[1] : names[id] || id;
       tag.textContent = /^(JSE|US):/.test(id) ? id.split(":")[0] : "DERIV";
       b.append(a, tag);
       b.onclick = () => selectMarket(id);
@@ -242,6 +301,8 @@
     quote = null;
     $("quotePreview").hidden = true;
     watchlist();
+    marketBrowser();
+    if ($("mobileMarket")) $("mobileMarket").value = id;
     text("marketTitle", names[id] || id);
     const jse = /^(JSE|US):/.test(id);
     $("jseNotice").hidden = !jse;
@@ -312,9 +373,15 @@
     overlays = [];
     for (const p of priceLines) candleSeries.removePriceLine(p);
     priceLines = [];
+    levelPrices = [];
   }
+  // Levels closer than this share one line (the first, most important one wins): no stacked lines.
+  let levelPrices = [];
   function level(price, title, color = "#b99b6c", style = 2) {
     if (!Number.isFinite(price)) return;
+    const gap = Math.abs(price) * 0.0012;
+    if (levelPrices.some((p) => Math.abs(p - price) < gap)) return;
+    levelPrices.push(price);
     priceLines.push(
       candleSeries.createPriceLine({
         price,
@@ -373,29 +440,41 @@
     }
     const pat = market.patterns;
     if (pat?.overlays) {
-      for (const ln of (pat.overlays.lines || []).filter((x) => enabledPatternCats.has(x.category)).slice(-28)) {
+      for (const ln of (pat.overlays.lines || []).filter((x) => enabledPatternCats.has(x.category)).slice(-10)) {
         if (ln.from && ln.to && Number(ln.from.time) < Number(ln.to.time)) {
           line([ln.from, ln.to], ln.color || "#60a5fa", Boolean(ln.dashed));
         }
       }
-      for (const z of (pat.overlays.zones || []).filter((x) => enabledPatternCats.has(x.category)).slice(-14)) {
+      for (const z of (pat.overlays.zones || []).filter((x) => enabledPatternCats.has(x.category)).slice(-6)) {
         if (Number(z.fromTime) < Number(z.toTime)) {
           line([{ time: z.fromTime, value: z.top }, { time: z.toTime, value: z.top }], z.borderColor || "#a78bfa", false);
           line([{ time: z.fromTime, value: z.bottom }, { time: z.toTime, value: z.bottom }], z.borderColor || "#a78bfa", true);
         }
       }
-      for (const m of (pat.overlays.markers || []).filter((x) => enabledPatternCats.has(x.category)).slice(-18)) {
-        if (Number.isFinite(Number(m.time))) {
-          allMarkers.push({
-            time: Number(m.time),
-            position: m.position === "aboveBar" ? "aboveBar" : "belowBar",
-            color: m.color || "#60a5fa",
-            shape: m.shape || "circle",
-            text: String(m.text || m.name || "").slice(0, 18),
-          });
-        }
+      // One marker per bar (the most confident; a clear buy/sell beats a neutral doji), only the 8 strongest
+      // in the last 80 bars, words on the 4 strongest: readable instead of a pile of labels.
+      const bars = (market && market.candles) || [];
+      const recent = bars.length ? Number(bars[Math.max(0, bars.length - 80)].time) : 0;
+      const byBar = new Map();
+      for (const m of (pat.overlays.markers || []).filter((x) => enabledPatternCats.has(x.category))) {
+        const t = Number(m.time);
+        if (!Number.isFinite(t) || t < recent) continue;
+        const score = (Number(m.confidence) || 0.5) + (m.direction === "neutral" ? -0.3 : 0);
+        const prev = byBar.get(t);
+        if (!prev || score > prev.score) byBar.set(t, { m, score });
       }
+      const strongest = [...byBar.values()].sort((a, b) => b.score - a.score).slice(0, 8);
+      strongest.forEach(({ m }, i) => {
+        allMarkers.push({
+          time: Number(m.time),
+          position: m.position === "aboveBar" ? "aboveBar" : "belowBar",
+          color: m.color || "#60a5fa",
+          shape: m.shape || "circle",
+          text: i < 4 ? String(m.text || m.name || "").slice(0, 16) : "",
+        });
+      });
     }
+    // Trade levels first so they always show; structure levels that sit on them are merged away.
     const conf = market.confluence;
     if (conf && (conf.verdict === "BUY" || conf.verdict === "SELL")) {
       level(conf.entryPrice, `Conf ${conf.verdict} (${conf.netScore})`, "#60a5fa", 0);
@@ -1685,6 +1764,7 @@
     $("desk").hidden = false;
     workspace = await api("workspace");
     watchlist();
+    loadMarkets();
     notes();
     const d = await api("strategies");
     $("strategy").replaceChildren();
