@@ -265,6 +265,28 @@
     inkFade = setTimeout(() => inkPath.setAttribute('points', ''), 2500);
   }
 
-  window.__overlay = { show, clearAll, steps, pick, startListening, stopListening, agentsShow, inkDraw, inkDone, count: () => document.querySelectorAll('.card').length };
-  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); if (desk.onAgents) desk.onAgents(agentsShow); if (desk.onInk) { desk.onInk(inkDraw); desk.onInkDone(inkDone); } if (desk.onVoiceStart) { desk.onVoiceStart(startListening); desk.onVoiceStop(stopListening); } }
+  // Voice: natural clips play in order; the PC's voice is the backup; Esc or a new answer stops it.
+  const queue = []; let playing = null, speakingNow = false;
+  function setSpeaking(on) { if (on !== speakingNow) { speakingNow = on; if (desk && desk.speaking) desk.speaking(on); } }
+  function playNext() {
+    if (playing || !queue.length) { if (!playing && !queue.length) setSpeaking(false); return; }
+    const url = queue.shift();
+    const a = new Audio(url); playing = a; setSpeaking(true);
+    const done = () => { if (playing === a) { playing = null; playNext(); } };
+    a.onended = done; a.onerror = done;
+    a.play().catch(done);
+  }
+  let voiceCount = 0;
+  function voicePlay(url) { if (typeof url === 'string' && url.startsWith('data:audio/')) { voiceCount++; queue.push(url); playNext(); } }
+  function voiceSay(text) {
+    try { const u = new SpeechSynthesisUtterance(String(text || '').slice(0, 1200)); u.onstart = () => setSpeaking(true); u.onend = () => setSpeaking(false); speechSynthesis.speak(u); } catch (_) {}
+  }
+  function voiceHush() {
+    queue.length = 0; if (playing) { try { playing.pause(); } catch (_) {} playing = null; }
+    try { speechSynthesis.cancel(); } catch (_) {}
+    setSpeaking(false);
+  }
+
+  window.__overlay = { voiceCount: () => voiceCount, show, clearAll, steps, pick, voicePlay, voiceSay, voiceHush, startListening, stopListening, agentsShow, inkDraw, inkDone, count: () => document.querySelectorAll('.card').length };
+  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); if (desk.onVoicePlay) { desk.onVoicePlay(voicePlay); desk.onVoiceSay(voiceSay); desk.onVoiceHush(voiceHush); } if (desk.onAgents) desk.onAgents(agentsShow); if (desk.onInk) { desk.onInk(inkDraw); desk.onInkDone(inkDone); } if (desk.onVoiceStart) { desk.onVoiceStart(startListening); desk.onVoiceStop(stopListening); } }
 })();

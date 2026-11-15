@@ -17,6 +17,7 @@ const DEFAULTS = Object.freeze({
   handsMode: 'ask',      // doing things on this computer: 'ask' (approve each round) or 'auto' (risky steps still ask)
   talkHold: true,        // hold Ctrl+Alt to talk, tap for hands-free (global key hook)
   wakeWord: false,       // "Hey Assimilis" (offline model, downloaded once when switched on)
+  offlineSpeech: false,  // offline speech-to-text as the backup when the server cannot transcribe (same model)
   allowApps: []          // apps where rounds run without asking ("Always allow in …"); risky steps still ask
 });
 // Owner, 2026-11-14: Ctrl+Alt+Space clashed; Ctrl+Shift+Space asks. All of them can be changed in Settings.
@@ -131,6 +132,7 @@ function cleanSettings(obj) {
   if (obj.handsMode === 'auto' || obj.handsMode === 'ask') out.handsMode = obj.handsMode;
   if (typeof obj.talkHold === 'boolean') out.talkHold = obj.talkHold;
   if (typeof obj.wakeWord === 'boolean') out.wakeWord = obj.wakeWord;
+  if (typeof obj.offlineSpeech === 'boolean') out.offlineSpeech = obj.offlineSpeech;
   if (Array.isArray(obj.allowApps)) out.allowApps = obj.allowApps.filter((a) => typeof a === 'string' && a && a.length <= 60 && !isBlockedAppName(a)).map((a) => a.toLowerCase()).slice(0, 30);
   if (typeof obj.deviceId === 'string' && /^[a-z0-9][a-z0-9-]{1,47}$/.test(obj.deviceId)) out.deviceId = obj.deviceId;
   if (obj.quickAnchor && Number.isFinite(obj.quickAnchor.x) && Number.isFinite(obj.quickAnchor.bottom)) out.quickAnchor = { x: Math.round(obj.quickAnchor.x), bottom: Math.round(obj.quickAnchor.bottom) };

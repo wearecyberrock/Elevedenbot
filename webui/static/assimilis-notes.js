@@ -16037,6 +16037,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const last = conv && [...conv.messages].reverse().find((m) => m.role === 'assistant');
       return last ? String(last.content || '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim() : '';
     },
+    // Natural voice for Assimilis Desktop: the server's text-to-speech (the owner's engine and voice from Settings;
+    // when Settings says "browser", a free neural voice). Returns a data: URL of the audio.
+    async tts(text) {
+      const say = String(text || '').trim().slice(0, 1500);
+      if (!say) return '';
+      if (!settingsPrefs) { try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; } }
+      let engine = String(settingsPrefs.tts_engine || '').toLowerCase();
+      let voice = String(settingsPrefs.tts_voice || '');
+      if (!engine || engine === 'browser') { engine = 'edge'; if (!/Neural$/.test(voice)) voice = 'en-US-AvaNeural'; }
+      const body = { text: say, engine };
+      if (voice) body.voice = voice;
+      const headers = { 'Content-Type': 'application/json' };
+      const csrf = await ensureCsrfToken(false).catch(() => '');
+      if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
+      const res = await fetch(apiRoot() + 'api/tts', { method: 'POST', credentials: 'include', headers, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error('voice HTTP ' + res.status);
+      const blob = await res.blob();
+      return await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result)); fr.onerror = reject; fr.readAsDataURL(blob); });
+    },
     // Background agents (Assimilis Desktop: "send an agent to…"): each works in its own conversation, without
     // taking over the one you are using. At most 3 at once.
     async startAgent(task, name) {

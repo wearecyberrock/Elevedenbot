@@ -43,6 +43,8 @@ const WORLD = `<!doctype html><title>World</title><script>
       }
       return { ok: true };
     },
+    ttsCalls: 0,
+    async tts(text) { this.ttsCalls++; return 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; },
     agentsMade: 0,
     startAgent(task) { this.agentsMade++; this.agentTask = task; this.agentAt = Date.now(); return { ok: true, id: 'obj-agent-1', title: 'Agent · ' + task }; },
     agentStatus(id) { const busy = Date.now() - this.agentAt < 2000; return { ok: true, id, title: 'Agent · x', busy, failed: false, report: busy ? '' : 'Found 3 phones. Best: X.' }; },
@@ -132,6 +134,13 @@ const WORLD = `<!doctype html><title>World</title><script>
     assert.equal(await (await find(origin)).evaluate(() => window.areaAsked), 'Explain what is in this part of my screen.');
     console.log('ok ask about an area: the picked box goes with the question');
 
+    // Natural voice: a question asked by voice gets an instant short reply and the answer spoken in pieces.
+    await quick.evaluate(() => window.assimilisDesktop.ask('what is a black hole', { voice: true }));
+    const ovV = await find('overlay.html');
+    await ovV.waitForFunction(() => window.__overlay.voiceCount() >= 1, null, { timeout: 15000 });
+    assert.ok(await (await find(origin)).evaluate(() => window.AssimilisWorld.ttsCalls) >= 1);
+    console.log('ok answers are spoken in a natural voice, with an instant reply first');
+
     const heard = await quick.evaluate(() => window.assimilisDesktop.transcribe(btoa('0123456789'), 'audio/webm;codecs=opus'));
     assert.deepStrictEqual(heard, { ok: true, text: 'heard 10 bytes of audio/webm' });
     const bad = await quick.evaluate(() => window.assimilisDesktop.transcribe('"); alert(1); ("', 'audio/webm'));
@@ -143,7 +152,7 @@ const WORLD = `<!doctype html><title>World</title><script>
     await world.evaluate(() => { location.href = 'https://example.com/'; });
     await new Promise((r) => setTimeout(r, 800));
     assert.ok(world.url().startsWith(origin), 'navigated away to ' + world.url());
-    assert.deepStrictEqual(await world.evaluate(() => window.asked), ['hello there', 'what is a black hole']);
+    assert.deepStrictEqual(await world.evaluate(() => window.asked), ['hello there', 'what is a black hole', 'what is a black hole']);
     console.log('ok the World window has no bridge and stays on the owner\'s server');
 
     // The agent link: it registers, picks up a command, runs it (Auto + a safe kind = no dialog) and reports back.

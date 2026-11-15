@@ -18,6 +18,7 @@ const os = require('os');
 const crypto = require('crypto');
 const link = require('./lib/link');
 const cards = require('./lib/cards');
+const voice = require('./lib/voice');
 const hands = require('./lib/hands');
 const uia = require('./lib/uia');
 const { createTalk } = require('./lib/talk');
@@ -153,6 +154,7 @@ async function ask(text, opts) {
   if (!ready.ok) return ready;
   asking = true;
   buddySay('buddy:thinking', true);
+  if (opts.voice || settings.speakAll) { hush(); sayFiller().catch(() => {}); }
   try {
     // The hint (hidden in the World's chat) lets the agent add on-screen cards: timeline, photo, note, list, point.
     const image = pendingArea; pendingArea = null;             // "ask about an area": the picked part of the screen
@@ -404,7 +406,7 @@ async function doTask(text) {
     buddySay('buddy:thinking', false); buddySay('buddy:react', 'answer');
   }
 }
-function stopHands() { if (handsRunning) { handsStop = true; notify('Stopped.'); } stopAsking(); }
+function stopHands() { hush(); if (handsRunning) { handsStop = true; notify('Stopped.'); } stopAsking(); }
 
 // ---------- Hold-to-talk (Ctrl+Alt, Ctrl+Option on a Mac) ----------
 // A global key hook (uiohook-napi, MIT) sees key codes only, to know when the chord is held; nothing typed is kept.
@@ -450,7 +452,8 @@ async function inkToArea() {
 }
 function talkAction(act) {
   if (!act) return;
-  if (act === 'start') { ink = []; }
+  if (act === 'start') { ink = []; lastDictation = ''; dictate('start'); }
+  if (act === 'stop' || act === 'cancel') dictate('stop');
   if (act === 'stop') inkToArea().catch(() => {});
   if (act === 'cancel') { ink = []; overlaySend('voice:ink', []); }
   if (act === 'start') { overlaySend('voice:start', { free: talk.state === 'free', buddy: buddyRect() }); buddySay('buddy:react', 'listen'); }
@@ -488,7 +491,11 @@ function stopTalkHook() {
 }
 async function heard(b64, mime) {
   await sleep(150);                                             // let a circled area finish cropping
-  const res = await transcribe(b64, mime);
+  let res = await transcribe(b64, mime);
+  if (!res || !res.ok || !String(res.text || '').trim()) {
+    const local = await localDictation(2500);                  // the server could not: offline speech-to-text
+    if (local) res = { ok: true, text: local };
+  }
   if (!res || !res.ok) { showOnScreen({ cards: [], caption: (res && res.error) || 'Could not hear that.', text: '' }, false); return; }
   const said = String(res.text || '').trim();
   if (!said) { showOnScreen({ cards: [], caption: 'I did not catch any words.', text: '' }, false); return; }
@@ -569,8 +576,9 @@ function showOnScreen(parsed, speakIt) {
     if (buddyWin && buddyWin.isVisible()) { const b = buddyWin.getBounds(); buddy = { x: b.x - area.x, y: b.y - area.y, width: b.width, height: b.height }; }
     overlayWin.webContents.send('overlay:show', {
       cards: parsed.cards, caption: parsed.caption, bubble: cards.firstSentence(parsed.text), buddy,
-      speak: speakIt, speakText: cards.speakable(parsed.text)
+      speak: false
     });
+    if (speakIt && parsed.text) speakOut(parsed.text).catch(() => {});
   };
   if (overlayWin.webContents.isLoading()) overlayWin.webContents.once('did-finish-load', send); else send();
 }
@@ -604,6 +612,39 @@ async function areaPicked(rect) {
   if (!rect || !(rect.w >= 8 && rect.h >= 8)) return;          // cancelled or a stray click
   pendingArea = await cropScreen(rect);
   if (pendingArea) showQuick(false, { area: true });
+}
+
+// ---------- Natural voice: server speech in short pieces, an instant short reply, the PC's voice as backup ----------
+let speakGen = 0, lastTtsAt = 0, fillerCache = [], fillerN = 0;
+async function ttsUrl(text) {
+  const wait = voice.waitBefore(lastTtsAt, Date.now());
+  if (wait) await sleep(wait);
+  lastTtsAt = Date.now();
+  return worldWin.webContents.executeJavaScript(`window.AssimilisWorld.tts(${JSON.stringify(text)})`, true);
+}
+function hush() { speakGen++; overlaySend('voice:hush', null); }
+async function speakOut(text) {
+  const parts = voice.chunks(cards.speakable(text));
+  if (!parts.length) return;
+  const gen = ++speakGen;
+  overlaySend('voice:hush', null);
+  for (let i = 0; i < parts.length; i++) {
+    if (gen !== speakGen) return;                               // a newer answer or Esc
+    let url = '';
+    try { if (worldWin) url = await ttsUrl(parts[i]); } catch (_) { url = ''; }
+    if (gen !== speakGen) return;
+    if (!url) { overlaySend('voice:say', parts.slice(i).join(' ')); return; }   // the PC's own voice for the rest
+    overlaySend('voice:play', url);
+  }
+}
+// An instant short reply while Assimilis thinks (cached natural clips, or the PC's voice).
+async function sayFiller() {
+  const line = voice.filler(fillerN++);
+  const hit = fillerCache.find((f) => f.text === line);
+  if (hit) overlaySend('voice:play', hit.url); else overlaySend('voice:say', line);
+  if (!hit && worldWin && fillerCache.length < voice.FILLERS.length) {
+    ttsUrl(line).then((url) => { if (url) fillerCache.push({ text: line, url }); }).catch(() => {});
+  }
 }
 
 function clearScreen() { if (overlayWin) overlayWin.webContents.send('overlay:clear'); }
@@ -702,7 +743,8 @@ function refreshTray() {
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
     { label: 'Hold Ctrl+Alt to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
-    { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); if (i.checked) startWake(); else stopWake(); refreshTray(); } },
+    { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
+    { label: 'Offline speech-to-text when the server cannot hear (41 MB once)', type: 'checkbox', checked: !!settings.offlineSpeech, click: (i) => { settings.offlineSpeech = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
     { type: 'separator' },
     { label: linkStatus, enabled: false },
@@ -867,14 +909,27 @@ async function ensureWakeModel() {
   return true;
 }
 async function startWake() {
-  if (wakeWin || SMOKE || !settings.wakeWord) return;
+  if (wakeWin || SMOKE || !(settings.wakeWord || settings.offlineSpeech)) return;
   try { await ensureWakeModel(); } catch (e) { notify('The wake word could not start: ' + ((e && e.message) || e)); return; }
   wakeWin = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: Object.assign(localPrefs(), { backgroundThrottling: false }) });
-  wakeWin.loadFile(path.join(APP_DIR, 'wake.html'));
+  wakeWin.loadFile(path.join(APP_DIR, 'wake.html'), { query: { wake: settings.wakeWord ? '1' : '0' } });
   wakeWin.on('closed', () => { wakeWin = null; });
 }
 function stopWake() { if (wakeWin) { wakeWin.destroy(); wakeWin = null; } }
 function wakePause(p) { if (wakeWin && p !== wakePaused) { wakePaused = p; wakeWin.webContents.send('wake:pause', p); } }
+// Offline speech-to-text (the same small model): listens along while you talk; used when the server cannot.
+let dictWaiter = null, lastDictation = '';
+function dictate(cmd) { if (wakeWin) wakeWin.webContents.send('wake:dictate', cmd); }
+function localDictation(ms) {
+  if (!wakeWin) return Promise.resolve('');
+  if (lastDictation) { const t = lastDictation; lastDictation = ''; return Promise.resolve(t); }
+  return new Promise((resolve) => { dictWaiter = resolve; setTimeout(() => { if (dictWaiter === resolve) { dictWaiter = null; resolve(''); } }, ms); });
+}
+ipcMain.on('assimilis:dictated', (e, text) => {
+  if (!fromLocal(e)) return;
+  const t = String(text || '').slice(0, 2000);
+  if (dictWaiter) { const w = dictWaiter; dictWaiter = null; w(t); } else lastDictation = t;
+});
 ipcMain.on('assimilis:wake-heard', (e) => {
   if (!fromLocal(e) || asking || handsRunning) return;
   talkAction(talk.startFree(Date.now()));
@@ -888,6 +943,7 @@ ipcMain.on('assimilis:wake-ready', (e, ok, err) => {
 // Order: listening first, then doing things, then an answer being written.
 let escOn = false;
 function escPressed() {
+  hush();
   if (talk.state !== 'idle') { talk.reset(); talkAction('cancel'); overlaySend('voice:stop', { send: false }); return; }
   if (handsRunning) { stopHands(); return; }
   if (asking) stopAsking();
@@ -927,6 +983,7 @@ ipcMain.handle('assimilis:ask', (e, text, opts) => {
   if (!pendingArea && (hands.looksLikeAction(text) || hands.looksLikeGuide(text))) return doTask(core.cleanQuestion(text));
   return ask(text, { voice: !!(opts && opts.voice) });
 });
+ipcMain.on('assimilis:speaking', (e, on) => { if (fromLocal(e)) { buddySay('buddy:speaking', !!on); wakePause(!!on || asking || handsRunning); } });
 ipcMain.on('assimilis:quiz', (e, title, right, total) => {
   if (!fromLocal(e)) return;
   quizNote = `\n(Quiz "${String(title).slice(0, 40)}": the person scored ${Math.max(0, Math.min(99, Number(right) || 0))} of ${Math.max(1, Math.min(99, Number(total) || 1))}.)`;

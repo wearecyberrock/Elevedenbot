@@ -4,14 +4,15 @@
   'use strict';
   const desk = window.assimilisDesktop;
   const PHRASES = ['hey assimilis', 'assimilis', 'hey assimilate', 'okay assimilis', '[unk]'];
-  let paused = false, lastWake = 0, ready = false;
+  let paused = false, lastWake = 0, ready = false, dictation = null, dictText = [];
+  const wakeOn = new URLSearchParams(location.search).get('wake') === '1';
   window.__wake = { ready: () => ready };
 
   function heard(text) {
     const t = String(text || '').toLowerCase();
     if (!/assimil(is|ate)/.test(t)) return;
     const now = Date.now();
-    if (now - lastWake < 4000 || paused) return;                    // one wake at a time
+    if (!wakeOn || now - lastWake < 4000 || paused) return;         // one wake at a time
     lastWake = now;
     if (desk) desk.wakeHeard();
   }
@@ -29,7 +30,24 @@
       rec.on('partialresult', (m) => heard(m && m.result && m.result.partial));
       const src = ctx.createMediaStreamSource(stream);
       const node = ctx.createScriptProcessor(4096, 1, 1);
-      node.onaudioprocess = (e) => { if (!paused) { try { rec.acceptWaveform(e.inputBuffer); } catch (_) {} } };
+      node.onaudioprocess = (e) => {
+        if (dictation) { try { dictation.acceptWaveform(e.inputBuffer); } catch (_) {} }   // offline speech-to-text
+        if (!paused && wakeOn) { try { rec.acceptWaveform(e.inputBuffer); } catch (_) {} }
+      };
+      // Offline speech-to-text while you hold the talk keys (used when the server cannot transcribe).
+      if (desk && desk.onDictate) desk.onDictate((cmd) => {
+        if (cmd === 'start') {
+          if (dictation) { try { dictation.remove(); } catch (_) {} }
+          dictText = [];
+          dictation = new model.KaldiRecognizer(ctx.sampleRate);
+          dictation.on('result', (m) => { const t = m && m.result && m.result.text; if (t) dictText.push(t); });
+        } else if (cmd === 'stop' && dictation) {
+          const d = dictation; dictation = null;
+          d.on('result', (m) => { const t = m && m.result && m.result.text; if (t) dictText.push(t); });
+          try { d.retrieveFinalResult(); } catch (_) {}
+          setTimeout(() => { if (desk.dictated) desk.dictated(dictText.join(' ').trim()); try { d.remove(); } catch (_) {} }, 600);
+        }
+      });
       src.connect(node); node.connect(ctx.destination);
     } catch (e) {
       if (desk) desk.wakeReady(false, String((e && e.message) || e));
