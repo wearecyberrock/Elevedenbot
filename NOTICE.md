@@ -36,7 +36,9 @@ from forks of it. Assimilis Desktop (`components/assimilis-desktop/`) is built w
 **libuiohook** (Copyright (C) 2006-2023 Alexander Barker), licensed under the **GNU Lesser General Public License v3**
 (source: https://github.com/kwhat/libuiohook). It is shipped as its own replaceable native module file
 (`uiohook_napi.node`, kept outside the app archive); you may replace it with your own build of libuiohook. The LGPL
-does not extend to Assimilis's own code.
+does not extend to Assimilis's own code. The optional wake word uses `vosk-browser` 0.0.8 (Apache-2.0, Ciaran O'Reilly,
+built on Vosk/Kaldi, Apache-2.0) and downloads the `vosk-model-small-en-us-0.15` model (Apache-2.0, Alpha Cephei) when
+switched on.
 
 The Obsidian plugins are kept only so the vault opens with them in Obsidian;
 their code is not part of Assimilis and must not be copied into it.

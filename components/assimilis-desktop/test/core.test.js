@@ -55,7 +55,7 @@ test('settings survive a restart and bad values fall back to safe defaults', () 
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
   const back = core.loadSettings(file);
-  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: false, handsMode: 'ask', talkHold: true, allowApps: [] });
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: false, handsMode: 'ask', talkHold: true, wakeWord: false, allowApps: [] });
   fs.writeFileSync(file, '{"origin":"http://evil.example","size":"huge","follow":"yes"}');
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   fs.writeFileSync(file, 'not json');
@@ -93,8 +93,9 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   assert.ok(fs.statSync(path.join(ROOT, 'build', 'icon.png')).size > 10000);                // a real 512px installer icon
   assert.match(read('app/buddy.html'), /brand\/assimilis-logo-live\.js[\s\S]*brand\/assimilis-buddy\.js[\s\S]*buddy\.js/);
   const pkg = JSON.parse(read('package.json'));
-  assert.deepEqual(Object.keys(pkg.dependencies || {}), ['uiohook-napi']);                 // only the MIT key hook ships
+  assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['uiohook-napi', 'vosk-browser']);   // key hook + wake word
   assert.equal(pkg.dependencies['uiohook-napi'], '1.5.5');                                   // pinned
+  assert.equal(pkg.dependencies['vosk-browser'], '0.0.8');
   assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['electron', 'electron-builder']);
   assert.equal(pkg.build.win.artifactName, 'Assimilis-Setup.${ext}');                         // the download link's file name
   assert.equal(pkg.build.publish, null);                                                     // CI publishes, not the builder

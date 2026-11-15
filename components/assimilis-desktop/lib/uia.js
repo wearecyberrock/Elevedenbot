@@ -95,7 +95,66 @@ function parse(stdout) {
   return { app: String(d.app || ''), title: String(d.title || ''), controls };
 }
 
+// ---- Mac: the same controls list and the same no-mouse actions through the Accessibility API (System Events,
+// JavaScript for Automation). Needs Accessibility permission for Assimilis. Values come in through environment
+// variables ($.getenv), never the script text. ----
+const MAC_COMMON = `
+ObjC.import('stdlib');
+const se = Application('System Events');
+const proc = se.applicationProcesses.whose({ frontmost: true })[0];
+const KEEP = { AXButton: 'Button', AXTextField: 'Edit', AXTextArea: 'Edit', AXSearchField: 'Edit', AXCheckBox: 'CheckBox', AXRadioButton: 'RadioButton',
+  AXLink: 'Hyperlink', AXMenuItem: 'MenuItem', AXMenuButton: 'Button', AXPopUpButton: 'ComboBox', AXComboBox: 'ComboBox', AXTab: 'TabItem', AXStaticText: 'Text', AXImage: 'Image' };
+function each(fn) {
+  let i = 0; const win = proc.windows[0]; const els = win.entireContents();
+  for (const e of els) {
+    if (i >= 300) break;
+    let role; try { role = e.role(); } catch (_) { continue; }
+    const t = KEEP[role]; if (!t) continue;
+    let name = ''; try { name = String(e.title() || e.description() || e.name() || ''); } catch (_) {}
+    if (!name && t !== 'Edit' && t !== 'ComboBox') continue;
+    if (t === 'Text' && name.length < 2) continue;
+    let pos, size; try { pos = e.position(); size = e.size(); } catch (_) { continue; }
+    if (!pos || !size || size[0] <= 1 || size[1] <= 1) continue;
+    if (fn(e, i, t, name.slice(0, 80), pos, size) === false) return;
+    i++;
+  }
+}
+`;
+const MAC_READ = MAC_COMMON + `
+const out = { app: proc.name(), title: '', controls: [] };
+try {
+  out.title = String(proc.windows[0].name() || '');
+  each((e, i, t, name, pos, size) => {
+    let v = ''; let secure = false;
+    try { secure = e.subrole() === 'AXSecureTextField'; } catch (_) {}
+    if (t === 'Edit' || t === 'ComboBox') { try { v = secure ? '(hidden)' : String(e.value() || ''); } catch (_) {} }
+    out.controls.push({ i, type: t, name, value: v.slice(0, 40), x: pos[0], y: pos[1], w: size[0], h: size[1] });
+  });
+} catch (_) {}
+JSON.stringify(out);
+`;
+const MAC_ACT = MAC_COMMON + `
+const want = Number($.getenv('AI')); let res = 'stale';
+try {
+  each((e, i, t, name) => {
+    if (i !== want) return true;
+    if (t !== $.getenv('ATYPE') || name !== $.getenv('ANAME')) { res = 'stale'; return false; }
+    try {
+      if ($.getenv('AMODE') === 'fill') { e.value = $.getenv('ATEXT'); res = 'ok'; }
+      else { e.actions.byName('AXPress').perform(); res = 'ok'; }
+    } catch (_) { res = 'nopattern'; }
+    return false;
+  });
+} catch (_) { res = 'nopattern'; }
+res;
+`;
+function macReadArgs() { return { file: 'osascript', args: ['-l', 'JavaScript', '-e', MAC_READ], env: {} }; }
+function macActArgs(control, mode, text) {
+  return { file: 'osascript', args: ['-l', 'JavaScript', '-e', MAC_ACT],
+    env: { AI: String(control.i), ATYPE: control.type, ANAME: control.name, AMODE: mode, ATEXT: mode === 'fill' ? String(text || '') : '' } };
+}
+
 // The front app on a Mac (System Events), for the never-touch check.
 const MAC_FRONT = ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'];
 
-module.exports = { SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, args, actArgs, parse, MAC_FRONT };
+module.exports = { SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, MAC_READ, MAC_ACT, args, actArgs, macReadArgs, macActArgs, parse, MAC_FRONT };

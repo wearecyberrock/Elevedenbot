@@ -58,7 +58,11 @@ const WORLD = `<!doctype html><title>World</title><script>
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://localhost:${server.address().port}`;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-e2e-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ origin, follow: true, handsMode: 'auto' }));
+  if (process.env.ASSIMILIS_E2E_WAKE_MODEL) {             // reuse a downloaded model instead of fetching 41 MB again
+    fs.mkdirSync(path.join(profile, 'wake'), { recursive: true });
+    fs.copyFileSync(process.env.ASSIMILIS_E2E_WAKE_MODEL, path.join(profile, 'wake', 'model.tar.gz'));
+  }
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ origin, follow: true, handsMode: 'auto', wakeWord: process.env.ASSIMILIS_E2E_WAKE === '1' }));
   const app = await electron.launch({
     executablePath: require('electron'),
     args: [ROOT, '--no-sandbox', `--user-data-dir=${profile}`],
@@ -150,6 +154,15 @@ const WORLD = `<!doctype html><title>World</title><script>
     const res = calls.find((c) => c.op === 'result');
     assert.equal(res.body.id, 'm1'); assert.equal(res.body.state, 'done'); assert.match(res.body.output, /Assimilis Desktop/);
     console.log('ok the agent link registers, runs a command and reports the result');
+
+    // The wake word (optional here: it downloads a 41 MB model): its offline model loads in its own window.
+    if (process.env.ASSIMILIS_E2E_WAKE === '1') {
+      await app.evaluate(({ BrowserWindow }) => true);
+      const wake = await find('wake.html');
+      wake.on('console', (m) => { if (m.type() === 'error') console.log('wake console:', m.text().slice(0, 160)); });
+      await wake.waitForFunction(() => window.__wake && window.__wake.ready(), null, { timeout: 180000 });
+      console.log('ok the wake-word model loads offline in its own window');
+    }
 
     await buddy.screenshot({ path: path.join(profile, 'buddy.png') });
     console.log('ALL OK', profile);

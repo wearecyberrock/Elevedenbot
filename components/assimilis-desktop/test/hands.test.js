@@ -136,3 +136,13 @@ test('"send an agent to…" starts a background agent with just the task', () =>
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /Date\.now\(\) - a\.started > 30 \* 60 \* 1000/);           // 30 minutes at most
 });
+
+test('Mac: the same controls list and no-mouse press/fill through Accessibility; values via environment only', () => {
+  const u = require('../lib/uia');
+  assert.match(u.MAC_READ, /subrole\(\) === 'AXSecureTextField'/);                 // passwords never read
+  assert.match(u.MAC_ACT, /e\.actions\.byName\('AXPress'\)\.perform\(\)/);
+  assert.match(u.MAC_ACT, /if \(t !== \$\.getenv\('ATYPE'\) \|\| name !== \$\.getenv\('ANAME'\)\)/);   // stale refused
+  assert.deepEqual(u.macReadArgs().args.slice(0, 2), ['-l', 'JavaScript']);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /process\.platform === 'darwin' \? uia\.macActArgs\(ctl, step\.do, step\.text\)/);
+});

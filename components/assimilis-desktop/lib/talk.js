@@ -48,6 +48,8 @@ function createTalk() {
     // Hands-free ends on a pause (the page reports it) or another tap of the chord.
     tapWhileFree() { if (state === 'free') { state = 'idle'; return 'stop'; } return null; },
     silence() { if (state === 'free') { state = 'idle'; return 'stop'; } return null; },
+    // The wake word starts hands-free listening (only when nothing else is going on).
+    startFree(t) { if (state !== 'idle') return null; state = 'free'; startedAt = t; return 'start'; },
     reset() { state = 'idle'; down.clear(); spoiled = false; }
   };
 }

@@ -50,7 +50,8 @@ same World.
 
 ## Explains on your screen (step 4a)
 Ask a question and the answer can come with cards on your screen:
-* the cards: a timeline, a real photo, a short analogy, a list, a table or a bar chart;
+* the cards: a timeline, a real photo, a short analogy, a list, a table, a bar chart, a flow diagram, a quiz (your
+  score goes back to Assimilis), maths step by step, or your reminders;
 * a caption at the bottom with **Clear all**;
 * a speech bubble by the character;
 * a glowing ring where it points.
@@ -72,6 +73,8 @@ Say or type what to do, e.g. "open YouTube, search black holes and comment Great
   installers.
 * A live checklist on the screen ticks off each step. Everything it did is written down (Tray > **What Assimilis
   did on this computer**).
+* **Mac:** the same name-based clicking and no-mouse actions through Accessibility (allow it for Assimilis).
+* **Esc** stops what is happening, but only while Assimilis is busy; the rest of the time Esc is yours.
 * At the round limit it asks **Keep going?** instead of stopping cold. Our own windows never appear in its
   screenshots on Windows and Mac.
 * Typing goes through the clipboard, so any language works; your clipboard is put back afterwards.
@@ -94,6 +97,16 @@ really needs the mouse, Assimilis says so, waits until you pause, does it, and p
 * Assimilis rings the exact button, tells you the step, and **waits for your click** (or Enter).
 * Then it looks at the screen again and shows the next step, until you are done. It never clicks for you in a
   walkthrough.
+
+## Wake word ("Hey Assimilis")
+* Off by default: Tray > **Wake word**.
+* Turning it on downloads a small offline speech model once (41 MB). It runs only on your computer, in its own
+  window, and listens for the phrase and nothing else. It never keeps what it hears.
+* Saying it starts hands-free listening. It rests while Assimilis is busy.
+
+## Circle while talking
+While holding Ctrl+Alt, move the mouse around something: a glowing line follows it, a closed loop snaps shut, and the
+circled part of the screen goes with your words.
 
 ## Hold to talk
 * Hold **Ctrl+Alt** and talk. Level bars show by the character, and letting go sends it.

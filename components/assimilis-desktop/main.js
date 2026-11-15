@@ -6,7 +6,10 @@
 // Only the local windows get the preload bridge. The World window is a normal web page with no Node and no bridge;
 // this process talks to it through AssimilisWorld.ask / transcribeAudio / stopAsking.
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session, dialog, desktopCapturer, clipboard } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session, dialog, desktopCapturer, clipboard, protocol, net } = require('electron');
+const { pathToFileURL } = require('url');
+// The wake word's offline speech model is served to its window from this computer only.
+protocol.registerSchemesAsPrivileged([{ scheme: 'assimilis-model', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 const core = require('./lib/core');
 const updater = require('./lib/update');
 const fs = require('fs');
@@ -216,9 +219,9 @@ async function runStep(step, bounds, ui) {
     at = hands.controlPoint(ui, step.control);
     if (!at) throw new Error('that control is no longer on the screen');
     // Background mode (Windows): press the button or set the field through UI Automation; your mouse stays put.
-    const ctl = process.platform === 'win32' && ui && ui.controls.find((c) => c.i === step.control);
+    const ctl = (process.platform === 'win32' || process.platform === 'darwin') && ui && ui.controls.find((c) => c.i === step.control);
     if (ctl && (step.do === 'click' || step.do === 'fill')) {
-      const a = uia.actArgs(ctl, step.do, step.text);
+      const a = process.platform === 'darwin' ? uia.macActArgs(ctl, step.do, step.text) : uia.actArgs(ctl, step.do, step.text);
       const res = String(await runFile(a.file, a.args, a.env).catch(() => 'nopattern')).trim();
       if (res === 'ok') return;
       if (res === 'stale') throw new Error('the window changed before I could do that; I will look again');
@@ -260,8 +263,11 @@ async function borrowCursor(fn) {
 
 // The front window's controls (Windows UI Automation). Null elsewhere or if it fails: the screenshot is enough.
 async function readControls() {
-  if (process.platform !== 'win32') return null;
-  try { const a = uia.args(false); return uia.parse(await runFile(a.file, a.args, a.env)); } catch (_) { return null; }
+  try {
+    if (process.platform === 'win32') { const a = uia.args(false); return uia.parse(await runFile(a.file, a.args, a.env)); }
+    if (process.platform === 'darwin') { const a = uia.macReadArgs(); return uia.parse(await runFile(a.file, a.args, a.env)); }
+  } catch (_) { /* no permission or too slow: the screenshot is enough */ }
+  return null;
 }
 // The app in front, for the never-touch check.
 async function frontApp() {
@@ -696,6 +702,7 @@ function refreshTray() {
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
     { label: 'Hold Ctrl+Alt to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
+    { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); if (i.checked) startWake(); else stopWake(); refreshTray(); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
     { type: 'separator' },
     { label: linkStatus, enabled: false },
@@ -843,6 +850,40 @@ function startLink() {
   linkTimer = setInterval(() => { linkTick().catch(() => {}); }, 5000);
 }
 
+// ---------- Wake word ("Hey Assimilis"): off by default; an offline model (41 MB, downloaded once) ----------
+const WAKE_MODEL_URL = 'https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-en-us-0.15.tar.gz';
+let wakeWin = null, wakePaused = false;
+const wakeModelFile = () => path.join(app.getPath('userData'), 'wake', 'model.tar.gz');
+async function ensureWakeModel() {
+  const f = wakeModelFile();
+  if (fs.existsSync(f) && fs.statSync(f).size > 30e6) return true;
+  notify('Getting the wake-word model (41 MB, once)…');
+  const res = await net.fetch(WAKE_MODEL_URL);
+  if (!res.ok) throw new Error('download failed (HTTP ' + res.status + ')');
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 30e6 || buf[0] !== 0x1f || buf[1] !== 0x8b) throw new Error('the download was not the model');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f + '.part', buf); fs.renameSync(f + '.part', f);
+  return true;
+}
+async function startWake() {
+  if (wakeWin || SMOKE || !settings.wakeWord) return;
+  try { await ensureWakeModel(); } catch (e) { notify('The wake word could not start: ' + ((e && e.message) || e)); return; }
+  wakeWin = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: Object.assign(localPrefs(), { backgroundThrottling: false }) });
+  wakeWin.loadFile(path.join(APP_DIR, 'wake.html'));
+  wakeWin.on('closed', () => { wakeWin = null; });
+}
+function stopWake() { if (wakeWin) { wakeWin.destroy(); wakeWin = null; } }
+function wakePause(p) { if (wakeWin && p !== wakePaused) { wakePaused = p; wakeWin.webContents.send('wake:pause', p); } }
+ipcMain.on('assimilis:wake-heard', (e) => {
+  if (!fromLocal(e) || asking || handsRunning) return;
+  talkAction(talk.startFree(Date.now()));
+});
+ipcMain.on('assimilis:wake-ready', (e, ok, err) => {
+  if (!fromLocal(e)) return;
+  if (!ok) notify(err ? 'The wake word could not start: ' + String(err).slice(0, 120) : 'The wake word needs the microphone. Allow it for Assimilis.');
+});
+
 // ---------- Esc stops things, but only while Assimilis is busy (Esc is yours the rest of the time) ----------
 // Order: listening first, then doing things, then an answer being written.
 let escOn = false;
@@ -853,6 +894,7 @@ function escPressed() {
 }
 function updateEsc() {
   const busy = asking || handsRunning || talk.state === 'hold' || talk.state === 'free';
+  wakePause(busy);                                              // the wake word rests while Assimilis is busy
   if (busy && !escOn) { try { escOn = globalShortcut.register('Escape', escPressed); } catch (_) { escOn = false; } }
   else if (!busy && escOn) { try { globalShortcut.unregister('Escape'); } catch (_) {} escOn = false; }
 }
@@ -978,6 +1020,12 @@ app.whenReady().then(() => {
   startLink();
   startTalkHook();
   if (!SMOKE) setInterval(updateEsc, 250);
+  // Only the one model file, readable by the wake window's speech worker (which runs from a blob: origin).
+  protocol.handle('assimilis-model', async () => {
+    const r = await net.fetch(pathToFileURL(wakeModelFile()).toString());
+    return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/gzip', 'access-control-allow-origin': '*' } });
+  });
+  startWake();
   if (!settings.origin) showSetup(); else createWorld();
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
@@ -989,6 +1037,6 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); if (linkTimer) clearInterval(linkTimer); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); stopWake(); if (linkTimer) clearInterval(linkTimer); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', (e) => { if (!quitting) e.preventDefault(); });

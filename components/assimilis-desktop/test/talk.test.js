@@ -59,3 +59,18 @@ test('circle while talking and Esc: the circled part goes with your words; Esc i
   assert.match(main, /if \(busy && !escOn\) \{ try \{ escOn = globalShortcut\.register\('Escape', escPressed\)/);
   assert.match(main, /else if \(!busy && escOn\) \{ try \{ globalShortcut\.unregister\('Escape'\)/);
 });
+
+test('wake word: off by default, offline model from one local file, eval allowed only in its own window', () => {
+  const fs = require('fs'); const path = require('path');
+  const core = require('../lib/core');
+  assert.equal(core.DEFAULTS.wakeWord, false);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /net\.fetch\(pathToFileURL\(wakeModelFile\(\)\)\.toString\(\)\)/);           // only the model file
+  assert.match(main, /buf\[0\] !== 0x1f \|\| buf\[1\] !== 0x8b/);                                   // it must be the model
+  assert.match(main, /wakePause\(busy\)/);
+  const wake = fs.readFileSync(path.join(__dirname, '..', 'app', 'wake.html'), 'utf8');
+  assert.match(wake, /connect-src assimilis-model:;/);
+  for (const page of ['buddy.html', 'quick.html', 'setup.html', 'overlay.html'])
+    assert.ok(!fs.readFileSync(path.join(__dirname, '..', 'app', page), 'utf8').includes('unsafe-eval'), page);
+  const k = createTalk(); assert.equal(k.startFree(0), 'start'); assert.equal(k.startFree(1), null);
+});
