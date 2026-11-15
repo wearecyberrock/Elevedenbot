@@ -14,6 +14,7 @@ const HINT = [
   '{"type":"sources","title":"sources","items":[{"title":"…","url":"https://…"}]} (where facts came from, 1-6),',
   'To remember something about the person for later (a preference, a fact they told you): {"type":"remember","text":"…"} (short, third person).',
   'To set a reminder ON THIS COMPUTER (it pops up here on time): {"type":"remind","text":"…","in":"in 20 minutes" or "at 5pm" or an ISO time,"repeat":"daily|weekdays|weekly|monthly|yearly"} (repeat optional).',
+  '{"type":"buttons","title":"…","text":"a question, optional","items":[{"label":"Yes","ask":"what to say for them"},{"label":"Open it","open":"https://…"},{"label":"Copy","copy":"text"}]} (1-4 buttons: yes/no questions, next steps, follow-ups),',
   '{"type":"table","title":"…","columns":["…"],"rows":[["…"]]} (at most 5 columns, 8 rows),',
   '{"type":"bars","title":"…","unit":"…","items":[{"label":"…","value":12}]} (2-8 bars, numbers),',
   '{"type":"flow","title":"…","nodes":[{"id":"a","label":"…","shape":"box|round|diamond"}],"edges":[{"from":"a","to":"b","label":"…"}]} (2-10 nodes),',
@@ -57,6 +58,17 @@ function cleanCard(c) {
   if (c.type === 'list') {
     const items = (Array.isArray(c.items) ? c.items : []).slice(0, LIMITS.items).map((i) => clip(i, LIMITS.note)).filter(Boolean);
     return items.length ? { type: 'list', title: title || 'list', items } : null;
+  }
+  if (c.type === 'buttons') {
+    const items = (Array.isArray(c.items) ? c.items : []).slice(0, 4).map((b) => {
+      const label = clip(b && b.label, 30);
+      if (!label) return null;
+      if (b.open && safeImage(b.open)) return { label, open: safeImage(b.open) };
+      if (typeof b.copy === 'string' && b.copy.trim()) return { label, copy: clip(b.copy, 2000) };
+      const ask = clip(b.ask || label, 300);
+      return ask ? { label, ask } : null;
+    }).filter(Boolean);
+    return items.length ? { type: 'buttons', title: title || 'next', text: clip(c.text, 200), items } : null;
   }
   if (c.type === 'remember') {
     const text = clip(c.text, 200);

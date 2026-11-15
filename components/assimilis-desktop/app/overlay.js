@@ -19,6 +19,7 @@
     }
     if (c.type === 'flow') return flowSvg(c);
     if (c.type === 'sources') return '<ul class="src">' + c.items.map((i) => { let host = ''; try { host = new URL(i.url).hostname.replace(/^www\./, ''); } catch (_) {} return `<li><a href="#" data-url="${esc(i.url)}">${esc(i.title)}</a><span>${esc(host)}</span></li>`; }).join('') + '</ul>';
+    if (c.type === 'buttons') return (c.text ? `<p>${esc(c.text)}</p>` : '') + '<div class="btns">' + c.items.map((b, i) => `<button type="button" data-b="${i}">${esc(b.label)}</button>`).join('') + '</div>';
     if (c.type === 'quiz') return c.questions.map((q, qi) => `<div class="qz" data-q="${qi}"><p>${esc(q.q)}</p>${q.options.map((o, oi) => `<button type="button" data-o="${oi}">${esc(o)}</button>`).join('')}<div class="why" hidden></div></div>`).join('') + '<div class="score" hidden></div>';
     if (c.type === 'maths') return '<ol class="mx">' + c.steps.map((x) => `<li><code>${esc(x.expr)}</code>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`).join('') + '</ol>';
     if (c.type === 'reminders') return '<ul class="rm">' + c.items.map((i) => `<li class="${i.done ? 'done' : ''}"><b>${i.done ? '✓' : '○'}</b> ${esc(i.text)}${i.due ? `<span>${esc(i.due)}</span>` : ''}</li>`).join('') + '</ul>';
@@ -72,6 +73,14 @@
     const img = el.querySelector('img');
     if (img) img.addEventListener('error', () => { el.remove(); update(); });      // a picture that does not load goes
     if (c.type === 'quiz') wireQuiz(el, c);
+    if (c.type === 'buttons') el.querySelectorAll('button[data-b]').forEach((btn) => btn.addEventListener('click', () => {
+      const b = c.items[Number(btn.dataset.b)];
+      if (!b || !desk) return;
+      if (b.open) desk.openLink(b.open);
+      else if (b.copy) { try { navigator.clipboard.writeText(b.copy); btn.textContent = 'Copied ✓'; } catch (_) {} return; }
+      else if (b.ask) desk.ask(b.ask);
+      el.remove(); update();
+    }));
     el.querySelectorAll('a[data-url]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); if (desk && desk.openLink) desk.openLink(a.dataset.url); }));
     drag(el);
     cardsEl.appendChild(el);

@@ -90,3 +90,8 @@ test('remind cards are checked: text and a time, repeat only from the list', () 
   const p = require('../lib/cards').extractCards('Okay.<desktop_cards>{"cards":[{"type":"remind","text":"call mum","in":"in 20 minutes","repeat":"hourly"},{"type":"remind","text":""}]}</desktop_cards>');
   assert.deepStrictEqual(p.cards, [{ type: 'remind', text: 'call mum', when: 'in 20 minutes', repeat: '' }]);
 });
+
+test('buttons cards: yes/no and follow-ups are checked (https links only)', () => {
+  const p = require('../lib/cards').extractCards('Shall I? <desktop_cards>{"cards":[{"type":"buttons","text":"Play the next one?","items":[{"label":"Yes","ask":"yes, play the next one"},{"label":"No"},{"label":"Open","open":"javascript:alert(1)"},{"label":"Copy link","copy":"https://x.example"},{"label":"Fifth"}]}]}</desktop_cards>');
+  assert.deepStrictEqual(p.cards[0].items, [{ label: 'Yes', ask: 'yes, play the next one' }, { label: 'No', ask: 'No' }, { label: 'Open', ask: 'Open' }, { label: 'Copy link', copy: 'https://x.example' }]);
+});

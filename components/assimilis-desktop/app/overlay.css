@@ -114,3 +114,9 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 /* Sources. */
 .src { list-style: none; margin: 0; padding: 0; } .src li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; }
 .src a { color: #8fe3bf; text-decoration: none; } .src a:hover { text-decoration: underline; } .src span { margin-left: auto; color: var(--dim); font-size: 10.5px; }
+
+/* Follow-up and yes/no buttons */
+.card.buttons .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.card.buttons .btns button { pointer-events: auto; cursor: pointer; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(82,181,143,.6); background: rgba(61,140,110,.25); color: #e8fff4; font: inherit; }
+.card.buttons .btns button:hover, .card.buttons .btns button:focus-visible { background: rgba(61,140,110,.5); outline: none; }
+.card.buttons p { margin: 0 0 6px; }
