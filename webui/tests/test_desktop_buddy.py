@@ -34,7 +34,7 @@ def test_assimilated_overlay_floats_the_buddy():
 
 
 def test_world_offers_ask_transcribe_and_stop_for_the_desktop():
-    assert "async ask(text) {" in JS and "await submitCommand(said);" in JS
+    assert "async ask(text, opts) {" in JS and "await submitCommand(said);" in JS
     assert "if (!sawBusy && Date.now() - start > 4000) break;" in JS          # a canvas command needs no answer
     assert "async transcribeAudio(base64, mime) {" in JS and "return transcribeBlob(new Blob([bytes]" in JS
     assert "addSpokenText(await transcribeBlob(blob));" in JS                 # one transcriber for both
