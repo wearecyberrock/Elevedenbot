@@ -100,6 +100,7 @@ const WORLD = `<!doctype html><title>World</title><script>
     await overlay.waitForFunction(() => window.__overlay && window.__overlay.count() === 2, null, { timeout: 8000 });
     assert.equal(await overlay.evaluate(() => document.getElementById('caption').textContent), 'The edge is the event horizon.');
     await overlay.screenshot({ path: path.join(profile, 'overlay.png') });
+    assert.ok(['surprised', 'happy', ''].includes(await buddy.evaluate(() => window.__buddyMood())));
     console.log('ok the answer shows as cards and a caption on the screen');
 
     // Doing things: it looks at the screen, gets steps, does them (Auto mode in this profile), looks again, stops when done.

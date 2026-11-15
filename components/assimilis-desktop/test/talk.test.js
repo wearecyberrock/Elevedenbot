@@ -74,3 +74,13 @@ test('wake word: off by default, offline model from one local file, eval allowed
     assert.ok(!fs.readFileSync(path.join(__dirname, '..', 'app', page), 'utf8').includes('unsafe-eval'), page);
   const k = createTalk(); assert.equal(k.startFree(0), 'start'); assert.equal(k.startFree(1), null);
 });
+
+test('the character has moods and hops beside the spot it works on', () => {
+  const fs = require('fs'); const path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  for (const m of ['happy', 'surprised', 'concerned', 'determined', 'listening', 'sleepy']) assert.ok(main.includes(`mood('${m}'`) || main.includes(`'${m}'`), m);
+  assert.match(main, /await hopTo\(/); assert.match(main, /hopBack\(\);/);
+  assert.match(main, /if \(hopping\) return;/);                                        // follow pauses while hopping
+  const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'buddy.html'), 'utf8');
+  assert.match(html, /#buddy\[class\*="mood-"\] \{ animation: none !important; \}/);      // reduced motion
+});

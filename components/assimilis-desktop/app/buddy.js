@@ -15,6 +15,20 @@
     host.classList.remove('react'); void host.offsetWidth; host.classList.add('react');
   });
   desk.onVisible((on) => { shown = !!on; if (shown) buddy.wake(); });
+  // Moods: happy, surprised, concerned, determined, listening, speaking, sleepy (one at a time; '' = calm).
+  let moodTimer = 0;
+  const setMood = (m) => {
+    clearTimeout(moodTimer);
+    host.className = host.className.replace(/\bmood-\S+/g, '').trim();
+    if (!m || !m.name) return;
+    void host.offsetWidth;
+    host.classList.add('mood-' + String(m.name).replace(/[^a-z]/g, ''));
+    if (m.name === 'listening' || m.name === 'speaking' || m.name === 'determined') buddy.setMode('eye');
+    if (m.ms) moodTimer = setTimeout(() => setMood(null), m.ms);
+  };
+  window.__buddyMood = () => (host.className.match(/\bmood-(\S+)/) || [])[1] || '';
+  if (desk.onMood) desk.onMood(setMood);
+  if (desk.onBuddySpeaking) desk.onBuddySpeaking((on) => setMood(on ? { name: 'speaking' } : null));
   desk.onSize(() => buddy.wake());
 
   // Resting (not following the cursor): drag it anywhere; a click without a drag opens the quick box.

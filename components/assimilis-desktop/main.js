@@ -67,6 +67,7 @@ function startFollow() {
   if (followTimer) return;
   followTimer = setInterval(() => {
     if (!buddyWin || !buddyWin.isVisible()) { stopFollow(); return; }
+    if (hopping) return;                                          // it is beside the spot it is working on
     const cursor = screen.getCursorScreenPoint();
     const area = screen.getDisplayNearestPoint(cursor).workArea;
     const [x, y] = buddyWin.getPosition();
@@ -95,6 +96,29 @@ function setFollow(on) {
   save(); applyFollow(); refreshTray();
 }
 function buddySay(channel, value) { if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send(channel, value); }
+// The character's mood: happy, surprised, concerned, determined, listening, speaking, sleepy (ms = how long).
+let moodNow = '';
+function mood(name, ms) { moodNow = name || ''; buddySay('buddy:mood', name ? { name, ms: ms || 0 } : null); }
+// While it works, the character hops beside each spot it clicks, then goes home.
+let hopHome = null, hopping = false;
+async function hopTo(x, y) {
+  if (!buddyWin || !buddyWin.isVisible()) return;
+  if (!hopHome) { const [hx, hy] = buddyWin.getPosition(); hopHome = { x: hx, y: hy }; }
+  hopping = true;
+  const box = core.sizeOf(settings.size);
+  const area = screen.getDisplayNearestPoint({ x, y }).workArea;
+  const t = core.clampToArea({ x: x + 18, y: y + 18 }, box, area);
+  const [sx, sy] = buddyWin.getPosition();
+  for (let i = 1; i <= 8; i++) {                                  // a quick arc, not a teleport
+    const k = i / 8, lift = Math.sin(Math.PI * k) * 40;
+    buddyWin.setPosition(Math.round(sx + (t.x - sx) * k), Math.round(sy + (t.y - sy) * k - lift), false);
+    await sleep(22);
+  }
+}
+function hopBack() {
+  if (hopHome && buddyWin) { if (!settings.follow) buddyWin.setPosition(hopHome.x, hopHome.y, false); }
+  hopHome = null; hopping = false;
+}
 
 // ---------- The World window ----------
 function createWorld() {
@@ -163,10 +187,12 @@ async function ask(text, opts) {
       `window.AssimilisWorld.ask(${JSON.stringify(q + qn + '\n' + cards.HINT)}${image ? ', { image: ' + JSON.stringify(image) + ' }' : ''})`, true);
     const parsed = cards.extractCards(answer);
     const out = parsed.text || 'Done.';
+    mood(parsed.cards.length ? 'surprised' : 'happy', 1800);
     showOnScreen(parsed, !!(opts.voice || settings.speakAll));
     if (!opts.quiet && (!quickWin || !quickWin.isVisible())) notify(out);
     return { ok: true, answer: out, cards: parsed.cards.length };
   } catch (e) {
+    mood('concerned', 2500);
     return { ok: false, error: core.friendlyError((e && e.message) || e, 'answers') };
   } finally {
     asking = false;
@@ -316,7 +342,7 @@ async function doTask(text) {
   const ready = await worldReady();
   if (!ready.ok) return ready;
   handsRunning = true; handsStop = false; asking = true;
-  buddySay('buddy:thinking', true);
+  buddySay('buddy:thinking', true); mood('determined');
   const guide = hands.looksLikeGuide(text);
   let request = text + (guide ? '\n' + hands.GUIDE_NOTE : ''), said = '', rounds = 0, limit = guide ? 20 : 8;
   logAction({ task: text, guide });
@@ -384,7 +410,10 @@ async function doTask(text) {
         const pt = step.control != null ? hands.controlPoint(ui, step.control) : null;
         const fx = step.x != null ? step.x : pt ? (pt.x - shot.bounds.x) / shot.bounds.width : null;
         const fy = step.y != null ? step.y : pt ? (pt.y - shot.bounds.y) / shot.bounds.height : null;
-        if (fx != null && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) showOnScreen({ cards: [{ type: 'point', x: fx, y: fy, label: step.why || '' }], caption: list[n], text: '' }, false);
+        if (fx != null && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) {
+          showOnScreen({ cards: [{ type: 'point', x: fx, y: fy, label: step.why || '' }], caption: list[n], text: '' }, false);
+          await hopTo(Math.round(shot.bounds.x + fx * shot.bounds.width), Math.round(shot.bounds.y + fy * shot.bounds.height));
+        }
         try {
           await runStep(step, shot.bounds, ui);
           states[n].state = 'done'; logAction({ step: list[n], result: 'done' });
@@ -402,8 +431,9 @@ async function doTask(text) {
   } catch (e) {
     return { ok: false, error: core.friendlyError((e && e.message) || e, 'doing that') };
   } finally {
-    handsRunning = false; asking = false;
+    handsRunning = false; asking = false; hopBack();
     buddySay('buddy:thinking', false); buddySay('buddy:react', 'answer');
+    mood(handsStop ? '' : 'happy', 1500);
   }
 }
 function stopHands() { hush(); if (handsRunning) { handsStop = true; notify('Stopped.'); } stopAsking(); }
@@ -456,7 +486,8 @@ function talkAction(act) {
   if (act === 'stop' || act === 'cancel') dictate('stop');
   if (act === 'stop') inkToArea().catch(() => {});
   if (act === 'cancel') { ink = []; overlaySend('voice:ink', []); }
-  if (act === 'start') { overlaySend('voice:start', { free: talk.state === 'free', buddy: buddyRect() }); buddySay('buddy:react', 'listen'); }
+  if (act === 'start') { overlaySend('voice:start', { free: talk.state === 'free', buddy: buddyRect() }); buddySay('buddy:react', 'listen'); mood('listening'); }
+  else if (moodNow === 'listening') mood('');
   else overlaySend('voice:stop', { send: act === 'stop' });
 }
 function startTalkHook(force) {
@@ -475,6 +506,7 @@ function startTalkHook(force) {
     uIOhook.on('mousedown', (e) => { lastUserInput = Date.now(); userActed('click', e.x, e.y); });
     uIOhook.on('mousemove', (e) => {
       lastUserInput = Date.now();
+      if (moodNow === 'sleepy') mood('');
       if (talk.state === 'hold' || talk.state === 'free') inkPoint(e.x, e.y);   // circle while talking
     });
     uIOhook.start();
@@ -1077,6 +1109,7 @@ app.whenReady().then(() => {
   startLink();
   startTalkHook();
   if (!SMOKE) setInterval(updateEsc, 250);
+  if (!SMOKE) setInterval(() => { if (talkHook && !asking && !handsRunning && lastUserInput && Date.now() - lastUserInput > 10 * 60 * 1000 && moodNow !== 'sleepy') mood('sleepy'); }, 30000);
   // Only the one model file, readable by the wake window's speech worker (which runs from a blob: origin).
   protocol.handle('assimilis-model', async () => {
     const r = await net.fetch(pathToFileURL(wakeModelFile()).toString());
