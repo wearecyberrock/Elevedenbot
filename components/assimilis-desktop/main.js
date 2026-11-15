@@ -635,7 +635,8 @@ function createOverlay() {
   overlayWin = new BrowserWindow({
     x: area.x, y: area.y, width: area.width, height: area.height, transparent: true, frame: false, resizable: false,
     movable: false, skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false,
-    backgroundColor: '#00000000', title: 'Assimilis overlay', webPreferences: localPrefs()
+    backgroundColor: '#00000000', title: 'Assimilis overlay',
+    webPreferences: Object.assign(localPrefs(), { autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false })
   });
   overlayWin.setAlwaysOnTop(true, 'screen-saver');
   overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -768,11 +769,36 @@ function localAnswer(text) {
 
 // ---------- Natural voice: server speech in short pieces, an instant short reply, the PC's voice as backup ----------
 let speakGen = 0, lastTtsAt = 0, fillerCache = [], fillerN = 0;
+// What happened to the voice last time, in plain words (Tray > Test sound shows it).
+const voiceState = { server: '', played: '', pc: '' };
 async function ttsUrl(text) {
   const wait = voice.waitBefore(lastTtsAt, Date.now());
   if (wait) await sleep(wait);
   lastTtsAt = Date.now();
-  return worldWin.webContents.executeJavaScript(`window.AssimilisWorld.tts(${JSON.stringify(text)})`, true);
+  try {
+    const url = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld && window.AssimilisWorld.tts ? window.AssimilisWorld.tts(${JSON.stringify(text)}) : ''`, true);
+    voiceState.server = url ? 'ok' : 'The World page did not give a voice (sign in to the World window).';
+    return url;
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    voiceState.server = /503/.test(m) ? 'The server has no natural voice installed yet (VPS step 13: pip install edge-tts).'
+      : /401|403/.test(m) ? 'Not signed in: open the World window (tray) and sign in.' : 'The server voice failed: ' + m.slice(0, 120);
+    throw e;
+  }
+}
+// Tray > Test sound: speaks, then shows what worked and what to fix.
+async function testSound() {
+  voiceState.played = ''; voiceState.pc = ''; voiceState.server = '';
+  mood('happy', 3000);
+  await speakOut('Hello! This is Assimilis. If you can hear me, the sound works.');
+  await sleep(6000);
+  const items = [];
+  items.push('Natural voice from your server: ' + (voiceState.server === 'ok' ? 'working ✓' : (voiceState.server || 'not tried (World window not open)')));
+  items.push('Playing on this computer: ' + (voiceState.played === 'ok' ? 'working ✓' : voiceState.played ? voiceState.played : voiceState.pc ? 'used the PC voice instead' : 'nothing played'));
+  if (voiceState.pc) items.push('PC backup voice: ' + voiceState.pc);
+  items.push('Typed questions are read aloud: ' + (settings.speakAll ? 'yes' : 'no (Tray > Read every answer aloud)'));
+  items.push('Still silent? Check the volume mixer: "Assimilis" must not be muted, and the right speakers are chosen.');
+  showOnScreen({ cards: [{ type: 'list', title: 'sound check', items }], caption: 'Sound check', text: '' }, false);
 }
 function hush() { speakGen++; overlaySend('voice:hush', null); }
 async function speakOut(text) {
@@ -786,14 +812,14 @@ async function speakOut(text) {
     try { if (worldWin) url = await ttsUrl(parts[i]); } catch (_) { url = ''; }
     if (gen !== speakGen) return;
     if (!url) { overlaySend('voice:say', parts.slice(i).join(' ')); return; }   // the PC's own voice for the rest
-    overlaySend('voice:play', url);
+    overlaySend('voice:play', { url, text: parts[i] });
   }
 }
 // An instant short reply while Assimilis thinks (cached natural clips, or the PC's voice).
 async function sayFiller() {
   const line = voice.filler(fillerN++);
   const hit = fillerCache.find((f) => f.text === line);
-  if (hit) overlaySend('voice:play', hit.url); else overlaySend('voice:say', line);
+  if (hit) overlaySend('voice:play', { url: hit.url, text: line }); else overlaySend('voice:say', line);
   if (!hit && worldWin && fillerCache.length < voice.FILLERS.length) {
     ttsUrl(line).then((url) => { if (url) fillerCache.push({ text: line, url }); }).catch(() => {});
   }
@@ -926,6 +952,7 @@ function refreshTray() {
     { label: 'Doing things: ask before each round', type: 'radio', checked: (settings.handsMode || 'ask') !== 'auto', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode === 'auto', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
+    { label: 'Test sound', click: () => testSound().catch(() => {}) },
     { label: 'Show my reminders', click: () => localAnswer('show my reminders') },
     { label: focus ? 'Stop focus mode' : 'Focus for 45 minutes', click: () => { if (focus) stopFocus(false); else localAnswer('focus for 45 minutes'); refreshTray(); } },
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
@@ -1180,6 +1207,12 @@ ipcMain.on('assimilis:quiz', (e, title, right, total) => {
   quizNote = `\n(Quiz "${String(title).slice(0, 40)}": the person scored ${Math.max(0, Math.min(99, Number(right) || 0))} of ${Math.max(1, Math.min(99, Number(total) || 1))}.)`;
 });
 ipcMain.on('assimilis:voice-audio', (e, b64, mime) => { if (fromLocal(e)) heard(String(b64 || ''), String(mime || '')).catch(() => {}); });
+ipcMain.on('assimilis:voice-result', (e, kind, result) => {
+  if (!fromLocal(e)) return;
+  const r = String(result || '').slice(0, 160);
+  if (kind === 'clip') voiceState.played = r; else if (kind === 'pc') voiceState.pc = r;
+  if (r !== 'ok') logAction({ voice: kind, problem: r });
+});
 ipcMain.on('assimilis:voice-silence', (e) => { if (fromLocal(e)) talkAction(talk.silence()); });
 ipcMain.on('assimilis:area', (e, rect) => {
   if (!fromLocal(e)) return;
@@ -1235,7 +1268,7 @@ ipcMain.on('assimilis:welcome-set', (e, patch) => {
   refreshTray();
 });
 ipcMain.on('assimilis:welcome-pane', (e, name) => { if (fromLocal(e) && process.platform === 'darwin' && MAC_PANES[name]) shell.openExternal(MAC_PANES[name]); });
-ipcMain.on('assimilis:welcome-hear', (e) => { if (fromLocal(e)) { mood('happy', 3000); speakOut('Hi! This is how I sound. You can pick a different voice in the World settings.').catch(() => {}); } });
+ipcMain.on('assimilis:welcome-hear', (e) => { if (fromLocal(e)) testSound().catch(() => {}); });
 ipcMain.handle('assimilis:welcome-tour', (e) => { if (!fromLocal(e)) return null; mood('happy', 4000); showOnScreen(JSON.parse(JSON.stringify(TOUR)), true); return true; });
 ipcMain.on('assimilis:welcome-done', (e) => { if (!fromLocal(e)) return; settings.welcomed = true; save(); if (welcomeWin) welcomeWin.close(); mood('happy', 3000); });
 ipcMain.on('assimilis:open-world', (e) => { if (fromLocal(e)) showWorld(); });

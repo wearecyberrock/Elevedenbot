@@ -144,6 +144,11 @@ const WORLD = `<!doctype html><title>World</title><script>
     assert.ok(await (await find(origin)).evaluate(() => window.AssimilisWorld.ttsCalls) >= 1);
     console.log('ok answers are spoken in a natural voice, with an instant reply first');
 
+    // A clip that cannot play falls back to the PC's voice instead of silence, and Test sound reports it.
+    await ovV.evaluate(() => { window.__said = []; const real = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (u) => { window.__said.push(u.text); real(u); }; window.__overlay.voiceHush(); window.__overlay.voicePlay({ url: 'data:audio/mpeg;base64,AAAA', text: 'broken clip' }); });
+    await ovV.waitForFunction(() => window.__said.includes('broken clip'), null, { timeout: 8000 });
+    console.log('ok a broken clip falls back to the PC voice');
+
     const heard = await quick.evaluate(() => window.assimilisDesktop.transcribe(btoa('0123456789'), 'audio/webm;codecs=opus'));
     assert.deepStrictEqual(heard, { ok: true, text: 'heard 10 bytes of audio/webm' });
     const bad = await quick.evaluate(() => window.assimilisDesktop.transcribe('"); alert(1); ("', 'audio/webm'));

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   onVoicePlay: listen('voice:play'),
   onVoiceSay: listen('voice:say'),
   onVoiceHush: listen('voice:hush'),
+  voiceResult: (kind, result) => ipcRenderer.send('assimilis:voice-result', String(kind || ''), String(result || '')),
   speaking: (on) => ipcRenderer.send('assimilis:speaking', !!on),
   onBuddySpeaking: listen('buddy:speaking'),
   onMood: listen('buddy:mood'),

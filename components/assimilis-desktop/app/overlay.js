@@ -308,16 +308,33 @@
   function setSpeaking(on) { if (on !== speakingNow) { speakingNow = on; if (desk && desk.speaking) desk.speaking(on); } }
   function playNext() {
     if (playing || !queue.length) { if (!playing && !queue.length) setSpeaking(false); return; }
-    const url = queue.shift();
-    const a = new Audio(url); playing = a; setSpeaking(true);
+    const item = queue.shift();
+    const a = new Audio(item.url); playing = a; setSpeaking(true);
     const done = () => { if (playing === a) { playing = null; playNext(); } };
-    a.onended = done; a.onerror = done;
-    a.play().catch(done);
+    // A clip that cannot play is said by the PC's voice instead, never skipped in silence.
+    const failed = (why) => { if (playing !== a) return; report('clip', why); playing = null; if (item.text) voiceSay(item.text); playNext(); };
+    a.onended = done; a.onerror = () => failed('the audio could not be decoded');
+    a.play().then(() => report('clip', 'ok')).catch((e) => failed('the computer blocked playback (' + ((e && e.name) || 'error') + ')'));
   }
+  const report = (kind, result) => { try { if (desk && desk.voiceResult) desk.voiceResult(kind, result); } catch (_) {} };
   let voiceCount = 0;
-  function voicePlay(url) { if (typeof url === 'string' && url.startsWith('data:audio/')) { voiceCount++; queue.push(url); playNext(); } }
+  function voicePlay(v) {
+    const item = typeof v === 'string' ? { url: v, text: '' } : (v || {});
+    if (typeof item.url === 'string' && item.url.startsWith('data:audio/')) { voiceCount++; queue.push(item); playNext(); }
+    else if (item.text) voiceSay(item.text);
+  }
   function voiceSay(text) {
-    try { const u = new SpeechSynthesisUtterance(String(text || '').slice(0, 1200)); u.onstart = () => setSpeaking(true); u.onend = () => setSpeaking(false); speechSynthesis.speak(u); } catch (_) {}
+    try {
+      if (!('speechSynthesis' in window)) { report('pc', 'this computer has no speech voice'); return; }
+      const u = new SpeechSynthesisUtterance(String(text || '').slice(0, 1200));
+      const vs = speechSynthesis.getVoices();
+      const pick = vs.find((x) => /natural|neural|online/i.test(x.name) && /^en/i.test(x.lang)) || vs.find((x) => x.default) || null;
+      if (pick) u.voice = pick;
+      u.onstart = () => { setSpeaking(true); report('pc', 'ok'); };
+      u.onend = () => setSpeaking(false);
+      u.onerror = (e) => { setSpeaking(false); report('pc', 'failed (' + ((e && e.error) || 'error') + ')'); };
+      speechSynthesis.speak(u);
+    } catch (e) { report('pc', 'failed'); }
   }
   function voiceHush() {
     queue.length = 0; if (playing) { try { playing.pause(); } catch (_) {} playing = null; }

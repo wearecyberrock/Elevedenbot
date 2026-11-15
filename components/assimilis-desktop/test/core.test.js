@@ -55,7 +55,10 @@ test('settings survive a restart and bad values fall back to safe defaults', () 
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
   const back = core.loadSettings(file);
-  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: false, handsMode: 'ask', talkHold: true, wakeWord: false, welcomed: false, lastBriefing: '', offlineSpeech: false, allowApps: [] });
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: true, voiceV: 2, handsMode: 'ask', talkHold: true, wakeWord: false, welcomed: false, lastBriefing: '', offlineSpeech: false, allowApps: [] });
+  // Older settings had typed answers silent: they become spoken once; a choice made since is kept.
+  assert.equal(core.cleanSettings({ speakAll: false }).speakAll, true);
+  assert.equal(core.cleanSettings({ speakAll: false, voiceV: 2 }).speakAll, false);
   fs.writeFileSync(file, '{"origin":"http://evil.example","size":"huge","follow":"yes"}');
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   fs.writeFileSync(file, 'not json');
