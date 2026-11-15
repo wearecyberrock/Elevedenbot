@@ -18,6 +18,7 @@
       return c.items.map((i) => `<div class="bar"><span>${esc(i.label)}</span><i style="width:${Math.round(100 * i.value / max)}%"></i><b>${esc(String(i.value))}${esc(c.unit ? ' ' + c.unit : '')}</b></div>`).join('');
     }
     if (c.type === 'flow') return flowSvg(c);
+    if (c.type === 'sources') return '<ul class="src">' + c.items.map((i) => { let host = ''; try { host = new URL(i.url).hostname.replace(/^www\./, ''); } catch (_) {} return `<li><a href="#" data-url="${esc(i.url)}">${esc(i.title)}</a><span>${esc(host)}</span></li>`; }).join('') + '</ul>';
     if (c.type === 'quiz') return c.questions.map((q, qi) => `<div class="qz" data-q="${qi}"><p>${esc(q.q)}</p>${q.options.map((o, oi) => `<button type="button" data-o="${oi}">${esc(o)}</button>`).join('')}<div class="why" hidden></div></div>`).join('') + '<div class="score" hidden></div>';
     if (c.type === 'maths') return '<ol class="mx">' + c.steps.map((x) => `<li><code>${esc(x.expr)}</code>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`).join('') + '</ol>';
     if (c.type === 'reminders') return '<ul class="rm">' + c.items.map((i) => `<li class="${i.done ? 'done' : ''}"><b>${i.done ? '✓' : '○'}</b> ${esc(i.text)}${i.due ? `<span>${esc(i.due)}</span>` : ''}</li>`).join('') + '</ul>';
@@ -71,6 +72,7 @@
     const img = el.querySelector('img');
     if (img) img.addEventListener('error', () => { el.remove(); update(); });      // a picture that does not load goes
     if (c.type === 'quiz') wireQuiz(el, c);
+    el.querySelectorAll('a[data-url]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); if (desk && desk.openLink) desk.openLink(a.dataset.url); }));
     drag(el);
     cardsEl.appendChild(el);
   }
@@ -163,6 +165,8 @@
 
   function show(data) {
     markBeat = 0;
+    // Cards go on the side away from where you are working (the cursor), so they never cover it.
+    if (data.side === 'right') { cardsEl.style.left = 'auto'; cardsEl.style.right = '18px'; } else if (data.side === 'left') { cardsEl.style.right = 'auto'; cardsEl.style.left = '18px'; }
     (data.cards || []).forEach((c) => {
       if (c.type === 'mark') { const m = c; setTimeout(() => drawMark(m), 650 * markBeat++); return; }
       if (c.type === 'point') {

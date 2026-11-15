@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   speaking: (on) => ipcRenderer.send('assimilis:speaking', !!on),
   onBuddySpeaking: listen('buddy:speaking'),
   onMood: listen('buddy:mood'),
+  openLink: (url) => ipcRenderer.send('assimilis:open-link', String(url || '')),
   wakeHeard: () => ipcRenderer.send('assimilis:wake-heard'),
   wakeReady: (ok, err) => ipcRenderer.send('assimilis:wake-ready', !!ok, String(err || '')),
   onWakePause: listen('wake:pause'),

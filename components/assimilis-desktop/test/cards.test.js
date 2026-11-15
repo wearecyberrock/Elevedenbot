@@ -76,3 +76,12 @@ test('ink marks are checked and do not count as cards', () => {
   assert.equal(many.cards.filter((x) => x.type === 'note').length, 4);
   assert.equal(many.cards.filter((x) => x.type === 'mark').length, 8);
 });
+
+test('sources open only https links, and cards move away from where you work', () => {
+  const s = c.cleanCard({ type: 'sources', items: [{ title: 'NASA', url: 'https://nasa.gov/x' }, { title: 'bad', url: 'javascript:alert(1)' }, { title: 'http', url: 'http://x.y' }] });
+  assert.deepEqual(s.items.map((i) => i.title), ['NASA']);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /side: cursor\.x - ob\.x < ob\.width \/ 2 \? 'right' : 'left'/);
+  assert.match(main, /core\.isExternalLink\(url\) && \/\^https:\/i\.test\(url\)/);
+  assert.match(main, /overlayOnDisplay\(handsRunning \? screen\.getPrimaryDisplay\(\) : screen\.getDisplayNearestPoint\(cursor\)\)/);
+});

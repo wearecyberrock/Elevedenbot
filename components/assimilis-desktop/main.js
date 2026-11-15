@@ -634,13 +634,23 @@ function createOverlay() {
   overlayWin.once('ready-to-show', () => overlayWin.showInactive());
   overlayWin.on('closed', () => { overlayWin = null; });
 }
+// The overlay covers the screen you are working on (for answers); "doing things" always uses the main screen.
+function overlayOnDisplay(d) {
+  if (!overlayWin || !d) return;
+  const a = d.workArea, b = overlayWin.getBounds();
+  if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height) overlayWin.setBounds(a);
+}
 function showOnScreen(parsed, speakIt) {
   if (!overlayWin) createOverlay();
+  const cursor = screen.getCursorScreenPoint();
+  overlayOnDisplay(handsRunning ? screen.getPrimaryDisplay() : screen.getDisplayNearestPoint(cursor));
   const send = () => {
     const area = overlayWin.getBounds();
     let buddy = null;
     if (buddyWin && buddyWin.isVisible()) { const b = buddyWin.getBounds(); buddy = { x: b.x - area.x, y: b.y - area.y, width: b.width, height: b.height }; }
+    const ob = overlayWin.getBounds();
     overlayWin.webContents.send('overlay:show', {
+      side: cursor.x - ob.x < ob.width / 2 ? 'right' : 'left',
       cards: parsed.cards, caption: parsed.caption, bubble: cards.firstSentence(parsed.text), buddy,
       speak: false
     });
@@ -1050,6 +1060,7 @@ ipcMain.handle('assimilis:ask', (e, text, opts) => {
   return ask(text, { voice: !!(opts && opts.voice) });
 });
 ipcMain.on('assimilis:speaking', (e, on) => { if (fromLocal(e)) { buddySay('buddy:speaking', !!on); wakePause(!!on || asking || handsRunning); } });
+ipcMain.on('assimilis:open-link', (e, url) => { if (fromLocal(e) && core.isExternalLink(url) && /^https:/i.test(url)) shell.openExternal(url); });
 ipcMain.on('assimilis:quiz', (e, title, right, total) => {
   if (!fromLocal(e)) return;
   quizNote = `\n(Quiz "${String(title).slice(0, 40)}": the person scored ${Math.max(0, Math.min(99, Number(right) || 0))} of ${Math.max(1, Math.min(99, Number(total) || 1))}.)`;
