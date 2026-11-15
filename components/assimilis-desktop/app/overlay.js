@@ -125,6 +125,29 @@
     update();
   }
 
-  window.__overlay = { show, clearAll, steps, count: () => document.querySelectorAll('.card').length };
-  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); }
+  // Ask about an area: dim the screen, drag a box, send its corners (Esc or Cancel: nothing).
+  function pick() {
+    const veil = document.createElement('div'); veil.id = 'pickVeil';
+    veil.innerHTML = '<div class="pick-banner">Drag a box around what you want to ask about <button type="button">Cancel</button></div><div class="pick-box" hidden></div>';
+    document.body.appendChild(veil);
+    const box = veil.querySelector('.pick-box');
+    let start = null;
+    const done = (rect) => { veil.remove(); if (desk) desk.areaPicked(rect); };
+    veil.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); done(null); });
+    veil.addEventListener('pointerdown', (e) => { if (e.target.tagName === 'BUTTON') return; start = { x: e.clientX, y: e.clientY }; veil.setPointerCapture(e.pointerId); box.hidden = false; });
+    veil.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      const x = Math.min(start.x, e.clientX), y = Math.min(start.y, e.clientY);
+      Object.assign(box.style, { left: x + 'px', top: y + 'px', width: Math.abs(e.clientX - start.x) + 'px', height: Math.abs(e.clientY - start.y) + 'px' });
+    });
+    veil.addEventListener('pointerup', (e) => {
+      if (!start) return;
+      const rect = { x: Math.min(start.x, e.clientX), y: Math.min(start.y, e.clientY), w: Math.abs(e.clientX - start.x), h: Math.abs(e.clientY - start.y) };
+      done(rect.w >= 8 && rect.h >= 8 ? rect : null);
+    });
+    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); if (veil.isConnected) done(null); } });
+  }
+
+  window.__overlay = { show, clearAll, steps, pick, count: () => document.querySelectorAll('.card').length };
+  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); }
 })();

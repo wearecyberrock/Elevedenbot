@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   onOverlayShow: listen('overlay:show'),
   onOverlayClear: listen('overlay:clear'),
   onOverlaySteps: listen('overlay:steps'),
+  onOverlayPick: listen('overlay:pick'),
+  areaPicked: (rect) => ipcRenderer.send('assimilis:area', rect || null),
   stop: () => ipcRenderer.invoke('assimilis:stop'),
   transcribe: (base64, mime) => ipcRenderer.invoke('assimilis:transcribe', String(base64 || ''), String(mime || '')),
   settings: () => ipcRenderer.invoke('assimilis:settings'),

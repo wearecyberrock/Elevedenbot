@@ -58,7 +58,7 @@ test('commands carry values in environment variables or arguments, never in scri
 
 test('the app asks first (Ask mode), always confirms risky steps, and has a stop', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  assert.match(main, /\(settings\.handsMode \|\| 'ask'\) !== 'auto' && !\(await confirmBox\(/);
+  assert.ok(main.includes("if ((settings.handsMode || 'ask') !== 'auto' && !trusted) {"));
   assert.match(main, /hands\.isRisky\(step, plan\) && !\(await confirmBox\(/);
   assert.match(main, /defaultId: risky \? 1 : 0/);                       // risky: "Stop" is the default
   assert.match(main, /stop: \(\) => stopHands\(\)/);
@@ -93,4 +93,13 @@ test('the UI Automation reader takes nothing from the model and its output is cl
   assert.match(main, /setContentProtection\(true\)/);
   assert.match(main, /Keep going\?/);
   assert.match(main, /actions\.log/);
+});
+
+test('ask about an area: shortcut, crop, attach once, explain when empty', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /area: \(\) => pickArea\(\)/);
+  assert.match(main, /const image = pendingArea; pendingArea = null;/);
+  assert.match(main, /'Explain what is in this part of my screen\.'/);
+  const core = require('../lib/core');
+  assert.equal(core.SHORTCUTS.area, 'CommandOrControl+Shift+Alt+E');
 });

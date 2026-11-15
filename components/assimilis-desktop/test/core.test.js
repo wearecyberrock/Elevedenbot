@@ -55,7 +55,7 @@ test('settings survive a restart and bad values fall back to safe defaults', () 
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
   const back = core.loadSettings(file);
-  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: false, handsMode: 'ask' });
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: false, handsMode: 'ask', allowApps: [] });
   fs.writeFileSync(file, '{"origin":"http://evil.example","size":"huge","follow":"yes"}');
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   fs.writeFileSync(file, 'not json');
@@ -135,4 +135,9 @@ test('the quick box has a close button, a drag bar, and the answer above the inp
   assert.match(html, /id="close" aria-label="Close"/);
   assert.match(read('app/quick.css'), /#head \{[^}]*-webkit-app-region: drag/);
   assert.match(read('main.js'), /quickWin\.setBounds\(\{ x, y: Math\.max\(area\.y, bottom - height\)/);
+});
+
+test('"always allow in this app" is remembered, but never for protected apps', () => {
+  const s = core.cleanSettings({ allowApps: ['Chrome', 'cmd', 'EXCEL', 'Bitwarden', 42] });
+  assert.deepEqual(s.allowApps, ['chrome', 'excel']);
 });

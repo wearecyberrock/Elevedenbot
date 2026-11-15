@@ -142,7 +142,7 @@ async function worldReady(timeoutMs = 30000) {
 
 async function ask(text, opts) {
   opts = opts || {};
-  const q = core.cleanQuestion(text);
+  const q = core.cleanQuestion(text) || (pendingArea ? 'Explain what is in this part of my screen.' : '');
   if (!q) return { ok: false, error: 'Type or say something first.' };
   if (asking) return { ok: false, error: 'Still answering the last one (Esc stops it).' };
   const ready = await worldReady();
@@ -151,7 +151,9 @@ async function ask(text, opts) {
   buddySay('buddy:thinking', true);
   try {
     // The hint (hidden in the World's chat) lets the agent add on-screen cards: timeline, photo, note, list, point.
-    const answer = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.ask(${JSON.stringify(q + '\n' + cards.HINT)})`, true);
+    const image = pendingArea; pendingArea = null;             // "ask about an area": the picked part of the screen
+    const answer = await worldWin.webContents.executeJavaScript(
+      `window.AssimilisWorld.ask(${JSON.stringify(q + '\n' + cards.HINT)}${image ? ', { image: ' + JSON.stringify(image) + ' }' : ''})`, true);
     const parsed = cards.extractCards(answer);
     const out = parsed.text || 'Done.';
     showOnScreen(parsed, !!(opts.voice || settings.speakAll));
@@ -170,7 +172,7 @@ async function ask(text, opts) {
 // Assimilis looks at the screen (a screenshot goes with the request), the agent answers with steps, you approve
 // them (Ask mode, the default), and it clicks and types; then it looks again, up to 8 rounds. Posting, sending,
 // paying, deleting and subscribing always ask, even in Auto. The stop shortcut or Tray > Stop ends it at once.
-let handsRunning = false, handsStop = false;
+let handsRunning = false, handsStop = false, pendingArea = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function screenshot() {
   const d = screen.getPrimaryDisplay();
@@ -287,8 +289,16 @@ async function doTask(text) {
       const states = list.map((t) => ({ text: t, state: 'todo' }));
       showSteps(title, states);
       if (said) showOnScreen({ cards: [], caption: said, text: said }, false);
-      if ((settings.handsMode || 'ask') !== 'auto' && !(await confirmBox('Assimilis wants to do this on your computer:', list.map((l, i) => (i + 1) + '. ' + l).join('\n'), false))) {
-        return { ok: true, answer: 'Stopped: you did not allow the steps.' };
+      const roundApp = (ui && ui.app) || (await frontApp());
+      const trusted = roundApp && (settings.allowApps || []).includes(roundApp.toLowerCase());
+      if ((settings.handsMode || 'ask') !== 'auto' && !trusted) {
+        const r = await dialog.showMessageBox({ type: 'question', title: 'Assimilis', noLink: true,
+          message: 'Assimilis wants to do this on your computer:', detail: list.map((l, i) => (i + 1) + '. ' + l).join('\n'),
+          buttons: ['Allow', roundApp ? 'Always allow in ' + roundApp : 'Allow', 'Stop'], defaultId: 0, cancelId: 2 });
+        if (r.response === 2) return { ok: true, answer: 'Stopped: you did not allow the steps.' };
+        if (r.response === 1 && roundApp) {               // remembered (Tray > Forget allowed apps); risky steps still ask
+          settings.allowApps = [...new Set([...(settings.allowApps || []), roundApp.toLowerCase()])].slice(0, 30); save();
+        }
       }
       for (let n = 0; n < plan.steps.length; n++) {
         const step = plan.steps[n];
@@ -364,6 +374,34 @@ function showOnScreen(parsed, speakIt) {
   };
   if (overlayWin.webContents.isLoading()) overlayWin.webContents.once('did-finish-load', send); else send();
 }
+// ---------- Ask about an area: drag a box on the screen, then ask (or just press Enter: "explain this") ----------
+function pickArea() {
+  if (!overlayWin) createOverlay();
+  const go = () => { overlayWin.setIgnoreMouseEvents(false); overlayWin.webContents.send('overlay:pick'); };
+  if (overlayWin.webContents.isLoading()) overlayWin.webContents.once('did-finish-load', go); else go();
+}
+async function areaPicked(rect) {
+  overlayWin.setIgnoreMouseEvents(true, { forward: true });
+  if (!rect || !(rect.w >= 8 && rect.h >= 8)) return;          // cancelled or a stray click
+  const d = screen.getPrimaryDisplay();
+  const o = overlayWin.getBounds();
+  const scale = d.scaleFactor || 1;
+  const hidden = [];
+  if (process.platform === 'linux') { for (const w of [overlayWin, buddyWin]) if (w && w.isVisible()) { w.hide(); hidden.push(w); } await sleep(150); }
+  try {
+    const size = { width: Math.round(d.size.width * scale), height: Math.round(d.size.height * scale) };
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
+    if (!src) return;
+    const img = src.thumbnail;
+    const k = img.getSize().width / d.size.width;               // screenshot pixels per screen point
+    const crop = img.crop({ x: Math.round((o.x - d.bounds.x + rect.x) * k), y: Math.round((o.y - d.bounds.y + rect.y) * k), width: Math.round(rect.w * k), height: Math.round(rect.h * k) });
+    const small = crop.getSize().width > 1400 ? crop.resize({ width: 1400 }) : crop;
+    pendingArea = 'data:image/jpeg;base64,' + small.toJPEG(80).toString('base64');
+  } finally { for (const w of hidden) w.showInactive(); }
+  showQuick(false, { area: true });
+}
+
 function clearScreen() { if (overlayWin) overlayWin.webContents.send('overlay:clear'); }
 
 async function stopAsking() {
@@ -409,7 +447,7 @@ function createQuick() {
   quickWin.on('blur', () => { if (quickWin && !quickWin.webContents.isDevToolsOpened() && !asking) quickWin.hide(); });
   quickWin.on('closed', () => { quickWin = null; });
 }
-function showQuick(listen) {
+function showQuick(listen, extra) {
   if (!settings.origin) { showSetup(); return; }
   if (!quickWin) createQuick();
   const cursor = screen.getCursorScreenPoint();
@@ -420,7 +458,7 @@ function showQuick(listen) {
   quickWin.setPosition(p.x, p.y, false);
   quickBottom = p.y + h;
   quickWin.show(); quickWin.focus();
-  quickWin.webContents.send('quick:open', { listen: !!listen });
+  quickWin.webContents.send('quick:open', Object.assign({ listen: !!listen }, extra || {}));
   buddySay('buddy:react', 'listen');
 }
 
@@ -452,9 +490,11 @@ function refreshTray() {
     { label: 'Size', submenu: sizes },
     { type: 'separator' },
     { label: 'Settings (address, shortcuts)…', click: showSetup },
+    { label: 'Ask about an area of the screen…', accelerator: keys.area, click: pickArea },
     { label: 'Stop what Assimilis is doing', accelerator: keys.stop, click: stopHands },
     { label: 'Doing things: ask before each round', type: 'radio', checked: (settings.handsMode || 'ask') !== 'auto', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode === 'auto', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
+    { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
@@ -605,7 +645,7 @@ function startLink() {
 }
 
 // ---------- Shortcuts (Settings can change them) ----------
-const SHORTCUT_ACTIONS = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld(), stop: () => stopHands() };
+const SHORTCUT_ACTIONS = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld(), stop: () => stopHands(), area: () => pickArea() };
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   const keys = core.effectiveShortcuts(settings);
@@ -627,8 +667,13 @@ function fromLocal(e) {
 ipcMain.handle('assimilis:ask', (e, text, opts) => {
   if (!fromLocal(e)) return null;
   // "open YouTube and…", "click…", "type…": Assimilis looks at the screen and does it (with your OK).
-  if (hands.looksLikeAction(text)) return doTask(core.cleanQuestion(text));
+  if (!pendingArea && hands.looksLikeAction(text)) return doTask(core.cleanQuestion(text));
   return ask(text, { voice: !!(opts && opts.voice) });
+});
+ipcMain.on('assimilis:area', (e, rect) => {
+  if (!fromLocal(e)) return;
+  const r = rect && typeof rect === 'object' ? { x: Number(rect.x) || 0, y: Number(rect.y) || 0, w: Number(rect.w) || 0, h: Number(rect.h) || 0 } : null;
+  areaPicked(r).catch(() => {});
 });
 ipcMain.on('assimilis:overlay-interactive', (e, on) => {
   if (!fromLocal(e) || !overlayWin) return;

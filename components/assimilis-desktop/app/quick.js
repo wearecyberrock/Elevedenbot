@@ -4,7 +4,7 @@
   const desk = window.assimilisDesktop;
   const $ = (id) => document.getElementById(id);
   const q = $('q'), form = $('form'), mic = $('mic'), status = $('status'), answer = $('answer'), card = $('card');
-  let busy = false, rec = null, chunks = [], stream = null, holding = false;
+  let busy = false, rec = null, chunks = [], stream = null, holding = false, areaMode = false;
 
   const fit = () => {
     q.style.height = 'auto';
@@ -15,7 +15,8 @@
 
   async function send(byVoice) {
     const text = q.value.trim();
-    if (!text || busy || !desk) return;
+    if ((!text && !areaMode) || busy || !desk) return;
+    areaMode = false;
     busy = true;
     say('Thinking…');
     answer.hidden = true; answer.textContent = '';
@@ -78,6 +79,8 @@
   if (desk) {
     desk.onQuickOpen((opts) => {
       q.focus(); q.select(); fit();
+      areaMode = !!(opts && opts.area);
+      if (areaMode) say('The area is attached. Ask about it, or press Enter to have it explained.');
       if (opts && opts.listen) { if (rec) stopTalking(); else startTalking(); }
     });
     desk.settings().then((s) => {

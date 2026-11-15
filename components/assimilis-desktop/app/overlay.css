@@ -50,3 +50,9 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .bars .bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
 .bars .bar i { display: block; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #3d8c6e, #52b58f); box-shadow: 0 0 8px rgba(82,181,143,.5); }
 .bars .bar b { font-weight: 600; }
+
+/* Ask about an area. */
+#pickVeil { position: fixed; inset: 0; background: rgba(6, 14, 16, 0.35); cursor: crosshair; }
+.pick-banner { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--edge); border-radius: 10px; padding: 7px 12px; display: flex; gap: 10px; align-items: center; }
+.pick-banner button { background: none; border: 1px solid var(--edge-dim); border-radius: 6px; color: var(--text); font: inherit; padding: 2px 8px; cursor: pointer; }
+.pick-box { position: absolute; border: 2px solid var(--edge); border-radius: 6px; background: rgba(82, 181, 143, 0.08); box-shadow: 0 0 0 9999px rgba(6, 14, 16, 0.25), 0 0 18px rgba(82,181,143,.5); }

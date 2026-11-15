@@ -14,6 +14,7 @@ const WORLD = `<!doctype html><title>World</title><script>
   window.asked = [];
   window.AssimilisWorld = {
     async ask(t, opts) {
+      if (opts && opts.image && t.indexOf('can use it') < 0) { window.areaAsked = t.split('\\n<desktop_hint>')[0]; return 'That part of the screen is empty.'; }
       if (opts && opts.image) {
         window.screens = (window.screens || 0) + 1;
         window.imageOk = opts.image.indexOf('data:image/jpeg;base64,') === 0;
@@ -94,6 +95,14 @@ const WORLD = `<!doctype html><title>World</title><script>
     const ov = await find('overlay.html');
     assert.equal(await ov.evaluate(() => document.querySelectorAll('#runSteps li.done').length), 2);   // the live checklist ticked
     console.log('ok it sees the screen, does the steps, looks again and stops when done');
+
+    // Ask about an area: a picked box is cropped from the screen and goes with the question (empty = explain it).
+    await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:area', { senderFrame: { url: 'file:///x' } }, { x: 20, y: 20, w: 300, h: 160 }));
+    await new Promise((r) => setTimeout(r, 1500));
+    const area = await quick.evaluate(() => window.assimilisDesktop.ask(''));
+    assert.deepStrictEqual(area, { ok: true, answer: 'That part of the screen is empty.', cards: 0 });
+    assert.equal(await (await find(origin)).evaluate(() => window.areaAsked), 'Explain what is in this part of my screen.');
+    console.log('ok ask about an area: the picked box goes with the question');
 
     const heard = await quick.evaluate(() => window.assimilisDesktop.transcribe(btoa('0123456789'), 'audio/webm;codecs=opus'));
     assert.deepStrictEqual(heard, { ok: true, text: 'heard 10 bytes of audio/webm' });
