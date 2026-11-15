@@ -6,7 +6,7 @@
 // Only the local windows get the preload bridge. The World window is a normal web page with no Node and no bridge;
 // this process talks to it through AssimilisWorld.ask / transcribeAudio / stopAsking.
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session, dialog, desktopCapturer, clipboard, protocol, net } = require('electron');
+const { systemPreferences, app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, shell, nativeImage, Notification, session, dialog, desktopCapturer, clipboard, protocol, net } = require('electron');
 const { pathToFileURL } = require('url');
 // The wake word's offline speech model is served to its window from this computer only.
 protocol.registerSchemesAsPrivileged([{ scheme: 'assimilis-model', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const link = require('./lib/link');
 const cards = require('./lib/cards');
 const voice = require('./lib/voice');
+const helper = require('./lib/helper');
 const hands = require('./lib/hands');
 const uia = require('./lib/uia');
 const ocr = require('./lib/ocr');
@@ -29,6 +30,7 @@ const APP_DIR = path.join(__dirname, 'app');
 const PARTITION = 'persist:assimilis';
 let settingsFile = '';
 let settings = core.cleanSettings(null);
+let welcomeWin = null;
 let buddyWin = null, quickWin = null, worldWin = null, setupWin = null, tray = null, overlayWin = null;
 let followTimer = null, quitting = false, asking = false, quickBottom = 0, quickMovedByUs = 0;
 
@@ -183,10 +185,17 @@ async function ask(text, opts) {
   try {
     // The hint (hidden in the World's chat) lets the agent add on-screen cards: timeline, photo, note, list, point.
     const image = pendingArea; pendingArea = null;             // "ask about an area": the picked part of the screen
-    const qn = quizNote + (image ? pendingNote : ''); quizNote = ''; pendingNote = '';   // quiz score, "circled this" note
+    let qn = quizNote + (image ? pendingNote : ''); quizNote = ''; pendingNote = '';   // quiz score, "circled this" note
+    const today = helper.briefingDue(settings.lastBriefing, Date.now());               // first question of the day
+    if (today) {
+      settings.lastBriefing = today; save();
+      const rs = helper.upcomingToday(loadReminders(), Date.now()).map((r) => r.text + ' at ' + new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+      qn += '\n<desktop_hint>This is their first question today. Begin with a warm two-sentence briefing (a greeting for the time of day, today\'s date' + (rs.length ? ', and their reminders today: ' + rs.join('; ') : '') + '), then answer.</desktop_hint>';
+    }
     const answer = await worldWin.webContents.executeJavaScript(
       `window.AssimilisWorld.ask(${JSON.stringify(q + qn + '\n' + cards.HINT)}${image ? ', { image: ' + JSON.stringify(image) + ' }' : ''})`, true);
     const parsed = cards.extractCards(answer);
+    takeReminderCards(parsed);
     const out = parsed.text || 'Done.';
     mood(parsed.cards.length ? 'surprised' : 'happy', 1800);
     showOnScreen(parsed, !!(opts.voice || settings.speakAll));
@@ -566,6 +575,8 @@ async function heard(b64, mime) {
   const said = String(res.text || '').trim();
   if (!said) { showOnScreen({ cards: [], caption: 'I did not catch any words.', text: '' }, false); return; }
   showOnScreen({ cards: [], caption: '“' + said.slice(0, 200) + '”', text: '' }, false);
+  const localV = localAnswer(said);
+  if (localV) { speakOut(localV.answer).catch(() => {}); return; }
   const job = hands.agentTask(said);
   const out = job ? await startAgent(job) : (!pendingArea && (hands.looksLikeAction(said) || hands.looksLikeGuide(said))) ? await doTask(said) : await ask(said, { voice: true });
   if (out && out.ok && job) showOnScreen({ cards: [], caption: out.answer, text: out.answer }, true);
@@ -690,6 +701,71 @@ async function areaPicked(rect) {
   if (pendingArea) showQuick(false, { area: true });
 }
 
+// ---------- Everyday helper: reminders that pop up in character, focus mode, a morning briefing ----------
+const remindersFile = () => path.join(app.getPath('userData'), 'reminders.json');
+function loadReminders() { try { return (JSON.parse(fs.readFileSync(remindersFile(), 'utf8')) || []).map((r) => helper.cleanReminder(r, Date.now())).filter(Boolean); } catch (_) { return []; } }
+function saveReminders(list) { try { fs.writeFileSync(remindersFile() + '.tmp', JSON.stringify(list)); fs.renameSync(remindersFile() + '.tmp', remindersFile()); } catch (_) {} }
+function remindersCard(list, title) {
+  const fmt = (t) => { const d = new Date(t), now = new Date(); const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return d.toDateString() === now.toDateString() ? 'today ' + time : d.toLocaleDateString([], { weekday: 'short' }) + ' ' + time; };
+  const items = list.filter((r) => !r.done).sort((a, b) => a.at - b.at).slice(0, 8).map((r) => ({ text: r.text + (r.repeat ? ' (' + r.repeat + ')' : ''), due: fmt(r.at), done: false }));
+  return items.length ? { type: 'reminders', title: title || 'reminders', items } : { type: 'note', title: title || 'reminders', text: 'No reminders. Say "remind me in 20 minutes to…".', icon: '⏰' };
+}
+// The agent's "remind" cards become reminders on this computer.
+function takeReminderCards(parsed) {
+  const add = parsed.cards.filter((c) => c.type === 'remind');
+  if (!add.length) return;
+  parsed.cards = parsed.cards.filter((c) => c.type !== 'remind');
+  const list = loadReminders();
+  for (const c of add) { const r = helper.cleanReminder({ text: c.text, at: c.when, repeat: c.repeat }, Date.now()); if (r) list.push(r); }
+  saveReminders(list);
+  parsed.cards.unshift(remindersCard(list, 'reminder set'));
+}
+async function reminderTick() {
+  const { due, list } = helper.takeDue(loadReminders(), Date.now());
+  if (!due.length) return;
+  saveReminders(list);
+  for (const r of due) {
+    mood('surprised', 2500);
+    notify('Reminder: ' + r.text);
+    logAction({ reminder: r.text });
+    showOnScreen({ cards: [remindersCard(list, 'reminder')], caption: '⏰ ' + r.text, text: 'Reminder: ' + r.text }, true);
+  }
+}
+// Focus mode: checks the front window every 20 s; after two distracting checks in a row it nudges (at most every 3 min).
+let focus = null;
+async function frontWindow() {
+  try {
+    if (process.platform === 'win32') { const a = uia.args(true); const d = uia.parse(await runFile(a.file, a.args, a.env)); return d ? { app: d.app, title: d.title } : null; }
+    if (process.platform === 'darwin') { const [appName, title] = String(await runFile('osascript', uia.MAC_FRONT_TITLE)).trim().split('|'); return { app: appName, title: title || '' }; }
+  } catch (_) {}
+  return null;
+}
+function startFocus(f) {
+  stopFocus(true);
+  focus = { until: Date.now() + f.minutes * 60000, task: f.task, hits: 0, lastNudge: 0 };
+  focus.timer = setInterval(async () => {
+    if (!focus) return;
+    const left = Math.round((focus.until - Date.now()) / 60000);
+    if (left <= 0) { const t = focus.task; stopFocus(true); mood('happy', 3000); showOnScreen({ cards: [], caption: 'Focus time is up' + (t ? ' (' + t + ')' : '') + '. Well done!', text: 'Focus time is up. Well done!' }, true); return; }
+    const w = await frontWindow();
+    if (w && helper.isDistracting(w.app, w.title, focus.task)) focus.hits++; else focus.hits = 0;
+    if (focus.hits >= 2 && Date.now() - focus.lastNudge > 180000) {
+      focus.lastNudge = Date.now();
+      mood('concerned', 4000);
+      showOnScreen({ cards: [], caption: 'Back to it? ' + left + ' min left' + (focus.task ? ' on ' + focus.task : '') + '.', text: 'Back to it? ' + left + ' minutes left.' }, true);
+    }
+  }, 20000);
+}
+function stopFocus(quiet) { if (focus) { clearInterval(focus.timer); focus = null; if (!quiet) showOnScreen({ cards: [], caption: 'Focus mode is off.', text: '' }, false); } }
+// Things the desktop answers itself, without the agent: reminders list, focus mode.
+function localAnswer(text) {
+  if (helper.isRemindersQuestion(text)) { const list = loadReminders(); showOnScreen({ cards: [remindersCard(list)], caption: 'Your reminders.', text: '' }, false); return { ok: true, answer: list.filter((r) => !r.done).length + ' reminder(s).' }; }
+  const f = helper.parseFocus(text);
+  if (f && f.stop) { stopFocus(false); return { ok: true, answer: 'Focus mode is off.' }; }
+  if (f) { startFocus(f); mood('determined', 3000); showOnScreen({ cards: [], caption: 'Focus for ' + f.minutes + ' min' + (f.task ? ' on ' + f.task : '') + '. I will nudge you if you drift.', text: '' }, false); return { ok: true, answer: 'Focus mode on for ' + f.minutes + ' minutes.' }; }
+  return null;
+}
+
 // ---------- Natural voice: server speech in short pieces, an instant short reply, the PC's voice as backup ----------
 let speakGen = 0, lastTtsAt = 0, fillerCache = [], fillerN = 0;
 async function ttsUrl(text) {
@@ -794,6 +870,39 @@ function showSetup() {
   setupWin.on('closed', () => { setupWin = null; });
 }
 
+// ---------- The first-run guide ----------
+function showWelcome() {
+  if (welcomeWin) { welcomeWin.show(); welcomeWin.focus(); return; }
+  welcomeWin = new BrowserWindow({
+    width: 500, height: 640, resizable: true, title: 'Welcome to Assimilis', backgroundColor: '#121820', icon: iconPath(),
+    autoHideMenuBar: true, webPreferences: localPrefs()
+  });
+  welcomeWin.loadFile(path.join(APP_DIR, 'welcome.html'));
+  welcomeWin.on('closed', () => { welcomeWin = null; if (!settings.welcomed) { settings.welcomed = true; save(); } });
+}
+function macPerms() {
+  if (process.platform !== 'darwin') return {};
+  const st = (k) => { try { return systemPreferences.getMediaAccessStatus(k); } catch (_) { return ''; } };
+  let ax = ''; try { ax = systemPreferences.isTrustedAccessibilityClient(false) ? 'granted' : 'denied'; } catch (_) {}
+  return { screen: st('screen'), microphone: st('microphone'), accessibility: ax };
+}
+const MAC_PANES = {
+  screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
+};
+// The demo answer the guide draws on the screen: the same cards a real answer uses.
+const TOUR = {
+  caption: 'This is how I explain things: short words, and pictures right on your screen.',
+  text: 'This is how I explain things. Short words, and pictures right on your screen.',
+  cards: [
+    { type: 'timeline', title: 'how a question goes', steps: [{ label: 'You ask', note: 'type, talk, or circle' }, { label: 'I look', note: 'at your screen if it helps' }, { label: 'I explain', note: 'words and cards' }, { label: 'I do it', note: 'with your OK' }] },
+    { type: 'note', title: 'tip', text: 'Hold Ctrl+Alt and draw a circle round anything while you talk: I will know what you mean.', icon: '✍️' },
+    { type: 'list', title: 'try saying', items: ['explain this chart', 'remind me at 5pm to call Sam', 'focus for 45 minutes on my essay', 'open Spotify and play my liked songs'] },
+    { type: 'mark', kind: 'spotlight', x: 0.35, y: 0.35, w: 0.3, h: 0.3, text: 'I can draw here' }
+  ]
+};
+
 // ---------- Tray ----------
 function refreshTray() {
   if (!tray) return;
@@ -811,11 +920,14 @@ function refreshTray() {
     { label: 'Size', submenu: sizes },
     { type: 'separator' },
     { label: 'Settings (address, shortcuts)…', click: showSetup },
+    { label: 'Welcome guide…', click: showWelcome },
     { label: 'Ask about an area of the screen…', accelerator: keys.area, click: pickArea },
     { label: 'Stop what Assimilis is doing', accelerator: keys.stop, click: stopHands },
     { label: 'Doing things: ask before each round', type: 'radio', checked: (settings.handsMode || 'ask') !== 'auto', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode === 'auto', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
+    { label: 'Show my reminders', click: () => localAnswer('show my reminders') },
+    { label: focus ? 'Stop focus mode' : 'Focus for 45 minutes', click: () => { if (focus) stopFocus(false); else localAnswer('focus for 45 minutes'); refreshTray(); } },
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
     { label: 'Hold Ctrl+Alt to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
@@ -1054,6 +1166,8 @@ function fromLocal(e) {
 ipcMain.handle('assimilis:ask', (e, text, opts) => {
   if (!fromLocal(e)) return null;
   // "open YouTube and…", "click…", "type…": Assimilis looks at the screen and does it (with your OK).
+  const local = localAnswer(text);
+  if (local) return local;
   const agentJob = hands.agentTask(text);
   if (agentJob) return startAgent(core.cleanQuestion(agentJob));
   if (!pendingArea && (hands.looksLikeAction(text) || hands.looksLikeGuide(text))) return doTask(core.cleanQuestion(text));
@@ -1101,8 +1215,29 @@ ipcMain.handle('assimilis:set-origin', (e, value) => {
   settings.origin = origin; save();
   if (changed && worldWin) { quitting = true; worldWin.destroy(); quitting = false; worldWin = null; }
   showWorld();
+  if (!settings.welcomed) setTimeout(showWelcome, 1500);
   return { ok: true, origin };
 });
+ipcMain.handle('assimilis:welcome-state', (e) => fromLocal(e) ? {
+  platform: process.platform, handsMode: settings.handsMode, speakAll: !!settings.speakAll, talkHold: settings.talkHold !== false,
+  wakeWord: !!settings.wakeWord, shortcuts: core.effectiveShortcuts(settings), perms: macPerms()
+} : null);
+ipcMain.on('assimilis:welcome-set', (e, patch) => {
+  if (!fromLocal(e) || !patch || typeof patch !== 'object') return;
+  const p = {};
+  if (patch.handsMode === 'ask' || patch.handsMode === 'auto') p.handsMode = patch.handsMode;
+  for (const k of ['speakAll', 'talkHold', 'wakeWord']) if (typeof patch[k] === 'boolean') p[k] = patch[k];
+  const wakeChanged = 'wakeWord' in p && p.wakeWord !== !!settings.wakeWord;
+  const holdChanged = 'talkHold' in p && p.talkHold !== (settings.talkHold !== false);
+  Object.assign(settings, p); save();
+  if (wakeChanged) { stopWake(); startWake(); }
+  if (holdChanged) { if (settings.talkHold) startTalkHook(); else stopTalkHook(); }
+  refreshTray();
+});
+ipcMain.on('assimilis:welcome-pane', (e, name) => { if (fromLocal(e) && process.platform === 'darwin' && MAC_PANES[name]) shell.openExternal(MAC_PANES[name]); });
+ipcMain.on('assimilis:welcome-hear', (e) => { if (fromLocal(e)) { mood('happy', 3000); speakOut('Hi! This is how I sound. You can pick a different voice in the World settings.').catch(() => {}); } });
+ipcMain.handle('assimilis:welcome-tour', (e) => { if (!fromLocal(e)) return null; mood('happy', 4000); showOnScreen(JSON.parse(JSON.stringify(TOUR)), true); return true; });
+ipcMain.on('assimilis:welcome-done', (e) => { if (!fromLocal(e)) return; settings.welcomed = true; save(); if (welcomeWin) welcomeWin.close(); mood('happy', 3000); });
 ipcMain.on('assimilis:open-world', (e) => { if (fromLocal(e)) showWorld(); });
 ipcMain.on('assimilis:quick', (e, listen) => { if (fromLocal(e)) showQuick(!!listen); });
 ipcMain.on('assimilis:hide-quick', (e) => { if (fromLocal(e) && quickWin) quickWin.hide(); });
@@ -1154,6 +1289,7 @@ app.whenReady().then(() => {
   startLink();
   startTalkHook();
   if (!SMOKE) setInterval(updateEsc, 250);
+  if (!SMOKE) setInterval(() => reminderTick().catch(() => {}), 15000);
   if (!SMOKE) setInterval(() => { if (talkHook && !asking && !handsRunning && lastUserInput && Date.now() - lastUserInput > 10 * 60 * 1000 && moodNow !== 'sleepy') mood('sleepy'); }, 30000);
   // Only the one model file, readable by the wake window's speech worker (which runs from a blob: origin).
   protocol.handle('assimilis-model', async () => {
@@ -1161,7 +1297,7 @@ app.whenReady().then(() => {
     return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/gzip', 'access-control-allow-origin': '*' } });
   });
   startWake();
-  if (!settings.origin) showSetup(); else createWorld();
+  if (!settings.origin) showSetup(); else { createWorld(); if (!settings.welcomed && !SMOKE) showWelcome(); }
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
     setTimeout(async () => {

@@ -12,6 +12,7 @@ const HINT = [
   '{"type":"note","title":"analogy|tip|fact","text":"…","icon":"one emoji"},',
   '{"type":"list","title":"…","items":["…"]},',
   '{"type":"sources","title":"sources","items":[{"title":"…","url":"https://…"}]} (where facts came from, 1-6),',
+  'To set a reminder ON THIS COMPUTER (it pops up here on time): {"type":"remind","text":"…","in":"in 20 minutes" or "at 5pm" or an ISO time,"repeat":"daily|weekdays|weekly"} (repeat optional).',
   '{"type":"table","title":"…","columns":["…"],"rows":[["…"]]} (at most 5 columns, 8 rows),',
   '{"type":"bars","title":"…","unit":"…","items":[{"label":"…","value":12}]} (2-8 bars, numbers),',
   '{"type":"flow","title":"…","nodes":[{"id":"a","label":"…","shape":"box|round|diamond"}],"edges":[{"from":"a","to":"b","label":"…"}]} (2-10 nodes),',
@@ -55,6 +56,11 @@ function cleanCard(c) {
   if (c.type === 'list') {
     const items = (Array.isArray(c.items) ? c.items : []).slice(0, LIMITS.items).map((i) => clip(i, LIMITS.note)).filter(Boolean);
     return items.length ? { type: 'list', title: title || 'list', items } : null;
+  }
+  if (c.type === 'remind') {
+    const text = clip(c.text, 160);
+    const when = clip(c.in || c.at, 40);
+    return text && when ? { type: 'remind', text, when, repeat: ['daily', 'weekdays', 'weekly'].includes(c.repeat) ? c.repeat : '' } : null;
   }
   if (c.type === 'sources') {
     const items = (Array.isArray(c.items) ? c.items : []).slice(0, 6).map((i) => ({ title: clip(i && i.title, LIMITS.note), url: safeImage(i && i.url) })).filter((i) => i.title && i.url);

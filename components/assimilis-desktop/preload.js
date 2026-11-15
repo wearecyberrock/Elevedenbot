@@ -53,5 +53,11 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   onThinking: listen('buddy:thinking'),
   onReact: listen('buddy:react'),
   onSize: listen('buddy:size'),
-  onVisible: listen('buddy:visible')
+  onVisible: listen('buddy:visible'),
+  welcomeState: () => ipcRenderer.invoke('assimilis:welcome-state'),
+  welcomeSet: (patch) => ipcRenderer.send('assimilis:welcome-set', Object.assign({}, patch || {})),
+  welcomePane: (name) => ipcRenderer.send('assimilis:welcome-pane', String(name || '')),
+  welcomeHear: () => ipcRenderer.send('assimilis:welcome-hear'),
+  welcomeTour: () => ipcRenderer.invoke('assimilis:welcome-tour'),
+  welcomeDone: () => ipcRenderer.send('assimilis:welcome-done')
 });

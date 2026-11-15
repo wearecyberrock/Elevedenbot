@@ -116,13 +116,36 @@ circled part of the screen goes with your words.
   held. Nothing you type is kept.
 * Turn it off in Tray > **Hold Ctrl+Alt to talk**.
 
+## Reminders, focus and a morning briefing
+* **Reminders:** say or type "remind me at 5pm to call Sam" (or "in 20 minutes…", "every weekday at 9…").
+  * They are saved on this computer and pop up on time, in character: a card, a voice, and a notification.
+  * "Show my reminders", or Tray > **Show my reminders**, lists them without asking the agent.
+* **Focus mode:** "focus for 45 minutes on my essay".
+  * Every 20 seconds it checks which app is in front. If you drift to YouTube, TikTok, games and the like, it nudges
+    you (at most every 3 minutes).
+  * "Stop focus" ends it. Tray > **Focus for 45 minutes** works too.
+* **Morning briefing:** the first question of the day starts with a short greeting, the date and today's reminders.
+
+## First-run guide
+After you connect, a short guide walks you through:
+* a microphone check;
+* how answers sound;
+* hold-to-talk and the wake word;
+* Ask or Auto for doing things;
+* on a Mac, the Screen Recording and Accessibility permissions;
+* your shortcuts;
+* a demo drawn on your screen.
+
+Open it again from Tray > **Welcome guide**.
+
 ## Safe by default
 
 * Only the app's own pages get a small named bridge (`preload.js`): no Node, no files and no shell.
 * The World window is a normal web page for your server only. Other links open in your browser.
 * Only the quick box and your server may use the microphone.
 * The app keeps no keys or passwords. You sign in on your server, and the session stays in the app's own profile.
-* Clicking and typing in other apps (Excel, Access, Word, Outlook) is the next phase. It always asks first.
+* Doing things in other apps asks first by default (Ask mode). Banking, password and security apps are never touched.
+  Esc or the stop shortcut ends it at once, and every step is written to `actions.log` in the app's folder.
 
 ## Develop
 

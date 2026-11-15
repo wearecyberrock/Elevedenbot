@@ -111,7 +111,13 @@ Why this order:
 1. A **Windows adapter** for the same act interface (screenshot plus UI Automation), then macOS.
 2. Auto and Ask modes, the panic key, risky actions always confirmed.
 3. Point and draw, local voice (OpenWhispr approach), many buddies at once, recipes, desktop tasks as objects.
-4. **Done when:**
+4. **Built (2026-11-15), all covered by the desktop e2e:**
+   * seeing and doing: background mode (UI Automation / Mac Accessibility), OCR, walkthroughs, Esc and the stop key;
+   * explaining: cards, ink marks, a natural voice, hold-to-talk, circle-while-talking and the wake word;
+   * a helper: background agents, reminders, focus mode and a morning briefing;
+   * a first-run guide.
+   * Still to prove on real Windows and Mac hardware: the three checks below.
+5. **Done when:**
    * "open YouTube and comment X" works in Ask mode;
    * a 5-step Excel task works in Auto mode;
    * the panic key stops everything.

@@ -85,3 +85,8 @@ test('sources open only https links, and cards move away from where you work', (
   assert.match(main, /core\.isExternalLink\(url\) && \/\^https:\/i\.test\(url\)/);
   assert.match(main, /overlayOnDisplay\(handsRunning \? screen\.getPrimaryDisplay\(\) : screen\.getDisplayNearestPoint\(cursor\)\)/);
 });
+
+test('remind cards are checked: text and a time, repeat only from the list', () => {
+  const p = require('../lib/cards').extractCards('Okay.<desktop_cards>{"cards":[{"type":"remind","text":"call mum","in":"in 20 minutes","repeat":"hourly"},{"type":"remind","text":""}]}</desktop_cards>');
+  assert.deepStrictEqual(p.cards, [{ type: 'remind', text: 'call mum', when: 'in 20 minutes', repeat: '' }]);
+});

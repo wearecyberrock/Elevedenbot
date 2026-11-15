@@ -30,6 +30,8 @@ const WORLD = `<!doctype html><title>World</title><script>
       }
       window.asked.push(t.split('\\n<desktop_hint>')[0]);
       await new Promise((r) => setTimeout(r, 300));
+      if (/first question today/.test(t)) window.briefed = (window.briefed || 0) + 1;
+      if (/remind me/.test(t)) return 'Okay, I will remind you. <desktop_cards>{"cards":[{"type":"remind","text":"stretch","in":"in 3 seconds"}]}</desktop_cards>';
       if (/black hole/.test(t)) return 'A black hole is a collapsed star. <desktop_cards>{"caption":"The edge is the event horizon.","cards":[{"type":"timeline","title":"timeline","steps":[{"label":"Star"},{"label":"Black hole"}]},{"type":"note","title":"analogy","text":"Like a waterfall.","icon":"W"}]}</desktop_cards>';
       return 'Echo: ' + t.split('\\n<desktop_hint>')[0];
     },
@@ -164,6 +166,43 @@ const WORLD = `<!doctype html><title>World</title><script>
     const res = calls.find((c) => c.op === 'result');
     assert.equal(res.body.id, 'm1'); assert.equal(res.body.state, 'done'); assert.match(res.body.output, /Assimilis Desktop/);
     console.log('ok the agent link registers, runs a command and reports the result');
+
+    // The briefing: only the first question of the day carries it (hidden from the World chat).
+    assert.equal(await world2.evaluate(() => window.briefed), 1);
+    console.log('ok the first question of the day gets a short briefing, once');
+
+    // Reminders: the agent's remind card is saved on this computer and pops up on time, in character.
+    const rem = await quick.evaluate(() => window.assimilisDesktop.ask('remind me in a moment to stretch'));
+    assert.equal(rem.ok, true);
+    const saved = JSON.parse(fs.readFileSync(path.join(profile, 'reminders.json'), 'utf8'));
+    assert.equal(saved.length, 1); assert.equal(saved[0].text, 'stretch');
+    const ovR = await find('overlay.html');
+    await ovR.waitForFunction(() => /stretch/.test(document.getElementById('caption').textContent) && document.getElementById('caption').textContent.indexOf('⏰') === 0, null, { timeout: 25000 });
+    const list = await quick.evaluate(() => window.assimilisDesktop.ask('show my reminders'));
+    assert.deepStrictEqual(list, { ok: true, answer: '0 reminder(s).' });
+    console.log('ok a reminder is saved here and pops up on time; "show my reminders" answers without the agent');
+
+    // Focus mode: on and off by voice or typing, answered here.
+    assert.deepStrictEqual(await quick.evaluate(() => window.assimilisDesktop.ask('focus for 30 minutes on my essay')), { ok: true, answer: 'Focus mode on for 30 minutes.' });
+    await (await find('overlay.html')).waitForFunction(() => /Focus for 30 min on my essay/.test(document.getElementById('caption').textContent), null, { timeout: 8000 });
+    assert.deepStrictEqual(await quick.evaluate(() => window.assimilisDesktop.ask('stop focus')), { ok: true, answer: 'Focus mode is off.' });
+    console.log('ok focus mode starts and stops');
+
+    // The first-run guide: it opened on its own; step through it, the demo draws cards, finishing saves it.
+    const welcome = await find('welcome.html');
+    await welcome.waitForFunction(() => document.querySelector('section.on'));
+    let pages = 0;
+    while (await welcome.evaluate(() => document.getElementById('next').textContent) !== 'Finish') {
+      await welcome.click('#next'); pages++; assert.ok(pages < 10);
+    }
+    assert.equal(await welcome.evaluate(() => document.querySelector('section.on').dataset.step), 'tour');
+    await welcome.click('#tour');
+    await (await find('overlay.html')).waitForFunction(() => window.__overlay.count() >= 3, null, { timeout: 8000 });
+    await welcome.screenshot({ path: path.join(profile, 'welcome.png') });
+    await welcome.click('#next');
+    await new Promise((r) => setTimeout(r, 800));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8')).welcomed, true);
+    console.log('ok the first-run guide walks through, shows a demo on the screen and is remembered');
 
     // The wake word (optional here: it downloads a 41 MB model): its offline model loads in its own window.
     if (process.env.ASSIMILIS_E2E_WAKE === '1') {

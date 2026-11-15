@@ -17,6 +17,8 @@ const DEFAULTS = Object.freeze({
   handsMode: 'ask',      // doing things on this computer: 'ask' (approve each round) or 'auto' (risky steps still ask)
   talkHold: true,        // hold Ctrl+Alt to talk, tap for hands-free (global key hook)
   wakeWord: false,       // "Hey Assimilis" (offline model, downloaded once when switched on)
+  welcomed: false,       // the first-run guide was finished
+  lastBriefing: '',      // the day the morning briefing was given
   offlineSpeech: false,  // offline speech-to-text as the backup when the server cannot transcribe (same model)
   allowApps: []          // apps where rounds run without asking ("Always allow in …"); risky steps still ask
 });
@@ -132,7 +134,9 @@ function cleanSettings(obj) {
   if (obj.handsMode === 'auto' || obj.handsMode === 'ask') out.handsMode = obj.handsMode;
   if (typeof obj.talkHold === 'boolean') out.talkHold = obj.talkHold;
   if (typeof obj.wakeWord === 'boolean') out.wakeWord = obj.wakeWord;
+  if (typeof obj.welcomed === 'boolean') out.welcomed = obj.welcomed;
   if (typeof obj.offlineSpeech === 'boolean') out.offlineSpeech = obj.offlineSpeech;
+  if (typeof obj.lastBriefing === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(obj.lastBriefing)) out.lastBriefing = obj.lastBriefing;
   if (Array.isArray(obj.allowApps)) out.allowApps = obj.allowApps.filter((a) => typeof a === 'string' && a && a.length <= 60 && !isBlockedAppName(a)).map((a) => a.toLowerCase()).slice(0, 30);
   if (typeof obj.deviceId === 'string' && /^[a-z0-9][a-z0-9-]{1,47}$/.test(obj.deviceId)) out.deviceId = obj.deviceId;
   if (obj.quickAnchor && Number.isFinite(obj.quickAnchor.x) && Number.isFinite(obj.quickAnchor.bottom)) out.quickAnchor = { x: Math.round(obj.quickAnchor.x), bottom: Math.round(obj.quickAnchor.bottom) };

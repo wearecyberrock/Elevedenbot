@@ -1,0 +1,94 @@
+// The everyday helper on the desktop: reminders that pop up in character (saved on this computer, repeating if
+// asked), focus mode, and a morning briefing on the first question of the day. Pure functions; node --test covers them.
+const DISTRACTING = /\b(youtube|tiktok|instagram|facebook|netflix|twitter|reddit|twitch|snapchat|x\.com|9gag|primevideo|disney\+)\b/i;
+const REPEATS = ['daily', 'weekdays', 'weekly'];
+
+// "in 10 minutes", "in 2 hours", "at 17:30", an ISO date-time -> a time in ms (or 0).
+function dueTime(spec, now) {
+  const s = String(spec || '').trim().toLowerCase();
+  const n = now || Date.now();
+  let m = s.match(/^in\s+(\d{1,4})\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$/);
+  if (m) {
+    const k = m[2][0] === 's' ? 1e3 : m[2][0] === 'm' ? 6e4 : m[2][0] === 'h' ? 36e5 : 864e5;
+    return n + Number(m[1]) * k;
+  }
+  m = s.match(/^(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/);
+  if (m) {
+    let h = Number(m[1]); const min = Number(m[2] || 0);
+    if (m[3] === 'pm' && h < 12) h += 12; if (m[3] === 'am' && h === 12) h = 0;
+    if (h > 23 || min > 59) return 0;
+    const d = new Date(n); d.setHours(h, min, 0, 0);
+    if (d.getTime() <= n) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+  const t = Date.parse(spec);
+  return Number.isFinite(t) && t > n - 60000 ? t : 0;
+}
+
+// The next time a repeating reminder fires after `at`.
+function nextRepeat(at, repeat) {
+  const d = new Date(at);
+  if (repeat === 'daily') d.setDate(d.getDate() + 1);
+  else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
+  else if (repeat === 'weekdays') { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
+  else return 0;
+  return d.getTime();
+}
+
+function cleanReminder(r, now) {
+  if (!r || typeof r !== 'object') return null;
+  const text = String(r.text || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const at = typeof r.at === 'number' ? r.at : dueTime(r.at || r.in, now);
+  if (!text || !at) return null;
+  return { id: String(r.id || ('rm-' + at.toString(36) + '-' + Math.random().toString(36).slice(2, 6))), text, at, repeat: REPEATS.includes(r.repeat) ? r.repeat : '', done: !!r.done };
+}
+
+// Reminders that are due now; repeating ones move on, the others are marked done.
+function takeDue(list, now) {
+  const due = [];
+  const next = list.map((r) => {
+    if (r.done || r.at > now) return r;
+    due.push(r);
+    const again = r.repeat ? nextRepeat(r.at, r.repeat) : 0;
+    let at = again; while (at && at <= now) at = nextRepeat(at, r.repeat);   // after a long sleep, skip missed ones
+    return at ? Object.assign({}, r, { at }) : Object.assign({}, r, { done: true });
+  });
+  // Done one-off reminders are kept until the next day, then dropped.
+  const dayAgo = now - 864e5;
+  return { due, list: next.filter((r) => !(r.done && r.at < dayAgo)).slice(0, 200) };
+}
+
+function upcomingToday(list, now) {
+  const end = new Date(now); end.setHours(23, 59, 59, 999);
+  return list.filter((r) => !r.done && r.at <= end.getTime()).sort((a, b) => a.at - b.at);
+}
+
+// "focus for 45 minutes (on my report)", "stop focus"
+function parseFocus(text) {
+  const s = String(text || '').trim();
+  if (/^\s*(stop|end|cancel)\s+(the\s+)?focus/i.test(s)) return { stop: true };
+  const m = s.match(/^\s*(?:start\s+)?focus(?:\s+mode)?\s+(?:for\s+)?(\d{1,3})\s*(m|min|mins|minutes|h|hr|hrs|hours?)\b(?:\s+(?:on|for)\s+(.+))?$/i);
+  if (!m) return null;
+  let minutes = Number(m[1]) * (m[2][0].toLowerCase() === 'h' ? 60 : 1);
+  minutes = Math.max(5, Math.min(240, minutes));
+  return { minutes, task: (m[3] || '').trim().slice(0, 80) };
+}
+
+function isDistracting(app, title, task) {
+  const where = String(app || '') + ' ' + String(title || '');
+  const m = where.match(DISTRACTING);
+  if (!m) return false;
+  return !(task && new RegExp('\\b' + m[1].replace(/[.+]/g, '\\$&') + '\\b', 'i').test(task));   // unless that is the task
+}
+
+function isRemindersQuestion(text) { return /^\s*(show|list|what are|whats|what's)\s+(my\s+)?(reminders|to-?dos?)\b/i.test(String(text || '')); }
+
+// The first question of the day (from 4 am) gets a short morning briefing first.
+function briefingDue(lastDay, now) {
+  const d = new Date(now);
+  if (d.getHours() < 4) return false;
+  const today = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  return lastDay !== today ? today : false;
+}
+
+module.exports = { DISTRACTING, dueTime, nextRepeat, cleanReminder, takeDue, upcomingToday, parseFocus, isDistracting, isRemindersQuestion, briefingDue };

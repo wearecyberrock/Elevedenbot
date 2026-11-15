@@ -12,6 +12,7 @@ public class AssimilisFront { [DllImport("user32.dll")] public static extern Int
 $h = [AssimilisFront]::GetForegroundWindow(); $procId = 0; [void][AssimilisFront]::GetWindowThreadProcessId($h, [ref]$procId)
 $app = (Get-Process -Id $procId).ProcessName
 $out = [ordered]@{ app = $app; title = ''; controls = @() }
+if ($env:ASSIMILIS_ONLY_APP -eq '1') { $out.title = [string](Get-Process -Id $procId).MainWindowTitle }
 if ($env:ASSIMILIS_ONLY_APP -ne '1') {
   $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
   $out.title = $root.Current.Name
@@ -173,7 +174,10 @@ function macActArgs(control, mode, text) {
     env: { AI: String(control.i), ATYPE: control.type, ANAME: control.name, AMODE: mode, ATEXT: mode === 'fill' ? String(text || '') : '' } };
 }
 
+// The front app and its window title on a Mac (focus mode).
+const MAC_FRONT_TITLE = ['-e', 'tell application "System Events" to set p to first application process whose frontmost is true', '-e', 'tell application "System Events" to return (name of p) & "|" & (name of front window of p)'];
+
 // The front app on a Mac (System Events), for the never-touch check.
 const MAC_FRONT = ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'];
 
-module.exports = { SELECT_SCRIPT, selectArgs, SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, MAC_READ, MAC_ACT, args, actArgs, macReadArgs, macActArgs, parse, MAC_FRONT };
+module.exports = { MAC_FRONT_TITLE, SELECT_SCRIPT, selectArgs, SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, MAC_READ, MAC_ACT, args, actArgs, macReadArgs, macActArgs, parse, MAC_FRONT };

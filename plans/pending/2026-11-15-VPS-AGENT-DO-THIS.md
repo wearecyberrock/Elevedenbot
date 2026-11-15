@@ -216,6 +216,29 @@ cd /opt/assimilis/components/assimilis-desktop && node --test test/*.test.js
   * Ctrl+Shift+Alt+E and drag a box;
   * Tray > Wake word on, then "Hey Assimilis".
 
+## 13. Jarvis desktop: natural voice on the server (added 2026-11-15)
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+Install the free natural voice the desktop speaks with (Microsoft Edge voices, no key), into the World's own
+Python environment (the one `assimilis-webui.service` runs):
+```bash
+sudo -u assimilis /opt/assimilis/webui/.venv/bin/pip install edge-tts
+```
+* If the environment lives somewhere else, use the `pip` next to the `python` in the service's `ExecStart`.
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+```bash
+cd /opt/assimilis/components/assimilis-desktop && node --test test/*.test.js
+```
+* Check that signed in, `POST /api/tts` with `{"text":"hello"}` returns audio. A 401 when signed out is correct.
+* World cache version: **0.47.0**.
+* The desktop updates itself. **Owner, try:**
+  * "remind me in 2 minutes to stretch";
+  * "focus for 30 minutes on my report", then open YouTube;
+  * Tray > Welcome guide.
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).
