@@ -99,3 +99,14 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #ink polyline { fill: none; stroke: #52b58f; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px #52b58f); opacity: .95; transition: opacity 2s ease; }
 #ink.done polyline { opacity: 0; } #ink.closed polyline { fill: rgba(82,181,143,.10); stroke-width: 5; opacity: 1; transition: opacity 2.4s ease .3s; }
 #ink.closed.done polyline { opacity: 0; }
+
+/* Ink marks (hand-drawn, one after another). */
+#marks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#marks .mk path:not(.spot) { fill: none; stroke: #52b58f; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 5px #52b58f); transition: stroke-dashoffset .7s ease-out; }
+#marks .mk.drawn path:not(.spot) { stroke-dashoffset: 0 !important; }
+#marks .mk-cross path { stroke: #e61478 !important; filter: drop-shadow(0 0 5px #e61478) !important; }
+#marks .spot { fill: rgba(4, 10, 12, 0.55); opacity: 0; transition: opacity .5s ease; } #marks .mk.drawn .spot { opacity: 1; }
+#marks circle { fill: rgba(10,30,32,.9); stroke: #52b58f; stroke-width: 2; }
+#marks text { fill: #e6f4ee; font: 600 15px ui-monospace, "Cascadia Mono", Consolas, monospace; paint-order: stroke; stroke: rgba(4,10,12,.8); stroke-width: 3px; }
+#marks .mk.fade { opacity: 0; transition: opacity 1.1s ease; }
+@media (prefers-reduced-motion: reduce) { #marks .mk path { transition: none !important; } }

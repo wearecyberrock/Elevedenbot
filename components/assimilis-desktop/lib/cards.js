@@ -18,9 +18,13 @@ const HINT = [
   '{"type":"maths","title":"…","steps":[{"expr":"2x + 3 = 11","note":"…"}]} (2-10 steps, plain text maths),',
   '{"type":"reminders","title":"…","items":[{"text":"…","due":"today 5pm","done":false}]} (what they asked you to remind them),',
   '{"type":"point","x":0.5,"y":0.3,"label":"…"} (x and y are fractions of the screen; only when you know where something is).',
+  'To draw on the screen like a teacher (only when you know where things are), add marks in the order you talk about them:',
+  '{"type":"mark","kind":"circle|box|underline|arrow|number|tick|cross|spotlight|label","x":0-1,"y":0-1,"w":0-1,"h":0-1,"x2":0-1,"y2":0-1,"n":1,"text":"…"}',
+  '(x,y,w,h = the area as fractions of the screen; arrow goes from x,y to x2,y2; number shows n; label writes text). At most 8 marks.',
   'The caption is one sentence shown at the bottom. Never mention the block.</desktop_hint>'
 ].join(' ');
 
+const MARKS = ['circle', 'box', 'underline', 'arrow', 'number', 'tick', 'cross', 'spotlight', 'label'];
 const LIMITS = { cards: 4, title: 40, text: 400, caption: 220, steps: 6, items: 8, label: 40, note: 80 };
 const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
 
@@ -84,6 +88,14 @@ function cleanCard(c) {
     const items = (Array.isArray(c.items) ? c.items : []).slice(0, 8).map((i) => ({ text: clip(i && i.text, LIMITS.note), due: clip(i && i.due, 30), done: !!(i && i.done) })).filter((i) => i.text);
     return items.length ? { type: 'reminders', title: title || 'reminders', items } : null;
   }
+  if (c.type === 'mark') {
+    const f = (v) => { const n = Number(v); return n >= 0 && n <= 1 ? n : null; };
+    const x = f(c.x), y = f(c.y);
+    if (!MARKS.includes(c.kind) || x == null || y == null) return null;
+    const m = { type: 'mark', kind: c.kind, x, y, w: f(c.w) || 0.06, h: f(c.h) || 0.04, text: clip(c.text, 40), n: Math.max(1, Math.min(99, Math.round(Number(c.n) || 1))) };
+    if (c.kind === 'arrow') { m.x2 = f(c.x2); m.y2 = f(c.y2); if (m.x2 == null || m.y2 == null) return null; }
+    return m;
+  }
   if (c.type === 'point') {
     const x = Number(c.x), y = Number(c.y);
     if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return null;
@@ -102,7 +114,8 @@ function extractCards(answer) {
   if (m) {
     try {
       const data = JSON.parse(m[1].trim().replace(/^```(?:json)?|```$/g, ''));
-      cards = (Array.isArray(data.cards) ? data.cards : []).map(cleanCard).filter(Boolean).slice(0, LIMITS.cards);
+      const all = (Array.isArray(data.cards) ? data.cards : []).map(cleanCard).filter(Boolean);
+      cards = all.filter((x) => x.type !== 'mark').slice(0, LIMITS.cards).concat(all.filter((x) => x.type === 'mark').slice(0, 8));
       caption = clip(data.caption, LIMITS.caption);
     } catch (_) { /* a broken block: just the words */ }
   }

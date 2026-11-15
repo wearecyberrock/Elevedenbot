@@ -91,13 +91,13 @@
   }
 
   function update() {
-    const n = document.querySelectorAll('.card').length + pointsEl.children.length;
+    const n = document.querySelectorAll('.card').length + pointsEl.children.length + (typeof marksSvg !== 'undefined' ? marksSvg.children.length : 0);
     $('count').textContent = String(n);
     if (!n && !$('caption').textContent) capWrap.hidden = true;
   }
   function clearAll() {
     document.querySelectorAll('.card').forEach((c) => c.remove());
-    pointsEl.innerHTML = ''; $('caption').textContent = ''; capWrap.hidden = true; bubble.hidden = true;
+    pointsEl.innerHTML = ''; marksSvg.innerHTML = ''; $('caption').textContent = ''; capWrap.hidden = true; bubble.hidden = true;
     try { speechSynthesis.cancel(); } catch (_) {}
     update();
   }
@@ -129,8 +129,42 @@
     } catch (_) {}
   }
 
+  // Ink marks: drawn one after another (a beat each), like a teacher at a whiteboard; they fade after a while.
+  const marksSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); marksSvg.id = 'marks'; document.body.appendChild(marksSvg);
+  let markBeat = 0;
+  function drawMark(m) {
+    const W = window.innerWidth, H = window.innerHeight, NS = 'http://www.w3.org/2000/svg';
+    const x = m.x * W, y = m.y * H, w = m.w * W, h = m.h * H;
+    const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'mk mk-' + m.kind);
+    const path = (d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); g.appendChild(p); return p; };
+    const wob = (v) => v + (Math.random() - 0.5) * 3;                     // a hand-drawn wobble
+    if (m.kind === 'circle') { const rx = w / 2 + 10, ry = h / 2 + 8, cx = x + w / 2, cy = y + h / 2; let d = ''; for (let i = 0; i <= 26; i++) { const a = (i / 24) * Math.PI * 2 - 0.4; d += (i ? 'L' : 'M') + wob(cx + rx * Math.cos(a)) + ' ' + wob(cy + ry * Math.sin(a)); } path(d); }
+    else if (m.kind === 'box') path(`M${wob(x - 6)} ${wob(y - 6)} L${wob(x + w + 6)} ${wob(y - 6)} L${wob(x + w + 6)} ${wob(y + h + 6)} L${wob(x - 6)} ${wob(y + h + 6)} Z`);
+    else if (m.kind === 'underline') path(`M${x} ${wob(y + h + 4)} Q${x + w / 2} ${wob(y + h + 9)} ${x + w} ${wob(y + h + 3)}`);
+    else if (m.kind === 'arrow') { const x2 = m.x2 * W, y2 = m.y2 * H, a = Math.atan2(y2 - y, x2 - x); path(`M${x} ${y} Q${(x + x2) / 2 + 20} ${(y + y2) / 2 - 20} ${x2} ${y2}`); path(`M${x2 - 16 * Math.cos(a - 0.45)} ${y2 - 16 * Math.sin(a - 0.45)} L${x2} ${y2} L${x2 - 16 * Math.cos(a + 0.45)} ${y2 - 16 * Math.sin(a + 0.45)}`); }
+    else if (m.kind === 'tick') path(`M${x} ${y + h * 0.55} L${x + w * 0.35} ${y + h} L${x + w} ${y}`);
+    else if (m.kind === 'cross') { path(`M${x} ${y} L${x + w} ${y + h}`); path(`M${x + w} ${y} L${x} ${y + h}`); }
+    else if (m.kind === 'spotlight') {
+      const r = document.createElementNS(NS, 'path');
+      r.setAttribute('d', `M0 0H${W}V${H}H0Z M${x - 8} ${y - 8}v${h + 16}h${w + 16}v${-(h + 16)}Z`); r.setAttribute('fill-rule', 'evenodd'); r.setAttribute('class', 'spot'); g.appendChild(r);
+    }
+    if (m.kind === 'number' || m.kind === 'label') {
+      const t = document.createElementNS(NS, 'text');
+      t.setAttribute('x', m.kind === 'number' ? x : x + w + 10); t.setAttribute('y', m.kind === 'number' ? y : y + h / 2 + 6);
+      t.textContent = m.kind === 'number' ? String(m.n) : m.text;
+      if (m.kind === 'number') { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', x); c.setAttribute('cy', y - 6); c.setAttribute('r', 15); g.appendChild(c); t.setAttribute('text-anchor', 'middle'); }
+      g.appendChild(t);
+    }
+    g.querySelectorAll('path:not(.spot)').forEach((p) => { const L = p.getTotalLength ? p.getTotalLength() : 400; p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
+    marksSvg.appendChild(g); update(); if (capWrap.hidden) capWrap.hidden = false;
+    requestAnimationFrame(() => g.classList.add('drawn'));
+    setTimeout(() => { g.classList.add('fade'); setTimeout(() => { g.remove(); update(); }, 1200); }, 25000);
+  }
+
   function show(data) {
+    markBeat = 0;
     (data.cards || []).forEach((c) => {
+      if (c.type === 'mark') { const m = c; setTimeout(() => drawMark(m), 650 * markBeat++); return; }
       if (c.type === 'point') {
         const p = document.createElement('div');
         p.className = 'pt'; p.style.left = (c.x * 100) + '%'; p.style.top = (c.y * 100) + '%';

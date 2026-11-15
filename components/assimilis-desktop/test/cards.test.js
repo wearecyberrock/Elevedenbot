@@ -66,3 +66,13 @@ test('flow, quiz, maths and reminder cards are checked', () => {
   assert.equal(c.cleanCard({ type: 'maths', steps: [{ expr: '2x+3=11' }, { expr: 'x=4', note: 'divide' }] }).steps[1].note, 'divide');
   assert.equal(c.cleanCard({ type: 'reminders', items: [{ text: 'Call Hi-Lo', due: '5pm', done: 1 }] }).items[0].done, true);
 });
+
+test('ink marks are checked and do not count as cards', () => {
+  assert.equal(c.cleanCard({ type: 'mark', kind: 'circle', x: 0.5, y: 0.5, w: 0.1, h: 0.05 }).kind, 'circle');
+  assert.equal(c.cleanCard({ type: 'mark', kind: 'arrow', x: 0.1, y: 0.1 }), null);                 // an arrow needs an end
+  assert.equal(c.cleanCard({ type: 'mark', kind: 'laser', x: 0.1, y: 0.1 }), null);
+  assert.equal(c.cleanCard({ type: 'mark', kind: 'box', x: 1.5, y: 0.1 }), null);
+  const many = c.extractCards('Hi. <desktop_cards>{"cards":[' + Array(6).fill('{"type":"note","text":"x"}').concat(Array(10).fill('{"type":"mark","kind":"tick","x":0.1,"y":0.1}')).join(',') + ']}</desktop_cards>');
+  assert.equal(many.cards.filter((x) => x.type === 'note').length, 4);
+  assert.equal(many.cards.filter((x) => x.type === 'mark').length, 8);
+});
