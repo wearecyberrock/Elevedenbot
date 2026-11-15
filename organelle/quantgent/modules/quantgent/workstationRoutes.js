@@ -10,6 +10,13 @@ const {
 const { analyzeCandles, validateCandles } = require("./chartAnalysis");
 const { reconcile } = require("./reconciliation");
 const { compareStrategies } = require("./strategyComparison");
+const { detectAllPatterns } = require("./patterns");
+const { scoreConfluence } = require("./confluenceEngine");
+const { generatePineScript } = require("./pineGenerator");
+const { PlotHistoryStore } = require("./plotHistoryStore");
+const { PatternPerformance } = require("./patternPerformance");
+const { analyzeWithAI } = require("./aiAnalyzer");
+
 function registerWorkstation(app, ctx) {
   const {
     accounts,
@@ -21,15 +28,22 @@ function registerWorkstation(app, ctx) {
     startSession,
     stopEngine,
     sanitizeRisk,
-    options,
+    options = {},
   } = ctx;
   const workspace =
     options.workspace ||
     new WorkspaceStore(path.join(accounts.dir, "workspaces"));
+  const plotHistory =
+    options.plotHistory ||
+    new PlotHistoryStore({ stateDir: accounts?.dir || null });
+  const patternPerformance =
+    options.patternPerformance ||
+    new PatternPerformance({ stateDir: accounts?.dir || null });
   const quotes = new Map(),
     busy = ctx.operationLocks,
     limits = new Map(),
     marketCache = new Map(),
+    snapshotCache = options.snapshotCache || new Map(),
     json = express.json({ limit: "1mb" });
   function throttle(u, lane, ms) {
     const key = u.email + ":" + lane,
@@ -54,6 +68,40 @@ function registerWorkstation(app, ctx) {
     } finally {
       client.close();
     }
+  }
+  function enrichCandles(symbol, candles, granularity) {
+    let detection = null;
+    let confluence = null;
+    let pineScript = "";
+    try {
+      const prev = snapshotCache.get(symbol + ":" + granularity);
+      detection = detectAllPatterns(candles, {
+        symbol,
+        previousPatterns: prev?.detection?.patterns,
+      });
+      confluence = scoreConfluence(candles, {
+        symbol,
+        detection,
+        patternPerformance,
+      });
+      pineScript = generatePineScript({
+        symbol,
+        timeframe: String(granularity) + "s",
+        candles,
+        detection,
+        confluence,
+      });
+      snapshotCache.set(symbol + ":" + granularity, {
+        candles,
+        detection,
+        confluence,
+        pineScript,
+        at: Date.now(),
+      });
+    } catch {
+      // keep endpoint resilient on short or degenerate fixtures
+    }
+    return { detection, confluence, pineScript };
   }
   app.get("/api/quant/chart-lib.js", (req, res) =>
     res.sendFile(
@@ -97,6 +145,7 @@ function registerWorkstation(app, ctx) {
       if (isEquitySymbol(symbol)) {
         const item = workspace.get(u.email).imports[symbol];
         if (!item) throw new Error("Import OHLCV data for this equity first.");
+        const enriched = enrichCandles(symbol, item.candles, 86400);
         res.json({
           symbol,
           source: item.source,
@@ -105,6 +154,9 @@ function registerWorkstation(app, ctx) {
           importedAt: item.importedAt,
           candles: item.candles,
           analysis: analyzeCandles(item.candles),
+          patterns: enriched.detection,
+          confluence: enriched.confluence,
+          pineScript: enriched.pineScript,
           asOf: item.candles.at(-1).time,
         });
         return;
@@ -135,6 +187,7 @@ function registerWorkstation(app, ctx) {
       );
       if (candles.length < 30)
         throw new Error("Not enough closed broker candles for chart analysis.");
+      const enriched = enrichCandles(symbol, candles, granularity);
       res.json({
         symbol,
         source: "Deriv WebSocket historical candles",
@@ -143,8 +196,117 @@ function registerWorkstation(app, ctx) {
         granularity,
         candles,
         analysis: analyzeCandles(candles),
+        patterns: enriched.detection,
+        confluence: enriched.confluence,
+        pineScript: enriched.pineScript,
         asOf: candles.at(-1).time,
         observedAt: Date.now(),
+      });
+    }),
+  );
+  app.get(
+    "/api/quant/patterns",
+    wrap(async (req, res) => {
+      need(req);
+      const symbol = String(req.query.symbol || "frxXAUUSD");
+      const granularity = Number(req.query.granularity || 900);
+      const liveEngine = engines.get(need(req).email)?.engine;
+      let snap = snapshotCache.get(symbol + ":" + granularity);
+      if (!snap && liveEngine?.symbol === symbol && liveEngine?.candles?.length >= 25) {
+        const enriched = enrichCandles(symbol, liveEngine.candles, liveEngine.granularity);
+        snap = { candles: liveEngine.candles, ...enriched };
+      }
+      res.json({
+        symbol,
+        granularity,
+        patterns: snap?.detection || null,
+        confluence: snap?.confluence || null,
+        pineScript: snap?.pineScript || "",
+      });
+    }),
+  );
+  app.get(
+    "/api/quant/plot-history",
+    wrap((req, res) => {
+      need(req);
+      if (req.query.snapshotId) {
+        const entry = plotHistory.getById(String(req.query.snapshotId));
+        if (!entry) return res.status(404).json({ error: "Snapshot not found" });
+        return res.json({ snapshot: entry });
+      }
+      const limit = Math.min(200, Math.max(1, Number(req.query.limit || 30)));
+      const symbol = req.query.symbol ? String(req.query.symbol) : null;
+      const withOutcomeOnly = req.query.withOutcomeOnly === "true" || req.query.withOutcomeOnly === "1";
+      const includePine = req.query.includePine !== "false" && req.query.includePine !== "0";
+      res.json({
+        entries: plotHistory.query({ limit, symbol, withOutcomeOnly, includePine }),
+      });
+    }),
+  );
+  app.get(
+    "/api/quant/pattern-performance",
+    wrap((req, res) => {
+      need(req);
+      res.json(patternPerformance.getReport());
+    }),
+  );
+  app.post(
+    "/api/quant/ai-analyze-history",
+    json,
+    wrap(async (req, res) => {
+      const u = need(req);
+      const symbol = String(req.body?.symbol || "frxXAUUSD");
+      const granularity = Number(req.body?.granularity || 900);
+      const candlesInput = Array.isArray(req.body?.candles) ? validateCandles(req.body.candles) : null;
+      const liveEngine = engines.get(u.email)?.engine;
+      const snap = candlesInput?.length >= 25
+        ? enrichCandles(symbol, candlesInput, granularity)
+        : snapshotCache.get(symbol + ":" + granularity) ||
+          (liveEngine?.candles?.length >= 25
+            ? enrichCandles(liveEngine.symbol, liveEngine.candles, liveEngine.granularity)
+            : null);
+
+      const detection = snap?.detection || liveEngine?.lastDetection || null;
+      const confluence = snap?.confluence || liveEngine?.lastConfluence || null;
+      const pineScript = snap?.pineScript || liveEngine?.lastPineScript || "";
+      const historicalSummaries = plotHistory.summarizeForAI(Number(req.body?.historyLimit || 12));
+      const performanceReport = patternPerformance.getReport();
+
+      const analysis = await analyzeWithAI(
+        {
+          symbol,
+          timeframe: String(granularity) + "s",
+          detection,
+          confluence,
+          pineScript,
+          historicalSummaries,
+          performanceReport,
+        },
+        { llm: options.aiLlm || null }
+      );
+
+      if (detection && req.body?.recordSnapshot !== false) {
+        plotHistory.recordSnapshot({
+          symbol,
+          timeframe: String(granularity) + "s",
+          barTime: detection.barTime,
+          price: detection.price,
+          detection,
+          confluence,
+          pineScript,
+          aiVerdict: analysis,
+          reason: "ai_history_review",
+        });
+      }
+
+      res.json({
+        symbol,
+        granularity,
+        analysis,
+        confluence,
+        pineScript,
+        historyCount: historicalSummaries.length,
+        performance: performanceReport,
       });
     }),
   );

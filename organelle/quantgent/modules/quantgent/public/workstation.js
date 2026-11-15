@@ -64,7 +64,19 @@
     lastState = null,
     toastTimer = null,
     datasetRevision = 0,
-    marketRequest = 0;
+    marketRequest = 0,
+    markerApi = null,
+    markerSeries = null;
+  const enabledPatternCats = new Set([
+    "harmonic",
+    "classical",
+    "candlestick",
+    "smc",
+    "support_resistance",
+    "elliott_wyckoff",
+    "indicator",
+    "volume_liquidity",
+  ]);
   const names = {
     R_10: "Volatility 10",
     R_25: "Volatility 25",
@@ -331,6 +343,7 @@
     if (!market || !chart) return;
     clearOverlays();
     const a = market.analysis;
+    const allMarkers = [];
     if (showStructure && a) {
       a.levels
         .slice(0, 4)
@@ -358,6 +371,45 @@
           true,
         );
     }
+    const pat = market.patterns;
+    if (pat?.overlays) {
+      for (const ln of (pat.overlays.lines || []).filter((x) => enabledPatternCats.has(x.category)).slice(-28)) {
+        if (ln.from && ln.to && Number(ln.from.time) < Number(ln.to.time)) {
+          line([ln.from, ln.to], ln.color || "#60a5fa", Boolean(ln.dashed));
+        }
+      }
+      for (const z of (pat.overlays.zones || []).filter((x) => enabledPatternCats.has(x.category)).slice(-14)) {
+        if (Number(z.fromTime) < Number(z.toTime)) {
+          line([{ time: z.fromTime, value: z.top }, { time: z.toTime, value: z.top }], z.borderColor || "#a78bfa", false);
+          line([{ time: z.fromTime, value: z.bottom }, { time: z.toTime, value: z.bottom }], z.borderColor || "#a78bfa", true);
+        }
+      }
+      for (const m of (pat.overlays.markers || []).filter((x) => enabledPatternCats.has(x.category)).slice(-18)) {
+        if (Number.isFinite(Number(m.time))) {
+          allMarkers.push({
+            time: Number(m.time),
+            position: m.position === "aboveBar" ? "aboveBar" : "belowBar",
+            color: m.color || "#60a5fa",
+            shape: m.shape || "circle",
+            text: String(m.text || m.name || "").slice(0, 18),
+          });
+        }
+      }
+    }
+    const conf = market.confluence;
+    if (conf && (conf.verdict === "BUY" || conf.verdict === "SELL")) {
+      level(conf.entryPrice, `Conf ${conf.verdict} (${conf.netScore})`, "#60a5fa", 0);
+      level(conf.stopLoss, "Conf SL", "#ff6b81", 2);
+      level(conf.takeProfit, `Conf TP (${conf.riskReward}R)`, "#3dd9a4", 2);
+    }
+    try {
+      allMarkers.sort((x, y) => x.time - y.time);
+      if (window.LightweightCharts?.createSeriesMarkers && (!markerApi || markerSeries !== candleSeries)) {
+        markerApi = window.LightweightCharts.createSeriesMarkers(candleSeries, []);
+        markerSeries = candleSeries;
+      }
+      markerApi?.setMarkers(allMarkers);
+    } catch (_) {}
     for (const d of workspace.drawings[symbol] || []) {
       if (d.kind === "horizontal")
         level(d.points[0].price, d.label || "My level", "#deb675", 0);
@@ -367,6 +419,88 @@
           "#deb675",
         );
     }
+  }
+  function renderConfluenceAndPine(data) {
+    const conf = data?.confluence;
+    const pat = data?.patterns;
+    if ($("confluenceVerdictBadge")) {
+      const v = conf?.verdict || "WAIT";
+      text("confluenceVerdictBadge", `CONFLUENCE: ${v} (${conf?.netScore ?? 0})`);
+      $("confluenceVerdictBadge").className =
+        "badge " + (v === "BUY" ? "connected" : v === "SELL" ? "live" : "");
+    }
+    if ($("patternSummaryText")) {
+      if (pat?.counts) {
+        const activeList = (pat.patterns || []).slice(0, 6).map((p) => `${p.name} [${p.status}]`).join(" · ");
+        text(
+          "patternSummaryText",
+          `${pat.counts.total} active patterns (${pat.counts.bullish}↑ / ${pat.counts.bearish}↓ out of ${pat.counts.catalogSize} rules)` +
+            (activeList ? ` — ${activeList}` : ""),
+        );
+      } else {
+        text("patternSummaryText", "No patterns detected on current window.");
+      }
+    }
+    if ($("dataQualityNotice")) {
+      const dq = pat?.dataQuality;
+      const mtf = conf?.mtf ? `MTF (${conf.mtf.source}): ${conf.mtf.bullCount}↑ / ${conf.mtf.bearCount}↓` : "";
+      text("dataQualityNotice", [mtf, dq?.note].filter(Boolean).join(" · "));
+    }
+    if ($("pineCodeOut") && data?.pineScript) {
+      text("pineCodeOut", data.pineScript);
+    }
+  }
+  function renderPerfTable(rep) {
+    if (!$("patternPerfRows")) return;
+    if ($("perfSummaryBadge")) {
+      text("perfSummaryBadge", `${rep?.totalTrackedPatterns || 0} TRACKED · ${rep?.demotedCount || 0} DEMOTED`);
+    }
+    const rows = (rep?.patterns || []).slice(0, 20).map((p) => [
+      p.name,
+      p.category,
+      String(p.trades),
+      p.winRatePct + "%",
+      String(p.expectancy),
+      p.dynamicWeight + "x",
+      p.demoted ? "DEMOTED" : p.boosted ? "BOOSTED" : "ACTIVE",
+    ]);
+    if (rows.length) renderTable("patternPerfRows", rows);
+  }
+  async function refreshPatternPanels() {
+    try {
+      const [hist, perf] = await Promise.all([
+        api("plot-history?limit=15&symbol=" + encodeURIComponent(symbol)).catch(() => null),
+        api("pattern-performance").catch(() => null),
+      ]);
+      if (hist?.entries && $("plotHistoryList")) {
+        const target = $("plotHistoryList");
+        target.replaceChildren();
+        if (!hist.entries.length) {
+          target.textContent = "No historical plot snapshots recorded yet.";
+        } else {
+          for (const e of hist.entries) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "plot-hist-item";
+            const outcomeTxt = e.outcome
+              ? `Outcome: ${e.outcome.win ? "WIN" : "LOSS"} (${Number(e.outcome.pnl).toFixed(2)})`
+              : "Pending / Observation";
+            const head = document.createElement("strong");
+            head.textContent = `${e.verdict} (${e.netScore ?? 0}) · ${new Date((e.barTime || 0) * 1000).toLocaleString()} · ${outcomeTxt}`;
+            const sub = document.createElement("span");
+            sub.className = "small muted";
+            sub.textContent = `${(e.patterns || []).length} patterns · ${(e.agreeingCategories || []).join(", ") || "none"}`;
+            btn.append(head, sub);
+            btn.onclick = () => {
+              if ($("pineCodeOut") && e.pineScript) text("pineCodeOut", e.pineScript);
+              toast("Loaded historical Pine Script plot snapshot " + e.snapshotId);
+            };
+            target.append(btn);
+          }
+        }
+      }
+      if (perf) renderPerfTable(perf);
+    } catch {}
   }
   async function loadMarket({ fit = true } = {}) {
     if (!user) return;
@@ -392,6 +526,8 @@
       emaSeries[0].setData(showEma ? emaData(data.candles, 20) : []);
       emaSeries[1].setData(showEma ? emaData(data.candles, 50) : []);
       renderOverlays();
+      renderConfluenceAndPine(data);
+      void refreshPatternPanels();
       if (fit) chart.timeScale().fitContent();
       $("chartEmpty").hidden = true;
       text(
@@ -450,6 +586,70 @@
         s.setData(showEma ? emaData(market.candles, i ? 50 : 20) : []),
       );
   };
+  document.querySelectorAll("[data-pat-cat]").forEach((btn) => {
+    btn.onclick = () => {
+      const cat = btn.dataset.patCat;
+      if (enabledPatternCats.has(cat)) enabledPatternCats.delete(cat);
+      else enabledPatternCats.add(cat);
+      btn.classList.toggle("selected", enabledPatternCats.has(cat));
+      renderOverlays();
+    };
+  });
+  if ($("copyPineBtn")) {
+    $("copyPineBtn").onclick = async () => {
+      const code = $("pineCodeOut")?.textContent || "";
+      try {
+        await navigator.clipboard.writeText(code);
+        toast("Copied TradingView Pine Script v5 to clipboard.");
+      } catch {
+        toast("Select and copy the Pine Script code block.");
+      }
+    };
+  }
+  if ($("downloadPineBtn")) {
+    $("downloadPineBtn").onclick = () => {
+      const code = $("pineCodeOut")?.textContent || "";
+      const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `quantgent-${symbol}-${$("timeframe").value}s.pine`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+  }
+  if ($("loadPlotHistoryGo")) {
+    $("loadPlotHistoryGo").onclick = refreshPatternPanels;
+  }
+  if ($("aiAnalyzeHistoryGo")) {
+    $("aiAnalyzeHistoryGo").onclick = async () => {
+      const btn = $("aiAnalyzeHistoryGo");
+      const out = $("aiHistoryOut");
+      btn.disabled = true;
+      out.hidden = false;
+      out.textContent = "Analyzing current Pine Script plot + historical outcomes…";
+      try {
+        const res = await api("ai-analyze-history", {
+          symbol,
+          granularity: Number($("timeframe").value),
+          candles: market?.candles || undefined,
+        });
+        const a = res.analysis || {};
+        out.textContent =
+          `AI Verdict: ${a.verdict || "WAIT"} (${a.confidence ?? 0}%)\n` +
+          `Provider: ${a.provider || "deterministic"}\n` +
+          `Reasoning: ${a.reasoning || ""}\n\n` +
+          `Historical Lessons:\n- ${(a.historicalLessons || []).join("\n- ")}\n\n` +
+          `Pattern Adjustments:\n- ${(a.patternAdjustmentHints || []).join("\n- ")}\n\n` +
+          `Invalidation: ${a.invalidation || "—"}\n` +
+          `Cannot Establish: ${a.uncertainty || "—"}`;
+        void refreshPatternPanels();
+      } catch (e) {
+        out.textContent = "AI history analysis failed: " + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
   function drawingMode(mode) {
     drawMode = drawMode === mode ? null : mode;
     firstPoint = null;
@@ -593,6 +793,12 @@
     }
     $("adaptiveRisk").disabled = !!st.running;
     renderStats(st.stats);
+    if ($("riskStateBadge") && st.risk) {
+      const lbl = st.risk.stateLabel || (st.risk.killSwitch ? "KILL SWITCH" : st.risk.coolingOff ? "COOLDOWN" : st.risk.recoveryMode ? "RECOVERY 0.5x" : "ACTIVE");
+      text("riskStateBadge", "RISK: " + lbl);
+      $("riskStateBadge").className = "badge " + (lbl === "ACTIVE" ? "connected" : "live");
+    }
+    if (st.patternPerformance) renderPerfTable(st.patternPerformance);
     text(
       "sessionState",
       st.inTrade

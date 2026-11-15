@@ -6,8 +6,11 @@ const {backtest}=require('./modules/quantgent/backtest');
 const {listStrategies}=require('./modules/quantgent/strategies');
 const {SYMBOLS}=require('./modules/quantgent/quantRoutes');
 const {catalog}=require('./modules/quantgent/markets');
+const {detectAllPatterns}=require('./modules/quantgent/patterns');
+const {scoreConfluence}=require('./modules/quantgent/confluenceEngine');
+const {generatePineScript}=require('./modules/quantgent/pineGenerator');
 const FIXED_RISK={maxStakePctPerTrade:1,dailyLossLimitPct:2,maxDrawdownPct:5,maxTradesPerDay:50,maxConsecutiveLosses:3,coolOffMinutes:30,tradeCooldownSeconds:60};
-function createOwnerWorkstation({controller,credentials,stateDir,store,marketClientFactory,brokerClientFactory,redact}){
+function createOwnerWorkstation({controller,credentials,stateDir,store,marketClientFactory,brokerClientFactory,redact,plotHistory=null,patternPerformance=null}){
  const app=express(),json=express.json({limit:'256kb'}),locks=new Set();
  app.disable('x-powered-by');
  app.use((_q,r,next)=>{r.setHeader('Cache-Control','no-store');r.setHeader('X-Content-Type-Options','nosniff');next();});
@@ -49,9 +52,17 @@ function createOwnerWorkstation({controller,credentials,stateDir,store,marketCli
   if(previous&&Date.now()-previous.at<10000)pending=previous.promise;else{pending=withPublic(c=>c.history(symbol,{count:300,style:'candles',granularity}));cache.set(key,{at:Date.now(),promise:pending});}
   let rows;try{rows=await pending;}catch(e){cache.delete(key);throw e;}
   const candles=validateCandles(rows).filter(c=>c.time+granularity<=Date.now()/1000);if(candles.length<30)throw Error('Insufficient closed broker candles');
-  let bot=null;try{bot=require('./modules/quantgent/structure').overlay(candles);}catch{}r.json({symbol,source:'Deriv public market data',execution:true,granularity,candles,analysis:analyzeCandles(candles),bot,asOf:candles.at(-1).time,observedAt:Date.now()});
+  let bot=null;try{bot=require('./modules/quantgent/structure').overlay(candles);}catch{}
+  let patterns=null,confluence=null,pineScript='';
+  try{
+   patterns=detectAllPatterns(candles,{symbol});
+   confluence=scoreConfluence(candles,{symbol,detection:patterns,patternPerformance});
+   pineScript=generatePineScript({symbol,timeframe:String(granularity)+'s',candles,detection:patterns,confluence});
+   snapshotCache.set(symbol+':'+granularity,{candles,detection:patterns,confluence,pineScript,at:Date.now()});
+  }catch{}
+  r.json({symbol,source:'Deriv public market data',execution:true,granularity,candles,analysis:analyzeCandles(candles),bot,patterns,confluence,pineScript,asOf:candles.at(-1).time,observedAt:Date.now()});
  }));
- const cache=new Map();
+ const cache=new Map(),snapshotCache=new Map();
  app.get('/api/quant/history',wrap(async(q,r)=>{const symbol=String(q.query.symbol||catalog.primary()),end=q.query.end?Number(q.query.end):'latest';if(!catalog.isValid(symbol)||end!=='latest'&&(!Number.isInteger(end)||end<1||end>Date.now()/1000+60))throw Error('Invalid history request');const data=await withPublic(c=>c.history(symbol,{count:5000,end}));r.json({...data,symbol,source:'Deriv public historical ticks',downloadedAt:Date.now()});}));
  app.post('/api/quant/backtest',json,wrap((q,r)=>r.json(backtest({...q.body,risk:FIXED_RISK}))));
  let streams=0;const closers=new Set();
@@ -68,7 +79,7 @@ function createOwnerWorkstation({controller,credentials,stateDir,store,marketCli
   catch{emit('feed-error',{message:'Live feed unavailable; no replacement data generated'});end();}
  });
  const stateStore={load:(email,id)=>store.load(email,id),save:(email,id,value)=>{const old=store.load(email,id);store.save(email,id,{...value,...(value.policy?{}:old?.policy?{policy:old.policy}:{})});if(old?.pendingTrade&&!value.pendingTrade)controller.acceptReconciledState();}};
- registerWorkstation(app,{accounts:{dir:stateDir,derivToken:()=>credentials.DERIV_PAT,_save(){}},engines,stateStore,clientFactory:brokerClientFactory,need,wrap,sanitizeRisk:()=>controller.fixedRisk(),operationLocks:locks,options:{},
+ registerWorkstation(app,{accounts:{dir:stateDir,derivToken:()=>credentials.DERIV_PAT,_save(){}},engines,stateStore,clientFactory:brokerClientFactory,need,wrap,sanitizeRisk:()=>controller.fixedRisk(),operationLocks:locks,options:{plotHistory,patternPerformance,snapshotCache},
   startSession:async(_u,config)=>{if(locks.size)throw Error('Reconciliation is in progress');await controller.start({...config,mode:controller.status().mode,executionMode:config.mode||'manual'});return controller.entry();},stopEngine:()=>controller.cancel()});
  app.use('/assets',express.static(path.join(__dirname,'owner-assets'),{fallthrough:false}));
  app.use((err,q,r,_next)=>r.status(err.status||400).json({error:q.path==='/api/quant/credentials'?'Unable to save credentials. Check the fields and connection status.':redact(err.message)}));

@@ -51,4 +51,11 @@ html,body{height:auto;min-height:100%;overflow:visible}
 .insight-panel { margin-top: 12px; }
 .insight-panel p, .insight-panel .form-row, .insight-panel .review-out { margin: 6px 16px; line-height: 1.45; }
 .insight-panel .form-row:last-of-type { margin-bottom: 14px; }
-.review-out { white-space: pre-wrap; max-height: 420px; overflow: auto; padding: 10px; border-radius: 6px; background: rgba(127,127,127,.08); }
+.review-out { white-space: pre-wrap; max-height: 420px; overflow: auto; padding: 10px; border-radius: 6px; background: rgba(127,127,127,.08); overflow-wrap: anywhere; }
+.badge-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pine-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; }
+.pine-code { max-height: 260px; overflow: auto; padding: 12px; margin: 0; border-radius: 8px; background: #0b1018; border: 1px solid var(--line); white-space: pre; overflow-x: auto; font-size: 10px; line-height: 1.5; color: #b7c8e0; }
+.plot-history-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+.plot-hist-item { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px; background: #0d131d; cursor: pointer; text-align: left; width: 100%; }
+.plot-hist-item:hover { border-color: var(--accent); }
+@media (max-width: 760px) { .pine-layout { grid-template-columns: minmax(0, 1fr); } .insight-panel .form-row { grid-template-columns: 1fr; } }

@@ -117,3 +117,62 @@ def ai_review(llm) -> dict[str, Any]:
         logger.warning("Quantgent AI review failed: %s", exc)
         return {"ok": False, "error": "The AI model is unavailable right now. The professional review is still shown.", "review": packet}
     return {"ok": True, "text": text or "", "review": packet}
+
+
+def get_quant_json(path: str) -> dict[str, Any]:
+    """Fetch JSON telemetry from a Quantgent /api/quant/* GET endpoint."""
+    connection = QuantgentUnixConnection("localhost", timeout=8)
+    try:
+        connection.request("GET", path, headers={"X-Assimilis-Owner": "1"})
+        resp = connection.getresponse()
+        raw = resp.read()
+        if resp.status >= 400:
+            return {"ok": False, "error": f"Quantgent returned HTTP {resp.status}"}
+        data = json.loads(raw.decode("utf-8"))
+        data["ok"] = True
+        return data
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        logger.debug("Quantgent %s unavailable: %s", path, exc)
+        return {"ok": False, "error": "Quantgent service is not running or socket is unavailable."}
+    finally:
+        connection.close()
+
+
+AI_HISTORY_SYSTEM = (
+    "You are Assimilis Quant Analyst. You NEVER place trades or override Risk Engine caps. "
+    "Analyze the provided pattern state, TradingView Pine Script v5 code, historical plot snapshots "
+    "and outcomes, and pattern performance stats. Return concise plain English or JSON covering: "
+    "1) what deterministic math shows, 2) what past Pine plots + outcomes teach us, "
+    "3) BUY / SELL / WAIT interpretation, and 4) what cannot be established (e.g. Deriv frxXAUUSD lacks exchange OI/volume)."
+)
+
+
+def ai_analyze_history(llm, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Send current Pine Script plot, pattern detections, and historical plot outcomes to Assimilis's LLM."""
+    payload = body or {}
+    symbol = str(payload.get("symbol") or "frxXAUUSD")
+    granularity = int(payload.get("granularity") or 900)
+    patterns_pkt = get_quant_json(f"/api/quant/patterns?symbol={symbol}&granularity={granularity}")
+    history_pkt = get_quant_json(f"/api/quant/plot-history?limit={int(payload.get('limit') or 12)}&symbol={symbol}")
+    perf_pkt = get_quant_json("/api/quant/pattern-performance")
+
+    if not any(p.get("ok") for p in (patterns_pkt, history_pkt, perf_pkt)):
+        return {"ok": False, "error": "Quantgent service is not running or socket is unavailable."}
+
+    context = {
+        "symbol": symbol,
+        "granularity": granularity,
+        "confluence": patterns_pkt.get("confluence"),
+        "pineScript": str(patterns_pkt.get("pineScript") or "")[:3000],
+        "plotHistory": history_pkt.get("entries") or [],
+        "patternPerformance": perf_pkt if perf_pkt.get("ok") else None,
+    }
+    try:
+        text = llm(
+            AI_HISTORY_SYSTEM,
+            "Quantgent Pine plot + pattern history packet (JSON):\n" + json.dumps(context, default=str)[:14000],
+        )
+    except Exception as exc:
+        logger.warning("Quantgent AI history analysis failed: %s", exc)
+        return {"ok": False, "error": "The AI model is unavailable right now.", "context": context}
+    return {"ok": True, "text": text or "", "context": context}

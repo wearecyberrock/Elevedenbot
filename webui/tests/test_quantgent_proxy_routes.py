@@ -94,5 +94,51 @@ class QuantgentAiReviewTests(unittest.TestCase):
         self.assertFalse(quantgent_proxy.ai_review(lambda s, u: "x")["ok"])
 
 
+class QuantgentAiHistoryTests(unittest.TestCase):
+    @patch("api.quantgent_proxy.QuantgentUnixConnection")
+    def test_get_quant_json_success(self, mock_conn_cls):
+        mock_conn = MagicMock()
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.read.return_value = json.dumps({"entries": [{"snapshotId": "s1"}]}).encode("utf-8")
+        mock_conn.getresponse.return_value = mock_resp
+        mock_conn_cls.return_value = mock_conn
+
+        res = quantgent_proxy.get_quant_json("/api/quant/plot-history?limit=5")
+        self.assertTrue(res.get("ok"))
+        self.assertEqual(res["entries"][0]["snapshotId"], "s1")
+        mock_conn.request.assert_called_once_with(
+            "GET",
+            "/api/quant/plot-history?limit=5",
+            headers={"X-Assimilis-Owner": "1"},
+        )
+
+    @patch("api.quantgent_proxy.get_quant_json")
+    def test_ai_analyze_history_includes_pine_plot_and_history(self, mock_get_json):
+        mock_get_json.side_effect = [
+            {"ok": True, "confluence": {"verdict": "BUY", "netScore": 4.2}, "pineScript": "//@version=5\nplot(close)"},
+            {"ok": True, "entries": [{"snapshotId": "plot-1", "outcome": {"win": True, "pnl": 2.5}}]},
+            {"ok": True, "totalTrackedPatterns": 3, "patterns": []},
+        ]
+        seen = {}
+
+        def llm(system, user):
+            seen["system"], seen["user"] = system, user
+            return "Historical plot analysis complete."
+
+        res = quantgent_proxy.ai_analyze_history(llm, {"symbol": "frxXAUUSD", "granularity": 900})
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["text"], "Historical plot analysis complete.")
+        self.assertIn("NEVER place trades", seen["system"])
+        self.assertIn("//@version=5", seen["user"])
+        self.assertIn("plot-1", seen["user"])
+
+    @patch("api.quantgent_proxy.get_quant_json")
+    def test_ai_analyze_history_offline(self, mock_get_json):
+        mock_get_json.return_value = {"ok": False, "error": "offline"}
+        res = quantgent_proxy.ai_analyze_history(lambda s, u: "x", {})
+        self.assertFalse(res["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

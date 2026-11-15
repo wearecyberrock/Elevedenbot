@@ -9,6 +9,9 @@ class RiskEngine {
     this.maxConsecutiveLosses = Math.floor(bounded(opts.maxConsecutiveLosses, 1, 100, 5));
     this.coolOffMinutes = bounded(opts.coolOffMinutes, 1, 240, 15);
     this.tradeCooldownSeconds = bounded(opts.tradeCooldownSeconds, 0, 3600, 0);
+    this.maxDailyStops = Math.floor(bounded(opts.maxDailyStops, 1, 20, 3));
+    this.recoveryWinsRequired = Math.floor(bounded(opts.recoveryWinsRequired, 1, 10, 2));
+    this.enableRecovery = opts.enableRecovery !== false;
     this.clock = opts.clock || Date.now;
     this.killSwitch = false;
     this.peakBalance = Number.isFinite(opts.startingBalance) && opts.startingBalance > 0 ? opts.startingBalance : 0;
@@ -18,6 +21,7 @@ class RiskEngine {
   reset(startBalance) {
     this.day = this._today(); this.dayStartBalance = startBalance;
     this.dayPnl = 0; this.trades = 0; this.lossStreak = 0; this.coolOffUntil = 0; this.nextTradeAt = 0;
+    this.dailyStops = 0; this.recoveryMode = false; this.recoveryWins = 0; this.hardStopToday = false;
   }
   _today() { return new Date(this.clock()).toISOString().slice(0, 10); }
   rollDay(balance) { if (this._today() !== this.day) this.reset(balance); }
@@ -26,13 +30,15 @@ class RiskEngine {
   stakeFor(balance) {
     if (!Number.isFinite(balance) || balance <= 0) return 0;
     const drawdownBudget = Math.max(0, balance - this.peakBalance * (1 - this.maxDrawdownPct / 100));
-    return floor2(Math.min(balance, balance * this.maxStakePctPerTrade / 100, this.remainingLossBudget(), drawdownBudget));
+    const base = floor2(Math.min(balance, balance * this.maxStakePctPerTrade / 100, this.remainingLossBudget(), drawdownBudget));
+    return this.enableRecovery && this.recoveryMode ? floor2(base * 0.5) : base;
   }
   allows(balance) {
     if (!Number.isFinite(balance) || balance <= 0) return no('Balance must be finite and positive.');
     this.rollDay(balance);
     this.peakBalance = Math.max(this.peakBalance, balance);
     if (this.killSwitch) return no('Kill switch is on.');
+    if (this.hardStopToday) return no('Hard stop active for today after ' + this.dailyStops + ' risk stops. Resumes next UTC day.');
     const now = this.clock();
     if (now < this.coolOffUntil) return no('Cooling off after losses — ' + Math.ceil((this.coolOffUntil - now) / 60000) + ' min left.');
     if (this.coolOffUntil) { this.coolOffUntil = 0; this.lossStreak = 0; }
@@ -48,23 +54,58 @@ class RiskEngine {
     if (!Number.isFinite(profit)) throw new Error('Settlement profit must be finite.');
     this.trades++; this.dayPnl = round2(this.dayPnl + profit);
     this.nextTradeAt = this.clock() + this.tradeCooldownSeconds * 1000;
-    if (profit < 0) { this.lossStreak++; if (this.lossStreak >= this.maxConsecutiveLosses) this.coolOffUntil = this.clock() + this.coolOffMinutes * 60000; }
-    else if (profit > 0) this.lossStreak = 0;
+    if (profit < 0) {
+      if (this.recoveryMode) this.recoveryWins = 0;
+      this.lossStreak++;
+      if (this.lossStreak >= this.maxConsecutiveLosses) {
+        this.coolOffUntil = this.clock() + this.coolOffMinutes * 60000;
+        this.dailyStops++;
+        if (this.enableRecovery) { this.recoveryMode = true; this.recoveryWins = 0; }
+        if (this.dailyStops >= this.maxDailyStops) this.hardStopToday = true;
+      }
+    } else if (profit > 0) {
+      this.lossStreak = 0;
+      if (this.recoveryMode) {
+        this.recoveryWins++;
+        if (this.recoveryWins >= this.recoveryWinsRequired) {
+          this.recoveryMode = false;
+          this.recoveryWins = 0;
+        }
+      }
+    }
   }
   exportState() {
-    return Object.fromEntries(['day','dayStartBalance','dayPnl','trades','lossStreak','coolOffUntil','nextTradeAt','peakBalance','killSwitch'].map(k => [k, this[k]]));
+    return Object.fromEntries(['day','dayStartBalance','dayPnl','trades','lossStreak','coolOffUntil','nextTradeAt','peakBalance','killSwitch','dailyStops','recoveryMode','recoveryWins','hardStopToday'].map(k => [k, this[k]]));
   }
   restore(state) {
     if (!state || !/^\d{4}-\d{2}-\d{2}$/.test(state.day) || typeof state.killSwitch !== 'boolean') throw new Error('Invalid saved risk state; inspect it before restarting.');
     for (const key of ['dayStartBalance','dayPnl','trades','lossStreak','coolOffUntil','nextTradeAt','peakBalance']) {
       if (!Number.isFinite(state[key]) || (key !== 'dayPnl' && state[key] < 0)) throw new Error('Invalid saved risk state: ' + key);
     }
-    Object.assign(this, Object.fromEntries(Object.keys(this.exportState()).map(k => [k, state[k]])));
+    Object.assign(this, {
+      day: state.day,
+      dayStartBalance: state.dayStartBalance,
+      dayPnl: state.dayPnl,
+      trades: state.trades,
+      lossStreak: state.lossStreak,
+      coolOffUntil: state.coolOffUntil,
+      nextTradeAt: state.nextTradeAt,
+      peakBalance: state.peakBalance,
+      killSwitch: state.killSwitch,
+      dailyStops: Number.isFinite(state.dailyStops) ? state.dailyStops : 0,
+      recoveryMode: Boolean(state.recoveryMode),
+      recoveryWins: Number.isFinite(state.recoveryWins) ? state.recoveryWins : 0,
+      hardStopToday: Boolean(state.hardStopToday),
+    });
   }
   snapshot() {
+    const now = this.clock();
+    const coolingOff = now < this.coolOffUntil;
+    const stateLabel = this.killSwitch ? 'KILL SWITCH' : this.hardStopToday ? 'HARD STOP' : coolingOff ? 'COOLDOWN' : this.recoveryMode ? 'RECOVERY 0.5x' : 'ACTIVE';
     return { ...this.exportState(), maxStakePctPerTrade: this.maxStakePctPerTrade, dailyLossLimitPct: this.dailyLossLimitPct, maxDrawdownPct: this.maxDrawdownPct,
       maxTradesPerDay: this.maxTradesPerDay, maxConsecutiveLosses: this.maxConsecutiveLosses, tradesToday: this.trades,
-      tradeCooldownSeconds: this.tradeCooldownSeconds, remainingLossBudget: round2(this.remainingLossBudget()), coolingOff: this.clock() < this.coolOffUntil };
+      tradeCooldownSeconds: this.tradeCooldownSeconds, maxDailyStops: this.maxDailyStops, recoveryWinsRequired: this.recoveryWinsRequired,
+      remainingLossBudget: round2(this.remainingLossBudget()), coolingOff, stateLabel };
   }
 }
 const no = reason => ({ allowed: false, reason });

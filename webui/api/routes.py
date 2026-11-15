@@ -20257,6 +20257,11 @@ def handle_post(handler, parsed) -> bool:
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.ai_review(lambda system, user: _llm_update_summary(system, user)))
 
+    if parsed.path == "/api/assimilis/quantgent/ai-analyze-history":
+        # The AI inspects Pine Script plot history and pattern stats; it never decides trades.
+        from api import quantgent_proxy
+        return j(handler, quantgent_proxy.ai_analyze_history(lambda system, user: _llm_update_summary(system, user), body))
+
     if parsed.path == "/api/opencode/share-keys":
         # Assimilis Code: hand OpenCode the provider keys Assimilis already has (server to server).
         from api import opencode_proxy
