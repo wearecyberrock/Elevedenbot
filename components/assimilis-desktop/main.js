@@ -1649,6 +1649,14 @@ ipcMain.handle('assimilis:save-jarvis', (e, v) => {
   refreshTray();
   return { ok: true };
 });
+ipcMain.handle('assimilis:memory', (e, v) => {
+  if (!fromLocal(e)) return null;
+  let list = loadMemory();
+  if (v && v.clear) list = [];
+  else if (v && Number.isInteger(v.forget) && list[v.forget] && list[v.forget].text === v.text) list.splice(v.forget, 1);
+  if (v && (v.clear || Number.isInteger(v.forget))) saveMemory(list);
+  return list.map((m) => ({ text: m.text }));
+});
 ipcMain.on('assimilis:test-sound', (e) => { if (fromLocal(e)) testSound().catch(() => {}); });
 ipcMain.handle('assimilis:do', (e, text) => fromLocal(e) ? doTask(core.cleanQuestion(text)) : null);
 ipcMain.handle('assimilis:set-shortcuts', (e, wanted) => {

@@ -91,6 +91,21 @@
   $('jarvisForm').addEventListener('change', async () => { const r = desk && await desk.saveJarvis(jarvisPatch()); jmsg.textContent = r && r.ok ? 'Saved.' : 'Could not save.'; });
   $('jarvisForm').addEventListener('submit', (e) => e.preventDefault());
   $('j-hear').addEventListener('click', () => { if (desk) desk.testSound(); jmsg.textContent = 'Listen… a sound check card follows on the screen.'; });
+  // Memory: each fact with its own Forget button.
+  async function fillMemory() {
+    const list = desk && desk.memory ? await desk.memory({}) : [];
+    const ul = $('memList'); ul.innerHTML = '';
+    if (!list.length) { const li = document.createElement('li'); li.textContent = 'Nothing remembered yet.'; li.style.color = 'var(--dim)'; ul.append(li); }
+    list.forEach((m, i) => {
+      const li = document.createElement('li'); li.className = 'field';
+      const t = document.createElement('span'); t.textContent = m.text;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = 'Forget';
+      b.addEventListener('click', async () => { await desk.memory({ forget: i, text: m.text }); fillMemory(); });
+      li.append(t, b); ul.append(li);
+    });
+  }
+  $('m-clear').addEventListener('click', async () => { if (desk) await desk.memory({ clear: true }); fillMemory(); });
+  fillMemory();
   if (desk) desk.settings().then((s) => { if (s) { fillBrain(s); fillJarvis(s); } });
   input.focus();
 })();
