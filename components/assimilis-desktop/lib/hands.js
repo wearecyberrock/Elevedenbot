@@ -9,7 +9,7 @@
 //     {"do":"type","text":"black holes"}, {"do":"key","keys":"enter"}  (ctrl+l, alt+tab, cmd+v …),
 //     {"do":"scroll","dy":-5}, {"do":"open","target":"https://youtube.com"}, {"do":"wait","ms":1500}],
 //    "risky":false}
-const ACTIONS = ['click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'open', 'wait'];
+const ACTIONS = ['click', 'double_click', 'right_click', 'fill', 'type', 'key', 'scroll', 'open', 'wait'];
 const MAX_STEPS = 12;
 const RISKY_WORDS = /\b(post|publish|send|submit|comment|reply|tweet|pay|buy|purchase|order|checkout|subscribe|unsubscribe|delete|remove|erase|format|uninstall|install|transfer|withdraw|sign out|log ?out|confirm)\b/i;
 
@@ -17,7 +17,9 @@ const HINT = [
   '<desktop_hint>You are Assimilis on the person\'s computer and can use it. The attached image is their screen right now.',
   'If they asked you to DO something there, answer with ONE short sentence and ONE block',
   '<desktop_actions>{"goal":"…","done":false,"risky":false,"steps":[…]}</desktop_actions>.',
-  'Steps: {"do":"click"|"double_click"|"right_click","x":0-1,"y":0-1,"why":"what it is"} (x,y = fractions of the image),',
+  'When a CONTROLS list is given (the front window\'s buttons, fields and links with numbers), use it: {"do":"click","control":N,"why":"…"} and',
+  '{"do":"fill","control":N,"text":"…"} (replaces the field\'s text) are exact. Only without a fitting control use',
+  '{"do":"click"|"double_click"|"right_click","x":0-1,"y":0-1,"why":"what it is"} (x,y = fractions of the image),',
   '{"do":"type","text":"…"}, {"do":"key","keys":"enter|tab|esc|ctrl+l|alt+tab|…"}, {"do":"scroll","dy":-5..5},',
   '{"do":"open","target":"https://… or an app name"}, {"do":"wait","ms":500-5000}. At most 6 steps per round; you will',
   'see the screen again after them. Set "risky":true when the next steps post, send, pay, buy, delete or subscribe.',
@@ -31,8 +33,16 @@ function cleanStep(s) {
   if (!s || typeof s !== 'object' || !ACTIONS.includes(s.do)) return null;
   const why = clip(s.why, 80);
   if (s.do === 'click' || s.do === 'double_click' || s.do === 'right_click') {
+    // Prefer a control from the list (exact); x/y fractions of the screenshot are the fallback.
+    const control = Number.isInteger(s.control) && s.control >= 0 && s.control < 400 ? s.control : null;
+    if (control != null) return { do: s.do, control, why };
     const x = frac(s.x), y = frac(s.y);
     return x == null || y == null ? null : { do: s.do, x, y, why };
+  }
+  if (s.do === 'fill') {
+    const control = Number.isInteger(s.control) && s.control >= 0 && s.control < 400 ? s.control : null;
+    const text = clip(s.text, 2000);
+    return control != null && text ? { do: 'fill', control, text, why } : null;
   }
   if (s.do === 'type') { const text = clip(s.text, 2000); return text ? { do: 'type', text, why } : null; }
   if (s.do === 'key') {
@@ -140,6 +150,7 @@ function command(step, platform, at) {
 function describe(step) {
   const where = step.why ? ' (' + step.why + ')' : '';
   switch (step.do) {
+    case 'fill': return 'Fill' + where + ' with "' + step.text.slice(0, 40) + (step.text.length > 40 ? '…' : '') + '"';
     case 'click': return 'Click' + where;
     case 'double_click': return 'Double-click' + where;
     case 'right_click': return 'Right-click' + where;
@@ -152,4 +163,22 @@ function describe(step) {
   }
 }
 
-module.exports = { ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };
+// Apps Assimilis never clicks or types in: terminals, password managers, system settings, the registry, task
+// managers and installers. Matching is on the process/app name, case-insensitive.
+const NEVER_APPS = /^(cmd|powershell|pwsh|windowsterminal|wt|conhost|openconsole|bash|wsl|terminal|iterm2?|warp|alacritty|kitty|regedit|taskmgr|mmc|systemsettings|control|system ?settings|system ?preferences|keychain ?access|1password|bitwarden|lastpass|keepass(xc)?|dashlane|msiexec|installer|setup|script ?editor|activity ?monitor|resmon|perfmon|gpedit|secpol|diskmgmt|services)(\.exe)?$/i;
+function isBlockedApp(name) { return NEVER_APPS.test(String(name || '').trim()); }
+
+// The controls list (from UI Automation) as short numbered lines for the agent.
+function controlsText(ui) {
+  if (!ui || !Array.isArray(ui.controls) || !ui.controls.length) return '';
+  const lines = ui.controls.slice(0, 160).map((c) => `${c.i}: ${c.type}${c.name ? ' "' + String(c.name).slice(0, 60) + '"' : ''}${c.value ? ' = "' + String(c.value).slice(0, 40) + '"' : ''}`);
+  return `CONTROLS in the front window "${String(ui.title || '').slice(0, 80)}" (${ui.app || '?'}):\n` + lines.join('\n');
+}
+// A control's centre in real screen pixels; null when it is not in the list or has no size.
+function controlPoint(ui, index) {
+  const c = ui && Array.isArray(ui.controls) ? ui.controls.find((x) => x.i === index) : null;
+  if (!c || !(c.w > 0 && c.h > 0)) return null;
+  return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
+}
+
+module.exports = { NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };

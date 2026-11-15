@@ -35,3 +35,18 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 @keyframes pop { from { opacity: 0; transform: scale(.92) translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes ring { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(1.5); opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .card, #bubble { animation: none; } #points .pt { animation: none; } }
+
+/* The live checklist while Assimilis does things. */
+.steps ol { list-style: none; margin: 0; padding: 0; } .steps li { padding: 2px 0; color: var(--dim); }
+.steps li b { display: inline-block; width: 14px; color: var(--edge); }
+.steps li.doing { color: var(--text); } .steps li.done { color: var(--text); } .steps li.done b { color: #52b58f; }
+.steps li.failed b, .steps li.skipped b { color: var(--mag); } .steps li.skipped { text-decoration: line-through; }
+
+/* Table and bar-chart cards. */
+.table table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.table th { color: var(--dim); font-weight: 600; text-align: left; border-bottom: 1px solid var(--edge-dim); padding: 3px 4px; }
+.table td { padding: 3px 4px; border-bottom: 1px solid rgba(82,181,143,.15); }
+.bars .bar { display: grid; grid-template-columns: 80px 1fr auto; align-items: center; gap: 6px; margin: 4px 0; font-size: 11.5px; }
+.bars .bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.bars .bar i { display: block; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #3d8c6e, #52b58f); box-shadow: 0 0 8px rgba(82,181,143,.5); }
+.bars .bar b { font-weight: 600; }

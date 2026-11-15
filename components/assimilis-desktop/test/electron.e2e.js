@@ -91,6 +91,8 @@ const WORLD = `<!doctype html><title>World</title><script>
     const worldNow = await find(origin);
     assert.equal(await worldNow.evaluate(() => window.screens), 2);
     assert.equal(await worldNow.evaluate(() => window.imageOk), true);
+    const ov = await find('overlay.html');
+    assert.equal(await ov.evaluate(() => document.querySelectorAll('#runSteps li.done').length), 2);   // the live checklist ticked
     console.log('ok it sees the screen, does the steps, looks again and stops when done');
 
     const heard = await quick.evaluate(() => window.assimilisDesktop.transcribe(btoa('0123456789'), 'audio/webm;codecs=opus'));

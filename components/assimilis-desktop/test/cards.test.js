@@ -47,3 +47,12 @@ test('the overlay is click-through except over cards, escapes text, and the Worl
   const world = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'webui', 'static', 'assimilis-notes.js'), 'utf8');
   assert.match(world, /replace\(\/<desktop_hint>\[\\s\\S\]\*\?<\\\/desktop_hint>\/gi, ''\)/);
 });
+
+test('table and bar-chart cards are checked too', () => {
+  const t = c.cleanCard({ type: 'table', title: 'prices', columns: ['Phone', 'Price', 'x', 'y', 'z', 'too many'], rows: [['A', '$300'], ['B', '$250']] });
+  assert.equal(t.columns.length, 5); assert.equal(t.rows[1][1], '$250');
+  assert.equal(c.cleanCard({ type: 'table', columns: [], rows: [['x']] }), null);
+  const b = c.cleanCard({ type: 'bars', title: 'sales', unit: 'JMD', items: [{ label: 'Mon', value: 10 }, { label: 'Tue', value: 'x' }, { label: 'Wed', value: 30 }] });
+  assert.deepEqual(b.items.map((i) => i.label), ['Mon', 'Wed']);
+  assert.equal(c.cleanCard({ type: 'bars', items: [{ label: 'only', value: 1 }] }), null);
+});

@@ -11,6 +11,8 @@ const HINT = [
   '{"type":"photo","title":"…","image":"https://… (a real image you are sure exists, e.g. upload.wikimedia.org)","caption":"…","source":"…"},',
   '{"type":"note","title":"analogy|tip|fact","text":"…","icon":"one emoji"},',
   '{"type":"list","title":"…","items":["…"]},',
+  '{"type":"table","title":"…","columns":["…"],"rows":[["…"]]} (at most 5 columns, 8 rows),',
+  '{"type":"bars","title":"…","unit":"…","items":[{"label":"…","value":12}]} (2-8 bars, numbers),',
   '{"type":"point","x":0.5,"y":0.3,"label":"…"} (x and y are fractions of the screen; only when you know where something is).',
   'The caption is one sentence shown at the bottom. Never mention the block.</desktop_hint>'
 ].join(' ');
@@ -44,6 +46,17 @@ function cleanCard(c) {
   if (c.type === 'list') {
     const items = (Array.isArray(c.items) ? c.items : []).slice(0, LIMITS.items).map((i) => clip(i, LIMITS.note)).filter(Boolean);
     return items.length ? { type: 'list', title: title || 'list', items } : null;
+  }
+  if (c.type === 'table') {
+    const columns = (Array.isArray(c.columns) ? c.columns : []).slice(0, 5).map((x) => clip(x, LIMITS.label));
+    const rows = (Array.isArray(c.rows) ? c.rows : []).slice(0, 8).map((r) => (Array.isArray(r) ? r : []).slice(0, columns.length || 5).map((x) => clip(x, LIMITS.note)));
+    return columns.length && rows.length ? { type: 'table', title: title || 'table', columns, rows } : null;
+  }
+  if (c.type === 'bars') {
+    const items = (Array.isArray(c.items) ? c.items : []).slice(0, 8)
+      .map((i) => ({ label: clip(i && i.label, LIMITS.label), value: Number(i && i.value) }))
+      .filter((i) => i.label && Number.isFinite(i.value) && i.value >= 0);
+    return items.length >= 2 ? { type: 'bars', title: title || 'chart', unit: clip(c.unit, 12), items } : null;
   }
   if (c.type === 'point') {
     const x = Number(c.x), y = Number(c.y);

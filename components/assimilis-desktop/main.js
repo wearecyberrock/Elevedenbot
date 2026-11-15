@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const link = require('./lib/link');
 const cards = require('./lib/cards');
 const hands = require('./lib/hands');
+const uia = require('./lib/uia');
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -46,6 +47,7 @@ function createBuddy() {
   });
   buddyWin.setAlwaysOnTop(true, 'screen-saver');
   buddyWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  if (process.platform !== 'linux') buddyWin.setContentProtection(true);
   buddyWin.loadFile(path.join(APP_DIR, 'buddy.html'), { query: { size: String(box) } });
   buddyWin.once('ready-to-show', () => { if (settings.visible) buddyWin.showInactive(); applyFollow(); });
   buddyWin.on('closed', () => { buddyWin = null; stopFollow(); });
@@ -173,8 +175,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function screenshot() {
   const d = screen.getPrimaryDisplay();
   const hidden = [];
-  for (const w of [overlayWin, buddyWin, quickWin]) if (w && w.isVisible()) { w.hide(); hidden.push(w); }
-  await sleep(180);                                         // our own windows are not part of what it sees
+  // Windows and Mac leave our windows out of captures (content protection); Linux has to hide them for a moment.
+  if (process.platform === 'linux') {
+    for (const w of [overlayWin, buddyWin, quickWin]) if (w && w.isVisible()) { w.hide(); hidden.push(w); }
+    await sleep(180);
+  }
   try {
     const width = Math.min(1600, d.size.width);
     const height = Math.round(width * d.size.height / d.size.width);
@@ -193,7 +198,7 @@ function runFile(file, args, env) {
     });
   });
 }
-async function runStep(step, bounds) {
+async function runStep(step, bounds, ui) {
   if (step.do === 'wait') return sleep(step.ms);
   if (step.do === 'open') {
     if (/^(https?|mailto):/i.test(step.target)) return shell.openExternal(step.target);
@@ -202,7 +207,17 @@ async function runStep(step, bounds) {
     if (process.platform === 'darwin') return runFile('open', ['-a', step.target]);
     throw new Error('open an app by its full path on Linux');
   }
-  const at = hands.toScreen(step, bounds);
+  let at;
+  if (step.control != null) {
+    at = hands.controlPoint(ui, step.control);
+    if (!at) throw new Error('that control is no longer on the screen');
+  } else at = hands.toScreen(step, bounds);
+  if (step.do === 'fill') {                                     // click the field, select all, paste the text
+    await runStep({ do: 'click', x: 0, y: 0, why: step.why, _at: at }, bounds, ui);
+    await runStep({ do: 'key', keys: process.platform === 'darwin' ? 'cmd+a' : 'ctrl+a' }, bounds, ui);
+    return runStep({ do: 'type', text: step.text }, bounds, ui);
+  }
+  if (step._at) at = step._at;
   const cmd = hands.command(step, process.platform, at);
   if (!cmd) throw new Error('this step cannot be done on this system');
   if (cmd.clipboard != null) {                                  // typing goes through the clipboard (any language)
@@ -213,6 +228,32 @@ async function runStep(step, bounds) {
   }
   return runFile(cmd.file, cmd.args, cmd.env);
 }
+// The front window's controls (Windows UI Automation). Null elsewhere or if it fails: the screenshot is enough.
+async function readControls() {
+  if (process.platform !== 'win32') return null;
+  try { const a = uia.args(false); return uia.parse(await runFile(a.file, a.args, a.env)); } catch (_) { return null; }
+}
+// The app in front, for the never-touch check.
+async function frontApp() {
+  try {
+    if (process.platform === 'win32') { const a = uia.args(true); const d = uia.parse(await runFile(a.file, a.args, a.env)); return d ? d.app : ''; }
+    if (process.platform === 'darwin') return String(await runFile('osascript', uia.MAC_FRONT)).trim();
+  } catch (_) { /* unknown */ }
+  return '';
+}
+// Everything Assimilis does on this computer is written down (Tray > What Assimilis did).
+function logAction(entry) {
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'actions.log'),
+      JSON.stringify(Object.assign({ at: new Date().toISOString() }, entry)) + '\n');
+  } catch (_) { /* never let the log stop the work */ }
+}
+function showSteps(title, items) {
+  if (!overlayWin) createOverlay();
+  const send = () => overlayWin.webContents.send('overlay:steps', { title, items });
+  if (overlayWin.webContents.isLoading()) overlayWin.webContents.once('did-finish-load', send); else send();
+}
+
 async function confirmBox(message, detail, risky) {
   const r = await dialog.showMessageBox({ type: risky ? 'warning' : 'question', title: 'Assimilis', noLink: true, message, detail,
     buttons: [risky ? 'Yes, do it' : 'Allow', 'Stop'], defaultId: risky ? 1 : 0, cancelId: 1 });
@@ -224,33 +265,67 @@ async function doTask(text) {
   if (!ready.ok) return ready;
   handsRunning = true; handsStop = false; asking = true;
   buddySay('buddy:thinking', true);
-  let request = text, said = '', rounds = 0;
+  let request = text, said = '', rounds = 0, limit = 8;
+  logAction({ task: text });
   try {
-    for (rounds = 1; rounds <= 8 && !handsStop; rounds++) {
+    for (rounds = 1; !handsStop; rounds++) {
+      if (rounds > limit) {
+        if (!(await confirmBox('Assimilis has done ' + limit + ' rounds of steps. Keep going?', 'Task: ' + text, false))) break;
+        limit += 8;
+      }
       const shot = await screenshot();
+      const ui = await readControls();
+      const controls = hands.controlsText(ui);
       const answer = await worldWin.webContents.executeJavaScript(
-        `window.AssimilisWorld.ask(${JSON.stringify(request + '\n' + hands.HINT)}, { image: ${JSON.stringify(shot.url)} })`, true);
+        `window.AssimilisWorld.ask(${JSON.stringify(request + (controls ? '\n' + controls : '') + '\n' + hands.HINT)}, { image: ${JSON.stringify(shot.url)} })`, true);
       const plan = hands.extractActions(answer);
       said = plan.text || said;
       if (!plan.found || plan.broken) return { ok: true, answer: said || 'I could not work out the steps for that.' };
       if (plan.done || !plan.steps.length) { showOnScreen({ cards: [], caption: said || 'Done.', text: said }, false); return { ok: true, answer: said || 'Done.' }; }
       const list = plan.steps.map(hands.describe);
-      showOnScreen({ cards: [{ type: 'list', title: 'step ' + rounds + (plan.goal ? ' · ' + plan.goal.slice(0, 24) : ''), items: list }], caption: said, text: said }, false);
+      const title = 'round ' + rounds + (plan.goal ? ' · ' + plan.goal.slice(0, 24) : '');
+      const states = list.map((t) => ({ text: t, state: 'todo' }));
+      showSteps(title, states);
+      if (said) showOnScreen({ cards: [], caption: said, text: said }, false);
       if ((settings.handsMode || 'ask') !== 'auto' && !(await confirmBox('Assimilis wants to do this on your computer:', list.map((l, i) => (i + 1) + '. ' + l).join('\n'), false))) {
         return { ok: true, answer: 'Stopped: you did not allow the steps.' };
       }
-      for (const step of plan.steps) {
+      for (let n = 0; n < plan.steps.length; n++) {
+        const step = plan.steps[n];
         if (handsStop) break;
+        states[n].state = 'doing'; showSteps(title, states);
+        // Never in terminals, password managers, system settings, the registry, task managers or installers.
+        if (step.do !== 'open' && step.do !== 'wait') {
+          const front = await frontApp();
+          if (hands.isBlockedApp(front)) {
+            states[n].state = 'skipped'; showSteps(title, states);
+            logAction({ step: list[n], app: front, result: 'refused: protected app' });
+            return { ok: true, answer: 'I stopped: I never click or type in ' + front + ' (it is protected).' };
+          }
+        }
         if (hands.isRisky(step, plan) && !(await confirmBox('This step may post, send, pay, buy or delete something:', hands.describe(step), true))) {
+          states[n].state = 'skipped'; showSteps(title, states);
+          logAction({ step: list[n], result: 'declined' });
           return { ok: true, answer: 'Stopped before: ' + hands.describe(step) };
         }
-        if (step.x != null) showOnScreen({ cards: [{ type: 'point', x: step.x, y: step.y, label: step.why || '' }], caption: hands.describe(step), text: '' }, false);
-        await runStep(step, shot.bounds);
+        const pt = step.control != null ? hands.controlPoint(ui, step.control) : null;
+        const fx = step.x != null ? step.x : pt ? (pt.x - shot.bounds.x) / shot.bounds.width : null;
+        const fy = step.y != null ? step.y : pt ? (pt.y - shot.bounds.y) / shot.bounds.height : null;
+        if (fx != null && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) showOnScreen({ cards: [{ type: 'point', x: fx, y: fy, label: step.why || '' }], caption: list[n], text: '' }, false);
+        try {
+          await runStep(step, shot.bounds, ui);
+          states[n].state = 'done'; logAction({ step: list[n], result: 'done' });
+        } catch (e) {
+          states[n].state = 'failed'; showSteps(title, states);
+          logAction({ step: list[n], result: 'failed: ' + ((e && e.message) || e) });
+          throw e;
+        }
+        showSteps(title, states);
         await sleep(step.do === 'open' ? 1500 : 400);
       }
       request = 'Done so far: ' + list.join('; ') + '. Here is the screen now. Continue the task "' + (plan.goal || text) + '", or set "done": true.';
     }
-    return { ok: true, answer: handsStop ? 'Stopped.' : (said || 'I did as many steps as I may in one go (8 rounds).') };
+    return { ok: true, answer: handsStop ? 'Stopped.' : (said || 'Stopped after ' + limit + ' rounds, as you chose.') };
   } catch (e) {
     return { ok: false, error: core.friendlyError((e && e.message) || e, 'doing that') };
   } finally {
@@ -271,6 +346,7 @@ function createOverlay() {
   overlayWin.setAlwaysOnTop(true, 'screen-saver');
   overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlayWin.setIgnoreMouseEvents(true, { forward: true });           // click-through, except over cards (renderer)
+  if (process.platform !== 'linux') overlayWin.setContentProtection(true);   // never part of a screenshot
   overlayWin.loadFile(path.join(APP_DIR, 'overlay.html'));
   overlayWin.once('ready-to-show', () => overlayWin.showInactive());
   overlayWin.on('closed', () => { overlayWin = null; });
@@ -380,6 +456,7 @@ function refreshTray() {
     { label: 'Doing things: ask before each round', type: 'radio', checked: (settings.handsMode || 'ask') !== 'auto', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode === 'auto', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
+    { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
     { type: 'separator' },
     { label: linkStatus, enabled: false },

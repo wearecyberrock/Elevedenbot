@@ -48,7 +48,7 @@ same World.
 
 ## Explains on your screen (step 4a)
 Ask a question and the answer can come with cards on your screen:
-* the cards: a timeline, a real photo, a short analogy or a list;
+* the cards: a timeline, a real photo, a short analogy, a list, a table or a bar chart;
 * a caption at the bottom with **Clear all**;
 * a speech bubble by the character;
 * a glowing ring where it points.
@@ -64,6 +64,14 @@ Say or type what to do, e.g. "open YouTube, search black holes and comment Great
 * **Posting, sending, commenting, paying, buying, deleting and subscribing always ask on their own,** even in Auto
   (Tray > Doing things: Auto).
 * **Ctrl+Shift+Alt+X** or Tray > **Stop what Assimilis is doing** stops it at once.
+* **On Windows it reads the front window's buttons, fields and links by name** (UI Automation, built in), so it
+  clicks the exact control and fills fields by name. The screenshot is the fallback.
+* **It never clicks or types in** terminals, password managers, system settings, the registry, task managers or
+  installers.
+* A live checklist on the screen ticks off each step. Everything it did is written down (Tray > **What Assimilis
+  did on this computer**).
+* At the round limit it asks **Keep going?** instead of stopping cold. Our own windows never appear in its
+  screenshots on Windows and Mac.
 * Typing goes through the clipboard, so any language works; your clipboard is put back afterwards.
 * Windows uses built-in PowerShell, Mac uses System Events (allow Accessibility and Screen Recording for Assimilis),
   and Linux needs `xdotool`.

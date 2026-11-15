@@ -12,6 +12,11 @@
     if (c.type === 'timeline') return `<div class="rail">${c.steps.map((s) => `<div class="step"><i></i><span class="lb">${esc(s.label)}</span><span class="nt">${esc(s.note)}</span></div>`).join('')}</div>`;
     if (c.type === 'photo') return `<img alt="${esc(c.caption)}" referrerpolicy="no-referrer" src="${esc(c.image)}"><div class="cap">${esc(c.caption)}</div>${c.source ? `<div class="src">${esc(c.source)}</div>` : ''}`;
     if (c.type === 'note') return `${c.icon ? `<div class="icon">${esc(c.icon)}</div>` : ''}<p>${esc(c.text)}</p>`;
+    if (c.type === 'table') return `<table><thead><tr>${c.columns.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${c.rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    if (c.type === 'bars') {
+      const max = Math.max(...c.items.map((i) => i.value)) || 1;
+      return c.items.map((i) => `<div class="bar"><span>${esc(i.label)}</span><i style="width:${Math.round(100 * i.value / max)}%"></i><b>${esc(String(i.value))}${esc(c.unit ? ' ' + c.unit : '')}</b></div>`).join('');
+    }
     if (c.type === 'list') return `<ul>${c.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
     return '';
   }
@@ -104,6 +109,22 @@
     if (over !== interactive) { interactive = over; if (desk) desk.overlayInteractive(over); }
   });
 
-  window.__overlay = { show, clearAll, count: () => document.querySelectorAll('.card').length };
-  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); }
+  // The live checklist while Assimilis does things: one card, updated in place (todo, doing, done, failed, skipped).
+  function steps(data) {
+    let el = document.getElementById('runSteps');
+    if (!el) {
+      el = document.createElement('section'); el.id = 'runSteps'; el.className = 'card steps';
+      el.innerHTML = '<header><span class="dot"></span><span class="t"></span><button type="button" aria-label="Close">×</button></header><div class="body"><ol></ol></div>';
+      el.querySelector('header button').addEventListener('click', () => { el.remove(); update(); });
+      drag(el); cardsEl.prepend(el);
+    }
+    el.querySelector('.t').textContent = String(data.title || 'steps').slice(0, 40);
+    const mark = { todo: '·', doing: '›', done: '✓', failed: '✗', skipped: '–' };
+    el.querySelector('ol').innerHTML = (data.items || []).slice(0, 12).map((it) =>
+      `<li class="${esc(it.state)}"><b>${mark[it.state] || '·'}</b> ${esc(it.text)}</li>`).join('');
+    update();
+  }
+
+  window.__overlay = { show, clearAll, steps, count: () => document.querySelectorAll('.card').length };
+  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); }
 })();

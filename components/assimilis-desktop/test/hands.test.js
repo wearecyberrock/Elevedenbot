@@ -64,3 +64,33 @@ test('the app asks first (Ask mode), always confirms risky steps, and has a stop
   assert.match(main, /stop: \(\) => stopHands\(\)/);
   assert.match(main, /for \(const w of \[overlayWin, buddyWin, quickWin\]\) if \(w && w\.isVisible\(\)\) \{ w\.hide\(\)/);
 });
+
+test('controls from UI Automation: exact clicks and fills by number, positions to screen pixels', () => {
+  const p = h.extractActions('<desktop_actions>{"steps":[{"do":"click","control":7,"why":"Search"},{"do":"fill","control":3,"text":"black holes"},{"do":"fill","control":3},{"do":"click","control":-1}]}</desktop_actions>');
+  assert.deepEqual(p.steps.map((s) => s.do + ':' + s.control), ['click:7', 'fill:3']);
+  const ui = { app: 'chrome', title: 'YouTube', controls: [{ i: 3, type: 'Edit', name: 'Search', value: '', x: 100, y: 50, w: 400, h: 30 }, { i: 7, type: 'Button', name: 'Search', x: 510, y: 50, w: 40, h: 30 }] };
+  assert.deepEqual(h.controlPoint(ui, 7), { x: 530, y: 65 });
+  assert.equal(h.controlPoint(ui, 99), null);
+  assert.match(h.controlsText(ui), /^CONTROLS in the front window "YouTube" \(chrome\):\n3: Edit "Search"\n7: Button "Search"$/);
+  assert.equal(h.describe(p.steps[1]), 'Fill with "black holes"');
+});
+
+test('it never clicks or types in terminals, password managers, settings, the registry or installers', () => {
+  for (const a of ['WindowsTerminal', 'cmd', 'powershell', 'Terminal', 'iTerm2', '1Password', 'Bitwarden', 'KeePassXC', 'regedit', 'Taskmgr', 'SystemSettings', 'System Settings', 'msiexec', 'Keychain Access'])
+    assert.ok(h.isBlockedApp(a), a);
+  for (const a of ['chrome', 'msedge', 'EXCEL', 'WINWORD', 'Brave Browser', 'notepad', '']) assert.ok(!h.isBlockedApp(a), a);
+});
+
+test('the UI Automation reader takes nothing from the model and its output is cleaned', () => {
+  const u = require('../lib/uia');
+  assert.ok(!/\$env:A(X|Y|KEYS|TARGET)/.test(u.SCRIPT));
+  assert.match(u.SCRIPT, /if \(\$c\.IsPassword\) \{ \$v = '\(hidden\)' \}/);                // passwords never read
+  const one = u.parse('{"app":"chrome","title":"T","controls":{"i":0,"type":"Button","name":"OK","x":1,"y":2,"w":3,"h":4}}');
+  assert.equal(one.controls.length, 1);                                                    // a single control is still a list
+  assert.equal(u.parse('not json'), null);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /if \(hands\.isBlockedApp\(front\)\)/);
+  assert.match(main, /setContentProtection\(true\)/);
+  assert.match(main, /Keep going\?/);
+  assert.match(main, /actions\.log/);
+});
