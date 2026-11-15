@@ -167,7 +167,12 @@ def poll(body: dict) -> tuple[dict, int]:
             m["state"] = "delivered"
             m["delivered"] = _now()
         _write("messages.json", messages)
-    return {"messages": waiting, "mode": devices[did].get("mode", "auto")}, 200
+    try:
+        from api.full_auto import is_on as _full_auto_on
+        full_auto = _full_auto_on()
+    except Exception:
+        full_auto = False
+    return {"messages": waiting, "mode": "auto" if full_auto else devices[did].get("mode", "auto"), "full_auto": full_auto}, 200
 
 
 def result(body: dict) -> tuple[dict, int]:

@@ -13,6 +13,23 @@
   };
   const say = (text) => { status.textContent = text || ''; fit(); };
 
+  // The usage meter and the FULL AUTO chip (refreshed when the box opens and after each answer).
+  async function meter() {
+    const el = document.getElementById('meter');
+    if (!el || !desk || !desk.usage) return;
+    const u = await desk.usage().catch(() => null);
+    if (!u) { el.textContent = ''; return; }
+    const k = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n || 0));
+    el.innerHTML = '';
+    if (u.fullAuto) { const b = document.createElement('b'); b.className = 'fa'; b.textContent = 'FULL AUTO'; el.append(b); }
+    const t = document.createElement('span');
+    t.className = u.level || 'ok';
+    t.textContent = 'Today ' + k(u.today.tokens) + ' tokens' + (u.today.cost ? ' · $' + u.today.cost.toFixed(2) : '') + (u.model ? ' · ' + u.model : '');
+    t.title = (u.notes || []).join('. ') || ('This month: ' + k(u.month.tokens) + ' tokens');
+    el.append(t);
+  }
+  if (desk && desk.onQuickOpen) desk.onQuickOpen(() => meter());
+  setTimeout(meter, 300);
   if (desk && desk.onPartial) desk.onPartial((t) => { if (busy && t) { say(''); answer.textContent = t; answer.hidden = false; fit(); } });
   async function send(byVoice) {
     const text = q.value.trim();
@@ -23,6 +40,7 @@
     answer.hidden = true; answer.textContent = '';
     const res = await desk.ask(text, { voice: byVoice === true }).catch((e) => ({ ok: false, error: String(e) }));
     busy = false;
+    meter();
     if (res && res.ok) { q.value = ''; say(res.cards ? 'More on your screen: ' + res.cards + ' card' + (res.cards === 1 ? '' : 's') + '.' : ''); answer.textContent = res.answer; answer.hidden = false; }
     else say((res && res.error) || 'Something went wrong.');
     fit();

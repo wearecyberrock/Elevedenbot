@@ -22,6 +22,9 @@ const voice = require('./lib/voice');
 const helper = require('./lib/helper');
 const brainLib = require('./lib/brain');
 const toolsLib = require('./lib/tools');
+const usageLib = require('./lib/usage');
+const usageFile = () => path.join(app.getPath('userData'), 'usage.jsonl');
+function noteUsage(u) { const cfg = localCfg(); if (u) usageLib.record(usageFile(), { model: cfg.model || cfg.provider, provider: cfg.provider, in: u.in, out: u.out }); }
 const hands = require('./lib/hands');
 const uia = require('./lib/uia');
 const ocr = require('./lib/ocr');
@@ -59,7 +62,7 @@ function createBuddy() {
   buddyWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   if (process.platform !== 'linux') buddyWin.setContentProtection(true);
   buddyWin.loadFile(path.join(APP_DIR, 'buddy.html'), { query: { size: String(box), look: settings.look || 'classic' } });
-  buddyWin.once('ready-to-show', () => { if (settings.visible) buddyWin.showInactive(); applyFollow(); });
+  buddyWin.once('ready-to-show', () => { if (settings.visible) buddyWin.showInactive(); applyFollow(); buddySay('buddy:fullauto', fullAuto()); });
   buddyWin.on('closed', () => { buddyWin = null; stopFollow(); });
 }
 
@@ -190,6 +193,19 @@ async function worldReady(timeoutMs = 30000) {
   return { ok: false, error: 'Assimilis did not answer. Check the address and your connection.' };
 }
 
+// ---------- Full Auto: one switch for everything (this computer's, mirrored with the World's) ----------
+let worldFullAuto = false;
+const fullAuto = () => !!settings.fullAuto || worldFullAuto;
+async function setFullAuto(on) {
+  settings.fullAuto = !!on; save();
+  if (!brainIsLocal() && worldWin) {
+    try { await worldWin.webContents.executeJavaScript(`window.AssimilisWorld && window.AssimilisWorld.fullAuto ? window.AssimilisWorld.fullAuto(${on ? 'true' : 'false'}) : null`, true); worldFullAuto = !!on; } catch (_) {}
+  }
+  buddySay('buddy:fullauto', fullAuto());
+  refreshTray();
+  logAction({ fullAuto: !!on });
+}
+
 // ---------- The brain: your Assimilis server, or a model directly (no server, or the server is down) ----------
 const chatHistory = brainLib.createHistory(16);
 // The conversation with this computer's brain survives restarts (until "new conversation").
@@ -249,10 +265,10 @@ async function localOnce(past, text, image, ctl, onText) {
     const Client = Anthropic.default || Anthropic;
     const client = new Client({ apiKey: k.main, authToken: null, baseURL: cfg.baseUrl, maxRetries: 2 });
     const params = brainLib.anthropicParams(cfg, past, text, image, Date.now(), loadMemory());
-    if (!onText) return brainLib.anthropicText(await client.beta.messages.create(params, { signal: ctl.signal }));
-    const stream = client.beta.messages.stream(params, { signal: ctl.signal });
-    stream.on('text', (_d, snapshot) => { try { onText(snapshot); } catch (_) {} });
-    return brainLib.anthropicText(await stream.finalMessage());
+    const msg = onText ? await (() => { const st = client.beta.messages.stream(params, { signal: ctl.signal }); st.on('text', (_d, snapshot) => { try { onText(snapshot); } catch (_) {} }); return st.finalMessage(); })()
+      : await client.beta.messages.create(params, { signal: ctl.signal });
+    if (msg && msg.usage) noteUsage({ in: (msg.usage.input_tokens || 0) + (msg.usage.cache_read_input_tokens || 0), out: msg.usage.output_tokens || 0 });
+    return brainLib.anthropicText(msg);
   }
   const req = brainLib.openaiRequest(cfg, k.main, past, text, image, Date.now(), loadMemory(), !!onText);
   const res = await net.fetch(req.url, Object.assign({}, req.init, { signal: ctl.signal }));
@@ -265,11 +281,13 @@ async function localOnce(past, text, image, ctl, onText) {
       const got = brainLib.sseTake(buf + dec.decode(value, { stream: true }));
       buf = got.rest;
       if (got.pieces.length) { all += got.pieces.join(''); try { onText(all); } catch (_) {} }
+      if (got.usage) noteUsage(got.usage);
     }
     return all;
   }
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + String((json && json.error && (json.error.message || json.error)) || '').slice(0, 200));
+  if (json && json.usage) noteUsage({ in: json.usage.prompt_tokens || 0, out: json.usage.completion_tokens || 0 });
   return brainLib.openaiText(json);
 }
 // This computer's brain. With tools on, the model may ask for a search, a page, a file or a command (one at a time,
@@ -336,7 +354,7 @@ async function runTool(t) {
     return txt.slice(0, 30000);
   }
   if (t.tool === 'write') {
-    if (fs.existsSync(where.path) && !(await confirmBox('Assimilis wants to replace this file:', where.path, true))) return 'The person said no.';
+    if (fs.existsSync(where.path) && !fullAuto() && !(await confirmBox('Assimilis wants to replace this file:', where.path, true))) return 'The person said no.';
     fs.mkdirSync(path.dirname(where.path), { recursive: true });
     fs.writeFileSync(where.path, t.text);
     return 'Saved ' + where.path + ' (' + t.text.length + ' characters).';
@@ -344,7 +362,7 @@ async function runTool(t) {
   if (t.tool === 'run') {
     const no = toolsLib.runRefusal(t.command);
     if (no) return 'Error: ' + no;
-    if (!(await confirmBox('Assimilis wants to run this command:', t.command, true))) return 'The person said no.';
+    if (!fullAuto() && !(await confirmBox('Assimilis wants to run this command:', t.command, true))) return 'The person said no.';
     const shellCmd = process.platform === 'win32' ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', t.command]] : ['/bin/sh', ['-c', t.command]];
     return await new Promise((resolve) => {
       execFile(shellCmd[0], shellCmd[1], { cwd: os.homedir(), timeout: 60000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, env: Object.assign({}, process.env, { GIT_PAGER: 'cat', PAGER: 'cat' }) }, (err, out, errOut) => {
@@ -642,7 +660,7 @@ async function doTask(text, opts) {
   try {
     for (rounds = 1; !handsStop; rounds++) {
       if (rounds > limit) {
-        if (!(await confirmBox('Assimilis has done ' + limit + ' rounds of steps. Keep going?', 'Task: ' + text, false))) break;
+        if (fullAuto() ? rounds > 24 : !(await confirmBox('Assimilis has done ' + limit + ' rounds of steps. Keep going?', 'Task: ' + text, false))) break;
         limit += 8;
       }
       let shot, ui, answer;
@@ -676,7 +694,7 @@ async function doTask(text, opts) {
       if (said) showOnScreen({ cards: [], caption: said, text: said }, false);
       const roundApp = (ui && ui.app) || (await frontApp());
       const trusted = roundApp && (settings.allowApps || []).includes(roundApp.toLowerCase());
-      if ((settings.handsMode || 'auto') !== 'auto' && !trusted) {
+      if (!fullAuto() && (settings.handsMode || 'auto') !== 'auto' && !trusted) {
         const r = await dialog.showMessageBox({ type: 'question', title: 'Assimilis', noLink: true,
           message: 'Assimilis wants to do this on your computer:', detail: list.map((l, i) => (i + 1) + '. ' + l).join('\n'),
           buttons: ['Allow', roundApp ? 'Always allow in ' + roundApp : 'Allow', 'Stop'], defaultId: 0, cancelId: 2 });
@@ -698,7 +716,7 @@ async function doTask(text, opts) {
             return { ok: true, answer: 'I stopped: I never click or type in ' + front + ' (it is protected).' };
           }
         }
-        if (hands.isRisky(step, plan, text, settings.allowExplicit !== false) && !(await confirmBox('This step may post, send, pay, buy or delete something:', hands.describe(step), true))) {
+        if (hands.isRisky(step, plan, text, settings.allowExplicit !== false, fullAuto()) && !(await confirmBox('This step may post, send, pay, buy or delete something:', hands.describe(step), true))) {
           states[n].state = 'skipped'; showSteps(title, states);
           logAction({ step: list[n], result: 'declined' });
           return { ok: true, answer: 'Stopped before: ' + hands.describe(step) };
@@ -1043,6 +1061,7 @@ function localAnswer(text) {
     showOnScreen({ cards: [], caption: 'Snoozed for ' + snooze + ' min: ' + r.text, text: '' }, false);
     return { ok: true, answer: 'Snoozed for ' + snooze + ' minutes.' };
   }
+  if (/^(show|what are) (me )?(my |the |your )?(shortcuts|keyboard shortcuts|hotkeys)\b/i.test(t)) { showShortcuts(); return { ok: true, answer: 'Here are your shortcuts.' }; }
   if (/^(new conversation|start over|new chat|clear (the )?(chat|conversation))\b/i.test(t)) { chatHistory.clear(); saveChat(); showOnScreen({ cards: [], caption: 'New conversation.', text: '' }, false); return { ok: true, answer: 'New conversation.' }; }
   if (/^(what do you (remember|know) about me|show (me )?(your|my) memor(y|ies))\b/i.test(t)) {
     const mem = loadMemory();
@@ -1308,6 +1327,8 @@ function refreshTray() {
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode !== 'ask', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
     { label: 'Test sound', click: () => testSound().catch(() => {}) },
+    { label: 'FULL AUTO (everything runs without asking)', type: 'checkbox', checked: fullAuto(), click: (i) => setFullAuto(i.checked).catch(() => {}) },
+    { label: 'Shortcuts…', accelerator: core.effectiveShortcuts(settings).help, click: () => showShortcuts() },
     { label: 'Show my reminders', click: () => localAnswer('show my reminders') },
     { label: focus ? 'Stop focus mode' : 'Focus for 45 minutes', click: () => { if (focus) stopFocus(false); else localAnswer('focus for 45 minutes'); refreshTray(); } },
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
@@ -1406,6 +1427,16 @@ function linkRegister() {
   return linkCall('register', { device: deviceId(), name: os.hostname() + ' (Assimilis Desktop)', platform: link.platformName(process.platform),
     can: ['open_url', 'open_path', 'notify', 'shell', 'status', 'ask'], version: app.getVersion() });
 }
+// This computer's own-brain usage goes into the World's ledger (once each), so Settings > Usage shows everything.
+async function sendUsageToWorld() {
+  const all = usageLib.rows(usageFile());
+  const sentFile = path.join(app.getPath('userData'), 'usage-sent.json');
+  let sent = 0; try { sent = Number(JSON.parse(fs.readFileSync(sentFile, 'utf8')).count) || 0; } catch (_) {}
+  if (all.length <= sent || !worldWin) return;
+  const batch = all.slice(sent, sent + 500);
+  await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.reportUsage(${JSON.stringify(batch)})`, true);
+  fs.writeFileSync(sentFile, JSON.stringify({ count: sent + batch.length }));
+}
 async function linkTick() {
   if (linkBusy || !worldWin || asking) return;
   linkBusy = true;
@@ -1430,7 +1461,9 @@ async function linkTick() {
       return;
     }
     setLinkStatus('Devices: linked as ' + os.hostname() + (res.mode === 'auto' ? ' (Auto)' : ' (Ask)'));
-    for (const msg of (res && res.messages) || []) await linkHandle(msg, res.mode);
+    sendUsageToWorld().catch(() => {});
+    if (typeof res.full_auto === 'boolean' && res.full_auto !== worldFullAuto) { worldFullAuto = res.full_auto; buddySay('buddy:fullauto', fullAuto()); refreshTray(); }
+    for (const msg of (res && res.messages) || []) await linkHandle(msg, fullAuto() ? 'full' : res.mode);
   } catch (_) { /* signed out or offline: try again next time */ }
   finally { linkBusy = false; }
 }
@@ -1438,7 +1471,7 @@ async function linkHandle(msg, mode) {
   const report = (state, output) => linkCall('result', { id: msg.id, state, output: String(output || '').slice(0, 20000) }).catch(() => {});
   const c = link.check(msg);
   if (!c.ok) return report('failed', c.error);
-  if (link.needsApproval(msg.kind, mode)) {
+  if (mode !== 'full' && link.needsApproval(msg.kind, mode)) {
     const r = await dialog.showMessageBox({
       type: msg.kind === 'shell' ? 'warning' : 'question', title: 'Assimilis', noLink: true,
       message: link.describe(msg, c.value), detail: mode === 'auto' ? 'Running programs always asks, even in Auto.' : 'Ask mode: nothing runs without your OK.',
@@ -1532,7 +1565,21 @@ function updateEsc() {
 }
 
 // ---------- Shortcuts (Settings can change them) ----------
-const SHORTCUT_ACTIONS = { ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld(), stop: () => stopHands(), area: () => pickArea() };
+const SHORTCUT_ACTIONS = {
+  ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld(),
+  stop: () => stopHands(), area: () => pickArea(), list: () => localAnswer('show my reminders'), panel: () => showSetup(), help: () => showShortcuts()
+};
+// The cheat sheet: every shortcut on the screen, plus hold-to-talk.
+const showKey = (a) => String(a || '').replace(/CommandOrControl/g, process.platform === 'darwin' ? 'Cmd' : 'Ctrl');
+function shortcutRows() {
+  const keys = core.effectiveShortcuts(settings);
+  const rows = Object.keys(core.SHORTCUT_LABELS).map((n) => [core.SHORTCUT_LABELS[n], showKey(keys[n])]);
+  rows.splice(2, 0, ['Hold to talk / tap for hands-free', process.platform === 'darwin' ? 'Ctrl+Option' : 'Ctrl+Alt'], ['Stop while busy', 'Esc']);
+  return rows;
+}
+function showShortcuts() {
+  showOnScreen({ cards: [{ type: 'table', title: 'shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(0, 8) }, { type: 'table', title: 'more shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(8) }], caption: 'Your Jarvis shortcuts (change them in Settings).', text: '' }, false);
+}
 function registerShortcuts() {
   globalShortcut.unregisterAll(); escOn = false;
   const keys = core.effectiveShortcuts(settings);
@@ -1600,7 +1647,7 @@ function settingsView() {
   return {
     origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS,
     brain: brainIsLocal() ? 'local' : 'server', local: localCfg(), providers: brainLib.PROVIDERS, keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish }, fishVoice: settings.fishVoice || '',
-    handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
+    fullAuto: fullAuto(), handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
     talkHold: settings.talkHold !== false, wakeWord: !!settings.wakeWord, voicePersona: settings.voicePersona, personas: brainLib.PERSONAS
   };
 }
@@ -1636,6 +1683,7 @@ ipcMain.handle('assimilis:test-brain', async (e) => {
 });
 ipcMain.handle('assimilis:save-jarvis', (e, v) => {
   if (!fromLocal(e) || !v || typeof v !== 'object') return null;
+  if (typeof v.fullAuto === 'boolean' && v.fullAuto !== fullAuto()) setFullAuto(v.fullAuto).catch(() => {});
   if (v.handsMode === 'auto' || v.handsMode === 'ask') settings.handsMode = v.handsMode;
   for (const k of ['allowExplicit', 'speakAll', 'visualPanels']) if (typeof v[k] === 'boolean') settings[k] = v[k];
   if (brainLib.PERSONAS[v.voicePersona]) { if (settings.voicePersona !== v.voicePersona) fillerCache = []; settings.voicePersona = v.voicePersona; }
@@ -1656,6 +1704,13 @@ ipcMain.handle('assimilis:memory', (e, v) => {
   else if (v && Number.isInteger(v.forget) && list[v.forget] && list[v.forget].text === v.text) list.splice(v.forget, 1);
   if (v && (v.clear || Number.isInteger(v.forget))) saveMemory(list);
   return list.map((m) => ({ text: m.text }));
+});
+ipcMain.handle('assimilis:usage', async (e) => {
+  if (!fromLocal(e)) return null;
+  let u = null;
+  if (!brainIsLocal() && worldWin) u = await worldWin.webContents.executeJavaScript('window.AssimilisWorld && window.AssimilisWorld.usage ? window.AssimilisWorld.usage() : null', true).catch(() => null);
+  if (!u) u = usageLib.summary(usageLib.rows(usageFile()));
+  return { today: u.today, month: u.month, level: u.level, notes: u.notes || [], model: u.last_model || '', fullAuto: fullAuto() };
 });
 ipcMain.on('assimilis:test-sound', (e) => { if (fromLocal(e)) testSound().catch(() => {}); });
 ipcMain.handle('assimilis:do', (e, text) => fromLocal(e) ? doTask(core.cleanQuestion(text)) : null);

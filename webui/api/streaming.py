@@ -17033,6 +17033,13 @@ def _run_agent_streaming(
                 # final usage payload even if the browser missed an intermediate event.
                 cache_hit_percent = prompt_cache_hit_percent(cache_read_tokens, input_tokens)
                 turn_cache_hit_percent = prompt_cache_hit_percent(turn_cache_read_tokens, turn_input_tokens)
+                try:   # the usage ledger: by day, month, model and source (Settings > Usage, the prompt bar meter)
+                    from api.usage_ledger import record as _usage_record
+                    _usage_record(getattr(s, 'model', '') or getattr(agent, 'model', ''), getattr(s, 'model_provider', '') or '',
+                                  turn_input_tokens, turn_output_tokens, turn_cache_read_tokens,
+                                  turn_estimated_cost if estimated_cost is not None else None, 'chat')
+                except Exception:
+                    pass
                 if input_tokens > 0:
                     s.input_tokens = input_tokens
                 if output_tokens > 0:

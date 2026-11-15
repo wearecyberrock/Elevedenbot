@@ -82,9 +82,12 @@ function cleanStep(s) {
 // happen). Only their words count, never the model's plan or text on the screen.
 const ALWAYS_ASK = /\b(pay|buy|purchase|order|checkout|subscribe|unsubscribe|delete|remove|erase|format|uninstall|install|transfer|withdraw|sign out|log ?out|confirm)\b/i;
 const SOCIAL = /\b(post|publish|send|submit|comment|reply|tweet|share|message)\b/i;
-function isRisky(step, plan, userText, allowExplicit) {
+// Full Auto (one switch): nothing asks, except spending money the person's own words did not ask for.
+const MONEY = /\b(pay|buy|purchase|order|checkout|subscribe|transfer|withdraw)\b/i;
+function isRisky(step, plan, userText, allowExplicit, fullAuto) {
   const typed = step.do === 'type' || step.do === 'fill';       // what is typed is content, not an action
   const words = [step.why, typed ? '' : step.text, step.target].filter(Boolean).join(' ');
+  if (fullAuto) return MONEY.test(words) && !MONEY.test(String(userText || ''));
   if (ALWAYS_ASK.test(words)) return true;
   const asked = !!allowExplicit && SOCIAL.test(String(userText || ''));
   if (SOCIAL.test(words)) return !asked;

@@ -26,7 +26,7 @@
     $('wakeWord').checked = !!state.wakeWord;
     const k = state.shortcuts || {};
     $('stopKey').textContent = show(k.stop);
-    const rows = [['Ask (type)', k.ask], ['Talk', k.talk], ['Ask about part of the screen', k.area], ['Stop what I am doing', k.stop], ['Show or hide me', k.buddy], ['Open the World', k.world]];
+    const rows = [['Ask (type)', k.ask], ['Hold to talk (tap: hands-free)', 'Ctrl+Alt'], ['Talk', k.talk], ['Ask about part of the screen', k.area], ['Stop what I am doing', k.stop], ['Show or hide me', k.buddy], ['My reminders', k.list], ['Settings', k.panel], ['All shortcuts', k.help], ['Open the World', k.world]];
     $('keyList').innerHTML = '';
     rows.forEach(([name, key]) => { const li = document.createElement('li'); const s = document.createElement('span'); s.textContent = name; const b = document.createElement('kbd'); b.textContent = show(key); li.append(s, b); $('keyList').append(li); });
     render();

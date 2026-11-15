@@ -25,6 +25,8 @@
   @keyframes listen { 50% { transform: scale(1.06); } }
   @keyframes speak { from { transform: scale(1); } to { transform: scale(1.05, .97); } }
   @keyframes breathe { 50% { transform: scale(.96) translateY(3%); } }
+  /* Full Auto: a small red badge on the eye */
+  body.full-auto #buddy::after { content: 'AUTO'; position: absolute; right: -4%; top: -2%; font: 700 9px system-ui, sans-serif; color: #fff; background: #b3124f; border-radius: 6px; padding: 1px 4px; letter-spacing: .04em; }
   @media (prefers-reduced-motion: reduce) { #buddy.react, #buddy[class*="mood-"] { animation: none !important; } }
 </style>
 </head>

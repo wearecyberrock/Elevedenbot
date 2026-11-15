@@ -16,6 +16,7 @@ const DEFAULTS = Object.freeze({
   deviceId: '',          // this computer's id on the agent link (made once)
   speakAll: true,        // read every answer aloud (voice questions are always answered aloud)
   voiceV: 2,             // settings from before v2 had typed answers silent; they are moved to spoken once
+  fullAuto: false,       // ONE switch: everything runs without asking (mirrored with the World's Full Auto)
   handsMode: 'auto',     // doing things: 'auto' (Jarvis: just does it; paying/deleting still ask) or 'ask' (approve each round)
   handsV: 2,             // settings from before v2 asked before each round; the owner moved everything to Auto (2026-11-15)
   allowExplicit: true,   // posting, sending, commenting run without asking when YOUR words asked for them
@@ -40,7 +41,15 @@ const SHORTCUTS = Object.freeze({
   buddy: 'CommandOrControl+Shift+Alt+A',    // show or hide the character
   world: 'CommandOrControl+Shift+Alt+W',    // the Assimilis World window
   stop: 'CommandOrControl+Shift+Alt+X',     // stop what Assimilis is doing on this computer, at once
-  area: 'CommandOrControl+Shift+Alt+E'      // drag a box around something on the screen and ask about it
+  area: 'CommandOrControl+Shift+Alt+E',     // drag a box around something on the screen and ask about it
+  list: 'CommandOrControl+Shift+Alt+L',     // your reminders
+  panel: 'CommandOrControl+Shift+Alt+S',    // Settings (brain, Jarvis, memory, shortcuts)
+  help: 'CommandOrControl+Shift+Alt+K'      // this list of shortcuts (K for keys), on the screen
+});
+// What each shortcut does, in plain words (tray, Settings, the welcome guide, the cheat sheet).
+const SHORTCUT_LABELS = Object.freeze({
+  ask: 'Ask (type)', talk: 'Talk (the box opens listening)', area: 'Ask about part of the screen', stop: 'Stop what Jarvis is doing',
+  buddy: 'Show or hide Jarvis', list: 'Show my reminders', panel: 'Settings', world: 'Open the World', help: 'Show these shortcuts'
 });
 
 // A global shortcut Electron accepts: one or more modifiers, then exactly one key.
@@ -145,6 +154,7 @@ function cleanSettings(obj) {
   if (typeof obj.speakAll === 'boolean' && obj.voiceV === 2) out.speakAll = obj.speakAll;   // older files: spoken from now on
   if ((obj.handsMode === 'auto' || obj.handsMode === 'ask') && obj.handsV === 2) out.handsMode = obj.handsMode;   // older files: Auto from now on
   if (typeof obj.allowExplicit === 'boolean') out.allowExplicit = obj.allowExplicit;
+  if (typeof obj.fullAuto === 'boolean') out.fullAuto = obj.fullAuto;
   if (typeof obj.visualPanels === 'boolean') out.visualPanels = obj.visualPanels;
   if (typeof obj.voicePersona === 'string' && /^[a-z-]{2,20}$/.test(obj.voicePersona)) out.voicePersona = obj.voicePersona;
   if (obj.brain === 'local' || obj.brain === 'server') out.brain = obj.brain;
@@ -197,7 +207,7 @@ function cleanQuestion(text) {
 }
 
 module.exports = {
-  SIZES, DEFAULTS, SHORTCUTS, isShortcut, effectiveShortcuts, quickBoxPlace,
+  SIZES, DEFAULTS, SHORTCUTS, SHORTCUT_LABELS, isShortcut, effectiveShortcuts, quickBoxPlace,
   normaliseOrigin, worldUrl, isSameOrigin, isExternalLink, sizeOf,
   followStep, clampToArea, quickBoxPosition, cleanSettings, friendlyError, loadSettings, saveSettings, cleanQuestion
 };

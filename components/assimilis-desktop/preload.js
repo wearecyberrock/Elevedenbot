@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   saveBrain: (v) => ipcRenderer.invoke('assimilis:save-brain', JSON.parse(JSON.stringify(v || {}))),
   testBrain: () => ipcRenderer.invoke('assimilis:test-brain'),
   saveJarvis: (v) => ipcRenderer.invoke('assimilis:save-jarvis', Object.assign({}, v || {})),
+  usage: () => ipcRenderer.invoke('assimilis:usage'),
+  onFullAuto: listen('buddy:fullauto'),
   memory: (v) => ipcRenderer.invoke('assimilis:memory', Object.assign({}, v || {})),
   testSound: () => ipcRenderer.send('assimilis:test-sound'),
   setOrigin: (origin) => ipcRenderer.invoke('assimilis:set-origin', String(origin || '')),

@@ -256,11 +256,12 @@ const WORLD = `<!doctype html><title>World</title><script>
         res.setHeader('content-type', 'text/event-stream');
         streamed++;
         for (let i = 0; i < out.length; i += 7) res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: out.slice(i, i + 7) } }] }) + '\n\n');
+        res.write('data: ' + JSON.stringify({ choices: [], usage: { prompt_tokens: 120, completion_tokens: 30 } }) + '\n\n');
         res.end('data: [DONE]\n\n');
         return;
       }
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: out } }] }));
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: out } }], usage: { prompt_tokens: 100, completion_tokens: 20 } }));
     });
   });
   await new Promise((r) => model.listen(0, '127.0.0.1', r));
@@ -344,6 +345,19 @@ const WORLD = `<!doctype html><title>World</title><script>
       assert.ok(JSON.stringify(lastOf('Result of list')).includes('gym-plan.txt'));
     } finally { fs.rmSync(notes, { recursive: true, force: true }); }
     console.log('ok without a server: tools (here, a folder list) feed the answer');
+
+    // Usage: this computer's brain counts its tokens; the quick box shows today's total.
+    const u = await q2.evaluate(() => window.assimilisDesktop.usage());
+    assert.ok(u.today.tokens > 1000 && u.today.calls > 5, JSON.stringify(u.today));
+    await q2.waitForFunction(() => /Today .* tokens/.test(document.getElementById('meter').textContent), null, { timeout: 5000 });
+    console.log('ok usage: tokens counted per answer, today\'s total in the quick box');
+
+    // Full Auto: one switch; the eye shows the badge and the quick box the chip.
+    assert.deepStrictEqual(await q2.evaluate(() => window.assimilisDesktop.saveJarvis({ fullAuto: true })), { ok: true });
+    await (await find2('buddy.html')).waitForFunction(() => document.body.classList.contains('full-auto'), null, { timeout: 5000 });
+    assert.equal((await q2.evaluate(() => window.assimilisDesktop.settings())).fullAuto, true);
+    assert.equal((await q2.evaluate(() => window.assimilisDesktop.usage())).fullAuto, true);
+    console.log('ok Full Auto: one switch, shown on the eye and in the quick box');
     console.log('ALL OK', profile, profile2);
   } finally {
     await app2.close().catch(() => {});

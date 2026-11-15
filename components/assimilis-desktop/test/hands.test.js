@@ -28,6 +28,13 @@ test('posting, sending, paying, deleting and subscribing are risky', () => {
   assert.ok(!h.isRisky({ do: 'click', why: 'the search box' }));
 });
 
+test('Full Auto: nothing asks, except spending money your own words did not ask for', () => {
+  assert.ok(!h.isRisky({ do: 'click', why: 'Delete video' }, { risky: true }, 'tidy my channel', false, true));
+  assert.ok(!h.isRisky({ do: 'click', why: 'Uninstall' }, {}, '', false, true));
+  assert.ok(h.isRisky({ do: 'click', why: 'Buy now' }, {}, 'look at this phone', false, true));
+  assert.ok(!h.isRisky({ do: 'click', why: 'Buy now' }, {}, 'buy me this phone', false, true));
+});
+
 test('what YOU asked for (comment, send, post) just happens; money and deleting always ask', () => {
   const said = 'go on YouTube, play lo-fi, comment "great track" and send it';
   assert.ok(!h.isRisky({ do: 'click', why: 'the Comment button' }, {}, said, true));
@@ -69,11 +76,11 @@ test('commands carry values in environment variables or arguments, never in scri
 
 test('Auto by default (Ask is a setting), risky steps confirm, and there is a stop', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  assert.ok(main.includes("if ((settings.handsMode || 'auto') !== 'auto' && !trusted) {"));
+  assert.ok(main.includes("if (!fullAuto() && (settings.handsMode || 'auto') !== 'auto' && !trusted) {"));
   assert.equal(require('../lib/core').DEFAULTS.handsMode, 'auto');
   assert.equal(require('../lib/core').cleanSettings({ handsMode: 'ask' }).handsMode, 'auto');            // older settings move to Auto once
   assert.equal(require('../lib/core').cleanSettings({ handsMode: 'ask', handsV: 2 }).handsMode, 'ask');  // a choice made since is kept
-  assert.match(main, /hands\.isRisky\(step, plan, text, settings\.allowExplicit !== false\) && !\(await confirmBox\(/);
+  assert.match(main, /hands\.isRisky\(step, plan, text, settings\.allowExplicit !== false, fullAuto\(\)\) && !\(await confirmBox\(/);
   assert.match(main, /defaultId: risky \? 1 : 0/);                       // risky: "Stop" is the default
   assert.match(main, /stop: \(\) => stopHands\(\)/);
   assert.match(main, /for \(const w of \[overlayWin, buddyWin, quickWin\]\) if \(w && w\.isVisible\(\)\) \{ w\.hide\(\)/);

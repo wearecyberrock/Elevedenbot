@@ -587,6 +587,11 @@ def _run_antigravity_streaming(
                         s.messages.append(user_msg)
                     s.messages.append(assistant_msg)
 
+                    try:
+                        from api.usage_ledger import record as _usage_record
+                        _usage_record(target_model, "antigravity", usage.get("input_tokens", 0), usage.get("output_tokens", 0), source="chat")
+                    except Exception:
+                        pass
                     s.input_tokens = (getattr(s, "input_tokens", 0) or 0) + usage.get("input_tokens", 0)
                     s.output_tokens = (getattr(s, "output_tokens", 0) or 0) + usage.get("output_tokens", 0)
                     s.model = target_model

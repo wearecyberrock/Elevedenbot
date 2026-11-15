@@ -16963,6 +16963,16 @@ def handle_get(handler, parsed) -> bool:
             return bad(handler, "Missing session_id")
         return j(handler, {"yolo_enabled": is_session_yolo_enabled(sid)})
 
+    if parsed.path == "/api/usage":
+        from api.usage_ledger import handle as _usage_handle
+        payload, status = _usage_handle("GET", None)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/full-auto":
+        from api.full_auto import handle as _full_auto_handle
+        payload, status = _full_auto_handle("GET", None)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/session/usage":
         sid = parse_qs(parsed.query).get("session_id", [""])[0]
         if not sid:
@@ -19992,6 +20002,16 @@ def handle_post(handler, parsed) -> bool:
                 return j(handler, {"ok": True, "yolo_enabled": bool(is_session_yolo_enabled(sid))})
 
         payload, status = _enable_session_yolo_and_release_pending(sid, choice="once")
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/usage":
+        from api.usage_ledger import handle as _usage_handle
+        payload, status = _usage_handle("POST", body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/full-auto":
+        from api.full_auto import handle as _full_auto_handle
+        payload, status = _full_auto_handle("POST", body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/btw":

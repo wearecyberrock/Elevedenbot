@@ -31,7 +31,7 @@ test('a stable, safe device id', () => {
 test('the desktop polls through the signed-in World, asks with a dialog, and reports back', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /window\.AssimilisWorld\.deviceLink\(/);
-  assert.match(main, /if \(link\.needsApproval\(msg\.kind, mode\)\) \{\s*const r = await dialog\.showMessageBox/);
+  assert.match(main, /if \(mode !== 'full' && link\.needsApproval\(msg\.kind, mode\)\) \{\s*const r = await dialog\.showMessageBox/);   // Full Auto skips the dialog
   assert.match(main, /buttons: \['Allow', 'Decline'\], defaultId: 1, cancelId: 1/);   // Decline is the default
   assert.match(main, /exec\(value, \{ timeout: 60000/);
 });

@@ -4157,6 +4157,7 @@
     });
 
     source.addEventListener('done', (e) => {
+      setTimeout(() => loadUsage().catch(() => {}), 800);   // the usage meter
       try {
         const d = JSON.parse(e.data || '{}');
         if (!assistantMsg.content && d.session && Array.isArray(d.session.messages)) {
@@ -5111,6 +5112,7 @@
     });
 
     source.addEventListener('done', (e) => {
+      setTimeout(() => loadUsage().catch(() => {}), 800);   // the usage meter
       try {
         const d = JSON.parse(e.data || '{}');
         if (!rawBuffer.trim() && d.session && Array.isArray(d.session.messages)) {
@@ -14747,6 +14749,53 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     catch (_) { settingsDevices = { devices: [], recent: [] }; }
   }
 
+  // ---- Usage and Full Auto (owner, 2026-11-15): a meter above the prompt bar, a Usage page, one Full Auto switch ----
+  let usageState = null, fullAutoState = null, usageLevelShown = 'ok';
+  const fmtTokens = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'k' : String(n || 0));
+  const fmtUsd = (v) => '$' + (v >= 100 ? Math.round(v) : (v || 0).toFixed(2));
+  async function loadUsage() {
+    try { usageState = await assimilisApi('/api/usage'); } catch (_) { usageState = null; }
+    try { fullAutoState = await assimilisApi('/api/full-auto'); } catch (_) { fullAutoState = null; }
+    renderMeter();
+    if (usageState && usageState.level !== 'ok' && usageState.level !== usageLevelShown) toast((usageState.level === 'over' ? 'Usage limit reached: ' : 'Usage warning: ') + (usageState.notes || []).join('; '));
+    if (usageState) usageLevelShown = usageState.level;
+    return usageState;
+  }
+  function renderMeter() {
+    const el = document.getElementById('cmdMeter');
+    if (!el) return;
+    const u = usageState;
+    const fa = fullAutoState && fullAutoState.enabled ? '<button type="button" class="fullauto" title="Full Auto is on: everything runs without asking. Click for Settings." onclick="AssimilisWorld.openSettings(\'usage\')">FULL AUTO</button>' : '';
+    const meter = u ? `<button type="button" class="${u.level === 'ok' ? '' : u.level}" title="${escHtml(((u.notes || []).join('. ') || 'Today: ' + (u.today.in || 0) + ' in, ' + (u.today.out || 0) + ' out, ' + u.today.calls + ' turns') + '. This month: ' + fmtTokens(u.month.tokens) + ' tokens, ' + fmtUsd(u.month.cost) + '. Click for Usage.')}" onclick="AssimilisWorld.openSettings('usage')">Today ${fmtTokens(u.today.tokens)} tokens · ${fmtUsd(u.today.cost)}${u.last_model ? ' · ' + escHtml(u.last_model) : ''}</button>` : '';
+    el.innerHTML = fa + meter;
+  }
+  function usageHtml() {
+    const u = usageState;
+    if (!u) return '<p class="o-muted">Loading usage…</p>';
+    const max = Math.max(1, ...u.days.map((d) => d.tokens));
+    const bars = u.days.map((d) => `<i style="height:${Math.max(2, Math.round(d.tokens / max * 100))}%" title="${escHtml(d.day)}: ${fmtTokens(d.tokens)} tokens, ${fmtUsd(d.cost)}"></i>`).join('');
+    const lim = u.limits || {};
+    const field = (k, label, step) => `<label class="aw-set-row"><span>${label}</span><input class="o-input" type="number" min="0" step="${step}" id="lim-${k}" value="${lim[k] || ''}" placeholder="no limit" style="width:120px"></label>`;
+    return `
+      <div class="aw-set-row"><span>Today</span><b>${fmtTokens(u.today.tokens)} tokens · ${fmtUsd(u.today.cost)} · ${u.today.calls} turns</b></div>
+      <div class="aw-set-row"><span>This month (${escHtml(u.month_name)})</span><b>${fmtTokens(u.month.tokens)} tokens · ${fmtUsd(u.month.cost)}</b></div>
+      ${(u.notes || []).length ? `<p class="${u.level === 'over' ? 'aw-fullauto-on' : ''}">${escHtml(u.notes.join('. '))}.</p>` : ''}
+      <div class="aw-usage-bars" aria-label="Tokens per day this month">${bars || '<p class="o-muted">Nothing used yet this month.</p>'}</div>
+      <table class="aw-usage-table"><thead><tr><th>Model</th><th class="n">Turns</th><th class="n">Tokens</th><th class="n">Cost</th></tr></thead><tbody>
+        ${u.models.map((m) => `<tr><td>${escHtml(m.model)}</td><td class="n">${m.calls}</td><td class="n">${fmtTokens(m.tokens)}</td><td class="n">${m.cost ? fmtUsd(m.cost) : '–'}</td></tr>`).join('') || '<tr><td colspan="4" class="o-muted">No turns yet.</td></tr>'}
+      </tbody></table>
+      <p class="o-muted">By source: ${Object.entries(u.sources || {}).map(([k, v]) => escHtml(k) + ' ' + fmtTokens(v.tokens)).join(' · ') || 'none yet'}. Cost shows when the provider reports it.</p>
+      <h4>Limits (warning at 80%, then at 100%)</h4>
+      ${field('daily_usd', 'Per day ($)', '0.5')}${field('monthly_usd', 'Per month ($)', '1')}${field('daily_tokens', 'Per day (tokens)', '10000')}${field('monthly_tokens', 'Per month (tokens)', '100000')}
+      <button type="button" class="aw-btn primary" onclick="AssimilisWorld.saveUsageLimits()">Save limits</button>`;
+  }
+  function fullAutoHtml() {
+    const on = !!(fullAutoState && fullAutoState.enabled);
+    return `<div class="aw-set-row"><span>${on ? '<span class="aw-fullauto-on">On</span>: the agent, Jarvis on your computers and your linked devices do everything without asking.' : 'Off: risky steps ask first.'}</span>
+      <button type="button" class="aw-btn${on ? '' : ' primary'}" onclick="AssimilisWorld.setFullAuto(${on ? 'false' : 'true'})">${on ? 'Turn off' : 'Turn on Full Auto'}</button></div>
+      <p class="o-muted">One switch for everything: tool approvals, commands, file changes, sending and posting, and commands between your devices. The stop button and Esc always work, and wiping disks or the system is always refused.</p>`;
+  }
+
   function settingsHtml(models) {
     let theme = 'dark', skin = 'default', size = 'default';
     try {
@@ -14766,6 +14815,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <div class="aw-settings-head"><h2>${svgIcon('sliders', 18)}Settings</h2>
         <button type="button" class="aw-btn icon" onclick="AssimilisWorld.closeSettings()" title="Close" aria-label="Close settings">${svgIcon('close', 16)}</button></div>
       <div class="aw-settings-body">
+        <section id="set-fullauto"><h3>Full Auto</h3>${fullAutoHtml()}</section>
+        <section id="set-usage"><h3>Usage</h3><div id="awUsage">${usageHtml()}</div></section>
         <section><h3>Appearance</h3>
           <div class="aw-set-row"><span>Mode</span><div class="aw-theme-row">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([t, n]) => choice(t === theme, n, `AssimilisWorld.settingsAppearance('${t}', null)`)).join('')}</div></div>
           <div class="aw-set-row top"><span>Theme</span><div class="aw-theme-swatches">${WORLD_SKINS.map(([id, n, a, b]) =>
@@ -15196,7 +15247,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       `);
     },
 
-    openSettings() {
+    openSettings(section) {
       closeMenus();
       let host = document.getElementById('worldSettingsHost');
       if (!host) {
@@ -15214,6 +15265,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         document.addEventListener('keydown', onKey, true);
       }
       renderSettings();
+      loadUsage().then(() => {
+        const u = document.getElementById('awUsage'); if (u) u.innerHTML = usageHtml();
+        const f = document.getElementById('set-fullauto'); if (f) f.innerHTML = '<h3>Full Auto</h3>' + fullAutoHtml();
+        if (section) { const sec = document.getElementById('set-' + section); if (sec) sec.scrollIntoView({ block: 'start' }); }
+      }).catch(() => {});
       setTimeout(() => { const b = host.querySelector('.aw-settings-head button'); if (b) b.focus(); }, 0);
     },
 
@@ -15271,6 +15327,22 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       catch (e) { toast(e.message || String(e)); }
       const o = getObject(id); if (o) loadManager(o);
     },
+    async setFullAuto(on) {
+      if (on && !confirm('Turn on Full Auto? Everything (commands, file changes, sending, posting, device commands) will run without asking until you turn it off.')) return;
+      try { fullAutoState = await assimilisApi('/api/full-auto', { enabled: !!on }); } catch (e) { toast(e.message || String(e)); }
+      renderMeter();
+      const sec = document.getElementById('set-fullauto'); if (sec) sec.innerHTML = '<h3>Full Auto</h3>' + fullAutoHtml();
+    },
+    async saveUsageLimits() {
+      const body = { op: 'limits' };
+      for (const k of ['daily_usd', 'monthly_usd', 'daily_tokens', 'monthly_tokens']) { const el = document.getElementById('lim-' + k); body[k] = el && el.value ? Number(el.value) : 0; }
+      try { await assimilisApi('/api/usage', body); toast('Limits saved.'); } catch (e) { toast(e.message || String(e)); }
+      await loadUsage(); const box = document.getElementById('awUsage'); if (box) box.innerHTML = usageHtml();
+    },
+    // For Assimilis Desktop: the same numbers for its own meter, and the one Full Auto switch.
+    async usage() { return loadUsage(); },
+    async fullAuto(on) { if (typeof on === 'boolean') { fullAutoState = await assimilisApi('/api/full-auto', { enabled: on }); renderMeter(); } else if (!fullAutoState) await loadUsage(); return fullAutoState; },
+    async reportUsage(items) { return assimilisApi('/api/usage', { op: 'record', items: Array.isArray(items) ? items.slice(0, 500) : [] }); },
     async refreshDevices() { await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml(); },
     async setDeviceMode(id, mode) {
       try { await assimilisApi('/api/device-link', { op: 'mode', device: id, mode }); } catch (e) { toast(e.message || String(e)); }
@@ -17844,6 +17916,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   // ==========================================================================
   function boot() {
     hydrateIcons();
+    setTimeout(() => loadUsage().catch(() => {}), 1500);
+    setInterval(() => { if (!document.hidden) loadUsage().catch(() => {}); }, 60000);
     // Phones: a placeholder that fits on one line of the prompt bar.
     const fitPlaceholder = () => {
       const input = document.getElementById('cmdInput');

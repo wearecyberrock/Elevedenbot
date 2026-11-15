@@ -11,6 +11,7 @@
   window.__buddyLook = () => buddy && buddy.style;
   if (!desk) return;
   if (desk.onLook) desk.onLook((v) => { if (v && typeof v === 'object') buddy.look(Number(v.dx) || 0, Number(v.dy) || 0); });
+  if (desk.onFullAuto) desk.onFullAuto((on) => document.body.classList.toggle('full-auto', !!on));
   if (desk.onStyle) desk.onStyle((s) => buddy.setStyle(String(s || '')));
 
   desk.onThinking((on) => buddy.setThinking(!!on));

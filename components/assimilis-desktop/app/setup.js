@@ -12,7 +12,7 @@
     if (!res || !res.ok) err.textContent = (res && res.error) || 'That address did not work.';
   });
   // Shortcuts: shown as Ctrl, stored as CommandOrControl (Cmd on a Mac).
-  const NAMES = ['ask', 'talk', 'buddy', 'world', 'stop', 'area'];
+  const NAMES = ['ask', 'talk', 'buddy', 'world', 'stop', 'area', 'list', 'panel', 'help'];
   const show = (a) => String(a || '').replace(/CommandOrControl/g, 'Ctrl');
   const store = (a) => String(a || '').trim().replace(/\s*\+\s*/g, '+').replace(/^Ctrl\+|\+Ctrl\+/g, (m) => m.replace('Ctrl', 'CommandOrControl'));
   let defaults = {};
@@ -56,7 +56,7 @@
   }
   function fillJarvis(s) {
     document.querySelector('input[name=hands][value=' + (s.handsMode === 'ask' ? 'ask' : 'auto') + ']').checked = true;
-    for (const id of ['allowExplicit', 'speakAll', 'visualPanels', 'talkHold', 'wakeWord']) $(id).checked = !!s[id];
+    for (const id of ['fullAuto', 'allowExplicit', 'speakAll', 'visualPanels', 'talkHold', 'wakeWord']) $(id).checked = !!s[id];
     $('persona').innerHTML = '';
     for (const [id, p] of Object.entries(s.personas || {})) { const o = document.createElement('option'); o.value = id; o.textContent = p.label; $('persona').append(o); }
     $('persona').value = s.voicePersona || 'jarvis-uk';
@@ -85,7 +85,7 @@
   // Jarvis: every change is saved at once.
   const jarvisPatch = () => ({
     handsMode: (document.querySelector('input[name=hands]:checked') || {}).value || 'auto',
-    allowExplicit: $('allowExplicit').checked, speakAll: $('speakAll').checked, visualPanels: $('visualPanels').checked,
+    fullAuto: $('fullAuto').checked, allowExplicit: $('allowExplicit').checked, speakAll: $('speakAll').checked, visualPanels: $('visualPanels').checked,
     talkHold: $('talkHold').checked, wakeWord: $('wakeWord').checked, voicePersona: $('persona').value
   });
   $('jarvisForm').addEventListener('change', async () => { const r = desk && await desk.saveJarvis(jarvisPatch()); jmsg.textContent = r && r.ok ? 'Saved.' : 'Could not save.'; });

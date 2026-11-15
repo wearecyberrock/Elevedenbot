@@ -79,19 +79,26 @@ function openaiRequest(local, key, past, text, image, now, memory, stream) {
   const headers = { 'content-type': 'application/json' };
   if (key) headers.authorization = 'Bearer ' + key;
   if (cfg.provider === 'openrouter') { headers['x-title'] = 'Assimilis Desktop'; }
-  return { url: cfg.baseUrl + '/chat/completions', init: { method: 'POST', headers, body: JSON.stringify(Object.assign({ model: cfg.model || undefined, messages, max_tokens: 4000 }, stream ? { stream: true } : {})) } };
+  return { url: cfg.baseUrl + '/chat/completions', init: { method: 'POST', headers, body: JSON.stringify(Object.assign({ model: cfg.model || undefined, messages, max_tokens: 4000 }, stream ? { stream: true } : {},
+    stream && ['openai', 'openrouter', 'groq'].includes(cfg.provider) ? { stream_options: { include_usage: true } } : {})) } };
 }
 // A streamed OpenAI-style answer: "data: {...}" lines; returns the text pieces in this chunk and keeps the rest.
 function sseTake(buffer) {
   const lines = buffer.split('\n');
   const rest = lines.pop();
   const pieces = [];
+  let usage = null;
   for (const line of lines) {
     const m = line.match(/^data:\s*(.*)$/);
     if (!m || m[1] === '[DONE]') continue;
-    try { const j = JSON.parse(m[1]); const d = j.choices && j.choices[0] && j.choices[0].delta; if (d && typeof d.content === 'string') pieces.push(d.content); } catch (_) {}
+    try {
+      const j = JSON.parse(m[1]);
+      const d = j.choices && j.choices[0] && j.choices[0].delta;
+      if (d && typeof d.content === 'string') pieces.push(d.content);
+      if (j.usage) usage = { in: j.usage.prompt_tokens || 0, out: j.usage.completion_tokens || 0 };
+    } catch (_) {}
   }
-  return { pieces, rest };
+  return { pieces, rest, usage };
 }
 // What can be shown or said while an answer streams in: the words before any block, and its finished sentences.
 function streamVisible(text) { return String(text || '').split(/<desktop_|<desktop_tool/)[0].replace(/[#*_`>]/g, ''); }

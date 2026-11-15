@@ -252,6 +252,21 @@ cd /opt/assimilis/webui && ./scripts/test.sh tests/test_device_link.py tests/tes
 * Devices are in Auto unless the owner picked a mode for one. Running programs still asks on the device.
 * World cache: **0.47.2**.
 
+## 15. Full Auto, usage tracking and limits (added 2026-11-15)
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_full_auto.py tests/test_usage_ledger.py tests/test_device_link.py -q
+```
+* New: `/api/full-auto` writes `approvals.mode` in the active profile's `config.yaml` (it puts back the old mode
+  when turned off). `/api/usage` keeps `<STATE_DIR>/usage/YYYY-MM.jsonl`.
+* World cache: **0.48.0**. A usage meter now sits above the prompt bar. Settings has **Full Auto** at the top and a
+  **Usage** page with limits.
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).
