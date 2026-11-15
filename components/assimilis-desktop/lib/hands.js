@@ -91,6 +91,12 @@ function looksLikeAction(text) {
     || /\b(on my (screen|computer|pc|laptop)|for me on|in (chrome|brave|edge|firefox|youtube|excel|word|outlook|access))\b/i.test(String(text || ''));
 }
 
+// "Show me how to…": a walkthrough. You do each step yourself; Assimilis rings the spot and waits for you.
+function looksLikeGuide(text) {
+  return /^\s*(please\s+)?(show me how|how do i|how can i|how to|teach me|guide me|walk me through|where do i|where is)\b/i.test(String(text || ''));
+}
+const GUIDE_NOTE = 'GUIDE MODE: the person will do the steps themselves. Give only the NEXT single step (a click on a control or x/y, or a key/typing instruction) with a short "why" that tells them what to do; set "done":true when they have finished.';
+
 // Screenshot fractions -> real screen pixels (the primary display's bounds, in screen points).
 function toScreen(step, bounds) {
   return { x: Math.round(bounds.x + step.x * bounds.width), y: Math.round(bounds.y + step.y * bounds.height) };
@@ -181,4 +187,4 @@ function controlPoint(ui, index) {
   return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
 }
 
-module.exports = { NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };
+module.exports = { looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };

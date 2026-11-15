@@ -78,6 +78,12 @@ Say or type what to do, e.g. "open YouTube, search black holes and comment Great
 * Windows uses built-in PowerShell, Mac uses System Events (allow Accessibility and Screen Recording for Assimilis),
   and Linux needs `xdotool`.
 
+## Walkthroughs ("show me how…")
+* Ask "show me how to…" or "how do I…".
+* Assimilis rings the exact button, tells you the step, and **waits for your click** (or Enter).
+* Then it looks at the screen again and shows the next step, until you are done. It never clicks for you in a
+  walkthrough.
+
 ## Hold to talk
 * Hold **Ctrl+Alt** and talk. Level bars show by the character, and letting go sends it.
 * A quick tap starts hands-free listening, which ends when you pause.

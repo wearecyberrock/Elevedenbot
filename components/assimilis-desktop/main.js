@@ -262,14 +262,29 @@ async function confirmBox(message, detail, risky) {
     buttons: [risky ? 'Yes, do it' : 'Allow', 'Stop'], defaultId: risky ? 1 : 0, cancelId: 1 });
   return r.response === 0;
 }
+// Waits for your click (or Enter) during a walkthrough; without the key hook it simply looks again after a while.
+function waitForUser(ms) {
+  if (!talkHook) startTalkHook(true);
+  if (!talkHook) return sleep(Math.min(ms, 8000));
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; userWaiters.delete(w); clearTimeout(t); clearInterval(s); resolve(); };
+    const w = () => setTimeout(finish, 700);             // let the page react to the click first
+    const t = setTimeout(finish, ms);
+    const s = setInterval(() => { if (handsStop) finish(); }, 200);
+    userWaiters.add(w);
+  });
+}
+
 async function doTask(text) {
   if (handsRunning) return { ok: false, error: 'Already doing something (Tray > Stop to end it).' };
   const ready = await worldReady();
   if (!ready.ok) return ready;
   handsRunning = true; handsStop = false; asking = true;
   buddySay('buddy:thinking', true);
-  let request = text, said = '', rounds = 0, limit = 8;
-  logAction({ task: text });
+  const guide = hands.looksLikeGuide(text);
+  let request = text + (guide ? '\n' + hands.GUIDE_NOTE : ''), said = '', rounds = 0, limit = guide ? 20 : 8;
+  logAction({ task: text, guide });
   try {
     for (rounds = 1; !handsStop; rounds++) {
       if (rounds > limit) {
@@ -285,6 +300,18 @@ async function doTask(text) {
       said = plan.text || said;
       if (!plan.found || plan.broken) return { ok: true, answer: said || 'I could not work out the steps for that.' };
       if (plan.done || !plan.steps.length) { showOnScreen({ cards: [], caption: said || 'Done.', text: said }, false); return { ok: true, answer: said || 'Done.' }; }
+      if (guide) {                                      // a walkthrough: show the next step, wait for YOUR click
+        const step = plan.steps[0];
+        const pt = step.control != null ? hands.controlPoint(ui, step.control) : null;
+        const fx = step.x != null ? step.x : pt ? (pt.x - shot.bounds.x) / shot.bounds.width : null;
+        const fy = step.y != null ? step.y : pt ? (pt.y - shot.bounds.y) / shot.bounds.height : null;
+        const tell = 'Step ' + rounds + ': ' + (step.why || hands.describe(step)) + (step.do === 'type' ? ' Type: "' + step.text + '"' : '') + (step.do === 'key' ? ' (press ' + step.keys + ')' : '');
+        showOnScreen({ cards: fx != null && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1 ? [{ type: 'point', x: fx, y: fy, label: 'here' }] : [], caption: tell, text: tell }, !!settings.speakAll);
+        logAction({ guide: tell });
+        await waitForUser(step.do === 'type' ? 120000 : 90000);
+        request = 'The person did step ' + rounds + ' (' + (step.why || hands.describe(step)) + '). Here is the screen now. Give the next single step of "' + (plan.goal || text) + '", or set "done": true.\n' + hands.GUIDE_NOTE;
+        continue;
+      }
       const list = plan.steps.map(hands.describe);
       const title = 'round ' + rounds + (plan.goal ? ' · ' + plan.goal.slice(0, 24) : '');
       const states = list.map((t) => ({ text: t, state: 'todo' }));
@@ -352,6 +379,8 @@ function stopHands() { if (handsRunning) { handsStop = true; notify('Stopped.');
 // agent (or to "doing things" when you asked it to do something). Tray > Hold Ctrl+Alt to talk turns it off.
 const talk = createTalk();
 let talkHook = null, talkTimer = null;
+const userWaiters = new Set();            // walkthroughs waiting for your click or Enter
+function userActed(kind, x, y) { for (const w of [...userWaiters]) w(kind, x, y); }
 function overlaySend(channel, data) {
   if (!overlayWin) createOverlay();
   const go = () => overlayWin.webContents.send(channel, data);
@@ -367,8 +396,8 @@ function talkAction(act) {
   if (act === 'start') { overlaySend('voice:start', { free: talk.state === 'free', buddy: buddyRect() }); buddySay('buddy:react', 'listen'); }
   else overlaySend('voice:stop', { send: act === 'stop' });
 }
-function startTalkHook() {
-  if (talkHook || SMOKE || settings.talkHold === false) return;
+function startTalkHook(force) {
+  if (talkHook || SMOKE || (settings.talkHold === false && !force)) return;
   try {
     const { uIOhook } = require('uiohook-napi');
     uIOhook.on('keydown', (e) => {
@@ -378,7 +407,8 @@ function startTalkHook() {
       }
       talkAction(talk.keyDown(e.keycode, Date.now()));
     });
-    uIOhook.on('keyup', (e) => talkAction(talk.keyUp(e.keycode, Date.now())));
+    uIOhook.on('keyup', (e) => { talkAction(talk.keyUp(e.keycode, Date.now())); if (e.keycode === 28 || e.keycode === 3612) userActed('enter'); });
+    uIOhook.on('mousedown', (e) => userActed('click', e.x, e.y));
     uIOhook.start();
     talkHook = uIOhook;
     talkTimer = setInterval(() => talkAction(talk.tick(Date.now())), 50);
@@ -397,7 +427,7 @@ async function heard(b64, mime) {
   const said = String(res.text || '').trim();
   if (!said) { showOnScreen({ cards: [], caption: 'I did not catch any words.', text: '' }, false); return; }
   showOnScreen({ cards: [], caption: '“' + said.slice(0, 200) + '”', text: '' }, false);
-  const out = (!pendingArea && hands.looksLikeAction(said)) ? await doTask(said) : await ask(said, { voice: true });
+  const out = (!pendingArea && (hands.looksLikeAction(said) || hands.looksLikeGuide(said))) ? await doTask(said) : await ask(said, { voice: true });
   if (out && !out.ok) showOnScreen({ cards: [], caption: out.error, text: '' }, false);
 }
 
@@ -724,7 +754,7 @@ function fromLocal(e) {
 ipcMain.handle('assimilis:ask', (e, text, opts) => {
   if (!fromLocal(e)) return null;
   // "open YouTube and…", "click…", "type…": Assimilis looks at the screen and does it (with your OK).
-  if (!pendingArea && hands.looksLikeAction(text)) return doTask(core.cleanQuestion(text));
+  if (!pendingArea && (hands.looksLikeAction(text) || hands.looksLikeGuide(text))) return doTask(core.cleanQuestion(text));
   return ask(text, { voice: !!(opts && opts.voice) });
 });
 ipcMain.on('assimilis:voice-audio', (e, b64, mime) => { if (fromLocal(e)) heard(String(b64 || ''), String(mime || '')).catch(() => {}); });

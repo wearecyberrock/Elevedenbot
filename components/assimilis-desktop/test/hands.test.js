@@ -103,3 +103,13 @@ test('ask about an area: shortcut, crop, attach once, explain when empty', () =>
   const core = require('../lib/core');
   assert.equal(core.SHORTCUTS.area, 'CommandOrControl+Shift+Alt+E');
 });
+
+test('"show me how" is a walkthrough: one step at a time, you do it, it waits for your click', () => {
+  for (const t of ['show me how to change my wallpaper', 'How do I add a column in Excel?', 'walk me through signing up'])
+    assert.ok(h.looksLikeGuide(t), t);
+  assert.ok(!h.looksLikeGuide('open youtube'));
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /if \(guide\) \{[\s\S]*await waitForUser\(/);
+  assert.ok(!/if \(guide\) \{[^}]*runStep\(/.test(main));                 // in a walkthrough it never clicks for you
+  assert.match(main, /uIOhook\.on\('mousedown', \(e\) => userActed\('click'/);
+});

@@ -15,6 +15,12 @@ const WORLD = `<!doctype html><title>World</title><script>
   window.AssimilisWorld = {
     async ask(t, opts) {
       if (opts && opts.image && t.indexOf('can use it') < 0) { window.areaAsked = t.split('\\n<desktop_hint>')[0]; return 'That part of the screen is empty.'; }
+      if (opts && opts.image && t.indexOf('GUIDE MODE') >= 0) {
+        window.guides = (window.guides || 0) + 1;
+        return window.guides === 1
+          ? 'First this. <desktop_actions>{"goal":"guide","steps":[{"do":"click","x":0.5,"y":0.5,"why":"Click the big button"}]}</desktop_actions>'
+          : 'You did it. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
+      }
       if (opts && opts.image) {
         window.screens = (window.screens || 0) + 1;
         window.imageOk = opts.image.indexOf('data:image/jpeg;base64,') === 0;
@@ -95,6 +101,13 @@ const WORLD = `<!doctype html><title>World</title><script>
     const ov = await find('overlay.html');
     assert.equal(await ov.evaluate(() => document.querySelectorAll('#runSteps li.done').length), 2);   // the live checklist ticked
     console.log('ok it sees the screen, does the steps, looks again and stops when done');
+
+    // A walkthrough: it rings the spot, tells you the step, waits (here: no click comes, so it times out quickly
+    // only because the hook is off in this test), then looks again and finishes.
+    const guided = await quick.evaluate(() => window.assimilisDesktop.doTask('show me how to press the big button'));
+    assert.equal(guided.ok, true); assert.equal(guided.answer, 'You did it.');
+    assert.match(await (await find('overlay.html')).evaluate(() => document.getElementById('caption').textContent), /You did it\.|Step 1: Click the big button/);
+    console.log('ok a walkthrough shows one step, waits for the person, then finishes');
 
     // Ask about an area: a picked box is cropped from the screen and goes with the question (empty = explain it).
     await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:area', { senderFrame: { url: 'file:///x' } }, { x: 20, y: 20, w: 300, h: 160 }));
