@@ -83,6 +83,8 @@ jobs:
       - name: Assimilis engine (assimilation pipeline, website copy tool)
         working-directory: components/assimilis-engine
         run: node --test test/*.test.mjs
-      - name: Assimilis Desktop (settings, window lock-down, the character's movement; the Electron run is test/electron.e2e.js)
+      - name: Assimilis Desktop (settings, window lock-down, the brain, the hands; the Electron run is test/electron.e2e.js)
         working-directory: components/assimilis-desktop
-        run: node --test test/*.test.js
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          node --test test/*.test.js
