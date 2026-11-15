@@ -1,0 +1,51 @@
+// Hold-to-talk rules: hold = talk until release; tap = hands-free; chord + another key = a shortcut, not the mic.
+const test = require('node:test');
+const assert = require('node:assert');
+const { createTalk, MAX_MS } = require('../lib/talk');
+const CTRL = 29, ALT = 56, SPACE = 57, A = 30;
+
+test('hold Ctrl+Alt: listening starts after a moment, stops on release', () => {
+  const k = createTalk();
+  assert.equal(k.keyDown(CTRL, 0), null); assert.equal(k.keyDown(ALT, 10), null);
+  assert.equal(k.tick(100), null);
+  assert.equal(k.tick(300), 'start'); assert.equal(k.state, 'hold');
+  assert.equal(k.keyUp(ALT, 2000), 'stop'); assert.equal(k.state, 'idle');
+});
+
+test('a quick tap starts hands-free; a pause or another tap ends it', () => {
+  const k = createTalk();
+  k.keyDown(CTRL, 0); k.keyDown(ALT, 5);
+  assert.equal(k.keyUp(ALT, 120), 'start'); assert.equal(k.state, 'free');
+  k.keyUp(CTRL, 130);
+  assert.equal(k.silence(), 'stop');
+  k.keyDown(CTRL, 1000); k.keyDown(ALT, 1005); k.keyUp(ALT, 1100);
+  assert.equal(k.state, 'free'); assert.equal(k.tapWhileFree(), 'stop');
+});
+
+test('Ctrl+Alt plus another key is a shortcut, never the microphone', () => {
+  const k = createTalk();
+  k.keyDown(CTRL, 0); k.keyDown(ALT, 5); k.keyDown(SPACE, 50);
+  assert.equal(k.tick(400), null); assert.equal(k.state, 'idle');
+  k.keyUp(SPACE, 500); assert.equal(k.keyUp(ALT, 510), null);       // releasing after a shortcut is not a tap
+  const h = createTalk();
+  h.keyDown(CTRL, 0); h.keyDown(ALT, 5); h.tick(300);
+  assert.equal(h.keyDown(A, 900), 'cancel');                         // a letter mid-hold cancels listening
+});
+
+test('listening never runs longer than a minute; key repeat is ignored', () => {
+  const k = createTalk();
+  k.keyDown(CTRL, 0); k.keyDown(ALT, 0); k.keyDown(ALT, 50); k.tick(300);
+  assert.equal(k.tick(300 + MAX_MS), 'stop');
+});
+
+test('the key hook ships as its own replaceable file with its LGPL notice', () => {
+  const fs = require('fs'); const path = require('path');
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.deepEqual(pkg.build.asarUnpack, ['**/node_modules/uiohook-napi/**']);
+  assert.equal(pkg.build.npmRebuild, false);                                                 // ready-built for every system
+  const notice = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'NOTICE.md'), 'utf8');
+  assert.match(notice, /libuiohook[\s\S]*GNU Lesser General Public License v3[\s\S]*github\.com\/kwhat\/libuiohook/);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /uIOhook\.on\('keydown', \(e\) => \{/);
+  assert.ok(!/fs\.\w+\([^)]*e\.keycode/.test(main));                                       // key codes are never stored
+});

@@ -31,7 +31,12 @@ Ideas credited (no code copied): the TPU's instruction pruning and failure-loop 
 (Aaron J. Li et al., UC Berkeley and Microsoft Research, Apache-2.0). Assimilis Desktop's abilities are a
 clean-room design from Roamies' public description (KenKaiii, AGPL-3.0); no Roamies code is used, nor any code
 from forks of it. Assimilis Desktop (`components/assimilis-desktop/`) is built with Electron and electron-builder
-(MIT), which are development dependencies and are not copied into this repository.
+(MIT), which are development dependencies and are not copied into this repository. It ships one runtime library,
+`uiohook-napi` 1.5.5 (MIT, Alexander Drozdov), used only to notice when the hold-to-talk keys are held. It contains
+**libuiohook** (Copyright (C) 2006-2023 Alexander Barker), licensed under the **GNU Lesser General Public License v3**
+(source: https://github.com/kwhat/libuiohook). It is shipped as its own replaceable native module file
+(`uiohook_napi.node`, kept outside the app archive); you may replace it with your own build of libuiohook. The LGPL
+does not extend to Assimilis's own code.
 
 The Obsidian plugins are kept only so the vault opens with them in Obsidian;
 their code is not part of Assimilis and must not be copied into it.

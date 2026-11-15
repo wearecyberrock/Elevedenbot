@@ -43,7 +43,7 @@ def test_world_offers_ask_transcribe_and_stop_for_the_desktop():
 
 def test_desktop_app_is_clean_room_and_uses_the_shared_brand():
     pkg = (DESKTOP / "package.json").read_text(encoding="utf-8")
-    assert '"electron": "45.3.2"' in pkg and '"dependencies"' not in pkg
+    assert '"electron": "45.3.2"' in pkg and '"uiohook-napi": "1.5.5"' in pkg
     sync = (DESKTOP / "scripts" / "sync-brand.js").read_text(encoding="utf-8")
     assert "'webui', 'static', 'brand'" in sync and "'assimilis-buddy.js'" in sync
     code = "\n".join(p.read_text(encoding="utf-8") for p in [DESKTOP / "main.js", DESKTOP / "preload.js", *sorted((DESKTOP / "app").glob("*.js"))])

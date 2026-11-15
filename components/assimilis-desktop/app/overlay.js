@@ -148,6 +148,58 @@
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); if (veil.isConnected) done(null); } });
   }
 
-  window.__overlay = { show, clearAll, steps, pick, count: () => document.querySelectorAll('.card').length };
-  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); }
+  // Listening (hold-to-talk): record, show level bars by the character, report a pause in hands-free mode.
+  let rec = null, recStream = null, recChunks = [], recSend = true, levelRaf = 0, heardVoiceAt = 0, startedAt = 0;
+  const listenEl = document.createElement('div'); listenEl.id = 'listening'; listenEl.hidden = true;
+  listenEl.innerHTML = '<span class="mic"></span><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><span class="lt">Listening…</span>';
+  document.body.appendChild(listenEl);
+  async function startListening(data) {
+    if (rec) return;
+    try { recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (_) { $('caption').textContent = 'The microphone is blocked. Allow it for Assimilis in your system settings.'; capWrap.hidden = false; return; }
+    try { speechSynthesis.cancel(); } catch (_) {}
+    recChunks = []; recSend = true; startedAt = performance.now(); heardVoiceAt = 0;
+    rec = new MediaRecorder(recStream);
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
+    rec.onstop = () => {
+      cancelAnimationFrame(levelRaf); listenEl.hidden = true;
+      recStream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(recChunks, { type: rec.mimeType || 'audio/webm' });
+      const send = recSend; rec = null;
+      if (!send || blob.size < 1200) return;
+      const fr = new FileReader();
+      fr.onload = () => { if (desk) desk.voiceAudio(String(fr.result).split(',')[1] || '', blob.type); };
+      fr.readAsDataURL(blob);
+    };
+    rec.start();
+    const b = data && data.buddy;
+    listenEl.style.left = (b ? b.x + b.width + 8 : window.innerWidth / 2 - 80) + 'px';
+    listenEl.style.top = (b ? b.y + b.height * 0.35 : window.innerHeight - 120) + 'px';
+    listenEl.querySelector('.lt').textContent = data && data.free ? 'Listening… (stops when you pause)' : 'Listening… (let go to send)';
+    listenEl.hidden = false;
+    // Level bars and pause detection.
+    const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(recStream); const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+    const buf = new Uint8Array(an.fftSize); const bars = listenEl.querySelectorAll('.bars i');
+    const free = !!(data && data.free);
+    const loop = () => {
+      an.getByteTimeDomainData(buf);
+      let peak = 0; for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+      const lvl = Math.min(1, peak / 60);
+      bars.forEach((el, i) => { el.style.height = (4 + Math.round(lvl * (10 + i * 3))) + 'px'; });
+      const now = performance.now();
+      if (lvl > 0.12) heardVoiceAt = now;
+      if (free && heardVoiceAt && now - heardVoiceAt > 1500 && desk) { desk.voiceSilence(); return ctx.close(); }
+      if (free && !heardVoiceAt && now - startedAt > 8000 && desk) { desk.voiceSilence(); return ctx.close(); }
+      if (rec) levelRaf = requestAnimationFrame(loop); else ctx.close();
+    };
+    loop();
+  }
+  function stopListening(data) {
+    if (!rec) return;
+    recSend = !!(data && data.send);
+    if (rec.state !== 'inactive') rec.stop();
+  }
+
+  window.__overlay = { show, clearAll, steps, pick, startListening, stopListening, count: () => document.querySelectorAll('.card').length };
+  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); if (desk.onVoiceStart) { desk.onVoiceStart(startListening); desk.onVoiceStop(stopListening); } }
 })();

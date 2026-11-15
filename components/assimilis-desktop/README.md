@@ -34,6 +34,8 @@ app icon is the icon without the eye.
 
 | Shortcut | Does |
 | --- | --- |
+| **Hold Ctrl+Alt** (Ctrl+Option on a Mac) | talk; let go to send. A quick tap = hands-free (stops when you pause) |
+| Ctrl+Shift+Alt+E | ask about an area: drag a box around anything on the screen |
 | Ctrl+Shift+Space (⌘⇧Space) | the quick box: type, Enter asks, Esc closes or stops the answer |
 | Ctrl+Shift+Alt+Space | the quick box, already listening (press again to stop and ask); or hold the mic button |
 | Ctrl+Shift+Alt+A | show or hide the character |
@@ -75,6 +77,14 @@ Say or type what to do, e.g. "open YouTube, search black holes and comment Great
 * Typing goes through the clipboard, so any language works; your clipboard is put back afterwards.
 * Windows uses built-in PowerShell, Mac uses System Events (allow Accessibility and Screen Recording for Assimilis),
   and Linux needs `xdotool`.
+
+## Hold to talk
+* Hold **Ctrl+Alt** and talk. Level bars show by the character, and letting go sends it.
+* A quick tap starts hands-free listening, which ends when you pause.
+* Ctrl+Alt plus any other key is still a normal shortcut, never the microphone.
+* A small key hook (`uiohook-napi`, MIT, with libuiohook under the LGPL, see NOTICE.md) only notices when the chord is
+  held. Nothing you type is kept.
+* Turn it off in Tray > **Hold Ctrl+Alt to talk**.
 
 ## Safe by default
 

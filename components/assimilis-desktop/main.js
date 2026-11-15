@@ -17,6 +17,7 @@ const link = require('./lib/link');
 const cards = require('./lib/cards');
 const hands = require('./lib/hands');
 const uia = require('./lib/uia');
+const { createTalk } = require('./lib/talk');
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -345,6 +346,61 @@ async function doTask(text) {
 }
 function stopHands() { if (handsRunning) { handsStop = true; notify('Stopped.'); } stopAsking(); }
 
+// ---------- Hold-to-talk (Ctrl+Alt, Ctrl+Option on a Mac) ----------
+// A global key hook (uiohook-napi, MIT) sees key codes only, to know when the chord is held; nothing typed is kept.
+// Listening and the level bars show on the overlay; the words go through your server's transcriber, then to the
+// agent (or to "doing things" when you asked it to do something). Tray > Hold Ctrl+Alt to talk turns it off.
+const talk = createTalk();
+let talkHook = null, talkTimer = null;
+function overlaySend(channel, data) {
+  if (!overlayWin) createOverlay();
+  const go = () => overlayWin.webContents.send(channel, data);
+  if (overlayWin.webContents.isLoading()) overlayWin.webContents.once('did-finish-load', go); else go();
+}
+function buddyRect() {
+  if (!overlayWin || !buddyWin || !buddyWin.isVisible()) return null;
+  const a = overlayWin.getBounds(), b = buddyWin.getBounds();
+  return { x: b.x - a.x, y: b.y - a.y, width: b.width, height: b.height };
+}
+function talkAction(act) {
+  if (!act) return;
+  if (act === 'start') { overlaySend('voice:start', { free: talk.state === 'free', buddy: buddyRect() }); buddySay('buddy:react', 'listen'); }
+  else overlaySend('voice:stop', { send: act === 'stop' });
+}
+function startTalkHook() {
+  if (talkHook || SMOKE || settings.talkHold === false) return;
+  try {
+    const { uIOhook } = require('uiohook-napi');
+    uIOhook.on('keydown', (e) => {
+      if (talk.state === 'free' && (e.keycode === 29 || e.keycode === 3613 || e.keycode === 56 || e.keycode === 3640)) {
+        // a tap of the chord while hands-free ends it
+        talkAction(talk.tapWhileFree());
+      }
+      talkAction(talk.keyDown(e.keycode, Date.now()));
+    });
+    uIOhook.on('keyup', (e) => talkAction(talk.keyUp(e.keycode, Date.now())));
+    uIOhook.start();
+    talkHook = uIOhook;
+    talkTimer = setInterval(() => talkAction(talk.tick(Date.now())), 50);
+  } catch (e) {
+    talkHook = null;                                     // no hook on this system: the talk shortcut still works
+  }
+}
+function stopTalkHook() {
+  if (talkTimer) { clearInterval(talkTimer); talkTimer = null; }
+  if (talkHook) { try { talkHook.stop(); } catch (_) {} talkHook = null; }
+  talk.reset();
+}
+async function heard(b64, mime) {
+  const res = await transcribe(b64, mime);
+  if (!res || !res.ok) { showOnScreen({ cards: [], caption: (res && res.error) || 'Could not hear that.', text: '' }, false); return; }
+  const said = String(res.text || '').trim();
+  if (!said) { showOnScreen({ cards: [], caption: 'I did not catch any words.', text: '' }, false); return; }
+  showOnScreen({ cards: [], caption: '“' + said.slice(0, 200) + '”', text: '' }, false);
+  const out = (!pendingArea && hands.looksLikeAction(said)) ? await doTask(said) : await ask(said, { voice: true });
+  if (out && !out.ok) showOnScreen({ cards: [], caption: out.error, text: '' }, false);
+}
+
 // ---------- On-screen explanations (cards, caption, speech bubble, pointing) ----------
 function createOverlay() {
   const area = screen.getPrimaryDisplay().workArea;
@@ -497,6 +553,7 @@ function refreshTray() {
     { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
+    { label: 'Hold Ctrl+Alt to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
     { type: 'separator' },
     { label: linkStatus, enabled: false },
@@ -670,6 +727,8 @@ ipcMain.handle('assimilis:ask', (e, text, opts) => {
   if (!pendingArea && hands.looksLikeAction(text)) return doTask(core.cleanQuestion(text));
   return ask(text, { voice: !!(opts && opts.voice) });
 });
+ipcMain.on('assimilis:voice-audio', (e, b64, mime) => { if (fromLocal(e)) heard(String(b64 || ''), String(mime || '')).catch(() => {}); });
+ipcMain.on('assimilis:voice-silence', (e) => { if (fromLocal(e)) talkAction(talk.silence()); });
 ipcMain.on('assimilis:area', (e, rect) => {
   if (!fromLocal(e)) return;
   const r = rect && typeof rect === 'object' ? { x: Number(rect.x) || 0, y: Number(rect.y) || 0, w: Number(rect.w) || 0, h: Number(rect.h) || 0 } : null;
@@ -755,6 +814,7 @@ app.whenReady().then(() => {
   registerShortcuts();
   startUpdateChecks();
   startLink();
+  startTalkHook();
   if (!settings.origin) showSetup(); else createWorld();
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
@@ -766,6 +826,6 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); stopFollow(); if (linkTimer) clearInterval(linkTimer); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); if (linkTimer) clearInterval(linkTimer); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', (e) => { if (!quitting) e.preventDefault(); });
