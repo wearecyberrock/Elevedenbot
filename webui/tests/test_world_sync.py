@@ -36,3 +36,26 @@ def test_world_merges_by_object_and_keeps_up_with_other_devices():
     assert "if (navStack.length) return false;" in JS and "await syncNow().catch(() => false);" in JS
     assert "syncNow() { return syncNow(); }," in JS
     assert "await pushCanvasNow();" in JS                             # the server run saves the merged canvas
+
+
+def test_deleted_canvas_stays_deleted_across_sync_and_devices(tmp_path, monkeypatch):
+    from api import world_canvas as wc
+    monkeypatch.setenv("ASSIMILIS_WORLD_CANVAS_DIR", str(tmp_path))
+    put = lambda cid, data, at, recreate=False: wc.handle(dict({"op": "put", "id": cid, "data": data, "saved_at": at}, **({"recreate": True} if recreate else {})))
+    assert put("c1", canvas("alpha"), 1000)[1] == 200
+    assert wc.handle({"op": "propose", "id": "c1", "title": "P", "mutations": [{"action": "build"}]})[1] == 200
+    res, status = wc.handle({"op": "delete", "id": "c1"})
+    assert status == 200 and res["deleted"] is True and res["deleted_at"] > 0
+    got, status = wc.handle({"op": "get", "id": "c1"})
+    assert status == 200 and got["data"] is None and got["deleted"] is True
+    listed, status = wc.handle({"op": "list"})
+    assert status == 200 and listed["canvases"] == [] and "c1" in listed["deleted"]
+    # Another device with a stale copy cannot resurrect the deleted canvas without recreate.
+    assert put("c1", canvas("ghost"), 2000)[1] == 410
+    assert put("c1", canvas("ghost"), res["deleted_at"] + 5000)[1] == 410
+    assert put("c1", canvas("fresh"), res["deleted_at"] + 5000, recreate=True)[1] == 200
+    # Frontend deleteCanvas deletes on the server and pull/list honor server tombstones.
+    assert "op: 'delete', id: cid" in JS
+    assert "removeLocalCanvasData(cid)" in JS
+    assert "applyRemoteDeletion(" in JS
+    assert "if (res && res.deleted)" in JS

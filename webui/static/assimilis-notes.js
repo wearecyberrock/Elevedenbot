@@ -1409,6 +1409,88 @@
   let syncTimer = null, syncPending = null, syncFailures = 0, syncBusy = false;
   const SYNC_KEYS = ['objects', 'wires', 'groups', 'ink'];
   const syncBaseKey = (cid) => 'assimilis-sync-base:' + cid;
+  const syncDeletedAckKey = (cid) => 'assimilis-sync-del-ack:' + cid;
+  function readDeletedAck(cid) {
+    try { return Number(localStorage.getItem(syncDeletedAckKey(cid)) || 0) || 0; } catch (_) { return 0; }
+  }
+
+  function deleteFromIndexedDB(storeKey) {
+    if (typeof window === 'undefined' || !window.indexedDB || !storeKey) return;
+    try {
+      const req = window.indexedDB.open(IDB_NAME, 1);
+      req.onsuccess = (e) => {
+        try {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('world')) return;
+          db.transaction('world', 'readwrite').objectStore('world').delete(storeKey);
+        } catch (_) {}
+      };
+    } catch (_) {}
+  }
+
+  function removeLocalCanvasData(cid) {
+    if (!cid) return;
+    if (cid === activeCanvasId && saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    if (syncPending && syncPending.id === cid) {
+      syncPending = null;
+      if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    }
+    const storeKey = getCanvasStorageKey(cid);
+    try {
+      localStorage.removeItem(storeKey);
+      if (cid === 'default') localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(syncBaseKey(cid));
+      localStorage.removeItem(syncDeletedAckKey(cid));
+    } catch (_) {}
+    deleteFromIndexedDB(storeKey);
+    if (cid === 'default') deleteFromIndexedDB(STORAGE_KEY);
+  }
+
+  function applyRemoteDeletion(cid, deletedAt) {
+    if (cid === 'default' && deletedAt && readDeletedAck('default') >= deletedAt) return;
+    removeLocalCanvasData(cid);
+    const list = getCanvasesList();
+    const remaining = list.filter((c) => c.id !== cid);
+    if (remaining.length === 0) {
+      const now = Date.now();
+      const fresh = [{ id: 'default', name: 'Assimilis Object World', createdAt: now, updatedAt: now, objectCount: 0 }];
+      saveCanvasesList(fresh);
+      activeCanvasId = 'default';
+      state = createEmptyWorldState('Assimilis Object World');
+      state.savedAt = Math.max(now, (deletedAt || 0) + 1);
+      try {
+        localStorage.setItem(ACTIVE_CANVAS_ID_KEY, 'default');
+        localStorage.setItem(getCanvasStorageKey('default'), JSON.stringify(state));
+        if (deletedAt) localStorage.setItem(syncDeletedAckKey('default'), String(deletedAt));
+      } catch (_) {}
+      historyStack.length = 0;
+      redoStack.length = 0;
+      maximizedObjId = null;
+      rerenderAfterSync();
+      updateCanvasSwitcherUi();
+      return;
+    }
+    saveCanvasesList(remaining);
+    if (cid === activeCanvasId) {
+      state.objects.forEach((o) => {
+        if (o.type === 'ai') stopAiBrainStream(o.id);
+        if (o.type === 'code') stopAsciStream(o.id);
+      });
+      const next = remaining.find((c) => !c.archived) || remaining[0];
+      if (next.archived) { next.archived = false; saveCanvasesList(remaining); }
+      activeCanvasId = next.id;
+      try { localStorage.setItem(ACTIVE_CANVAS_ID_KEY, activeCanvasId); } catch (_) {}
+      loadWorld(() => {
+        historyStack.length = 0;
+        redoStack.length = 0;
+        maximizedObjId = null;
+        rerenderAfterSync();
+        updateCanvasSwitcherUi();
+      }, activeCanvasId);
+    } else {
+      updateCanvasSwitcherUi();
+    }
+  }
   // Same content, same fingerprint, whatever order the fields were written in.
   function stableJson(v) {
     if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
@@ -1480,11 +1562,17 @@
       if (!job) return;
       try {
         const base = readSyncBase(job.id);
-        const res = await assimilisApi('/api/world/canvas', Object.assign({ op: 'put', base_saved_at: base ? base.savedAt : 0 }, job));
+        const delAck = readDeletedAck(job.id);
+        const body = Object.assign({ op: 'put', base_saved_at: base ? base.savedAt : 0 }, job);
+        if (delAck) body.recreate = true;
+        const res = await assimilisApi('/api/world/canvas', body);
         syncFailures = 0;
-        if (res && res.stored) { try { writeSyncBase(job.id, JSON.parse(job.data), res.saved_at || job.saved_at); } catch (_) {} }
+        if (res && res.stored) {
+          try { localStorage.removeItem(syncDeletedAckKey(job.id)); writeSyncBase(job.id, JSON.parse(job.data), res.saved_at || job.saved_at); } catch (_) {}
+        }
       } catch (e) {
-        if (e && e.status === 409) await pullServerCanvas(job.id, rerenderAfterSync);   // another device saved: merge, then save
+        if (e && e.status === 409) await pullServerCanvas(job.id, rerenderAfterSync);
+        else if (e && (e.status === 410 || (e.data && e.data.deleted))) applyRemoteDeletion(job.id, e.data && e.data.deleted_at);
         else syncFailures += 1;
       }
       if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
@@ -1495,12 +1583,22 @@
   async function pushCanvasNow(retried) {
     const root = rootState();
     const base = readSyncBase(activeCanvasId);
+    const delAck = readDeletedAck(activeCanvasId);
     const raw = JSON.stringify(root);
     try {
-      const res = await assimilisApi('/api/world/canvas', { op: 'put', id: activeCanvasId, data: raw, saved_at: root.savedAt || Date.now(), name: root.worldName, base_saved_at: base ? base.savedAt : 0 });
-      if (res && res.stored) writeSyncBase(activeCanvasId, root, res.saved_at);
+      const body = { op: 'put', id: activeCanvasId, data: raw, saved_at: root.savedAt || Date.now(), name: root.worldName, base_saved_at: base ? base.savedAt : 0 };
+      if (delAck) body.recreate = true;
+      const res = await assimilisApi('/api/world/canvas', body);
+      if (res && res.stored) {
+        try { localStorage.removeItem(syncDeletedAckKey(activeCanvasId)); } catch (_) {}
+        writeSyncBase(activeCanvasId, root, res.saved_at);
+      }
       return true;
     } catch (e) {
+      if (e && (e.status === 410 || (e.data && e.data.deleted))) {
+        applyRemoteDeletion(activeCanvasId, e.data && e.data.deleted_at);
+        return false;
+      }
       if (e && e.status === 409 && !retried) {
         await pullServerCanvas(activeCanvasId, rerenderAfterSync);
         if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; syncPending = null; }
@@ -1523,6 +1621,10 @@
     try {
       const res = await assimilisApi('/api/world/canvas', { op: 'get', id: canvasId });
       if (!res || typeof res.data !== 'string') {
+        if (res && res.deleted) {
+          applyRemoteDeletion(canvasId, res.deleted_at);
+          return false;
+        }
         // Nothing on the server yet: send this canvas up.
         if (state && Array.isArray(state.objects) && state.objects.length) scheduleServerSync(canvasId, JSON.stringify(rootState()), state.savedAt || Date.now(), state.worldName);
         return false;
@@ -1581,12 +1683,39 @@
   async function syncCanvasListAndTypes() {
     try {
       const res = await assimilisApi('/api/world/canvas', { op: 'list' });
-      const list = getCanvasesList();
-      let added = 0;
+      const deletedMap = (res && res.deleted && typeof res.deleted === 'object') ? res.deleted : {};
+      let list = getCanvasesList();
+      let changed = 0;
+      const kept = [];
+      for (const c of list) {
+        const delAt = c && c.id ? deletedMap[c.id] : 0;
+        const delAck = c && c.id ? readDeletedAck(c.id) : 0;
+        if (delAt && !(c.id === 'default' && delAck >= delAt)) {
+          removeLocalCanvasData(c.id);
+          changed += 1;
+          continue;
+        }
+        kept.push(c);
+      }
+      list = kept;
       ((res && res.canvases) || []).forEach((c) => {
-        if (c && c.id && !list.some((x) => x.id === c.id)) { list.push({ id: c.id, name: c.name || 'Canvas', createdAt: c.saved_at || Date.now(), updatedAt: c.saved_at || Date.now(), objectCount: c.objects || 0 }); added += 1; }
+        if (c && c.id && !deletedMap[c.id] && !list.some((x) => x.id === c.id)) {
+          list.push({ id: c.id, name: c.name || 'Canvas', createdAt: c.saved_at || Date.now(), updatedAt: c.saved_at || Date.now(), objectCount: c.objects || 0 });
+          changed += 1;
+        }
       });
-      if (added) { saveCanvasesList(list); updateCanvasSwitcherUi(); }
+      if (list.length === 0) {
+        applyRemoteDeletion(activeCanvasId, deletedMap[activeCanvasId] || Date.now());
+      } else if (changed) {
+        saveCanvasesList(list);
+        if (!list.some((c) => c.id === activeCanvasId)) {
+          activeCanvasId = (list.find((c) => !c.archived) || list[0]).id;
+          try { localStorage.setItem(ACTIVE_CANVAS_ID_KEY, activeCanvasId); } catch (_) {}
+          loadWorld(() => { rerenderAfterSync(); updateCanvasSwitcherUi(); }, activeCanvasId);
+        } else {
+          updateCanvasSwitcherUi();
+        }
+      }
     } catch (_) {}
     try {
       const res = await assimilisApi('/api/world/canvas', { op: 'types_get' });
@@ -1921,6 +2050,7 @@
     if (!res.ok) {
       const err = new Error((data && (data.error || data.message)) || ('HTTP ' + res.status));
       err.status = res.status;
+      err.data = data;
       throw err;
     }
     return data;
@@ -17241,10 +17371,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
       const remaining = list.filter((c) => c.id !== cid);
       if (cid === activeCanvasId && saveTimer) { clearTimeout(saveTimer); saveTimer = null; }   // a pending save would re-add it
+      removeLocalCanvasData(cid);
       saveCanvasesList(remaining);
-      try {
-        localStorage.removeItem(getCanvasStorageKey(cid));
-      } catch (_) {}
+      if (typeof fetch === 'function' && typeof window !== 'undefined' && window.location && window.location.origin) {
+        assimilisApi('/api/world/canvas', { op: 'delete', id: cid }).catch(() => {});
+      }
 
       toast(`Deleted canvas "${delName}"`);
       if (cid === activeCanvasId) {

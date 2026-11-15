@@ -56,21 +56,40 @@ def _read(path: Path):
         return None
 
 
+def _deleted_path(root: Path) -> Path:
+    return root / "_deleted.json"
+
+
+def _read_deleted(root: Path) -> dict[str, int]:
+    raw = _read(_deleted_path(root))
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, int] = {}
+    for cid, ts in raw.items():
+        if isinstance(cid, str) and ID_RE.fullmatch(cid) and isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts > 0:
+            out[cid] = int(ts)
+    return out
+
+
 def handle(body: dict) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
     root = _root()
     if op == "list":
+        deleted = _read_deleted(root)
         items = []
         if root.is_dir():
             for p in sorted(root.glob("*.json")):
                 if p.name.startswith("_"):
                     continue
                 d = _read(p) or {}
-                items.append({"id": d.get("id") or p.stem, "name": str(d.get("name") or "")[:120], "saved_at": d.get("saved_at") or 0,
+                cid = str(d.get("id") or p.stem)
+                if cid in deleted:
+                    continue
+                items.append({"id": cid, "name": str(d.get("name") or "")[:120], "saved_at": d.get("saved_at") or 0,
                               "objects": d.get("objects") or 0})
-        return {"canvases": items}, 200
+        return {"canvases": items, "deleted": deleted}, 200
     if op in ("get", "put", "delete"):
         cid = str(body.get("id") or "")
         if not ID_RE.fullmatch(cid):
@@ -78,14 +97,24 @@ def handle(body: dict) -> tuple[dict, int]:
         path = root / f"{cid}.json"
         if op == "get":
             d = _read(path)
-            return ({"id": cid, "saved_at": d.get("saved_at") or 0, "name": d.get("name") or "", "data": d.get("data")} if d else {"id": cid, "data": None}), 200
+            if d:
+                return {"id": cid, "saved_at": d.get("saved_at") or 0, "name": d.get("name") or "", "data": d.get("data")}, 200
+            deleted = _read_deleted(root)
+            if cid in deleted:
+                return {"id": cid, "data": None, "deleted": True, "deleted_at": deleted[cid]}, 200
+            return {"id": cid, "data": None}, 200
         if op == "delete":
             with _LOCK:
-                try:
-                    path.unlink()
-                except FileNotFoundError:
-                    pass
-            return {"deleted": True}, 200
+                for p in (path, _inbox_path(root, cid)):
+                    try:
+                        p.unlink()
+                    except FileNotFoundError:
+                        pass
+                deleted = _read_deleted(root)
+                del_at = max(int(time.time() * 1000), deleted.get(cid, 0) + 1)
+                deleted[cid] = del_at
+                _write(_deleted_path(root), deleted)
+            return {"deleted": True, "deleted_at": del_at}, 200
         data = body.get("data")
         if not isinstance(data, str) or len(data.encode("utf-8")) > MAX_CANVAS:
             return {"error": "A canvas is a JSON text of at most 8 MB"}, 400
@@ -98,6 +127,14 @@ def handle(body: dict) -> tuple[dict, int]:
         saved_at = body.get("saved_at")
         saved_at = int(saved_at) if isinstance(saved_at, (int, float)) and saved_at > 0 else int(time.time() * 1000)
         with _LOCK:
+            deleted = _read_deleted(root)
+            del_at = deleted.get(cid, 0)
+            if del_at:
+                if body.get("recreate") and saved_at > del_at:
+                    deleted.pop(cid, None)
+                    _write(_deleted_path(root), deleted)
+                else:
+                    return {"stored": False, "deleted": True, "deleted_at": del_at, "reason": "This canvas was deleted"}, 410
             old = _read(path) or {}
             if (old.get("saved_at") or 0) > saved_at:
                 return {"stored": False, "reason": "The server has a newer copy", "saved_at": old.get("saved_at")}, 409
