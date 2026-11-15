@@ -28,6 +28,17 @@ test('posting, sending, paying, deleting and subscribing are risky', () => {
   assert.ok(!h.isRisky({ do: 'click', why: 'the search box' }));
 });
 
+test('what YOU asked for (comment, send, post) just happens; money and deleting always ask', () => {
+  const said = 'go on YouTube, play lo-fi, comment "great track" and send it';
+  assert.ok(!h.isRisky({ do: 'click', why: 'the Comment button' }, {}, said, true));
+  assert.ok(!h.isRisky({ do: 'key', keys: 'Enter', why: 'send the comment' }, { risky: true }, said, true));
+  assert.ok(!h.isRisky({ do: 'type', text: 'please subscribe and buy merch', why: 'type the comment' }, {}, said, true));   // typed words are content
+  assert.ok(h.isRisky({ do: 'click', why: 'the Comment button' }, {}, said, false));     // setting off: asks
+  assert.ok(h.isRisky({ do: 'click', why: 'the Comment button' }, {}, 'play lo-fi', true)); // not asked for: asks
+  assert.ok(h.isRisky({ do: 'click', why: 'Buy now' }, {}, 'buy it and comment', true));   // money always asks
+  assert.ok(h.isRisky({ do: 'click', why: 'Delete video' }, {}, 'delete it', true));
+});
+
 test('requests that mean "do it on my computer" are recognised', () => {
   for (const t of ['open youtube and comment nice video', 'Please search for black holes', 'click the blue button', 'type my address in chrome'])
     assert.ok(h.looksLikeAction(t), t);
@@ -56,10 +67,13 @@ test('commands carry values in environment variables or arguments, never in scri
   assert.equal(h.winKeys('alt+tab'), '%{TAB}');
 });
 
-test('the app asks first (Ask mode), always confirms risky steps, and has a stop', () => {
+test('Auto by default (Ask is a setting), risky steps confirm, and there is a stop', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  assert.ok(main.includes("if ((settings.handsMode || 'ask') !== 'auto' && !trusted) {"));
-  assert.match(main, /hands\.isRisky\(step, plan\) && !\(await confirmBox\(/);
+  assert.ok(main.includes("if ((settings.handsMode || 'auto') !== 'auto' && !trusted) {"));
+  assert.equal(require('../lib/core').DEFAULTS.handsMode, 'auto');
+  assert.equal(require('../lib/core').cleanSettings({ handsMode: 'ask' }).handsMode, 'auto');            // older settings move to Auto once
+  assert.equal(require('../lib/core').cleanSettings({ handsMode: 'ask', handsV: 2 }).handsMode, 'ask');  // a choice made since is kept
+  assert.match(main, /hands\.isRisky\(step, plan, text, settings\.allowExplicit !== false\) && !\(await confirmBox\(/);
   assert.match(main, /defaultId: risky \? 1 : 0/);                       // risky: "Stop" is the default
   assert.match(main, /stop: \(\) => stopHands\(\)/);
   assert.match(main, /for \(const w of \[overlayWin, buddyWin, quickWin\]\) if \(w && w\.isVisible\(\)\) \{ w\.hide\(\)/);

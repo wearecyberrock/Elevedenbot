@@ -219,9 +219,76 @@ const WORLD = `<!doctype html><title>World</title><script>
     }
 
     await buddy.screenshot({ path: path.join(profile, 'buddy.png') });
-    console.log('ALL OK', profile);
   } finally {
     await app.close().catch(() => {});
     server.close();
+  }
+
+  // ---------- No server at all: the desktop talks to a model itself (here a stand-in OpenAI-style model) ----------
+  const seen = [];
+  const model = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const j = JSON.parse(body || '{}');
+      seen.push(j);
+      const last = j.messages[j.messages.length - 1];
+      const text = Array.isArray(last.content) ? last.content.find((p) => p.type === 'text').text : last.content;
+      const hasImage = Array.isArray(last.content) && last.content.some((p) => p.type === 'image_url');
+      let out = 'Local: ' + text.split('\n')[0];
+      if (/Reply with exactly/.test(text)) out = 'Assimilis is online.';
+      else if (hasImage && /desktop_actions/.test(text)) out = seen.filter((x) => JSON.stringify(x).includes('image_url')).length === 1
+        ? 'Doing it. <desktop_actions>{"goal":"wait","done":false,"steps":[{"do":"wait","ms":200}]}</desktop_actions>'
+        : 'Done here. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
+      else if (/background agent/.test(text)) out = 'Report: the best phone is X.';
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: out } }] }));
+    });
+  });
+  await new Promise((r) => model.listen(0, '127.0.0.1', r));
+  const base = `http://localhost:${model.address().port}/v1`;
+  const profile2 = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-e2e-local-'));
+  fs.writeFileSync(path.join(profile2, 'settings.json'), JSON.stringify({ brain: 'local', local: { provider: 'custom', baseUrl: base, model: 'stand-in' }, welcomed: true, lastBriefing: '2000-1-1', handsMode: 'auto', handsV: 2 }));
+  const app2 = await electron.launch({ executablePath: require('electron'), args: [ROOT, '--no-sandbox', `--user-data-dir=${profile2}`], env: Object.assign({}, process.env, { NODE_OPTIONS: '' }) });
+  try {
+    const find2 = async (name) => {
+      for (let i = 0; i < 60; i++) { const w = app2.windows().find((p) => p.url().includes(name)); if (w) return w; await new Promise((r) => setTimeout(r, 250)); }
+      throw new Error('no window ' + name);
+    };
+    await find2('buddy.html');
+    assert.ok(!app2.windows().some((w) => w.url().includes('setup.html')), 'no address asked for');
+    await app2.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:quick', { senderFrame: { url: 'file:///x' } }, false));
+    const q2 = await find2('quick.html');
+    const a1 = await q2.evaluate(() => window.assimilisDesktop.ask('hello brain'));
+    assert.equal(a1.ok, true); assert.equal(a1.answer, 'Local: hello brain');
+    const a2 = await q2.evaluate(() => window.assimilisDesktop.ask('and again'));
+    assert.equal(a2.answer, 'Local: and again');
+    const chat = seen[seen.length - 1].messages;
+    assert.equal(chat[0].role, 'system'); assert.match(chat[0].content, /You are Assimilis/);
+    assert.ok(chat.some((m) => m.role === 'assistant' && m.content === 'Local: hello brain'), 'remembers the last turn');
+    console.log('ok without a server: answers come from the model directly, with a short memory');
+
+    const d = await q2.evaluate(() => window.assimilisDesktop.doTask('wait a moment on my screen'));
+    assert.deepStrictEqual(d, { ok: true, answer: 'Done here.' });
+    console.log('ok without a server: it sees the screen and does the steps');
+
+    const ag = await q2.evaluate(() => window.assimilisDesktop.ask('send an agent to find the best phone'));
+    assert.match(ag.answer, /^An agent is on it/);
+    await (await find2('overlay.html')).waitForFunction(() => document.querySelector('#agents .agent.done'), null, { timeout: 15000 });
+    console.log('ok without a server: background agents work');
+
+    const st = await q2.evaluate(() => window.assimilisDesktop.settings());
+    assert.equal(st.brain, 'local'); assert.equal(st.handsMode, 'auto'); assert.equal(st.voicePersona, 'jarvis-uk');
+    assert.equal(JSON.stringify(st).includes('sk-'), false);                         // no key ever reaches a page
+    const saved = await q2.evaluate((b) => window.assimilisDesktop.saveBrain({ brain: 'local', local: { provider: 'custom', baseUrl: b, model: 'stand-in' }, keys: { elevenlabs: 'test-eleven-key-123' } }), base);
+    assert.equal(saved.ok, true); assert.equal(saved.settings.keysSet.elevenlabs, true);
+    assert.equal(JSON.stringify(saved).includes('test-eleven-key-123'), false);
+    const t = await q2.evaluate(() => window.assimilisDesktop.testBrain());
+    assert.deepStrictEqual(t, { ok: true, answer: 'Assimilis is online.' });
+    console.log('ok the Brain settings save (keys stay in the main process) and Test asks the model');
+    console.log('ALL OK', profile, profile2);
+  } finally {
+    await app2.close().catch(() => {});
+    model.close();
   }
 })().catch((e) => { console.error(e); process.exit(1); });

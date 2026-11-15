@@ -11,7 +11,6 @@
 //    "risky":false}
 const ACTIONS = ['click', 'double_click', 'right_click', 'click_text', 'fill', 'select', 'type', 'key', 'scroll', 'open', 'wait'];
 const MAX_STEPS = 12;
-const RISKY_WORDS = /\b(post|publish|send|submit|comment|reply|tweet|pay|buy|purchase|order|checkout|subscribe|unsubscribe|delete|remove|erase|format|uninstall|install|transfer|withdraw|sign out|log ?out|confirm)\b/i;
 
 const HINT = [
   '<desktop_hint>You are Assimilis on the person\'s computer and can use it. The attached image is their screen right now.',
@@ -78,10 +77,19 @@ function cleanStep(s) {
   return null;
 }
 
-function isRisky(step, plan) {
-  if (plan && plan.risky) return true;
-  const words = [step.why, step.text, step.target].filter(Boolean).join(' ');
-  return RISKY_WORDS.test(words);
+// Money, deleting, installing and account changes always ask. Posting, sending, commenting and replying ask too,
+// unless the person's OWN request asked for that (owner, 2026-11-15: "comment 'great track' and send it" should just
+// happen). Only their words count, never the model's plan or text on the screen.
+const ALWAYS_ASK = /\b(pay|buy|purchase|order|checkout|subscribe|unsubscribe|delete|remove|erase|format|uninstall|install|transfer|withdraw|sign out|log ?out|confirm)\b/i;
+const SOCIAL = /\b(post|publish|send|submit|comment|reply|tweet|share|message)\b/i;
+function isRisky(step, plan, userText, allowExplicit) {
+  const typed = step.do === 'type' || step.do === 'fill';       // what is typed is content, not an action
+  const words = [step.why, typed ? '' : step.text, step.target].filter(Boolean).join(' ');
+  if (ALWAYS_ASK.test(words)) return true;
+  const asked = !!allowExplicit && SOCIAL.test(String(userText || ''));
+  if (SOCIAL.test(words)) return !asked;
+  if (plan && plan.risky) return !asked;
+  return false;
 }
 
 // The agent's answer -> { text, goal, done, risky, steps }.
@@ -232,4 +240,4 @@ function controlPoint(ui, index) {
   return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
 }
 
-module.exports = { findByText, agentTask, looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };
+module.exports = { ALWAYS_ASK, SOCIAL, findByText, agentTask, looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };

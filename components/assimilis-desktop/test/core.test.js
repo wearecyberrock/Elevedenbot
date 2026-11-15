@@ -55,7 +55,7 @@ test('settings survive a restart and bad values fall back to safe defaults', () 
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
   const back = core.loadSettings(file);
-  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: true, voiceV: 2, handsMode: 'ask', talkHold: true, wakeWord: false, welcomed: false, lastBriefing: '', offlineSpeech: false, allowApps: [] });
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: true, voiceV: 2, handsMode: 'auto', handsV: 2, allowExplicit: true, visualPanels: true, voicePersona: 'jarvis-uk', brain: 'server', local: null, talkHold: true, wakeWord: false, welcomed: false, lastBriefing: '', offlineSpeech: false, allowApps: [] });
   // Older settings had typed answers silent: they become spoken once; a choice made since is kept.
   assert.equal(core.cleanSettings({ speakAll: false }).speakAll, true);
   assert.equal(core.cleanSettings({ speakAll: false, voiceV: 2 }).speakAll, false);
@@ -76,7 +76,7 @@ test('windows are locked down: no Node in pages, the World gets no bridge, local
   assert.match(main, /setWindowOpenHandler/);
   assert.match(main, /will-navigate/);
   assert.match(main, /url\.startsWith\('file:\/\/'\)/);                                   // IPC only from local pages
-  assert.match(main, /JSON\.stringify\(q \+ /);                                              // text reaches the World as data
+  assert.match(main, /window\.AssimilisWorld\.ask\(\$\{JSON\.stringify\(text\)\}/);                 // text reaches the World as data
   for (const page of ['app/buddy.html', 'app/quick.html', 'app/setup.html', 'app/overlay.html']) {
     const html = read(page);
     assert.match(html, /Content-Security-Policy" content="default-src 'none'; script-src 'self'/, page);
@@ -96,7 +96,8 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   assert.ok(fs.statSync(path.join(ROOT, 'build', 'icon.png')).size > 10000);                // a real 512px installer icon
   assert.match(read('app/buddy.html'), /brand\/assimilis-logo-live\.js[\s\S]*brand\/assimilis-buddy\.js[\s\S]*buddy\.js/);
   const pkg = JSON.parse(read('package.json'));
-  assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['uiohook-napi', 'vosk-browser']);   // key hook + wake word
+  assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['@anthropic-ai/sdk', 'uiohook-napi', 'vosk-browser']);   // Claude SDK + key hook + wake word
+  assert.equal(pkg.dependencies['@anthropic-ai/sdk'], '1.8.0');
   assert.equal(pkg.dependencies['uiohook-napi'], '1.5.5');                                   // pinned
   assert.equal(pkg.dependencies['vosk-browser'], '0.0.8');
   assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['electron', 'electron-builder']);

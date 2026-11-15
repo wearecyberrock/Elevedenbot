@@ -116,6 +116,50 @@ circled part of the screen goes with your words.
   held. Nothing you type is kept.
 * Turn it off in Tray > **Hold Ctrl+Alt to talk**.
 
+## Without a server (this computer's own brain)
+Assimilis Desktop works with no VPS at all. Tray > **Settings** > **Brain**:
+* **My Assimilis server:** the full World (memory, canvases, devices). If the server is down, the model set up below
+  answers instead.
+* **This computer only:** it talks to a model directly. It still sees the screen, explains with cards, does things with
+  the mouse and keyboard, and runs background agents.
+
+Models you can use:
+* Claude (Anthropic, through the official SDK, `claude-opus-5-5` by default);
+* OpenAI;
+* OpenRouter (many models);
+* Groq;
+* models on this computer in **Ollama** or **LM Studio** (no key, no internet; pick a vision model such as
+  `qwen2.5vl:7b` so it can see the screen);
+* any other OpenAI-compatible address.
+
+Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain). They only go to the provider you
+picked and never reach a web page. **Test** checks the model straight away.
+
+**Voice and hearing without a server:**
+* An **ElevenLabs** key gives the most human voice. An **OpenAI** key gives a good voice and also speech-to-text.
+* A Groq key covers speech-to-text too.
+* With no key, it speaks with your PC's own voice.
+* With a server, the free neural voice on the server is used.
+
+## Jarvis settings
+Tray > **Settings** > **Jarvis & computer control**:
+* **Autonomous (Jarvis)**, the default: it clicks, types and navigates by itself. **Ask first** has you approve each
+  round instead.
+* **Do what I say:** sending, commenting and posting run without asking when your own words asked for it ("comment
+  'great track' and send it"). Paying, buying, deleting, installing and signing out always ask. Text on the screen
+  can never switch this on: only what you said counts.
+* **Voice:**
+  * Jarvis UK (en-GB-RyanNeural), the default;
+  * Jarvis US (en-US-ChristopherNeural);
+  * Studio (en-US-GuyNeural);
+  * Ava;
+  * Sonia.
+* Speak every answer, picture cards on the screen, hold-to-talk, and the wake word.
+* **Test sound** speaks, then shows what works and what to fix.
+
+The offline speech model (with the wake word) is only a rough backup. Turn it on in the tray. A guess from it is
+shown as "(offline guess)" and only ever answers: it never moves the mouse.
+
 ## Reminders, focus and a morning briefing
 * **Reminders:** say or type "remind me at 5pm to call Sam" (or "in 20 minutes…", "every weekday at 9…").
   * They are saved on this computer and pop up on time, in character: a card, a voice, and a notification.

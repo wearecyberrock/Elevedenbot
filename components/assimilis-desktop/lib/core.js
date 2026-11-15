@@ -15,7 +15,13 @@ const DEFAULTS = Object.freeze({
   deviceId: '',          // this computer's id on the agent link (made once)
   speakAll: true,        // read every answer aloud (voice questions are always answered aloud)
   voiceV: 2,             // settings from before v2 had typed answers silent; they are moved to spoken once
-  handsMode: 'ask',      // doing things on this computer: 'ask' (approve each round) or 'auto' (risky steps still ask)
+  handsMode: 'auto',     // doing things: 'auto' (Jarvis: just does it; paying/deleting still ask) or 'ask' (approve each round)
+  handsV: 2,             // settings from before v2 asked before each round; the owner moved everything to Auto (2026-11-15)
+  allowExplicit: true,   // posting, sending, commenting run without asking when YOUR words asked for them
+  visualPanels: true,    // picture cards on the screen with answers
+  voicePersona: 'jarvis-uk', // the voice: jarvis-uk | jarvis-us | neutral | ava | sonia (lib/brain.js)
+  brain: 'server',       // 'server' (your Assimilis; this computer's model is the backup) or 'local' (no server at all)
+  local: null,           // this computer's own model: { provider, baseUrl, model } (keys are kept encrypted, apart)
   talkHold: true,        // hold Ctrl+Alt to talk, tap for hands-free (global key hook)
   wakeWord: false,       // "Hey Assimilis" (offline model, downloaded once when switched on)
   welcomed: false,       // the first-run guide was finished
@@ -132,7 +138,12 @@ function cleanSettings(obj) {
   if (typeof obj.visible === 'boolean') out.visible = obj.visible;
   if (obj.position && Number.isFinite(obj.position.x) && Number.isFinite(obj.position.y)) out.position = { x: Math.round(obj.position.x), y: Math.round(obj.position.y) };
   if (typeof obj.speakAll === 'boolean' && obj.voiceV === 2) out.speakAll = obj.speakAll;   // older files: spoken from now on
-  if (obj.handsMode === 'auto' || obj.handsMode === 'ask') out.handsMode = obj.handsMode;
+  if ((obj.handsMode === 'auto' || obj.handsMode === 'ask') && obj.handsV === 2) out.handsMode = obj.handsMode;   // older files: Auto from now on
+  if (typeof obj.allowExplicit === 'boolean') out.allowExplicit = obj.allowExplicit;
+  if (typeof obj.visualPanels === 'boolean') out.visualPanels = obj.visualPanels;
+  if (typeof obj.voicePersona === 'string' && /^[a-z-]{2,20}$/.test(obj.voicePersona)) out.voicePersona = obj.voicePersona;
+  if (obj.brain === 'local' || obj.brain === 'server') out.brain = obj.brain;
+  if (obj.local && typeof obj.local === 'object') { try { out.local = require('./brain').cleanLocal(obj.local); } catch (_) {} }
   if (typeof obj.talkHold === 'boolean') out.talkHold = obj.talkHold;
   if (typeof obj.wakeWord === 'boolean') out.wakeWord = obj.wakeWord;
   if (typeof obj.welcomed === 'boolean') out.welcomed = obj.welcomed;

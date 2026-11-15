@@ -24,6 +24,15 @@
   .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
   .row button { padding: 8px 12px; } #k-save { background: var(--green); border-color: var(--green); font-weight: 600; }
   #kmsg { font-size: 12.5px; min-height: 18px; margin-top: 6px; color: var(--dim); }
+  .sec { text-align: left; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .sec h2 { font-size: 15px; margin: 0 0 4px; } .sec p.d { margin: 0 0 10px; font-size: 12.5px; }
+  .opt { display: flex; gap: 9px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 6px 0; cursor: pointer; font-size: 13px; }
+  .opt b { display: block; } .opt span { color: var(--dim); font-size: 12px; }
+  .opt:has(input:checked) { border-color: var(--green-hi); }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; margin: 7px 0; }
+  .field input, .field select { width: 230px; padding: 7px 9px; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--line); background: #171b26; color: var(--text); font: inherit; }
+  .msg { font-size: 12.5px; min-height: 18px; margin-top: 6px; color: var(--dim); }
+  .hidden { display: none !important; }
   kbd { background: #222a38; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font: 12px ui-monospace, monospace; }
 </style>
 </head>
@@ -36,6 +45,34 @@
     <input id="origin" type="url" inputmode="url" placeholder="https://your-assimilis.example" aria-label="Assimilis address" required>
     <button id="go" type="submit">Connect</button>
     <div id="err" role="alert"></div>
+  </form>
+  <form id="brainForm" class="sec">
+    <h2>Brain</h2>
+    <p class="d">Where Assimilis thinks. Without a server it talks to a model directly from this computer, and still sees and uses your screen.</p>
+    <label class="opt"><input type="radio" name="brain" value="server"><div><b>My Assimilis server</b><span>The address above. The model below is the backup when the server is down.</span></div></label>
+    <label class="opt"><input type="radio" name="brain" value="local"><div><b>This computer only</b><span>No server needed. Uses the model below.</span></div></label>
+    <div class="field">Model provider <select id="provider"></select></div>
+    <div class="field">Model <input id="model" spellcheck="false" placeholder="model name"></div>
+    <div class="field" id="baseRow">Address <input id="baseUrl" spellcheck="false" placeholder="http://localhost:11434/v1"></div>
+    <div class="field" id="keyRow">API key <input id="keyMain" type="password" autocomplete="off" placeholder="paste key"></div>
+    <div class="field">OpenAI key (voice, hearing) <input id="keyOpenai" type="password" autocomplete="off" placeholder="optional"></div>
+    <div class="field">ElevenLabs key (best voice) <input id="keyEleven" type="password" autocomplete="off" placeholder="optional"></div>
+    <p class="d">Keys are encrypted on this computer and only go to the provider you choose.</p>
+    <div class="row"><button type="button" id="b-clear" class="ghost">Remove keys</button><button type="button" id="b-test" class="ghost">Test</button><button type="submit" id="b-save">Save</button></div>
+    <div class="msg" id="bmsg" role="status"></div>
+  </form>
+  <form id="jarvisForm" class="sec">
+    <h2>Jarvis &amp; computer control</h2>
+    <label class="opt"><input type="radio" name="hands" value="auto"><div><b>Autonomous (Jarvis)</b><span>Clicks, types and navigates by itself. Paying, buying, deleting and installing still ask.</span></div></label>
+    <label class="opt"><input type="radio" name="hands" value="ask"><div><b>Ask first</b><span>You approve each round of steps.</span></div></label>
+    <label class="opt"><input type="checkbox" id="allowExplicit"><div><b>Do what I say: sending, commenting, posting</b><span>Runs without asking when your own words asked for it.</span></div></label>
+    <div class="field">Voice <select id="persona"></select></div>
+    <label class="opt"><input type="checkbox" id="speakAll"><div><b>Speak every answer</b><span>Typed questions too.</span></div></label>
+    <label class="opt"><input type="checkbox" id="visualPanels"><div><b>Picture cards on the screen</b><span>Timelines, photos, charts, diagrams beside the character while it explains.</span></div></label>
+    <label class="opt"><input type="checkbox" id="talkHold"><div><b>Hold Ctrl+Alt to talk</b><span>Tap for hands-free.</span></div></label>
+    <label class="opt"><input type="checkbox" id="wakeWord"><div><b>"Hey Assimilis"</b><span>Wake word, offline (downloads 41 MB once).</span></div></label>
+    <div class="row"><button type="button" id="j-hear" class="ghost">Test sound</button></div>
+    <div class="msg" id="jmsg" role="status"></div>
   </form>
   <form id="keys" class="keys">
     <h2>Shortcuts</h2>

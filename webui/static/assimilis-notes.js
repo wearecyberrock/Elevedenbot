@@ -16039,13 +16039,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     // Natural voice for Assimilis Desktop: the server's text-to-speech (the owner's engine and voice from Settings;
     // when Settings says "browser", a free neural voice). Returns a data: URL of the audio.
-    async tts(text) {
+    // opts.voice: the desktop's chosen persona (a neural voice name); used when the engine is the free neural one.
+    async tts(text, opts) {
       const say = String(text || '').trim().slice(0, 1500);
       if (!say) return '';
       if (!settingsPrefs) { try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; } }
       let engine = String(settingsPrefs.tts_engine || '').toLowerCase();
       let voice = String(settingsPrefs.tts_voice || '');
-      if (!engine || engine === 'browser') { engine = 'edge'; if (!/Neural$/.test(voice)) voice = 'en-US-AvaNeural'; }
+      if (!engine || engine === 'browser') { engine = 'edge'; if (!/Neural$/.test(voice)) voice = 'en-GB-RyanNeural'; }
+      const wanted = String((opts && opts.voice) || '');
+      if (engine === 'edge' && /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$/.test(wanted)) voice = wanted;
       const body = { text: say, engine };
       if (voice) body.voice = voice;
       const headers = { 'Content-Type': 'application/json' };

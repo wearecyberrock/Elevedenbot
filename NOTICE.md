@@ -38,7 +38,9 @@ from forks of it. Assimilis Desktop (`components/assimilis-desktop/`) is built w
 (`uiohook_napi.node`, kept outside the app archive); you may replace it with your own build of libuiohook. The LGPL
 does not extend to Assimilis's own code. The optional wake word uses `vosk-browser` 0.0.8 (Apache-2.0, Ciaran O'Reilly,
 built on Vosk/Kaldi, Apache-2.0) and downloads the `vosk-model-small-en-us-0.15` model (Apache-2.0, Alpha Cephei) when
-switched on.
+switched on. Without a server, the desktop can talk to Claude through the official `@anthropic-ai/sdk` 1.8.0
+(Apache-2.0, Anthropic; its dependencies `@opentelemetry/api`, `standardwebhooks` and `json-schema-to-ts` are under
+their own open licences).
 
 The Obsidian plugins are kept only so the vault opens with them in Obsidian;
 their code is not part of Assimilis and must not be copied into it.
