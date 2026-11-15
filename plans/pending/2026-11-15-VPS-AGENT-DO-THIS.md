@@ -171,6 +171,29 @@ cd /opt/assimilis/webui && ./scripts/test.sh tests/test_world_manager.py tests/t
   "Devices: linked as <your PC> (Ask)" or why not. "Link this PC now" retries. World > Settings > Devices now
   refreshes every time it opens (and has a refresh button).
 
+## 11. Desktop control: on-screen explanations and doing things (added 2026-11-15)
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_desktop_buddy.py -q
+```
+```bash
+cd /opt/assimilis/components/assimilis-desktop && node --test test/*.test.js
+```
+* World cache version: **0.45.0**. The World now accepts a screenshot from Assimilis Desktop with a question, and
+  hides the desktop's blocks in chat.
+* The desktop app updates itself (0.2.10 or later) once the timer copies the new build.
+* **Owner, explain:** Ctrl+Shift+Space, then "what is a black hole?". Cards appear at the left, with a caption at
+  the bottom (Clear all) and a speech bubble by the character.
+* **Owner, do:** Ctrl+Shift+Space, then "open youtube and search for black holes". Allow the steps. It opens
+  YouTube, clicks the search box, types and presses Enter.
+  * Commenting or posting always asks again.
+  * Ctrl+Shift+Alt+X stops it.
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).
