@@ -108,9 +108,15 @@ function startLooking() {
     if (key !== lastLook) { lastLook = key; buddySay('buddy:look', v); }
   }, 70);
 }
+// Each look has its own voice (like characters with their own voices); the voice can still be changed in Settings.
+const LOOK_VOICE = { classic: 'jarvis-uk', orb: 'sonia', pixel: 'jarvis-us' };
 function setLook(name) {
-  settings.look = ['classic', 'orb', 'pixel'].includes(name) ? name : 'classic'; save();
+  settings.look = ['classic', 'orb', 'pixel'].includes(name) ? name : 'classic';
+  if (LOOK_VOICE[settings.look] && settings.voicePersona !== LOOK_VOICE[settings.look]) { settings.voicePersona = LOOK_VOICE[settings.look]; fillerCache = []; }
+  save();
   buddySay('buddy:style', settings.look); refreshTray();
+  mood('happy', 1500);
+  speakOut(settings.look === 'orb' ? 'Hello, this is my orb voice.' : settings.look === 'pixel' ? 'Pixel mode, ready when you are.' : 'Jarvis here. All systems ready.').catch(() => {});
 }
 
 function setBuddyVisible(on) {
@@ -502,7 +508,7 @@ async function ask(text, opts) {
     const look = !image && settings.seeScreen !== false && hands.wantsScreen(q);
     let shot = null, ui = null, controls = '';
     if (look) { shot = await screenshot().catch(() => null); ui = shot ? await readControls() : null; controls = hands.controlsText(ui); }
-    const hint = shot ? cards.HINT + '\n' + hands.HINT + '\n' + hands.BOTH_NOTE : cards.HINT;
+    const hint = (shot ? cards.HINT + '\n' + hands.HINT + '\n' + hands.BOTH_NOTE : cards.HINT) + onScreenNote();
     const speakNow = !!(opts.voice || settings.speakAll);
     const live = ready.local && !shot ? streamer(speakNow) : null;      // words as they come (this computer's brain)
     const answer = await think(ready, q + qn + (controls ? '\n' + controls : '') + '\n' + hint, image || (shot && shot.url), true, { tools: !shot, onText: live && live.onText });
@@ -1004,8 +1010,22 @@ function overlayOnDisplay(d) {
   const a = d.workArea, b = overlayWin.getBounds();
   if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height) overlayWin.setBounds(a);
 }
+// What is on the screen now, with short ids the agent can use to change it ("make that red").
+let onScreen = [], screenN = 0;
+function tagForScreen(list) {
+  for (const c of (list || [])) {
+    if (c.type === 'edit') { if (c.remove) onScreen = onScreen.filter((x) => !x.startsWith(c.target + ' ')); continue; }
+    if (c.type === 'point') continue;
+    c.k = 'k' + (++screenN);
+    onScreen.push(c.k + ' ' + c.type + (c.kind ? ' ' + c.kind : '') + (c.title ? ' "' + String(c.title).slice(0, 30) + '"' : c.text ? ' "' + String(c.text).slice(0, 30) + '"' : ''));
+  }
+  onScreen = onScreen.slice(-14);
+  return list;
+}
+function onScreenNote() { return onScreen.length ? '\nON SCREEN now: ' + onScreen.join('; ') + '.' : ''; }
 function showOnScreen(parsed, speakIt) {
   jarvisActive();
+  if (parsed && parsed.cards) tagForScreen(parsed.cards);
   if (settings.visualPanels === false && parsed && parsed.cards) parsed = Object.assign({}, parsed, { cards: parsed.cards.filter((c) => c.type === 'point' || c.type === 'reminders') });
   if (!overlayWin) createOverlay();
   const cursor = screen.getCursorScreenPoint();
@@ -1225,7 +1245,7 @@ async function sayFiller() {
   }
 }
 
-function clearScreen() { if (overlayWin) overlayWin.webContents.send('overlay:clear'); }
+function clearScreen() { onScreen = []; if (overlayWin) overlayWin.webContents.send('overlay:clear'); }
 
 async function stopAsking() {
   if (localAbort) { try { localAbort.abort(); } catch (_) {} localAbort = null; }
@@ -1434,7 +1454,7 @@ function refreshTray() {
     { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: keys.buddy, click: (i) => setBuddyVisible(i.checked) },
     { label: 'Follow the cursor', type: 'checkbox', checked: settings.follow, click: (i) => setFollow(i.checked) },
     { label: 'Size', submenu: sizes },
-    { label: 'Look', submenu: [['classic', 'Classic eye'], ['orb', 'Glowing orb'], ['pixel', 'Pixel eye']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
+    { label: 'Look (and voice)', submenu: [['classic', 'Classic eye · Jarvis UK'], ['orb', 'Glowing orb · Sonia'], ['pixel', 'Pixel eye · Jarvis US']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
     { type: 'separator' },
     { label: 'Settings (brain, Jarvis, shortcuts)…', click: showSetup },
     { label: 'Welcome guide…', click: showWelcome },

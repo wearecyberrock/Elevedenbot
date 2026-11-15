@@ -247,6 +247,7 @@ const WORLD = `<!doctype html><title>World</title><script>
       else if (/animal/.test(q)) out = hasImage ? 'That is a pig: a cartoon one with a curly tail.' : 'I cannot see it.';
       else if (/nudge me/.test(q)) out = 'Done. I will nudge you about the gym. <desktop_cards>{"cards":[{"type":"remind","text":"go to the gym","in":"in 3 hours"}]}</desktop_cards>';
       else if (/notes folder/.test(text) || /^Result of list/.test(text)) out = /^Result of list/.test(text) ? 'Your notes folder has gym-plan.txt.' : '<desktop_tool>{"tool":"list","path":"~/assimilis-e2e-notes"}</desktop_tool>';
+      else if (/make the timeline red/.test(q)) { const k = (text.match(/(k\d+) timeline/) || [])[1] || 'k0'; out = 'Done. <desktop_cards>{"cards":[{"type":"edit","target":"' + k + '","color":"red"}]}</desktop_cards>'; }
       else if (/how are you/.test(q)) out = (j.messages[0].content.includes('I train at 6') ? 'Glowing as always (and I know you train at 6).' : 'Glowing as always.');
       else if (hasImage && /desktop_actions/.test(text)) out = seen.filter((x) => JSON.stringify(x).includes('image_url')).length === 1
         ? 'Doing it. <desktop_actions>{"goal":"wait","done":false,"steps":[{"do":"wait","ms":200}]}</desktop_actions>'
@@ -316,6 +317,10 @@ const WORLD = `<!doctype html><title>World</title><script>
     const ovB = await find2('overlay.html');
     await ovB.waitForFunction(() => window.__overlay.count() === 2, null, { timeout: 8000 });
     console.log('ok video 0:00 "visually explain a black hole": cards on the screen');
+    r = await say('make the timeline red');
+    assert.equal(r.answer, 'Done.');
+    await ovB.waitForFunction(() => { const c = document.querySelector('.card.timeline[data-k]'); return c && /255, 77, 109|ff4d6d/i.test(c.style.borderColor); }, null, { timeout: 5000 });
+    console.log('ok "make the timeline red": the card already on the screen changes');
     r = await say('All right, Jarvis, I want some real chill ambient music and just surprise me. find something on YouTube');
     assert.deepStrictEqual(r, { ok: true, answer: 'Playing now.' });
     assert.ok(imageIn(lastOf('ambient music')));

@@ -84,6 +84,7 @@
   function addCard(c) {
     const el = document.createElement('section');
     el.className = 'card ' + c.type;
+    if (c.k) el.dataset.k = c.k;
     el.innerHTML = `<header><span class="dot"></span><span class="t">${esc(c.title)}</span><button type="button" aria-label="Close">×</button></header><div class="body">${cardHtml(c)}</div>`;
     el.querySelector('header button').addEventListener('click', () => { el.remove(); update(); });
     const img = el.querySelector('img');
@@ -173,10 +174,23 @@
   // Ink marks: drawn one after another (a beat each), like a teacher at a whiteboard; they fade after a while.
   const marksSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); marksSvg.id = 'marks'; document.body.appendChild(marksSvg);
   let markBeat = 0;
+  // "Make that red", "change the label", "remove the arrow": edits by the id each card and mark carries.
+  function editOne(e) {
+    const el = document.querySelector('[data-k="' + e.target + '"]');
+    if (!el) return;
+    if (e.remove) { el.remove(); update(); return; }
+    if (e.color) {
+      if (el.tagName.toLowerCase() === 'g') el.querySelectorAll('path:not(.spot), circle').forEach((p) => { p.style.stroke = e.color; if (p.tagName === 'circle') p.style.fill = e.color; });
+      else { el.style.borderColor = e.color; el.style.boxShadow = '0 0 0 1px ' + e.color + ', 0 8px 28px rgba(0,0,0,.35)'; }
+    }
+    if (e.text) { const t = el.querySelector('text, header .t'); if (t) t.textContent = e.text; }
+    el.animate && el.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 400 });
+  }
+
   function drawMark(m) {
     const W = window.innerWidth, H = window.innerHeight, NS = 'http://www.w3.org/2000/svg';
     const x = m.x * W, y = m.y * H, w = m.w * W, h = m.h * H;
-    const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'mk mk-' + m.kind);
+    const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'mk mk-' + m.kind); if (m.k) g.setAttribute('data-k', m.k);
     const path = (d) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); g.appendChild(p); return p; };
     const wob = (v) => v + (Math.random() - 0.5) * 3;                     // a hand-drawn wobble
     if (m.kind === 'circle') { const rx = w / 2 + 10, ry = h / 2 + 8, cx = x + w / 2, cy = y + h / 2; let d = ''; for (let i = 0; i <= 26; i++) { const a = (i / 24) * Math.PI * 2 - 0.4; d += (i ? 'L' : 'M') + wob(cx + rx * Math.cos(a)) + ' ' + wob(cy + ry * Math.sin(a)); } path(d); }
@@ -207,6 +221,7 @@
     // Cards go on the side away from where you are working (the cursor), so they never cover it.
     if (data.side === 'right') { cardsEl.style.left = 'auto'; cardsEl.style.right = '18px'; } else if (data.side === 'left') { cardsEl.style.right = 'auto'; cardsEl.style.left = '18px'; }
     (data.cards || []).forEach((c) => {
+      if (c.type === 'edit') { editOne(c); return; }
       if (c.type === 'mark') { const m = c; setTimeout(() => drawMark(m), 650 * markBeat++); return; }
       if (c.type === 'point') {
         const p = document.createElement('div');

@@ -100,3 +100,8 @@ test('line charts: numbers only, 1-3 lines', () => {
   const p = require('../lib/cards').extractCards('Up. <desktop_cards>{"cards":[{"type":"line","title":"steps","unit":"k","labels":["Mon","Tue","Wed"],"series":[{"name":"me","values":[3,5,4]},{"name":"bad","values":[1,"x"]},{"name":"one","values":[2]}]}]}</desktop_cards>');
   assert.deepStrictEqual(p.cards[0], { type: 'line', title: 'steps', unit: 'k', labels: ['Mon', 'Tue', 'Wed'], series: [{ name: 'me', values: [3, 5, 4] }] });
 });
+
+test('edits change what is already on the screen (by id): colour, words or remove', () => {
+  const p = require('../lib/cards').extractCards('Done. <desktop_cards>{"cards":[{"type":"edit","target":"k3","color":"red"},{"type":"edit","target":"k4","remove":true},{"type":"edit","target":"evil","remove":true},{"type":"edit","target":"k5","color":"url(javascript:1)"}]}</desktop_cards>');
+  assert.deepStrictEqual(p.cards, [{ type: 'edit', target: 'k3', color: '#ff4d6d', text: '', remove: false }, { type: 'edit', target: 'k4', color: '', text: '', remove: true }]);
+});

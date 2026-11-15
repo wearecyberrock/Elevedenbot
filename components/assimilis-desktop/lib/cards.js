@@ -26,6 +26,7 @@ const HINT = [
   'To draw on the screen like a teacher (only when you know where things are), add marks in the order you talk about them:',
   '{"type":"mark","kind":"circle|box|underline|arrow|number|tick|cross|spotlight|label","x":0-1,"y":0-1,"w":0-1,"h":0-1,"x2":0-1,"y2":0-1,"n":1,"text":"…"}',
   '(x,y,w,h = the area as fractions of the screen; arrow goes from x,y to x2,y2; number shows n; label writes text). At most 8 marks.',
+  'To change something already on the screen (its id is in the ON SCREEN list): {"type":"edit","target":"k2","color":"red|green|magenta|gold|white|#hex","text":"new words","remove":true} (any of them).',
   'The caption is one sentence shown at the bottom. Never mention the block.</desktop_hint>'
 ].join(' ');
 
@@ -59,6 +60,14 @@ function cleanCard(c) {
   if (c.type === 'list') {
     const items = (Array.isArray(c.items) ? c.items : []).slice(0, LIMITS.items).map((i) => clip(i, LIMITS.note)).filter(Boolean);
     return items.length ? { type: 'list', title: title || 'list', items } : null;
+  }
+  if (c.type === 'edit') {
+    const target = /^k\d{1,4}$/.test(String(c.target || '')) ? String(c.target) : '';
+    const named = { red: '#ff4d6d', green: '#52b58f', magenta: '#e61478', pink: '#ff6fb3', gold: '#d4b483', yellow: '#ffd166', blue: '#5ab0ff', white: '#ffffff', orange: '#ff9f43' };
+    const col = String(c.color || '').toLowerCase().trim();
+    const color = named[col] || (/^#[0-9a-f]{6}$/i.test(col) ? col : '');
+    const e = { type: 'edit', target, color, text: clip(c.text, 80), remove: c.remove === true };
+    return target && (e.color || e.text || e.remove) ? e : null;
   }
   if (c.type === 'buttons') {
     const items = (Array.isArray(c.items) ? c.items : []).slice(0, 4).map((b) => {
@@ -152,7 +161,7 @@ function extractCards(answer) {
     try {
       const data = JSON.parse(m[1].trim().replace(/^```(?:json)?|```$/g, ''));
       const all = (Array.isArray(data.cards) ? data.cards : []).map(cleanCard).filter(Boolean);
-      cards = all.filter((x) => x.type !== 'mark').slice(0, LIMITS.cards).concat(all.filter((x) => x.type === 'mark').slice(0, 8));
+      cards = all.filter((x) => x.type !== 'mark' && x.type !== 'edit').slice(0, LIMITS.cards).concat(all.filter((x) => x.type === 'mark').slice(0, 8), all.filter((x) => x.type === 'edit').slice(0, 8));
       caption = clip(data.caption, LIMITS.caption);
     } catch (_) { /* a broken block: just the words */ }
   }
