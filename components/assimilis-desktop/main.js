@@ -57,7 +57,7 @@ function createBuddy() {
   buddyWin.setAlwaysOnTop(true, 'screen-saver');
   buddyWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   if (process.platform !== 'linux') buddyWin.setContentProtection(true);
-  buddyWin.loadFile(path.join(APP_DIR, 'buddy.html'), { query: { size: String(box) } });
+  buddyWin.loadFile(path.join(APP_DIR, 'buddy.html'), { query: { size: String(box), look: settings.look || 'classic' } });
   buddyWin.once('ready-to-show', () => { if (settings.visible) buddyWin.showInactive(); applyFollow(); });
   buddyWin.on('closed', () => { buddyWin = null; stopFollow(); });
 }
@@ -80,6 +80,22 @@ function startFollow() {
   }, 33);
 }
 function stopFollow() { if (followTimer) { clearInterval(followTimer); followTimer = null; } }
+// The eye watches the cursor (a few times a second, only when it moved).
+let lookTimer = null, lastLook = '';
+function startLooking() {
+  if (lookTimer || SMOKE) return;
+  lookTimer = setInterval(() => {
+    if (!buddyWin || buddyWin.isDestroyed() || !buddyWin.isVisible()) return;
+    const c = screen.getCursorScreenPoint(), b = buddyWin.getBounds();
+    const v = { dx: Math.round(c.x - (b.x + b.width / 2)), dy: Math.round(c.y - (b.y + b.height / 2)) };
+    const key = Math.round(v.dx / 4) + ',' + Math.round(v.dy / 4);
+    if (key !== lastLook) { lastLook = key; buddySay('buddy:look', v); }
+  }, 70);
+}
+function setLook(name) {
+  settings.look = ['classic', 'orb', 'pixel'].includes(name) ? name : 'classic'; save();
+  buddySay('buddy:style', settings.look); refreshTray();
+}
 
 function setBuddyVisible(on) {
   settings.visible = !!on; save();
@@ -177,11 +193,11 @@ async function worldReady(timeoutMs = 30000) {
 const chatHistory = brainLib.createHistory();
 const keysFile = () => path.join(app.getPath('userData'), 'keys.bin');
 let keysCache = null;
-const KEY_NAMES = ['main', 'openai', 'elevenlabs'];
+const KEY_NAMES = ['main', 'openai', 'elevenlabs', 'fish'];
 // Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain); they never reach a web page.
 function keys() {
   if (keysCache) return keysCache;
-  const out = { main: '', openai: '', elevenlabs: '' };
+  const out = { main: '', openai: '', elevenlabs: '', fish: '' };
   try {
     const raw = fs.readFileSync(keysFile());
     const json = raw[0] === 0x7b ? raw.toString('utf8') : safeStorage.decryptString(raw);
@@ -191,7 +207,7 @@ function keys() {
   return (keysCache = out);
 }
 function saveKeys(next) {
-  keysCache = Object.assign({ main: '', openai: '', elevenlabs: '' }, next);
+  keysCache = Object.assign({ main: '', openai: '', elevenlabs: '', fish: '' }, next);
   const json = JSON.stringify(keysCache);
   const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json);
   fs.writeFileSync(keysFile(), data, { mode: 0o600 });
@@ -207,6 +223,17 @@ async function brainReady() {
   if (localUsable()) return { ok: true, local: true, backup: true };
   return r;
 }
+// What Assimilis remembers about the owner on this computer ("remember…" or the model's remember cards).
+const memoryFile = () => path.join(app.getPath('userData'), 'memory.json');
+function loadMemory() { try { return brainLib.cleanMemory(JSON.parse(fs.readFileSync(memoryFile(), 'utf8'))); } catch (_) { return []; } }
+function saveMemory(list) { try { fs.writeFileSync(memoryFile() + '.tmp', JSON.stringify(brainLib.cleanMemory(list))); fs.renameSync(memoryFile() + '.tmp', memoryFile()); } catch (_) {} }
+function takeMemoryCards(parsed) {
+  const add = parsed.cards.filter((c) => c.type === 'remember');
+  if (!add.length) return;
+  parsed.cards = parsed.cards.filter((c) => c.type !== 'remember');
+  saveMemory(loadMemory().concat(add.map((c) => ({ text: c.text, at: Date.now() }))));
+  logAction({ remembered: add.map((c) => c.text) });
+}
 let localAbort = null;
 const hintless = (t) => String(t || '').split('\n<desktop_hint>')[0].split('\nCONTROLS')[0].trim();
 async function localThink(text, image, remember) {
@@ -219,10 +246,10 @@ async function localThink(text, image, remember) {
       const Anthropic = require('@anthropic-ai/sdk');
       const Client = Anthropic.default || Anthropic;
       const client = new Client({ apiKey: k.main, authToken: null, baseURL: cfg.baseUrl, maxRetries: 2 });
-      const msg = await client.beta.messages.create(brainLib.anthropicParams(cfg, past, text, image), { signal: ctl.signal });
+      const msg = await client.beta.messages.create(brainLib.anthropicParams(cfg, past, text, image, Date.now(), loadMemory()), { signal: ctl.signal });
       answer = brainLib.anthropicText(msg);
     } else {
-      const req = brainLib.openaiRequest(cfg, k.main, past, text, image);
+      const req = brainLib.openaiRequest(cfg, k.main, past, text, image, Date.now(), loadMemory());
       const res = await net.fetch(req.url, Object.assign({}, req.init, { signal: ctl.signal }));
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + String((json && json.error && (json.error.message || json.error)) || '').slice(0, 200));
@@ -246,6 +273,7 @@ async function ask(text, opts) {
   if (asking) return { ok: false, error: 'Still answering the last one (Esc stops it).' };
   const ready = await brainReady();
   if (!ready.ok) return ready;
+  if (!handsRunning) clearSteps();
   asking = true;
   buddySay('buddy:thinking', true);
   if (opts.voice || settings.speakAll) { hush(); sayFiller().catch(() => {}); }
@@ -259,10 +287,23 @@ async function ask(text, opts) {
       const rs = helper.upcomingToday(loadReminders(), Date.now()).map((r) => r.text + ' at ' + new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
       qn += '\n<desktop_hint>This is their first question today. Begin with a warm two-sentence briefing (a greeting for the time of day, today\'s date' + (rs.length ? ', and their reminders today: ' + rs.join('; ') : '') + '), then answer.</desktop_hint>';
     }
-    const answer = await think(ready, q + qn + '\n' + cards.HINT, image, true);
-    const parsed = cards.extractCards(answer);
+    // When the screen may matter, look at it and let the model decide to answer or to act.
+    const look = !image && settings.seeScreen !== false && hands.wantsScreen(q);
+    let shot = null, ui = null, controls = '';
+    if (look) { shot = await screenshot().catch(() => null); ui = shot ? await readControls() : null; controls = hands.controlsText(ui); }
+    const hint = shot ? cards.HINT + '\n' + hands.HINT + '\n' + hands.BOTH_NOTE : cards.HINT;
+    const answer = await think(ready, q + qn + (controls ? '\n' + controls : '') + '\n' + hint, image || (shot && shot.url), true);
+    if (shot) {
+      const plan = hands.extractActions(answer);
+      if (plan.found && !plan.broken && !plan.done && plan.steps.length) {
+        asking = false;
+        return await doTask(q, { first: { answer, shot, ui }, ready });
+      }
+    }
+    const parsed = cards.extractCards(answer.replace(/<desktop_actions>[\s\S]*?<\/desktop_actions>/gi, ''));
     if (ready.backup) parsed.caption = (parsed.caption ? parsed.caption + ' ' : '') + '(server offline: answered by ' + brainName() + ')';
     takeReminderCards(parsed);
+    takeMemoryCards(parsed);
     const out = parsed.text || 'Done.';
     mood(parsed.cards.length ? 'surprised' : 'happy', 1800);
     showOnScreen(parsed, !!(opts.voice || settings.speakAll));
@@ -422,7 +463,14 @@ function logAction(entry) {
       JSON.stringify(Object.assign({ at: new Date().toISOString() }, entry)) + '\n');
   } catch (_) { /* never let the log stop the work */ }
 }
+let stepsClearTimer = null;
+function clearSteps(afterMs) {
+  clearTimeout(stepsClearTimer);
+  const go = () => { if (overlayWin && !handsRunning) overlayWin.webContents.send('overlay:steps', null); };
+  if (afterMs) stepsClearTimer = setTimeout(go, afterMs); else go();
+}
 function showSteps(title, items) {
+  clearTimeout(stepsClearTimer);
   if (!overlayWin) createOverlay();
   const send = () => overlayWin.webContents.send('overlay:steps', { title, items });
   if (overlayWin.webContents.isLoading()) overlayWin.webContents.once('did-finish-load', send); else send();
@@ -447,10 +495,12 @@ function waitForUser(ms) {
   });
 }
 
-async function doTask(text) {
+async function doTask(text, opts) {
+  opts = opts || {};
   if (handsRunning) return { ok: false, error: 'Already doing something (Tray > Stop to end it).' };
-  const ready = await brainReady();
+  const ready = opts.ready || await brainReady();
   if (!ready.ok) return ready;
+  let first = opts.first || null;                       // the first round, already planned from the question
   handsRunning = true; handsStop = false; asking = true;
   buddySay('buddy:thinking', true); mood('determined');
   const guide = hands.looksLikeGuide(text);
@@ -462,10 +512,14 @@ async function doTask(text) {
         if (!(await confirmBox('Assimilis has done ' + limit + ' rounds of steps. Keep going?', 'Task: ' + text, false))) break;
         limit += 8;
       }
-      const shot = await screenshot();
-      const ui = await readControls();
-      const controls = hands.controlsText(ui);
-      const answer = await think(ready, request + (controls ? '\n' + controls : '') + '\n' + hands.HINT, shot.url, false);
+      let shot, ui, answer;
+      if (first) { ({ shot, ui, answer } = first); first = null; }
+      else {
+        shot = await screenshot();
+        ui = await readControls();
+        const controls = hands.controlsText(ui);
+        answer = await think(ready, request + (controls ? '\n' + controls : '') + '\n' + hands.HINT, shot.url, false);
+      }
       const plan = hands.extractActions(answer);
       said = plan.text || said;
       if (!plan.found || plan.broken) return { ok: true, answer: said || 'I could not work out the steps for that.' };
@@ -541,6 +595,7 @@ async function doTask(text) {
     return { ok: false, error: core.friendlyError((e && e.message) || e, 'doing that') };
   } finally {
     handsRunning = false; asking = false; hopBack();
+    clearSteps(6000);                                   // the checklist stays a moment, then goes
     buddySay('buddy:thinking', false); buddySay('buddy:react', 'answer');
     mood(handsStop ? '' : 'happy', 1500);
   }
@@ -645,9 +700,10 @@ async function heard(b64, mime) {
   if (rough) { await ask(said, { voice: true }); return; }      // an offline guess never drives the mouse
   const localV = localAnswer(said);
   if (localV) { speakOut(localV.answer).catch(() => {}); return; }
-  const job = hands.agentTask(said);
-  const out = job ? await startAgent(job) : (!pendingArea && (hands.looksLikeAction(said) || hands.looksLikeGuide(said))) ? await doTask(said) : await ask(said, { voice: true });
+  const job = hands.agentTask(hands.stripCall(said));
+  const out = await route(said, { voice: true });
   if (out && out.ok && job) showOnScreen({ cards: [], caption: out.answer, text: out.answer }, true);
+  else if (out && out.ok && out.answer && !out.cards && out.cards !== 0) showOnScreen({ cards: [], caption: out.answer, text: out.answer }, true);   // a finished task, said aloud
   if (out && !out.ok) showOnScreen({ cards: [], caption: out.error, text: '' }, false);
 }
 
@@ -842,6 +898,19 @@ function startFocus(f) {
 function stopFocus(quiet) { if (focus) { clearInterval(focus.timer); focus = null; if (!quiet) showOnScreen({ cards: [], caption: 'Focus mode is off.', text: '' }, false); } }
 // Things the desktop answers itself, without the agent: reminders list, focus mode.
 function localAnswer(text) {
+  const t = hands.stripCall(text);
+  if (/^(what do you (remember|know) about me|show (me )?(your|my) memor(y|ies))\b/i.test(t)) {
+    const mem = loadMemory();
+    showOnScreen({ cards: [mem.length ? { type: 'list', title: 'what I remember', items: mem.slice(-8).map((m) => m.text) } : { type: 'note', title: 'memory', text: 'Nothing yet. Say "remember that…".', icon: '🧠' }], caption: mem.length + ' thing(s) remembered on this computer.', text: '' }, false);
+    return { ok: true, answer: mem.length + ' thing(s) remembered.' };
+  }
+  if (/^forget (everything|all)( you (know|remember))?( about me)?\b/i.test(t)) { saveMemory([]); showOnScreen({ cards: [], caption: 'Forgotten. My memory on this computer is empty.', text: '' }, false); return { ok: true, answer: 'Forgotten.' }; }
+  const rem = t.match(/^remember (that )?(.{3,200})$/i);
+  if (rem && !/\b(to|me to)\b.*\b(at|in|tomorrow|tonight)\b/i.test(rem[2])) {
+    saveMemory(loadMemory().concat([{ text: rem[2].replace(/[.!]+$/, ''), at: Date.now() }]));
+    mood('happy', 1500); showOnScreen({ cards: [], caption: 'Noted: ' + rem[2].slice(0, 120), text: 'Noted.' }, false);
+    return { ok: true, answer: 'Noted.' };
+  }
   if (helper.isRemindersQuestion(text)) { const list = loadReminders(); showOnScreen({ cards: [remindersCard(list)], caption: 'Your reminders.', text: '' }, false); return { ok: true, answer: list.filter((r) => !r.done).length + ' reminder(s).' }; }
   const f = helper.parseFocus(text);
   if (f && f.stop) { stopFocus(false); return { ok: true, answer: 'Focus mode is off.' }; }
@@ -858,9 +927,17 @@ async function ttsUrl(text) {
   if (wait) await sleep(wait);
   lastTtsAt = Date.now();
   const persona = brainLib.personaOf(settings.voicePersona);
+  const premium = brainLib.premiumVoice(keys(), settings.voicePersona, text, settings.fishVoice);   // a Fish Audio or ElevenLabs key: the owner's chosen voice
+  if (premium) {
+    try {
+      const res = await net.fetch(premium.url, premium.init);
+      if (res.ok) { voiceState.api = 'ok'; return 'data:audio/mpeg;base64,' + Buffer.from(await res.arrayBuffer()).toString('base64'); }
+      voiceState.api = 'the voice service said HTTP ' + res.status + (res.status === 401 ? ' (check the key)' : res.status === 402 ? ' (out of credit)' : '');
+    } catch (e) { voiceState.api = 'the voice service failed: ' + String((e && e.message) || e).slice(0, 100); }
+  }
   if (!brainIsLocal() && worldWin) {
     try {
-      const url = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld && window.AssimilisWorld.tts ? window.AssimilisWorld.tts(${JSON.stringify(text)}, ${JSON.stringify({ voice: persona.neural })}) : ''`, true);
+      const url = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld && window.AssimilisWorld.tts ? window.AssimilisWorld.tts(${JSON.stringify(text)}, ${JSON.stringify({ voice: persona.neural, rate: persona.rate || '', pitch: persona.pitch || '' })}) : ''`, true);
       voiceState.server = url ? 'ok' : 'The World page did not give a voice (sign in to the World window).';
       if (url) return url;
     } catch (e) {
@@ -869,7 +946,7 @@ async function ttsUrl(text) {
         : /401|403/.test(m) ? 'Not signed in: open the World window (tray) and sign in.' : 'The server voice failed: ' + m.slice(0, 120);
     }
   } else voiceState.server = 'no server (this computer\'s own brain)';
-  const req = brainLib.voiceFor(settings.local, keys(), settings.voicePersona, text);   // an OpenAI or ElevenLabs key
+  const req = brainLib.voiceFor(settings.local, keys(), settings.voicePersona, text, '');   // an OpenAI key
   if (!req) { voiceState.api = 'no voice key (add an ElevenLabs or OpenAI key in Settings for a natural voice)'; throw new Error('no natural voice'); }
   const res = await net.fetch(req.url, req.init);
   if (!res.ok) { voiceState.api = 'the voice service said HTTP ' + res.status; throw new Error('voice HTTP ' + res.status); }
@@ -891,6 +968,8 @@ async function testSound() {
   items.push('Still silent? Check the volume mixer: "Assimilis" must not be muted, and the right speakers are chosen.');
   showOnScreen({ cards: [{ type: 'list', title: 'sound check', items }], caption: 'Sound check', text: '' }, false);
 }
+// The PC's own voice, as close to the chosen persona as this computer has (e.g. Microsoft George for Jarvis UK).
+function pcSay(text) { const pc = brainLib.personaOf(settings.voicePersona).pc || {}; return { text, lang: pc.lang || 'en-GB', names: pc.names ? pc.names.source : '' }; }
 function hush() { speakGen++; overlaySend('voice:hush', null); }
 async function speakOut(text) {
   const parts = voice.chunks(cards.speakable(text));
@@ -902,7 +981,7 @@ async function speakOut(text) {
     let url = '';
     try { url = await ttsUrl(parts[i]); } catch (_) { url = ''; }
     if (gen !== speakGen) return;
-    if (!url) { overlaySend('voice:say', parts.slice(i).join(' ')); return; }   // the PC's own voice for the rest
+    if (!url) { overlaySend('voice:say', pcSay(parts.slice(i).join(' '))); return; }   // the PC's own voice for the rest
     overlaySend('voice:play', { url, text: parts[i] });
   }
 }
@@ -910,7 +989,7 @@ async function speakOut(text) {
 async function sayFiller() {
   const line = voice.filler(fillerN++);
   const hit = fillerCache.find((f) => f.text === line);
-  if (hit) overlaySend('voice:play', { url: hit.url, text: line }); else overlaySend('voice:say', line);
+  if (hit) overlaySend('voice:play', { url: hit.url, text: line }); else overlaySend('voice:say', pcSay(line));
   if (!hit && fillerCache.length < voice.FILLERS.length) {
     ttsUrl(line).then((url) => { if (url) fillerCache.push({ text: line, url }); }).catch(() => {});
   }
@@ -1053,6 +1132,7 @@ function refreshTray() {
     { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: keys.buddy, click: (i) => setBuddyVisible(i.checked) },
     { label: 'Follow the cursor', type: 'checkbox', checked: settings.follow, click: (i) => setFollow(i.checked) },
     { label: 'Size', submenu: sizes },
+    { label: 'Look', submenu: [['classic', 'Classic eye'], ['orb', 'Glowing orb'], ['pixel', 'Pixel eye']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
     { type: 'separator' },
     { label: 'Settings (brain, Jarvis, shortcuts)…', click: showSetup },
     { label: 'Welcome guide…', click: showWelcome },
@@ -1090,10 +1170,12 @@ function createTray() {
 // every 6 hours with the signed-in session, checks the SHA-512, and on Windows installs silently and restarts.
 let updateState = { state: 'idle' }, updateTimer = null;
 async function checkForUpdates(byHand) {
-  if (!settings.origin || updateState.state === 'downloading' || updateState.state === 'installing') return updateState;
+  if (updateState.state === 'downloading' || updateState.state === 'installing') return updateState;
   const ses = session.fromPartition(PARTITION);
-  const fetchJson = async (url) => {
-    const res = await ses.fetch(url, { cache: 'no-store' });
+  // GitHub needs nothing; the server mirror uses the signed-in session.
+  const get = (url, via) => (via === 'server' ? ses.fetch(url, { cache: 'no-store' }) : net.fetch(url, { cache: 'no-store' }));
+  const fetchJson = async (url, via) => {
+    const res = await get(url, via);
     if (res.status === 401) throw new Error('signed out');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
@@ -1103,7 +1185,7 @@ async function checkForUpdates(byHand) {
   if (found.state !== 'available') { if (byHand) notify(found.state === 'current' ? 'Assimilis is up to date (' + app.getVersion() + ').' : 'Could not check for updates now.'); return found; }
   try {
     updateState = { state: 'downloading', version: found.version };
-    const res = await ses.fetch(found.url, { cache: 'no-store' });
+    const res = await get(found.url, found.via);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const buf = Buffer.from(await res.arrayBuffer());
     if ((found.file.size && buf.length !== found.file.size) || updater.sha512Base64(buf) !== found.file.sha512) throw new Error('the download did not match its checksum');
@@ -1111,6 +1193,7 @@ async function checkForUpdates(byHand) {
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, found.file.name);
     fs.writeFileSync(file, buf);
+    logAction({ update: found.version, via: found.via });
     installUpdate(file, found.version);
   } catch (e) {
     updateState = { state: 'failed', error: String((e && e.message) || e) };
@@ -1299,16 +1382,17 @@ function fromLocal(e) {
   const url = e.senderFrame && e.senderFrame.url;
   return typeof url === 'string' && url.startsWith('file://');
 }
-ipcMain.handle('assimilis:ask', (e, text, opts) => {
-  if (!fromLocal(e)) return null;
-  // "open YouTube and…", "click…", "type…": Assimilis looks at the screen and does it (with your OK).
+// One way in for typed and spoken requests: things answered here, background agents, walkthroughs, clear commands,
+// and everything else to ask(), which looks at the screen when it may matter and acts when the model plans steps.
+function route(text, opts) {
   const local = localAnswer(text);
   if (local) return local;
-  const agentJob = hands.agentTask(text);
+  const agentJob = hands.agentTask(hands.stripCall(text));
   if (agentJob) return startAgent(core.cleanQuestion(agentJob));
-  if (!pendingArea && (hands.looksLikeAction(text) || hands.looksLikeGuide(text))) return doTask(core.cleanQuestion(text));
-  return ask(text, { voice: !!(opts && opts.voice) });
-});
+  if (!pendingArea && (hands.looksLikeAction(text) || hands.looksLikeGuide(hands.stripCall(text)))) return doTask(core.cleanQuestion(text));
+  return ask(text, opts || {});
+}
+ipcMain.handle('assimilis:ask', (e, text, opts) => fromLocal(e) ? route(text, { voice: !!(opts && opts.voice) }) : null);
 ipcMain.on('assimilis:speaking', (e, on) => { if (fromLocal(e)) { buddySay('buddy:speaking', !!on); wakePause(!!on || asking || handsRunning); } });
 ipcMain.on('assimilis:open-link', (e, url) => { if (fromLocal(e) && core.isExternalLink(url) && /^https:/i.test(url)) shell.openExternal(url); });
 ipcMain.on('assimilis:quiz', (e, title, right, total) => {
@@ -1338,7 +1422,7 @@ function settingsView() {
   const k = keys();
   return {
     origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS,
-    brain: brainIsLocal() ? 'local' : 'server', local: localCfg(), providers: brainLib.PROVIDERS, keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs },
+    brain: brainIsLocal() ? 'local' : 'server', local: localCfg(), providers: brainLib.PROVIDERS, keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish }, fishVoice: settings.fishVoice || '',
     handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
     talkHold: settings.talkHold !== false, wakeWord: !!settings.wakeWord, voicePersona: settings.voicePersona, personas: brainLib.PERSONAS
   };
@@ -1353,6 +1437,11 @@ ipcMain.handle('assimilis:save-brain', (e, v) => {
     settings.local = brainLib.cleanLocal(v.local);
   }
   if (settings.brain === 'server' && !settings.origin) settings.brain = 'local';
+  if (typeof v.fishVoice === 'string') {
+    const id = v.fishVoice.trim().replace(/^.*\/m\//, '').replace(/[/?#].*$/, '');      // a fish.audio voice link or its id
+    if (id && !brainLib.FISH_ID.test(id)) return { ok: false, error: 'The Fish Audio voice id is the 32-letter code from the voice\'s page.' };
+    settings.fishVoice = id;
+  }
   save();
   const k = Object.assign({}, keys());
   for (const name of KEY_NAMES) { const val = v.keys && typeof v.keys[name] === 'string' ? v.keys[name].trim() : ''; if (val) { if (!/^[\x21-\x7e]{8,400}$/.test(val)) return { ok: false, error: 'That key does not look right.' }; k[name] = val; } }
@@ -1475,6 +1564,7 @@ app.whenReady().then(() => {
   }
 
   createBuddy();
+  startLooking();
   createTray();
   registerShortcuts();
   startUpdateChecks();

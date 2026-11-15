@@ -82,11 +82,12 @@ const WORLD = `<!doctype html><title>World</title><script>
       throw new Error('no window ' + name);
     };
     const buddy = await find('buddy.html');
-    await buddy.waitForFunction(() => window.__buddyMode && window.__buddyMode() === 'tentacles');
-    await buddy.waitForFunction(() => window.__buddyMode() === 'eye', null, { timeout: 12000 });
-    await buddy.waitForFunction(() => window.__buddyMode() === 'tentacles', null, { timeout: 8000 });
+    await buddy.waitForFunction(() => window.__buddyMode && window.__buddyMode() === 'eye');
     assert.strictEqual(await buddy.evaluate(() => document.querySelectorAll('img, canvas').length), 0);   // no mascot
-    console.log('ok character cycles tentacles > eye > tentacles');
+    assert.ok(await buddy.evaluate(() => document.querySelectorAll('#buddy svg rect').length > 10));   // the eye and its pixels
+    await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('buddy.html')); w.webContents.send('buddy:style', 'pixel'); });
+    await buddy.waitForFunction(() => window.__buddyLook() === 'pixel');
+    console.log('ok the character is the eye (no tentacles), with looks');
 
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
     await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:quick', { senderFrame: { url: 'file:///x' } }, false));
@@ -236,7 +237,15 @@ const WORLD = `<!doctype html><title>World</title><script>
       const text = Array.isArray(last.content) ? last.content.find((p) => p.type === 'text').text : last.content;
       const hasImage = Array.isArray(last.content) && last.content.some((p) => p.type === 'image_url');
       let out = 'Local: ' + text.split('\n')[0];
+      const q = text.split('\n')[0];
+      const rounds = (k) => seen.filter((x) => JSON.stringify(x).includes(k)).length;
       if (/Reply with exactly/.test(text)) out = 'Assimilis is online.';
+      else if (/black hole/.test(q)) out = 'A black hole is a collapsed star. <desktop_cards>{"caption":"The edge is the event horizon.","cards":[{"type":"timeline","title":"how it forms","steps":[{"label":"Star"},{"label":"Collapse"},{"label":"Black hole"}]},{"type":"note","title":"analogy","text":"Like a drain.","icon":"🌀"}]}</desktop_cards>';
+      else if (/ambient/.test(text)) out = rounds('ambient') === 1 ? 'Finding a surprise ambient mix. <desktop_actions>{"goal":"play ambient","done":false,"steps":[{"do":"wait","ms":150}]}</desktop_actions>' : 'Playing now. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
+      else if (/thumbnail/.test(text)) out = rounds('thumbnail') === 1 ? 'Setting it. <desktop_actions>{"goal":"thumbnail size","done":false,"steps":[{"do":"wait","ms":100},{"do":"wait","ms":100}]}</desktop_actions>' : 'Width is set to 1280. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
+      else if (/animal/.test(q)) out = hasImage ? 'That is a pig: a cartoon one with a curly tail.' : 'I cannot see it.';
+      else if (/nudge me/.test(q)) out = 'Done. I will nudge you about the gym. <desktop_cards>{"cards":[{"type":"remind","text":"go to the gym","in":"in 3 hours"}]}</desktop_cards>';
+      else if (/how are you/.test(q)) out = (j.messages[0].content.includes('I train at 6') ? 'Glowing as always (and I know you train at 6).' : 'Glowing as always.');
       else if (hasImage && /desktop_actions/.test(text)) out = seen.filter((x) => JSON.stringify(x).includes('image_url')).length === 1
         ? 'Doing it. <desktop_actions>{"goal":"wait","done":false,"steps":[{"do":"wait","ms":200}]}</desktop_actions>'
         : 'Done here. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
@@ -286,6 +295,35 @@ const WORLD = `<!doctype html><title>World</title><script>
     const t = await q2.evaluate(() => window.assimilisDesktop.testBrain());
     assert.deepStrictEqual(t, { ok: true, answer: 'Assimilis is online.' });
     console.log('ok the Brain settings save (keys stay in the main process) and Test asks the model');
+
+    // The Jarvis video, request by request (how it was said, call words and all).
+    const say = (t) => q2.evaluate((x) => window.assimilisDesktop.ask(x), t);
+    const lastOf = (k) => [...seen].reverse().find((x) => JSON.stringify(x).includes(k));
+    const imageIn = (body) => JSON.stringify(body).includes('image_url');
+    let r = await say('Jarvis, could you visually explain how a black hole works to me?');
+    assert.deepStrictEqual(r, { ok: true, answer: 'A black hole is a collapsed star.', cards: 2 });
+    const ovB = await find2('overlay.html');
+    await ovB.waitForFunction(() => window.__overlay.count() === 2, null, { timeout: 8000 });
+    console.log('ok video 0:00 "visually explain a black hole": cards on the screen');
+    r = await say('All right, Jarvis, I want some real chill ambient music and just surprise me. find something on YouTube');
+    assert.deepStrictEqual(r, { ok: true, answer: 'Playing now.' });
+    assert.ok(imageIn(lastOf('ambient music')));
+    console.log('ok video 0:18 "find ambient music on YouTube": it looked at the screen and did the steps');
+    r = await say('Hey Jarvis, could you set the exact width and height for a YouTube thumbnail here?');
+    assert.deepStrictEqual(r, { ok: true, answer: 'Width is set to 1280.' });
+    console.log('ok video 0:59 "set the width and height here": done in Auto, no prompts');
+    r = await say("Jarvis, what's this animal here?");
+    assert.equal(r.answer, 'That is a pig: a cartoon one with a curly tail.');
+    console.log('ok video 1:10 "what\'s this animal here": answered from the screen');
+    r = await say('Jarvis, nudge me in about another 3 hours or so to go to the gym.');
+    assert.equal(r.answer, 'Done. I will nudge you about the gym.');
+    const rem = JSON.parse(fs.readFileSync(path.join(profile2, 'reminders.json'), 'utf8'));
+    assert.equal(rem[0].text, 'go to the gym'); assert.ok(Math.abs(rem[0].at - (Date.now() + 3 * 3600e3)) < 120e3);
+    console.log('ok video 2:13 "nudge me in 3 hours to go to the gym": reminder saved');
+    assert.deepStrictEqual(await say('remember that I train at 6'), { ok: true, answer: 'Noted.' });
+    r = await say('Hey, how are you?');
+    assert.equal(r.answer, 'Glowing as always (and I know you train at 6).');
+    console.log('ok video 3:12 "hey, how are you" + memory on this computer');
     console.log('ALL OK', profile, profile2);
   } finally {
     await app2.close().catch(() => {});

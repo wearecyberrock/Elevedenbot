@@ -1,6 +1,7 @@
-// Assimilis Desktop updates from the owner's own server (the repo is private, so no GitHub token in the app).
-// The server keeps latest.json and the installers (webui/deployment/desktop-updates); the app fetches them with
-// the signed-in session, checks the SHA-512, then installs: on Windows silently, then it restarts itself.
+// Assimilis Desktop updates itself straight from GitHub: a public releases page that CI fills on every build
+// (no server and no token needed). The owner's server mirror is the backup. Each installer's SHA-512 from
+// latest.json is checked before it runs; on Windows it installs silently, then the app restarts itself.
+const GITHUB_FEED = 'https://github.com/wearecyberrock/assimilis-releases/releases/latest/download/';
 const crypto = require('crypto');
 
 // "0.2.14" > "0.2.9"; anything that is not a version is never newer.
@@ -26,16 +27,27 @@ function pickFile(manifest, platform, arch) {
 
 function sha512Base64(buffer) { return crypto.createHash('sha512').update(buffer).digest('base64'); }
 
-// The whole check, with the fetch and the file system passed in (so it can be tested without Electron).
-async function check({ origin, current, platform, arch, fetchJson }) {
-  if (!origin) return { state: 'no-server' };
-  let manifest;
-  try { manifest = await fetchJson(origin + '/assimilis-desktop-updates/latest.json'); }
-  catch (e) { return { state: 'unreachable', error: String((e && e.message) || e) }; }
-  if (!manifest || !isNewer(manifest.version, current)) return { state: 'current', version: current };
-  const file = pickFile(manifest, platform, arch);
-  if (!file) return { state: 'no-file', version: manifest.version };
-  return { state: 'available', version: manifest.version, file, url: origin + '/assimilis-desktop-updates/' + file.name };
+// Where to look, in order: GitHub first, then the owner's server (when one is set).
+function sources(origin) {
+  const out = [{ base: GITHUB_FEED, via: 'github' }];
+  if (origin) out.push({ base: origin + '/assimilis-desktop-updates/', via: 'server' });
+  return out;
 }
 
-module.exports = { isNewer, pickFile, sha512Base64, check };
+// The whole check, with the fetch passed in (so it can be tested without Electron). The first source that answers
+// decides; a newer version anywhere wins.
+async function check({ origin, current, platform, arch, fetchJson, list }) {
+  let best = null, lastErr = '';
+  for (const src of list || sources(origin)) {
+    let manifest;
+    try { manifest = await fetchJson(src.base + 'latest.json', src.via); }
+    catch (e) { lastErr = String((e && e.message) || e); continue; }
+    if (!manifest || !isNewer(manifest.version, current)) { if (!best) best = { state: 'current', version: current, via: src.via }; continue; }
+    const file = pickFile(manifest, platform, arch);
+    if (!file) { if (!best) best = { state: 'no-file', version: manifest.version }; continue; }
+    return { state: 'available', version: manifest.version, file, url: src.base + file.name, via: src.via };
+  }
+  return best || { state: 'unreachable', error: lastErr };
+}
+
+module.exports = { GITHUB_FEED, sources, isNewer, pickFile, sha512Base64, check };

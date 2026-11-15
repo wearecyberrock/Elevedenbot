@@ -49,6 +49,8 @@
     $('keyMain').placeholder = set.main ? 'saved (paste to replace)' : 'paste key';
     $('keyOpenai').placeholder = set.openai ? 'saved' : 'optional';
     $('keyEleven').placeholder = set.elevenlabs ? 'saved' : 'optional';
+    $('keyFish').placeholder = set.fish ? 'saved' : 'optional';
+    $('fishVoice').value = s.fishVoice || '';
     document.querySelector('input[name=brain][value=' + (s.brain === 'local' ? 'local' : 'server') + ']').checked = true;
     showRows();
   }
@@ -62,11 +64,12 @@
   const brainPayload = () => ({
     brain: (document.querySelector('input[name=brain]:checked') || {}).value || 'server',
     local: { provider: $('provider').value, model: $('model').value.trim(), baseUrl: $('baseUrl').value.trim() },
-    keys: { main: $('keyMain').value.trim(), openai: $('keyOpenai').value.trim(), elevenlabs: $('keyEleven').value.trim() }
+    keys: { main: $('keyMain').value.trim(), openai: $('keyOpenai').value.trim(), elevenlabs: $('keyEleven').value.trim(), fish: $('keyFish').value.trim() },
+    fishVoice: $('fishVoice').value.trim()
   });
   async function saveBrain() {
     const res = desk ? await desk.saveBrain(brainPayload()) : { ok: false, error: 'Run this inside Assimilis Desktop.' };
-    ['keyMain', 'keyOpenai', 'keyEleven'].forEach((id) => { $(id).value = ''; });
+    ['keyMain', 'keyOpenai', 'keyEleven', 'keyFish'].forEach((id) => { $(id).value = ''; });
     if (res && res.settings) fillBrain(res.settings);
     return res;
   }

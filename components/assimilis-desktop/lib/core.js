@@ -7,6 +7,7 @@ const SIZES = { small: 72, medium: 112, large: 156 };
 const DEFAULTS = Object.freeze({
   origin: '',            // the Assimilis server, e.g. https://assimilis.example.com (asked for on first start)
   size: 'medium',        // the character: small | medium | large
+  look: 'classic',       // the eye: classic | orb | pixel
   follow: true,          // drift near the cursor (click-through); off = stays where it is dragged
   visible: true,
   position: null,        // where it was left when follow is off
@@ -19,6 +20,7 @@ const DEFAULTS = Object.freeze({
   handsV: 2,             // settings from before v2 asked before each round; the owner moved everything to Auto (2026-11-15)
   allowExplicit: true,   // posting, sending, commenting run without asking when YOUR words asked for them
   visualPanels: true,    // picture cards on the screen with answers
+  fishVoice: '',          // a Fish Audio voice id (with a Fish Audio key, that voice speaks)
   voicePersona: 'jarvis-uk', // the voice: jarvis-uk | jarvis-us | neutral | ava | sonia (lib/brain.js)
   brain: 'server',       // 'server' (your Assimilis; this computer's model is the backup) or 'local' (no server at all)
   local: null,           // this computer's own model: { provider, baseUrl, model } (keys are kept encrypted, apart)
@@ -134,6 +136,7 @@ function cleanSettings(obj) {
   if (!obj || typeof obj !== 'object') return out;
   out.origin = normaliseOrigin(obj.origin);
   if (SIZES[obj.size]) out.size = obj.size;
+  if (['classic', 'orb', 'pixel'].includes(obj.look)) out.look = obj.look;
   if (typeof obj.follow === 'boolean') out.follow = obj.follow;
   if (typeof obj.visible === 'boolean') out.visible = obj.visible;
   if (obj.position && Number.isFinite(obj.position.x) && Number.isFinite(obj.position.y)) out.position = { x: Math.round(obj.position.x), y: Math.round(obj.position.y) };
@@ -143,6 +146,7 @@ function cleanSettings(obj) {
   if (typeof obj.visualPanels === 'boolean') out.visualPanels = obj.visualPanels;
   if (typeof obj.voicePersona === 'string' && /^[a-z-]{2,20}$/.test(obj.voicePersona)) out.voicePersona = obj.voicePersona;
   if (obj.brain === 'local' || obj.brain === 'server') out.brain = obj.brain;
+  if (typeof obj.fishVoice === 'string' && /^[a-f0-9]{32}$/.test(obj.fishVoice)) out.fishVoice = obj.fishVoice;
   if (obj.local && typeof obj.local === 'object') { try { out.local = require('./brain').cleanLocal(obj.local); } catch (_) {} }
   if (typeof obj.talkHold === 'boolean') out.talkHold = obj.talkHold;
   if (typeof obj.wakeWord === 'boolean') out.wakeWord = obj.wakeWord;

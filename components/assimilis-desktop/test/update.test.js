@@ -25,12 +25,18 @@ test('the right installer for this machine, and odd names are refused', () => {
   assert.equal(u.pickFile({ files: { 'win-x64': { name: '../../evil.exe', sha512: 'x' } } }, 'win32', 'x64'), null);
 });
 
-test('check: available, current, signed out', async () => {
-  const fetchJson = async (url) => { assert.equal(url, 'https://a.example/assimilis-desktop-updates/latest.json'); return manifest; };
-  const got = await u.check({ origin: 'https://a.example', current: '0.2.9', platform: 'win32', arch: 'x64', fetchJson });
-  assert.equal(got.state, 'available');
+test('check: GitHub first (no server needed), the server mirror as backup', async () => {
+  const seen = [];
+  const githubDown = async (url, via) => { seen.push(via); if (via === 'github') throw new Error('HTTP 404'); return manifest; };
+  const got = await u.check({ origin: 'https://a.example', current: '0.2.9', platform: 'win32', arch: 'x64', fetchJson: githubDown });
+  assert.deepEqual(seen, ['github', 'server']);
+  assert.equal(got.state, 'available'); assert.equal(got.via, 'server');
   assert.equal(got.url, 'https://a.example/assimilis-desktop-updates/Assimilis-Setup.exe');
-  assert.equal((await u.check({ origin: 'https://a.example', current: '0.2.20', platform: 'win32', arch: 'x64', fetchJson })).state, 'current');
+  const fromGithub = await u.check({ origin: '', current: '0.2.9', platform: 'win32', arch: 'x64', fetchJson: async () => manifest });
+  assert.equal(fromGithub.via, 'github');
+  assert.equal(fromGithub.url, u.GITHUB_FEED + 'Assimilis-Setup.exe');
+  assert.match(u.GITHUB_FEED, /^https:\/\/github\.com\/wearecyberrock\/assimilis-releases\/releases\/latest\/download\/$/);
+  assert.equal((await u.check({ origin: 'https://a.example', current: '0.2.20', platform: 'win32', arch: 'x64', fetchJson: async () => manifest })).state, 'current');
   const out = await u.check({ origin: 'https://a.example', current: '0.2.9', platform: 'win32', arch: 'x64', fetchJson: async () => { throw new Error('signed out'); } });
   assert.equal(out.state, 'unreachable');
 });

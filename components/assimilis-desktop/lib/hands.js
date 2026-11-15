@@ -111,7 +111,25 @@ function extractActions(answer) {
 }
 
 // Does this request ask Assimilis to act on the computer (so a screenshot goes with it)?
+// "Hey Jarvis, could you…", "All right Assimilis, …": the call words are not the request.
+function stripCall(text) {
+  return String(text || '').replace(/^\s*((hey|hi|ok|okay|all right|alright|right|so|yo|um|uh)[\s,.!]+)*((jarvis|assimilis|assimilus|assimilate|buddy|computer)[\s,.!:]+)?((all right|alright|ok|okay|so)[\s,.!]+)?/i, '').trim();
+}
+// Questions where the screen may matter ("what's this animal", "explain this page", "set the width here") or where
+// the person asks for something to be done: Assimilis looks at the screen and the model decides to answer or act.
+function wantsScreen(text) {
+  const t = stripCall(text);
+  return looksLikeAction(t)
+    || /\b(this|these|those|that one|here|right here|on (my|the) screen|this (page|video|site|tab|window|app|file|picture|image|photo|chart|code|email|document))\b/i.test(t)
+    || /\b(can|could|would|will) you\b.{0,40}\b(open|set|scale|resize|change|make|play|find|search|click|type|fill|draft|write|reply|comment|turn|put|move|close|go|pick|choose|select|add|remove|rename|save|download|upload|start|stop|mute|unmute|zoom|crop|rotate|book|order|check)\b/i.test(t)
+    || /\b(on|in|from) (youtube|spotify|google|chrome|edge|firefox|gmail|outlook|excel|word|powerpoint|photoshop|canva|figma|notion|slack|discord|whatsapp|netflix|amazon)\b/i.test(t)
+    || /\b(i want|i need|put on|play me|find me|show me)\b.{0,60}\b(music|song|video|playlist|mix|podcast)\b/i.test(t);
+}
+// When a question goes with the screen: answer it, or (if they asked for something to be done) plan the steps.
+const BOTH_NOTE = 'If they only asked a question, answer it (cards welcome) and add no desktop_actions block. If they asked you to do, set, change, open, find, play, fill, write or reply to something on the computer, plan the steps.';
+
 function looksLikeAction(text) {
+  text = stripCall(text);
   return /^\s*(please\s+)?(open|go to|click|type|search|play|pause|scroll|comment|reply|post|send|fill|log ?in|sign in|download|install|close|find|watch|like|subscribe|write|show me where|navigate|press|select|copy|paste|do)\b/i.test(String(text || ''))
     || /\b(on my (screen|computer|pc|laptop)|for me on|in (chrome|brave|edge|firefox|youtube|excel|word|outlook|access))\b/i.test(String(text || ''));
 }
@@ -240,4 +258,4 @@ function controlPoint(ui, index) {
   return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
 }
 
-module.exports = { ALWAYS_ASK, SOCIAL, findByText, agentTask, looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };
+module.exports = { stripCall, wantsScreen, BOTH_NOTE, ALWAYS_ASK, SOCIAL, findByText, agentTask, looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };

@@ -239,6 +239,19 @@ cd /opt/assimilis/components/assimilis-desktop && node --test test/*.test.js
   * "focus for 30 minutes on my report", then open YouTube;
   * Tray > Welcome guide.
 
+## 14. Jarvis update: agent link Auto by default (added 2026-11-15)
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_device_link.py tests/test_desktop_buddy.py -q
+```
+* Devices are in Auto unless the owner picked a mode for one. Running programs still asks on the device.
+* World cache: **0.47.2**.
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).

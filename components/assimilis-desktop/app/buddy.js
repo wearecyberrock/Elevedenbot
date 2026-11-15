@@ -1,13 +1,17 @@
-// The floating character: the shared AssimilisBuddy (the icon's tentacles > eye > tentacles), plus clicking and dragging.
+// The floating character: the Assimilis eye (eye.js), watching the cursor, plus clicking and dragging.
 (function () {
   'use strict';
   const host = document.getElementById('buddy');
   const desk = window.assimilisDesktop;
   let shown = true;
   host.style.width = host.style.height = '100%';        // fills the page (the window is the character's size)
-  const buddy = window.AssimilisBuddy.mount(host, { isVisible: () => shown && !document.hidden });
+  const look = new URLSearchParams(location.search).get('look') || 'classic';
+  const buddy = window.AssimilisEye.mount(host, { look, isVisible: () => shown && !document.hidden });
   window.__buddyMode = () => buddy && buddy.mode;
+  window.__buddyLook = () => buddy && buddy.style;
   if (!desk) return;
+  if (desk.onLook) desk.onLook((v) => { if (v && typeof v === 'object') buddy.look(Number(v.dx) || 0, Number(v.dy) || 0); });
+  if (desk.onStyle) desk.onStyle((s) => buddy.setStyle(String(s || '')));
 
   desk.onThinking((on) => buddy.setThinking(!!on));
   desk.onReact((why) => {
@@ -20,6 +24,7 @@
   const setMood = (m) => {
     clearTimeout(moodTimer);
     host.className = host.className.replace(/\bmood-\S+/g, '').trim();
+    buddy.setMood(m && m.name);
     if (!m || !m.name) return;
     void host.offsetWidth;
     host.classList.add('mood-' + String(m.name).replace(/[^a-z]/g, ''));

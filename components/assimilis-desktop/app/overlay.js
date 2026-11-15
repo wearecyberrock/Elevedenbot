@@ -193,6 +193,7 @@
   // The live checklist while Assimilis does things: one card, updated in place (todo, doing, done, failed, skipped).
   function steps(data) {
     let el = document.getElementById('runSteps');
+    if (!data) { if (el) { el.remove(); update(); } return; }      // a finished task's checklist goes away
     if (!el) {
       el = document.createElement('section'); el.id = 'runSteps'; el.className = 'card steps';
       el.innerHTML = '<header><span class="dot"></span><span class="t"></span><button type="button" aria-label="Close">×</button></header><div class="body"><ol></ol></div>';
@@ -323,14 +324,27 @@
     if (typeof item.url === 'string' && item.url.startsWith('data:audio/')) { voiceCount++; queue.push(item); playNext(); }
     else if (item.text) voiceSay(item.text);
   }
-  function voiceSay(text) {
+  // The PC's own voice: the persona's language, its preferred names first, natural/online voices before old ones.
+  let prefer = { lang: 'en-GB', names: null };
+  function pickVoice() {
+    const vs = speechSynthesis.getVoices();
+    const lang = (v) => String(v.lang || '').toLowerCase().replace('_', '-').startsWith(prefer.lang.toLowerCase());
+    const nat = (v) => /natural|neural|online|premium|enhanced/i.test(v.name);
+    const named = (v) => prefer.names && prefer.names.test(v.name);
+    return vs.find((v) => lang(v) && named(v) && nat(v)) || vs.find((v) => lang(v) && nat(v)) || vs.find((v) => lang(v) && named(v))
+      || vs.find((v) => lang(v)) || vs.find((v) => /^en/i.test(v.lang) && nat(v)) || vs.find((v) => v.default) || null;
+  }
+  function voiceSay(v) {
+    const item = typeof v === 'string' ? { text: v } : (v || {});
+    if (item.lang) { let re = null; try { re = item.names ? new RegExp(item.names, 'i') : null; } catch (_) {} prefer = { lang: String(item.lang).slice(0, 10), names: re }; }
+    const text = item.text;
     try {
       if (!('speechSynthesis' in window)) { report('pc', 'this computer has no speech voice'); return; }
       const u = new SpeechSynthesisUtterance(String(text || '').slice(0, 1200));
-      const vs = speechSynthesis.getVoices();
-      const pick = vs.find((x) => /natural|neural|online/i.test(x.name) && /^en/i.test(x.lang)) || vs.find((x) => x.default) || null;
-      if (pick) u.voice = pick;
-      u.onstart = () => { setSpeaking(true); report('pc', 'ok'); };
+      const pick = pickVoice();
+      if (pick) { u.voice = pick; u.lang = pick.lang; }
+      u.rate = 0.97;
+      u.onstart = () => { setSpeaking(true); report('pc', 'ok' + (pick ? ' (' + pick.name + ')' : '')); };
       u.onend = () => setSpeaking(false);
       u.onerror = (e) => { setSpeaking(false); report('pc', 'failed (' + ((e && e.error) || 'error') + ')'); };
       speechSynthesis.speak(u);

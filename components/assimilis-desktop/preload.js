@@ -59,6 +59,8 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   onReact: listen('buddy:react'),
   onSize: listen('buddy:size'),
   onVisible: listen('buddy:visible'),
+  onLook: listen('buddy:look'),
+  onStyle: listen('buddy:style'),
   welcomeState: () => ipcRenderer.invoke('assimilis:welcome-state'),
   welcomeSet: (patch) => ipcRenderer.send('assimilis:welcome-set', Object.assign({}, patch || {})),
   welcomePane: (name) => ipcRenderer.send('assimilis:welcome-pane', String(name || '')),

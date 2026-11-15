@@ -55,7 +55,7 @@ test('settings survive a restart and bad values fall back to safe defaults', () 
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
   const back = core.loadSettings(file);
-  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: true, voiceV: 2, handsMode: 'auto', handsV: 2, allowExplicit: true, visualPanels: true, voicePersona: 'jarvis-uk', brain: 'server', local: null, talkHold: true, wakeWord: false, welcomed: false, lastBriefing: '', offlineSpeech: false, allowApps: [] });
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, look: 'classic', fishVoice: '', position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: true, voiceV: 2, handsMode: 'auto', handsV: 2, allowExplicit: true, visualPanels: true, voicePersona: 'jarvis-uk', brain: 'server', local: null, talkHold: true, wakeWord: false, welcomed: false, lastBriefing: '', offlineSpeech: false, allowApps: [] });
   // Older settings had typed answers silent: they become spoken once; a choice made since is kept.
   assert.equal(core.cleanSettings({ speakAll: false }).speakAll, true);
   assert.equal(core.cleanSettings({ speakAll: false, voiceV: 2 }).speakAll, false);
@@ -94,7 +94,8 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   assert.ok(!sync.FILES.some((f) => /mascot/.test(f)));                                     // the icon and the eye only
   assert.ok(fs.existsSync(path.join(sync.SRC, 'assimilis-buddy.js')));
   assert.ok(fs.statSync(path.join(ROOT, 'build', 'icon.png')).size > 10000);                // a real 512px installer icon
-  assert.match(read('app/buddy.html'), /brand\/assimilis-logo-live\.js[\s\S]*brand\/assimilis-buddy\.js[\s\S]*buddy\.js/);
+  assert.match(read('app/buddy.html'), /eye\.js[\s\S]*buddy\.js/);                                 // the eye only (owner, 2026-11-15)
+  assert.ok(!/tentacle/i.test(read('app/buddy.html')));
   const pkg = JSON.parse(read('package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['@anthropic-ai/sdk', 'uiohook-napi', 'vosk-browser']);   // Claude SDK + key hook + wake word
   assert.equal(pkg.dependencies['@anthropic-ai/sdk'], '1.8.0');
@@ -104,7 +105,7 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   assert.equal(pkg.build.win.artifactName, 'Assimilis-Setup.${ext}');                         // the download link's file name
   assert.equal(pkg.build.publish, null);                                                     // CI publishes, not the builder
   assert.ok(fs.existsSync(path.join(ROOT, 'package-lock.json')));
-  const all = ['main.js', 'preload.js', 'lib/core.js', 'app/buddy.js', 'app/quick.js', 'app/setup.js'].map(read).join('\n');
+  const all = ['main.js', 'preload.js', 'lib/core.js', 'lib/brain.js', 'lib/hands.js', 'app/eye.js', 'app/buddy.js', 'app/quick.js', 'app/setup.js'].map(read).join('\n');
   assert.ok(!/roamies|gg-agent|AGPL/i.test(all));
 });
 

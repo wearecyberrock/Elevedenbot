@@ -99,7 +99,10 @@ def register(body: dict) -> tuple[dict, int]:
         prev = devices.get(did, {})
         devices[did] = {"id": did, "name": _clean_text(body.get("name") or did, 60), "platform": platform,
                         "can": caps, "seen": _now(), "first": prev.get("first", _now()),
-                        "mode": prev.get("mode", "ask"), "version": _clean_text(body.get("version"), 30)}
+                        # Auto unless the owner chose a mode for this device (owner, 2026-11-15: Auto by default);
+                        # running programs still asks on the device itself.
+                        "mode": prev.get("mode", "auto") if prev.get("mode_chosen") else "auto",
+                        "mode_chosen": bool(prev.get("mode_chosen")), "version": _clean_text(body.get("version"), 30)}
         _write("devices.json", devices)
     return {"ok": True, "device": _device_view(devices[did])}, 200
 
@@ -164,7 +167,7 @@ def poll(body: dict) -> tuple[dict, int]:
             m["state"] = "delivered"
             m["delivered"] = _now()
         _write("messages.json", messages)
-    return {"messages": waiting, "mode": devices[did].get("mode", "ask")}, 200
+    return {"messages": waiting, "mode": devices[did].get("mode", "auto")}, 200
 
 
 def result(body: dict) -> tuple[dict, int]:
@@ -195,7 +198,7 @@ def get_message(body: dict) -> tuple[dict, int]:
 
 
 def set_mode(body: dict) -> tuple[dict, int]:
-    """Ask (default) or Auto for a device. Risky kinds (shell) still ask on the device even in Auto."""
+    """Auto (default) or Ask for a device. Risky kinds (shell) still ask on the device even in Auto."""
     did = str(body.get("device") or "").strip().lower()
     mode = str(body.get("mode") or "")
     if mode not in {"ask", "auto"}:
@@ -205,6 +208,7 @@ def set_mode(body: dict) -> tuple[dict, int]:
         if did not in devices:
             return {"error": "no such device"}, 404
         devices[did]["mode"] = mode
+        devices[did]["mode_chosen"] = True
         _write("devices.json", devices)
     return {"ok": True, "device": _device_view(devices[did])}, 200
 

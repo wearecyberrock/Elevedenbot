@@ -108,8 +108,8 @@ jobs:
 
           * **Windows:** download **Assimilis-Setup.exe** and open it. Windows may say "Windows protected your PC": click **More info**, then **Run anyway** (the app is not code-signed yet).
           * **Mac:** **Assimilis-mac-arm64.dmg** for Apple silicon (M1 and newer), **Assimilis-mac-x64.dmg** for Intel. It is not signed yet: right-click the app, choose **Open**, then **Open** again.
-          * First start: enter your Assimilis address (https://elevedenbot.tech) and sign in once.
-          * Shortcuts: Ctrl+Shift+Space ask, Ctrl+Shift+Alt+Space talk (all changeable in Settings). After this install, new versions install themselves from your Assimilis server.
+          * First start: enter your Assimilis address and sign in once, or choose **This computer only** and add a model key (Claude, OpenAI, OpenRouter, Groq, or Ollama/LM Studio with no key).
+          * Shortcuts: Ctrl+Shift+Space ask, Ctrl+Shift+Alt+Space talk (all changeable in Settings). After this install, new versions install themselves.
           EOF
           # Update the release in place (never delete it first: if anything is refused, the old download stays).
           if gh release view desktop-latest >/dev/null 2>&1; then
@@ -120,3 +120,17 @@ jobs:
             echo "::error::GitHub refused to create the release. In the repository: Settings > Actions > General > Workflow permissions must be 'Read and write', and no tag ruleset may block the tag desktop-latest. The installers are attached to this run as artifacts meanwhile."
             exit 1
           fi
+      # Public downloads and updates straight from GitHub (the app checks this first; no server needed).
+      # Needs the public repository wearecyberrock/assimilis-releases and a secret RELEASES_TOKEN (a fine-grained
+      # token with Contents: read and write on that repository only). Without them this step says so and is skipped.
+      - name: Publish to the public releases page
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No RELEASES_TOKEN secret: apps update from the server mirror only. See the comment above this step."
+            exit 0
+          fi
+          version="0.2.${{ github.run_number }}"
+          gh release create "v${version}" installers/* --repo wearecyberrock/assimilis-releases --latest \
+            --title "Assimilis Desktop ${version}" --notes-file notes.md

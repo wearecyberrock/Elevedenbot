@@ -16048,8 +16048,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       let voice = String(settingsPrefs.tts_voice || '');
       if (!engine || engine === 'browser') { engine = 'edge'; if (!/Neural$/.test(voice)) voice = 'en-GB-RyanNeural'; }
       const wanted = String((opts && opts.voice) || '');
-      if (engine === 'edge' && /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$/.test(wanted)) voice = wanted;
       const body = { text: say, engine };
+      if (engine === 'edge' && /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z]+Neural$/.test(wanted)) {
+        voice = wanted;
+        if (/^[+-]\d{1,2}%$/.test(String(opts.rate || ''))) body.rate = opts.rate;          // the persona's pace and depth
+        if (/^[+-]\d{1,2}Hz$/.test(String(opts.pitch || ''))) body.pitch = opts.pitch;
+      }
       if (voice) body.voice = voice;
       const headers = { 'Content-Type': 'application/json' };
       const csrf = await ensureCsrfToken(false).catch(() => '');

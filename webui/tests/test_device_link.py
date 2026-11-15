@@ -17,11 +17,11 @@ def dl(tmp_path, monkeypatch):
 
 def test_register_send_poll_result_round_trip(dl):
     res, st = dl.handle({"op": "register", "device": "pc-home-ab12", "name": "Home PC", "platform": "windows", "can": ["shell", "open_url", "hack"]})
-    assert st == 200 and res["device"]["can"] == ["shell", "open_url"] and res["device"]["mode"] == "ask"
+    assert st == 200 and res["device"]["can"] == ["shell", "open_url"] and res["device"]["mode"] == "auto"
     sent, st = dl.handle({"op": "send", "from": "world", "to": "pc-home-ab12", "kind": "open_url", "payload": {"url": "https://youtube.com"}})
     assert st == 200 and sent["message"]["state"] == "waiting"
     got, _ = dl.handle({"op": "poll", "device": "pc-home-ab12"})
-    assert [m["id"] for m in got["messages"]] == [sent["message"]["id"]] and got["mode"] == "ask"
+    assert [m["id"] for m in got["messages"]] == [sent["message"]["id"]] and got["mode"] == "auto"
     assert dl.handle({"op": "poll", "device": "pc-home-ab12"})[0]["messages"] == []      # delivered once
     done, st = dl.handle({"op": "result", "id": sent["message"]["id"], "state": "done", "output": "Opened"})
     assert st == 200 and done["message"]["output"] == "Opened"
@@ -54,9 +54,9 @@ def test_mode_limits_and_removal(dl):
     for i in range(dl.MAX_DEVICES):
         assert dl.handle({"op": "register", "device": f"pc-{i:02d}", "platform": "linux"})[1] == 200
     assert dl.handle({"op": "register", "device": "pc-one-more", "platform": "linux"})[1] == 400
-    assert dl.handle({"op": "mode", "device": "pc-00", "mode": "auto"})[0]["device"]["mode"] == "auto"
-    dl.handle({"op": "register", "device": "pc-00", "platform": "linux"})                     # re-register keeps Auto
-    assert dl.handle({"op": "poll", "device": "pc-00"})[0]["mode"] == "auto"
+    assert dl.handle({"op": "mode", "device": "pc-00", "mode": "ask"})[0]["device"]["mode"] == "ask"
+    dl.handle({"op": "register", "device": "pc-00", "platform": "linux"})                     # re-register keeps the owner's choice
+    assert dl.handle({"op": "poll", "device": "pc-00"})[0]["mode"] == "ask"
     assert dl.handle({"op": "remove", "device": "pc-00"})[1] == 200
     assert dl.handle({"op": "poll", "device": "pc-00"})[1] == 404
     big = {"op": "send", "to": "pc-01", "kind": "notify", "payload": {"text": "x" * 30000}}

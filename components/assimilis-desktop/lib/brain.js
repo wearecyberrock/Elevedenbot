@@ -16,11 +16,11 @@ const PROVIDERS = Object.freeze({
 
 // The voice personas: the server's neural voice names, and the closest voice a model API offers.
 const PERSONAS = Object.freeze({
-  'jarvis-uk': { label: 'Jarvis UK (calm British male)', neural: 'en-GB-RyanNeural', openai: 'fable', eleven: 'JBFqnCBsd6RMkjVDRZzb', style: 'Speak like a calm, crisp, warm British AI butler. Unhurried, precise, a little dry wit.' },
-  'jarvis-us': { label: 'Jarvis US (confident American male)', neural: 'en-US-ChristopherNeural', openai: 'onyx', eleven: 'pNInz6obpgDQGcFmaJgB', style: 'Speak like a confident, natural American AI assistant. Clear and friendly.' },
-  neutral: { label: 'Studio (neutral male)', neural: 'en-US-GuyNeural', openai: 'ash', eleven: 'TxGEqnHWrfWFTfGW9XjX', style: 'Speak clearly and naturally, like a studio narrator.' },
-  ava: { label: 'Ava (warm American female)', neural: 'en-US-AvaNeural', openai: 'nova', eleven: 'EXAVITQu4vr4xnSDxMaL', style: 'Speak warmly and naturally.' },
-  sonia: { label: 'Sonia (British female)', neural: 'en-GB-SoniaNeural', openai: 'shimmer', eleven: 'XB0fDUnXU5powFXDhCwa', style: 'Speak like a bright, clear British assistant.' }
+  'jarvis-uk': { label: 'Jarvis UK (calm British male)', neural: 'en-GB-RyanNeural', rate: '-6%', pitch: '-3Hz', pc: { lang: 'en-GB', names: /ryan|george|thomas|daniel|arthur|oliver/i }, openai: 'fable', eleven: 'JBFqnCBsd6RMkjVDRZzb', style: 'Speak like a calm, crisp, warm British AI butler. Unhurried, precise, a little dry wit.' },
+  'jarvis-us': { label: 'Jarvis US (confident American male)', neural: 'en-US-ChristopherNeural', rate: '-3%', pitch: '-2Hz', pc: { lang: 'en-US', names: /christopher|guy|mark|david|alex|aaron/i }, openai: 'onyx', eleven: 'pNInz6obpgDQGcFmaJgB', style: 'Speak like a confident, natural American AI assistant. Clear and friendly.' },
+  neutral: { label: 'Studio (neutral male)', neural: 'en-US-GuyNeural', pc: { lang: 'en-US', names: /guy|mark|david|alex/i }, openai: 'ash', eleven: 'TxGEqnHWrfWFTfGW9XjX', style: 'Speak clearly and naturally, like a studio narrator.' },
+  ava: { label: 'Ava (warm American female)', neural: 'en-US-AvaNeural', pc: { lang: 'en-US', names: /ava|aria|jenny|zira|samantha/i }, openai: 'nova', eleven: 'EXAVITQu4vr4xnSDxMaL', style: 'Speak warmly and naturally.' },
+  sonia: { label: 'Sonia (British female)', neural: 'en-GB-SoniaNeural', pc: { lang: 'en-GB', names: /sonia|libby|hazel|susan|kate|serena/i }, openai: 'shimmer', eleven: 'XB0fDUnXU5powFXDhCwa', style: 'Speak like a bright, clear British assistant.' }
 });
 const personaOf = (name) => PERSONAS[name] || PERSONAS['jarvis-uk'];
 
@@ -52,7 +52,8 @@ const SYSTEM = [
   'computer for them (mouse and keyboard) when they ask. Follow the <desktop_hint> instructions in their message exactly.',
   'Keep spoken answers short and in plain words. Never invent facts; say when you are unsure.'
 ].join(' ');
-const systemNow = (now) => SYSTEM + ' It is ' + new Date(now || Date.now()).toString().replace(/ GMT.*$/, '') + ' on the owner\'s computer.';
+const systemNow = (now, memory) => SYSTEM + ' It is ' + new Date(now || Date.now()).toString().replace(/ GMT.*$/, '') + ' on the owner\'s computer.'
+  + (memory && memory.length ? ' What you remember about the owner (use it naturally, never recite it): ' + memory.map((m) => '- ' + m.text).join(' ') : '');
 
 // A short chat memory for follow-up questions (words only; screenshots are sent for the current turn only).
 function createHistory(max = 12) {
@@ -70,9 +71,9 @@ function dataUrlParts(url) {
 }
 
 // OpenAI-style chat request.
-function openaiRequest(local, key, past, text, image, now) {
+function openaiRequest(local, key, past, text, image, now, memory) {
   const cfg = cleanLocal(local);
-  const messages = [{ role: 'system', content: systemNow(now) }].concat(past.map((t) => ({ role: t.role, content: t.text })));
+  const messages = [{ role: 'system', content: systemNow(now, memory) }].concat(past.map((t) => ({ role: t.role, content: t.text })));
   const img = dataUrlParts(image);
   messages.push({ role: 'user', content: img ? [{ type: 'text', text }, { type: 'image_url', image_url: { url: image } }] : text });
   const headers = { 'content-type': 'application/json' };
@@ -89,7 +90,7 @@ function openaiText(json) {
 
 // Claude request (Anthropic SDK): adaptive thinking is on by default on the current models; refusals fall back
 // to another model on the server side.
-function anthropicParams(local, past, text, image, now) {
+function anthropicParams(local, past, text, image, now, memory) {
   const cfg = cleanLocal(local);
   const img = dataUrlParts(image);
   const content = [];
@@ -97,7 +98,7 @@ function anthropicParams(local, past, text, image, now) {
   content.push({ type: 'text', text });
   const messages = past.map((t) => ({ role: t.role, content: t.text })).concat([{ role: 'user', content }]);
   return {
-    model: cfg.model, max_tokens: 16000, system: systemNow(now), messages,
+    model: cfg.model, max_tokens: 16000, system: systemNow(now, memory), messages,
     output_config: { effort: 'medium' },
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'
   };
@@ -115,10 +116,26 @@ function earsFor(local, keys) {
   if (keys.openai) return { base: PROVIDERS.openai.base, key: keys.openai, model: 'whisper-1' };
   return null;
 }
-// Text to speech through a model API: ElevenLabs first (most human), else OpenAI.
-function voiceFor(local, keys, persona, text) {
+// The owner's premium voice (chosen by adding its key): Fish Audio (paste a voice id from
+// fish.audio) or ElevenLabs. These win over the server's free voice.
+const FISH_ID = /^[a-f0-9]{32}$/;
+function premiumVoice(keys, persona, text, fishVoice) {
   const p = personaOf(persona);
   const say = String(text || '').slice(0, 3000);
+  if (keys.fish && FISH_ID.test(String(fishVoice || ''))) {
+    return { url: 'https://api.fish.audio/v1/tts', init: { method: 'POST', headers: { authorization: 'Bearer ' + keys.fish, 'content-type': 'application/json', model: 's1' }, body: JSON.stringify({ text: say, reference_id: fishVoice, format: 'mp3' }) } };
+  }
+  if (keys.elevenlabs) {
+    return { url: 'https://api.elevenlabs.io/v1/text-to-speech/' + p.eleven, init: { method: 'POST', headers: { 'xi-api-key': keys.elevenlabs, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text: say, model_id: 'eleven_multilingual_v2' }) } };
+  }
+  return null;
+}
+// Text to speech through a model API: the premium voice first, else OpenAI.
+function voiceFor(local, keys, persona, text, fishVoice) {
+  const p = personaOf(persona);
+  const say = String(text || '').slice(0, 3000);
+  const premium = premiumVoice(keys, persona, text, fishVoice);
+  if (premium) return premium;
   if (keys.elevenlabs) {
     return { url: 'https://api.elevenlabs.io/v1/text-to-speech/' + p.eleven, init: { method: 'POST', headers: { 'xi-api-key': keys.elevenlabs, 'content-type': 'application/json', accept: 'audio/mpeg' }, body: JSON.stringify({ text: say, model_id: 'eleven_multilingual_v2' }) } };
   }
@@ -129,7 +146,15 @@ function voiceFor(local, keys, persona, text) {
   return null;
 }
 
+// Memory on this computer: short facts the owner shares ("remember I train at 6"), kept in a small file.
+function cleanMemory(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map((m) => ({ text: String((m && m.text) || '').replace(/\s+/g, ' ').trim().slice(0, 200), at: Number(m && m.at) || 0 }))
+    .filter((m) => m.text && !seen.has(m.text.toLowerCase()) && seen.add(m.text.toLowerCase())).slice(-60);
+}
+
 module.exports = {
+  FISH_ID, premiumVoice, cleanMemory,
   PROVIDERS, PERSONAS, personaOf, cleanLocal, cleanBase, needsKey, SYSTEM, systemNow, createHistory, dataUrlParts,
   openaiRequest, openaiText, anthropicParams, anthropicText, earsFor, voiceFor
 };

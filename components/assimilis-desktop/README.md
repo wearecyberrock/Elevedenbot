@@ -135,11 +135,25 @@ Models you can use:
 Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain). They only go to the provider you
 picked and never reach a web page. **Test** checks the model straight away.
 
+**Premium voice:** add a **Fish Audio** key and a voice link from fish.audio, or an **ElevenLabs** key. That voice is
+then used everywhere, with or without a server.
+
 **Voice and hearing without a server:**
 * An **ElevenLabs** key gives the most human voice. An **OpenAI** key gives a good voice and also speech-to-text.
 * A Groq key covers speech-to-text too.
 * With no key, it speaks with your PC's own voice.
 * With a server, the free neural voice on the server is used.
+
+## Talk to it like Jarvis
+Say it however you like ("Jarvis, could you…", "Hey Assimilis, …"); the call words are ignored.
+* When the screen may matter ("what's this animal here", "explain this page", "set the width here", "find something on
+  YouTube"), it looks at the screen.
+* The model then answers (with cards) or does it (mouse and keyboard), whichever you asked for. A plain question
+  ("what is a black hole") doesn't send a screenshot.
+* "Remember that…" is kept on this computer and used in later answers.
+* "What do you remember about me" lists it, and "forget everything" clears it.
+* The character is the Assimilis eye. It watches your cursor and blinks, and its pixels show what it is doing. Tray >
+  **Look**: classic, orb or pixel.
 
 ## Jarvis settings
 Tray > **Settings** > **Jarvis & computer control**:
@@ -181,6 +195,10 @@ After you connect, a short guide walks you through:
 * a demo drawn on your screen.
 
 Open it again from Tray > **Welcome guide**.
+
+## Updates
+New versions come straight from GitHub (the public releases page), so no server is needed. Your server's copy is the
+backup. Each download is checked against its SHA-512 before it installs.
 
 ## Safe by default
 
