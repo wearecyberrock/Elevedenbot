@@ -157,3 +157,17 @@ cd /opt/assimilis/webui && ./scripts/test.sh tests/test_device_link.py -q
 * Each step: passed, failed (with the error) or skipped (with the reason).
 * The test summary lines.
 * Anything waiting for the owner (the token, live checks).
+
+### Rollout status (2026-11-15 UTC)
+* **Commit:** `26077d75` (fast-forward pulled from `origin/main` into `/opt/assimilis`).
+* **Step 1 (Pull) — passed:** Pulled `26077d75`, added `/components/assimilis-engine/` and `/.github/` to sparse-checkout, and applied `chmod -R a+rX` to `webui/static`, `webui/deployment`, `components/assimilis-desktop`, `components/assimilis-engine`, and `.github`.
+* **Step 2 (nginx) — passed:** Backed up `/etc/nginx/sites-available/eleveden` to `/etc/nginx/sites-available/eleveden.bak-202611150204`; merged `assimilis_hooks`, `location ~ ^/assimilis-desktop-updates/(...)`, `location ~ "^/p/([a-z0-9][a-z0-9-]{1,39})$"`, and `location ~ "^/assimilis-hook/([A-Za-z0-9_-]{20,64})$"` (quantifiers quoted for PCRE2/`nginx -t`); confirmed `assimilis-buddy.js` already present in `:8443` and Open Design; `nginx -t` passed and reloaded nginx.
+* **Step 3 (Restart World server) — passed:** Restarted `assimilis-webui.service` (`active`).
+* **Step 4 (Desktop auto-updates) — passed:** Configured `/etc/assimilis/github-release-token` (`0600`), enabled/started `assimilis-desktop-updates.timer` (`active`), ran `assimilis-desktop-updates.service` (`desktop updates: 0.2.6`, populated `/opt/assimilis/state/desktop-updates/` with `latest.json` and installers), and verified signed-out `https://elevedenbot.tech/assimilis-desktop-updates/latest.json` returns `401`.
+* **Step 5 (World runner timer) — passed:** Installed `assimilis-world-runner.service` and `assimilis-world-runner.timer` and enabled/started `assimilis-world-runner.timer` (`active`).
+* **Step 6 (Tests on the server) — passed:**
+  * `webui`: `./scripts/test.sh tests/test_world_sync.py tests/test_model_layer.py tests/test_desktop_buddy.py tests/test_world_builder.py tests/test_brand_and_code.py -q` → `52 passed in 6.61s`.
+  * `components/assimilis-desktop`: `node --test test/*.test.js` → `tests 15`, `pass 15`, `fail 0`, `skipped 0`.
+  * `controlplane`: `python3 -B -m unittest tests.test_deploy_units` → `Ran 4 tests in 0.056s`, `OK`.
+* **Step 7 (Live checks) — waiting on owner:** Confirmed `Backup models` and `Local models (Ollama, LM Studio)` in `webui/static/assimilis-notes.js`; signed-in browser/desktop checks (`7.1`–`7.4`) await owner verification (`7.5` Docker check skipped as optional).
+* **Step 8 (Tag `v1.5.1-alpha`) — skipped:** Awaiting owner agreement after live checks.
