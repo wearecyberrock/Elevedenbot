@@ -152,6 +152,25 @@ cd /opt/assimilis/webui && ./scripts/test.sh tests/test_device_link.py -q
 * **Owner:** World > Settings > **Devices** > pick your PC > "Open a link" > `https://youtube.com` > Send. Your PC
   asks "Allow / Decline". Allow, and YouTube opens.
 
+## 10. World manager and the device-list fix (added 2026-11-15)
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_world_manager.py tests/test_device_link.py -q
+```
+* World cache version: **0.43.0**.
+* The World manager calls `systemctl list-units/show/start/stop` for `assimilis-*` services only. Core services
+  (webui, webui-gate, shared-auth, accounts, wahgwan-link) can never be stopped from it.
+* **Owner:** in the World: Add object > **World manager**. It shows this machine's memory and disk, every
+  Assimilis service with its memory and CPU, Sleep/Wake for the non-core ones, and your linked devices.
+* **Owner, devices:** after the desktop app updates itself (version 0.2.8+), right-click the tray icon. It says
+  "Devices: linked as <your PC> (Ask)" or why not. "Link this PC now" retries. World > Settings > Devices now
+  refreshes every time it opens (and has a refresh button).
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).

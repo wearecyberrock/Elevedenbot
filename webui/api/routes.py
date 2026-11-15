@@ -18275,6 +18275,13 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_canvas.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/manager":
+        # The World manager (MPU): what runs on this machine, what it costs, start/stop for non-critical services.
+        from api import world_manager
+
+        payload, status = world_manager.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/device-link":
         # The agent link: the owner's devices (VPS, desktop, phone) send each other commands; Ask mode by default.
         from api import device_link

@@ -71,6 +71,7 @@
     custom:      { icon: '🧩', label: 'Custom object',                        group: 'grp-data',         w: 420, h: 340 },
     automation:  { icon: '⏱️', label: 'Automation (runs on the server)',      group: 'grp-os',           w: 460, h: 420 },
     bizhub:      { icon: '🔗', label: 'Connect your business',                group: 'grp-biz',          w: 560, h: 560 },
+    manager:     { icon: '📊', label: 'World manager',                        group: 'grp-os',           w: 620, h: 600 },
     website:     { icon: '🌐', label: 'Website',                              group: 'grp-biz',          w: 520, h: 520 },
     office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
     engine:      { icon: '🧬', label: 'Assimilis Engine',                     group: 'grp-tools',        w: 620, h: 560 }
@@ -162,7 +163,7 @@
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
-    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', bizhub: 'plug', website: 'globe', office: 'table', engine: 'nodes'
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -9866,6 +9867,46 @@
       </div>`;
   }
 
+  // ---- World manager (plan step 3, MPU): what runs, what it costs, switches --------------------------------
+  const managerData = new Map();
+  async function loadManager(obj) {
+    try { managerData.set(obj.id, await assimilisApi('/api/world/manager', { op: 'status' })); }
+    catch (e) { managerData.set(obj.id, { _error: e.message || String(e) }); }
+    refreshObjectBody(obj.id);
+  }
+  function fmtBytes(n) {
+    if (!n && n !== 0) return '·';
+    const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; let v = n;
+    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+    return (v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)) + ' ' + u[i];
+  }
+  function buildManagerBodyHtml(obj) {
+    const d = managerData.get(obj.id);
+    if (!d) { setTimeout(() => loadManager(obj), 0); return loadingHtml('Checking this machine…', 'p', 'o-muted'); }
+    if (d._error) return `<p class="o-muted">Could not check the machine: ${escHtml(d._error)}</p><button class="o-btn" onclick="AssimilisWorld.refreshManager('${obj.id}')">Try again</button>`;
+    const m = d.machine || {}; const mem = m.memory || {}; const disk = m.disk || {};
+    const bar = (pct, label) => `<div class="mgr-bar"><span>${label}</span><div><i style="width:${Math.min(100, pct || 0)}%" class="${(pct || 0) >= ((d.settings || {}).memory_budget_pct || 85) ? 'hot' : ''}"></i></div><b>${pct == null ? '·' : pct + '%'}</b></div>`;
+    const alerts = (d.alerts || []).map((a) => `<div class="mgr-alert">${escHtml(a.text)}${a.suggest && a.suggest.length ? ` <span class="o-muted">Put to sleep first: ${a.suggest.map(escHtml).join(', ')}</span>` : ''}</div>`).join('');
+    const svcs = (d.services || []).slice().sort((a, b) => (b.memory || 0) - (a.memory || 0));
+    const row = (s) => {
+      const on = s.active === 'active';
+      const name = s.unit.replace(/^assimilis-/, '').replace(/\.service$/, '');
+      const btn = s.critical ? '<span class="o-muted" title="Keeps Assimilis running">core</span>'
+        : `<button class="o-btn${on ? '' : ' go'}" onclick="AssimilisWorld.managerControl('${obj.id}','${escHtml(s.unit)}','${on ? 'stop' : 'start'}')">${on ? 'Sleep' : 'Wake'}</button>`;
+      return `<tr><td><i class="aw-dot${on ? ' on' : ''}"></i>${escHtml(name)}</td><td class="o-muted">${escHtml(s.sub || s.active)}</td><td>${fmtBytes(s.memory)}</td><td>${s.cpu_seconds == null ? '·' : s.cpu_seconds + ' s'}</td><td>${btn}</td></tr>`;
+    };
+    const devs = (d.devices || []).filter((x) => x.id !== 'server');
+    return `<div class="mgr-shell">
+        <div class="mgr-head"><strong>This machine</strong><span class="o-muted">${m.cpus || '?'} CPU · load ${(m.load || []).join(' / ')} · ${fmtBytes(mem.total)} memory</span>
+          <button class="o-btn" onclick="AssimilisWorld.refreshManager('${obj.id}')">${svgIcon('redo', 12)}Check again</button></div>
+        ${bar(mem.used_pct, 'Memory')}${bar(disk.used_pct, 'Disk')}
+        ${alerts}
+        ${svcs.length ? `<table class="mgr-table"><thead><tr><th>Service</th><th>State</th><th>Memory</th><th>CPU</th><th></th></tr></thead><tbody>${svcs.map(row).join('')}</tbody></table>`
+          : `<p class="o-muted">${m.systemd ? 'No Assimilis services found.' : 'This machine runs in Docker: Docker manages the services.'}</p>`}
+        <p class="o-muted">Devices: ${devs.length ? devs.map((x) => `<i class="aw-dot${x.online ? ' on' : ''}"></i>${escHtml(x.name)}`).join(' · ') : 'none linked yet'} · budget ${(d.settings || {}).memory_budget_pct || 85}% memory. A sleeping service uses no memory or CPU, only disk; core services never sleep.</p>
+      </div>`;
+  }
+
   // ---- Website object --------------------------------------------------------------------------------------
   function buildWebsiteBodyHtml(obj) {
     const wa = String(obj.whatsapp || '').replace(/[^0-9]/g, '');
@@ -10644,6 +10685,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'custom':      return buildCustomBodyHtml(obj);
       case 'automation':  return buildAutomationBodyHtml(obj);
       case 'bizhub':      return buildBizHubBodyHtml(obj);
+      case 'manager':     return buildManagerBodyHtml(obj);
       case 'website':     return buildWebsiteBodyHtml(obj);
       case 'office':      return buildOfficeBodyHtml(obj);
       case 'engine':      return buildEngineBodyHtml(obj);
@@ -15057,6 +15099,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
         <hr>
         <div class="aw-menu-label">Your business online</div>
+        <button onclick="AssimilisWorld.spawnObject('manager')"><span class="ico">${typeIcon('manager', 16)}</span><div><strong>World manager</strong><span class="sub">What is running, what it costs, sleep and wake services, linked devices</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('bizhub')"><span class="ico">${typeIcon('bizhub', 16)}</span><div><strong>Connect your business</strong><span class="sub">WhatsApp, Gmail, Google Workspace, Microsoft, website and payments: one checklist (Wha Gwan is the hub)</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('website')"><span class="ico">${typeIcon('website', 16)}</span><div><strong>Website</strong><span class="sub">Chat and WhatsApp on your site, events from it, a daily check, or a landing page we host</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('office')"><span class="ico">${typeIcon('office', 16)}</span><div><strong>Microsoft (Excel, Word, Access)</strong><span class="sub">Open files, turn sheets into records, export to Excel</span></div></button>
@@ -15218,6 +15261,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         form.text.value = '';
         await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
       } catch (e) { toast('Could not send: ' + (e.message || String(e))); }
+    },
+    refreshManager(id) { const o = getObject(id); if (o) { managerData.delete(id); refreshObjectBody(id); } },
+    async managerControl(id, unit, action) {
+      if (action === 'stop' && !confirm('Put ' + unit + ' to sleep? It uses no memory while asleep. Wake it again here at any time.')) return;
+      try { await assimilisApi('/api/world/manager', { op: 'control', unit, action }); toast(action === 'stop' ? 'Asleep' : 'Awake'); }
+      catch (e) { toast(e.message || String(e)); }
+      const o = getObject(id); if (o) loadManager(o);
     },
     async refreshDevices() { await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml(); },
     async setDeviceMode(id, mode) {

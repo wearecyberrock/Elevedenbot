@@ -3357,3 +3357,14 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-link-recent li { padding: 5px 0; border-top: 1px solid var(--line2); }
 .aw-link-recent pre { margin: 4px 0 0; white-space: pre-wrap; max-height: 140px; overflow: auto; font-size: 0.85em; color: var(--muted); }
 .aw-link-state.done { color: #52b58f; } .aw-link-state.failed, .aw-link-state.declined { color: #e0607e; }
+
+/* World manager (MPU). */
+.mgr-shell { display: flex; flex-direction: column; gap: 10px; }
+.mgr-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .mgr-head .o-btn { margin-left: auto; }
+.mgr-bar { display: grid; grid-template-columns: 70px 1fr 52px; align-items: center; gap: 8px; font-size: 0.9em; }
+.mgr-bar > div { height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; }
+.mgr-bar i { display: block; height: 100%; background: #3d8c6e; } .mgr-bar i.hot { background: #e0607e; }
+.mgr-alert { border: 1px solid #e0607e66; background: #e0607e14; border-radius: var(--radius-sm); padding: 8px 10px; font-size: 0.9em; }
+.mgr-table { width: 100%; border-collapse: collapse; font-size: 0.88em; }
+.mgr-table th, .mgr-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line2); }
+.mgr-table th { color: var(--muted); font-weight: 600; }
