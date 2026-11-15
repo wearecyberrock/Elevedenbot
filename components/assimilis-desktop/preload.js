@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   onOverlaySteps: listen('overlay:steps'),
   onOverlayPick: listen('overlay:pick'),
   onVoiceStart: listen('voice:start'),
+  onAgents: listen('overlay:agents'),
+  openAgent: (id) => ipcRenderer.send('assimilis:agent-open', String(id || '')),
   onVoiceStop: listen('voice:stop'),
   voiceAudio: (b64, mime) => ipcRenderer.send('assimilis:voice-audio', String(b64 || ''), String(mime || '')),
   voiceSilence: () => ipcRenderer.send('assimilis:voice-silence'),

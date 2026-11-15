@@ -16037,6 +16037,30 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const last = conv && [...conv.messages].reverse().find((m) => m.role === 'assistant');
       return last ? String(last.content || '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim() : '';
     },
+    // Background agents (Assimilis Desktop: "send an agent to…"): each works in its own conversation, without
+    // taking over the one you are using. At most 3 at once.
+    async startAgent(task, name) {
+      const text = String(task || '').trim().slice(0, 8000);
+      if (!text) return { ok: false, error: 'Say what the agent should do.' };
+      const running = conversationObjects().filter((c) => c.isAgent && c.busy).length;
+      if (running >= 3) return { ok: false, error: 'Three agents are already working. Wait for one to finish.' };
+      const keep = rootState().activeConversationId;
+      const conv = newConversation(true);
+      conv.title = ('Agent · ' + (String(name || '').trim() || text)).slice(0, 60);
+      conv.isAgent = true;
+      rootState().activeConversationId = keep;              // your own conversation stays the active one
+      saveWorld(); renderSidebar();
+      sendAiBrainMessage(conv.id, 'You are working as a background agent for the owner. Do this task fully and on your own, then end with a short report (what you did, what you found, links):\n' + text);
+      return { ok: true, id: conv.id, title: conv.title };
+    },
+    agentStatus(id) {
+      const conv = getObject(id);
+      if (!conv || !conv.isAgent) return { ok: false, error: 'no such agent' };
+      const last = [...(conv.messages || [])].reverse().find((m) => m.role === 'assistant');
+      const text = last ? String(last.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim() : '';
+      return { ok: true, id, title: conv.title, busy: !!conv.busy, failed: !!(last && last.error), report: conv.busy ? '' : text };
+    },
+    stopAgent(id) { const conv = getObject(id); if (conv && conv.isAgent && conv.busy) stopAiBrainStream(id); return true; },
     // Bring in what other devices saved (Assimilis Desktop calls this when its World window is shown).
     syncNow() { return syncNow(); },
     // Esc in Assimilis Desktop: stop the answer that is being written.

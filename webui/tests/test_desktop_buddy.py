@@ -76,3 +76,9 @@ def test_world_takes_a_screenshot_from_the_desktop_and_hides_its_blocks():
     assert "stagedFiles.push(new File([bytes], 'screen.'" in JS
     for block in ("desktop_actions", "desktop_hint", "desktop_cards"):
         assert f"replace(/<{block}>" in JS
+
+
+def test_world_runs_background_agents_without_taking_over_your_conversation():
+    assert "async startAgent(task, name) {" in JS and "agentStatus(id) {" in JS and "stopAgent(id) {" in JS
+    assert "rootState().activeConversationId = keep;" in JS                    # your conversation stays active
+    assert "if (running >= 3) return" in JS                                    # at most three at once

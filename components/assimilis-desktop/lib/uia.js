@@ -38,6 +38,46 @@ if ($env:ASSIMILIS_ONLY_APP -ne '1') {
 $out | ConvertTo-Json -Depth 4 -Compress
 `;
 
+// Acting on a control WITHOUT moving your mouse (background mode): find control number $env:AI again with the
+// same filters, check its kind and name still match, then press it (Invoke / Toggle / Select / Expand) or set its
+// text (Value). Prints ok, nopattern (needs the real mouse) or stale (the window changed). The text comes in
+// through an environment variable, never the script.
+const ACT_SCRIPT = SCRIPT.replace(/\$out \| ConvertTo-Json -Depth 4 -Compress\s*$/, '') + `
+$want = [int]$env:AI; $hit = $null; $j = 0
+foreach ($e in $all) {
+  $c = $e.Current
+  if ($c.IsOffscreen) { continue }
+  $t = ($c.ControlType.ProgrammaticName -replace 'ControlType.', '')
+  if ($keep -notcontains $t) { continue }
+  $n = [string]$c.Name; if (-not $n -and $t -ne 'Edit' -and $t -ne 'ComboBox') { continue }
+  if ($t -eq 'Text' -and $n.Length -lt 2) { continue }
+  $r = $c.BoundingRectangle; if ($r.Width -le 1 -or $r.Height -le 1) { continue }
+  if ($j -eq $want) { $hit = $e; break }
+  $j++
+}
+if (-not $hit) { 'stale'; exit }
+$hc = $hit.Current; $ht = ($hc.ControlType.ProgrammaticName -replace 'ControlType.', '')
+if ($ht -ne $env:ATYPE -or ([string]$hc.Name).Substring(0, [Math]::Min(80, ([string]$hc.Name).Length)) -ne $env:ANAME) { 'stale'; exit }
+$p = $null
+if ($env:AMODE -eq 'fill') {
+  if ($hit.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p) -and -not $p.Current.IsReadOnly) { $p.SetValue($env:ATEXT); 'ok' } else { 'nopattern' }
+  exit
+}
+if ($hit.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); 'ok'; exit }
+if ($hit.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle(); 'ok'; exit }
+if ($hit.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select(); 'ok'; exit }
+if ($hit.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { $p.Expand(); 'ok'; exit }
+'nopattern'
+`;
+
+function actArgs(control, mode, text) {
+  return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ACT_SCRIPT],
+    env: { AI: String(control.i), ATYPE: control.type, ANAME: control.name, AMODE: mode, ATEXT: mode === 'fill' ? String(text || '') : '' } };
+}
+
+// Your mouse position, so a borrowed cursor can be put back.
+const CURSOR_SCRIPT = 'Add-Type -AssemblyName System.Windows.Forms; $p=[System.Windows.Forms.Cursor]::Position; "$($p.X),$($p.Y)"';
+
 function args(onlyApp) {
   return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], env: onlyApp ? { ASSIMILIS_ONLY_APP: '1' } : {} };
 }
@@ -58,4 +98,4 @@ function parse(stdout) {
 // The front app on a Mac (System Events), for the never-touch check.
 const MAC_FRONT = ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'];
 
-module.exports = { SCRIPT, args, parse, MAC_FRONT };
+module.exports = { SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, args, actArgs, parse, MAC_FRONT };

@@ -43,6 +43,10 @@ const WORLD = `<!doctype html><title>World</title><script>
       }
       return { ok: true };
     },
+    agentsMade: 0,
+    startAgent(task) { this.agentsMade++; this.agentTask = task; this.agentAt = Date.now(); return { ok: true, id: 'obj-agent-1', title: 'Agent · ' + task }; },
+    agentStatus(id) { const busy = Date.now() - this.agentAt < 2000; return { ok: true, id, title: 'Agent · x', busy, failed: false, report: busy ? '' : 'Found 3 phones. Best: X.' }; },
+    stopAgent() { return true; },
     async syncNow() { window.synced = (window.synced || 0) + 1; return false; },
     async transcribeAudio(b64, mime) { return 'heard ' + atob(b64).length + ' bytes of ' + mime.split(';')[0]; },
     stopAsking() { window.stopped = true; }
@@ -50,7 +54,7 @@ const WORLD = `<!doctype html><title>World</title><script>
 </script>`;
 
 (async () => {
-  const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(WORLD); });
+  const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(WORLD); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://localhost:${server.address().port}`;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-e2e-'));
@@ -108,6 +112,13 @@ const WORLD = `<!doctype html><title>World</title><script>
     assert.equal(guided.ok, true); assert.equal(guided.answer, 'You did it.');
     assert.match(await (await find('overlay.html')).evaluate(() => document.getElementById('caption').textContent), /You did it\.|Step 1: Click the big button/);
     console.log('ok a walkthrough shows one step, waits for the person, then finishes');
+
+    // A background agent: it starts, works on its own, and its row in the corner turns to done.
+    const ag = await quick.evaluate(() => window.assimilisDesktop.ask('send an agent to find the best phone under 300'));
+    assert.equal(ag.ok, true); assert.match(ag.answer, /^An agent is on it: find the best phone under 300/);
+    const ovA = await find('overlay.html');
+    await ovA.waitForFunction(() => document.querySelector('#agents .agent.done'), null, { timeout: 20000 });
+    console.log('ok a background agent works on its own and reports back');
 
     // Ask about an area: a picked box is cropped from the screen and goes with the question (empty = explain it).
     await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:area', { senderFrame: { url: 'file:///x' } }, { x: 20, y: 20, w: 300, h: 160 }));

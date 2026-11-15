@@ -78,6 +78,17 @@ Say or type what to do, e.g. "open YouTube, search black holes and comment Great
 * Windows uses built-in PowerShell, Mac uses System Events (allow Accessibility and Screen Recording for Assimilis),
   and Linux needs `xdotool`.
 
+## Background agents ("send an agent to…")
+* Say "send an agent to research the best phones under $300", and it works on its own in its own conversation on
+  your server while you carry on.
+* Up to 3 agents at once. Each one shows as a row in the bottom-right corner.
+* Click a finished row to read its report as cards; × stops a working one.
+* An agent stops after 30 minutes at most.
+
+## Background mode
+On Windows, buttons are pressed and fields filled through UI Automation, so **your mouse does not move**. When a step
+really needs the mouse, Assimilis says so, waits until you pause, does it, and puts your cursor back.
+
 ## Walkthroughs ("show me how…")
 * Ask "show me how to…" or "how do I…".
 * Assimilis rings the exact button, tells you the step, and **waits for your click** (or Enter).

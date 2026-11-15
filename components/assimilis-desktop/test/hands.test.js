@@ -111,5 +111,28 @@ test('"show me how" is a walkthrough: one step at a time, you do it, it waits fo
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /if \(guide\) \{[\s\S]*await waitForUser\(/);
   assert.ok(!/if \(guide\) \{[^}]*runStep\(/.test(main));                 // in a walkthrough it never clicks for you
-  assert.match(main, /uIOhook\.on\('mousedown', \(e\) => userActed\('click'/);
+  assert.match(main, /uIOhook\.on\('mousedown', \(e\) => \{ lastUserInput = Date\.now\(\); userActed\('click'/);
+});
+
+test('background mode: press or fill through UI Automation first; borrow the mouse only when needed, then put it back', () => {
+  const u = require('../lib/uia');
+  const a = u.actArgs({ i: 4, type: 'Button', name: 'Search' }, 'click');
+  assert.deepEqual(a.env, { AI: '4', ATYPE: 'Button', ANAME: 'Search', AMODE: 'click', ATEXT: '' });
+  assert.match(u.ACT_SCRIPT, /InvokePattern[\s\S]*TogglePattern[\s\S]*SelectionItemPattern[\s\S]*ExpandCollapsePattern/);
+  assert.match(u.ACT_SCRIPT, /if \(\$ht -ne \$env:ATYPE -or/);                     // stale controls are refused
+  assert.ok(!u.ACT_SCRIPT.includes('ConvertTo-Json'));
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /if \(res === 'ok'\) return;/);
+  assert.match(main, /return borrowCursor\(/);
+  assert.match(main, /Date\.now\(\) - lastUserInput < 1000/);                     // waits for you to pause
+  assert.match(main, /\[System\.Windows\.Forms\.Cursor\]::Position = New-Object System\.Drawing\.Point\(\[int\]\$env:BX/);
+});
+
+test('"send an agent to…" starts a background agent with just the task', () => {
+  assert.equal(h.agentTask('send an agent to research the best phones under $300'), 'research the best phones under $300');
+  assert.equal(h.agentTask('Please have an agent find cheap flights to Miami'), '');                // "have an agent find" needs to/that/for
+  assert.equal(h.agentTask('start a background agent that writes my weekly report'), 'writes my weekly report');
+  assert.equal(h.agentTask('what is an agent?'), '');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /Date\.now\(\) - a\.started > 30 \* 60 \* 1000/);           // 30 minutes at most
 });

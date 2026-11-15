@@ -105,7 +105,7 @@
 
   // Click-through except over the cards and the caption.
   document.addEventListener('mousemove', (e) => {
-    const over = !!(e.target.closest && e.target.closest('.card, #captionWrap'));
+    const over = !!(e.target.closest && e.target.closest('.card, #captionWrap, #agents .agent'));
     if (over !== interactive) { interactive = over; if (desk) desk.overlayInteractive(over); }
   });
 
@@ -200,6 +200,14 @@
     if (rec.state !== 'inactive') rec.stop();
   }
 
-  window.__overlay = { show, clearAll, steps, pick, startListening, stopListening, count: () => document.querySelectorAll('.card').length };
-  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); if (desk.onVoiceStart) { desk.onVoiceStart(startListening); desk.onVoiceStop(stopListening); } }
+  // Background agents: one row each in the bottom-right corner (working · done · stopped). Click a finished one to
+  // read its report; × stops a working one.
+  const agentsEl = document.createElement('div'); agentsEl.id = 'agents'; document.body.appendChild(agentsEl);
+  function agentsShow(list) {
+    agentsEl.innerHTML = (list || []).map((a) => `<div class="agent ${esc(a.state)}" data-id="${esc(a.id)}"><span class="st">${a.state === 'working' ? '<i></i>' : a.state === 'done' ? '✓' : '✗'}</span><span class="nm">${esc(a.title)}</span><span class="tm">${a.state === 'working' ? esc(String(a.mins)) + ' min' : a.state === 'done' ? 'read report' : 'stopped'}</span>${a.state === 'working' ? '<button type="button" aria-label="Stop">×</button>' : ''}</div>`).join('');
+    agentsEl.querySelectorAll('.agent').forEach((row) => row.addEventListener('click', () => { if (desk) desk.openAgent(row.dataset.id); }));
+  }
+
+  window.__overlay = { show, clearAll, steps, pick, startListening, stopListening, agentsShow, count: () => document.querySelectorAll('.card').length };
+  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); if (desk.onOverlaySteps) desk.onOverlaySteps(steps); if (desk.onOverlayPick) desk.onOverlayPick(pick); if (desk.onAgents) desk.onAgents(agentsShow); if (desk.onVoiceStart) { desk.onVoiceStart(startListening); desk.onVoiceStop(stopListening); } }
 })();

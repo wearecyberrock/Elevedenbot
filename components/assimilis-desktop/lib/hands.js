@@ -91,6 +91,12 @@ function looksLikeAction(text) {
     || /\b(on my (screen|computer|pc|laptop)|for me on|in (chrome|brave|edge|firefox|youtube|excel|word|outlook|access))\b/i.test(String(text || ''));
 }
 
+// "Send an agent to…": a background agent works on its own (research, writing, organising) while you carry on.
+function agentTask(text) {
+  const m = String(text || '').match(/^\s*(?:please\s+)?(?:send|start|launch|get|have)\s+(?:an?\s+|my\s+)?(?:background\s+)?agent\s+(?:to|that|for|and)\s+([\s\S]{3,})$/i);
+  return m ? m[1].trim() : '';
+}
+
 // "Show me how to…": a walkthrough. You do each step yourself; Assimilis rings the spot and waits for you.
 function looksLikeGuide(text) {
   return /^\s*(please\s+)?(show me how|how do i|how can i|how to|teach me|guide me|walk me through|where do i|where is)\b/i.test(String(text || ''));
@@ -187,4 +193,4 @@ function controlPoint(ui, index) {
   return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
 }
 
-module.exports = { looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };
+module.exports = { agentTask, looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };

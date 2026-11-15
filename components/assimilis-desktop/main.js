@@ -214,6 +214,15 @@ async function runStep(step, bounds, ui) {
   if (step.control != null) {
     at = hands.controlPoint(ui, step.control);
     if (!at) throw new Error('that control is no longer on the screen');
+    // Background mode (Windows): press the button or set the field through UI Automation; your mouse stays put.
+    const ctl = process.platform === 'win32' && ui && ui.controls.find((c) => c.i === step.control);
+    if (ctl && (step.do === 'click' || step.do === 'fill')) {
+      const a = uia.actArgs(ctl, step.do, step.text);
+      const res = String(await runFile(a.file, a.args, a.env).catch(() => 'nopattern')).trim();
+      if (res === 'ok') return;
+      if (res === 'stale') throw new Error('the window changed before I could do that; I will look again');
+    }
+    if (process.platform === 'win32' && !step._borrowed) return borrowCursor(() => runStep(Object.assign({}, step, { _borrowed: true }), bounds, ui));
   } else at = hands.toScreen(step, bounds);
   if (step.do === 'fill') {                                     // click the field, select all, paste the text
     await runStep({ do: 'click', x: 0, y: 0, why: step.why, _at: at }, bounds, ui);
@@ -231,6 +240,23 @@ async function runStep(step, bounds, ui) {
   }
   return runFile(cmd.file, cmd.args, cmd.env);
 }
+// When a step needs the real mouse: say so, wait until you have paused (about a second, at most 5 s), do it,
+// then put your cursor back where it was.
+async function borrowCursor(fn) {
+  showOnScreen({ cards: [], caption: 'Borrowing your mouse for a moment…', text: '' }, false);
+  const until = Date.now() + 5000;
+  while (talkHook && Date.now() - lastUserInput < 1000 && Date.now() < until) await sleep(150);
+  let back = null;
+  try { back = String(await runFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', uia.CURSOR_SCRIPT])).trim().split(','); } catch (_) {}
+  try { return await fn(); }
+  finally {
+    if (back && back.length === 2) {
+      await runFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point([int]$env:BX,[int]$env:BY)'],
+        { BX: back[0], BY: back[1] }).catch(() => {});
+    }
+  }
+}
+
 // The front window's controls (Windows UI Automation). Null elsewhere or if it fails: the screenshot is enough.
 async function readControls() {
   if (process.platform !== 'win32') return null;
@@ -380,6 +406,7 @@ function stopHands() { if (handsRunning) { handsStop = true; notify('Stopped.');
 const talk = createTalk();
 let talkHook = null, talkTimer = null;
 const userWaiters = new Set();            // walkthroughs waiting for your click or Enter
+let lastUserInput = 0;                    // when you last typed or moved the mouse (to borrow the cursor politely)
 function userActed(kind, x, y) { for (const w of [...userWaiters]) w(kind, x, y); }
 function overlaySend(channel, data) {
   if (!overlayWin) createOverlay();
@@ -401,6 +428,7 @@ function startTalkHook(force) {
   try {
     const { uIOhook } = require('uiohook-napi');
     uIOhook.on('keydown', (e) => {
+      lastUserInput = Date.now();
       if (talk.state === 'free' && (e.keycode === 29 || e.keycode === 3613 || e.keycode === 56 || e.keycode === 3640)) {
         // a tap of the chord while hands-free ends it
         talkAction(talk.tapWhileFree());
@@ -408,7 +436,8 @@ function startTalkHook(force) {
       talkAction(talk.keyDown(e.keycode, Date.now()));
     });
     uIOhook.on('keyup', (e) => { talkAction(talk.keyUp(e.keycode, Date.now())); if (e.keycode === 28 || e.keycode === 3612) userActed('enter'); });
-    uIOhook.on('mousedown', (e) => userActed('click', e.x, e.y));
+    uIOhook.on('mousedown', (e) => { lastUserInput = Date.now(); userActed('click', e.x, e.y); });
+    uIOhook.on('mousemove', () => { lastUserInput = Date.now(); });
     uIOhook.start();
     talkHook = uIOhook;
     talkTimer = setInterval(() => talkAction(talk.tick(Date.now())), 50);
@@ -427,9 +456,57 @@ async function heard(b64, mime) {
   const said = String(res.text || '').trim();
   if (!said) { showOnScreen({ cards: [], caption: 'I did not catch any words.', text: '' }, false); return; }
   showOnScreen({ cards: [], caption: '“' + said.slice(0, 200) + '”', text: '' }, false);
-  const out = (!pendingArea && (hands.looksLikeAction(said) || hands.looksLikeGuide(said))) ? await doTask(said) : await ask(said, { voice: true });
+  const job = hands.agentTask(said);
+  const out = job ? await startAgent(job) : (!pendingArea && (hands.looksLikeAction(said) || hands.looksLikeGuide(said))) ? await doTask(said) : await ask(said, { voice: true });
+  if (out && out.ok && job) showOnScreen({ cards: [], caption: out.answer, text: out.answer }, true);
   if (out && !out.ok) showOnScreen({ cards: [], caption: out.error, text: '' }, false);
 }
+
+// ---------- Background agents ("send an agent to…"): up to 3, each in its own conversation on your server ----------
+const agents = new Map();                 // id -> { title, state: working|done|failed, started, report }
+let agentTimer = null;
+function agentRows() {
+  overlaySend('overlay:agents', [...agents.entries()].map(([id, a]) => ({ id, title: a.title, state: a.state, mins: Math.round((Date.now() - a.started) / 60000) })));
+}
+async function startAgent(task) {
+  const ready = await worldReady();
+  if (!ready.ok) return ready;
+  const res = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.startAgent(${JSON.stringify(task)})`, true);
+  if (!res || !res.ok) return { ok: false, error: (res && res.error) || 'The agent could not start.' };
+  agents.set(res.id, { title: res.title.replace(/^Agent · /, ''), state: 'working', started: Date.now(), report: '' });
+  logAction({ agent: res.title, task });
+  agentRows();
+  if (!agentTimer) agentTimer = setInterval(() => pollAgents().catch(() => {}), 5000);
+  return { ok: true, answer: 'An agent is on it: ' + res.title.replace(/^Agent · /, '') + '. I will tell you when it is done; carry on.' };
+}
+async function pollAgents() {
+  if (!worldWin) return;
+  for (const [id, a] of agents) {
+    if (a.state !== 'working') continue;
+    const st = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.agentStatus(${JSON.stringify(id)})`, true).catch(() => null);
+    if (!st || !st.ok) continue;
+    if (!st.busy) {
+      a.state = st.failed ? 'failed' : 'done'; a.report = st.report || '(no report)';
+      notify('Agent ' + (a.state === 'done' ? 'finished' : 'stopped') + ': ' + a.title);
+      logAction({ agent: a.title, result: a.state });
+    } else if (Date.now() - a.started > 30 * 60 * 1000) {          // 30 minutes at most
+      await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.stopAgent(${JSON.stringify(id)})`, true).catch(() => {});
+      a.state = 'failed'; a.report = 'Stopped after 30 minutes.';
+    }
+  }
+  for (const [id, a] of agents) if (a.state !== 'working' && Date.now() - a.started > 2 * 60 * 60 * 1000) agents.delete(id);
+  if (![...agents.values()].some((a) => a.state === 'working')) { clearInterval(agentTimer); agentTimer = null; }
+  agentRows();
+}
+ipcMain.on('assimilis:agent-open', (e, id) => {
+  if (!fromLocal(e)) return;
+  const a = agents.get(String(id));
+  if (!a) return;
+  if (a.state === 'working') { worldWin && worldWin.webContents.executeJavaScript(`window.AssimilisWorld.stopAgent(${JSON.stringify(String(id))})`, true).catch(() => {}); return; }
+  const parsed = cards.extractCards(a.report);
+  showOnScreen({ cards: [{ type: 'note', title: 'agent · ' + a.title.slice(0, 24), text: parsed.text.slice(0, 400), icon: a.state === 'done' ? '✅' : '⚠️' }].concat(parsed.cards), caption: cards.firstSentence(parsed.text), text: parsed.text }, false);
+  agents.delete(String(id)); agentRows();
+});
 
 // ---------- On-screen explanations (cards, caption, speech bubble, pointing) ----------
 function createOverlay() {
@@ -754,6 +831,8 @@ function fromLocal(e) {
 ipcMain.handle('assimilis:ask', (e, text, opts) => {
   if (!fromLocal(e)) return null;
   // "open YouTube and…", "click…", "type…": Assimilis looks at the screen and does it (with your OK).
+  const agentJob = hands.agentTask(text);
+  if (agentJob) return startAgent(core.cleanQuestion(agentJob));
   if (!pendingArea && (hands.looksLikeAction(text) || hands.looksLikeGuide(text))) return doTask(core.cleanQuestion(text));
   return ask(text, { voice: !!(opts && opts.voice) });
 });

@@ -39,7 +39,7 @@ test('spoken text has no markdown, links or code', () => {
 
 test('the overlay is click-through except over cards, escapes text, and the World hides the hint', () => {
   const js = fs.readFileSync(path.join(__dirname, '..', 'app', 'overlay.js'), 'utf8');
-  assert.match(js, /closest\('\.card, #captionWrap'\)/);
+  assert.match(js, /closest\('\.card, #captionWrap, #agents \.agent'\)/);
   assert.match(js, /const esc = /);
   assert.ok(!/innerHTML = [^`]*\$\{c\.(text|caption|label)\}/.test(js));                 // every value goes through esc
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
