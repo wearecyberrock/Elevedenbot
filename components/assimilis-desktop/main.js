@@ -23,6 +23,7 @@ const helper = require('./lib/helper');
 const brainLib = require('./lib/brain');
 const toolsLib = require('./lib/tools');
 const usageLib = require('./lib/usage');
+const localServer = require('./lib/localserver');
 const usageFile = () => path.join(app.getPath('userData'), 'usage.jsonl');
 function noteUsage(u) { const cfg = localCfg(); if (u) usageLib.record(usageFile(), { model: cfg.model || cfg.provider, provider: cfg.provider, in: u.in, out: u.out }); }
 const hands = require('./lib/hands');
@@ -145,8 +146,52 @@ function hopBack() {
 }
 
 // ---------- The World window ----------
+// ---------- Assimilis on this computer: the full World and agent, bundled (no VPS needed) ----------
+let hereOrigin = '', herePort = 0, hereProc = null, hereState = 'off', hereRestarts = 0, hereStarting = null;
+const hereDir = () => localServer.runtimeDir(process.resourcesPath, app.isPackaged, process.env);
+const hereAvailable = () => localServer.available(hereDir(), process.platform);
+// 'here' when chosen, or by default on a fresh install with no server address (your VPS stays your choice if set).
+const brainIsHere = () => (settings.brain === 'here' || (!settings.brain && !settings.origin)) && hereAvailable();
+// The World the desktop works with: the one on this computer, or your VPS.
+const worldOrigin = () => (brainIsHere() ? hereOrigin : settings.origin);
+function freePort() {
+  return new Promise((resolve) => { const srv = require('net').createServer(); srv.listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => resolve(p)); }); srv.on('error', () => resolve(18790)); });
+}
+async function startHere() {
+  if (hereStarting) return hereStarting;
+  if (hereOrigin || !hereAvailable()) return hereOrigin;
+  hereStarting = (async () => {
+    hereState = 'starting';
+    herePort = await freePort();
+    const dir = hereDir();
+    const dataDir = path.join(app.getPath('userData'), 'assimilis');
+    fs.mkdirSync(path.join(dataDir, 'home', 'webui'), { recursive: true });
+    const log = fs.openSync(path.join(dataDir, 'server.log'), 'a');
+    hereProc = spawn(localServer.pythonPath(dir, process.platform), ['server.py'], {
+      cwd: path.join(dir, 'webui'), env: localServer.serverEnv(process.env, dir, dataDir, herePort, process.platform),
+      stdio: ['ignore', log, log], windowsHide: true
+    });
+    hereProc.on('exit', (code) => {
+      hereProc = null; const was = hereOrigin; hereOrigin = '';
+      if (quitting) return;
+      hereState = 'stopped'; logAction({ localServer: 'stopped', code });
+      if (was && hereRestarts++ < 3) setTimeout(() => startHere().then(() => { if (worldWin && brainIsHere()) { worldWin.destroy(); worldWin = null; createWorld(); } }), 2000);
+    });
+    const origin = 'http://127.0.0.1:' + herePort;
+    for (let i = 0; i < 120 && hereProc; i++) {           // up to a minute for the first start
+      try { const r = await net.fetch(origin + '/api/health/agent'); if (r.ok) { hereOrigin = origin; hereState = 'running'; break; } } catch (_) {}
+      await sleep(500);
+    }
+    if (!hereOrigin) { hereState = 'failed'; logAction({ localServer: 'did not start' }); }
+    else logAction({ localServer: 'running', port: herePort });
+    return hereOrigin;
+  })().finally(() => { hereStarting = null; });
+  return hereStarting;
+}
+function stopHere() { if (hereProc) { try { hereProc.kill(); } catch (_) {} hereProc = null; } hereOrigin = ''; }
+
 function createWorld() {
-  if (worldWin || !settings.origin) return worldWin;
+  if (worldWin || !worldOrigin()) return worldWin;
   worldWin = new BrowserWindow({
     width: 1280, height: 820, minWidth: 420, minHeight: 520, show: false, title: 'Assimilis World',
     backgroundColor: '#121820', icon: iconPath(), autoHideMenuBar: true,
@@ -159,16 +204,16 @@ function createWorld() {
     return { action: 'deny' };
   });
   wc.on('will-navigate', (e, url) => {
-    if (!core.isSameOrigin(url, settings.origin)) { e.preventDefault(); if (core.isExternalLink(url)) shell.openExternal(url); }
+    if (!core.isSameOrigin(url, worldOrigin())) { e.preventDefault(); if (core.isExternalLink(url)) shell.openExternal(url); }
   });
-  wc.on('will-redirect', (e, url) => { if (!core.isSameOrigin(url, settings.origin)) e.preventDefault(); });
+  wc.on('will-redirect', (e, url) => { if (!core.isSameOrigin(url, worldOrigin())) e.preventDefault(); });
   worldWin.on('close', (e) => { if (!quitting) { e.preventDefault(); worldWin.hide(); } });
   worldWin.on('closed', () => { worldWin = null; });
-  worldWin.loadURL(core.worldUrl(settings.origin));
+  worldWin.loadURL(brainIsHere() ? hereOrigin + '/' : core.worldUrl(settings.origin));
   return worldWin;
 }
 function showWorld() {
-  if (!settings.origin) { showSetup(); return; }
+  if (!worldOrigin()) { if (brainIsHere() && hereState === 'starting') { notify('Assimilis is starting on this computer…'); startHere().then(() => showWorld()); return; } showSetup(); return; }
   const w = createWorld();
   if (!w) return;
   w.show(); w.focus();
@@ -178,6 +223,7 @@ function showWorld() {
 
 // Waits for the World page to be ready; when it is the sign-in page instead, shows it so the owner can sign in.
 async function worldReady(timeoutMs = 30000) {
+  if (brainIsHere() && !hereOrigin) await startHere();
   const w = createWorld();
   if (!w) return { ok: false, error: 'Set your Assimilis address first.' };
   const until = Date.now() + timeoutMs;
@@ -235,9 +281,10 @@ function saveKeys(next) {
 }
 const localCfg = () => brainLib.cleanLocal(settings.local);
 const localUsable = () => !brainLib.needsKey(settings.local) || !!keys().main;
-const brainIsLocal = () => settings.brain === 'local' || !settings.origin;
+const brainIsLocal = () => settings.brain === 'local' || !worldOrigin();
 // Who answers this time: the server, or this computer's own brain (chosen, or as the backup when the server is down).
 async function brainReady() {
+  if (brainIsHere() && !hereOrigin) await startHere();
   if (brainIsLocal()) return localUsable() ? { ok: true, local: true } : { ok: false, error: 'Choose a model and add its key: Tray > Settings > Brain.' };
   const r = await worldReady(localUsable() ? 12000 : 30000);
   if (r.ok) return { ok: true, local: false };
@@ -1223,7 +1270,7 @@ function createQuick() {
   quickWin.on('closed', () => { quickWin = null; });
 }
 function showQuick(listen, extra) {
-  if (!settings.origin && !localUsable()) { showSetup(); return; }
+  if (!settings.origin && !localUsable() && !brainIsHere()) { showSetup(); return; }
   if (!quickWin) createQuick();
   const cursor = screen.getCursorScreenPoint();
   const area = screen.getDisplayNearestPoint(cursor).workArea;
@@ -1261,7 +1308,8 @@ async function saveDiagnostics() {
   const view = Object.assign({}, settings, { keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish } });
   const text = ['Assimilis Desktop diagnostics', 'version ' + app.getVersion() + ', electron ' + process.versions.electron + ', ' + process.platform + ' ' + os.release() + ' ' + process.arch,
     'brain: ' + (brainIsLocal() ? 'this computer (' + brainName() + ')' : 'server'), 'voice: ' + JSON.stringify(voiceState), 'update: ' + JSON.stringify(updateState),
-    '', 'settings:', JSON.stringify(view, null, 2), '', 'recent actions:', log].map(scrub).join('\n');
+    'assimilis here: ' + (hereAvailable() ? hereState : 'not bundled'), '', 'settings:', JSON.stringify(view, null, 2), '', 'recent actions:', log,
+    '', 'assimilis server log (last lines):', (() => { try { return fs.readFileSync(path.join(app.getPath('userData'), 'assimilis', 'server.log'), 'utf8').split('\n').slice(-120).join('\n'); } catch (_) { return '(none)'; } })()].map(scrub).join('\n');
   const file = path.join(app.getPath('downloads'), 'assimilis-diagnostics-' + new Date().toISOString().slice(0, 10) + '.txt');
   fs.writeFileSync(file, text);
   shell.showItemInFolder(file);
@@ -1327,6 +1375,8 @@ function refreshTray() {
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode !== 'ask', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
     { label: 'Test sound', click: () => testSound().catch(() => {}) },
+    ...(brainIsHere() && settings.origin ? [{ label: 'Sign in to my server (for the link)…', click: () => { const w = createVpsWin(); if (w) { w.show(); w.focus(); } } }] : []),
+    { label: 'Assimilis here: ' + (brainIsHere() ? hereState : 'off'), enabled: false, visible: hereAvailable() },
     { label: 'FULL AUTO (everything runs without asking)', type: 'checkbox', checked: fullAuto(), click: (i) => setFullAuto(i.checked).catch(() => {}) },
     { label: 'Shortcuts…', accelerator: core.effectiveShortcuts(settings).help, click: () => showShortcuts() },
     { label: 'Show my reminders', click: () => localAnswer('show my reminders') },
@@ -1419,8 +1469,23 @@ function deviceId() {
   if (!settings.deviceId) { settings.deviceId = link.deviceIdFor(os.hostname(), crypto.randomBytes(3).toString('hex')); save(); }
   return settings.deviceId;
 }
+// The window the agent link goes through: the World you work with, or (when Assimilis runs on this computer and a VPS
+// is set) a hidden, signed-in copy of the VPS World, so the two talk to each other while each works on its own.
+let vpsWin = null;
+function createVpsWin() {
+  if (vpsWin || !settings.origin) return vpsWin;
+  vpsWin = new BrowserWindow({ show: false, width: 1000, height: 700, title: 'Assimilis (your server)', icon: iconPath(), webPreferences: webPrefs({ partition: PARTITION }) });
+  const wc = vpsWin.webContents;
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e, url) => { if (!core.isSameOrigin(url, settings.origin)) e.preventDefault(); });
+  wc.on('will-redirect', (e, url) => { if (!core.isSameOrigin(url, settings.origin)) e.preventDefault(); });
+  vpsWin.on('closed', () => { vpsWin = null; });
+  vpsWin.loadURL(core.worldUrl(settings.origin));
+  return vpsWin;
+}
+function linkWin() { return brainIsHere() ? createVpsWin() : worldWin; }
 function linkCall(op, body) {
-  return worldWin.webContents.executeJavaScript(
+  return linkWin().webContents.executeJavaScript(
     `window.AssimilisWorld.deviceLink(${JSON.stringify(op)}, ${JSON.stringify(body || {})})`, true);
 }
 function linkRegister() {
@@ -1432,22 +1497,24 @@ async function sendUsageToWorld() {
   const all = usageLib.rows(usageFile());
   const sentFile = path.join(app.getPath('userData'), 'usage-sent.json');
   let sent = 0; try { sent = Number(JSON.parse(fs.readFileSync(sentFile, 'utf8')).count) || 0; } catch (_) {}
-  if (all.length <= sent || !worldWin) return;
+  const target = linkWin();
+  if (all.length <= sent || !target) return;
   const batch = all.slice(sent, sent + 500);
-  await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.reportUsage(${JSON.stringify(batch)})`, true);
+  await target.webContents.executeJavaScript(`window.AssimilisWorld.reportUsage(${JSON.stringify(batch)})`, true);
   fs.writeFileSync(sentFile, JSON.stringify({ count: sent + batch.length }));
 }
 async function linkTick() {
-  if (linkBusy || !worldWin || asking) return;
+  const lw = linkWin();
+  if (linkBusy || !lw || asking) return;
   linkBusy = true;
   try {
-    const st = await worldWin.webContents.executeJavaScript(
+    const st = await lw.webContents.executeJavaScript(
       '({ world: !!window.AssimilisWorld, link: !!(window.AssimilisWorld && window.AssimilisWorld.deviceLink), path: location.pathname })', true).catch(() => null);
     if (!st) { setLinkStatus('Devices: waiting for your server'); return; }
-    if (/login|sign/i.test(st.path)) { setLinkStatus('Devices: not linked (sign in: open the World)'); return; }
+    if (/login|sign/i.test(st.path)) { setLinkStatus(lw === vpsWin ? 'Devices: sign in to your server once (Tray > Sign in to my server)' : 'Devices: not linked (sign in: open the World)'); return; }
     if (!st.link) {
       // An older World page (cached from before the agent link): load it fresh once.
-      if (st.world && ++linkStale >= 3 && !linkReloaded) { linkReloaded = true; worldWin.webContents.reloadIgnoringCache(); }
+      if (st.world && ++linkStale >= 3 && !linkReloaded) { linkReloaded = true; lw.webContents.reloadIgnoringCache(); }
       setLinkStatus(st.world ? 'Devices: updating the World page…' : 'Devices: waiting for the World');
       return;
     }
@@ -1646,7 +1713,7 @@ function settingsView() {
   const k = keys();
   return {
     origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS,
-    brain: brainIsLocal() ? 'local' : 'server', local: localCfg(), providers: brainLib.PROVIDERS, keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish }, fishVoice: settings.fishVoice || '',
+    brain: brainIsHere() ? 'here' : brainIsLocal() ? 'local' : 'server', hereAvailable: hereAvailable(), hereState, local: localCfg(), providers: brainLib.PROVIDERS, keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish }, fishVoice: settings.fishVoice || '',
     fullAuto: fullAuto(), handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
     talkHold: settings.talkHold !== false, wakeWord: !!settings.wakeWord, voicePersona: settings.voicePersona, personas: brainLib.PERSONAS
   };
@@ -1655,12 +1722,16 @@ ipcMain.handle('assimilis:settings', (e) => fromLocal(e) ? settingsView() : null
 ipcMain.handle('assimilis:save-brain', (e, v) => {
   if (!fromLocal(e) || !v || typeof v !== 'object') return null;
   if (v.clearKeys) { saveKeys({}); return { ok: true, settings: settingsView() }; }
-  if (v.brain === 'local' || v.brain === 'server') settings.brain = v.brain;
+  const brainBefore = brainIsHere() ? 'here' : settings.brain;
+  if (v.brain === 'here' || v.brain === 'local' || v.brain === 'server') settings.brain = v.brain;
   if (v.local && typeof v.local === 'object') {
     if (v.local.baseUrl && !brainLib.cleanBase(v.local.baseUrl)) return { ok: false, error: 'Use an https address (or http://localhost for a model on this computer).' };
     settings.local = brainLib.cleanLocal(v.local);
   }
-  if (settings.brain === 'server' && !settings.origin) settings.brain = 'local';
+  if (settings.brain === 'server' && !settings.origin) settings.brain = hereAvailable() ? 'here' : 'local';
+  if (settings.brain === 'here' && !hereAvailable()) settings.brain = settings.origin ? 'server' : 'local';
+  if ((brainIsHere() ? 'here' : settings.brain) !== brainBefore && worldWin) { quitting = true; worldWin.destroy(); quitting = false; worldWin = null; }
+  if (brainIsHere()) startHere().then(() => createWorld()).catch(() => {});
   if (typeof v.fishVoice === 'string') {
     const id = v.fishVoice.trim().replace(/^.*\/m\//, '').replace(/[/?#].*$/, '');      // a fish.audio voice link or its id
     if (id && !brainLib.FISH_ID.test(id)) return { ok: false, error: 'The Fish Audio voice id is the 32-letter code from the voice\'s page.' };
@@ -1796,7 +1867,7 @@ app.whenReady().then(() => {
   const allow = (wc, permission, origin) => {
     if (!['media', 'clipboard-sanitized-write', 'notifications'].includes(permission)) return false;
     const url = origin || (wc && wc.getURL()) || '';
-    return url.startsWith('file://') || core.isSameOrigin(url, settings.origin);
+    return url.startsWith('file://') || core.isSameOrigin(url, settings.origin) || (hereOrigin && core.isSameOrigin(url, hereOrigin));
   };
   for (const s of [session.defaultSession, session.fromPartition(PARTITION)]) {
     s.setPermissionRequestHandler((wc, permission, cb, details) => cb(allow(wc, permission, details && details.requestingUrl)));
@@ -1821,7 +1892,8 @@ app.whenReady().then(() => {
     return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/gzip', 'access-control-allow-origin': '*' } });
   });
   startWake();
-  if (!settings.origin && !localUsable()) showSetup();
+  if (brainIsHere()) startHere().then(() => { if (hereOrigin) createWorld(); });
+  if (!settings.origin && !localUsable() && !brainIsHere()) showSetup();
   else { if (!brainIsLocal()) createWorld(); if (!settings.welcomed && !SMOKE) showWelcome(); }
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
@@ -1833,6 +1905,6 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); stopWake(); if (linkTimer) clearInterval(linkTimer); });
+app.on('will-quit', () => { stopHere(); globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); stopWake(); if (linkTimer) clearInterval(linkTimer); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', (e) => { if (!quitting) e.preventDefault(); });

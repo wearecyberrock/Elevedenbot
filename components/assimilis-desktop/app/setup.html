@@ -49,8 +49,9 @@
   <form id="brainForm" class="sec">
     <h2>Brain</h2>
     <p class="d">Where Assimilis thinks. Without a server it talks to a model directly from this computer, and still sees and uses your screen.</p>
+    <label class="opt" id="hereOpt"><input type="radio" name="brain" value="here"><div><b>Assimilis on this computer</b><span>The full World and agent run here: your models, memory, canvases and tools, no server needed. Your VPS (address above) stays linked for commands both ways. <i id="hereState"></i></span></div></label>
     <label class="opt"><input type="radio" name="brain" value="server"><div><b>My Assimilis server</b><span>The address above. The model below is the backup when the server is down.</span></div></label>
-    <label class="opt"><input type="radio" name="brain" value="local"><div><b>This computer only</b><span>No server needed. Uses the model below.</span></div></label>
+    <label class="opt"><input type="radio" name="brain" value="local"><div><b>A model directly</b><span>A light backup: this computer talks to the model below without the World.</span></div></label>
     <div class="field">Model provider <select id="provider"></select></div>
     <div class="field">Model <input id="model" spellcheck="false" placeholder="model name"></div>
     <div class="field" id="baseRow">Address <input id="baseUrl" spellcheck="false" placeholder="http://localhost:11434/v1"></div>

@@ -51,7 +51,9 @@
     $('keyEleven').placeholder = set.elevenlabs ? 'saved' : 'optional';
     $('keyFish').placeholder = set.fish ? 'saved' : 'optional';
     $('fishVoice').value = s.fishVoice || '';
-    document.querySelector('input[name=brain][value=' + (s.brain === 'local' ? 'local' : 'server') + ']').checked = true;
+    $('hereOpt').hidden = !s.hereAvailable;
+    $('hereState').textContent = s.hereAvailable ? '(' + (s.hereState === 'running' ? 'running' : s.hereState === 'starting' ? 'starting…' : s.hereState === 'failed' ? 'did not start: see Save diagnostics' : 'ready') + ')' : '';
+    document.querySelector('input[name=brain][value=' + (['here', 'local'].includes(s.brain) ? s.brain : 'server') + ']').checked = true;
     showRows();
   }
   function fillJarvis(s) {

@@ -80,6 +80,13 @@
       {
         "from": "../../NOTICE.md",
         "to": "NOTICE.md"
+      },
+      {
+        "from": "runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "npmRebuild": false

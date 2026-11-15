@@ -358,9 +358,31 @@ const WORLD = `<!doctype html><title>World</title><script>
     assert.equal((await q2.evaluate(() => window.assimilisDesktop.settings())).fullAuto, true);
     assert.equal((await q2.evaluate(() => window.assimilisDesktop.usage())).fullAuto, true);
     console.log('ok Full Auto: one switch, shown on the eye and in the quick box');
-    console.log('ALL OK', profile, profile2);
   } finally {
     await app2.close().catch(() => {});
     model.close();
   }
+
+  // ---------- The full Assimilis on this computer (the bundled runtime; built by scripts/build-runtime.sh) ----------
+  if (process.env.ASSIMILIS_RUNTIME) {
+    const profile3 = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-e2e-here-'));
+    fs.writeFileSync(path.join(profile3, 'settings.json'), JSON.stringify({ welcomed: true, lastBriefing: '2000-1-1' }));
+    const app3 = await electron.launch({ executablePath: require('electron'), args: [ROOT, '--no-sandbox', `--user-data-dir=${profile3}`], env: Object.assign({}, process.env, { NODE_OPTIONS: '' }) });
+    try {
+      let world3 = null;
+      for (let i = 0; i < 240 && !world3; i++) { world3 = app3.windows().find((p) => /^http:\/\/127\.0\.0\.1:\d+\/$/.test(p.url())); if (!world3) await new Promise((r) => setTimeout(r, 500)); }
+      assert.ok(world3, 'the World from this computer loaded');
+      await world3.waitForFunction(() => window.AssimilisWorld && window.AssimilisWorld.usage, null, { timeout: 60000 });
+      const u3 = await world3.evaluate(() => window.AssimilisWorld.usage());
+      assert.equal(u3.today.tokens, 0);
+      const fa3 = await world3.evaluate(() => window.AssimilisWorld.fullAuto(true));
+      assert.deepStrictEqual(fa3, { enabled: true, approval_mode: 'off' });
+      const cfgYaml = fs.readFileSync(path.join(profile3, 'assimilis', 'home', 'config.yaml'), 'utf8');
+      assert.match(cfgYaml, /mode: '?off'?/);
+      const st3 = await app3.evaluate(async ({ BrowserWindow }) => true);
+      assert.ok(st3);
+      console.log('ok the full Assimilis runs on this computer: the World, usage and Full Auto, no server needed');
+    } finally { await app3.close().catch(() => {}); }
+  }
+  console.log('ALL OK', profile, profile2);
 })().catch((e) => { console.error(e); process.exit(1); });

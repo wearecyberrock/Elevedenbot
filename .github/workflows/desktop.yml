@@ -11,6 +11,11 @@ on:
     paths:
       - "components/assimilis-desktop/**"
       - "webui/static/brand/**"
+      # The desktop carries the whole Assimilis (World server and agent), so their changes build new downloads too.
+      - "webui/api/**"
+      - "webui/static/**"
+      - "webui/server.py"
+      - "ElevEden Platform/eden-agent/**"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
@@ -45,10 +50,12 @@ jobs:
         include:
           - os: windows-latest
             target: --win
-          - os: macos-latest
-            target: --mac
+          - os: macos-latest       # Apple silicon (the runtime's Python must match the Mac's chip)
+            target: --mac --arm64
+          - os: macos-15-intel     # Intel
+            target: --mac --x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,6 +64,11 @@ jobs:
       - name: Install
         working-directory: components/assimilis-desktop
         run: npm ci --no-audit --no-fund
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the Assimilis runtime (private Python, the World server, the Hermes agent)
+        working-directory: components/assimilis-desktop
+        shell: bash
+        run: bash scripts/build-runtime.sh
       - name: Build the installer
         working-directory: components/assimilis-desktop
         shell: bash

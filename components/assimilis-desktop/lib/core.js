@@ -23,7 +23,7 @@ const DEFAULTS = Object.freeze({
   visualPanels: true,    // picture cards on the screen with answers
   fishVoice: '',          // a Fish Audio voice id (with a Fish Audio key, that voice speaks)
   voicePersona: 'jarvis-uk', // the voice: jarvis-uk | jarvis-us | neutral | ava | sonia (lib/brain.js)
-  brain: 'server',       // 'server' (your Assimilis; this computer's model is the backup) or 'local' (no server at all)
+  brain: '',             // 'here' (the full Assimilis on this computer, bundled), 'server' (your VPS) or 'local' (a model directly); '' = here when bundled
   local: null,           // this computer's own model: { provider, baseUrl, model } (keys are kept encrypted, apart)
   talkHold: true,        // hold Ctrl+Alt to talk, tap for hands-free (global key hook)
   wakeWord: false,       // "Hey Assimilis" (offline model, downloaded once when switched on)
@@ -157,7 +157,7 @@ function cleanSettings(obj) {
   if (typeof obj.fullAuto === 'boolean') out.fullAuto = obj.fullAuto;
   if (typeof obj.visualPanels === 'boolean') out.visualPanels = obj.visualPanels;
   if (typeof obj.voicePersona === 'string' && /^[a-z-]{2,20}$/.test(obj.voicePersona)) out.voicePersona = obj.voicePersona;
-  if (obj.brain === 'local' || obj.brain === 'server') out.brain = obj.brain;
+  if (obj.brain === 'here' || obj.brain === 'local' || obj.brain === 'server') out.brain = obj.brain;
   if (typeof obj.fishVoice === 'string' && /^[a-f0-9]{32}$/.test(obj.fishVoice)) out.fishVoice = obj.fishVoice;
   if (obj.local && typeof obj.local === 'object') { try { out.local = require('./brain').cleanLocal(obj.local); } catch (_) {} }
   if (typeof obj.talkHold === 'boolean') out.talkHold = obj.talkHold;

@@ -116,6 +116,19 @@ circled part of the screen goes with your words.
   held. Nothing you type is kept.
 * Turn it off in Tray > **Hold Ctrl+Alt to talk**.
 
+## The full Assimilis on this computer
+The installer carries the whole Assimilis: a private Python, the World server and the Hermes agent. It is the same
+code as your VPS.
+* **Settings > Brain > Assimilis on this computer:** the World window, Jarvis, memory, canvases, models, the TPU and
+  tools all run here, with no VPS needed.
+  * It is the default on a new install with no server address.
+  * Its data lives in the app's folder (`assimilis/home`).
+* **Your VPS** (the address above) stays linked through a hidden, signed-in connection. Commands, results and
+  usage go both ways, and each keeps working when the other is off. Sign in to it once: Tray > **Sign in to my
+  server**.
+* **My Assimilis server:** use the VPS as the brain instead.
+* **A model directly:** the light backup below.
+
 ## Without a server (this computer's own brain)
 Assimilis Desktop works with no VPS at all. Tray > **Settings** > **Brain**:
 * **My Assimilis server:** the full World (memory, canvases, devices). If the server is down, the model set up below
