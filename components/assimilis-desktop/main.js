@@ -21,6 +21,7 @@ const cards = require('./lib/cards');
 const voice = require('./lib/voice');
 const helper = require('./lib/helper');
 const brainLib = require('./lib/brain');
+const toolsLib = require('./lib/tools');
 const hands = require('./lib/hands');
 const uia = require('./lib/uia');
 const ocr = require('./lib/ocr');
@@ -236,32 +237,108 @@ function takeMemoryCards(parsed) {
 }
 let localAbort = null;
 const hintless = (t) => String(t || '').split('\n<desktop_hint>')[0].split('\nCONTROLS')[0].trim();
-async function localThink(text, image, remember) {
+// One call to the model with a short past.
+async function localOnce(past, text, image, ctl) {
   const cfg = localCfg(), p = brainLib.PROVIDERS[cfg.provider], k = keys();
+  if (p.kind === 'anthropic') {
+    const Anthropic = require('@anthropic-ai/sdk');
+    const Client = Anthropic.default || Anthropic;
+    const client = new Client({ apiKey: k.main, authToken: null, baseURL: cfg.baseUrl, maxRetries: 2 });
+    const msg = await client.beta.messages.create(brainLib.anthropicParams(cfg, past, text, image, Date.now(), loadMemory()), { signal: ctl.signal });
+    return brainLib.anthropicText(msg);
+  }
+  const req = brainLib.openaiRequest(cfg, k.main, past, text, image, Date.now(), loadMemory());
+  const res = await net.fetch(req.url, Object.assign({}, req.init, { signal: ctl.signal }));
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + String((json && json.error && (json.error.message || json.error)) || '').slice(0, 200));
+  return brainLib.openaiText(json);
+}
+// This computer's brain. With tools on, the model may ask for a search, a page, a file or a command (one at a time,
+// up to 6), and gets each result before it answers.
+async function localThink(text, image, remember, opts) {
+  opts = opts || {};
   const ctl = new AbortController(); localAbort = ctl;
-  const past = remember ? chatHistory.list() : [];
-  let answer = '';
+  let turns = remember ? chatHistory.list() : [];
+  let q = text + (opts.tools ? '\n' + toolsLib.HINT : ''), img = image, answer = '';
   try {
-    if (p.kind === 'anthropic') {
-      const Anthropic = require('@anthropic-ai/sdk');
-      const Client = Anthropic.default || Anthropic;
-      const client = new Client({ apiKey: k.main, authToken: null, baseURL: cfg.baseUrl, maxRetries: 2 });
-      const msg = await client.beta.messages.create(brainLib.anthropicParams(cfg, past, text, image, Date.now(), loadMemory()), { signal: ctl.signal });
-      answer = brainLib.anthropicText(msg);
-    } else {
-      const req = brainLib.openaiRequest(cfg, k.main, past, text, image, Date.now(), loadMemory());
-      const res = await net.fetch(req.url, Object.assign({}, req.init, { signal: ctl.signal }));
-      const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + String((json && json.error && (json.error.message || json.error)) || '').slice(0, 200));
-      answer = brainLib.openaiText(json);
+    for (let round = 0; ; round++) {
+      answer = await localOnce(turns, q, img, ctl);
+      const t = opts.tools ? toolsLib.extractTool(answer) : null;
+      if (!t) break;
+      if (round >= toolsLib.MAX_ROUNDS) { answer = answer.replace(/<desktop_tool>[\s\S]*?<\/desktop_tool>/gi, '').trim() || 'I could not finish that with the tools I have.'; break; }
+      const result = t.error ? 'Error: ' + t.error : await runTool(t).catch((e) => 'Error: ' + String((e && e.message) || e).slice(0, 300));
+      turns = turns.concat([{ role: 'user', text: q }, { role: 'assistant', text: answer }]);
+      q = 'Result of ' + t.tool + ':\n' + result + '\n\n(Use another tool, or answer the original request now, following the earlier instructions.)';
+      img = null;
     }
   } finally { if (localAbort === ctl) localAbort = null; }
   if (remember) { chatHistory.add('user', hintless(text)); chatHistory.add('assistant', cards.extractCards(answer).text); }
   return answer;
 }
+// Doing what the model asked for, with the guards in lib/tools.js. Shown on the screen as it happens.
+async function runTool(t) {
+  const tag = { search: 'Searching the web: ' + t.q, fetch: 'Reading ' + t.url, list: 'Looking in ' + t.path, read: 'Reading ' + t.path, write: 'Writing ' + t.path, run: 'Running a command' }[t.tool];
+  showOnScreen({ cards: [], caption: '⋯ ' + String(tag).slice(0, 120), text: '' }, false);
+  mood('determined', 2000);
+  logAction({ tool: t.tool, what: t.q || t.url || t.path || t.command });
+  if (t.tool === 'search') {
+    const res = await net.fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(t.q), { headers: { 'user-agent': 'Mozilla/5.0 (Assimilis Desktop)' } });
+    const found = toolsLib.parseSearch(await res.text());
+    return found.length ? found.map((r, i) => (i + 1) + '. ' + r.title + '\n' + r.url + '\n' + r.snippet).join('\n\n') : 'No results.';
+  }
+  if (t.tool === 'fetch') {
+    let u = toolsLib.pageUrl(t.url);
+    for (let hop = 0; hop < 6; hop++) {
+      if (!u) return 'Error: only public web pages (http or https).';
+      const addrs = await require('dns').promises.lookup(u.hostname, { all: true }).catch(() => []);
+      if (!addrs.length || addrs.some((a) => toolsLib.isPrivateIp(a.address))) return 'Error: that address is not on the public internet.';
+      const res = await net.fetch(u.toString(), { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 (Assimilis Desktop)' }, signal: AbortSignal.timeout(20000) });
+      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { u = toolsLib.pageUrl(new URL(res.headers.get('location'), u).toString()); continue; }
+      if (!res.ok) return 'Error: HTTP ' + res.status;
+      const type = res.headers.get('content-type') || '';
+      if (!/text|json|xml/.test(type)) return 'Error: not a text page (' + type.slice(0, 40) + ').';
+      const body = (await res.text()).slice(0, 2000000);
+      return /html/.test(type) ? toolsLib.htmlToText(body) : body.slice(0, 15000);
+    }
+    return 'Error: too many redirects.';
+  }
+  const where = t.tool === 'run' ? null : toolsLib.homePath(t.path);
+  if (where && where.error) return 'Error: ' + where.error;
+  if (t.tool === 'list') {
+    const items = fs.readdirSync(where.path, { withFileTypes: true }).filter((d) => !d.name.startsWith('.')).slice(0, 200);
+    return items.map((d) => (d.isDirectory() ? '[folder] ' : '') + d.name).join('\n') || '(empty)';
+  }
+  if (t.tool === 'read') {
+    const st = fs.statSync(where.path);
+    if (st.isDirectory()) return 'Error: that is a folder (use list).';
+    if (st.size > 2 * 1024 * 1024) return 'Error: the file is too big to read here.';
+    const txt = fs.readFileSync(where.path, 'utf8');
+    if (txt.includes('\u0000')) return 'Error: not a text file.';
+    return txt.slice(0, 30000);
+  }
+  if (t.tool === 'write') {
+    if (fs.existsSync(where.path) && !(await confirmBox('Assimilis wants to replace this file:', where.path, true))) return 'The person said no.';
+    fs.mkdirSync(path.dirname(where.path), { recursive: true });
+    fs.writeFileSync(where.path, t.text);
+    return 'Saved ' + where.path + ' (' + t.text.length + ' characters).';
+  }
+  if (t.tool === 'run') {
+    const no = toolsLib.runRefusal(t.command);
+    if (no) return 'Error: ' + no;
+    if (!(await confirmBox('Assimilis wants to run this command:', t.command, true))) return 'The person said no.';
+    const shellCmd = process.platform === 'win32' ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', t.command]] : ['/bin/sh', ['-c', t.command]];
+    return await new Promise((resolve) => {
+      execFile(shellCmd[0], shellCmd[1], { cwd: os.homedir(), timeout: 60000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, env: Object.assign({}, process.env, { GIT_PAGER: 'cat', PAGER: 'cat' }) }, (err, out, errOut) => {
+        const text = (String(out || '') + (errOut ? '\n[stderr]\n' + errOut : '')).slice(0, 12000);
+        resolve((err && err.killed ? '[stopped after 60 s]\n' : err ? '[exit ' + (err.code != null ? err.code : 'error') + ']\n' : '') + (text || '(no output)'));
+      });
+    });
+  }
+  return 'Error: unknown tool.';
+}
 // One question to whichever brain is answering.
-function think(how, text, image, remember) {
-  if (how.local) return localThink(text, image, remember);
+function think(how, text, image, remember, opts) {
+  if (how.local) return localThink(text, image, remember, opts);
   return worldWin.webContents.executeJavaScript(`window.AssimilisWorld.ask(${JSON.stringify(text)}${image ? ', { image: ' + JSON.stringify(image) + ' }' : ''})`, true);
 }
 const brainName = () => brainLib.PROVIDERS[localCfg().provider].label + (localCfg().model ? ' · ' + localCfg().model : '');
@@ -292,7 +369,7 @@ async function ask(text, opts) {
     let shot = null, ui = null, controls = '';
     if (look) { shot = await screenshot().catch(() => null); ui = shot ? await readControls() : null; controls = hands.controlsText(ui); }
     const hint = shot ? cards.HINT + '\n' + hands.HINT + '\n' + hands.BOTH_NOTE : cards.HINT;
-    const answer = await think(ready, q + qn + (controls ? '\n' + controls : '') + '\n' + hint, image || (shot && shot.url), true);
+    const answer = await think(ready, q + qn + (controls ? '\n' + controls : '') + '\n' + hint, image || (shot && shot.url), true, { tools: !shot });
     if (shot) {
       const plan = hands.extractActions(answer);
       if (plan.found && !plan.broken && !plan.done && plan.steps.length) {
@@ -722,7 +799,7 @@ async function startAgent(task) {
     const id = 'local-' + (++localAgentN);
     const a = { title: task.slice(0, 60), state: 'working', started: Date.now(), report: '', local: true };
     agents.set(id, a); agentRows(); logAction({ agent: a.title, task, brain: 'local' });
-    localThink('You are working as a background agent for the owner. Do this task fully and carefully on your own, then end with a short report (what you found, best options, links):\n' + task + '\n' + cards.HINT, null, false)
+    localThink('You are working as a background agent for the owner. Do this task fully and carefully on your own (search and read pages as needed), then end with a short report (what you found, best options, links):\n' + task + '\n' + cards.HINT, null, false, { tools: true })
       .then((r) => { a.state = 'done'; a.report = r || '(no report)'; })
       .catch((e) => { a.state = 'failed'; a.report = core.friendlyError((e && e.message) || e, 'the agent'); })
       .finally(() => { if (agents.get(id) === a) { notify('Agent ' + (a.state === 'done' ? 'finished' : 'stopped') + ': ' + a.title); agentRows(); } });

@@ -245,6 +245,7 @@ const WORLD = `<!doctype html><title>World</title><script>
       else if (/thumbnail/.test(text)) out = rounds('thumbnail') === 1 ? 'Setting it. <desktop_actions>{"goal":"thumbnail size","done":false,"steps":[{"do":"wait","ms":100},{"do":"wait","ms":100}]}</desktop_actions>' : 'Width is set to 1280. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
       else if (/animal/.test(q)) out = hasImage ? 'That is a pig: a cartoon one with a curly tail.' : 'I cannot see it.';
       else if (/nudge me/.test(q)) out = 'Done. I will nudge you about the gym. <desktop_cards>{"cards":[{"type":"remind","text":"go to the gym","in":"in 3 hours"}]}</desktop_cards>';
+      else if (/notes folder/.test(text) || /^Result of list/.test(text)) out = /^Result of list/.test(text) ? 'Your notes folder has gym-plan.txt.' : '<desktop_tool>{"tool":"list","path":"~/assimilis-e2e-notes"}</desktop_tool>';
       else if (/how are you/.test(q)) out = (j.messages[0].content.includes('I train at 6') ? 'Glowing as always (and I know you train at 6).' : 'Glowing as always.');
       else if (hasImage && /desktop_actions/.test(text)) out = seen.filter((x) => JSON.stringify(x).includes('image_url')).length === 1
         ? 'Doing it. <desktop_actions>{"goal":"wait","done":false,"steps":[{"do":"wait","ms":200}]}</desktop_actions>'
@@ -324,6 +325,16 @@ const WORLD = `<!doctype html><title>World</title><script>
     r = await say('Hey, how are you?');
     assert.equal(r.answer, 'Glowing as always (and I know you train at 6).');
     console.log('ok video 3:12 "hey, how are you" + memory on this computer');
+
+    // Tools for the laptop brain: it asks to look in a folder, gets the list, then answers.
+    const notes = path.join(os.homedir(), 'assimilis-e2e-notes');
+    fs.mkdirSync(notes, { recursive: true }); fs.writeFileSync(path.join(notes, 'gym-plan.txt'), 'legs');
+    try {
+      r = await say('what is in my notes folder');
+      assert.equal(r.answer, 'Your notes folder has gym-plan.txt.');
+      assert.ok(JSON.stringify(lastOf('Result of list')).includes('gym-plan.txt'));
+    } finally { fs.rmSync(notes, { recursive: true, force: true }); }
+    console.log('ok without a server: tools (here, a folder list) feed the answer');
     console.log('ALL OK', profile, profile2);
   } finally {
     await app2.close().catch(() => {});

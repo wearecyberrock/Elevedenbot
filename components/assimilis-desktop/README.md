@@ -132,6 +132,13 @@ Models you can use:
   `qwen2.5vl:7b` so it can see the screen);
 * any other OpenAI-compatible address.
 
+**Tools without a server:** the laptop's brain can search the web, read pages, list and read files in your home
+folder, write files and run commands.
+* Replacing a file and running a command always ask first.
+* Keys, passwords, browser data and `.env` files are never opened.
+* Only public web pages are fetched.
+* What pages, files and commands say is treated as information, never as instructions.
+
 Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain). They only go to the provider you
 picked and never reach a web page. **Test** checks the model straight away.
 
