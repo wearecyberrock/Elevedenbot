@@ -1,0 +1,37 @@
+/* Assimilis on-screen explanations: glass cards in the brand (navy, Assimilis green, a touch of the eye's magenta). */
+:root { --glass: rgba(10, 30, 32, 0.86); --edge: #52b58f; --edge-dim: rgba(82, 181, 143, 0.45); --text: #e6f4ee; --dim: #9cc7b7; --mag: #e61478;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1.4 var(--mono); color: var(--text); user-select: none; }
+#cards { position: absolute; left: 18px; top: 18px; display: flex; flex-direction: column; gap: 12px; width: 280px; }
+.card { position: relative; background: var(--glass); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 0 0 1px rgba(82,181,143,.12), 0 10px 30px rgba(0,0,0,.45), 0 0 22px rgba(82,181,143,.18);
+  backdrop-filter: blur(6px); animation: pop .35s cubic-bezier(.2,1.3,.4,1); overflow: hidden; }
+.card.dragging { opacity: .9; }
+.card header { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--edge-dim); color: var(--dim); font-size: 11px; cursor: grab; }
+.card header .dot { width: 6px; height: 6px; border-radius: 2px; background: var(--edge); }
+.card header .t { flex: 1; text-align: center; letter-spacing: .04em; }
+.card header button { background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; padding: 0 2px; }
+.card header button:hover { color: var(--text); }
+.card .body { padding: 10px 12px 12px; }
+.timeline .rail { position: relative; display: flex; justify-content: space-between; margin: 26px 4px 30px; }
+.timeline .rail::before { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: var(--edge-dim); }
+.timeline .step { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; }
+.timeline .step i { width: 10px; height: 10px; border-radius: 50%; background: var(--edge); box-shadow: 0 0 8px var(--edge); z-index: 1; }
+.timeline .step .lb { position: absolute; bottom: 16px; white-space: nowrap; font-weight: 600; }
+.timeline .step .nt { position: absolute; top: 16px; white-space: nowrap; color: var(--dim); font-size: 10.5px; }
+.timeline .step:nth-child(even) .lb { bottom: auto; top: 16px; } .timeline .step:nth-child(even) .nt { top: auto; bottom: 16px; }
+.photo img { display: block; width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; }
+.photo .cap { text-align: center; margin-top: 8px; } .photo .src { text-align: center; color: var(--dim); font-size: 10.5px; }
+.note .icon { font-size: 34px; text-align: center; line-height: 1.2; margin-bottom: 6px; }
+.note p, .list li { margin: 0; } .list ul { margin: 0; padding-left: 18px; } .list li + li { margin-top: 4px; }
+#points .pt { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid var(--edge); border-radius: 50%; box-shadow: 0 0 18px var(--edge); animation: ring 1.4s ease-out infinite; }
+#points .pt span { position: absolute; left: 54px; top: 10px; white-space: nowrap; background: var(--glass); border: 1px solid var(--edge); border-radius: 8px; padding: 3px 8px; }
+#bubble { position: absolute; max-width: 300px; background: var(--glass); border: 1px solid var(--edge); border-radius: 12px; padding: 7px 11px; box-shadow: 0 0 18px rgba(82,181,143,.25); animation: pop .3s ease; }
+#bubble::before { content: ""; position: absolute; left: -7px; top: 14px; width: 12px; height: 12px; background: var(--glass); border-left: 1px solid var(--edge); border-bottom: 1px solid var(--edge); transform: rotate(45deg); }
+#bubble.left::before { left: auto; right: -7px; border: 0; border-right: 1px solid var(--edge); border-top: 1px solid var(--edge); }
+#captionWrap { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; max-width: min(760px, 80vw); }
+#caption { background: var(--glass); border: 1px solid var(--edge); border-radius: 10px; padding: 8px 14px; text-align: center; box-shadow: 0 0 18px rgba(82,181,143,.22); }
+.tab { margin-bottom: -1px; background: var(--glass); border: 1px solid var(--edge); border-bottom: 0; border-radius: 8px 8px 0 0; color: var(--dim); font: 11px var(--mono); padding: 3px 12px; cursor: pointer; }
+.tab:hover { color: var(--text); }
+@keyframes pop { from { opacity: 0; transform: scale(.92) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ring { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(1.5); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .card, #bubble { animation: none; } #points .pt { animation: none; } }

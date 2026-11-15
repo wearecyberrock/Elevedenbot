@@ -13,7 +13,12 @@ const ROOT = path.resolve(__dirname, '..');
 const WORLD = `<!doctype html><title>World</title><script>
   window.asked = [];
   window.AssimilisWorld = {
-    async ask(t) { window.asked.push(t); await new Promise((r) => setTimeout(r, 300)); return 'Echo: ' + t; },
+    async ask(t) {
+      window.asked.push(t.split('\\n<desktop_hint>')[0]);
+      await new Promise((r) => setTimeout(r, 300));
+      if (/black hole/.test(t)) return 'A black hole is a collapsed star. <desktop_cards>{"caption":"The edge is the event horizon.","cards":[{"type":"timeline","title":"timeline","steps":[{"label":"Star"},{"label":"Black hole"}]},{"type":"note","title":"analogy","text":"Like a waterfall.","icon":"W"}]}</desktop_cards>';
+      return 'Echo: ' + t.split('\\n<desktop_hint>')[0];
+    },
     linkCalls: [], linkSent: false,
     async deviceLink(op, body) {
       this.linkCalls.push({ op, body });
@@ -61,8 +66,17 @@ const WORLD = `<!doctype html><title>World</title><script>
     await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:quick', { senderFrame: { url: 'file:///x' } }, false));
     const quick = await find('quick.html');
     const answer = await quick.evaluate(() => window.assimilisDesktop.ask('hello there'));
-    assert.deepStrictEqual(answer, { ok: true, answer: 'Echo: hello there' });
+    assert.deepStrictEqual(answer, { ok: true, answer: 'Echo: hello there', cards: 0 });
     console.log('ok quick box asks the World and gets the answer');
+
+    // On-screen explanations: the cards and caption appear on the overlay; the words stay clean in the box.
+    const explained = await quick.evaluate(() => window.assimilisDesktop.ask('what is a black hole'));
+    assert.deepStrictEqual(explained, { ok: true, answer: 'A black hole is a collapsed star.', cards: 2 });
+    const overlay = await find('overlay.html');
+    await overlay.waitForFunction(() => window.__overlay && window.__overlay.count() === 2, null, { timeout: 8000 });
+    assert.equal(await overlay.evaluate(() => document.getElementById('caption').textContent), 'The edge is the event horizon.');
+    await overlay.screenshot({ path: path.join(profile, 'overlay.png') });
+    console.log('ok the answer shows as cards and a caption on the screen');
 
     const heard = await quick.evaluate(() => window.assimilisDesktop.transcribe(btoa('0123456789'), 'audio/webm;codecs=opus'));
     assert.deepStrictEqual(heard, { ok: true, text: 'heard 10 bytes of audio/webm' });
@@ -75,7 +89,7 @@ const WORLD = `<!doctype html><title>World</title><script>
     await world.evaluate(() => { location.href = 'https://example.com/'; });
     await new Promise((r) => setTimeout(r, 800));
     assert.ok(world.url().startsWith(origin), 'navigated away to ' + world.url());
-    assert.deepStrictEqual(await world.evaluate(() => window.asked), ['hello there']);
+    assert.deepStrictEqual(await world.evaluate(() => window.asked), ['hello there', 'what is a black hole']);
     console.log('ok the World window has no bridge and stays on the owner\'s server');
 
     // The agent link: it registers, picks up a command, runs it (Auto + a safe kind = no dialog) and reports back.

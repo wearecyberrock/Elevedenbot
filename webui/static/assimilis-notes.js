@@ -5373,6 +5373,8 @@
   // csv and mermaid), KaTeX maths, MEDIA: tokens and images. Everything model-written is escaped;
   // only the renderer's own tags reach innerHTML.
   function renderChatMarkdown(md, ctx) {
+    // Assimilis Desktop's hint and its on-screen cards are for the desktop, not the chat.
+    md = String(md || '').replace(/<desktop_hint>[\s\S]*?<\/desktop_hint>/gi, '').replace(/<desktop_cards>[\s\S]*?<\/desktop_cards>/gi, '').replace(/<desktop_cards>[\s\S]*$/i, '');
     ctx = ctx || { objId: 'x', msgIdx: 0, sessionId: '' };
     ctx.n = ctx.n || 0;
     const stash = [];

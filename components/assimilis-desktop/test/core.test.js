@@ -55,7 +55,7 @@ test('settings survive a restart and bad values fall back to safe defaults', () 
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
   const back = core.loadSettings(file);
-  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '' });
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: false });
   fs.writeFileSync(file, '{"origin":"http://evil.example","size":"huge","follow":"yes"}');
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   fs.writeFileSync(file, 'not json');
@@ -73,8 +73,8 @@ test('windows are locked down: no Node in pages, the World gets no bridge, local
   assert.match(main, /setWindowOpenHandler/);
   assert.match(main, /will-navigate/);
   assert.match(main, /url\.startsWith\('file:\/\/'\)/);                                   // IPC only from local pages
-  assert.match(main, /JSON\.stringify\(q\)/);                                              // text reaches the World as data
-  for (const page of ['app/buddy.html', 'app/quick.html', 'app/setup.html']) {
+  assert.match(main, /JSON\.stringify\(q \+ /);                                              // text reaches the World as data
+  for (const page of ['app/buddy.html', 'app/quick.html', 'app/setup.html', 'app/overlay.html']) {
     const html = read(page);
     assert.match(html, /Content-Security-Policy" content="default-src 'none'; script-src 'self'/, page);
     assert.ok(!/<script>(?!<\/script>)/.test(html) && !/\son[a-z]+="/.test(html), page + ': no inline script');

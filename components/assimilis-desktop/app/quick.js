@@ -13,15 +13,15 @@
   };
   const say = (text) => { status.textContent = text || ''; fit(); };
 
-  async function send() {
+  async function send(byVoice) {
     const text = q.value.trim();
     if (!text || busy || !desk) return;
     busy = true;
     say('Thinking…');
     answer.hidden = true; answer.textContent = '';
-    const res = await desk.ask(text).catch((e) => ({ ok: false, error: String(e) }));
+    const res = await desk.ask(text, { voice: byVoice === true }).catch((e) => ({ ok: false, error: String(e) }));
     busy = false;
-    if (res && res.ok) { q.value = ''; say(''); answer.textContent = res.answer; answer.hidden = false; }
+    if (res && res.ok) { q.value = ''; say(res.cards ? 'More on your screen: ' + res.cards + ' card' + (res.cards === 1 ? '' : 's') + '.' : ''); answer.textContent = res.answer; answer.hidden = false; }
     else say((res && res.error) || 'Something went wrong.');
     fit();
   }
@@ -50,7 +50,7 @@
       if (!res.text.trim()) { say('I did not catch any words.'); return; }
       q.value = (q.value.trim() ? q.value.trim() + ' ' : '') + res.text.trim();
       fit();
-      send();
+      send(true);                                   // asked by voice: the answer is spoken too
     };
     rec.start();
     mic.setAttribute('aria-pressed', 'true');

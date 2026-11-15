@@ -1,0 +1,49 @@
+// On-screen explanations: the agent's <desktop_cards> block becomes safe cards; the words stay readable.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const c = require('../lib/cards');
+
+const answer = `A black hole is a collapsed star with gravity so strong that light cannot escape. It forms when a huge star runs out of fuel.
+<desktop_cards>{"caption":"The edge of no return is the event horizon.","cards":[
+ {"type":"timeline","title":"timeline","steps":[{"label":"Star","note":"20x our sun"},{"label":"Supernova","note":"outer layers explode"},{"label":"Black hole","note":"light can't escape"}]},
+ {"type":"photo","title":"photo","image":"https://upload.wikimedia.org/x.jpg","caption":"A real black hole shadow","source":"Wikipedia"},
+ {"type":"note","title":"analogy","text":"Like a waterfall: past the edge, nothing swims back up.","icon":"🌊"},
+ {"type":"point","x":0.5,"y":0.2,"label":"here"},
+ {"type":"list","title":"extra","items":["one"]}]}</desktop_cards>`;
+
+test('cards are pulled out of the answer and the words stay clean', () => {
+  const r = c.extractCards(answer);
+  assert.equal(r.text, 'A black hole is a collapsed star with gravity so strong that light cannot escape. It forms when a huge star runs out of fuel.');
+  assert.deepEqual(r.cards.map((x) => x.type), ['timeline', 'photo', 'note', 'point']);   // at most 4
+  assert.equal(r.caption, 'The edge of no return is the event horizon.');
+  assert.equal(r.cards[0].steps[2].label, 'Black hole');
+});
+
+test('unsafe or broken cards are dropped; no block means just the words', () => {
+  assert.equal(c.cleanCard({ type: 'photo', image: 'http://x/y.jpg' }), null);           // https only
+  assert.equal(c.cleanCard({ type: 'photo', image: 'javascript:alert(1)' }), null);
+  assert.equal(c.cleanCard({ type: 'point', x: 2, y: 0.5 }), null);
+  assert.equal(c.cleanCard({ type: 'timeline', steps: [{ label: 'only one' }] }), null);
+  assert.equal(c.cleanCard({ type: 'script', text: 'x' }), null);
+  const broken = c.extractCards('Hello there. <desktop_cards>{not json</desktop_cards>');
+  assert.deepEqual(broken.cards, []); assert.equal(broken.text, 'Hello there.'); assert.equal(broken.caption, 'Hello there.');
+  assert.equal(c.extractCards('Half <desktop_cards>{"cards":[').text, 'Half');            // cut off mid-stream
+  assert.equal(c.extractCards('Hi\n' + c.HINT).text, 'Hi');
+});
+
+test('spoken text has no markdown, links or code', () => {
+  assert.equal(c.speakable('**Bold** [link](https://x.y) see https://a.b ```code```'), 'Bold link see');
+});
+
+test('the overlay is click-through except over cards, escapes text, and the World hides the hint', () => {
+  const js = fs.readFileSync(path.join(__dirname, '..', 'app', 'overlay.js'), 'utf8');
+  assert.match(js, /closest\('\.card, #captionWrap'\)/);
+  assert.match(js, /const esc = /);
+  assert.ok(!/innerHTML = [^`]*\$\{c\.(text|caption|label)\}/.test(js));                 // every value goes through esc
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /overlayWin\.setIgnoreMouseEvents\(true, \{ forward: true \}\)/);
+  const world = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'webui', 'static', 'assimilis-notes.js'), 'utf8');
+  assert.match(world, /replace\(\/<desktop_hint>\[\\s\\S\]\*\?<\\\/desktop_hint>\/gi, ''\)/);
+});

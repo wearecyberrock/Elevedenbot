@@ -9,7 +9,10 @@ const listen = (channel) => (fn) => {
 };
 
 contextBridge.exposeInMainWorld('assimilisDesktop', {
-  ask: (text) => ipcRenderer.invoke('assimilis:ask', String(text || '')),
+  ask: (text, opts) => ipcRenderer.invoke('assimilis:ask', String(text || ''), { voice: !!(opts && opts.voice) }),
+  overlayInteractive: (on) => ipcRenderer.send('assimilis:overlay-interactive', !!on),
+  onOverlayShow: listen('overlay:show'),
+  onOverlayClear: listen('overlay:clear'),
   stop: () => ipcRenderer.invoke('assimilis:stop'),
   transcribe: (base64, mime) => ipcRenderer.invoke('assimilis:transcribe', String(base64 || ''), String(mime || '')),
   settings: () => ipcRenderer.invoke('assimilis:settings'),

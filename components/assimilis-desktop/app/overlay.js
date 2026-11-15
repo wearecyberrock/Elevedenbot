@@ -1,0 +1,109 @@
+// The on-screen explanations: cards at the side, a caption at the bottom, a speech bubble by the character, and a
+// ring where the agent points. The window is click-through except over the cards and the caption.
+(function () {
+  'use strict';
+  const desk = window.assimilisDesktop;
+  const $ = (id) => document.getElementById(id);
+  const cardsEl = $('cards'), pointsEl = $('points'), bubble = $('bubble'), capWrap = $('captionWrap');
+  let bubbleTimer = 0, interactive = false;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function cardHtml(c) {
+    if (c.type === 'timeline') return `<div class="rail">${c.steps.map((s) => `<div class="step"><i></i><span class="lb">${esc(s.label)}</span><span class="nt">${esc(s.note)}</span></div>`).join('')}</div>`;
+    if (c.type === 'photo') return `<img alt="${esc(c.caption)}" referrerpolicy="no-referrer" src="${esc(c.image)}"><div class="cap">${esc(c.caption)}</div>${c.source ? `<div class="src">${esc(c.source)}</div>` : ''}`;
+    if (c.type === 'note') return `${c.icon ? `<div class="icon">${esc(c.icon)}</div>` : ''}<p>${esc(c.text)}</p>`;
+    if (c.type === 'list') return `<ul>${c.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
+    return '';
+  }
+
+  function addCard(c) {
+    const el = document.createElement('section');
+    el.className = 'card ' + c.type;
+    el.innerHTML = `<header><span class="dot"></span><span class="t">${esc(c.title)}</span><button type="button" aria-label="Close">×</button></header><div class="body">${cardHtml(c)}</div>`;
+    el.querySelector('header button').addEventListener('click', () => { el.remove(); update(); });
+    const img = el.querySelector('img');
+    if (img) img.addEventListener('error', () => { el.remove(); update(); });      // a picture that does not load goes
+    drag(el);
+    cardsEl.appendChild(el);
+  }
+
+  // Cards can be dragged anywhere by their title bar.
+  function drag(el) {
+    const head = el.querySelector('header');
+    head.addEventListener('pointerdown', (e) => {
+      if (e.target.tagName === 'BUTTON') return;
+      const r = el.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      el.style.position = 'fixed'; el.style.width = r.width + 'px'; el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+      document.body.appendChild(el); el.classList.add('dragging'); head.setPointerCapture(e.pointerId);
+      const move = (ev) => { el.style.left = (ev.clientX - dx) + 'px'; el.style.top = (ev.clientY - dy) + 'px'; };
+      const up = () => { el.classList.remove('dragging'); head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); };
+      head.addEventListener('pointermove', move); head.addEventListener('pointerup', up);
+    });
+  }
+
+  function update() {
+    const n = document.querySelectorAll('.card').length + pointsEl.children.length;
+    $('count').textContent = String(n);
+    if (!n && !$('caption').textContent) capWrap.hidden = true;
+  }
+  function clearAll() {
+    document.querySelectorAll('.card').forEach((c) => c.remove());
+    pointsEl.innerHTML = ''; $('caption').textContent = ''; capWrap.hidden = true; bubble.hidden = true;
+    try { speechSynthesis.cancel(); } catch (_) {}
+    update();
+  }
+  $('clear').addEventListener('click', clearAll);
+
+  function showBubble(text, buddy) {
+    clearTimeout(bubbleTimer);
+    if (!text || !buddy) { bubble.hidden = true; return; }
+    bubble.textContent = '';
+    bubble.hidden = false;
+    const left = buddy.x + buddy.width + 12 + 300 > window.innerWidth;
+    bubble.classList.toggle('left', left);
+    bubble.style.top = Math.max(8, buddy.y + buddy.height * 0.25) + 'px';
+    bubble.style.left = left ? '' : (buddy.x + buddy.width + 10) + 'px';
+    bubble.style.right = left ? (window.innerWidth - buddy.x + 10) + 'px' : '';
+    const words = String(text).slice(0, 160); let i = 0;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const type = () => { bubble.textContent = words.slice(0, i += 2); if (i < words.length && !reduced) bubbleTimer = setTimeout(type, 28); else { bubble.textContent = words; bubbleTimer = setTimeout(() => { bubble.hidden = true; }, 6000 + words.length * 60); } };
+    type();
+  }
+
+  function speak(text) {
+    try {
+      if (!text || !('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1; u.pitch = 1;
+      speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
+  function show(data) {
+    (data.cards || []).forEach((c) => {
+      if (c.type === 'point') {
+        const p = document.createElement('div');
+        p.className = 'pt'; p.style.left = (c.x * 100) + '%'; p.style.top = (c.y * 100) + '%';
+        p.innerHTML = c.label ? `<span>${esc(c.label)}</span>` : '';
+        pointsEl.appendChild(p);
+        setTimeout(() => { p.remove(); update(); }, 20000);
+      } else addCard(c);
+    });
+    while (document.querySelectorAll('.card').length > 6) document.querySelector('.card').remove();   // never a wall of cards
+    if (data.caption) { $('caption').textContent = data.caption; capWrap.hidden = false; }
+    showBubble(data.bubble, data.buddy);
+    if (data.speak) speak(data.speakText || data.caption);
+    update();
+  }
+
+  // Click-through except over the cards and the caption.
+  document.addEventListener('mousemove', (e) => {
+    const over = !!(e.target.closest && e.target.closest('.card, #captionWrap'));
+    if (over !== interactive) { interactive = over; if (desk) desk.overlayInteractive(over); }
+  });
+
+  window.__overlay = { show, clearAll, count: () => document.querySelectorAll('.card').length };
+  if (desk) { desk.onOverlayShow(show); desk.onOverlayClear(clearAll); }
+})();

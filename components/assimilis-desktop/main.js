@@ -14,13 +14,14 @@ const { spawn, exec } = require('child_process');
 const os = require('os');
 const crypto = require('crypto');
 const link = require('./lib/link');
+const cards = require('./lib/cards');
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
 const PARTITION = 'persist:assimilis';
 let settingsFile = '';
 let settings = core.cleanSettings(null);
-let buddyWin = null, quickWin = null, worldWin = null, setupWin = null, tray = null;
+let buddyWin = null, quickWin = null, worldWin = null, setupWin = null, tray = null, overlayWin = null;
 let followTimer = null, quitting = false, asking = false, quickBottom = 0, quickMovedByUs = 0;
 
 const webPrefs = (extra) => Object.assign({
@@ -136,7 +137,8 @@ async function worldReady(timeoutMs = 30000) {
   return { ok: false, error: 'Assimilis did not answer. Check the address and your connection.' };
 }
 
-async function ask(text) {
+async function ask(text, opts) {
+  opts = opts || {};
   const q = core.cleanQuestion(text);
   if (!q) return { ok: false, error: 'Type or say something first.' };
   if (asking) return { ok: false, error: 'Still answering the last one (Esc stops it).' };
@@ -145,10 +147,13 @@ async function ask(text) {
   asking = true;
   buddySay('buddy:thinking', true);
   try {
-    const answer = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.ask(${JSON.stringify(q)})`, true);
-    const out = String(answer || '').trim() || 'Done.';
-    if (!quickWin || !quickWin.isVisible()) notify(out);
-    return { ok: true, answer: out };
+    // The hint (hidden in the World's chat) lets the agent add on-screen cards: timeline, photo, note, list, point.
+    const answer = await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.ask(${JSON.stringify(q + '\n' + cards.HINT)})`, true);
+    const parsed = cards.extractCards(answer);
+    const out = parsed.text || 'Done.';
+    showOnScreen(parsed, !!(opts.voice || settings.speakAll));
+    if (!opts.quiet && (!quickWin || !quickWin.isVisible())) notify(out);
+    return { ok: true, answer: out, cards: parsed.cards.length };
   } catch (e) {
     return { ok: false, error: core.friendlyError((e && e.message) || e, 'answers') };
   } finally {
@@ -157,6 +162,36 @@ async function ask(text) {
     buddySay('buddy:react', 'answer');
   }
 }
+
+// ---------- On-screen explanations (cards, caption, speech bubble, pointing) ----------
+function createOverlay() {
+  const area = screen.getPrimaryDisplay().workArea;
+  overlayWin = new BrowserWindow({
+    x: area.x, y: area.y, width: area.width, height: area.height, transparent: true, frame: false, resizable: false,
+    movable: false, skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false,
+    backgroundColor: '#00000000', title: 'Assimilis overlay', webPreferences: localPrefs()
+  });
+  overlayWin.setAlwaysOnTop(true, 'screen-saver');
+  overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlayWin.setIgnoreMouseEvents(true, { forward: true });           // click-through, except over cards (renderer)
+  overlayWin.loadFile(path.join(APP_DIR, 'overlay.html'));
+  overlayWin.once('ready-to-show', () => overlayWin.showInactive());
+  overlayWin.on('closed', () => { overlayWin = null; });
+}
+function showOnScreen(parsed, speakIt) {
+  if (!overlayWin) createOverlay();
+  const send = () => {
+    const area = overlayWin.getBounds();
+    let buddy = null;
+    if (buddyWin && buddyWin.isVisible()) { const b = buddyWin.getBounds(); buddy = { x: b.x - area.x, y: b.y - area.y, width: b.width, height: b.height }; }
+    overlayWin.webContents.send('overlay:show', {
+      cards: parsed.cards, caption: parsed.caption, bubble: cards.firstSentence(parsed.text), buddy,
+      speak: speakIt, speakText: cards.speakable(parsed.text)
+    });
+  };
+  if (overlayWin.webContents.isLoading()) overlayWin.webContents.once('did-finish-load', send); else send();
+}
+function clearScreen() { if (overlayWin) overlayWin.webContents.send('overlay:clear'); }
 
 async function stopAsking() {
   if (!worldWin) return false;
@@ -244,6 +279,9 @@ function refreshTray() {
     { label: 'Size', submenu: sizes },
     { type: 'separator' },
     { label: 'Settings (address, shortcuts)…', click: showSetup },
+    { label: 'Clear the screen (cards and caption)', click: clearScreen },
+    { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
+    { type: 'separator' },
     { label: linkStatus, enabled: false },
     { label: 'Link this PC now', click: () => { linkRegistered = false; linkReloaded = false; linkStale = 0; linkTick().catch(() => {}); } },
     { label: 'Check for updates (version ' + app.getVersion() + ')', click: () => checkForUpdates(true).catch(() => {}) },
@@ -374,7 +412,7 @@ function linkRun(kind, value) {
   if (kind === 'open_url') return shell.openExternal(value).then(() => 'Opened ' + value);
   if (kind === 'open_path') return shell.openPath(value).then((err) => { if (err) throw new Error(err); return 'Opened ' + value; });
   if (kind === 'notify') { notify(value); return Promise.resolve('Shown.'); }
-  if (kind === 'ask') return ask(value).then((r) => (r.ok ? r.answer : Promise.reject(new Error(r.error))));
+  if (kind === 'ask') return ask(value, { quiet: true }).then((r) => (r.ok ? r.answer : Promise.reject(new Error(r.error))));
   if (kind === 'status') return Promise.resolve(`${os.hostname()} · ${process.platform} ${os.release()} · Assimilis Desktop ${app.getVersion()} · up ${Math.round(os.uptime() / 3600)} h`);
   if (kind === 'shell') return new Promise((resolve) => {
     exec(value, { timeout: 60000, maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
@@ -409,7 +447,11 @@ function fromLocal(e) {
   const url = e.senderFrame && e.senderFrame.url;
   return typeof url === 'string' && url.startsWith('file://');
 }
-ipcMain.handle('assimilis:ask', (e, text) => fromLocal(e) ? ask(text) : null);
+ipcMain.handle('assimilis:ask', (e, text, opts) => fromLocal(e) ? ask(text, { voice: !!(opts && opts.voice) }) : null);
+ipcMain.on('assimilis:overlay-interactive', (e, on) => {
+  if (!fromLocal(e) || !overlayWin) return;
+  overlayWin.setIgnoreMouseEvents(!on, { forward: true });
+});
 ipcMain.handle('assimilis:stop', (e) => fromLocal(e) ? stopAsking() : null);
 ipcMain.handle('assimilis:transcribe', (e, b64, mime) => fromLocal(e) ? transcribe(b64, mime) : null);
 ipcMain.handle('assimilis:settings', (e) => fromLocal(e) ? { origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS } : null);
