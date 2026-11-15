@@ -95,3 +95,8 @@ test('buttons cards: yes/no and follow-ups are checked (https links only)', () =
   const p = require('../lib/cards').extractCards('Shall I? <desktop_cards>{"cards":[{"type":"buttons","text":"Play the next one?","items":[{"label":"Yes","ask":"yes, play the next one"},{"label":"No"},{"label":"Open","open":"javascript:alert(1)"},{"label":"Copy link","copy":"https://x.example"},{"label":"Fifth"}]}]}</desktop_cards>');
   assert.deepStrictEqual(p.cards[0].items, [{ label: 'Yes', ask: 'yes, play the next one' }, { label: 'No', ask: 'No' }, { label: 'Open', ask: 'Open' }, { label: 'Copy link', copy: 'https://x.example' }]);
 });
+
+test('line charts: numbers only, 1-3 lines', () => {
+  const p = require('../lib/cards').extractCards('Up. <desktop_cards>{"cards":[{"type":"line","title":"steps","unit":"k","labels":["Mon","Tue","Wed"],"series":[{"name":"me","values":[3,5,4]},{"name":"bad","values":[1,"x"]},{"name":"one","values":[2]}]}]}</desktop_cards>');
+  assert.deepStrictEqual(p.cards[0], { type: 'line', title: 'steps', unit: 'k', labels: ['Mon', 'Tue', 'Wed'], series: [{ name: 'me', values: [3, 5, 4] }] });
+});

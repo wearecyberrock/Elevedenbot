@@ -358,6 +358,14 @@ const WORLD = `<!doctype html><title>World</title><script>
     assert.equal((await q2.evaluate(() => window.assimilisDesktop.settings())).fullAuto, true);
     assert.equal((await q2.evaluate(() => window.assimilisDesktop.usage())).fullAuto, true);
     console.log('ok Full Auto: one switch, shown on the eye and in the quick box');
+
+    // Check my setup: every ability gets a row (on this Linux test box some say what to fix).
+    const rows = await app2.evaluate(async ({ ipcMain }) => new Promise((resolve) => {
+      ipcMain.emit('assimilis:test-check', { senderFrame: { url: 'file:///x' } }, resolve);
+    }));
+    assert.ok(rows.length >= 9 && rows.some((r) => /^✓ Brain/.test(r[0])) && rows.some((r) => /^✓ Seeing the screen/.test(r[0])), JSON.stringify(rows));
+    await (await find2('overlay.html')).waitForFunction(() => /setup check/.test(document.body.textContent), null, { timeout: 8000 });
+    console.log('ok Check my setup: every ability tested, with the fix for each one that fails');
   } finally {
     await app2.close().catch(() => {});
     model.close();

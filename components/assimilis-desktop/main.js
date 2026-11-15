@@ -123,7 +123,13 @@ function setFollow(on) {
 function buddySay(channel, value) { if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send(channel, value); }
 // The character's mood: happy, surprised, concerned, determined, listening, speaking, sleepy (ms = how long).
 let moodNow = '';
-function mood(name, ms) { moodNow = name || ''; buddySay('buddy:mood', name ? { name, ms: ms || 0 } : null); }
+// Hide when idle (optional): Jarvis fades after a minute with nothing to do and comes back when it is needed.
+let lastJarvisAt = Date.now();
+function jarvisActive() {
+  lastJarvisAt = Date.now();
+  if (settings.visible && buddyWin && !buddyWin.isDestroyed() && !buddyWin.isVisible()) { buddyWin.showInactive(); applyFollow(); }
+}
+function mood(name, ms) { if (name) jarvisActive(); moodNow = name || ''; buddySay('buddy:mood', name ? { name, ms: ms || 0 } : null); }
 // While it works, the character hops beside each spot it clicks, then goes home.
 let hopHome = null, hopping = false;
 async function hopTo(x, y) {
@@ -988,6 +994,7 @@ function overlayOnDisplay(d) {
   if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height) overlayWin.setBounds(a);
 }
 function showOnScreen(parsed, speakIt) {
+  jarvisActive();
   if (settings.visualPanels === false && parsed && parsed.cards) parsed = Object.assign({}, parsed, { cards: parsed.cards.filter((c) => c.type === 'point' || c.type === 'reminders') });
   if (!overlayWin) createOverlay();
   const cursor = screen.getCursorScreenPoint();
@@ -1108,6 +1115,7 @@ function localAnswer(text) {
     showOnScreen({ cards: [], caption: 'Snoozed for ' + snooze + ' min: ' + r.text, text: '' }, false);
     return { ok: true, answer: 'Snoozed for ' + snooze + ' minutes.' };
   }
+  if (/^(check|test) (my |the )?(setup|set ?up|everything)\b/i.test(t)) { checkSetup().catch(() => {}); return { ok: true, answer: 'Checking your setup now.' }; }
   if (/^(show|what are) (me )?(my |the |your )?(shortcuts|keyboard shortcuts|hotkeys)\b/i.test(t)) { showShortcuts(); return { ok: true, answer: 'Here are your shortcuts.' }; }
   if (/^(new conversation|start over|new chat|clear (the )?(chat|conversation))\b/i.test(t)) { chatHistory.clear(); saveChat(); showOnScreen({ cards: [], caption: 'New conversation.', text: '' }, false); return { ok: true, answer: 'New conversation.' }; }
   if (/^(what do you (remember|know) about me|show (me )?(your|my) memor(y|ies))\b/i.test(t)) {
@@ -1270,6 +1278,7 @@ function createQuick() {
   quickWin.on('closed', () => { quickWin = null; });
 }
 function showQuick(listen, extra) {
+  jarvisActive();
   if (!settings.origin && !localUsable() && !brainIsHere()) { showSetup(); return; }
   if (!quickWin) createQuick();
   const cursor = screen.getCursorScreenPoint();
@@ -1293,6 +1302,55 @@ function showSetup() {
   });
   setupWin.loadFile(path.join(APP_DIR, 'setup.html'));
   setupWin.on('closed', () => { setupWin = null; });
+}
+
+// Check my setup: every ability, tested on this computer, with the fix for each one that fails.
+async function checkSetup() {
+  const rows = [];
+  const ok = (what, good, detail, fix) => rows.push([(good ? '✓ ' : '✗ ') + what, good ? (detail || 'working') : (fix || detail || 'not working')]);
+  showOnScreen({ cards: [], caption: 'Checking your setup…', text: '' }, false);
+  mood('determined', 6000);
+  // The brain
+  const ready = await brainReady().catch((e) => ({ ok: false, error: String(e) }));
+  ok('Brain', ready.ok, brainIsHere() ? 'Assimilis on this computer' : ready.local ? brainName() : 'your server', ready.error || 'Settings > Brain: choose one and add a key');
+  if (hereAvailable()) ok('Assimilis here', hereState === 'running', 'running', hereState === 'failed' ? 'did not start: Tray > Save diagnostics and send it' : hereState);
+  // Seeing the screen
+  const shot = await screenshot().catch(() => null);
+  ok('Seeing the screen', !!(shot && shot.url && shot.url.length > 2000), shot ? shot.w + '×' + shot.h : '', process.platform === 'darwin' ? 'System Settings > Privacy > Screen Recording: turn on Assimilis' : 'screen capture failed');
+  // Reading buttons in other apps
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    const ui = await readControls();
+    ok('Reading buttons in apps', !!(ui && ui.controls && ui.controls.length), ui ? ui.controls.length + ' controls in ' + (ui.app || 'the front app') : '', process.platform === 'darwin' ? 'System Settings > Privacy > Accessibility: turn on Assimilis' : 'UI Automation did not answer (PowerShell blocked?)');
+  } else ok('Reading buttons in apps', false, '', 'not available on Linux');
+  // Reading words on the screen (Windows OCR)
+  if (process.platform === 'win32' && shot) {
+    const f = path.join(app.getPath('temp'), 'assimilis-check-' + Date.now() + '.jpg');
+    fs.writeFileSync(f, Buffer.from(shot.url.split(',')[1], 'base64'));
+    let words = null;
+    try { const a = ocr.args(f); words = ocr.parse(await runFile(a.file, a.args, a.env)); } catch (_) {} finally { try { fs.unlinkSync(f); } catch (_) {} }
+    ok('Reading words on screen (OCR)', !!(words && words.length), words ? words.length + ' words found' : '', 'Windows Settings > Time & language > Language: add the English language pack (it includes OCR)');
+  }
+  // Hold-to-talk key hook, microphone, shortcuts
+  ok('Hold Ctrl+Alt to talk', !!talkHook || settings.talkHold === false, settings.talkHold === false ? 'turned off' : 'listening for the keys', 'the key hook could not load: use the talk shortcut instead');
+  let mic = '';
+  try { mic = (process.platform === 'win32' || process.platform === 'darwin') ? systemPreferences.getMediaAccessStatus('microphone') : 'granted'; } catch (_) { mic = 'unknown'; }
+  ok('Microphone', mic === 'granted' || mic === 'unknown', mic, process.platform === 'win32' ? 'Windows Settings > Privacy & security > Microphone: let desktop apps use it' : 'System Settings > Privacy > Microphone: turn on Assimilis');
+  const reg = registerShortcuts();
+  ok('Shortcuts', !reg.failed.length, Object.keys(reg.keys).length + ' registered', 'taken by another app: ' + reg.failed.join(', ') + ' (change them in Settings)');
+  // Voice
+  let voiceOk = false, voiceDetail = '';
+  try { voiceOk = !!(await ttsUrl('Check.')); voiceDetail = voiceState.server === 'ok' ? 'natural voice from Assimilis' : voiceState.api === 'ok' ? 'voice from your key' : ''; } catch (_) {}
+  ok('Natural voice', voiceOk, voiceDetail, (voiceState.server && voiceState.server !== 'ok' ? voiceState.server + '. ' : '') + 'Your PC voice is used meanwhile (Tray > Test sound).');
+  // Updates and the link
+  ok('Updates', updateState.state !== 'failed' && updateState.state !== 'unreachable', updateState.state === 'idle' ? 'checks after start-up' : updateState.state, 'could not reach the update page');
+  ok('Link to your devices', !settings.origin || /linked/.test(linkStatus || ''), linkStatus || 'no server address set', linkStatus || 'sign in to your server');
+  ok('Full Auto', true, fullAuto() ? 'ON: everything runs without asking' : 'off (Settings > FULL AUTO)');
+  const bad = rows.filter((r) => r[0].startsWith('✗')).length;
+  showOnScreen({ cards: [{ type: 'table', title: 'setup check', columns: ['ability', 'result / fix'], rows: rows.slice(0, 8) }].concat(rows.length > 8 ? [{ type: 'table', title: 'setup check (more)', columns: ['ability', 'result / fix'], rows: rows.slice(8) }] : []),
+    caption: bad ? bad + ' thing(s) need a fix: see the cards.' : 'Everything works on this computer.', text: bad ? bad + ' things need a fix.' : 'Everything works on this computer.' }, false);
+  mood(bad ? 'concerned' : 'happy', 3000);
+  logAction({ setupCheck: rows.map((r) => r[0]) });
+  return rows;
 }
 
 // Open at login (installed copies only).
@@ -1391,7 +1449,9 @@ function refreshTray() {
     { label: linkStatus, enabled: false },
     { label: 'Link this PC now', click: () => { linkRegistered = false; linkReloaded = false; linkStale = 0; linkTick().catch(() => {}); } },
     { label: 'Open at login', type: 'checkbox', checked: settings.openAtLogin !== false, click: (i) => { settings.openAtLogin = i.checked; save(); applyLogin(); } },
+    { label: 'Hide Jarvis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } },
     { label: 'Listen again after a question', type: 'checkbox', checked: !!settings.autoListen, click: (i) => { settings.autoListen = i.checked; save(); } },
+    { label: 'Check my setup', click: () => checkSetup().catch(() => {}) },
     { label: 'Save diagnostics…', click: () => saveDiagnostics().catch(() => {}) },
     { label: 'Check for updates (version ' + app.getVersion() + ')', click: () => checkForUpdates(true).catch(() => {}) },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
@@ -1783,6 +1843,7 @@ ipcMain.handle('assimilis:usage', async (e) => {
   if (!u) u = usageLib.summary(usageLib.rows(usageFile()));
   return { today: u.today, month: u.month, level: u.level, notes: u.notes || [], model: u.last_model || '', fullAuto: fullAuto() };
 });
+ipcMain.on('assimilis:test-check', (e, done) => { if (fromLocal(e)) checkSetup().then((rows) => typeof done === 'function' && done(rows)).catch(() => typeof done === 'function' && done([])); });
 ipcMain.on('assimilis:test-sound', (e) => { if (fromLocal(e)) testSound().catch(() => {}); });
 ipcMain.handle('assimilis:do', (e, text) => fromLocal(e) ? doTask(core.cleanQuestion(text)) : null);
 ipcMain.handle('assimilis:set-shortcuts', (e, wanted) => {
@@ -1885,6 +1946,9 @@ app.whenReady().then(() => {
   startTalkHook();
   if (!SMOKE) setInterval(updateEsc, 250);
   if (!SMOKE) setInterval(() => reminderTick().catch(() => {}), 15000);
+  if (!SMOKE) setInterval(() => {
+    if (settings.autoHide && buddyWin && buddyWin.isVisible() && !asking && !handsRunning && Date.now() - lastJarvisAt > 60000) { buddyWin.hide(); stopFollow(); }
+  }, 5000);
   if (!SMOKE) setInterval(() => { if (talkHook && !asking && !handsRunning && lastUserInput && Date.now() - lastUserInput > 10 * 60 * 1000 && moodNow !== 'sleepy') mood('sleepy'); }, 30000);
   // Only the one model file, readable by the wake window's speech worker (which runs from a blob: origin).
   protocol.handle('assimilis-model', async () => {

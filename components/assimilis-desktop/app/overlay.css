@@ -120,3 +120,9 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .card.buttons .btns button { pointer-events: auto; cursor: pointer; padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(82,181,143,.6); background: rgba(61,140,110,.25); color: #e8fff4; font: inherit; }
 .card.buttons .btns button:hover, .card.buttons .btns button:focus-visible { background: rgba(61,140,110,.5); outline: none; }
 .card.buttons p { margin: 0 0 6px; }
+
+/* Line charts */
+.card .linechart { width: 100%; height: auto; display: block; }
+.card .linechart text { fill: #9fb3ab; font: 9px ui-monospace, monospace; }
+.card .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; margin-top: 4px; }
+.card .legend i { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; }

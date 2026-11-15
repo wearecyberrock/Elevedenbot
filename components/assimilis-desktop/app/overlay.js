@@ -8,6 +8,21 @@
   let bubbleTimer = 0, interactive = false;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // A small line chart: up to 3 lines, the axis from the lowest to the highest value, labels under it.
+  function lineSvg(c) {
+    const W = 260, H = 120, P = 22, all = c.series.flatMap((s) => s.values);
+    const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1, n = Math.max(...c.series.map((s) => s.values.length));
+    const x = (i) => P + (W - 2 * P) * (n === 1 ? 0.5 : i / (n - 1)), y = (v) => H - P - (H - 2 * P) * ((v - lo) / span);
+    const colors = ['#52b58f', '#e61478', '#d4b483'];
+    const lines = c.series.map((s, k) => `<polyline fill="none" stroke="${colors[k]}" stroke-width="2.2" stroke-linejoin="round" points="${s.values.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>` +
+      s.values.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.4" fill="${colors[k]}"><title>${esc((c.labels[i] || '') + ': ' + v + (c.unit ? ' ' + c.unit : ''))}</title></circle>`).join('')).join('');
+    const step = Math.ceil(n / 6);
+    const labels = c.labels.map((l, i) => (i % step ? '' : `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`)).join('');
+    const axis = `<text x="2" y="${P}" class="ax">${esc(String(+hi.toFixed(2)))}</text><text x="2" y="${H - P}" class="ax">${esc(String(+lo.toFixed(2)))}</text>`;
+    const legend = c.series.length > 1 ? '<div class="legend">' + c.series.map((s, k) => `<span><i style="background:${colors[k]}"></i>${esc(s.name)}</span>`).join('') + '</div>' : '';
+    return `<svg class="linechart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title)}">${axis}${lines}${labels}</svg>${legend}`;
+  }
+
   function cardHtml(c) {
     if (c.type === 'timeline') return `<div class="rail">${c.steps.map((s) => `<div class="step"><i></i><span class="lb">${esc(s.label)}</span><span class="nt">${esc(s.note)}</span></div>`).join('')}</div>`;
     if (c.type === 'photo') return `<img alt="${esc(c.caption)}" referrerpolicy="no-referrer" src="${esc(c.image)}"><div class="cap">${esc(c.caption)}</div>${c.source ? `<div class="src">${esc(c.source)}</div>` : ''}`;
@@ -17,6 +32,7 @@
       const max = Math.max(...c.items.map((i) => i.value)) || 1;
       return c.items.map((i) => `<div class="bar"><span>${esc(i.label)}</span><i style="width:${Math.round(100 * i.value / max)}%"></i><b>${esc(String(i.value))}${esc(c.unit ? ' ' + c.unit : '')}</b></div>`).join('');
     }
+    if (c.type === 'line') return lineSvg(c);
     if (c.type === 'flow') return flowSvg(c);
     if (c.type === 'sources') return '<ul class="src">' + c.items.map((i) => { let host = ''; try { host = new URL(i.url).hostname.replace(/^www\./, ''); } catch (_) {} return `<li><a href="#" data-url="${esc(i.url)}">${esc(i.title)}</a><span>${esc(host)}</span></li>`; }).join('') + '</ul>';
     if (c.type === 'buttons') return (c.text ? `<p>${esc(c.text)}</p>` : '') + '<div class="btns">' + c.items.map((b, i) => `<button type="button" data-b="${i}">${esc(b.label)}</button>`).join('') + '</div>';

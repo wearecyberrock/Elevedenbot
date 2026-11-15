@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SIZES = { small: 72, medium: 112, large: 156 };
+const SIZES = { cursor: 44, small: 72, medium: 112, large: 156 };   // cursor: a tiny Jarvis riding with the pointer
 const DEFAULTS = Object.freeze({
   origin: '',            // the Assimilis server, e.g. https://assimilis.example.com (asked for on first start)
   size: 'medium',        // the character: small | medium | large
@@ -28,6 +28,7 @@ const DEFAULTS = Object.freeze({
   talkHold: true,        // hold Ctrl+Alt to talk, tap for hands-free (global key hook)
   wakeWord: false,       // "Hey Assimilis" (offline model, downloaded once when switched on)
   welcomed: false,       // the first-run guide was finished
+  autoHide: false,       // hide Jarvis after a minute of nothing to do; it comes back when needed
   openAtLogin: true,     // start with the computer (installed copies)
   autoListen: false,     // after a spoken answer that ends in a question, listen again
   lastBriefing: '',      // the day the morning briefing was given
@@ -115,7 +116,7 @@ function sizeOf(name) { return SIZES[name] || SIZES.medium; }
 // One step of the character drifting towards a spot just below-right of the cursor (or the other side near an
 // edge), never under the pointer, always inside the screen's work area. Returns the new top-left corner.
 function followStep(pos, cursor, box, area, ease = 0.18) {
-  const gap = 22;
+  const gap = box <= 48 ? 10 : 22;                 // the cursor size rides right beside the pointer
   let tx = cursor.x + gap;
   let ty = cursor.y + gap;
   if (tx + box > area.x + area.width) tx = cursor.x - gap - box;
@@ -164,6 +165,7 @@ function cleanSettings(obj) {
   if (typeof obj.wakeWord === 'boolean') out.wakeWord = obj.wakeWord;
   if (typeof obj.welcomed === 'boolean') out.welcomed = obj.welcomed;
   if (typeof obj.openAtLogin === 'boolean') out.openAtLogin = obj.openAtLogin;
+  if (typeof obj.autoHide === 'boolean') out.autoHide = obj.autoHide;
   if (typeof obj.autoListen === 'boolean') out.autoListen = obj.autoListen;
   if (typeof obj.offlineSpeech === 'boolean') out.offlineSpeech = obj.offlineSpeech;
   if (typeof obj.lastBriefing === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(obj.lastBriefing)) out.lastBriefing = obj.lastBriefing;

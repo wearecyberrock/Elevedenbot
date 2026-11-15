@@ -17,6 +17,7 @@ const HINT = [
   '{"type":"buttons","title":"…","text":"a question, optional","items":[{"label":"Yes","ask":"what to say for them"},{"label":"Open it","open":"https://…"},{"label":"Copy","copy":"text"}]} (1-4 buttons: yes/no questions, next steps, follow-ups),',
   '{"type":"table","title":"…","columns":["…"],"rows":[["…"]]} (at most 5 columns, 8 rows),',
   '{"type":"bars","title":"…","unit":"…","items":[{"label":"…","value":12}]} (2-8 bars, numbers),',
+  '{"type":"line","title":"…","unit":"…","labels":["Mon","Tue","…"],"series":[{"name":"…","values":[3,5,4]}]} (a trend: 2-24 points, 1-3 lines),',
   '{"type":"flow","title":"…","nodes":[{"id":"a","label":"…","shape":"box|round|diamond"}],"edges":[{"from":"a","to":"b","label":"…"}]} (2-10 nodes),',
   '{"type":"quiz","title":"…","questions":[{"q":"…","options":["…"],"answer":0,"why":"…"}]} (1-5 questions, 2-4 options),',
   '{"type":"maths","title":"…","steps":[{"expr":"2x + 3 = 11","note":"…"}]} (2-10 steps, plain text maths),',
@@ -93,6 +94,14 @@ function cleanCard(c) {
       .map((i) => ({ label: clip(i && i.label, LIMITS.label), value: Number(i && i.value) }))
       .filter((i) => i.label && Number.isFinite(i.value) && i.value >= 0);
     return items.length >= 2 ? { type: 'bars', title: title || 'chart', unit: clip(c.unit, 12), items } : null;
+  }
+  if (c.type === 'line') {
+    const labels = (Array.isArray(c.labels) ? c.labels : []).slice(0, 24).map((l) => clip(l, 12));
+    const series = (Array.isArray(c.series) ? c.series : []).slice(0, 3).map((sr) => ({
+      name: clip(sr && sr.name, 24),
+      values: (Array.isArray(sr && sr.values) ? sr.values : []).slice(0, 24).map(Number)
+    })).filter((sr) => sr.values.length >= 2 && sr.values.every(Number.isFinite));
+    return series.length ? { type: 'line', title: title || 'trend', unit: clip(c.unit, 12), labels, series } : null;
   }
   if (c.type === 'flow') {
     const nodes = (Array.isArray(c.nodes) ? c.nodes : []).slice(0, 10).map((n) => ({ id: clip(n && n.id, 20), label: clip(n && n.label, 28), shape: ['box', 'round', 'diamond'].includes(n && n.shape) ? n.shape : 'box' })).filter((n) => n.id && n.label);
