@@ -38,7 +38,27 @@
     $('baseRow').classList.toggle('hidden', !!p.key && $('provider').value !== 'custom');
   }
   $('provider').addEventListener('change', () => { const p = providers[$('provider').value] || {}; $('model').value = p.model || ''; $('baseUrl').value = p.base || ''; showRows(); });
+  function fillToken(s) {
+    const set = (s && s.keysSet) || {};
+    $('deviceToken').placeholder = set.deviceToken ? 'saved (paste to replace)' : 'paste device token';
+  }
+  $('tokenForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = $('deviceToken').value.trim();
+    if (!val) { $('tmsg').textContent = 'Paste a device token from World Settings > Devices first.'; return; }
+    const r = desk && desk.saveDeviceToken ? await desk.saveDeviceToken(val) : { ok: false, error: 'Run this inside Assimilis Desktop.' };
+    $('deviceToken').value = '';
+    if (r && r.settings) fillToken(r.settings);
+    $('tmsg').textContent = r && r.ok ? 'Device token saved (encrypted).' : ((r && r.error) || 'Could not save device token.');
+  });
+  $('t-clear').addEventListener('click', async () => {
+    const r = desk && desk.saveDeviceToken ? await desk.saveDeviceToken('') : null;
+    $('deviceToken').value = '';
+    if (r && r.settings) fillToken(r.settings);
+    $('tmsg').textContent = 'Device token cleared.';
+  });
   function fillBrain(s) {
+    fillToken(s);
     providers = s.providers || {};
     $('provider').innerHTML = '';
     for (const [id, p] of Object.entries(providers)) { const o = document.createElement('option'); o.value = id; o.textContent = p.label; $('provider').append(o); }
@@ -56,9 +76,25 @@
     document.querySelector('input[name=brain][value=' + (['here', 'local'].includes(s.brain) ? s.brain : 'server') + ']').checked = true;
     showRows();
   }
+  const DEFAULT_CHORDS = [
+    { id: 'rctrl', label: 'Right Ctrl' },
+    { id: 'ctrl+win', label: 'Ctrl+Win' },
+    { id: 'ctrl+alt', label: 'Ctrl+Alt' },
+    { id: 'rshift', label: 'Right Shift' }
+  ];
+  function syncChordLabels(chords, selectedId) {
+    const found = (chords || DEFAULT_CHORDS).find((c) => c.id === selectedId) || DEFAULT_CHORDS[0];
+    if ($('talkChordLabel')) $('talkChordLabel').textContent = found.label;
+    if ($('keysTalkChord')) $('keysTalkChord').textContent = found.label;
+  }
   function fillJarvis(s) {
     document.querySelector('input[name=hands][value=' + (s.handsMode === 'ask' ? 'ask' : 'auto') + ']').checked = true;
-    for (const id of ['fullAuto', 'allowExplicit', 'speakAll', 'visualPanels', 'talkHold', 'wakeWord']) $(id).checked = !!s[id];
+    for (const id of ['fullAuto', 'allowExplicit', 'speakAll', 'visualPanels', 'talkHold', 'wakeWord', 'hideFromCapture']) $(id).checked = !!s[id];
+    const chords = s.talkChords || DEFAULT_CHORDS;
+    $('talkChord').innerHTML = '';
+    for (const c of chords) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; $('talkChord').append(o); }
+    $('talkChord').value = s.talkChord || 'rctrl';
+    syncChordLabels(chords, $('talkChord').value);
     $('persona').innerHTML = '';
     for (const [id, p] of Object.entries(s.personas || {})) { const o = document.createElement('option'); o.value = id; o.textContent = p.label; $('persona').append(o); }
     $('persona').value = s.voicePersona || 'jarvis-uk';
@@ -88,9 +124,13 @@
   const jarvisPatch = () => ({
     handsMode: (document.querySelector('input[name=hands]:checked') || {}).value || 'auto',
     fullAuto: $('fullAuto').checked, allowExplicit: $('allowExplicit').checked, speakAll: $('speakAll').checked, visualPanels: $('visualPanels').checked,
-    talkHold: $('talkHold').checked, wakeWord: $('wakeWord').checked, voicePersona: $('persona').value
+    talkChord: $('talkChord').value, talkHold: $('talkHold').checked, wakeWord: $('wakeWord').checked, hideFromCapture: $('hideFromCapture').checked, voicePersona: $('persona').value
   });
-  $('jarvisForm').addEventListener('change', async () => { const r = desk && await desk.saveJarvis(jarvisPatch()); jmsg.textContent = r && r.ok ? 'Saved.' : 'Could not save.'; });
+  $('jarvisForm').addEventListener('change', async () => {
+    syncChordLabels(null, $('talkChord').value);
+    const r = desk && await desk.saveJarvis(jarvisPatch());
+    jmsg.textContent = r && r.ok ? 'Saved.' : 'Could not save.';
+  });
   $('jarvisForm').addEventListener('submit', (e) => e.preventDefault());
   $('j-hear').addEventListener('click', () => { if (desk) desk.testSound(); jmsg.textContent = 'Listen… a sound check card follows on the screen.'; });
   // Memory: each fact with its own Forget button.

@@ -14722,31 +14722,45 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   // ---- The agent link (plan step 2): your devices send each other commands; Ask mode by default ----
-  let settingsDevices = null;
-  const LINK_KINDS = [['open_url', 'Open a link'], ['notify', 'Show a message'], ['open_path', 'Open a file or app'], ['shell', 'Run a command'], ['status', 'Status']];
+  let settingsDevices = null, newDeviceToken = '';
+  const LINK_KINDS = [['chat', 'Send text message'], ['open_url', 'Open a link'], ['notify', 'Show a message'], ['open_path', 'Open a file or app'], ['shell', 'Run a command'], ['status', 'Status']];
   function devicesHtml() {
     if (!settingsDevices) return loadingHtml('Loading…', 'p', 'o-muted');
     const devs = settingsDevices.devices || [];
+    const tokens = settingsDevices.tokens || [];
     const icon = (p) => ({ windows: 'Windows', mac: 'Mac', linux: 'Linux', android: 'Android', ios: 'iPhone', server: 'Server', web: 'Browser' }[p] || p);
     const rows = devs.map((d) => `<div class="aw-set-row"><span><i class="aw-dot${d.online ? ' on' : ''}" title="${d.online ? 'online' : 'offline'}"></i>${escHtml(d.name)} <small class="o-muted">${escHtml(icon(d.platform))}</small></span>
         ${d.id === 'server' ? '<span class="o-muted">always here</span>' : `<div class="aw-theme-row">
           <button type="button" class="aw-btn${d.mode !== 'auto' ? ' on' : ''}" onclick="AssimilisWorld.setDeviceMode('${escHtml(d.id)}','ask')" title="Every command waits for OK on that device">Ask</button>
           <button type="button" class="aw-btn${d.mode === 'auto' ? ' on' : ''}" onclick="AssimilisWorld.setDeviceMode('${escHtml(d.id)}','auto')" title="Safe commands run at once; running programs still asks">Auto</button>
           <button type="button" class="aw-btn" onclick="AssimilisWorld.removeDevice('${escHtml(d.id)}')" title="Unlink">${svgIcon('close', 12)}</button></div>`}</div>`).join('');
-    const recent = (settingsDevices.recent || []).slice(0, 8).map((m) => `<li><b>${escHtml(m.kind)}</b> → ${escHtml(m.to)} · <span class="aw-link-state ${escHtml(m.state)}">${escHtml(m.state)}</span>${m.output ? `<pre>${escHtml(String(m.output).slice(0, 600))}</pre>` : ''}</li>`).join('');
-    return `${rows || '<p class="o-muted">No devices yet. Install Assimilis Desktop (or the phone app) and sign in: it links itself.</p>'}
+    const recent = (settingsDevices.recent || []).slice(0, 8).map((m) => {
+      const txt = m.payload && m.payload.text ? ': ' + String(m.payload.text).slice(0, 140) : '';
+      return `<li><b>${escHtml(m.kind)}</b> ${escHtml(m.from || '')} → ${escHtml(m.to)} · <span class="aw-link-state ${escHtml(m.state)}">${escHtml(m.state)}</span>${txt ? ` <span>${escHtml(txt)}</span>` : ''}${m.output ? `<pre>${escHtml(String(m.output).slice(0, 600))}</pre>` : ''}</li>`;
+    }).join('');
+    const tokenRows = tokens.map((t) => `<div class="aw-set-row"><span>${escHtml(t.name)} <code class="o-muted">${escHtml(t.prefix)}…</code></span><button type="button" class="aw-btn" onclick="AssimilisWorld.revokeDeviceToken('${escHtml(t.id)}')">Revoke</button></div>`).join('');
+    const createdBanner = newDeviceToken ? `<div class="aw-set-row" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 10px;border:1px solid var(--accent,#52b58f);border-radius:8px;margin:8px 0"><span><b>Copy this device token now</b> (shown once):</span><div class="aw-theme-row"><code id="awNewDeviceToken" style="word-break:break-all;flex:1">${escHtml(newDeviceToken)}</code><button type="button" class="aw-btn primary" onclick="AssimilisWorld.copyDeviceToken()">Copy</button></div></div>` : '';
+    return `${rows || '<p class="o-muted">No devices yet. Create a token below and paste it into Assimilis Desktop Settings to link without a browser window.</p>'}
       <form class="aw-set-agent" onsubmit="event.preventDefault();AssimilisWorld.sendDeviceCommand(this)">
         <label>Device<select name="to">${[...devs.filter((d) => d.id !== 'server'), ...devs.filter((d) => d.id === 'server')].map((d) => `<option value="${escHtml(d.id)}">${escHtml(d.name)}</option>`).join('')}</select></label>
         <label>What<select name="kind">${LINK_KINDS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
-        <label style="grid-column:1/-1">Details<input name="text" maxlength="4000" placeholder="e.g. https://youtube.com, or a command line"></label>
+        <label style="grid-column:1/-1">Details<input name="text" maxlength="4000" placeholder="e.g. a text message, https://youtube.com, or a command line"></label>
         <button type="submit" class="aw-btn primary">Send</button>
       </form>
+      <div style="margin-top:12px;border-top:1px solid rgba(255,255,255,.08);padding-top:10px">
+        <form class="aw-set-row" onsubmit="event.preventDefault();AssimilisWorld.createDeviceToken(this)">
+          <span>Desktop device token</span>
+          <div class="aw-theme-row"><input name="name" class="aw-input" maxlength="60" placeholder="e.g. Home PC"><button type="submit" class="aw-btn primary">Create token</button></div>
+        </form>
+        ${createdBanner}
+        ${tokenRows || '<p class="o-muted">No device tokens yet.</p>'}
+      </div>
       ${recent ? `<ul class="aw-link-recent">${recent}</ul>` : ''}
-      <p class="o-muted">Commands from another device wait for your OK on the device that runs them (Ask). In Auto, links, files and messages run at once, but running a program still asks.</p>`;
+      <p class="o-muted">Commands from another device wait for your OK on the device that runs them (Ask). In Auto, links, files and messages run at once, but running a program still asks. Text messages appear directly in the floating chat.</p>`;
   }
   async function loadDevices() {
-    try { settingsDevices = (await assimilisApi('/api/device-link', { op: 'list' })) || { devices: [] }; }
-    catch (_) { settingsDevices = { devices: [], recent: [] }; }
+    try { settingsDevices = (await assimilisApi('/api/device-link', { op: 'list' })) || { devices: [], tokens: [] }; }
+    catch (_) { settingsDevices = { devices: [], recent: [], tokens: [] }; }
   }
 
   // ---- Usage and Full Auto (owner, 2026-11-15): a meter above the prompt bar, a Usage page, one Full Auto switch ----
@@ -15358,6 +15372,30 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (!confirm('Unlink this device? It links itself again the next time it signs in.')) return;
       try { await assimilisApi('/api/device-link', { op: 'remove', device: id }); } catch (e) { toast(e.message || String(e)); }
       await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
+    },
+    async createDeviceToken(form) {
+      const name = form && form.name ? form.name.value.trim() : '';
+      try {
+        const res = await assimilisApi('/api/device-link', { op: 'token_create', name: name || 'Desktop' });
+        newDeviceToken = (res && res.token) || '';
+        if (form && form.name) form.name.value = '';
+        await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
+        toast('Device token created. Copy it now.');
+      } catch (e) { toast('Could not create token: ' + (e.message || String(e))); }
+    },
+    async revokeDeviceToken(id) {
+      if (!confirm('Revoke this device token? Desktops using it will stop receiving messages.')) return;
+      try {
+        await assimilisApi('/api/device-link', { op: 'token_revoke', id });
+        newDeviceToken = '';
+        await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
+        toast('Token revoked');
+      } catch (e) { toast('Could not revoke token: ' + (e.message || String(e))); }
+    },
+    async copyDeviceToken() {
+      if (!newDeviceToken) return;
+      try { await navigator.clipboard.writeText(newDeviceToken); toast('Token copied'); }
+      catch (_) { toast('Select and copy the token above'); }
     },
     async saveFallbackChain() {
       const chain = [...document.querySelectorAll('#worldSettings select.aw-fallback')]

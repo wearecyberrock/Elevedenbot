@@ -28,9 +28,15 @@ test('a stable, safe device id', () => {
   assert.equal(link.platformName('win32'), 'windows');
 });
 
-test('the desktop polls through the signed-in World, asks with a dialog, and reports back', () => {
+test('the desktop polls /api/device-link over HTTPS with a device token, handles chat, and removes hidden VPS windows', () => {
+  assert.deepEqual(link.check({ kind: 'chat', payload: { text: 'hello desktop' } }), { ok: true, value: 'hello desktop' });
+  assert.equal(link.check({ kind: 'chat', payload: { text: '   ' } }).ok, false);
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  assert.match(main, /window\.AssimilisWorld\.deviceLink\(/);
+  assert.ok(!/createVpsWin|vpsWin|linkWin\(/.test(main));
+  assert.match(main, /origin \+ '\/api\/device-link'/);
+  assert.match(main, /authorization: 'Bearer ' \+ token/);
+  assert.match(main, /role: 'vps-in', label: 'from VPS'/);
+  assert.match(main, /role: 'vps-out', label: 'to VPS'/);
   assert.match(main, /if \(mode !== 'full' && link\.needsApproval\(msg\.kind, mode\)\) \{\s*const r = await dialog\.showMessageBox/);   // Full Auto skips the dialog
   assert.match(main, /buttons: \['Allow', 'Decline'\], defaultId: 1, cancelId: 1/);   // Decline is the default
   assert.match(main, /exec\(value, \{ timeout: 60000/);

@@ -1,10 +1,11 @@
-// The quick box: type (or hold the mic and talk), Enter asks the World, the answer shows underneath.
+// Floating chat window: keeps conversation history, streams replies with a typing animation, and talks to your VPS.
 (function () {
   'use strict';
   const desk = window.assimilisDesktop;
   const $ = (id) => document.getElementById(id);
   const q = $('q'), form = $('form'), mic = $('mic'), status = $('status'), answer = $('answer'), card = $('card');
   let busy = false, rec = null, chunks = [], stream = null, holding = false, areaMode = false;
+  let typingEl = null, typingBody = null;
 
   const fit = () => {
     q.style.height = 'auto';
@@ -12,6 +13,81 @@
     if (desk) desk.setQuickHeight(card.getBoundingClientRect().height + 18);
   };
   const say = (text) => { status.textContent = text || ''; fit(); };
+  const scrollBottom = () => { answer.scrollTop = answer.scrollHeight; };
+
+  function labelFor(item) {
+    if (item && item.label) return item.label;
+    const r = (item && item.role) || 'assistant';
+    if (r === 'user') return 'You';
+    if (r === 'vps-in') return 'from VPS';
+    if (r === 'vps-out') return 'to VPS';
+    if (r === 'error') return 'Error';
+    return 'Assimilis';
+  }
+
+  function makeBubble(item) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg ' + String(item.role || 'assistant').replace(/[^a-z0-9-]/gi, '');
+    if (item.id) wrap.dataset.id = item.id;
+    const meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.textContent = labelFor(item);
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    body.textContent = String(item.text || '');
+    wrap.append(meta, body);
+    return wrap;
+  }
+
+  function appendBubble(item) {
+    if (!item || !item.text) return;
+    if (item.id && answer.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) return;
+    if (typingEl && item.role !== 'user' && item.role !== 'vps-in' && item.role !== 'vps-out') hideTyping();
+    const node = makeBubble(item);
+    if (typingEl && typingEl.parentNode === answer) answer.insertBefore(node, typingEl);
+    else answer.append(node);
+    answer.hidden = false;
+    scrollBottom();
+    fit();
+  }
+
+  function showTyping() {
+    if (!typingEl) {
+      typingEl = document.createElement('div');
+      typingEl.className = 'msg typing';
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      meta.textContent = 'Assimilis';
+      typingBody = document.createElement('div');
+      typingBody.className = 'msg-body';
+      typingBody.innerHTML = '<span class="typing-dots" aria-label="Thinking"><span></span><span></span><span></span></span>';
+      typingEl.append(meta, typingBody);
+      answer.append(typingEl);
+    }
+    answer.hidden = false;
+    scrollBottom();
+    fit();
+  }
+
+  function hideTyping() {
+    if (typingEl && typingEl.parentNode) typingEl.remove();
+    typingEl = null;
+    typingBody = null;
+    if (!answer.children.length) answer.hidden = true;
+  }
+
+  async function loadHistory() {
+    if (!desk || !desk.chatHistory) return;
+    const items = await desk.chatHistory().catch(() => []);
+    answer.innerHTML = '';
+    typingEl = null; typingBody = null;
+    for (const item of items || []) {
+      if (item && item.text) answer.append(makeBubble(item));
+    }
+    answer.hidden = !answer.children.length;
+    scrollBottom();
+    fit();
+  }
 
   // The usage meter and the FULL AUTO chip (refreshed when the box opens and after each answer).
   async function meter() {
@@ -28,25 +104,56 @@
     t.title = (u.notes || []).join('. ') || ('This month: ' + k(u.month.tokens) + ' tokens');
     el.append(t);
   }
-  if (desk && desk.onQuickOpen) desk.onQuickOpen(() => meter());
-  setTimeout(meter, 300);
-  if (desk && desk.onPartial) desk.onPartial((t) => { if (busy && t) { say(''); answer.textContent = t; answer.hidden = false; fit(); } });
+
+  if (desk && desk.onPartial) {
+    desk.onPartial((t) => {
+      if (!busy || !t) return;
+      say('');
+      showTyping();
+      if (typingBody) typingBody.textContent = t;
+      scrollBottom();
+      fit();
+    });
+  }
+  if (desk && desk.onChatAppend) desk.onChatAppend((item) => appendBubble(item));
+  if (desk && desk.onChatCleared) desk.onChatCleared(() => { answer.innerHTML = ''; typingEl = null; typingBody = null; answer.hidden = true; say(''); fit(); });
+
   async function send(byVoice) {
     const text = q.value.trim();
     if ((!text && !areaMode) || busy || !desk) return;
     areaMode = false;
     busy = true;
-    say('Thinking…');
-    answer.hidden = true; answer.textContent = '';
+    q.value = '';
+    say('');
+    showTyping();
     const res = await desk.ask(text, { voice: byVoice === true }).catch((e) => ({ ok: false, error: String(e) }));
     busy = false;
+    hideTyping();
     meter();
-    if (res && res.ok) { q.value = ''; say(res.cards ? 'More on your screen: ' + res.cards + ' card' + (res.cards === 1 ? '' : 's') + '.' : ''); answer.textContent = res.answer; answer.hidden = false; }
-    else say((res && res.error) || 'Something went wrong.');
+    if (res && res.ok) {
+      say(res.cards ? 'More on your screen: ' + res.cards + ' card' + (res.cards === 1 ? '' : 's') + '.' : '');
+    } else {
+      if (res && res.error && !answer.children.length) say(res.error);
+      else if (res && res.error) say(res.error);
+    }
     fit();
+    q.focus();
   }
 
-  // ---- Voice: record here, transcribe on the Assimilis server, then ask. ----
+  async function sendVps() {
+    const text = q.value.trim();
+    if (!text || busy || !desk || !desk.sendToVps) return;
+    busy = true;
+    say('Sending to VPS…');
+    const res = await desk.sendToVps(text).catch((e) => ({ ok: false, error: String(e) }));
+    busy = false;
+    if (res && res.ok) { q.value = ''; say('Sent to VPS.'); }
+    else say((res && res.error) || 'Could not send to VPS.');
+    fit();
+    q.focus();
+  }
+
+  // ---- Voice: optional mic button ----
   async function startTalking(byHold) {
     if (rec || busy) return;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
@@ -70,11 +177,11 @@
       if (!res.text.trim()) { say('I did not catch any words.'); return; }
       q.value = (q.value.trim() ? q.value.trim() + ' ' : '') + res.text.trim();
       fit();
-      send(true);                                   // asked by voice: the answer is spoken too
+      send(true);
     };
     rec.start();
     mic.setAttribute('aria-pressed', 'true');
-    if (byHold && !holding) { setTimeout(stopTalking, 250); return; }   // let go while the mic was starting
+    if (byHold && !holding) { setTimeout(stopTalking, 250); return; }
     say('Listening… let go (or press the talk shortcut again) to ask');
   }
   function stopTalking() { if (rec && rec.state !== 'inactive') rec.stop(); }
@@ -84,6 +191,8 @@
   mic.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); rec ? stopTalking() : startTalking(); } });
 
   form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  $('sendVps').addEventListener('click', () => sendVps());
+  $('clear').addEventListener('click', async () => { if (desk && desk.clearChat) await desk.clearChat(); q.focus(); });
   q.addEventListener('input', fit);
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
   document.addEventListener('keydown', (e) => {
@@ -97,14 +206,17 @@
 
   if (desk) {
     desk.onQuickOpen((opts) => {
-      q.focus(); q.select(); fit();
+      meter();
+      q.focus(); q.select(); fit(); scrollBottom();
       areaMode = !!(opts && opts.area);
       if (areaMode) say('The area is attached. Ask about it, or press Enter to have it explained.');
       if (opts && opts.listen) { if (rec) stopTalking(); else startTalking(); }
     });
     desk.settings().then((s) => {
-      if (s && s.shortcuts) $('hint').textContent = `Enter to ask · Esc closes or stops · ${s.shortcuts.talk.replace('CommandOrControl', 'Ctrl')} to talk · drag the top bar to move`;
+      if (s && s.shortcuts) $('hint').textContent = `Enter to send · ${s.shortcuts.ask.replace('CommandOrControl', 'Ctrl')} toggles · Esc closes`;
     });
   }
+  loadHistory();
+  setTimeout(meter, 300);
   fit();
 })();

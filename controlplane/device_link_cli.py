@@ -20,7 +20,7 @@ import urllib.request
 
 BASE = os.environ.get("ASSIMILIS_WEBUI", "http://127.0.0.1:8790")
 OWNER = os.environ.get("ASSIMILIS_OWNER", "SHAKIRCREATOR")
-PAYLOAD_KEY = {"open_url": "url", "open_path": "path", "shell": "command", "notify": "text", "ask": "text", "status": "text"}
+PAYLOAD_KEY = {"chat": "text", "open_url": "url", "open_path": "path", "shell": "command", "notify": "text", "ask": "text", "status": "text"}
 
 
 def call(body):
@@ -35,11 +35,13 @@ def call(body):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["devices", "send", "wait"])
+    ap.add_argument("cmd", choices=["devices", "send", "inbox", "wait"])
     ap.add_argument("args", nargs="*")
     a = ap.parse_args(argv)
     if a.cmd == "devices":
         out = call({"op": "list"})
+    elif a.cmd == "inbox":
+        out = call({"op": "poll", "device": "server"})
     elif a.cmd == "send":
         if len(a.args) < 2:
             ap.error("send <device> <kind> [text]")

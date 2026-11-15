@@ -10,6 +10,7 @@ const assert = require('assert');
 const { _electron: electron } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
+const DEVICE_TOKEN = 'e2e-device-token-123456';
 const WORLD = `<!doctype html><title>World</title><script>
   window.asked = [];
   window.AssimilisWorld = {
@@ -32,18 +33,8 @@ const WORLD = `<!doctype html><title>World</title><script>
       await new Promise((r) => setTimeout(r, 300));
       if (/first question today/.test(t)) window.briefed = (window.briefed || 0) + 1;
       if (/remind me/.test(t)) return 'Okay, I will remind you. <desktop_cards>{"cards":[{"type":"remind","text":"stretch","in":"in 3 seconds"}]}</desktop_cards>';
-      if (/black hole/.test(t)) return 'A black hole is a collapsed star. <desktop_cards>{"caption":"The edge is the event horizon.","cards":[{"type":"timeline","title":"timeline","steps":[{"label":"Star"},{"label":"Black hole"}]},{"type":"note","title":"analogy","text":"Like a waterfall.","icon":"W"}]}</desktop_cards>';
+      if (/black hole/.test(t)) return 'A black hole is a collapsed star. <desktop_cards>{"caption":"The edge is the event horizon.","cards":[{"type":"timeline","title":"timeline","steps":[{"label":"Massive Star","note":"Burns hydrogen rapidly in the core before collapsing inward"},{"label":"Supernova & Event Horizon","note":"Outer layers rebound while the core crushes past the Schwarzschild radius"},{"label":"Black hole","note":"Gravity prevents light from escaping"}]},{"type":"note","title":"analogy","text":"Like a waterfall.","icon":"W"}]}</desktop_cards>';
       return 'Echo: ' + t.split('\\n<desktop_hint>')[0];
-    },
-    linkCalls: [], linkSent: false,
-    async deviceLink(op, body) {
-      this.linkCalls.push({ op, body });
-      if (op === 'poll') {
-        if (this.linkSent) return { messages: [], mode: 'auto' };
-        this.linkSent = true;
-        return { mode: 'auto', messages: [{ id: 'm1', kind: 'status', from: 'world', payload: {} }] };
-      }
-      return { ok: true };
     },
     ttsCalls: 0,
     async tts(text) { this.ttsCalls++; return 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; },
@@ -58,7 +49,51 @@ const WORLD = `<!doctype html><title>World</title><script>
 </script>`;
 
 (async () => {
-  const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(WORLD); });
+  const serverLinkCalls = [];
+  const vpsInbox = [];
+  let linkPollSent = false;
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/api/device-link') {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        res.setHeader('content-type', 'application/json; charset=utf-8');
+        if (req.headers.authorization !== 'Bearer ' + DEVICE_TOKEN) {
+          res.statusCode = 401;
+          res.end(JSON.stringify({ ok: false, error: 'Invalid device token.' }));
+          return;
+        }
+        const j = JSON.parse(body || '{}');
+        serverLinkCalls.push(j);
+        if (j.op === 'register') {
+          res.end(JSON.stringify({ ok: true, id: j.device, mode: 'auto', full_auto: false }));
+          return;
+        }
+        if (j.op === 'poll') {
+          if (linkPollSent) { res.end(JSON.stringify({ mode: 'auto', full_auto: false, messages: [] })); return; }
+          linkPollSent = true;
+          res.end(JSON.stringify({
+            mode: 'auto',
+            full_auto: false,
+            messages: [
+              { id: 'm1', kind: 'status', from: 'world', payload: {} },
+              { id: 'm-chat-1', kind: 'chat', from: 'server', payload: { text: 'Hello from your VPS!' } }
+            ]
+          }));
+          return;
+        }
+        if (j.op === 'send') {
+          vpsInbox.push(j);
+          res.end(JSON.stringify({ ok: true, id: 'm-out-' + vpsInbox.length }));
+          return;
+        }
+        res.end(JSON.stringify({ ok: true }));
+      });
+      return;
+    }
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end(WORLD);
+  });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://localhost:${server.address().port}`;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-e2e-'));
@@ -92,9 +127,21 @@ const WORLD = `<!doctype html><title>World</title><script>
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
     await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:quick', { senderFrame: { url: 'file:///x' } }, false));
     const quick = await find('quick.html');
-    const answer = await quick.evaluate(() => window.assimilisDesktop.ask('hello there'));
+    const st0 = await quick.evaluate(() => window.assimilisDesktop.settings());
+    assert.strictEqual(st0.talkChord, 'rctrl');
+    assert.strictEqual(st0.hideFromCapture, false);
+    if (process.env.ASSIMILIS_E2E_WAKE !== '1') {
+      assert.strictEqual(st0.wakeWord, false);
+      assert.ok(!app.windows().some((w) => w.url().includes('wake.html')));
+    }
+    const askP = quick.evaluate(() => window.assimilisDesktop.ask('hello there'));
+    await buddy.waitForFunction(() => window.__buddyThinking && window.__buddyThinking() === true, null, { timeout: 5000 });
+    const answer = await askP;
     assert.deepStrictEqual(answer, { ok: true, answer: 'Echo: hello there', cards: 0 });
-    console.log('ok quick box asks the World and gets the answer');
+    await buddy.waitForFunction(() => window.__buddyThinking && window.__buddyThinking() === false, null, { timeout: 5000 });
+    assert.strictEqual(await quick.locator('#answer .msg.user').count(), 1);
+    assert.strictEqual(await quick.locator('#answer .msg.assistant').count(), 1);
+    console.log('ok quick box asks the World and gets the answer (and eye animates while thinking)');
 
     // On-screen explanations: the cards and caption appear on the overlay; the words stay clean in the box.
     const explained = await quick.evaluate(() => window.assimilisDesktop.ask('what is a black hole'));
@@ -102,9 +149,33 @@ const WORLD = `<!doctype html><title>World</title><script>
     const overlay = await find('overlay.html');
     await overlay.waitForFunction(() => window.__overlay && window.__overlay.count() === 2, null, { timeout: 8000 });
     assert.equal(await overlay.evaluate(() => document.getElementById('caption').textContent), 'The edge is the event horizon.');
+    // No listening without a key press, and no phantom ink drawn.
+    assert.strictEqual(await overlay.evaluate(() => document.getElementById('listening').hidden), true);
+    assert.strictEqual(await overlay.evaluate(() => document.querySelector('#ink polyline').getAttribute('points') || ''), '');
+    // Timeline renders as a vertical list >= 320px wide without overlapping step or text bounding boxes.
+    const tlCheck = await overlay.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+      const overlap = (a, b) => !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);
+      const cards = [...document.querySelectorAll('.card')].map((c) => box(c));
+      const steps = [...document.querySelectorAll('.card.timeline .step')].map((s) => box(s));
+      const labels = [...document.querySelectorAll('.card.timeline .lb, .card.timeline .nt')].map((x) => box(x));
+      const stepOverlaps = [];
+      for (let i = 0; i < steps.length; i++) for (let j = i + 1; j < steps.length; j++) if (overlap(steps[i], steps[j])) stepOverlaps.push([i, j]);
+      const textOverlaps = [];
+      for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (overlap(labels[i], labels[j])) textOverlaps.push([i, j]);
+      return { minWidth: Math.min(...cards.map((c) => c.width)), steps: steps.length, stepOverlaps, textOverlaps };
+    });
+    assert.ok(tlCheck.minWidth >= 320, 'cards min width >= 320: ' + JSON.stringify(tlCheck));
+    assert.strictEqual(tlCheck.steps, 3);
+    assert.deepStrictEqual(tlCheck.stepOverlaps, []);
+    assert.deepStrictEqual(tlCheck.textOverlaps, []);
     await overlay.screenshot({ path: path.join(profile, 'overlay.png') });
     assert.ok(['surprised', 'happy', ''].includes(await buddy.evaluate(() => window.__buddyMood())));
-    console.log('ok the answer shows as cards and a caption on the screen');
+    // Speaking event updates buddy mood in any brain mode.
+    await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:speaking', { senderFrame: { url: 'file:///x' } }, true));
+    await buddy.waitForFunction(() => window.__buddyMood && window.__buddyMood() === 'speaking', null, { timeout: 5000 });
+    await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:speaking', { senderFrame: { url: 'file:///x' } }, false));
+    console.log('ok the answer shows as non-overlapping cards and a caption, no unprompted listening/ink');
 
     // Doing things: it looks at the screen, gets steps, does them (Auto mode in this profile), looks again, stops when done.
     const did = await quick.evaluate(() => window.assimilisDesktop.doTask('wait twice please'));
@@ -130,13 +201,18 @@ const WORLD = `<!doctype html><title>World</title><script>
     await ovA.waitForFunction(() => document.querySelector('#agents .agent.done'), null, { timeout: 20000 });
     console.log('ok a background agent works on its own and reports back');
 
-    // Ask about an area: a picked box is cropped from the screen and goes with the question (empty = explain it).
+    // Ask about an area: a picked box is cropped from the screen and goes with the question (empty = explain it);
+    // overlay and buddy stay visible when content protection is off (hidden only transiently during capture).
+    const visBefore = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => /overlay|buddy/.test(w.webContents.getURL())).every((w) => w.isVisible()));
+    assert.strictEqual(visBefore, true);
     await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:area', { senderFrame: { url: 'file:///x' } }, { x: 20, y: 20, w: 300, h: 160 }));
     await new Promise((r) => setTimeout(r, 1500));
+    const visAfter = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => /overlay|buddy/.test(w.webContents.getURL())).every((w) => w.isVisible()));
+    assert.strictEqual(visAfter, true);
     const area = await quick.evaluate(() => window.assimilisDesktop.ask(''));
     assert.deepStrictEqual(area, { ok: true, answer: 'That part of the screen is empty.', cards: 0 });
     assert.equal(await (await find(origin)).evaluate(() => window.areaAsked), 'Explain what is in this part of my screen.');
-    console.log('ok ask about an area: the picked box goes with the question');
+    console.log('ok ask about an area: windows stay visible to capture when protection is off');
 
     // Natural voice: a question asked by voice gets an instant short reply and the answer spoken in pieces.
     await quick.evaluate(() => window.assimilisDesktop.ask('what is a black hole', { voice: true }));
@@ -164,16 +240,32 @@ const WORLD = `<!doctype html><title>World</title><script>
     assert.deepStrictEqual(await world.evaluate(() => window.asked), ['hello there', 'what is a black hole', 'what is a black hole']);
     console.log('ok the World window has no bridge and stays on the owner\'s server');
 
-    // The agent link: it registers, picks up a command, runs it (Auto + a safe kind = no dialog) and reports back.
-    const world2 = await find(origin);
-    await world2.waitForFunction(() => window.AssimilisWorld.linkCalls.some((c) => c.op === 'result'), null, { timeout: 20000 });
-    const calls = await world2.evaluate(() => window.AssimilisWorld.linkCalls);
-    assert.ok(calls.find((c) => c.op === 'register' && c.body.platform === 'linux'));
-    const res = calls.find((c) => c.op === 'result');
-    assert.equal(res.body.id, 'm1'); assert.equal(res.body.state, 'done'); assert.match(res.body.output, /Assimilis Desktop/);
-    console.log('ok the agent link registers, runs a command and reports the result');
+    // Device-token agent link & bidirectional plain text VPS messages (no hidden vpsWin).
+    assert.ok(app.windows().filter((w) => w.url().startsWith(origin)).length <= 1, 'no hidden second VPS browser window');
+    const tokSaved = await quick.evaluate((t) => window.assimilisDesktop.saveDeviceToken(t), DEVICE_TOKEN);
+    assert.strictEqual(tokSaved.ok, true);
+    assert.strictEqual(tokSaved.settings.keysSet.deviceToken, true);
+    assert.strictEqual(JSON.stringify(tokSaved).includes(DEVICE_TOKEN), false);
+    for (let i = 0; i < 60 && serverLinkCalls.filter((c) => c.op === 'result').length < 2; i++) await new Promise((r) => setTimeout(r, 250));
+    assert.ok(serverLinkCalls.find((c) => c.op === 'register' && c.platform === 'linux'));
+    const statusRes = serverLinkCalls.find((c) => c.op === 'result' && c.id === 'm1');
+    const chatRes = serverLinkCalls.find((c) => c.op === 'result' && c.id === 'm-chat-1');
+    assert.ok(statusRes && statusRes.state === 'done'); assert.match(statusRes.output, /Assimilis Desktop/);
+    assert.ok(chatRes && chatRes.state === 'done' && chatRes.output === 'Received.');
+    await quick.waitForFunction(() => [...document.querySelectorAll('#answer .msg.vps-in')].some((el) => /from VPS/.test(el.textContent) && /Hello from your VPS!/.test(el.textContent)), null, { timeout: 8000 });
+    await quick.fill('#q', 'Ping from desktop');
+    await quick.click('#sendVps');
+    for (let i = 0; i < 40 && vpsInbox.length < 1; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.strictEqual(vpsInbox.length, 1);
+    assert.strictEqual(vpsInbox[0].op, 'send');
+    assert.strictEqual(vpsInbox[0].to, 'server');
+    assert.strictEqual(vpsInbox[0].kind, 'chat');
+    assert.deepStrictEqual(vpsInbox[0].payload, { text: 'Ping from desktop' });
+    await quick.waitForFunction(() => [...document.querySelectorAll('#answer .msg.vps-out')].some((el) => /to VPS/.test(el.textContent) && /Ping from desktop/.test(el.textContent)), null, { timeout: 5000 });
+    console.log('ok device-token agent link runs commands and exchanges bidirectional VPS chat messages without a hidden browser window');
 
     // The briefing: only the first question of the day carries it (hidden from the World chat).
+    const world2 = await find(origin);
     assert.equal(await world2.evaluate(() => window.briefed), 1);
     console.log('ok the first question of the day gets a short briefing, once');
 
@@ -219,6 +311,8 @@ const WORLD = `<!doctype html><title>World</title><script>
       console.log('ok the wake-word model loads offline in its own window');
     }
 
+    assert.strictEqual(await overlay.evaluate(() => document.getElementById('listening').hidden), true);
+    assert.strictEqual(await overlay.evaluate(() => document.querySelector('#ink polyline').getAttribute('points') || ''), '');
     await buddy.screenshot({ path: path.join(profile, 'buddy.png') });
   } finally {
     await app.close().catch(() => {});
@@ -253,16 +347,20 @@ const WORLD = `<!doctype html><title>World</title><script>
         ? 'Doing it. <desktop_actions>{"goal":"wait","done":false,"steps":[{"do":"wait","ms":200}]}</desktop_actions>'
         : 'Done here. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
       else if (/background agent/.test(text)) out = 'Report: the best phone is X.';
-      if (j.stream) {                                   // streamed, a few characters at a time
-        res.setHeader('content-type', 'text/event-stream');
-        streamed++;
-        for (let i = 0; i < out.length; i += 7) res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: out.slice(i, i + 7) } }] }) + '\n\n');
-        res.write('data: ' + JSON.stringify({ choices: [], usage: { prompt_tokens: 120, completion_tokens: 30 } }) + '\n\n');
-        res.end('data: [DONE]\n\n');
-        return;
-      }
-      res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: out } }], usage: { prompt_tokens: 100, completion_tokens: 20 } }));
+      const sendReply = () => {
+        if (j.stream) {                                   // streamed, a few characters at a time
+          res.setHeader('content-type', 'text/event-stream');
+          streamed++;
+          for (let i = 0; i < out.length; i += 7) res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: out.slice(i, i + 7) } }] }) + '\n\n');
+          res.write('data: ' + JSON.stringify({ choices: [], usage: { prompt_tokens: 120, completion_tokens: 30 } }) + '\n\n');
+          res.end('data: [DONE]\n\n');
+          return;
+        }
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: out } }], usage: { prompt_tokens: 100, completion_tokens: 20 } }));
+      };
+      if (/hello brain/.test(q)) setTimeout(sendReply, 150);
+      else sendReply();
     });
   });
   await new Promise((r) => model.listen(0, '127.0.0.1', r));
@@ -275,19 +373,24 @@ const WORLD = `<!doctype html><title>World</title><script>
       for (let i = 0; i < 60; i++) { const w = app2.windows().find((p) => p.url().includes(name)); if (w) return w; await new Promise((r) => setTimeout(r, 250)); }
       throw new Error('no window ' + name);
     };
-    await find2('buddy.html');
+    const buddy2 = await find2('buddy.html');
     assert.ok(!app2.windows().some((w) => w.url().includes('setup.html')), 'no address asked for');
     await app2.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:quick', { senderFrame: { url: 'file:///x' } }, false));
     const q2 = await find2('quick.html');
-    const a1 = await q2.evaluate(() => window.assimilisDesktop.ask('hello brain'));
+    const a1P = q2.evaluate(() => window.assimilisDesktop.ask('hello brain'));
+    await buddy2.waitForFunction(() => window.__buddyThinking && window.__buddyThinking() === true, null, { timeout: 5000 });
+    const a1 = await a1P;
     assert.equal(a1.ok, true); assert.equal(a1.answer, 'Local: hello brain');
+    await buddy2.waitForFunction(() => window.__buddyThinking && window.__buddyThinking() === false, null, { timeout: 5000 });
     const a2 = await q2.evaluate(() => window.assimilisDesktop.ask('and again'));
     assert.equal(a2.answer, 'Local: and again');
+    assert.ok((await q2.locator('#answer .msg.user').count()) >= 2);
+    assert.ok((await q2.locator('#answer .msg.assistant').count()) >= 2);
     const chat = seen[seen.length - 1].messages;
     assert.equal(chat[0].role, 'system'); assert.match(chat[0].content, /You are Assimilis/);
     assert.ok(chat.some((m) => m.role === 'assistant' && m.content === 'Local: hello brain'), 'remembers the last turn');
     assert.ok(streamed >= 2, 'answers were streamed');
-    console.log('ok without a server: answers come from the model directly (streamed), with a short memory');
+    console.log('ok without a server: answers come from the model directly (streamed), with a short memory and eye thinking animation');
 
     const d = await q2.evaluate(() => window.assimilisDesktop.doTask('wait a moment on my screen'));
     assert.deepStrictEqual(d, { ok: true, answer: 'Done here.' });
@@ -374,6 +477,28 @@ const WORLD = `<!doctype html><title>World</title><script>
   } finally {
     await app2.close().catch(() => {});
     model.close();
+  }
+
+  // Relaunch on the same profile: clicking the eye opens the floating chat and keeps conversation history.
+  const s2 = JSON.parse(fs.readFileSync(path.join(profile2, 'settings.json'), 'utf8'));
+  s2.follow = false;
+  fs.writeFileSync(path.join(profile2, 'settings.json'), JSON.stringify(s2));
+  const app2b = await electron.launch({ executablePath: require('electron'), args: [ROOT, '--no-sandbox', `--user-data-dir=${profile2}`], env: Object.assign({}, process.env, { NODE_OPTIONS: '' }) });
+  try {
+    const find2b = async (name) => {
+      for (let i = 0; i < 60; i++) { const w = app2b.windows().find((p) => p.url().includes(name)); if (w) return w; await new Promise((r) => setTimeout(r, 250)); }
+      throw new Error('no window ' + name);
+    };
+    const buddy2b = await find2b('buddy.html');
+    await buddy2b.waitForFunction(() => window.__buddyMode && window.__buddyMode() === 'eye');
+    await buddy2b.click('#buddy');
+    const q2b = await find2b('quick.html');
+    await q2b.waitForFunction(() => document.querySelectorAll('#answer .msg.user').length >= 2 && document.querySelectorAll('#answer .msg.assistant').length >= 2, null, { timeout: 8000 });
+    const histText = await q2b.evaluate(() => document.getElementById('answer').textContent);
+    assert.ok(histText.includes('hello brain') && histText.includes('Local: hello brain'), 'floating chat kept history across restart');
+    console.log('ok clicking the eye opens the floating chat and its history persists across restarts');
+  } finally {
+    await app2b.close().catch(() => {});
   }
 
   // ---------- The full Assimilis on this computer (the bundled runtime; built by scripts/build-runtime.sh) ----------

@@ -1256,6 +1256,14 @@ def check_auth(handler, parsed) -> bool:
             handler.wfile.write(body)
             return False
         return True
+    if parsed.path == '/api/device-link':
+        from api import device_link
+        raw_bearer = device_link.bearer_token_from_headers(getattr(handler, 'headers', None))
+        if raw_bearer:
+            token_info = device_link.verify_token(raw_bearer)
+            if token_info:
+                handler._device_link_token = token_info
+                return True
     # Not authorized
     if parsed.path.startswith('/api/'):
         body = b'{"error":"Authentication required"}'

@@ -1,27 +1,70 @@
-// Hold-to-talk (plan step 4; behaviour from the clean-room spec, our own code). The global key hook reports key
-// codes only; nothing typed is kept. Rules:
-//   * hold Ctrl+Alt (Ctrl+Option on a Mac) for a moment: listening starts; let go: it stops and is sent;
-//   * a quick tap: hands-free listening, which ends on a pause (the page detects it), another tap, or 60 s;
-//   * Ctrl+Alt plus any other key is a shortcut, never the microphone.
-const CTRL = new Set([29, 3613]);      // left / right Ctrl
-const ALT = new Set([56, 3640]);       // left / right Alt (Option)
+// Hold-to-talk: hold the talk chord to listen (and draw ink), or quick-tap for hands-free listening.
+// Default chord is Right Ctrl held alone (changeable in Settings). AltGr (Right Alt, often synthesized on Windows
+// as Left Ctrl + Right Alt) is always ignored so typing accented characters or symbols never triggers the mic.
+const CTRL_LEFT = 29;
+const CTRL_RIGHT = 3613;
+const ALT_LEFT = 56;
+const ALT_RIGHT = 3640;
+const WIN_LEFT = 3675;
+const WIN_RIGHT = 3676;
+const SHIFT_LEFT = 42;
+const SHIFT_RIGHT = 54;
+
+const CTRL = new Set([CTRL_LEFT, CTRL_RIGHT]);
+const ALT = new Set([ALT_LEFT, ALT_RIGHT]);
+const WIN = new Set([WIN_LEFT, WIN_RIGHT]);
+const SHIFT = new Set([SHIFT_LEFT, SHIFT_RIGHT]);
+
 const HOLD_MS = 250;
 const MAX_MS = 60000;
 
-function createTalk() {
+const CHORDS = Object.freeze({
+  rctrl: {
+    label: 'Right Ctrl',
+    isKey: (c) => c === CTRL_RIGHT,
+    match: (down) => down.size === 1 && down.has(CTRL_RIGHT)
+  },
+  'ctrl+win': {
+    label: 'Ctrl+Win',
+    isKey: (c) => CTRL.has(c) || WIN.has(c),
+    match: (down) => down.size >= 2 && [...down].every((c) => CTRL.has(c) || WIN.has(c)) && [...down].some((c) => CTRL.has(c)) && [...down].some((c) => WIN.has(c))
+  },
+  'ctrl+alt': {
+    label: 'Ctrl+Alt',
+    isKey: (c) => CTRL.has(c) || c === ALT_LEFT,
+    match: (down) => !down.has(ALT_RIGHT) && down.size >= 2 && [...down].every((c) => CTRL.has(c) || c === ALT_LEFT) && [...down].some((c) => CTRL.has(c)) && down.has(ALT_LEFT)
+  },
+  rshift: {
+    label: 'Right Shift',
+    isKey: (c) => c === SHIFT_RIGHT,
+    match: (down) => down.size === 1 && down.has(SHIFT_RIGHT)
+  }
+});
+
+function createTalk(initialChord) {
   const down = new Set();
+  let chordId = CHORDS[initialChord] ? initialChord : 'rctrl';
   let state = 'idle';                  // idle | armed | hold | free
   let armedAt = 0, startedAt = 0, spoiled = false;
-  const onlyChord = () => down.size >= 2 && [...down].every((c) => CTRL.has(c) || ALT.has(c)) && [...down].some((c) => CTRL.has(c)) && [...down].some((c) => ALT.has(c));
+  const spec = () => CHORDS[chordId] || CHORDS.rctrl;
+  const onlyChord = () => !down.has(ALT_RIGHT) && spec().match(down);
 
   return {
     get state() { return state; },
+    get chord() { return chordId; },
+    setChord(id) {
+      if (CHORDS[id] && id !== chordId) {
+        chordId = id;
+        state = 'idle'; down.clear(); spoiled = false;
+      }
+      return chordId;
+    },
+    isChordKey(code) { return spec().isKey(code); },
     keyDown(code, t) {
       if (down.has(code)) return null;                   // key repeat
       down.add(code);
-      const mod = CTRL.has(code) || ALT.has(code);
-      if (!mod) {
-        spoiled = true;                                  // a shortcut, not the mic
+      if (code === ALT_RIGHT || !spec().isKey(code)) {
+        spoiled = true;                                  // AltGr or any non-chord key: never the microphone
         if (state === 'armed') { state = 'idle'; return null; }
         if (state === 'hold') { state = 'idle'; return 'cancel'; }
         return null;
@@ -32,7 +75,7 @@ function createTalk() {
     keyUp(code, t) {
       down.delete(code);
       if (!down.size) spoiled = false;
-      if (!(CTRL.has(code) || ALT.has(code))) return null;
+      if (code === ALT_RIGHT || !spec().isKey(code)) return null;
       if (state === 'hold') { state = 'idle'; return 'stop'; }
       if (state === 'armed') {                           // a quick tap: hands-free on
         state = 'free'; startedAt = t;
@@ -54,4 +97,9 @@ function createTalk() {
   };
 }
 
-module.exports = { createTalk, CTRL, ALT, HOLD_MS, MAX_MS };
+module.exports = {
+  createTalk, CHORDS,
+  CTRL, ALT, WIN, SHIFT,
+  CTRL_LEFT, CTRL_RIGHT, ALT_LEFT, ALT_RIGHT, WIN_LEFT, WIN_RIGHT, SHIFT_LEFT, SHIFT_RIGHT,
+  HOLD_MS, MAX_MS
+};

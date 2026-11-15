@@ -111,7 +111,9 @@ test('the UI Automation reader takes nothing from the model and its output is cl
   assert.equal(u.parse('not json'), null);
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /if \(hands\.isBlockedApp\(front\)\)/);
-  assert.match(main, /setContentProtection\(true\)/);
+  assert.equal(require('../lib/core').DEFAULTS.hideFromCapture, false);
+  assert.match(main, /const protect = !!settings\.hideFromCapture;[\s\S]*?w\.setContentProtection\(protect\)/);
+  assert.match(main, /for \(const w of \[overlayWin, buddyWin, quickWin\]\) if \(w && w\.isVisible\(\)\) \{ w\.hide\(\)/);
   assert.match(main, /Keep going\?/);
   assert.match(main, /actions\.log/);
 });

@@ -9,12 +9,13 @@
   const buddy = window.AssimilisEye.mount(host, { look, isVisible: () => shown && !document.hidden });
   window.__buddyMode = () => buddy && buddy.mode;
   window.__buddyLook = () => buddy && buddy.style;
+  window.__buddyThinking = () => !!(buddy && buddy.thinking);
   if (!desk) return;
   if (desk.onLook) desk.onLook((v) => { if (v && typeof v === 'object') buddy.look(Number(v.dx) || 0, Number(v.dy) || 0); });
   if (desk.onFullAuto) desk.onFullAuto((on) => document.body.classList.toggle('full-auto', !!on));
   if (desk.onStyle) desk.onStyle((s) => buddy.setStyle(String(s || '')));
 
-  desk.onThinking((on) => buddy.setThinking(!!on));
+  desk.onThinking((on) => { buddy.setThinking(!!on); host.classList.toggle('thinking', !!on); });
   desk.onReact((why) => {
     if (why === 'answer') buddy.setMode('eye');        // the answer is ready: the eye opens
     host.classList.remove('react'); void host.offsetWidth; host.classList.add('react');

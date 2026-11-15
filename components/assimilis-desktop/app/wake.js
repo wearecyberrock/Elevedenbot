@@ -4,18 +4,24 @@
   'use strict';
   const desk = window.assimilisDesktop;
   const PHRASES = ['hey assimilis', 'assimilis', 'hey assimilate', 'okay assimilis', '[unk]'];
-  let paused = false, lastWake = 0, ready = false, dictation = null, dictText = [];
+  let paused = false, lastWake = 0, ready = false, dictation = null, dictText = [], hits = [];
   const wakeOn = new URLSearchParams(location.search).get('wake') === '1';
-  window.__wake = { ready: () => ready };
 
-  function heard(text) {
+  function heard(text, now) {
     const t = String(text || '').toLowerCase();
-    if (!/assimil(is|ate)/.test(t)) return;
-    const now = Date.now();
-    if (!wakeOn || now - lastWake < 4000 || paused) return;         // one wake at a time
-    lastWake = now;
+    const matches = t.match(/assimil(is|ate)/g);
+    if (!matches || !matches.length) return false;
+    const at = typeof now === 'number' ? now : Date.now();
+    if (!wakeOn || paused || at - lastWake < 4000) return false;
+    hits = hits.filter((ts) => at - ts <= 1500);
+    for (let i = 0; i < matches.length; i++) hits.push(at);
+    if (hits.length < 2) return false;
+    hits = [];
+    lastWake = at;
     if (desk) desk.wakeHeard();
+    return true;
   }
+  window.__wake = { ready: () => ready, testHeard: heard };
 
   async function start() {
     try {
@@ -27,7 +33,6 @@
       const ctx = new AudioContext();
       const rec = new model.KaldiRecognizer(ctx.sampleRate, JSON.stringify(PHRASES));
       rec.on('result', (m) => heard(m && m.result && m.result.text));
-      rec.on('partialresult', (m) => heard(m && m.result && m.result.partial));
       const src = ctx.createMediaStreamSource(stream);
       const node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = (e) => {

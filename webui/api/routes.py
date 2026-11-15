@@ -18296,7 +18296,15 @@ def handle_post(handler, parsed) -> bool:
         # The agent link: the owner's devices (VPS, desktop, phone) send each other commands; Ask mode by default.
         from api import device_link
 
-        payload, status = device_link.handle(body)
+        token_info = getattr(handler, "_device_link_token", None)
+        if not token_info:
+            raw_bearer = device_link.bearer_token_from_headers(getattr(handler, "headers", None))
+            if raw_bearer:
+                token_info = device_link.verify_token(raw_bearer)
+                if not token_info:
+                    return j(handler, {"error": "Invalid device token"}, status=401)
+                handler._device_link_token = token_info
+        payload, status = device_link.handle(body, token_auth=bool(token_info))
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/records":

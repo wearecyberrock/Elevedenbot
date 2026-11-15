@@ -25,7 +25,9 @@ const DEFAULTS = Object.freeze({
   voicePersona: 'jarvis-uk', // the voice: jarvis-uk | jarvis-us | neutral | ava | sonia (lib/brain.js)
   brain: '',             // 'here' (the full Assimilis on this computer, bundled), 'server' (your VPS) or 'local' (a model directly); '' = here when bundled
   local: null,           // this computer's own model: { provider, baseUrl, model } (keys are kept encrypted, apart)
-  talkHold: true,        // hold Ctrl+Alt to talk, tap for hands-free (global key hook)
+  talkHold: true,        // hold the talk chord (default Right Ctrl) to talk, tap for hands-free (global key hook)
+  talkChord: 'rctrl',    // 'rctrl' | 'ctrl+win' | 'ctrl+alt' | 'rshift'
+  hideFromCapture: false,// off by default so the owner can screenshot Assimilis; hide briefly during our own captures
   wakeWord: false,       // "Hey Assimilis" (offline model, downloaded once when switched on)
   welcomed: false,       // the first-run guide was finished
   muteWhileTalking: false, // mute the speakers while Jarvis listens (unmuted after, only if Assimilis muted them)
@@ -163,6 +165,8 @@ function cleanSettings(obj) {
   if (typeof obj.fishVoice === 'string' && /^[a-f0-9]{32}$/.test(obj.fishVoice)) out.fishVoice = obj.fishVoice;
   if (obj.local && typeof obj.local === 'object') { try { out.local = require('./brain').cleanLocal(obj.local); } catch (_) {} }
   if (typeof obj.talkHold === 'boolean') out.talkHold = obj.talkHold;
+  if (['rctrl', 'ctrl+win', 'ctrl+alt', 'rshift'].includes(obj.talkChord)) out.talkChord = obj.talkChord;
+  if (typeof obj.hideFromCapture === 'boolean') out.hideFromCapture = obj.hideFromCapture;
   if (typeof obj.wakeWord === 'boolean') out.wakeWord = obj.wakeWord;
   if (typeof obj.welcomed === 'boolean') out.welcomed = obj.welcomed;
   if (typeof obj.openAtLogin === 'boolean') out.openAtLogin = obj.openAtLogin;

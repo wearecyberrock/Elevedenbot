@@ -4,7 +4,7 @@
   const desk = window.assimilisDesktop;
   const $ = (id) => document.getElementById(id);
   try { window.AssimilisBuddy.mount($('logo'), { size: 96 }); } catch (_) {}
-  let state = { platform: '', handsMode: 'ask', speakAll: false, talkHold: true, wakeWord: false, shortcuts: {}, perms: {} };
+  let state = { platform: '', handsMode: 'ask', speakAll: false, talkHold: true, wakeWord: false, talkChordLabel: 'Right Ctrl', shortcuts: {}, perms: {} };
   const sections = Array.from(document.querySelectorAll('section'));
   let steps = sections, at = 0;
   const show = (a) => String(a || '').replace(/CommandOrControl/g, state.platform === 'darwin' ? 'Cmd' : 'Ctrl');
@@ -24,9 +24,10 @@
     document.querySelector('input[name=hands][value=' + (state.handsMode === 'auto' ? 'auto' : 'ask') + ']').checked = true;
     $('talkHold').checked = state.talkHold !== false;
     $('wakeWord').checked = !!state.wakeWord;
+    if ($('talkChordName')) $('talkChordName').textContent = state.talkChordLabel || 'Right Ctrl';
     const k = state.shortcuts || {};
     $('stopKey').textContent = show(k.stop);
-    const rows = [['Ask (type)', k.ask], ['Hold to talk (tap: hands-free)', 'Ctrl+Alt'], ['Talk', k.talk], ['Ask about part of the screen', k.area], ['Stop what I am doing', k.stop], ['Show or hide me', k.buddy], ['My reminders', k.list], ['Settings', k.panel], ['All shortcuts', k.help], ['Open the World', k.world]];
+    const rows = [['Ask (type)', k.ask], ['Hold to talk (tap: hands-free)', state.talkChordLabel || 'Right Ctrl'], ['Talk', k.talk], ['Ask about part of the screen', k.area], ['Stop what I am doing', k.stop], ['Show or hide me', k.buddy], ['My reminders', k.list], ['Settings', k.panel], ['All shortcuts', k.help], ['Open the World', k.world]];
     $('keyList').innerHTML = '';
     rows.forEach(([name, key]) => { const li = document.createElement('li'); const s = document.createElement('span'); s.textContent = name; const b = document.createElement('kbd'); b.textContent = show(key); li.append(s, b); $('keyList').append(li); });
     render();

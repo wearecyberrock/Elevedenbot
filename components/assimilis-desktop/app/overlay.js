@@ -24,7 +24,7 @@
   }
 
   function cardHtml(c) {
-    if (c.type === 'timeline') return `<div class="rail">${c.steps.map((s) => `<div class="step"><i></i><span class="lb">${esc(s.label)}</span><span class="nt">${esc(s.note)}</span></div>`).join('')}</div>`;
+    if (c.type === 'timeline') return `<div class="rail">${c.steps.map((s) => `<div class="step"><i></i><div class="tl-text"><span class="lb">${esc(s.label)}</span>${s.note ? `<span class="nt">${esc(s.note)}</span>` : ''}</div></div>`).join('')}</div>`;
     if (c.type === 'photo') return `<img alt="${esc(c.caption)}" referrerpolicy="no-referrer" src="${esc(c.image)}"><div class="cap">${esc(c.caption)}</div>${c.source ? `<div class="src">${esc(c.source)}</div>` : ''}`;
     if (c.type === 'note') return `${c.icon ? `<div class="icon">${esc(c.icon)}</div>` : ''}<p>${esc(c.text)}</p>`;
     if (c.type === 'table') return `<table><thead><tr>${c.columns.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${c.rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -285,10 +285,15 @@
   }
 
   // Listening (hold-to-talk): record, show level bars by the character, report a pause in hands-free mode.
-  let rec = null, recStream = null, recChunks = [], recSend = true, levelRaf = 0, heardVoiceAt = 0, startedAt = 0;
+  let rec = null, recStream = null, recChunks = [], recSend = true, levelRaf = 0, listenWatch = 0, heardVoiceAt = 0, startedAt = 0, listenCtx = null;
   const listenEl = document.createElement('div'); listenEl.id = 'listening'; listenEl.hidden = true;
   listenEl.innerHTML = '<span class="mic"></span><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><span class="lt">Listening…</span>';
   document.body.appendChild(listenEl);
+  function stopListenTimers() {
+    cancelAnimationFrame(levelRaf); levelRaf = 0;
+    if (listenWatch) { clearInterval(listenWatch); listenWatch = 0; }
+    if (listenCtx) { try { listenCtx.close(); } catch (_) {} listenCtx = null; }
+  }
   async function startListening(data) {
     if (rec) return;
     try { recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
@@ -298,9 +303,10 @@
     rec = new MediaRecorder(recStream);
     rec.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
     rec.onstop = () => {
-      cancelAnimationFrame(levelRaf); listenEl.hidden = true;
-      recStream.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(recChunks, { type: rec.mimeType || 'audio/webm' });
+      stopListenTimers(); listenEl.hidden = true;
+      if (recStream) { recStream.getTracks().forEach((t) => t.stop()); recStream = null; }
+      const mime = (rec && rec.mimeType) || 'audio/webm';
+      const blob = new Blob(recChunks, { type: mime });
       const send = recSend; rec = null;
       if (!send || blob.size < 1200) return;
       const fr = new FileReader();
@@ -313,28 +319,45 @@
     listenEl.style.top = (b ? b.y + b.height * 0.35 : window.innerHeight - 120) + 'px';
     listenEl.querySelector('.lt').textContent = data && data.free ? 'Listening… (stops when you pause)' : 'Listening… (let go to send)';
     listenEl.hidden = false;
-    // Level bars and pause detection.
-    const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(recStream); const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+    // Level bars and pause/silence detection (rAF + interval fallback in case rAF is throttled).
+    const ctx = new AudioContext(); listenCtx = ctx;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const src = ctx.createMediaStreamSource(recStream); const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
     const buf = new Uint8Array(an.fftSize); const bars = listenEl.querySelectorAll('.bars i');
     const free = !!(data && data.free);
+    const checkSilence = () => {
+      if (!rec) return false;
+      const now = performance.now();
+      if (free && heardVoiceAt && now - heardVoiceAt > 1500) { if (desk) desk.voiceSilence(); stopListening({ send: true }); return true; }
+      if (free && !heardVoiceAt && now - startedAt > 8000) { if (desk) desk.voiceSilence(); stopListening({ send: false }); return true; }
+      return false;
+    };
     const loop = () => {
+      if (!rec) return;
       an.getByteTimeDomainData(buf);
       let peak = 0; for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
       const lvl = Math.min(1, peak / 60);
       bars.forEach((el, i) => { el.style.height = (4 + Math.round(lvl * (10 + i * 3))) + 'px'; });
-      const now = performance.now();
-      if (lvl > 0.12) heardVoiceAt = now;
-      if (free && heardVoiceAt && now - heardVoiceAt > 1500 && desk) { desk.voiceSilence(); return ctx.close(); }
-      if (free && !heardVoiceAt && now - startedAt > 8000 && desk) { desk.voiceSilence(); return ctx.close(); }
-      if (rec) levelRaf = requestAnimationFrame(loop); else ctx.close();
+      if (lvl > 0.12) heardVoiceAt = performance.now();
+      if (checkSilence()) return;
+      levelRaf = requestAnimationFrame(loop);
     };
+    listenWatch = setInterval(checkSilence, 250);
     loop();
   }
   function stopListening(data) {
+    stopListenTimers();
+    listenEl.hidden = true;
     if (!rec) return;
     recSend = !!(data && data.send);
     if (rec.state !== 'inactive') rec.stop();
   }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && (rec || !listenEl.hidden)) {
+      stopListening({ send: false });
+      if (desk && desk.voiceSilence) desk.voiceSilence();
+    }
+  });
 
   // Background agents: one row each in the bottom-right corner (working · done · stopped). Click a finished one to
   // read its report; × stops a working one.

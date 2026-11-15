@@ -66,5 +66,47 @@ def test_mode_limits_and_removal(dl):
 def test_world_and_agent_can_use_the_link():
     assert 'if parsed.path == "/api/device-link":' in (REPO / "api" / "routes.py").read_text(encoding="utf-8")
     assert "async deviceLink(op, body)" in JS and "function devicesHtml()" in JS and "async sendDeviceCommand(form)" in JS
+    assert "createDeviceToken" in JS and "revokeDeviceToken" in JS
     cli = (REPO.parent / "controlplane" / "device_link_cli.py").read_text(encoding="utf-8")
-    assert '"/api/device-link"' in cli and "Ask mode" in cli
+    assert '"/api/device-link"' in cli and "Ask mode" in cli and '"inbox"' in cli
+
+
+def test_device_tokens_and_bidirectional_chat(dl):
+    # Owner creates a device token
+    created, st = dl.handle({"op": "token_create", "name": "My Windows PC"})
+    assert st == 200 and created["ok"] and created["token"].startswith("adlk_")
+    tid = created["entry"]["id"]
+    listed, st = dl.handle({"op": "token_list"})
+    assert st == 200 and len(listed["tokens"]) == 1 and listed["tokens"][0]["name"] == "My Windows PC"
+    assert "hash" not in listed["tokens"][0]
+
+    # Verify token works with Bearer extraction and rejects bad tokens
+    assert dl.bearer_token_from_headers({"Authorization": f"Bearer {created['token']}"}) == created["token"]
+    assert dl.verify_token(created["token"])["id"] == tid
+    assert dl.verify_token("adlk_wrong_token_value") is None
+
+    # Token-authenticated desktop can register, send chat to server, and poll its own messages
+    reg, st = dl.handle({"op": "register", "device": "pc-tok-1", "name": "PC", "platform": "windows", "can": ["chat", "notify"]}, token_auth=True)
+    assert st == 200 and reg["ok"]
+    # Restricted ops are forbidden via device token (403)
+    for forbidden_op in ("list", "mode", "remove", "token_create", "token_list", "token_revoke"):
+        _, st = dl.handle({"op": forbidden_op, "id": tid, "device": "pc-tok-1", "mode": "auto"}, token_auth=True)
+        assert st == 403
+
+    # Desktop -> Server plain text chat
+    out_msg, st = dl.handle({"op": "send", "from": "pc-tok-1", "to": "server", "kind": "chat", "payload": {"text": "hello vps"}}, token_auth=True)
+    assert st == 200 and out_msg["message"]["state"] == "waiting"
+    inbox, st = dl.handle({"op": "poll", "device": "server"})
+    assert st == 200 and len(inbox["messages"]) == 1 and inbox["messages"][0]["payload"]["text"] == "hello vps"
+    assert dl.handle({"op": "poll", "device": "server"})[0]["messages"] == []
+
+    # Server -> Desktop plain text chat
+    in_msg, st = dl.handle({"op": "send", "from": "server", "to": "pc-tok-1", "kind": "chat", "payload": {"text": "hi from vps"}})
+    assert st == 200
+    got, st = dl.handle({"op": "poll", "device": "pc-tok-1"}, token_auth=True)
+    assert st == 200 and len(got["messages"]) == 1 and got["messages"][0]["payload"]["text"] == "hi from vps"
+
+    # Revoking token prevents verification
+    rev, st = dl.handle({"op": "token_revoke", "id": tid})
+    assert st == 200 and rev["ok"]
+    assert dl.verify_token(created["token"]) is None

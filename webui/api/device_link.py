@@ -13,6 +13,8 @@ the same store through controlplane/device_link_cli.py.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -23,14 +25,16 @@ import time
 from pathlib import Path
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
-KINDS = {"ask", "open_url", "open_path", "notify", "shell", "status"}
+KINDS = {"ask", "chat", "open_url", "open_path", "notify", "shell", "status"}
 PLATFORMS = {"windows", "mac", "linux", "android", "ios", "server", "web"}
 MAX_DEVICES = 20
+MAX_TOKENS = 20
 MAX_MESSAGES = 400
 MAX_PAYLOAD = 20_000
 MAX_OUTPUT = 20_000
 MESSAGE_TTL = 7 * 24 * 3600
 ONLINE_SECONDS = 90
+DEVICE_TOKEN_OPS = {"register", "poll", "send", "result", "get"}
 _LOCK = threading.Lock()
 
 
@@ -84,6 +88,93 @@ def _device_view(d: dict) -> dict:
     return {**d, "online": d.get("id") == "server" or (_now() - d.get("seen", 0)) < ONLINE_SECONDS}
 
 
+def _hash_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _token_view(t: dict) -> dict:
+    return {k: t.get(k) for k in ("id", "name", "prefix", "created", "last_used")}
+
+
+def bearer_token_from_headers(headers) -> str:
+    if not headers:
+        return ""
+    auth = ""
+    try:
+        auth = headers.get("Authorization") or headers.get("authorization") or ""
+    except Exception:
+        return ""
+    parts = str(auth).strip().split(None, 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer":
+        return parts[1].strip()
+    return ""
+
+
+def verify_token(raw_token: str) -> dict | None:
+    raw = str(raw_token or "").strip()
+    if not raw or len(raw) < 16 or len(raw) > 256:
+        return None
+    digest = _hash_token(raw)
+    now = _now()
+    with _LOCK:
+        tokens = _read("tokens.json", [])
+        if not isinstance(tokens, list):
+            return None
+        matched = None
+        for entry in tokens:
+            stored = str(entry.get("hash") or "")
+            if stored and hmac.compare_digest(stored, digest):
+                matched = entry
+        if not matched:
+            return None
+        if not matched.get("last_used") or now - float(matched.get("last_used") or 0) > 60:
+            matched["last_used"] = now
+            _write("tokens.json", tokens)
+        return _token_view(matched)
+
+
+def create_token(body: dict) -> tuple[dict, int]:
+    name = _clean_text(body.get("name") or "Desktop", 60).strip() or "Desktop"
+    raw = "adlk_" + secrets.token_urlsafe(32)
+    entry = {
+        "id": "tok-" + secrets.token_hex(6),
+        "name": name,
+        "hash": _hash_token(raw),
+        "prefix": raw[:12],
+        "created": _now(),
+        "last_used": None,
+    }
+    with _LOCK:
+        tokens = _read("tokens.json", [])
+        if not isinstance(tokens, list):
+            tokens = []
+        if len(tokens) >= MAX_TOKENS:
+            return {"error": f"at most {MAX_TOKENS} tokens; revoke an old one first"}, 400
+        tokens.append(entry)
+        _write("tokens.json", tokens)
+    return {"ok": True, "token": raw, "entry": _token_view(entry)}, 200
+
+
+def list_tokens(_body=None) -> tuple[dict, int]:
+    tokens = _read("tokens.json", [])
+    if not isinstance(tokens, list):
+        tokens = []
+    return {"tokens": [_token_view(t) for t in tokens]}, 200
+
+
+def revoke_token(body: dict) -> tuple[dict, int]:
+    tid = str(body.get("id") or "").strip()
+    with _LOCK:
+        tokens = _read("tokens.json", [])
+        if not isinstance(tokens, list):
+            tokens = []
+        kept = [t for t in tokens if t.get("id") != tid]
+        if len(kept) == len(tokens):
+            return {"error": "no such token"}, 404
+        _write("tokens.json", kept)
+    return {"ok": True}, 200
+
+
 def register(body: dict) -> tuple[dict, int]:
     did = str(body.get("device") or "").strip().lower()
     if not ID_RE.match(did) or did == "server":
@@ -109,11 +200,12 @@ def register(body: dict) -> tuple[dict, int]:
 
 def list_devices() -> tuple[dict, int]:
     devices = _read("devices.json", {})
-    server = {"id": "server", "name": "Assimilis server", "platform": "server", "can": ["ask", "status"],
+    server = {"id": "server", "name": "Assimilis server", "platform": "server", "can": ["ask", "chat", "status"],
               "mode": "ask", "seen": _now()}
     items = [_device_view(server)] + [_device_view(d) for d in sorted(devices.values(), key=lambda d: d.get("name", ""))]
     messages = _read("messages.json", [])
-    return {"devices": items, "recent": messages[-30:][::-1]}, 200
+    tokens = list_tokens()[0]["tokens"]
+    return {"devices": items, "recent": messages[-30:][::-1], "tokens": tokens}, 200
 
 
 def send(body: dict) -> tuple[dict, int]:
@@ -131,13 +223,13 @@ def send(body: dict) -> tuple[dict, int]:
     if len(text) > MAX_PAYLOAD:
         return {"error": "the command is too long"}, 400
     devices = _read("devices.json", {})
-    if to == "server" and kind != "status":
-        return {"error": "the server answers status here; ask it things in the World or on WhatsApp"}, 400
+    if to == "server" and kind not in ("status", "chat"):
+        return {"error": "the server answers status or chat here; ask it things in the World or on WhatsApp"}, 400
     if to != "server" and to not in devices:
         return {"error": "that device has not registered"}, 404
     msg = {"id": "msg-" + secrets.token_hex(8), "to": to, "from": sender, "kind": kind, "payload": payload,
            "state": "waiting", "created": _now()}
-    if to == "server":                      # answered at once
+    if to == "server" and kind == "status":                      # answered at once
         import platform as _platform
         load = os.getloadavg() if hasattr(os, "getloadavg") else (0, 0, 0)
         msg.update(state="done", finished=_now(),
@@ -151,8 +243,17 @@ def send(body: dict) -> tuple[dict, int]:
 
 
 def poll(body: dict) -> tuple[dict, int]:
-    """The device fetches what is waiting for it (and says it is still there)."""
+    """The device (or server) fetches what is waiting for it (and says it is still there)."""
     did = str(body.get("device") or "").strip().lower()
+    if did == "server":
+        with _LOCK:
+            messages = _prune(_read("messages.json", []))
+            waiting = [m for m in messages if m.get("to") == "server" and m.get("state") == "waiting"]
+            for m in waiting:
+                m["state"] = "delivered"
+                m["delivered"] = _now()
+            _write("messages.json", messages)
+        return {"messages": waiting, "mode": "auto", "full_auto": False}, 200
     if not ID_RE.match(did):
         return {"error": "bad device"}, 400
     with _LOCK:
@@ -229,13 +330,15 @@ def remove(body: dict) -> tuple[dict, int]:
 
 
 OPS = {"register": register, "send": send, "poll": poll, "result": result, "get": get_message, "mode": set_mode,
-       "remove": remove}
+       "remove": remove, "token_create": create_token, "token_list": list_tokens, "token_revoke": revoke_token}
 
 
-def handle(body) -> tuple[dict, int]:
+def handle(body, token_auth: bool = False) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
+    if token_auth and op not in DEVICE_TOKEN_OPS:
+        return {"error": "Forbidden for device token"}, 403
     if op == "list":
         return list_devices()
     fn = OPS.get(op)

@@ -46,6 +46,13 @@
     <button id="go" type="submit">Connect</button>
     <div id="err" role="alert"></div>
   </form>
+  <form id="tokenForm" class="sec">
+    <h2>Desktop ⇄ VPS link token</h2>
+    <p class="d">Create a device token once in World Settings &gt; Devices and paste it here so your desktop and VPS can message each other over HTTPS without extra sign-in windows.</p>
+    <div class="field">Device token <input id="deviceToken" type="password" autocomplete="off" placeholder="paste device token"></div>
+    <div class="row"><button type="button" id="t-clear" class="ghost">Clear token</button><button type="submit" id="t-save">Save token</button></div>
+    <div class="msg" id="tmsg" role="status"></div>
+  </form>
   <form id="brainForm" class="sec">
     <h2>Brain</h2>
     <p class="d">Where Assimilis thinks. Without a server it talks to a model directly from this computer, and still sees and uses your screen.</p>
@@ -73,8 +80,10 @@
     <div class="field">Voice <select id="persona"></select></div>
     <label class="opt"><input type="checkbox" id="speakAll"><div><b>Speak every answer</b><span>Typed questions too.</span></div></label>
     <label class="opt"><input type="checkbox" id="visualPanels"><div><b>Picture cards on the screen</b><span>Timelines, photos, charts, diagrams beside the character while it explains.</span></div></label>
-    <label class="opt"><input type="checkbox" id="talkHold"><div><b>Hold Ctrl+Alt to talk</b><span>Tap for hands-free.</span></div></label>
-    <label class="opt"><input type="checkbox" id="wakeWord"><div><b>"Hey Assimilis"</b><span>Wake word, offline (downloads 41 MB once).</span></div></label>
+    <div class="field">Hold-to-talk key <select id="talkChord"></select></div>
+    <label class="opt"><input type="checkbox" id="talkHold"><div><b>Hold <span id="talkChordLabel">Right Ctrl</span> to talk</b><span>Hold while talking (and draw a circle); tap for hands-free. Ignores AltGr.</span></div></label>
+    <label class="opt"><input type="checkbox" id="wakeWord"><div><b>"Hey Assimilis"</b><span>Wake word (off by default, requires 2 hits), offline (downloads 41 MB once).</span></div></label>
+    <label class="opt"><input type="checkbox" id="hideFromCapture"><div><b>Hide Assimilis from screen captures</b><span>Off by default so your own screenshots include the overlay. Turning this on hides Assimilis windows from every capture app.</span></div></label>
     <div class="row"><button type="button" id="j-hear" class="ghost">Test sound</button></div>
     <div class="msg" id="jmsg" role="status"></div>
   </form>
@@ -96,7 +105,7 @@
     <label>Show my reminders <input id="k-list" spellcheck="false"></label>
     <label>Settings <input id="k-panel" spellcheck="false"></label>
     <label>Show the shortcuts <input id="k-help" spellcheck="false"></label>
-    <p>Hold <kbd>Ctrl+Alt</kbd> to talk (tap it for hands-free); <kbd>Esc</kbd> stops Jarvis while it is busy.</p>
+    <p>Hold <kbd id="keysTalkChord">Right Ctrl</kbd> to talk (tap it for hands-free); <kbd>Esc</kbd> stops Jarvis while it is busy.</p>
     <div class="row"><button type="button" id="k-reset" class="ghost">Defaults</button><button type="submit" id="k-save">Save shortcuts</button></div>
     <div id="kmsg" role="status"></div>
   </form>

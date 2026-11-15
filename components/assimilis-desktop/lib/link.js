@@ -1,6 +1,6 @@
 // The agent link on the desktop (plan step 2): what a command from another device means, whether it needs your OK,
 // and whether it is safe to try at all. No Electron here, so node --test covers it.
-const KINDS = ['ask', 'open_url', 'open_path', 'notify', 'shell', 'status'];
+const KINDS = ['chat', 'ask', 'open_url', 'open_path', 'notify', 'shell', 'status'];
 const RISKY = new Set(['shell']);            // running a program always asks, even in Auto
 
 function deviceIdFor(hostname, rand) {
@@ -35,7 +35,7 @@ function check(msg) {
     const v = String(p.command || p.text || '').trim();
     return v && v.length <= 4000 ? { ok: true, value: v } : { ok: false, error: 'no command given' };
   }
-  if (msg.kind === 'notify' || msg.kind === 'ask') {
+  if (msg.kind === 'notify' || msg.kind === 'ask' || msg.kind === 'chat') {
     const v = String(p.text || '').trim();
     return v ? { ok: true, value: v.slice(0, 4000) } : { ok: false, error: 'nothing to say' };
   }
@@ -45,6 +45,7 @@ function check(msg) {
 function describe(msg, value) {
   const who = msg.from === 'world' ? 'Your Assimilis World' : msg.from === 'server' ? 'Your Assimilis server' : 'Your device "' + msg.from + '"';
   const what = {
+    chat: 'send a message:\n' + value,
     open_url: 'open this link:\n' + value,
     open_path: 'open this file or app:\n' + value,
     shell: 'RUN THIS COMMAND on this computer:\n' + value,

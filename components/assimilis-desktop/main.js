@@ -40,7 +40,7 @@ function noteUsage(u) { const cfg = localCfg(); if (u) usageLib.record(usageFile
 const hands = require('./lib/hands');
 const uia = require('./lib/uia');
 const ocr = require('./lib/ocr');
-const { createTalk } = require('./lib/talk');
+const { createTalk, CHORDS } = require('./lib/talk');
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -58,6 +58,13 @@ const localPrefs = () => webPrefs({ preload: path.join(__dirname, 'preload.js') 
 
 function save() { settings = core.saveSettings(settingsFile, settings); }
 function iconPath() { return path.join(APP_DIR, 'brand', 'assimilis-app-icon-64.png'); }   // the owner's reference icon
+function applyContentProtection() {
+  if (process.platform === 'linux') return;
+  const protect = !!settings.hideFromCapture;
+  for (const w of [buddyWin, overlayWin, quickWin]) {
+    if (w && !w.isDestroyed()) w.setContentProtection(protect);
+  }
+}
 
 // ---------- The character ----------
 function createBuddy() {
@@ -72,8 +79,13 @@ function createBuddy() {
   });
   buddyWin.setAlwaysOnTop(true, 'screen-saver');
   buddyWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  if (process.platform !== 'linux') buddyWin.setContentProtection(true);
+  applyContentProtection();
   buddyWin.loadFile(path.join(APP_DIR, 'buddy.html'), { query: { size: String(box), look: settings.look || 'classic' } });
+  buddyWin.webContents.on('did-finish-load', () => {
+    buddySay('buddy:fullauto', fullAuto());
+    buddySay('buddy:thinking', thinkingNow);
+    if (moodNow) buddySay('buddy:mood', { name: moodNow, ms: 0 });
+  });
   buddyWin.once('ready-to-show', () => { if (settings.visible) buddyWin.showInactive(); applyFollow(); buddySay('buddy:fullauto', fullAuto()); });
   buddyWin.on('closed', () => { buddyWin = null; stopFollow(); });
 }
@@ -139,12 +151,17 @@ function setFollow(on) {
 }
 function buddySay(channel, value) { if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send(channel, value); }
 // The character's mood: happy, surprised, concerned, determined, listening, speaking, sleepy (ms = how long).
-let moodNow = '';
+let moodNow = '', thinkingNow = false;
 // Hide when idle (optional): Jarvis fades after a minute with nothing to do and comes back when it is needed.
 let lastJarvisAt = Date.now();
 function jarvisActive() {
   lastJarvisAt = Date.now();
   if (settings.visible && buddyWin && !buddyWin.isDestroyed() && !buddyWin.isVisible()) { buddyWin.showInactive(); applyFollow(); }
+}
+function setThinking(on) {
+  thinkingNow = !!on;
+  if (thinkingNow) jarvisActive();
+  buddySay('buddy:thinking', thinkingNow);
 }
 function mood(name, ms) { if (name) jarvisActive(); moodNow = name || ''; buddySay('buddy:mood', name ? { name, ms: ms || 0 } : null); }
 // While it works, the character hops beside each spot it clicks, then goes home.
@@ -281,13 +298,46 @@ const chatHistory = brainLib.createHistory(16);
 const chatFile = () => path.join(app.getPath('userData'), 'chat.json');
 function saveChat() { try { fs.writeFileSync(chatFile(), JSON.stringify(chatHistory.list())); } catch (_) {} }
 function loadChat() { try { for (const t of JSON.parse(fs.readFileSync(chatFile(), 'utf8')) || []) if (t && (t.role === 'user' || t.role === 'assistant')) chatHistory.add(t.role, t.text); } catch (_) {} }
+let floatingChat = [];
+const floatingChatFile = () => path.join(app.getPath('userData'), 'floating-chat.json');
+function saveFloatingChat() {
+  try {
+    fs.writeFileSync(floatingChatFile() + '.tmp', JSON.stringify(floatingChat));
+    fs.renameSync(floatingChatFile() + '.tmp', floatingChatFile());
+  } catch (_) {}
+}
+function loadFloatingChat() {
+  try {
+    const arr = JSON.parse(fs.readFileSync(floatingChatFile(), 'utf8'));
+    if (Array.isArray(arr)) floatingChat = arr.filter((m) => m && typeof m.text === 'string').slice(-100);
+  } catch (_) { floatingChat = []; }
+}
+function appendFloatingChat(entry) {
+  const item = {
+    id: entry.id || ('chat-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+    role: String(entry.role || 'assistant'),
+    label: entry.label ? String(entry.label) : '',
+    text: String(entry.text || '').slice(0, 20000),
+    at: entry.at || Date.now()
+  };
+  floatingChat.push(item);
+  if (floatingChat.length > 100) floatingChat = floatingChat.slice(-100);
+  saveFloatingChat();
+  if (quickWin && !quickWin.isDestroyed()) quickWin.webContents.send('chat:append', item);
+  return item;
+}
+function clearFloatingChat() {
+  floatingChat = [];
+  saveFloatingChat();
+  if (quickWin && !quickWin.isDestroyed()) quickWin.webContents.send('chat:cleared');
+}
 const keysFile = () => path.join(app.getPath('userData'), 'keys.bin');
 let keysCache = null;
-const KEY_NAMES = ['main', 'openai', 'elevenlabs', 'fish'];
+const KEY_NAMES = ['main', 'openai', 'elevenlabs', 'fish', 'deviceToken'];
 // Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain); they never reach a web page.
 function keys() {
   if (keysCache) return keysCache;
-  const out = { main: '', openai: '', elevenlabs: '', fish: '' };
+  const out = { main: '', openai: '', elevenlabs: '', fish: '', deviceToken: '' };
   try {
     const raw = fs.readFileSync(keysFile());
     const json = raw[0] === 0x7b ? raw.toString('utf8') : safeStorage.decryptString(raw);
@@ -297,7 +347,7 @@ function keys() {
   return (keysCache = out);
 }
 function saveKeys(next) {
-  keysCache = Object.assign({ main: '', openai: '', elevenlabs: '', fish: '' }, next);
+  keysCache = Object.assign({ main: '', openai: '', elevenlabs: '', fish: '', deviceToken: '' }, next);
   const json = JSON.stringify(keysCache);
   const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json);
   fs.writeFileSync(keysFile(), data, { mode: 0o600 });
@@ -469,7 +519,7 @@ function streamer(speak) {
       const visible = brainLib.streamVisible(snapshot).trim();
       if (Date.now() - last > 80) {
         last = Date.now();
-        if (quickWin && !quickWin.isDestroyed() && quickWin.isVisible()) quickWin.webContents.send('quick:partial', visible.slice(0, 4000));
+        if (quickWin && !quickWin.isDestroyed()) quickWin.webContents.send('quick:partial', visible.slice(0, 4000));
         overlaySend('overlay:partial', { text: visible.slice(-160), buddy: buddyRect() });
       }
       if (speak) { const f = brainLib.finishedSentences(snapshot, said); said = f.end; f.sentences.forEach(say); }
@@ -488,13 +538,17 @@ async function ask(text, opts) {
   const q = core.cleanQuestion(text) || (pendingArea ? 'Explain what is in this part of my screen.' : '');
   if (!q) return { ok: false, error: 'Type or say something first.' };
   if (asking) return { ok: false, error: 'Still answering the last one (Esc stops it).' };
-  const ready = await brainReady();
-  if (!ready.ok) return ready;
-  if (!handsRunning) clearSteps();
   asking = true;
-  buddySay('buddy:thinking', true);
-  if (opts.voice || settings.speakAll) { hush(); sayFiller().catch(() => {}); }
+  setThinking(true);
+  if (!opts._recorded) appendFloatingChat({ role: 'user', text: q });
   try {
+    const ready = await brainReady();
+    if (!ready.ok) {
+      appendFloatingChat({ role: 'error', text: ready.error });
+      return ready;
+    }
+    if (!handsRunning) clearSteps();
+    if (opts.voice || settings.speakAll) { hush(); sayFiller().catch(() => {}); }
     // The hint (hidden in the World's chat) lets the agent add on-screen cards: timeline, photo, note, list, point.
     const image = pendingArea; pendingArea = null;             // "ask about an area": the picked part of the screen
     let qn = quizNote + (image ? pendingNote : ''); quizNote = ''; pendingNote = '';   // quiz score, "circled this" note
@@ -517,7 +571,7 @@ async function ask(text, opts) {
       const plan = hands.extractActions(answer);
       if (plan.found && !plan.broken && !plan.done && plan.steps.length) {
         asking = false;
-        return await doTask(q, { first: { answer, shot, ui }, ready });
+        return await doTask(q, { first: { answer, shot, ui }, ready, _recorded: true });
       }
     }
     const parsed = cards.extractCards(answer.replace(/<desktop_actions>[\s\S]*?<\/desktop_actions>/gi, ''));
@@ -525,6 +579,7 @@ async function ask(text, opts) {
     takeReminderCards(parsed);
     takeMemoryCards(parsed);
     const out = parsed.text || 'Done.';
+    appendFloatingChat({ role: 'assistant', text: out });
     mood(parsed.cards.length ? 'surprised' : 'happy', 1800);
     showOnScreen(parsed, speakNow && !(live && live.spoke()));
     if (opts.voice && settings.autoListen && /\?\s*$/.test(out)) listenAfterSpeaking = Date.now();   // it asked you something: listen again
@@ -532,10 +587,12 @@ async function ask(text, opts) {
     return { ok: true, answer: out, cards: parsed.cards.length };
   } catch (e) {
     mood('concerned', 2500);
-    return { ok: false, error: core.friendlyError((e && e.message) || e, 'answers') };
+    const err = core.friendlyError((e && e.message) || e, 'answers');
+    appendFloatingChat({ role: 'error', text: err });
+    return { ok: false, error: err };
   } finally {
     asking = false;
-    buddySay('buddy:thinking', false);
+    setThinking(false);
     buddySay('buddy:react', 'answer');
   }
 }
@@ -549,11 +606,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function screenshot() {
   const d = screen.getPrimaryDisplay();
   const hidden = [];
-  // Windows and Mac leave our windows out of captures (content protection); Linux has to hide them for a moment.
-  if (process.platform === 'linux') {
-    for (const w of [overlayWin, buddyWin, quickWin]) if (w && w.isVisible()) { w.hide(); hidden.push(w); }
-    await sleep(180);
-  }
+  // Hide our own windows briefly during Assimilis's capture so content protection stays off by default.
+  for (const w of [overlayWin, buddyWin, quickWin]) if (w && w.isVisible()) { w.hide(); hidden.push(w); }
+  if (hidden.length) await sleep(150);
   try {
     const width = Math.min(1600, d.size.width);
     const height = Math.round(width * d.size.height / d.size.width);
@@ -720,10 +775,15 @@ async function doTask(text, opts) {
   opts = opts || {};
   if (handsRunning) return { ok: false, error: 'Already doing something (Tray > Stop to end it).' };
   const ready = opts.ready || await brainReady();
-  if (!ready.ok) return ready;
+  if (!ready.ok) {
+    if (!opts._recorded) appendFloatingChat({ role: 'user', text });
+    appendFloatingChat({ role: 'error', text: ready.error });
+    return ready;
+  }
   let first = opts.first || null;                       // the first round, already planned from the question
   handsRunning = true; handsStop = false; asking = true;
-  buddySay('buddy:thinking', true); mood('determined');
+  if (!opts._recorded) appendFloatingChat({ role: 'user', text });
+  setThinking(true); mood('determined');
   const guide = hands.looksLikeGuide(text);
   let request = text + (guide ? '\n' + hands.GUIDE_NOTE : ''), said = '', rounds = 0, limit = guide ? 20 : 8;
   logAction({ task: text, guide });
@@ -743,8 +803,8 @@ async function doTask(text, opts) {
       }
       const plan = hands.extractActions(answer);
       said = plan.text || said;
-      if (!plan.found || plan.broken) return { ok: true, answer: said || 'I could not work out the steps for that.' };
-      if (plan.done || !plan.steps.length) { showOnScreen({ cards: [], caption: said || 'Done.', text: said }, false); return { ok: true, answer: said || 'Done.' }; }
+      if (!plan.found || plan.broken) { const out = said || 'I could not work out the steps for that.'; appendFloatingChat({ role: 'assistant', text: out }); return { ok: true, answer: out }; }
+      if (plan.done || !plan.steps.length) { const out = said || 'Done.'; showOnScreen({ cards: [], caption: out, text: said }, false); appendFloatingChat({ role: 'assistant', text: out }); return { ok: true, answer: out }; }
       if (guide) {                                      // a walkthrough: show the next step, wait for YOUR click
         const step = plan.steps[0];
         const pt = step.control != null ? hands.controlPoint(ui, step.control) : null;
@@ -768,7 +828,7 @@ async function doTask(text, opts) {
         const r = await dialog.showMessageBox({ type: 'question', title: 'Assimilis', noLink: true,
           message: 'Assimilis wants to do this on your computer:', detail: list.map((l, i) => (i + 1) + '. ' + l).join('\n'),
           buttons: ['Allow', roundApp ? 'Always allow in ' + roundApp : 'Allow', 'Stop'], defaultId: 0, cancelId: 2 });
-        if (r.response === 2) return { ok: true, answer: 'Stopped: you did not allow the steps.' };
+        if (r.response === 2) { const out = 'Stopped: you did not allow the steps.'; appendFloatingChat({ role: 'assistant', text: out }); return { ok: true, answer: out }; }
         if (r.response === 1 && roundApp) {               // remembered (Tray > Forget allowed apps); risky steps still ask
           settings.allowApps = [...new Set([...(settings.allowApps || []), roundApp.toLowerCase()])].slice(0, 30); save();
         }
@@ -783,13 +843,17 @@ async function doTask(text, opts) {
           if (hands.isBlockedApp(front)) {
             states[n].state = 'skipped'; showSteps(title, states);
             logAction({ step: list[n], app: front, result: 'refused: protected app' });
-            return { ok: true, answer: 'I stopped: I never click or type in ' + front + ' (it is protected).' };
+            const out = 'I stopped: I never click or type in ' + front + ' (it is protected).';
+            appendFloatingChat({ role: 'assistant', text: out });
+            return { ok: true, answer: out };
           }
         }
         if (hands.isRisky(step, plan, text, settings.allowExplicit !== false, fullAuto()) && !(await confirmBox('This step may post, send, pay, buy or delete something:', hands.describe(step), true))) {
           states[n].state = 'skipped'; showSteps(title, states);
           logAction({ step: list[n], result: 'declined' });
-          return { ok: true, answer: 'Stopped before: ' + hands.describe(step) };
+          const out = 'Stopped before: ' + hands.describe(step);
+          appendFloatingChat({ role: 'assistant', text: out });
+          return { ok: true, answer: out };
         }
         const pt = step.control != null ? hands.controlPoint(ui, step.control) : null;
         const fx = step.x != null ? step.x : pt ? (pt.x - shot.bounds.x) / shot.bounds.width : null;
@@ -811,23 +875,28 @@ async function doTask(text, opts) {
       }
       request = 'Done so far: ' + list.join('; ') + '. Here is the screen now. Continue the task "' + (plan.goal || text) + '", or set "done": true.';
     }
-    return { ok: true, answer: handsStop ? 'Stopped.' : (said || 'Stopped after ' + limit + ' rounds, as you chose.') };
+    const out = handsStop ? 'Stopped.' : (said || 'Stopped after ' + limit + ' rounds, as you chose.');
+    appendFloatingChat({ role: 'assistant', text: out });
+    return { ok: true, answer: out };
   } catch (e) {
-    return { ok: false, error: core.friendlyError((e && e.message) || e, 'doing that') };
+    const err = core.friendlyError((e && e.message) || e, 'doing that');
+    appendFloatingChat({ role: 'error', text: err });
+    return { ok: false, error: err };
   } finally {
     handsRunning = false; asking = false; hopBack();
     clearSteps(6000);                                   // the checklist stays a moment, then goes
-    buddySay('buddy:thinking', false); buddySay('buddy:react', 'answer');
+    setThinking(false); buddySay('buddy:react', 'answer');
     mood(handsStop ? '' : 'happy', 1500);
   }
 }
 function stopHands() { hush(); if (handsRunning) { handsStop = true; notify('Stopped.'); } stopAsking(); }
 
-// ---------- Hold-to-talk (Ctrl+Alt, Ctrl+Option on a Mac) ----------
+// ---------- Hold-to-talk (default Right Ctrl; changeable in Settings) ----------
 // A global key hook (uiohook-napi, MIT) sees key codes only, to know when the chord is held; nothing typed is kept.
 // Listening and the level bars show on the overlay; the words go through your server's transcriber, then to the
-// agent (or to "doing things" when you asked it to do something). Tray > Hold Ctrl+Alt to talk turns it off.
+// agent (or to "doing things" when you asked it to do something). Tray > Hold to talk turns it off.
 const talk = createTalk();
+const talkChordLabel = () => (CHORDS[settings.talkChord] || CHORDS.rctrl).label;
 let talkHook = null, talkTimer = null;
 const userWaiters = new Set();            // walkthroughs waiting for your click or Enter
 let lastUserInput = 0;                    // when you last typed or moved the mouse (to borrow the cursor politely)
@@ -842,8 +911,8 @@ function buddyRect() {
   const a = overlayWin.getBounds(), b = buddyWin.getBounds();
   return { x: b.x - a.x, y: b.y - a.y, width: b.width, height: b.height };
 }
-// Circle while talking: moving the mouse while the talk keys are held draws a glowing line; when you let go, the
-// part of the screen you circled goes with your words.
+// Circle while talking: moving the mouse while the talk keys are physically held draws a glowing line; when you let go,
+// the part of the screen you circled goes with your words. Never draws in hands-free or wake-word mode.
 let ink = [], inkSent = 0;
 function inkPoint(x, y) {
   if (!overlayWin) return;
@@ -872,8 +941,10 @@ function talkAction(act) {
   if (act === 'stop') inkToArea().catch(() => {});
   if (act === 'cancel') { ink = []; overlaySend('voice:ink', []); }
   if (act === 'start') { overlaySend('voice:start', { free: talk.state === 'free', buddy: buddyRect() }); buddySay('buddy:react', 'listen'); mood('listening'); }
-  else if (moodNow === 'listening') mood('');
-  else overlaySend('voice:stop', { send: act === 'stop' });
+  else {
+    if (moodNow === 'listening') mood('');
+    overlaySend('voice:stop', { send: act === 'stop' });
+  }
 }
 function startTalkHook(force) {
   if (talkHook || SMOKE || (settings.talkHold === false && !force)) return;
@@ -881,9 +952,14 @@ function startTalkHook(force) {
     const { uIOhook } = require('uiohook-napi');
     uIOhook.on('keydown', (e) => {
       lastUserInput = Date.now();
-      if (talk.state === 'free' && (e.keycode === 29 || e.keycode === 3613 || e.keycode === 56 || e.keycode === 3640)) {
+      if (e.keycode === 1 && (talk.state !== 'idle' || asking || handsRunning)) {
+        escPressed();
+        return;
+      }
+      if (talk.state === 'free' && talk.isChordKey(e.keycode)) {
         // a tap of the chord while hands-free ends it
         talkAction(talk.tapWhileFree());
+        return;
       }
       talkAction(talk.keyDown(e.keycode, Date.now()));
     });
@@ -892,7 +968,7 @@ function startTalkHook(force) {
     uIOhook.on('mousemove', (e) => {
       lastUserInput = Date.now();
       if (moodNow === 'sleepy') mood('');
-      if (talk.state === 'hold' || talk.state === 'free') inkPoint(e.x, e.y);   // circle while talking
+      if (talk.state === 'hold') inkPoint(e.x, e.y);   // circle only while chord is physically held
     });
     uIOhook.start();
     talkHook = uIOhook;
@@ -999,7 +1075,7 @@ function createOverlay() {
   overlayWin.setAlwaysOnTop(true, 'screen-saver');
   overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlayWin.setIgnoreMouseEvents(true, { forward: true });           // click-through, except over cards (renderer)
-  if (process.platform !== 'linux') overlayWin.setContentProtection(true);   // never part of a screenshot
+  applyContentProtection();
   overlayWin.loadFile(path.join(APP_DIR, 'overlay.html'));
   overlayWin.once('ready-to-show', () => overlayWin.showInactive());
   overlayWin.on('closed', () => { overlayWin = null; });
@@ -1056,7 +1132,8 @@ async function cropScreen(rect) {
   const o = overlayWin.getBounds();
   const scale = d.scaleFactor || 1;
   const hidden = [];
-  if (process.platform === 'linux') { for (const w of [overlayWin, buddyWin]) if (w && w.isVisible()) { w.hide(); hidden.push(w); } await sleep(150); }
+  for (const w of [overlayWin, buddyWin, quickWin]) if (w && w.isVisible()) { w.hide(); hidden.push(w); }
+  if (hidden.length) await sleep(150);
   try {
     const size = { width: Math.round(d.size.width * scale), height: Math.round(d.size.height * scale) };
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
@@ -1148,7 +1225,7 @@ function localAnswer(text) {
   }
   if (/^(check|test) (my |the )?(setup|set ?up|everything)\b/i.test(t)) { checkSetup().catch(() => {}); return { ok: true, answer: 'Checking your setup now.' }; }
   if (/^(show|what are) (me )?(my |the |your )?(shortcuts|keyboard shortcuts|hotkeys)\b/i.test(t)) { showShortcuts(); return { ok: true, answer: 'Here are your shortcuts.' }; }
-  if (/^(new conversation|start over|new chat|clear (the )?(chat|conversation))\b/i.test(t)) { chatHistory.clear(); saveChat(); showOnScreen({ cards: [], caption: 'New conversation.', text: '' }, false); return { ok: true, answer: 'New conversation.' }; }
+  if (/^(new conversation|start over|new chat|clear (the )?(chat|conversation))\b/i.test(t)) { chatHistory.clear(); saveChat(); clearFloatingChat(); showOnScreen({ cards: [], caption: 'New conversation.', text: '' }, false); return { ok: true, answer: 'New conversation.', cleared: true }; }
   if (/^(what do you (remember|know) about me|show (me )?(your|my) memor(y|ies))\b/i.test(t)) {
     const mem = loadMemory();
     showOnScreen({ cards: [mem.length ? { type: 'list', title: 'what I remember', items: mem.slice(-8).map((m) => m.text) } : { type: 'note', title: 'memory', text: 'Nothing yet. Say "remember that…".', icon: '🧠' }], caption: mem.length + ' thing(s) remembered on this computer.', text: '' }, false);
@@ -1291,12 +1368,13 @@ function notify(text) {
   n.show();
 }
 
-// ---------- The quick box ----------
+// ---------- The floating chat ----------
 function createQuick() {
   quickWin = new BrowserWindow({
-    width: 460, height: 132, show: false, frame: false, resizable: false, skipTaskbar: true, alwaysOnTop: true,
-    transparent: true, backgroundColor: '#00000000', hasShadow: true, title: 'Ask Assimilis', webPreferences: localPrefs()
+    width: 440, height: 420, show: false, frame: false, resizable: false, skipTaskbar: true, alwaysOnTop: true,
+    transparent: true, backgroundColor: '#00000000', hasShadow: true, title: 'Assimilis Chat', webPreferences: localPrefs()
   });
+  applyContentProtection();
   quickWin.loadFile(path.join(APP_DIR, 'quick.html'));
   // Dragged by its top bar: remember where (its left edge and bottom, so a long answer grows upwards).
   quickWin.on('moved', () => {
@@ -1305,7 +1383,6 @@ function createQuick() {
     quickBottom = y + h;
     settings.quickAnchor = { x, bottom: quickBottom }; save();
   });
-  quickWin.on('blur', () => { if (quickWin && !quickWin.webContents.isDevToolsOpened() && !asking) quickWin.hide(); });
   quickWin.on('closed', () => { quickWin = null; });
 }
 function showQuick(listen, extra) {
@@ -1320,7 +1397,9 @@ function showQuick(listen, extra) {
   quickWin.setPosition(p.x, p.y, false);
   quickBottom = p.y + h;
   quickWin.show(); quickWin.focus();
-  quickWin.webContents.send('quick:open', Object.assign({ listen: !!listen }, extra || {}));
+  const openPayload = Object.assign({ listen: !!listen }, extra || {});
+  if (quickWin.webContents.isLoading()) quickWin.webContents.once('did-finish-load', () => { if (quickWin && !quickWin.isDestroyed()) quickWin.webContents.send('quick:open', openPayload); });
+  else quickWin.webContents.send('quick:open', openPayload);
   buddySay('buddy:react', 'listen');
 }
 
@@ -1362,7 +1441,7 @@ async function checkSetup() {
     ok('Reading words on screen (OCR)', !!(words && words.length), words ? words.length + ' words found' : '', 'Windows Settings > Time & language > Language: add the English language pack (it includes OCR)');
   }
   // Hold-to-talk key hook, microphone, shortcuts
-  ok('Hold Ctrl+Alt to talk', !!talkHook || settings.talkHold === false, settings.talkHold === false ? 'turned off' : 'listening for the keys', 'the key hook could not load: use the talk shortcut instead');
+  ok('Hold ' + talkChordLabel() + ' to talk', !!talkHook || settings.talkHold === false, settings.talkHold === false ? 'turned off' : 'listening for the keys', 'the key hook could not load: use the talk shortcut instead');
   let mic = '';
   try { mic = (process.platform === 'win32' || process.platform === 'darwin') ? systemPreferences.getMediaAccessStatus('microphone') : 'granted'; } catch (_) { mic = 'unknown'; }
   ok('Microphone', mic === 'granted' || mic === 'unknown', mic, process.platform === 'win32' ? 'Windows Settings > Privacy & security > Microphone: let desktop apps use it' : 'System Settings > Privacy > Microphone: turn on Assimilis');
@@ -1374,7 +1453,7 @@ async function checkSetup() {
   ok('Natural voice', voiceOk, voiceDetail, (voiceState.server && voiceState.server !== 'ok' ? voiceState.server + '. ' : '') + 'Your PC voice is used meanwhile (Tray > Test sound).');
   // Updates and the link
   ok('Updates', updateState.state !== 'failed' && updateState.state !== 'unreachable', updateState.state === 'idle' ? 'checks after start-up' : updateState.state, 'could not reach the update page');
-  ok('Link to your devices', !settings.origin || /linked/.test(linkStatus || ''), linkStatus || 'no server address set', linkStatus || 'sign in to your server');
+  ok('Link to your devices', !settings.origin || /linked/.test(linkStatus || ''), linkStatus || 'no server address set', linkStatus || 'add a Device Token in Settings (from World Settings > Devices)');
   ok('Full Auto', true, fullAuto() ? 'ON: everything runs without asking' : 'off (Settings > FULL AUTO)');
   const bad = rows.filter((r) => r[0].startsWith('✗')).length;
   showOnScreen({ cards: [{ type: 'table', title: 'setup check', columns: ['ability', 'result / fix'], rows: rows.slice(0, 8) }].concat(rows.length > 8 ? [{ type: 'table', title: 'setup check (more)', columns: ['ability', 'result / fix'], rows: rows.slice(8) }] : []),
@@ -1394,7 +1473,7 @@ async function saveDiagnostics() {
   let log = '';
   try { log = fs.readFileSync(path.join(app.getPath('userData'), 'actions.log'), 'utf8').split('\n').slice(-300).join('\n'); } catch (_) {}
   const k = keys();
-  const view = Object.assign({}, settings, { keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish } });
+  const view = Object.assign({}, settings, { keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken } });
   const text = ['Assimilis Desktop diagnostics', 'version ' + app.getVersion() + ', electron ' + process.versions.electron + ', ' + process.platform + ' ' + os.release() + ' ' + process.arch,
     'brain: ' + (brainIsLocal() ? 'this computer (' + brainName() + ')' : 'server'), 'voice: ' + JSON.stringify(voiceState), 'update: ' + JSON.stringify(updateState),
     'assimilis here: ' + (hereAvailable() ? hereState : 'not bundled'), '', 'settings:', JSON.stringify(view, null, 2), '', 'recent actions:', log,
@@ -1428,16 +1507,18 @@ const MAC_PANES = {
   microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
 };
 // The demo answer the guide draws on the screen: the same cards a real answer uses.
-const TOUR = {
-  caption: 'This is how I explain things: short words, and pictures right on your screen.',
-  text: 'This is how I explain things. Short words, and pictures right on your screen.',
-  cards: [
-    { type: 'timeline', title: 'how a question goes', steps: [{ label: 'You ask', note: 'type, talk, or circle' }, { label: 'I look', note: 'at your screen if it helps' }, { label: 'I explain', note: 'words and cards' }, { label: 'I do it', note: 'with your OK' }] },
-    { type: 'note', title: 'tip', text: 'Hold Ctrl+Alt and draw a circle round anything while you talk: I will know what you mean.', icon: '✍️' },
-    { type: 'list', title: 'try saying', items: ['explain this chart', 'remind me at 5pm to call Sam', 'focus for 45 minutes on my essay', 'open Spotify and play my liked songs'] },
-    { type: 'mark', kind: 'spotlight', x: 0.35, y: 0.35, w: 0.3, h: 0.3, text: 'I can draw here' }
-  ]
-};
+function tourPayload() {
+  return {
+    caption: 'This is how I explain things: short words, and pictures right on your screen.',
+    text: 'This is how I explain things. Short words, and pictures right on your screen.',
+    cards: [
+      { type: 'timeline', title: 'how a question goes', steps: [{ label: 'You ask', note: 'type, talk, or circle' }, { label: 'I look', note: 'at your screen if it helps' }, { label: 'I explain', note: 'words and cards' }, { label: 'I do it', note: 'with your OK' }] },
+      { type: 'note', title: 'tip', text: 'Hold ' + talkChordLabel() + ' and draw a circle round anything while you talk: I will know what you mean.', icon: '✍️' },
+      { type: 'list', title: 'try saying', items: ['explain this chart', 'remind me at 5pm to call Sam', 'focus for 45 minutes on my essay', 'open Spotify and play my liked songs'] },
+      { type: 'mark', kind: 'spotlight', x: 0.35, y: 0.35, w: 0.3, h: 0.3, text: 'I can draw here' }
+    ]
+  };
+}
 
 // ---------- Tray ----------
 function refreshTray() {
@@ -1447,7 +1528,7 @@ function refreshTray() {
   }));
   const keys = core.effectiveShortcuts(settings);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Ask…', accelerator: keys.ask, click: () => showQuick(false) },
+    { label: 'Chat…', accelerator: keys.ask, click: () => showQuick(false) },
     { label: 'Talk…', accelerator: keys.talk, click: () => showQuick(true) },
     { label: 'Open Assimilis World', accelerator: keys.world, click: showWorld },
     { type: 'separator' },
@@ -1464,7 +1545,6 @@ function refreshTray() {
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode !== 'ask', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
     { label: 'Test sound', click: () => testSound().catch(() => {}) },
-    ...(brainIsHere() && settings.origin ? [{ label: 'Sign in to my server (for the link)…', click: () => { const w = createVpsWin(); if (w) { w.show(); w.focus(); } } }] : []),
     { label: 'Assimilis here: ' + (brainIsHere() ? hereState : 'off'), enabled: false, visible: hereAvailable() },
     { label: 'FULL AUTO (everything runs without asking)', type: 'checkbox', checked: fullAuto(), click: (i) => setFullAuto(i.checked).catch(() => {}) },
     { label: 'Shortcuts…', accelerator: core.effectiveShortcuts(settings).help, click: () => showShortcuts() },
@@ -1472,13 +1552,13 @@ function refreshTray() {
     { label: focus ? 'Stop focus mode' : 'Focus for 45 minutes', click: () => { if (focus) stopFocus(false); else localAnswer('focus for 45 minutes'); refreshTray(); } },
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
-    { label: 'Hold Ctrl+Alt to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
+    { label: 'Hold ' + talkChordLabel() + ' to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
     { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Offline speech-to-text when the server cannot hear (41 MB once)', type: 'checkbox', checked: !!settings.offlineSpeech, click: (i) => { settings.offlineSpeech = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
     { type: 'separator' },
     { label: linkStatus, enabled: false },
-    { label: 'Link this PC now', click: () => { linkRegistered = false; linkReloaded = false; linkStale = 0; linkTick().catch(() => {}); } },
+    { label: 'Link this PC now', click: () => { linkRegistered = false; linkTick().catch(() => {}); } },
     { label: 'Open at login', type: 'checkbox', checked: settings.openAtLogin !== false, click: (i) => { settings.openAtLogin = i.checked; save(); applyLogin(); } },
     ...(process.platform === 'win32' || process.platform === 'darwin' ? [{ label: 'Mute other sound while I talk', type: 'checkbox', checked: !!settings.muteWhileTalking, click: (i) => { settings.muteWhileTalking = i.checked; save(); } }] : []),
     { label: 'Hide Jarvis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } },
@@ -1551,81 +1631,55 @@ function startUpdateChecks() {
   updateTimer = setInterval(() => checkForUpdates(false).catch(() => {}), 6 * 60 * 60 * 1000);
 }
 
-// ---------- The agent link (plan step 2): commands from your other devices, Ask mode by default ----------
-// Every 5 s, through the signed-in World window, this computer fetches what your VPS, World or phone sent it,
-// shows each command for your OK (Ask), runs it, and sends the result back. In Auto, links, files and messages run
-// at once; running a program always asks.
-let linkTimer = null, linkBusy = false, linkRegistered = false, linkStatus = 'Devices: starting…', linkStale = 0, linkReloaded = false;
+// ---------- The agent link: plain HTTPS with a device token (no hidden browser windows) ----------
+// Every 5 s, using the device token stored via safeStorage, this computer polls /api/device-link for messages or
+// commands from your VPS, shows each command for your OK (Ask), or delivers plain text messages directly to the
+// floating chat as "from VPS".
+let linkTimer = null, linkBusy = false, linkRegistered = false, linkStatus = 'Devices: starting…';
 function setLinkStatus(text) { if (text !== linkStatus) { linkStatus = text; refreshTray(); } }
 function deviceId() {
   if (!settings.deviceId) { settings.deviceId = link.deviceIdFor(os.hostname(), crypto.randomBytes(3).toString('hex')); save(); }
   return settings.deviceId;
 }
-// The window the agent link goes through: the World you work with, or (when Assimilis runs on this computer and a VPS
-// is set) a hidden, signed-in copy of the VPS World, so the two talk to each other while each works on its own.
-let vpsWin = null;
-function createVpsWin() {
-  if (vpsWin || !settings.origin) return vpsWin;
-  vpsWin = new BrowserWindow({ show: false, width: 1000, height: 700, title: 'Assimilis (your server)', icon: iconPath(), webPreferences: webPrefs({ partition: PARTITION }) });
-  const wc = vpsWin.webContents;
-  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-  wc.on('will-navigate', (e, url) => { if (!core.isSameOrigin(url, settings.origin)) e.preventDefault(); });
-  wc.on('will-redirect', (e, url) => { if (!core.isSameOrigin(url, settings.origin)) e.preventDefault(); });
-  vpsWin.on('closed', () => { vpsWin = null; });
-  vpsWin.loadURL(core.worldUrl(settings.origin));
-  return vpsWin;
-}
-function linkWin() { return brainIsHere() ? createVpsWin() : worldWin; }
-function linkCall(op, body) {
-  return linkWin().webContents.executeJavaScript(
-    `window.AssimilisWorld.deviceLink(${JSON.stringify(op)}, ${JSON.stringify(body || {})})`, true);
+async function linkCall(op, body) {
+  const origin = core.normaliseOrigin(settings.origin);
+  const token = keys().deviceToken;
+  if (!origin || !token) throw new Error('missing server address or device token');
+  const res = await net.fetch(origin + '/api/device-link', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+    body: JSON.stringify(Object.assign({}, body || {}, { op })),
+    cache: 'no-store'
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((json && json.error) || ('HTTP ' + res.status));
+  return json || { ok: true };
 }
 function linkRegister() {
   return linkCall('register', { device: deviceId(), name: os.hostname() + ' (Assimilis Desktop)', platform: link.platformName(process.platform),
-    can: ['open_url', 'open_path', 'notify', 'shell', 'status', 'ask'], version: app.getVersion() });
+    can: ['chat', 'open_url', 'open_path', 'notify', 'shell', 'status', 'ask'], version: app.getVersion() });
 }
-// This computer's own-brain usage goes into the World's ledger (once each), so Settings > Usage shows everything.
+// This computer's own-brain usage goes into the World's ledger when the World window is open.
 async function sendUsageToWorld() {
+  if (brainIsHere() || brainIsLocal() || !worldWin || worldWin.isDestroyed()) return;
   const all = usageLib.rows(usageFile());
   const sentFile = path.join(app.getPath('userData'), 'usage-sent.json');
   let sent = 0; try { sent = Number(JSON.parse(fs.readFileSync(sentFile, 'utf8')).count) || 0; } catch (_) {}
-  const target = linkWin();
-  if (all.length <= sent || !target) return;
+  if (all.length <= sent) return;
   const batch = all.slice(sent, sent + 500);
-  await target.webContents.executeJavaScript(`window.AssimilisWorld.reportUsage(${JSON.stringify(batch)})`, true);
+  await worldWin.webContents.executeJavaScript(`window.AssimilisWorld.reportUsage(${JSON.stringify(batch)})`, true);
   fs.writeFileSync(sentFile, JSON.stringify({ count: sent + batch.length }));
 }
-// Memory both ways: when Assimilis runs on this computer and your VPS is linked, each one's memories (the World's main
-// store) are added to the other, once, matched by their words. Every 5 minutes.
-let lastMemorySync = 0;
-async function syncMemory() {
-  if (!brainIsHere() || !worldWin || !vpsWin || Date.now() - lastMemorySync < 5 * 60 * 1000) return null;
-  lastMemorySync = Date.now();
-  const call = (w, body) => w.webContents.executeJavaScript(`window.AssimilisWorld && window.AssimilisWorld.memoryApi ? window.AssimilisWorld.memoryApi(${JSON.stringify(body)}) : null`, true);
-  const [here, there] = await Promise.all([call(worldWin, { op: 'search', store: 'assimilis', query: '', limit: 200 }), call(vpsWin, { op: 'search', store: 'assimilis', query: '', limit: 200 })]);
-  if (!here || !there) return null;
-  const p = require('./lib/memsync').plan(here.entries, there.entries);
-  for (const e of p.toHere) await call(worldWin, { op: 'add', store: 'assimilis', text: e.text, kind: e.kind, tags: e.tags, source: 'synced from your server' }).catch(() => {});
-  for (const e of p.toThere) await call(vpsWin, { op: 'add', store: 'assimilis', text: e.text, kind: e.kind, tags: e.tags, source: 'synced from ' + os.hostname() }).catch(() => {});
-  const toHere = p.toHere.length, toThere = p.toThere.length;
-  if (toHere || toThere) logAction({ memorySync: { toHere, toThere } });
-  return { toHere, toThere };
-}
 async function linkTick() {
-  const lw = linkWin();
-  if (linkBusy || !lw || asking) return;
+  if (linkBusy || asking) return;
+  const origin = core.normaliseOrigin(settings.origin);
+  const token = keys().deviceToken;
+  if (!origin || !token) {
+    setLinkStatus(origin ? 'Devices: add a Device Token in Settings' : 'Devices: set your server address in Settings');
+    return;
+  }
   linkBusy = true;
   try {
-    const st = await lw.webContents.executeJavaScript(
-      '({ world: !!window.AssimilisWorld, link: !!(window.AssimilisWorld && window.AssimilisWorld.deviceLink), path: location.pathname })', true).catch(() => null);
-    if (!st) { setLinkStatus('Devices: waiting for your server'); return; }
-    if (/login|sign/i.test(st.path)) { setLinkStatus(lw === vpsWin ? 'Devices: sign in to your server once (Tray > Sign in to my server)' : 'Devices: not linked (sign in: open the World)'); return; }
-    if (!st.link) {
-      // An older World page (cached from before the agent link): load it fresh once.
-      if (st.world && ++linkStale >= 3 && !linkReloaded) { linkReloaded = true; lw.webContents.reloadIgnoringCache(); }
-      setLinkStatus(st.world ? 'Devices: updating the World page…' : 'Devices: waiting for the World');
-      return;
-    }
     if (!linkRegistered) { await linkRegister(); linkRegistered = true; }
     let res;
     try { res = await linkCall('poll', { device: deviceId() }); }
@@ -1637,16 +1691,24 @@ async function linkTick() {
     }
     setLinkStatus('Devices: linked as ' + os.hostname() + (res.mode === 'auto' ? ' (Auto)' : ' (Ask)'));
     sendUsageToWorld().catch(() => {});
-    syncMemory().catch(() => {});
     if (typeof res.full_auto === 'boolean' && res.full_auto !== worldFullAuto) { worldFullAuto = res.full_auto; buddySay('buddy:fullauto', fullAuto()); refreshTray(); }
     for (const msg of (res && res.messages) || []) await linkHandle(msg, fullAuto() ? 'full' : res.mode);
-  } catch (_) { /* signed out or offline: try again next time */ }
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (/register/i.test(m)) linkRegistered = false;
+    setLinkStatus('Devices: not linked (' + m.slice(0, 60) + ')');
+  }
   finally { linkBusy = false; }
 }
 async function linkHandle(msg, mode) {
   const report = (state, output) => linkCall('result', { id: msg.id, state, output: String(output || '').slice(0, 20000) }).catch(() => {});
   const c = link.check(msg);
   if (!c.ok) return report('failed', c.error);
+  if (msg.kind === 'chat') {
+    appendFloatingChat({ role: 'vps-in', label: 'from VPS', text: c.value, at: msg.at || Date.now() });
+    if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) notify('from VPS: ' + c.value);
+    return report('done', 'Received.');
+  }
   if (mode !== 'full' && link.needsApproval(msg.kind, mode)) {
     const r = await dialog.showMessageBox({
       type: msg.kind === 'shell' ? 'warning' : 'question', title: 'Assimilis', noLink: true,
@@ -1657,6 +1719,24 @@ async function linkHandle(msg, mode) {
   }
   try { return report('done', await linkRun(msg.kind, c.value)); }
   catch (e) { return report('failed', (e && e.message) || String(e)); }
+}
+async function sendToVps(text) {
+  const clean = String(text || '').trim().slice(0, 4000);
+  if (!clean) return { ok: false, error: 'Type a message first.' };
+  const origin = core.normaliseOrigin(settings.origin);
+  const token = keys().deviceToken;
+  if (!origin) return { ok: false, error: 'Set your Assimilis server address in Settings first.' };
+  if (!token) return { ok: false, error: 'Add your Device Token in Settings first (create it in World Settings > Devices).' };
+  try {
+    if (!linkRegistered) { await linkRegister(); linkRegistered = true; }
+    await linkCall('send', { from: deviceId(), to: 'server', kind: 'chat', payload: { text: clean } });
+    appendFloatingChat({ role: 'vps-out', label: 'to VPS', text: clean });
+    return { ok: true };
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (/register/i.test(m)) linkRegistered = false;
+    return { ok: false, error: core.friendlyError(m, 'sending to VPS') };
+  }
 }
 function linkRun(kind, value) {
   if (kind === 'open_url') return shell.openExternal(value).then(() => 'Opened ' + value);
@@ -1674,6 +1754,7 @@ function linkRun(kind, value) {
 }
 function startLink() {
   if (linkTimer || SMOKE) return;
+  setTimeout(() => { linkTick().catch(() => {}); }, 1500);
   linkTimer = setInterval(() => { linkTick().catch(() => {}); }, 5000);
 }
 
@@ -1742,7 +1823,8 @@ function updateEsc() {
 
 // ---------- Shortcuts (Settings can change them) ----------
 const SHORTCUT_ACTIONS = {
-  ask: () => showQuick(false), talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld(),
+  ask: () => { if (quickWin && !quickWin.isDestroyed() && quickWin.isVisible()) quickWin.hide(); else showQuick(false); },
+  talk: () => showQuick(true), buddy: () => setBuddyVisible(!settings.visible), world: () => showWorld(),
   stop: () => stopHands(), area: () => pickArea(), list: () => localAnswer('show my reminders'), panel: () => showSetup(), help: () => showShortcuts()
 };
 // The cheat sheet: every shortcut on the screen, plus hold-to-talk.
@@ -1750,7 +1832,7 @@ const showKey = (a) => String(a || '').replace(/CommandOrControl/g, process.plat
 function shortcutRows() {
   const keys = core.effectiveShortcuts(settings);
   const rows = Object.keys(core.SHORTCUT_LABELS).map((n) => [core.SHORTCUT_LABELS[n], showKey(keys[n])]);
-  rows.splice(2, 0, ['Hold to talk / tap for hands-free', process.platform === 'darwin' ? 'Ctrl+Option' : 'Ctrl+Alt'], ['Stop while busy', 'Esc']);
+  rows.splice(2, 0, ['Hold to talk / tap for hands-free', talkChordLabel()], ['Stop while busy', 'Esc']);
   return rows;
 }
 function showShortcuts() {
@@ -1778,9 +1860,24 @@ function fromLocal(e) {
 // and everything else to ask(), which looks at the screen when it may matter and acts when the model plans steps.
 function route(text, opts) {
   const local = localAnswer(text);
-  if (local) return local;
+  if (local) {
+    if (!local.cleared) {
+      const q = core.cleanQuestion(text);
+      if (q) appendFloatingChat({ role: 'user', text: q });
+      if (local.answer) appendFloatingChat({ role: 'assistant', text: local.answer });
+    }
+    return local;
+  }
   const agentJob = hands.agentTask(hands.stripCall(text));
-  if (agentJob) return startAgent(core.cleanQuestion(agentJob));
+  if (agentJob) {
+    const q = core.cleanQuestion(text);
+    if (q) appendFloatingChat({ role: 'user', text: q });
+    return startAgent(core.cleanQuestion(agentJob)).then((r) => {
+      if (r && r.answer) appendFloatingChat({ role: 'assistant', text: r.answer });
+      else if (r && r.error) appendFloatingChat({ role: 'error', text: r.error });
+      return r;
+    });
+  }
   if (!pendingArea && (hands.looksLikeAction(text) || hands.looksLikeGuide(hands.stripCall(text)))) return doTask(core.cleanQuestion(text));
   return ask(text, opts || {});
 }
@@ -1788,7 +1885,10 @@ ipcMain.handle('assimilis:ask', (e, text, opts) => fromLocal(e) ? route(text, { 
 let listenAfterSpeaking = 0;
 ipcMain.on('assimilis:speaking', (e, on) => {
   if (!fromLocal(e)) return;
-  buddySay('buddy:speaking', !!on); wakePause(!!on || asking || handsRunning);
+  buddySay('buddy:speaking', !!on);
+  if (on) mood('speaking');
+  else if (moodNow === 'speaking') mood('');
+  wakePause(!!on || asking || handsRunning);
   if (!on && listenAfterSpeaking && Date.now() - listenAfterSpeaking < 120000 && !asking && !handsRunning) {
     listenAfterSpeaking = 0;
     setTimeout(() => talkAction(talk.startFree(Date.now())), 400);
@@ -1822,15 +1922,19 @@ function settingsView() {
   const k = keys();
   return {
     origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS,
-    brain: brainIsHere() ? 'here' : brainIsLocal() ? 'local' : 'server', hereAvailable: hereAvailable(), hereState, local: localCfg(), providers: brainLib.PROVIDERS, keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish }, fishVoice: settings.fishVoice || '',
+    brain: brainIsHere() ? 'here' : brainIsLocal() ? 'local' : 'server', hereAvailable: hereAvailable(), hereState, local: localCfg(), providers: brainLib.PROVIDERS,
+    keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken }, fishVoice: settings.fishVoice || '',
     fullAuto: fullAuto(), handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
-    talkHold: settings.talkHold !== false, wakeWord: !!settings.wakeWord, voicePersona: settings.voicePersona, personas: brainLib.PERSONAS
+    talkHold: settings.talkHold !== false, talkChord: settings.talkChord || 'rctrl',
+    talkChords: Object.entries(CHORDS).map(([id, c]) => ({ id, label: c.label })),
+    hideFromCapture: !!settings.hideFromCapture,
+    wakeWord: !!settings.wakeWord, voicePersona: settings.voicePersona, personas: brainLib.PERSONAS
   };
 }
 ipcMain.handle('assimilis:settings', (e) => fromLocal(e) ? settingsView() : null);
 ipcMain.handle('assimilis:save-brain', (e, v) => {
   if (!fromLocal(e) || !v || typeof v !== 'object') return null;
-  if (v.clearKeys) { saveKeys({}); return { ok: true, settings: settingsView() }; }
+  if (v.clearKeys) { saveKeys({ deviceToken: keys().deviceToken }); return { ok: true, settings: settingsView() }; }
   const brainBefore = brainIsHere() ? 'here' : settings.brain;
   if (v.brain === 'here' || v.brain === 'local' || v.brain === 'server') settings.brain = v.brain;
   if (v.local && typeof v.local === 'object') {
@@ -1871,12 +1975,41 @@ ipcMain.handle('assimilis:save-jarvis', (e, v) => {
   const hold = typeof v.talkHold === 'boolean' && v.talkHold !== (settings.talkHold !== false);
   if (typeof v.wakeWord === 'boolean') settings.wakeWord = v.wakeWord;
   if (typeof v.talkHold === 'boolean') settings.talkHold = v.talkHold;
+  if (typeof v.talkChord === 'string' && CHORDS[v.talkChord]) {
+    settings.talkChord = v.talkChord;
+    talk.setChord(settings.talkChord);
+  }
+  if (typeof v.hideFromCapture === 'boolean') {
+    settings.hideFromCapture = v.hideFromCapture;
+    applyContentProtection();
+  }
   save();
   if (wake) { stopWake(); startWake(); }
   if (hold) { if (settings.talkHold) startTalkHook(); else stopTalkHook(); }
   refreshTray();
   return { ok: true };
 });
+ipcMain.handle('assimilis:save-device-token', (e, token) => {
+  if (!fromLocal(e)) return null;
+  const t = String(token || '').trim();
+  if (t && !/^[\x21-\x7e]{8,400}$/.test(t)) return { ok: false, error: 'That device token does not look right.' };
+  const k = Object.assign({}, keys());
+  k.deviceToken = t;
+  saveKeys(k);
+  linkRegistered = false;
+  if (t && core.normaliseOrigin(settings.origin)) linkTick().catch(() => {});
+  else setLinkStatus(core.normaliseOrigin(settings.origin) ? 'Devices: add a Device Token in Settings' : 'Devices: set your server address in Settings');
+  return { ok: true, settings: settingsView() };
+});
+ipcMain.handle('assimilis:chat-history', (e) => fromLocal(e) ? floatingChat.slice() : null);
+ipcMain.handle('assimilis:clear-chat', (e) => {
+  if (!fromLocal(e)) return null;
+  clearFloatingChat();
+  chatHistory.clear();
+  saveChat();
+  return true;
+});
+ipcMain.handle('assimilis:send-vps', (e, text) => fromLocal(e) ? sendToVps(text) : null);
 ipcMain.handle('assimilis:memory', (e, v) => {
   if (!fromLocal(e)) return null;
   let list = loadMemory();
@@ -1914,13 +2047,16 @@ ipcMain.handle('assimilis:set-origin', (e, value) => {
   if (!origin) return { ok: false, error: 'Use the https address of your Assimilis server.' };
   const changed = origin !== settings.origin;
   settings.origin = origin; save();
+  linkRegistered = false;
   if (changed && worldWin) { quitting = true; worldWin.destroy(); quitting = false; worldWin = null; }
   showWorld();
+  if (keys().deviceToken) linkTick().catch(() => {});
   if (!settings.welcomed) setTimeout(showWelcome, 1500);
   return { ok: true, origin };
 });
 ipcMain.handle('assimilis:welcome-state', (e) => fromLocal(e) ? {
   platform: process.platform, handsMode: settings.handsMode, speakAll: !!settings.speakAll, talkHold: settings.talkHold !== false,
+  talkChord: settings.talkChord || 'rctrl', talkChordLabel: talkChordLabel(),
   wakeWord: !!settings.wakeWord, shortcuts: core.effectiveShortcuts(settings), perms: macPerms()
 } : null);
 ipcMain.on('assimilis:welcome-set', (e, patch) => {
@@ -1938,14 +2074,14 @@ ipcMain.on('assimilis:welcome-set', (e, patch) => {
 });
 ipcMain.on('assimilis:welcome-pane', (e, name) => { if (fromLocal(e) && process.platform === 'darwin' && MAC_PANES[name]) shell.openExternal(MAC_PANES[name]); });
 ipcMain.on('assimilis:welcome-hear', (e) => { if (fromLocal(e)) testSound().catch(() => {}); });
-ipcMain.handle('assimilis:welcome-tour', (e) => { if (!fromLocal(e)) return null; mood('happy', 4000); showOnScreen(JSON.parse(JSON.stringify(TOUR)), true); return true; });
+ipcMain.handle('assimilis:welcome-tour', (e) => { if (!fromLocal(e)) return null; mood('happy', 4000); showOnScreen(tourPayload(), true); return true; });
 ipcMain.on('assimilis:welcome-done', (e) => { if (!fromLocal(e)) return; settings.welcomed = true; save(); if (welcomeWin) welcomeWin.close(); mood('happy', 3000); });
 ipcMain.on('assimilis:open-world', (e) => { if (fromLocal(e)) showWorld(); });
 ipcMain.on('assimilis:quick', (e, listen) => { if (fromLocal(e)) showQuick(!!listen); });
 ipcMain.on('assimilis:hide-quick', (e) => { if (fromLocal(e) && quickWin) quickWin.hide(); });
 ipcMain.on('assimilis:quick-height', (e, h) => {
   if (!fromLocal(e) || !quickWin) return;
-  const height = Math.min(560, Math.max(120, Math.round(Number(h) || 132)));
+  const height = Math.min(640, Math.max(180, Math.round(Number(h) || 420)));
   const [x, y] = quickWin.getPosition(); const [w, oldH] = quickWin.getSize();
   if (height === oldH) return;
   const bottom = quickBottom || (y + oldH);
@@ -1971,6 +2107,7 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transpare
 app.whenReady().then(() => {
   settingsFile = path.join(app.getPath('userData'), 'settings.json');
   settings = core.loadSettings(settingsFile);
+  talk.setChord(settings.talkChord);
   if (process.platform === 'darwin' && app.dock) app.dock.hide();   // no taskbar button: it lives in the tray
 
   // Microphone only for the quick box and the owner's own server; nothing else asks for anything.
@@ -1985,6 +2122,7 @@ app.whenReady().then(() => {
   }
 
   loadChat();
+  loadFloatingChat();
   applyLogin();
   createBuddy();
   startLooking();

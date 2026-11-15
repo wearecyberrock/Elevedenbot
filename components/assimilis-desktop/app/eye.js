@@ -135,6 +135,8 @@
       look(dx, dy) { const d = Math.hypot(dx, dy) || 1; const k = Math.min(1, d / 220); lookX = (dx / d) * k; lookY = (dy / d) * k; wake(); },
       setStyle(s) { setStyle(s); wake(); },
       get style() { return style; },
+      get thinking() { return thinking; },
+      get mood() { return mood; },
       wake
     };
   }
