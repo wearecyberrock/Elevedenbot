@@ -153,8 +153,9 @@ async function ask(text, opts) {
   try {
     // The hint (hidden in the World's chat) lets the agent add on-screen cards: timeline, photo, note, list, point.
     const image = pendingArea; pendingArea = null;             // "ask about an area": the picked part of the screen
+    const qn = quizNote; quizNote = '';                         // a finished quiz's score goes with the next question
     const answer = await worldWin.webContents.executeJavaScript(
-      `window.AssimilisWorld.ask(${JSON.stringify(q + '\n' + cards.HINT)}${image ? ', { image: ' + JSON.stringify(image) + ' }' : ''})`, true);
+      `window.AssimilisWorld.ask(${JSON.stringify(q + qn + '\n' + cards.HINT)}${image ? ', { image: ' + JSON.stringify(image) + ' }' : ''})`, true);
     const parsed = cards.extractCards(answer);
     const out = parsed.text || 'Done.';
     showOnScreen(parsed, !!(opts.voice || settings.speakAll));
@@ -173,7 +174,7 @@ async function ask(text, opts) {
 // Assimilis looks at the screen (a screenshot goes with the request), the agent answers with steps, you approve
 // them (Ask mode, the default), and it clicks and types; then it looks again, up to 8 rounds. Posting, sending,
 // paying, deleting and subscribing always ask, even in Auto. The stop shortcut or Tray > Stop ends it at once.
-let handsRunning = false, handsStop = false, pendingArea = null;
+let handsRunning = false, handsStop = false, pendingArea = null, quizNote = '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function screenshot() {
   const d = screen.getPrimaryDisplay();
@@ -835,6 +836,10 @@ ipcMain.handle('assimilis:ask', (e, text, opts) => {
   if (agentJob) return startAgent(core.cleanQuestion(agentJob));
   if (!pendingArea && (hands.looksLikeAction(text) || hands.looksLikeGuide(text))) return doTask(core.cleanQuestion(text));
   return ask(text, { voice: !!(opts && opts.voice) });
+});
+ipcMain.on('assimilis:quiz', (e, title, right, total) => {
+  if (!fromLocal(e)) return;
+  quizNote = `\n(Quiz "${String(title).slice(0, 40)}": the person scored ${Math.max(0, Math.min(99, Number(right) || 0))} of ${Math.max(1, Math.min(99, Number(total) || 1))}.)`;
 });
 ipcMain.on('assimilis:voice-audio', (e, b64, mime) => { if (fromLocal(e)) heard(String(b64 || ''), String(mime || '')).catch(() => {}); });
 ipcMain.on('assimilis:voice-silence', (e) => { if (fromLocal(e)) talkAction(talk.silence()); });

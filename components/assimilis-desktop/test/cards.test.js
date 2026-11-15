@@ -56,3 +56,13 @@ test('table and bar-chart cards are checked too', () => {
   assert.deepEqual(b.items.map((i) => i.label), ['Mon', 'Wed']);
   assert.equal(c.cleanCard({ type: 'bars', items: [{ label: 'only', value: 1 }] }), null);
 });
+
+test('flow, quiz, maths and reminder cards are checked', () => {
+  const f = c.cleanCard({ type: 'flow', nodes: [{ id: 'a', label: 'Order' }, { id: 'b', label: 'Pay', shape: 'diamond' }, { id: 'c', label: 'Ship' }], edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c', label: 'paid' }, { from: 'b', to: 'zzz' }, { from: 'a', to: 'a' }] });
+  assert.equal(f.edges.length, 2); assert.equal(f.nodes[1].shape, 'diamond');
+  const q = c.cleanCard({ type: 'quiz', questions: [{ q: '2+2?', options: ['3', '4'], answer: 1, why: 'Count' }, { q: 'bad', options: ['x'], answer: 0 }, { q: 'oob', options: ['a', 'b'], answer: 5 }] });
+  assert.equal(q.questions.length, 1);
+  assert.equal(c.cleanCard({ type: 'maths', steps: [{ expr: '2x+3=11' }] }), null);
+  assert.equal(c.cleanCard({ type: 'maths', steps: [{ expr: '2x+3=11' }, { expr: 'x=4', note: 'divide' }] }).steps[1].note, 'divide');
+  assert.equal(c.cleanCard({ type: 'reminders', items: [{ text: 'Call Hi-Lo', due: '5pm', done: 1 }] }).items[0].done, true);
+});

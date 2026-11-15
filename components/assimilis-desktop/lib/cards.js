@@ -13,6 +13,10 @@ const HINT = [
   '{"type":"list","title":"…","items":["…"]},',
   '{"type":"table","title":"…","columns":["…"],"rows":[["…"]]} (at most 5 columns, 8 rows),',
   '{"type":"bars","title":"…","unit":"…","items":[{"label":"…","value":12}]} (2-8 bars, numbers),',
+  '{"type":"flow","title":"…","nodes":[{"id":"a","label":"…","shape":"box|round|diamond"}],"edges":[{"from":"a","to":"b","label":"…"}]} (2-10 nodes),',
+  '{"type":"quiz","title":"…","questions":[{"q":"…","options":["…"],"answer":0,"why":"…"}]} (1-5 questions, 2-4 options),',
+  '{"type":"maths","title":"…","steps":[{"expr":"2x + 3 = 11","note":"…"}]} (2-10 steps, plain text maths),',
+  '{"type":"reminders","title":"…","items":[{"text":"…","due":"today 5pm","done":false}]} (what they asked you to remind them),',
   '{"type":"point","x":0.5,"y":0.3,"label":"…"} (x and y are fractions of the screen; only when you know where something is).',
   'The caption is one sentence shown at the bottom. Never mention the block.</desktop_hint>'
 ].join(' ');
@@ -57,6 +61,28 @@ function cleanCard(c) {
       .map((i) => ({ label: clip(i && i.label, LIMITS.label), value: Number(i && i.value) }))
       .filter((i) => i.label && Number.isFinite(i.value) && i.value >= 0);
     return items.length >= 2 ? { type: 'bars', title: title || 'chart', unit: clip(c.unit, 12), items } : null;
+  }
+  if (c.type === 'flow') {
+    const nodes = (Array.isArray(c.nodes) ? c.nodes : []).slice(0, 10).map((n) => ({ id: clip(n && n.id, 20), label: clip(n && n.label, 28), shape: ['box', 'round', 'diamond'].includes(n && n.shape) ? n.shape : 'box' })).filter((n) => n.id && n.label);
+    const ids = new Set(nodes.map((n) => n.id));
+    const edges = (Array.isArray(c.edges) ? c.edges : []).slice(0, 16).map((e) => ({ from: clip(e && e.from, 20), to: clip(e && e.to, 20), label: clip(e && e.label, 16) })).filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to);
+    return nodes.length >= 2 ? { type: 'flow', title: title || 'flow', nodes, edges } : null;
+  }
+  if (c.type === 'quiz') {
+    const questions = (Array.isArray(c.questions) ? c.questions : []).slice(0, 5).map((q) => {
+      const options = (Array.isArray(q && q.options) ? q.options : []).slice(0, 4).map((o) => clip(o, LIMITS.note)).filter(Boolean);
+      const answer = Number(q && q.answer);
+      return { q: clip(q && q.q, 160), options, answer, why: clip(q && q.why, 160) };
+    }).filter((q) => q.q && q.options.length >= 2 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length);
+    return questions.length ? { type: 'quiz', title: title || 'quiz', questions } : null;
+  }
+  if (c.type === 'maths') {
+    const steps = (Array.isArray(c.steps) ? c.steps : []).slice(0, 10).map((x) => ({ expr: clip(x && x.expr, 80), note: clip(x && x.note, LIMITS.note) })).filter((x) => x.expr);
+    return steps.length >= 2 ? { type: 'maths', title: title || 'maths', steps } : null;
+  }
+  if (c.type === 'reminders') {
+    const items = (Array.isArray(c.items) ? c.items : []).slice(0, 8).map((i) => ({ text: clip(i && i.text, LIMITS.note), due: clip(i && i.due, 30), done: !!(i && i.done) })).filter((i) => i.text);
+    return items.length ? { type: 'reminders', title: title || 'reminders', items } : null;
   }
   if (c.type === 'point') {
     const x = Number(c.x), y = Number(c.y);

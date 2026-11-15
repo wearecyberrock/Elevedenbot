@@ -17,8 +17,50 @@
       const max = Math.max(...c.items.map((i) => i.value)) || 1;
       return c.items.map((i) => `<div class="bar"><span>${esc(i.label)}</span><i style="width:${Math.round(100 * i.value / max)}%"></i><b>${esc(String(i.value))}${esc(c.unit ? ' ' + c.unit : '')}</b></div>`).join('');
     }
+    if (c.type === 'flow') return flowSvg(c);
+    if (c.type === 'quiz') return c.questions.map((q, qi) => `<div class="qz" data-q="${qi}"><p>${esc(q.q)}</p>${q.options.map((o, oi) => `<button type="button" data-o="${oi}">${esc(o)}</button>`).join('')}<div class="why" hidden></div></div>`).join('') + '<div class="score" hidden></div>';
+    if (c.type === 'maths') return '<ol class="mx">' + c.steps.map((x) => `<li><code>${esc(x.expr)}</code>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`).join('') + '</ol>';
+    if (c.type === 'reminders') return '<ul class="rm">' + c.items.map((i) => `<li class="${i.done ? 'done' : ''}"><b>${i.done ? '✓' : '○'}</b> ${esc(i.text)}${i.due ? `<span>${esc(i.due)}</span>` : ''}</li>`).join('') + '</ul>';
     if (c.type === 'list') return `<ul>${c.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
     return '';
+  }
+
+  // A flow diagram, laid out left to right in layers (a node goes one layer after everything that leads into it).
+  function flowSvg(c) {
+    const layer = {}; c.nodes.forEach((n) => { layer[n.id] = 0; });
+    for (let pass = 0; pass < c.nodes.length; pass++) c.edges.forEach((e) => { if (layer[e.to] < layer[e.from] + 1 && layer[e.from] + 1 < c.nodes.length) layer[e.to] = layer[e.from] + 1; });
+    const cols = {}; c.nodes.forEach((n) => { (cols[layer[n.id]] = cols[layer[n.id]] || []).push(n); });
+    const W = 116, H = 34, GX = 34, GY = 16, pos = {};
+    let maxRows = 1;
+    Object.keys(cols).forEach((k) => { cols[k].forEach((n, r) => { pos[n.id] = { x: 6 + k * (W + GX), y: 6 + r * (H + GY) }; }); maxRows = Math.max(maxRows, cols[k].length); });
+    const width = 12 + (Math.max(...Object.keys(cols).map(Number)) + 1) * (W + GX) - GX, height = 12 + maxRows * (H + GY) - GY;
+    const shape = (n) => { const p = pos[n.id];
+      if (n.shape === 'diamond') return `<polygon points="${p.x + W / 2},${p.y} ${p.x + W},${p.y + H / 2} ${p.x + W / 2},${p.y + H} ${p.x},${p.y + H / 2}"/>`;
+      return `<rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="${n.shape === 'round' ? 17 : 6}"/>`; };
+    const edges = c.edges.map((e) => { const a = pos[e.from], b = pos[e.to]; const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2;
+      return `<path class="e" d="M${x1} ${y1} C${x1 + 18} ${y1}, ${x2 - 18} ${y2}, ${x2} ${y2}" marker-end="url(#ah)"/>${e.label ? `<text class="el" x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 4}">${esc(e.label)}</text>` : ''}`; }).join('');
+    const nodes = c.nodes.map((n) => `<g class="n">${shape(n)}<text x="${pos[n.id].x + W / 2}" y="${pos[n.id].y + H / 2 + 4}">${esc(n.label)}</text></g>`).join('');
+    return `<svg class="flowsvg" viewBox="0 0 ${width} ${height}" width="100%"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#52b58f"/></marker></defs>${edges}${nodes}</svg>`;
+  }
+
+  // Quiz: click an answer; right or wrong shows at once with why; the score goes back with your next question.
+  function wireQuiz(el, c) {
+    let right = 0, answered = 0;
+    el.querySelectorAll('.qz').forEach((box) => {
+      const q = c.questions[Number(box.dataset.q)];
+      box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+        if (box.classList.contains('answered')) return;
+        box.classList.add('answered'); answered++;
+        const ok = Number(b.dataset.o) === q.answer; if (ok) right++;
+        b.classList.add(ok ? 'right' : 'wrong');
+        box.querySelector(`button[data-o="${q.answer}"]`).classList.add('right');
+        if (q.why) { const w = box.querySelector('.why'); w.textContent = q.why; w.hidden = false; }
+        if (answered === c.questions.length) {
+          const sc = el.querySelector('.score'); sc.textContent = `Score: ${right} of ${c.questions.length}`; sc.hidden = false;
+          if (desk && desk.quizScore) desk.quizScore(c.title, right, c.questions.length);
+        }
+      }));
+    });
   }
 
   function addCard(c) {
@@ -28,6 +70,7 @@
     el.querySelector('header button').addEventListener('click', () => { el.remove(); update(); });
     const img = el.querySelector('img');
     if (img) img.addEventListener('error', () => { el.remove(); update(); });      // a picture that does not load goes
+    if (c.type === 'quiz') wireQuiz(el, c);
     drag(el);
     cardsEl.appendChild(el);
   }
