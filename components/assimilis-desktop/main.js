@@ -24,6 +24,17 @@ const brainLib = require('./lib/brain');
 const toolsLib = require('./lib/tools');
 const usageLib = require('./lib/usage');
 const localServer = require('./lib/localserver');
+const duck = require('./lib/duck');
+// Mute other sound while Jarvis listens (optional); unmute only what we muted.
+let weMuted = false;
+async function muteForListening(on) {
+  if (!settings.muteWhileTalking) return;
+  const run = (what) => { const a = duck.args(process.platform, what); return a ? runFile(a.file, a.args, a.env) : Promise.resolve(''); };
+  try {
+    if (on) { if (!duck.isMuted(await run('get'))) { await run('mute'); weMuted = true; } }
+    else if (weMuted) { weMuted = false; await run('unmute'); }
+  } catch (_) { weMuted = false; }
+}
 const usageFile = () => path.join(app.getPath('userData'), 'usage.jsonl');
 function noteUsage(u) { const cfg = localCfg(); if (u) usageLib.record(usageFile(), { model: cfg.model || cfg.provider, provider: cfg.provider, in: u.in, out: u.out }); }
 const hands = require('./lib/hands');
@@ -850,8 +861,8 @@ async function inkToArea() {
 }
 function talkAction(act) {
   if (!act) return;
-  if (act === 'start') { ink = []; lastDictation = ''; dictate('start'); }
-  if (act === 'stop' || act === 'cancel') dictate('stop');
+  if (act === 'start') { ink = []; lastDictation = ''; dictate('start'); muteForListening(true); }
+  if (act === 'stop' || act === 'cancel') { dictate('stop'); muteForListening(false); }
   if (act === 'stop') inkToArea().catch(() => {});
   if (act === 'cancel') { ink = []; overlaySend('voice:ink', []); }
   if (act === 'start') { overlaySend('voice:start', { free: talk.state === 'free', buddy: buddyRect() }); buddySay('buddy:react', 'listen'); mood('listening'); }
@@ -1449,6 +1460,7 @@ function refreshTray() {
     { label: linkStatus, enabled: false },
     { label: 'Link this PC now', click: () => { linkRegistered = false; linkReloaded = false; linkStale = 0; linkTick().catch(() => {}); } },
     { label: 'Open at login', type: 'checkbox', checked: settings.openAtLogin !== false, click: (i) => { settings.openAtLogin = i.checked; save(); applyLogin(); } },
+    ...(process.platform === 'win32' || process.platform === 'darwin' ? [{ label: 'Mute other sound while I talk', type: 'checkbox', checked: !!settings.muteWhileTalking, click: (i) => { settings.muteWhileTalking = i.checked; save(); } }] : []),
     { label: 'Hide Jarvis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } },
     { label: 'Listen again after a question', type: 'checkbox', checked: !!settings.autoListen, click: (i) => { settings.autoListen = i.checked; save(); } },
     { label: 'Check my setup', click: () => checkSetup().catch(() => {}) },
@@ -1969,6 +1981,6 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('will-quit', () => { stopHere(); globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); stopWake(); if (linkTimer) clearInterval(linkTimer); });
+app.on('will-quit', () => { stopHere(); if (weMuted) muteForListening(false); globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); stopWake(); if (linkTimer) clearInterval(linkTimer); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', (e) => { if (!quitting) e.preventDefault(); });

@@ -28,6 +28,7 @@ const DEFAULTS = Object.freeze({
   talkHold: true,        // hold Ctrl+Alt to talk, tap for hands-free (global key hook)
   wakeWord: false,       // "Hey Assimilis" (offline model, downloaded once when switched on)
   welcomed: false,       // the first-run guide was finished
+  muteWhileTalking: false, // mute the speakers while Jarvis listens (unmuted after, only if Assimilis muted them)
   autoHide: false,       // hide Jarvis after a minute of nothing to do; it comes back when needed
   openAtLogin: true,     // start with the computer (installed copies)
   autoListen: false,     // after a spoken answer that ends in a question, listen again
@@ -166,6 +167,7 @@ function cleanSettings(obj) {
   if (typeof obj.welcomed === 'boolean') out.welcomed = obj.welcomed;
   if (typeof obj.openAtLogin === 'boolean') out.openAtLogin = obj.openAtLogin;
   if (typeof obj.autoHide === 'boolean') out.autoHide = obj.autoHide;
+  if (typeof obj.muteWhileTalking === 'boolean') out.muteWhileTalking = obj.muteWhileTalking;
   if (typeof obj.autoListen === 'boolean') out.autoListen = obj.autoListen;
   if (typeof obj.offlineSpeech === 'boolean') out.offlineSpeech = obj.offlineSpeech;
   if (typeof obj.lastBriefing === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(obj.lastBriefing)) out.lastBriefing = obj.lastBriefing;
