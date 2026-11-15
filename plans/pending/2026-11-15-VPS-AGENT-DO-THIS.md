@@ -194,6 +194,28 @@ cd /opt/assimilis/components/assimilis-desktop && node --test test/*.test.js
   * Commenting or posting always asks again.
   * Ctrl+Shift+Alt+X stops it.
 
+## 12. Desktop step 4 complete (added 2026-11-15)
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_desktop_buddy.py -q
+```
+```bash
+cd /opt/assimilis/components/assimilis-desktop && node --test test/*.test.js
+```
+* World cache version: **0.46.0**. The World now runs background agents for the desktop (startAgent, agentStatus,
+  stopAgent).
+* The desktop app updates itself (0.2.20 or later). **Owner, try:**
+  * hold Ctrl+Alt and talk;
+  * "show me how to change my wallpaper";
+  * "send an agent to find the 3 best phones under $300";
+  * Ctrl+Shift+Alt+E and drag a box;
+  * Tray > Wake word on, then "Hey Assimilis".
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).
