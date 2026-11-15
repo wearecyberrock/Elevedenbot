@@ -9,7 +9,7 @@
 //     {"do":"type","text":"black holes"}, {"do":"key","keys":"enter"}  (ctrl+l, alt+tab, cmd+v …),
 //     {"do":"scroll","dy":-5}, {"do":"open","target":"https://youtube.com"}, {"do":"wait","ms":1500}],
 //    "risky":false}
-const ACTIONS = ['click', 'double_click', 'right_click', 'fill', 'type', 'key', 'scroll', 'open', 'wait'];
+const ACTIONS = ['click', 'double_click', 'right_click', 'click_text', 'fill', 'select', 'type', 'key', 'scroll', 'open', 'wait'];
 const MAX_STEPS = 12;
 const RISKY_WORDS = /\b(post|publish|send|submit|comment|reply|tweet|pay|buy|purchase|order|checkout|subscribe|unsubscribe|delete|remove|erase|format|uninstall|install|transfer|withdraw|sign out|log ?out|confirm)\b/i;
 
@@ -21,7 +21,12 @@ const HINT = [
   '{"do":"fill","control":N,"text":"…"} (replaces the field\'s text) are exact. Only without a fitting control use',
   '{"do":"click"|"double_click"|"right_click","x":0-1,"y":0-1,"why":"what it is"} (x,y = fractions of the image),',
   '{"do":"type","text":"…"}, {"do":"key","keys":"enter|tab|esc|ctrl+l|alt+tab|…"}, {"do":"scroll","dy":-5..5},',
-  '{"do":"open","target":"https://… or an app name"}, {"do":"wait","ms":500-5000}. At most 6 steps per round; you will',
+  '{"do":"open","target":"https://… or an app name"}, {"do":"wait","ms":500-5000},',
+  '{"do":"click_text","text":"exact visible words","near":"words next to it (optional)"} (when it is not in the list),',
+  '{"do":"select","control":N,"option":"…"} (dropdowns, pickers), {"do":"scroll","dy":5,"to_end":true} (long or endless pages).',
+  'Shortcuts: for a site search open the search address directly (e.g. https://www.youtube.com/results?search_query=…);',
+  'to visit a site just open it. Cookie or consent pop-ups: choose reject/only essential and say so.',
+  'Check the CONTROLS values in the next round to confirm each step worked before saying it is done. At most 6 steps per round; you will',
   'see the screen again after them. Set "risky":true when the next steps post, send, pay, buy, delete or subscribe.',
   'When the task is finished set "done":true with no steps. If you cannot see how, say so instead of guessing.</desktop_hint>'
 ].join(' ');
@@ -39,6 +44,15 @@ function cleanStep(s) {
     const x = frac(s.x), y = frac(s.y);
     return x == null || y == null ? null : { do: s.do, x, y, why };
   }
+  if (s.do === 'click_text') {                                  // click the visible words (by name, else OCR)
+    const text = clip(s.text, 80).trim();
+    return text ? { do: 'click_text', text, near: clip(s.near, 80).trim(), why: why || text } : null;
+  }
+  if (s.do === 'select') {                                      // choose an option in a dropdown/list
+    const control = Number.isInteger(s.control) && s.control >= 0 && s.control < 400 ? s.control : null;
+    const option = clip(s.option, 120).trim();
+    return control != null && option ? { do: 'select', control, option, why } : null;
+  }
   if (s.do === 'fill') {
     const control = Number.isInteger(s.control) && s.control >= 0 && s.control < 400 ? s.control : null;
     const text = clip(s.text, 2000);
@@ -50,7 +64,10 @@ function cleanStep(s) {
     return /^((ctrl|alt|shift|cmd|win)\+){0,3}([a-z0-9]|f([1-9]|1[0-2])|enter|tab|esc|escape|space|backspace|delete|up|down|left|right|home|end|pageup|pagedown)$/.test(keys)
       ? { do: 'key', keys, why } : null;
   }
-  if (s.do === 'scroll') { const dy = Math.max(-10, Math.min(10, Math.round(Number(s.dy) || 0))); return dy ? { do: 'scroll', dy, why } : null; }
+  if (s.do === 'scroll') {
+    const dy = Math.max(-10, Math.min(10, Math.round(Number(s.dy) || 0)));
+    return dy ? { do: 'scroll', dy, times: s.to_end ? 12 : 1, why } : null;          // to_end: keep going down a long page
+  }
   if (s.do === 'open') {
     const target = clip(s.target, 500).trim();
     if (!target) return null;
@@ -162,6 +179,8 @@ function command(step, platform, at) {
 function describe(step) {
   const where = step.why ? ' (' + step.why + ')' : '';
   switch (step.do) {
+    case 'click_text': return 'Click "' + step.text + '"' + (step.near ? ' near "' + step.near + '"' : '');
+    case 'select': return 'Choose "' + step.option + '"' + where;
     case 'fill': return 'Fill' + where + ' with "' + step.text.slice(0, 40) + (step.text.length > 40 ? '…' : '') + '"';
     case 'click': return 'Click' + where;
     case 'double_click': return 'Double-click' + where;
@@ -186,6 +205,26 @@ function controlsText(ui) {
   const lines = ui.controls.slice(0, 160).map((c) => `${c.i}: ${c.type}${c.name ? ' "' + String(c.name).slice(0, 60) + '"' : ''}${c.value ? ' = "' + String(c.value).slice(0, 40) + '"' : ''}`);
   return `CONTROLS in the front window "${String(ui.title || '').slice(0, 80)}" (${ui.app || '?'}):\n` + lines.join('\n');
 }
+// Finds visible words among the controls (exact name first, then "contains"); with `near`, the match closest to a
+// control whose name contains those words.
+function findByText(ui, text, near) {
+  if (!ui || !Array.isArray(ui.controls)) return null;
+  const want = String(text || '').trim().toLowerCase();
+  if (!want) return null;
+  const named = ui.controls.filter((c) => c.w > 0 && c.h > 0 && c.name);
+  let hits = named.filter((c) => c.name.trim().toLowerCase() === want);
+  if (!hits.length) hits = named.filter((c) => c.name.toLowerCase().includes(want));
+  if (!hits.length) return null;
+  if (near && hits.length > 1) {
+    const anchor = named.find((c) => c.name.toLowerCase().includes(String(near).toLowerCase()));
+    if (anchor) {
+      const ax = anchor.x + anchor.w / 2, ay = anchor.y + anchor.h / 2;
+      hits.sort((a, b) => Math.hypot(a.x + a.w / 2 - ax, a.y + a.h / 2 - ay) - Math.hypot(b.x + b.w / 2 - ax, b.y + b.h / 2 - ay));
+    }
+  }
+  return hits[0];
+}
+
 // A control's centre in real screen pixels; null when it is not in the list or has no size.
 function controlPoint(ui, index) {
   const c = ui && Array.isArray(ui.controls) ? ui.controls.find((x) => x.i === index) : null;
@@ -193,4 +232,4 @@ function controlPoint(ui, index) {
   return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
 }
 
-module.exports = { agentTask, looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };
+module.exports = { findByText, agentTask, looksLikeGuide, GUIDE_NOTE, NEVER_APPS, isBlockedApp, controlsText, controlPoint, ACTIONS, MAX_STEPS, HINT, cleanStep, isRisky, extractActions, looksLikeAction, toScreen, command, describe, winKeys };

@@ -146,3 +146,19 @@ test('Mac: the same controls list and no-mouse press/fill through Accessibility;
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /process\.platform === 'darwin' \? uia\.macActArgs\(ctl, step\.do, step\.text\)/);
 });
+
+test('smarter hands: click visible words, choose in dropdowns, scroll to the end, OCR fallback', () => {
+  const p = h.extractActions('<desktop_actions>{"steps":[{"do":"click_text","text":"Sign in","near":"Email"},{"do":"select","control":4,"option":"Jamaica"},{"do":"scroll","dy":5,"to_end":true},{"do":"select","control":4}]}</desktop_actions>');
+  assert.deepEqual(p.steps.map((s) => s.do), ['click_text', 'select', 'scroll']);
+  assert.equal(p.steps[2].times, 12);
+  const ui = { controls: [{ i: 1, name: 'Sign in', type: 'Button', x: 0, y: 0, w: 50, h: 20 }, { i: 2, name: 'Email', type: 'Edit', x: 400, y: 300, w: 200, h: 30 }, { i: 3, name: 'Sign in', type: 'Button', x: 420, y: 340, w: 60, h: 24 }, { i: 9, name: 'Sign in with Google', type: 'Button', x: 0, y: 500, w: 100, h: 30 }] };
+  assert.equal(h.findByText(ui, 'sign in', 'Email').i, 3);                    // the one next to Email
+  assert.equal(h.findByText(ui, 'google').i, 9);
+  assert.equal(h.findByText(ui, 'nope'), null);
+  const o = require('../lib/ocr');
+  assert.deepEqual(o.find(o.parse('[{"text":"Accept all","x":10,"y":20,"w":100,"h":20},{"text":"Reject all","x":200,"y":20,"w":100,"h":20}]'), 'reject all'), { x: 250, y: 30 });
+  assert.equal(o.parse('nope').length, 0);
+  assert.ok(!/\$env:A(X|Y|TEXT)/.test(o.SCRIPT) && o.SCRIPT.includes('$env:OCRIMG'));
+  const u = require('../lib/uia');
+  assert.deepEqual(u.selectArgs({ i: 4, type: 'ComboBox', name: 'Country' }, 'Jamaica').env.AOPT, 'Jamaica');
+});

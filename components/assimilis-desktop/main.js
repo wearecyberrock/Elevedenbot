@@ -21,6 +21,7 @@ const cards = require('./lib/cards');
 const voice = require('./lib/voice');
 const hands = require('./lib/hands');
 const uia = require('./lib/uia');
+const ocr = require('./lib/ocr');
 const { createTalk } = require('./lib/talk');
 
 const SMOKE = process.argv.includes('--smoke-test');
@@ -221,7 +222,8 @@ async function screenshot() {
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
     const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
     if (!src) throw new Error('could not see the screen (allow screen recording for Assimilis)');
-    return { url: 'data:image/jpeg;base64,' + src.thumbnail.toJPEG(72).toString('base64'), bounds: d.bounds };
+    const sz = src.thumbnail.getSize();
+    return { url: 'data:image/jpeg;base64,' + src.thumbnail.toJPEG(72).toString('base64'), bounds: d.bounds, w: sz.width, h: sz.height };
   } finally {
     for (const w of hidden) w.showInactive();
   }
@@ -233,7 +235,39 @@ function runFile(file, args, env) {
     });
   });
 }
-async function runStep(step, bounds, ui) {
+async function runStep(step, bounds, ui, shot) {
+  // Click the visible words: a named control first, then (Windows) the screen's own OCR.
+  if (step.do === 'click_text') {
+    const ctl = hands.findByText(ui, step.text, step.near);
+    if (ctl) return runStep({ do: 'click', control: ctl.i, why: step.why }, bounds, ui, shot);
+    if (process.platform === 'win32' && shot && shot.url) {
+      const f = path.join(app.getPath('temp'), 'assimilis-ocr-' + Date.now() + '.jpg');
+      fs.writeFileSync(f, Buffer.from(shot.url.split(',')[1], 'base64'));
+      try {
+        const a = ocr.args(f);
+        const pt = ocr.find(ocr.parse(await runFile(a.file, a.args, a.env)), step.text);
+        if (pt && shot.w && shot.h) return runStep({ do: 'click', x: pt.x / shot.w, y: pt.y / shot.h, why: step.why }, bounds, ui, shot);
+      } finally { try { fs.unlinkSync(f); } catch (_) {} }
+    }
+    throw new Error('I could not find "' + step.text + '" on the screen');
+  }
+  // Choose an option in a dropdown: through UI Automation (Windows), else open it, type the option, Enter.
+  if (step.do === 'select') {
+    const ctl = ui && ui.controls.find((c) => c.i === step.control);
+    if (process.platform === 'win32' && ctl) {
+      const a = uia.selectArgs(ctl, step.option);
+      const res = String(await runFile(a.file, a.args, a.env).catch(() => 'nopattern')).trim();
+      if (res === 'ok') return;
+    }
+    await runStep({ do: 'click', control: step.control, why: step.why }, bounds, ui, shot);
+    await sleep(300);
+    await runStep({ do: 'type', text: step.option }, bounds, ui, shot);
+    return runStep({ do: 'key', keys: 'enter' }, bounds, ui, shot);
+  }
+  if (step.do === 'scroll' && step.times > 1) {                  // to the end of a long or endless page
+    for (let i = 0; i < step.times && !handsStop; i++) { await runStep(Object.assign({}, step, { times: 1 }), bounds, ui, shot); await sleep(350); }
+    return;
+  }
   if (step.do === 'wait') return sleep(step.ms);
   if (step.do === 'open') {
     if (/^(https?|mailto):/i.test(step.target)) return shell.openExternal(step.target);
@@ -415,7 +449,7 @@ async function doTask(text) {
           await hopTo(Math.round(shot.bounds.x + fx * shot.bounds.width), Math.round(shot.bounds.y + fy * shot.bounds.height));
         }
         try {
-          await runStep(step, shot.bounds, ui);
+          await runStep(step, shot.bounds, ui, shot);
           states[n].state = 'done'; logAction({ step: list[n], result: 'done' });
         } catch (e) {
           states[n].state = 'failed'; showSteps(title, states);

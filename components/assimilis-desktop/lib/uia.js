@@ -78,6 +78,25 @@ function actArgs(control, mode, text) {
 // Your mouse position, so a borrowed cursor can be put back.
 const CURSOR_SCRIPT = 'Add-Type -AssemblyName System.Windows.Forms; $p=[System.Windows.Forms.Cursor]::Position; "$($p.X),$($p.Y)"';
 
+// Choosing an option in a dropdown or list (Windows): expand the control, then select the list item named
+// $env:AOPT (SelectionItem or Invoke). Prints ok, nopattern or stale.
+const SELECT_SCRIPT = ACT_SCRIPT.replace(/\$p = \$null\s*\nif \(\$env:AMODE -eq 'fill'\)[\s\S]*$/, '') + `
+$p = $null
+if ($hit.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { $p.Expand(); Start-Sleep -Milliseconds 300 }
+$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $env:AOPT)
+$item = $hit.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+if (-not $item) { $item = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond) }
+if (-not $item) { 'nopattern'; exit }
+$q = $null
+if ($item.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$q)) { $q.Select(); 'ok'; exit }
+if ($item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$q)) { $q.Invoke(); 'ok'; exit }
+'nopattern'
+`;
+function selectArgs(control, option) {
+  return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', SELECT_SCRIPT],
+    env: { AI: String(control.i), ATYPE: control.type, ANAME: control.name, AMODE: 'select', ATEXT: '', AOPT: String(option || '') } };
+}
+
 function args(onlyApp) {
   return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', SCRIPT], env: onlyApp ? { ASSIMILIS_ONLY_APP: '1' } : {} };
 }
@@ -157,4 +176,4 @@ function macActArgs(control, mode, text) {
 // The front app on a Mac (System Events), for the never-touch check.
 const MAC_FRONT = ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'];
 
-module.exports = { SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, MAC_READ, MAC_ACT, args, actArgs, macReadArgs, macActArgs, parse, MAC_FRONT };
+module.exports = { SELECT_SCRIPT, selectArgs, SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, MAC_READ, MAC_ACT, args, actArgs, macReadArgs, macActArgs, parse, MAC_FRONT };
