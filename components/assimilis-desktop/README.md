@@ -162,6 +162,15 @@ Say it however you like ("Jarvis, could you…", "Hey Assimilis, …"); the call
 * The character is the Assimilis eye. It watches your cursor and blinks, and its pixels show what it is doing. Tray >
   **Look**: classic, orb or pixel.
 
+**Smooth like a conversation:**
+* Without a server, answers stream in word by word (quick box and speech bubble). The voice starts on the first
+  finished sentence.
+* The conversation survives restarts ("new conversation" starts over).
+* After a spoken answer that asks you something, it can listen again (Tray > **Listen again after a question**).
+* "Snooze" or "snooze 20 minutes" right after a reminder pops up moves it. Reminders can repeat daily, on
+  weekdays, weekly, monthly or yearly.
+* Tray > **Open at login** and **Save diagnostics** (one scrubbed file in Downloads for bug reports).
+
 ## Jarvis settings
 Tray > **Settings** > **Jarvis & computer control**:
 * **Autonomous (Jarvis)**, the default: it clicks, types and navigates by itself. **Ask first** has you approve each

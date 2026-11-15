@@ -13,6 +13,7 @@
   };
   const say = (text) => { status.textContent = text || ''; fit(); };
 
+  if (desk && desk.onPartial) desk.onPartial((t) => { if (busy && t) { say(''); answer.textContent = t; answer.hidden = false; fit(); } });
   async function send(byVoice) {
     const text = q.value.trim();
     if ((!text && !areaMode) || busy || !desk) return;

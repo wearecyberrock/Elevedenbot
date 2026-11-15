@@ -227,6 +227,7 @@ const WORLD = `<!doctype html><title>World</title><script>
 
   // ---------- No server at all: the desktop talks to a model itself (here a stand-in OpenAI-style model) ----------
   const seen = [];
+  let streamed = 0;
   const model = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
@@ -251,6 +252,13 @@ const WORLD = `<!doctype html><title>World</title><script>
         ? 'Doing it. <desktop_actions>{"goal":"wait","done":false,"steps":[{"do":"wait","ms":200}]}</desktop_actions>'
         : 'Done here. <desktop_actions>{"done":true,"steps":[]}</desktop_actions>';
       else if (/background agent/.test(text)) out = 'Report: the best phone is X.';
+      if (j.stream) {                                   // streamed, a few characters at a time
+        res.setHeader('content-type', 'text/event-stream');
+        streamed++;
+        for (let i = 0; i < out.length; i += 7) res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: out.slice(i, i + 7) } }] }) + '\n\n');
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: out } }] }));
     });
@@ -276,7 +284,8 @@ const WORLD = `<!doctype html><title>World</title><script>
     const chat = seen[seen.length - 1].messages;
     assert.equal(chat[0].role, 'system'); assert.match(chat[0].content, /You are Assimilis/);
     assert.ok(chat.some((m) => m.role === 'assistant' && m.content === 'Local: hello brain'), 'remembers the last turn');
-    console.log('ok without a server: answers come from the model directly, with a short memory');
+    assert.ok(streamed >= 2, 'answers were streamed');
+    console.log('ok without a server: answers come from the model directly (streamed), with a short memory');
 
     const d = await q2.evaluate(() => window.assimilisDesktop.doTask('wait a moment on my screen'));
     assert.deepStrictEqual(d, { ok: true, answer: 'Done here.' });

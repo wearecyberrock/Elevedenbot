@@ -71,7 +71,7 @@ function dataUrlParts(url) {
 }
 
 // OpenAI-style chat request.
-function openaiRequest(local, key, past, text, image, now, memory) {
+function openaiRequest(local, key, past, text, image, now, memory, stream) {
   const cfg = cleanLocal(local);
   const messages = [{ role: 'system', content: systemNow(now, memory) }].concat(past.map((t) => ({ role: t.role, content: t.text })));
   const img = dataUrlParts(image);
@@ -79,8 +79,31 @@ function openaiRequest(local, key, past, text, image, now, memory) {
   const headers = { 'content-type': 'application/json' };
   if (key) headers.authorization = 'Bearer ' + key;
   if (cfg.provider === 'openrouter') { headers['x-title'] = 'Assimilis Desktop'; }
-  return { url: cfg.baseUrl + '/chat/completions', init: { method: 'POST', headers, body: JSON.stringify({ model: cfg.model || undefined, messages, max_tokens: 4000 }) } };
+  return { url: cfg.baseUrl + '/chat/completions', init: { method: 'POST', headers, body: JSON.stringify(Object.assign({ model: cfg.model || undefined, messages, max_tokens: 4000 }, stream ? { stream: true } : {})) } };
 }
+// A streamed OpenAI-style answer: "data: {...}" lines; returns the text pieces in this chunk and keeps the rest.
+function sseTake(buffer) {
+  const lines = buffer.split('\n');
+  const rest = lines.pop();
+  const pieces = [];
+  for (const line of lines) {
+    const m = line.match(/^data:\s*(.*)$/);
+    if (!m || m[1] === '[DONE]') continue;
+    try { const j = JSON.parse(m[1]); const d = j.choices && j.choices[0] && j.choices[0].delta; if (d && typeof d.content === 'string') pieces.push(d.content); } catch (_) {}
+  }
+  return { pieces, rest };
+}
+// What can be shown or said while an answer streams in: the words before any block, and its finished sentences.
+function streamVisible(text) { return String(text || '').split(/<desktop_|<desktop_tool/)[0].replace(/[#*_`>]/g, ''); }
+function finishedSentences(text, from) {
+  const t = streamVisible(text);
+  const re = /[^.!?\n]+[.!?]+(\s|$)|[^\n]+\n/g;
+  re.lastIndex = from || 0;
+  const out = []; let m, end = from || 0;
+  while ((m = re.exec(t))) { if (m.index !== end && t.slice(end, m.index).trim()) break; out.push(m[0].trim()); end = re.lastIndex; }
+  return { sentences: out.filter(Boolean), end };
+}
+
 function openaiText(json) {
   const c = json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
   if (Array.isArray(c)) return c.map((p) => (p && p.text) || '').join('');
@@ -156,5 +179,5 @@ function cleanMemory(list) {
 module.exports = {
   FISH_ID, premiumVoice, cleanMemory,
   PROVIDERS, PERSONAS, personaOf, cleanLocal, cleanBase, needsKey, SYSTEM, systemNow, createHistory, dataUrlParts,
-  openaiRequest, openaiText, anthropicParams, anthropicText, earsFor, voiceFor
+  openaiRequest, openaiText, sseTake, streamVisible, finishedSentences, anthropicParams, anthropicText, earsFor, voiceFor
 };

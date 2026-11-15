@@ -1,7 +1,7 @@
 // The everyday helper on the desktop: reminders that pop up in character (saved on this computer, repeating if
 // asked), focus mode, and a morning briefing on the first question of the day. Pure functions; node --test covers them.
 const DISTRACTING = /\b(youtube|tiktok|instagram|facebook|netflix|twitter|reddit|twitch|snapchat|x\.com|9gag|primevideo|disney\+)\b/i;
-const REPEATS = ['daily', 'weekdays', 'weekly'];
+const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
 
 // "in 10 minutes", "in 2 hours", "at 17:30", an ISO date-time -> a time in ms (or 0).
 function dueTime(spec, now) {
@@ -31,6 +31,8 @@ function nextRepeat(at, repeat) {
   if (repeat === 'daily') d.setDate(d.getDate() + 1);
   else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
   else if (repeat === 'weekdays') { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
+  else if (repeat === 'monthly') { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  else if (repeat === 'yearly') d.setFullYear(d.getFullYear() + 1);
   else return 0;
   return d.getTime();
 }
@@ -81,6 +83,16 @@ function isDistracting(app, title, task) {
   return !(task && new RegExp('\\b' + m[1].replace(/[.+]/g, '\\$&') + '\\b', 'i').test(task));   // unless that is the task
 }
 
+// "snooze", "snooze 20 minutes", "remind me again in an hour" -> minutes (default 10); null when it is not a snooze.
+function parseSnooze(text) {
+  const t = String(text || '').trim();
+  const m = t.match(/^(?:snooze|remind me again)(?:\s+(?:for|in))?(?:\s+(an?|\d{1,3})\s*(m|min|mins|minutes?|h|hr|hrs|hours?))?\s*[.!]?$/i);
+  if (!m) return null;
+  const n = !m[1] ? 10 : /^an?$/i.test(m[1]) ? 1 : Number(m[1]);
+  const mins = m[2] && /^h/i.test(m[2]) ? n * 60 : (m[1] ? n : 10);
+  return Math.max(1, Math.min(24 * 60, mins));
+}
+
 function isRemindersQuestion(text) { return /^\s*(show|list|what are|whats|what's)\s+(my\s+)?(reminders|to-?dos?)\b/i.test(String(text || '')); }
 
 // The first question of the day (from 4 am) gets a short morning briefing first.
@@ -91,4 +103,4 @@ function briefingDue(lastDay, now) {
   return lastDay !== today ? today : false;
 }
 
-module.exports = { DISTRACTING, dueTime, nextRepeat, cleanReminder, takeDue, upcomingToday, parseFocus, isDistracting, isRemindersQuestion, briefingDue };
+module.exports = { parseSnooze, DISTRACTING, dueTime, nextRepeat, cleanReminder, takeDue, upcomingToday, parseFocus, isDistracting, isRemindersQuestion, briefingDue };

@@ -121,6 +121,20 @@
     type();
   }
 
+  // Words streaming in: the bubble shows the latest of them, without the typing effect.
+  function partial(d) {
+    if (!d || !d.text || !d.buddy) return;
+    clearTimeout(bubbleTimer);
+    const b = d.buddy, left = b.x + b.width + 12 + 300 > window.innerWidth;
+    bubble.hidden = false; bubble.classList.toggle('left', left);
+    bubble.style.top = Math.max(8, b.y + b.height * 0.25) + 'px';
+    bubble.style.left = left ? '' : (b.x + b.width + 10) + 'px';
+    bubble.style.right = left ? (window.innerWidth - b.x + 10) + 'px' : '';
+    bubble.textContent = (d.text.length >= 160 ? '…' : '') + d.text;
+    bubbleTimer = setTimeout(() => { bubble.hidden = true; }, 15000);
+  }
+  if (desk && desk.onOverlayPartial) desk.onOverlayPartial(partial);
+
   function speak(text) {
     try {
       if (!text || !('speechSynthesis' in window)) return;

@@ -39,3 +39,14 @@ test('morning briefing once a day from 4 am; reminders questions', () => {
   assert.equal(h.briefingDue('', new Date(2026, 10, 16, 3, 0).getTime()), false);
   assert.ok(h.isRemindersQuestion('show my reminders') && h.isRemindersQuestion("what's my todo"));
 });
+
+test('snooze and monthly or yearly repeats', () => {
+  const h = require('../lib/helper');
+  assert.equal(h.parseSnooze('snooze'), 10);
+  assert.equal(h.parseSnooze('snooze 20 minutes'), 20);
+  assert.equal(h.parseSnooze('remind me again in an hour'), 60);
+  assert.equal(h.parseSnooze('snooze the kitchen alarm'), null);
+  assert.equal(new Date(h.nextRepeat(new Date(2026, 0, 31, 9).getTime(), 'monthly')).getDate(), 28);   // Jan 31 -> Feb 28
+  assert.equal(new Date(h.nextRepeat(new Date(2026, 4, 2).getTime(), 'yearly')).getFullYear(), 2027);
+  assert.equal(h.cleanReminder({ text: 'rent', in: 'in 2 hours', repeat: 'monthly' }, Date.now()).repeat, 'monthly');
+});

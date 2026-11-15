@@ -27,6 +27,8 @@ const DEFAULTS = Object.freeze({
   talkHold: true,        // hold Ctrl+Alt to talk, tap for hands-free (global key hook)
   wakeWord: false,       // "Hey Assimilis" (offline model, downloaded once when switched on)
   welcomed: false,       // the first-run guide was finished
+  openAtLogin: true,     // start with the computer (installed copies)
+  autoListen: false,     // after a spoken answer that ends in a question, listen again
   lastBriefing: '',      // the day the morning briefing was given
   offlineSpeech: false,  // offline speech-to-text as the backup when the server cannot transcribe (same model)
   allowApps: []          // apps where rounds run without asking ("Always allow in …"); risky steps still ask
@@ -151,6 +153,8 @@ function cleanSettings(obj) {
   if (typeof obj.talkHold === 'boolean') out.talkHold = obj.talkHold;
   if (typeof obj.wakeWord === 'boolean') out.wakeWord = obj.wakeWord;
   if (typeof obj.welcomed === 'boolean') out.welcomed = obj.welcomed;
+  if (typeof obj.openAtLogin === 'boolean') out.openAtLogin = obj.openAtLogin;
+  if (typeof obj.autoListen === 'boolean') out.autoListen = obj.autoListen;
   if (typeof obj.offlineSpeech === 'boolean') out.offlineSpeech = obj.offlineSpeech;
   if (typeof obj.lastBriefing === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(obj.lastBriefing)) out.lastBriefing = obj.lastBriefing;
   if (Array.isArray(obj.allowApps)) out.allowApps = obj.allowApps.filter((a) => typeof a === 'string' && a && a.length <= 60 && !isBlockedAppName(a)).map((a) => a.toLowerCase()).slice(0, 30);

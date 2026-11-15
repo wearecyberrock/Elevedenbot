@@ -191,7 +191,11 @@ async function worldReady(timeoutMs = 30000) {
 }
 
 // ---------- The brain: your Assimilis server, or a model directly (no server, or the server is down) ----------
-const chatHistory = brainLib.createHistory();
+const chatHistory = brainLib.createHistory(16);
+// The conversation with this computer's brain survives restarts (until "new conversation").
+const chatFile = () => path.join(app.getPath('userData'), 'chat.json');
+function saveChat() { try { fs.writeFileSync(chatFile(), JSON.stringify(chatHistory.list())); } catch (_) {} }
+function loadChat() { try { for (const t of JSON.parse(fs.readFileSync(chatFile(), 'utf8')) || []) if (t && (t.role === 'user' || t.role === 'assistant')) chatHistory.add(t.role, t.text); } catch (_) {} }
 const keysFile = () => path.join(app.getPath('userData'), 'keys.bin');
 let keysCache = null;
 const KEY_NAMES = ['main', 'openai', 'elevenlabs', 'fish'];
@@ -238,17 +242,32 @@ function takeMemoryCards(parsed) {
 let localAbort = null;
 const hintless = (t) => String(t || '').split('\n<desktop_hint>')[0].split('\nCONTROLS')[0].trim();
 // One call to the model with a short past.
-async function localOnce(past, text, image, ctl) {
+async function localOnce(past, text, image, ctl, onText) {
   const cfg = localCfg(), p = brainLib.PROVIDERS[cfg.provider], k = keys();
   if (p.kind === 'anthropic') {
     const Anthropic = require('@anthropic-ai/sdk');
     const Client = Anthropic.default || Anthropic;
     const client = new Client({ apiKey: k.main, authToken: null, baseURL: cfg.baseUrl, maxRetries: 2 });
-    const msg = await client.beta.messages.create(brainLib.anthropicParams(cfg, past, text, image, Date.now(), loadMemory()), { signal: ctl.signal });
-    return brainLib.anthropicText(msg);
+    const params = brainLib.anthropicParams(cfg, past, text, image, Date.now(), loadMemory());
+    if (!onText) return brainLib.anthropicText(await client.beta.messages.create(params, { signal: ctl.signal }));
+    const stream = client.beta.messages.stream(params, { signal: ctl.signal });
+    stream.on('text', (_d, snapshot) => { try { onText(snapshot); } catch (_) {} });
+    return brainLib.anthropicText(await stream.finalMessage());
   }
-  const req = brainLib.openaiRequest(cfg, k.main, past, text, image, Date.now(), loadMemory());
+  const req = brainLib.openaiRequest(cfg, k.main, past, text, image, Date.now(), loadMemory(), !!onText);
   const res = await net.fetch(req.url, Object.assign({}, req.init, { signal: ctl.signal }));
+  if (onText && res.ok && /event-stream/.test(res.headers.get('content-type') || '')) {   // words as they come
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = '', all = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const got = brainLib.sseTake(buf + dec.decode(value, { stream: true }));
+      buf = got.rest;
+      if (got.pieces.length) { all += got.pieces.join(''); try { onText(all); } catch (_) {} }
+    }
+    return all;
+  }
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + String((json && json.error && (json.error.message || json.error)) || '').slice(0, 200));
   return brainLib.openaiText(json);
@@ -262,7 +281,7 @@ async function localThink(text, image, remember, opts) {
   let q = text + (opts.tools ? '\n' + toolsLib.HINT : ''), img = image, answer = '';
   try {
     for (let round = 0; ; round++) {
-      answer = await localOnce(turns, q, img, ctl);
+      answer = await localOnce(turns, q, img, ctl, opts.onText ? (snap) => { if (!/^\s*<desktop_tool/.test(snap)) opts.onText(snap); } : null);
       const t = opts.tools ? toolsLib.extractTool(answer) : null;
       if (!t) break;
       if (round >= toolsLib.MAX_ROUNDS) { answer = answer.replace(/<desktop_tool>[\s\S]*?<\/desktop_tool>/gi, '').trim() || 'I could not finish that with the tools I have.'; break; }
@@ -272,7 +291,7 @@ async function localThink(text, image, remember, opts) {
       img = null;
     }
   } finally { if (localAbort === ctl) localAbort = null; }
-  if (remember) { chatHistory.add('user', hintless(text)); chatHistory.add('assistant', cards.extractCards(answer).text); }
+  if (remember) { chatHistory.add('user', hintless(text)); chatHistory.add('assistant', cards.extractCards(answer).text); saveChat(); }
   return answer;
 }
 // Doing what the model asked for, with the guards in lib/tools.js. Shown on the screen as it happens.
@@ -343,6 +362,39 @@ function think(how, text, image, remember, opts) {
 }
 const brainName = () => brainLib.PROVIDERS[localCfg().provider].label + (localCfg().model ? ' · ' + localCfg().model : '');
 
+// While an answer streams in: the words go to the quick box and the speech bubble, and each finished sentence is
+// spoken straight away (in order), instead of waiting for the whole answer.
+function streamer(speak) {
+  let said = 0, spokeAny = false, last = 0, chain = Promise.resolve();
+  const gen = speakGen;                                  // ask() already hushed the last answer (the filler line plays on)
+  const say = (sentence) => {
+    spokeAny = true;
+    chain = chain.then(async () => {
+      if (gen !== speakGen) return;
+      let url = ''; try { url = await ttsUrl(sentence); } catch (_) { url = ''; }
+      if (gen !== speakGen) return;
+      if (url) overlaySend('voice:play', { url, text: sentence }); else overlaySend('voice:say', pcSay(sentence));
+    });
+  };
+  return {
+    onText(snapshot) {
+      const visible = brainLib.streamVisible(snapshot).trim();
+      if (Date.now() - last > 80) {
+        last = Date.now();
+        if (quickWin && !quickWin.isDestroyed() && quickWin.isVisible()) quickWin.webContents.send('quick:partial', visible.slice(0, 4000));
+        overlaySend('overlay:partial', { text: visible.slice(-160), buddy: buddyRect() });
+      }
+      if (speak) { const f = brainLib.finishedSentences(snapshot, said); said = f.end; f.sentences.forEach(say); }
+    },
+    finish(answer) {
+      if (!speak) return;
+      const rest = brainLib.streamVisible(cards.extractCards(answer).text).slice(said).trim();
+      if (rest && spokeAny) say(rest);
+    },
+    spoke: () => spokeAny
+  };
+}
+
 async function ask(text, opts) {
   opts = opts || {};
   const q = core.cleanQuestion(text) || (pendingArea ? 'Explain what is in this part of my screen.' : '');
@@ -369,7 +421,10 @@ async function ask(text, opts) {
     let shot = null, ui = null, controls = '';
     if (look) { shot = await screenshot().catch(() => null); ui = shot ? await readControls() : null; controls = hands.controlsText(ui); }
     const hint = shot ? cards.HINT + '\n' + hands.HINT + '\n' + hands.BOTH_NOTE : cards.HINT;
-    const answer = await think(ready, q + qn + (controls ? '\n' + controls : '') + '\n' + hint, image || (shot && shot.url), true, { tools: !shot });
+    const speakNow = !!(opts.voice || settings.speakAll);
+    const live = ready.local && !shot ? streamer(speakNow) : null;      // words as they come (this computer's brain)
+    const answer = await think(ready, q + qn + (controls ? '\n' + controls : '') + '\n' + hint, image || (shot && shot.url), true, { tools: !shot, onText: live && live.onText });
+    if (live) live.finish(answer);
     if (shot) {
       const plan = hands.extractActions(answer);
       if (plan.found && !plan.broken && !plan.done && plan.steps.length) {
@@ -383,7 +438,8 @@ async function ask(text, opts) {
     takeMemoryCards(parsed);
     const out = parsed.text || 'Done.';
     mood(parsed.cards.length ? 'surprised' : 'happy', 1800);
-    showOnScreen(parsed, !!(opts.voice || settings.speakAll));
+    showOnScreen(parsed, speakNow && !(live && live.spoke()));
+    if (opts.voice && settings.autoListen && /\?\s*$/.test(out)) listenAfterSpeaking = Date.now();   // it asked you something: listen again
     if (!opts.quiet && (!quickWin || !quickWin.isVisible())) notify(out);
     return { ok: true, answer: out, cards: parsed.cards.length };
   } catch (e) {
@@ -936,11 +992,13 @@ function takeReminderCards(parsed) {
   saveReminders(list);
   parsed.cards.unshift(remindersCard(list, 'reminder set'));
 }
+let lastFired = null;
 async function reminderTick() {
   const { due, list } = helper.takeDue(loadReminders(), Date.now());
   if (!due.length) return;
   saveReminders(list);
   for (const r of due) {
+    lastFired = { text: r.text, at: Date.now() };
     mood('surprised', 2500);
     notify('Reminder: ' + r.text);
     logAction({ reminder: r.text });
@@ -976,6 +1034,16 @@ function stopFocus(quiet) { if (focus) { clearInterval(focus.timer); focus = nul
 // Things the desktop answers itself, without the agent: reminders list, focus mode.
 function localAnswer(text) {
   const t = hands.stripCall(text);
+  const snooze = helper.parseSnooze(t);
+  if (snooze && lastFired && Date.now() - lastFired.at < 60 * 60 * 1000) {
+    const list = loadReminders();
+    const r = helper.cleanReminder({ text: lastFired.text, at: Date.now() + snooze * 60000 }, Date.now());
+    if (r) { list.push(r); saveReminders(list); }
+    lastFired = null;
+    showOnScreen({ cards: [], caption: 'Snoozed for ' + snooze + ' min: ' + r.text, text: '' }, false);
+    return { ok: true, answer: 'Snoozed for ' + snooze + ' minutes.' };
+  }
+  if (/^(new conversation|start over|new chat|clear (the )?(chat|conversation))\b/i.test(t)) { chatHistory.clear(); saveChat(); showOnScreen({ cards: [], caption: 'New conversation.', text: '' }, false); return { ok: true, answer: 'New conversation.' }; }
   if (/^(what do you (remember|know) about me|show (me )?(your|my) memor(y|ies))\b/i.test(t)) {
     const mem = loadMemory();
     showOnScreen({ cards: [mem.length ? { type: 'list', title: 'what I remember', items: mem.slice(-8).map((m) => m.text) } : { type: 'note', title: 'memory', text: 'Nothing yet. Say "remember that…".', icon: '🧠' }], caption: mem.length + ' thing(s) remembered on this computer.', text: '' }, false);
@@ -1161,6 +1229,27 @@ function showSetup() {
   setupWin.on('closed', () => { setupWin = null; });
 }
 
+// Open at login (installed copies only).
+function applyLogin() { if (app.isPackaged && process.platform !== 'linux') { try { app.setLoginItemSettings({ openAtLogin: settings.openAtLogin !== false }); } catch (_) {} } }
+// One scrubbed text file in Downloads for a bug report: versions, settings without keys, recent actions without
+// personal paths or emails.
+async function saveDiagnostics() {
+  const home = os.homedir();
+  const scrub = (v) => String(v).split(home).join('~').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>').replace(/\b(sk|xi|fa|gsk|pk)[-_][A-Za-z0-9_-]{10,}/g, '<key>');
+  let log = '';
+  try { log = fs.readFileSync(path.join(app.getPath('userData'), 'actions.log'), 'utf8').split('\n').slice(-300).join('\n'); } catch (_) {}
+  const k = keys();
+  const view = Object.assign({}, settings, { keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish } });
+  const text = ['Assimilis Desktop diagnostics', 'version ' + app.getVersion() + ', electron ' + process.versions.electron + ', ' + process.platform + ' ' + os.release() + ' ' + process.arch,
+    'brain: ' + (brainIsLocal() ? 'this computer (' + brainName() + ')' : 'server'), 'voice: ' + JSON.stringify(voiceState), 'update: ' + JSON.stringify(updateState),
+    '', 'settings:', JSON.stringify(view, null, 2), '', 'recent actions:', log].map(scrub).join('\n');
+  const file = path.join(app.getPath('downloads'), 'assimilis-diagnostics-' + new Date().toISOString().slice(0, 10) + '.txt');
+  fs.writeFileSync(file, text);
+  shell.showItemInFolder(file);
+  notify('Diagnostics saved to Downloads (no keys, emails or personal paths).');
+  return file;
+}
+
 // ---------- The first-run guide ----------
 function showWelcome() {
   if (welcomeWin) { welcomeWin.show(); welcomeWin.focus(); return; }
@@ -1230,6 +1319,9 @@ function refreshTray() {
     { type: 'separator' },
     { label: linkStatus, enabled: false },
     { label: 'Link this PC now', click: () => { linkRegistered = false; linkReloaded = false; linkStale = 0; linkTick().catch(() => {}); } },
+    { label: 'Open at login', type: 'checkbox', checked: settings.openAtLogin !== false, click: (i) => { settings.openAtLogin = i.checked; save(); applyLogin(); } },
+    { label: 'Listen again after a question', type: 'checkbox', checked: !!settings.autoListen, click: (i) => { settings.autoListen = i.checked; save(); } },
+    { label: 'Save diagnostics…', click: () => saveDiagnostics().catch(() => {}) },
     { label: 'Check for updates (version ' + app.getVersion() + ')', click: () => checkForUpdates(true).catch(() => {}) },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
   ]));
@@ -1470,7 +1562,15 @@ function route(text, opts) {
   return ask(text, opts || {});
 }
 ipcMain.handle('assimilis:ask', (e, text, opts) => fromLocal(e) ? route(text, { voice: !!(opts && opts.voice) }) : null);
-ipcMain.on('assimilis:speaking', (e, on) => { if (fromLocal(e)) { buddySay('buddy:speaking', !!on); wakePause(!!on || asking || handsRunning); } });
+let listenAfterSpeaking = 0;
+ipcMain.on('assimilis:speaking', (e, on) => {
+  if (!fromLocal(e)) return;
+  buddySay('buddy:speaking', !!on); wakePause(!!on || asking || handsRunning);
+  if (!on && listenAfterSpeaking && Date.now() - listenAfterSpeaking < 120000 && !asking && !handsRunning) {
+    listenAfterSpeaking = 0;
+    setTimeout(() => talkAction(talk.startFree(Date.now())), 400);
+  }
+});
 ipcMain.on('assimilis:open-link', (e, url) => { if (fromLocal(e) && core.isExternalLink(url) && /^https:/i.test(url)) shell.openExternal(url); });
 ipcMain.on('assimilis:quiz', (e, title, right, total) => {
   if (!fromLocal(e)) return;
@@ -1640,6 +1740,8 @@ app.whenReady().then(() => {
     s.setPermissionCheckHandler((wc, permission, origin) => allow(wc, permission, origin));
   }
 
+  loadChat();
+  applyLogin();
   createBuddy();
   startLooking();
   createTray();

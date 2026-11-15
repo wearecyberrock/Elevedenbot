@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('assimilisDesktop', {
   drag: (dx, dy) => ipcRenderer.send('assimilis:drag', Number(dx) || 0, Number(dy) || 0),
   dragEnd: () => ipcRenderer.send('assimilis:drag-end'),
   onQuickOpen: listen('quick:open'),
+  onPartial: listen('quick:partial'),
+  onOverlayPartial: listen('overlay:partial'),
   onThinking: listen('buddy:thinking'),
   onReact: listen('buddy:react'),
   onSize: listen('buddy:size'),
