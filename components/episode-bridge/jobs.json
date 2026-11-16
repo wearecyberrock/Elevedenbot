@@ -16,6 +16,8 @@
       "Bash(curl *)", "Bash(wget *)", "Bash(yt-dlp *)", "Bash(brew *)", "Bash(npm install*)", "Bash(npm i *)",
       "Bash(pip install*)", "Bash(pip3 install*)", "Bash(sudo *)",
       "Bash(python3 scripts/youtube_publish.py*)", "Bash(python3 scripts/frameio_upload.py*)",
+      "mcp__claude_ai_vidIQ_for_Claude__vidiq_video_upload",
+      "mcp__claude_ai_vidIQ_for_Claude__vidiq_social_post_publish",
       "mcp__217102fe-1456-460b-b672-5164d15eebb7__vidiq_video_upload",
       "mcp__217102fe-1456-460b-b672-5164d15eebb7__vidiq_social_post_publish"
     ]
@@ -25,8 +27,19 @@
       "max_budget_usd": 5,
       "timeout_minutes": 30,
       "stage": "TOPIC",
-      "extra_tools": ["WebSearch", "WebFetch"],
-      "prompt": "Stage 1 (Topic) of dc-episode for pilot episode {episode}. Rank the 3 best Daily Critic picks right now, using the daily-critic-scout approach (one video to react to, a strong debate, easy to make). Do not use vidIQ in this job. Save them, with source URL, creator credit and why each wins, to {state_dir}/picks.md. Do not create a packet yet. Result fields: picks (a list of 3 objects with title, url, why)."
+      "extra_tools": [
+        "WebSearch", "WebFetch",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_balance",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_instagram_tiktok_outlier_search",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_outliers",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_trend_categories",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_trending_videos",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_youtube_search",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_keyword_research",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_video_stats",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_video_transcript"
+      ],
+      "prompt": "Stage 1 (Topic) of dc-episode for pilot episode {episode}. Rank the 3 best Daily Critic picks right now, using the daily-critic-scout approach (one video to react to, a strong debate, easy to make). Use vidIQ the way daily-critic-scout does: check vidiq_balance first, and if fewer than 50 credits remain run only pillars 1-2 and say so. Save them, with source URL, creator credit and why each wins, to {state_dir}/picks.md. Do not create a packet yet. Result fields: picks (a list of 3 objects with title, url, why)."
     },
     "prep": {
       "max_budget_usd": 5,
@@ -67,7 +80,11 @@
       "timeout_minutes": 30,
       "stage": "PUBLISH",
       "allow_upload": true,
-      "extra_tools": ["Bash(python3 scripts/youtube_publish.py *)", "mcp__217102fe-1456-460b-b672-5164d15eebb7__vidiq_video_upload"],
+      "extra_tools": [
+        "Bash(python3 scripts/youtube_publish.py *)",
+        "mcp__claude_ai_vidIQ_for_Claude__vidiq_video_upload",
+        "mcp__217102fe-1456-460b-b672-5164d15eebb7__vidiq_video_upload"
+      ],
       "prompt": "Darnell said publish for pilot episode {episode}, packet {packet}. Upload {outputs_dir}/{final} to YouTube as {when_words}, with the title \"{title_text}\", the thumbnail {thumbnail}, and the description, chapters and sources from {description}. Use scripts/youtube_publish.py if its setup is done, otherwise the vidIQ upload tool. Never make it public. Set the packet's Status to PUBLISH. Result fields: upload (private or scheduled), video_id."
     },
     "clips": {

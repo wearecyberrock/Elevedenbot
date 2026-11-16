@@ -85,6 +85,15 @@ def test_claude_runs_with_accept_edits_and_only_publish_may_upload(br, tmp_path)
     assert "Bash(python3 scripts/youtube_publish.py*)" not in pub_denied and "Bash(rm *)" in pub_denied
     assert "Bash(python3 scripts/youtube_publish.py *)" in pub[pub.index("--allowedTools") + 1:]
     assert all(cfg["jobs"][j].get("max_budget_usd") for j in br.JOBS)
+    # vidIQ: the scout may use its research tools (Darnell, 2026-11-15); only publish may upload. The CLI names
+    # claude.ai connectors mcp__claude_ai_<name>__..., which is what a headless `claude -p` matches against.
+    vq = "mcp__claude_ai_vidIQ_for_Claude__vidiq_"
+    scout = br.claude_command("scout", cfg, tmp_path / "ep")[0]
+    scout_allowed = scout[scout.index("--allowedTools") + 1:scout.index("--disallowedTools")]
+    scout_denied = scout[scout.index("--disallowedTools") + 1:scout.index("--output-format")]
+    assert {vq + "balance", vq + "outliers", vq + "instagram_tiktok_outlier_search"} <= set(scout_allowed)
+    assert vq + "video_upload" in scout_denied and vq + "video_upload" in denied
+    assert vq + "video_upload" not in pub_denied and vq + "video_upload" in pub
 
 
 def test_prompts_use_only_this_macs_files(br):

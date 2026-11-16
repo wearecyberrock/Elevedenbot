@@ -18,7 +18,7 @@ and is where Darnell makes his four decisions. Footage, drafts, topic text and j
     episode_bridge.py decide retry | stop
     episode_bridge.py baseline --since 2026-11-07T09:00 --until 2026-11-09T23:00   meter Claude Code alone
     episode_bridge.py meter                          meter this episode's window (your own Claude Code turns)
-    episode_bridge.py quality --pilot 4.1 --editor 3.8 --claude-code 3.9 [--raters 2]
+    episode_bridge.py quality --pilot 4.1 --claude-code 3.9 [--raters 2]
     episode_bridge.py report
 
 The device token lives in the macOS Keychain (service "assimilis-device-token"); add it with
@@ -732,8 +732,6 @@ def cmd_meter(args) -> int:
 
 def cmd_quality(args) -> int:
     body = {"episode": current_episode(args), "pilot": args.pilot, "raters": args.raters}
-    if args.editor is not None:
-        body["editor"] = args.editor
     if args.claude_code is not None:
         body["claude_code"] = args.claude_code
     pilot("quality", **body)
@@ -772,7 +770,6 @@ def main(argv=None) -> int:
     b.add_argument("--until", required=True)
     q = sub.add_parser("quality")
     q.add_argument("--pilot", type=float, required=True)
-    q.add_argument("--editor", type=float)
     q.add_argument("--claude-code", type=float)
     q.add_argument("--raters", type=int, default=1)
     args = ap.parse_args(argv)

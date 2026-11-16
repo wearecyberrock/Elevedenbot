@@ -1,8 +1,9 @@
 # Phase J pilot: one Daily Critic episode through Assimilis
 
 **Status:** designed and built on `darnell/phase-j-pilot` (2026-11-15). It runs on Darnell's next recording.
-**Owner of this work:** Darnell Dallas. It was written on his Claude Max plan, so it's his code under
-`agent-os/plans/OWNERSHIP.md`.
+**Shared work:** Darnell and Shakir share it, as they share Assimilis, the Hermes work and ElevEden (Darnell,
+2026-11-15). It was written on Darnell's Claude Max plan, which is how `agent-os/plans/OWNERSHIP.md` counts
+contributions. **Shakir has full control** and his recommendations win.
 **Scope:** `agent-os/plans/JOBS_FIRST.md` Phase J. Phases 0–8 of the DAOP plan are out of scope here.
 
 ## The goal in one line
@@ -13,7 +14,8 @@ decisions and nothing else:
 3. **approving the cut**;
 4. **saying publish**.
 
-Then measure the run against two benchmarks: his $75-a-video editor and Claude Code on its own.
+Then measure the run against Claude Code on its own, which is how he makes episodes now. Darnell no longer uses an
+editor (his word, 2026-11-15), so there's no editor benchmark.
 
 ## What runs where
 
@@ -105,13 +107,14 @@ Why Opus 5.5 for every job:
 | **Machine time** | Each job's seconds, plus wall-clock time from start to upload | `report.jobs`, `report.wall_clock_hours` |
 | **Server cost** | Marginal cost is about $0 (a few KB of JSON and one poll every 10 seconds). If Shakir sets `ASSIMILIS_VPS_MONTHLY_USD`, the report adds a share of the VPS bill for the episode's days. | `report.server` |
 | **Against Claude Code alone** | `episode_bridge.py baseline --since … --until …` meters his last episode made by hand in Claude Code: the messages he typed, attention minutes (for each message, the time since the reply before it, capped at 10 minutes) and API-equivalent cost. Only the numbers go up. The same meter covers both runs. | `report.vs_claude_code` |
-| **Against the $75 editor** | **Cost:** the pilot's API-equivalent cost plus its server share, compared with $75. **Quality:** a blind rating on the Mac, using the A/B harness from the VoiceStudio test (`~/HQ/tools/free-vs-paid/voicestudio_2026-11-15/scripts/`). Two-minute segments of the pilot final and the editor's Omar and Nevada finals are shuffled, and each is scored 1–5 on pacing, dead air, B-roll fit, audio and mistakes. `decide quality --editor 3.8 --pilot 4.1 --claude-code 3.9` posts the averages. | `report.vs_editor`, `report.quality` |
+| **Quality** | A blind rating on the Mac, using the A/B harness from the VoiceStudio test (`~/HQ/tools/free-vs-paid/voicestudio_2026-11-15/scripts/`). Two-minute segments of the pilot final and of his last Claude Code-alone episode are shuffled, and each is scored 1–5 on pacing, dead air, B-roll fit, audio and mistakes. `episode_bridge.py quality --pilot 4.1 --claude-code 3.9` posts the averages. | `report.quality` |
+| **All-in cost** | The AI cost plus the server share | `report.all_in_usd` |
 
 **The pilot wins if** (Darnell makes the call):
 - his hands-on minutes are no more than 60% of the Claude Code-alone baseline;
 - there are no more than 2 revisions;
 - the AI cost is no more than the baseline plus 10%;
-- blind quality is at least as good as the editor finals;
+- blind quality is at least as good as the Claude Code-alone episode;
 - **zero rule breaks:** the map never shows on screen, `qa_render` passes on the final, nothing is published
   without his word, and nothing is posted.
 
@@ -135,7 +138,8 @@ Why Opus 5.5 for every job:
   `~/.assimilis/episodes/<id>/` on the Mac.
 
 ## Before the pilot can run
-1. **Shakir** reviews and merges the draft PR, then follows "Server steps" below. The last of them is making a
+1. **Shakir** reviews the draft PR, changes what he wants, merges it, then does the server side ("Suggested server
+   steps" below, or his own way). The last of them is making a
    **new** device token named "Darnell Mac (episode bridge)" in World > Settings > Devices and giving it to Darnell
    privately.
 2. **Darnell** saves it in his Keychain: `security add-generic-password -a "$USER" -s assimilis-device-token -w`
@@ -147,8 +151,11 @@ Why Opus 5.5 for every job:
 5. **Optional rehearsal** on an old recording (it uses Max usage): this is where any missing tool permission in
    `jobs.json` shows up (for example the exact name of the vidIQ upload tool). Then he records the real episode.
 
-## Server steps (Shakir, after merging)
-The server never runs a model for the pilot. These steps only open the path and make the token.
+## Suggested server steps (Shakir's call)
+Shakir has full control of Assimilis and the server (Darnell, 2026-11-15). Everything in this PR is a suggestion,
+and he can change, replace or drop any of it, including the token binding, the nginx path, the owner-can't-decide
+rule and the job caps, and do it his own way. The server never runs a model for the pilot. These steps only open the
+path and make the token.
 1. **nginx.**
    - From `webui/deployment/nginx-site.conf`, merge the `assimilis_device_link` `limit_req_zone` line and the
      `location ~ ^/assimilis-link/api/(device-link|episode-pilot)$` block into the live site.

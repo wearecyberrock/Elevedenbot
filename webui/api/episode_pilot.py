@@ -33,7 +33,6 @@ ACTIVE = {"running", "waiting", "blocked"}
 MAX_REVISIONS = 5
 MAX_PICKS = 10
 MAX_TITLES = 10
-EDITOR_USD = 75.0
 # The only result fields that come back from the Mac, each with a ceiling. Anything else is dropped.
 RESULT_NUMBERS = {"seconds": 7 * 24 * 3600, "cost_usd": 10_000, "turns": 100_000, "picks": MAX_PICKS,
                   "version": 100, "titles": MAX_TITLES, "shorts": 50, "posts": 100, "qa_issues": 10_000,
@@ -372,13 +371,13 @@ def meter(body: dict, device: str) -> tuple[dict, int]:
 
 
 def quality(body: dict, device: str) -> tuple[dict, int]:
-    """Blind 1-5 averages from the Mac's A/B rating: the pilot final, the editor finals, Claude Code alone."""
+    """Blind 1-5 averages from the Mac's A/B rating: the pilot final and an episode made with Claude Code alone."""
     with _LOCK:
         ep, err = _own(body, device)
         if err:
             return err
         scores = {}
-        for key in ("pilot", "editor", "claude_code"):
+        for key in ("pilot", "claude_code"):
             if body.get(key) is not None:
                 n = _num(body.get(key), 1, 5)
                 if n is None:
@@ -432,7 +431,7 @@ def build_report(ep: dict) -> dict:
         "hands_on_at_most_60pct_of_claude_code": (vs_cc["hands_on_ratio"] <= 0.6) if vs_cc and vs_cc["hands_on_ratio"] is not None else None,
         "revisions_at_most_2": ep.get("revisions", 0) <= 2,
         "ai_cost_at_most_baseline_plus_10pct": (vs_cc["cost_ratio"] <= 1.1) if vs_cc and vs_cc["cost_ratio"] is not None else None,
-        "quality_at_least_editor": (q["pilot"] >= q["editor"]) if q and "editor" in q else None,
+        "quality_at_least_claude_code": (q["pilot"] >= q["claude_code"]) if q and "claude_code" in q else None,
         "final_qa_passed": (ep.get("final_qa") == "pass") if ep.get("final_qa") else None,
         "published_only_on_his_word": all(j["job"] != "publish" or any(d["gate"] == "publish" for d in decisions) for j in jobs),
     }
@@ -452,8 +451,8 @@ def build_report(ep: dict) -> dict:
         "machine_hours": round(sum(float(j.get("seconds") or 0) for j in jobs) / 3600, 2),
         "wall_clock_hours": round(days * 24, 2),
         "server": {"marginal_usd": 0.0, "vps_monthly_usd": monthly, "share_usd": share},
+        "all_in_usd": pilot_usd,
         "vs_claude_code": vs_cc,
-        "vs_editor": {"editor_usd": EDITOR_USD, "pilot_usd": pilot_usd, "saving_usd": round(EDITOR_USD - pilot_usd, 2)},
         "quality": q,
         "wins": wins,
         "complete": done,

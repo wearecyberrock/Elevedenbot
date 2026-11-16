@@ -34,7 +34,7 @@ Keep `run` going in one terminal. Use a second terminal for the rest.
 | ★ 4 Publish | `titles`, then `decide publish --title 3 --thumbnail ~/Desktop/thumb.png [--when 2026-11-20T18:00]` |
 | Anytime | `status`, `decide retry`, `decide stop`, `meter`, `report` |
 | Baseline | `baseline --since 2026-11-07T09:00 --until 2026-11-09T23:00` (a past episode made with Claude Code alone) |
-| Quality | `quality --pilot 4.1 --editor 3.8 --claude-code 3.9 --raters 2` (blind 1–5 scores) |
+| Quality | `quality --pilot 4.1 --claude-code 3.9 --raters 2` (blind 1–5 scores against an episode made with Claude Code alone) |
 
 `--minutes` is the hands-on time a decision took, counted with the recording and the review. Uploads are private
 unless `--when` schedules them, and nothing is ever made public.

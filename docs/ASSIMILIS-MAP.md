@@ -39,6 +39,9 @@ Legacy ElevEden (3000) ── real WhatsApp today;  Wha Gwan hub ── metadata
 - The Phase J pilot adds one more kind (`pipeline`) and one Mac-side executor that runs only named jobs (see the pilot doc).
 
 ## Weaknesses (each with a file:line)
+These are suggestions for Shakir. He has full control of Assimilis and decides what to fix, when, and how
+(Darnell, 2026-11-15).
+
 
 **Security**
 1. **A device token isn't bound to a device.** Any token can register or poll under any device id, so it can take another device's commands (`webui/api/device_link.py:179`, `:245`). The `from` field is never checked either, so a token can pose as `server` or `world` (`device_link.py:214`).

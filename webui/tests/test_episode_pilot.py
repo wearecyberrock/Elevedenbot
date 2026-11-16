@@ -1,5 +1,5 @@
 """Phase J pilot (docs/PILOT-ONE-EPISODE.md): one episode, four decisions by Darnell's Mac, jobs over the device link,
-numbers only on the server, and the report that compares it with Claude Code alone and the $75 editor."""
+numbers only on the server, and the report that compares it with Claude Code alone."""
 import json
 from pathlib import Path
 
@@ -79,14 +79,14 @@ def test_a_whole_episode_with_four_decisions_and_one_revision(env):
 
     assert call(env, "meter", episode=eid, kind="baseline", human_turns=60, attention_minutes=180, cost_usd=25)[1] == 200
     assert call(env, "meter", episode=eid, kind="pilot", human_turns=3, attention_minutes=6, cost_usd=0.5)[1] == 200
-    assert call(env, "quality", episode=eid, pilot=4.1, editor=3.8, claude_code=3.9, raters=2)[1] == 200
+    assert call(env, "quality", episode=eid, pilot=4.1, claude_code=3.9, raters=2)[1] == 200
     rep = call(env, "report", episode=eid)[0]["report"]
     assert rep["decisions"]["count"] == 5 and rep["decisions"]["target"] == 4      # 4 gates + one more cut decision
     assert rep["revisions"] == 1
     assert rep["hands_on"] == {"decision_minutes": 84.0, "claude_code_minutes": 6.0, "total_minutes": 90.0}
     assert rep["ai"]["mac_jobs_usd"] == 20.0 and rep["ai"]["total_usd"] == 20.5 and rep["ai"]["vps_model_usd"] == 0.0
     assert rep["vs_claude_code"]["hands_on_ratio"] == 0.5 and rep["vs_claude_code"]["cost_ratio"] == 0.82
-    assert rep["vs_editor"] == {"editor_usd": 75.0, "pilot_usd": 20.5, "saving_usd": 54.5}
+    assert rep["all_in_usd"] == 20.5 and "vs_editor" not in rep and rep["wins"]["quality_at_least_claude_code"]
     assert rep["touches"] == 5 + 3
     assert all(rep["wins"].values()) and rep["complete"]
 
