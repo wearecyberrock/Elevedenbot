@@ -65,6 +65,7 @@
     hq:          { icon: '🏢', label: 'Business HQ',                          group: 'grp-biz',          w: 640, h: 440 },
     main:        { icon: '◉', label: 'Main Object',                          group: 'grp-biz',          w: 860, h: 620 },
     setup:       { icon: '✦', label: 'Easy Setup',                           group: 'grp-biz',          w: 720, h: 680 },
+    crew:        { icon: '💼', label: 'Business agents',                      group: 'grp-biz',          w: 640, h: 640 },
     comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 },
     quiz:        { icon: '🎓', label: 'Quiz',                                 group: 'grp-notes',        w: 520, h: 560 },
     subcanvas:   { icon: '🪟', label: 'Sub-canvas',                           group: 'grp-frames',       w: 420, h: 360 },
@@ -163,6 +164,7 @@
   const TYPE_GLYPH = {
     main: 'eye',
     setup: 'layers',
+    crew: 'user',
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
@@ -3023,6 +3025,7 @@
         return hqReport();
       }
       case 'setup': { return setupReport(obj); }
+      case 'crew': { return crewReport(obj); }
       case 'main': {
         return mainReport(obj);
       }
@@ -3551,6 +3554,7 @@
       const key = `${aiObj.id}:${rawJson}`;
       if (executedMutationKeys.has(key)) continue;
       executedMutationKeys.add(key);
+      if (aiObj.readOnly) { appliedList.push(`Not applied: the ${aiObj.title} reports and drafts only`); continue; }
 
       try {
         const parsed = JSON.parse(rawJson);
@@ -3832,6 +3836,7 @@
     if (aiObj.sessionId) return aiObj.sessionId;
     const pref = getPreferredModel();
     const payload = { worktree: false };
+    if (Array.isArray(aiObj.toolsets) && aiObj.toolsets.length) payload.enabled_toolsets = aiObj.toolsets.slice(0, 20);   // business agents
     if (pref.model) {
       payload.model = pref.model;
       if (pref.model_provider) payload.model_provider = pref.model_provider;
@@ -3860,6 +3865,7 @@
     if (inputEl) inputEl.value = '';
     aiObj.draft = '';
     aiObj._doItForMe = Boolean(opts && opts.doItForMe);   // this turn's builds run without the plan card
+    if (aiObj.readOnly) aiObj._doItForMe = false;           // read-only business agents never build
 
     // Gather wired objects context. A wired TPU prepares only what is relevant
     // to this message (and may choose the model).
@@ -3876,7 +3882,7 @@
         if (sum) contextSummaries.push(sum);
       }
     }
-    const mutationInstructions =
+    const mutationInstructions = aiObj.readOnly ? READ_ONLY_NOTE :     // read-only business agents are not told how to change the canvas
       `\n[Assimilis Object World — Direct Live Canvas Mutation Protocol]\n` +
       `You can DIRECTLY modify, edit, wire, and reconfigure objects on the user's canvas!\n` +
       `To edit or mutate objects, emit one or more <CANVAS_MUTATE> JSON blocks in your reply.\n` +
@@ -6095,7 +6101,7 @@
     [/^(ai|brain|ai brain|assistant)$/, 'ai'],
     [/^(tasks|scheduled tasks|jobs|schedules?|crons?)$/, 'tasks'], [/^(board|workboard|kanban)$/, 'board'],
     [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs'],
-    [/^(main|main object|home base)$/, 'main'], [/^(easy setup|setup|set me up|questionnaire|onboarding|setup wizard)$/, 'setup'], [/^(people|team|staff|positions|employees)$/, 'people'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
+    [/^(main|main object|home base)$/, 'main'], [/^(easy setup|setup|set me up|questionnaire|onboarding|setup wizard)$/, 'setup'], [/^(business agents|my agents|agent team|ai team|ai staff|crew)$/, 'crew'], [/^(people|team|staff|positions|employees)$/, 'people'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
   ];
 
   function conversationObjects() {
@@ -6133,6 +6139,17 @@
     const lower = t.toLowerCase();
     if (/^(new|start a new|start new) (chat|conversation)$/.test(lower)) { newConversation(false); return 'Started a new conversation'; }
     if (/^(show everything|overview|zoom out|fit|show all)$/.test(lower)) { AssimilisWorld.fitWorld(); return 'Showing everything'; }
+    const hireM = /^hire\s+(.{2,60})$/i.exec(t) || /^add\s+(?:an?\s+|my\s+|the\s+)?(.{2,50}?\s+agent)$/i.exec(t);
+    if (hireM) {
+      const hire = () => {
+        const agent = agentForWords(hireM[1]);
+        if (agent) { hireAgent(agent.id); return `Hiring the ${agent.name}`; }
+        return `No business agent called "${hireM[1]}". Agents: ${(bizAgents.agents || []).map((a) => a.name).join(', ')}. To add a staff position, open People.`;
+      };
+      if (bizAgents) return hire();
+      loadBizAgents().then(() => flashCommandHint(hire())).catch(() => flashCommandHint('The business agents could not be loaded'));
+      return 'Hiring…';
+    }
     const kitM = /^(?:set ?up|start|create|make|build|new)\s+(.+?)(\s+with examples)?$/i.exec(t) || /^(?:i am|i'm|im)\s+(?:an?\s+)?(.+?)(\s+with examples)?$/i.exec(t);
     const kitId = kitM && kitForWords(kitM[1]);
     if (kitId) {
@@ -6191,7 +6208,7 @@
         // "open logs" / "show my tasks": create the object if it does not exist yet.
         const word = m[4].toLowerCase().trim();
         const kind = SPAWN_WORDS.find(([re]) => re.test(word));
-        if (!kind || !(DASH_SPECS[kind[1]] || ['people', 'hq', 'comms', 'main'].includes(kind[1]))) return null;   // let the agent work it out
+        if (!kind || !(DASH_SPECS[kind[1]] || ['people', 'hq', 'comms', 'main', 'crew'].includes(kind[1]))) return null;   // let the agent work it out
         const made = AssimilisWorld.spawnObject(kind[1]);
         flyToObject(made.id);
         return `Opened ${String((TYPE_META[kind[1]] || {}).label || kind[1])}`;
@@ -7293,6 +7310,217 @@
     return `<div class="biz-elsewhere"><div class="biz-elsewhere-head">${svgIcon('globe', 13)}Other Assimilis businesses have ${escHtml(what)}</div>
       ${results.slice(0, 5).map((r) => `<div class="biz-elsewhere-row"><b>${escHtml(r.business || '')}</b>${r.area ? ' · ' + escHtml(r.area) : ''}${r.phone ? ' · <a href="tel:' + escHtml(r.phone.replace(/[^+\d]/g, '')) + '">' + escHtml(r.phone) + '</a>' : ''}
         <span>${escHtml(r.item || '')}${r.part_no ? ' (' + escHtml(r.part_no) + ')' : ''}${r.price != null ? ' · ' + fmtMoney(r.price) : ''} · ${r.in_stock ? 'in stock' : 'out of stock'}</span></div>`).join('')}</div>`;
+  }
+
+  // ---- Business agents (DAOP phase 4): role agents with a soul, a playbook, skills, KPIs and guardrails -----------
+  // static/assimilis-business-agents.json holds the agents. Hiring one adds an AI brain with the agent's prompt, wired
+  // to the records it works from. The guardrails come right after who the agent is, so the 1500-character cut never
+  // drops them. Agents that handle money, outside people or drafts run with a narrow toolset (no terminal, files,
+  // code, schedules or webhooks), and the money agents' canvas changes are never applied: they report and draft only.
+  let bizAgents = null;
+  let bizAgentsPending = null;
+  function loadBizAgents() {
+    if (bizAgents) return Promise.resolve(bizAgents);
+    if (!bizAgentsPending) {
+      bizAgentsPending = fetch('assimilis-business-agents.json?v=1', { credentials: 'same-origin' })
+        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then((d) => { bizAgents = d; return d; })
+        .catch((e) => { bizAgentsPending = null; throw e; });
+    }
+    return bizAgentsPending;
+  }
+  const AGENT_PROMPT_MAX = 1500;
+  const READ_ONLY_NOTE = '\n[You are read-only on this canvas: answer, report and draft in the chat. Canvas changes you write are not applied.]\n';
+  function agentById(id) { return (bizAgents && (bizAgents.agents || []).find((a) => a.id === id)) || null; }
+  // "a sales agent", "the accountant", "security", "customer support"...
+  function agentForWords(text) {
+    if (!bizAgents) return null;
+    const t = String(text || '').toLowerCase().trim().replace(/^(a|an|my|the)\s+/, '').replace(/\s+(agent|bot|assistant)$/, '').trim();
+    if (!t) return null;
+    return (bizAgents.agents || []).find((a) => [a.id, a.name, a.title, String(a.title).replace(/\s+agent$/i, '')]
+      .map((x) => String(x).toLowerCase()).includes(t)) || null;
+  }
+  function agentGuardrails(agent) {
+    const g = (bizAgents && bizAgents.guardrails) || {};
+    return (agent.guardrails || []).map((k) => g[k]).filter(Boolean);
+  }
+  function agentPrompt(agent) {
+    const skills = (bizAgents && bizAgents.skills) || {};
+    const rules = agentGuardrails(agent);
+    return [
+      `You are the ${agent.name} for this business, one of its Assimilis business agents. ${agent.soul}`,
+      rules.length ? 'Rules you never break: ' + rules.map((g) => g.text).join(' ') : '',
+      (agent.playbook || []).length ? 'How you work: ' + agent.playbook.join(' ') : '',
+      (agent.skills || []).map((k) => skills[k]).filter(Boolean).join(' '),
+      (agent.kpis || []).length ? 'You are measured on: ' + agent.kpis.map((k) => k.label).join(', ') + '.' : '',
+    ].filter(Boolean).join('\n').slice(0, AGENT_PROMPT_MAX);
+  }
+  function agentFlags(agent) {
+    const has = (list) => (agent.guardrails || []).some((g) => (list || []).includes(g));
+    return { narrow: has(bizAgents && bizAgents.narrow_for), readOnly: has(bizAgents && bizAgents.read_only_for) };
+  }
+  function agentWorldValue(key, snap, bm, objects) {
+    const ok = (s) => (s && !s.unavailable ? s : null);
+    const m = ok(snap && snap.money), h = ok(snap && snap.health), sec = ok(snap && snap.security);
+    const n = (v) => Number(v) || 0;
+    switch (key) {
+      case 'ai_spend_today': return m ? { text: mainUsd(m.today.cost) } : null;
+      case 'ai_spend_month': return m ? { text: mainUsd(m.month.cost), bad: m.level === 'over' } : null;
+      case 'takings_month': return bm && bm.sources ? { text: mainUsd(bm.month) } : null;
+      case 'costs_month': return bm && bm.sources ? { text: mainUsd(bm.costs) } : null;
+      case 'security_findings': return sec && sec.available ? { text: String(n(sec.found_count)), bad: n(sec.found_count) > 0 } : null;
+      case 'services_failed': return h ? { text: String((h.services_failed || []).length), bad: (h.services_failed || []).length > 0 } : null;
+      case 'brains_working': return { text: String(objects.filter((o) => o.type === 'ai' && o.busy).length) };
+      default: return null;
+    }
+  }
+  // Each KPI's value now: from the canvas's records (the kit summaries), the Main Object's figures, or a goal.
+  function agentKpis(agent, objects, snap, bm) {
+    const tpls = (bizKits && bizKits.templates) || {};
+    return (agent.kpis || []).map((k) => {
+      if (k.template) {
+        const recs = objects.filter((o) => o.type === 'records' && o.template === k.template);
+        const tpl = tpls[k.template];
+        if (!recs.length || !tpl) return { label: k.label, text: 'no records yet', none: true };
+        const s = recordsSummary(tpl, [].concat(...recs.map((o) => o.rows || []))).find((x) => x.label === k.summary);
+        return s ? { label: k.label, text: s.text, bad: s.bad } : { label: k.label, text: 'not measured', none: true };
+      }
+      if (k.world) {
+        const v = agentWorldValue(k.world, snap, bm, objects);
+        return v ? { label: k.label, text: v.text, bad: Boolean(v.bad) } : { label: k.label, text: 'not available', none: true };
+      }
+      return { label: k.label, text: 'goal', goal: true };
+    });
+  }
+  function agentBrain(agentId, objects) { return (objects || state.objects).find((o) => o.type === 'ai' && o.agentId === agentId) || null; }
+  function agentInputs(agent, objects) {
+    return objects.filter((o) => (o.type === 'records' && (agent.inputs || []).includes(o.template))
+      || (o.type === 'main' && (agent.tools || []).includes('main'))).slice(0, 12);
+  }
+  // Hire an agent: one brain per agent on a canvas. Hiring again opens it and wires any records added since.
+  async function hireAgent(agentId, opts) {
+    await loadBizAgents();
+    const agent = agentById(agentId);
+    if (!agent) return null;
+    const o = opts || {};
+    let brain = agentBrain(agent.id);
+    if (!brain) {
+      const flags = agentFlags(agent);
+      const near = o.near ? getObject(o.near) : null;
+      const extra = { title: agent.title, rolePrompt: agentPrompt(agent), agentId: agent.id, readOnly: flags.readOnly,
+        toolsets: flags.narrow ? (bizAgents.narrow_toolsets || []).slice(0, 20) : null };
+      if (near) {
+        const spot = findFreeSpot(near.x + (near.w || 600) + 60, near.y, TYPE_META.ai.w, TYPE_META.ai.h);
+        brain = AssimilisWorld.spawnObject('ai', Math.round(spot.x), Math.round(spot.y), extra);
+      } else brain = AssimilisWorld.spawnObject('ai', null, null, extra);
+    }
+    agentInputs(agent, state.objects).forEach((x) => connectObjects(x.id, brain.id, 'out', 'in', false));
+    renderWires();
+    saveWorld();
+    if (o.near) refreshObjectBody(o.near);
+    if (!o.quiet) flyToObject(brain.id);
+    return brain;
+  }
+  // Takings and costs over the last `days` days (today included), by each row's date, as the Main Object counts them.
+  function bizMoneyDays(objects, days, now) {
+    const t = new Date(now || Date.now()), pad = (x) => String(x).padStart(2, '0');
+    const keys = new Set();
+    for (let i = 0; i < days; i += 1) {
+      const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i);
+      keys.add(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+    }
+    const num = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+    const out = { takings: 0, costs: 0, paid: 0, sources: 0 };
+    objects.filter((o) => o.type === 'records' && ['sales', 'invoices', 'expenses'].includes(o.template)).forEach((o) => {
+      out.sources += 1;
+      (o.rows || []).forEach((r) => {
+        if (o.template === 'expenses') { if (keys.has(String(r.date || '').slice(0, 10))) out.costs += num(r.amount); return; }
+        if (String(r.status || '').toLowerCase() !== 'paid') return;
+        if (keys.has(String((o.template === 'sales' ? r.date : r.issued) || '').slice(0, 10))) { out.takings += num(r.total); out.paid += 1; }
+      });
+    });
+    return out;
+  }
+  function moneyReportFigures(agent, period, objects, snap, bm, now) {
+    const days = period === 'week' ? 7 : 1, span = days === 7 ? 'last 7 days' : 'today';
+    const money = bizMoneyDays(objects, days, now);
+    const out = [];
+    if (money.sources) out.push([`Takings, ${span}`, `${mainUsd(money.takings)} (${money.paid} paid)`], [`Costs, ${span}`, mainUsd(money.costs)]);
+    const m = snap && snap.money && !snap.money.unavailable ? snap.money : null;
+    if (m) out.push(['AI spend today', mainUsd(m.today.cost)], ['AI spend this month', mainUsd(m.month.cost)]);
+    const seen = new Set(out.map(([l]) => l));
+    agentKpis({ kpis: (agent.kpis || []).concat(agent.report_figures || []) }, objects, snap, bm).forEach((k) => {
+      if (k.none || k.goal || seen.has(k.label)) return;
+      seen.add(k.label);
+      out.push([k.label, k.text + (k.bad ? ' (needs attention)' : '')]);
+    });
+    return out;
+  }
+  function moneyReportPrompt(period, figures) {
+    const week = period === 'week';
+    return `Write the ${week ? 'weekly' : 'daily'} money report for the owner, for ${week ? 'the last 7 days' : 'today'}.
+This is read-only: do not change the canvas or any record, and do not send, pay, book or promise anything.
+Figures from this canvas's records and the Main Object:
+${figures.length ? figures.map(([l, v]) => `- ${l}: ${v}`).join('\n') : '- No business records on this canvas yet: say which records to add first.'}
+Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; then three ways to make or save money, each with an expected value in money, how sure you are (low, medium or high) and the owner's first step. Say which figure each point comes from. Under 250 words.`;
+  }
+  async function crewMoneyReport(objId, period) {
+    try { await Promise.all([loadBizAgents(), loadBizKits()]); } catch (e) { toast('Business agents not loaded: ' + (e.message || e)); return; }
+    const agent = agentById('money');
+    const brain = agent && await hireAgent('money', { near: objId, quiet: true });
+    if (!brain) return;
+    if (brain.busy) { toast('The Money agent is still writing its last report'); return; }
+    const figures = moneyReportFigures(agent, period, state.objects, crewSnapshot(objId), mainBizMoney(), Date.now());
+    const crew = getObject(objId);
+    if (crew) { crew.lastReport = { period, at: Date.now() }; refreshObjectBody(objId); saveWorld(); }
+    flyToObject(brain.id);
+    sendAiBrainMessage(brain.id, moneyReportPrompt(period, figures));
+  }
+  // The Main Object's figures: a fresh Main Object on this canvas, or one snapshot fetched for the agents (read-only).
+  let crewSnap = null, crewSnapAt = 0, crewSnapBusy = false;
+  function crewSnapshot(objId) {
+    const fresh = [...mainData.values()].filter((d) => d && d.at && !d._error).sort((a, b) => (b._at || 0) - (a._at || 0))[0];
+    if (fresh && Date.now() - (fresh._at || 0) < MAIN_STALE_MS) return fresh;
+    if (!crewSnapBusy && Date.now() - crewSnapAt > MAIN_STALE_MS) {
+      crewSnapBusy = true;
+      assimilisApi('/api/world/main', { op: 'snapshot' }).then((d) => { crewSnap = d; }).catch(() => {})
+        .finally(() => { crewSnapBusy = false; crewSnapAt = Date.now(); if (objId && crewSnap) refreshObjectBody(objId); });
+    }
+    return crewSnap || fresh || null;
+  }
+  function buildCrewBodyHtml(obj) {
+    if (!bizKits) loadBizKits().then(() => refreshObjectBody(obj.id)).catch(() => {});
+    if (!bizAgents) {
+      loadBizAgents().then(() => refreshObjectBody(obj.id)).catch((e) => { obj.crewError = 'Could not load the business agents: ' + (e.message || e); refreshObjectBody(obj.id); });
+      return `<div class="o-pad o-muted">${escHtml(obj.crewError || 'Loading the business agents…')}</div>`;
+    }
+    const snap = crewSnapshot(obj.id), bm = mainBizMoney(), rails = bizAgents.guardrails || {};
+    const cards = (bizAgents.agents || []).map((a) => {
+      const brain = agentBrain(a.id);
+      const kpis = agentKpis(a, state.objects, snap, bm);
+      return `<div class="crew-card${brain ? ' hired' : ''}">
+        <div class="crew-head"><b>${escHtml(a.name)}</b>${brain ? `<span class="crew-state">${brain.busy ? 'working' : 'hired'}</span>` : ''}<span class="aw-spacer"></span>
+          <button class="o-btn${brain ? '' : ' go'}" onclick="AssimilisWorld.hireAgent('${escHtml(a.id)}','${obj.id}')">${brain ? 'Open' : 'Hire'}</button></div>
+        <div class="crew-soul">${escHtml(a.soul)}</div>
+        <div class="crew-kpis">${kpis.map((k) => `<span class="crew-kpi${k.bad ? ' bad' : ''}${k.none || k.goal ? ' dim' : ''}">${escHtml(k.label)}${k.goal ? '' : ` <b>${escHtml(k.text)}</b>`}</span>`).join('')}</div>
+        <div class="crew-guard">${(a.guardrails || []).filter((g) => rails[g]).map((g) => `<span>${svgIcon('lock', 11)}${escHtml(rails[g].label)}</span>`).join('')}</div>
+      </div>`;
+    }).join('');
+    const r = obj.lastReport;
+    const last = r ? `Last ${r.period === 'week' ? 'weekly' : 'daily'} money report: ${escHtml(mainWhen(new Date(r.at).toISOString()))}` : 'Money reports are read-only: figures and ideas, never payments.';
+    return `<div class="rec-shell crew-shell"><div class="o-scroll crew-list">${cards}</div>
+      <div class="o-foot"><span class="o-muted">${last}</span><span class="aw-spacer"></span>
+        <button class="obj-head-btn" title="Refresh the figures" onclick="AssimilisWorld.crewRefresh('${obj.id}')">${svgIcon('history', 12)}</button>
+        <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${obj.id}','day')">Daily money report</button>
+        <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${obj.id}','week')">Weekly</button></div></div>`;
+  }
+  function crewReport() {
+    if (!bizAgents) return 'Business agents: loading.';
+    const snap = crewSnapshot(), bm = mainBizMoney();
+    const hired = (bizAgents.agents || []).filter((a) => agentBrain(a.id));
+    if (!hired.length) return 'Business agents: none hired yet. Available: ' + (bizAgents.agents || []).map((a) => a.name).join(', ') + '.';
+    return hired.map((a) => `${a.name}: ` + (agentKpis(a, state.objects, snap, bm).filter((k) => !k.goal && !k.none)
+      .map((k) => `${k.label} ${k.text}`).join('; ') || 'no figures yet')).join('\n');
   }
 
   // ---- Easy Setup (DAOP phase 3): one questionnaire that builds the company canvas ----------------
@@ -11071,6 +11299,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'hq':          return buildHqBodyHtml(obj);
       case 'main':        return buildMainBodyHtml(obj);
       case 'setup':       return buildSetupBodyHtml(obj);
+      case 'crew':        return buildCrewBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -15499,6 +15728,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${id}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
         <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('setup')"><span class="ico">${typeIcon('setup', 16)}</span><div><strong>Easy Setup</strong><span class="sub">One questionnaire that builds your company canvas: business, people, models, connections, permissions</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('crew')"><span class="ico">${typeIcon('crew', 16)}</span><div><strong>Business agents</strong><span class="sub">Hire a Salesperson, Accountant, Money agent and more, each with a personality, skills, KPIs and guardrails</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Where every canvas starts: AI spend, agents and jobs, today's plan, alerts, connections, business figures</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('hq')"><span class="ico">${typeIcon('hq', 16)}</span><div><strong>Business HQ</strong><span class="sub">Today's figures from every record, alerts, people</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('people')"><span class="ico">${typeIcon('people', 16)}</span><div><strong>People &amp; positions</strong><span class="sub">Staff, what each position may do, invites, directory listing</span></div></button>
@@ -16044,6 +16274,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       }
     },
     mainDoIt(on) { try { localStorage.setItem(MAIN_DOIT_KEY, on ? 'on' : 'off'); } catch (_) {} },
+    hireAgent(agentId, nearId) { return hireAgent(String(agentId || ''), { near: nearId || null }); },
+    crewMoneyReport(id, period) { return crewMoneyReport(id, period === 'week' ? 'week' : 'day'); },
+    crewRefresh(id) { crewSnapAt = 0; crewSnapshot(id); refreshObjectBody(id); },
     mainOpen(type) {
       if (!TYPE_META[type]) return;
       const found = state.objects.find((o) => o.type === type);

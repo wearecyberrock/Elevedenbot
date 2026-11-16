@@ -404,3 +404,21 @@ this one).
    - Press Generate again. Nothing should be added twice.
 5. No nginx change. No migration.
 
+## 23. DAOP phase 4, slice 1: business agents (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase4`, stacked on step 22's branch (merge it after step 22's).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service`
+3. `cd webui && ./scripts/test.sh tests/test_world_business_agents.py tests/test_world_easy_setup.py -q`
+4. In the World, on a canvas with a business kit (step 22's Generate is enough), type `business agents`:
+   - The object should list ten agents. Each should show its KPIs, with numbers where the canvas has the records.
+   - Press **Hire** on the Money agent. An AI brain called "Money agent" should appear beside the object, wired to
+     the sales, expenses and invoices records and to the Main Object. Press Hire again: it opens the same brain.
+   - Press **Daily money report**. The Money agent should answer in its chat with the figures and three ideas. It
+     must not change the canvas: any change it writes shows as "Not applied".
+   - Type `hire a salesperson` in the prompt bar. A "Sales agent" brain should appear.
+5. Check one narrow agent's session: `GET /api/session?session_id=<the Money agent's session>` should show
+   `enabled_toolsets` with only clarify, memory, session_search, todo and web.
+6. No nginx change. No migration.
+
