@@ -29,7 +29,8 @@ const fmtMoney = (n) => (Number(n) || 0).toFixed(2);
 function mainUsd(v) { const n = Number(v) || 0, a = Math.abs(n); return (n < 0 ? '-$' : '$') + (a >= 100 ? Math.round(a) : a.toFixed(2)); }
 const mainWhen = () => 'Mon 9:00';
 const MAIN_STALE_MS = 60000, mainData = new Map();
-const calls = { api: [], spawn: [], wires: [], sent: [] };
+const calls = { api: [], spawn: [], wires: [], sent: [], audit: [] };
+const bizAudit = (e, t) => calls.audit.push(e + ':' + t);
 const assimilisApi = (p, b) => { calls.api.push(p); return Promise.resolve({ at: 1, money: { today: { cost: 1.5 }, month: { cost: 20 }, level: 'ok' } }); };
 const state = { objects: [] };
 const TYPE_META = { ai: { w: 440, h: 460 } };
@@ -162,6 +163,7 @@ def test_hiring_adds_one_wired_brain_per_agent():
     assert ["m1", b["id"]] in out["calls"]["wires"] and ["l1", b["id"]] not in out["calls"]["wires"]
     assert out["sales"]["readOnly"] is False and out["sales"]["toolsets"] == AGENTS["narrow_toolsets"]
     assert out["it"]["toolsets"] is None and out["none"] is None
+    assert out["calls"]["audit"] == ["hire:Money agent", "hire:Salesperson", "hire:IT"]       # in the activity log, once each
     assert out["words"] == ["accountant", "soc", "support", "money", None]
 
 
@@ -180,7 +182,7 @@ def test_the_money_report_is_read_only_and_shows_its_figures():
     (async () => {
       await crewMoneyReport('crew', 'week');
       console.log(JSON.stringify({ day, week, prompt: moneyReportPrompt('week', week), empty: moneyReportPrompt('day', []),
-        sent: calls.sent, last: getObject('crew').lastReport, html: buildCrewBodyHtml(getObject('crew')) }));
+        sent: calls.sent, audit: calls.audit, last: getObject('crew').lastReport, html: buildCrewBodyHtml(getObject('crew')) }));
     })();
     """)
     day, week = dict(out["day"]), dict(out["week"])
@@ -193,17 +195,26 @@ def test_the_money_report_is_read_only_and_shows_its_figures():
     assert "No business records on this canvas yet" in out["empty"]
     brain_id, text = out["sent"][0]
     assert text.startswith("Write the weekly money report") and out["last"]["period"] == "week"
+    assert out["audit"] == ["hire:Money agent", "report.week:Money agent"]
     html = out["html"]
     assert html.count('class="crew-card') == 10 and "Open</button>" in html and "Hire</button>" in html
     assert "Read-only on money" in html and "Inbound only, says it is an AI" in html
     assert "AssimilisWorld.crewMoneyReport('crew','day')" in html and "Last weekly money report" in html
 
 
+def test_a_role_that_cannot_add_brains_hires_nothing():
+    out = run_node("""
+    AssimilisWorld.spawnObject = () => { throw new Error('Your role does not allow adding AI Brain objects'); };
+    (async () => { console.log(JSON.stringify({ b: await hireAgent('sales'), audit: calls.audit, wires: calls.wires })); })();
+    """)
+    assert out == {"b": None, "audit": [], "wires": []}
+
+
 def test_read_only_agents_never_change_the_canvas_and_get_their_toolset():
     loop = JS[JS.index("  function processAiStreamMutations(aiObj, assistantMsg) {"):]
     loop = loop[:loop.index("pushHistorySnapshot('AI Mutation")]
     assert "if (aiObj.readOnly) { appliedList.push(`Not applied: the ${aiObj.title} reports and drafts only`); continue; }" in loop
-    send = JS[JS.index("  async function sendAiBrainMessage(objId, rawText, opts) {"):JS.index("    const attachments = (opts && opts.attachments) || [];")]
+    send = JS[JS.index("  async function sendAiBrainMessage(objId, rawText, opts) {"):JS.index("const fullOutgoingPrompt")]
     assert "const mutationInstructions = aiObj.readOnly ? READ_ONLY_NOTE :" in send      # not told how to change it
     assert "if (aiObj.readOnly) aiObj._doItForMe = false;" in send
     sess = JS[JS.index("  async function ensureAiBrainSession(aiObj) {"):JS.index("  async function sendAiBrainMessage(")]

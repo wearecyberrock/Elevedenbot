@@ -53,8 +53,11 @@ const ACTIONS = {
   },
   'gmail.send': (a) => {
     if (!a.to || !a.subject) throw new Error('to and subject are required');
-    GmailApp.sendEmail(a.to, a.subject, a.body || '', { cc: a.cc || '', htmlBody: a.html || undefined });
-    return { sent: true };
+    // Optional files (World reports send a PDF): [{ filename, mimetype, data (base64) }].
+    const files = (a.attachments || []).slice(0, 3).map((f) =>
+      Utilities.newBlob(Utilities.base64Decode(f.data), f.mimetype, f.filename));
+    GmailApp.sendEmail(a.to, a.subject, a.body || '', { cc: a.cc || '', htmlBody: a.html || undefined, attachments: files });
+    return { sent: true, attached: files.length };
   },
   'gmail.reply': (a) => { GmailApp.getMessageById(a.id).reply(a.body || ''); return { sent: true }; },
   'gmail.draft': (a) => ({ draft: GmailApp.createDraft(a.to, a.subject || '', a.body || '').getId() }),

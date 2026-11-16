@@ -258,6 +258,12 @@ def send_email(message, post=None):
     """One outbound email for Wha Gwan (the accounts service cannot open connections). AgentMail with the
     person's own inbox, or Gmail through the creator's Google Bridge. Returns {ok, error}."""
     to, subject, body = message.get('to'), message.get('subject'), message.get('body')
+    attachments = message.get('attachments') or []
+    if not isinstance(attachments, list) or len(attachments) > 3 or any(
+            not isinstance(a, dict) or not all(isinstance(a.get(k), str) for k in ('mimetype', 'data', 'filename'))
+            for a in attachments):
+        return dict(ok=False, error='invalid attachments')
+    attachments = [dict(mimetype=a['mimetype'], data=a['data'], filename=a['filename']) for a in attachments]
     if not isinstance(to, str) or not re.fullmatch(r'[^@\s,;]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', to) \
             or not isinstance(subject, str) or not isinstance(body, str):
         return dict(ok=False, error='invalid email')
@@ -265,7 +271,7 @@ def send_email(message, post=None):
         if message.get('transport') == 'agentmail':
             import agentmail
             agentmail.send(str(message.get('key') or ''), str(message.get('inbox') or ''), to, subject[:200], body[:20000],
-                           **({'opener': post} if post else {}))
+                           **({'opener': post} if post else {}), **({'attachments': attachments} if attachments else {}))
             return dict(ok=True)
         if message.get('transport') == 'bridge':
             url, token = str(message.get('url') or ''), str(message.get('token') or '')
@@ -273,10 +279,14 @@ def send_email(message, post=None):
                 return dict(ok=False, error='invalid Google Bridge')
             import urllib.request
             request = urllib.request.Request(url, data=json.dumps(dict(token=token, action='gmail.send',
-                                             args=dict(to=to, subject=subject[:200], body=body[:20000]))).encode(),
+                                             args=dict(to=to, subject=subject[:200], body=body[:20000],
+                                                                          **({'attachments': attachments} if attachments else {})))).encode(),
                                              headers={'Content-Type': 'application/json'})
             with (post or urllib.request.urlopen)(request, timeout=80) as response:
                 reply = json.loads(response.read().decode() or '{}')
+            if attachments and isinstance(reply, dict) and reply.get('ok') and not (reply.get('result') or reply).get('attached'):
+                # An older Bridge script sends the email but drops files: say so instead of claiming the PDF went.
+                return dict(ok=False, error='sent without the attachment: paste the updated Google Bridge script into Apps Script')
             return dict(ok=bool(isinstance(reply, dict) and reply.get('ok')), error=None if isinstance(reply, dict) and reply.get('ok')
                         else str((reply or {}).get('error') if isinstance(reply, dict) else 'not JSON')[:200])
         return dict(ok=False, error='unknown transport')

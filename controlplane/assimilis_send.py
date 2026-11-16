@@ -1,6 +1,7 @@
 """assimilis-send: the owner's agents send a WhatsApp text or picture from the owner's linked line.
 
   assimilis-send --to +18765550000 --text "Good morning!" [--image photo.jpg]
+  assimilis-send --to "group:Corrville" --text "Monthly report" --image report.pdf
 
 Root only (the request goes through the owner agent bridge's private spool).
 Waits for the result and prints it as JSON; exit 0 only when WhatsApp took it.
@@ -20,7 +21,7 @@ SPOOL = Path('/var/lib/assimilis-owner-agent/outbox')
 
 def main(argv=None, spool=SPOOL, wait=90):
     parser = argparse.ArgumentParser(prog='assimilis-send', description=__doc__.splitlines()[0])
-    parser.add_argument('--to', required=True, help='+country code and number')
+    parser.add_argument('--to', required=True, help='+country code and number, me, or "group:<group name>"')
     parser.add_argument('--from', '--from-line', '--line', dest='from_line', help='sender phone number or account ID')
     parser.add_argument('--text', default='')
     parser.add_argument('--image', help='picture, video, audio or document to attach (up to 6 MB)')

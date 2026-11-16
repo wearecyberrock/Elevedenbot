@@ -342,6 +342,36 @@ cd /opt/assimilis/webui && ./scripts/test.sh tests/test_world_main_object.py tes
 * The test summary lines.
 * Anything waiting for the owner (the token, live checks).
 
+## 19. World PDF report object: monthly PDF by email and WhatsApp (added 2026-11-16)
+Step 18 is PR #21 (the Main Object) and is not on `main` yet; skip it until it is merged.
+
+What it adds:
+- a **PDF report** object in the World (+ menu → PDF report);
+- the PDF is made on the server and sent on its schedule (`monthly 1 08:00` by default) by email, with the PDF
+  attached, and on WhatsApp, to "me", to +numbers and to groups by name;
+- delivery goes through the owner agent bridge spool, like `assimilis-send`.
+
+1. Pull `main` into `/opt/assimilis` and `chmod -R a+rX webui/static`.
+2. Restart the services that changed (WhatsApp sessions reconnect by themselves):
+   ```bash
+   sudo systemctl restart assimilis-webui.service assimilis-accounts.service assimilis-parallel.service assimilis-owner-agent.service assimilis-wahgwan-link.service
+   ```
+3. Run the tests:
+   - `webui`: `./scripts/test.sh tests/test_world_report.py tests/test_world_builder.py tests/test_object_world_security.py -q`
+   - `controlplane`: `python3 -B -m unittest tests.test_owner_report_sends tests.test_agentmail tests.test_assimilis_parallel tests.test_owner_agent`
+   - `organelle/channels/wahgwan/link`: `node --test test_link.cjs`
+4. Check that the owner email has an address for "me":
+   - it is the creator account's email, else `ASSIMILIS_HES_ALERT_EMAIL`;
+   - if neither is set, report it. Do not invent one.
+5. Check which email route the owner has:
+   - **Google Bridge** (`GOOGLE_BRIDGE_URL` on the creator): the owner must paste the updated
+     `webui/deployment/assimilis-google-bridge.gs` into their Apps Script project and deploy a new version. Until
+     then, an email with a PDF is reported as "sent without the attachment" instead of claiming success. You cannot
+     do this step: tell the owner.
+   - **AgentMail:** nothing to do.
+6. Do **not** send a test report to anyone yourself. The owner presses **Preview PDF** first, then **Send now**.
+7. Record the result under "Rollout status".
+
 ### Rollout status (2026-11-15 UTC)
 * **Commit:** `26077d75` (fast-forward pulled from `origin/main` into `/opt/assimilis`).
 * **Step 1 (Pull) — passed:** Pulled `26077d75`, added `/components/assimilis-engine/` and `/.github/` to sparse-checkout, and applied `chmod -R a+rX` to `webui/static`, `webui/deployment`, `components/assimilis-desktop`, `components/assimilis-engine`, and `.github`.
@@ -370,6 +400,31 @@ cd /opt/assimilis/webui && ./scripts/test.sh tests/test_world_main_object.py tes
   * Verified `./scripts/test.sh tests/test_device_link.py tests/test_episode_pilot.py tests/test_episode_bridge.py tests/test_full_auto.py -q` → `38 passed in 7.41s`.
   * **Waiting on owner:** Create the device token in World → Settings → Devices (`"Darnell Mac (episode bridge)"`) and share it privately (no token created on the server).
 * **Step 17 (DAOP phase 1, slice 1 — PR #20) — passed:** Fast-forwarded `main` with `949132e4` + `628f4434` (DAOP first before anything else), restarted `assimilis-accounts.service` (`active`) and `assimilis-shared-models.service` (`active`), verified `test_business*.py` (`Ran 14 tests in 4.374s`, `OK`) and `test_shared_*.py` (`Ran 41 tests in 9.358s`, `OK`).
+* **Step 18 (PR #21 Main Object) — skipped:** PR #21 is not on `main` yet (per Step 19 instructions).
+* **Step 19 (World PDF report object) — passed:** Fast-forwarded `/opt/assimilis` to `77e8801d`, applied `chmod -R a+rX` to `webui/static`, `webui/deployment`, `controlplane`, and `organelle/channels/wahgwan`, and restarted `assimilis-webui.service`, `assimilis-accounts.service`, `assimilis-parallel.service`, `assimilis-owner-agent.service`, and `assimilis-wahgwan-link.service` (all `active`).
+  * `webui`: `./scripts/test.sh tests/test_world_report.py tests/test_world_builder.py tests/test_object_world_security.py -q` → `60 passed in 10.89s`.
+  * `controlplane`: `python3 -B -m unittest tests.test_owner_report_sends tests.test_agentmail tests.test_assimilis_parallel tests.test_owner_agent` → `Ran 31 tests in 5.087s`, `OK`.
+  * `organelle/channels/wahgwan/link`: `node --test test_link.cjs` → `tests 13`, `pass 13`, `fail 0`.
+  * **Owner email & WhatsApp `"me"` verification:**
+    1. `"me"` under **Email to** resolves to the creator's saved HES `alarm_email` (`settings.alarm_email` in HES) and sends through the connected **Google Bridge**.
+    2. Paste the updated `webui/deployment/assimilis-google-bridge.gs` into your Google Apps Script project and deploy a new version if you haven't already, so PDF attachments are decoded and returned as `attached`.
+    3. Fixed `owner_send(to="me")` in `controlplane/wahgwan_link.py` so the creator `8090451` WhatsApp line delivers `"me"` messages/PDFs to `+18763293677` (matching HES alerts); no test report was sent by the agent.
+
+## 20. DAOP phase 1, slice 2: the role editor, role rules in members' Worlds, and the activity log (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase1-slice2` (draft PR). After Shakir merges it to `main`:
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. Restart both services so the accounts service and the World load the new code:
+   `sudo systemctl restart assimilis-accounts.service assimilis-webui.service`
+3. Run the tests:
+   `cd controlplane && ../webui/.venv/bin/python -m pytest tests/test_business_roles.py tests/test_business.py tests/test_role_api.py -q`
+   `cd webui && ./scripts/test.sh tests/test_world_roles.py tests/test_world_builder.py tests/test_object_world_business.py -q`
+4. In the World, signed in as a business owner: open People, edit a position, pick a tier (the fields fill from the
+   template), save, and check the position shows the tier and its summary. Then check Activity lists the change.
+5. Signed in as a staff member on a guest position: adding an object should be refused with "Your role (guest) does
+   not allow…", and an agent build should say it is waiting for the owner. The owner's Activity should show both.
+6. No nginx change. No migration: audit rows go in the existing `audit` table.
 
 ## 21. DAOP phase 2, slice 2: security, takings and "Do it for me" on the Main Object (added 2026-11-16)
 
@@ -406,7 +461,7 @@ this one).
 
 ## 23. DAOP phase 4, slice 1: business agents (added 2026-11-16)
 
-Darnell's session, branch `darnell/daop-phase4`, stacked on step 22's branch (merge it after step 22's).
+Darnell's session, branch `darnell/daop-phase4`. Steps 20 to 22 are already on `main`; this one is next.
 
 1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
 2. `sudo systemctl restart assimilis-webui.service`
@@ -418,6 +473,7 @@ Darnell's session, branch `darnell/daop-phase4`, stacked on step 22's branch (me
    - Press **Daily money report**. The Money agent should answer in its chat with the figures and three ideas. It
      must not change the canvas: any change it writes shows as "Not applied".
    - Type `hire a salesperson` in the prompt bar. A "Sales agent" brain should appear.
+   - In People, the Activity section should show "hired the business agent" for each hire.
 5. Check one narrow agent's session: `GET /api/session?session_id=<the Money agent's session>` should show
    `enabled_toolsets` with only clarify, memory, session_search, todo and web.
 6. No nginx change. No migration.

@@ -25,7 +25,7 @@ def test_blueprints_build_lay_out_check_and_report():
     assert "function verifyBuild(container, made, target)" in JS
     assert "pushHistorySnapshot('Build ' + title);" in JS                                       # one undo step
     assert "const BLUEPRINT_MAX = 40;" in JS
-    assert "if ((act === 'build' || act === 'blueprint') && !autoBuildPreferred())" in JS          # plan card first
+    assert "if ((act === 'build' || act === 'blueprint') && (approval === 'ask' || !autoBuildPreferred()))" in JS   # plan card first
     assert "function planCardHtml(jsonStr, mut)" in JS and "AssimilisWorld.buildPlan('${key}')" in JS
     assert "Build systems without asking" in JS
     assert "!conv._autoFixed" in JS                                                             # one automatic fix round

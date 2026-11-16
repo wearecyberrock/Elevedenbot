@@ -147,6 +147,43 @@ class RoleTests(unittest.TestCase):
             self.call(self.ada, 'POST', 'positions/Seller', {'access': {}, 'tier': 'admin'})  # admins read, owners change
         self.assertEqual(len(self.call(self.alice, 'GET', 'audit', q={'limit': ['2']})[1]['entries']), 2)
 
+    def test_record_changes_and_agent_actions_are_audited_under_the_signed_in_person(self):
+        schema = [{'key': 'name', 'label': 'Name', 'type': 'text'}, {'key': 'qty', 'label': 'Qty', 'type': 'number'}]
+        self.call(self.alice, 'POST', 'records', {'op': 'create', 'collection': 'sales', 'name': 'Sales', 'schema': schema})
+        st, _ = self.call(self.lee, 'POST', 'records', {'op': 'add', 'collection': 'sales', 'values': {'name': 'Tea', 'qty': 1}})
+        self.assertEqual(st, 200)
+        with self.assertRaises(PermissionError):                      # refused changes are not logged as changes
+            self.call(self.gus, 'POST', 'records', {'op': 'add', 'collection': 'sales', 'values': {'name': 'x'}})
+        self.call(self.lee, 'POST', 'records', {'op': 'get', 'collection': 'sales'})            # reads are not logged
+        st, out = self.call(self.lee, 'POST', 'audit', {'event': 'agent.build', 'target': 'Stock tracker'})
+        self.assertEqual((st, out), (200, {'logged': True}))
+        for bad in ({'event': 'business.position.set'}, {'event': 'agent.'}, {'event': 'agent.Build!'},
+                    {'event': 'agent.build', 'target': 5}, {}):
+            self.assertEqual(self.call(self.lee, 'POST', 'audit', bad)[0], 400, bad)   # only agent.* events
+        events = [(e['username'], e['event'], e['target']) for e in self.call(self.alice, 'GET', 'audit')[1]['entries']]
+        self.assertIn(('alice', 'business.records.create', 'sales'), events)
+        self.assertIn(('lee', 'business.records.add', 'sales'), events)
+        self.assertIn(('lee', 'agent.build', 'Stock tracker'), events)
+        self.assertFalse([e for e in events if e[1].startswith('business.records.') and (e[0] == 'gus' or e[1].endswith('.get'))])
+
+    def test_agent_events_are_capped_per_person_per_day(self):
+        import business
+        cap, business.AGENT_EVENTS_PER_DAY = business.AGENT_EVENTS_PER_DAY, 2
+        self.addCleanup(setattr, business, 'AGENT_EVENTS_PER_DAY', cap)
+        logged = [self.call(self.bob, 'POST', 'audit', {'event': 'agent.edit_note'})[1]['logged'] for _ in range(3)]
+        self.assertEqual(logged, [True, True, False])
+        self.assertTrue(self.call(self.lee, 'POST', 'audit', {'event': 'agent.edit_note'})[1]['logged'])   # per person
+
+    def test_a_page_that_predates_roles_keeps_the_role_and_brain(self):
+        self.call(self.alice, 'POST', 'positions/Seller', {'access': {}, 'brain': 'Sales brain', 'tier': 'staff',
+                                                           'role': {'models': ['model-a']}})
+        self.call(self.alice, 'POST', 'positions/Seller', {'access': {'sales': 'add'}})     # the old People form
+        pos = self.call(self.alice, 'GET', 'people')[1]['positions']['Seller']
+        self.assertEqual((pos['access'], pos['brain'], pos['role']['models']), ({'sales': 'add'}, 'Sales brain', ['model-a']))
+        self.call(self.alice, 'POST', 'positions/Seller', {'access': {}, 'brain': '', 'tier': ''})   # the role editor clears it
+        pos = self.call(self.alice, 'GET', 'people')[1]['positions']['Seller']
+        self.assertEqual((pos.get('role'), pos['brain']), (None, ''))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -454,7 +454,23 @@ class Link {
       return {ok: false, definite: true, error: 'outbound paused for account'};
     const entry = this.clients.get(account);
     if (!entry || !entry.ready) return {ok: false, definite: true, error: 'line not connected'};
-    if (!DIGITS.test(String(to)) || typeof text !== 'string' || (!text && !image)) return {ok: false, definite: true, error: 'invalid send'};
+    const group = /^group:.{1,100}$/s.test(String(to)) ? String(to).slice(6).trim() : '';
+    if ((!group && !DIGITS.test(String(to))) || typeof text !== 'string' || (!text && !image)) return {ok: false, definite: true, error: 'invalid send'};
+    let chatId = to + '@c.us';
+    if (group) {
+      // A group the owner's line is in, by its name (exact, else the only one whose name contains it).
+      try {
+        const want = group.toLowerCase();
+        const groups = (await entry.client.getChats()).filter(c => c.isGroup);
+        const named = c => String(c.name || '').trim().toLowerCase();
+        const near = groups.filter(c => named(c).includes(want));
+        const found = groups.find(c => named(c) === want) || (near.length === 1 ? near[0] : null);
+        if (!found) return {ok: false, definite: true, error: near.length ? `more than one WhatsApp group matches "${group}"` : `no WhatsApp group named "${group}" on this line`};
+        chatId = found.id._serialized;
+      } catch (error) {
+        return {ok: false, definite: true, error: 'could not list WhatsApp groups'};
+      }
+    }
     const queue = this.pending.get(account) || []; this.pending.set(account, queue);
     const marker = {to, text}; queue.push(marker);
     // Seeing our own message appear in WhatsApp proves it went out; sendMessage
@@ -463,7 +479,7 @@ class Link {
     try {
       // An attachment goes as WhatsApp media with the text as its caption.
       const body = image ? new (require('whatsapp-web.js').MessageMedia)(image.mimetype, image.data, image.filename) : text;
-      let sent = await Promise.race([entry.client.sendMessage(to + '@c.us', body, image && text ? {caption: text} : {}), echoed]);
+      let sent = await Promise.race([entry.client.sendMessage(chatId, body, image && text ? {caption: text} : {}), echoed]);
       // For @lid chats (self chat and many contacts) sendMessage returns nothing; the echo carries the id.
       if (!sent?.id?._serialized) sent = await Promise.race([echoed, new Promise(resolve => setTimeout(resolve, ECHO_WAIT).unref())]);
       const id = sent?.id?._serialized;

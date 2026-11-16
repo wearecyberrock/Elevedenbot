@@ -73,6 +73,7 @@
     port_out:    { icon: '⬅️', label: 'Output',                               group: 'grp-frames',       w: 280, h: 220 },
     custom:      { icon: '🧩', label: 'Custom object',                        group: 'grp-data',         w: 420, h: 340 },
     automation:  { icon: '⏱️', label: 'Automation (runs on the server)',      group: 'grp-os',           w: 460, h: 420 },
+    report:      { icon: '📄', label: 'PDF report (sent on a schedule)',      group: 'grp-biz',          w: 520, h: 620 },
     bizhub:      { icon: '🔗', label: 'Connect your business',                group: 'grp-biz',          w: 560, h: 560 },
     manager:     { icon: '📊', label: 'World manager',                        group: 'grp-os',           w: 620, h: 600 },
     website:     { icon: '🌐', label: 'Website',                              group: 'grp-biz',          w: 520, h: 520 },
@@ -169,7 +170,7 @@
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
-    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes'
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -2505,6 +2506,12 @@
       if (o.trigger === 'webhook' && !o.hookToken) o.hookToken = uid('hk').replace(/[^A-Za-z0-9]/g, '') + Math.random().toString(36).slice(2, 12);
       return o;
     }
+    if (type === 'report') {
+      return Object.assign(base, { title: 'Monthly report', org: '', preparedFor: '', accent: '#1b3b6f', period: 'last month',
+        brief: 'How the business did this month: money in and out, what went well, problems, and what to do next.',
+        sections: 'Highlights\nMoney\nOperations\nRisks and issues', trigger: 'schedule', schedule: 'monthly 1 08:00',
+        emails: 'me', whatsapp: 'me', groups: '' }, extra || {});
+    }
     if (type === 'custom') {
       const def = (extra && extra.def) || findObjectType(extra && (extra.defId || extra.objectType));
       const o = Object.assign(base, { title: (extra && extra.title) || (def ? def.name : 'Custom object'), defId: def ? def.id : '', def: def ? JSON.parse(JSON.stringify(def)) : null, data: {}, outputs: {} }, extra || {}, { def: def ? JSON.parse(JSON.stringify(def)) : null });
@@ -2937,7 +2944,7 @@
       case 'port_in': return portInValue(obj);
       case 'port_out': return getPortInputData(obj.id, 'in');
       case 'custom': return customOutput(obj, portId);
-      case 'automation': return String((obj.serverRun && obj.serverRun.output) || '');
+      case 'automation': case 'report': return String((obj.serverRun && obj.serverRun.output) || '');
       case 'office': return officeOutput(obj);
       case 'engine': return String((obj.engineResult && (obj.engineResult.report || obj.engineResult.log)) || '');
       case 'website': return [obj.url && 'Website: ' + obj.url, obj.pageUrl && 'Landing page: ' + location.origin + obj.pageUrl, obj.whatsapp && 'WhatsApp: ' + obj.whatsapp].filter(Boolean).join('\n');
@@ -3470,7 +3477,9 @@
       }
       case 'build':
       case 'blueprint': {
-        const res = applyBlueprint(blueprintFromMutation(rawMut));
+        const bp = blueprintFromMutation(rawMut);
+        roleCheckBlueprint(rawMut, bp);
+        const res = applyBlueprint(bp);
         description = `Built "${res.title}" (${res.check.objects} objects${res.check.ok ? ', check passed' : ', ' + res.check.problems.length + ' to fix'})`;
         lastBuildResult = res;
         break;
@@ -3562,10 +3571,23 @@
         pushHistorySnapshot('AI Mutation (' + (items[0]?.action || 'mutate') + ')');
         items.forEach((mut) => {
           const act = String((mut && (mut.action || mut.type)) || '').toLowerCase();
-          // A whole system: a plan card ("Build it") unless auto-build is on.
-          if ((act === 'build' || act === 'blueprint') && !autoBuildPreferred()) {
+          const approval = roleApproval(act);
+          const named = mut && (mut.title || mut.kit);
+          const what = act.replace(/_/g, ' ') + (named ? ` "${String(named).slice(0, 60)}"` : '');
+          if (approval === 'owner') {                 // this member's role leaves bigger changes to the owner
+            appliedList.push('Waiting for the owner: ' + what);
+            toast(roleRefusal(`the agent to ${what} without the owner's approval`));
+            bizAudit('refused.' + act, what);
+            return;
+          }
+          // A whole system: a plan card ("Build it") unless auto-build is on. A role that asks always gets the card.
+          if ((act === 'build' || act === 'blueprint') && (approval === 'ask' || !autoBuildPreferred())) {
             pendingPlans.set(planKey(rawJson), mut);
             appliedList.push('Plan ready: ' + String(mut.title || mut.recipe || 'system'));
+            return;
+          }
+          if (approval === 'ask' && !window.confirm(`Let Assimilis ${what} on your canvas? Your role asks you first.`)) {
+            appliedList.push('Not done (you said no): ' + what);
             return;
           }
           const before = new Set(state.objects.map((o) => o.id));
@@ -3575,6 +3597,7 @@
             appliedList.push(desc);
             toast(desc);
             noteObjectsChanged(assistantMsg, mut, before);
+            if (act !== 'focus' && act !== 'preview') bizAudit(act || 'change', desc);
           }
           if (lastBuildResult) { builtPlans.add(planKey(rawJson)); const res = lastBuildResult; setTimeout(() => reportBuildToChat(res, true), 300); }
         });
@@ -3860,7 +3883,8 @@
     const aiObj = getObject(objId);
     if (!aiObj || aiObj.type !== 'ai') return;
     const inputEl = document.getElementById('ai-input-' + objId);
-    const userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim();
+    const aiStaged = (!opts || !opts.attachments) ? (aiStagedFiles.get(objId) || []) : [];
+    const userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
     if (!userText || aiObj.busy) return;
     if (inputEl) inputEl.value = '';
     aiObj.draft = '';
@@ -3914,7 +3938,7 @@
       `[Assimilis World builder playbook]\n` +
       `1. Understand the goal and who uses it; ask one short question only if the goal is truly unclear.\n` +
       `2. Prefer one "build" over many small steps. Put a system with more than two parts in a sub-canvas with named inputs and outputs, so the main canvas stays tidy and the system can be wired like one object.\n` +
-      `3. Use records for anything people add to (stock, sales, customers, bookings), notes for instructions, AI Brains (with a "rolePrompt") for writing and judgement, and define_object for anything that computes, filters, shows or converts. For work that must happen without anyone watching, add an "automation" object ({"type":"automation","prompt":"…","trigger":"schedule"|"webhook"|"manual","schedule":"daily 08:00"|"every 15m"|"weekly mon 09:00","action":"none"|"propose"}); it runs on the server and its inputs are what is wired into it. A "website" object connects a business site (WhatsApp button, events, daily check, a hosted landing page); an "office" object opens Excel, Word and Access files; "bizhub" is the Connect your business checklist.\n` +
+      `3. Use records for anything people add to (stock, sales, customers, bookings), notes for instructions, AI Brains (with a "rolePrompt") for writing and judgement, and define_object for anything that computes, filters, shows or converts. For work that must happen without anyone watching, add an "automation" object ({"type":"automation","prompt":"…","trigger":"schedule"|"webhook"|"manual","schedule":"daily 08:00"|"every 15m"|"weekly mon 09:00","action":"none"|"propose"}); it runs on the server and its inputs are what is wired into it. For a regular PDF report, add a "report" object ({"type":"report","title":"…","org":"…","brief":"…","sections":"Highlights\\nMoney","schedule":"monthly 1 08:00","emails":"me\\nname@example.com","whatsapp":"me","groups":"Group name"}) and wire the data into it; the server writes the PDF and sends it. A "website" object connects a business site (WhatsApp button, events, daily check, a hosted landing page); an "office" object opens Excel, Word and Access files; "bizhub" is the Connect your business checklist.\n` +
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
@@ -3944,8 +3968,21 @@
         `\nUser message:\n` + userText
       : userText;
 
-    const attachments = (opts && opts.attachments) || [];
-    aiObj.messages.push({ role: 'user', content: userText + (attachments.length ? '\n' + attachments.map((a) => '[attached: ' + a.name + ']').join(' ') : ''), ts: Date.now() });
+    let attachments = (opts && opts.attachments) || [];
+    if (!attachments.length && aiStaged.length) {
+      try {
+        const sidPre = await ensureAiBrainSession(aiObj);
+        attachments = await uploadStagedFiles(sidPre, aiStaged, () => renderAiStagedFiles(objId));
+      } catch (upErr) {
+        toast(upErr.message || String(upErr));
+        return;
+      }
+    }
+    const userMsg = { role: 'user', content: userText, ts: Date.now() };
+    if (attachments.length) {
+      userMsg.attachments = attachments.map((a) => ({ name: a.name, is_image: Boolean(a.is_image), mime: a.mime || '', size: a.size || 0 }));
+    }
+    aiObj.messages.push(userMsg);
     const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
     if (isAssimilationTurn(userText)) assistantMsg.assimilate = true;
     if (recalled.length) assistantMsg.memories = recalled.map((e) => ({ text: e.text.slice(0, 300), storeName: e.storeName }));
@@ -6240,6 +6277,7 @@
       return;
     }
     if (conv0 && conv0.busy) {             // typing during an answer steers it
+      if (stagedFiles.length) { flashCommandHint('Wait for the current answer to finish before sending images'); return; }
       if (input) { input.value = ''; autosizeCommand(); }
       await steerConversation(conv0, text);
       return;
@@ -6296,7 +6334,7 @@
     const conv = activeConversation(false);
     const busy = Boolean(conv && conv.busy);
     if (sendBtn) {
-      const typed = Boolean((document.getElementById('cmdInput') || {}).value);
+      const typed = Boolean(((document.getElementById('cmdInput') || {}).value || '').trim() || stagedFiles.length);
       const stop = busy && !typed;
       sendBtn.innerHTML = svgIcon(stop ? 'stop' : 'send', 16);
       sendBtn.title = stop ? 'Stop the answer' : (busy ? 'Send to the running answer (Enter)' : 'Send (Enter)');
@@ -6331,6 +6369,9 @@
   // ---- B1: models, attachments, steering, past chats ------------------------
   let modelCatalog = null;          // [{ id, label, group }]
   const stagedFiles = [];           // files waiting to be sent with the next message
+  const aiStagedFiles = new Map();  // objId -> File[] for pinned / object AI Brain chats
+  const stagedPreviewUrls = typeof WeakMap === 'function' ? new WeakMap() : null;
+  let pasteFileSeq = 0;
 
   async function loadModelCatalog() {
     if (modelCatalog) return modelCatalog;
@@ -6432,19 +6473,105 @@
     });
   }
 
-  function renderStagedFiles() {
-    const box = document.getElementById('cmdFiles');
+  function filePreviewUrl(f) {
+    if (!f || !/^image\//i.test(f.type || '') || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return '';
+    if (stagedPreviewUrls && stagedPreviewUrls.has(f)) return stagedPreviewUrls.get(f);
+    try {
+      const u = URL.createObjectURL(f);
+      if (stagedPreviewUrls) stagedPreviewUrls.set(f, u);
+      return u;
+    } catch (_) { return ''; }
+  }
+
+  function revokeFilePreview(f) {
+    if (!f || !stagedPreviewUrls || !stagedPreviewUrls.has(f)) return;
+    const u = stagedPreviewUrls.get(f);
+    stagedPreviewUrls.delete(f);
+    try { if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(u); } catch (_) {}
+  }
+
+  function normalizePastedImage(file) {
+    if (!file) return null;
+    const mime = String(file.type || 'image/png').toLowerCase();
+    const rawExt = (mime.split('/')[1] || 'png').replace(/[^a-z0-9]/g, '');
+    const ext = rawExt === 'jpeg' ? 'jpg' : (rawExt || 'png');
+    const orig = String(file.name || '').trim();
+    const generic = !orig || /^image(\.[a-z0-9]+)?$/i.test(orig) || orig === 'blob';
+    const name = generic ? `pasted-image-${Date.now()}-${++pasteFileSeq}.${ext}` : orig;
+    if (name === orig && file.name) return file;
+    try {
+      if (typeof File === 'function') return new File([file], name, { type: file.type || mime, lastModified: Date.now() });
+    } catch (_) {}
+    try { return Object.assign(file, { name }); } catch (_) { return { name, type: file.type || mime, size: file.size || 0, _blob: file }; }
+  }
+
+  function stageFileList(targetList, rawFiles, normalizeImages) {
+    let added = 0;
+    for (const raw of rawFiles) {
+      if (!raw || targetList.length >= 10) break;
+      const item = normalizeImages && (!raw.type || /^image\//i.test(raw.type)) ? normalizePastedImage(raw) : raw;
+      if (item) { targetList.push(item); added += 1; }
+    }
+    return added;
+  }
+
+  function stageClipboardFiles(e, targetList) {
+    const cd = e && e.clipboardData;
+    if (!cd) return 0;
+    const picked = [];
+    const items = cd.items ? Array.from(cd.items) : [];
+    for (const it of items) {
+      if (it && it.kind === 'file') {
+        const f = typeof it.getAsFile === 'function' ? it.getAsFile() : null;
+        if (f && (!f.type || /^image\//i.test(f.type))) picked.push(f);
+      }
+    }
+    if (!picked.length && cd.files) {
+      for (const f of Array.from(cd.files)) {
+        if (f && /^image\//i.test(f.type || '')) picked.push(f);
+      }
+    }
+    if (!picked.length) return 0;
+    const added = stageFileList(targetList, picked, true);
+    if (added) {
+      let plain = '';
+      try { plain = typeof cd.getData === 'function' ? (cd.getData('text/plain') || '') : ''; } catch (_) {}
+      if (!plain && typeof e.preventDefault === 'function') e.preventDefault();
+    }
+    return added;
+  }
+
+  function renderStagedFilesList(box, list, removeFn) {
     if (!box) return;
-    box.innerHTML = stagedFiles.map((f, i) => `<span class="cmd-file">${svgIcon('note', 12)}${escHtml(f.name)}<button type="button" title="Remove" aria-label="Remove ${escHtml(f.name)}" onclick="AssimilisWorld.unstageFile(${i})">${svgIcon('close', 12)}</button></span>`).join('');
-    box.classList.toggle('hidden', !stagedFiles.length);
+    box.innerHTML = list.map((f, i) => {
+      const thumb = filePreviewUrl(f);
+      const rmBtn = `<button type="button" title="Remove" aria-label="Remove ${escHtml(f.name)}" onclick="${removeFn(i)}">${svgIcon('close', 12)}</button>`;
+      if (thumb) {
+        return `<span class="cmd-file img"><img class="cmd-file-thumb" src="${escHtml(thumb)}" alt="${escHtml(f.name)}" title="Click to preview ${escHtml(f.name)}" onclick="AssimilisWorld.previewImageUrl(this.src,'${escHtml(f.name)}')">${rmBtn}<span class="cmd-file-name" title="${escHtml(f.name)}">${escHtml(f.name)}</span></span>`;
+      }
+      return `<span class="cmd-file">${svgIcon('note', 12)}${escHtml(f.name)}${rmBtn}</span>`;
+    }).join('');
+    box.classList.toggle('hidden', !list.length);
+  }
+
+  function renderStagedFiles() {
+    renderStagedFilesList(document.getElementById('cmdFiles'), stagedFiles, (i) => `AssimilisWorld.unstageFile(${i})`);
+  }
+
+  function renderAiStagedFiles(objId) {
+    const list = aiStagedFiles.get(objId) || [];
+    renderStagedFilesList(document.getElementById('ai-files-' + objId), list, (i) => `AssimilisWorld.unstageAiFile('${escHtml(objId)}',${i})`);
   }
 
   async function uploadStagedFiles(sessionId) {
+    const list = arguments[1] || stagedFiles;
+    const onDone = arguments[2] || renderStagedFiles;
     const out = [];
-    for (const f of stagedFiles.splice(0)) {
+    for (const f of list.splice(0)) {
+      revokeFilePreview(f);
       const fd = new FormData();
       fd.append('session_id', sessionId);
-      fd.append('file', f, f.name);
+      fd.append('file', f._blob || f, f.name);
       const headers = {};
       const csrf = await ensureCsrfToken(false).catch(() => '');
       if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
@@ -6454,7 +6581,7 @@
       if (!res.ok || !data) throw new Error((data && data.error) || `Upload of ${f.name} failed (HTTP ${res.status})`);
       out.push({ name: data.filename || f.name, path: data.path, mime: data.mime, size: data.size, is_image: Boolean(data.is_image) });
     }
-    renderStagedFiles();
+    if (typeof onDone === 'function') onDone();
     return out;
   }
 
@@ -7033,6 +7160,8 @@
     await loadBizKits();
     const kit = bizKits.kits[kitId];
     if (!kit) return null;
+    if (!roleAllows('templates', kitId)) { toast(roleRefusal(`the ${kit.name || kitId} template`)); return null; }
+    try { roleCheckObjects(['frame', 'records', kit.memory ? 'mpu' : '', 'ai']); } catch (e) { toast(e.message); return null; }
     const examples = Boolean(opts && opts.examples);
     const vp = document.getElementById('worldViewport');
     const r = vp.getBoundingClientRect();
@@ -7294,6 +7423,43 @@
     return businessReady;
   }
 
+  // ---- DAOP phase 1: a member's role in their own World -----------------------
+  // The owner gives each position a role in the People object. For a member on such a position, the World offers
+  // only the objects and templates the role allows, and the agent's bigger changes run, wait for the member's OK
+  // ('ask'), or wait for the owner ('owner'). The server already enforces models, AI budgets and record access; these
+  // checks keep a member's World in step with the role. Owners, and positions without a role, are not narrowed.
+  const ROLE_RISKY = ['build', 'blueprint', 'set_up_business', 'create_records', 'define_object', 'make_object'];
+  function memberRole() { return businessCtx && !businessCtx.owner && businessCtx.role ? businessCtx.role : null; }
+  function roleAllows(kind, name) {
+    const role = memberRole();
+    if (!role) return true;
+    return (Array.isArray(role[kind]) ? role[kind] : []).some((n) => n === '*' || n === name || (String(n).endsWith('/*') && String(name).startsWith(String(n).slice(0, -1))));
+  }
+  function roleRefusal(what) {
+    const role = memberRole() || {};
+    return `Your role (${role.tier || 'member'}) does not allow ${what}. Ask the owner of ${businessCtx ? businessCtx.business : 'this business'}.`;
+  }
+  function roleCheckObjects(types, what) {
+    const bad = [...new Set((types || []).filter((t) => t && t !== 'main' && !roleAllows('objects', t)))];
+    if (bad.length) throw new Error(roleRefusal(`${what || 'adding'} ${bad.map((t) => (TYPE_META[t] || {}).label || t).join(', ')} objects`));
+  }
+  function roleCheckBlueprint(mut, bp) {
+    if (mut && mut.recipe && !roleAllows('templates', String(mut.recipe))) throw new Error(roleRefusal(`the ${String(mut.recipe)} template`));
+    roleCheckObjects(((bp && bp.objects) || []).map((o) => o && o.type), 'building with');
+  }
+  // How the agent's bigger changes go for this member: 'auto', 'ask' (the member approves) or 'owner' (not here).
+  function roleApproval(action) {
+    const role = memberRole();
+    return role && ROLE_RISKY.includes(action) ? (role.approval || 'owner') : 'auto';
+  }
+  // The business audit log keeps every agent action under the signed-in person (the server adds who and when).
+  function bizAudit(event, target) {
+    if (!businessCtx) return;
+    const ev = 'agent.' + (String(event || '').toLowerCase().replace(/[^a-z_.]/g, '_').replace(/^[^a-z]+/, '') || 'action').slice(0, 40);
+    bizFetch('audit', { event: ev, target: String(target || '').slice(0, 120) }).catch(() => {});
+  }
+  setTimeout(() => { try { whenBusinessKnown(); } catch (_) {} }, 0);   // a member's role applies from the start
+
   function slugId(text) {
     return String(text || 'records').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'records';
   }
@@ -7409,10 +7575,13 @@
       const near = o.near ? getObject(o.near) : null;
       const extra = { title: agent.title, rolePrompt: agentPrompt(agent), agentId: agent.id, readOnly: flags.readOnly,
         toolsets: flags.narrow ? (bizAgents.narrow_toolsets || []).slice(0, 20) : null };
-      if (near) {
-        const spot = findFreeSpot(near.x + (near.w || 600) + 60, near.y, TYPE_META.ai.w, TYPE_META.ai.h);
-        brain = AssimilisWorld.spawnObject('ai', Math.round(spot.x), Math.round(spot.y), extra);
-      } else brain = AssimilisWorld.spawnObject('ai', null, null, extra);
+      try {                                       // a member's role may not allow AI brains: spawnObject says so
+        if (near) {
+          const spot = findFreeSpot(near.x + (near.w || 600) + 60, near.y, TYPE_META.ai.w, TYPE_META.ai.h);
+          brain = AssimilisWorld.spawnObject('ai', Math.round(spot.x), Math.round(spot.y), extra);
+        } else brain = AssimilisWorld.spawnObject('ai', null, null, extra);
+      } catch (_) { return null; }
+      bizAudit('hire', agent.name);
     }
     agentInputs(agent, state.objects).forEach((x) => connectObjects(x.id, brain.id, 'out', 'in', false));
     renderWires();
@@ -7473,6 +7642,7 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
     const figures = moneyReportFigures(agent, period, state.objects, crewSnapshot(objId), mainBizMoney(), Date.now());
     const crew = getObject(objId);
     if (crew) { crew.lastReport = { period, at: Date.now() }; refreshObjectBody(objId); saveWorld(); }
+    bizAudit('report.' + (period === 'week' ? 'week' : 'day'), agent.name);
     flyToObject(brain.id);
     sendAiBrainMessage(brain.id, moneyReportPrompt(period, figures));
   }
@@ -7604,50 +7774,121 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
   // ---- People: positions, invites, staff, directory listing, export ------------
   const ACCESS_WORDS = [['none', 'No access'], ['read', 'Can view'], ['add', 'Can add & sell'], ['edit', 'Full']];
 
+  // Roles (DAOP phase 1): a position can carry a role (tier, AI models and budget, data scopes, objects, templates,
+  // approval and canvas type). The owner edits it here; admins see the team and the activity log, read-only.
+  const APPROVAL_WORDS = [['auto', 'Runs without asking'], ['ask', 'Asks the member first'], ['owner', 'Needs the owner']];
+  const EVENT_WORDS = {
+    'business.records.add': 'added a record to', 'business.records.sell': 'recorded a sale in',
+    'business.records.adjust': 'changed stock in', 'business.records.update': 'changed a record in',
+    'business.records.delete': 'deleted a record in', 'business.records.create': 'made the record list',
+    'business.position.set': 'saved the position', 'business.position.delete': 'deleted the position',
+    'business.member.position': 'changed the position of', 'business.directory': 'changed the directory listing',
+    'business.import': 'imported', 'invite.redeem': 'joined with an invite',
+    'agent.hire': 'hired the business agent', 'agent.report.day': 'asked for the daily report from', 'agent.report.week': 'asked for the weekly report from',
+  };
+  function eventWords(ev) {
+    ev = String(ev || '');
+    if (EVENT_WORDS[ev]) return EVENT_WORDS[ev];
+    if (ev.startsWith('agent.refused.')) return 'agent was stopped (needs the owner): ' + ev.slice(14).replace(/[._]/g, ' ');
+    if (ev.startsWith('agent.')) return 'agent: ' + ev.slice(6).replace(/[._]/g, ' ');
+    return ev.replace(/[._]/g, ' ');
+  }
+  function roleSummary(r) {
+    if (!r) return '';
+    const b = r.budget || {};
+    const money = b.daily_usd || b.monthly_usd ? `AI $${b.daily_usd || 0} a day, $${b.monthly_usd || 0} a month` : 'no extra AI limit';
+    const objs = (r.objects || []).includes('*') ? 'any object' : ((r.objects || []).join(', ') || 'no objects');
+    return `${r.tier} role · ${money} · bigger agent changes: ${((APPROVAL_WORDS.find(([w]) => w === r.approval) || [0, r.approval])[1] || '').toLowerCase()} · can add ${objs}`;
+  }
+  function setRoleFields(form, pol) {
+    const b = pol.budget || {}, sc = pol.scopes || {};
+    const put = (n, v) => { if (form[n]) form[n].value = v; };
+    put('r_models', (pol.models || []).join(', ')); put('r_daily_usd', b.daily_usd || 0); put('r_monthly_usd', b.monthly_usd || 0);
+    put('r_daily_requests', b.daily_requests || 0); put('r_memory', (sc.memory || []).join(', ')); put('r_files', (sc.files || []).join(', '));
+    put('r_connections', (sc.connections || []).join(', ')); put('r_objects', (pol.objects || []).join(', '));
+    put('r_templates', (pol.templates || []).join(', ')); put('r_approval', pol.approval || 'ask'); put('r_canvas', pol.canvas || 'general');
+  }
+  function readRoleFields(form) {
+    const names = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+    return { models: names(form.r_models.value),
+      budget: { daily_usd: num(form.r_daily_usd.value), monthly_usd: num(form.r_monthly_usd.value), daily_requests: Math.round(num(form.r_daily_requests.value)) },
+      scopes: { memory: names(form.r_memory.value), files: names(form.r_files.value), connections: names(form.r_connections.value) },
+      objects: names(form.r_objects.value), templates: names(form.r_templates.value), approval: form.r_approval.value, canvas: form.r_canvas.value };
+  }
+  function roleFormHtml(obj, editing) {
+    const roles = obj.pplRoles;
+    if (!roles || !roles.templates) return '';
+    const role = editing.role || null;
+    const r = role || roles.templates.staff || {};
+    const b = r.budget || {}, sc = r.scopes || {};
+    const list = (v) => escHtml((v || []).join(', '));
+    const field = (label, name, value, hint) => `<label>${label}<input class="o-input" name="${name}" value="${value}" placeholder="${hint}"></label>`;
+    const money = (label, name, value, step) => `<label>${label}<input class="o-input" type="number" min="0" max="${name === 'r_daily_requests' ? 1000 : 10000}" step="${step}" name="${name}" value="${escHtml(String(value || 0))}"></label>`;
+    return `<div class="biz-sec">Role</div>
+      <label>Tier<select name="tier" onchange="AssimilisWorld.peopleTier('${obj.id}', this.form)"><option value="" ${role ? '' : 'selected'}>No role (today's limits)</option>${(roles.tiers || []).map((t) => `<option value="${t}" ${role && role.tier === t ? 'selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></label>
+      <fieldset class="biz-role" ${role ? '' : 'disabled'}><div class="rec-form-grid">
+        ${field('AI models', 'r_models', list(r.models), '* for all, or openai/*')}
+        ${money('AI $ a day', 'r_daily_usd', b.daily_usd, '0.01')}${money('AI $ a month', 'r_monthly_usd', b.monthly_usd, '0.01')}${money('Subscription requests a day', 'r_daily_requests', b.daily_requests, '1')}
+        ${field('Memory', 'r_memory', list(sc.memory), '*, own, or store names')}${field('Files', 'r_files', list(sc.files), '*, own, or folders')}${field('Connections', 'r_connections', list(sc.connections), '*, own, or names')}
+        ${field('Objects', 'r_objects', list(r.objects), '* or types: records, note…')}${field('Templates', 'r_templates', list(r.templates), '* or kits: retail…')}
+        <label>Bigger agent changes<select name="r_approval">${APPROVAL_WORDS.map(([w, l]) => `<option value="${w}" ${r.approval === w ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Canvas<select name="r_canvas">${(roles.canvases || []).map((c) => `<option ${r.canvas === c ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}</select></label>
+      </div><div class="o-muted">0 means no limit beyond the system's own. AI models and budgets are enforced on the server.</div></fieldset>`;
+  }
+
   async function peopleRefresh(obj) {
     await whenBusinessKnown();
     if (!businessCtx) { obj.pplStatus = 'local'; updatePeopleDom(obj); return; }
-    if (!businessCtx.owner) { obj.pplStatus = 'staff'; updatePeopleDom(obj); return; }
+    const admin = !businessCtx.owner && businessCtx.tier === 'admin';
+    if (!businessCtx.owner && !admin) { obj.pplStatus = 'staff'; updatePeopleDom(obj); return; }
     try {
-      const [ppl, cols] = await Promise.all([bizFetch('people'), bizFetch('records', { op: 'list' })]);
-      obj.ppl = ppl; obj.pplCollections = cols.collections || []; obj.pplStatus = 'ok'; obj.pplError = '';
+      const [ppl, cols, roles, audit] = await Promise.all([bizFetch('people'), bizFetch('records', { op: 'list' }),
+        bizFetch('roles').catch(() => null), bizFetch('audit?limit=40').catch(() => ({ entries: [] }))]);
+      obj.ppl = ppl; obj.pplCollections = cols.collections || []; obj.pplRoles = roles; obj.pplAudit = audit.entries || [];
+      obj.pplStatus = 'ok'; obj.pplError = '';
     } catch (e) { obj.pplStatus = 'error'; obj.pplError = e.message || String(e); }
     updatePeopleDom(obj);
   }
 
   function buildPeopleBodyHtml(obj) {
     if (obj.pplStatus === 'local') return `<div class="o-pad biz-note"><b>People need a business account.</b><br>On the Assimilis server, sign in as a business owner to give your staff positions and invite them. Here, records stay in this workspace.</div>`;
-    if (obj.pplStatus === 'staff') return `<div class="o-pad biz-note">You are in <b>${escHtml(businessCtx.business)}</b> as <b>${escHtml(businessCtx.position || 'staff (no position yet)')}</b>. Only the owner manages people.</div>`;
+    if (obj.pplStatus === 'staff') return `<div class="o-pad biz-note">You are in <b>${escHtml(businessCtx.business)}</b> as <b>${escHtml(businessCtx.position || 'staff (no position yet)')}</b>. Only the owner manages people.${businessCtx.role ? `<br>Your ${escHtml(roleSummary(businessCtx.role))}.` : ''}</div>`;
     if (obj.pplStatus === 'error') return `<div class="mpu-error">${escHtml(obj.pplError)}</div>`;
     if (!obj.ppl) return loadingHtml();
     const p = obj.ppl;
+    const ro = !(businessCtx && businessCtx.owner);          // admins see the team and the activity, read-only
     const positions = Object.keys(p.positions || {});
     const cols = obj.pplCollections || [];
+    const tierChip = (t) => t && t !== 'owner' ? ` <span class="o-chip">${escHtml(t)}</span>` : '';
     const posSelect = (cur, attrs) => `<select ${attrs}><option value="none">No position</option>${positions.map((n) => `<option ${n === cur ? 'selected' : ''}>${escHtml(n)}</option>`).join('')}</select>`;
     const editing = obj.pplEditPos != null ? (p.positions[obj.pplEditPos] || { access: {} }) : null;
     return `<div class="rec-shell">
       <div class="o-scroll biz-people">
         <div class="biz-sec">Team of ${escHtml(p.business)}</div>
         ${(p.people || []).map((u) => `<div class="biz-row"><span class="biz-avatar">${escHtml((u.name || u.username).slice(0, 1).toUpperCase())}</span><div class="biz-main"><b>${escHtml(u.name)}</b><span>${escHtml(u.username)}${u.enabled ? '' : ' · disabled'}</span></div>
-          ${u.role === 'client' ? '<span class="o-chip">Owner</span>' : posSelect(u.position, `onchange="AssimilisWorld.peopleAssign('${obj.id}','${escHtml(u.id)}',this.value)" aria-label="Position of ${escHtml(u.name)}"`)}</div>`).join('') || '<div class="mpu-empty">Only you so far.</div>'}
-        <div class="biz-sec">Invite someone</div>
+          ${tierChip(u.tier)}${u.role === 'client' ? '<span class="o-chip">Owner</span>' : ro ? `<span class="o-chip">${escHtml(u.position || 'No position')}</span>` : posSelect(u.position, `onchange="AssimilisWorld.peopleAssign('${obj.id}','${escHtml(u.id)}',this.value)" aria-label="Position of ${escHtml(u.name)}"`)}</div>`).join('') || '<div class="mpu-empty">Only you so far.</div>'}
+        ${ro ? '' : `<div class="biz-sec">Invite someone</div>
         <div class="rec-till-row">${posSelect('', `id="ppl-inv-pos-${obj.id}" aria-label="Position for the invite"`)}<button class="o-btn go" onclick="AssimilisWorld.peopleInvite('${obj.id}')">${svgIcon('plus', 13)}Make invite link</button></div>
         ${obj.pplInvite ? `<div class="biz-invite">Send this link once; it works for one person and expires in a day:<input class="o-input" readonly value="${escHtml(obj.pplInvite)}" onclick="this.select()"></div>` : ''}
-        ${(p.invites || []).filter((i) => i.status === 'pending').map((i) => `<div class="biz-row small"><div class="biz-main"><b>Invite ${escHtml(i.position || 'with no position')}</b><span>expires ${escHtml(new Date(i.expires_at * 1000).toLocaleString())}</span></div></div>`).join('')}
-        <div class="biz-sec">Positions <button class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}','')">${svgIcon('plus', 12)}New</button></div>
-        ${positions.map((n) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(n)}</b><span>${escHtml(Object.entries(p.positions[n].access || {}).map(([k, v]) => `${k === '*' ? 'everything else' : ((cols.find((c) => c.collection === k) || {}).name || k.replace(/^kind:/, ''))}: ${(ACCESS_WORDS.find(([w]) => w === v) || [0, v])[1]}`).join(', ') || 'no access')}</span></div>
-          <button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.peopleEditPos('${obj.id}','${escHtml(n)}')">${svgIcon('edit', 12)}</button></div>`).join('') || '<div class="mpu-empty">No positions yet. Make one, such as Cashier or Chef.</div>'}
-        ${editing ? `<form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.peopleSavePos('${obj.id}', this)">
+        ${(p.invites || []).filter((i) => i.status === 'pending').map((i) => `<div class="biz-row small"><div class="biz-main"><b>Invite ${escHtml(i.position || 'with no position')}</b><span>expires ${escHtml(new Date(i.expires_at * 1000).toLocaleString())}</span></div></div>`).join('')}`}
+        <div class="biz-sec">Positions ${ro ? '' : `<button class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}','')">${svgIcon('plus', 12)}New</button>`}</div>
+        ${positions.map((n) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(n)}${tierChip((p.positions[n].role || {}).tier)}</b><span>${escHtml(Object.entries(p.positions[n].access || {}).map(([k, v]) => `${k === '*' ? 'everything else' : ((cols.find((c) => c.collection === k) || {}).name || k.replace(/^kind:/, ''))}: ${(ACCESS_WORDS.find(([w]) => w === v) || [0, v])[1]}`).join(', ') || 'no access')}</span>${p.positions[n].role ? `<span>${escHtml(roleSummary(p.positions[n].role))}</span>` : ''}</div>
+          ${ro ? '' : `<button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.peopleEditPos('${obj.id}','${escHtml(n)}')">${svgIcon('edit', 12)}</button>`}</div>`).join('') || '<div class="mpu-empty">No positions yet. Make one, such as Cashier or Chef.</div>'}
+        ${editing && !ro ? `<form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.peopleSavePos('${obj.id}', this)">
           <label>Position name<input class="o-input" name="pname" value="${escHtml(obj.pplEditPos)}" required maxlength="40" ${obj.pplEditPos ? 'readonly' : ''}></label>
           <div class="rec-form-grid">${[{ collection: '*', name: 'Everything else' }].concat(cols).map((c) => `<label>${escHtml(c.name || c.collection)}<select name="acc:${escHtml(c.collection)}">${ACCESS_WORDS.map(([w, l]) => `<option value="${w}" ${(editing.access[c.collection] || 'none') === w ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
+          ${roleFormHtml(obj, editing)}
           <div class="dash-form-row">${obj.pplEditPos ? `<button type="button" class="o-btn danger-text" onclick="AssimilisWorld.peopleDeletePos('${obj.id}')">Delete</button>` : ''}<span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}',null)">Cancel</button><button class="o-btn go">Save</button></div>
         </form>` : ''}
-        <div class="biz-sec">Business directory</div>
+        <div class="biz-sec">Activity</div>
+        <div class="biz-activity">${(obj.pplAudit || []).slice(0, 40).map((e) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(e.username || 'someone')}</b><span>${escHtml(eventWords(e.event))}${e.target ? ': ' + escHtml(e.target) : ''}</span></div>${/^agent\./.test(e.event || '') ? '<span class="o-chip">agent</span>' : ''}<span class="biz-when">${escHtml(new Date(e.at * 1000).toLocaleString())}</span></div>`).join('') || '<div class="mpu-empty">Nothing yet. Changes by people and their agents show here.</div>'}</div>
+        ${ro ? '' : `<div class="biz-sec">Business directory</div>
         <label class="mpu-recall"><input type="checkbox" ${p.directory && p.directory.listed ? 'checked' : ''} id="ppl-dir-${obj.id}"> List my stock so other Assimilis businesses can send customers to me (item, price and in stock only)</label>
         <div class="rec-till-row"><input class="o-input" id="ppl-dir-name-${obj.id}" placeholder="Business name" value="${escHtml((p.directory && p.directory.name) || '')}"><input class="o-input" id="ppl-dir-area-${obj.id}" placeholder="Area, e.g. Half Way Tree" value="${escHtml((p.directory && p.directory.area) || '')}"><input class="o-input" id="ppl-dir-phone-${obj.id}" placeholder="Phone" value="${escHtml((p.directory && p.directory.phone) || '')}"></div>
-        <button class="o-btn" onclick="AssimilisWorld.peopleDirectory('${obj.id}')">Save listing</button>
+        <button class="o-btn" onclick="AssimilisWorld.peopleDirectory('${obj.id}')">Save listing</button>`}
       </div>
-      <div class="o-foot"><a class="o-btn" href="${bizUrl('export')}" download="assimilis-business.json">Export business</a><label class="o-btn">Import<input type="file" accept="application/json,.json" hidden onchange="AssimilisWorld.peopleImport('${obj.id}', this.files[0])"></label><span class="o-muted">Move a business between the server and a PC.</span></div>
+      ${ro ? '' : `<div class="o-foot"><a class="o-btn" href="${bizUrl('export')}" download="assimilis-business.json">Export business</a><label class="o-btn">Import<input type="file" accept="application/json,.json" hidden onchange="AssimilisWorld.peopleImport('${obj.id}', this.files[0])"></label><span class="o-muted">Move a business between the server and a PC.</span></div>`}
     </div>`;
   }
 
@@ -10350,6 +10591,41 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
       </div>`;
   }
 
+  // ---- PDF report object: the changeable parts are these fields; the layout lives on the server -------------
+  function buildReportBodyHtml(obj) {
+    const run = obj.serverRun || {};
+    const when = run.at ? new Date(run.at).toLocaleString() : 'not yet';
+    const f = (key, label, ph, rows) => `<label class="o-muted">${label}${rows
+      ? `<textarea rows="${rows}" placeholder="${escHtml(ph)}" onchange="AssimilisWorld.setReport('${obj.id}', '${key}', this.value)">${escHtml(obj[key] || '')}</textarea>`
+      : `<input value="${escHtml(obj[key] || '')}" placeholder="${escHtml(ph)}" onchange="AssimilisWorld.setReport('${obj.id}', '${key}', this.value)">`}</label>`;
+    const sent = (run.sent || []).map((r) => `<span class="rep-to ${r.ok ? 'ok' : 'bad'}" title="${escHtml(r.error || 'Sent')}">${r.ok ? '✓' : '✗'} ${escHtml(r.to)}</span>`).join('');
+    return `<div class="auto-shell rep-shell">
+        <div class="auto-row">${f('title', 'Title', 'Monthly report')}${f('org', 'Business name', 'Your business')}</div>
+        <div class="auto-row">${f('preparedFor', 'Prepared for', 'Owner and partners')}
+          <label class="o-muted rep-colour">Colour<input type="color" value="${escHtml(obj.accent || '#1b3b6f')}" onchange="AssimilisWorld.setReport('${obj.id}', 'accent', this.value)"></label></div>
+        ${f('brief', 'What the report covers', 'For example: sales, costs, profit, stock and what to do next', 2)}
+        ${f('sections', 'Sections (one per line)', 'Highlights', 4)}
+        <div class="auto-row">
+          <label class="o-muted">Covers<select onchange="AssimilisWorld.setReport('${obj.id}', 'period', this.value)">${[['last month', 'Last month'], ['this month', 'This month so far']].map(([v, n]) => `<option value="${v}"${(obj.period || 'last month') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="o-muted">Send<select onchange="AssimilisWorld.setReport('${obj.id}', 'trigger', this.value)">${[['schedule', 'On a schedule'], ['manual', 'Only when I press Send']].map(([v, n]) => `<option value="${v}"${(obj.trigger || 'schedule') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          ${(obj.trigger || 'schedule') === 'schedule' ? f('schedule', 'Schedule', 'monthly 1 08:00 · monthly last 17:00') : ''}</div>
+        ${f('emails', 'Email to (one per line; "me" is your account email)', 'me', 2)}
+        <div class="auto-row">${f('whatsapp', 'WhatsApp to ("me" or +number)', 'me', 2)}${f('groups', 'WhatsApp groups (name)', 'Group name', 2)}</div>
+        <div class="auto-row"><button class="o-btn" onclick="AssimilisWorld.reportPreview('${obj.id}')">${svgIcon('book', 12)}Preview PDF</button>
+          <button class="o-btn go" onclick="AssimilisWorld.runAutomation('${obj.id}')">${svgIcon('send', 12)}Send now</button>
+          ${run.file ? `<button class="o-btn" onclick="AssimilisWorld.reportDownload('${obj.id}')">${svgIcon('down', 12)}Last PDF</button>` : ''}</div>
+        <span class="o-muted">Wire your numbers in (records, AI brains, notes, tables). Made on the server, also when this page is closed. Last: ${escHtml(when)}${run.sending ? ' · sending…' : ''}${run.ok === false && run.error ? ' · ' + escHtml(run.error) : ''}</span>
+        ${sent ? `<div class="rep-sent">${sent}</div>` : ''}
+      </div>`;
+  }
+  function openPdf(res) {
+    const bytes = Uint8Array.from(atob(res.pdf), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    if (!window.open(url, '_blank')) { a.download = res.file || 'Report.pdf'; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
   function findAnywhere(id) {
     const visit = (objects, depth) => {
       for (const o of objects || []) {
@@ -11263,6 +11539,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'port_out':    return buildPortObjectBodyHtml(obj);
       case 'custom':      return buildCustomBodyHtml(obj);
       case 'automation':  return buildAutomationBodyHtml(obj);
+      case 'report':      return buildReportBodyHtml(obj);
       case 'bizhub':      return buildBizHubBodyHtml(obj);
       case 'manager':     return buildManagerBodyHtml(obj);
       case 'website':     return buildWebsiteBodyHtml(obj);
@@ -13547,9 +13824,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       </div>
       <div class="ai-ctx" id="ai-ctx-${obj.id}">${chips}</div>
       <div class="ai-log" id="ai-log-${obj.id}"></div>
+      <div class="aw-cmd-files ai-cmd-files hidden" id="ai-files-${obj.id}"></div>
       <div class="ai-compose">
+        <label class="ai-attach-btn" title="Attach image or file" aria-label="Attach image or file">${svgIcon('clip', 14)}<input type="file" multiple hidden onchange="AssimilisWorld.stageAiFiles('${obj.id}', this)"></label>
         <textarea id="ai-input-${obj.id}" rows="1" placeholder="Talk naturally to Assimilis (wired objects are attached automatically)…"
           oninput="AssimilisWorld.onAiDraft('${obj.id}', this)"
+          onpaste="AssimilisWorld.onAiPaste('${obj.id}', event)"
           onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();AssimilisWorld.sendAi('${obj.id}');}"></textarea>
         ${obj.busy
           ? `<button class="stop" onclick="AssimilisWorld.stopAi('${obj.id}')" title="Stop Generation">⏹</button>`
@@ -13571,7 +13851,17 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const html = [];
       aiObj.messages.forEach((m, idx) => {
         if (m.role === 'user') {
-          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${escHtml(m.content)}</div>`);
+          const atts = Array.isArray(m.attachments) ? m.attachments : [];
+          const sid = aiObj.sessionId || '';
+          const attsHtml = atts.length ? `<div class="ai-msg-atts">${atts.map((a) => {
+            if (a && a.is_image && sid && a.name) {
+              const src = apiRoot() + 'api/file/raw?session_id=' + encodeURIComponent(sid) + '&path=' + encodeURIComponent(a.name);
+              return `<button type="button" class="ai-msg-img-btn" title="Click to preview ${escHtml(a.name)}" onclick="AssimilisWorld.previewImageUrl('${escHtml(src)}','${escHtml(a.name)}')"><img class="ai-msg-img" src="${escHtml(src)}" alt="${escHtml(a.name)}" loading="lazy"></button>`;
+            }
+            return `<span class="ai-msg-file">${svgIcon('note', 12)}${escHtml((a && a.name) || 'file')}</span>`;
+          }).join('')}</div>` : '';
+          const txt = (atts.length && m.content === 'Here are some files.') ? '' : escHtml(m.content);
+          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${txt}${attsHtml}</div>`);
         } else {
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
@@ -15755,6 +16045,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <hr>
         <div class="aw-menu-label">Runs on its own</div>
         <button onclick="AssimilisWorld.spawnObject('automation')"><span class="ico">${typeIcon('automation', 16)}</span><div><strong>Automation</strong><span class="sub">Runs on the server on a schedule, from your website's events, or on demand</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('report')"><span class="ico">${typeIcon('report', 16)}</span><div><strong>PDF report</strong><span class="sub">A professional PDF from what you wire in, emailed and sent on WhatsApp every month</span></div></button>
         <button onclick="AssimilisWorld.addSelfReview()"><span class="ico">${svgIcon('spark', 16)}</span><div><strong>Weekly self-review</strong><span class="sub">Assimilis reviews how this canvas is used and proposes improvements</span></div></button>
         <hr>
         <div class="aw-menu-label">Build systems</div>
@@ -16141,6 +16432,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     spawnObject(type, customX, customY, extra) {
       closeMenus();
+      try { roleCheckObjects([type]); } catch (e) { toast(e.message); throw e; }
       const vp = document.getElementById('worldViewport');
       const r = vp.getBoundingClientRect();
       const meta = TYPE_META[type] || TYPE_META.note;
@@ -16419,12 +16711,24 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       peopleRefresh(o);
     },
     peopleEditPos(id, name) { const o = getObject(id); if (!o) return; o.pplEditPos = name; updatePeopleDom(o); },
+    peopleTier(id, form) {
+      const o = getObject(id); if (!o || !form || !form.tier) return;
+      const tier = form.tier.value;
+      const fs = form.querySelector('.biz-role'); if (fs) fs.disabled = !tier;
+      const t = tier && o.pplRoles && o.pplRoles.templates && o.pplRoles.templates[tier];
+      if (t) setRoleFields(form, t);                // a tier starts from its template; the owner changes the rest
+    },
     async peopleSavePos(id, form) {
       const o = getObject(id); if (!o) return;
       const name = String(form.pname.value || '').trim();
       const access = {};
       [...form.elements].forEach((el) => { if (el.name && el.name.startsWith('acc:') && el.value !== 'none') access[el.name.slice(4)] = el.value; });
-      try { await bizFetch('positions/' + encodeURIComponent(name), { access }); o.pplEditPos = null; toast(`Saved position "${name}"`); }
+      const body = { access, brain: ((o.ppl && o.ppl.positions && o.ppl.positions[name]) || {}).brain || '' };
+      if (form.tier) {                            // the role editor is shown: send the role, or "" to remove it
+        body.tier = form.tier.value;
+        if (body.tier) body.role = readRoleFields(form);
+      }
+      try { await bizFetch('positions/' + encodeURIComponent(name), body); o.pplEditPos = null; toast(`Saved position "${name}"`); }
       catch (e) { toast(e.message || String(e)); return; }
       if (document.activeElement) document.activeElement.blur();
       peopleRefresh(o);
@@ -16599,8 +16903,38 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     deletePastChat,
     freshStart,
     confirmFreshStart,
-    stageFiles(input) { Array.from((input && input.files) || []).slice(0, 10).forEach((f) => stagedFiles.push(f)); if (input) input.value = ''; renderStagedFiles(); },
-    unstageFile(i) { stagedFiles.splice(i, 1); renderStagedFiles(); },
+    stageFiles(input) { stageFileList(stagedFiles, Array.from((input && input.files) || []), true); if (input) input.value = ''; renderStagedFiles(); renderCommandPanel(); },
+    unstageFile(i) { const removed = stagedFiles.splice(i, 1); removed.forEach(revokeFilePreview); renderStagedFiles(); renderCommandPanel(); },
+    stageAiFiles(objId, input) {
+      if (!aiStagedFiles.has(objId)) aiStagedFiles.set(objId, []);
+      stageFileList(aiStagedFiles.get(objId), Array.from((input && input.files) || []), true);
+      if (input) input.value = '';
+      renderAiStagedFiles(objId);
+    },
+    previewImageUrl(src, title) {
+      if (!src) return;
+      const host = document.getElementById('modalHost');
+      if (!host) return;
+      host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-img-preview" role="dialog" aria-label="${escHtml(title || 'Image preview')}"><div class="aw-img-preview-bar"><strong>${escHtml(title || 'Image preview')}</strong><button type="button" class="o-btn" onclick="AssimilisWorld.closeModal()">Close</button></div><img src="${escHtml(src)}" alt="${escHtml(title || 'Image preview')}"></div></div>`;
+    },
+    commandPaste(e) {
+      const n = stageClipboardFiles(e, stagedFiles);
+      if (n) { renderStagedFiles(); renderCommandPanel(); flashCommandHint(n === 1 ? 'Image attached — press Enter to send' : `${n} images attached — press Enter to send`); }
+      return n > 0;
+    },
+    onAiPaste(objId, e) {
+      if (!aiStagedFiles.has(objId)) aiStagedFiles.set(objId, []);
+      const list = aiStagedFiles.get(objId);
+      const n = stageClipboardFiles(e, list);
+      if (n) { renderAiStagedFiles(objId); toast(n === 1 ? 'Image attached — send when ready' : `${n} images attached`); }
+      return n > 0;
+    },
+    unstageAiFile(objId, i) {
+      const list = aiStagedFiles.get(objId);
+      if (!list) return;
+      list.splice(i, 1).forEach(revokeFilePreview);
+      renderAiStagedFiles(objId);
+    },
     openModelMenu(key, anchor) { openModelMenu(key, anchor); },
     // ---- Connect your business, Website, Microsoft, Engine ----
     refreshHub(id) { hubStates = null; const o = getObject(id); if (o) loadHubStates(o); },
@@ -16708,6 +17042,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       try { await assimilisApi('/api/world/canvas', { op: 'proposal_done', id: activeCanvasId, proposal: pid, applied: false }); } catch (_) {}
       inboxProposals = inboxProposals.filter((x) => x.id !== pid); renderProposals();
     },
+    setReport(id, key, value) {
+      const o = getObject(id); if (!o) return;
+      o[key] = String(value || '').slice(0, 4000);
+      saveWorld(); refreshObjectBody(id);
+    },
+    async reportPreview(id) {
+      const o = getObject(id); if (!o) return;
+      saveWorld(true);
+      try {
+        await pushCanvasNow();
+        toast('Making the PDF on the server…');
+        openPdf(await assimilisApi('/api/world/canvas', { op: 'report_preview', id: activeCanvasId, object: id }));
+        await pollInbox();
+      } catch (e) { toast('No PDF: ' + (e.message || e)); }
+    },
+    async reportDownload(id) {
+      try { openPdf(await assimilisApi('/api/world/canvas', { op: 'report_pdf', id: activeCanvasId, object: id })); }
+      catch (e) { toast('No PDF: ' + (e.message || e)); }
+    },
     addSelfReview() {
       return this.spawnObject('automation', undefined, undefined, { title: 'Weekly self-review', trigger: 'schedule', schedule: 'weekly mon 08:00', action: 'propose',
         prompt: 'Review how the systems on this canvas are used: parts never wired, outputs that stay empty, steps people repeat by hand, missing How to use notes. Propose at most three improvements.' });
@@ -16735,10 +17088,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         }));
       }
       if (!mut) { toast('That plan is no longer available'); return null; }
+      if (roleApproval('build') === 'owner') { toast(roleRefusal("building systems without the owner's approval")); return null; }
       try {
-        const res = applyBlueprint(blueprintFromMutation(mut));
+        const bp = blueprintFromMutation(mut);
+        roleCheckBlueprint(mut, bp);
+        const res = applyBlueprint(bp);
         builtPlans.add(key); pendingPlans.delete(key);
         reportBuildToChat(res, false);
+        bizAudit('build', res.title);
         return res;
       } catch (e) { toast('Not built: ' + (e.message || e)); return null; }
     },
@@ -18625,6 +18982,42 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     };
     fitPlaceholder();
     window.addEventListener('resize', fitPlaceholder);
+    if (document && typeof document.addEventListener === 'function') {
+      document.addEventListener('paste', (e) => {
+        const t = e && e.target;
+        if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+        const cmd = document.getElementById('worldCommand');
+        const panel = document.getElementById('cmdPanel');
+        const inCmd = Boolean(t && t.closest && t.closest('#worldCommand'));
+        const panelOpen = Boolean(panel && !panel.classList.contains('hidden'));
+        if (!inCmd && !panelOpen && !cmd) return;
+        if (!inCmd && !panelOpen) return;
+        if (API.commandPaste(e)) {
+          const ci = document.getElementById('cmdInput');
+          if (ci) ci.focus();
+        }
+      });
+    }
+    const cmdBox = document.getElementById('worldCommand');
+    if (cmdBox && typeof cmdBox.addEventListener === 'function') {
+      cmdBox.addEventListener('dragover', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+          e.preventDefault();
+          cmdBox.classList.add('drag-over');
+        }
+      });
+      cmdBox.addEventListener('dragleave', (e) => {
+        if (!cmdBox.contains(e.relatedTarget)) cmdBox.classList.remove('drag-over');
+      });
+      cmdBox.addEventListener('drop', (e) => {
+        cmdBox.classList.remove('drag-over');
+        const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+        if (!files.length) return;
+        e.preventDefault();
+        const added = stageFileList(stagedFiles, files, true);
+        if (added) { renderStagedFiles(); renderCommandPanel(); flashCommandHint(added === 1 ? 'File attached — press Enter to send' : `${added} files attached — press Enter to send`); }
+      });
+    }
     loadPrefsOnce();
     initWelcomeLogo();
     initPromptMascot();

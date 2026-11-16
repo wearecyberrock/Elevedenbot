@@ -14,6 +14,9 @@ policy from role_policy.py: models, budget, scopes, objects, templates, approval
 shared-model ledger enforces the models and budget on the server. Admin-tier members can also read the people list
 and the business's audit log; only the owner changes anything.
 
+The audit log (DAOP phase 1, slice 2) records every change people make here, including each record change, and the
+agent actions their Worlds report (`agent.*` events, stored under the signed-in person, capped per day).
+
 Records use the same engine as Assimilis World (webui/api/world_records.py), in a
 folder per business. The directory lets a business list the stock lists it wants
 others to see (item, price, in stock yes or no; never quantities, costs or
@@ -35,6 +38,9 @@ NEEDS = {"list": "none", "get": "read", "add": "add", "adjust": "add", "sell": "
 POSITION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _&/-]{0,39}$")
 ACCESS_KEY_RE = re.compile(r"^(\*|kind:[a-z_]{1,40}|[A-Za-z0-9_-]{1,80})$")
 BUSINESS_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$")
+AGENT_EVENT_RE = re.compile(r"^agent\.[a-z][a-z_.]{0,39}$")
+AGENT_EVENTS_PER_DAY = 500
+WRITES = ("add", "adjust", "sell", "update", "delete", "create")
 LISTABLE_KINDS = ("inventory", "kitchen", "parts_catalog")
 _LOCK = threading.Lock()
 
@@ -162,6 +168,8 @@ class BusinessService:
         body = dict(body, by=m["user"]["username"])
         with self.records.at_root(self._dir(m["business"]) / "records"):
             payload, status = self.records.handle(body)
+        if op in WRITES and status < 300:
+            self._audit(m["user"]["id"], "business.records." + op, col)
         if op == "list" and status == 200:
             payload["collections"] = [c for c in payload["collections"]
                                       if self.level(m, c["collection"], c.get("kind") or "") != "none"]
@@ -207,6 +215,21 @@ class BusinessService:
             {"at": r["at"], "actor": r["actor"], "username": r["username"] or "", "event": r["event"], "target": r["target"]}
             for r in rows]}
 
+    def log_agent(self, m, body):
+        """An agent action a member's World reports. Who and when come from the session; only the event is theirs."""
+        event = body.get("event") if isinstance(body, dict) else None
+        target = body.get("target", "") if isinstance(body, dict) else ""
+        if not isinstance(event, str) or not AGENT_EVENT_RE.match(event) or not isinstance(target, str):
+            raise ValueError("An agent event is agent.<what>, with a short text target")
+        uid = m["user"]["id"]
+        with self.store.db() as db:
+            today = db.execute("SELECT COUNT(*) FROM audit WHERE actor=? AND event LIKE 'agent.%' AND at>=?",
+                               (uid, time.time() - 86400)).fetchone()[0]
+        if today >= AGENT_EVENTS_PER_DAY:
+            return {"logged": False, "reason": "daily limit"}
+        self._audit(uid, event, target)
+        return {"logged": True}
+
     def people(self, m, actor):
         self._owner_or_admin(m)
         team = self._settle(m["business"])
@@ -248,6 +271,13 @@ class BusinessService:
             raise ValueError("A role needs a tier: admin, manager, staff or guest")
         with _LOCK:
             team = self._team(m["business"])
+            old = team["positions"].get(name) or {}
+            # A page that predates roles sends only the access list: keep the role and brain it doesn't know about.
+            # The role editor sends "tier" ("" removes the role).
+            if "tier" not in data and "role" not in data and old.get("role"):
+                entry["role"] = old["role"]
+            if "brain" not in data and old.get("brain"):
+                entry["brain"] = old["brain"]
             team["positions"][name] = entry
             self._write(m["business"], "team.json", team)
         self._audit(m["user"]["id"], "business.position.set", name + (" (" + entry["role"]["tier"] + ")" if "role" in entry else ""))
@@ -404,6 +434,8 @@ class BusinessService:
             if method == "GET" and parts == ["roles"]:
                 return 200, {"tiers": list(role_policy.TIERS), "templates": role_policy.templates(),
                              "approvals": list(role_policy.APPROVALS), "canvases": list(role_policy.CANVASES)}
+            if method == "POST" and parts == ["audit"]:
+                return 200, self.log_agent(m, body)
             if method == "GET" and parts == ["audit"]:
                 raw = str((query.get("limit") or ["200"])[0])
                 return 200, self.audit(m, int(raw) if raw.isdigit() else 200)

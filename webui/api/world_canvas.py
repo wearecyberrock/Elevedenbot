@@ -156,6 +156,9 @@ def handle(body: dict) -> tuple[dict, int]:
     if op == "run_due":
         from api import world_runner
         return world_runner.run()
+    if op in ("report_preview", "report_pdf"):
+        from api import world_runner
+        return world_runner.report_op(body)
     if op == "run":
         from api import world_runner
         return world_runner.run(cid=str(body.get("id") or "default"), only=body.get("object"))
