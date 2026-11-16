@@ -2846,7 +2846,9 @@ body.has-maximized-obj .aw-command { display: none; }
 .aw-model-menu [hidden] { display: none !important; }
 label.aw-cmd-icon { cursor: pointer; }
 .aw-cmd-files { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.aw-cmd-files.ai-cmd-files { padding: 6px 8px 0; justify-content: flex-start; }
 .cmd-file { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line2); font-size: 0.85em; box-shadow: var(--shadow); }
+.cmd-file-thumb { width: 22px; height: 22px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
 .cmd-file button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); padding: 0; }
 .cmd-file button:hover { background: var(--hover); color: var(--text); }
 .cmd-past-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
