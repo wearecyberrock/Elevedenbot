@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "checked": "2026-11-16",
+  "about": "Software Assimilis runs as plugin objects (DAOP phase 5). AGPL and GPL software comes in only as a plugin: its own program, in its own public repo under its own licence, reached over a connection and never loaded inside Assimilis. MIT and Apache software may be coded in, keeping its copyright notice and licence file; until it is, it runs as a plugin too. Licences were read from each repo's LICENSE file on GitHub on the date above.",
+  "protocol": {
+    "health": "/assimilis/health",
+    "run": "/assimilis/run",
+    "about": "A plugin that speaks the Assimilis plugin protocol answers GET <health> with {ok, name, version} and POST <run> {port, input} with {output}. Its full GUI is at <gui>. Other plugins are checked by asking for their own page."
+  },
+  "plugins": [
+    {
+      "id": "roamies", "software": "Roamies", "name": "Roamies · assimilated", "repo": "https://github.com/wearecyberrock/Roamies",
+      "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "", "runs": "computer",
+      "tagline": "The desktop companion: a sidekick on your screen that talks, remembers and reminds",
+      "does": ["Lives on your screen", "Talks and listens", "Remembers what you said you'd do", "Points at things"],
+      "glyph": "eye", "color": "#3d8c6e",
+      "connect": { "protocol": "assimilis", "url": "http://127.0.0.1:47811", "health": "/assimilis/health", "gui": "/assimilis/panel", "hint": "Roamies on this computer" },
+      "licence_note": "Our public fork. Changes stay in the fork; its code is never copied into base Assimilis."
+    },
+    {
+      "id": "open-higgsfield", "software": "Open Higgsfield", "name": "Open Higgsfield · assimilated", "repo": "https://github.com/wide-trace/open-higgsfield",
+      "licence": "none", "comes_in": "code", "replaces": "Higgsfield", "runs": "either",
+      "tagline": "AI video and image studio: one prompt bar, each model's settings, one gallery",
+      "does": ["Image and video generation", "Each model's own settings", "Every run in one gallery"],
+      "glyph": "film", "color": "#c48b7c",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
+      "licence_note": "No licence file: by default the authors keep all rights. Shakir's rule is to code it in; ask the authors to add a licence first."
+    },
+    {
+      "id": "voicestudio", "software": "VoiceStudio", "name": "VoiceStudio · assimilated", "repo": "https://github.com/debpalash/VoiceStudio",
+      "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "ElevenLabs", "runs": "either",
+      "tagline": "Local AI voice: cloning, voice design, dubbing, transcription and audiobooks",
+      "does": ["Voice cloning and design", "Video dubbing", "Transcription", "Audiobooks"],
+      "glyph": "mic", "color": "#9d8ec7",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+    },
+    {
+      "id": "open-seo", "software": "Open SEO", "name": "Open SEO · assimilated", "repo": "https://github.com/every-app/open-seo",
+      "licence": "MIT", "comes_in": "code", "replaces": "Semrush", "runs": "either",
+      "tagline": "Rank tracking, backlinks and site audits",
+      "does": ["Rank tracking", "Backlinks", "Site audits"],
+      "glyph": "search", "color": "#7fa3c4",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
+      "licence_note": "Chosen over duckduckdeploy/openseo (also MIT): far more used and still maintained."
+    },
+    {
+      "id": "appflowy", "software": "AppFlowy", "name": "AppFlowy · assimilated", "repo": "https://github.com/AppFlowy-IO/AppFlowy",
+      "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "Notion", "runs": "either",
+      "tagline": "Docs, wikis and projects in one workspace, with local AI",
+      "does": ["Docs and wikis", "Boards and grids", "Local AI"],
+      "glyph": "note", "color": "#8fb3d9",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your AppFlowy Cloud web address" }
+    },
+    {
+      "id": "openwhispr", "software": "OpenWhispr", "name": "OpenWhispr · assimilated", "repo": "https://github.com/OpenWhispr/openwhispr",
+      "licence": "MIT", "comes_in": "code", "replaces": "Wispr Flow", "runs": "computer",
+      "tagline": "Voice typing in any app, with local or cloud speech models",
+      "does": ["Dictation anywhere", "Local Whisper and Parakeet", "Your own keys for cloud models"],
+      "glyph": "mic", "color": "#5fb08f",
+      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A desktop app with no address to check" }
+    },
+    {
+      "id": "openproject", "software": "OpenProject", "name": "OpenProject · assimilated", "repo": "https://github.com/opf/openproject",
+      "licence": "GPL-3.0", "comes_in": "plugin", "replaces": "Asana", "runs": "either",
+      "tagline": "Tasks, projects, boards, Gantt charts and time tracking",
+      "does": ["Tasks and boards", "Gantt charts", "Time and costs"],
+      "glyph": "board", "color": "#e0a43a",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8080" }
+    },
+    {
+      "id": "calcom", "software": "Cal.com", "name": "Cal.com · assimilated", "repo": "https://github.com/calcom/cal.com",
+      "licence": "MIT", "comes_in": "code", "replaces": "Calendly", "runs": "either",
+      "tagline": "Booking pages and scheduling",
+      "does": ["Booking pages", "Calendar sync", "Team scheduling"],
+      "glyph": "history", "color": "#d4b483",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:3000" },
+      "licence_note": "calcom/cal.com and calcom/cal.diy are the same repo. Ask Shakir before using any folder with its own licence."
+    },
+    {
+      "id": "chatwoot", "software": "Chatwoot", "name": "Chatwoot · assimilated", "repo": "https://github.com/chatwoot/chatwoot",
+      "licence": "MIT", "comes_in": "code", "replaces": "Intercom", "runs": "either",
+      "tagline": "One customer inbox: live chat, email and social",
+      "does": ["Live chat", "Email and social in one inbox", "Teams and labels"],
+      "glyph": "chat", "color": "#6fa8dc",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:3000" },
+      "licence_note": "MIT, except enterprise/, which has its own licence: ask Shakir before using enterprise/."
+    },
+    {
+      "id": "cap", "software": "Cap", "name": "Cap · assimilated", "repo": "https://github.com/CapSoftware/Cap",
+      "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "Loom", "runs": "either",
+      "tagline": "Screen and webcam recording with shareable links",
+      "does": ["Screen and webcam recording", "Shareable links", "Self-hosted sharing"],
+      "glyph": "video", "color": "#e5534b",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your self-hosted Cap web address" },
+      "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). So it comes in as a plugin, not as code."
+    },
+    {
+      "id": "open-notebook", "software": "Open Notebook", "name": "Open Notebook · assimilated", "repo": "https://github.com/lfnovo/open-notebook",
+      "licence": "MIT", "comes_in": "code", "replaces": "NotebookLM", "runs": "either",
+      "tagline": "Research notebooks: sources, notes, chat and podcasts",
+      "does": ["Sources and notes", "Chat with your sources", "Podcasts"],
+      "glyph": "book", "color": "#b98aa2",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8502" }
+    },
+    {
+      "id": "omniroute", "software": "OmniRoute", "name": "OmniRoute · assimilated", "repo": "https://github.com/diegosouzapw/OmniRoute",
+      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
+      "tagline": "Model routing: one endpoint for many providers, with spend limits",
+      "does": ["One endpoint, many providers", "Fallbacks", "Spend limits"],
+      "glyph": "split", "color": "#7fb8a4",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+    },
+    {
+      "id": "strix", "software": "Strix", "name": "Strix · assimilated", "repo": "https://github.com/usestrix/strix",
+      "licence": "Apache-2.0", "comes_in": "code", "replaces": "", "runs": "computer", "owner_only": true,
+      "tagline": "AI penetration testing, only against your own apps",
+      "does": ["Finds holes in your own apps", "Proves each finding", "Suggests fixes"],
+      "glyph": "shield", "color": "#e5534b",
+      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A command-line tool with no address to check" },
+      "licence_note": "Only the owner may use it, and only against systems the owner runs."
+    },
+    {
+      "id": "open-generative-ai", "software": "Open Generative AI", "name": "Open Generative AI · assimilated", "repo": "https://github.com/Anil-matcha/Open-Generative-AI",
+      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
+      "tagline": "AI image and video studio with many models",
+      "does": ["Image generation", "Video generation", "Many models"],
+      "glyph": "image", "color": "#c48b7c",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+    },
+    {
+      "id": "astryx", "software": "astryx", "name": "astryx · assimilated", "repo": "https://github.com/wearecyberrock/astryx",
+      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
+      "tagline": "A design system ready for agents",
+      "does": ["Components", "Design tokens", "Ready for agents"],
+      "glyph": "palette", "color": "#b98aa2",
+      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A design system: code, not a running app" }
+    },
+    {
+      "id": "parallax", "software": "parallax", "name": "parallax · assimilated", "repo": "https://github.com/wearecyberrock/parallax",
+      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
+      "tagline": "AI image, video and audio studio with an agent chat",
+      "does": ["Image, video and audio", "Agent chat", "Runs on your own agent"],
+      "glyph": "layers", "color": "#9d8ec7",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+    },
+    {
+      "id": "nod", "software": "nod", "name": "nod · assimilated", "repo": "https://github.com/wearecyberrock/nod",
+      "licence": "Apache-2.0", "comes_in": "code", "replaces": "", "runs": "either",
+      "tagline": "A personal agent with its own computer that asks before it acts",
+      "does": ["Chases invoices", "Preps calls", "Cancels trials", "Asks before it acts"],
+      "glyph": "user", "color": "#5fb08f",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+    },
+    {
+      "id": "private-agent", "software": "PrivateAgent", "name": "PrivateAgent · assimilated", "repo": "https://github.com/wearecyberrock/private-agent",
+      "licence": "none", "comes_in": "code", "replaces": "", "runs": "phone",
+      "tagline": "Android automation agent using the phone's accessibility services",
+      "does": ["Works your Android apps", "Runs on the phone"],
+      "glyph": "cursor", "color": "#7fa3c4",
+      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "An Android app with no address to check" },
+      "licence_note": "Ours (wearecyberrock); there is no licence file yet."
+    },
+    {
+      "id": "blender-mcp", "software": "Blender MCP", "name": "Blender MCP · assimilated", "repo": "https://github.com/ahujasid/blender-mcp",
+      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "computer",
+      "tagline": "Blender 3D, driven by your AI over MCP",
+      "does": ["Make and change 3D scenes", "Materials and lights", "Renders"],
+      "glyph": "galaxy", "color": "#e0a43a",
+      "connect": { "protocol": "mcp", "url": "", "health": "", "gui": "", "hint": "An MCP server: add it under Settings, Connections, MCP" }
+    }
+  ]
+}

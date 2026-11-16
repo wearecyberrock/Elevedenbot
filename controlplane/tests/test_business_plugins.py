@@ -1,0 +1,103 @@
+"""DAOP phase 5, slice 1: who may use each plugin object, decided on the server.
+
+The owner picks the tiers for each plugin (admins only until then). A member is told only the plugins their tier may
+use; a member with no position, or a role that can't be read, gets none. Strix is the owner's alone. Changes are
+audited and only the owner makes them.
+"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import business  # noqa: E402
+from business import BusinessService  # noqa: E402
+from storage import Store  # noqa: E402
+
+PASSWORD = 'Disposable-business-password-123'
+CATALOG = json.loads(business.PLUGIN_CATALOG.read_text(encoding='utf-8'))
+IDS = [p['id'] for p in CATALOG['plugins']]
+
+
+class PluginAccessTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
+        self.addCleanup(self.tmp.cleanup)
+        self.s = Store(Path(self.tmp.name) / 'accounts', 'SHAKIRCREATOR')
+        self.creator = self.s.developer()
+        self.b = BusinessService(self.s, self.s.root / 'business')
+        self.alice = self.owner('alice', 'shop-a')
+        self.call(self.alice, 'POST', 'positions/Ops lead', {'access': {'*': 'read'}, 'tier': 'admin'})
+        self.call(self.alice, 'POST', 'positions/Seller', {'access': {}, 'tier': 'staff'})
+        self.call(self.alice, 'POST', 'positions/Cashier', {'access': {'sales': 'add'}})     # made before tiers
+        self.ada = self.staff(self.alice, 'ada', 'Ops lead')
+        self.bob = self.staff(self.alice, 'bob', 'Seller')
+        self.lee = self.staff(self.alice, 'lee', 'Cashier')
+
+    def owner(self, username, biz):
+        inv = self.s.issue_invite(self.creator, 'client', biz)
+        return self.s.redeem_invite(inv['token'], username, PASSWORD)
+
+    def staff(self, owner, username, position):
+        inv = self.call(owner, 'POST', 'invite', {'position': position})[1]['invite']
+        return self.s.redeem_invite(inv['token'], username, PASSWORD)
+
+    def call(self, actor, method, resource, body=None):
+        return self.b.response(actor, method, resource, {}, body or {})
+
+    def mine(self, who):
+        return self.call(who, 'GET', 'plugins')[1]['mine']
+
+    def test_admins_get_plugins_until_the_owner_says_otherwise(self):
+        owner = self.call(self.alice, 'GET', 'plugins')[1]
+        self.assertEqual(owner['mine'], IDS)
+        self.assertEqual(owner['allow']['appflowy'], ['admin'])
+        self.assertEqual(owner['allow']['strix'], [])                     # the owner's alone
+        self.assertEqual(self.mine(self.ada), [i for i in IDS if i != 'strix'])
+        self.assertIn('allow', self.call(self.ada, 'GET', 'plugins')[1])  # admins see who may use what
+        self.assertEqual(self.mine(self.bob), [])
+        self.assertNotIn('allow', self.call(self.bob, 'GET', 'plugins')[1])
+
+    def test_the_owner_opens_a_plugin_to_staff_and_it_is_audited(self):
+        status, out = self.call(self.alice, 'POST', 'plugins/calcom', {'allow': ['staff', 'admin', 'staff']})
+        self.assertEqual((status, out), (200, {'id': 'calcom', 'allow': ['admin', 'staff']}))
+        self.assertEqual(self.mine(self.bob), ['calcom'])
+        self.assertEqual(self.mine(self.lee), ['calcom'])                 # a position from before tiers counts as staff
+        self.call(self.alice, 'POST', 'plugins/appflowy', {'allow': []})
+        self.assertNotIn('appflowy', self.mine(self.ada))                 # now only the owner
+        audit = self.call(self.alice, 'GET', 'audit')[1]['entries']
+        self.assertEqual([(e['event'], e['target']) for e in audit[:2]],
+                         [('plugin.allow', 'appflowy: owner only'), ('plugin.allow', 'calcom: admin, staff')])
+
+    def test_only_the_owner_changes_it_and_bad_requests_are_refused(self):
+        with self.assertRaises(PermissionError):
+            self.call(self.ada, 'POST', 'plugins/calcom', {'allow': ['staff']})
+        for pid, body in (('strix', {'allow': ['admin']}), ('nope', {'allow': []}), ('../x', {'allow': []}),
+                          ('calcom', {'allow': ['owner']}), ('calcom', {'allow': 'staff'}), ('calcom', {})):
+            self.assertIn(self.call(self.alice, 'POST', 'plugins/' + pid, body)[0], (400, 404), (pid, body))
+        self.assertEqual(self.call(self.alice, 'POST', 'plugins/strix', {'allow': []})[0], 200)
+
+    def test_no_position_or_an_unreadable_role_gets_nothing(self):
+        self.call(self.alice, 'POST', 'plugins/calcom', {'allow': ['staff', 'admin', 'manager', 'guest']})
+        self.call(self.alice, 'DELETE', 'positions/Seller')
+        self.assertEqual(self.mine(self.bob), [])
+        team = self.b._dir('shop-a') / 'team.json'
+        data = json.loads(team.read_text(encoding='utf-8'))
+        data['positions']['Ops lead']['role'] = {'tier': 'emperor'}            # broken: closed, never more
+        team.write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(self.mine(self.ada), [])
+
+    def test_a_missing_catalog_gives_nobody_a_plugin(self):
+        old = business.PLUGIN_CATALOG
+        business.PLUGIN_CATALOG = Path(self.tmp.name) / 'missing.json'
+        try:
+            self.assertEqual(self.mine(self.alice), [])
+            self.assertEqual(self.call(self.alice, 'POST', 'plugins/calcom', {'allow': []})[0], 400)
+        finally:
+            business.PLUGIN_CATALOG = old
+
+
+if __name__ == '__main__':
+    unittest.main()
