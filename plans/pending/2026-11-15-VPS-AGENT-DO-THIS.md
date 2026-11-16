@@ -379,3 +379,12 @@ What it adds:
   * Verified `./scripts/test.sh tests/test_device_link.py tests/test_episode_pilot.py tests/test_episode_bridge.py tests/test_full_auto.py -q` → `38 passed in 7.41s`.
   * **Waiting on owner:** Create the device token in World → Settings → Devices (`"Darnell Mac (episode bridge)"`) and share it privately (no token created on the server).
 * **Step 17 (DAOP phase 1, slice 1 — PR #20) — passed:** Fast-forwarded `main` with `949132e4` + `628f4434` (DAOP first before anything else), restarted `assimilis-accounts.service` (`active`) and `assimilis-shared-models.service` (`active`), verified `test_business*.py` (`Ran 14 tests in 4.374s`, `OK`) and `test_shared_*.py` (`Ran 41 tests in 9.358s`, `OK`).
+* **Step 18 (PR #21 Main Object) — skipped:** PR #21 is not on `main` yet (per Step 19 instructions).
+* **Step 19 (World PDF report object) — passed:** Fast-forwarded `/opt/assimilis` to `77e8801d`, applied `chmod -R a+rX` to `webui/static`, `webui/deployment`, `controlplane`, and `organelle/channels/wahgwan`, and restarted `assimilis-webui.service`, `assimilis-accounts.service`, `assimilis-parallel.service`, `assimilis-owner-agent.service`, and `assimilis-wahgwan-link.service` (all `active`).
+  * `webui`: `./scripts/test.sh tests/test_world_report.py tests/test_world_builder.py tests/test_object_world_security.py -q` → `60 passed in 10.89s`.
+  * `controlplane`: `python3 -B -m unittest tests.test_owner_report_sends tests.test_agentmail tests.test_assimilis_parallel tests.test_owner_agent` → `Ran 31 tests in 5.087s`, `OK`.
+  * `organelle/channels/wahgwan/link`: `node --test test_link.cjs` → `tests 13`, `pass 13`, `fail 0`.
+  * **Waiting on owner (email setup):**
+    1. Neither `account_email` on the creator account nor `ASSIMILIS_HES_ALERT_EMAIL` is set yet, so `"me"` under **Email to** has no address until you set one (or enter an explicit email address).
+    2. Creator email goes through **Google Bridge** (`GOOGLE_BRIDGE_URL` configured, no AgentMail), so paste the updated `webui/deployment/assimilis-google-bridge.gs` into your Google Apps Script project and deploy a new version before sending emails with PDF attachments.
+    3. No test report was sent by the agent.
