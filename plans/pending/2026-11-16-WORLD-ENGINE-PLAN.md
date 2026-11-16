@@ -26,7 +26,7 @@ developers can build on. This plan fixes them in order, each phase shipping with
    - nested sub-canvases;
    - approvals turned into proposals.
    The runner calls it in place of its own text-only loop. Automations and reports keep working as today.
-3. **Custom objects on the server.** Run their code in the existing server sandbox (the ARCI sandbox), with the same
+3. **Custom objects on the server.** Run their code in the existing server sandbox (`webui/api/asci_sandbox.py`, which ARCI uses through `/api/asci/run`), with the same
    inputs and outputs as the iframe, so a custom object no longer depends on a browser having opened it.
    - No network or file access from inside the sandbox.
    - Time and memory limits.
