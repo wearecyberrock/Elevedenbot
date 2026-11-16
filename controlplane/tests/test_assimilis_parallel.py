@@ -389,6 +389,29 @@ class OutboundTests(unittest.TestCase):
             raise OSError('network down')
         self.assertEqual(parallel.send_email(message, broken), dict(ok=False, error='network down'))
 
+    def test_bridge_email_carries_a_pdf_and_catches_an_old_script(self):
+        """World reports: the PDF goes to the Bridge; an old script that drops files is reported, not claimed sent."""
+        seen = []
+
+        class Reply:
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return self.body
+
+        pdf = dict(mimetype='application/pdf', data='JVBERi0=', filename='Report.pdf')
+        message = dict(transport='bridge', url='https://script.google.com/macros/s/x/exec', token='t', to='a@example.test',
+                       subject='S', body='B', attachments=[pdf])
+        def new_script(request, timeout):
+            seen.append(json.loads(request.data))
+            return Reply(b'{"ok": true, "result": {"sent": true, "attached": 1}}')
+        self.assertEqual(parallel.send_email(message, new_script), dict(ok=True, error=None))
+        self.assertEqual(seen[0]['args']['attachments'], [pdf])
+        old = parallel.send_email(message, lambda r, timeout: Reply(b'{"ok": true, "result": {"sent": true}}'))
+        self.assertFalse(old['ok'])
+        self.assertIn('Google Bridge script', old['error'])
+        self.assertFalse(parallel.send_email(dict(message, attachments='x'), new_script)['ok'])
+
     def test_web_push_goes_only_to_public_push_services(self):
         posted = []
         message = dict(endpoint='https://fcm.googleapis.com/fcm/send/x', headers={'TTL': '3600', 'Authorization': 'vapid t=a, k=b'},

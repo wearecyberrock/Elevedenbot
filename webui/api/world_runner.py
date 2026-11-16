@@ -9,6 +9,8 @@ system on its own.
 """
 from __future__ import annotations
 
+import base64
+import calendar
 import html
 import json
 import re
@@ -32,6 +34,14 @@ def is_due(schedule: str, last_ms: int, now: datetime) -> bool:
         return last is None or (now - last).total_seconds() >= max(5, step) * 60 - 20
     if s == "hourly":
         return last is None or (now - last).total_seconds() >= 3580
+    m = re.fullmatch(r"monthly\s+(\d{1,2}|last)\s+(\d{1,2}):(\d{2})", s)
+    if m:
+        last_day = calendar.monthrange(now.year, now.month)[1]
+        day = last_day if m.group(1) == "last" else min(max(1, int(m.group(1))), last_day)
+        if now.day != day:
+            return False
+        at = now.replace(hour=int(m.group(2)) % 24, minute=int(m.group(3)) % 60, second=0, microsecond=0)
+        return now >= at and (last is None or last < at)
     m = re.fullmatch(r"(daily|weekly\s+(mon|tue|wed|thu|fri|sat|sun))\s+(\d{1,2}):(\d{2})", s)
     if m:
         if m.group(2) and WEEKDAYS[now.weekday()] != m.group(2):
@@ -94,7 +104,7 @@ def output_of(o, levels, runs, depth=0):
             if m.get("role") == "assistant" and m.get("content"):
                 return re.sub(r"<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?</(?:canvas_mutate|CANVAS_MUTATE)>", "", m["content"]).strip()
         return ""
-    if t == "automation":
+    if t in ("automation", "report"):
         return str((runs.get(o.get("id")) or {}).get("output") or "")
     if t == "port_out":
         return inputs_of(o, levels, runs, depth + 1)
@@ -154,6 +164,77 @@ def _complete(system, prompt):
     return _llm_update_summary(system, prompt)
 
 
+def report_path(root, canvas_id, oid):
+    return root / "_reports" / canvas_id / (re.sub(r"[^A-Za-z0-9_-]", "", str(oid))[:80] + ".pdf")
+
+
+def find_object(canvas, oid):
+    for lv in _levels(canvas).values():
+        if oid in lv.objects:
+            return lv.objects[oid]
+    return None
+
+
+def report_op(body):
+    """World ops for a Report object: 'report_preview' builds it without sending; 'report_pdf' gives the last file."""
+    from api import world_report
+    root, cid, oid = wc._root(), str(body.get("id") or "default"), str(body.get("object") or "")
+    if not wc.ID_RE.fullmatch(cid) or not oid:
+        return {"error": "Give the canvas id and the report object"}, 400
+    if body.get("op") == "report_pdf":
+        path = report_path(root, cid, oid)
+        if not path.is_file():
+            return {"error": "No report yet. Press Preview or Send now."}, 404
+        with wc._LOCK:
+            run = (wc.inbox(root, cid)["runs"].get(oid) or {})
+        return {"file": run.get("file") or "Report.pdf", "pdf": base64.b64encode(path.read_bytes()).decode()}, 200
+    _, canvas = wc._load_canvas(root, cid)
+    o = find_object(canvas or {}, oid)
+    if not o or o.get("type") != "report":
+        return {"error": "The report is not saved on the server yet. Wait a moment and try again."}, 404
+    levels = _levels(canvas)
+    with wc._LOCK:
+        runs = wc.inbox(root, cid)["runs"]
+    entry = run_report(cid, o, inputs_of(o, levels, runs), _complete, datetime.now(), send=False)
+    with wc._LOCK:
+        box = wc.inbox(root, cid)
+        box["runs"][oid] = entry
+        wc.save_inbox(root, cid, box)
+    if not entry.get("ok"):
+        return {"error": entry.get("error") or "The report could not be made"}, 500
+    return report_op({"op": "report_pdf", "id": cid, "object": oid})
+
+
+def run_report(canvas_id, o, inputs, complete, now, send=True):
+    """A Report object: build the PDF, keep it next to the canvas, send it in the background, record who got it."""
+    from api import world_report
+    root, oid = wc._root(), o.get("id")
+    def sent(results):
+        # The same dict sits in the runner's `runs`, so whichever save comes last carries the results.
+        entry.update(sent=results, sending=False)
+        with wc._LOCK:
+            box = wc.inbox(root, canvas_id)
+            if (box["runs"].get(oid) or {}).get("at", entry["at"]) <= entry["at"]:
+                box["runs"][oid] = entry
+                wc.save_inbox(root, canvas_id, box)
+    try:
+        entry = world_report.run(o, inputs, complete, now)
+        pdf = base64.b64decode(entry.pop("pdf"))
+        path = report_path(root, canvas_id, oid)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(pdf)
+        if send and any(world_report.recipients(o).values()):
+            entry["sending"] = True
+            import threading
+            name, caption = entry["file"], entry["caption"]
+            threading.Thread(target=lambda: sent(world_report.deliver(pdf, name, o, caption)), daemon=True).start()
+        else:
+            entry["sending"] = False
+    except Exception as e:  # a failing report never stops the others
+        entry = {"at": int(now.timestamp() * 1000), "ok": False, "error": str(e)[:300]}
+    return entry
+
+
 def run(cid=None, only=None, now=None, complete=None):
     complete = complete or _complete
     now = now or datetime.now()
@@ -174,6 +255,13 @@ def run(cid=None, only=None, now=None, complete=None):
         used = set()
         for oid, lv in levels.items():
             o = lv.objects[oid]
+            if o.get("type") == "report":
+                due = (only == oid) or (not only and o.get("trigger", "schedule") == "schedule"
+                                        and is_due(o.get("schedule"), (runs.get(oid) or {}).get("at", 0), now))
+                if due:
+                    runs[oid] = run_report(canvas_id, o, inputs_of(o, levels, runs), complete, now)
+                    report.append({"canvas": canvas_id, "object": oid, "ok": runs[oid]["ok"]})
+                continue
             if o.get("type") != "automation":
                 continue
             mine = [e for e in events if e.get("object") == oid]

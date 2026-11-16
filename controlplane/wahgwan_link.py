@@ -972,6 +972,48 @@ class LinkService:
             threading.Thread(target=self._owner_send, args=(message,), daemon=True).start()
         elif message.get('type') == 'hes_call':
             threading.Thread(target=self._hes_call, args=(message,), daemon=True).start()
+        elif message.get('type') == 'owner_email':
+            threading.Thread(target=self._owner_email, args=(message,), daemon=True).start()
+
+    def _owner_email(self, message):
+        try:
+            result = self.owner_email(message)
+        except Exception as error:
+            result = dict(ok=False, error=type(error).__name__)
+        with self.channel_lock:
+            channel = self.owner_channel
+        if channel:
+            channel.send(dict(result, type='owner_email_done', req=message.get('req')))
+
+    def owner_email_address(self):
+        """The owner's own address for "me": the creator account's email, else the operator's alert address."""
+        try:
+            with self.store.db() as db:
+                row = db.execute('SELECT email FROM account_email WHERE user_id=?', (self.store.creator_id,)).fetchone()
+            if row and row[0]:
+                return str(row[0])
+        except Exception:
+            pass
+        return self.alert_address(self.store.creator_id)
+
+    def owner_email(self, message):
+        """An email from the owner's agents and World reports (owner bridge spool): to an address or "me",
+        optional PDF/image attachments, sent the same way as every Assimilis email."""
+        to = str(message.get('to') or '').strip()
+        if to.lower() == 'me':
+            to = self.owner_email_address()
+            if not to:
+                return dict(ok=False, error='no email address on the owner account (set one in Settings, or HES alerts)')
+        subject, body = str(message.get('subject') or 'Assimilis')[:200], str(message.get('body') or '')[:20000]
+        attachments = message.get('attachments') or []
+        if not isinstance(attachments, list) or len(attachments) > 3 or any(
+                not isinstance(a, dict) or set(a) != {'mimetype', 'data', 'filename'}
+                or not re.fullmatch(r'(application/pdf|image/(png|jpeg|webp))', str(a['mimetype']))
+                or not re.fullmatch(r'[\w .()-]{1,120}', str(a['filename'])) or len(str(a['data'])) > 1_500_000
+                for a in attachments):
+            return dict(ok=False, error='invalid attachment')
+        sent = self.send_email(self.store.creator_id, to, subject, body, attachments=attachments)
+        return dict(ok=bool(sent), **({} if sent else dict(error='email not sent (check the Google Bridge or AgentMail)')))
 
     def _hes_call(self, message):
         try:
@@ -1011,8 +1053,10 @@ class LinkService:
         """A text or image the owner's agents send from the owner's own linked line."""
         to, text, image = message.get('to'), str(message.get('text') or '')[:4096], message.get('image')
         from_line = str(message.get('from') or message.get('from_line') or message.get('line') or '').strip().lstrip('+')
-        if not isinstance(to, str) or not NUMBER.fullmatch(to):
-            return dict(ok=False, error='to must be a +country-code number')
+        group = to[6:].strip()[:100] if isinstance(to, str) and to.lower().startswith('group:') else ''
+        to_me = isinstance(to, str) and to.strip().lower() == 'me'
+        if not group and not to_me and (not isinstance(to, str) or not NUMBER.fullmatch(to)):
+            return dict(ok=False, error='to must be a +country-code number, "me" or "group:<group name>"')
         if not text.strip() and not image:
             return dict(ok=False, error='nothing to send')
         if image is not None and (not isinstance(image, dict) or set(image) != {'mimetype', 'data', 'filename'}
@@ -1062,10 +1106,18 @@ class LinkService:
             is_self = 1 if num and num == to else 0
             return (is_creator, is_8090451, is_self)
         lines.sort(key=_line_sort_key)
-        result = channel.request(dict(type='send', account=lines[0]['id'], to=to[1:], text=text, image=image), 'op', SEND_TIMEOUT)
+        if to_me:
+            with self.hub._tx() as db:
+                row = db.execute("SELECT number FROM link_state WHERE account_id=?", (lines[0]['id'],)).fetchone()
+            if not row or not NUMBER.fullmatch(row[0] or ''):
+                return dict(ok=False, error='the owner line has no number yet')
+            to = row[0]
+        target = 'group:' + group if group else to[1:]
+        result = channel.request(dict(type='send', account=lines[0]['id'], to=target, text=text, image=image), 'op', SEND_TIMEOUT)
         if result.get('ok'):
             self.own_sends[result['provider_id']] = time.monotonic()
-            self.hub.record_agent_message(lines[0]['id'], 'wa:' + to, text or '[Image sent]', result['provider_id'])
+            if not group:
+                self.hub.record_agent_message(lines[0]['id'], 'wa:' + to, text or '[Image sent]', result['provider_id'])
             return dict(ok=True, provider_id=result['provider_id'])
         return dict(ok=False, error=str(result.get('error') or 'send failed'))
 
@@ -1522,7 +1574,7 @@ class LinkService:
                 sent += 1
         return sent
 
-    def send_email(self, user_id, to, subject, body):
+    def send_email(self, user_id, to, subject, body, attachments=None):
         """Every outbound email for Assimilis goes through Wha Gwan: the person's own AgentMail inbox when they
         have one, otherwise the creator's Google Bridge (Gmail) as the Assimilis sender. This service may not open
         network connections (its seccomp filter blocks connect), so AssimilisParallel performs the send.
@@ -1537,7 +1589,8 @@ class LinkService:
                 log.warning('No email route: no AgentMail inbox and no creator Google Bridge')
                 return False
             transport = dict(transport='bridge', url=url, token=token)
-        reply = self.runner('send_email', {'id': user_id}, timeout=90, to=to, subject=subject[:200], body=body[:20000], **transport)
+        extra = dict(attachments=attachments) if attachments else {}
+        reply = self.runner('send_email', {'id': user_id}, timeout=90, to=to, subject=subject[:200], body=body[:20000], **extra, **transport)
         if not reply.get('ok'):
             log.warning('Email not sent (%s): %s', transport['transport'], str(reply.get('error'))[:200])
             return False

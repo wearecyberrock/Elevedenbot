@@ -40,6 +40,21 @@ class AgentMailTests(unittest.TestCase):
         self.assertEqual(seen['auth'], 'Bearer KEY')
         self.assertEqual(seen['body'], {'to': 'a@example.com', 'subject': 'Hi', 'text': 'Body'})
 
+    def test_send_with_a_pdf_attachment(self):
+        seen = {}
+
+        class Reply:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{}'
+
+        def opener(request, timeout):
+            seen['body'] = json.loads(request.data)
+            return Reply()
+        agentmail.send('KEY', 'inbox', 'a@example.com', 'Hi', 'Body', opener=opener,
+                       attachments=[dict(mimetype='application/pdf', data='JVBERi0=', filename='R.pdf')])
+        self.assertEqual(seen['body']['attachments'], [{'filename': 'R.pdf', 'content_type': 'application/pdf', 'content': 'JVBERi0='}])
+
     def test_missing_key_or_inbox_is_refused_before_any_request(self):
         def opener(request, timeout):
             raise AssertionError('no request should be made')

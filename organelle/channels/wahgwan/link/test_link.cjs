@@ -255,3 +255,27 @@ test('the page listener handles current WhatsApp ids (no _serialized), @lid send
     assert.equal(await WATCH(now), 'already');
   } finally { delete global.window; }
 });
+
+test('a send to "group:<name>" goes to the group with that name, and an unknown or unclear name is refused', async () => {
+  const h = await harness();
+  try {
+    h.send({type: 'accounts', accounts: [ACCOUNT]});
+    const client = await until(() => h.clients[0]);
+    client.getChats = async () => [
+      {isGroup: true, name: 'Corrville Group', id: {_serialized: '120363000000000001@g.us'}},
+      {isGroup: true, name: 'Corrville Staff', id: {_serialized: '120363000000000002@g.us'}},
+      {isGroup: true, name: 'Family', id: {_serialized: '120363000000000003@g.us'}},
+      {isGroup: false, name: 'Corrville', id: {_serialized: '18765550000@c.us'}}];
+    client.emit('ready');
+    h.send({type: 'send', op: 'g1', account: ACCOUNT, to: 'group:corrville group', text: 'Monthly report'});
+    assert.equal((await until(() => h.received.find(m => m.op === 'g1'))).ok, true);
+    assert.equal(client.sent.at(-1).to, '120363000000000001@g.us');
+    h.send({type: 'send', op: 'g2', account: ACCOUNT, to: 'group:Fam', text: 'x'});
+    await until(() => h.received.find(m => m.op === 'g2'));
+    assert.equal(client.sent.at(-1).to, '120363000000000003@g.us');
+    h.send({type: 'send', op: 'g3', account: ACCOUNT, to: 'group:Corrville', text: 'x'});
+    assert.match((await until(() => h.received.find(m => m.op === 'g3'))).error, /more than one/);
+    h.send({type: 'send', op: 'g4', account: ACCOUNT, to: 'group:Nobody', text: 'x'});
+    assert.match((await until(() => h.received.find(m => m.op === 'g4'))).error, /no WhatsApp group/);
+  } finally { await h.close(); }
+});

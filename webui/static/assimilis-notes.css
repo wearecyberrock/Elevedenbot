@@ -3383,3 +3383,6 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-usage-table td, .aw-usage-table th { padding: 4px 6px; border-bottom: 1px solid var(--line2); text-align: left; }
 .aw-usage-table td.n, .aw-usage-table th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .aw-fullauto-on { color: #ff8fb8; font-weight: 600; }
+.rep-shell .rep-colour { flex: 0 0 64px; } .rep-shell input[type=color] { padding: 2px; height: 32px; }
+.rep-sent { display: flex; flex-wrap: wrap; gap: 6px; } .rep-to { font-size: 0.85em; padding: 2px 8px; border-radius: 99px; background: var(--panel2); }
+.rep-to.ok { color: var(--ok, #16a34a); } .rep-to.bad { color: var(--danger, #dc2626); }

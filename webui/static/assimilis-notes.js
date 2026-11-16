@@ -70,6 +70,7 @@
     port_out:    { icon: '⬅️', label: 'Output',                               group: 'grp-frames',       w: 280, h: 220 },
     custom:      { icon: '🧩', label: 'Custom object',                        group: 'grp-data',         w: 420, h: 340 },
     automation:  { icon: '⏱️', label: 'Automation (runs on the server)',      group: 'grp-os',           w: 460, h: 420 },
+    report:      { icon: '📄', label: 'PDF report (sent on a schedule)',      group: 'grp-biz',          w: 520, h: 620 },
     bizhub:      { icon: '🔗', label: 'Connect your business',                group: 'grp-biz',          w: 560, h: 560 },
     manager:     { icon: '📊', label: 'World manager',                        group: 'grp-os',           w: 620, h: 600 },
     website:     { icon: '🌐', label: 'Website',                              group: 'grp-biz',          w: 520, h: 520 },
@@ -163,7 +164,7 @@
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
-    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes'
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -2499,6 +2500,12 @@
       if (o.trigger === 'webhook' && !o.hookToken) o.hookToken = uid('hk').replace(/[^A-Za-z0-9]/g, '') + Math.random().toString(36).slice(2, 12);
       return o;
     }
+    if (type === 'report') {
+      return Object.assign(base, { title: 'Monthly report', org: '', preparedFor: '', accent: '#1b3b6f', period: 'last month',
+        brief: 'How the business did this month: money in and out, what went well, problems, and what to do next.',
+        sections: 'Highlights\nMoney\nOperations\nRisks and issues', trigger: 'schedule', schedule: 'monthly 1 08:00',
+        emails: 'me', whatsapp: 'me', groups: '' }, extra || {});
+    }
     if (type === 'custom') {
       const def = (extra && extra.def) || findObjectType(extra && (extra.defId || extra.objectType));
       const o = Object.assign(base, { title: (extra && extra.title) || (def ? def.name : 'Custom object'), defId: def ? def.id : '', def: def ? JSON.parse(JSON.stringify(def)) : null, data: {}, outputs: {} }, extra || {}, { def: def ? JSON.parse(JSON.stringify(def)) : null });
@@ -2924,7 +2931,7 @@
       case 'port_in': return portInValue(obj);
       case 'port_out': return getPortInputData(obj.id, 'in');
       case 'custom': return customOutput(obj, portId);
-      case 'automation': return String((obj.serverRun && obj.serverRun.output) || '');
+      case 'automation': case 'report': return String((obj.serverRun && obj.serverRun.output) || '');
       case 'office': return officeOutput(obj);
       case 'engine': return String((obj.engineResult && (obj.engineResult.report || obj.engineResult.log)) || '');
       case 'website': return [obj.url && 'Website: ' + obj.url, obj.pageUrl && 'Landing page: ' + location.origin + obj.pageUrl, obj.whatsapp && 'WhatsApp: ' + obj.whatsapp].filter(Boolean).join('\n');
@@ -3887,7 +3894,7 @@
       `[Assimilis World builder playbook]\n` +
       `1. Understand the goal and who uses it; ask one short question only if the goal is truly unclear.\n` +
       `2. Prefer one "build" over many small steps. Put a system with more than two parts in a sub-canvas with named inputs and outputs, so the main canvas stays tidy and the system can be wired like one object.\n` +
-      `3. Use records for anything people add to (stock, sales, customers, bookings), notes for instructions, AI Brains (with a "rolePrompt") for writing and judgement, and define_object for anything that computes, filters, shows or converts. For work that must happen without anyone watching, add an "automation" object ({"type":"automation","prompt":"…","trigger":"schedule"|"webhook"|"manual","schedule":"daily 08:00"|"every 15m"|"weekly mon 09:00","action":"none"|"propose"}); it runs on the server and its inputs are what is wired into it. A "website" object connects a business site (WhatsApp button, events, daily check, a hosted landing page); an "office" object opens Excel, Word and Access files; "bizhub" is the Connect your business checklist.\n` +
+      `3. Use records for anything people add to (stock, sales, customers, bookings), notes for instructions, AI Brains (with a "rolePrompt") for writing and judgement, and define_object for anything that computes, filters, shows or converts. For work that must happen without anyone watching, add an "automation" object ({"type":"automation","prompt":"…","trigger":"schedule"|"webhook"|"manual","schedule":"daily 08:00"|"every 15m"|"weekly mon 09:00","action":"none"|"propose"}); it runs on the server and its inputs are what is wired into it. For a regular PDF report, add a "report" object ({"type":"report","title":"…","org":"…","brief":"…","sections":"Highlights\\nMoney","schedule":"monthly 1 08:00","emails":"me\\nname@example.com","whatsapp":"me","groups":"Group name"}) and wire the data into it; the server writes the PDF and sends it. A "website" object connects a business site (WhatsApp button, events, daily check, a hosted landing page); an "office" object opens Excel, Word and Access files; "bizhub" is the Connect your business checklist.\n` +
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
@@ -9905,6 +9912,41 @@
       </div>`;
   }
 
+  // ---- PDF report object: the changeable parts are these fields; the layout lives on the server -------------
+  function buildReportBodyHtml(obj) {
+    const run = obj.serverRun || {};
+    const when = run.at ? new Date(run.at).toLocaleString() : 'not yet';
+    const f = (key, label, ph, rows) => `<label class="o-muted">${label}${rows
+      ? `<textarea rows="${rows}" placeholder="${escHtml(ph)}" onchange="AssimilisWorld.setReport('${obj.id}', '${key}', this.value)">${escHtml(obj[key] || '')}</textarea>`
+      : `<input value="${escHtml(obj[key] || '')}" placeholder="${escHtml(ph)}" onchange="AssimilisWorld.setReport('${obj.id}', '${key}', this.value)">`}</label>`;
+    const sent = (run.sent || []).map((r) => `<span class="rep-to ${r.ok ? 'ok' : 'bad'}" title="${escHtml(r.error || 'Sent')}">${r.ok ? '✓' : '✗'} ${escHtml(r.to)}</span>`).join('');
+    return `<div class="auto-shell rep-shell">
+        <div class="auto-row">${f('title', 'Title', 'Monthly report')}${f('org', 'Business name', 'Your business')}</div>
+        <div class="auto-row">${f('preparedFor', 'Prepared for', 'Owner and partners')}
+          <label class="o-muted rep-colour">Colour<input type="color" value="${escHtml(obj.accent || '#1b3b6f')}" onchange="AssimilisWorld.setReport('${obj.id}', 'accent', this.value)"></label></div>
+        ${f('brief', 'What the report covers', 'For example: sales, costs, profit, stock and what to do next', 2)}
+        ${f('sections', 'Sections (one per line)', 'Highlights', 4)}
+        <div class="auto-row">
+          <label class="o-muted">Covers<select onchange="AssimilisWorld.setReport('${obj.id}', 'period', this.value)">${[['last month', 'Last month'], ['this month', 'This month so far']].map(([v, n]) => `<option value="${v}"${(obj.period || 'last month') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="o-muted">Send<select onchange="AssimilisWorld.setReport('${obj.id}', 'trigger', this.value)">${[['schedule', 'On a schedule'], ['manual', 'Only when I press Send']].map(([v, n]) => `<option value="${v}"${(obj.trigger || 'schedule') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          ${(obj.trigger || 'schedule') === 'schedule' ? f('schedule', 'Schedule', 'monthly 1 08:00 · monthly last 17:00') : ''}</div>
+        ${f('emails', 'Email to (one per line; "me" is your account email)', 'me', 2)}
+        <div class="auto-row">${f('whatsapp', 'WhatsApp to ("me" or +number)', 'me', 2)}${f('groups', 'WhatsApp groups (name)', 'Group name', 2)}</div>
+        <div class="auto-row"><button class="o-btn" onclick="AssimilisWorld.reportPreview('${obj.id}')">${svgIcon('book', 12)}Preview PDF</button>
+          <button class="o-btn go" onclick="AssimilisWorld.runAutomation('${obj.id}')">${svgIcon('send', 12)}Send now</button>
+          ${run.file ? `<button class="o-btn" onclick="AssimilisWorld.reportDownload('${obj.id}')">${svgIcon('down', 12)}Last PDF</button>` : ''}</div>
+        <span class="o-muted">Wire your numbers in (records, AI brains, notes, tables). Made on the server, also when this page is closed. Last: ${escHtml(when)}${run.sending ? ' · sending…' : ''}${run.ok === false && run.error ? ' · ' + escHtml(run.error) : ''}</span>
+        ${sent ? `<div class="rep-sent">${sent}</div>` : ''}
+      </div>`;
+  }
+  function openPdf(res) {
+    const bytes = Uint8Array.from(atob(res.pdf), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    if (!window.open(url, '_blank')) { a.download = res.file || 'Report.pdf'; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
   function findAnywhere(id) {
     const visit = (objects, depth) => {
       for (const o of objects || []) {
@@ -10818,6 +10860,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'port_out':    return buildPortObjectBodyHtml(obj);
       case 'custom':      return buildCustomBodyHtml(obj);
       case 'automation':  return buildAutomationBodyHtml(obj);
+      case 'report':      return buildReportBodyHtml(obj);
       case 'bizhub':      return buildBizHubBodyHtml(obj);
       case 'manager':     return buildManagerBodyHtml(obj);
       case 'website':     return buildWebsiteBodyHtml(obj);
@@ -15304,6 +15347,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <hr>
         <div class="aw-menu-label">Runs on its own</div>
         <button onclick="AssimilisWorld.spawnObject('automation')"><span class="ico">${typeIcon('automation', 16)}</span><div><strong>Automation</strong><span class="sub">Runs on the server on a schedule, from your website's events, or on demand</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('report')"><span class="ico">${typeIcon('report', 16)}</span><div><strong>PDF report</strong><span class="sub">A professional PDF from what you wire in, emailed and sent on WhatsApp every month</span></div></button>
         <button onclick="AssimilisWorld.addSelfReview()"><span class="ico">${svgIcon('spark', 16)}</span><div><strong>Weekly self-review</strong><span class="sub">Assimilis reviews how this canvas is used and proposes improvements</span></div></button>
         <hr>
         <div class="aw-menu-label">Build systems</div>
@@ -16184,6 +16228,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     async dismissProposal(pid) {
       try { await assimilisApi('/api/world/canvas', { op: 'proposal_done', id: activeCanvasId, proposal: pid, applied: false }); } catch (_) {}
       inboxProposals = inboxProposals.filter((x) => x.id !== pid); renderProposals();
+    },
+    setReport(id, key, value) {
+      const o = getObject(id); if (!o) return;
+      o[key] = String(value || '').slice(0, 4000);
+      saveWorld(); refreshObjectBody(id);
+    },
+    async reportPreview(id) {
+      const o = getObject(id); if (!o) return;
+      saveWorld(true);
+      try {
+        await pushCanvasNow();
+        toast('Making the PDF on the server…');
+        openPdf(await assimilisApi('/api/world/canvas', { op: 'report_preview', id: activeCanvasId, object: id }));
+        await pollInbox();
+      } catch (e) { toast('No PDF: ' + (e.message || e)); }
+    },
+    async reportDownload(id) {
+      try { openPdf(await assimilisApi('/api/world/canvas', { op: 'report_pdf', id: activeCanvasId, object: id })); }
+      catch (e) { toast('No PDF: ' + (e.message || e)); }
     },
     addSelfReview() {
       return this.spawnObject('automation', undefined, undefined, { title: 'Weekly self-review', trigger: 'schedule', schedule: 'weekly mon 08:00', action: 'propose',

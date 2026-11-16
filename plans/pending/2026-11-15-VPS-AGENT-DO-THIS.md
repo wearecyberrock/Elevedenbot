@@ -321,6 +321,36 @@ systemctl is-active assimilis-accounts.service assimilis-shared-models.service
 * The test summary lines.
 * Anything waiting for the owner (the token, live checks).
 
+## 19. World PDF report object: monthly PDF by email and WhatsApp (added 2026-11-16)
+Step 18 is PR #21 (the Main Object) and is not on `main` yet; skip it until it is merged.
+
+What it adds:
+- a **PDF report** object in the World (+ menu → PDF report);
+- the PDF is made on the server and sent on its schedule (`monthly 1 08:00` by default) by email, with the PDF
+  attached, and on WhatsApp, to "me", to +numbers and to groups by name;
+- delivery goes through the owner agent bridge spool, like `assimilis-send`.
+
+1. Pull `main` into `/opt/assimilis` and `chmod -R a+rX webui/static`.
+2. Restart the services that changed (WhatsApp sessions reconnect by themselves):
+   ```bash
+   sudo systemctl restart assimilis-webui.service assimilis-accounts.service assimilis-parallel.service assimilis-owner-agent.service assimilis-wahgwan-link.service
+   ```
+3. Run the tests:
+   - `webui`: `./scripts/test.sh tests/test_world_report.py tests/test_world_builder.py tests/test_object_world_security.py -q`
+   - `controlplane`: `python3 -B -m unittest tests.test_owner_report_sends tests.test_agentmail tests.test_assimilis_parallel tests.test_owner_agent`
+   - `organelle/channels/wahgwan/link`: `node --test test_link.cjs`
+4. Check that the owner email has an address for "me":
+   - it is the creator account's email, else `ASSIMILIS_HES_ALERT_EMAIL`;
+   - if neither is set, report it. Do not invent one.
+5. Check which email route the owner has:
+   - **Google Bridge** (`GOOGLE_BRIDGE_URL` on the creator): the owner must paste the updated
+     `webui/deployment/assimilis-google-bridge.gs` into their Apps Script project and deploy a new version. Until
+     then, an email with a PDF is reported as "sent without the attachment" instead of claiming success. You cannot
+     do this step: tell the owner.
+   - **AgentMail:** nothing to do.
+6. Do **not** send a test report to anyone yourself. The owner presses **Preview PDF** first, then **Send now**.
+7. Record the result under "Rollout status".
+
 ### Rollout status (2026-11-15 UTC)
 * **Commit:** `26077d75` (fast-forward pulled from `origin/main` into `/opt/assimilis`).
 * **Step 1 (Pull) — passed:** Pulled `26077d75`, added `/components/assimilis-engine/` and `/.github/` to sparse-checkout, and applied `chmod -R a+rX` to `webui/static`, `webui/deployment`, `components/assimilis-desktop`, `components/assimilis-engine`, and `.github`.

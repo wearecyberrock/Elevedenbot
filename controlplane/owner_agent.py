@@ -27,6 +27,7 @@ SOCKET = '/run/assimilis-wahgwan-link/owner.sock'
 SPOOL = '/var/lib/assimilis-owner-agent/outbox'
 TOOL = ('To send a WhatsApp message or picture from the owner\'s line (for example from a scheduled job), run: '
         'assimilis-send --to +<country code><number> --text "..." [--image /path/to/file]. It prints the result. '
+        '--to also takes me (the owner\'s own chat) or "group:<group name>" (a group the owner\'s line is in). '
         'To read or update the owner\'s HES life stats, run: assimilis-hes status, or assimilis-hes ops \'{"ops":[...]}\'.')
 BRIDGE_KEYS = ('GOOGLE_BRIDGE_URL', 'GOOGLE_BRIDGE_TOKEN')
 BRIDGE_SKILL = Path(__file__).resolve().parents[1] / 'organelle/channels/wahgwan/link/skills/assimilis/google-bridge'
@@ -242,13 +243,13 @@ def serve(path):
                 Path(SPOOL, name + '.result').write_text(json.dumps({k: v for k, v in message.items() if k in ('ok', 'error', 'provider_id', 'result')}))
 
         def spool():
-            # assimilis-send and assimilis-hes drop requests here; each is sent once.
+            # assimilis-send, assimilis-hes and World reports drop requests here; each is sent once.
             while not stop.is_set():
                 for item in sorted(Path(SPOOL).glob('*.json')):
                     try:
                         request = json.loads(item.read_text())
                         item.rename(item.with_suffix('.sent'))
-                        kind = 'hes_call' if request.get('kind') == 'hes' else 'owner_send'
+                        kind = {'hes': 'hes_call', 'email': 'owner_email'}.get(request.get('kind'), 'owner_send')
                         data = json.dumps(dict(request, type=kind, req=item.stem)).encode() + b'\n'
                         with lock:
                             sock.sendall(data)
@@ -272,7 +273,7 @@ def serve(path):
                     message = json.loads(line)
                     if not isinstance(message, dict):
                         continue
-                    if message.get('type') in ('owner_send_done', 'hes_call_done'):
+                    if message.get('type') in ('owner_send_done', 'hes_call_done', 'owner_email_done'):
                         finish_send(message)
                         continue
                     slots.acquire()
