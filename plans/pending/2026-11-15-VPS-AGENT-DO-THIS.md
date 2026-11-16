@@ -415,6 +415,10 @@ What it adds:
   * `organelle/channels/wahgwan/link`: `node --test test_link.cjs` → passed (`LINK_TESTS_OK`).
   * Verified `main_object.snapshot()` returns live `money`, `agents`, `health` (`services_failed: []`), and `security` (`/var/lib/assimilis-sekki/last.json`, `available: True`).
   * **Waiting on owner (browser live checks):** UI checks for People role editor/Activity log (step 20), Main Object cards + `"Do it for me"` (steps 18/21), and Easy Setup `setup` → Restaurant canvas generation (step 22).
+* **Steps 23 & 24 (DAOP Phase 4 slices 1–2 — Business agents & third-party skills) — passed:** Fast-forwarded `/opt/assimilis` to `0d9fe63c`, applied `chmod -R a+rX` to `webui/static`, `webui/tests`, and `plans`, and restarted `assimilis-webui.service` (`active`, World cache `v0.48.11`).
+  * `webui`: `./scripts/test.sh tests/test_world_third_party_skills.py tests/test_world_business_agents.py tests/test_world_easy_setup.py tests/test_object_world_prompt.py -q` → `29 passed in 6.25s`.
+  * Served static checks: `https://elevedenbot.tech/assimilis/static/third_party/skills.json` → `200`, `https://elevedenbot.tech/static/third_party/skills.json` → `200`, `https://elevedenbot.tech/assimilis/static/assimilis-business-agents.json` → `200` (unauthenticated `/assimilis/notes/...` redirects `302` via owner gate; `notes.html` `<base href="/assimilis/static/">` resolves relative fetches to `/assimilis/static/...`).
+  * **Waiting on owner (browser live checks):** `business agents` → Hire Money agent / Daily money report / `hire a salesperson`, Salesperson `No AI Slop (MIT)` skill, and **Action-first answers** toggle.
 
 ## 20. DAOP phase 1, slice 2: the role editor, role rules in members' Worlds, and the activity log (added 2026-11-16)
 
