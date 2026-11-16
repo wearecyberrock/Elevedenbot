@@ -110,3 +110,48 @@ def test_device_tokens_and_bidirectional_chat(dl):
     rev, st = dl.handle({"op": "token_revoke", "id": tid})
     assert st == 200 and rev["ok"]
     assert dl.verify_token(created["token"]) is None
+
+
+def test_new_tokens_are_bound_to_the_first_device_that_registers(dl):
+    """Phase J pilot: a token made from now on acts only as its own device (map weakness #1)."""
+    raw = dl.handle({"op": "token_create", "name": "Darnell Mac"})[0]["token"]
+    tok = dl.verify_token(raw)
+    assert tok["bind"] is True and tok["device"] is None
+    # Nothing but register works before it is bound.
+    assert dl.handle({"op": "poll", "device": "mac-a"}, token_auth=True, token=tok)[1] == 403
+    assert dl.handle({"op": "register", "device": "mac-a", "platform": "mac", "can": ["pipeline", "status"]},
+                     token_auth=True, token=tok)[1] == 200
+    tok = dl.verify_token(raw)
+    assert tok["device"] == "mac-a"
+    dl.handle({"op": "register", "device": "pc-other", "platform": "windows"})           # the owner's other PC
+    # It cannot become, poll as, or send to another device; its sends always come from itself.
+    assert dl.handle({"op": "register", "device": "pc-other", "platform": "mac"}, token_auth=True, token=tok)[1] == 403
+    assert dl.handle({"op": "poll", "device": "pc-other"}, token_auth=True, token=tok)[1] == 403
+    assert dl.handle({"op": "poll", "device": "server"}, token_auth=True, token=tok)[1] == 403
+    assert dl.handle({"op": "send", "from": "server", "to": "pc-other", "kind": "shell", "payload": {"command": "id"}},
+                     token_auth=True, token=tok)[1] == 403
+    sent, st = dl.handle({"op": "send", "from": "server", "to": "server", "kind": "chat", "payload": {"text": "hi"}},
+                         token_auth=True, token=tok)
+    assert st == 200 and sent["message"]["from"] == "mac-a"
+    # Results only for its own messages.
+    other = dl.handle({"op": "send", "from": "server", "to": "pc-other", "kind": "notify", "payload": {"text": "x"}})[0]["message"]
+    mine = dl.handle({"op": "send", "from": "server", "to": "mac-a", "kind": "pipeline",
+                      "payload": {"job": "scout", "episode": "ep-20261115-abcd"}})[0]["message"]
+    assert dl.handle({"op": "result", "id": other["id"], "state": "done"}, token_auth=True, token=tok)[1] == 403
+    assert dl.handle({"op": "get", "id": other["id"]}, token_auth=True, token=tok)[1] == 403
+    got = dl.handle({"op": "poll", "device": "mac-a"}, token_auth=True, token=tok)[0]["messages"]
+    assert [m["kind"] for m in got] == ["pipeline"]
+    assert dl.handle({"op": "result", "id": mine["id"], "state": "done", "output": "{}"}, token_auth=True, token=tok)[1] == 200
+
+
+def test_legacy_tokens_keep_working_unbound(dl, monkeypatch):
+    raw = dl.handle({"op": "token_create", "name": "Old desktop"})[0]["token"]
+    tokens = dl._read("tokens.json", [])
+    for t in tokens:                      # a token made before binding existed has neither field
+        t.pop("bind", None)
+        t.pop("device", None)
+    dl._write("tokens.json", tokens)
+    tok = dl.verify_token(raw)
+    assert not tok.get("bind")
+    assert dl.handle({"op": "register", "device": "pc-old", "platform": "windows"}, token_auth=True, token=tok)[1] == 200
+    assert dl.handle({"op": "register", "device": "pc-old-2", "platform": "windows"}, token_auth=True, token=tok)[1] == 200

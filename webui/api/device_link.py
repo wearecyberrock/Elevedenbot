@@ -6,7 +6,12 @@ commands and questions through this server, and get the results back.
 * Messages wait in the target's queue until it fetches them. Ask mode is the default: the target device shows the
   command and runs it only after a one-tap OK (the target enforces this; the server only relays).
 * Kinds: ``ask`` (a question for that device's agent), ``open_url``, ``open_path``, ``notify``, ``shell`` (a
-  command line), ``status``. Results come back as a ``result`` on the original message.
+  command line), ``status``, ``pipeline`` (a named job for the episode bridge on a Mac, Phase J pilot: the payload
+  is a job name and ids/numbers only, see ``api/episode_pilot.py``). Results come back as a ``result`` on the
+  original message.
+* Device tokens made from 2026-11-15 on are bound to one device the first time it registers with them: after that
+  the token can register and poll only as that device, post results only for messages sent to it, and send only to
+  the server. Older tokens (no ``bind`` field) keep working as before.
 
 State: <STATE_DIR>/device_link/devices.json and messages.json (both small, capped). The agent on the server reaches
 the same store through controlplane/device_link_cli.py.
@@ -25,7 +30,7 @@ import time
 from pathlib import Path
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
-KINDS = {"ask", "chat", "open_url", "open_path", "notify", "shell", "status"}
+KINDS = {"ask", "chat", "open_url", "open_path", "notify", "shell", "status", "pipeline"}
 PLATFORMS = {"windows", "mac", "linux", "android", "ios", "server", "web"}
 MAX_DEVICES = 20
 MAX_TOKENS = 20
@@ -93,7 +98,23 @@ def _hash_token(raw: str) -> str:
 
 
 def _token_view(t: dict) -> dict:
-    return {k: t.get(k) for k in ("id", "name", "prefix", "created", "last_used")}
+    return {k: t.get(k) for k in ("id", "name", "prefix", "created", "last_used", "bind", "device")}
+
+
+def _bind_token(token_id: str, device: str) -> bool:
+    """Tie a bound-on-first-use token to the device that registered with it. False if it is already tied elsewhere."""
+    with _LOCK:
+        tokens = _read("tokens.json", [])
+        if not isinstance(tokens, list):
+            return False
+        for entry in tokens:
+            if entry.get("id") == token_id:
+                if entry.get("device") and entry.get("device") != device:
+                    return False
+                entry["device"] = device
+                _write("tokens.json", tokens)
+                return True
+    return False
 
 
 def bearer_token_from_headers(headers) -> str:
@@ -143,6 +164,8 @@ def create_token(body: dict) -> tuple[dict, int]:
         "prefix": raw[:12],
         "created": _now(),
         "last_used": None,
+        "bind": True,          # tied to the first device that registers with it
+        "device": None,
     }
     with _LOCK:
         tokens = _read("tokens.json", [])
@@ -333,12 +356,52 @@ OPS = {"register": register, "send": send, "poll": poll, "result": result, "get"
        "remove": remove, "token_create": create_token, "token_list": list_tokens, "token_revoke": revoke_token}
 
 
-def handle(body, token_auth: bool = False) -> tuple[dict, int]:
+def _find_message(mid: str) -> dict | None:
+    for m in _read("messages.json", []):
+        if m.get("id") == mid:
+            return m
+    return None
+
+
+def _bound_handle(op: str, body: dict, token: dict) -> tuple[dict, int]:
+    """A bound token acts only as its own device (see the module notes)."""
+    did = str(body.get("device") or "").strip().lower()
+    bound = str(token.get("device") or "")
+    if op == "register":
+        if bound and did != bound:
+            return {"error": f"this device token belongs to device {bound}"}, 403
+        res, status = register(body)
+        if status == 200 and not bound and not _bind_token(str(token.get("id") or ""), did):
+            return {"error": "this device token belongs to another device"}, 403
+        return res, status
+    if not bound:
+        return {"error": "register this device first", "register": True}, 403
+    if op == "poll":
+        if did != bound:
+            return {"error": f"this device token belongs to device {bound}"}, 403
+        return poll(body)
+    if op == "send":
+        if str(body.get("to") or "").strip().lower() != "server":
+            return {"error": "a device token can only send to the server"}, 403
+        return send({**body, "from": bound})
+    msg = _find_message(str(body.get("id") or ""))
+    if msg is None:
+        return {"error": "no such message"}, 404
+    if op == "result" and msg.get("to") != bound:
+        return {"error": "that message was not sent to this device"}, 403
+    if op == "get" and bound not in (msg.get("to"), msg.get("from")):
+        return {"error": "that message is not this device's"}, 403
+    return OPS[op](body)
+
+
+def handle(body, token_auth: bool = False, token: dict | None = None) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
     if token_auth and op not in DEVICE_TOKEN_OPS:
         return {"error": "Forbidden for device token"}, 403
+    if token_auth and isinstance(token, dict) and token.get("bind"):
+        return _bound_handle(str(op), body, token)
     if op == "list":
         return list_devices()
     fn = OPS.get(op)

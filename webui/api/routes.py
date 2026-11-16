@@ -18304,7 +18304,22 @@ def handle_post(handler, parsed) -> bool:
                 if not token_info:
                     return j(handler, {"error": "Invalid device token"}, status=401)
                 handler._device_link_token = token_info
-        payload, status = device_link.handle(body, token_auth=bool(token_info))
+        payload, status = device_link.handle(body, token_auth=bool(token_info), token=token_info)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/episode-pilot":
+        # Phase J pilot (docs/PILOT-ONE-EPISODE.md): one Daily Critic episode, four decisions, jobs on Darnell's Mac.
+        # The Mac uses its bound device token; the owner's session can only read, report and stop.
+        from api import device_link, episode_pilot
+
+        token_info = getattr(handler, "_device_link_token", None)
+        if not token_info:
+            raw_bearer = device_link.bearer_token_from_headers(getattr(handler, "headers", None))
+            if raw_bearer:
+                token_info = device_link.verify_token(raw_bearer)
+                if not token_info:
+                    return j(handler, {"error": "Invalid device token"}, status=401)
+        payload, status = episode_pilot.handle(body, token=token_info or None)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/records":

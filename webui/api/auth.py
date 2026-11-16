@@ -1256,7 +1256,7 @@ def check_auth(handler, parsed) -> bool:
             handler.wfile.write(body)
             return False
         return True
-    if parsed.path == '/api/device-link':
+    if parsed.path in ('/api/device-link', '/api/episode-pilot'):
         from api import device_link
         raw_bearer = device_link.bearer_token_from_headers(getattr(handler, 'headers', None))
         if raw_bearer:

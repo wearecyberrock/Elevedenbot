@@ -37,6 +37,10 @@ The device link (`webui/api/device_link.py`, the same channel the desktop app us
   over HTTPS with a device token, and runs a job only when it's one of its eight named jobs.
 - **It refuses everything else.** That covers `shell`, `open_url`, `open_path` and any job name it doesn't know.
   Results go back as numbers only.
+- **It uses its own narrow path through nginx: `https://elevedenbot.tech/assimilis-link`.**
+  - The main `/assimilis/` path needs the owner's sign-in and removes bearer tokens (map weakness #14).
+  - The new location passes only `POST`s that carry an `adlk_` device token, and only to `/api/device-link` and
+    `/api/episode-pilot`. It is rate-limited and clears any owner header or cookie.
 
 What changed in the device link for this:
 1. **A new message kind, `pipeline`.** Its payload holds a job name, an episode id, and at most a pick number, a
@@ -118,6 +122,9 @@ Why Opus 5.5 for every job:
   `bypassPermissions`.
   - Every job denies `rm`, `git push`, `curl` and `yt-dlp`.
   - Only the `publish` job may upload.
+  - Each job has a timeout and a `--max-budget-usd` cap in API-equivalent dollars: scout and prep $5, edit $25,
+    publish $3, the rest $10. With one revision that caps an episode at $78, and each further revision adds up to
+    $10. The estimate is $10–30.
 - **Every prompt starts with the project's hard rules**:
   - the map is never on screen;
   - drafts are 640×360;
@@ -128,9 +135,8 @@ Why Opus 5.5 for every job:
   `~/.assimilis/episodes/<id>/` on the Mac.
 
 ## Before the pilot can run
-1. **Shakir** reviews and merges the draft PR, then follows the VPS steps (in
-   `plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, section "Phase J pilot"): restart the World server, then make a
-   **new** device token named "Darnell Mac (episode bridge)" in World > Settings > Devices and give it to Darnell
+1. **Shakir** reviews and merges the draft PR, then follows "Server steps" below. The last of them is making a
+   **new** device token named "Darnell Mac (episode bridge)" in World > Settings > Devices and giving it to Darnell
    privately.
 2. **Darnell** saves it in his Keychain: `security add-generic-password -a "$USER" -s assimilis-device-token -w`
    (macOS asks for it; nothing is installed).
@@ -140,3 +146,23 @@ Why Opus 5.5 for every job:
    prove the plumbing and the four decisions.
 5. **Optional rehearsal** on an old recording (it uses Max usage): this is where any missing tool permission in
    `jobs.json` shows up (for example the exact name of the vidIQ upload tool). Then he records the real episode.
+
+## Server steps (Shakir, after merging)
+The server never runs a model for the pilot. These steps only open the path and make the token.
+1. **nginx.**
+   - From `webui/deployment/nginx-site.conf`, merge the `assimilis_device_link` `limit_req_zone` line and the
+     `location ~ ^/assimilis-link/api/(device-link|episode-pilot)$` block into the live site.
+   - Then run `nginx -t` and reload.
+2. **Restart the World server.** Run `systemctl restart assimilis-webui.service`.
+3. **Tests.** Run `cd webui && ./scripts/test.sh tests/test_device_link.py tests/test_episode_pilot.py tests/test_episode_bridge.py -q`.
+   The bridge tests skip if `components/episode-bridge` isn't in the sparse checkout. The bridge itself only runs on
+   the Mac.
+4. **Check.** A `POST` to `https://elevedenbot.tech/assimilis-link/api/episode-pilot` without a token returns `401`.
+5. **The token.**
+   - In World > Settings > Devices, create a new token named "Darnell Mac (episode bridge)".
+   - Give it to Darnell privately. Don't put it in a file, a commit or the plan logs.
+   - Older tokens stay unbound, so the desktop app is unaffected.
+6. **Optional.**
+   - Link `controlplane/hermes_skills/dc-episode-pilot` into the agent's skills, as was done for `assimilis-world`.
+     The agent can then answer "where's Darnell's episode?" (read-only, through `controlplane/episode_pilot_cli.py`).
+   - Set `ASSIMILIS_VPS_MONTHLY_USD` in the service's environment so the report adds the server's share of the bill.

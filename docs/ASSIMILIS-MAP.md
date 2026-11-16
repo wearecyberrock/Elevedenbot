@@ -60,3 +60,9 @@ Legacy ElevEden (3000) ── real WhatsApp today;  Wha Gwan hub ── metadata
 **UX and learning curve**
 12. **Wha Gwan looks live but isn't connected** (`organelle/channels/wahgwan/README.md:1`). Anyone planning a "message me on WhatsApp" step has to use the legacy bot or nothing.
 13. **The VPS doesn't run the Docker image the docs describe** (`docker-compose.assimilis.yml:27` vs the systemd steps in `plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md:49`). That leaves two deploy paths to keep in step.
+14. **In the repo's nginx config, a device token can't reach the device link from outside.**
+    - Every `/assimilis/` request must pass the owner check (`webui/deployment/nginx-site.conf:268`), and its
+      `Authorization` header is removed (`:278`). So a desktop's bearer token never gets to `/api/device-link`
+      unless the live config differs.
+    - This branch adds a narrow `/assimilis-link/api/(device-link|episode-pilot)` location (`:55`). It accepts only
+      `POST` with an `adlk_` bearer token, is rate-limited, and clears the owner header and cookies.

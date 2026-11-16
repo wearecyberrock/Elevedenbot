@@ -1,0 +1,80 @@
+{
+  "_about": "The only jobs the episode bridge runs (Phase J pilot, docs/PILOT-ONE-EPISODE.md). Each runs Claude Code headless in the video-pipeline folder with acceptEdits and the tools listed here; anything not listed is denied. max_budget_usd caps each run in API-equivalent dollars (it runs on the Max plan). {placeholders} are filled from this Mac's own files, never from the server. Darnell may change models, turns, timeouts and tools; the bridge refuses bypassPermissions.",
+  "defaults": {
+    "model": "claude-opus-5-5",
+    "max_budget_usd": 10,
+    "timeout_minutes": 90,
+    "add_dirs": ["~/HQ/40-DailyCritic", "{state_dir}"],
+    "allowed_tools": [
+      "Read", "Write", "Edit", "Glob", "Grep", "Skill", "Agent", "Task", "TodoWrite",
+      "Bash(python3 scripts/*)", "Bash(python3 tools/*)", "Bash(bash tools/*)", "Bash(tools/*)",
+      "Bash(ffmpeg *)", "Bash(ffprobe *)", "Bash(npx remotion *)",
+      "Bash(ls *)", "Bash(df *)", "Bash(mkdir *)", "Bash(cp *)", "Bash(du *)"
+    ],
+    "denied_tools": [
+      "Bash(rm *)", "Bash(rm -*)", "Bash(mv raw/*)", "Bash(git push*)", "Bash(git reset*)", "Bash(git clean*)",
+      "Bash(curl *)", "Bash(wget *)", "Bash(yt-dlp *)", "Bash(brew *)", "Bash(npm install*)", "Bash(npm i *)",
+      "Bash(pip install*)", "Bash(pip3 install*)", "Bash(sudo *)",
+      "Bash(python3 scripts/youtube_publish.py*)", "Bash(python3 scripts/frameio_upload.py*)",
+      "mcp__217102fe-1456-460b-b672-5164d15eebb7__vidiq_video_upload",
+      "mcp__217102fe-1456-460b-b672-5164d15eebb7__vidiq_social_post_publish"
+    ]
+  },
+  "jobs": {
+    "scout": {
+      "max_budget_usd": 5,
+      "timeout_minutes": 30,
+      "stage": "TOPIC",
+      "extra_tools": ["WebSearch", "WebFetch"],
+      "prompt": "Stage 1 (Topic) of dc-episode for pilot episode {episode}. Rank the 3 best Daily Critic picks right now, using the daily-critic-scout approach (one video to react to, a strong debate, easy to make). Do not use vidIQ in this job. Save them, with source URL, creator credit and why each wins, to {state_dir}/picks.md. Do not create a packet yet. Result fields: picks (a list of 3 objects with title, url, why)."
+    },
+    "prep": {
+      "max_budget_usd": 5,
+      "timeout_minutes": 30,
+      "stage": "PREP",
+      "prompt": "Stage 2 (Prep) of dc-episode for pilot episode {episode}. Darnell picked #{pick}: \"{pick_title}\" ({pick_url}). Create the packet in ~/HQ/40-DailyCritic/studio/packets/ with Status: PREP, and the shooting plan with studio-script (a react flashcard by default) with its editor-plan.json. Run the storage check. Result fields: packet (the packet's file name without .md), free_gb."
+    },
+    "post": {
+      "max_budget_usd": 10,
+      "timeout_minutes": 120,
+      "stage": "POST",
+      "extra_tools": ["mcp__DaVinci_Resolve_Studio"],
+      "prompt": "Stage 4 (Post-production) of dc-episode for pilot episode {episode}, packet {packet}. Darnell has finished recording. Run the production-manager stage: file the raw takes, sync, voice (--preset broadcast on the Lark track), grade (--look dc), the virtual set and relight with its 10-second test first, 640x360 proxies, and the handoff. Set the packet's Status to POST. Result fields: outputs_dir (relative to the pipeline folder), raw_minutes."
+    },
+    "edit": {
+      "max_budget_usd": 25,
+      "timeout_minutes": 180,
+      "stage": "REVIEW",
+      "extra_tools": ["mcp__DaVinci_Resolve_Studio"],
+      "prompt": "Stage 5 (Edit) of dc-episode for pilot episode {episode}, packet {packet}, outputs in {outputs_dir}. Make version V{version} as the video-editor agent with edit-arena, following brand/daily-critic/edit-playbook.md: cleanup, edit plan, receipts, cue sheet, build. Render the review draft at 640x360 only, then run scripts/qa_render.py on it and look at every hit. Set the packet's Status to REVIEW. Result fields: version, draft (file name inside outputs_dir), qa (pass or fail), qa_issues."
+    },
+    "revise": {
+      "max_budget_usd": 10,
+      "timeout_minutes": 90,
+      "stage": "REVIEW",
+      "extra_tools": ["mcp__DaVinci_Resolve_Studio"],
+      "prompt": "Darnell left notes on V{prev_version} of pilot episode {episode}, packet {packet}, outputs in {outputs_dir}. Read review_notes_v{prev_version}.md there (and any cut notes), apply every note to a duplicate as V{version}, render the 640x360 draft, run scripts/qa_render.py and look at every hit. Result fields: version, draft, qa, qa_issues."
+    },
+    "final": {
+      "max_budget_usd": 10,
+      "timeout_minutes": 120,
+      "stage": "PUBLISH",
+      "extra_tools": ["mcp__DaVinci_Resolve_Studio"],
+      "prompt": "Darnell approved V{version} of pilot episode {episode}, packet {packet}, outputs in {outputs_dir}. Render the full-resolution final (1920x1080 unless the packet says otherwise) from the original media, never upscaled from a draft, then run scripts/qa_render.py on the final and look at every hit. Run the rights-compliance checks (clip lengths, receipts, minors, the asset rights log). Write 5 titles with studio-packaging into {state_dir}/titles.md. Do not upload anything. Result fields: final (file name), qa (pass or fail), qa_issues, titles (the list of 5 titles), description (path of the description and chapters file you wrote)."
+    },
+    "publish": {
+      "max_budget_usd": 3,
+      "timeout_minutes": 30,
+      "stage": "PUBLISH",
+      "allow_upload": true,
+      "extra_tools": ["Bash(python3 scripts/youtube_publish.py *)", "mcp__217102fe-1456-460b-b672-5164d15eebb7__vidiq_video_upload"],
+      "prompt": "Darnell said publish for pilot episode {episode}, packet {packet}. Upload {outputs_dir}/{final} to YouTube as {when_words}, with the title \"{title_text}\", the thumbnail {thumbnail}, and the description, chapters and sources from {description}. Use scripts/youtube_publish.py if its setup is done, otherwise the vidIQ upload tool. Never make it public. Set the packet's Status to PUBLISH. Result fields: upload (private or scheduled), video_id."
+    },
+    "clips": {
+      "max_budget_usd": 10,
+      "timeout_minutes": 90,
+      "stage": "CLIPS",
+      "prompt": "Stage 10 (Clips and posts) of dc-episode for pilot episode {episode}, packet {packet}, outputs in {outputs_dir}. As the shorts-editor, cut 3 to 5 Shorts from the final with captions and covers, using the 4K face-tracked vertical crop when the source is 4K; as the social-media-manager, draft the posts per platform. Save drafts only: post nothing and schedule nothing. Set the packet's Status to CLIPS. Result fields: shorts (how many), posts (how many drafts)."
+    }
+  }
+}
