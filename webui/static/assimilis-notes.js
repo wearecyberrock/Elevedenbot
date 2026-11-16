@@ -3842,7 +3842,8 @@
     const aiObj = getObject(objId);
     if (!aiObj || aiObj.type !== 'ai') return;
     const inputEl = document.getElementById('ai-input-' + objId);
-    const userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim();
+    const aiStaged = (!opts || !opts.attachments) ? (aiStagedFiles.get(objId) || []) : [];
+    const userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
     if (!userText || aiObj.busy) return;
     if (inputEl) inputEl.value = '';
     aiObj.draft = '';
@@ -3924,8 +3925,21 @@
         `\nUser message:\n` + userText
       : userText;
 
-    const attachments = (opts && opts.attachments) || [];
-    aiObj.messages.push({ role: 'user', content: userText + (attachments.length ? '\n' + attachments.map((a) => '[attached: ' + a.name + ']').join(' ') : ''), ts: Date.now() });
+    let attachments = (opts && opts.attachments) || [];
+    if (!attachments.length && aiStaged.length) {
+      try {
+        const sidPre = await ensureAiBrainSession(aiObj);
+        attachments = await uploadStagedFiles(sidPre, aiStaged, () => renderAiStagedFiles(objId));
+      } catch (upErr) {
+        toast(upErr.message || String(upErr));
+        return;
+      }
+    }
+    const userMsg = { role: 'user', content: userText, ts: Date.now() };
+    if (attachments.length) {
+      userMsg.attachments = attachments.map((a) => ({ name: a.name, is_image: Boolean(a.is_image), mime: a.mime || '', size: a.size || 0 }));
+    }
+    aiObj.messages.push(userMsg);
     const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
     if (isAssimilationTurn(userText)) assistantMsg.assimilate = true;
     if (recalled.length) assistantMsg.memories = recalled.map((e) => ({ text: e.text.slice(0, 300), storeName: e.storeName }));
@@ -6209,6 +6223,7 @@
       return;
     }
     if (conv0 && conv0.busy) {             // typing during an answer steers it
+      if (stagedFiles.length) { flashCommandHint('Wait for the current answer to finish before sending images'); return; }
       if (input) { input.value = ''; autosizeCommand(); }
       await steerConversation(conv0, text);
       return;
@@ -6265,7 +6280,7 @@
     const conv = activeConversation(false);
     const busy = Boolean(conv && conv.busy);
     if (sendBtn) {
-      const typed = Boolean((document.getElementById('cmdInput') || {}).value);
+      const typed = Boolean(((document.getElementById('cmdInput') || {}).value || '').trim() || stagedFiles.length);
       const stop = busy && !typed;
       sendBtn.innerHTML = svgIcon(stop ? 'stop' : 'send', 16);
       sendBtn.title = stop ? 'Stop the answer' : (busy ? 'Send to the running answer (Enter)' : 'Send (Enter)');
@@ -6300,6 +6315,9 @@
   // ---- B1: models, attachments, steering, past chats ------------------------
   let modelCatalog = null;          // [{ id, label, group }]
   const stagedFiles = [];           // files waiting to be sent with the next message
+  const aiStagedFiles = new Map();  // objId -> File[] for pinned / object AI Brain chats
+  const stagedPreviewUrls = typeof WeakMap === 'function' ? new WeakMap() : null;
+  let pasteFileSeq = 0;
 
   async function loadModelCatalog() {
     if (modelCatalog) return modelCatalog;
@@ -6401,19 +6419,105 @@
     });
   }
 
-  function renderStagedFiles() {
-    const box = document.getElementById('cmdFiles');
+  function filePreviewUrl(f) {
+    if (!f || !/^image\//i.test(f.type || '') || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return '';
+    if (stagedPreviewUrls && stagedPreviewUrls.has(f)) return stagedPreviewUrls.get(f);
+    try {
+      const u = URL.createObjectURL(f);
+      if (stagedPreviewUrls) stagedPreviewUrls.set(f, u);
+      return u;
+    } catch (_) { return ''; }
+  }
+
+  function revokeFilePreview(f) {
+    if (!f || !stagedPreviewUrls || !stagedPreviewUrls.has(f)) return;
+    const u = stagedPreviewUrls.get(f);
+    stagedPreviewUrls.delete(f);
+    try { if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(u); } catch (_) {}
+  }
+
+  function normalizePastedImage(file) {
+    if (!file) return null;
+    const mime = String(file.type || 'image/png').toLowerCase();
+    const rawExt = (mime.split('/')[1] || 'png').replace(/[^a-z0-9]/g, '');
+    const ext = rawExt === 'jpeg' ? 'jpg' : (rawExt || 'png');
+    const orig = String(file.name || '').trim();
+    const generic = !orig || /^image(\.[a-z0-9]+)?$/i.test(orig) || orig === 'blob';
+    const name = generic ? `pasted-image-${Date.now()}-${++pasteFileSeq}.${ext}` : orig;
+    if (name === orig && file.name) return file;
+    try {
+      if (typeof File === 'function') return new File([file], name, { type: file.type || mime, lastModified: Date.now() });
+    } catch (_) {}
+    try { return Object.assign(file, { name }); } catch (_) { return { name, type: file.type || mime, size: file.size || 0, _blob: file }; }
+  }
+
+  function stageFileList(targetList, rawFiles, normalizeImages) {
+    let added = 0;
+    for (const raw of rawFiles) {
+      if (!raw || targetList.length >= 10) break;
+      const item = normalizeImages && (!raw.type || /^image\//i.test(raw.type)) ? normalizePastedImage(raw) : raw;
+      if (item) { targetList.push(item); added += 1; }
+    }
+    return added;
+  }
+
+  function stageClipboardFiles(e, targetList) {
+    const cd = e && e.clipboardData;
+    if (!cd) return 0;
+    const picked = [];
+    const items = cd.items ? Array.from(cd.items) : [];
+    for (const it of items) {
+      if (it && it.kind === 'file') {
+        const f = typeof it.getAsFile === 'function' ? it.getAsFile() : null;
+        if (f && (!f.type || /^image\//i.test(f.type))) picked.push(f);
+      }
+    }
+    if (!picked.length && cd.files) {
+      for (const f of Array.from(cd.files)) {
+        if (f && /^image\//i.test(f.type || '')) picked.push(f);
+      }
+    }
+    if (!picked.length) return 0;
+    const added = stageFileList(targetList, picked, true);
+    if (added) {
+      let plain = '';
+      try { plain = typeof cd.getData === 'function' ? (cd.getData('text/plain') || '') : ''; } catch (_) {}
+      if (!plain && typeof e.preventDefault === 'function') e.preventDefault();
+    }
+    return added;
+  }
+
+  function renderStagedFilesList(box, list, removeFn) {
     if (!box) return;
-    box.innerHTML = stagedFiles.map((f, i) => `<span class="cmd-file">${svgIcon('note', 12)}${escHtml(f.name)}<button type="button" title="Remove" aria-label="Remove ${escHtml(f.name)}" onclick="AssimilisWorld.unstageFile(${i})">${svgIcon('close', 12)}</button></span>`).join('');
-    box.classList.toggle('hidden', !stagedFiles.length);
+    box.innerHTML = list.map((f, i) => {
+      const thumb = filePreviewUrl(f);
+      const rmBtn = `<button type="button" title="Remove" aria-label="Remove ${escHtml(f.name)}" onclick="${removeFn(i)}">${svgIcon('close', 12)}</button>`;
+      if (thumb) {
+        return `<span class="cmd-file img"><img class="cmd-file-thumb" src="${escHtml(thumb)}" alt="${escHtml(f.name)}" title="Click to preview ${escHtml(f.name)}" onclick="AssimilisWorld.previewImageUrl(this.src,'${escHtml(f.name)}')">${rmBtn}<span class="cmd-file-name" title="${escHtml(f.name)}">${escHtml(f.name)}</span></span>`;
+      }
+      return `<span class="cmd-file">${svgIcon('note', 12)}${escHtml(f.name)}${rmBtn}</span>`;
+    }).join('');
+    box.classList.toggle('hidden', !list.length);
+  }
+
+  function renderStagedFiles() {
+    renderStagedFilesList(document.getElementById('cmdFiles'), stagedFiles, (i) => `AssimilisWorld.unstageFile(${i})`);
+  }
+
+  function renderAiStagedFiles(objId) {
+    const list = aiStagedFiles.get(objId) || [];
+    renderStagedFilesList(document.getElementById('ai-files-' + objId), list, (i) => `AssimilisWorld.unstageAiFile('${escHtml(objId)}',${i})`);
   }
 
   async function uploadStagedFiles(sessionId) {
+    const list = arguments[1] || stagedFiles;
+    const onDone = arguments[2] || renderStagedFiles;
     const out = [];
-    for (const f of stagedFiles.splice(0)) {
+    for (const f of list.splice(0)) {
+      revokeFilePreview(f);
       const fd = new FormData();
       fd.append('session_id', sessionId);
-      fd.append('file', f, f.name);
+      fd.append('file', f._blob || f, f.name);
       const headers = {};
       const csrf = await ensureCsrfToken(false).catch(() => '');
       if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
@@ -6423,7 +6527,7 @@
       if (!res.ok || !data) throw new Error((data && data.error) || `Upload of ${f.name} failed (HTTP ${res.status})`);
       out.push({ name: data.filename || f.name, path: data.path, mime: data.mime, size: data.size, is_image: Boolean(data.is_image) });
     }
-    renderStagedFiles();
+    if (typeof onDone === 'function') onDone();
     return out;
   }
 
@@ -13142,9 +13246,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       </div>
       <div class="ai-ctx" id="ai-ctx-${obj.id}">${chips}</div>
       <div class="ai-log" id="ai-log-${obj.id}"></div>
+      <div class="aw-cmd-files ai-cmd-files hidden" id="ai-files-${obj.id}"></div>
       <div class="ai-compose">
+        <label class="ai-attach-btn" title="Attach image or file" aria-label="Attach image or file">${svgIcon('clip', 14)}<input type="file" multiple hidden onchange="AssimilisWorld.stageAiFiles('${obj.id}', this)"></label>
         <textarea id="ai-input-${obj.id}" rows="1" placeholder="Talk naturally to Assimilis (wired objects are attached automatically)…"
           oninput="AssimilisWorld.onAiDraft('${obj.id}', this)"
+          onpaste="AssimilisWorld.onAiPaste('${obj.id}', event)"
           onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();AssimilisWorld.sendAi('${obj.id}');}"></textarea>
         ${obj.busy
           ? `<button class="stop" onclick="AssimilisWorld.stopAi('${obj.id}')" title="Stop Generation">⏹</button>`
@@ -13166,7 +13273,17 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const html = [];
       aiObj.messages.forEach((m, idx) => {
         if (m.role === 'user') {
-          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${escHtml(m.content)}</div>`);
+          const atts = Array.isArray(m.attachments) ? m.attachments : [];
+          const sid = aiObj.sessionId || '';
+          const attsHtml = atts.length ? `<div class="ai-msg-atts">${atts.map((a) => {
+            if (a && a.is_image && sid && a.name) {
+              const src = apiRoot() + 'api/file/raw?session_id=' + encodeURIComponent(sid) + '&path=' + encodeURIComponent(a.name);
+              return `<button type="button" class="ai-msg-img-btn" title="Click to preview ${escHtml(a.name)}" onclick="AssimilisWorld.previewImageUrl('${escHtml(src)}','${escHtml(a.name)}')"><img class="ai-msg-img" src="${escHtml(src)}" alt="${escHtml(a.name)}" loading="lazy"></button>`;
+            }
+            return `<span class="ai-msg-file">${svgIcon('note', 12)}${escHtml((a && a.name) || 'file')}</span>`;
+          }).join('')}</div>` : '';
+          const txt = (atts.length && m.content === 'Here are some files.') ? '' : escHtml(m.content);
+          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${txt}${attsHtml}</div>`);
         } else {
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
@@ -16120,8 +16237,38 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     deletePastChat,
     freshStart,
     confirmFreshStart,
-    stageFiles(input) { Array.from((input && input.files) || []).slice(0, 10).forEach((f) => stagedFiles.push(f)); if (input) input.value = ''; renderStagedFiles(); },
-    unstageFile(i) { stagedFiles.splice(i, 1); renderStagedFiles(); },
+    stageFiles(input) { stageFileList(stagedFiles, Array.from((input && input.files) || []), true); if (input) input.value = ''; renderStagedFiles(); renderCommandPanel(); },
+    unstageFile(i) { const removed = stagedFiles.splice(i, 1); removed.forEach(revokeFilePreview); renderStagedFiles(); renderCommandPanel(); },
+    stageAiFiles(objId, input) {
+      if (!aiStagedFiles.has(objId)) aiStagedFiles.set(objId, []);
+      stageFileList(aiStagedFiles.get(objId), Array.from((input && input.files) || []), true);
+      if (input) input.value = '';
+      renderAiStagedFiles(objId);
+    },
+    previewImageUrl(src, title) {
+      if (!src) return;
+      const host = document.getElementById('modalHost');
+      if (!host) return;
+      host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-img-preview" role="dialog" aria-label="${escHtml(title || 'Image preview')}"><div class="aw-img-preview-bar"><strong>${escHtml(title || 'Image preview')}</strong><button type="button" class="o-btn" onclick="AssimilisWorld.closeModal()">Close</button></div><img src="${escHtml(src)}" alt="${escHtml(title || 'Image preview')}"></div></div>`;
+    },
+    commandPaste(e) {
+      const n = stageClipboardFiles(e, stagedFiles);
+      if (n) { renderStagedFiles(); renderCommandPanel(); flashCommandHint(n === 1 ? 'Image attached — press Enter to send' : `${n} images attached — press Enter to send`); }
+      return n > 0;
+    },
+    onAiPaste(objId, e) {
+      if (!aiStagedFiles.has(objId)) aiStagedFiles.set(objId, []);
+      const list = aiStagedFiles.get(objId);
+      const n = stageClipboardFiles(e, list);
+      if (n) { renderAiStagedFiles(objId); toast(n === 1 ? 'Image attached — send when ready' : `${n} images attached`); }
+      return n > 0;
+    },
+    unstageAiFile(objId, i) {
+      const list = aiStagedFiles.get(objId);
+      if (!list) return;
+      list.splice(i, 1).forEach(revokeFilePreview);
+      renderAiStagedFiles(objId);
+    },
     openModelMenu(key, anchor) { openModelMenu(key, anchor); },
     // ---- Connect your business, Website, Microsoft, Engine ----
     refreshHub(id) { hubStates = null; const o = getObject(id); if (o) loadHubStates(o); },
@@ -18163,6 +18310,42 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     };
     fitPlaceholder();
     window.addEventListener('resize', fitPlaceholder);
+    if (document && typeof document.addEventListener === 'function') {
+      document.addEventListener('paste', (e) => {
+        const t = e && e.target;
+        if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+        const cmd = document.getElementById('worldCommand');
+        const panel = document.getElementById('cmdPanel');
+        const inCmd = Boolean(t && t.closest && t.closest('#worldCommand'));
+        const panelOpen = Boolean(panel && !panel.classList.contains('hidden'));
+        if (!inCmd && !panelOpen && !cmd) return;
+        if (!inCmd && !panelOpen) return;
+        if (API.commandPaste(e)) {
+          const ci = document.getElementById('cmdInput');
+          if (ci) ci.focus();
+        }
+      });
+    }
+    const cmdBox = document.getElementById('worldCommand');
+    if (cmdBox && typeof cmdBox.addEventListener === 'function') {
+      cmdBox.addEventListener('dragover', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+          e.preventDefault();
+          cmdBox.classList.add('drag-over');
+        }
+      });
+      cmdBox.addEventListener('dragleave', (e) => {
+        if (!cmdBox.contains(e.relatedTarget)) cmdBox.classList.remove('drag-over');
+      });
+      cmdBox.addEventListener('drop', (e) => {
+        cmdBox.classList.remove('drag-over');
+        const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+        if (!files.length) return;
+        e.preventDefault();
+        const added = stageFileList(stagedFiles, files, true);
+        if (added) { renderStagedFiles(); renderCommandPanel(); flashCommandHint(added === 1 ? 'File attached — press Enter to send' : `${added} files attached — press Enter to send`); }
+      });
+    }
     loadPrefsOnce();
     initWelcomeLogo();
     initPromptMascot();
