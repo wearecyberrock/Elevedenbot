@@ -4,9 +4,11 @@
   - money: AI spend and tokens today and this month, against the owner's limits (usage_ledger);
   - agents: Full Auto, the scheduled jobs and the latest object runs (full_auto, the agent's cron jobs, world_runs);
   - plan: today's scheduled runs, in order;
-  - alerts: limits passed, services stopped by an error, memory or disk running out, failed jobs and runs;
-  - health: services, linked devices, and this machine's memory and disk (world_manager).
-The business figures (sales, stock) come from the canvas's own records in the browser, as Business HQ does.
+  - alerts: limits passed, services stopped by an error, memory or disk running out, security findings, failed jobs
+    and runs;
+  - health: services, linked devices, and this machine's memory and disk (world_manager);
+  - security: the security agent Sekki's last server check and the next one (chappa; a file read, no commands run).
+The business figures (takings, costs, stock) come from the canvas's own records in the browser, as Business HQ does.
 
 Each section is built on its own: one source that fails shows as unavailable and never breaks the rest. Nothing
 here changes anything. Job prompts, run arguments and device tokens are never included.
@@ -19,6 +21,7 @@ from datetime import datetime
 MAX_JOBS = 50
 MAX_RUNS = 8
 MAX_PLAN = 10
+MAX_FINDINGS = 5
 DAY = 86400
 
 
@@ -94,12 +97,24 @@ def _health():
             "manager_alerts": [a.get("text", "")[:160] for a in status.get("alerts", [])][:4]}
 
 
-def _alerts(money, agents, jobs, health, now):
+def _security():
+    from api import chappa
+    s = chappa.sekki_status()
+    found = [str(x)[:200] for x in (s.get("found") or [])]
+    return {"available": bool(s.get("available")), "at": s.get("at"), "next": s.get("next"),
+            "found": found[:MAX_FINDINGS], "found_count": len(found)}
+
+
+def _alerts(money, agents, jobs, health, now, security=None):
     out = []
     if isinstance(money, dict) and money.get("level") in ("warn", "over"):
         out += [{"level": money["level"], "source": "spend", "text": n} for n in money.get("notes", [])]
     if isinstance(health, dict) and not health.get("unavailable"):
         out += [{"level": "over", "source": "machine", "text": t} for t in health.get("manager_alerts", [])]
+    if isinstance(security, dict) and security.get("found_count"):
+        n = security["found_count"]
+        out.append({"level": "over", "source": "security",
+                    "text": (f"Security check found {n} issue{'s' if n > 1 else ''}: " + security["found"][0])[:160]})
     failed_jobs = [j["name"] for j in jobs if j["last_status"] in ("error", "failed")]
     if failed_jobs:
         out.append({"level": "warn", "source": "jobs", "text": "Last run failed: " + ", ".join(failed_jobs[:4])})
@@ -118,5 +133,6 @@ def snapshot(crons=None, now: float | None = None) -> dict:
     money = _safe(lambda: _money(now))
     agents = _safe(lambda: _agents(jobs))
     health = _safe(_health)
+    security = _safe(_security)
     return {"at": now, "money": money, "agents": agents, "plan": _safe(lambda: _plan(jobs, now)),
-            "alerts": _alerts(money, agents, jobs, health, now), "health": health}
+            "alerts": _alerts(money, agents, jobs, health, now, security), "health": health, "security": security}
