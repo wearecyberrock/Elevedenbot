@@ -267,6 +267,34 @@ cd /opt/assimilis/webui && ./scripts/test.sh tests/test_full_auto.py tests/test_
 * World cache: **0.48.0**. A usage meter now sits above the prompt bar. Settings has **Full Auto** at the top and a
   **Usage** page with limits.
 
+## 16. Phase J pilot: episode orchestrator and the device-link path (added 2026-11-16, PR #19)
+Details: `docs/PILOT-ONE-EPISODE.md` ("Suggested server steps").
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+1. **nginx (back up first, as in step 2).**
+   - From `webui/deployment/nginx-site.conf`, merge the `limit_req_zone ... zone=assimilis_device_link` line (top of
+     the file) and the whole `location ~ ^/assimilis-link/api/(device-link|episode-pilot)$ { ... }` block into
+     `/etc/nginx/sites-available/eleveden`.
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+2. **Restart the World server.**
+```bash
+sudo systemctl restart assimilis-webui.service
+```
+3. **Tests.**
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_device_link.py tests/test_episode_pilot.py tests/test_episode_bridge.py tests/test_full_auto.py -q
+```
+4. **Check.** This must print `401`:
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://elevedenbot.tech/assimilis-link/api/episode-pilot
+```
+5. **Do NOT create the device token yourself.** The owner makes it in World > Settings > Devices ("Darnell Mac
+   (episode bridge)") and gives it to Darnell privately. Never write a token into a file, a commit or this log.
+6. **Optional.** Link `controlplane/hermes_skills/dc-episode-pilot` into the agent's skills, like `assimilis-world`.
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).
