@@ -110,3 +110,10 @@ animation and mascot must stay true to it.
   identity: the same arm count, colours, eye and mouth.
   * They respect `prefers-reduced-motion`.
   * They stop scheduling frames when they are hidden.
+
+---
+
+## 7. Current Roadmap Priority (Owner Decision, 2026-11-16)
+
+* **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`, Phases 0–8 in order) before starting or prioritizing any other feature work.
+* Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP first.
