@@ -113,7 +113,8 @@ animation and mascot must stay true to it.
 
 ---
 
-## 7. Current Roadmap Priority (Owner Decision, 2026-11-16)
+## 7. Current Roadmap Priority & Licensing Boundary (Owner Decision, 2026-11-16)
 
-* **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`, Phases 0–8 in order) before starting or prioritizing any other feature work.
+* **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`) and **complete all phases (Phases 0–8)** in order before starting or prioritizing any other feature work.
 * Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP first.
+* **Integration Licence Rule (for Darnell's Claude & all agents):** If any software being integrated does not have a licence that lets us sell Assimilis and keep base Assimilis completely our own: (1) use **REA**, (2) implement the needed capability natively in our **skills**, or **(3 — Preferred) wire/adapt it as a separate external plugin/object boundary rather than part of Assimilis base code**, so plugin objects never affect Assimilis's licence.
