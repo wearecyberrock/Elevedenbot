@@ -69,6 +69,13 @@ actively like any other skill.
 7. **Assimilis is not server-only software. It is mainly desktop.** Build for the desktop app first; the server is
    optional.
 
+## Shakir's overall instruction (2026-11-16)
+> REVERSE ENGINERR, TRANFOMR INTO PLUGIN OR CODE IT IN, FILTER WHAT IS NOT NESSARTY, COMPLETE ROMAIES FIRST.
+
+For every repo: **reverse engineer it**, then **transform it into a plugin or code it in**, and **filter out what is
+not necessary**. **Complete Roamies first** (the Roamies exception in `AGENTS.md` section 7: our fork
+`wearecyberrock/Roamies`).
+
 ---
 
 ## Shakir's original message (word for word)
