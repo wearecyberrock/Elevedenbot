@@ -1,0 +1,138 @@
+"""The Main Object (DAOP phase 2): one snapshot for the dashboard every canvas starts from.
+
+`snapshot(crons)` gathers what the Main Object shows, from sources the World already has:
+  - money: AI spend and tokens today and this month, against the owner's limits (usage_ledger);
+  - agents: Full Auto, the scheduled jobs and the latest object runs (full_auto, the agent's cron jobs, world_runs);
+  - plan: today's scheduled runs, in order;
+  - alerts: limits passed, services stopped by an error, memory or disk running out, security findings, failed jobs
+    and runs;
+  - health: services, linked devices, and this machine's memory and disk (world_manager);
+  - security: the security agent Sekki's last server check and the next one (chappa; a file read, no commands run).
+The business figures (takings, costs, stock) come from the canvas's own records in the browser, as Business HQ does.
+
+Each section is built on its own: one source that fails shows as unavailable and never breaks the rest. Nothing
+here changes anything. Job prompts, run arguments and device tokens are never included.
+"""
+from __future__ import annotations
+
+import time
+from datetime import datetime
+
+MAX_JOBS = 50
+MAX_RUNS = 8
+MAX_PLAN = 10
+MAX_FINDINGS = 5
+DAY = 86400
+
+
+def _when(value) -> float | None:
+    """A job time as epoch seconds: the agent stores ISO strings, older jobs epoch numbers."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _safe(build):
+    try:
+        return build()
+    except Exception as e:                       # a missing or broken source must not break the Main Object
+        return {"unavailable": True, "error": type(e).__name__}
+
+
+def _money(now):
+    from api import usage_ledger
+    s = usage_ledger.summary(now)
+    pick = ("cost", "tokens", "calls")
+    return {"today": {k: s["today"].get(k, 0) for k in pick}, "month": {k: s["month"].get(k, 0) for k in pick},
+            "month_name": s.get("month_name", ""), "level": s.get("level", "ok"), "notes": s.get("notes", [])[:4],
+            "limits": s.get("limits", {}), "last_model": s.get("last_model", ""),
+            "top_models": [{"model": m["model"], "cost": m.get("cost", 0), "tokens": m.get("tokens", 0)}
+                           for m in s.get("models", [])[:3]]}
+
+
+def _jobs(crons):
+    out = []
+    for job in (crons or [])[:MAX_JOBS]:
+        if not isinstance(job, dict):
+            continue
+        out.append({"id": str(job.get("id") or "")[:80], "name": str(job.get("name") or job.get("schedule_display") or "Unnamed job")[:80],
+                    "enabled": job.get("enabled", True) is not False and job.get("state") != "paused",
+                    "schedule": str(job.get("schedule_display") or "")[:80],
+                    "next_run": _when(job.get("next_run_at")), "last_run": _when(job.get("last_run_at")),
+                    "last_status": str(job.get("last_status") or "")[:20]})
+    return out
+
+
+def _agents(jobs):
+    from api import full_auto, world_runs
+    runs = [{"at": r.get("ts") or r.get("at"), "kind": str(r.get("kind") or "")[:30], "target": str(r.get("target") or "")[:80],
+             "result": str(r.get("result") or r.get("outcome") or "")[:20]} for r in world_runs.recent(MAX_RUNS)]
+    return {"full_auto": bool(full_auto.is_on()), "jobs": len(jobs), "jobs_on": sum(1 for j in jobs if j["enabled"]),
+            "runs": runs}
+
+
+def _plan(jobs, now):
+    end = datetime.fromtimestamp(now).replace(hour=23, minute=59, second=59).timestamp()
+    today = [j for j in jobs if j["enabled"] and j["next_run"] and now - 60 <= j["next_run"] <= end]
+    today.sort(key=lambda j: j["next_run"])
+    return [{"at": j["next_run"], "name": j["name"], "id": j["id"]} for j in today[:MAX_PLAN]]
+
+
+def _health():
+    from api import world_manager
+    status, _ = world_manager.status()
+    svcs = status.get("services", [])
+    devices = status.get("devices", [])
+    m = status.get("machine", {})
+    return {"services": len(svcs), "services_up": sum(1 for s in svcs if s.get("active") == "active"),
+            "services_failed": [s.get("unit") for s in svcs if s.get("active") == "failed"][:6],
+            "devices": [{"name": str(d.get("name") or d.get("id") or "")[:60], "platform": str(d.get("platform") or "")[:20],
+                         "online": bool(d.get("online"))} for d in devices[:12]],
+            "memory_pct": (m.get("memory") or {}).get("used_pct"), "disk_pct": (m.get("disk") or {}).get("used_pct"),
+            "manager_alerts": [a.get("text", "")[:160] for a in status.get("alerts", [])][:4]}
+
+
+def _security():
+    from api import chappa
+    s = chappa.sekki_status()
+    found = [str(x)[:200] for x in (s.get("found") or [])]
+    return {"available": bool(s.get("available")), "at": s.get("at"), "next": s.get("next"),
+            "found": found[:MAX_FINDINGS], "found_count": len(found)}
+
+
+def _alerts(money, agents, jobs, health, now, security=None):
+    out = []
+    if isinstance(money, dict) and money.get("level") in ("warn", "over"):
+        out += [{"level": money["level"], "source": "spend", "text": n} for n in money.get("notes", [])]
+    if isinstance(health, dict) and not health.get("unavailable"):
+        out += [{"level": "over", "source": "machine", "text": t} for t in health.get("manager_alerts", [])]
+    if isinstance(security, dict) and security.get("found_count"):
+        n = security["found_count"]
+        out.append({"level": "over", "source": "security",
+                    "text": (f"Security check found {n} issue{'s' if n > 1 else ''}: " + security["found"][0])[:160]})
+    failed_jobs = [j["name"] for j in jobs if j["last_status"] in ("error", "failed")]
+    if failed_jobs:
+        out.append({"level": "warn", "source": "jobs", "text": "Last run failed: " + ", ".join(failed_jobs[:4])})
+    if isinstance(agents, dict) and not agents.get("unavailable"):
+        bad = [r for r in agents.get("runs", []) if r["result"] in ("error", "refused", "failed")
+               and isinstance(r["at"], (int, float)) and now - r["at"] <= DAY]
+        if bad:
+            out.append({"level": "warn", "source": "runs", "text": f"{len(bad)} object run{'s' if len(bad) > 1 else ''} failed today"})
+    return out[:8]
+
+
+def snapshot(crons=None, now: float | None = None) -> dict:
+    now = float(now or time.time())
+    jobs = _safe(lambda: _jobs(crons))
+    jobs = jobs if isinstance(jobs, list) else []
+    money = _safe(lambda: _money(now))
+    agents = _safe(lambda: _agents(jobs))
+    health = _safe(_health)
+    security = _safe(_security)
+    return {"at": now, "money": money, "agents": agents, "plan": _safe(lambda: _plan(jobs, now)),
+            "alerts": _alerts(money, agents, jobs, health, now, security), "health": health, "security": security}
