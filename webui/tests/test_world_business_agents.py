@@ -38,7 +38,8 @@ const findFreeSpot = (x, y) => ({ x, y });
 const getObject = (id) => state.objects.find((o) => o.id === id);
 const connectObjects = (a, b) => calls.wires.push([a, b]);
 const renderWires = () => {}, flyToObject = () => Promise.resolve(), toast = (m) => calls.sent.push('toast:' + m);
-const sendAiBrainMessage = (id, text) => calls.sent.push([id, text]);
+let sendAiBrainMessage = (id, text) => calls.sent.push([id, text]);
+const uid = (p) => p + '-' + (nextId++);
 let nextId = 1;
 const AssimilisWorld = { spawnObject: (type, x, y, extra) => { const o = Object.assign({ id: 'o' + (nextId++), type, x: x || 0, y: y || 0 }, extra);
   state.objects.push(o); calls.spawn.push([type, x, y]); return o; } };
@@ -215,7 +216,7 @@ def test_read_only_agents_never_change_the_canvas_and_get_their_toolset():
     loop = loop[:loop.index("pushHistorySnapshot('AI Mutation")]
     assert "if (aiObj.readOnly) { appliedList.push(`Not applied: the ${aiObj.title} reports and drafts only`); continue; }" in loop
     send = JS[JS.index("  async function sendAiBrainMessage(objId, rawText, opts) {"):JS.index("const fullOutgoingPrompt")]
-    assert "const mutationInstructions = aiObj.readOnly ? READ_ONLY_NOTE :" in send      # not told how to change it
+    assert "const mutationInstructions = aiObj.readOnly || teamTurns.has(aiObj.id) ? READ_ONLY_NOTE :" in send      # not told how to change it
     assert "if (aiObj.readOnly) aiObj._doItForMe = false;" in send
     sess = JS[JS.index("  async function ensureAiBrainSession(aiObj) {"):JS.index("  async function sendAiBrainMessage(")]
     assert "payload.enabled_toolsets = aiObj.toolsets.slice(0, 20)" in sess

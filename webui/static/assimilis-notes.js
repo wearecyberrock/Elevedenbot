@@ -3564,6 +3564,7 @@
       if (executedMutationKeys.has(key)) continue;
       executedMutationKeys.add(key);
       if (aiObj.readOnly) { appliedList.push(`Not applied: the ${aiObj.title} reports and drafts only`); continue; }
+      if (teamTurns.has(aiObj.id)) { appliedList.push('Not applied: canvas changes wait until the team job is done'); continue; }
 
       try {
         const parsed = JSON.parse(rawJson);
@@ -3906,7 +3907,7 @@
         if (sum) contextSummaries.push(sum);
       }
     }
-    const mutationInstructions = aiObj.readOnly ? READ_ONLY_NOTE :     // read-only business agents are not told how to change the canvas
+    const mutationInstructions = aiObj.readOnly || teamTurns.has(aiObj.id) ? READ_ONLY_NOTE :     // read-only business agents are not told how to change the canvas
       `\n[Assimilis Object World — Direct Live Canvas Mutation Protocol]\n` +
       `You can DIRECTLY modify, edit, wire, and reconfigure objects on the user's canvas!\n` +
       `To edit or mutate objects, emit one or more <CANVAS_MUTATE> JSON blocks in your reply.\n` +
@@ -6179,6 +6180,17 @@
     const lower = t.toLowerCase();
     if (/^(new|start a new|start new) (chat|conversation)$/.test(lower)) { newConversation(false); return 'Started a new conversation'; }
     if (/^(show everything|overview|zoom out|fit|show all)$/.test(lower)) { AssimilisWorld.fitWorld(); return 'Showing everything'; }
+    const teamM = /^(?:team(?: job)?|agents)\s*:\s*(.{5,600})$/i.exec(t);
+    if (teamM) {
+      if (!bizAgents) { loadBizAgents().catch(() => {}); return 'Loading the business agents: try again in a moment'; }
+      const hired = (bizAgents.agents || []).filter((a) => agentBrain(a.id)).map((a) => a.id);
+      if (!hired.length) return 'Hire agents first: open Business agents and press Hire';
+      const crew = state.objects.find((o) => o.type === 'crew') || AssimilisWorld.spawnObject('crew');
+      const res = startTeamJob(crew.id, teamM[1], hired);
+      if (typeof res === 'string') return res;
+      flyToObject(crew.id);
+      return `Team job started with ${res.team.map(teamName).join(', ')}`;
+    }
     const hireM = /^hire\s+(.{2,60})$/i.exec(t) || /^add\s+(?:an?\s+|my\s+|the\s+)?(.{2,50}?\s+agent)$/i.exec(t);
     if (hireM) {
       const hire = () => {
@@ -7742,13 +7754,149 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
     }).join('');
     const r = obj.lastReport;
     const last = r ? `Last ${r.period === 'week' ? 'weekly' : 'daily'} money report: ${escHtml(mainWhen(new Date(r.at).toISOString()))}` : 'Money reports are read-only: figures and ideas, never payments.';
-    return `<div class="rec-shell crew-shell"><div class="o-scroll crew-list">${cards}</div>
+    return `<div class="rec-shell crew-shell"><div class="o-scroll crew-list">${teamJobsHtml(obj)}${cards}</div>
       <div class="o-foot"><span class="o-muted">${last}</span><span class="aw-spacer"></span>
         <label class="main-doit" title="Adds the I Have ADHD skill (MIT, Ayoub Ghriss) to every business agent: the next action first, numbered steps, no preamble"><input type="checkbox" ${actionFirstOn() ? 'checked' : ''} onchange="AssimilisWorld.crewActionFirst('${obj.id}',this.checked)">Action-first answers</label>
         <button class="obj-head-btn" title="Refresh the figures" onclick="AssimilisWorld.crewRefresh('${obj.id}')">${svgIcon('history', 12)}</button>
         <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${obj.id}','day')">Daily money report</button>
         <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${obj.id}','week')">Weekly</button></div></div>`;
   }
+  // Team jobs (DAOP phase 4): several agents work on one goal in turn. Each sees the goal and the work so far, adds its
+  // part, and the Project Manager (or the first agent) writes the answer for the owner. A team turn never changes the
+  // canvas, and every agent's own rules still hold. Up to 5 agents; one job at a time on each Business agents object.
+  const TEAM_MAX = 5, TEAM_HANDOFF_MAX = 1500, TEAM_STEP_MS = 600000, TEAM_POLL_MS = 1000;
+  const crewJobsRunning = new Set();
+  const teamTurns = new Set();                     // brains in a team turn (not saved: a reload never leaves one stuck)
+  function teamOrder(ids) {
+    const known = ((bizAgents && bizAgents.agents) || []).map((a) => a.id);
+    return known.filter((id) => (ids || []).includes(id)).slice(0, TEAM_MAX);
+  }
+  function teamName(id) { return (agentById(id) || { name: id }).name; }
+  function teamWork(steps) {
+    return steps.filter((s) => s.status === 'done').map((s) => `[${teamName(s.agent)}]: ${String(s.text).slice(0, TEAM_HANDOFF_MAX)}`).join('\n\n');
+  }
+  function teamStepPrompt(job, i) {
+    const done = teamWork(job.steps.slice(0, i));
+    return `Team job from the owner: ${job.goal}
+The team, in order: ${job.team.map(teamName).join(', ')}. You are the ${teamName(job.steps[i].agent)}, step ${i + 1} of ${job.steps.length}.
+${done ? 'Work so far:\n' + done : 'You go first.'}
+Do your part of the job as your role, in under 200 words. Build on the work so far; do not repeat it. Your rules still apply: nothing is sent, paid, posted or promised without the owner's yes. Answer in this chat only: canvas changes are not applied in a team job.`;
+  }
+  function teamSummaryPrompt(job) {
+    return `Team job from the owner: ${job.goal}
+The team's work:
+${teamWork(job.steps)}
+Combine it into one answer for the owner: what the team found, the one decision the owner needs to make, and the next steps with who does each. Under 250 words. Answer in this chat only.`;
+  }
+  function teamLead(job) { return job.team.includes('projects') ? 'projects' : job.team[0]; }
+  function waitBrainIdle(brainId, ms) {
+    return new Promise((resolve) => {
+      const end = Date.now() + (ms || TEAM_STEP_MS);
+      const tick = () => {
+        const b = getObject(brainId);
+        if (!b || !b.busy) return resolve(Boolean(b));
+        if (Date.now() > end) return resolve(false);
+        setTimeout(tick, TEAM_POLL_MS);
+      };
+      tick();
+    });
+  }
+  // The brain's answer to the message sent after `before` messages, without canvas-change blocks.
+  function replyAfter(brain, before) {
+    const msgs = (brain.messages || []).slice(before);
+    const a = msgs.reverse().find((m) => m && m.role === 'assistant');
+    if (!a || a.error) return '';
+    return String(a.content || '').replace(/<(canvas_mutate)>[\s\S]*?<\/\1>/gi, '').trim();
+  }
+  async function teamTurn(brainId, prompt) {
+    const brain = getObject(brainId);
+    if (!brain || !(await waitBrainIdle(brainId))) return { text: '', why: 'busy with another message for 10 minutes' };
+    const before = (brain.messages || []).length;
+    teamTurns.add(brainId);
+    try {
+      await sendAiBrainMessage(brainId, prompt);
+      const ok = await waitBrainIdle(brainId);
+      const text = replyAfter(getObject(brainId) || brain, before);
+      return { text, why: text ? '' : ok ? 'no answer' : 'no answer in 10 minutes' };
+    } finally { teamTurns.delete(brainId); }
+  }
+  async function runTeamJob(crewId, jobId) {
+    const crew = getObject(crewId);
+    const job = crew && (crew.jobs || []).find((j) => j.id === jobId);
+    if (!job || crewJobsRunning.has(jobId)) return;
+    crewJobsRunning.add(jobId);
+    const save = () => { refreshObjectBody(crewId); saveWorld(); };
+    const fail = (st, why) => { if (st) { st.status = 'failed'; st.text = why; } job.status = 'failed'; job.error = why; };
+    try {
+      for (const st of job.steps) {
+        if (job.status !== 'working') return;
+        if (st.status === 'done') continue;
+        const brain = await hireAgent(st.agent, { near: crewId, quiet: true });
+        if (!brain) { fail(st, 'Your role may not add AI brains, so this agent could not join.'); return; }
+        st.status = 'working'; st.brainId = brain.id; save();
+        const r = await teamTurn(brain.id, teamStepPrompt(job, job.steps.indexOf(st)));
+        if (job.status !== 'working') { if (st.status === 'working') st.status = 'waiting'; return; }
+        if (!r.text) { fail(st, `The ${teamName(st.agent)} gave ${r.why}.`); return; }
+        st.status = 'done'; st.text = r.text; save();
+      }
+      const lead = agentBrain(teamLead(job));
+      if (!lead) { fail(null, 'The lead agent is no longer on the canvas.'); return; }
+      job.summarizing = true; save();
+      const r = await teamTurn(lead.id, teamSummaryPrompt(job));
+      job.summarizing = false;
+      if (job.status !== 'working') return;
+      if (!r.text) { fail(null, `The ${teamName(teamLead(job))} gave ${r.why} for the final answer.`); return; }
+      job.final = r.text; job.status = 'done'; job.doneAt = Date.now();
+      bizAudit('job.done', job.goal);
+    } catch (e) { fail(null, e.message || String(e)); }
+    finally { crewJobsRunning.delete(jobId); save(); }
+  }
+  // Start a job from the form or the prompt bar. Returns the job, or why it cannot start.
+  function startTeamJob(crewId, goal, ids) {
+    const crew = getObject(crewId);
+    if (!crew) return 'No Business agents object';
+    const text = String(goal || '').trim().slice(0, 600), team = teamOrder(ids);
+    if (text.length < 5) return 'Write the job first, such as: plan a lunch promotion for next week';
+    if (!team.length) return 'Pick at least one agent for the job';
+    if ((crew.jobs || []).some((j) => j.status === 'working')) return 'A team job is already running here';
+    const job = { id: uid('job'), goal: text, team, status: 'working', at: Date.now(), steps: team.map((agent) => ({ agent, status: 'waiting', text: '' })) };
+    crew.jobs = (crew.jobs || []).concat([job]).slice(-5);
+    bizAudit('job.start', text);
+    runTeamJob(crewId, job.id);
+    return job;
+  }
+  // A job left "working" by a reload (nothing runs it any more) shows as stopped, with Resume.
+  function teamJobsSettle(crew) {
+    (crew.jobs || []).forEach((j) => {
+      if (j.status === 'working' && !crewJobsRunning.has(j.id)) {
+        j.status = 'stopped'; j.error = 'Stopped when the page closed. Resume carries on from the next step.';
+        j.steps.forEach((s) => { if (s.status === 'working') s.status = 'waiting'; });
+        j.summarizing = false;
+      }
+    });
+  }
+  const TEAM_STATUS = { working: 'working', done: 'done', failed: 'stopped: problem', stopped: 'stopped' };
+  function teamJobsHtml(obj) {
+    teamJobsSettle(obj);
+    const team = teamOrder(obj.crewTeam || []);
+    const busy = (obj.jobs || []).some((j) => j.status === 'working');
+    const picks = ((bizAgents && bizAgents.agents) || []).map((a) => `<label><input type="checkbox" ${team.includes(a.id) ? 'checked' : ''} ${!team.includes(a.id) && team.length >= TEAM_MAX ? 'disabled' : ''} onchange="AssimilisWorld.crewTeam('${obj.id}','${escHtml(a.id)}',this.checked)">${escHtml(a.name)}</label>`).join('');
+    const jobs = (obj.jobs || []).slice().reverse().slice(0, 3).map((j) => `<div class="crew-job ${escHtml(j.status)}">
+      <div class="crew-head"><b>${escHtml(j.goal.slice(0, 140))}</b><span class="crew-state">${escHtml(TEAM_STATUS[j.status] || j.status)}</span><span class="aw-spacer"></span>
+        ${j.status === 'working' ? `<button class="o-btn" onclick="AssimilisWorld.crewStopJob('${obj.id}','${escHtml(j.id)}')">Stop</button>` : ''}
+        ${(j.status === 'stopped' || j.status === 'failed') && !busy ? `<button class="o-btn" onclick="AssimilisWorld.crewResumeJob('${obj.id}','${escHtml(j.id)}')">Resume</button>` : ''}</div>
+      ${j.steps.map((s) => `<div class="crew-step ${escHtml(s.status)}"><b>${escHtml(teamName(s.agent))}</b> ${s.status === 'done' ? escHtml(String(s.text).slice(0, 260)) + (String(s.text).length > 260 ? '…' : '') : s.status === 'working' ? 'working…' : s.status === 'failed' ? escHtml(s.text) : 'waiting'}</div>`).join('')}
+      ${j.summarizing ? `<div class="crew-step working"><b>${escHtml(teamName(teamLead(j)))}</b> writing the answer…</div>` : ''}
+      ${j.final ? `<div class="crew-final">${escHtml(j.final)}</div>` : ''}
+      ${j.error && j.status !== 'done' ? `<div class="o-muted">${escHtml(j.error)}</div>` : ''}
+    </div>`).join('');
+    return `<div class="crew-jobs"><div class="biz-sec">Team job</div>
+      <textarea id="crew-goal-${obj.id}" class="o-input" rows="2" maxlength="600" placeholder="A job for several agents, such as: plan a lunch promotion for next week" onchange="AssimilisWorld.crewGoal('${obj.id}',this.value)">${escHtml(obj.crewGoal || '')}</textarea>
+      <div class="crew-team">${picks}</div>
+      <div class="crew-job-go"><span class="o-muted">Up to ${TEAM_MAX} agents, in this order. They answer in their chats; nothing on the canvas changes.</span><span class="aw-spacer"></span><button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.crewStartJob('${obj.id}')">Start the job</button></div>
+      ${jobs}</div>`;
+  }
+
   function crewReport() {
     if (!bizAgents) return 'Business agents: loading.';
     const snap = crewSnapshot(), bm = mainBizMoney();
@@ -7849,7 +7997,7 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
     'business.position.set': 'saved the position', 'business.position.delete': 'deleted the position',
     'business.member.position': 'changed the position of', 'business.directory': 'changed the directory listing',
     'business.import': 'imported', 'invite.redeem': 'joined with an invite',
-    'agent.hire': 'hired the business agent', 'agent.report.day': 'asked for the daily report from', 'agent.report.week': 'asked for the weekly report from',
+    'agent.hire': 'hired the business agent', 'agent.job.start': 'started a team job:', 'agent.job.done': 'finished a team job:', 'agent.report.day': 'asked for the daily report from', 'agent.report.week': 'asked for the weekly report from',
   };
   function eventWords(ev) {
     ev = String(ev || '');
@@ -16634,6 +16782,32 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     hireAgent(agentId, nearId) { return hireAgent(String(agentId || ''), { near: nearId || null }); },
     crewMoneyReport(id, period) { return crewMoneyReport(id, period === 'week' ? 'week' : 'day'); },
     crewRefresh(id) { crewSnapAt = 0; crewSnapshot(id); refreshObjectBody(id); },
+    crewTeam(id, agentId, on) {
+      const o = getObject(id); if (!o) return;
+      const ids = new Set(o.crewTeam || []);
+      if (on) ids.add(String(agentId)); else ids.delete(String(agentId));
+      o.crewTeam = teamOrder([...ids]); refreshObjectBody(id); saveWorld();
+    },
+    crewGoal(id, text) { const o = getObject(id); if (o) { o.crewGoal = String(text || '').slice(0, 600); saveWorld(); } },
+    crewStartJob(id) {
+      const o = getObject(id); if (!o) return;
+      const el = document.getElementById('crew-goal-' + id);
+      const res = startTeamJob(id, el ? el.value : o.crewGoal, o.crewTeam || []);
+      if (typeof res === 'string') { toast(res); return; }
+      o.crewGoal = ''; refreshObjectBody(id); saveWorld();
+    },
+    crewStopJob(id, jobId) {
+      const o = getObject(id); const j = o && (o.jobs || []).find((x) => x.id === jobId);
+      if (!j || j.status !== 'working') return;
+      j.status = 'stopped'; j.error = 'Stopped by you. The agent working now finishes its answer in its own chat.';
+      refreshObjectBody(id); saveWorld();
+    },
+    crewResumeJob(id, jobId) {
+      const o = getObject(id); const j = o && (o.jobs || []).find((x) => x.id === jobId);
+      if (!j || j.status === 'working' || j.status === 'done' || (o.jobs || []).some((x) => x.status === 'working')) return;
+      j.steps.forEach((s) => { if (s.status !== 'done') { s.status = 'waiting'; s.text = ''; } });
+      j.status = 'working'; j.error = ''; runTeamJob(id, j.id); refreshObjectBody(id);
+    },
     crewActionFirst(id, on) { try { localStorage.setItem(ACTION_FIRST_KEY, on ? 'on' : 'off'); } catch (_) {} refreshObjectBody(id); },
     mainOpen(type) {
       if (!TYPE_META[type]) return;

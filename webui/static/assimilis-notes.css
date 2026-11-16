@@ -3058,6 +3058,16 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .crew-kpi.bad b { color: var(--danger); }
 .crew-kpi.dim { opacity: 0.7; }
 .crew-skills { font-size: 0.74em; color: var(--muted); }
+.crew-jobs { grid-column: 1 / -1; display: grid; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.crew-team { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.8em; color: var(--muted); }
+.crew-team label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.crew-job-go { display: flex; align-items: center; gap: 8px; }
+.crew-job { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); }
+.crew-job.failed { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.crew-step { font-size: 0.8em; color: var(--muted); }
+.crew-step b { color: var(--text); margin-right: 4px; }
+.crew-step.failed { color: var(--danger); }
+.crew-final { white-space: pre-wrap; font-size: 0.85em; color: var(--text); max-height: 220px; overflow: auto; padding: 6px 8px; border-radius: 6px; background: var(--panel); }
 .crew-guard span { display: inline-flex; align-items: center; gap: 3px; font-size: 0.72em; color: var(--dim, var(--muted)); }
 .main-doit { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8em; color: var(--muted); white-space: nowrap; cursor: pointer; }
 .main-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 12px; align-content: start; }

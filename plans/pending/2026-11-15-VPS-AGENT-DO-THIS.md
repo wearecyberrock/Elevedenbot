@@ -494,3 +494,19 @@ Darnell's session, branch `darnell/daop-phase4-slice2`, stacked on step 23's bra
    - Untick it. The next reply should be in the normal style.
 6. No nginx change: subfolders of `webui/static` are served already, as `brand/` is. No migration.
 
+## 25. DAOP phase 4, slice 3: team jobs for the business agents (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase4-slice3`, stacked on step 24's branch (merge it after step 24's).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service`
+3. `cd webui && ./scripts/test.sh tests/test_world_team_jobs.py tests/test_world_business_agents.py -q`
+4. In the World, open **Business agents**. Under **Team job**, write "Plan a lunch promotion for next week", tick
+   Salesperson, Marketer and Project Manager, and press **Start the job**.
+   - Each agent should answer in turn in its own chat, and the job should show each step as it finishes.
+   - The Project Manager should then write the answer, with one decision for the owner.
+   - Nothing on the canvas should change while the job runs.
+5. Start another job and press **Stop**, then **Resume**. It should carry on from the first unfinished step.
+6. Type `team: list three ways to get more reviews` in the prompt bar. It should start a job with the hired agents.
+7. No nginx change. No migration.
+
