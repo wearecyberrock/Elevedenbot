@@ -13,7 +13,7 @@ DEST="${ASSIMILIS_DESKTOP_UPDATES_DIR:-/opt/assimilis/state/desktop-updates}"
 TOKEN_FILE="${ASSIMILIS_GITHUB_TOKEN_FILE:-/etc/assimilis/github-release-token}"
 API="${ASSIMILIS_GITHUB_API:-https://api.github.com}/repos/$REPO"
 
-[ -r "$TOKEN_FILE" ] || { echo "no token at $TOKEN_FILE (see plans/pending/2026-11-14-vps-agent-desktop-updates.md)" >&2; exit 2; }
+[ -r "$TOKEN_FILE" ] || { echo "no token at $TOKEN_FILE (see plans/archive/2026-11-14-vps-agent-desktop-updates.md)" >&2; exit 2; }
 TOKEN="$(tr -d '[:space:]' < "$TOKEN_FILE")"
 auth=(-H "Authorization: Bearer $TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
 

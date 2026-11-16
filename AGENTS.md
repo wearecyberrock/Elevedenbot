@@ -125,7 +125,7 @@ animation and mascot must stay true to it.
   * Still always: changes reach `main` only through Shakir (he merges or pushes them); the server is deployed only
     from git (never SSH/SCP/tar); no secrets or tokens are committed; device tokens are created only by the owner.
 
-* **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`) and **complete all phases (Phases 0–8)** in order before starting or prioritizing any other feature work.
+* **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`), the only plan. Follow the order in its **DAOP correction** section: finish Roamies first, then the 9 free swaps, then **all phases (Phases 0–8)** in order.
 * Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP first.
 * **Integration Licence Rule (for Darnell's Claude & all agents):** If any software being integrated does not have a licence that lets us sell Assimilis and keep base Assimilis completely our own: (1) use **REA**, (2) implement the needed capability natively in our **skills**, or **(3 — Preferred) wire/adapt it as a separate external plugin/object boundary rather than part of Assimilis base code**, so plugin objects never affect Assimilis's licence.
   * **How a plugin stays legally separate (Shakir, 2026-11-16):** we may assimilate any code, **including code with

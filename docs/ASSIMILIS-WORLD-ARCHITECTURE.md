@@ -119,7 +119,7 @@ The World puts them together. Documents, data, AI agents and automations are all
 That canvas nests, grows new object types, runs on a server by itself, and can be redesigned by its own agent, with
 the owner approving.
 
-## 9. Known limits (the plan to fix them: `plans/pending/2026-11-16-WORLD-ENGINE-PLAN.md`)
+## 9. Known limits (the plan to fix them: `plans/archive/2026-11-16-WORLD-ENGINE-PLAN.md`)
 1. **Two engines.** The browser runs every type with typed ports and triggers. The server runs only automations and
    reports, passes plain text, ignores trigger wires, and uses the browser's last result for custom objects. A
    system can work on screen and behave differently at 3 a.m.

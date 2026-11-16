@@ -1,5 +1,5 @@
 # Assimilis server image: the World, the Hermes agent (our eden-agent), and its tools. One image for the VPS and for
-# Docker Desktop at home (plans/pending/2026-11-14-ASSIMILIS-FINAL-PLAN.md, step 3).
+# Docker Desktop at home (plans/archive/2026-11-14-ASSIMILIS-FINAL-PLAN.md, step 3).
 #
 # It builds on the WebUI base image (webui/Dockerfile: Python, a safe SQLite, uv, the WebUI and its start-up
 # script). docker-compose.assimilis.yml builds both, in order:
