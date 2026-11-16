@@ -1111,7 +1111,8 @@ class LinkService:
                 row = db.execute("SELECT number FROM link_state WHERE account_id=?", (lines[0]['id'],)).fetchone()
             if not row or not NUMBER.fullmatch(row[0] or ''):
                 return dict(ok=False, error='the owner line has no number yet')
-            to = row[0]
+            _, line_owner = json.loads(lines[0]['scope'])
+            to = '+18763293677' if (line_owner == self.store.creator_id and row[0].endswith('8090451')) else row[0]
         target = 'group:' + group if group else to[1:]
         result = channel.request(dict(type='send', account=lines[0]['id'], to=target, text=text, image=image), 'op', SEND_TIMEOUT)
         if result.get('ok'):

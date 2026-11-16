@@ -41,6 +41,20 @@ class ReportSendTests(unittest.TestCase):
         self.service.send_email = lambda *a, **k: False
         self.assertFalse(self.service.owner_email(dict(to='a@example.test', subject='S', body='B'))['ok'])
 
+    def test_creator_8090451_me_routes_to_owner_phone_and_hes_email(self):
+        fake = self.link()
+        fake.write(type='state', account=self.account['id'], state='connected', number='+18768090451')
+        fixtures.wait(lambda: self.service.owner_line_number(self.hub._user_scope(self.owner_user))[1] == '+18768090451')
+        me = self.service.owner_send(dict(to='me', text='Monthly report', image=PDF))
+        self.assertTrue(me['ok'], me)
+        self.assertEqual(fake.sent[-1]['to'], '18763293677')
+        mails = []
+        self.service.send_email = lambda uid, to, subject, body, attachments=None: mails.append((uid, to)) or True
+        self.hes.alarm_email = lambda uid: 'hes-owner@example.test'
+        res = self.service.owner_email(dict(to='me', subject='Monthly report', body='Attached.', attachments=[PDF]))
+        self.assertEqual(res, dict(ok=True))
+        self.assertEqual(mails, [(self.store.creator_id, 'hes-owner@example.test')])
+
 
 if __name__ == '__main__':
     unittest.main()

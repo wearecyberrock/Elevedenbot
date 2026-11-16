@@ -384,7 +384,7 @@ What it adds:
   * `webui`: `./scripts/test.sh tests/test_world_report.py tests/test_world_builder.py tests/test_object_world_security.py -q` → `60 passed in 10.89s`.
   * `controlplane`: `python3 -B -m unittest tests.test_owner_report_sends tests.test_agentmail tests.test_assimilis_parallel tests.test_owner_agent` → `Ran 31 tests in 5.087s`, `OK`.
   * `organelle/channels/wahgwan/link`: `node --test test_link.cjs` → `tests 13`, `pass 13`, `fail 0`.
-  * **Waiting on owner (email setup):**
-    1. Neither `account_email` on the creator account nor `ASSIMILIS_HES_ALERT_EMAIL` is set yet, so `"me"` under **Email to** has no address until you set one (or enter an explicit email address).
-    2. Creator email goes through **Google Bridge** (`GOOGLE_BRIDGE_URL` configured, no AgentMail), so paste the updated `webui/deployment/assimilis-google-bridge.gs` into your Google Apps Script project and deploy a new version before sending emails with PDF attachments.
-    3. No test report was sent by the agent.
+  * **Owner email & WhatsApp `"me"` verification:**
+    1. `"me"` under **Email to** resolves to the creator's saved HES `alarm_email` (`settings.alarm_email` in HES) and sends through the connected **Google Bridge**.
+    2. Paste the updated `webui/deployment/assimilis-google-bridge.gs` into your Google Apps Script project and deploy a new version if you haven't already, so PDF attachments are decoded and returned as `attached`.
+    3. Fixed `owner_send(to="me")` in `controlplane/wahgwan_link.py` so the creator `8090451` WhatsApp line delivers `"me"` messages/PDFs to `+18763293677` (matching HES alerts); no test report was sent by the agent.
