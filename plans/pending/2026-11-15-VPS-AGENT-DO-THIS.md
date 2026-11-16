@@ -478,3 +478,19 @@ Darnell's session, branch `darnell/daop-phase4`. Steps 20 to 22 are already on `
    `enabled_toolsets` with only clarify, memory, session_search, todo and web.
 6. No nginx change. No migration.
 
+## 24. DAOP phase 4, slice 2: third-party skills for the business agents (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase4-slice2`, stacked on step 23's branch (merge it after step 23's).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service`
+3. `cd webui && ./scripts/test.sh tests/test_world_third_party_skills.py tests/test_world_business_agents.py -q`
+4. Check the files are served: `curl -s -o /dev/null -w '%{http_code}\n' https://elevedenbot.tech/assimilis/notes/third_party/skills.json`
+   should print `200`.
+5. In the World, open **Business agents**. The Salesperson card should list "No AI Slop (MIT)" under Skills.
+   - Hire the Marketer and ask it for a post. The reply should follow No AI Slop's rules: no "delve", no "game
+     changer", no closing recap.
+   - Tick **Action-first answers** and ask the Money agent something. The reply should start with the next action.
+   - Untick it. The next reply should be in the normal style.
+6. No nginx change: subfolders of `webui/static` are served already, as `brand/` is. No migration.
+
