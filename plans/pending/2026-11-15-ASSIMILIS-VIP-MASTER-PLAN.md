@@ -52,6 +52,23 @@ Licences were read from each repo's own licence file on 2026-11-16 (default bran
 Shakir's answer on the skills (2026-11-16): "use the skills they are verified", each as an Assimilis skill used
 actively like any other skill.
 
+## Shakir's decisions (2026-11-16): add everything
+> everything should be added cause everything is already tested the most is that some opensource will make my code
+> opensorce in that case they are plugins that work perfectly and nativly in assimlis as plugin objects but can be
+> remove or added.
+
+1. **Every repo in the table above is added to Assimilis.**
+2. Code whose licence would make Assimilis open source (AppFlowy, VoiceStudio, OpenProject) comes in as **plugin
+   objects**. They work perfectly and natively in Assimilis, and they can be removed or added.
+3. **Book to Skill:** add it.
+4. **Open SEO (`every-app/open-seo`) vs OpenSEO (`duckduckdeploy/openseo`):** choose the best one and add it.
+5. **AI Job Search:** add it (`MadsLorentzen/ai-job-search`, the repo Shakir listed).
+6. **"Grok Bot" means `wearecyberrock/all-agents-in-one`.** That is what the Main Object dashboard should be. The
+   Main Object already exists, so remake it in that dashboard's style, changed to fit Assimilis and the data
+   Assimilis provides.
+7. **Assimilis is not server-only software. It is mainly desktop.** Build for the desktop app first; the server is
+   optional.
+
 ---
 
 ## Shakir's original message (word for word)
