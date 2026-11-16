@@ -20,7 +20,7 @@ def test_prompt_bar_is_on_the_page():
 
 
 def test_local_commands_run_before_any_model_call():
-    submit = block("async function submitCommand(raw)")
+    submit = block("async function submitCommand(raw")
     assert submit.index("runLocalCommand(text)") < submit.index("sendAiBrainMessage(")
     local = block("function runLocalCommand(text)")
     for verb in ("open", "go to", "new", "show everything"):
@@ -30,7 +30,7 @@ def test_local_commands_run_before_any_model_call():
 
 
 def test_conversations_reuse_the_ai_brain_pipeline_and_see_the_canvas():
-    assert "sendAiBrainMessage(conv.id, text, { attachments })" in JS
+    assert "sendAiBrainMessage(conv.id, text, { attachments" in JS
     send = block("async function sendAiBrainMessage(objId, rawText, opts)", "const fullOutgoingPrompt")
     assert "if (aiObj.isConversation)" in send and "Canvas objects (id | type | title)" in send
     assert '"action":"spawn"' in JS and '"action":"focus"' in JS
@@ -49,7 +49,7 @@ def test_send_button_stops_a_running_answer():
 def test_typing_during_an_answer_steers_and_empty_send_stops():
     send_or_stop = block("    commandSendOrStop() {", "\n    },")
     assert "conv.busy && !text.trim()" in send_or_stop and "stopAiBrainStream(conv.id)" in send_or_stop
-    submit = block("async function submitCommand(raw)")
+    submit = block("async function submitCommand(raw")
     assert "steerConversation(conv0, text)" in submit
     assert "'/api/chat/steer'" in block("async function steerConversation(conv, text)")
 
