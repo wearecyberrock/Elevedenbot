@@ -139,6 +139,10 @@ animation and mascot must stay true to it.
     4. the plugin code is **changed to fit our object design**: it plugs in as an Assimilis object (World object
        with its ports, wires and canvas card, the same way our own objects work), so changed code can be entered
        and swapped with ease.
+    5. its **GUI and code are changed to work natively with Assimilis**, and **Expand** on the object opens the
+       plugin's full GUI;
+    6. it is **named after the software plus "assimilated"**, like `OpenCode · assimilated` and
+       `Open Design · assimilated`.
   * **Roamies exception:** Roamies (AGPL; our fork is `wearecyberrock/Roamies`) may be used with its **real code**
     as an external plugin under the rules above. Change the fork as much as needed so it works perfectly with
     Assimilis, keep the fork public, and **never copy Roamies code into base Assimilis** (the desktop app, the
