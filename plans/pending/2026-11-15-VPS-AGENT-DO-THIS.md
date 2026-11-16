@@ -409,6 +409,16 @@ What it adds:
     1. `"me"` under **Email to** resolves to the creator's saved HES `alarm_email` (`settings.alarm_email` in HES) and sends through the connected **Google Bridge**.
     2. Paste the updated `webui/deployment/assimilis-google-bridge.gs` into your Google Apps Script project and deploy a new version if you haven't already, so PDF attachments are decoded and returned as `attached`.
     3. Fixed `owner_send(to="me")` in `controlplane/wahgwan_link.py` so the creator `8090451` WhatsApp line delivers `"me"` messages/PDFs to `+18763293677` (matching HES alerts); no test report was sent by the agent.
+* **Steps 18, 20, 21 & 22 (DAOP Phases 1 slice 2, 2 slices 1–2, 3 slice 1 — Main Object, roles editor, Easy Setup) — passed:** Merged `origin/main` (`8b55bdd8`, preserving `5751ac69` `sendMediaAsDocument` in `organelle/channels/wahgwan/link/link.cjs`), applied `chmod -R a+rX`, and restarted `assimilis-accounts.service` (`active`) and `assimilis-webui.service` (`active`, World cache `0.48.9`).
+  * `controlplane`: `../webui/.venv/bin/python -m pytest tests/test_business_roles.py tests/test_business.py tests/test_role_api.py -q` → `18 passed in 7.08s`.
+  * `webui`: `./scripts/test.sh tests/test_world_main_object.py tests/test_world_manager.py tests/test_object_world_business.py tests/test_world_roles.py tests/test_world_builder.py tests/test_world_easy_setup.py tests/test_object_world_prompt.py -q` → `73 passed in 10.34s`.
+  * `organelle/channels/wahgwan/link`: `node --test test_link.cjs` → passed (`LINK_TESTS_OK`).
+  * Verified `main_object.snapshot()` returns live `money`, `agents`, `health` (`services_failed: []`), and `security` (`/var/lib/assimilis-sekki/last.json`, `available: True`).
+  * **Waiting on owner (browser live checks):** UI checks for People role editor/Activity log (step 20), Main Object cards + `"Do it for me"` (steps 18/21), and Easy Setup `setup` → Restaurant canvas generation (step 22).
+* **Steps 23 & 24 (DAOP Phase 4 slices 1–2 — Business agents & third-party skills) — passed:** Fast-forwarded `/opt/assimilis` to `0d9fe63c`, applied `chmod -R a+rX` to `webui/static`, `webui/tests`, and `plans`, and restarted `assimilis-webui.service` (`active`, World cache `v0.48.11`).
+  * `webui`: `./scripts/test.sh tests/test_world_third_party_skills.py tests/test_world_business_agents.py tests/test_world_easy_setup.py tests/test_object_world_prompt.py -q` → `29 passed in 6.25s`.
+  * Served static checks: `https://elevedenbot.tech/assimilis/static/third_party/skills.json` → `200`, `https://elevedenbot.tech/static/third_party/skills.json` → `200`, `https://elevedenbot.tech/assimilis/static/assimilis-business-agents.json` → `200` (unauthenticated `/assimilis/notes/...` redirects `302` via owner gate; `notes.html` `<base href="/assimilis/static/">` resolves relative fetches to `/assimilis/static/...`).
+  * **Waiting on owner (browser live checks):** `business agents` → Hire Money agent / Daily money report / `hire a salesperson`, Salesperson `No AI Slop (MIT)` skill, and **Action-first answers** toggle.
 
 ## 20. DAOP phase 1, slice 2: the role editor, role rules in members' Worlds, and the activity log (added 2026-11-16)
 

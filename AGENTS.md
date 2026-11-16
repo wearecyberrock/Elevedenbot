@@ -125,11 +125,12 @@ animation and mascot must stay true to it.
   * Still always: changes reach `main` only through Shakir (he merges or pushes them); the server is deployed only
     from git (never SSH/SCP/tar); no secrets or tokens are committed; device tokens are created only by the owner.
 
-* **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`) and **complete all phases (Phases 0–8)** in order before starting or prioritizing any other feature work.
+* **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`), the only plan. Follow the order in its **DAOP correction** section: finish Roamies first, then the 9 free swaps, then **all phases (Phases 0–8)** in order.
 * Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP first.
 * **Integration Licence Rule (for Darnell's Claude & all agents):** If any software being integrated does not have a licence that lets us sell Assimilis and keep base Assimilis completely our own: (1) use **REA**, (2) implement the needed capability natively in our **skills**, or **(3 — Preferred) wire/adapt it as a separate external plugin/object boundary rather than part of Assimilis base code**, so plugin objects never affect Assimilis's licence.
-  * **How a plugin stays legally separate (Shakir, 2026-11-16):** we may assimilate any code, **including code with
-    no licence**, and rework it to fit Assimilis perfectly, as long as:
+  * **Code with no licence (Shakir, 2026-11-16):** code it in directly, like MIT or Apache code.
+  * **How a plugin stays legally separate (Shakir, 2026-11-16):** we may assimilate AGPL or GPL code and rework it
+    to fit Assimilis perfectly, as long as:
     1. it runs as its **own program**, and Assimilis talks to it only over a connection (HTTP API, MCP, command
        line, IPC). It is never imported, linked or loaded inside Assimilis's own code or process;
     2. the plugin **keeps its own licence**: for AGPL/GPL code, our changed version is published in its own public
@@ -138,6 +139,10 @@ animation and mascot must stay true to it.
     4. the plugin code is **changed to fit our object design**: it plugs in as an Assimilis object (World object
        with its ports, wires and canvas card, the same way our own objects work), so changed code can be entered
        and swapped with ease.
+    5. its **GUI and code are changed to work natively with Assimilis**, and **Expand** on the object opens the
+       plugin's full GUI;
+    6. it is **named after the software plus "assimilated"**, like `OpenCode · assimilated` and
+       `Open Design · assimilated`.
   * **Roamies exception:** Roamies (AGPL; our fork is `wearecyberrock/Roamies`) may be used with its **real code**
     as an external plugin under the rules above. Change the fork as much as needed so it works perfectly with
     Assimilis, keep the fork public, and **never copy Roamies code into base Assimilis** (the desktop app, the

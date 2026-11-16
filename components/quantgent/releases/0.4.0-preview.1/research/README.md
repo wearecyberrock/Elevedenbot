@@ -1,6 +1,6 @@
 # Quantgent research: the trading plan's research layer
 
-Pure, deterministic Python (standard library only) for `plans/pending/2026-11-premium-trading-system.md`.
+Pure, deterministic Python (standard library only) for `plans/archive/2026-11-premium-trading-system.md`.
 It is part of Quantgent (`organelle/quantgent/`): the Node service executes and enforces risk; this layer
 decides, with evidence, whether anything is worth giving it. The AI never decides; it may only explain
 these results.

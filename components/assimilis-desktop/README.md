@@ -1,7 +1,7 @@
 # Assimilis Desktop
 
 Assimilis on your computer. It is our own clean-room build of a desktop companion, written from a plain description
-of the behaviour only (see `plans/pending/2026-11-14-assimilis-desktop-cleanroom.md`). It contains no code from
+of the behaviour only (see `plans/archive/2026-11-14-assimilis-desktop-cleanroom.md`). It contains no code from
 Roamies or any other AGPL project.
 
 ## Download

@@ -1,4 +1,4 @@
-// Assimilis Desktop (clean-room, own code; plans/pending/2026-11-14-assimilis-desktop-cleanroom.md).
+// Assimilis Desktop (clean-room, own code; plans/archive/2026-11-14-assimilis-desktop-cleanroom.md).
 // Three kinds of window:
 //   * the character: a small transparent window that floats above everything (the icon: tentacles > eye > tentacles),
 //   * the quick box: type or hold to talk, the answer shows under it,
