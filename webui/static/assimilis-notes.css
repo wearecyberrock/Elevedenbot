@@ -3013,6 +3013,7 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .main-alert.over { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .main-chat { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .main-chat .o-input { flex: 1; min-width: 0; }
+.main-doit { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8em; color: var(--muted); white-space: nowrap; cursor: pointer; }
 .main-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 12px; align-content: start; }
 .main-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); min-width: 0; }
 .main-card.wide { grid-column: 1 / -1; }
@@ -3022,6 +3023,8 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .main-big span, .main-na { font-size: 0.8em; color: var(--dim); }
 .main-line { display: flex; justify-content: space-between; gap: 10px; font-size: 0.84em; color: var(--muted); min-width: 0; }
 .main-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main-link { width: 100%; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.main-link:hover span { color: var(--text); text-decoration: underline; }
 .main-line b { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .main-line b.on { color: var(--ok); }
 .main-line b.bad, .main-fig b.bad { color: var(--danger); }

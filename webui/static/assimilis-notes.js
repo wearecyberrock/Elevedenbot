@@ -3534,8 +3534,12 @@
     aiObj._failures = [];
     return `\n[Assimilis TPU: your last ${f.length} canvas actions failed: ${f.slice(-3).join(' | ')}. Do not repeat them. Check the object ids in the canvas index and the fields each action takes, try another way, or ask one short question.]\n`;
   }
+  // "Do it for me": the agent makes the change itself, and its builds skip the plan card for that turn.
+  const DO_IT_FOR_ME = `\n[Do it for me: the user wants you to make this change on the canvas yourself, now. Use CANVAS_MUTATE: one "build" for a whole system, "set_up_business" for a business kit, "spawn", "connect" and the edit actions for smaller changes. Do not ask them to do it by hand. Then say in one or two sentences what you built or changed.]\n`;
+  let autoBuildTurn = false;
   function processAiStreamMutations(aiObj, assistantMsg) {
     if (!assistantMsg || !assistantMsg.content) return;
+    autoBuildTurn = Boolean(aiObj && aiObj._doItForMe);
     const re = /<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi;
     let match;
     const appliedList = assistantMsg.appliedMutations = assistantMsg.appliedMutations || [];
@@ -3573,6 +3577,7 @@
         aiObj._failures = (aiObj._failures || []).concat([String(err && err.message || err).slice(0, 200)]).slice(-6);
       }
     }
+    autoBuildTurn = false;
   }
 
   // Which objects a reply changed (the targets of its mutations and anything it created), so the
@@ -3851,6 +3856,7 @@
     if (!userText || aiObj.busy) return;
     if (inputEl) inputEl.value = '';
     aiObj.draft = '';
+    aiObj._doItForMe = Boolean(opts && opts.doItForMe);   // this turn's builds run without the plan card
 
     // Gather wired objects context. A wired TPU prepares only what is relevant
     // to this message (and may choose the model).
@@ -3925,7 +3931,7 @@
       ? `[Assimilis Object World — Wired Context (${contextSummaries.length} connected object${contextSummaries.length === 1 ? '' : 's'})]\n` +
         contextSummaries.join('\n\n') +
         `\n[/Assimilis Object World — Wired Context]\n` +
-        tpuPrune(mutationInstructions, userText) + tpuLoopNudge(aiObj) +
+        tpuPrune(mutationInstructions, userText) + tpuLoopNudge(aiObj) + (aiObj._doItForMe ? DO_IT_FOR_ME : '') +
         `\nUser message:\n` + userText
       : userText;
 
@@ -6203,7 +6209,7 @@
     return null;
   }
 
-  async function submitCommand(raw) {
+  async function submitCommand(raw, opts) {
     const text = String(raw || '').trim() || (stagedFiles.length ? 'Here are some files.' : '');
     if (!text) return;
     const input = document.getElementById('cmdInput');
@@ -6233,7 +6239,7 @@
         return;
       }
     }
-    await sendAiBrainMessage(conv.id, text, { attachments });
+    await sendAiBrainMessage(conv.id, text, { attachments, doItForMe: Boolean(opts && opts.doItForMe) });
     renderCommandPanel();
   }
 
@@ -7371,7 +7377,30 @@
     catch (e) { mainData.set(obj.id, { _error: e.message || String(e), _at: Date.now() }); }
     refreshObjectBody(obj.id);
   }
-  function mainUsd(v) { const n = Number(v) || 0; return '$' + (n >= 100 ? Math.round(n) : n.toFixed(2)); }
+  function mainUsd(v) { const n = Number(v) || 0, a = Math.abs(n); return (n < 0 ? '-$' : '$') + (a >= 100 ? Math.round(a) : a.toFixed(2)); }
+  function mainWhen(iso) { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''; }
+  // Takings and costs from this canvas's own records, by each row's date: paid sales, paid invoices, expenses.
+  function mainBizMoney(now) {
+    const t = new Date(now || Date.now());
+    const pad = (n) => String(n).padStart(2, '0');
+    const today = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`, month = today.slice(0, 7);
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+    const out = { today: 0, month: 0, costs: 0, sources: 0 };
+    state.objects.filter((o) => o.type === 'records' && ['sales', 'invoices', 'expenses'].includes(o.template)).forEach((o) => {
+      out.sources += 1;
+      (o.rows || []).forEach((r) => {
+        if (o.template === 'expenses') { if (String(r.date || '').slice(0, 7) === month) out.costs += num(r.amount); return; }
+        if (String(r.status || '').toLowerCase() !== 'paid') return;
+        const day = String((o.template === 'sales' ? r.date : r.issued) || '').slice(0, 10);
+        if (day === today) out.today += num(r.total);
+        if (day.slice(0, 7) === month) out.month += num(r.total);
+      });
+    });
+    return out;
+  }
+  // "Do it for me" (on by default): the Main Object's chat asks the agent to make the change on the canvas itself.
+  const MAIN_DOIT_KEY = 'assimilis.main.doItForMe';
+  function mainDoIt() { try { return localStorage.getItem(MAIN_DOIT_KEY) !== 'off'; } catch (_) { return true; } }
   function mainCount(v) { const n = Number(v) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); }
   function mainClock(sec) { try { return new Date(sec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } }
   function mainOff(section) { return !section || section.unavailable; }
@@ -7384,19 +7413,35 @@
     const ready = d && !d._error && d.at;
     const na = '<div class="main-na">Not available on this machine</div>';
     const wait = '<div class="main-na">Loading…</div>';
-    const m = ready ? d.money : null, a = ready ? d.agents : null, h = ready ? d.health : null;
-    const money = !ready ? wait : mainOff(m) ? na : `<div class="main-big"><b>${mainUsd(m.today.cost)}</b><span>AI spend today · ${mainCount(m.today.tokens)} tokens</span></div>
-      <div class="main-line"><span>This month</span><b>${mainUsd(m.month.cost)} · ${mainCount(m.month.tokens)} tokens</b></div>
-      ${(m.top_models || []).map((x) => `<div class="main-line small"><span>${escHtml(x.model)}</span><b>${mainUsd(x.cost)}</b></div>`).join('')}`;
+    const m = ready ? d.money : null, a = ready ? d.agents : null, h = ready ? d.health : null, sec = ready ? d.security : null;
+    const bm = mainBizMoney();
+    const aiMonth = m && !mainOff(m) ? Number(m.month.cost) || 0 : 0;
+    const takings = bm.sources ? `<div class="main-line"><span>Takings today · this month</span><b>${mainUsd(bm.today)} · ${mainUsd(bm.month)}</b></div>
+      <div class="main-line"><span>Costs this month</span><b>${mainUsd(bm.costs)}</b></div>
+      <div class="main-line"><span>After costs and AI this month</span><b class="${bm.month - bm.costs - aiMonth < 0 ? 'bad' : ''}">${mainUsd(bm.month - bm.costs - aiMonth)}</b></div>`
+      : '<div class="main-line small"><span>Takings and costs show here once this canvas has Sales, Invoices or Expenses records</span></div>';
+    const money = (!ready ? wait : mainOff(m) ? na : `<div class="main-big"><b>${mainUsd(m.today.cost)}</b><span>AI spend today · ${mainCount(m.today.tokens)} tokens</span></div>
+      <div class="main-line"><span>AI this month</span><b>${mainUsd(m.month.cost)} · ${mainCount(m.month.tokens)} tokens</b></div>
+      ${(m.top_models || []).map((x) => `<div class="main-line small"><span>${escHtml(x.model)}</span><b>${mainUsd(x.cost)}</b></div>`).join('')}`) + takings;
+    const brains = state.objects.filter((o) => o.type === 'ai');
+    const working = brains.filter((o) => o.busy);
+    const live = `<div class="main-line"><span>AI brains on this canvas</span><b class="${working.length ? 'on' : ''}">${brains.filter((o) => !o.isConversation).length} · ${working.length} working now</b></div>
+      ${working.slice(0, 4).map((o) => o.isConversation ? `<div class="main-line small"><span>${escHtml(o.title || 'Chat')}</span><b class="on">answering</b></div>`
+        : `<button class="main-line small main-link" onclick="AssimilisWorld.flyTo('${o.id}')"><span>${escHtml(o.title || 'AI brain')}</span><b class="on">working</b></button>`).join('')}`;
+    const security = !ready ? wait : mainOff(sec) ? na : !sec.available ? '<div class="main-na">No security check has run on this machine yet</div>'
+      : `<div class="main-line"><span>Last check</span><b class="${sec.found_count ? 'bad' : 'on'}">${sec.found_count ? sec.found_count + ' found' : 'All clear'}</b></div>
+      ${(sec.found || []).slice(0, 3).map((f) => `<div class="main-line small"><span>${escHtml(f)}</span></div>`).join('')}
+      <div class="main-line small"><span>Checked</span><b>${escHtml(mainWhen(sec.at) || '·')}</b></div>${sec.next ? `<div class="main-line small"><span>Next check</span><b>${escHtml(mainWhen(sec.next))}</b></div>` : ''}
+      <div class="main-actions"><button class="o-btn" onclick="AssimilisWorld.spawnApp('chappa')">Open Sekki</button></div>`;
     const recs = state.objects.filter((o) => o.type === 'records');
     const figures = recs.slice(0, 6).map((o) => {
       const sums = recordsSummary(recordsTemplate(o), o.rows || []).slice(0, 2);
       return `<button class="main-fig" onclick="AssimilisWorld.flyTo('${o.id}')"><span>${escHtml(o.title)}</span>${sums.map((x) => `<b class="${x.bad ? 'bad' : ''}">${escHtml(x.text)} <small>${escHtml(x.label)}</small></b>`).join('')}</button>`;
     }).join('') || '<div class="main-na">No business records on this canvas yet. Ask for one below, such as "set up a shop".</div>';
-    const agents = !ready ? wait : mainOff(a) ? na : `<div class="main-line"><span>Full Auto</span><b class="${a.full_auto ? 'on' : ''}">${a.full_auto ? 'On' : 'Off'}</b></div>
+    const agents = live + (!ready ? wait : mainOff(a) ? na : `<div class="main-line"><span>Full Auto</span><b class="${a.full_auto ? 'on' : ''}">${a.full_auto ? 'On' : 'Off'}</b></div>
       <div class="main-line"><span>Scheduled jobs</span><b>${a.jobs_on} on · ${a.jobs} in all</b></div>
       ${(a.runs || []).slice(0, 5).map((r) => `<div class="main-line small"><span>${escHtml(r.kind)} · ${escHtml(r.target || '')}</span><b class="${r.result === 'ok' ? '' : 'bad'}">${escHtml(r.result || '')}</b></div>`).join('') || '<div class="main-na">No object runs yet</div>'}
-      <div class="main-actions"><button class="o-btn" onclick="AssimilisWorld.mainOpen('tasks')">Jobs</button><button class="o-btn" onclick="AssimilisWorld.mainOpen('agents')">Agents</button></div>`;
+      <div class="main-actions"><button class="o-btn" onclick="AssimilisWorld.mainOpen('tasks')">Jobs</button><button class="o-btn" onclick="AssimilisWorld.mainOpen('agents')">Agents</button></div>`);
     const plan = !ready ? wait : !Array.isArray(d.plan) ? na : (d.plan.map((p) => `<div class="main-line"><span>${escHtml(p.name)}</span><b>${escHtml(mainClock(p.at))}</b></div>`).join('')
       || '<div class="main-na">Nothing scheduled for the rest of today</div>');
     const alerts = !ready ? '' : (d.alerts || []).map((x) => `<span class="main-alert ${x.level === 'over' ? 'over' : 'warn'}">${escHtml(x.text)}</span>`).join('');
@@ -7411,12 +7456,13 @@
       <div class="biz-hq-head"><img src="brand/assimilis-icon-64.png" alt="" width="36" height="36"><div><b>${escHtml(obj.title)}</b><span>${who}${d && d._error ? ' · could not load: ' + escHtml(d._error) : ''}</span></div><span class="aw-spacer"></span>
         <button class="o-btn" title="Refresh" aria-label="Refresh the Main Object" onclick="AssimilisWorld.mainRefresh('${obj.id}')">${svgIcon('history', 13)}</button></div>
       ${alerts ? `<div class="main-alerts" role="status">${alerts}</div>` : ''}
-      <form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
+      <form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
       <div class="o-scroll main-grid">
         ${mainCard('Money', 'trend', money)}
         ${mainCard('Agents and tasks', 'nodes', agents)}
         ${mainCard("Today's plan", 'history', plan)}
         ${mainCard('Connections', 'plug', health)}
+        ${mainCard('Security', 'shield', security)}
         ${mainCard('Business figures', 'chart', `<div class="main-figs">${figures}</div>`, true)}
         ${mainCard('Start from a template', 'layers', `<div class="main-actions wrap">${shortcuts}</div>`, true)}
       </div>
@@ -7428,6 +7474,9 @@
     if (d.money && !d.money.unavailable) out.push(`AI spend today ${mainUsd(d.money.today.cost)} (${mainCount(d.money.today.tokens)} tokens); this month ${mainUsd(d.money.month.cost)}.`);
     if (d.agents && !d.agents.unavailable) out.push(`Full Auto ${d.agents.full_auto ? 'on' : 'off'}; ${d.agents.jobs_on} of ${d.agents.jobs} scheduled jobs on.`);
     if (Array.isArray(d.plan) && d.plan.length) out.push("Today: " + d.plan.map((p) => `${mainClock(p.at)} ${p.name}`).join('; ') + '.');
+    const bm = mainBizMoney();
+    if (bm.sources) out.push(`Takings today ${mainUsd(bm.today)}, this month ${mainUsd(bm.month)}; costs this month ${mainUsd(bm.costs)}.`);
+    if (d.security && d.security.available) out.push(d.security.found_count ? `Security check found ${d.security.found_count} issue(s).` : 'Last security check: all clear.');
     if ((d.alerts || []).length) out.push('Alerts: ' + d.alerts.map((x) => x.text).join('; ') + '.');
     const biz = hqReport();
     if (biz) out.push(biz);
@@ -10429,7 +10478,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   const pendingPlans = new Map();      // plan key -> blueprint, waiting for "Build it"
   const builtPlans = new Set();
 
-  function autoBuildPreferred() { try { return localStorage.getItem(AUTOBUILD_KEY) === 'on'; } catch (_) { return false; } }
+  function autoBuildPreferred() { if (autoBuildTurn) return true; try { return localStorage.getItem(AUTOBUILD_KEY) === 'on'; } catch (_) { return false; } }
   function planKey(text) { let h = 5381; const s = String(text); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return 'plan-' + h.toString(36); }
 
   function blueprintFromMutation(mut) {
@@ -15849,7 +15898,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     flyTo(objId) { return flyToObject(objId); },
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
-    mainAsk(form) { const q = form && form.q ? String(form.q.value || '').trim() : ''; if (!q) return; form.q.value = ''; submitCommand(q); },
+    mainAsk(form) {
+      const q = form && form.q ? String(form.q.value || '').trim() : ''; if (!q) return;
+      form.q.value = '';
+      submitCommand(q, { doItForMe: Boolean(form.doit ? form.doit.checked : mainDoIt()) });
+    },
+    mainDoIt(on) { try { localStorage.setItem(MAIN_DOIT_KEY, on ? 'on' : 'off'); } catch (_) {} },
     mainOpen(type) {
       if (!TYPE_META[type]) return;
       const found = state.objects.find((o) => o.type === type);

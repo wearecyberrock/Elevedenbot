@@ -370,3 +370,21 @@ cd /opt/assimilis/webui && ./scripts/test.sh tests/test_world_main_object.py tes
   * Verified `./scripts/test.sh tests/test_device_link.py tests/test_episode_pilot.py tests/test_episode_bridge.py tests/test_full_auto.py -q` → `38 passed in 7.41s`.
   * **Waiting on owner:** Create the device token in World → Settings → Devices (`"Darnell Mac (episode bridge)"`) and share it privately (no token created on the server).
 * **Step 17 (DAOP phase 1, slice 1 — PR #20) — passed:** Fast-forwarded `main` with `949132e4` + `628f4434` (DAOP first before anything else), restarted `assimilis-accounts.service` (`active`) and `assimilis-shared-models.service` (`active`), verified `test_business*.py` (`Ran 14 tests in 4.374s`, `OK`) and `test_shared_*.py` (`Ran 41 tests in 9.358s`, `OK`).
+
+## 21. DAOP phase 2, slice 2: security, takings and "Do it for me" on the Main Object (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase2-slice2`, built on step 18's branch (draft PR on top of #21). After both
+are merged to `main`:
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service`
+3. `cd webui && ./scripts/test.sh tests/test_world_main_object.py tests/test_world_builder.py tests/test_object_world_business.py -q`
+4. In the World, open the Main Object (type `main`):
+   - **Security** shows Sekki's last check (from `/var/lib/assimilis-sekki/last.json`) and the next one. A finding also
+     shows as a red alert at the top. Open Sekki opens Chappa.
+   - **Money** shows takings and costs when the canvas has Sales, Invoices or Expenses records.
+   - **Agents and tasks** shows the AI brains on the canvas and which are working.
+5. With "Do it for me" ticked, type "make me a stock tracker" in the Main Object's chat. The agent should build it
+   straight away (no "Build it" card), and Undo should take it back in one step.
+6. No nginx change and no migration. The snapshot only reads Sekki's file; it runs no Sekki commands.
+
