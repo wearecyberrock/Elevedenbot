@@ -315,6 +315,27 @@ systemctl is-active assimilis-accounts.service assimilis-shared-models.service
 ```
 3. **Nothing else.** No nginx change, no data migration. Record the result under "Rollout status".
 
+## 18. DAOP phase 2, slice 1: the Main Object (added 2026-11-16)
+What changed: a new World object, the Main Object, the dashboard every new canvas starts with (chat, AI spend, agents
+and jobs, today's plan, alerts, connection health, business figures, template shortcuts). It reads one read-only
+snapshot, `POST /api/world/main` (`webui/api/main_object.py`). World assets are now `?v=0.48.4`.
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+1. **Restart the WebUI.**
+```bash
+sudo systemctl restart assimilis-webui.service
+systemctl is-active assimilis-webui.service
+```
+2. **Tests.**
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_world_main_object.py tests/test_world_manager.py tests/test_object_world_business.py -q
+```
+3. **Check it in the World.** Open the World, type `main` in the prompt bar (or + → Main Object). The cards should show
+   today's AI spend, Full Auto, the scheduled jobs, the services and the server under Connections. A card that says
+   "Not available on this machine" names a source that failed; record which one.
+4. **Nothing else.** No nginx change, no data migration. Record the result under "Rollout status".
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).
@@ -388,3 +409,53 @@ What it adds:
     1. `"me"` under **Email to** resolves to the creator's saved HES `alarm_email` (`settings.alarm_email` in HES) and sends through the connected **Google Bridge**.
     2. Paste the updated `webui/deployment/assimilis-google-bridge.gs` into your Google Apps Script project and deploy a new version if you haven't already, so PDF attachments are decoded and returned as `attached`.
     3. Fixed `owner_send(to="me")` in `controlplane/wahgwan_link.py` so the creator `8090451` WhatsApp line delivers `"me"` messages/PDFs to `+18763293677` (matching HES alerts); no test report was sent by the agent.
+
+## 20. DAOP phase 1, slice 2: the role editor, role rules in members' Worlds, and the activity log (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase1-slice2` (draft PR). After Shakir merges it to `main`:
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. Restart both services so the accounts service and the World load the new code:
+   `sudo systemctl restart assimilis-accounts.service assimilis-webui.service`
+3. Run the tests:
+   `cd controlplane && ../webui/.venv/bin/python -m pytest tests/test_business_roles.py tests/test_business.py tests/test_role_api.py -q`
+   `cd webui && ./scripts/test.sh tests/test_world_roles.py tests/test_world_builder.py tests/test_object_world_business.py -q`
+4. In the World, signed in as a business owner: open People, edit a position, pick a tier (the fields fill from the
+   template), save, and check the position shows the tier and its summary. Then check Activity lists the change.
+5. Signed in as a staff member on a guest position: adding an object should be refused with "Your role (guest) does
+   not allow…", and an agent build should say it is waiting for the owner. The owner's Activity should show both.
+6. No nginx change. No migration: audit rows go in the existing `audit` table.
+
+## 21. DAOP phase 2, slice 2: security, takings and "Do it for me" on the Main Object (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase2-slice2`, built on step 18's branch (draft PR on top of #21). After both
+are merged to `main`:
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service`
+3. `cd webui && ./scripts/test.sh tests/test_world_main_object.py tests/test_world_builder.py tests/test_object_world_business.py -q`
+4. In the World, open the Main Object (type `main`):
+   - **Security** shows Sekki's last check (from `/var/lib/assimilis-sekki/last.json`) and the next one. A finding also
+     shows as a red alert at the top. Open Sekki opens Chappa.
+   - **Money** shows takings and costs when the canvas has Sales, Invoices or Expenses records.
+   - **Agents and tasks** shows the AI brains on the canvas and which are working.
+5. With "Do it for me" ticked, type "make me a stock tracker" in the Main Object's chat. The agent should build it
+   straight away (no "Build it" card), and Undo should take it back in one step.
+6. No nginx change and no migration. The snapshot only reads Sekki's file; it runs no Sekki commands.
+
+## 22. DAOP phase 3, slice 1: the Easy Setup object (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase3`, stacked on step 21's branch (merge #21, then Phase 2 slice 2, then
+this one).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service`
+3. `cd webui && ./scripts/test.sh tests/test_world_easy_setup.py tests/test_world_main_object.py -q`
+4. In the World, signed in as a business owner, on a new canvas, type `setup`:
+   - Fill in a business: type Restaurant, two positions, Allow some.
+   - Press **Generate my canvas**. You should get the Main Object, the restaurant records with memory and an AI
+     brain, and the two positions in People with their tiers. The business profile should be in memory.
+   - The result should list what was done and what is left to connect.
+   - Press Generate again. Nothing should be added twice.
+5. No nginx change. No migration.
+

@@ -18292,6 +18292,17 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_manager.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/main":
+        # The Main Object (DAOP phase 2): one read-only snapshot for the dashboard every canvas starts from.
+        from api import main_object
+
+        try:
+            _ensure_agent_cron_import_path()
+            crons = _cron_jobs_cross_profile(_get_active_profile_name() or "default")[0]
+        except Exception:
+            crons = []                  # no agent cron package here: the Main Object shows no scheduled jobs
+        return j(handler, main_object.snapshot(crons))
+
     if parsed.path == "/api/device-link":
         # The agent link: the owner's devices (VPS, desktop, phone) send each other commands; Ask mode by default.
         from api import device_link
