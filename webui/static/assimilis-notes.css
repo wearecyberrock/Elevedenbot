@@ -3044,6 +3044,21 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .setup-choices small { color: var(--muted); }
 .setup-result { display: grid; gap: 4px; }
 .setup-result .bad { color: var(--warn, #d9a441); }
+/* Business agents (DAOP phase 4): role agents with KPIs and guardrails. */
+.crew-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; padding: 12px; align-content: start; }
+.crew-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); min-width: 0; }
+.crew-card.hired { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.crew-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.crew-head b { font-size: 0.95em; color: var(--text); }
+.crew-state { font-size: 0.72em; padding: 1px 7px; border-radius: 999px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.crew-soul { font-size: 0.8em; color: var(--muted); }
+.crew-kpis, .crew-guard { display: flex; flex-wrap: wrap; gap: 4px; }
+.crew-kpi { font-size: 0.74em; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+.crew-kpi b { color: var(--text); font-variant-numeric: tabular-nums; }
+.crew-kpi.bad b { color: var(--danger); }
+.crew-kpi.dim { opacity: 0.7; }
+.crew-skills { font-size: 0.74em; color: var(--muted); }
+.crew-guard span { display: inline-flex; align-items: center; gap: 3px; font-size: 0.72em; color: var(--dim, var(--muted)); }
 .main-doit { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8em; color: var(--muted); white-space: nowrap; cursor: pointer; }
 .main-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 12px; align-content: start; }
 .main-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); min-width: 0; }
