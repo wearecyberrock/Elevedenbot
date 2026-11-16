@@ -9,6 +9,11 @@ Everyone else is refused. Owners can do everything in their business. Staff get
 what their position allows, per collection: none, read, add or edit. A member
 with no position sees nothing (fail closed).
 
+Roles (DAOP phase 1): a position the owner makes with a tier (admin, manager, staff or guest) also carries a role
+policy from role_policy.py: models, budget, scopes, objects, templates, approval level and canvas type. The
+shared-model ledger enforces the models and budget on the server. Admin-tier members can also read the people list
+and the business's audit log; only the owner changes anything.
+
 Records use the same engine as Assimilis World (webui/api/world_records.py), in a
 folder per business. The directory lets a business list the stock lists it wants
 others to see (item, price, in stock yes or no; never quantities, costs or
@@ -21,6 +26,8 @@ import re
 import threading
 import time
 from pathlib import Path
+
+import role_policy
 
 LEVELS = ("none", "read", "add", "edit")
 NEEDS = {"list": "none", "get": "read", "add": "add", "adjust": "add", "sell": "add",
@@ -165,14 +172,54 @@ class BusinessService:
         if not m["owner"]:
             raise PermissionError("Only the business owner can do this")
 
+    def role_of(self, m):
+        """The member's role policy, or None for the owner and for positions without a tier."""
+        if m["owner"]:
+            return None
+        role = (self._position_of(m) or {}).get("role")
+        if not role:
+            return None
+        try:
+            return role_policy.normalize(role.get("tier"), {k: v for k, v in role.items() if k != "tier"})
+        except (ValueError, AttributeError):
+            return dict(role_policy.CLOSED)
+
+    def _owner_or_admin(self, m):
+        if not m["owner"] and (self.role_of(m) or {}).get("tier") != "admin":
+            raise PermissionError("Only the business owner or an admin can see this")
+
+    def audit(self, m, limit=200):
+        """The newest audit entries made by the people of this business (owner and admin tier only)."""
+        self._owner_or_admin(m)
+        limit = max(1, min(int(limit or 200), 500))
+        with self.store.db() as db:
+            if m["business"] == "prime":
+                creator = getattr(self.store, "creator_id", None)
+                ids = [creator] if creator else []
+            else:
+                ids = [r["id"] for r in db.execute("SELECT id FROM users WHERE tenant_id=?", (m["business"],))]
+            if not ids:
+                return {"business": m["business"], "entries": []}
+            marks = ",".join("?" * len(ids))
+            rows = db.execute("SELECT a.at,a.actor,a.event,a.target,u.username FROM audit a LEFT JOIN users u ON u.id=a.actor "
+                              f"WHERE a.actor IN ({marks}) ORDER BY a.id DESC LIMIT ?", (*ids, limit)).fetchall()
+        return {"business": m["business"], "entries": [
+            {"at": r["at"], "actor": r["actor"], "username": r["username"] or "", "event": r["event"], "target": r["target"]}
+            for r in rows]}
+
     def people(self, m, actor):
-        self._owner(m)
+        self._owner_or_admin(m)
         team = self._settle(m["business"])
         with self.store.db() as db:
             rows = db.execute("SELECT id,username,display_name,role,enabled FROM users WHERE tenant_id=? ORDER BY username",
                               (m["business"],)).fetchall() if m["business"] != "prime" else []
+        def tier(r):
+            if r["role"] == "client":
+                return "owner"
+            return ((team["positions"].get(team["members"].get(r["id"], "")) or {}).get("role") or {}).get("tier", "")
         people = [{"id": r["id"], "username": r["username"], "name": r["display_name"] or r["username"], "role": r["role"],
-                   "enabled": r["enabled"] == 1, "position": "Owner" if r["role"] == "client" else team["members"].get(r["id"], "")}
+                   "enabled": r["enabled"] == 1, "position": "Owner" if r["role"] == "client" else team["members"].get(r["id"], ""),
+                   "tier": tier(r)}
                   for r in rows]
         try:
             invites = [i for i in self.store.list_invites(actor) if i.get("tenant_id") == m["business"]]
@@ -194,11 +241,16 @@ class BusinessService:
             if not isinstance(k, str) or not ACCESS_KEY_RE.match(k) or v not in LEVELS:
                 raise ValueError("Each access entry is a collection, kind:<kind> or *, with none, read, add or edit")
             clean[k] = v
+        entry = {"access": clean, "brain": str(data.get("brain") or "")[:60]}
+        if data.get("tier") not in (None, ""):
+            entry["role"] = role_policy.normalize(data.get("tier"), data.get("role"))
+        elif data.get("role") is not None:
+            raise ValueError("A role needs a tier: admin, manager, staff or guest")
         with _LOCK:
             team = self._team(m["business"])
-            team["positions"][name] = {"access": clean, "brain": str(data.get("brain") or "")[:60]}
+            team["positions"][name] = entry
             self._write(m["business"], "team.json", team)
-        self._audit(m["user"]["id"], "business.position.set", name)
+        self._audit(m["user"]["id"], "business.position.set", name + (" (" + entry["role"]["tier"] + ")" if "role" in entry else ""))
         return team["positions"][name]
 
     def delete_position(self, m, name):
@@ -342,11 +394,19 @@ class BusinessService:
             if method == "GET" and parts == ["me"]:
                 pos_name = "" if m["owner"] else self._settle(m["business"])["members"].get(m["user"]["id"], "")
                 pos = None if m["owner"] else self._team(m["business"])["positions"].get(pos_name)
+                role = self.role_of(m)
                 return 200, {"business": m["business"], "owner": m["owner"], "position": "Owner" if m["owner"] else pos_name,
                              "access": None if m["owner"] else (pos or {}).get("access", {}),
+                             "tier": "owner" if m["owner"] else (role or {}).get("tier", ""), "role": role,
                              "directory": self._read(m["business"], "directory.json", {"listed": False})}
             if method == "POST" and parts == ["records"]:
                 return self.records_op(m, body)
+            if method == "GET" and parts == ["roles"]:
+                return 200, {"tiers": list(role_policy.TIERS), "templates": role_policy.templates(),
+                             "approvals": list(role_policy.APPROVALS), "canvases": list(role_policy.CANVASES)}
+            if method == "GET" and parts == ["audit"]:
+                raw = str((query.get("limit") or ["200"])[0])
+                return 200, self.audit(m, int(raw) if raw.isdigit() else 200)
             if method == "GET" and parts == ["people"]:
                 return 200, self.people(m, actor)
             if method == "POST" and len(parts) == 2 and parts[0] == "positions":

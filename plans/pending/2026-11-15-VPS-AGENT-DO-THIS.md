@@ -295,6 +295,26 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST https://elevedenbot.tech/assimi
    (episode bridge)") and gives it to Darnell privately. Never write a token into a file, a commit or this log.
 6. **Optional.** Link `controlplane/hermes_skills/dc-episode-pilot` into the agent's skills, like `assimilis-world`.
 
+## 17. DAOP phase 1, slice 1: roles with budgets, and the business audit log (added 2026-11-16)
+What changed: business positions can carry a role (tier admin/manager/staff/guest, models, budget, scopes, objects,
+templates, approval, canvas; `controlplane/role_policy.py`). The shared-model broker enforces a role's models and its
+daily/monthly dollars and daily subscription requests. Owners and admin-tier members can read
+`GET /v1/business/audit`. Positions without a tier keep today's limits, so nothing changes for current staff.
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+1. **Restart the account service and the shared-model broker.**
+```bash
+sudo systemctl restart assimilis-accounts.service assimilis-shared-models.service
+systemctl is-active assimilis-accounts.service assimilis-shared-models.service
+```
+2. **Tests.**
+```bash
+/usr/bin/python3 -m unittest discover -s /opt/assimilis/controlplane/tests -p 'test_business*.py' -v
+/usr/bin/python3 -m unittest discover -s /opt/assimilis/controlplane/tests -p 'test_shared_*.py' -v
+```
+3. **Nothing else.** No nginx change, no data migration. Record the result under "Rollout status".
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).

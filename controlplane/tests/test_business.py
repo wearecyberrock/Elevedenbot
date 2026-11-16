@@ -119,7 +119,8 @@ class BusinessTests(unittest.TestCase):
             self.call(self.staff(self.alice, 'erin', 'Cashier'), 'GET', 'export')
 
     def test_prime_has_a_business_and_strangers_have_none(self):
-        self.assertEqual(self.call(self.creator, 'GET', 'me')[1], {'business': 'prime', 'owner': True, 'position': 'Owner', 'access': None, 'directory': {'listed': False}})
+        self.assertEqual(self.call(self.creator, 'GET', 'me')[1], {'business': 'prime', 'owner': True, 'position': 'Owner', 'access': None, 'tier': 'owner', 'role': None,
+                                                                    'directory': {'listed': False}})
         admin = self.s.redeem_invite(self.s.issue_invite(self.creator, 'admin')['token'], 'adam', PASSWORD)
         with self.assertRaises(PermissionError):
             self.call(admin, 'GET', 'me')

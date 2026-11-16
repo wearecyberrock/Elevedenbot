@@ -1,12 +1,19 @@
-"""Creator-approved model grants. Integer USD-micro accounting; no provider credentials."""
-import sqlite3,secrets,hashlib,hmac,time,json,re
+"""Creator-approved model grants. Integer USD-micro accounting; no provider credentials.
+
+Role policies (DAOP phase 1, role_policy.py): a staff member on a tiered position may call only the models the role
+allows, within the role's daily and monthly dollars and daily subscription requests. These checks run here, in the
+root broker, so a member's own World can't change them. Members without a role policy keep the limits below.
+"""
+import sqlite3,secrets,hashlib,hmac,time,json,re,calendar
+import role_policy
 from contextlib import closing
 from pathlib import Path
 from contextlib import contextmanager
 LIMIT=5_000_000
 class Ledger:
- def __init__(self,path,accounts,clock=time.time):
+ def __init__(self,path,accounts,clock=time.time,roles=None):
   self.path=Path(path);self.accounts=Path(accounts);self.clock=clock
+  self.roles=roles or (lambda uid:role_policy.for_user(self.accounts,self.accounts.parent/'business',uid))
   with self.db() as d:d.executescript('''CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),salt BLOB,digest BLOB,models TEXT,enabled INTEGER);
 CREATE TABLE IF NOT EXISTS grants(uid TEXT PRIMARY KEY,expires REAL);
 CREATE TABLE IF NOT EXISTS attempts(uid TEXT PRIMARY KEY,n INTEGER,until REAL);
@@ -54,14 +61,28 @@ CREATE TABLE IF NOT EXISTS subscription_requests(id TEXT PRIMARY KEY,uid TEXT NO
  def _subscription_limit(d,uid):
   row=d.execute('SELECT daily_limit FROM subscription_overrides WHERE uid=?',(uid,)).fetchone()
   return row[0] if row else d.execute('SELECT daily_limit FROM subscription_policy WHERE id=1').fetchone()[0]
+ def role(self,uid):
+  """The member's role policy, or None. A team file that can't be read closes access; it never opens it."""
+  try:return self.roles(uid)
+  except Exception:return dict(role_policy.CLOSED)
+ @staticmethod
+ def month_start(now):
+  t=time.gmtime(now);return int(calendar.timegm((t.tm_year,t.tm_mon,1,0,0,0))//86400)
  def status(self,uid):
-  creator=self.actor(uid);now=self.clock();day=int(now//86400)
+  creator=self.actor(uid);now=self.clock();day=int(now//86400);pol=self.role(uid)
   with self.db() as d:
    s=d.execute('SELECT models,enabled FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
    used=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
    sub_limit=self._subscription_limit(d,uid)
    sub_used=d.execute('SELECT COUNT(*) FROM subscription_requests WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
-  return dict(subscription_daily_limit=sub_limit,subscription_unlimited=sub_limit is None,subscription_requests_used=sub_used,configured=bool(s),enabled=bool(s and s['enabled']),granted=bool(s and s['enabled'] and g and g[0]>now),models=json.loads(s['models']) if s else [],daily_limit_usd=5,used_micros=used,remaining_micros=max(0,LIMIT-used),is_creator=creator,expires_at=g[0] if g else None)
+   month=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day>=?',(uid,self.month_start(now))).fetchone()[0]
+  models=json.loads(s['models']) if s else []
+  role=None
+  if pol is not None:
+   models=[m for m in models if role_policy.model_allowed(pol,m)];b=pol['budget']
+   if b['daily_requests']:sub_limit=b['daily_requests'] if sub_limit is None else min(sub_limit,b['daily_requests'])
+   role=dict(tier=pol['tier'],budget=dict(b),month_used_micros=month,approval=pol['approval'],canvas=pol['canvas'])
+  return dict(role=role,subscription_daily_limit=sub_limit,subscription_unlimited=sub_limit is None,subscription_requests_used=sub_used,configured=bool(s),enabled=bool(s and s['enabled']),granted=bool(s and s['enabled'] and g and g[0]>now),models=models,daily_limit_usd=5,used_micros=used,remaining_micros=max(0,LIMIT-used),is_creator=creator,expires_at=g[0] if g else None)
  def unlock(self,uid,password):
   self.actor(uid);now=self.clock();ok=False
   with self.db() as d:
@@ -81,21 +102,30 @@ CREATE TABLE IF NOT EXISTS subscription_requests(id TEXT PRIMARY KEY,uid TEXT NO
  def reserve(self,uid,model,rid,micros):
   self.actor(uid)
   if type(micros) is not int or not 0<micros<=LIMIT or not isinstance(rid,str) or not 1<=len(rid)<=128:raise PermissionError('Request exceeds shared budget')
-  now=self.clock();day=int(now//86400)
+  now=self.clock();day=int(now//86400);pol=self.role(uid)
+  if pol is not None and not role_policy.model_allowed(pol,model):raise PermissionError('Your role does not allow this model')
   with self.db() as d:
    d.execute('BEGIN IMMEDIATE');s=d.execute('SELECT * FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
    if not s or not s['enabled'] or not g or g[0]<=now or model not in json.loads(s['models']):raise PermissionError('Unlock an approved creator model first')
    if d.execute('SELECT 1 FROM charges WHERE id=?',(rid,)).fetchone():raise PermissionError('Request already reserved')
    used=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
    if used+micros>LIMIT:raise PermissionError('Daily shared-model budget exhausted')
+   if pol is not None:
+    b=pol['budget']
+    if b['daily_usd'] and used+micros>int(b['daily_usd']*1_000_000):raise PermissionError("Your role's daily AI budget is used up")
+    if b['monthly_usd']:
+     month=d.execute('SELECT COALESCE(SUM(CASE WHEN settled=1 THEN cost ELSE reserved END),0) FROM charges WHERE uid=? AND day>=?',(uid,self.month_start(now))).fetchone()[0]
+     if month+micros>int(b['monthly_usd']*1_000_000):raise PermissionError("Your role's monthly AI budget is used up")
    d.execute('INSERT INTO charges(id,uid,model,day,reserved,cost) VALUES(?,?,?,?,?,?)',(rid,uid,model,day,micros,micros))
  def reserve_subscription(self,uid,model,rid):
-  self.actor(uid);now=self.clock();day=int(now//86400)
+  self.actor(uid);now=self.clock();day=int(now//86400);pol=self.role(uid)
+  if pol is not None and not role_policy.model_allowed(pol,model):raise PermissionError('Your role does not allow this model')
   if not isinstance(rid,str) or not 1<=len(rid)<=128:raise ValueError('Invalid request identifier')
   with self.db() as d:
    d.execute('BEGIN IMMEDIATE');s=d.execute('SELECT * FROM settings WHERE id=1').fetchone();g=d.execute('SELECT expires FROM grants WHERE uid=?',(uid,)).fetchone()
    if not s or not s['enabled'] or not g or g[0]<=now or model not in json.loads(s['models']):raise PermissionError('Unlock an approved creator model first')
    limit=self._subscription_limit(d,uid)
+   if pol is not None and pol['budget']['daily_requests']:limit=pol['budget']['daily_requests'] if limit is None else min(limit,pol['budget']['daily_requests'])
    used=d.execute('SELECT COUNT(*) FROM subscription_requests WHERE uid=? AND day=?',(uid,day)).fetchone()[0]
    if limit is not None and used>=limit:raise PermissionError('Daily subscription/OAuth request limit reached')
    try:d.execute('INSERT INTO subscription_requests(id,uid,model,day,status) VALUES(?,?,?,?,?)',(rid,uid,model,day,'reserved'))
