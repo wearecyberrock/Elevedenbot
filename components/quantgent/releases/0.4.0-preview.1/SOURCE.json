@@ -15,7 +15,7 @@
     "modules/quantgent/sequenceStress.js": "231b5e99020bf479e2937ddbd9d41db33223ae40cdc49df11160cca82139a3c6",
     "modules/quantgent/traderEngine.js": "779c985f6ac2169e4fd257555e805d27e6ff74e4b4828c89c82b8d62c19f1c8d",
     "modules/quantgent/riskEngine.js": "4c012b26cf6b050885a1aaf444c86426f4ae1575f111f1e52f059d0f725f928e",
-    "modules/quantgent/derivClient.js": "e4ee287318365d3e6bbbcef59848fe5dc7fbb3fe002e9f1ae885d3ca2cef737f",
+    "modules/quantgent/derivClient.js": "c99ee6fde1059301e26432bc179d077b77d63e4ac284cbe5a3f0dd7698be3487",
     "modules/quantgent/statistics.js": "10283a327efbd277c3489dca993afbb82f44b2bf4432e70e0488fbec15ce1b63",
     "modules/quantgent/accounts.js": "34f93271c36f70eac14984a2da26f7c95eef2dee431311cec456cb61831e9bce",
     "modules/quantgent/marketContext.js": "1126605b69489f3a0fce234ca2abc00310d1a8e5d7177e99cae66c2bd7615293",

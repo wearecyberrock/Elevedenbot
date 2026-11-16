@@ -17,6 +17,8 @@ function createService({stateDir,credentials={},clientFactory=o=>new DerivClient
  const accountType=credentials.DERIV_ACCOUNT_TYPE||'demo';
  const allocation=new (require('./demoAllocation').DemoAllocation)({dir:stateDir,accountId:credentials.DERIV_ACCOUNT_ID||'',accountType});
  const originalStore=new TradingStateStore(path.join(stateDir,'accounts'));
+ const plotHistory=new (require('./modules/quantgent/plotHistoryStore').PlotHistoryStore)({stateDir});
+ const patternPerformance=new (require('./modules/quantgent/patternPerformance').PatternPerformance)({stateDir});
  const store={load:(u,id)=>originalStore.load(u,allocation.key(id)),save:(u,id,value)=>originalStore.save(u,allocation.key(id),value)};
  const fixedRisk=()=>({maxStakePctPerTrade:allocation.active()?2:1,dailyLossLimitPct:2,maxDrawdownPct:5,maxTradesPerDay:50,maxConsecutiveLosses:3,coolOffMinutes:30,tradeCooldownSeconds:60});
  const demoAllocation=()=>allocation.info(store.load('owner',credentials.DERIV_ACCOUNT_ID));
@@ -75,7 +77,7 @@ function createService({stateDir,credentials={},clientFactory=o=>new DerivClient
    const policy=saved?.risk?.day===today&&saved.policy?{stake:Math.min(stake,saved.policy.stake),dailyLoss:Math.min(dailyLoss,saved.policy.dailyLoss)}:{stake,dailyLoss};
    activePolicy=policy;
    const budget=allocation.wrap(client,saved);
-   engine=new TraderEngine({client:budget.client,strategyId,symbol,contract,granularity,maxHoldBars,mode:body.executionMode==='manual'?'manual':'auto',adaptiveRisk:true,state:saved,risk:fixedRisk(),persist:s=>store.save('owner',credentials.DERIV_ACCOUNT_ID,{...s,policy})});
+   engine=new TraderEngine({client:budget.client,strategyId,symbol,contract,granularity,maxHoldBars,mode:body.executionMode==='manual'?'manual':'auto',adaptiveRisk:true,state:saved,risk:fixedRisk(),plotHistory,patternPerformance,persist:s=>store.save('owner',credentials.DERIV_ACCOUNT_ID,{...s,policy})});
    if(allocation.active())engine.minimumStake=allocation.config.minimumStake;
    budget.bind(engine);entry={client:budget.client,engine};
    const baseStake=engine.risk.stakeFor.bind(engine.risk);
@@ -141,7 +143,7 @@ function createService({stateDir,credentials={},clientFactory=o=>new DerivClient
   clearKill:async()=>{if(busy||engine?.inTrade||engine?.pendingTrade)throw Error('Stop and reconcile before clearing the kill switch');const saved=store.load('owner',credentials.DERIV_ACCOUNT_ID);if(saved?.pendingTrade)throw Error('Reconcile the saved contract before clearing the kill switch');if(engine)engine.setKillSwitch(false);else if(saved){saved.risk.killSwitch=false;store.save('owner',credentials.DERIV_ACCOUNT_ID,saved);}audit('kill-cleared');},
   verify:async()=>{if(reloadPending)throw Object.assign(Error('Credentials are reloading; wait before verification'),{status:409});if(!configured())throw Error('Add demo credentials in /etc/assimilis/quantgent.env');if(busy)throw Error('A connection is already in progress');if(entry)return;busy=true;let c;try{c=brokerClientFactory();const a=await c.connect();if(a?.isVirtual!==(accountType==='demo')||a.loginid!==credentials.DERIV_ACCOUNT_ID)throw Error('An active '+accountType+' account is required');verifiedAccount={...a,appId:credentials.DERIV_APP_ID};}finally{c?.close();busy=false;}}
  };
- const workstation=require('./workstationAdapter').createOwnerWorkstation({controller,credentials,stateDir,store,marketClientFactory,brokerClientFactory,redact});
+ const workstation=require('./workstationAdapter').createOwnerWorkstation({controller,credentials,stateDir,store,marketClientFactory,brokerClientFactory,redact,plotHistory,patternPerformance});
  function reply(res,code,value){res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));}
  const server=http.createServer(async(req,res)=>{
   if(!req.headers['x-assimilis-owner'])return reply(res,401,{error:'Owner authentication required'});

@@ -1,0 +1,11 @@
+node_modules/
+.npm-cache/
+tests/quant-*/
+tests/puppeteer_*/
+tests/.cache/
+tests/.config/
+tests/.pki/
+*.env
+__pycache__/
+tests/.local/
+tests/*-artifacts/

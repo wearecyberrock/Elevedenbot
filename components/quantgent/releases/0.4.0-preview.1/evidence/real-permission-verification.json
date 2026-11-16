@@ -1,0 +1,37 @@
+{
+  "release": "0.3.0-preview.1",
+  "codeSignature": "048ee6985ec9d3a6161b87fc34d1ad9ddc82876ba5ee50d0ccd4cd7e7d945172",
+  "nodeFocusedTests": {
+    "passed": 32,
+    "failed": 0
+  },
+  "pythonWriterTests": {
+    "passed": 6,
+    "failed": 0
+  },
+  "legacyAcceptanceScripts": "Passed trader, research, workstation, import/context; separate paper-risk engine passed earlier",
+  "browserFixtures": {
+    "credentialSaveReload": "passed",
+    "realPermissionEnableConfirmRevoke": "passed, zero start requests or buys",
+    "chartNavigationDesktopMobile": "passed; intentional EventSource replacement abort only"
+  },
+  "publicLiveProbes": {
+    "chart": "passed without credentials or purchases",
+    "readinessReport": "passed using real public ticks in private test state; 1000 ticks returned, six simulated strategy rows, not production readiness"
+  },
+  "boundedStaticScan": {
+    "changedRuntimeFiles": 10,
+    "findings": [],
+    "notHarmlessnessProof": true
+  },
+  "independentReview": {
+    "status": "BLOCKED",
+    "backend": "existing Antigravity login",
+    "error": "RESOURCE_EXHAUSTED / HTTP 429",
+    "reviewed": false,
+    "approvalReceiptCreated": false
+  },
+  "productionRealExecution": "locked pending genuine review receipt, demo operational evidence, verified real account and explicit scoped owner confirmation",
+  "authenticatedBrokerTrading": "not tested; credentials not supplied",
+  "productionOwnerLogin": "not exercised; local owner fixture only"
+}

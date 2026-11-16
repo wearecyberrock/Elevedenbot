@@ -67,6 +67,16 @@
     marketRequest = 0;
   let markerApi = null,
     markerSeries = null;
+  const enabledPatternCats = new Set([
+    "harmonic",
+    "classical",
+    "candlestick",
+    "smc",
+    "support_resistance",
+    "elliott_wyckoff",
+    "indicator",
+    "volume_liquidity",
+  ]);
   let markets = [],
     strategyList = [],
     research = null;
@@ -336,6 +346,7 @@
     if (!market || !chart) return;
     clearOverlays();
     const a = market.analysis;
+    const allMarkers = [];
     if (showStructure && a) {
       a.levels
         .slice(0, 4)
@@ -362,30 +373,6 @@
         if (b.trendHigh) line([b.trendHigh.from, b.trendHigh.to], "#b8566a", true);
         text("insightStructure", b.explanation);
       }
-      const pos = lastState?.trading?.symbol === symbol ? lastState.trading.position : null;
-      if (pos) {
-        level(pos.entry, "Entry " + (pos.type === "MULTUP" ? "↑" : "↓"), "#d6d6d6", 0);
-        level(pos.stopPrice, "Stop-loss", "#e05252", 0);
-        level(pos.targetPrice, "Take-profit", "#3fbf7f", 0);
-      }
-      try {
-        const trades = (lastState?.trading?.recentTrades || []).filter((t) => t.symbol === symbol && t.entrySpot);
-        if (window.LightweightCharts.createSeriesMarkers && (!markerApi || markerSeries !== candleSeries)) {
-          markerApi = window.LightweightCharts.createSeriesMarkers(candleSeries, []);
-          markerSeries = candleSeries;
-        }
-        markerApi?.setMarkers(
-          trades
-            .map((t) => ({
-              time: Math.floor(t.at / 1000 / Number($("timeframe").value)) * Number($("timeframe").value),
-              position: /UP|CALL/.test(t.type) ? "belowBar" : "aboveBar",
-              color: t.profit > 0 ? "#3fbf7f" : "#e05252",
-              shape: /UP|CALL/.test(t.type) ? "arrowUp" : "arrowDown",
-              text: (t.profit >= 0 ? "+" : "") + Number(t.profit).toFixed(2),
-            }))
-            .sort((x, y) => x.time - y.time),
-        );
-      } catch (_) {}
       const c = a.channel;
       line([c.start, c.end], "#7388b9");
       for (const side of [-2, 2])
@@ -398,6 +385,81 @@
           true,
         );
     }
+
+    // 8-module TradingView pattern overlays (lines, FVG/OB/S&D zones, markers, confluence plan)
+    const pat = market.patterns;
+    if (pat?.overlays) {
+      const ovLines = (pat.overlays.lines || [])
+        .filter((ln) => enabledPatternCats.has(ln.category))
+        .slice(-28);
+      for (const ln of ovLines) {
+        if (ln.from && ln.to && Number(ln.from.time) < Number(ln.to.time)) {
+          line([ln.from, ln.to], ln.color || "#60a5fa", Boolean(ln.dashed));
+        }
+      }
+      const ovZones = (pat.overlays.zones || [])
+        .filter((z) => enabledPatternCats.has(z.category))
+        .slice(-14);
+      for (const z of ovZones) {
+        if (Number(z.fromTime) < Number(z.toTime)) {
+          line(
+            [{ time: z.fromTime, value: z.top }, { time: z.toTime, value: z.top }],
+            z.borderColor || "#a78bfa",
+            false,
+          );
+          line(
+            [{ time: z.fromTime, value: z.bottom }, { time: z.toTime, value: z.bottom }],
+            z.borderColor || "#a78bfa",
+            true,
+          );
+        }
+      }
+      for (const m of (pat.overlays.markers || []).filter((x) => enabledPatternCats.has(x.category)).slice(-18)) {
+        if (Number.isFinite(Number(m.time))) {
+          allMarkers.push({
+            time: Number(m.time),
+            position: m.position === "aboveBar" ? "aboveBar" : "belowBar",
+            color: m.color || "#60a5fa",
+            shape: m.shape || "circle",
+            text: String(m.text || m.name || "").slice(0, 18),
+          });
+        }
+      }
+    }
+
+    const conf = market.confluence;
+    if (conf && (conf.verdict === "BUY" || conf.verdict === "SELL")) {
+      level(conf.entryPrice, `Conf ${conf.verdict} (${conf.netScore})`, "#60a5fa", 0);
+      level(conf.stopLoss, "Conf SL", "#ff6b81", 2);
+      level(conf.takeProfit, `Conf TP (${conf.riskReward}R)`, "#3dd9a4", 2);
+    }
+
+    const pos = lastState?.trading?.symbol === symbol ? lastState.trading.position : null;
+    if (pos) {
+      level(pos.entry, "Entry " + (pos.type === "MULTUP" ? "↑" : "↓"), "#d6d6d6", 0);
+      level(pos.stopPrice, "Stop-loss", "#e05252", 0);
+      level(pos.targetPrice, "Take-profit", "#3fbf7f", 0);
+    }
+
+    try {
+      const trades = (lastState?.trading?.recentTrades || []).filter((t) => t.symbol === symbol && t.entrySpot);
+      for (const t of trades) {
+        allMarkers.push({
+          time: Math.floor(t.at / 1000 / Number($("timeframe").value)) * Number($("timeframe").value),
+          position: /UP|CALL/.test(t.type) ? "belowBar" : "aboveBar",
+          color: t.profit > 0 ? "#3fbf7f" : "#e05252",
+          shape: /UP|CALL/.test(t.type) ? "arrowUp" : "arrowDown",
+          text: (t.profit >= 0 ? "+" : "") + Number(t.profit).toFixed(2),
+        });
+      }
+      allMarkers.sort((x, y) => x.time - y.time);
+      if (window.LightweightCharts.createSeriesMarkers && (!markerApi || markerSeries !== candleSeries)) {
+        markerApi = window.LightweightCharts.createSeriesMarkers(candleSeries, []);
+        markerSeries = candleSeries;
+      }
+      markerApi?.setMarkers(allMarkers);
+    } catch (_) {}
+
     for (const d of workspace.drawings[symbol] || []) {
       if (d.kind === "horizontal")
         level(d.points[0].price, d.label || "My level", "#deb675", 0);
@@ -407,6 +469,93 @@
           "#deb675",
         );
     }
+  }
+  function renderConfluenceAndPine(data) {
+    const conf = data?.confluence;
+    const pat = data?.patterns;
+    if ($("confluenceVerdictBadge")) {
+      const v = conf?.verdict || "WAIT";
+      text("confluenceVerdictBadge", `CONFLUENCE: ${v} (${conf?.netScore ?? 0})`);
+      $("confluenceVerdictBadge").className =
+        "badge " + (v === "BUY" ? "connected" : v === "SELL" ? "live" : "");
+    }
+    if ($("patternSummaryText")) {
+      if (pat?.counts) {
+        const activeList = (pat.patterns || []).slice(0, 6).map((p) => `${p.name} [${p.status}]`).join(" · ");
+        text(
+          "patternSummaryText",
+          `${pat.counts.total} active patterns (${pat.counts.bullish}↑ / ${pat.counts.bearish}↓ out of ${pat.counts.catalogSize} rules)` +
+            (activeList ? ` — ${activeList}` : ""),
+        );
+      } else {
+        text("patternSummaryText", "No patterns detected on current window.");
+      }
+    }
+    if ($("dataQualityNotice")) {
+      const dq = pat?.dataQuality;
+      const mtf = conf?.mtf ? `MTF (${conf.mtf.source}): ${conf.mtf.bullCount}↑ / ${conf.mtf.bearCount}↓` : "";
+      text(
+        "dataQualityNotice",
+        [mtf, dq?.note].filter(Boolean).join(" · "),
+      );
+    }
+    if ($("pineCodeOut") && data?.pineScript) {
+      text("pineCodeOut", data.pineScript);
+    }
+  }
+  function renderPerfTable(report) {
+    if (!$("patternPerfRows")) return;
+    if ($("perfSummaryBadge")) {
+      text("perfSummaryBadge", `${report?.totalTrackedPatterns || 0} TRACKED · ${report?.demotedCount || 0} DEMOTED`);
+    }
+    const rows = (report?.patterns || []).slice(0, 20).map((p) => [
+      p.name,
+      p.category,
+      String(p.trades),
+      p.winRatePct + "%",
+      String(p.expectancy),
+      p.dynamicWeight + "x",
+      p.demoted ? "DEMOTED" : p.boosted ? "BOOSTED" : "ACTIVE",
+    ]);
+    if (rows.length) {
+      renderTable("patternPerfRows", rows);
+    }
+  }
+  async function refreshPatternPanels() {
+    try {
+      const [hist, perf] = await Promise.all([
+        api("plot-history?limit=15&symbol=" + encodeURIComponent(symbol)).catch(() => null),
+        api("pattern-performance").catch(() => null),
+      ]);
+      if (hist?.entries && $("plotHistoryList")) {
+        const target = $("plotHistoryList");
+        target.replaceChildren();
+        if (!hist.entries.length) {
+          target.textContent = "No historical plot snapshots recorded yet.";
+        } else {
+          for (const e of hist.entries) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "plot-hist-item";
+            const outcomeTxt = e.outcome
+              ? `Outcome: ${e.outcome.win ? "WIN" : "LOSS"} (${Number(e.outcome.pnl).toFixed(2)})`
+              : "Pending / Observation";
+            const head = document.createElement("strong");
+            head.textContent = `${e.verdict} (${e.netScore ?? 0}) · ${new Date((e.barTime || 0) * 1000).toLocaleString()} · ${outcomeTxt}`;
+            const sub = document.createElement("span");
+            sub.className = "small muted";
+            sub.textContent = `${(e.patterns || []).length} patterns · ${(e.agreeingCategories || []).join(", ") || "none"}`;
+            btn.append(head, sub);
+            btn.onclick = () => {
+              if ($("pineCodeOut") && e.pineScript) text("pineCodeOut", e.pineScript);
+              toast("Loaded historical Pine Script plot snapshot " + e.snapshotId);
+            };
+            target.append(btn);
+          }
+        }
+      }
+      if (perf) renderPerfTable(perf);
+    } catch {}
   }
   async function loadMarket({ fit = true } = {}) {
     if (!user) return;
@@ -433,6 +582,8 @@
       emaSeries[0].setData(showEma ? emaData(data.candles, 20) : []);
       emaSeries[1].setData(showEma ? emaData(data.candles, 50) : []);
       renderOverlays();
+      renderConfluenceAndPine(data);
+      void refreshPatternPanels();
       if (fit) chart.timeScale().fitContent();
       $("chartEmpty").hidden = true;
       text(
@@ -491,6 +642,70 @@
         s.setData(showEma ? emaData(market.candles, i ? 50 : 20) : []),
       );
   };
+  document.querySelectorAll("[data-pat-cat]").forEach((btn) => {
+    btn.onclick = () => {
+      const cat = btn.dataset.patCat;
+      if (enabledPatternCats.has(cat)) enabledPatternCats.delete(cat);
+      else enabledPatternCats.add(cat);
+      btn.classList.toggle("selected", enabledPatternCats.has(cat));
+      renderOverlays();
+    };
+  });
+  if ($("copyPineBtn")) {
+    $("copyPineBtn").onclick = async () => {
+      const code = $("pineCodeOut")?.textContent || "";
+      try {
+        await navigator.clipboard.writeText(code);
+        toast("Copied TradingView Pine Script v5 to clipboard.");
+      } catch {
+        toast("Select and copy the Pine Script code block.");
+      }
+    };
+  }
+  if ($("downloadPineBtn")) {
+    $("downloadPineBtn").onclick = () => {
+      const code = $("pineCodeOut")?.textContent || "";
+      const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `quantgent-${symbol}-${$("timeframe").value}s.pine`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+  }
+  if ($("loadPlotHistoryGo")) {
+    $("loadPlotHistoryGo").onclick = refreshPatternPanels;
+  }
+  if ($("aiAnalyzeHistoryGo")) {
+    $("aiAnalyzeHistoryGo").onclick = async () => {
+      const btn = $("aiAnalyzeHistoryGo");
+      const out = $("aiHistoryOut");
+      btn.disabled = true;
+      out.hidden = false;
+      out.textContent = "Analyzing current Pine Script plot + historical outcomes…";
+      try {
+        const res = await api("ai-analyze-history", {
+          symbol,
+          granularity: Number($("timeframe").value),
+          candles: market?.candles || undefined,
+        });
+        const a = res.analysis || {};
+        out.textContent =
+          `AI Verdict: ${a.verdict || "WAIT"} (${a.confidence ?? 0}%)\n` +
+          `Provider: ${a.provider || "deterministic"}\n` +
+          `Reasoning: ${a.reasoning || ""}\n\n` +
+          `Historical Lessons:\n- ${(a.historicalLessons || []).join("\n- ")}\n\n` +
+          `Pattern Adjustments:\n- ${(a.patternAdjustmentHints || []).join("\n- ")}\n\n` +
+          `Invalidation: ${a.invalidation || "—"}\n` +
+          `Cannot Establish: ${a.uncertainty || "—"}`;
+        void refreshPatternPanels();
+      } catch (e) {
+        out.textContent = "AI history analysis failed: " + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
   function drawingMode(mode) {
     drawMode = drawMode === mode ? null : mode;
     firstPoint = null;
@@ -653,6 +868,12 @@
     $("adaptiveRisk").disabled = true;
     for(const id of ["riskStake","riskLoss","riskDrawdown","riskTrades","riskStreak","riskCooling"])$(id).disabled=true;
     renderStats(st.stats);
+    if ($("riskStateBadge") && st.risk) {
+      const lbl = st.risk.stateLabel || (st.risk.killSwitch ? "KILL SWITCH" : st.risk.coolingOff ? "COOLDOWN" : st.risk.recoveryMode ? "RECOVERY 0.5x" : "ACTIVE");
+      text("riskStateBadge", "RISK: " + lbl);
+      $("riskStateBadge").className = "badge " + (lbl === "ACTIVE" ? "connected" : "live");
+    }
+    if (st.patternPerformance) renderPerfTable(st.patternPerformance);
     text(
       "sessionState",
       st.inTrade
@@ -733,12 +954,6 @@
     if (view !== "trade") setView("trade");
     mode(false);
     $("adaptiveRisk").checked = true;
-    if (!user?.deriv) {
-      try {
-        await api("connect-deriv", {});
-        await refreshMe();
-      } catch (_) {}
-    }
     if (user?.deriv) {
       try {
         const r = await api("start", {
@@ -816,30 +1031,7 @@
       error(e);
     }
   }
-  $("refreshAccount").onclick = async () => {
-    $("refreshAccount").disabled = true;
-    try {
-      if (!user?.deriv) {
-        await api("connect-deriv", {});
-        await refreshMe();
-      }
-      await account();
-    } catch (e) {
-      error(e);
-    } finally {
-      $("refreshAccount").disabled = false;
-    }
-  };
-  if ($("connectionBadge")) {
-    $("connectionBadge").style.cursor = "pointer";
-    $("connectionBadge").title = "Click to connect / refresh broker";
-    $("connectionBadge").onclick = () => $("refreshAccount").click();
-  }
-  if ($("accountLabel")) {
-    $("accountLabel").style.cursor = "pointer";
-    $("accountLabel").title = "Click to connect / refresh broker";
-    $("accountLabel").onclick = () => $("refreshAccount").click();
-  }
+  $("refreshAccount").onclick = account;
   $("journalRefresh").onclick = account;
   function renderTable(id, rows) {
     const target = $(id);
@@ -1707,19 +1899,7 @@
 
   async function boot() {
     await refreshMe();
-    const creds = await loadCredentialSettings();
-    if (creds?.patSet && !user?.deriv) {
-      try {
-        await api("connect-deriv", {});
-        await refreshMe();
-      } catch (err) {
-        console.warn("Quantgent auto-connect to Deriv failed:", err);
-      }
-    }
-    if (user?.deriv) {
-      try { await account(); } catch (_) {}
-    }
-    await loadLivePermission();
+    await loadCredentialSettings();await loadLivePermission();
     $("auth").hidden = true;
     $("desk").hidden = false;
     workspace = await api("workspace");await loadDemoAllocation();

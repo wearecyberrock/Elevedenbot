@@ -43,14 +43,14 @@ const STRATEGIES = {
   },
   digit_differ: {
     name: 'Even/Odd Baseline · demo only',
-    blurb: 'Research baseline: repeats parity after matching digits. Independent random digits have no memory; streaks do not improve the next tick’s odds.',
+    blurb: 'Research baseline: repeats parity after four matching digits. Independent random digits have no memory; streaks do not improve the next tick’s odds.',
     demoOnly: true, warmup: 6, duration: 1, durationUnit: 't',
     signal(prices, { pipSize = 2 } = {}) {
       if (prices.length < this.warmup) return null;
-      const digits = prices.slice(-2).map(p => lastDigit(p, pipSize));
+      const digits = prices.slice(-4).map(p => lastDigit(p, pipSize));
       if (digits.some(d => d === null)) return null;
-      if (digits.every(d => d % 2 === 0)) return { type: 'DIGITEVEN', reason: 'Even-digit baseline signal' };
-      if (digits.every(d => d % 2 === 1)) return { type: 'DIGITODD', reason: 'Odd-digit baseline signal' };
+      if (digits.every(d => d % 2 === 0)) return { type: 'DIGITEVEN', reason: 'Even-streak research baseline (not predictive evidence)' };
+      if (digits.every(d => d % 2 === 1)) return { type: 'DIGITODD', reason: 'Odd-streak research baseline (not predictive evidence)' };
       return null;
     }
   }
@@ -102,6 +102,41 @@ STRATEGIES.london_breakout = {
 };
 STRATEGIES.zone_bounce.research = 'rejected';
 STRATEGIES.london_breakout.group = '1 Gold · research candidate (pattern found, demo to confirm)';
+STRATEGIES.london_breakout.sortKey = 100;
+
+const { scoreConfluence } = require('./confluenceEngine');
+STRATEGIES.ultimate_confluence = {
+  name: 'Ultimate Confluence Bot (172 Patterns + MTF)',
+  blurb: 'Runs all 8 deterministic pattern modules (Harmonic, Classical, Candlestick, SMC, S/R, Elliott/Wyckoff, Indicators, Tick-Volume/Liquidity) with weighted confluence gating, structural SL/TP, and self-calibrating pattern performance.',
+  candleOnly: true,
+  warmup: 45,
+  group: '1 Gold · research candidate (pattern found, demo to confirm)',
+  sortKey: 90,
+  candleSignal(candles, ctx = {}) {
+    const conf = scoreConfluence(candles, {
+      symbol: ctx.symbol || 'frxXAUUSD',
+      detection: ctx.detection || null,
+      patternPerformance: ctx.patternPerformance || null,
+      multiTimeframe: ctx.multiTimeframe || null,
+      minScore: ctx.minScore,
+      minCategories: ctx.minCategories,
+      minRR: ctx.minRR,
+    });
+    if (conf.verdict !== 'BUY' && conf.verdict !== 'SELL') return null;
+    const stopDistance = Math.abs(conf.entryPrice - conf.stopLoss);
+    if (!(stopDistance > 0)) return null;
+    return {
+      type: conf.verdict === 'BUY' ? 'MULTUP' : 'MULTDOWN',
+      stopDistance,
+      rr: conf.riskReward,
+      atr: conf.atr,
+      confluence: conf,
+      detection: conf.detection,
+      reason: `Confluence ${conf.verdict} (${conf.netScore} pts across ${conf.agreeingCategories.join(', ')}, R:R ${conf.riskReward})`,
+    };
+  },
+};
+
 for (const id of ['zone_bounce', 'trend_follow', 'mean_reversion', 'donchian_breakout']) STRATEGIES[id].group = '2 Quantgent strategies (no edge found yet)';
 STRATEGIES.digit_differ.group = '5 Synthetic · digit bots (random market, negative odds)';
 
