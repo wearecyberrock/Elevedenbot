@@ -64,6 +64,7 @@
     people:      { icon: '👥', label: 'People & positions',                   group: 'grp-biz',          w: 560, h: 560 },
     hq:          { icon: '🏢', label: 'Business HQ',                          group: 'grp-biz',          w: 640, h: 440 },
     main:        { icon: '◉', label: 'Main Object',                          group: 'grp-biz',          w: 860, h: 620 },
+    setup:       { icon: '✦', label: 'Easy Setup',                           group: 'grp-biz',          w: 720, h: 680 },
     comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 },
     quiz:        { icon: '🎓', label: 'Quiz',                                 group: 'grp-notes',        w: 520, h: 560 },
     subcanvas:   { icon: '🪟', label: 'Sub-canvas',                           group: 'grp-frames',       w: 420, h: 360 },
@@ -161,6 +162,7 @@
   // Object type -> icon. Emoji stay in TYPE_META for text-only places (exports).
   const TYPE_GLYPH = {
     main: 'eye',
+    setup: 'layers',
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
@@ -3020,6 +3022,7 @@
       case 'hq': {
         return hqReport();
       }
+      case 'setup': { return setupReport(obj); }
       case 'main': {
         return mainReport(obj);
       }
@@ -6092,7 +6095,7 @@
     [/^(ai|brain|ai brain|assistant)$/, 'ai'],
     [/^(tasks|scheduled tasks|jobs|schedules?|crons?)$/, 'tasks'], [/^(board|workboard|kanban)$/, 'board'],
     [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs'],
-    [/^(main|main object|home base)$/, 'main'], [/^(people|team|staff|positions|employees)$/, 'people'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
+    [/^(main|main object|home base)$/, 'main'], [/^(easy setup|setup|set me up|questionnaire|onboarding|setup wizard)$/, 'setup'], [/^(people|team|staff|positions|employees)$/, 'people'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
   ];
 
   function conversationObjects() {
@@ -7290,6 +7293,84 @@
     return `<div class="biz-elsewhere"><div class="biz-elsewhere-head">${svgIcon('globe', 13)}Other Assimilis businesses have ${escHtml(what)}</div>
       ${results.slice(0, 5).map((r) => `<div class="biz-elsewhere-row"><b>${escHtml(r.business || '')}</b>${r.area ? ' · ' + escHtml(r.area) : ''}${r.phone ? ' · <a href="tel:' + escHtml(r.phone.replace(/[^+\d]/g, '')) + '">' + escHtml(r.phone) + '</a>' : ''}
         <span>${escHtml(r.item || '')}${r.part_no ? ' (' + escHtml(r.part_no) + ')' : ''}${r.price != null ? ' · ' + fmtMoney(r.price) : ''} · ${r.in_stock ? 'in stock' : 'out of stock'}</span></div>`).join('')}</div>`;
+  }
+
+  // ---- Easy Setup (DAOP phase 3): one questionnaire that builds the company canvas ----------------
+  // The answers (never keys or passwords) stay on the object. Generate turns them into the business kit, the Main
+  // Object, positions with roles (on a business account), the business profile in memory and the permission level.
+  // Models, WhatsApp, email and storage are connected where they already live (Settings, Wha Gwan), never in a canvas.
+  const SETUP_SIZES = [['solo', 'Just me'], ['small', '2 to 10 people'], ['medium', '11 to 50 people'], ['large', 'More than 50']];
+  const SETUP_LEVELS = [
+    ['all', 'Allow all', 'The agent builds and changes the canvas without asking. New roles run without asking.'],
+    ['some', 'Allow some', 'The agent shows a plan for you to approve first. New roles ask the member first.'],
+    ['block', 'Block', "The agent's bigger changes wait for the owner, for you and for new roles."],
+    ['off', 'Shut down', 'Full Auto off, the agent shows a plan first, and new roles wait for the owner.'],
+  ];
+  const SETUP_STORAGE = [['server', 'This server (VPS)'], ['local', 'This computer'], ['drive', 'Google Drive']];
+  const SETUP_TIER_ACCESS = { admin: 'edit', manager: 'edit', staff: 'add', guest: 'read' };
+  const SETUP_PEOPLE = { solo: [], small: [['Manager', 'manager'], ['Staff', 'staff']], medium: [['Admin', 'admin'], ['Manager', 'manager'], ['Staff', 'staff']],
+    large: [['Admin', 'admin'], ['Manager', 'manager'], ['Staff', 'staff'], ['Guest', 'guest']] };
+  const SETUP_KEYS = ['name', 'kit', 'size', 'goals', 'country', 'currency', 'storage', 'level'];
+  function setupDefaults() {
+    return { name: '', kit: '', size: 'small', goals: '', country: '', currency: '', storage: 'server', level: 'some',
+      people: SETUP_PEOPLE.small.map(([name, tier]) => ({ name, tier })) };
+  }
+  // What Generate will do, from the answers alone (no side effects), so it can be tested and shown.
+  function setupPlan(a, existing) {
+    const level = SETUP_LEVELS.some(([k]) => k === a.level) ? a.level : 'some';
+    const approval = level === 'all' ? 'auto' : level === 'some' ? 'ask' : 'owner';
+    const have = new Set(existing || []), seen = new Set();
+    const positions = (a.people || []).map((p) => ({ name: String((p && p.name) || '').trim().slice(0, 40), tier: SETUP_TIER_ACCESS[p && p.tier] ? p.tier : 'staff' }))
+      .filter((p) => /^[A-Za-z0-9][A-Za-z0-9 _&/-]{0,39}$/.test(p.name) && p.name.toLowerCase() !== 'owner' && !seen.has(p.name.toLowerCase()) && seen.add(p.name.toLowerCase()))
+      .map((p) => ({ name: p.name, tier: p.tier, exists: have.has(p.name),
+        body: { access: { '*': SETUP_TIER_ACCESS[p.tier] }, tier: p.tier, role: { approval: p.tier === 'guest' ? 'owner' : approval } } }));
+    const size = (SETUP_SIZES.find(([k]) => k === a.size) || [0, ''])[1];
+    const facts = [a.name && `Business: ${a.name}`, a.kit && `type: ${String(a.kit).replace(/_/g, ' ')}`, size && `size: ${size.toLowerCase()}`,
+      a.country && `country: ${a.country}`, a.currency && `currency: ${a.currency}`].filter(Boolean);
+    const profile = (facts.join('; ') + (a.goals ? `${facts.length ? '. ' : ''}Goals: ${a.goals}` : '')).slice(0, 900);
+    return { kit: String(a.kit || ''), positions, level, approval, autoBuild: level === 'all', fullAutoOff: level === 'off', profile };
+  }
+  function buildSetupBodyHtml(obj) {
+    const a = obj.setup = Object.assign(setupDefaults(), obj.setup || {});
+    if (!a.startedAt) a.startedAt = Date.now();
+    if (!bizKits) loadBizKits().then(() => refreshObjectBody(obj.id)).catch(() => {});
+    const kits = bizKits && bizKits.kits ? Object.entries(bizKits.kits) : [];
+    const set = (key) => `onchange="AssimilisWorld.setupSet('${obj.id}','${key}',this.value)"`;
+    const choice = (key, list) => `<div class="setup-choices">${list.map(([k, l, d]) => `<label><input type="radio" name="${key}-${obj.id}" ${a[key] === k ? 'checked' : ''} onchange="AssimilisWorld.setupSet('${obj.id}','${key}','${k}')"><span><b>${escHtml(l)}</b>${d ? `<small>${escHtml(d)}</small>` : ''}</span></label>`).join('')}</div>`;
+    const r = obj.setupResult;
+    return `<div class="rec-shell setup-shell"><div class="o-scroll setup-form">
+      <div class="biz-sec">1 · Your business</div>
+      <div class="rec-form-grid">
+        <label>Name<input class="o-input" value="${escHtml(a.name)}" maxlength="80" ${set('name')}></label>
+        <label>Type<select ${set('kit')}><option value="">Something else</option>${kits.map(([id, k]) => `<option value="${escHtml(id)}" ${a.kit === id ? 'selected' : ''}>${escHtml(k.name || id)}</option>`).join('')}</select></label>
+        <label>Size<select ${set('size')}>${SETUP_SIZES.map(([k, l]) => `<option value="${k}" ${a.size === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Country<input class="o-input" value="${escHtml(a.country)}" maxlength="60" ${set('country')}></label>
+        <label>Currency<input class="o-input" value="${escHtml(a.currency)}" maxlength="8" placeholder="JMD, USD…" ${set('currency')}></label>
+      </div>
+      <label class="setup-goals">Goals<textarea class="o-input" rows="2" maxlength="600" placeholder="What should the business do better in the next 3 months?" ${set('goals')}>${escHtml(a.goals)}</textarea></label>
+      <div class="biz-sec">2 · Your people <button class="o-btn" onclick="AssimilisWorld.setupPerson('${obj.id}',-1,'add')">${svgIcon('plus', 12)}Add</button></div>
+      ${(a.people || []).map((p, i) => `<div class="rec-till-row"><input class="o-input" value="${escHtml(p.name)}" maxlength="40" placeholder="Position, such as Cashier" aria-label="Position ${i + 1}" onchange="AssimilisWorld.setupPerson('${obj.id}',${i},'name',this.value)"><select aria-label="Tier of position ${i + 1}" onchange="AssimilisWorld.setupPerson('${obj.id}',${i},'tier',this.value)">${Object.keys(SETUP_TIER_ACCESS).map((t) => `<option ${p.tier === t ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="obj-head-btn" title="Remove" onclick="AssimilisWorld.setupPerson('${obj.id}',${i},'remove')">${svgIcon('close', 12)}</button></div>`).join('') || '<div class="mpu-empty">Just you. Add positions when you hire.</div>'}
+      <div class="biz-sec">3 · AI models</div>
+      <div class="setup-links"><button class="o-btn" onclick="AssimilisWorld.openSettings('providers')">Subscriptions and API keys</button><button class="o-btn" onclick="AssimilisWorld.openSettings('local')">Local models</button></div>
+      <div class="o-muted">Sign in with Google, ChatGPT or Claude where the provider allows it, or add a key (DeepSeek and others) in Settings. Keys stay there, never on a canvas.</div>
+      <div class="biz-sec">4 · Communication and connections</div>
+      <div class="setup-links"><button class="o-btn" onclick="AssimilisWorld.spawnApp('wahgwan')">WhatsApp (Wha Gwan)</button><button class="o-btn" onclick="AssimilisWorld.openSettings('connections')">Gmail, Outlook, Composio, MCP, APIs</button></div>
+      <div class="biz-sec">5 · Storage</div>
+      ${choice('storage', SETUP_STORAGE)}
+      ${a.storage === 'drive' ? '<div class="o-muted">Connect Google Drive in Settings, under Connections.</div>' : ''}
+      <div class="biz-sec">6 · Permissions</div>
+      ${choice('level', SETUP_LEVELS)}
+      ${r ? `<div class="biz-sec">Done in ${r.minutes} minute${r.minutes === 1 ? '' : 's'}</div><div class="setup-result">${r.done.map((x) => `<div class="main-line"><span>✓ ${escHtml(x)}</span></div>`).join('')}${r.todo.map((x) => `<div class="main-line"><span class="bad">• ${escHtml(x)}</span></div>`).join('')}</div>` : ''}
+    </div>
+    <div class="o-foot"><span class="o-muted">Under 10 minutes from start to a working business.</span><span class="aw-spacer"></span><button class="o-btn go" ${obj.setupBusy ? 'disabled' : ''} onclick="AssimilisWorld.setupGenerate('${obj.id}')">${svgIcon('layers', 13)}${obj.setupBusy ? 'Building…' : r ? 'Generate again' : 'Generate my canvas'}</button></div>
+    </div>`;
+  }
+  function setupReport(obj) {
+    const a = Object.assign(setupDefaults(), obj.setup || {});
+    const plan = setupPlan(a);
+    const r = obj.setupResult;
+    return [plan.profile || 'Easy Setup: not filled in yet.', plan.positions.length ? 'Positions: ' + plan.positions.map((p) => `${p.name} (${p.tier})`).join(', ') + '.' : '',
+      `Permissions: ${(SETUP_LEVELS.find(([k]) => k === plan.level) || [0, ''])[1]}.`, r ? `Generated: ${r.done.join('; ')}.${r.todo.length ? ' Still to do: ' + r.todo.join('; ') + '.' : ''}` : 'Not generated yet.'].filter(Boolean).join('\n');
   }
 
   // ---- People: positions, invites, staff, directory listing, export ------------
@@ -10989,6 +11070,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'quiz':        return buildQuizBodyHtml(obj);
       case 'hq':          return buildHqBodyHtml(obj);
       case 'main':        return buildMainBodyHtml(obj);
+      case 'setup':       return buildSetupBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -15110,11 +15192,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
         </section>
         <section><h3>Backup models</h3>${fallbackHtml(models)}</section>
-        <section><h3>Local models (Ollama, LM Studio)</h3>${localModelHtml()}</section>
+        <section id="set-local"><h3>Local models (Ollama, LM Studio)</h3>${localModelHtml()}</section>
         <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
           <label class="aw-set-check"><input type="checkbox" ${autoBuildPreferred() ? 'checked' : ''} onchange="AssimilisWorld.setAutoBuild(this.checked)"> Build systems without asking (no plan card; the agent builds, checks and fixes on its own)</label></section>
         <section><h3>Devices (VPS, desktop, phone) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshDevices()" title="Refresh">${svgIcon('redo', 12)}</button></h3><div id="awDevices">${devicesHtml()}</div></section>
-        <section><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
+        <section id="set-providers"><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
         <section><h3>Notifications</h3>${notifyHtml(settingsPrefs)}</section>
         <section><h3>Password</h3>${passwordHtml(settingsPrefs)}</section>
@@ -15122,7 +15204,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <section><h3>Memory</h3>
           <div class="aw-set-row"><span>What your agent remembers</span><button type="button" class="aw-btn" onclick="AssimilisWorld.openMemoryFromSettings()">${svgIcon('memory', 14)}Open Assimilis Memory</button></div>
         </section>
-        <section><h3>Connections</h3>
+        <section id="set-connections"><h3>Connections</h3>
           <div class="aw-set-links">
             <button type="button" class="aw-btn" onclick="AssimilisWorld.closeSettings();AssimilisWorld.spawnObject('bizhub')">${svgIcon('plug', 14)}Connect your business (WhatsApp, Gmail, Google, Microsoft, website)</button>
             <a class="aw-btn" href="/wahgwan" target="_blank" rel="noopener">${svgIcon('chat', 14)}Wha Gwan · WhatsApp lines and bots</a>
@@ -15416,6 +15498,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-label">Business kits</div>
         ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${id}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
         <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('setup')"><span class="ico">${typeIcon('setup', 16)}</span><div><strong>Easy Setup</strong><span class="sub">One questionnaire that builds your company canvas: business, people, models, connections, permissions</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Where every canvas starts: AI spend, agents and jobs, today's plan, alerts, connections, business figures</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('hq')"><span class="ico">${typeIcon('hq', 16)}</span><div><strong>Business HQ</strong><span class="sub">Today's figures from every record, alerts, people</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('people')"><span class="ico">${typeIcon('people', 16)}</span><div><strong>People &amp; positions</strong><span class="sub">Staff, what each position may do, invites, directory listing</span></div></button>
@@ -15902,6 +15985,63 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const q = form && form.q ? String(form.q.value || '').trim() : ''; if (!q) return;
       form.q.value = '';
       submitCommand(q, { doItForMe: Boolean(form.doit ? form.doit.checked : mainDoIt()) });
+    },
+    setupSet(id, key, value) {
+      const o = getObject(id); if (!o || !SETUP_KEYS.includes(key)) return;
+      o.setup = Object.assign(setupDefaults(), o.setup || {});
+      o.setup[key] = String(value == null ? '' : value).slice(0, key === 'goals' ? 600 : 80);
+      if (key === 'size' && !(o.setup.people || []).some((p) => p.name)) o.setup.people = (SETUP_PEOPLE[o.setup.size] || []).map(([name, tier]) => ({ name, tier }));
+      if (['size', 'storage', 'level'].includes(key)) refreshObjectBody(id);
+      saveWorld();
+    },
+    setupPerson(id, i, key, value) {
+      const o = getObject(id); if (!o) return;
+      o.setup = Object.assign(setupDefaults(), o.setup || {});
+      const people = o.setup.people = (o.setup.people || []).slice(0, 30);
+      if (key === 'add') { if (people.length < 30) people.push({ name: '', tier: 'staff' }); }
+      else if (key === 'remove') people.splice(i, 1);
+      else if (people[i] && (key === 'name' || key === 'tier')) people[i][key] = String(value || '').slice(0, 40);
+      if (key === 'add' || key === 'remove') refreshObjectBody(id);
+      saveWorld();
+    },
+    async setupGenerate(id) {
+      const o = getObject(id); if (!o || o.setupBusy) return null;
+      const a = o.setup = Object.assign(setupDefaults(), o.setup || {});
+      o.setupBusy = true; refreshObjectBody(id);
+      const done = [], todo = [];
+      try {
+        await whenBusinessKnown();
+        const owner = Boolean(businessCtx && businessCtx.owner);
+        let existing = [];
+        if (owner) { try { existing = Object.keys((await bizFetch('people')).positions || {}); } catch (_) {} }
+        const plan = setupPlan(a, existing);
+        if (!state.objects.some((x) => x.type === 'main')) { AssimilisWorld.spawnObject('main'); done.push('Added the Main Object'); }
+        if (plan.kit && state.objects.some((x) => x.kitId === plan.kit)) done.push('The business records are already on this canvas');
+        else if (plan.kit) {
+          const frame = await spawnKit(plan.kit, {});
+          if (frame) done.push(`Set up ${(bizKits.kits[plan.kit] || {}).name || plan.kit}: records, memory and an AI brain`);
+          else todo.push('The business template could not be added');
+        }
+        if (plan.positions.length && !owner) todo.push('Positions and roles need a business account: sign in to the Assimilis server as the owner, then press Generate again');
+        for (const pos of owner ? plan.positions : []) {
+          if (pos.exists) { done.push(`Kept the position ${pos.name} as it is`); continue; }
+          try { await bizFetch('positions/' + encodeURIComponent(pos.name), pos.body); done.push(`Made the position ${pos.name} (${pos.tier})`); }
+          catch (e) { todo.push(`Position ${pos.name}: ${e.message || e}`); }
+        }
+        if (plan.profile && a.profileSaved !== plan.profile) {
+          try { await assimilisApi('/api/world/memory', { op: 'add', store: MAIN_MEMORY_STORE, text: plan.profile, kind: 'project', source: 'setup' }); a.profileSaved = plan.profile; done.push('Saved the business profile to memory, so every agent knows it'); }
+          catch (_) { todo.push('The business profile could not be saved to memory'); }
+        }
+        try { localStorage.setItem(AUTOBUILD_KEY, plan.autoBuild ? 'on' : 'off'); } catch (_) {}
+        if (plan.fullAutoOff) { try { fullAutoState = await assimilisApi('/api/full-auto', { enabled: false }); } catch (_) { todo.push('Turn Full Auto off in Settings'); } }
+        done.push('Permissions: ' + (SETUP_LEVELS.find(([k]) => k === plan.level) || [0, plan.level])[1]);
+        todo.push('Connect AI models, WhatsApp, email and storage with the buttons above');
+        o.setupResult = { at: Date.now(), done, todo, minutes: Math.max(1, Math.round((Date.now() - (a.startedAt || Date.now())) / 60000)) };
+        toast('Your company canvas is ready');
+        return o.setupResult;
+      } finally {
+        o.setupBusy = false; refreshObjectBody(id); saveWorld();
+      }
     },
     mainDoIt(on) { try { localStorage.setItem(MAIN_DOIT_KEY, on ? 'on' : 'off'); } catch (_) {} },
     mainOpen(type) {

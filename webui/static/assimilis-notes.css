@@ -3013,6 +3013,16 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .main-alert.over { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .main-chat { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .main-chat .o-input { flex: 1; min-width: 0; }
+/* Easy Setup (DAOP phase 3): the questionnaire that builds a company canvas. */
+.setup-form { display: grid; gap: 8px; padding: 10px 12px; }
+.setup-goals { display: grid; gap: 4px; font-size: 0.85em; }
+.setup-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.setup-choices { display: grid; gap: 6px; }
+.setup-choices label { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); cursor: pointer; }
+.setup-choices label span { display: grid; gap: 2px; font-size: 0.85em; }
+.setup-choices small { color: var(--muted); }
+.setup-result { display: grid; gap: 4px; }
+.setup-result .bad { color: var(--warn, #d9a441); }
 .main-doit { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8em; color: var(--muted); white-space: nowrap; cursor: pointer; }
 .main-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 12px; align-content: start; }
 .main-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); min-width: 0; }
