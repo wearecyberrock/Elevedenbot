@@ -3459,7 +3459,9 @@
       }
       case 'build':
       case 'blueprint': {
-        const res = applyBlueprint(blueprintFromMutation(rawMut));
+        const bp = blueprintFromMutation(rawMut);
+        roleCheckBlueprint(rawMut, bp);
+        const res = applyBlueprint(bp);
         description = `Built "${res.title}" (${res.check.objects} objects${res.check.ok ? ', check passed' : ', ' + res.check.problems.length + ' to fix'})`;
         lastBuildResult = res;
         break;
@@ -3546,10 +3548,23 @@
         pushHistorySnapshot('AI Mutation (' + (items[0]?.action || 'mutate') + ')');
         items.forEach((mut) => {
           const act = String((mut && (mut.action || mut.type)) || '').toLowerCase();
-          // A whole system: a plan card ("Build it") unless auto-build is on.
-          if ((act === 'build' || act === 'blueprint') && !autoBuildPreferred()) {
+          const approval = roleApproval(act);
+          const named = mut && (mut.title || mut.kit);
+          const what = act.replace(/_/g, ' ') + (named ? ` "${String(named).slice(0, 60)}"` : '');
+          if (approval === 'owner') {                 // this member's role leaves bigger changes to the owner
+            appliedList.push('Waiting for the owner: ' + what);
+            toast(roleRefusal(`the agent to ${what} without the owner's approval`));
+            bizAudit('refused.' + act, what);
+            return;
+          }
+          // A whole system: a plan card ("Build it") unless auto-build is on. A role that asks always gets the card.
+          if ((act === 'build' || act === 'blueprint') && (approval === 'ask' || !autoBuildPreferred())) {
             pendingPlans.set(planKey(rawJson), mut);
             appliedList.push('Plan ready: ' + String(mut.title || mut.recipe || 'system'));
+            return;
+          }
+          if (approval === 'ask' && !window.confirm(`Let Assimilis ${what} on your canvas? Your role asks you first.`)) {
+            appliedList.push('Not done (you said no): ' + what);
             return;
           }
           const before = new Set(state.objects.map((o) => o.id));
@@ -3559,6 +3574,7 @@
             appliedList.push(desc);
             toast(desc);
             noteObjectsChanged(assistantMsg, mut, before);
+            if (act !== 'focus' && act !== 'preview') bizAudit(act || 'change', desc);
           }
           if (lastBuildResult) { builtPlans.add(planKey(rawJson)); const res = lastBuildResult; setTimeout(() => reportBuildToChat(res, true), 300); }
         });
@@ -7106,6 +7122,8 @@
     await loadBizKits();
     const kit = bizKits.kits[kitId];
     if (!kit) return null;
+    if (!roleAllows('templates', kitId)) { toast(roleRefusal(`the ${kit.name || kitId} template`)); return null; }
+    try { roleCheckObjects(['frame', 'records', kit.memory ? 'mpu' : '', 'ai']); } catch (e) { toast(e.message); return null; }
     const examples = Boolean(opts && opts.examples);
     const vp = document.getElementById('worldViewport');
     const r = vp.getBoundingClientRect();
@@ -7367,6 +7385,43 @@
     return businessReady;
   }
 
+  // ---- DAOP phase 1: a member's role in their own World -----------------------
+  // The owner gives each position a role in the People object. For a member on such a position, the World offers
+  // only the objects and templates the role allows, and the agent's bigger changes run, wait for the member's OK
+  // ('ask'), or wait for the owner ('owner'). The server already enforces models, AI budgets and record access; these
+  // checks keep a member's World in step with the role. Owners, and positions without a role, are not narrowed.
+  const ROLE_RISKY = ['build', 'blueprint', 'set_up_business', 'create_records', 'define_object', 'make_object'];
+  function memberRole() { return businessCtx && !businessCtx.owner && businessCtx.role ? businessCtx.role : null; }
+  function roleAllows(kind, name) {
+    const role = memberRole();
+    if (!role) return true;
+    return (Array.isArray(role[kind]) ? role[kind] : []).some((n) => n === '*' || n === name || (String(n).endsWith('/*') && String(name).startsWith(String(n).slice(0, -1))));
+  }
+  function roleRefusal(what) {
+    const role = memberRole() || {};
+    return `Your role (${role.tier || 'member'}) does not allow ${what}. Ask the owner of ${businessCtx ? businessCtx.business : 'this business'}.`;
+  }
+  function roleCheckObjects(types, what) {
+    const bad = [...new Set((types || []).filter((t) => t && t !== 'main' && !roleAllows('objects', t)))];
+    if (bad.length) throw new Error(roleRefusal(`${what || 'adding'} ${bad.map((t) => (TYPE_META[t] || {}).label || t).join(', ')} objects`));
+  }
+  function roleCheckBlueprint(mut, bp) {
+    if (mut && mut.recipe && !roleAllows('templates', String(mut.recipe))) throw new Error(roleRefusal(`the ${String(mut.recipe)} template`));
+    roleCheckObjects(((bp && bp.objects) || []).map((o) => o && o.type), 'building with');
+  }
+  // How the agent's bigger changes go for this member: 'auto', 'ask' (the member approves) or 'owner' (not here).
+  function roleApproval(action) {
+    const role = memberRole();
+    return role && ROLE_RISKY.includes(action) ? (role.approval || 'owner') : 'auto';
+  }
+  // The business audit log keeps every agent action under the signed-in person (the server adds who and when).
+  function bizAudit(event, target) {
+    if (!businessCtx) return;
+    const ev = 'agent.' + (String(event || '').toLowerCase().replace(/[^a-z_.]/g, '_').replace(/^[^a-z]+/, '') || 'action').slice(0, 40);
+    bizFetch('audit', { event: ev, target: String(target || '').slice(0, 120) }).catch(() => {});
+  }
+  setTimeout(() => { try { whenBusinessKnown(); } catch (_) {} }, 0);   // a member's role applies from the start
+
   function slugId(text) {
     return String(text || 'records').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'records';
   }
@@ -7388,50 +7443,120 @@
   // ---- People: positions, invites, staff, directory listing, export ------------
   const ACCESS_WORDS = [['none', 'No access'], ['read', 'Can view'], ['add', 'Can add & sell'], ['edit', 'Full']];
 
+  // Roles (DAOP phase 1): a position can carry a role (tier, AI models and budget, data scopes, objects, templates,
+  // approval and canvas type). The owner edits it here; admins see the team and the activity log, read-only.
+  const APPROVAL_WORDS = [['auto', 'Runs without asking'], ['ask', 'Asks the member first'], ['owner', 'Needs the owner']];
+  const EVENT_WORDS = {
+    'business.records.add': 'added a record to', 'business.records.sell': 'recorded a sale in',
+    'business.records.adjust': 'changed stock in', 'business.records.update': 'changed a record in',
+    'business.records.delete': 'deleted a record in', 'business.records.create': 'made the record list',
+    'business.position.set': 'saved the position', 'business.position.delete': 'deleted the position',
+    'business.member.position': 'changed the position of', 'business.directory': 'changed the directory listing',
+    'business.import': 'imported', 'invite.redeem': 'joined with an invite',
+  };
+  function eventWords(ev) {
+    ev = String(ev || '');
+    if (EVENT_WORDS[ev]) return EVENT_WORDS[ev];
+    if (ev.startsWith('agent.refused.')) return 'agent was stopped (needs the owner): ' + ev.slice(14).replace(/[._]/g, ' ');
+    if (ev.startsWith('agent.')) return 'agent: ' + ev.slice(6).replace(/[._]/g, ' ');
+    return ev.replace(/[._]/g, ' ');
+  }
+  function roleSummary(r) {
+    if (!r) return '';
+    const b = r.budget || {};
+    const money = b.daily_usd || b.monthly_usd ? `AI $${b.daily_usd || 0} a day, $${b.monthly_usd || 0} a month` : 'no extra AI limit';
+    const objs = (r.objects || []).includes('*') ? 'any object' : ((r.objects || []).join(', ') || 'no objects');
+    return `${r.tier} role · ${money} · bigger agent changes: ${((APPROVAL_WORDS.find(([w]) => w === r.approval) || [0, r.approval])[1] || '').toLowerCase()} · can add ${objs}`;
+  }
+  function setRoleFields(form, pol) {
+    const b = pol.budget || {}, sc = pol.scopes || {};
+    const put = (n, v) => { if (form[n]) form[n].value = v; };
+    put('r_models', (pol.models || []).join(', ')); put('r_daily_usd', b.daily_usd || 0); put('r_monthly_usd', b.monthly_usd || 0);
+    put('r_daily_requests', b.daily_requests || 0); put('r_memory', (sc.memory || []).join(', ')); put('r_files', (sc.files || []).join(', '));
+    put('r_connections', (sc.connections || []).join(', ')); put('r_objects', (pol.objects || []).join(', '));
+    put('r_templates', (pol.templates || []).join(', ')); put('r_approval', pol.approval || 'ask'); put('r_canvas', pol.canvas || 'general');
+  }
+  function readRoleFields(form) {
+    const names = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+    return { models: names(form.r_models.value),
+      budget: { daily_usd: num(form.r_daily_usd.value), monthly_usd: num(form.r_monthly_usd.value), daily_requests: Math.round(num(form.r_daily_requests.value)) },
+      scopes: { memory: names(form.r_memory.value), files: names(form.r_files.value), connections: names(form.r_connections.value) },
+      objects: names(form.r_objects.value), templates: names(form.r_templates.value), approval: form.r_approval.value, canvas: form.r_canvas.value };
+  }
+  function roleFormHtml(obj, editing) {
+    const roles = obj.pplRoles;
+    if (!roles || !roles.templates) return '';
+    const role = editing.role || null;
+    const r = role || roles.templates.staff || {};
+    const b = r.budget || {}, sc = r.scopes || {};
+    const list = (v) => escHtml((v || []).join(', '));
+    const field = (label, name, value, hint) => `<label>${label}<input class="o-input" name="${name}" value="${value}" placeholder="${hint}"></label>`;
+    const money = (label, name, value, step) => `<label>${label}<input class="o-input" type="number" min="0" max="${name === 'r_daily_requests' ? 1000 : 10000}" step="${step}" name="${name}" value="${escHtml(String(value || 0))}"></label>`;
+    return `<div class="biz-sec">Role</div>
+      <label>Tier<select name="tier" onchange="AssimilisWorld.peopleTier('${obj.id}', this.form)"><option value="" ${role ? '' : 'selected'}>No role (today's limits)</option>${(roles.tiers || []).map((t) => `<option value="${t}" ${role && role.tier === t ? 'selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></label>
+      <fieldset class="biz-role" ${role ? '' : 'disabled'}><div class="rec-form-grid">
+        ${field('AI models', 'r_models', list(r.models), '* for all, or openai/*')}
+        ${money('AI $ a day', 'r_daily_usd', b.daily_usd, '0.01')}${money('AI $ a month', 'r_monthly_usd', b.monthly_usd, '0.01')}${money('Subscription requests a day', 'r_daily_requests', b.daily_requests, '1')}
+        ${field('Memory', 'r_memory', list(sc.memory), '*, own, or store names')}${field('Files', 'r_files', list(sc.files), '*, own, or folders')}${field('Connections', 'r_connections', list(sc.connections), '*, own, or names')}
+        ${field('Objects', 'r_objects', list(r.objects), '* or types: records, note…')}${field('Templates', 'r_templates', list(r.templates), '* or kits: retail…')}
+        <label>Bigger agent changes<select name="r_approval">${APPROVAL_WORDS.map(([w, l]) => `<option value="${w}" ${r.approval === w ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Canvas<select name="r_canvas">${(roles.canvases || []).map((c) => `<option ${r.canvas === c ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}</select></label>
+      </div><div class="o-muted">0 means no limit beyond the system's own. AI models and budgets are enforced on the server.</div></fieldset>`;
+  }
+
   async function peopleRefresh(obj) {
     await whenBusinessKnown();
     if (!businessCtx) { obj.pplStatus = 'local'; updatePeopleDom(obj); return; }
-    if (!businessCtx.owner) { obj.pplStatus = 'staff'; updatePeopleDom(obj); return; }
+    const admin = !businessCtx.owner && businessCtx.tier === 'admin';
+    if (!businessCtx.owner && !admin) { obj.pplStatus = 'staff'; updatePeopleDom(obj); return; }
     try {
-      const [ppl, cols] = await Promise.all([bizFetch('people'), bizFetch('records', { op: 'list' })]);
-      obj.ppl = ppl; obj.pplCollections = cols.collections || []; obj.pplStatus = 'ok'; obj.pplError = '';
+      const [ppl, cols, roles, audit] = await Promise.all([bizFetch('people'), bizFetch('records', { op: 'list' }),
+        bizFetch('roles').catch(() => null), bizFetch('audit?limit=40').catch(() => ({ entries: [] }))]);
+      obj.ppl = ppl; obj.pplCollections = cols.collections || []; obj.pplRoles = roles; obj.pplAudit = audit.entries || [];
+      obj.pplStatus = 'ok'; obj.pplError = '';
     } catch (e) { obj.pplStatus = 'error'; obj.pplError = e.message || String(e); }
     updatePeopleDom(obj);
   }
 
   function buildPeopleBodyHtml(obj) {
     if (obj.pplStatus === 'local') return `<div class="o-pad biz-note"><b>People need a business account.</b><br>On the Assimilis server, sign in as a business owner to give your staff positions and invite them. Here, records stay in this workspace.</div>`;
-    if (obj.pplStatus === 'staff') return `<div class="o-pad biz-note">You are in <b>${escHtml(businessCtx.business)}</b> as <b>${escHtml(businessCtx.position || 'staff (no position yet)')}</b>. Only the owner manages people.</div>`;
+    if (obj.pplStatus === 'staff') return `<div class="o-pad biz-note">You are in <b>${escHtml(businessCtx.business)}</b> as <b>${escHtml(businessCtx.position || 'staff (no position yet)')}</b>. Only the owner manages people.${businessCtx.role ? `<br>Your ${escHtml(roleSummary(businessCtx.role))}.` : ''}</div>`;
     if (obj.pplStatus === 'error') return `<div class="mpu-error">${escHtml(obj.pplError)}</div>`;
     if (!obj.ppl) return loadingHtml();
     const p = obj.ppl;
+    const ro = !(businessCtx && businessCtx.owner);          // admins see the team and the activity, read-only
     const positions = Object.keys(p.positions || {});
     const cols = obj.pplCollections || [];
+    const tierChip = (t) => t && t !== 'owner' ? ` <span class="o-chip">${escHtml(t)}</span>` : '';
     const posSelect = (cur, attrs) => `<select ${attrs}><option value="none">No position</option>${positions.map((n) => `<option ${n === cur ? 'selected' : ''}>${escHtml(n)}</option>`).join('')}</select>`;
     const editing = obj.pplEditPos != null ? (p.positions[obj.pplEditPos] || { access: {} }) : null;
     return `<div class="rec-shell">
       <div class="o-scroll biz-people">
         <div class="biz-sec">Team of ${escHtml(p.business)}</div>
         ${(p.people || []).map((u) => `<div class="biz-row"><span class="biz-avatar">${escHtml((u.name || u.username).slice(0, 1).toUpperCase())}</span><div class="biz-main"><b>${escHtml(u.name)}</b><span>${escHtml(u.username)}${u.enabled ? '' : ' · disabled'}</span></div>
-          ${u.role === 'client' ? '<span class="o-chip">Owner</span>' : posSelect(u.position, `onchange="AssimilisWorld.peopleAssign('${obj.id}','${escHtml(u.id)}',this.value)" aria-label="Position of ${escHtml(u.name)}"`)}</div>`).join('') || '<div class="mpu-empty">Only you so far.</div>'}
-        <div class="biz-sec">Invite someone</div>
+          ${tierChip(u.tier)}${u.role === 'client' ? '<span class="o-chip">Owner</span>' : ro ? `<span class="o-chip">${escHtml(u.position || 'No position')}</span>` : posSelect(u.position, `onchange="AssimilisWorld.peopleAssign('${obj.id}','${escHtml(u.id)}',this.value)" aria-label="Position of ${escHtml(u.name)}"`)}</div>`).join('') || '<div class="mpu-empty">Only you so far.</div>'}
+        ${ro ? '' : `<div class="biz-sec">Invite someone</div>
         <div class="rec-till-row">${posSelect('', `id="ppl-inv-pos-${obj.id}" aria-label="Position for the invite"`)}<button class="o-btn go" onclick="AssimilisWorld.peopleInvite('${obj.id}')">${svgIcon('plus', 13)}Make invite link</button></div>
         ${obj.pplInvite ? `<div class="biz-invite">Send this link once; it works for one person and expires in a day:<input class="o-input" readonly value="${escHtml(obj.pplInvite)}" onclick="this.select()"></div>` : ''}
-        ${(p.invites || []).filter((i) => i.status === 'pending').map((i) => `<div class="biz-row small"><div class="biz-main"><b>Invite ${escHtml(i.position || 'with no position')}</b><span>expires ${escHtml(new Date(i.expires_at * 1000).toLocaleString())}</span></div></div>`).join('')}
-        <div class="biz-sec">Positions <button class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}','')">${svgIcon('plus', 12)}New</button></div>
-        ${positions.map((n) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(n)}</b><span>${escHtml(Object.entries(p.positions[n].access || {}).map(([k, v]) => `${k === '*' ? 'everything else' : ((cols.find((c) => c.collection === k) || {}).name || k.replace(/^kind:/, ''))}: ${(ACCESS_WORDS.find(([w]) => w === v) || [0, v])[1]}`).join(', ') || 'no access')}</span></div>
-          <button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.peopleEditPos('${obj.id}','${escHtml(n)}')">${svgIcon('edit', 12)}</button></div>`).join('') || '<div class="mpu-empty">No positions yet. Make one, such as Cashier or Chef.</div>'}
-        ${editing ? `<form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.peopleSavePos('${obj.id}', this)">
+        ${(p.invites || []).filter((i) => i.status === 'pending').map((i) => `<div class="biz-row small"><div class="biz-main"><b>Invite ${escHtml(i.position || 'with no position')}</b><span>expires ${escHtml(new Date(i.expires_at * 1000).toLocaleString())}</span></div></div>`).join('')}`}
+        <div class="biz-sec">Positions ${ro ? '' : `<button class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}','')">${svgIcon('plus', 12)}New</button>`}</div>
+        ${positions.map((n) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(n)}${tierChip((p.positions[n].role || {}).tier)}</b><span>${escHtml(Object.entries(p.positions[n].access || {}).map(([k, v]) => `${k === '*' ? 'everything else' : ((cols.find((c) => c.collection === k) || {}).name || k.replace(/^kind:/, ''))}: ${(ACCESS_WORDS.find(([w]) => w === v) || [0, v])[1]}`).join(', ') || 'no access')}</span>${p.positions[n].role ? `<span>${escHtml(roleSummary(p.positions[n].role))}</span>` : ''}</div>
+          ${ro ? '' : `<button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.peopleEditPos('${obj.id}','${escHtml(n)}')">${svgIcon('edit', 12)}</button>`}</div>`).join('') || '<div class="mpu-empty">No positions yet. Make one, such as Cashier or Chef.</div>'}
+        ${editing && !ro ? `<form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.peopleSavePos('${obj.id}', this)">
           <label>Position name<input class="o-input" name="pname" value="${escHtml(obj.pplEditPos)}" required maxlength="40" ${obj.pplEditPos ? 'readonly' : ''}></label>
           <div class="rec-form-grid">${[{ collection: '*', name: 'Everything else' }].concat(cols).map((c) => `<label>${escHtml(c.name || c.collection)}<select name="acc:${escHtml(c.collection)}">${ACCESS_WORDS.map(([w, l]) => `<option value="${w}" ${(editing.access[c.collection] || 'none') === w ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
+          ${roleFormHtml(obj, editing)}
           <div class="dash-form-row">${obj.pplEditPos ? `<button type="button" class="o-btn danger-text" onclick="AssimilisWorld.peopleDeletePos('${obj.id}')">Delete</button>` : ''}<span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}',null)">Cancel</button><button class="o-btn go">Save</button></div>
         </form>` : ''}
-        <div class="biz-sec">Business directory</div>
+        <div class="biz-sec">Activity</div>
+        <div class="biz-activity">${(obj.pplAudit || []).slice(0, 40).map((e) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(e.username || 'someone')}</b><span>${escHtml(eventWords(e.event))}${e.target ? ': ' + escHtml(e.target) : ''}</span></div>${/^agent\./.test(e.event || '') ? '<span class="o-chip">agent</span>' : ''}<span class="biz-when">${escHtml(new Date(e.at * 1000).toLocaleString())}</span></div>`).join('') || '<div class="mpu-empty">Nothing yet. Changes by people and their agents show here.</div>'}</div>
+        ${ro ? '' : `<div class="biz-sec">Business directory</div>
         <label class="mpu-recall"><input type="checkbox" ${p.directory && p.directory.listed ? 'checked' : ''} id="ppl-dir-${obj.id}"> List my stock so other Assimilis businesses can send customers to me (item, price and in stock only)</label>
         <div class="rec-till-row"><input class="o-input" id="ppl-dir-name-${obj.id}" placeholder="Business name" value="${escHtml((p.directory && p.directory.name) || '')}"><input class="o-input" id="ppl-dir-area-${obj.id}" placeholder="Area, e.g. Half Way Tree" value="${escHtml((p.directory && p.directory.area) || '')}"><input class="o-input" id="ppl-dir-phone-${obj.id}" placeholder="Phone" value="${escHtml((p.directory && p.directory.phone) || '')}"></div>
-        <button class="o-btn" onclick="AssimilisWorld.peopleDirectory('${obj.id}')">Save listing</button>
+        <button class="o-btn" onclick="AssimilisWorld.peopleDirectory('${obj.id}')">Save listing</button>`}
       </div>
-      <div class="o-foot"><a class="o-btn" href="${bizUrl('export')}" download="assimilis-business.json">Export business</a><label class="o-btn">Import<input type="file" accept="application/json,.json" hidden onchange="AssimilisWorld.peopleImport('${obj.id}', this.files[0])"></label><span class="o-muted">Move a business between the server and a PC.</span></div>
+      ${ro ? '' : `<div class="o-foot"><a class="o-btn" href="${bizUrl('export')}" download="assimilis-business.json">Export business</a><label class="o-btn">Import<input type="file" accept="application/json,.json" hidden onchange="AssimilisWorld.peopleImport('${obj.id}', this.files[0])"></label><span class="o-muted">Move a business between the server and a PC.</span></div>`}
     </div>`;
   }
 
@@ -15851,6 +15976,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     spawnObject(type, customX, customY, extra) {
       closeMenus();
+      try { roleCheckObjects([type]); } catch (e) { toast(e.message); throw e; }
       const vp = document.getElementById('worldViewport');
       const r = vp.getBoundingClientRect();
       const meta = TYPE_META[type] || TYPE_META.note;
@@ -16057,12 +16183,24 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       peopleRefresh(o);
     },
     peopleEditPos(id, name) { const o = getObject(id); if (!o) return; o.pplEditPos = name; updatePeopleDom(o); },
+    peopleTier(id, form) {
+      const o = getObject(id); if (!o || !form || !form.tier) return;
+      const tier = form.tier.value;
+      const fs = form.querySelector('.biz-role'); if (fs) fs.disabled = !tier;
+      const t = tier && o.pplRoles && o.pplRoles.templates && o.pplRoles.templates[tier];
+      if (t) setRoleFields(form, t);                // a tier starts from its template; the owner changes the rest
+    },
     async peopleSavePos(id, form) {
       const o = getObject(id); if (!o) return;
       const name = String(form.pname.value || '').trim();
       const access = {};
       [...form.elements].forEach((el) => { if (el.name && el.name.startsWith('acc:') && el.value !== 'none') access[el.name.slice(4)] = el.value; });
-      try { await bizFetch('positions/' + encodeURIComponent(name), { access }); o.pplEditPos = null; toast(`Saved position "${name}"`); }
+      const body = { access, brain: ((o.ppl && o.ppl.positions && o.ppl.positions[name]) || {}).brain || '' };
+      if (form.tier) {                            // the role editor is shown: send the role, or "" to remove it
+        body.tier = form.tier.value;
+        if (body.tier) body.role = readRoleFields(form);
+      }
+      try { await bizFetch('positions/' + encodeURIComponent(name), body); o.pplEditPos = null; toast(`Saved position "${name}"`); }
       catch (e) { toast(e.message || String(e)); return; }
       if (document.activeElement) document.activeElement.blur();
       peopleRefresh(o);
@@ -16422,10 +16560,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         }));
       }
       if (!mut) { toast('That plan is no longer available'); return null; }
+      if (roleApproval('build') === 'owner') { toast(roleRefusal("building systems without the owner's approval")); return null; }
       try {
-        const res = applyBlueprint(blueprintFromMutation(mut));
+        const bp = blueprintFromMutation(mut);
+        roleCheckBlueprint(mut, bp);
+        const res = applyBlueprint(bp);
         builtPlans.add(key); pendingPlans.delete(key);
         reportBuildToChat(res, false);
+        bizAudit('build', res.title);
         return res;
       } catch (e) { toast('Not built: ' + (e.message || e)); return null; }
     },

@@ -388,3 +388,20 @@ What it adds:
     1. `"me"` under **Email to** resolves to the creator's saved HES `alarm_email` (`settings.alarm_email` in HES) and sends through the connected **Google Bridge**.
     2. Paste the updated `webui/deployment/assimilis-google-bridge.gs` into your Google Apps Script project and deploy a new version if you haven't already, so PDF attachments are decoded and returned as `attached`.
     3. Fixed `owner_send(to="me")` in `controlplane/wahgwan_link.py` so the creator `8090451` WhatsApp line delivers `"me"` messages/PDFs to `+18763293677` (matching HES alerts); no test report was sent by the agent.
+
+## 20. DAOP phase 1, slice 2: the role editor, role rules in members' Worlds, and the activity log (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase1-slice2` (draft PR). After Shakir merges it to `main`:
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. Restart both services so the accounts service and the World load the new code:
+   `sudo systemctl restart assimilis-accounts.service assimilis-webui.service`
+3. Run the tests:
+   `cd controlplane && ../webui/.venv/bin/python -m pytest tests/test_business_roles.py tests/test_business.py tests/test_role_api.py -q`
+   `cd webui && ./scripts/test.sh tests/test_world_roles.py tests/test_world_builder.py tests/test_object_world_business.py -q`
+4. In the World, signed in as a business owner: open People, edit a position, pick a tier (the fields fill from the
+   template), save, and check the position shows the tier and its summary. Then check Activity lists the change.
+5. Signed in as a staff member on a guest position: adding an object should be refused with "Your role (guest) does
+   not allow…", and an agent build should say it is waiting for the owner. The owner's Activity should show both.
+6. No nginx change. No migration: audit rows go in the existing `audit` table.
+
