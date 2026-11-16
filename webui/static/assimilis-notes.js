@@ -66,6 +66,7 @@
     main:        { icon: '◉', label: 'Main Object',                          group: 'grp-biz',          w: 860, h: 620 },
     setup:       { icon: '✦', label: 'Easy Setup',                           group: 'grp-biz',          w: 720, h: 680 },
     crew:        { icon: '💼', label: 'Business agents',                      group: 'grp-biz',          w: 640, h: 640 },
+    plugin:      { icon: '🧩', label: 'Plugin (assimilated software)',        group: 'grp-tools',        w: 460, h: 500 },
     comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 },
     quiz:        { icon: '🎓', label: 'Quiz',                                 group: 'grp-notes',        w: 520, h: 560 },
     subcanvas:   { icon: '🪟', label: 'Sub-canvas',                           group: 'grp-frames',       w: 420, h: 360 },
@@ -166,6 +167,7 @@
     main: 'eye',
     setup: 'layers',
     crew: 'user',
+    plugin: 'plug',
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
@@ -2802,6 +2804,17 @@
       }, extra || {});
     }
 
+    if (type === 'plugin') {
+      return Object.assign(base, {
+        pluginId: (extra && extra.pluginId) || 'roamies',
+        plugHealth: null, plugOutput: '', plugError: '',
+        ports: (extra && extra.ports) || {
+          in:  { mode: 'in',  label: 'IN',  side: 'left',  top: 12, title: 'Text for the plugin (plugins that speak the Assimilis plugin protocol)' },
+          out: { mode: 'out', label: 'OUT', side: 'right', top: 12, title: "The plugin's answer, or how it is, as text" }
+        }
+      }, extra || {});
+    }
+
     if (type === 'records') {
       return Object.assign(base, {
         template: (extra && extra.template) || 'custom',
@@ -3033,6 +3046,7 @@
       }
       case 'setup': { return setupReport(obj); }
       case 'crew': { return crewReport(obj); }
+      case 'plugin': { return pluginReport(obj); }
       case 'main': {
         return mainReport(obj);
       }
@@ -6248,6 +6262,14 @@
       if (app && app[1] === 'all') { spawnAllTools(); return 'Showing the tools of Assimilis'; }
       // A tool word always means the tool; only plain "memory" may mean a memory store on the canvas.
       const hit = app && word0 !== 'memory' ? null : searchObjects(m[4])[0];
+      const plug = app ? null : plugMatch(word0);
+      if (plug && (!hit || hit.o.type === 'plugin')) {
+        const made = spawnPlugin(plug.id, { quiet: true });
+        if (!made) return `Your role does not allow ${plug.name}`;
+        const opens = /^open/i.test(m[1]) && Boolean(plugGuiUrl(plug));
+        flyToObject(made.id).then(() => { if (opens && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id); });
+        return `${opens ? 'Opened' : 'Showing'} ${made.title}`;
+      }
       const appObj = app && state.objects.find((o) => (app[1] === 'sysmap' ? o.type === 'sysmap' : app[1] === 'wahgwan' ? o.type === 'comms' : o.type === 'app' && o.appId === app[1]));
       if (app && (!hit || appObj)) {
         const made = appObj || spawnApp(app[1], { quiet: true });
@@ -7493,6 +7515,177 @@
         <span>${escHtml(r.item || '')}${r.part_no ? ' (' + escHtml(r.part_no) + ')' : ''}${r.price != null ? ' · ' + fmtMoney(r.price) : ''} · ${r.in_stock ? 'in stock' : 'out of stock'}</span></div>`).join('')}</div>`;
   }
 
+  // ---- Plugin objects (DAOP phase 5): software Assimilis runs as World objects ------------------------------
+  // Each is named "<software> · assimilated" and listed in static/assimilis-plugins.json, the same catalog the servers
+  // read. A plugin is its own program, and Assimilis reaches it only over a connection, which is the only way AGPL and
+  // GPL software comes in. The card shows the plugin's health (checked by the World's own server, POST
+  // /api/world/plugins), where it runs, its licence and who may use it. Full view opens the plugin's own GUI. A plugin
+  // that speaks the Assimilis plugin protocol takes the IN port's text when run; its answer goes out of OUT. Who may
+  // use each plugin comes from the business service (GET business/plugins), which decides it on the server.
+  let plugCat = null, plugCatReady = null, plugAccess = null, plugAccessReady = null, plugListing = null, plugListingReady = null;
+  const PLUG_TIERS = ['admin', 'manager', 'staff', 'guest'];
+  const PLUG_STATE = { ok: 'Running', down: 'Down', off: 'Not checked', unknown: 'Not checked yet' };
+  function loadPlugins() {
+    if (!plugCatReady) {
+      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=1').then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
+        .then((d) => { plugCat = d && Array.isArray(d.plugins) ? d : { plugins: [] }; return plugCat; })
+        .catch(() => { plugCat = { plugins: [] }; return plugCat; });
+    }
+    return plugCatReady;
+  }
+  function plugSpec(id) { return ((plugCat && plugCat.plugins) || []).find((p) => p.id === id) || null; }
+  // The owner, or a World with no business, may use every plugin; a member only what the server lists for them.
+  function loadPluginAccess(force) {
+    if (!plugAccessReady || force) {
+      plugAccessReady = whenBusinessKnown().then((ctx) => (ctx ? bizFetch('plugins') : null))
+        .then((d) => { plugAccess = d; return d; })
+        .catch(() => { plugAccess = businessCtx && !businessCtx.owner ? { mine: [] } : null; return plugAccess; });
+    }
+    return plugAccessReady;
+  }
+  function pluginAllowed(id) {
+    if (!businessCtx || businessCtx.owner) return true;
+    return Boolean(plugAccess && (plugAccess.mine || []).includes(id));
+  }
+  function loadPluginListing(force) {
+    if (!plugListingReady || force) {
+      plugListingReady = assimilisApi('/api/world/plugins', { op: 'list' })
+        .then((d) => { plugListing = {}; ((d && d.plugins) || []).forEach((p) => { plugListing[p.id] = p; }); return plugListing; })
+        .catch(() => { plugListing = {}; return plugListing; });
+    }
+    return plugListingReady;
+  }
+  function plugAddress(id) {
+    const l = plugListing && plugListing[id], spec = plugSpec(id);
+    return (l && l.url) || (spec && spec.connect.url) || '';
+  }
+  function plugGuiUrl(spec) {
+    const base = spec ? plugAddress(spec.id) : '';
+    return base && spec.connect.gui ? base + spec.connect.gui : '';
+  }
+  function plugMatch(word) {
+    const w = String(word || '').toLowerCase().replace(/\s*·?\s*assimilated$/, '').trim();
+    if (!w) return null;
+    return ((plugCat && plugCat.plugins) || []).find((p) => p.id === w || p.software.toLowerCase() === w || p.id.replace(/-/g, ' ') === w) || null;
+  }
+  function plugLicenceLine(spec) {
+    if (spec.comes_in === 'plugin') return `${spec.licence}: runs as its own program, reached over a connection; its code stays in its own repo.`;
+    if (spec.licence === 'none') return 'No licence file.';
+    return `${spec.licence}: may be coded in, keeping its notice; it runs as a plugin until then.`;
+  }
+  function spawnPlugin(id, opts) {
+    const spec = plugSpec(id);
+    if (!spec) return null;
+    if (!pluginAllowed(id)) { toast(`Your role does not allow ${spec.name}. Ask the owner of ${businessCtx ? businessCtx.business : 'this business'}.`); return null; }
+    const have = state.objects.find((o) => o.type === 'plugin' && o.pluginId === id);
+    if (have && !(opts && opts.duplicate)) { if (!(opts && opts.quiet)) flyToObject(have.id); return have; }
+    let o;
+    try { o = AssimilisWorld.spawnObject('plugin', opts && opts.x, opts && opts.y, { pluginId: id, title: spec.name }); } catch (_) { return null; }
+    if (!(opts && opts.quiet)) flyToObject(o.id);
+    return o;
+  }
+  function pluginMenuHtml() {
+    const list = ((plugCat && plugCat.plugins) || []).filter((p) => pluginAllowed(p.id));
+    if (!plugCat) return '<div class="o-muted aw-menu-note">Loading the plugins…</div>';
+    return list.map((p) => `<button onclick="AssimilisWorld.spawnPlugin('${escHtml(p.id)}')"><span class="ico">${svgIcon(p.glyph, 16)}</span><div><strong>${escHtml(p.name)}</strong><span class="sub">${escHtml(p.tagline)}${p.replaces ? ' · replaces ' + escHtml(p.replaces) : ''}</span></div></button>`).join('')
+      || '<div class="o-muted aw-menu-note">Your role has no plugins yet. Ask the owner.</div>';
+  }
+  async function pluginRefresh(obj, force) {
+    if (!plugSpec(obj.pluginId)) return;
+    try {
+      const h = await assimilisApi('/api/world/plugins', { op: 'health', id: obj.pluginId, force: Boolean(force) });
+      obj.plugHealth = { state: h.state, code: h.code, ms: h.ms, at: h.at, why: h.why };
+    } catch (e) {
+      obj.plugHealth = { state: 'unknown', why: 'Status unavailable: ' + (e.message || String(e)), at: Date.now() / 1000 };
+    }
+    refreshObjectBody(obj.id);
+  }
+  function pluginMount(obj) {
+    Promise.all([loadPlugins(), loadPluginListing(), loadPluginAccess()])
+      .then(() => { refreshObjectBody(obj.id); if (pluginAllowed(obj.pluginId)) pluginRefresh(obj); });
+  }
+  async function pluginRun(obj) {
+    const spec = plugSpec(obj.pluginId);
+    obj.plugError = '';
+    try {
+      if (!spec || !pluginAllowed(spec.id)) throw new Error('Your role does not allow this plugin');
+      if (spec.connect.protocol !== 'assimilis') { obj.plugOutput = ''; await pluginRefresh(obj, true); return; }
+      const input = String(getPortInputData(obj.id, 'in') || '').slice(0, 20000);
+      const r = await assimilisApi('/api/world/plugins', { op: 'run', id: spec.id, port: 'in', input });
+      obj.plugOutput = String(r.output || '');
+    } catch (e) {
+      obj.plugError = e.message || String(e);
+      obj.plugOutput = '';
+    } finally {
+      refreshObjectBody(obj.id);
+      saveWorld();
+    }
+  }
+  function pluginReport(obj) {
+    const spec = plugSpec(obj.pluginId);
+    if (!spec) return obj.title || '';
+    if (obj.plugOutput) return obj.plugOutput;
+    const h = obj.plugHealth || {};
+    return `${spec.name} (${spec.tagline}): ${PLUG_STATE[h.state] || PLUG_STATE.unknown}${h.why ? '. ' + h.why : ''}`;
+  }
+  async function pluginSetUrl(objId, url) {
+    const o = getObject(objId);
+    if (!o) return;
+    try {
+      const r = await assimilisApi('/api/world/plugins', { op: 'set', id: o.pluginId, url: String(url || '') });
+      plugListing = plugListing || {};
+      plugListing[o.pluginId] = Object.assign({}, plugListing[o.pluginId], { url: r.url, set_by_owner: r.set_by_owner });
+      toast(r.set_by_owner ? `${o.title} runs at ${r.url}` : `${o.title}: back to its usual address`);
+      await pluginRefresh(o, true);
+    } catch (e) { toast(e.message || String(e)); refreshObjectBody(objId); }
+  }
+  async function pluginAllow(objId, tier, on) {
+    const o = getObject(objId);
+    if (!o || !plugAccess || !plugAccess.allow) return;
+    const tiers = new Set(plugAccess.allow[o.pluginId] || []);
+    if (on) tiers.add(tier); else tiers.delete(tier);
+    try {
+      const r = await bizFetch('plugins/' + encodeURIComponent(o.pluginId), { allow: PLUG_TIERS.filter((t) => tiers.has(t)) });
+      plugAccess.allow[o.pluginId] = r.allow;
+      toast(`${o.title}: ${r.allow.length ? 'open to ' + r.allow.join(', ') : 'only you'}`);
+    } catch (e) { toast(e.message || String(e)); }
+    refreshObjectBody(objId);
+  }
+  function buildPluginBodyHtml(obj) {
+    const spec = plugSpec(obj.pluginId);
+    if (!spec) return `<div class="o-pad">${plugCat ? 'This plugin is not in the catalog.' : 'Loading the plugin…'}</div>`;
+    if (!pluginAllowed(spec.id)) return `<div class="o-pad">Your role does not allow ${escHtml(spec.name)}. Ask the owner of ${escHtml(businessCtx ? businessCtx.business : 'this business')}.</div>`;
+    const gui = plugGuiUrl(spec);
+    if (obj.id === maximizedObjId && gui) {
+      // Full view: the plugin's own GUI. It loads only while open, never on the canvas.
+      return `<div class="plug-full"><div class="plug-full-bar"><b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
+        <iframe class="app-frame" src="${escHtml(gui)}" title="${escHtml(spec.name)}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen; microphone; camera" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"></iframe>
+        <div class="o-muted plug-frame-note">Blank? The plugin does not allow being shown inside another page: use Own window.</div></div>`;
+    }
+    const h = obj.plugHealth || { state: 'unknown', why: '' };
+    const ago = h.at ? Math.max(0, Math.round(Date.now() / 1000 - h.at)) : null;
+    const owner = !businessCtx || businessCtx.owner;
+    const allow = plugAccess && plugAccess.allow && Array.isArray(plugAccess.allow[spec.id]) ? plugAccess.allow[spec.id] : null;
+    const checkable = spec.connect.protocol === 'assimilis' || spec.connect.protocol === 'page';
+    const note = spec.licence_note ? ' ' + escHtml(spec.licence_note) : '';
+    return `<div class="app-card plug-card" style="--app:${escHtml(spec.color)}">
+      <div class="app-hero"><span class="app-tile">${svgIcon(spec.glyph, 28)}</span>
+        <div class="app-names"><div class="app-name">${escHtml(spec.name)}</div><div class="app-tag">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</div></div>
+        <span class="app-state" style="--st:${STATE_COLORS[h.state] || STATE_COLORS.unknown}"><i></i>${escHtml(PLUG_STATE[h.state] || h.state)}</span></div>
+      <div class="app-doing">${escHtml(h.why || '')}${h.state === 'ok' && h.ms != null ? ` · ${escHtml(h.ms)} ms` : ''}${ago != null ? ` · checked ${ago < 60 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : ''}</div>
+      ${obj.plugError ? `<div class="plug-err">${escHtml(obj.plugError)}</div>` : ''}
+      <ul class="app-does">${spec.does.map((d) => `<li>${escHtml(d)}</li>`).join('')}</ul>
+      <div class="plug-lic">${escHtml(plugLicenceLine(spec))}${note} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
+      ${owner && checkable ? `<label class="plug-addr">Where it runs <input class="o-input" id="plug-url-${obj.id}" value="${escHtml(plugAddress(spec.id))}" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8080')}" onchange="AssimilisWorld.pluginSetUrl('${obj.id}',this.value)"></label>` : `<div class="o-muted">${escHtml(spec.connect.hint || '')}</div>`}
+      ${owner && allow ? (spec.owner_only ? '<div class="plug-who">Who may use it: only you, and only against systems you run.</div>'
+        : `<div class="plug-who">Who may use it: ${PLUG_TIERS.map((t) => `<label><input type="checkbox" ${allow.includes(t) ? 'checked' : ''} onchange="AssimilisWorld.pluginAllow('${obj.id}','${t}',this.checked)">${t}</label>`).join('')}</div>`) : ''}
+      <div class="app-actions">
+        ${gui ? `<button class="o-btn go" onclick="AssimilisWorld.toggleMaximize('${obj.id}')">${svgIcon('expand', 13)}Full view</button><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a>` : ''}
+        ${checkable ? `<button class="o-btn" onclick="AssimilisWorld.pluginCheck('${obj.id}')">${svgIcon('redo', 13)}Check now</button>` : ''}
+      </div></div>`;
+  }
+  if (typeof fetch === 'function' && typeof document !== 'undefined' && document.querySelector) loadPlugins().catch(() => {});
+
   // ---- Business agents (DAOP phase 4): role agents with a soul, a playbook, skills, KPIs and guardrails -----------
   // static/assimilis-business-agents.json holds the agents. Hiring one adds an AI brain with the agent's prompt, wired
   // to the records it works from. The guardrails come right after who the agent is, so the 1500-character cut never
@@ -8312,6 +8505,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
   function objIcon(obj, size) {
     if (obj && obj.type === 'app' && APP_SPECS[obj.appId]) return svgIcon(APP_SPECS[obj.appId].glyph, size);
+    if (obj && obj.type === 'plugin' && plugSpec(obj.pluginId)) return svgIcon(plugSpec(obj.pluginId).glyph, size);
     if (obj && obj.type === 'records' && bizKits && bizKits.templates[obj.template]) return svgIcon(bizKits.templates[obj.template].glyph, size);
     return typeIcon(obj ? obj.type : 'note', size);
   }
@@ -11790,6 +11984,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'main':        return buildMainBodyHtml(obj);
       case 'setup':       return buildSetupBodyHtml(obj);
       case 'crew':        return buildCrewBodyHtml(obj);
+      case 'plugin':      return buildPluginBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -14787,6 +14982,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (obj.type === 'mpu' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); mpuRefresh(obj); }
     if (DASH_SPECS[obj.type] && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); dashRefresh(obj); }
     if (obj.type === 'app' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); appRefresh(obj); }
+    if (obj.type === 'plugin' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); pluginMount(obj); }
     if (obj.type === 'sysmap') sysmapMount(obj);
     if (obj.type === 'records' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); recordsRefresh(obj); }
     if (obj.type === 'people' && !mpuLoaded.has(obj.id)) { mpuLoaded.add(obj.id); peopleRefresh(obj); }
@@ -14975,6 +15171,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       ok: (o) => Number(o.responseStatus) >= 200 && Number(o.responseStatus) < 400,
       effect: (o) => (['GET', 'HEAD', 'OPTIONS'].includes(String(o.method || 'GET').toUpperCase()) ? 'network' : 'write'),
       what: (o) => `${String(o.method || 'GET').toUpperCase()} ${hostOf(o.endpoint)}`
+    },
+    plugin: {
+      run: (o) => pluginRun(o),
+      ok: (o) => !o.plugError,
+      effect: () => 'network',
+      what: (o) => `${o.title} at ${hostOf(plugAddress(o.pluginId)) || 'its address'}`
     },
     code: {
       run: (o, ctx) => runAsciCompiler(o.id, ctx),
@@ -16242,6 +16444,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         ${APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${id}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.spawnAllTools()"><span class="ico">${svgIcon('grid', 16)}</span><div><strong>All tools</strong><span class="sub">Every tool, laid out in one frame</span></div></button>
         <hr>
+        <div class="aw-menu-label">Plugins · assimilated</div>
+        ${pluginMenuHtml()}
+        <hr>
         <div class="aw-menu-label">Ready-made systems</div>
         ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${r.id}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
         <hr>
@@ -16715,6 +16920,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
 
     flyTo(objId) { return flyToObject(objId); },
+    spawnPlugin(id) { return spawnPlugin(id); },
+    pluginCheck(objId) { const o = getObject(objId); if (o) pluginRefresh(o, true); },
+    pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
+    pluginAllow(objId, tier, on) { return pluginAllow(objId, tier, on); },
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
     mainAsk(form) {
       const q = form && form.q ? String(form.q.value || '').trim() : ''; if (!q) return;

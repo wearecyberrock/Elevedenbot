@@ -18292,6 +18292,13 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_manager.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/plugins":
+        # Plugin objects (DAOP phase 5): where each plugin runs, its health check, and runs for protocol plugins.
+        from api import plugin_objects
+
+        payload, status = plugin_objects.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/main":
         # The Main Object (DAOP phase 2): one read-only snapshot for the dashboard every canvas starts from.
         from api import main_object

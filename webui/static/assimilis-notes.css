@@ -2926,6 +2926,19 @@ label.aw-cmd-icon { cursor: pointer; }
 .app-frame-wrap { flex: 1; min-height: 0; display: flex; background: var(--bg); }
 .app-frame { flex: 1; width: 100%; height: 100%; border: 0; background: var(--bg); }
 
+/* ---- DAOP phase 5: plugin objects ("<software> · assimilated") ------------- */
+.plug-lic { font-size: 0.78em; color: var(--muted); line-height: 1.45; }
+.plug-lic a { color: var(--app); }
+.plug-addr { display: flex; flex-direction: column; gap: 4px; font-size: 0.8em; color: var(--muted); }
+.plug-addr .o-input { font-family: var(--mono, ui-monospace, monospace); font-size: 0.95em; }
+.plug-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.8em; color: var(--muted); }
+.plug-who label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); text-transform: capitalize; }
+.plug-err { font-size: 0.82em; color: #e5534b; padding: 6px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, #e5534b 40%, transparent); }
+.plug-full { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
+.plug-full-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 0.85em; }
+.plug-full-bar .o-muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.plug-frame-note { font-size: 0.74em; padding: 4px 10px; }
+
 /* ---- B4: Assimilis Memory, System view ----------------------------------- */
 .sm-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .sm-bar { gap: 6px; }

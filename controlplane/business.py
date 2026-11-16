@@ -22,6 +22,11 @@ folder per business. The directory lets a business list the stock lists it wants
 others to see (item, price, in stock yes or no; never quantities, costs or
 customers), so when one business does not have something, Assimilis can suggest
 another that does.
+
+Plugin objects (DAOP phase 5): the owner says which tiers may use each plugin in the catalog
+(webui/static/assimilis-plugins.json; admins only until the owner changes it). GET business/plugins gives a member
+only the plugins they may use; owners and admins also see who may use each. Strix is the owner's alone. The plugins'
+health checks run on the World's own server, because this service has no network of its own.
 """
 import importlib.util
 import json
@@ -40,6 +45,9 @@ ACCESS_KEY_RE = re.compile(r"^(\*|kind:[a-z_]{1,40}|[A-Za-z0-9_-]{1,80})$")
 BUSINESS_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$")
 AGENT_EVENT_RE = re.compile(r"^agent\.[a-z][a-z_.]{0,39}$")
 AGENT_EVENTS_PER_DAY = 500
+PLUGIN_CATALOG = Path(__file__).resolve().parents[1] / "webui" / "static" / "assimilis-plugins.json"
+PLUGIN_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
+PLUGIN_DEFAULT_ALLOW = ("admin",)
 WRITES = ("add", "adjust", "sell", "update", "delete", "create")
 LISTABLE_KINDS = ("inventory", "kitchen", "parts_catalog")
 _LOCK = threading.Lock()
@@ -229,6 +237,63 @@ class BusinessService:
             return {"logged": False, "reason": "daily limit"}
         self._audit(uid, event, target)
         return {"logged": True}
+
+    # ---- plugin objects: who may use each (DAOP phase 5) -------------------------
+    def _plugins(self):
+        try:
+            return {p["id"]: p for p in json.loads(PLUGIN_CATALOG.read_text(encoding="utf-8"))["plugins"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}                         # no catalog here: nobody gets a plugin, never everyone
+
+    def _plugin_allow(self, business, catalog):
+        saved = self._read(business, "plugins.json", {})
+        saved = saved if isinstance(saved, dict) else {}
+        out = {}
+        for pid, p in catalog.items():
+            if p.get("owner_only"):
+                out[pid] = []
+                continue
+            allow = (saved.get(pid) or {}).get("allow") if isinstance(saved.get(pid), dict) else None
+            out[pid] = [t for t in allow if t in role_policy.TIERS] if isinstance(allow, list) else list(PLUGIN_DEFAULT_ALLOW)
+        return out
+
+    def plugins(self, m):
+        """The plugins this person may use ("mine"); owners and admins also get who may use each ("allow")."""
+        catalog = self._plugins()
+        allow = self._plugin_allow(m["business"], catalog)
+        if m["owner"]:
+            mine = list(catalog)
+        else:
+            role = self.role_of(m)
+            if role:
+                tier = "" if role.get("closed") else role.get("tier", "")
+            else:                             # a position made before tiers counts as staff; no position, nothing
+                tier = "staff" if self._position_of(m) else ""
+            mine = [pid for pid in catalog if tier and tier in allow[pid]]
+        out = {"business": m["business"], "mine": mine}
+        if m["owner"] or (self.role_of(m) or {}).get("tier") == "admin":
+            out["allow"] = allow
+        return out
+
+    def set_plugin_allow(self, m, pid, body):
+        """The owner says which tiers may use a plugin (an empty list: only the owner)."""
+        self._owner(m)
+        catalog = self._plugins()
+        if not isinstance(pid, str) or not PLUGIN_ID_RE.match(pid) or pid not in catalog:
+            raise ValueError("Unknown plugin")
+        tiers = body.get("allow") if isinstance(body, dict) else None
+        if not isinstance(tiers, list) or not all(isinstance(t, str) and t in role_policy.TIERS for t in tiers):
+            raise ValueError("allow is a list of tiers: " + ", ".join(role_policy.TIERS))
+        tiers = [t for t in role_policy.TIERS if t in tiers]
+        if catalog[pid].get("owner_only") and tiers:
+            raise ValueError(f"{catalog[pid].get('software', pid)} is for the owner only, against the owner's own systems")
+        with _LOCK:
+            saved = self._read(m["business"], "plugins.json", {})
+            saved = saved if isinstance(saved, dict) else {}
+            saved[pid] = {"allow": tiers}
+            self._write(m["business"], "plugins.json", saved)
+        self._audit(m["user"]["id"], "plugin.allow", f"{pid}: {', '.join(tiers) or 'owner only'}")
+        return {"id": pid, "allow": tiers}
 
     def people(self, m, actor):
         self._owner_or_admin(m)
@@ -441,6 +506,10 @@ class BusinessService:
                 return 200, self.audit(m, int(raw) if raw.isdigit() else 200)
             if method == "GET" and parts == ["people"]:
                 return 200, self.people(m, actor)
+            if method == "GET" and parts == ["plugins"]:
+                return 200, self.plugins(m)
+            if method == "POST" and len(parts) == 2 and parts[0] == "plugins":
+                return 200, self.set_plugin_allow(m, parts[1], body)
             if method == "POST" and len(parts) == 2 and parts[0] == "positions":
                 return 200, {"position": self.set_position(m, parts[1], body)}
             if method == "DELETE" and len(parts) == 2 and parts[0] == "positions":

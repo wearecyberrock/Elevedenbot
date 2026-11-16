@@ -520,3 +520,23 @@ Darnell's session, branch `darnell/daop-phase4-slice3`, stacked on step 24's bra
 6. Type `team: list three ways to get more reviews` in the prompt bar. It should start a job with the hired agents.
 7. No nginx change. No migration.
 
+
+## 26. DAOP phase 5, slice 1: plugin objects (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase5`, stacked on step 25's branch (merge it after step 25's).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service assimilis-accounts.service` (the accounts service now answers
+   `business/plugins`).
+3. `cd webui && ./scripts/test.sh tests/test_plugin_objects.py tests/test_world_plugins.py -q`
+4. `cd ../controlplane && python3 -m unittest tests.test_business_plugins`
+5. In the World, open **+**, then **Plugins · assimilated**, and add **Roamies · assimilated**.
+   - It should say Down, with "Nothing is running at 127.0.0.1:47811". The Roamies fork doesn't speak the plugin
+     protocol yet.
+6. Add **OpenProject · assimilated**. If OpenProject runs on the server, type its address under **Where it runs**.
+   - It should say Running, with the time the check took.
+   - **Full view** should open OpenProject's own page, or say to use Own window if OpenProject refuses to be framed.
+7. On a plugin's card, tick **staff** under **Who may use it**. Then sign in as a staff member and check that the
+   + menu lists only that plugin. The audit log should show `plugin.allow`.
+8. No nginx change. No migration. Nothing is installed: each plugin is installed and run on its own, outside
+   Assimilis.
