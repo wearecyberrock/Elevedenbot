@@ -3935,7 +3935,11 @@
         return;
       }
     }
-    aiObj.messages.push({ role: 'user', content: userText + (attachments.length ? '\n' + attachments.map((a) => '[attached: ' + a.name + ']').join(' ') : ''), ts: Date.now() });
+    const userMsg = { role: 'user', content: userText, ts: Date.now() };
+    if (attachments.length) {
+      userMsg.attachments = attachments.map((a) => ({ name: a.name, is_image: Boolean(a.is_image), mime: a.mime || '', size: a.size || 0 }));
+    }
+    aiObj.messages.push(userMsg);
     const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
     if (isAssimilationTurn(userText)) assistantMsg.assimilate = true;
     if (recalled.length) assistantMsg.memories = recalled.map((e) => ({ text: e.text.slice(0, 300), storeName: e.storeName }));
@@ -6447,6 +6451,16 @@
     try { return Object.assign(file, { name }); } catch (_) { return { name, type: file.type || mime, size: file.size || 0, _blob: file }; }
   }
 
+  function stageFileList(targetList, rawFiles, normalizeImages) {
+    let added = 0;
+    for (const raw of rawFiles) {
+      if (!raw || targetList.length >= 10) break;
+      const item = normalizeImages && (!raw.type || /^image\//i.test(raw.type)) ? normalizePastedImage(raw) : raw;
+      if (item) { targetList.push(item); added += 1; }
+    }
+    return added;
+  }
+
   function stageClipboardFiles(e, targetList) {
     const cd = e && e.clipboardData;
     if (!cd) return 0;
@@ -6464,12 +6478,7 @@
       }
     }
     if (!picked.length) return 0;
-    let added = 0;
-    for (const raw of picked) {
-      if (targetList.length >= 10) break;
-      const norm = normalizePastedImage(raw);
-      if (norm) { targetList.push(norm); added += 1; }
-    }
+    const added = stageFileList(targetList, picked, true);
     if (added) {
       let plain = '';
       try { plain = typeof cd.getData === 'function' ? (cd.getData('text/plain') || '') : ''; } catch (_) {}
@@ -6482,8 +6491,11 @@
     if (!box) return;
     box.innerHTML = list.map((f, i) => {
       const thumb = filePreviewUrl(f);
-      const lead = thumb ? `<img class="cmd-file-thumb" src="${escHtml(thumb)}" alt="">` : svgIcon('note', 12);
-      return `<span class="cmd-file">${lead}${escHtml(f.name)}<button type="button" title="Remove" aria-label="Remove ${escHtml(f.name)}" onclick="${removeFn(i)}">${svgIcon('close', 12)}</button></span>`;
+      const rmBtn = `<button type="button" title="Remove" aria-label="Remove ${escHtml(f.name)}" onclick="${removeFn(i)}">${svgIcon('close', 12)}</button>`;
+      if (thumb) {
+        return `<span class="cmd-file img"><img class="cmd-file-thumb" src="${escHtml(thumb)}" alt="${escHtml(f.name)}" title="Click to preview ${escHtml(f.name)}" onclick="AssimilisWorld.previewImageUrl(this.src,'${escHtml(f.name)}')">${rmBtn}<span class="cmd-file-name" title="${escHtml(f.name)}">${escHtml(f.name)}</span></span>`;
+      }
+      return `<span class="cmd-file">${svgIcon('note', 12)}${escHtml(f.name)}${rmBtn}</span>`;
     }).join('');
     box.classList.toggle('hidden', !list.length);
   }
@@ -13236,6 +13248,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <div class="ai-log" id="ai-log-${obj.id}"></div>
       <div class="aw-cmd-files ai-cmd-files hidden" id="ai-files-${obj.id}"></div>
       <div class="ai-compose">
+        <label class="ai-attach-btn" title="Attach image or file" aria-label="Attach image or file">${svgIcon('clip', 14)}<input type="file" multiple hidden onchange="AssimilisWorld.stageAiFiles('${obj.id}', this)"></label>
         <textarea id="ai-input-${obj.id}" rows="1" placeholder="Talk naturally to Assimilis (wired objects are attached automatically)…"
           oninput="AssimilisWorld.onAiDraft('${obj.id}', this)"
           onpaste="AssimilisWorld.onAiPaste('${obj.id}', event)"
@@ -13260,7 +13273,17 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const html = [];
       aiObj.messages.forEach((m, idx) => {
         if (m.role === 'user') {
-          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${escHtml(m.content)}</div>`);
+          const atts = Array.isArray(m.attachments) ? m.attachments : [];
+          const sid = aiObj.sessionId || '';
+          const attsHtml = atts.length ? `<div class="ai-msg-atts">${atts.map((a) => {
+            if (a && a.is_image && sid && a.name) {
+              const src = apiRoot() + 'api/file/raw?session_id=' + encodeURIComponent(sid) + '&path=' + encodeURIComponent(a.name);
+              return `<button type="button" class="ai-msg-img-btn" title="Click to preview ${escHtml(a.name)}" onclick="AssimilisWorld.previewImageUrl('${escHtml(src)}','${escHtml(a.name)}')"><img class="ai-msg-img" src="${escHtml(src)}" alt="${escHtml(a.name)}" loading="lazy"></button>`;
+            }
+            return `<span class="ai-msg-file">${svgIcon('note', 12)}${escHtml((a && a.name) || 'file')}</span>`;
+          }).join('')}</div>` : '';
+          const txt = (atts.length && m.content === 'Here are some files.') ? '' : escHtml(m.content);
+          html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${txt}${attsHtml}</div>`);
         } else {
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
@@ -16214,8 +16237,20 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     deletePastChat,
     freshStart,
     confirmFreshStart,
-    stageFiles(input) { Array.from((input && input.files) || []).slice(0, 10 - stagedFiles.length).forEach((f) => stagedFiles.push(f)); if (input) input.value = ''; renderStagedFiles(); renderCommandPanel(); },
+    stageFiles(input) { stageFileList(stagedFiles, Array.from((input && input.files) || []), true); if (input) input.value = ''; renderStagedFiles(); renderCommandPanel(); },
     unstageFile(i) { const removed = stagedFiles.splice(i, 1); removed.forEach(revokeFilePreview); renderStagedFiles(); renderCommandPanel(); },
+    stageAiFiles(objId, input) {
+      if (!aiStagedFiles.has(objId)) aiStagedFiles.set(objId, []);
+      stageFileList(aiStagedFiles.get(objId), Array.from((input && input.files) || []), true);
+      if (input) input.value = '';
+      renderAiStagedFiles(objId);
+    },
+    previewImageUrl(src, title) {
+      if (!src) return;
+      const host = document.getElementById('modalHost');
+      if (!host) return;
+      host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-img-preview" role="dialog" aria-label="${escHtml(title || 'Image preview')}"><div class="aw-img-preview-bar"><strong>${escHtml(title || 'Image preview')}</strong><button type="button" class="o-btn" onclick="AssimilisWorld.closeModal()">Close</button></div><img src="${escHtml(src)}" alt="${escHtml(title || 'Image preview')}"></div></div>`;
+    },
     commandPaste(e) {
       const n = stageClipboardFiles(e, stagedFiles);
       if (n) { renderStagedFiles(); renderCommandPanel(); flashCommandHint(n === 1 ? 'Image attached — press Enter to send' : `${n} images attached — press Enter to send`); }
@@ -18289,6 +18324,26 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           const ci = document.getElementById('cmdInput');
           if (ci) ci.focus();
         }
+      });
+    }
+    const cmdBox = document.getElementById('worldCommand');
+    if (cmdBox && typeof cmdBox.addEventListener === 'function') {
+      cmdBox.addEventListener('dragover', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+          e.preventDefault();
+          cmdBox.classList.add('drag-over');
+        }
+      });
+      cmdBox.addEventListener('dragleave', (e) => {
+        if (!cmdBox.contains(e.relatedTarget)) cmdBox.classList.remove('drag-over');
+      });
+      cmdBox.addEventListener('drop', (e) => {
+        cmdBox.classList.remove('drag-over');
+        const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+        if (!files.length) return;
+        e.preventDefault();
+        const added = stageFileList(stagedFiles, files, true);
+        if (added) { renderStagedFiles(); renderCommandPanel(); flashCommandHint(added === 1 ? 'File attached — press Enter to send' : `${added} files attached — press Enter to send`); }
       });
     }
     loadPrefsOnce();

@@ -2845,12 +2845,25 @@ body.has-maximized-obj .aw-command { display: none; }
 .aw-mm-sub { grid-column: 2; font-size: 0.78em; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aw-model-menu [hidden] { display: none !important; }
 label.aw-cmd-icon { cursor: pointer; }
-.aw-cmd-files { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.aw-cmd-files { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 2px 4px; }
 .aw-cmd-files.ai-cmd-files { padding: 6px 8px 0; justify-content: flex-start; }
-.cmd-file { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line2); font-size: 0.85em; box-shadow: var(--shadow); }
-.cmd-file-thumb { width: 22px; height: 22px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
-.cmd-file button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); padding: 0; }
+.cmd-file { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line2); font-size: 0.85em; box-shadow: var(--shadow); }
+.cmd-file.img { position: relative; padding: 4px; border-radius: 10px; flex-direction: column; gap: 3px; width: 72px; }
+.cmd-file-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 7px; display: block; cursor: zoom-in; background: var(--panel2); }
+.cmd-file-name { font-size: 0.72em; color: var(--muted); max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-file.img button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; background: var(--panel); border: 1px solid var(--line2); box-shadow: var(--shadow); color: var(--text); }
+.cmd-file button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); padding: 0; cursor: pointer; }
 .cmd-file button:hover { background: var(--hover); color: var(--text); }
+.aw-command.drag-over .aw-cmd-bar { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent); }
+.ai-attach-btn { display: grid; place-items: center; width: 34px; height: 38px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel2); color: var(--muted); cursor: pointer; flex-shrink: 0; }
+.ai-attach-btn:hover { color: var(--text); border-color: var(--accent); }
+.ai-msg-atts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ai-msg-img-btn { padding: 0; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; background: rgba(0,0,0,0.18); overflow: hidden; cursor: zoom-in; display: block; }
+.ai-msg-img { display: block; max-width: 180px; max-height: 140px; object-fit: cover; border-radius: 7px; }
+.ai-msg-file { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,0.12); font-size: 0.8em; }
+.aw-img-preview { max-width: min(88vw, 900px); max-height: 82vh; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.aw-img-preview img { max-width: 100%; max-height: 72vh; border-radius: 10px; object-fit: contain; background: #0b0f16; }
+.aw-img-preview-bar { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 12px; color: var(--text); font-size: 0.9em; }
 .cmd-past-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cmd-past-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 4px 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); color: var(--text); }
 .cmd-past-row:hover, .cmd-past-row:focus-within { border-color: var(--line2); background: var(--hover); }

@@ -168,8 +168,13 @@ vm.runInContext(jsCode, sandbox);
   }});
   if (okText || textPrevented) throw new Error('text paste should not be intercepted');
   const box = elements.get('cmdFiles');
-  if (!box.innerHTML.includes('cmd-file-thumb') || !box.innerHTML.includes('pasted-image-')) {{
-    throw new Error('missing staged image preview pill: ' + box.innerHTML);
+  if (!box.innerHTML.includes('cmd-file-thumb') || !box.innerHTML.includes('cmd-file img') || !box.innerHTML.includes('pasted-image-')) {{
+    throw new Error('missing staged image preview card: ' + box.innerHTML);
+  }}
+  AW.previewImageUrl('blob:mock/test.png', 'test.png');
+  const modal = elements.get('modalHost');
+  if (!modal.innerHTML.includes('aw-img-preview') || !modal.innerHTML.includes('blob:mock/test.png')) {{
+    throw new Error('missing preview modal: ' + modal.innerHTML);
   }}
   AW.commandSendOrStop();
   for (let i = 0; i < 60; i++) await Promise.resolve();
@@ -179,6 +184,10 @@ vm.runInContext(jsCode, sandbox);
   const startBody = JSON.parse(start.body);
   if (!startBody.attachments || !startBody.attachments[0] || !startBody.attachments[0].is_image) {{
     throw new Error('missing image attachment on /api/chat/start: ' + start.body);
+  }}
+  const log = elements.get('cmdLog');
+  if (!log.innerHTML.includes('ai-msg-img') || !log.innerHTML.includes('/api/file/raw?session_id=sess-1&amp;path=pasted-1.png')) {{
+    throw new Error('missing sent chat image preview: ' + log.innerHTML);
   }}
   if (!revoked.length) throw new Error('expected object URL cleanup on upload');
   console.log('PASTE_IMAGE_OK');
