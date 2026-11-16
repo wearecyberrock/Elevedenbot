@@ -477,9 +477,14 @@ class Link {
     // can take far longer to resolve (sends to the owner's own chat especially).
     const echoed = new Promise(resolve => { marker.seen = id => resolve({id: {_serialized: id}}); });
     try {
-      // An attachment goes as WhatsApp media with the text as its caption.
+      // An attachment goes as WhatsApp media with the text as its caption. Documents (e.g. PDF reports)
+      // must be flagged sendMediaAsDocument so WhatsApp Web preps them properly instead of failing in memoize.
+      const isDoc = image && (image.mimetype === 'application/pdf' || !String(image.mimetype).startsWith('image/'));
       const body = image ? new (require('whatsapp-web.js').MessageMedia)(image.mimetype, image.data, image.filename) : text;
-      let sent = await Promise.race([entry.client.sendMessage(chatId, body, image && text ? {caption: text} : {}), echoed]);
+      const options = {};
+      if (image && text) options.caption = text;
+      if (isDoc) options.sendMediaAsDocument = true;
+      let sent = await Promise.race([entry.client.sendMessage(chatId, body, options), echoed]);
       // For @lid chats (self chat and many contacts) sendMessage returns nothing; the echo carries the id.
       if (!sent?.id?._serialized) sent = await Promise.race([echoed, new Promise(resolve => setTimeout(resolve, ECHO_WAIT).unref())]);
       const id = sent?.id?._serialized;
@@ -490,7 +495,7 @@ class Link {
       return {ok: true, provider_id: id};
     } catch (error) {
       // After sendMessage starts we cannot know whether it went out.
-      log('send_failed', {account, error: error.message});
+      log('send_failed', {account, error: error.stack || error.message});
       if (/detached Frame|Target closed|Session closed|Execution context was destroyed|Protocol error/i.test(error?.message || '')) {
         entry.ready = false;
         this.restart(account, entry);
