@@ -22,6 +22,7 @@
   "narrow_toolsets": ["clarify", "memory", "session_search", "todo", "web"],
   "narrow_for": ["money_read_only", "outside_contact", "drafts_only"],
   "read_only_for": ["money_read_only"],
+  "third_party": "third_party/skills.json",
   "agents": [
     {
       "id": "sales", "name": "Salesperson", "title": "Sales agent",
@@ -31,7 +32,7 @@
       "inputs": ["leads", "customers", "sales", "quotes"],
       "kpis": [{"label": "Pipeline", "template": "leads", "summary": "pipeline"}, {"label": "Won", "template": "leads", "summary": "won"},
                {"label": "Takings", "template": "sales", "summary": "takings"}, {"label": "Quotes waiting", "template": "quotes", "summary": "waiting"}],
-      "guardrails": ["outside_contact"]
+      "guardrails": ["outside_contact"], "third_party_skills": ["no-ai-slop"]
     },
     {
       "id": "marketing", "name": "Marketer", "title": "Marketing agent",
@@ -41,7 +42,7 @@
       "inputs": ["campaigns", "content", "leads"],
       "kpis": [{"label": "Return per $1", "template": "campaigns", "summary": "return per $1"}, {"label": "Cost per lead", "template": "campaigns", "summary": "cost per lead"},
                {"label": "Posts scheduled", "template": "content", "summary": "scheduled"}],
-      "guardrails": ["drafts_only"]
+      "guardrails": ["drafts_only"], "third_party_skills": ["no-ai-slop"]
     },
     {
       "id": "accountant", "name": "Accountant", "title": "Accounts agent",
@@ -78,7 +79,7 @@
       "skills": ["plain_writing", "next_step"], "tools": ["people"],
       "inputs": [],
       "kpis": [{"label": "Every position has a role"}, {"label": "Days to fill an opening"}],
-      "guardrails": ["outside_contact", "drafts_only"]
+      "guardrails": ["outside_contact", "drafts_only"], "third_party_skills": ["no-ai-slop"]
     },
     {
       "id": "support", "name": "Customer Support", "title": "Support agent",
@@ -87,7 +88,7 @@
       "skills": ["plain_writing", "short_answers"], "tools": ["records", "comms"],
       "inputs": ["tickets", "customers"],
       "kpis": [{"label": "Open tickets", "template": "tickets", "summary": "open"}, {"label": "Urgent", "template": "tickets", "summary": "urgent"}],
-      "guardrails": ["outside_contact"]
+      "guardrails": ["outside_contact"], "third_party_skills": ["no-ai-slop"]
     },
     {
       "id": "projects", "name": "Project Manager", "title": "Projects agent",

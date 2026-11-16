@@ -3948,6 +3948,8 @@
     // Conversations from the prompt bar see a compact index of the canvas, so the
     // agent can take the user to objects, create them and wire them by id.
     if (aiObj.rolePrompt) contextSummaries.unshift(`[Your job here: ${aiObj.title}]: ${String(aiObj.rolePrompt).slice(0, 1500)}`);
+    const skillDocs = await agentSkillDocs(aiObj);      // business agents: third-party skills, once per session
+    skillDocs.blocks.forEach((b) => contextSummaries.push(b));
     let recalled = [];
     if (aiObj.isConversation) {
       // One memory: the stores marked "Use in chats" are searched for every message.
@@ -4021,6 +4023,7 @@
       }
       const streamId = startRes && startRes.stream_id;
       if (!streamId) throw new Error('No stream_id returned from /api/chat/start');
+      skillDocsAfterSend(aiObj, skillDocs);
 
       attachAiBrainStream(aiObj, streamId, assistantMsg);
     } catch (err) {
@@ -7488,7 +7491,7 @@
   function loadBizAgents() {
     if (bizAgents) return Promise.resolve(bizAgents);
     if (!bizAgentsPending) {
-      bizAgentsPending = fetch('assimilis-business-agents.json?v=1', { credentials: 'same-origin' })
+      bizAgentsPending = fetch('assimilis-business-agents.json?v=2', { credentials: 'same-origin' })
         .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then((d) => { bizAgents = d; return d; })
         .catch((e) => { bizAgentsPending = null; throw e; });
@@ -7558,6 +7561,64 @@
       return { label: k.label, text: 'goal', goal: true };
     });
   }
+  // Third-party skills (static/third_party/skills.json): the upstream files, unchanged, with their licences. An
+  // agent gets each skill's text once per session; I Have ADHD only while the owner has action-first answers on.
+  let tpSkills = null, tpSkillsPending = null;
+  const tpSkillText = new Map();
+  const ACTION_FIRST_KEY = 'assimilis.agents.actionFirst';
+  const SKILL_ID_RE = /^[a-z0-9-]{1,40}$/;
+  function actionFirstOn() { try { return localStorage.getItem(ACTION_FIRST_KEY) === 'on'; } catch (_) { return false; } }
+  function loadThirdPartySkills() {
+    if (tpSkills) return Promise.resolve(tpSkills);
+    if (!tpSkillsPending) {
+      tpSkillsPending = fetch('third_party/skills.json?v=1', { credentials: 'same-origin' })
+        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then((d) => { tpSkills = d; return d; })
+        .catch((e) => { tpSkillsPending = null; throw e; });
+    }
+    return tpSkillsPending;
+  }
+  function tpSkill(id) { return (tpSkills && (tpSkills.included || []).find((x) => x.id === id)) || null; }
+  // Which skills this turn sends, and whether to tell the agent action-first answers are off again.
+  function agentDocsPlan(aiObj, actionFirst) {
+    if (!aiObj || !aiObj.agentId) return { send: [], stop: false, sent: [] };
+    const sent = aiObj.sessionId && aiObj.skillDocsSent && aiObj.skillDocsSent.sid === aiObj.sessionId ? aiObj.skillDocsSent.ids || [] : [];
+    const want = (aiObj.skillDocs || []).filter((x) => SKILL_ID_RE.test(x)).slice(0, 4).concat(actionFirst ? ['i-have-adhd'] : []);
+    return { send: [...new Set(want)].filter((x) => !sent.includes(x)), stop: !actionFirst && sent.includes('i-have-adhd'), sent };
+  }
+  function skillDocBlock(meta, text) {
+    return `[Skill "${meta.name}" (${meta.licence}, ${meta.copyright}, ${meta.repo} at ${String(meta.commit).slice(0, 7)}). ${meta.use}]:\n${String(text).slice(0, 16000)}`;
+  }
+  async function agentSkillDocs(aiObj) {
+    const plan = agentDocsPlan(aiObj, actionFirstOn());
+    const out = { ids: [], blocks: [], stop: plan.stop, sent: plan.sent };
+    if (plan.stop) out.blocks.push('[The owner turned off action-first answers: stop adhd mode, and answer in your normal style.]');
+    if (!plan.send.length) return out;
+    try { await loadThirdPartySkills(); } catch (_) { return out; }
+    for (const id of plan.send) {
+      const meta = tpSkill(id);
+      if (!meta) continue;
+      try {
+        if (!tpSkillText.has(id)) {
+          const parts = [];
+          for (const f of (meta.send || ['SKILL.md']).filter((x) => /^[A-Za-z0-9_.-]{1,40}$/.test(x))) {
+            const r = await fetch(`third_party/skills/${id}/${f}?v=${String(meta.commit).slice(0, 7)}`, { credentials: 'same-origin' });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            parts.push(await r.text());
+          }
+          tpSkillText.set(id, parts.join('\n\n'));
+        }
+        out.blocks.push(skillDocBlock(meta, tpSkillText.get(id)));
+        out.ids.push(id);
+      } catch (_) { /* a skill that does not load is left out of this turn and tried again on the next */ }
+    }
+    return out;
+  }
+  function skillDocsAfterSend(aiObj, docs) {
+    if (!docs || (!docs.ids.length && !docs.stop)) return;
+    const ids = [...new Set((docs.sent || []).concat(docs.ids))].filter((x) => !(docs.stop && x === 'i-have-adhd'));
+    aiObj.skillDocsSent = { sid: aiObj.sessionId, ids };
+  }
   function agentBrain(agentId, objects) { return (objects || state.objects).find((o) => o.type === 'ai' && o.agentId === agentId) || null; }
   function agentInputs(agent, objects) {
     return objects.filter((o) => (o.type === 'records' && (agent.inputs || []).includes(o.template))
@@ -7574,6 +7635,7 @@
       const flags = agentFlags(agent);
       const near = o.near ? getObject(o.near) : null;
       const extra = { title: agent.title, rolePrompt: agentPrompt(agent), agentId: agent.id, readOnly: flags.readOnly,
+        skillDocs: (agent.third_party_skills || []).filter((x) => SKILL_ID_RE.test(x)).slice(0, 4),
         toolsets: flags.narrow ? (bizAgents.narrow_toolsets || []).slice(0, 20) : null };
       try {                                       // a member's role may not allow AI brains: spawnObject says so
         if (near) {
@@ -7660,6 +7722,7 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
   }
   function buildCrewBodyHtml(obj) {
     if (!bizKits) loadBizKits().then(() => refreshObjectBody(obj.id)).catch(() => {});
+    if (!tpSkills) loadThirdPartySkills().then(() => refreshObjectBody(obj.id)).catch(() => {});
     if (!bizAgents) {
       loadBizAgents().then(() => refreshObjectBody(obj.id)).catch((e) => { obj.crewError = 'Could not load the business agents: ' + (e.message || e); refreshObjectBody(obj.id); });
       return `<div class="o-pad o-muted">${escHtml(obj.crewError || 'Loading the business agents…')}</div>`;
@@ -7673,6 +7736,7 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
           <button class="o-btn${brain ? '' : ' go'}" onclick="AssimilisWorld.hireAgent('${escHtml(a.id)}','${obj.id}')">${brain ? 'Open' : 'Hire'}</button></div>
         <div class="crew-soul">${escHtml(a.soul)}</div>
         <div class="crew-kpis">${kpis.map((k) => `<span class="crew-kpi${k.bad ? ' bad' : ''}${k.none || k.goal ? ' dim' : ''}">${escHtml(k.label)}${k.goal ? '' : ` <b>${escHtml(k.text)}</b>`}</span>`).join('')}</div>
+        <div class="crew-skills">Skills: ${escHtml((a.skills || []).map((k) => String(k).replace(/_/g, ' ')).concat((a.third_party_skills || []).map((id) => tpSkill(id)).filter(Boolean).map((t) => `${t.name} (${t.licence})`)).join(', '))}</div>
         <div class="crew-guard">${(a.guardrails || []).filter((g) => rails[g]).map((g) => `<span>${svgIcon('lock', 11)}${escHtml(rails[g].label)}</span>`).join('')}</div>
       </div>`;
     }).join('');
@@ -7680,6 +7744,7 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
     const last = r ? `Last ${r.period === 'week' ? 'weekly' : 'daily'} money report: ${escHtml(mainWhen(new Date(r.at).toISOString()))}` : 'Money reports are read-only: figures and ideas, never payments.';
     return `<div class="rec-shell crew-shell"><div class="o-scroll crew-list">${cards}</div>
       <div class="o-foot"><span class="o-muted">${last}</span><span class="aw-spacer"></span>
+        <label class="main-doit" title="Adds the I Have ADHD skill (MIT, Ayoub Ghriss) to every business agent: the next action first, numbered steps, no preamble"><input type="checkbox" ${actionFirstOn() ? 'checked' : ''} onchange="AssimilisWorld.crewActionFirst('${obj.id}',this.checked)">Action-first answers</label>
         <button class="obj-head-btn" title="Refresh the figures" onclick="AssimilisWorld.crewRefresh('${obj.id}')">${svgIcon('history', 12)}</button>
         <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${obj.id}','day')">Daily money report</button>
         <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${obj.id}','week')">Weekly</button></div></div>`;
@@ -16569,6 +16634,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     hireAgent(agentId, nearId) { return hireAgent(String(agentId || ''), { near: nearId || null }); },
     crewMoneyReport(id, period) { return crewMoneyReport(id, period === 'week' ? 'week' : 'day'); },
     crewRefresh(id) { crewSnapAt = 0; crewSnapshot(id); refreshObjectBody(id); },
+    crewActionFirst(id, on) { try { localStorage.setItem(ACTION_FIRST_KEY, on ? 'on' : 'off'); } catch (_) {} refreshObjectBody(id); },
     mainOpen(type) {
       if (!TYPE_META[type]) return;
       const found = state.objects.find((o) => o.type === type);
