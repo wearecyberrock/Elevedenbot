@@ -156,7 +156,8 @@ const WORLD = `<!doctype html><title>World</title><script>
     const tlCheck = await overlay.evaluate(() => {
       const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
       const overlap = (a, b) => !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);
-      const cards = [...document.querySelectorAll('.card')].map((c) => box(c));
+      // offsetWidth: the laid-out width, not mid pop-in animation (the scale transform made this flaky).
+      const cards = [...document.querySelectorAll('.card')].map((c) => Object.assign(box(c), { width: c.offsetWidth, cls: c.className }));
       const steps = [...document.querySelectorAll('.card.timeline .step')].map((s) => box(s));
       const labels = [...document.querySelectorAll('.card.timeline .lb, .card.timeline .nt')].map((x) => box(x));
       const stepOverlaps = [];

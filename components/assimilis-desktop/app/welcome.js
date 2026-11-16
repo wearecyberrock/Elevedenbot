@@ -3,7 +3,10 @@
   'use strict';
   const desk = window.assimilisDesktop;
   const $ = (id) => document.getElementById(id);
-  try { window.AssimilisBuddy.mount($('logo'), { size: 96 }); } catch (_) {}
+  let eye = null;
+  try { eye = window.AssimilisEye.mount($('logo'), { hud: true, boot: true }); } catch (_) {}
+  // The eye follows the pointer on this page, and thinks while the demo runs.
+  document.addEventListener('mousemove', (e) => { if (!eye) return; const r = $('logo').getBoundingClientRect(); eye.look(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)); });
   let state = { platform: '', handsMode: 'ask', speakAll: false, talkHold: true, wakeWord: false, talkChordLabel: 'Right Ctrl', shortcuts: {}, perms: {} };
   const sections = Array.from(document.querySelectorAll('section'));
   let steps = sections, at = 0;
@@ -45,7 +48,8 @@
   $('wakeWord').addEventListener('change', (e) => set({ wakeWord: e.target.checked }));
   document.querySelectorAll('[data-pane]').forEach((b) => b.addEventListener('click', () => desk && desk.welcomePane(b.dataset.pane)));
   $('hear').addEventListener('click', () => desk && desk.welcomeHear());
-  $('tour').addEventListener('click', async () => { $('tourMsg').textContent = 'Look at your screen…'; if (desk) await desk.welcomeTour(); $('tourMsg').textContent = 'That is how answers look. Clear them with Esc or the × button.'; });
+  $('tour').addEventListener('click', async () => {
+    if (eye) { eye.setThinking(true); setTimeout(() => eye.setThinking(false), 2500); } $('tourMsg').textContent = 'Look at your screen…'; if (desk) await desk.welcomeTour(); $('tourMsg').textContent = 'That is how answers look. Clear them with Esc or the × button.'; });
 
   // Microphone: a live level bar for ten seconds.
   let micStop = null;

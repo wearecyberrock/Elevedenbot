@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const desk = window.assimilisDesktop;
-  window.AssimilisBuddy.mount(document.getElementById('logo'), { size: 112 });
+  try { window.AssimilisEye.mount(document.getElementById('logo'), { hud: true, boot: true }); } catch (_) {}
   const input = document.getElementById('origin');
   const err = document.getElementById('err');
   if (desk) desk.settings().then((s) => { if (s && s.origin) input.value = s.origin; });

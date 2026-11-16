@@ -30,6 +30,18 @@
     el('stop', { offset: '0%', 'stop-color': MAGENTA, 'stop-opacity': '0.55' }, grad);
     el('stop', { offset: '60%', 'stop-color': MAGENTA, 'stop-opacity': '0.12' }, grad);
     el('stop', { offset: '100%', 'stop-color': MAGENTA, 'stop-opacity': '0' }, grad);
+    // Jarvis HUD (opts.hud: the welcome and Settings screens): rotating segmented rings, ticks and a scanning arc.
+    const hud = opts.hud ? el('g', { fill: 'none', 'stroke-linecap': 'round' }, svg) : null;
+    let ringOuter = null, ringMid = null, ringScan = null, ringTicks = null;
+    if (hud) {
+      svg.setAttribute('viewBox', '-6 -6 112 112');
+      ringOuter = el('circle', { cx: 50, cy: 50, r: 52, stroke: '#52b58f', 'stroke-width': 1.6, 'stroke-dasharray': '18 6 4 6', opacity: 0.75 }, hud);
+      ringMid = el('circle', { cx: 50, cy: 50, r: 45, stroke: '#3d8c6e', 'stroke-width': 0.8, 'stroke-dasharray': '1.2 4.6', opacity: 0.9 }, hud);
+      ringTicks = el('g', { stroke: '#6fd3a8', 'stroke-width': 1.2, opacity: 0.85 }, hud);
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; el('line', { x1: 50 + Math.cos(a) * 38, y1: 50 + Math.sin(a) * 38, x2: 50 + Math.cos(a) * (i % 3 ? 40 : 42), y2: 50 + Math.sin(a) * (i % 3 ? 40 : 42) }, ringTicks); }
+      ringScan = el('path', { d: 'M 50 2 A 48 48 0 0 1 91.6 26', stroke: MAGENTA, 'stroke-width': 2.2, opacity: 0.85 }, hud);
+    }
+    let boot = opts.boot ? 0 : 1;                      // 0 -> 1: rings draw in, pixels assemble, the eye opens
     const aura = el('circle', { cx: 50, cy: 50, r: 30, fill: 'url(#eyeAura)' }, svg);
     const cloud = el('g', {}, svg);
     const eye = el('g', {}, svg);
@@ -69,6 +81,17 @@
 
     function draw(dt) {
       t += dt;
+      if (boot < 1) boot = Math.min(1, boot + dt / 1.6);
+      const b = 1 - Math.pow(1 - boot, 3);               // ease out
+      if (hud) {
+        const spin = (el2, deg) => el2.setAttribute('transform', `rotate(${deg.toFixed(2)} 50 50)`);
+        spin(ringOuter, t * 14); spin(ringMid, -t * 22); spin(ringTicks, t * 6);
+        spin(ringScan, (thinking ? t * 260 : t * 90) % 360);
+        hud.setAttribute('opacity', b.toFixed(3));
+        const sc = 0.6 + 0.4 * b;
+        hud.setAttribute('transform', `translate(50 50) scale(${sc.toFixed(3)}) translate(-50 -50)`);
+        ringOuter.setAttribute('stroke', mood === 'listening' || mood === 'speaking' ? MAGENTA : '#52b58f');
+      }
       const busy = thinking || mood === 'determined';
       const sleepy = mood === 'sleepy';
       // Gaze eases towards the cursor (or drifts when there is none).
@@ -78,7 +101,8 @@
       blinkAt -= dt;
       if (blinkAt <= 0) { blink = 1; blinkAt = 2.5 + Math.random() * 4; }
       blink = Math.max(0, blink - dt * 7);
-      const lid = sleepy ? 0.45 + 0.05 * Math.sin(t * 1.2) : (blink > 0 ? Math.sin(blink * Math.PI) : 0);
+      let lid = sleepy ? 0.45 + 0.05 * Math.sin(t * 1.2) : (blink > 0 ? Math.sin(blink * Math.PI) : 0);
+      if (boot < 1) lid = Math.max(lid, 1 - Math.min(1, Math.max(0, (boot - 0.45) / 0.4)));   // opens late in the boot
       lidTop.setAttribute('height', (17 * lid).toFixed(2));
       lidBot.setAttribute('y', (67 - 17 * lid).toFixed(2));
       lidBot.setAttribute('height', (17 * lid).toFixed(2));
@@ -108,6 +132,7 @@
         else if (mood === 'listening') r = p.r - 3 + 3 * Math.sin(t * 6 + p.wobble);
         r += burst * 14 * Math.sin(Math.PI * burst);
         if (sleepy) r = p.r - 4;
+        if (boot < 1) { r *= b; p.a += dt * 6 * (1 - b); }   // the pixels spiral in from the centre (loading)
         const x = 50 + Math.cos(p.a) * r + gazeX * 1.5 - p.size / 2;
         const y = 50 + Math.sin(p.a) * r * 0.92 + gazeY * 1.5 - p.size / 2;
         p.el.setAttribute('x', x.toFixed(2)); p.el.setAttribute('y', y.toFixed(2));
@@ -137,7 +162,8 @@
       get style() { return style; },
       get thinking() { return thinking; },
       get mood() { return mood; },
-      wake
+      wake,
+      reboot() { boot = 0; wake(); }
     };
   }
 
