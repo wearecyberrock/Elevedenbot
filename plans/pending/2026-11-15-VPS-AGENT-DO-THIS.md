@@ -388,3 +388,19 @@ are merged to `main`:
    straight away (no "Build it" card), and Undo should take it back in one step.
 6. No nginx change and no migration. The snapshot only reads Sekki's file; it runs no Sekki commands.
 
+## 22. DAOP phase 3, slice 1: the Easy Setup object (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase3`, stacked on step 21's branch (merge #21, then Phase 2 slice 2, then
+this one).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service`
+3. `cd webui && ./scripts/test.sh tests/test_world_easy_setup.py tests/test_world_main_object.py -q`
+4. In the World, signed in as a business owner, on a new canvas, type `setup`:
+   - Fill in a business: type Restaurant, two positions, Allow some.
+   - Press **Generate my canvas**. You should get the Main Object, the restaurant records with memory and an AI
+     brain, and the two positions in People with their tiers. The business profile should be in memory.
+   - The result should list what was done and what is left to connect.
+   - Press Generate again. Nothing should be added twice.
+5. No nginx change. No migration.
+
