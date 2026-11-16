@@ -315,6 +315,27 @@ systemctl is-active assimilis-accounts.service assimilis-shared-models.service
 ```
 3. **Nothing else.** No nginx change, no data migration. Record the result under "Rollout status".
 
+## 18. DAOP phase 2, slice 1: the Main Object (added 2026-11-16)
+What changed: a new World object, the Main Object, the dashboard every new canvas starts with (chat, AI spend, agents
+and jobs, today's plan, alerts, connection health, business figures, template shortcuts). It reads one read-only
+snapshot, `POST /api/world/main` (`webui/api/main_object.py`). World assets are now `?v=0.48.4`.
+```bash
+cd /opt/assimilis && git fetch origin && git merge --ff-only origin/main || git merge --no-edit origin/main
+```
+1. **Restart the WebUI.**
+```bash
+sudo systemctl restart assimilis-webui.service
+systemctl is-active assimilis-webui.service
+```
+2. **Tests.**
+```bash
+cd /opt/assimilis/webui && ./scripts/test.sh tests/test_world_main_object.py tests/test_world_manager.py tests/test_object_world_business.py -q
+```
+3. **Check it in the World.** Open the World, type `main` in the prompt bar (or + → Main Object). The cards should show
+   today's AI spend, Full Auto, the scheduled jobs, the services and the server under Connections. A card that says
+   "Not available on this machine" names a source that failed; record which one.
+4. **Nothing else.** No nginx change, no data migration. Record the result under "Rollout status".
+
 ## Report back
 * The commit you are on.
 * Each step: passed, failed (with the error) or skipped (with the reason).

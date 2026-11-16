@@ -3006,6 +3006,38 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .biz-card-title { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; font-size: 1.1em; margin-bottom: 2px; }
 .biz-card b { color: var(--text); font-variant-numeric: tabular-nums; }
 .biz-card .bad b { color: var(--danger); }
+/* Main Object (DAOP phase 2): the dashboard every canvas starts from */
+.main-shell .main-alerts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.main-alert { font-size: 0.78em; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); }
+.main-alert.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.main-alert.over { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.main-chat { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.main-chat .o-input { flex: 1; min-width: 0; }
+.main-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 12px; align-content: start; }
+.main-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); min-width: 0; }
+.main-card.wide { grid-column: 1 / -1; }
+.main-card h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; font-size: 0.82em; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.main-big { display: flex; flex-direction: column; }
+.main-big b { font-size: 1.6em; color: var(--text); font-variant-numeric: tabular-nums; }
+.main-big span, .main-na { font-size: 0.8em; color: var(--dim); }
+.main-line { display: flex; justify-content: space-between; gap: 10px; font-size: 0.84em; color: var(--muted); min-width: 0; }
+.main-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main-line b { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.main-line b.on { color: var(--ok); }
+.main-line b.bad, .main-fig b.bad { color: var(--danger); }
+.main-line.small { font-size: 0.78em; }
+.main-actions { display: flex; gap: 6px; margin-top: 2px; }
+.main-actions.wrap { flex-wrap: wrap; }
+.main-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.main-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+.main-dot.on { background: var(--ok); }
+.main-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.main-fig { display: flex; flex-direction: column; gap: 3px; text-align: left; font: inherit; font-size: 0.8em; color: var(--muted); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.main-fig:hover, .main-fig:focus-visible { border-color: var(--accent); }
+.main-fig span { color: var(--text); font-weight: 600; }
+.main-fig b { color: var(--text); font-variant-numeric: tabular-nums; }
+.main-fig small { color: var(--dim); font-weight: 400; }
+@media (max-width: 768px) { .main-grid { grid-template-columns: 1fr; padding: 10px; } .main-chat { flex-wrap: wrap; } }
 .aw-canvas-row { display: flex; align-items: stretch; gap: 2px; }
 .aw-canvas-row > button:first-child { flex: 1; min-width: 0; }
 .aw-canvas-del { flex: none !important; width: 34px; justify-content: center; color: var(--muted); opacity: 0.6; }

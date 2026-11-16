@@ -63,6 +63,7 @@
     records:     { icon: '🧾', label: 'Business records',                     group: 'grp-biz',          w: 620, h: 460 },
     people:      { icon: '👥', label: 'People & positions',                   group: 'grp-biz',          w: 560, h: 560 },
     hq:          { icon: '🏢', label: 'Business HQ',                          group: 'grp-biz',          w: 640, h: 440 },
+    main:        { icon: '◉', label: 'Main Object',                          group: 'grp-biz',          w: 860, h: 620 },
     comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 },
     quiz:        { icon: '🎓', label: 'Quiz',                                 group: 'grp-notes',        w: 520, h: 560 },
     subcanvas:   { icon: '🪟', label: 'Sub-canvas',                           group: 'grp-frames',       w: 420, h: 360 },
@@ -159,6 +160,7 @@
 
   // Object type -> icon. Emoji stay in TYPE_META for text-only places (exports).
   const TYPE_GLYPH = {
+    main: 'eye',
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
@@ -2814,6 +2816,13 @@
       }, extra || {});
     }
 
+    if (type === 'main') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || 'Main',
+        ports: (extra && extra.ports) || { out: { mode: 'out', label: 'TODAY', side: 'right', top: 12, title: 'Spend, agents, today\'s plan, alerts and business figures as text' } }
+      }, extra || {});
+    }
+
     if (type === 'people' || type === 'hq') {
       return Object.assign(base, {
         title: (extra && extra.title) || (type === 'hq' ? 'Business HQ' : 'People'),
@@ -3010,6 +3019,9 @@
       }
       case 'hq': {
         return hqReport();
+      }
+      case 'main': {
+        return mainReport(obj);
       }
       case 'comms': {
         return commReport(obj);
@@ -6074,7 +6086,7 @@
     [/^(ai|brain|ai brain|assistant)$/, 'ai'],
     [/^(tasks|scheduled tasks|jobs|schedules?|crons?)$/, 'tasks'], [/^(board|workboard|kanban)$/, 'board'],
     [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs'],
-    [/^(people|team|staff|positions|employees)$/, 'people'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
+    [/^(main|main object|home base)$/, 'main'], [/^(people|team|staff|positions|employees)$/, 'people'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'], [/^(hq|headquarters|business hq|prime|my business|business)$/, 'hq']
   ];
 
   function conversationObjects() {
@@ -6170,7 +6182,7 @@
         // "open logs" / "show my tasks": create the object if it does not exist yet.
         const word = m[4].toLowerCase().trim();
         const kind = SPAWN_WORDS.find(([re]) => re.test(word));
-        if (!kind || !(DASH_SPECS[kind[1]] || ['people', 'hq', 'comms'].includes(kind[1]))) return null;   // let the agent work it out
+        if (!kind || !(DASH_SPECS[kind[1]] || ['people', 'hq', 'comms', 'main'].includes(kind[1]))) return null;   // let the agent work it out
         const made = AssimilisWorld.spawnObject(kind[1]);
         flyToObject(made.id);
         return `Opened ${String((TYPE_META[kind[1]] || {}).label || kind[1])}`;
@@ -7345,6 +7357,81 @@
       ${alerts.length ? `<div class="biz-alerts">${alerts.map((a) => `<span>${escHtml(a)}</span>`).join('')}</div>` : ''}
       <div class="o-scroll biz-cards">${cards || '<div class="mpu-empty">No business records yet. Type "set up a restaurant" (or shop, car parts, accountant…) in the bar below.</div>'}</div>
     </div>`;
+  }
+
+  // ---- Main Object (DAOP phase 2): the dashboard every canvas starts from ---------------------------------
+  // One read-only snapshot from the server (/api/world/main: spend, agents and jobs, today's plan, alerts, health),
+  // this canvas's business figures (as Business HQ shows them), a chat box for Assimilis and template shortcuts.
+  const mainData = new Map();
+  const MAIN_STALE_MS = 60000;
+  async function mainRefresh(obj) {
+    const prev = mainData.get(obj.id) || {};
+    mainData.set(obj.id, Object.assign({}, prev, { _loading: true }));
+    try { mainData.set(obj.id, Object.assign(await assimilisApi('/api/world/main', { op: 'snapshot' }), { _at: Date.now() })); }
+    catch (e) { mainData.set(obj.id, { _error: e.message || String(e), _at: Date.now() }); }
+    refreshObjectBody(obj.id);
+  }
+  function mainUsd(v) { const n = Number(v) || 0; return '$' + (n >= 100 ? Math.round(n) : n.toFixed(2)); }
+  function mainCount(v) { const n = Number(v) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); }
+  function mainClock(sec) { try { return new Date(sec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } }
+  function mainOff(section) { return !section || section.unavailable; }
+  function mainCard(title, icon, body, wide) {
+    return `<section class="main-card${wide ? ' wide' : ''}"><h4>${svgIcon(icon, 13)}${escHtml(title)}</h4>${body}</section>`;
+  }
+  function buildMainBodyHtml(obj) {
+    const d = mainData.get(obj.id);
+    if (!d || (!d._loading && d._at && Date.now() - d._at > MAIN_STALE_MS)) setTimeout(() => mainRefresh(obj), 0);
+    const ready = d && !d._error && d.at;
+    const na = '<div class="main-na">Not available on this machine</div>';
+    const wait = '<div class="main-na">Loading…</div>';
+    const m = ready ? d.money : null, a = ready ? d.agents : null, h = ready ? d.health : null;
+    const money = !ready ? wait : mainOff(m) ? na : `<div class="main-big"><b>${mainUsd(m.today.cost)}</b><span>AI spend today · ${mainCount(m.today.tokens)} tokens</span></div>
+      <div class="main-line"><span>This month</span><b>${mainUsd(m.month.cost)} · ${mainCount(m.month.tokens)} tokens</b></div>
+      ${(m.top_models || []).map((x) => `<div class="main-line small"><span>${escHtml(x.model)}</span><b>${mainUsd(x.cost)}</b></div>`).join('')}`;
+    const recs = state.objects.filter((o) => o.type === 'records');
+    const figures = recs.slice(0, 6).map((o) => {
+      const sums = recordsSummary(recordsTemplate(o), o.rows || []).slice(0, 2);
+      return `<button class="main-fig" onclick="AssimilisWorld.flyTo('${o.id}')"><span>${escHtml(o.title)}</span>${sums.map((x) => `<b class="${x.bad ? 'bad' : ''}">${escHtml(x.text)} <small>${escHtml(x.label)}</small></b>`).join('')}</button>`;
+    }).join('') || '<div class="main-na">No business records on this canvas yet. Ask for one below, such as "set up a shop".</div>';
+    const agents = !ready ? wait : mainOff(a) ? na : `<div class="main-line"><span>Full Auto</span><b class="${a.full_auto ? 'on' : ''}">${a.full_auto ? 'On' : 'Off'}</b></div>
+      <div class="main-line"><span>Scheduled jobs</span><b>${a.jobs_on} on · ${a.jobs} in all</b></div>
+      ${(a.runs || []).slice(0, 5).map((r) => `<div class="main-line small"><span>${escHtml(r.kind)} · ${escHtml(r.target || '')}</span><b class="${r.result === 'ok' ? '' : 'bad'}">${escHtml(r.result || '')}</b></div>`).join('') || '<div class="main-na">No object runs yet</div>'}
+      <div class="main-actions"><button class="o-btn" onclick="AssimilisWorld.mainOpen('tasks')">Jobs</button><button class="o-btn" onclick="AssimilisWorld.mainOpen('agents')">Agents</button></div>`;
+    const plan = !ready ? wait : !Array.isArray(d.plan) ? na : (d.plan.map((p) => `<div class="main-line"><span>${escHtml(p.name)}</span><b>${escHtml(mainClock(p.at))}</b></div>`).join('')
+      || '<div class="main-na">Nothing scheduled for the rest of today</div>');
+    const alerts = !ready ? '' : (d.alerts || []).map((x) => `<span class="main-alert ${x.level === 'over' ? 'over' : 'warn'}">${escHtml(x.text)}</span>`).join('');
+    const devices = h && !mainOff(h) ? (h.devices || []).map((x) => `<span class="o-chip"><i class="main-dot${x.online ? ' on' : ''}"></i>${escHtml(x.name)}</span>`).join('') : '';
+    const health = !ready ? wait : mainOff(h) ? na : `<div class="main-line"><span>Services</span><b class="${(h.services_failed || []).length ? 'bad' : ''}">${h.services_up} of ${h.services} running</b></div>
+      ${(h.services_failed || []).length ? `<div class="main-line small"><span>Stopped by an error</span><b class="bad">${escHtml(h.services_failed.join(', '))}</b></div>` : ''}
+      <div class="main-line"><span>Memory · disk</span><b>${h.memory_pct == null ? '·' : h.memory_pct + '%'} · ${h.disk_pct == null ? '·' : h.disk_pct + '%'}</b></div>
+      <div class="main-chips">${devices}</div>`;
+    const shortcuts = RECIPES.slice(0, 6).map((r) => `<button class="o-btn" title="${escHtml(r.description)}" onclick="AssimilisWorld.buildRecipe('${r.id}')">${svgIcon('layers', 12)}${escHtml(r.name)}</button>`).join('');
+    const who = businessCtx ? `${escHtml(businessCtx.business)} · ${escHtml(businessCtx.position || 'no position yet')}` : 'Your canvas';
+    return `<div class="rec-shell main-shell">
+      <div class="biz-hq-head"><img src="brand/assimilis-icon-64.png" alt="" width="36" height="36"><div><b>${escHtml(obj.title)}</b><span>${who}${d && d._error ? ' · could not load: ' + escHtml(d._error) : ''}</span></div><span class="aw-spacer"></span>
+        <button class="o-btn" title="Refresh" aria-label="Refresh the Main Object" onclick="AssimilisWorld.mainRefresh('${obj.id}')">${svgIcon('history', 13)}</button></div>
+      ${alerts ? `<div class="main-alerts" role="status">${alerts}</div>` : ''}
+      <form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
+      <div class="o-scroll main-grid">
+        ${mainCard('Money', 'trend', money)}
+        ${mainCard('Agents and tasks', 'nodes', agents)}
+        ${mainCard("Today's plan", 'history', plan)}
+        ${mainCard('Connections', 'plug', health)}
+        ${mainCard('Business figures', 'chart', `<div class="main-figs">${figures}</div>`, true)}
+        ${mainCard('Start from a template', 'layers', `<div class="main-actions wrap">${shortcuts}</div>`, true)}
+      </div>
+    </div>`;
+  }
+  function mainReport(obj) {
+    const d = mainData.get(obj.id) || {};
+    const out = [];
+    if (d.money && !d.money.unavailable) out.push(`AI spend today ${mainUsd(d.money.today.cost)} (${mainCount(d.money.today.tokens)} tokens); this month ${mainUsd(d.money.month.cost)}.`);
+    if (d.agents && !d.agents.unavailable) out.push(`Full Auto ${d.agents.full_auto ? 'on' : 'off'}; ${d.agents.jobs_on} of ${d.agents.jobs} scheduled jobs on.`);
+    if (Array.isArray(d.plan) && d.plan.length) out.push("Today: " + d.plan.map((p) => `${mainClock(p.at)} ${p.name}`).join('; ') + '.');
+    if ((d.alerts || []).length) out.push('Alerts: ' + d.alerts.map((x) => x.text).join('; ') + '.');
+    const biz = hqReport();
+    if (biz) out.push(biz);
+    return out.join('\n') || 'The Main Object has not loaded yet.';
   }
 
   function hqReport() {
@@ -10852,6 +10939,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'comms':       return buildCommBodyHtml(obj);
       case 'quiz':        return buildQuizBodyHtml(obj);
       case 'hq':          return buildHqBodyHtml(obj);
+      case 'main':        return buildMainBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -15279,6 +15367,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-label">Business kits</div>
         ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${id}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
         <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Where every canvas starts: AI spend, agents and jobs, today's plan, alerts, connections, business figures</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('hq')"><span class="ico">${typeIcon('hq', 16)}</span><div><strong>Business HQ</strong><span class="sub">Today's figures from every record, alerts, people</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('people')"><span class="ico">${typeIcon('people', 16)}</span><div><strong>People &amp; positions</strong><span class="sub">Staff, what each position may do, invites, directory listing</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">A list for anything else; the agent can shape it for any job</span></div></button>
@@ -15759,6 +15848,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
 
     flyTo(objId) { return flyToObject(objId); },
+    mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
+    mainAsk(form) { const q = form && form.q ? String(form.q.value || '').trim() : ''; if (!q) return; form.q.value = ''; submitCommand(q); },
+    mainOpen(type) {
+      if (!TYPE_META[type]) return;
+      const found = state.objects.find((o) => o.type === type);
+      flyToObject((found || AssimilisWorld.spawnObject(type)).id);
+    },
     submitCommand,
     dashRefresh(id) { const o = getObject(id); if (o) dashRefresh(o); },
     dashFilter(id, q) { const o = getObject(id); if (!o) return; o.dashQuery = String(q || ''); const list = document.querySelector('#body-' + id + ' .dash-list'); if (list) { const keep = document.activeElement; updateDashDom(o); const inp = document.querySelector('#body-' + id + ' .mpu-search input'); if (inp && keep && keep.tagName === 'INPUT') { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } } },
@@ -17328,6 +17424,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       renderInk();
       applyWorldTransform();
       updateCanvasSwitcherUi();
+      // DAOP phase 2: a new canvas starts from its Main Object, in the middle of the view.
+      if (!initialData) { try { this.spawnObject('main'); } catch (_) {} }
       toast(`Created new canvas "${canvasName}"`);
       return newId;
     },
