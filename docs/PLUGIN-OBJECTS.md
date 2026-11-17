@@ -116,6 +116,69 @@ starts a paid run.
   * both showed on the owner's card.
 * **Cal.com is MIT, but none of its code is copied** (`NOTICE.md`).
 
+### The recorder (Cap · assimilated)
+* **Recording** happens in the owner's browser: the screen, a window or a tab, the camera, or both, with the
+  microphone and the screen's own sound mixed in (`webui/static/assimilis-notes.js`, `recStart`).
+  * While recording, a small dock at the bottom right of the window shows the time and the preview. It has Pause,
+    Stop and Cancel, the camera bubble ("Float the camera" puts it on top of everything) and the teleprompter.
+  * The dock lives on the page, not in the card, so redrawing the World never stops a recording.
+  * The browser's own "Stop sharing" stops it too.
+* **Two modes:**
+  * **Instant:** a piece goes to the server every 2 seconds. The link is shown while recording and works the moment
+    recording stops.
+  * **Studio:** the recording stays in the browser until the owner saves it or throws it away.
+* **The watch page** is `https://<server>/v/<token>`, served without sign-in (`webui/api/world_recorder.py`). It
+  has:
+  * the player, with seeking (Range requests) and captions;
+  * the summary and the chapters;
+  * six reactions, and comments pinned to a moment of the video;
+  * `?embed=1`, a bare player that other sites may frame.
+* **Owner settings:** "Anyone with the link" on or off, "New link" (the old link stops), a password (viewers type it
+  once; the key lasts six hours), comments on or off, and downloads on or off.
+* **Edits** keep the original:
+  * Trim and cuts apply at once, in the card's player and on the watch page.
+  * Crop, a background with padding, and zooms apply to an MP4 export (ffmpeg on the server).
+  * While the export matches the edits, the watch page plays the export.
+* **Exports:** MP4, and GIF (the first 30 seconds).
+* **Captions:** the audio goes to the server's speech to text in 15-second pieces. A model then writes a title, a
+  summary and chapters from the captions.
+* **Library:** folders, thumbnails, views, different viewers and how much they watched on average. Viewers are told
+  apart by a salted hash; no address is kept.
+* **Screenshots:** one frame of the screen, with box, arrow, pen, text, crop and undo, saved as a PNG with its own link.
+* **Add a video or picture** takes an MP4, WebM, PNG or JPEG file.
+* **Without ffmpeg on the server:** recordings still record, share and play. Exports, captions, posters and the fixed
+  length of browser recordings need ffmpeg, and the card says so.
+* **Safety:**
+  * nginx rate limits the watch page (120 a minute per address, for the player's range requests), allows GET and
+    POST only, takes bodies up to 16 KB, forwards no cookies or owner header, and streams video without buffering it
+    to disk;
+  * the page sends a strict CSP with a nonce, `no-referrer` and `no-store`;
+  * comments have a hidden field for bots, and comments and reactions together are capped at 1,000 a day;
+  * every value is escaped;
+  * uploads are the owner's only, behind sign-in and the CSRF check, in order, with a size limit per recording and
+    in all (`ASSIMILIS_RECORDER_MAX_MB`, default 2048; `ASSIMILIS_RECORDER_TOTAL_MB`, default 20480).
+* **Not here:**
+  * the camera drawn into the file when only one window is recorded;
+  * cursor effects;
+  * a readable transcript;
+  * own S3 storage;
+  * teams;
+  * notifications;
+  * a developer API;
+  * importing from Loom.
+* **Checked:** the tests (11), then in the built-in browser on a scratch server running the real module, with a
+  drawn test stream standing in for the screen picker, which needs a person. Speech to text and the model were
+  stubs. What ran:
+  * an Instant recording with Pause and Resume; it was fixed up by ffmpeg and played and seeked on its watch page;
+  * a reaction and a comment through the page's forms;
+  * trim and a cut in the card's player;
+  * an MP4 export with crop, padding and a zoom, which the watch page then played at the cut length;
+  * captions, and a title, summary and chapters;
+  * a Studio draft, saved;
+  * an annotated screenshot;
+  * the password page.
+* **Cap is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in

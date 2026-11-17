@@ -32,14 +32,14 @@ guessed." This is that table. It is the starting count; each change that moves a
 | OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 2 | 10 | 14 | 26 | **26%** | 16.4 |
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
-| Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite, or plugin | 0 | 3 | 19 | 22 | **6%** | 18.3 |
-| **All ten** | | | | **48** | **75** | **107** | **230** | **37%** | |
+| Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
+| **All ten** | | | | **60** | **78** | **92** | **230** | **43%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** Cap (6%), openseo (13%), OpenProject and VoiceStudio (26%), AppFlowy (37%), OpenWhispr (40%),
-Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%), Roamies (82%).
+**Worst gap first:** openseo (13%), OpenProject and VoiceStudio (26%), AppFlowy (37%), OpenWhispr (40%),
+Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%), Cap (68%), Roamies (82%).
 
 ## What the count corrected
 * **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
@@ -71,6 +71,9 @@ Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%), Roamies (82%).
     Lighthouse (`docs/PLUGIN-OBJECTS.md`). openseo went from 2% to 13%. The rest of its rows need a paid SEO data source.
   * The Cal.com card is now the Assimilis booking pages (`docs/PLUGIN-OBJECTS.md`). Cal.com went from 4% to 47%.
     What's still missing needs mail, a payment provider, team members or calendar sign-ins.
+  * The Cap card is now the Assimilis recorder (`docs/PLUGIN-OBJECTS.md`): screen and camera recording in the browser,
+    a watch link the moment recording stops, edits, MP4 and GIF exports, captions, comments and screenshots. Cap went
+    from 6% to 68%. Exports and captions need ffmpeg on the server.
 * **Speech out is cloud only.** `/api/tts` offers Edge, ElevenLabs and OpenAI. No voice model runs on the owner's
   machine, and there's no cloning or dubbing yet.
 
@@ -459,30 +462,30 @@ Where Assimilis does this today: the agent task board is `webui/api/kanban_bridg
 
 | # | Function | Status | In Assimilis (file:line) / what's missing |
 |---|---|---|---|
-| 1 | Record the screen (full screen, window, region) as video | missing | Desktop helper only takes still frames: `components/assimilis-desktop/main.js:629` (`desktopCapturer.getSources`, JPEG). No `getDisplayMedia` video recording anywhere except a QuantGent page grabbing a still (`organelle/quantgent/modules/quantgent/public/index.html:128`). |
-| 2 | Record webcam and microphone with the screen | missing | Microphone-only recording for dictation: `components/assimilis-desktop/app/overlay.js:299-303`, `quick.js:159-162`, `webui/static/boot.js:1098`. No camera capture. |
-| 3 | Instant Mode: upload while recording, link ready at stop | missing | None. |
-| 4 | Studio Mode: record locally, then edit | missing | None. |
-| 5 | Instant share link to a watch page, private or public, revocable | partial | Public read-only share links exist for conversations, not video: `webui/api/shares.py:535` (`create_or_refresh_share`), 570 (`load_share`), 589 (`revoke_share`); routes `webui/api/routes.py:18487`, `:16316`. Missing: a video watch page. |
-| 6 | Password, private access and custom domain for share pages | missing | Share tokens are random links only (`shares.py:535`); no password or domain setting. |
-| 7 | Editor: trim, cut, zoom, backgrounds, crop, cursor effects | missing | None. |
-| 8 | Export video (MP4, GIF) | missing | None. |
-| 9 | Captions and transcripts | partial | Speech to text exists for audio: `/api/transcribe` `webui/api/routes.py:18197`, capability check `:16867`, local engine `components/local-stt/`. Missing: transcribing a recording, captions in a player. |
-| 10 | AI title, summary and chapters for a video (Cap AI) | missing | None for video. |
-| 11 | Comments and reactions on a video | missing | None. |
-| 12 | Viewer analytics (who watched, how much) | missing | None. |
-| 13 | Team workspaces: organisations, spaces, member roles, invites | missing | Assimilis has accounts and team roles for its own app (`controlplane/`), but nothing for a shared video library. |
-| 14 | Library with folders and collections | missing | None. |
-| 15 | Own storage: S3-compatible bucket (S3, R2, B2, MinIO) | missing | None. |
-| 16 | Import existing Loom videos | missing | None. |
-| 17 | Embed a recording in another page | missing | None. |
-| 18 | Screenshots with crop and annotations | partial | The desktop helper captures a screen image for the agent: `components/assimilis-desktop/main.js:625-631`. Missing: user-facing screenshot tool, crop, annotate, save. |
-| 19 | Developer API, SDKs and webhooks for recordings | missing | None. |
-| 20 | Notifications and chat integrations on new views and comments (Slack, Discord) | missing | None for recordings. |
-| 21 | Teleprompter while recording | missing | None. |
-| 22 | Full self-hosting of the sharing platform (web, database, storage) | missing | Assimilis is self-hosted itself, but hosts no video platform. |
+| 1 | Record the screen (full screen, window, region) as video | done | The recorder card asks the browser for the screen, a window or a tab (`getDisplayMedia`) and records it with `MediaRecorder`: `webui/static/assimilis-notes.js:8682` (`recStart`). A region is a crop afterwards (row 7). Checked 2026-11-17 in the built-in browser with a drawn test stream standing in for the screen picker, which needs a person. |
+| 2 | Record webcam and microphone with the screen | partial | The microphone and the screen's own sound are mixed into the recording (`webui/static/assimilis-notes.js:8682`). The camera shows as a round bubble in the recording dock (`webui/static/assimilis-notes.js:8588`), and "Float the camera" puts it on top of everything, so a whole-screen recording captures it. Missing: the camera drawn into the file itself when a single window is recorded. |
+| 3 | Instant Mode: upload while recording, link ready at stop | done | A piece goes to the server every 2 seconds (`webui/static/assimilis-notes.js:8682`, `rec.start(2000)`; `webui/api/world_recorder.py:615` `put_chunk`, in order, resent pieces ignored); the link is shown while recording and works the moment it stops. |
+| 4 | Studio Mode: record locally, then edit | done | Studio keeps the recording in the browser, plays it back, and saves or throws it away (`webui/static/assimilis-notes.js:8857`); every saved recording can then be edited (row 7). |
+| 5 | Instant share link to a watch page, private or public, revocable | done | `/v/<token>` watch page (`webui/api/world_recorder.py:1010`), nginx location in both site configs; "Anyone with the link" on or off, and "New link" replaces it (the old one shows nothing). |
+| 6 | Password, private access and custom domain for share pages | partial | Password (PBKDF2, then a key that lasts 6 hours: `webui/api/world_recorder.py:976`) and private done. Missing: a custom domain per recording. |
+| 7 | Editor: trim, cut, zoom, backgrounds, crop, cursor effects | partial | Trim and cuts apply while playing, in the card and on the watch page (`webui/static/assimilis-notes.js:8894`, the page's own script); crop, a background with padding and zooms go into the MP4 export (`webui/api/world_recorder.py:249` `export_filters`). Missing: cursor effects (the browser gives no cursor positions). |
+| 8 | Export video (MP4, GIF) | done | MP4 (H.264/AAC, fast start) and GIF (first 30 s, own palette) through ffmpeg on the server (`webui/api/world_recorder.py:249`); the watch page plays the MP4 while it matches the edits, and viewers may download it if the owner allows. Needs ffmpeg on the server. |
+| 9 | Captions and transcripts | partial | The audio goes to the server's speech to text in 15-second pieces and becomes WebVTT captions on both players (`webui/api/world_recorder.py:425`). Missing: word-level timing and a readable transcript on the page. |
+| 10 | AI title, summary and chapters for a video (Cap AI) | done | The server's own model writes them from the captions (`webui/api/world_recorder.py:487`); chapters are buttons on the watch page, and "Use this title" applies the title. Checked with a stub model only. |
+| 11 | Comments and reactions on a video | done | Comments at the moment of the video, six reactions, a hidden field for bots, a daily cap (`webui/api/world_recorder.py:1130`); the owner deletes comments from the card. |
+| 12 | Viewer analytics (who watched, how much) | partial | Views, different viewers (a salted hash; no address kept: `webui/api/world_recorder.py:1067`) and how much they watched on average (`webui/api/world_recorder.py:560`). Missing: who watched by name (viewers don't sign in). |
+| 13 | Team workspaces: organisations, spaces, member roles, invites | missing | The recorder is the owner's alone. |
+| 14 | Library with folders and collections | done | Folders, a folder filter and a thumbnail list in the card (`webui/api/world_recorder.py:779`). |
+| 15 | Own storage: S3-compatible bucket (S3, R2, B2, MinIO) | missing | Recordings live on the server's disk (`<STATE_DIR>/assimilis-recorder/`), with a size limit per recording and in all. |
+| 16 | Import existing Loom videos | partial | "Add a video or picture" takes any MP4, WebM, PNG or JPEG file (`webui/static/assimilis-notes.js:8842`). Missing: importing from Loom itself. |
+| 17 | Embed a recording in another page | done | `?embed=1` is a bare player that other sites may frame; "Copy embed code" in the card. |
+| 18 | Screenshots with crop and annotations | done | "Screenshot" grabs one frame of the screen; box, arrow, pen, text, crop and undo, saved as a PNG with its own watch link (`webui/static/assimilis-notes.js:8740`). |
+| 19 | Developer API, SDKs and webhooks for recordings | missing | Only the owner's own calls (`POST /api/world/recorder`). |
+| 20 | Notifications and chat integrations on new views and comments (Slack, Discord) | missing | Comments and views show in the card only. |
+| 21 | Teleprompter while recording | done | The text scrolls in a small window of its own (Document Picture-in-Picture) or in the dock (`webui/static/assimilis-notes.js:8613`); click to pause it. A whole-screen recording shows that window too, which the card says. |
+| 22 | Full self-hosting of the sharing platform (web, database, storage) | done | Recording, storage, the watch page and the exports all run on the owner's own server. |
 
-**Count:** done 0 · partial 3 · missing 19 · total 22 · **score 6%**
+**Count:** done 12 · partial 6 · missing 4 · total 22 · **score 68%** (was 6%)
 
-**Biggest gaps** (in order): 1 screen recording, 2 webcam plus microphone, 5 a real video share page, 7 editor and export, 3 instant mode.
-**Plugin card:** `webui/static/assimilis-plugins.json:89-95` ("Cap · assimilated", `comes_in: plugin`, licence `AGPL-3.0`) opens Cap's own web GUI when the owner runs a self-hosted Cap and types its address; nothing was run here, so it is not counted.
+**Biggest gaps** (in order): 2 the camera drawn into the file, 9 a readable transcript, 15 own storage, 20 notifications, 13 teams.
+**Plugin card:** `webui/static/assimilis-plugins.json` ("Cap · assimilated", `native: "recorder"`). Until the owner types the address of their own Cap, the card is the Assimilis recorder (our own code; Cap is AGPL, so none of its code is in it).

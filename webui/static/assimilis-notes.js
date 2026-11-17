@@ -8316,6 +8316,603 @@
       .slice(0, 20).map((b) => `${b.start} ${b.title} (${b.length} min) with ${b.name}, ${b.status}`).join('\n'),
     mount: (obj) => bookLoad().then(() => refreshObjectBody(obj.id))
   };
+  // The recorder (Cap · assimilated, our own code): this browser records the screen, the camera or both, and sends the
+  // pieces to webui/api/world_recorder.py. Instant mode sends a piece every 2 s, so the watch link works the moment
+  // recording stops; Studio mode keeps the recording here until it is saved. While recording, the controls sit in a
+  // small dock at the bottom right of the window (outside the card, so redrawing the World never stops a recording).
+  let recState = null;
+  let recReady = null;
+  let recPollTimer = null;
+  const recBusy = new Set();
+  const recLive = { objId: '', rec: null, streams: [], ctx: null, mode: 'instant', vid: '', token: '', seq: 0, queue: Promise.resolve(),
+    chunks: [], started: 0, pausedFor: 0, pausedAt: 0, mime: '', failed: '', dock: null, prompter: null, timer: null };
+  const recShots = new Map();
+  const REC_PIECE = 4 * 1024 * 1024;
+  function recLoad(force) {
+    if (!recReady || force) {
+      recReady = assimilisApi('/api/world/recorder', { op: 'state' })
+        .then((st) => { recState = st; recPoll(); })
+        .catch((e) => { recState = { videos: [], folders: [], error: e.message || String(e) }; });
+    }
+    return recReady;
+  }
+  // While the server is fixing up, captioning or exporting, look again every 3 s and redraw only when something changed.
+  function recPoll() {
+    clearTimeout(recPollTimer);
+    const busy = (recState && recState.videos || []).some((v) => v.state === 'processing' || Object.values(v.jobs || {}).includes('working'));
+    if (!busy) return;
+    recPollTimer = setTimeout(async () => {
+      const before = JSON.stringify(recState.videos);
+      await recLoad(true);
+      if (JSON.stringify(recState.videos) !== before) state.objects.filter((o) => o.pluginId === 'cap').forEach((o) => refreshObjectBody(o.id));
+    }, 3000);
+  }
+  function recUrl(kind, id) { return apiRoot() + 'api/world/recorder/' + kind + '/' + encodeURIComponent(id); }
+  function recLink(v) { return location.origin + '/v/' + v.token; }
+  function recTime(s) {
+    s = Math.max(0, Math.round(Number(s) || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+  }
+  function recCount(n, word) { n = Number(n) || 0; return `${n} ${word}${n === 1 ? '' : 's'}`; }
+  function recSize(b) { b = Number(b) || 0; return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; }
+  function recMime() {
+    if (!window.MediaRecorder) return '';
+    return ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+      .find((m) => MediaRecorder.isTypeSupported(m)) || '';
+  }
+  function recVideo(objId) { const o = getObject(objId); return o && recState ? (recState.videos || []).find((v) => v.id === o.recId) : null; }
+  function recJob(v, name) {
+    const s = (v.jobs || {})[name] || '';
+    return s === 'working' ? '<span class="rec-job">working…</span>' : s.startsWith('error') ? `<span class="rec-job rec-bad">${escHtml(s)}</span>` : '';
+  }
+  function recOptsHtml(obj) {
+    const o = obj.recOpts || {};
+    const id = (f) => `rec-${f}-${obj.id}`;
+    const sel = (f, list, v) => `<select class="o-input" id="${id(f)}">${list.map(([k, label]) => `<option value="${escHtml(k)}"${v === k ? ' selected' : ''}>${escHtml(label)}</option>`).join('')}</select>`;
+    const supported = !!(navigator.mediaDevices && window.MediaRecorder);
+    return `<div class="rec-start">
+      <div class="rec-row">
+        <label>Record ${sel('source', [['screen', 'Screen'], ['both', 'Screen and camera'], ['camera', 'Camera only']], o.source || 'both')}</label>
+        <label>Mode ${sel('mode', [['instant', 'Instant: link ready when you stop'], ['studio', 'Studio: check it before saving']], o.mode || 'instant')}</label>
+      </div>
+      <div class="rec-row">
+        <label class="rec-check"><input type="checkbox" id="${id('mic')}"${o.mic === false ? '' : ' checked'}> Microphone</label>
+        <label class="rec-check"><input type="checkbox" id="${id('sys')}"${o.sys ? ' checked' : ''}> Sound from the screen</label>
+      </div>
+      <details class="rec-prompt"${o.prompt ? ' open' : ''}><summary>Teleprompter</summary>
+        <textarea class="o-input" id="${id('prompt')}" rows="3" placeholder="What you want to say. It scrolls in its own small window while you record.">${escHtml(o.prompt || '')}</textarea></details>
+      <div class="rec-row">
+        <button class="o-btn rec-go" ${supported && !recLive.rec ? '' : 'disabled'} onclick="AssimilisWorld.recStart('${jsStr(obj.id)}')">${svgIcon('video', 13)}Start recording</button>
+        <button class="o-btn" ${supported && !recLive.rec ? '' : 'disabled'} onclick="AssimilisWorld.recShot('${jsStr(obj.id)}')">Screenshot</button>
+        <label class="o-btn rec-file">Add a video or picture<input type="file" accept="video/mp4,video/webm,image/png,image/jpeg" onchange="AssimilisWorld.recImport('${jsStr(obj.id)}',this)"></label>
+      </div>
+      ${supported ? '' : '<div class="o-muted">This browser can\'t record. Chrome, Edge, Firefox and Safari can.</div>'}
+    </div>`;
+  }
+  function recDraftHtml(obj) {
+    const d = obj.recDraft;
+    return `<div class="rec-draft"><b>Your recording (${escHtml(recTime(d.duration))}, ${escHtml(recSize(d.blob.size))}): not saved yet</b>
+      <video class="rec-player" src="${escHtml(d.url)}" controls playsinline></video>
+      <div class="rec-row"><button class="o-btn rec-go" ${recBusy.has(obj.id) ? 'disabled' : ''} onclick="AssimilisWorld.recDraft('${jsStr(obj.id)}','save')">Save to the library</button>
+      <button class="o-btn" onclick="AssimilisWorld.recDraft('${jsStr(obj.id)}','discard')">Throw it away</button></div>
+      <div class="o-muted">Saved recordings can be trimmed, cut, cropped and zoomed afterwards; the original is kept.</div></div>`;
+  }
+  function recShotHtml(obj) {
+    const s = recShots.get(obj.id);
+    const tool = (k, label) => `<button class="o-btn${s.tool === k ? ' on' : ''}" onclick="AssimilisWorld.recShotTool('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(label)}</button>`;
+    setTimeout(() => recShotDraw(obj.id), 0);
+    return `<div class="rec-shot"><div class="rec-row">${tool('box', 'Box')}${tool('arrow', 'Arrow')}${tool('pen', 'Pen')}${tool('text', 'Text')}${tool('crop', 'Crop')}
+      <button class="o-btn" onclick="AssimilisWorld.recShotUndo('${jsStr(obj.id)}')">Undo</button></div>
+      <canvas id="rec-shot-${escHtml(obj.id)}" class="rec-canvas" width="${s.base.width}" height="${s.base.height}"
+        onpointerdown="AssimilisWorld.recShotPointer(event,'${jsStr(obj.id)}','down')" onpointermove="AssimilisWorld.recShotPointer(event,'${jsStr(obj.id)}','move')"
+        onpointerup="AssimilisWorld.recShotPointer(event,'${jsStr(obj.id)}','up')"></canvas>
+      <div class="rec-row"><button class="o-btn rec-go" ${recBusy.has(obj.id) ? 'disabled' : ''} onclick="AssimilisWorld.recShotSave('${jsStr(obj.id)}')">Save to the library</button>
+      <button class="o-btn" onclick="AssimilisWorld.recShotCancel('${jsStr(obj.id)}')">Throw it away</button></div></div>`;
+  }
+  function recRowHtml(obj, v) {
+    const on = obj.recId === v.id;
+    const st = v.stats || {};
+    const thumb = v.kind === 'shot' ? recUrl('file', v.id) : v.has_poster ? recUrl('poster', v.id) : '';
+    return `<button class="rec-item${on ? ' on' : ''}" onclick="AssimilisWorld.recPick('${jsStr(obj.id)}','${jsStr(v.id)}')">
+      ${thumb ? `<img src="${escHtml(thumb)}" alt="" loading="lazy">` : `<span class="rec-thumb">${svgIcon('video', 18)}</span>`}
+      <span class="rec-item-text"><b>${escHtml(v.title)}</b><span class="o-muted">${v.kind === 'shot' ? 'Screenshot' : escHtml(recTime(v.duration))}
+        · ${recCount(st.views, 'view')} · ${recCount((v.comments || []).length, 'comment')}${v.public ? '' : ' · private'}${v.state === 'processing' ? ' · getting it ready…' : ''}</span></span></button>`;
+  }
+  function recEditorHtml(obj, v) {
+    const e = v.edits || {};
+    const id = (f) => `rec-${f}-${obj.id}`;
+    const num = (f, label, val, step, title) => `<label>${escHtml(label)} <input class="o-input" id="${id(f)}" type="number" step="${step}" min="0" value="${escHtml(val === undefined || val === null ? '' : String(val))}"${title ? ` title="${escHtml(title)}"` : ''}></label>`;
+    const now = (f) => `<button class="o-btn" title="Use the player's time" onclick="AssimilisWorld.recNow('${jsStr(obj.id)}','${jsStr(f)}')">Now</button>`;
+    const crop = e.crop || [0, 0, 1, 1];
+    const bg = e.bg || {};
+    const pct = (x) => Math.round(Number(x) * 100);
+    return `<details class="rec-edit"${obj.recEditOpen ? ' open' : ''} ontoggle="AssimilisWorld.recEditOpen('${jsStr(obj.id)}',this.open)"><summary>Edit: trim, cut, crop, background, zoom</summary>
+      <div class="rec-row">${num('t0', 'Start at (s)', e.trim ? e.trim[0] : '', '0.1')}${now('t0')}${num('t1', 'End at (s)', e.trim ? e.trim[1] : '', '0.1')}${now('t1')}</div>
+      <label>Cut out (one per line: from-to in seconds)<textarea class="o-input" id="${id('cuts')}" rows="2" placeholder="12.5-18">${escHtml((e.cuts || []).map(([a, b]) => `${a}-${b}`).join('\n'))}</textarea></label>
+      <div class="rec-row"><button class="o-btn" id="${id('markbtn')}" onclick="AssimilisWorld.recMark('${jsStr(obj.id)}')">Mark a cut from here</button></div>
+      <div class="rec-row">${num('cx', 'Crop left %', pct(crop[0]), '1')}${num('cy', 'top %', pct(crop[1]), '1')}${num('cw', 'width %', pct(crop[2]), '1')}${num('ch', 'height %', pct(crop[3]), '1')}</div>
+      <div class="rec-row"><label>Background <select class="o-input" id="${id('bg')}"><option value="">None</option>${(recState.backgrounds || []).map((b) => `<option value="${escHtml(b)}"${bg.colour === b ? ' selected' : ''}>${escHtml(b)}</option>`).join('')}</select></label>
+        ${num('pad', 'Padding %', bg.pad ? pct(bg.pad) : 8, '1')}</div>
+      <label>Zooms (one per line: from-to factor x% y%)<textarea class="o-input" id="${id('zooms')}" rows="2" placeholder="5-9 2 50 50">${escHtml((e.zooms || []).map((z) => `${z.at[0]}-${z.at[1]} ${z.z} ${pct(z.x)} ${pct(z.y)}`).join('\n'))}</textarea></label>
+      <div class="rec-row"><button class="o-btn" onclick="AssimilisWorld.recZoomHere('${jsStr(obj.id)}')">Zoom in here for 3 s</button>
+        <button class="o-btn rec-go" ${recBusy.has(obj.id) ? 'disabled' : ''} onclick="AssimilisWorld.recSaveEdits('${jsStr(obj.id)}')">Save the edits</button></div>
+      <div class="o-muted">Trim and cuts apply at once, here and on the watch page. Crop, background and zoom show in an MP4 export, which the watch page then plays.</div>
+    </details>`;
+  }
+  function recDetailHtml(obj, v) {
+    const id = (f) => `rec-${f}-${obj.id}`;
+    const ff = recState.ffmpeg;
+    const st = v.stats || {};
+    const ex = v.exports || {};
+    const exp = (fmt, label) => {
+      const e = ex[fmt];
+      const job = recJob(v, 'export_' + fmt);
+      return `<span class="rec-exp"><button class="o-btn" ${ff && v.state === 'ready' && !(v.jobs || {})['export_' + fmt]?.startsWith('working') ? '' : 'disabled'} onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','export','${jsStr(fmt)}')">${e ? 'Export ' + label + ' again' : 'Export ' + label}</button>
+        ${e ? `<a class="o-btn" href="${escHtml(recUrl(fmt, v.id))}" download>Download ${escHtml(label)} (${escHtml(recSize(e.bytes))})</a>${e.current ? '' : '<span class="o-muted">older than the edits</span>'}
+        <button class="o-btn" onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','forget_export','${jsStr(fmt)}')">Remove</button>` : ''}${job}</span>`;
+    };
+    const crop = (v.edits || {}).crop;
+    const media = v.kind === 'shot' ? `<img class="rec-player" src="${escHtml(recUrl('file', v.id))}" alt="${escHtml(v.title)}">`
+      : `<div class="rec-stage"><video class="rec-player" id="${id('player')}" src="${escHtml(recUrl('file', v.id))}" controls playsinline preload="metadata"
+          ${v.has_poster ? `poster="${escHtml(recUrl('poster', v.id))}"` : ''} ontimeupdate="AssimilisWorld.recTick('${jsStr(obj.id)}')">
+          ${(v.transcript || []).length ? `<track kind="captions" srclang="en" label="Captions" src="${escHtml(recUrl('vtt', v.id))}" default>` : ''}</video>
+          ${crop ? `<span class="rec-crop" style="left:${crop[0] * 100}%;top:${crop[1] * 100}%;width:${crop[2] * 100}%;height:${crop[3] * 100}%" title="The crop"></span>` : ''}</div>`;
+    const ai = v.ai || {};
+    const embed = `<iframe src="${recLink(v)}?embed=1" width="640" height="360" style="border:0" allowfullscreen></iframe>`;
+    return `<div class="rec-detail">
+      ${media}
+      <div class="rec-row"><input class="o-input rec-title" id="${id('title')}" value="${escHtml(v.title)}" aria-label="Title">
+        <select class="o-input" id="${id('folder')}" aria-label="Folder"><option value="">No folder</option>${(recState.folders || []).map((f) => `<option${v.folder === f ? ' selected' : ''}>${escHtml(f)}</option>`).join('')}</select>
+        <button class="o-btn" onclick="AssimilisWorld.recSaveInfo('${jsStr(obj.id)}')">Save</button></div>
+      <textarea class="o-input" id="${id('desc')}" rows="2" placeholder="A description for the watch page">${escHtml(v.description || '')}</textarea>
+      <div class="rec-share">
+        <label class="rec-check"><input type="checkbox"${v.public ? ' checked' : ''} onchange="AssimilisWorld.recSet('${jsStr(obj.id)}','public',this.checked)"> Anyone with the link can watch</label>
+        ${v.public ? `<div class="rec-row"><code class="rec-link">${escHtml(recLink(v))}</code>
+          <button class="o-btn" onclick="AssimilisWorld.recCopy('${jsStr(recLink(v))}','Link copied')">Copy link</button>
+          <a class="o-btn" href="${escHtml(recLink(v))}" target="_blank" rel="noopener noreferrer">Open</a>
+          <button class="o-btn" onclick="AssimilisWorld.recCopy('${jsStr(embed)}','Embed code copied')">Copy embed code</button>
+          <button class="o-btn" onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','new_link','')">New link</button></div>` : '<div class="o-muted">Private: the link shows nothing.</div>'}
+        <div class="rec-row"><label class="rec-check"><input type="checkbox"${v.comments_on ? ' checked' : ''} onchange="AssimilisWorld.recSet('${jsStr(obj.id)}','comments_on',this.checked)"> Comments</label>
+          <label class="rec-check"><input type="checkbox"${v.downloads ? ' checked' : ''} onchange="AssimilisWorld.recSet('${jsStr(obj.id)}','downloads',this.checked)"> Viewers can download the MP4</label></div>
+        <div class="rec-row"><input class="o-input" id="${id('pw')}" type="password" autocomplete="new-password" placeholder="${v.has_password ? 'A password is set' : 'Password (optional)'}" aria-label="Password">
+          <button class="o-btn" onclick="AssimilisWorld.recPassword('${jsStr(obj.id)}',true)">Set password</button>
+          ${v.has_password ? `<button class="o-btn" onclick="AssimilisWorld.recPassword('${jsStr(obj.id)}',false)">Remove it</button>` : ''}</div>
+      </div>
+      ${v.kind === 'video' ? recEditorHtml(obj, v) : ''}
+      ${v.kind === 'video' ? `<div class="rec-row rec-exports">${exp('mp4', 'MP4')}${exp('gif', 'GIF')}</div>
+      <div class="rec-row"><button class="o-btn" ${ff && v.state === 'ready' ? '' : 'disabled'} onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','transcribe','')">${(v.transcript || []).length ? 'Make the captions again' : 'Make captions'}</button>${recJob(v, 'transcribe')}
+        <button class="o-btn" ${(v.transcript || []).length ? '' : 'disabled'} onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','ai','')">Write a title, summary and chapters</button>${recJob(v, 'ai')}</div>
+      ${ff ? '' : '<div class="o-muted">Exports, captions and fixing the length of browser recordings need ffmpeg on the server.</div>'}` : ''}
+      ${ai.title || ai.summary ? `<div class="rec-ai">${ai.title ? `<div><b>${escHtml(ai.title)}</b> <button class="o-btn" onclick="AssimilisWorld.recUseTitle('${jsStr(obj.id)}')">Use this title</button></div>` : ''}
+        ${ai.summary ? `<p>${escHtml(ai.summary)}</p>` : ''}${(ai.chapters || []).map((c) => `<button class="o-btn" onclick="AssimilisWorld.recSeek('${jsStr(obj.id)}',${Number(c.at) || 0})">${escHtml(recTime(c.at))} ${escHtml(c.title)}</button>`).join('')}</div>` : ''}
+      <div class="o-muted">${recCount(st.views, 'view')} · ${recCount(st.viewers, 'viewer')}${st.watched_pct === null || st.watched_pct === undefined ? '' : ` · watched ${Number(st.watched_pct)}% on average`}
+        ${Object.entries(v.reactions || {}).map(([r, n]) => ` · ${escHtml(r)} ${Number(n) || 0}`).join('')} · ${escHtml(recSize(v.bytes))}</div>
+      <div class="rec-comments"><b>Comments</b>${(v.comments || []).length ? v.comments.slice().reverse().map((c) => `<div class="rec-comment"><b>${escHtml(c.name)}</b>
+        ${c.at === null || c.at === undefined ? '' : `<button class="o-btn" onclick="AssimilisWorld.recSeek('${jsStr(obj.id)}',${Number(c.at) || 0})">${escHtml(recTime(c.at))}</button>`}
+        <span>${escHtml(c.text)}</span><button class="o-btn" aria-label="Delete this comment" onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','delete_comment','${jsStr(c.id)}')">Delete</button></div>`).join('') : '<div class="o-muted">None yet.</div>'}</div>
+      <div class="rec-row"><button class="o-btn" onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','delete','')">Delete this recording</button></div>
+    </div>`;
+  }
+  function recHtml(obj, spec, full) {
+    if (!recState) return '<div class="o-muted">Loading the recorder…</div>';
+    const owner = !businessCtx || businessCtx.owner;
+    const vids = (recState.videos || []).filter((v) => !obj.recFolder || v.folder === obj.recFolder);
+    const v = recVideo(obj.id);
+    const live = recLive.rec && recLive.objId === obj.id;
+    return `<div class="rec${full ? ' rec-full' : ''}">
+      ${recState.error ? `<div class="plug-err">${escHtml(recState.error)}</div>` : ''}
+      ${obj.recError ? `<div class="plug-err">${escHtml(obj.recError)}</div>` : ''}
+      ${live ? `<div class="rec-live-note"><b>Recording.</b> The controls are at the bottom right of this window.${recLive.mode === 'instant' && recLive.token ? ` The link will be <code>${escHtml(location.origin + '/v/' + recLive.token)}</code>.` : ''}</div>`
+        : recShots.has(obj.id) ? recShotHtml(obj) : obj.recDraft ? recDraftHtml(obj) : recOptsHtml(obj)}
+      <div class="rec-lib">
+        <div class="rec-row"><b>Library</b><select class="o-input" aria-label="Show a folder" onchange="AssimilisWorld.recFolder('${jsStr(obj.id)}',this.value)"><option value="">Everything (${(recState.videos || []).length})</option>
+          ${(recState.folders || []).map((f) => `<option${obj.recFolder === f ? ' selected' : ''}>${escHtml(f)}</option>`).join('')}</select>
+          <button class="o-btn" onclick="AssimilisWorld.recFolders('${jsStr(obj.id)}')">Folders…</button></div>
+        <div class="rec-list">${vids.length ? vids.slice(0, full ? 500 : 30).map((x) => recRowHtml(obj, x)).join('') : '<div class="o-muted">No recordings yet. Record one, and its watch link shows here.</div>'}</div>
+      </div>
+      ${v ? recDetailHtml(obj, v) : ''}
+      <div class="o-muted studio-note">${escHtml(recSize(recState.used))} of ${escHtml(recSize(recState.max_total))} used. Recordings stay on this server.</div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function recCall(obj, body, okMsg) {
+    recBusy.add(obj.id);
+    obj.recError = '';
+    try {
+      const r = await assimilisApi('/api/world/recorder', body);
+      await recLoad(true);
+      if (okMsg) toast(okMsg);
+      return r;
+    } catch (e) {
+      obj.recError = e.message || String(e);
+      return null;
+    } finally {
+      recBusy.delete(obj.id);
+      refreshObjectBody(obj.id);
+    }
+  }
+  // One piece to the server, tried three times. Pieces go one after another, in order.
+  async function recPut(vid, seq, blob) {
+    let last = null;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const csrf = await ensureCsrfToken(false);
+        const res = await fetch(apiRoot() + 'api/world/recorder/chunk?id=' + encodeURIComponent(vid) + '&seq=' + seq, {
+          method: 'POST', credentials: 'include', body: blob,
+          headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, csrf ? { 'X-Hermes-CSRF-Token': csrf } : {})
+        });
+        const r = await res.json().catch(() => ({}));
+        if (res.ok) return r;
+        last = new Error(r.error || ('HTTP ' + res.status));
+        if (res.status === 400 || res.status === 413) break;
+      } catch (e) { last = e; }
+      await new Promise((ok) => setTimeout(ok, 800 * (i + 1)));
+    }
+    throw last || new Error('The upload failed');
+  }
+  async function recUpload(blob, mime, title, duration, poster) {
+    const r = await assimilisApi('/api/world/recorder', { op: 'new', mime, title });
+    const vid = r.video.id;
+    for (let i = 0, seq = 0; i < blob.size; i += REC_PIECE, seq++) await recPut(vid, seq, blob.slice(i, i + REC_PIECE));
+    const f = await assimilisApi('/api/world/recorder', { op: 'finish', id: vid, duration, poster });
+    return f.video;
+  }
+  function recPoster(el) {
+    try {
+      if (!el || !el.videoWidth) return '';
+      const c = document.createElement('canvas');
+      const scale = Math.min(1, 640 / el.videoWidth);
+      c.width = Math.round(el.videoWidth * scale); c.height = Math.round(el.videoHeight * scale);
+      c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.8);
+    } catch (e) { return ''; }
+  }
+  function recElapsed() {
+    if (!recLive.started) return 0;
+    const paused = recLive.pausedFor + (recLive.pausedAt ? Date.now() - recLive.pausedAt : 0);
+    return Math.max(0, (Date.now() - recLive.started - paused) / 1000);
+  }
+  function recStopStreams() {
+    recLive.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+    recLive.streams = [];
+    if (recLive.ctx) { try { recLive.ctx.close(); } catch (e) { /* already closed */ } recLive.ctx = null; }
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+    if (recLive.prompter) { try { recLive.prompter.close(); } catch (e) { /* closed by the user */ } recLive.prompter = null; }
+    clearInterval(recLive.timer);
+    if (recLive.dock) { recLive.dock.remove(); recLive.dock = null; }
+  }
+  // The dock: timer, pause, stop, the camera bubble and the teleprompter. It lives on the page, not in the card.
+  function recDock(live, cam, prompt) {
+    const dock = document.createElement('div');
+    dock.className = 'rec-dock';
+    dock.setAttribute('role', 'region');
+    dock.setAttribute('aria-label', 'Recording');
+    dock.innerHTML = `<div class="rec-dock-row"><span class="rec-dot" aria-hidden="true"></span><b class="rec-dock-time" aria-live="off">0:00</b><span class="rec-dock-state">Recording</span></div>
+      <video class="rec-dock-view" muted playsinline autoplay aria-label="What is being recorded"></video>
+      ${cam ? '<video class="rec-dock-cam" muted playsinline autoplay aria-label="Your camera"></video>' : ''}
+      <div class="rec-dock-row"><button class="o-btn" data-a="pause">Pause</button><button class="o-btn rec-go" data-a="stop">Stop</button><button class="o-btn" data-a="cancel">Cancel</button></div>
+      <div class="rec-dock-row">${cam && document.pictureInPictureEnabled ? '<button class="o-btn" data-a="float">Float the camera</button>' : ''}${prompt ? '<button class="o-btn" data-a="prompt">Teleprompter</button>' : ''}</div>`;
+    dock.querySelector('.rec-dock-view').srcObject = live;
+    if (cam) dock.querySelector('.rec-dock-cam').srcObject = cam;
+    dock.addEventListener('click', (e) => {
+      const a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+      if (a === 'pause') recPause();
+      else if (a === 'stop') recStop(false);
+      else if (a === 'cancel') recStop(true);
+      else if (a === 'float') dock.querySelector('.rec-dock-cam').requestPictureInPicture().catch((err) => toast('The camera can\'t float: ' + (err.message || err)));
+      else if (a === 'prompt') recPrompter(prompt);
+    });
+    document.body.appendChild(dock);
+    return dock;
+  }
+  // The teleprompter scrolls in a small window of its own (Document Picture-in-Picture), or in the dock without it.
+  // A full-screen recording shows that window too; record a window or a tab to keep it out.
+  async function recPrompter(text) {
+    const make = (doc) => {
+      const box = doc.createElement('div');
+      box.style.cssText = 'height:100%;overflow:auto;padding:16px;font:22px/1.5 system-ui,sans-serif;white-space:pre-wrap';
+      box.textContent = text;
+      doc.body.style.margin = '0';
+      doc.body.appendChild(box);
+      let speed = 1;
+      const tick = setInterval(() => { box.scrollTop += speed; }, 60);
+      box.addEventListener('click', () => { speed = speed ? 0 : 1; });
+      return tick;
+    };
+    if (window.documentPictureInPicture) {
+      try {
+        const w = await window.documentPictureInPicture.requestWindow({ width: 420, height: 260 });
+        recLive.prompter = w;
+        make(w.document);
+        return;
+      } catch (e) { /* fall back to the dock */ }
+    }
+    if (recLive.dock && !recLive.dock.querySelector('.rec-prompter')) {
+      const holder = document.createElement('div');
+      holder.className = 'rec-prompter';
+      recLive.dock.appendChild(holder);
+      make({ createElement: (t) => document.createElement(t), body: holder });
+    }
+  }
+  function recPause() {
+    const r = recLive.rec; if (!r || !recLive.dock) return;
+    const btn = recLive.dock.querySelector('[data-a=pause]');
+    if (r.state === 'recording') { r.pause(); recLive.pausedAt = Date.now(); btn.textContent = 'Resume'; recLive.dock.querySelector('.rec-dock-state').textContent = 'Paused'; }
+    else if (r.state === 'paused') { r.resume(); recLive.pausedFor += Date.now() - recLive.pausedAt; recLive.pausedAt = 0; btn.textContent = 'Pause'; recLive.dock.querySelector('.rec-dock-state').textContent = 'Recording'; }
+  }
+  function recStop(cancel) {
+    const r = recLive.rec; if (!r) return;
+    recLive.cancel = !!cancel;
+    recLive.poster = recPoster(recLive.dock && recLive.dock.querySelector('.rec-dock-view'));
+    if (recLive.pausedAt) { recLive.pausedFor += Date.now() - recLive.pausedAt; recLive.pausedAt = 0; }
+    recLive.duration = recElapsed();
+    if (r.state !== 'inactive') r.stop();
+  }
+  async function recStopped() {
+    const obj = getObject(recLive.objId);
+    const { mode, vid, chunks, duration, poster, cancel } = recLive;
+    recStopStreams();
+    recLive.rec = null;
+    if (!obj) return;
+    try {
+      if (mode === 'instant') {
+        await recLive.queue;
+        if (recLive.failed) throw new Error(recLive.failed);
+        if (cancel) { await assimilisApi('/api/world/recorder', { op: 'delete', id: vid }); toast('Recording thrown away'); }
+        else {
+          const f = await assimilisApi('/api/world/recorder', { op: 'finish', id: vid, duration, poster });
+          obj.recId = f.video.id;
+          try { await navigator.clipboard.writeText(recLink(f.video)); toast('Done: the link is copied'); } catch (e) { toast('Done: the link is ready'); }
+        }
+      } else if (!cancel) {
+        const blob = new Blob(chunks, { type: (recLive.mime || 'video/webm').split(';')[0] });
+        obj.recDraft = { blob, url: URL.createObjectURL(blob), duration, poster, mime: blob.type };
+      }
+    } catch (e) {
+      obj.recError = 'The recording could not be saved: ' + (e.message || String(e));
+    }
+    recLive.chunks = [];
+    await recLoad(true);
+    refreshObjectBody(obj.id);
+    saveWorld();
+  }
+  async function recStart(objId) {
+    const obj = getObject(objId);
+    if (!obj || recLive.rec) return;
+    const el = (f) => document.getElementById(`rec-${f}-${objId}`);
+    const opts = { source: el('source').value, mode: el('mode').value, mic: el('mic').checked, sys: el('sys').checked, prompt: el('prompt').value.slice(0, 20000) };
+    obj.recOpts = opts; obj.recError = ''; saveWorld();
+    const md = navigator.mediaDevices;
+    const mime = recMime();
+    if (!md || !mime) { obj.recError = 'This browser can\'t record video.'; refreshObjectBody(objId); return; }
+    const streams = [];
+    try {
+      let screen = null, cam = null, mic = null;
+      if (opts.source !== 'camera') { screen = await md.getDisplayMedia({ video: { frameRate: 30 }, audio: opts.sys }); streams.push(screen); }
+      if (opts.source !== 'screen') { cam = await md.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); streams.push(cam); }
+      if (opts.mic) { mic = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); streams.push(mic); }
+      const video = (screen || cam).getVideoTracks()[0];
+      const sounds = [...(screen ? screen.getAudioTracks() : []), ...(mic ? mic.getAudioTracks() : [])];
+      let audio = sounds;
+      if (sounds.length > 1) {
+        const ctx = new AudioContext();
+        const dest = ctx.createMediaStreamDestination();
+        sounds.forEach((t) => ctx.createMediaStreamSource(new MediaStream([t])).connect(dest));
+        recLive.ctx = ctx;
+        audio = dest.stream.getAudioTracks();
+      }
+      const live = new MediaStream([video, ...audio]);
+      const rec = new MediaRecorder(live, { mimeType: mime, videoBitsPerSecond: 2500000 });
+      Object.assign(recLive, { objId, rec, streams, mode: opts.mode, vid: '', token: '', seq: 0, queue: Promise.resolve(), chunks: [], failed: '',
+        started: 0, pausedFor: 0, pausedAt: 0, mime: rec.mimeType || mime, cancel: false });
+      if (opts.mode === 'instant') {
+        const r = await assimilisApi('/api/world/recorder', { op: 'new', mime: recLive.mime });
+        recLive.vid = r.video.id; recLive.token = r.video.token;
+      }
+      rec.ondataavailable = (e) => {
+        if (!e.data || !e.data.size) return;
+        if (recLive.mode !== 'instant') { recLive.chunks.push(e.data); return; }
+        const seq = recLive.seq++;
+        recLive.queue = recLive.queue.then(() => recLive.failed ? null : recPut(recLive.vid, seq, e.data)).catch((err) => { recLive.failed = err.message || String(err); });
+      };
+      rec.onstop = () => recStopped();
+      video.addEventListener('ended', () => recStop(false));   // the browser's own "Stop sharing"
+      recLive.dock = recDock(live, screen && cam ? cam : null, opts.prompt.trim());
+      recLive.started = Date.now();
+      rec.start(2000);
+      recLive.timer = setInterval(() => {
+        const t = recLive.dock && recLive.dock.querySelector('.rec-dock-time');
+        if (t) t.textContent = recTime(recElapsed());
+        if (recLive.failed && recLive.dock) recLive.dock.querySelector('.rec-dock-state').textContent = 'Upload problem: ' + recLive.failed;
+      }, 500);
+    } catch (e) {
+      streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+      recStopStreams();
+      recLive.rec = null;
+      obj.recError = e && e.name === 'NotAllowedError' ? 'Recording was not allowed: the browser or you said no.' : 'Recording did not start: ' + (e.message || String(e));
+    }
+    refreshObjectBody(objId);
+  }
+  // Screenshots: one frame of the screen, then boxes, arrows, a pen, text and a crop, saved as a PNG.
+  async function recShot(objId) {
+    const obj = getObject(objId);
+    if (!obj || !navigator.mediaDevices) return;
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.srcObject = stream;
+      await v.play();
+      await new Promise((ok) => (v.videoWidth ? ok() : v.addEventListener('loadeddata', ok, { once: true })));
+      const base = document.createElement('canvas');
+      base.width = v.videoWidth; base.height = v.videoHeight;
+      base.getContext('2d').drawImage(v, 0, 0);
+      recShots.set(objId, { base, ops: [], tool: 'box', drag: null, crop: null });
+    } catch (e) {
+      obj.recError = e && e.name === 'NotAllowedError' ? 'The screenshot was not allowed.' : 'The screenshot did not work: ' + (e.message || String(e));
+    } finally {
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+    }
+    refreshObjectBody(objId);
+  }
+  function recInk() {
+    return getComputedStyle(document.documentElement).getPropertyValue('--as-brand-magenta').trim() || 'magenta';
+  }
+  function recShotDraw(objId) {
+    const s = recShots.get(objId);
+    const c = document.getElementById('rec-shot-' + objId);
+    if (!s || !c) return;
+    const g = c.getContext('2d');
+    g.drawImage(s.base, 0, 0);
+    const ink = recInk();
+    const lw = Math.max(3, Math.round(s.base.width / 400));
+    g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round';
+    const ops = s.drag && s.drag.op ? [...s.ops, s.drag.op] : s.ops;
+    ops.forEach((o) => {
+      const [a, b] = [o.pts[0], o.pts[o.pts.length - 1]];
+      if (o.t === 'box') g.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+      else if (o.t === 'pen') { g.beginPath(); o.pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke(); }
+      else if (o.t === 'arrow') {
+        const ang = Math.atan2(b.y - a.y, b.x - a.x), head = lw * 5;
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y);
+        g.lineTo(b.x - head * Math.cos(ang - 0.45), b.y - head * Math.sin(ang - 0.45));
+        g.moveTo(b.x, b.y); g.lineTo(b.x - head * Math.cos(ang + 0.45), b.y - head * Math.sin(ang + 0.45)); g.stroke();
+      } else if (o.t === 'text') { g.font = `bold ${lw * 8}px system-ui, sans-serif`; g.fillText(o.text, a.x, a.y); }
+    });
+    const cr = s.drag && s.drag.crop ? s.drag.crop : s.crop;
+    if (cr) { g.setLineDash([lw * 3, lw * 2]); g.strokeRect(cr.x, cr.y, cr.w, cr.h); g.setLineDash([]); }
+  }
+  function recShotPoint(e, c) {
+    const r = c.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height };
+  }
+  function recShotPointer(e, objId, kind) {
+    const s = recShots.get(objId);
+    const c = e.currentTarget;
+    if (!s || !c) return;
+    e.preventDefault();
+    const p = recShotPoint(e, c);
+    if (kind === 'down') {
+      c.setPointerCapture(e.pointerId);
+      if (s.tool === 'text') {
+        const text = (window.prompt('Text to add') || '').slice(0, 200);
+        if (text) s.ops.push({ t: 'text', pts: [p], text });
+        recShotDraw(objId);
+        return;
+      }
+      s.drag = s.tool === 'crop' ? { start: p, crop: { x: p.x, y: p.y, w: 0, h: 0 } } : { op: { t: s.tool, pts: [p, p] } };
+    } else if (kind === 'move' && s.drag) {
+      if (s.drag.crop) s.drag.crop = { x: Math.min(p.x, s.drag.start.x), y: Math.min(p.y, s.drag.start.y), w: Math.abs(p.x - s.drag.start.x), h: Math.abs(p.y - s.drag.start.y) };
+      else if (s.drag.op.t === 'pen') s.drag.op.pts.push(p);
+      else s.drag.op.pts[1] = p;
+    } else if (kind === 'up' && s.drag) {
+      if (s.drag.crop) { if (s.drag.crop.w > 8 && s.drag.crop.h > 8) s.crop = s.drag.crop; }
+      else s.ops.push(s.drag.op);
+      s.drag = null;
+    }
+    recShotDraw(objId);
+  }
+  async function recShotSave(objId) {
+    const obj = getObject(objId);
+    const s = recShots.get(objId);
+    const c = document.getElementById('rec-shot-' + objId);
+    if (!obj || !s || !c) return;
+    const saved = s.crop; s.crop = null; recShotDraw(objId); s.crop = saved;
+    let out = c;
+    if (s.crop) {
+      out = document.createElement('canvas');
+      out.width = Math.round(s.crop.w); out.height = Math.round(s.crop.h);
+      out.getContext('2d').drawImage(c, s.crop.x, s.crop.y, s.crop.w, s.crop.h, 0, 0, out.width, out.height);
+    }
+    recBusy.add(objId); refreshObjectBody(objId);
+    try {
+      const blob = await new Promise((ok) => out.toBlob(ok, 'image/png'));
+      const v = await recUpload(blob, 'image/png', '', 0, '');
+      recShots.delete(objId);
+      obj.recId = v.id;
+      toast('Screenshot saved');
+    } catch (e) { obj.recError = 'The screenshot could not be saved: ' + (e.message || String(e)); }
+    recBusy.delete(objId);
+    await recLoad(true);
+    refreshObjectBody(objId); saveWorld();
+  }
+  async function recImport(objId, input) {
+    const obj = getObject(objId);
+    const file = input && input.files && input.files[0];
+    if (!obj || !file) return;
+    if (file.size > ((recState && recState.max_video) || 2147483648)) { obj.recError = 'That file is bigger than the limit for one recording.'; refreshObjectBody(objId); return; }
+    recBusy.add(objId); obj.recError = ''; refreshObjectBody(objId);
+    try {
+      const v = await recUpload(file, file.type, file.name.replace(/\.[^.]+$/, '').slice(0, 120), 0, '');
+      obj.recId = v.id;
+      toast('Added to the library');
+    } catch (e) { obj.recError = 'That file could not be added: ' + (e.message || String(e)); }
+    recBusy.delete(objId);
+    await recLoad(true);
+    refreshObjectBody(objId); saveWorld();
+  }
+  async function recDraftAct(objId, act) {
+    const obj = getObject(objId);
+    const d = obj && obj.recDraft;
+    if (!d) return;
+    if (act === 'save') {
+      recBusy.add(objId); refreshObjectBody(objId);
+      try { const v = await recUpload(d.blob, d.mime, '', d.duration, d.poster); obj.recId = v.id; toast('Saved'); }
+      catch (e) { obj.recError = 'The recording could not be saved: ' + (e.message || String(e)); recBusy.delete(objId); refreshObjectBody(objId); return; }
+      recBusy.delete(objId);
+    }
+    URL.revokeObjectURL(d.url);
+    obj.recDraft = null;
+    await recLoad(true);
+    refreshObjectBody(objId); saveWorld();
+  }
+  function recParsePairs(text) {
+    return String(text || '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).map((x) => x.split('-').map((y) => parseFloat(y)))
+      .filter((p) => p.length === 2 && p.every((n) => isFinite(n)));
+  }
+  function recReadEdits(obj) {
+    const el = (f) => document.getElementById(`rec-${f}-${obj.id}`);
+    const n = (f) => { const x = parseFloat(el(f) ? el(f).value : ''); return isFinite(x) ? x : null; };
+    const v = recVideo(obj.id);
+    const e = {};
+    const t0 = n('t0'), t1 = n('t1');
+    if (t0 !== null || t1 !== null) e.trim = [t0 || 0, t1 === null ? (Number(v && v.duration) || 0) : t1];
+    e.cuts = recParsePairs(el('cuts').value);
+    const cr = ['cx', 'cy', 'cw', 'ch'].map((f) => (n(f) === null ? null : n(f) / 100));
+    if (cr.every((x) => x !== null)) e.crop = cr;
+    if (el('bg').value) e.bg = { colour: el('bg').value, pad: (n('pad') || 0) / 100 };
+    e.zooms = String(el('zooms').value || '').split('\n').map((l) => l.trim().split(/\s+/)).filter((p) => p.length >= 2).map((p) => {
+      const at = p[0].split('-').map(parseFloat);
+      return { at, z: parseFloat(p[1]) || 2, x: (parseFloat(p[2]) || 50) / 100, y: (parseFloat(p[3]) || 50) / 100 };
+    }).filter((z) => z.at.length === 2 && z.at.every((x) => isFinite(x)));
+    return e;
+  }
+  // The card's player follows the trim and the cuts the same way the watch page does.
+  function recTick(objId) {
+    const v = recVideo(objId);
+    const p = document.getElementById('rec-player-' + objId);
+    if (!v || !p || !v.duration) return;
+    const e = v.edits || {};
+    if (!e.trim && !(e.cuts || []).length) return;
+    const [a, b] = e.trim || [0, v.duration];
+    const t = p.currentTime;
+    if (t < a - 0.05) { p.currentTime = a; return; }
+    if (t >= b) { if (!p.paused) p.pause(); return; }
+    const cut = (e.cuts || []).find(([x, y]) => t >= x && t < y);
+    if (cut) p.currentTime = cut[1];
+  }
+  function recCopy(text, msg) {
+    navigator.clipboard.writeText(text).then(() => toast(msg), () => window.prompt('Copy this:', text));
+  }
+  function recPlayerTime(objId) { const p = document.getElementById('rec-player-' + objId); return p ? Math.round(p.currentTime * 10) / 10 : 0; }
+  PLUG_NATIVE.recorder = {
+    html: recHtml,
+    report: () => ((recState && recState.videos) || []).slice(0, 20).map((v) => `${v.title} (${v.kind === 'shot' ? 'screenshot' : recTime(v.duration)}), ${(v.stats || {}).views || 0} views, ${(v.comments || []).length} comments${v.public ? ', ' + recLink(v) : ', private'}`).join('\n'),
+    mount: (obj) => recLoad().then(() => refreshObjectBody(obj.id))
+  };
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -18973,6 +19570,69 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     bookSave(objId) { return bookSave(objId); },
     bookSet(objId, bookingId, status) { const o = getObject(objId); if (o && ['confirmed', 'declined', 'cancelled'].includes(status)) bookCall(o, { op: 'set_booking', id: bookingId, status }, { confirmed: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }[status]); },
     bookCopy(objId, typeId) { return bookCopy(objId, typeId); },
+    recPick(objId, vid) { const o = getObject(objId); if (!o) return; o.recId = o.recId === vid ? '' : vid; o.recMark = null; o.recError = ''; refreshObjectBody(objId); saveWorld(); },
+    recStart(objId) { return recStart(objId); },
+    recShot(objId) { return recShot(objId); },
+    recShotTool(objId, tool) { const s = recShots.get(objId); if (s && ['box', 'arrow', 'pen', 'text', 'crop'].includes(tool)) { s.tool = tool; refreshObjectBody(objId); } },
+    recShotUndo(objId) { const s = recShots.get(objId); if (!s) return; if (s.ops.length) s.ops.pop(); else s.crop = null; recShotDraw(objId); },
+    recShotPointer(e, objId, kind) { return recShotPointer(e, objId, kind); },
+    recShotSave(objId) { return recShotSave(objId); },
+    recShotCancel(objId) { recShots.delete(objId); refreshObjectBody(objId); },
+    recImport(objId, input) { return recImport(objId, input); },
+    recDraft(objId, act) { return recDraftAct(objId, act === 'save' ? 'save' : 'discard'); },
+    recFolder(objId, f) { const o = getObject(objId); if (o) { o.recFolder = f || ''; refreshObjectBody(objId); saveWorld(); } },
+    recFolders(objId) {
+      const o = getObject(objId); if (!o || !recState) return;
+      const t = window.prompt('Folders, separated by commas', (recState.folders || []).join(', '));
+      if (t !== null) recCall(o, { op: 'folders', folders: t.split(',').map((x) => x.trim()).filter(Boolean) }, 'Folders saved');
+    },
+    recSet(objId, field, on) { const o = getObject(objId), v = recVideo(objId); if (o && v && ['public', 'comments_on', 'downloads'].includes(field)) recCall(o, { op: 'update', id: v.id, fields: { [field]: !!on } }); },
+    recSaveInfo(objId) {
+      const o = getObject(objId), v = recVideo(objId); if (!o || !v) return;
+      const el = (f) => document.getElementById(`rec-${f}-${objId}`);
+      recCall(o, { op: 'update', id: v.id, fields: { title: el('title').value, folder: el('folder').value, description: el('desc').value } }, 'Saved');
+    },
+    recPassword(objId, set) {
+      const o = getObject(objId), v = recVideo(objId); if (!o || !v) return;
+      const el = document.getElementById(`rec-pw-${objId}`);
+      const pw = set ? String(el ? el.value : '') : '';
+      if (set && pw.length < 4) { toast('A password is at least 4 characters'); return; }
+      recCall(o, { op: 'update', id: v.id, fields: { password: pw } }, set ? 'Password set: viewers type it first' : 'Password removed');
+    },
+    recSaveEdits(objId) { const o = getObject(objId), v = recVideo(objId); if (o && v) recCall(o, { op: 'update', id: v.id, fields: { edits: recReadEdits(o) } }, 'Edits saved'); },
+    recNow(objId, f) { const el = document.getElementById(`rec-${f}-${objId}`); if (el && (f === 't0' || f === 't1')) el.value = String(recPlayerTime(objId)); },
+    recMark(objId) {
+      const o = getObject(objId); if (!o) return;
+      const t = recPlayerTime(objId);
+      const btn = document.getElementById(`rec-markbtn-${objId}`);
+      if (o.recMark === undefined || o.recMark === null) { o.recMark = t; if (btn) btn.textContent = `Cut from ${recTime(t)} to here`; return; }
+      const a = Math.min(o.recMark, t), b = Math.max(o.recMark, t);
+      const el = document.getElementById(`rec-cuts-${objId}`);
+      if (el && b - a >= 0.1) el.value = (el.value.trim() ? el.value.trim() + '\n' : '') + `${a}-${b}`;
+      o.recMark = null; if (btn) btn.textContent = 'Mark a cut from here';
+    },
+    recZoomHere(objId) {
+      const el = document.getElementById(`rec-zooms-${objId}`); if (!el) return;
+      const t = recPlayerTime(objId);
+      el.value = (el.value.trim() ? el.value.trim() + '\n' : '') + `${t}-${Math.round((t + 3) * 10) / 10} 2 50 50`;
+    },
+    recTick(objId) { return recTick(objId); },
+    recSeek(objId, t) { const p = document.getElementById('rec-player-' + objId); if (p) { p.currentTime = Number(t) || 0; p.play().catch(() => {}); } },
+    recUseTitle(objId) { const o = getObject(objId), v = recVideo(objId); if (o && v && v.ai && v.ai.title) recCall(o, { op: 'update', id: v.id, fields: { title: v.ai.title } }, 'Title changed'); },
+    recEditOpen(objId, open) { const o = getObject(objId); if (o) { o.recEditOpen = !!open; saveWorld(); } },
+    recCopy(text, msg) { recCopy(String(text), String(msg)); },
+    async recAct(objId, op, arg) {
+      const o = getObject(objId), v = recVideo(objId); if (!o || !v) return;
+      if (!['export', 'forget_export', 'transcribe', 'ai', 'new_link', 'delete', 'delete_comment'].includes(op)) return;
+      if (op === 'delete' && !confirm('Delete this recording? Its link stops working, and its files are removed.')) return;
+      if (op === 'new_link' && !confirm('Make a new link? The old link stops working.')) return;
+      const body = { op, id: v.id };
+      if (op === 'export' || op === 'forget_export') body.format = arg === 'gif' ? 'gif' : 'mp4';
+      if (op === 'delete_comment') body.comment = arg;
+      const r = await recCall(o, body, { export: 'Exporting: it shows here when done', transcribe: 'Making captions', ai: 'Writing the title, summary and chapters',
+        new_link: 'New link made: the old one stopped', delete: 'Deleted', delete_comment: 'Comment deleted', forget_export: 'Removed' }[op]);
+      if (r && op === 'delete') { o.recId = ''; refreshObjectBody(objId); saveWorld(); }
+    },
     pluginAllow(objId, tier, on) { return pluginAllow(objId, tier, on); },
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
     depth(name) { return depthGo(String(name || '')); },
