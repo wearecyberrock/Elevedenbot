@@ -2,6 +2,27 @@
 // asked), focus mode, and a morning briefing on the first question of the day. Pure functions; node --test covers them.
 const DISTRACTING = /\b(youtube|tiktok|instagram|facebook|netflix|twitter|reddit|twitch|snapchat|x\.com|9gag|primevideo|disney\+)\b/i;
 const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
+// Or an interval: "every 2 hours", "every 30 minutes", "every 3 days". At least every 5 minutes, at most every 90 days.
+const EVERY_MS = { minute: 6e4, hour: 36e5, day: 864e5 };
+const EVERY_RANGE = { minute: [5, 720], hour: [1, 72], day: [1, 90] };
+
+// A repeat the helper understands, written one way: one of REPEATS, "every N minutes|hours|days", or ''.
+function cleanRepeat(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (REPEATS.includes(s)) return s;
+  if (s === 'hourly') return 'every 1 hour';
+  const m = s.match(/^every\s+(?:(\d{1,3})\s*)?(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$/);
+  if (!m) return '';
+  const unit = m[2][0] === 'm' ? 'minute' : m[2][0] === 'h' ? 'hour' : 'day';
+  const n = m[1] === undefined ? 1 : Number(m[1]);
+  const [lo, hi] = EVERY_RANGE[unit];
+  if (!(n >= lo && n <= hi)) return '';
+  return `every ${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+function everyMs(repeat) {
+  const m = String(repeat || '').match(/^every (\d+) (minute|hour|day)s?$/);
+  return m ? Number(m[1]) * EVERY_MS[m[2]] : 0;
+}
 
 // "in 10 minutes", "in 2 hours", "at 17:30", an ISO date-time -> a time in ms (or 0).
 function dueTime(spec, now) {
@@ -33,6 +54,7 @@ function nextRepeat(at, repeat) {
   else if (repeat === 'weekdays') { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
   else if (repeat === 'monthly') { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
   else if (repeat === 'yearly') d.setFullYear(d.getFullYear() + 1);
+  else if (everyMs(repeat)) return at + everyMs(repeat);
   else return 0;
   return d.getTime();
 }
@@ -42,7 +64,7 @@ function cleanReminder(r, now) {
   const text = String(r.text || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   const at = typeof r.at === 'number' ? r.at : dueTime(r.at || r.in, now);
   if (!text || !at) return null;
-  return { id: String(r.id || ('rm-' + at.toString(36) + '-' + Math.random().toString(36).slice(2, 6))), text, at, repeat: REPEATS.includes(r.repeat) ? r.repeat : '', done: !!r.done };
+  return { id: String(r.id || ('rm-' + at.toString(36) + '-' + Math.random().toString(36).slice(2, 6))), text, at, repeat: cleanRepeat(r.repeat), done: !!r.done };
 }
 
 // Reminders that are due now; repeating ones move on, the others are marked done.
@@ -52,7 +74,9 @@ function takeDue(list, now) {
     if (r.done || r.at > now) return r;
     due.push(r);
     const again = r.repeat ? nextRepeat(r.at, r.repeat) : 0;
-    let at = again; while (at && at <= now) at = nextRepeat(at, r.repeat);   // after a long sleep, skip missed ones
+    let at = again;
+    if (at && at <= now && everyMs(r.repeat)) at += Math.ceil((now - at + 1) / everyMs(r.repeat)) * everyMs(r.repeat);
+    while (at && at <= now) at = nextRepeat(at, r.repeat);   // after a long sleep, skip missed ones
     return at ? Object.assign({}, r, { at }) : Object.assign({}, r, { done: true });
   });
   // Done one-off reminders are kept until the next day, then dropped.
@@ -103,4 +127,4 @@ function briefingDue(lastDay, now) {
   return lastDay !== today ? today : false;
 }
 
-module.exports = { parseSnooze, DISTRACTING, dueTime, nextRepeat, cleanReminder, takeDue, upcomingToday, parseFocus, isDistracting, isRemindersQuestion, briefingDue };
+module.exports = { parseSnooze, DISTRACTING, dueTime, nextRepeat, cleanRepeat, everyMs, cleanReminder, takeDue, upcomingToday, parseFocus, isDistracting, isRemindersQuestion, briefingDue };

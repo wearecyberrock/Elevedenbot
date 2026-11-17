@@ -25,7 +25,7 @@ const toolsLib = require('./lib/tools');
 const usageLib = require('./lib/usage');
 const localServer = require('./lib/localserver');
 const duck = require('./lib/duck');
-// Mute other sound while Jarvis listens (optional); unmute only what we muted.
+// Mute other sound while Assimilis listens (optional); unmute only what we muted.
 let weMuted = false;
 async function muteForListening(on) {
   if (!settings.muteWhileTalking) return;
@@ -129,7 +129,7 @@ function setLook(name) {
   save();
   buddySay('buddy:style', settings.look); refreshTray();
   mood('happy', 1500);
-  speakOut(settings.look === 'orb' ? 'Hello, this is my orb voice.' : settings.look === 'pixel' ? 'Pixel mode, ready when you are.' : 'Jarvis here. All systems ready.').catch(() => {});
+  speakOut(settings.look === 'orb' ? 'Hello, this is my orb voice.' : settings.look === 'pixel' ? 'Pixel mode, ready when you are.' : 'Assimilis here. All systems ready.').catch(() => {});
 }
 
 function setBuddyVisible(on) {
@@ -153,7 +153,7 @@ function setFollow(on) {
 function buddySay(channel, value) { if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send(channel, value); }
 // The character's mood: happy, surprised, concerned, determined, listening, speaking, sleepy (ms = how long).
 let moodNow = '', thinkingNow = false;
-// Hide when idle (optional): Jarvis fades after a minute with nothing to do and comes back when it is needed.
+// Hide when idle (optional): Assimilis fades after a minute with nothing to do and comes back when it is needed.
 let lastJarvisAt = Date.now();
 function jarvisActive() {
   lastJarvisAt = Date.now();
@@ -1563,9 +1563,9 @@ function refreshTray() {
     { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: keys.buddy, click: (i) => setBuddyVisible(i.checked) },
     { label: 'Follow the cursor', type: 'checkbox', checked: settings.follow, click: (i) => setFollow(i.checked) },
     { label: 'Size', submenu: sizes },
-    { label: 'Look (and voice)', submenu: [['classic', 'Classic eye · Jarvis UK'], ['orb', 'Glowing orb · Sonia'], ['pixel', 'Pixel eye · Jarvis US']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
+    { label: 'Look (and voice)', submenu: [['classic', 'Classic eye · Assimilis UK'], ['orb', 'Glowing orb · Sonia'], ['pixel', 'Pixel eye · Assimilis US']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
     { type: 'separator' },
-    { label: 'Settings (brain, Jarvis, shortcuts)…', click: showSetup },
+    { label: 'Settings (brain, voice, shortcuts)…', click: showSetup },
     { label: 'Welcome guide…', click: showWelcome },
     { label: 'Ask about an area of the screen…', accelerator: keys.area, click: pickArea },
     { label: 'Stop what Assimilis is doing', accelerator: keys.stop, click: stopHands },
@@ -1591,7 +1591,7 @@ function refreshTray() {
     { label: 'Link this PC now', click: () => { linkRegistered = false; linkTick().catch(() => {}); } },
     { label: 'Open at login', type: 'checkbox', checked: settings.openAtLogin !== false, click: (i) => { settings.openAtLogin = i.checked; save(); applyLogin(); } },
     ...(process.platform === 'win32' || process.platform === 'darwin' ? [{ label: 'Mute other sound while I talk', type: 'checkbox', checked: !!settings.muteWhileTalking, click: (i) => { settings.muteWhileTalking = i.checked; save(); } }] : []),
-    { label: 'Hide Jarvis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } },
+    { label: 'Hide Assimilis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } },
     { label: 'Listen again after a question', type: 'checkbox', checked: !!settings.autoListen, click: (i) => { settings.autoListen = i.checked; save(); } },
     { label: 'Check my setup', click: () => checkSetup().catch(() => {}) },
     { label: 'Save diagnostics…', click: () => saveDiagnostics().catch(() => {}) },
@@ -1942,7 +1942,7 @@ function shortcutRows() {
   return rows;
 }
 function showShortcuts() {
-  showOnScreen({ cards: [{ type: 'table', title: 'shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(0, 8) }, { type: 'table', title: 'more shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(8) }], caption: 'Your Jarvis shortcuts (change them in Settings).', text: '' }, false);
+  showOnScreen({ cards: [{ type: 'table', title: 'shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(0, 8) }, { type: 'table', title: 'more shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(8) }], caption: 'Your Assimilis shortcuts (change them in Settings).', text: '' }, false);
 }
 function registerShortcuts() {
   globalShortcut.unregisterAll(); escOn = false;
@@ -2208,7 +2208,20 @@ ipcMain.on('assimilis:drag-end', (e) => { if (fromLocal(e)) save(); });
 
 // ---------- Start ----------
 if (!SMOKE && !app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => showQuick(false));
+// A second start brings the app forward. With a flag (`--talk`, `--summon`, `--ask`, `--list`, `--panel`, `--world`,
+// `--stop`) it does that instead, so a desktop that can't give an app global keys (Linux on Wayland) can bind them.
+function runCliFlag(argv) {
+  const act = core.cliAction(argv);
+  if (!act) return false;
+  if (act === 'talk') {
+    if (talk.state === 'free') talkAction(talk.tapWhileFree());           // pressed again: send
+    else if (!asking && !handsRunning) talkAction(talk.startFree(Date.now()));
+    return true;
+  }
+  if (SHORTCUT_ACTIONS[act]) SHORTCUT_ACTIONS[act]();
+  return true;
+}
+app.on('second-instance', (e, argv) => { if (!runCliFlag(argv)) showQuick(false); });
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
 
 app.whenReady().then(() => {
@@ -2253,6 +2266,8 @@ app.whenReady().then(() => {
   if (brainIsHere()) startHere().then(() => { if (hereOrigin) createWorld(); });
   if (!settings.origin && !localUsable() && !brainIsHere()) showSetup();
   else { if (!brainIsLocal()) createWorld(); if (!settings.welcomed && !SMOKE) showWelcome(); }
+  // Started with a flag (`Assimilis-<version>.AppImage --talk`): do it once the windows are up.
+  if (!SMOKE && core.cliAction(process.argv)) setTimeout(() => runCliFlag(process.argv), 800);
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
     setTimeout(async () => {

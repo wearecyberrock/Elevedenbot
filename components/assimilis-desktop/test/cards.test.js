@@ -86,9 +86,11 @@ test('sources open only https links, and cards move away from where you work', (
   assert.match(main, /overlayOnDisplay\(handsRunning \? screen\.getPrimaryDisplay\(\) : screen\.getDisplayNearestPoint\(cursor\)\)/);
 });
 
-test('remind cards are checked: text and a time, repeat only from the list', () => {
-  const p = require('../lib/cards').extractCards('Okay.<desktop_cards>{"cards":[{"type":"remind","text":"call mum","in":"in 20 minutes","repeat":"hourly"},{"type":"remind","text":""}]}</desktop_cards>');
+test('remind cards are checked: text and a time, repeat only from the list or an interval', () => {
+  const p = require('../lib/cards').extractCards('Okay.<desktop_cards>{"cards":[{"type":"remind","text":"call mum","in":"in 20 minutes","repeat":"constantly"},{"type":"remind","text":""}]}</desktop_cards>');
   assert.deepStrictEqual(p.cards, [{ type: 'remind', text: 'call mum', when: 'in 20 minutes', repeat: '' }]);
+  const q = require('../lib/cards').extractCards('Okay.<desktop_cards>{"cards":[{"type":"remind","text":"stretch","in":"in 20 minutes","repeat":"hourly"},{"type":"remind","text":"water","in":"in 5 minutes","repeat":"every 2 hours"}]}</desktop_cards>');
+  assert.deepStrictEqual(q.cards.map((c) => c.repeat), ['every 1 hour', 'every 2 hours']);
 });
 
 test('buttons cards: yes/no and follow-ups are checked (https links only)', () => {

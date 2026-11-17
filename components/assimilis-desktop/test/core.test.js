@@ -148,3 +148,30 @@ test('"always allow in this app" is remembered, but never for protected apps', (
   const s = core.cleanSettings({ allowApps: ['Chrome', 'cmd', 'EXCEL', 'Bitwarden', 42] });
   assert.deepEqual(s.allowApps, ['chrome', 'excel']);
 });
+
+test('command-line flags map to the same actions as the shortcuts (for Linux on Wayland)', () => {
+  const core = require('../lib/core');
+  assert.strictEqual(core.cliAction(['/usr/bin/assimilis-desktop', '--talk']), 'talk');
+  assert.strictEqual(core.cliAction(['x', '--summon']), 'buddy');
+  assert.strictEqual(core.cliAction(['x', '--ask']), 'ask');
+  assert.strictEqual(core.cliAction(['x', '--list']), 'list');
+  assert.strictEqual(core.cliAction(['x', '--panel']), 'panel');
+  assert.strictEqual(core.cliAction(['x', '--nope']), '');
+  assert.strictEqual(core.cliAction(['x', '__proto__', 'toString']), '');
+  assert.strictEqual(core.cliAction(null), '');
+  for (const act of Object.values(core.CLI_FLAGS)) assert.ok(core.SHORTCUTS[act], act + ' is a shortcut action too');
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(src, /app\.on\('second-instance', \(e, argv\) => \{ if \(!runCliFlag\(argv\)\) showQuick\(false\); \}\);/);
+  assert.match(src, /if \(talk\.state === 'free'\) talkAction\(talk\.tapWhileFree\(\)\);/);   // --talk again sends
+});
+
+test('the helper is called Assimilis, never Jarvis, wherever a person can see it', () => {
+  const core = require('../lib/core');
+  const brain = require('../lib/brain');
+  assert.ok(!/jarvis/i.test(Object.values(core.SHORTCUT_LABELS).join(' ')));
+  assert.ok(!/jarvis/i.test(Object.values(brain.PERSONAS).map((p) => p.label).join(' ')));
+  assert.ok(!/jarvis/i.test(brain.SYSTEM || ''));
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  for (const m of src.matchAll(/(?:label|caption): '([^']*)'/g)) assert.ok(!/jarvis/i.test(m[1]), m[1]);
+  assert.ok(!/'Jarvis here/.test(src));
+});

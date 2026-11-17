@@ -120,7 +120,7 @@
     bmsg.textContent = r && r.ok ? 'Working: "' + r.answer + '"' : 'Not working: ' + ((r && r.error) || 'no answer');
   });
   $('b-clear').addEventListener('click', async () => { const r = desk && await desk.saveBrain({ clearKeys: true }); if (r && r.settings) fillBrain(r.settings); bmsg.textContent = 'Keys removed from this computer.'; });
-  // Jarvis: every change is saved at once.
+  // Assimilis & computer control: every change is saved at once.
   const jarvisPatch = () => ({
     handsMode: (document.querySelector('input[name=hands]:checked') || {}).value || 'auto',
     fullAuto: $('fullAuto').checked, allowExplicit: $('allowExplicit').checked, speakAll: $('speakAll').checked, visualPanels: $('visualPanels').checked,

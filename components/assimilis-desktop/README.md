@@ -81,6 +81,22 @@ Say or type what to do, e.g. "open YouTube, search black holes and comment Great
 * Windows uses built-in PowerShell, Mac uses System Events (allow Accessibility and Screen Recording for Assimilis),
   and Linux needs `xdotool`.
 
+**Linux on Wayland**, where an app can't take global keys: bind keys in your desktop's own settings to the app's
+command plus a flag, for example `~/Applications/Assimilis-<version>.AppImage --talk`. A second start passes the flag
+to the running app.
+
+| Flag | What it does |
+|---|---|
+| `--talk` | Start listening; run it again to send |
+| `--summon` | Show or hide the helper |
+| `--ask` | Ask by typing (the quick box) |
+| `--list` | Show your reminders |
+| `--panel` | Open Settings |
+| `--world` | Open the World |
+| `--stop` | Stop what Assimilis is doing on this computer |
+
+Not yet run on a Linux desktop.
+
 ## Background agents ("send an agent to…")
 * Say "send an agent to research the best phones under $300", and it works on its own in its own conversation on
   your server while you carry on.
@@ -132,7 +148,7 @@ where your cursor is, in any app, instead of asking Assimilis. Turn it off to as
 ## The full Assimilis on this computer
 The installer carries the whole Assimilis: a private Python, the World server and the Hermes agent. It is the same
 code as your VPS.
-* **Settings > Brain > Assimilis on this computer:** the World window, Jarvis, memory, canvases, models, the TPU and
+* **Settings > Brain > Assimilis on this computer:** the World window, the helper, memory, canvases, models, the TPU and
   tools all run here, with no VPS needed.
   * It is the default on a new install with no server address.
   * Its data lives in the app's folder (`assimilis/home`).
@@ -154,6 +170,7 @@ Models you can use:
 * OpenAI;
 * OpenRouter (many models);
 * Groq;
+* Gemini, Grok (xAI) and Kimi (Moonshot), with your own key, through their OpenAI-compatible endpoints;
 * models on this computer in **Ollama** or **LM Studio** (no key, no internet; pick a vision model such as
   `qwen2.5vl:7b` so it can see the screen);
 * any other OpenAI-compatible address.
@@ -177,8 +194,8 @@ then used everywhere, with or without a server.
 * With no key, it speaks with your PC's own voice.
 * With a server, the free neural voice on the server is used.
 
-## Talk to it like Jarvis
-Say it however you like ("Jarvis, could you…", "Hey Assimilis, …"); the call words are ignored.
+## Talk to it
+Say it however you like ("Assimilis, could you…", "Hey Assimilis, …"); the call words are ignored.
 * When the screen may matter ("what's this animal here", "explain this page", "set the width here", "find something on
   YouTube"), it looks at the screen.
 * The model then answers (with cards) or does it (mouse and keyboard), whichever you asked for. A plain question
@@ -194,19 +211,20 @@ Say it however you like ("Jarvis, could you…", "Hey Assimilis, …"); the call
 * The conversation survives restarts ("new conversation" starts over).
 * After a spoken answer that asks you something, it can listen again (Tray > **Listen again after a question**).
 * "Snooze" or "snooze 20 minutes" right after a reminder pops up moves it. Reminders can repeat daily, on
-  weekdays, weekly, monthly or yearly.
+  weekdays, weekly, monthly or yearly, or at an interval ("every 2 hours", "every 30 minutes"; every 5 minutes at
+  the most often).
 * Tray > **Open at login** and **Save diagnostics** (one scrubbed file in Downloads for bug reports).
 
-## Jarvis settings
-Tray > **Settings** > **Jarvis & computer control**:
-* **Autonomous (Jarvis)**, the default: it clicks, types and navigates by itself. **Ask first** has you approve each
+## Assimilis settings
+Tray > **Settings** > **Assimilis & computer control**:
+* **Autonomous**, the default: it clicks, types and navigates by itself. **Ask first** has you approve each
   round instead.
 * **Do what I say:** sending, commenting and posting run without asking when your own words asked for it ("comment
   'great track' and send it"). Paying, buying, deleting, installing and signing out always ask. Text on the screen
   can never switch this on: only what you said counts.
 * **Voice:**
-  * Jarvis UK (en-GB-RyanNeural), the default;
-  * Jarvis US (en-US-ChristopherNeural);
+  * Assimilis UK (en-GB-RyanNeural), the default;
+  * Assimilis US (en-US-ChristopherNeural);
   * Studio (en-US-GuyNeural);
   * Ava;
   * Sonia.

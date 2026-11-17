@@ -73,3 +73,15 @@ test('voice and hearing from keys: ElevenLabs first, then OpenAI; none without a
   assert.equal(b.personaOf('jarvis-uk').neural, 'en-GB-RyanNeural');
   assert.equal(b.personaOf('unknown').neural, 'en-GB-RyanNeural');
 });
+
+test('Gemini, Grok and Kimi are offered through their OpenAI-compatible endpoints, with a key', () => {
+  for (const [id, host] of [['gemini', 'generativelanguage.googleapis.com'], ['xai', 'api.x.ai'], ['moonshot', 'api.moonshot.ai']]) {
+    const p = b.PROVIDERS[id];
+    assert.strictEqual(p.kind, 'openai');
+    assert.strictEqual(new URL(p.base).protocol, 'https:');
+    assert.strictEqual(new URL(p.base).hostname, host);
+    assert.ok(p.model && p.key, id);
+    assert.deepStrictEqual(b.cleanLocal({ provider: id }), { provider: id, baseUrl: p.base, model: p.model });
+    assert.strictEqual(b.needsKey({ provider: id }), true);
+  }
+});
