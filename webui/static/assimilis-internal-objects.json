@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "about": "Internal objects (DAOP phase 5): object types that ship with Assimilis. Each is a block of code that runs in the canvas like any custom object: a sandboxed frame with no network and no access to the page, talking through window.assimilis. Written for Assimilis; no third-party code.",
+  "objects": [
+    {
+      "id": "io-booking-slots",
+      "version": 1,
+      "name": "Booking slots",
+      "glyph": "history",
+      "licence": "Assimilis",
+      "description": "Your opening hours cut into slots. Times wired into IN count as booked; OUT is the free slots, one per line.",
+      "inputs": [
+        "in"
+      ],
+      "outputs": [
+        "out"
+      ],
+      "w": 420,
+      "h": 320,
+      "html": "<div class=\"row\"><label>Opens<input id=\"o\" type=\"time\" value=\"09:00\"></label><label>Closes<input id=\"c\" type=\"time\" value=\"17:00\"></label><label>Minutes<input id=\"m\" type=\"number\" min=\"5\" max=\"240\" step=\"5\" value=\"30\"></label></div><div id=\"sum\" class=\"muted\"></div><div id=\"slots\" class=\"slots\"></div>",
+      "css": ".row{display:flex;gap:8px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}.row input{width:96px}.slots{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.slot{padding:3px 8px;border:1px solid var(--line);border-radius:8px}.slot.taken{opacity:.45;text-decoration:line-through}.muted{margin-top:8px;font-size:12px;color:var(--muted)}",
+      "js": "var $ = function (id) { return document.getElementById(id); };\nfunction mins(t) { var m = /^(\\d{1,2}):(\\d{2})$/.exec(String(t || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : null; }\nfunction hhmm(n) { var h = Math.floor(n / 60), m = n % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }\nfunction booked(text) { var out = []; String(text || '').replace(/\\b(\\d{1,2}):(\\d{2})\\b/g, function (all, h, m) { out.push((+h) * 60 + (+m)); return all; }); return out; }\nfunction draw() {\n  var o = mins($('o').value), c = mins($('c').value), step = Math.max(5, Math.min(240, parseInt($('m').value, 10) || 30));\n  $('slots').innerHTML = '';\n  if (o == null || c == null || c <= o) { $('sum').textContent = 'Set when you open and close.'; assimilis.output('out', ''); return; }\n  var taken = booked(assimilis.inputs.in), free = [], count = 0;\n  for (var t = o; t + step <= c; t += step) {\n    var busy = taken.some(function (b) { return b >= t && b < t + step; });\n    var e = document.createElement('span'); e.className = 'slot' + (busy ? ' taken' : ''); e.textContent = hhmm(t); $('slots').appendChild(e);\n    count += 1; if (!busy) free.push(hhmm(t));\n  }\n  $('sum').textContent = free.length + ' free of ' + count + ' slots (' + step + ' minutes). Times wired into IN count as booked.';\n  assimilis.output('out', free.join('\\n'));\n}\n['o', 'c', 'm'].forEach(function (id) { $(id).addEventListener('change', function () { assimilis.save({ o: $('o').value, c: $('c').value, m: $('m').value }); draw(); }); });\nassimilis.onInput(function () { var d = assimilis.data || {}; if (d.o) $('o').value = d.o; if (d.c) $('c').value = d.c; if (d.m) $('m').value = d.m; draw(); });"
+    },
+    {
+      "id": "io-quick-table",
+      "version": 1,
+      "name": "Quick table",
+      "glyph": "table",
+      "licence": "Assimilis",
+      "description": "CSV or JSON rows from IN shown as a table. OUT is the rows as JSON, so CSV in becomes JSON out.",
+      "inputs": [
+        "in"
+      ],
+      "outputs": [
+        "out"
+      ],
+      "w": 520,
+      "h": 360,
+      "html": "<div id=\"sum\" class=\"muted\"></div><div class=\"wrap\"><table id=\"t\"></table></div>",
+      "css": ".wrap{overflow:auto;max-height:calc(100vh - 44px)}.muted{margin-bottom:6px;font-size:12px;color:var(--muted)}th{position:sticky;top:0;background:var(--panel)}",
+      "js": "function cellsOf(line, sep) {\n  var out = [], cur = '', q = false;\n  for (var i = 0; i < line.length; i++) {\n    var ch = line[i];\n    if (q) { if (ch === '\"' && line[i + 1] === '\"') { cur += '\"'; i++; } else if (ch === '\"') q = false; else cur += ch; }\n    else if (ch === '\"') q = true; else if (ch === sep) { out.push(cur); cur = ''; } else cur += ch;\n  }\n  out.push(cur);\n  return out.map(function (c) { return c.trim(); });\n}\nfunction rowsOf(text) {\n  text = String(text || '').trim();\n  if (!text) return [];\n  try {\n    var j = JSON.parse(text), list = Array.isArray(j) ? j : null;\n    if (!list && j && typeof j === 'object') { var k = Object.keys(j).filter(function (x) { return Array.isArray(j[x]); })[0]; if (k) list = j[k]; }\n    if (list) return list.filter(function (r) { return r && typeof r === 'object'; });\n  } catch (e) {}\n  var lines = text.split(/\\r?\\n/).filter(function (l) { return l.trim(); });\n  var first = lines[0], sep = first.indexOf('\\t') >= 0 ? '\\t' : (first.indexOf(';') >= 0 && first.indexOf(',') < 0 ? ';' : ',');\n  var head = cellsOf(first, sep);\n  return lines.slice(1, 501).map(function (l) { var c = cellsOf(l, sep), r = {}; head.forEach(function (h, i) { r[h || ('col' + (i + 1))] = c[i] == null ? '' : c[i]; }); return r; });\n}\nfunction draw() {\n  var rows = rowsOf(assimilis.inputs.in).slice(0, 500), cols = [], t = document.getElementById('t');\n  rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0 && cols.length < 20) cols.push(k); }); });\n  t.innerHTML = '';\n  if (!rows.length) { document.getElementById('sum').textContent = 'Wire CSV or JSON rows into IN.'; assimilis.output('out', '[]'); return; }\n  var tr = document.createElement('tr');\n  cols.forEach(function (c) { var th = document.createElement('th'); th.textContent = c; tr.appendChild(th); });\n  t.appendChild(tr);\n  rows.slice(0, 200).forEach(function (r) {\n    var row = document.createElement('tr');\n    cols.forEach(function (c) { var td = document.createElement('td'), v = r[c]; td.textContent = v == null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)); row.appendChild(td); });\n    t.appendChild(row);\n  });\n  document.getElementById('sum').textContent = rows.length + ' rows, ' + cols.length + ' columns' + (rows.length > 200 ? ' (the first 200 shown)' : '');\n  assimilis.output('out', JSON.stringify(rows));\n}\nassimilis.onInput(draw);"
+    }
+  ]
+}
