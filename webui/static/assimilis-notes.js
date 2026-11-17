@@ -10430,9 +10430,10 @@
       refreshObjectBody(obj.id);
     })
   };
-  // ---- Dictation (OpenWhispr · assimilated): the dictionary, the cleanup and tone per app, translation, editing a
-  // selection, history and insights. Assimilis Desktop's voice typing sends what it heard through
-  // AssimilisWorld.dictationPolish; this card is where the owner sets it up and looks back.
+  // ---- Dictation (OpenWhispr · assimilated): the dictionary, OpenWhispr's cleanup with its Tone & Style for each kind
+  // of app, translation, editing a selection, learning words from a corrected dictation, history and insights.
+  // Assimilis Desktop's voice typing sends what it heard through AssimilisWorld.dictationPolish; this card is where the
+  // owner sets it up and looks back. The tone names and samples are OpenWhispr's (state.kinds, from its own strings).
   let dzState = null, dzReady = null;
   const DZ_TABS = [['try', 'Try it'], ['settings', 'Settings'], ['words', 'Dictionary'], ['apps', 'Apps'], ['history', 'History'], ['insights', 'Insights']];
   const DZ_MODES = [['type', 'Type it'], ['translate', 'Translate it'], ['edit', 'Edit a selection']];
@@ -10463,7 +10464,8 @@
   function dzKeepTry(obj) {
     if (typeof document === 'undefined') return;
     const v = (k) => { const el = document.getElementById(`dz-${k}-${obj.id}`); return el ? el.value : null; };
-    const t = v('try'), a = v('app'), s = v('sel');
+    const t = v('try'), a = v('app'), s = v('sel'), f = v('fix');
+    if (f !== null) obj.dzFixText = f.slice(0, 8000);
     if (t !== null) obj.dzTry = t.slice(0, 8000);
     if (a !== null) obj.dzApp = a.slice(0, 80);
     if (s !== null) obj.dzSel = s.slice(0, 20000);
@@ -10480,13 +10482,37 @@
         <label>Mode <select class="ppu-select" onchange="AssimilisWorld.dzMode('${jsStr(obj.id)}',this.value)">${projOptions(DZ_MODES, mode)}</select></label></div>
       ${mode === 'edit' ? `<label>The selected text <textarea class="o-input" id="dz-sel-${escHtml(obj.id)}" rows="3">${escHtml(obj.dzSel || '')}</textarea></label>` : ''}
       <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.dzTry('${jsStr(obj.id)}')">Make it ready to type</button>${dzState.ai ? '' : '<span class="o-muted">No model on this World: the dictionary and the plain cleanup only.</span>'}</div>
-      ${out ? `<div class="dz-out"><div class="o-muted">${escHtml(({ type: 'Typed', translate: 'Translated', edit: 'Edited' })[out.mode] || 'Typed')} · tone ${escHtml(out.tone)} · ${escHtml((out.steps || []).join(', ') || 'as said')}</div><div class="dz-text">${escHtml(out.text)}</div></div>` : ''}`;
+      ${out ? `<div class="dz-out"><div class="o-muted">${escHtml(({ type: 'Typed', translate: 'Translated', edit: 'Edited' })[out.mode] || 'Typed')} · ${escHtml(dzKindTitle(out.category))} · tone ${escHtml(dzToneLabel(out.tone))} · ${escHtml((out.steps || []).join(', ') || 'as said')}</div><div class="dz-text">${escHtml(out.text)}</div>
+        ${out.note ? `<div class="o-muted">${escHtml(out.note)}</div>` : ''}
+        ${dzFixHtml(obj, 'try', out.text)}</div>` : ''}`;
+  }
+  const dzKindTitle = (k) => { const kind = (dzState.kinds || []).find((x) => x.id === k); return kind ? kind.title : 'Other apps'; };
+  function dzToneLabel(t) {
+    for (const k of dzState.kinds || []) { const hit = (k.tones || []).find((x) => x.id === t); if (hit) return hit.label; }
+    const own = (dzState.tones || []).find(([k]) => k === t);
+    return own ? own[1] : String(t || '');
+  }
+  // OpenWhispr's correction learner: type how it should have read, and the words the speech model got wrong are
+  // offered for the dictionary. key: 'try' or a history entry's id.
+  function dzFixHtml(obj, key, text) {
+    const open = obj.dzFix === key, learned = open ? (obj.dzLearned || null) : null;
+    if (!open) return `<button class="ws-mini" onclick="AssimilisWorld.dzFixOpen('${jsStr(obj.id)}','${jsStr(key)}')">Fix the words</button>`;
+    return `<div class="dz-fix"><label>How it should have read <textarea class="o-input" id="dz-fix-${escHtml(obj.id)}" rows="2">${escHtml(obj.dzFixText != null ? obj.dzFixText : text)}</textarea></label>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.dzLearn('${jsStr(obj.id)}','${jsStr(key)}')">Learn from this</button>
+        <button class="o-btn" onclick="AssimilisWorld.dzFixOpen('${jsStr(obj.id)}','')">Close</button></div>
+      ${learned ? (learned.length ? `<div class="book-row"><span class="o-muted">Add to the dictionary:</span>${learned.map((w) => `<button class="o-btn" onclick="AssimilisWorld.dzLearnAdd('${jsStr(obj.id)}','${jsStr(w)}')">+ ${escHtml(w)}</button>`).join('')}</div>`
+        : '<div class="o-muted">No new words to learn: that reads as a rewrite, or the words are already known.</div>') : ''}</div>`;
   }
   function dzSettingsHtml(obj) {
     const st = dzState.settings || {};
     const box = (k, label) => `<label class="ws-check"><input type="checkbox" ${st[k] ? 'checked' : ''} onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','${jsStr(k)}',this.checked)">${escHtml(label)}</label>`;
+    const picks = st.tone_styles || {};
+    const kinds = (dzState.kinds || []).map((k) => `<fieldset class="dz-kind"><legend>${escHtml(k.title)}</legend>
+        ${(k.tones || []).map((t) => `<label class="dz-tone${picks[k.id] === t.id ? ' on' : ''}"><input type="radio" name="dz-tone-${escHtml(obj.id)}-${escHtml(k.id)}" ${picks[k.id] === t.id ? 'checked' : ''} onchange="AssimilisWorld.dzToneStyle('${jsStr(obj.id)}','${jsStr(k.id)}','${jsStr(t.id)}')">
+          <b>${escHtml(t.label)}</b><span class="dz-sample">${escHtml(t.sample)}</span></label>`).join('')}</fieldset>`).join('');
     return `${box('cleanup', 'Clean up what I say: filler words, repeats, punctuation and capitals')}
-      <label>Tone when no app style matches <select class="ppu-select" onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','tone',this.value)">${dzToneOptions(st.tone || 'plain')}</select></label>
+      <div class="o-muted"><b>Tone &amp; Style.</b> Pick the example that sounds most like you, for each kind of app. ${st.cleanup ? '' : 'Cleanup is off, so these tones aren\'t applied to your dictation.'} Apps you name on the Apps tab use their own tone instead.</div>
+      <div class="dz-kinds">${kinds}</div>
       <label>Left Shift with the talk keys translates into <input class="o-input proj-narrow" placeholder="French" maxlength="40" value="${escHtml(st.translate_to || '')}" onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','translate_to',this.value)"></label>
       ${box('edit_selection', 'With text selected, what I say is an instruction for it')}
       ${box('keep_words', 'Keep what I dictate in the history (counts are always kept, never the words unless this is on)')}`;
@@ -10505,7 +10531,7 @@
   }
   function dzAppsHtml(obj) {
     const styles = dzState.styles || [];
-    return `<div class="o-muted">A tone for each app you dictate into. The first one whose name is in the app's name wins; the rest use the tone in Settings.</div>
+    return `<div class="o-muted">Your own tone for an app, on top of its kind (Settings › Tone &amp; Style). The first one whose name is in the app's name wins.</div>
       ${styles.map((s) => `<div class="book-row"><input class="o-input proj-narrow" aria-label="App name" value="${escHtml(s.app)}" onchange="AssimilisWorld.dzStyleSet('${jsStr(obj.id)}','${jsStr(s.id)}','app',this.value)">
         <select class="ppu-select" aria-label="Tone" onchange="AssimilisWorld.dzStyleSet('${jsStr(obj.id)}','${jsStr(s.id)}','tone',this.value)">${dzToneOptions(s.tone)}</select>
         <button class="ws-mini" aria-label="Remove this app" onclick="AssimilisWorld.dzStyleDel('${jsStr(obj.id)}','${jsStr(s.id)}')">×</button></div>`).join('') || '<div class="o-muted">No app styles yet.</div>'}
@@ -10514,15 +10540,15 @@
         <button class="o-btn go" onclick="AssimilisWorld.dzStyleAdd('${jsStr(obj.id)}')">Add</button></div>`;
   }
   function dzHistoryHtml(obj) {
-    const q = String(obj.dzQ || '').toLowerCase(), st = dzState.settings || {};
+    const q = String(obj.dzQ || '').toLowerCase(), st = dzState.settings || {}, owner = !businessCtx || businessCtx.owner;
     const log = (dzState.log || []).filter((e) => !q || [e.app, e.text, e.mode].join(' ').toLowerCase().includes(q));
     return `<div class="book-row"><input class="o-input" type="search" placeholder="Search the history" aria-label="Search the history" value="${escHtml(obj.dzQ || '')}" onchange="AssimilisWorld.dzQ('${jsStr(obj.id)}',this.value)">
         ${st.keep_words ? `<button class="o-btn" onclick="AssimilisWorld.dzForget('${jsStr(obj.id)}')">Forget the words</button>` : ''}
         <button class="o-btn" onclick="AssimilisWorld.dzClear('${jsStr(obj.id)}')">Clear all</button></div>
       ${st.keep_words ? '' : '<div class="o-muted">Only counts are kept. Turn on "Keep what I dictate" in Settings to see the words here.</div>'}
-      <div class="dz-list">${log.slice(0, 200).map((e) => `<div class="proj-card"><div class="book-row"><span class="o-muted ws-grow">${escHtml(new Date(e.at * 1000).toLocaleString())} · ${escHtml(e.app || 'Unknown app')} · ${escHtml(({ type: 'typed', translate: 'translated', edit: 'edited' })[e.mode] || e.mode)} · ${dzN(e.words, 'word')}${e.secs ? ` · ${e.secs} s` : ''}</span>
+      <div class="dz-list">${log.slice(0, 200).map((e) => `<div class="proj-card"><div class="book-row"><span class="o-muted ws-grow">${escHtml(new Date(e.at * 1000).toLocaleString())} · ${escHtml(e.app || 'Unknown app')}${e.category ? ` (${escHtml(dzKindTitle(e.category))})` : ''} · ${escHtml(({ type: 'typed', translate: 'translated', edit: 'edited' })[e.mode] || e.mode)} · ${dzN(e.words, 'word')}${e.secs ? ` · ${e.secs} s` : ''}</span>
         ${e.text ? `<button class="ws-mini" onclick="AssimilisWorld.dzCopy('${jsStr(obj.id)}','${jsStr(e.id)}')">Copy</button>` : ''}<button class="ws-mini" aria-label="Delete this one" onclick="AssimilisWorld.dzLogDel('${jsStr(obj.id)}','${jsStr(e.id)}')">×</button></div>
-        ${e.text ? `<div class="dz-text">${escHtml(e.text)}</div>` : ''}</div>`).join('') || '<div class="o-muted">Nothing dictated yet.</div>'}</div>`;
+        ${e.text ? `<div class="dz-text">${escHtml(e.text)}</div>${owner ? dzFixHtml(obj, e.id, e.text) : ''}` : ''}</div>`).join('') || '<div class="o-muted">Nothing dictated yet.</div>'}</div>`;
   }
   function dzInsightsHtml() {
     const i = dzState.insights || {}, apps = i.apps || [], days = i.days || [];
@@ -22033,6 +22059,28 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (key === 'keep_words' && !value && (dzState.log || []).some((e) => e.text) && !confirm('Turning this off forgets the words already kept. Go on?')) { refreshObjectBody(objId); return; }
       await dzCall(o, { op: 'settings_save', settings: { ...(dzState.settings || {}), [key]: value } }, 'Saved');
     },
+    async dzToneStyle(objId, kind, tone) {
+      const o = getObject(objId); if (!o || !dzState) return;
+      const st = dzState.settings || {};
+      await dzCall(o, { op: 'settings_save', settings: { ...st, tone_styles: { ...(st.tone_styles || {}), [kind]: tone } } }, 'Tone & Style saved');
+    },
+    dzFixOpen(objId, key) {
+      const o = getObject(objId); if (!o) return;
+      dzKeepTry(o); o.dzFix = String(key || ''); o.dzFixText = null; o.dzLearned = null; refreshObjectBody(objId);
+    },
+    async dzLearn(objId, key) {
+      const o = getObject(objId); if (!o) return;
+      dzKeepTry(o);
+      const body = key === 'try' ? { op: 'learn', original: (o.dzOut && o.dzOut.text) || '', text: o.dzFixText || '' }
+        : { op: 'learn', id: key, text: o.dzFixText || '' };
+      const r = await dzCall(o, body);
+      if (r && Array.isArray(r.words)) { o.dzLearned = r.words; refreshObjectBody(objId); }
+    },
+    async dzLearnAdd(objId, word) {
+      const o = getObject(objId); if (!o) return;
+      const r = await dzCall(o, { op: 'word_save', word: { word, heard: '' } }, 'Added ' + word);
+      if (r) { o.dzLearned = (o.dzLearned || []).filter((w) => w !== word); refreshObjectBody(objId); }
+    },
     async dzWordAdd(objId) {
       const o = getObject(objId); if (!o) return;
       const w = document.getElementById('dz-w-' + objId), h = document.getElementById('dz-h-' + objId);
@@ -22100,10 +22148,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const r = await assimilisApi('/api/world/dictation', {
         op: 'polish', mode: ['type', 'translate', 'edit'].includes(b.mode) ? b.mode : 'type',
         text: String(b.text || '').slice(0, 8000), app: String(b.app || '').slice(0, 80),
+        category: ['personal', 'work', 'email', 'other'].includes(b.category) ? b.category : '',
         selection: String(b.selection || '').slice(0, 20000), secs: Number(b.secs) || 0
       });
       if (dzState) dzLoad(true).then(dzRedraw);
-      return { text: String((r && r.text) || ''), mode: r && r.mode, tone: r && r.tone, steps: (r && r.steps) || [] };
+      return { text: String((r && r.text) || ''), mode: r && r.mode, tone: r && r.tone, category: r && r.category,
+        note: String((r && r.note) || ''), steps: (r && r.steps) || [] };
     },
     // The help desk card (Chatwoot · assimilated)
     hdTab(objId, t) {

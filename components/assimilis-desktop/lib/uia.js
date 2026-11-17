@@ -177,7 +177,14 @@ function macActArgs(control, mode, text) {
 // The front app and its window title on a Mac (focus mode).
 const MAC_FRONT_TITLE = ['-e', 'tell application "System Events" to set p to first application process whose frontmost is true', '-e', 'tell application "System Events" to return (name of p) & "|" & (name of front window of p)'];
 
+// The front app's name, bundle id and window title on a Mac (dictation's kind of app: OpenWhispr's classifier reads
+// "name bundle.id", and a browser by its window title). Each part is '' when the app doesn't give it.
+const MAC_FRONT_ID = ['-e', 'tell application "System Events"', '-e', 'set p to first application process whose frontmost is true',
+  '-e', 'set b to ""', '-e', 'try', '-e', 'set b to bundle identifier of p', '-e', 'end try',
+  '-e', 'set t to ""', '-e', 'try', '-e', 'set t to name of front window of p', '-e', 'end try',
+  '-e', 'return (name of p) & "|" & b & "|" & t', '-e', 'end tell'];
+
 // The front app on a Mac (System Events), for the never-touch check.
 const MAC_FRONT = ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'];
 
-module.exports = { MAC_FRONT_TITLE, SELECT_SCRIPT, selectArgs, SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, MAC_READ, MAC_ACT, args, actArgs, macReadArgs, macActArgs, parse, MAC_FRONT };
+module.exports = { MAC_FRONT_ID, MAC_FRONT_TITLE, SELECT_SCRIPT, selectArgs, SCRIPT, ACT_SCRIPT, CURSOR_SCRIPT, MAC_READ, MAC_ACT, args, actArgs, macReadArgs, macActArgs, parse, MAC_FRONT };

@@ -745,6 +745,14 @@ async function readControls() {
   return null;
 }
 // The app in front, for the never-touch check.
+// The front app with what dictation's kind of app needs: { app, bundle, title }.
+async function frontAppForTone() {
+  try {
+    if (process.platform === 'win32') { const a = uia.args(true); const d = uia.parse(await runFile(a.file, a.args, a.env)); return d ? { app: d.app, bundle: '', title: d.title } : { app: '' }; }
+    if (process.platform === 'darwin') { const [appName, bundle, ...title] = String(await runFile('osascript', uia.MAC_FRONT_ID)).trim().split('|'); return { app: appName || '', bundle: bundle || '', title: title.join('|') }; }
+  } catch (_) { /* unknown */ }
+  return { app: '' };
+}
 async function frontApp() {
   try {
     if (process.platform === 'win32') { const a = uia.args(true); const d = uia.parse(await runFile(a.file, a.args, a.env)); return d ? d.app : ''; }
@@ -1056,12 +1064,14 @@ async function voiceTypeIt(said, rough) {
   if (cfg) {
     const selection = dictateLib.wantsSelection({ translate, cfg }) ? await dictateLib.grabSelection(deps) : '';
     mode = dictateLib.modeFor({ translate, selection, cfg });
-    const app = await frontApp();
+    const front = await frontAppForTone();
+    const app = front.app, category = dictateLib.toneCategory(front);      // OpenWhispr's classifier, on this computer
     try {
       const out = await worldWin.webContents.executeJavaScript(
-        `window.AssimilisWorld.dictationPolish(${JSON.stringify({ text: said, mode, app, selection: mode === 'edit' ? selection : '', secs })})`, true);
+        `window.AssimilisWorld.dictationPolish(${JSON.stringify({ text: said, mode, app, category, selection: mode === 'edit' ? selection : '', secs })})`, true);
       text = String((out && out.text) || '');
       if (!text) throw new Error('Nothing came back');
+      note = String((out && out.note) || '');
     } catch (e) {
       ({ text, note } = dictateLib.fallback(mode, said, (e && e.message) || String(e)));
     }

@@ -46,7 +46,7 @@ These are suggestions for Shakir. He has full control of Assimilis and decides w
 **Security**
 1. **A device token isn't bound to a device.** Any token can register or poll under any device id, so it can take another device's commands (`webui/api/device_link.py:179`, `:245`). The `from` field is never checked either, so a token can pose as `server` or `world` (`device_link.py:214`).
 2. **New devices default to Auto, not Ask.** The plan said Ask (`device_link.py:195`). Only `shell` still asks on the device (`components/assimilis-desktop/lib/link.js:4`).
-3. **In Full Auto, a `shell` command from the server runs on the desktop without a dialog** (`components/assimilis-desktop/main.js:1712`, `:1747`). Combined with item 1, whoever holds any device token can run commands on the owner's PC once Full Auto is on.
+3. **In Full Auto, a `shell` command from the server runs on the desktop without a dialog** (`components/assimilis-desktop/main.js:1722`, `:1747`). Combined with item 1, whoever holds any device token can run commands on the owner's PC once Full Auto is on.
 4. **Any local process on the VPS is the owner.** The World server trusts `X-Assimilis-Owner` from loopback (`webui/api/auth.py:1017`), and the CLIs hard-code the owner name (`controlplane/device_link_cli.py:22`). A tenant worker or a compromised tool on the same host gets owner rights.
 5. **Full Auto rewrites the active profile's `config.yaml` approvals to `off`** (`webui/api/full_auto.py:59`). A crash between the save and the state file (`:64` to `:70`) loses the earlier mode, so the next "off" restores `manual`.
 

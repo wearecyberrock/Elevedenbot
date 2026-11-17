@@ -1,6 +1,10 @@
 // Dictation (OpenWhispr · assimilated, 2026-11-17): what voice typing does with the words before they are typed.
-// The World polishes them (its dictionary, the cleanup in the app's tone, translating, editing a selection); this
-// file decides the mode and reads the selected text. No Electron here, so node --test covers it. Our own code.
+// The World polishes them (its dictionary, OpenWhispr's cleanup in the tone for the kind of app, translating, editing
+// a selection); this file decides the mode, reads the selected text and works out the kind of app with OpenWhispr's
+// own classifier (lib/openwhispr/toneAppCategories.js, unchanged, MIT; lib/OPENWHISPR-LICENSE). No Electron here, so
+// node --test covers it. The rest is our own code.
+
+const { classifyToneAppCategory } = require('./openwhispr/toneAppCategories');
 
 const COPY_DELAY_MS = { darwin: 80, win32: 40, linux: 50 };       // before the copy keys
 const COPY_SETTLE_MS = { darwin: 180, win32: 150, linux: 200 };   // for the app to put its selection on the clipboard
@@ -64,10 +68,21 @@ function fallback(mode, said, error) {
   return { text: '', note: (mode === 'edit' ? 'The selection was left as it was' : 'Nothing was typed') + (error ? ': ' + String(error).slice(0, 160) : '.') };
 }
 
+// The kind of app the words go into: "personal", "work", "email" or "other". front: { app, bundle, title } as the
+// system gives them (a Mac: the name, bundle id and window title; Windows: the process name and window title). Only
+// this answer leaves the computer, never the window title.
+function toneContext(front) {
+  const f = front || {};
+  return { appSignature: [f.app, f.bundle].filter(Boolean).map(String).join(' '), windowTitle: String(f.title || '') };
+}
+function toneCategory(front) {
+  try { return classifyToneAppCategory(toneContext(front)); } catch (_) { return 'other'; }
+}
+
 function caption(mode, typed) {
   const t = String(typed || '');
   if (mode === 'edit') return 'Edited the selection';
   return (mode === 'translate' ? 'Translated: “' : 'Typed: “') + t.slice(0, 160) + '”';
 }
 
-module.exports = { COPY_DELAY_MS, COPY_SETTLE_MS, MAX_SELECTION, copyCommand, grabSelection, modeFor, wantsSelection, fallback, caption };
+module.exports = { COPY_DELAY_MS, COPY_SETTLE_MS, MAX_SELECTION, copyCommand, grabSelection, modeFor, wantsSelection, fallback, caption, toneContext, toneCategory };
