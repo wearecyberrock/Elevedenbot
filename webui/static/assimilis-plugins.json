@@ -168,7 +168,7 @@
       "does": ["Works your Android apps", "Runs on the phone"],
       "glyph": "cursor", "color": "#7fa3c4",
       "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "An Android app with no address to check" },
-      "licence_note": "Ours (wearecyberrock); there is no licence file yet."
+      "licence_note": "No licence file; its README says it is open-source and available for modification, and points at orailnoor/private-agent, which it looks to be forked from. The whole repository is in components/private-agent/ as files only, under the owner's copy-first order (NOTICE.md): it is an Android app that works the phone through the accessibility service, and nothing here builds or runs it."
     },
     {
       "id": "blender-mcp", "software": "Blender MCP", "name": "Blender MCP · assimilated", "repo": "https://github.com/ahujasid/blender-mcp",

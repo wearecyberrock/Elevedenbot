@@ -15,8 +15,9 @@ LEDGER = (ROOT / "docs" / "COPY-LEDGER.md").read_text(encoding="utf-8")
 CATALOG = {p["id"]: p for p in json.loads((ROOT / "webui" / "static" / "assimilis-plugins.json").read_text())["plugins"]}
 
 FILES_ONLY = {
-    # card id: (folder under components/, a line its LICENSE starts with)
+    # card id: (folder under components/, a line its LICENSE starts with; None where the original has no licence file)
     "strix": ("strix", "Apache License"),
+    "private-agent": ("private-agent", None),
 }
 
 
@@ -30,7 +31,11 @@ def _our_code():
 def test_each_copy_is_in_with_its_licence_and_source():
     for card, (folder, licence_start) in FILES_ONLY.items():
         comp = ROOT / "components" / folder
-        assert (comp / "LICENSE").read_text(encoding="utf-8").lstrip().startswith(licence_start), card
+        if licence_start is None:                         # no licence: NOTICE.md says so, and no file was made up
+            assert not (comp / "LICENSE").exists() and "**It has no licence file**" in NOTICE, card
+            assert CATALOG[card]["licence"] == "none", card
+        else:
+            assert (comp / "LICENSE").read_text(encoding="utf-8").lstrip().startswith(licence_start), card
         src = json.loads((comp / "SOURCE.json").read_text(encoding="utf-8"))
         assert re.fullmatch(r"[0-9a-f]{40}", src["commit"]), card
         assert src["runs"].startswith("nothing"), card
@@ -44,7 +49,8 @@ def test_each_copy_is_in_with_its_licence_and_source():
 
 def test_nothing_in_assimilis_imports_or_runs_them():
     for card, (folder, _) in FILES_ONLY.items():
-        needle = re.compile(rf"components[/\\]{re.escape(folder)}\b|from\s+{re.escape(folder)}\b|import\s+{re.escape(folder)}\b")
+        mod = re.escape(folder.replace("-", "_"))
+        needle = re.compile(rf"components[/\\]{re.escape(folder)}\b|from\s+{mod}\b|import\s+{mod}\b")
         hits = [str(f.relative_to(ROOT)) for f in _our_code() if needle.search(f.read_text(encoding="utf-8", errors="ignore"))]
         assert hits == [], (card, hits)
 
@@ -52,3 +58,10 @@ def test_nothing_in_assimilis_imports_or_runs_them():
 def test_strix_stays_owner_only():
     assert CATALOG["strix"]["owner_only"] is True
     assert CATALOG["strix"]["connect"]["protocol"] == "none"
+
+
+def test_private_agents_files_carry_no_keys_or_signing_material():
+    comp = ROOT / "components" / "private-agent"
+    names = {f.name for f in comp.rglob("*") if f.is_file()}
+    assert not names & {"key.properties", "google-services.json", "local.properties"}
+    assert not [n for n in names if n.endswith((".jks", ".keystore", ".pem"))]
