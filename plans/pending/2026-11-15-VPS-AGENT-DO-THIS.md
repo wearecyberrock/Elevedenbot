@@ -1527,3 +1527,18 @@ changed: no server restart is needed beyond the pull.
    3. Themes: pick Matcha. Ten colour families show; Light and Dark switch them; a click on a colour copies it; "Copy
       as CSS variables" copies the palette. Gothic has Dark only.
 4. Report anything that failed.
+
+## 84. parallax's own code: the price card (added 2026-11-17)
+Branch `darnell/copy-parallax`, on top of step 83. Parallax comes in under `components/parallax/`, and its model
+registry and price quoting run in the browser (`webui/static/vendor/parallax/parallax.js`). Only static files changed:
+no server restart is needed beyond the pull, and nothing is sent to any provider.
+
+1. Pull. The World's cache is now `0.48.63`.
+2. `cd webui && ./scripts/test.sh tests/test_world_parallax.py tests/test_world_plugins.py -q`. One test runs
+   Parallax's own registry check against the build (about a minute).
+3. Check in the World: Add object > Plugins > parallax.
+   1. Video > Veo 3.1 Lite, Duration 4s, Resolution 720p: with Sound on it shows $0.200; with Sound off, $0.120 and
+      3.4 Parallax credits.
+   2. Voice: type a sentence. The price rises as the text gets longer.
+   3. Open "The request Parallax would send": it shows the provider's request body.
+4. Don't add a Treg token. Running models through Parallax is the owner's decision (a paid gateway).

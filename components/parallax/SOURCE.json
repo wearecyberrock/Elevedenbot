@@ -1,0 +1,13 @@
+{
+ "repo": "https://github.com/wearecyberrock/parallax",
+ "commit": "f1bad631c83ba528216466c551a0a42e816cb9a2",
+ "commit_date": "2026-11-13",
+ "licence": "MIT (Copyright (c) 2026 Nick Vasilescu)",
+ "copied": "2026-11-17",
+ "files": "the whole repository except .git and what left_out lists",
+ "left_out": {
+  ".env.example": "this repo's .gitignore keeps every .env file out; it holds only empty settings (TREG_TOKEN and others)",
+  "src/app/api/account/sessions/": "two route files (route.ts and [id]/route.ts): this repo's .gitignore keeps every folder named sessions out"
+ },
+ "runs": "src/registry/ (the model registry, the request builders and the price quoting) and src/config/economy.ts run in the browser, made by webui/scripts/gen_parallax.mjs with the TypeScript types erased. Nothing else is built or run: it is a Next.js app, and this Mac installs no packages"
+}

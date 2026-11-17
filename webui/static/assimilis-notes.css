@@ -3038,6 +3038,16 @@ label.aw-cmd-icon { cursor: pointer; }
 .ax-stops { display: flex; flex: 1; min-width: 0; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
 .ax-sw { flex: 1 1 0; min-width: 0; height: 22px; border: 0; padding: 0; cursor: pointer; }
 .ax-sw:hover, .ax-sw:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+/* The price desk (parallax · assimilated) */
+.px-model { flex: 1; min-width: 0; }
+.px-ctls { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 0.86em; }
+.px-ctl { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); min-width: 0; }
+.px-ctl.px-wide { flex: 1 1 100%; }
+.px-ctl .o-input { flex: 1; min-width: 0; }
+.px-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); background: var(--panel2); }
+.px-usd { font-size: 1.35em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.px-req > summary { cursor: pointer; font-size: 0.85em; color: var(--muted); padding-top: 4px; }
+.px-req .nb-text { max-height: 220px; overflow: auto; font-size: 0.78em; }
 /* Routing (OmniRoute · assimilated) */
 .or-entry { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); min-width: 0; }
 .or-entry details summary { cursor: pointer; font-size: 0.8em; color: var(--muted); }

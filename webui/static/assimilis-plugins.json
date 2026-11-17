@@ -147,9 +147,10 @@
       "id": "parallax", "software": "parallax", "name": "parallax · assimilated", "repo": "https://github.com/wearecyberrock/parallax",
       "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
       "tagline": "AI image, video and audio studio with an agent chat",
-      "does": ["Image, video and audio", "Agent chat", "Runs on your own agent"],
-      "glyph": "layers", "color": "#9d8ec7",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+      "does": ["39 image, video, voice and music models, each with its own controls", "The provider's exact price before anything is spent", "The request it would send, for an agent or a check"],
+      "glyph": "layers", "color": "#9d8ec7", "native": "parallax",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
+      "licence_note": "MIT (Copyright Nick Vasilescu). The whole repository is in components/parallax/. Its own model registry, request builders and price quoting run in this card; nothing is sent, because Parallax reaches its models through the Treg gateway with a paid token. Its studios, community feed, credits and Supercomputer agent chat are in the original (a Next.js app)."
     },
     {
       "id": "nod", "software": "nod", "name": "nod · assimilated", "repo": "https://github.com/wearecyberrock/nod",
