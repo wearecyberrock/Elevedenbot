@@ -236,6 +236,71 @@ The four states (idle, listening, thinking, speaking) cost about the same; think
   Core is a different view (orbits, not a force graph): its zoom is 1× to 3.2× (zooming out further leaves for the
   canvas) and its labels are plain text near each node. The galaxy itself is unchanged and still shows in the card.
 
+## Slice 5, second pass: denser, brighter, bigger (2026-11-17)
+Darnell compared the first four Core shots with his two reference images: the structure was right, but the Core read
+much sparser and dimmer. This pass uses the real data harder and adds light, in `webui/static/assimilis-core.js`:
+* **Density.** Every memory is a point on its store's spoke (16 a spoke, a little spread across it), up to 4,000
+  points (was 1,600), and each spoke is drawn as a faint line from the centre, so a store of 640 memories is 40 lines.
+  Each group keeps its own orbit, and each sub-group inside it gets a thinner orbit of its own close by (up to 8 a
+  group; more share the group's): a server part with what it holds, a canvas group, a kind of record, a tool's state
+  (reporting live, on the canvas, ready to add), where a store is (on the canvas, on the server), a promise's day
+  (overdue, due today, this week, later, no time set). The system view's links between Core nodes (a part and what it
+  holds, wires on the canvas, a tool and the service it runs on) are lines bowed through the core.
+* **Thinking.** Branching filaments from the centre to what it is reading (each with two branches and a twig), and
+  from a memory store it reads on into six of that store's own memory points, changing every second or so. With
+  nothing named yet, branching light runs out from the centre.
+* **Glow.** Everything is added with the 'lighter' blend, so lines are brighter where they cross. A bloom pass draws
+  the bright parts again on a canvas a quarter the size, blurs it (the canvas `filter`; a soft cross where the browser
+  has none) and adds it back. Each group's orbit is thick with a soft falloff, as bright as the group is big.
+* **Scale.** The outer shell is about 80% of the screen's height (`geom.frame`: the radius is the smaller of 42% of
+  the width and 37.5% of the height). The centre is a larger white-hot core inside three segmented rings close around
+  it, just outside the eye.
+* **Data ticks.** Two inner dashed rings: the sub-groups just inside the outer shell (each group's arc split between
+  its sub-groups) and the memory stores close around the centre (as long as each store has memories). From zoom 1.25
+  they carry their real names and counts, like the groups on the shell.
+* **The prompt bar** takes the core's colour in the Core (its border, glow, caret and a send button in the core's
+  gradient), in all three themes; the page carries the theme (`data-core-theme`) because the bar is outside the
+  Core's layer.
+* **Kept:** the readouts and their hairlines, the floor grid, the theme dots, every readout's real value, ten idle
+  frames a second at most (fewer when a frame costs more than ~8 ms: the gap is 12 times the frame's cost, up to
+  400 ms), reduced motion (a still picture, redrawn on each change), nothing drawn while hidden.
+
+### Measured
+Headless Chrome on this Mac (`--headless=new`, device pixel ratio 1), the World's own page with the screenshot
+script's sample answers, read from the Core's own `stats()`: 10 seconds idle, 5 seconds thinking, 5 seconds idle at
+zoom 1.6 (labels drawn). "Heavy" multiplies the sample stores by 100 (the Core then draws its 4,000-point cap). "GPU"
+is Chrome's normal drawing; "software" is `--disable-gpu`, as the screenshots use, so the worst case. The times are
+the Core's own share of each frame (its drawing calls), not the browser's whole frame.
+
+| Run | Memory points | Idle (10 s) | Thinking (5 s) | Idle at zoom 1.6 | First pass, same run (idle / thinking / zoom) |
+|---|---|---|---|---|---|
+| 1440×900, GPU, sample | 1,045 (66 spokes) | 1.14 ms (max 1.9), 10 fps | 1.25 ms (max 2.7), 60 fps | 1.91 ms | 0.56 / 0.86 / 0.74 ms |
+| 1440×900, software, sample | 1,045 | 3.37 ms (max 5.4), 10 fps | 3.56 ms (max 6.6) | 4.16 ms | 1.04 / 0.97 / 0.95 ms |
+| 1440×900, GPU, heavy | 3,998 (252 spokes) | 1.69 ms (max 3.2), 10 fps | 1.79 ms (max 3.0), 60 fps | 2.45 ms | 0.69 / 0.87 / 1.64 ms (1,598 points) |
+| 1440×900, software, heavy | 3,998 | 5.88 ms (max 8.1), 10 fps | 8.83 ms (max 12.8) | 13.2 ms (max 14.5); idle slowed itself to 7 fps | 0.56 / 0.46 / 0.72 ms (1,598 points) |
+| 375×812, GPU, sample | 1,045 | 1.00 ms | 0.93 ms, 60 fps | 1.38 ms | not measured |
+| 375×812, software, heavy | 3,998 | 5.37 ms | 4.72 ms | 5.39 ms | not measured |
+
+Density costs about 2× to 6× the first pass. Idle on a GPU is about 1–2% of one core (10 frames a second at 1–2 ms);
+the worst case measured (software, 4,000 points, zoomed in) is about 8%, where idle pacing slows the frames. Runs of
+the same case varied by up to 2 ms.
+
+### Checked
+* `tests/test_world_core.py` (13 tests): the new geometry (sub-group orbits inside their group's band and capped,
+  nodes on their own orbits, the inner arcs inside their group's arc, the store arcs, links with both ends in the
+  Core, the frame at 80% of the height and inside a phone's width), the page's sub-groups and links, the bloom and
+  idle pacing in the source, and the prompt bar's accent in all three themes.
+* The four screenshots retaken (`python3 design/screenshots.py core-idle core-thinking core-amber core-phone`), and a
+  scratch shot at zoom 1.7 showing the labels on all three rings.
+* Reduced motion (Chrome's `--force-prefers-reduced-motion`): no frame loop; it drew twice on opening and then only
+  when something changed.
+
+### Not checked
+* **A real screen.** The browser pane is still not on screen, so these are headless numbers. VPS step 78 asks for
+  `AssimilisWorld.coreView().stats()` from a real browser.
+* The odd 14–18 ms reading on the long-open Core (first pass) is still unmeasured: it needs a visible page.
+* Older Safari without the canvas `filter`: the soft-cross fallback was not seen running.
+
 ## Next
 1. **Lighting while the reply streams.** Today the dots light when a reply finishes. Lighting each tool's dots as it
    runs needs the stream's tool events, which the brain doesn't read yet.

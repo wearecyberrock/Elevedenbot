@@ -1418,3 +1418,25 @@ Branch `darnell/core`, on top of step 72. No nginx change, no key, nothing to in
 6. One note, nothing to change unless Shakir wants to: nginx adds `Cache-Control: no-store` to everything under
    `/assimilis-api/`, so each page view loads the SDK's 22 small files again. If that is slow, an nginx
    `location /assimilis-api/v1/wahgwan/webchat/sdk/` with a short cache would fix it; ask Shakir first.
+
+## 78. The Core, second pass: denser, brighter, bigger (added 2026-11-17)
+Branch `darnell/core2`, on top of step 77. Only the World's page changes: no server restart, no nginx change, nothing to
+install.
+
+1. Pull. The World's cache is now `0.48.58`.
+2. `cd webui && ./scripts/test.sh tests/test_world_core.py tests/test_world_plugins.py -q`. `test_world_core.py` runs
+   the Core's geometry in Node; without Node on the server those checks are skipped (say so in the reply).
+3. Check in the World, on a computer with a normal screen:
+   1. Zoom out to the brain depth. The core fills most of the screen's height: thick glowing orbits for each group,
+      thinner ones for sub-groups (each server part, each canvas group, each kind of record, a promise's day), every
+      memory as a point on a spoke from the centre, links between nodes as lines through the core, and a large
+      white-hot centre inside three segmented rings. The readouts, their hairlines and the floor grid are as before.
+   2. The prompt bar is in the core's colour (its send button too), not green. Pick the amber dot: the bar turns amber.
+   3. Scroll in once or twice: labels appear on the two inner dashed rings (sub-groups just inside the outer shell,
+      memory stores close around the centre), with real counts.
+   4. Send a message: while it thinks, branching filaments run from the centre to what it is reading.
+   5. Leave the Core open for a minute, then in the browser console run `AssimilisWorld.coreView().stats()` and paste
+      the result in the reply (frame time, frames, size and pixel ratio). That is the first frame-time reading on a
+      real screen.
+4. On a phone (pairing as usual): the core fits under the readouts. Report the phone and whether the motion looked
+   smooth.

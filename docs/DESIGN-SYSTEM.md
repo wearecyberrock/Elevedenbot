@@ -240,7 +240,7 @@ The saved set (8.8), taken on 2026-11-17 from this checkout by `python3 design/s
 | `docs/screenshots/signin-phone.png` | The same at phone width | 375 × 812 |
 | `docs/screenshots/desktop-quick.png` | The desktop app's quick bar (`app/quick.html`), as a plain page | 760 × 560 |
 | `docs/screenshots/core-idle.png` | The Core (the World's brain depth), idle, on invented sample data | 1440 × 900 |
-| `docs/screenshots/core-thinking.png` | The same, thinking: lines out to the tool, memory and record nodes it is reading | 1440 × 900 |
+| `docs/screenshots/core-thinking.png` | The same, thinking: branching filaments out to the tool, memory and record nodes it is reading, and on into a store's memories | 1440 × 900 |
 | `docs/screenshots/core-amber.png` | The same, idle, in the amber theme | 1440 × 900 |
 | `docs/screenshots/core-phone.png` | The Core at phone width | 375 × 812 |
 

@@ -4397,7 +4397,26 @@ button.core-msg.wait { font: inherit; font-size: 13px; text-align: left; cursor:
 :root[data-core="on"] .aw-hud > button, :root[data-core="on"] .aw-hud > .aw-zoom-label { display: none; }
 :root[data-core="on"][data-core-chrome="on"] .core-top { top: 64px; }
 body.core-on .aw-pet, body.core-on .aw-pet-fx, body.core-on:not(.core-panel) .aw-cmd-panel { display: none !important; }
-body.core-on .aw-cmd-bar { background: rgba(8, 6, 16, 0.78); border-color: color-mix(in srgb, var(--as-core-violet) 45%, transparent); }
+/* The prompt bar takes the core's accent while the Core is on (the page carries the theme: data-core-theme). */
+:root[data-core="on"] { --core-line: var(--as-core-violet); --core-glow: var(--as-core-magenta); --core-hot: var(--as-core-hot); --core-on: var(--as-core-hot); }
+:root[data-core="on"][data-core-theme="amber"] { --core-line: var(--as-core-amber); --core-glow: var(--as-core-amber-glow); --core-hot: var(--as-core-amber-hot); --core-on: var(--as-core-bg); }
+:root[data-core="on"][data-core-theme="cyan"] { --core-line: var(--as-core-cyan); --core-glow: var(--as-core-cyan-glow); --core-hot: var(--as-core-cyan-hot); --core-on: var(--as-core-bg); }
+body.core-on .aw-cmd-bar {
+  background: rgba(8, 6, 16, 0.8); border-color: color-mix(in srgb, var(--core-line) 60%, transparent);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--core-glow) 16%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--core-glow) 10%, transparent);
+}
+body.core-on .aw-cmd-bar:focus-within { border-color: color-mix(in srgb, var(--core-glow) 75%, transparent); }
+body.core-on .aw-cmd-bar textarea { caret-color: var(--core-glow); }
+body.core-on .aw-cmd-bar textarea::placeholder { color: color-mix(in srgb, var(--core-hot) 45%, transparent); }
+body.core-on .aw-cmd-icon { color: color-mix(in srgb, var(--core-hot) 62%, transparent); }
+body.core-on .aw-cmd-icon:hover { background: color-mix(in srgb, var(--core-line) 20%, transparent); color: var(--core-hot); }
+body.core-on .aw-cmd-send {
+  background: linear-gradient(135deg, var(--core-line), var(--core-glow)); color: var(--core-on);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--core-glow) 50%, transparent);
+}
+body.core-on .aw-cmd-send:hover { background: linear-gradient(135deg, var(--core-glow), var(--core-line)); }
+body.core-on .aw-cmd-send:focus-visible { outline: 2px solid var(--core-hot); outline-offset: 2px; }
+body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--core-hot); border: 1px solid var(--core-glow); box-shadow: none; }
 @media (max-width: 760px) {
   .core-top { top: 10px; left: 10px; right: 10px; }
   .core-title span { display: none; }

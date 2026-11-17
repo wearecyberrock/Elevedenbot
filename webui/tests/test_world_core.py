@@ -1,7 +1,8 @@
 """The Core (the UI reference of 2026-11-17, "the core, fully zoomed out"): the brain depth as one full-screen core.
 
-Every memory and object is a point of light inside it, on one tilted orbit per group, with memories along spokes and a
-shell of dashed arcs as big as each group. It listens, thinks, speaks and points; promises are their own orbit and a
+Every memory and object is a point of light inside it, on one tilted orbit per group and a thinner one per sub-group,
+with every memory a point on a spoke, the system view's links as lines through the core, and three rings of dashed arcs
+(groups, sub-groups, memory stores) as big as what they count. It listens, thinks, speaks and points; promises are their own orbit and a
 due one pulses its node. The geometry is pure (assimilis-core.js exports it for Node); the page's adapter in
 assimilis-notes.js gives it the system view's nodes, the state, the readouts and the conversation.
 """
@@ -23,7 +24,7 @@ HTML = (STATIC / "notes.html").read_text(encoding="utf-8")
 TOKENS = (STATIC / "brand" / "assimilis-tokens.css").read_text(encoding="utf-8")
 DEPTHS = JS[JS.index("  const DEPTHS = ['room'"):JS.index("  function mainReport(obj)")]
 SAY = JS[JS.index("  const CORE_SAY = "):JS.index("  // ---- Promises: kept on the server")]
-GRAPH = JS[JS.index("  // The nodes, by orbit:"):JS.index("  function coreBuild() {")]
+GRAPH = JS[JS.index("  // A promise's day, for its sub-group orbit."):JS.index("  function coreBuild() {")]
 
 
 def _node(script):
@@ -68,16 +69,20 @@ def test_memories_get_one_point_each_until_the_cap_then_a_fair_share():
     out = _geom("""
 const small = G.layout({ memories: [{ store: 'a', count: 640 }, { store: 'b', count: 310 }, { store: 'c', count: 95 }] });
 const big = G.layout({ memories: [{ store: 'a', count: 90000 }, { store: 'b', count: 9000 }, { store: 'c', count: 3 }, { store: 'd', count: 0 }] });
+const spokes = small.spokes.reduce((m, k) => { m[k.store] = (m[k.store] || 0) + 1; return m; }, {});
 const per = (l) => l.points.reduce((m, p) => { m[p.store] = (m[p.store] || 0) + 1; return m; }, {});
 const radii = big.points.map((p) => Math.hypot(p.x, p.y, p.z));
 console.log(JSON.stringify({ small: per(small), big: per(big), total: big.points.length, cap: G.MAX_MEMORY_POINTS,
-  rmin: Math.min(...radii), rmax: Math.max(...radii), share: G.shareOut([{ count: 5 }, { count: 0 }], 10) }));
+  rmin: Math.min(...radii), rmax: Math.max(...radii), share: G.shareOut([{ count: 5 }, { count: 0 }], 10), spokes,
+  per: G.SPOKE_POINTS }));
 """)
     assert out["small"] == {"a": 640, "b": 310, "c": 95}
-    assert out["total"] <= out["cap"] == 1600
+    assert out["total"] <= out["cap"] == 4000
     assert out["big"]["a"] > out["big"]["b"] > out["big"]["c"] >= 1 and "d" not in out["big"]
     assert 0.15 < out["rmin"] and out["rmax"] < 1.06          # inside the core, never on the centre
     assert out["share"] == [5, 0]
+    # one spoke per SPOKE_POINTS memories of a store
+    assert out["spokes"] == {k: -(-n // out["per"]) for k, n in {"a": 640, "b": 310, "c": 95}.items()}
 
 
 def test_each_orbit_is_capped_and_the_shell_is_as_big_as_each_group():
@@ -98,6 +103,54 @@ console.log(JSON.stringify({ per: l.nodes.reduce((m, n) => { m[n.ring] = (m[n.ri
     assert out["longest"] == "tools" and out["sliver"] > 0.05   # a group of one is still visible
     assert abs(out["sum"] - 2 * math.pi) < 1e-9 and out["overlap"] is False and out["empty"] == []
     assert out["zoom"] == [1, 2, 3.2] and 1 < out["label"] < 3.2
+
+
+def test_each_sub_group_has_its_own_orbit_inside_its_group_s_band():
+    out = _geom("""
+const sub = (ring, n, subs) => Array.from({ length: n }, (_, i) => ({ id: ring + i, label: ring + i, sub: subs[i % subs.length] }));
+const rings = { server: sub('s', 12, ['Web', 'Gateway', 'Jobs', 'Memory']), tools: sub('t', 6, ['Live']),
+  canvas: sub('c', 20, Array.from({ length: 11 }, (_, i) => 'g' + i)), promises: [{ id: 'p', label: 'p' }] };
+const l = G.layout({ rings });
+const orbit = new Map(G.RINGS.map((g) => [g.id, g]).concat(l.orbits.map((o) => [o.id, o])));
+const off = Math.max(...l.nodes.map((n) => { const o = orbit.get(n.orbit), p = G.ringPoint(o, n.theta0);
+  return Math.abs(Math.hypot(p[0], p[1], p[2]) - o.r); }));
+const band = {}; l.orbits.forEach((o) => { const b = band[o.ring] || (band[o.ring] = [9, 0]); b[0] = Math.min(b[0], o.r); b[1] = Math.max(b[1], o.r); });
+const step = G.RINGS.slice(1).map((g, i) => g.r - G.RINGS[i].r);
+console.log(JSON.stringify({ orbits: l.orbits.map((o) => [o.ring, o.sub]), off, band, step: Math.min(...step),
+  onMain: l.nodes.filter((n) => n.orbit === n.ring).map((n) => n.ring).sort().filter((r, i, a) => a.indexOf(r) === i),
+  subs: l.subs.server, canvasSubs: l.subs.canvas.length, max: G.MAX_SUBS, half: G.SUB_STEP * (G.MAX_SUBS - 1) / 2 }));
+""")
+    assert [o for o in out["orbits"] if o[0] == "server"] == [["server", s] for s in ("Web", "Gateway", "Jobs", "Memory")]
+    assert sum(1 for r, _ in out["orbits"] if r == "canvas") == out["max"] == 8        # capped per group
+    assert out["off"] < 1e-9                                  # every node sits on its own orbit
+    assert out["onMain"] == ["canvas", "promises", "tools"]   # one sub-group alone, none, or past the cap: the group's orbit
+    assert out["subs"] == [{"id": s, "label": s, "count": 3} for s in ("Web", "Gateway", "Jobs", "Memory")]
+    assert out["canvasSubs"] == 11                            # the arcs still count every sub-group
+    assert 2 * out["half"] < out["step"]                       # two groups' bands never meet
+
+
+def test_the_inner_arcs_split_each_group_and_the_stores_and_the_links_are_real():
+    out = _geom("""
+const arcs = G.shellArcs({ server: 12, tools: 6 });
+const subs = G.subArcs(arcs, { server: [{ id: 'a', label: 'A', count: 9 }, { id: 'b', label: 'B', count: 3 }] });
+const inside = subs.every((s) => { const a = arcs.find((x) => x.id === s.ring); return s.from >= a.from - 1e-9 && s.to <= a.to + 1e-9; });
+const stores = G.storeArcs([{ store: 'n', label: 'Notes', count: 600 }, { store: 'c', label: 'Clients', count: 200 }, { store: 'z', count: 0 }]);
+const len = (a) => a.to - a.from;
+const l = G.layout({ rings: { server: [{ id: 'x', label: 'x' }, { id: 'y', label: 'y' }] }, links: [
+  { a: 'x', b: 'y', kind: 'contains' }, { a: 'x', b: 'gone' }, { a: 'x', b: 'x' }, { a: 'y', b: 'x', kind: 'flow' }] });
+console.log(JSON.stringify({ subs: subs.map((s) => [s.ring, s.label, s.count]), inside, ratio: len(subs[1]) / len(subs[2]),
+  stores: stores.map((s) => [s.id, s.label, s.count]), sratio: len(stores[0]) / len(stores[1]), links: l.links,
+  desk: G.frame(1440, 900), phone: G.frame(375, 812), shell: G.SHELL_R, inner: [G.INNER_R, G.STORE_R] }));
+""")
+    assert out["subs"] == [["tools", "Tools", 6], ["server", "A", 9], ["server", "B", 3]]   # no sub-groups: one arc
+    assert out["inside"] is True and 2.5 < out["ratio"] < 3.5   # inside the group's arc, as long as each is big
+    assert out["stores"] == [["n", "Notes", 600], ["c", "Clients", 200]] and 2.5 < out["sratio"] < 3.5
+    assert out["links"] == [{"a": "x", "b": "y", "kind": "contains"}, {"a": "y", "b": "x", "kind": "flow"}]
+    shell = 2 * out["desk"]["R"] * out["shell"] / 900
+    assert 0.78 <= shell <= 0.86                                # the core fills about 80% of the height
+    assert 2 * out["phone"]["R"] * out["shell"] <= 375          # and fits a phone's width
+    assert out["phone"]["cy"] - out["phone"]["R"] * out["shell"] > 160      # under the phone's readouts
+    assert out["shell"] > out["inner"][0] > 0.95 and 0.27 < out["inner"][1] < 0.42   # inside the shell, close round the centre
 
 
 def test_the_colours_come_from_the_tokens_with_the_same_fallbacks():
@@ -136,26 +189,45 @@ def test_the_system_view_s_stars_land_on_their_orbits_with_promises_and_memories
     out = _node("""
 const objs = { a1: { id: 'a1', type: 'ai', busy: true }, r1: { id: 'r1', type: 'records' }, n1: { id: 'n1', type: 'notes' } };
 const getObject = (id) => objs[id] || null;
+const TYPE_META = { records: { label: 'Records' }, notes: { label: 'Notes' } };
 const rt = { nodes: [
-  { id: 'core', kind: 'core' }, { id: 'hub:tools', kind: 'hub', group: 'tools' }, { id: 'srv', kind: 'hub', group: 'server', label: 'Server' },
-  { id: 'srv:none', group: 'server' }, { id: 'tool:x', group: 'tools', label: 'X' }, { id: 'store:s', group: 'memory', label: 'Notes' },
+  { id: 'core', kind: 'core' }, { id: 'hub:tools', kind: 'hub', group: 'tools' }, { id: 'srv', kind: 'hub', group: 'server', label: 'Server', parent: 'core' },
+  { id: 'srv:web', group: 'server', label: 'Web app', parent: 'srv' },
+  { id: 'srv:none', group: 'server' }, { id: 'tool:x', group: 'tools', label: 'X', state: 'ok' }, { id: 'tool:y', group: 'tools', label: 'Y' },
+  { id: 'store:s', group: 'memory', label: 'Notes', storeId: 's' },
   { id: 'mem:1', group: 'memory', label: 'a memory' }, { id: 'conv:c', group: 'convos', label: 'Chat' },
   { id: 'obj:a1', group: 'world', objId: 'a1', label: 'Brain' }, { id: 'obj:r1', group: 'world', objId: 'r1', label: 'Sales' },
-  { id: 'obj:n1', group: 'world', objId: 'n1', label: 'Notes page' }, { id: 'obj:gone', group: 'world', objId: 'gone' }], sig: 's' };
+  { id: 'grp:g', kind: 'hub', group: 'world', label: 'Launch' },
+  { id: 'obj:n1', group: 'world', objId: 'n1', label: 'Notes page', parent: 'grp:g' }, { id: 'obj:gone', group: 'world', objId: 'gone' }], sig: 's',
+  links: [{ a: 'srv', b: 'srv:web', kind: 'contains' }, { a: 'tools', b: 'tool:x', kind: 'contains' }, { a: 'obj:a1', b: 'obj:n1', kind: 'wire' },
+    { a: 'tool:x', b: 'srv:web', kind: 'runs' }] };
+rt.byId = new Map(rt.nodes.map((n) => [n.id, n]));
 const smRt = () => rt, smWorldSig = () => 's', sysmapBuildGraph = () => {};
 const CORE_RECORDS = new Set(['records', 'people', 'hq']);
-const corePromises = [{ id: 'p1', text: 'Call Sam', due: 0 }, { id: 'p2', text: 'Old', done: true }];
+const corePromises = [{ id: 'p1', text: 'Call Sam', due: 0 }, { id: 'p2', text: 'Old', done: true },
+  { id: 'p3', text: 'Ship it', due: Date.now() / 1000 + 60 }];
 const memStoresCache = [{ store: 's', name: 'Notes', count: 12 }];
 const coreWhen = () => 'today';
 """ + GRAPH + """
 const g = coreGraph({});
-const ids = {}; Object.keys(g.rings).forEach((k) => { ids[k] = g.rings[k].map((n) => n.id); });
-console.log(JSON.stringify({ ids, busy: g.rings.brains.find((n) => n.id === 'obj:a1').busy, memories: g.memories }));
+const ids = {}, subs = {};
+Object.keys(g.rings).forEach((k) => { ids[k] = g.rings[k].map((n) => n.id); subs[k] = g.rings[k].map((n) => n.sub); });
+console.log(JSON.stringify({ ids, subs, busy: g.rings.brains.find((n) => n.id === 'obj:a1').busy, memories: g.memories,
+  store: g.rings.memory[0].store, links: g.links }));
 """)
-    assert out["ids"] == {"promises": ["promise:p1"], "brains": ["conv:c", "obj:a1"], "memory": ["store:s"],
-                          "tools": ["tool:x"], "records": ["obj:r1"], "canvas": ["obj:n1"], "server": ["srv"]}
+    assert out["ids"] == {"promises": ["promise:p1", "promise:p3"], "brains": ["conv:c", "obj:a1"], "memory": ["store:s"],
+                          "tools": ["tool:x", "tool:y"], "records": ["obj:r1"], "canvas": ["obj:n1"], "server": ["srv", "srv:web"]}
     assert out["busy"] is True
     assert out["memories"] == [{"store": "s", "label": "Notes", "count": 12}]
+    # each node's sub-group: a promise's day, a tool's state, a server part, a canvas group, a kind of record
+    p3_day = out["subs"]["promises"][1]
+    assert out["subs"]["promises"][0] == "No time set" and p3_day in ("Due today", "This week")
+    assert out["subs"]["tools"] == ["Reporting live", "Ready to add"] and out["subs"]["server"] == ["Server", "Server"]
+    assert out["subs"]["canvas"] == ["Launch"] and out["subs"]["records"] == ["Records"]
+    assert out["subs"]["brains"] == ["Conversations", "On this canvas"] and out["store"] == "s"
+    # only links with both ends in the Core (the tools hub is not in it)
+    assert out["links"] == [{"a": "srv", "b": "srv:web", "kind": "contains"}, {"a": "obj:a1", "b": "obj:n1", "kind": "wire"},
+                            {"a": "tool:x", "b": "srv:web", "kind": "runs"}]
 
 
 def test_a_depth_asked_for_while_the_tab_is_not_drawn_still_happens_once():
@@ -215,4 +287,21 @@ def test_the_chrome_fades_at_full_zoom_out_and_the_core_respects_reduced_motion(
     src = CORE.read_text(encoding="utf-8")
     assert "if (reduced()) return;" in src                      # no frame loop: a still picture, redrawn on state
     assert "ctx.globalCompositeOperation = 'lighter';" in src   # additive light
+    # the bloom: drawn again at a quarter of the size, blurred (or a soft cross without a canvas filter), added back
+    assert "const BLOOM_DIV = 4;" in src and "blur: typeof bctx.filter === 'string'" in src
+    assert "ctx.drawImage(B.b, 0, 0, S.w, S.h);" in src
+    # idle frames slow down when a frame costs more
+    assert "Math.min(400, Math.max(IDLE_MS, Math.round(S.stats.recent * 12)))" in src
     assert "eyeHost.style.visibility = 'hidden';" in src and "eyeHost.style.visibility = '';" in src
+
+
+def test_the_prompt_bar_takes_the_core_s_accent():
+    marks = JS[JS.index("  function coreThemeMarks() {"):][:900]
+    assert "document.documentElement.dataset.coreTheme = now;" in marks
+    for theme in ("amber", "cyan"):
+        rule = re.search(r':root\[data-core="on"\]\[data-core-theme="%s"\] \{([^}]*)\}' % theme, CSS)
+        assert rule and f"--core-glow: var(--as-core-{theme}-glow)" in rule.group(1) and "--core-on: var(--as-core-bg)" in rule.group(1)
+    send = re.search(r'body\.core-on \.aw-cmd-send \{([^}]*)\}', CSS).group(1)
+    assert "var(--core-line), var(--core-glow)" in send and "color: var(--core-on);" in send
+    assert "accent" not in send                                 # not the canvas's green
+    assert re.search(r'body\.core-on \.aw-cmd-bar:focus-within \{[^}]*var\(--core-glow\)', CSS)
