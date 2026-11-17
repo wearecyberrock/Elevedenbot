@@ -1,0 +1,1859 @@
+{
+ "payouts": {
+  "source": "Deriv public proposal (no login, no purchase), stake 10 USD; Rise/Fall and Rise/Fall Equal over 5 ticks, digits over 1 tick",
+  "fetched_utc": "2026-11-13",
+  "stake": 10,
+  "payout": {
+   "R_10": {
+    "CALL": 19.53,
+    "PUT": 19.53,
+    "CALLE": 19.53,
+    "DIGITDIFF": 10.96,
+    "DIGITMATCH": 89.29,
+    "DIGITOVER_2": 14.04,
+    "DIGITOVER_3": 16.34,
+    "DIGITUNDER_7": 14.04,
+    "DIGITEVEN": 19.53,
+    "DIGITODD": 19.53
+   },
+   "R_25": {
+    "CALL": 19.53,
+    "PUT": 19.53,
+    "CALLE": 19.53,
+    "DIGITDIFF": 10.96,
+    "DIGITMATCH": 89.29,
+    "DIGITOVER_2": 14.04,
+    "DIGITOVER_3": 16.34,
+    "DIGITUNDER_7": 14.04,
+    "DIGITEVEN": 19.53,
+    "DIGITODD": 19.53
+   },
+   "R_100": {
+    "CALL": 19.54,
+    "PUT": 19.54,
+    "CALLE": 19.54,
+    "DIGITDIFF": 10.96,
+    "DIGITMATCH": 89.29,
+    "DIGITOVER_2": 14.04,
+    "DIGITOVER_3": 16.34,
+    "DIGITUNDER_7": 14.04,
+    "DIGITEVEN": 19.53,
+    "DIGITODD": 19.53
+   }
+  }
+ },
+ "symbols": {
+  "R_10": {
+   "ticks": 43202,
+   "first": "2026-11-12 10:42 UTC",
+   "last": "2026-11-13 10:42 UTC",
+   "payout_ratio": 0.9530000000000001,
+   "breakeven": 0.5120327700972862,
+   "null_win_prob": 0.4990277777777778,
+   "null_ev": -0.02539874999999986,
+   "null_sim": {
+    "20.0": {
+     "start": 20.0,
+     "ruin": 0.0135,
+     "median": 17.1,
+     "worst5": 11.98,
+     "best5": 27.0,
+     "stopped": {
+      "target": 51945,
+      "loss_limit": 74172,
+      "losing_streak": 12,
+      "max_contracts": 0,
+      "rested": 73473,
+      "ruined": 27
+     },
+     "per_session": 3.57
+    },
+    "100.0": {
+     "start": 100.0,
+     "ruin": 0.0035,
+     "median": 80.65,
+     "worst5": 60.56,
+     "best5": 108.73,
+     "stopped": {
+      "target": 33379,
+      "loss_limit": 31259,
+      "losing_streak": 99179,
+      "max_contracts": 5192,
+      "rested": 30954,
+      "ruined": 7
+     },
+     "per_session": 20.71
+    }
+   },
+   "strategies": [
+    {
+     "key": "always_call",
+     "title": "Buy Rise on every contract",
+     "duration": 5,
+     "contracts": 7200,
+     "wins": 3648,
+     "ties": 14,
+     "win_rate": 0.5066666666666667,
+     "win_rate_ci": [
+      0.49511780649960946,
+      0.5182084165533795
+     ],
+     "first_half": 0.49805555555555553,
+     "second_half": 0.5152777777777777,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.8219209004467996,
+     "ev_per_unit": -0.010479999999999878,
+     "ev_per_unit_ci": [
+      -0.03303492390626267,
+      0.012061037528750096
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.006,
+      "median_final": 18.08,
+      "worst_5pct_final": 12.7,
+      "best_5pct_final": 29.27,
+      "stopped": {
+       "target": 54622,
+       "loss_limit": 72963,
+       "losing_streak": 38,
+       "max_contracts": 0,
+       "rested": 72252,
+       "ruined": 12
+      },
+      "mean_contracts_per_session": 3.79
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "always_put",
+     "title": "Buy Fall on every contract",
+     "duration": 10,
+     "contracts": 3927,
+     "wins": 1938,
+     "ties": 3,
+     "win_rate": 0.4935064935064935,
+     "win_rate_ci": [
+      0.4778832810305039,
+      0.509142398152295
+     ],
+     "first_half": 0.49719816607233824,
+     "second_half": 0.48981670061099797,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9903209461812277,
+     "ev_per_unit": -0.036181818181818204,
+     "ev_per_unit_ci": [
+      -0.0666939521474258,
+      -0.005644896408567801
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.02,
+      "median_final": 16.64,
+      "worst_5pct_final": 11.53,
+      "best_5pct_final": 25.54,
+      "stopped": {
+       "target": 49947,
+       "loss_limit": 75101,
+       "losing_streak": 10,
+       "max_contracts": 0,
+       "rested": 74342,
+       "ruined": 40
+      },
+      "mean_contracts_per_session": 3.41
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "binogator_reversal",
+     "title": "Reversal after a three-tick run",
+     "duration": 10,
+     "contracts": 1589,
+     "wins": 811,
+     "ties": 5,
+     "win_rate": 0.5103838892385147,
+     "win_rate_ci": [
+      0.4858091374717758,
+      0.5349085534775314
+     ],
+     "first_half": 0.5201511335012594,
+     "second_half": 0.5006289308176101,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.5622894531117801,
+     "ev_per_unit": -0.003220264317180699,
+     "ev_per_unit_ci": [
+      -0.05121475451762186,
+      0.04467640494161884
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.005,
+      "median_final": 18.76,
+      "worst_5pct_final": 12.73,
+      "best_5pct_final": 30.42,
+      "stopped": {
+       "target": 56130,
+       "loss_limit": 72247,
+       "losing_streak": 52,
+       "max_contracts": 0,
+       "rested": 71511,
+       "ruined": 10
+      },
+      "mean_contracts_per_session": 3.9
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "candle_sma2",
+     "title": "Tick against the 2-candle average of 1-minute closes",
+     "duration": 5,
+     "contracts": 7198,
+     "wins": 3635,
+     "ties": 16,
+     "win_rate": 0.5050013892747985,
+     "win_rate_ci": [
+      0.4934513648606629,
+      0.5165460780156148
+     ],
+     "first_half": 0.504306751875521,
+     "second_half": 0.5056960266740761,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.8859436948132933,
+     "ev_per_unit": -0.013732286746318434,
+     "ev_per_unit_ci": [
+      -0.036289484427125374,
+      0.008814490364495775
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0105,
+      "median_final": 17.89,
+      "worst_5pct_final": 12.53,
+      "best_5pct_final": 28.96,
+      "stopped": {
+       "target": 54149,
+       "loss_limit": 73131,
+       "losing_streak": 28,
+       "max_contracts": 0,
+       "rested": 72431,
+       "ruined": 21
+      },
+      "mean_contracts_per_session": 3.73
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "bb_mid_streak",
+     "title": "Six ticks on one side of the Bollinger middle, fade the drift",
+     "duration": 1,
+     "contracts": 11721,
+     "wins": 5846,
+     "ties": 36,
+     "win_rate": 0.4987629041890624,
+     "win_rate_ci": [
+      0.48971283698499324,
+      0.5078137820526575
+     ],
+     "first_half": 0.49607508532423206,
+     "second_half": 0.5014502644599897,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9980326989431231,
+     "ev_per_unit": -0.02591604811876108,
+     "ev_per_unit_ci": [
+      -0.04359082936830816,
+      -0.008239683651159901
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0135,
+      "median_final": 17.23,
+      "worst_5pct_final": 11.98,
+      "best_5pct_final": 26.57,
+      "stopped": {
+       "target": 52010,
+       "loss_limit": 74172,
+       "losing_streak": 10,
+       "max_contracts": 0,
+       "rested": 73426,
+       "ruined": 27
+      },
+      "mean_contracts_per_session": 3.56
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "premium_sma_rsi",
+     "title": "Nested averages and RSI",
+     "duration": 7,
+     "contracts": 3073,
+     "wins": 1492,
+     "ties": 4,
+     "win_rate": 0.4855190367718841,
+     "win_rate_ci": [
+      0.4678770838160037,
+      0.5031971502297139
+     ],
+     "first_half": 0.4967447916666667,
+     "second_half": 0.47430058555627846,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.998454072755481,
+     "ev_per_unit": -0.05178132118451029,
+     "ev_per_unit_ci": [
+      -0.0862360553073448,
+      -0.017255965601368717
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.025,
+      "median_final": 16.03,
+      "worst_5pct_final": 10.92,
+      "best_5pct_final": 23.78,
+      "stopped": {
+       "target": 47324,
+       "loss_limit": 76352,
+       "losing_streak": 6,
+       "max_contracts": 0,
+       "rested": 75584,
+       "ruined": 50
+      },
+      "mean_contracts_per_session": 3.21
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "streak3_follow",
+     "title": "Three ticks the same way, follow them",
+     "duration": 2,
+     "contracts": 6179,
+     "wins": 3023,
+     "ties": 14,
+     "win_rate": 0.48923774073474674,
+     "win_rate_ci": [
+      0.4767840430183858,
+      0.5017048123325258
+     ],
+     "first_half": 0.48688896082874716,
+     "second_half": 0.49158576051779934,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9998393199706135,
+     "ev_per_unit": -0.04451869234503952,
+     "ev_per_unit_ci": [
+      -0.06884076398509248,
+      -0.020170501514577
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0175,
+      "median_final": 16.22,
+      "worst_5pct_final": 11.23,
+      "best_5pct_final": 24.55,
+      "stopped": {
+       "target": 48540,
+       "loss_limit": 75842,
+       "losing_streak": 4,
+       "max_contracts": 0,
+       "rested": 75096,
+       "ruined": 35
+      },
+      "mean_contracts_per_session": 3.3
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "streak3_fade",
+     "title": "Three ticks the same way, fade them",
+     "duration": 5,
+     "contracts": 4310,
+     "wins": 2078,
+     "ties": 12,
+     "win_rate": 0.48213457076566124,
+     "win_rate_ci": [
+      0.4672391354594925,
+      0.49706182542882565
+     ],
+     "first_half": 0.48816705336426913,
+     "second_half": 0.47610208816705335,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9999596047066032,
+     "ev_per_unit": -0.058391183294663584,
+     "ev_per_unit_ci": [
+      -0.08748196844761114,
+      -0.029238254937503427
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.029,
+      "median_final": 15.79,
+      "worst_5pct_final": 10.86,
+      "best_5pct_final": 22.69,
+      "stopped": {
+       "target": 46058,
+       "loss_limit": 76968,
+       "losing_streak": 5,
+       "max_contracts": 0,
+       "rested": 76200,
+       "ruined": 58
+      },
+      "mean_contracts_per_session": 3.12
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "extreme_fade",
+     "title": "Fade a new 20-tick high or low ('worm head')",
+     "duration": 8,
+     "contracts": 3130,
+     "wins": 1532,
+     "ties": 7,
+     "win_rate": 0.4894568690095847,
+     "win_rate_ci": [
+      0.4719676553251899,
+      0.5069719311555051
+     ],
+     "first_half": 0.4779552715654952,
+     "second_half": 0.5009584664536741,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9945312942065591,
+     "ev_per_unit": -0.04409073482428111,
+     "ev_per_unit_ci": [
+      -0.07824716914990404,
+      -0.009883818453298499
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0225,
+      "median_final": 16.28,
+      "worst_5pct_final": 11.03,
+      "best_5pct_final": 24.6,
+      "stopped": {
+       "target": 48616,
+       "loss_limit": 75768,
+       "losing_streak": 8,
+       "max_contracts": 0,
+       "rested": 75000,
+       "ruined": 45
+      },
+      "mean_contracts_per_session": 3.32
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "lookback10",
+     "title": "Price above where it was 10 ticks ago",
+     "duration": 3,
+     "contracts": 10794,
+     "wins": 5342,
+     "ties": 22,
+     "win_rate": 0.4949045766166389,
+     "win_rate_ci": [
+      0.4854758821537798,
+      0.5043368967260291
+     ],
+     "first_half": 0.4974986103390773,
+     "second_half": 0.4923105428942005,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9998213036016104,
+     "ev_per_unit": -0.0334513618677042,
+     "ev_per_unit_ci": [
+      -0.05186560215366803,
+      -0.015030040694065105
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0145,
+      "median_final": 16.85,
+      "worst_5pct_final": 11.63,
+      "best_5pct_final": 25.77,
+      "stopped": {
+       "target": 50447,
+       "loss_limit": 74920,
+       "losing_streak": 10,
+       "max_contracts": 0,
+       "rested": 74168,
+       "ruined": 29
+      },
+      "mean_contracts_per_session": 3.43
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "sma3_follow",
+     "title": "Price above its 3-tick average",
+     "duration": 7,
+     "contracts": 5399,
+     "wins": 2671,
+     "ties": 7,
+     "win_rate": 0.49472124467493983,
+     "win_rate_ci": [
+      0.48139313724357174,
+      0.5080568588473741
+     ],
+     "first_half": 0.4912930715079659,
+     "second_half": 0.4981481481481482,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9947419315001959,
+     "ev_per_unit": -0.033809409149842484,
+     "ev_per_unit_ci": [
+      -0.059839202963304305,
+      -0.007764954671078406
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.018,
+      "median_final": 16.72,
+      "worst_5pct_final": 11.68,
+      "best_5pct_final": 25.69,
+      "stopped": {
+       "target": 50389,
+       "loss_limit": 74928,
+       "losing_streak": 7,
+       "max_contracts": 0,
+       "rested": 74182,
+       "ruined": 36
+      },
+      "mean_contracts_per_session": 3.42
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "rsi_sma_trend",
+     "title": "RSI and two averages agree",
+     "duration": 5,
+     "contracts": 1543,
+     "wins": 795,
+     "ties": 2,
+     "win_rate": 0.5152300712896954,
+     "win_rate_ci": [
+      0.4902863559543374,
+      0.5400981384890498
+     ],
+     "first_half": 0.49416342412451364,
+     "second_half": 0.5362694300518135,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.41076057680203476,
+     "ev_per_unit": 0.006244329228775269,
+     "ev_per_unit_ci": [
+      -0.04247074682117907,
+      0.05481166446911423
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0055,
+      "median_final": 19.64,
+      "worst_5pct_final": 13.16,
+      "best_5pct_final": 31.31,
+      "stopped": {
+       "target": 57961,
+       "loss_limit": 71291,
+       "losing_streak": 83,
+       "max_contracts": 0,
+       "rested": 70546,
+       "ruined": 11
+      },
+      "mean_contracts_per_session": 4.06
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "rsi_sma_sensei",
+     "title": "RSI and two short averages agree (50-tick hold)",
+     "duration": 50,
+     "contracts": 581,
+     "wins": 305,
+     "ties": 0,
+     "win_rate": 0.5249569707401033,
+     "win_rate_ci": [
+      0.4843197176880552,
+      0.5652663582682379
+     ],
+     "first_half": 0.5310344827586206,
+     "second_half": 0.5189003436426117,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.2804672891085226,
+     "ev_per_unit": 0.02524096385542174,
+     "ev_per_unit_ci": [
+      -0.05412359135522821,
+      0.1039651976978686
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0025,
+      "median_final": 21.65,
+      "worst_5pct_final": 13.99,
+      "best_5pct_final": 34.25,
+      "stopped": {
+       "target": 61925,
+       "loss_limit": 69259,
+       "losing_streak": 214,
+       "max_contracts": 0,
+       "rested": 68548,
+       "ruined": 5
+      },
+      "mean_contracts_per_session": 4.4
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "bb_revert",
+     "title": "Fade the Bollinger bands",
+     "duration": 5,
+     "contracts": 2168,
+     "wins": 1061,
+     "ties": 3,
+     "win_rate": 0.4893911439114391,
+     "win_rate_ci": [
+      0.4683859552049899,
+      0.5104338629622281
+     ],
+     "first_half": 0.503690036900369,
+     "second_half": 0.47509225092250923,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9834374211536061,
+     "ev_per_unit": -0.04421909594095935,
+     "ev_per_unit_ci": [
+      -0.08524222948465476,
+      -0.0031226656347683734
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0235,
+      "median_final": 16.3,
+      "worst_5pct_final": 11.16,
+      "best_5pct_final": 24.49,
+      "stopped": {
+       "target": 48599,
+       "loss_limit": 75747,
+       "losing_streak": 4,
+       "max_contracts": 0,
+       "rested": 74997,
+       "ruined": 47
+      },
+      "mean_contracts_per_session": 3.32
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "macd_12_26_9",
+     "title": "MACD above its signal line",
+     "duration": 5,
+     "contracts": 7194,
+     "wins": 3603,
+     "ties": 6,
+     "win_rate": 0.5008340283569641,
+     "win_rate_ci": [
+      0.4892824570074803,
+      0.5123847094386387
+     ],
+     "first_half": 0.5023630803447318,
+     "second_half": 0.4993049763691966,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9720645479788977,
+     "ev_per_unit": -0.021871142618849038,
+     "ev_per_unit_ci": [
+      -0.04443136146439092,
+      0.0006873375336613474
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.01,
+      "median_final": 17.39,
+      "worst_5pct_final": 12.03,
+      "best_5pct_final": 27.6,
+      "stopped": {
+       "target": 52728,
+       "loss_limit": 73854,
+       "losing_streak": 12,
+       "max_contracts": 0,
+       "rested": 73129,
+       "ruined": 20
+      },
+      "mean_contracts_per_session": 3.6
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "macd_3_5_5",
+     "title": "Fast MACD above its signal line",
+     "duration": 7,
+     "contracts": 5399,
+     "wins": 2676,
+     "ties": 9,
+     "win_rate": 0.49564734210038897,
+     "win_rate_ci": [
+      0.4823183384972616,
+      0.5089825354724656
+     ],
+     "first_half": 0.494998147462023,
+     "second_half": 0.4962962962962963,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9922875124096121,
+     "ev_per_unit": -0.032000740877940304,
+     "ev_per_unit_ci": [
+      -0.05803228491484813,
+      -0.005957108222274576
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.014,
+      "median_final": 16.87,
+      "worst_5pct_final": 11.86,
+      "best_5pct_final": 25.89,
+      "stopped": {
+       "target": 50752,
+       "loss_limit": 74776,
+       "losing_streak": 11,
+       "max_contracts": 0,
+       "rested": 74035,
+       "ruined": 28
+      },
+      "mean_contracts_per_session": 3.49
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "wma_sma_cross",
+     "title": "Weighted average crosses the simple average",
+     "duration": 3,
+     "contracts": 5768,
+     "wins": 2915,
+     "ties": 9,
+     "win_rate": 0.505374479889043,
+     "win_rate_ci": [
+      0.4924722663891207,
+      0.5182695391379056
+     ],
+     "first_half": 0.4975728155339806,
+     "second_half": 0.5131761442441054,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.8472766012643904,
+     "ev_per_unit": -0.01300364077669891,
+     "ev_per_unit_ci": [
+      -0.03820166374204714,
+      0.012180409936329739
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0095,
+      "median_final": 17.82,
+      "worst_5pct_final": 12.55,
+      "best_5pct_final": 28.91,
+      "stopped": {
+       "target": 54265,
+       "loss_limit": 73114,
+       "losing_streak": 28,
+       "max_contracts": 0,
+       "rested": 72388,
+       "ruined": 19
+      },
+      "mean_contracts_per_session": 3.75
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "tick_majority5",
+     "title": "Most of the last 5 ticks went one way",
+     "duration": 5,
+     "contracts": 7199,
+     "wins": 3627,
+     "ties": 14,
+     "win_rate": 0.5038199749965273,
+     "win_rate_ci": [
+      0.4922711421031954,
+      0.5153647331602561
+     ],
+     "first_half": 0.5059738816337872,
+     "second_half": 0.5016666666666667,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9201162353576704,
+     "ev_per_unit": -0.016039588831782137,
+     "ev_per_unit_ci": [
+      -0.03859445947245943,
+      0.006507323861980219
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.011,
+      "median_final": 17.83,
+      "worst_5pct_final": 12.26,
+      "best_5pct_final": 28.07,
+      "stopped": {
+       "target": 53749,
+       "loss_limit": 73299,
+       "losing_streak": 27,
+       "max_contracts": 0,
+       "rested": 72553,
+       "ruined": 22
+      },
+      "mean_contracts_per_session": 3.7
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "digit_parity",
+     "title": "Even/odd pattern of the last five digits",
+     "duration": 5,
+     "contracts": 4986,
+     "wins": 2429,
+     "ties": 11,
+     "win_rate": 0.4871640593662254,
+     "win_rate_ci": [
+      0.47330511716038626,
+      0.501042765946765
+     ],
+     "first_half": 0.4769354191736863,
+     "second_half": 0.49739269955876453,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9997900286351433,
+     "ev_per_unit": -0.048568592057761706,
+     "ev_per_unit_ci": [
+      -0.07563510618576563,
+      -0.021463478105967937
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0185,
+      "median_final": 16.14,
+      "worst_5pct_final": 11.36,
+      "best_5pct_final": 24.19,
+      "stopped": {
+       "target": 47763,
+       "loss_limit": 76212,
+       "losing_streak": 3,
+       "max_contracts": 0,
+       "rested": 75472,
+       "ruined": 37
+      },
+      "mean_contracts_per_session": 3.26
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "clock_rule",
+     "title": "Second of the minute",
+     "duration": 5,
+     "contracts": 2880,
+     "wins": 1461,
+     "ties": 7,
+     "win_rate": 0.5072916666666667,
+     "win_rate_ci": [
+      0.48903483664750275,
+      0.5255290700525046
+     ],
+     "first_half": 0.5076388888888889,
+     "second_half": 0.5069444444444444,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.7011307110026765,
+     "ev_per_unit": -0.009259374999999903,
+     "ev_per_unit_ci": [
+      -0.04491496402742706,
+      0.02635827381254152
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.01,
+      "median_final": 18.22,
+      "worst_5pct_final": 12.45,
+      "best_5pct_final": 29.27,
+      "stopped": {
+       "target": 54960,
+       "loss_limit": 72718,
+       "losing_streak": 47,
+       "max_contracts": 0,
+       "rested": 71977,
+       "ruined": 20
+      },
+      "mean_contracts_per_session": 3.83
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "candle_colour",
+     "title": "Follow the colour of the last 1-minute candle",
+     "duration": 55,
+     "contracts": 719,
+     "wins": 366,
+     "ties": 2,
+     "win_rate": 0.5090403337969402,
+     "win_rate_ci": [
+      0.47254762976338466,
+      0.5454369466638715
+     ],
+     "first_half": 0.5097493036211699,
+     "second_half": 0.5083333333333333,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.5785150473826886,
+     "ev_per_unit": -0.0058442280945756875,
+     "ev_per_unit_ci": [
+      -0.07711447907210978,
+      0.06523835683454116
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.008,
+      "median_final": 18.45,
+      "worst_5pct_final": 12.83,
+      "best_5pct_final": 29.58,
+      "stopped": {
+       "target": 55574,
+       "loss_limit": 72493,
+       "losing_streak": 54,
+       "max_contracts": 0,
+       "rested": 71751,
+       "ruined": 16
+      },
+      "mean_contracts_per_session": 3.89
+     },
+     "p_holm": 1.0
+    }
+   ]
+  },
+  "R_25": {
+   "ticks": 43200,
+   "first": "2026-11-12 10:45 UTC",
+   "last": "2026-11-13 10:45 UTC",
+   "payout_ratio": 0.9530000000000001,
+   "breakeven": 0.5120327700972862,
+   "null_win_prob": 0.49979163772746216,
+   "null_ev": -0.023906931518266394,
+   "null_sim": {
+    "20.0": {
+     "start": 20.0,
+     "ruin": 0.0135,
+     "median": 17.23,
+     "worst5": 11.93,
+     "best5": 27.19,
+     "stopped": {
+      "target": 52332,
+      "loss_limit": 74014,
+      "losing_streak": 13,
+      "max_contracts": 0,
+      "rested": 73312,
+      "ruined": 27
+     },
+     "per_session": 3.59
+    },
+    "100.0": {
+     "start": 100.0,
+     "ruin": 0.003,
+     "median": 81.38,
+     "worst5": 60.7,
+     "best5": 109.99,
+     "stopped": {
+      "target": 33889,
+      "loss_limit": 31216,
+      "losing_streak": 98749,
+      "max_contracts": 5188,
+      "rested": 30938,
+      "ruined": 6
+     },
+     "per_session": 20.73
+    }
+   },
+   "strategies": [
+    {
+     "key": "always_call",
+     "title": "Buy Rise on every contract",
+     "duration": 5,
+     "contracts": 7199,
+     "wins": 3581,
+     "ties": 3,
+     "win_rate": 0.4974301986386998,
+     "win_rate_ci": [
+      0.48588458931091744,
+      0.508978549148215
+     ],
+     "first_half": 0.4912475687691025,
+     "second_half": 0.5036111111111111,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9936213525763434,
+     "ev_per_unit": -0.028518822058619275,
+     "ev_per_unit_ci": [
+      -0.05106739707577829,
+      -0.005964893513535963
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.017,
+      "median_final": 17.07,
+      "worst_5pct_final": 11.7,
+      "best_5pct_final": 26.63,
+      "stopped": {
+       "target": 51388,
+       "loss_limit": 74417,
+       "losing_streak": 16,
+       "max_contracts": 0,
+       "rested": 73654,
+       "ruined": 34
+      },
+      "mean_contracts_per_session": 3.54
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "always_put",
+     "title": "Buy Fall on every contract",
+     "duration": 10,
+     "contracts": 3927,
+     "wins": 1972,
+     "ties": 2,
+     "win_rate": 0.5021645021645021,
+     "win_rate_ci": [
+      0.4865316576244462,
+      0.5177931159812875
+     ],
+     "first_half": 0.499745287824758,
+     "second_half": 0.504582484725051,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.8949200753687991,
+     "ev_per_unit": -0.019272727272727275,
+     "ev_per_unit_ci": [
+      -0.049803672659456455,
+      0.011249955511454579
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0085,
+      "median_final": 17.58,
+      "worst_5pct_final": 12.15,
+      "best_5pct_final": 27.83,
+      "stopped": {
+       "target": 53245,
+       "loss_limit": 73651,
+       "losing_streak": 26,
+       "max_contracts": 0,
+       "rested": 72882,
+       "ruined": 17
+      },
+      "mean_contracts_per_session": 3.65
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "binogator_reversal",
+     "title": "Reversal after a three-tick run",
+     "duration": 10,
+     "contracts": 1653,
+     "wins": 817,
+     "ties": 1,
+     "win_rate": 0.4942528735632184,
+     "win_rate_ci": [
+      0.47019171674900645,
+      0.5183406812786625
+     ],
+     "first_half": 0.5266343825665859,
+     "second_half": 0.4619105199516324,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9293053198790975,
+     "ev_per_unit": -0.034724137931034516,
+     "ev_per_unit_ci": [
+      -0.08171557718919042,
+      0.012319350537227935
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0165,
+      "median_final": 16.68,
+      "worst_5pct_final": 11.51,
+      "best_5pct_final": 25.69,
+      "stopped": {
+       "target": 50277,
+       "loss_limit": 74987,
+       "losing_streak": 10,
+       "max_contracts": 0,
+       "rested": 74228,
+       "ruined": 33
+      },
+      "mean_contracts_per_session": 3.43
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "candle_sma2",
+     "title": "Tick against the 2-candle average of 1-minute closes",
+     "duration": 5,
+     "contracts": 7195,
+     "wins": 3525,
+     "ties": 10,
+     "win_rate": 0.48992355802640725,
+     "win_rate_ci": [
+      0.4783809397821859,
+      0.5014769306840846
+     ],
+     "first_half": 0.49124270225187655,
+     "second_half": 0.4886047804335742,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9999162690041731,
+     "ev_per_unit": -0.04317929117442665,
+     "ev_per_unit_ci": [
+      -0.06572202460539095,
+      -0.020615554373982714
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.018,
+      "median_final": 16.38,
+      "worst_5pct_final": 11.19,
+      "best_5pct_final": 24.47,
+      "stopped": {
+       "target": 48804,
+       "loss_limit": 75705,
+       "losing_streak": 10,
+       "max_contracts": 0,
+       "rested": 74960,
+       "ruined": 36
+      },
+      "mean_contracts_per_session": 3.32
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "bb_mid_streak",
+     "title": "Six ticks on one side of the Bollinger middle, fade the drift",
+     "duration": 1,
+     "contracts": 11690,
+     "wins": 5811,
+     "ties": 30,
+     "win_rate": 0.49709153122326777,
+     "win_rate_ci": [
+      0.4880301513918206,
+      0.5061548220047748
+     ],
+     "first_half": 0.5028229255774166,
+     "second_half": 0.4913601368691189,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9994046324792881,
+     "ev_per_unit": -0.029180239520957996,
+     "ev_per_unit_ci": [
+      -0.04687711433177433,
+      -0.011479632624674774
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0155,
+      "median_final": 17.07,
+      "worst_5pct_final": 11.79,
+      "best_5pct_final": 26.4,
+      "stopped": {
+       "target": 51467,
+       "loss_limit": 74425,
+       "losing_streak": 12,
+       "max_contracts": 0,
+       "rested": 73684,
+       "ruined": 31
+      },
+      "mean_contracts_per_session": 3.54
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "premium_sma_rsi",
+     "title": "Nested averages and RSI",
+     "duration": 7,
+     "contracts": 3117,
+     "wins": 1558,
+     "ties": 4,
+     "win_rate": 0.49983958934873274,
+     "win_rate_ci": [
+      0.4822973391159354,
+      0.5173822344965158
+     ],
+     "first_half": 0.5012836970474968,
+     "second_half": 0.49839640795381657,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9161765129765413,
+     "ev_per_unit": -0.02381328200192495,
+     "ev_per_unit_ci": [
+      -0.05807329670657807,
+      0.01044750397169536
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.012,
+      "median_final": 17.25,
+      "worst_5pct_final": 11.86,
+      "best_5pct_final": 27.19,
+      "stopped": {
+       "target": 52383,
+       "loss_limit": 74032,
+       "losing_streak": 15,
+       "max_contracts": 0,
+       "rested": 73298,
+       "ruined": 24
+      },
+      "mean_contracts_per_session": 3.58
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "streak3_follow",
+     "title": "Three ticks the same way, follow them",
+     "duration": 2,
+     "contracts": 6183,
+     "wins": 3075,
+     "ties": 12,
+     "win_rate": 0.4973313925278991,
+     "win_rate_ci": [
+      0.48487398616305166,
+      0.5097921129334567
+     ],
+     "first_half": 0.498220640569395,
+     "second_half": 0.4964424320827943,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9899744415547497,
+     "ev_per_unit": -0.02871179039301308,
+     "ev_per_unit_ci": [
+      -0.053041105023560076,
+      -0.004376003440959009
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.016,
+      "median_final": 17.01,
+      "worst_5pct_final": 11.88,
+      "best_5pct_final": 26.46,
+      "stopped": {
+       "target": 51421,
+       "loss_limit": 74466,
+       "losing_streak": 11,
+       "max_contracts": 0,
+       "rested": 73694,
+       "ruined": 32
+      },
+      "mean_contracts_per_session": 3.54
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "streak3_fade",
+     "title": "Three ticks the same way, fade them",
+     "duration": 5,
+     "contracts": 4307,
+     "wins": 2158,
+     "ties": 0,
+     "win_rate": 0.50104481077316,
+     "win_rate_ci": [
+      0.48611785706066557,
+      0.5159699023225602
+     ],
+     "first_half": 0.4895494658615885,
+     "second_half": 0.5125348189415042,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9275645013077157,
+     "ev_per_unit": -0.021459484560018505,
+     "ev_per_unit_ci": [
+      -0.050611825160520096,
+      0.007689219235960165
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0105,
+      "median_final": 17.5,
+      "worst_5pct_final": 12.13,
+      "best_5pct_final": 27.41,
+      "stopped": {
+       "target": 52741,
+       "loss_limit": 73873,
+       "losing_streak": 15,
+       "max_contracts": 0,
+       "rested": 73125,
+       "ruined": 21
+      },
+      "mean_contracts_per_session": 3.62
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "extreme_fade",
+     "title": "Fade a new 20-tick high or low ('worm head')",
+     "duration": 8,
+     "contracts": 3148,
+     "wins": 1585,
+     "ties": 3,
+     "win_rate": 0.5034942820838628,
+     "win_rate_ci": [
+      0.48603448299633534,
+      0.5209455632090324
+     ],
+     "first_half": 0.4898348157560356,
+     "second_half": 0.5171537484116899,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.8355283169602717,
+     "ev_per_unit": -0.016675667090215895,
+     "ev_per_unit_ci": [
+      -0.05077465470815706,
+      0.017406684947240292
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.01,
+      "median_final": 17.75,
+      "worst_5pct_final": 12.38,
+      "best_5pct_final": 27.96,
+      "stopped": {
+       "target": 53688,
+       "loss_limit": 73391,
+       "losing_streak": 17,
+       "max_contracts": 0,
+       "rested": 72645,
+       "ruined": 20
+      },
+      "mean_contracts_per_session": 3.7
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "lookback10",
+     "title": "Price above where it was 10 ticks ago",
+     "duration": 3,
+     "contracts": 10794,
+     "wins": 5431,
+     "ties": 16,
+     "win_rate": 0.5031498980915323,
+     "win_rate_ci": [
+      0.4937179676735006,
+      0.5125795872007994
+     ],
+     "first_half": 0.5069483046136742,
+     "second_half": 0.4993514915693904,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9682675216837361,
+     "ev_per_unit": -0.01734824902723736,
+     "ev_per_unit_ci": [
+      -0.03576880913365327,
+      0.0010679338031613361
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.009,
+      "median_final": 17.71,
+      "worst_5pct_final": 12.2,
+      "best_5pct_final": 28.04,
+      "stopped": {
+       "target": 53500,
+       "loss_limit": 73449,
+       "losing_streak": 23,
+       "max_contracts": 0,
+       "rested": 72724,
+       "ruined": 18
+      },
+      "mean_contracts_per_session": 3.7
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "sma3_follow",
+     "title": "Price above its 3-tick average",
+     "duration": 7,
+     "contracts": 5399,
+     "wins": 2723,
+     "ties": 4,
+     "win_rate": 0.504352657899611,
+     "win_rate_ci": [
+      0.4910174645275343,
+      0.5176816615027383
+     ],
+     "first_half": 0.5072248981104113,
+     "second_half": 0.5014814814814815,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.8733929308383573,
+     "ev_per_unit": -0.014999259122059627,
+     "ev_per_unit_ci": [
+      -0.04104289177772552,
+      0.011032284914847978
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0105,
+      "median_final": 17.83,
+      "worst_5pct_final": 12.15,
+      "best_5pct_final": 28.76,
+      "stopped": {
+       "target": 54105,
+       "loss_limit": 73197,
+       "losing_streak": 21,
+       "max_contracts": 0,
+       "rested": 72417,
+       "ruined": 21
+      },
+      "mean_contracts_per_session": 3.74
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "rsi_sma_trend",
+     "title": "RSI and two averages agree",
+     "duration": 5,
+     "contracts": 1535,
+     "wins": 762,
+     "ties": 1,
+     "win_rate": 0.49641693811074916,
+     "win_rate_ci": [
+      0.47144441279706134,
+      0.5214073531026907
+     ],
+     "first_half": 0.5123859191655802,
+     "second_half": 0.48046875,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.894247290145538,
+     "ev_per_unit": -0.03049771986970684,
+     "ev_per_unit_ci": [
+      -0.07926906180733911,
+      0.01830856060955499
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0115,
+      "median_final": 16.98,
+      "worst_5pct_final": 11.71,
+      "best_5pct_final": 26.31,
+      "stopped": {
+       "target": 51179,
+       "loss_limit": 74578,
+       "losing_streak": 11,
+       "max_contracts": 0,
+       "rested": 73796,
+       "ruined": 23
+      },
+      "mean_contracts_per_session": 3.5
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "rsi_sma_sensei",
+     "title": "RSI and two short averages agree (50-tick hold)",
+     "duration": 50,
+     "contracts": 564,
+     "wins": 297,
+     "ties": 1,
+     "win_rate": 0.526595744680851,
+     "win_rate_ci": [
+      0.4853480221225879,
+      0.5674836126149867
+     ],
+     "first_half": 0.549645390070922,
+     "second_half": 0.5035460992907801,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.25799717455592763,
+     "ev_per_unit": 0.0284414893617021,
+     "ev_per_unit_ci": [
+      -0.052115312794585866,
+      0.10829549543706907
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.001,
+      "median_final": 21.93,
+      "worst_5pct_final": 14.2,
+      "best_5pct_final": 34.63,
+      "stopped": {
+       "target": 62553,
+       "loss_limit": 68924,
+       "losing_streak": 251,
+       "max_contracts": 3,
+       "rested": 68232,
+       "ruined": 2
+      },
+      "mean_contracts_per_session": 4.45
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "bb_revert",
+     "title": "Fade the Bollinger bands",
+     "duration": 5,
+     "contracts": 2151,
+     "wins": 1114,
+     "ties": 1,
+     "win_rate": 0.5178986517898652,
+     "win_rate_ci": [
+      0.4967687829340861,
+      0.5389647020701016
+     ],
+     "first_half": 0.5079069767441861,
+     "second_half": 0.5278810408921933,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.30059297293401616,
+     "ev_per_unit": 0.011456066945606691,
+     "ev_per_unit_ci": [
+      -0.029810566929729776,
+      0.05259806314290849
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.004,
+      "median_final": 20.21,
+      "worst_5pct_final": 13.24,
+      "best_5pct_final": 32.62,
+      "stopped": {
+       "target": 58728,
+       "loss_limit": 70883,
+       "losing_streak": 107,
+       "max_contracts": 0,
+       "rested": 70171,
+       "ruined": 8
+      },
+      "mean_contracts_per_session": 4.12
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "macd_12_26_9",
+     "title": "MACD above its signal line",
+     "duration": 5,
+     "contracts": 7194,
+     "wins": 3643,
+     "ties": 5,
+     "win_rate": 0.5063942174033917,
+     "win_rate_ci": [
+      0.49484060652791945,
+      0.5179410028923268
+     ],
+     "first_half": 0.514317486794551,
+     "second_half": 0.4984709480122324,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.8336190814278766,
+     "ev_per_unit": -0.011012093411175872,
+     "ev_per_unit_ci": [
+      -0.03357629545097335,
+      0.011538778648714276
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0095,
+      "median_final": 18.08,
+      "worst_5pct_final": 12.52,
+      "best_5pct_final": 29.18,
+      "stopped": {
+       "target": 54694,
+       "loss_limit": 72888,
+       "losing_streak": 43,
+       "max_contracts": 0,
+       "rested": 72151,
+       "ruined": 19
+      },
+      "mean_contracts_per_session": 3.8
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "macd_3_5_5",
+     "title": "Fast MACD above its signal line",
+     "duration": 7,
+     "contracts": 5398,
+     "wins": 2686,
+     "ties": 6,
+     "win_rate": 0.4975917006298629,
+     "win_rate_ci": [
+      0.48425973053923677,
+      0.5109270961163247
+     ],
+     "first_half": 0.505001852537977,
+     "second_half": 0.4901815487217488,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9836697256829313,
+     "ev_per_unit": -0.028203408669877694,
+     "ev_per_unit_ci": [
+      -0.05424074625687059,
+      -0.0021593812848178517
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0145,
+      "median_final": 17.05,
+      "worst_5pct_final": 11.76,
+      "best_5pct_final": 26.44,
+      "stopped": {
+       "target": 51413,
+       "loss_limit": 74502,
+       "losing_streak": 13,
+       "max_contracts": 0,
+       "rested": 73754,
+       "ruined": 29
+      },
+      "mean_contracts_per_session": 3.54
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "wma_sma_cross",
+     "title": "Weighted average crosses the simple average",
+     "duration": 3,
+     "contracts": 5801,
+     "wins": 2867,
+     "ties": 8,
+     "win_rate": 0.4942251335976556,
+     "win_rate_ci": [
+      0.4813671498063356,
+      0.5070907609142601
+     ],
+     "first_half": 0.48931034482758623,
+     "second_half": 0.4991382281971734,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9967998064820516,
+     "ev_per_unit": -0.03477831408377868,
+     "ev_per_unit_ci": [
+      -0.059889956428226476,
+      -0.009651743934450008
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.016,
+      "median_final": 16.7,
+      "worst_5pct_final": 11.43,
+      "best_5pct_final": 25.69,
+      "stopped": {
+       "target": 50272,
+       "loss_limit": 74991,
+       "losing_streak": 10,
+       "max_contracts": 0,
+       "rested": 74239,
+       "ruined": 32
+      },
+      "mean_contracts_per_session": 3.42
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "tick_majority5",
+     "title": "Most of the last 5 ticks went one way",
+     "duration": 5,
+     "contracts": 7199,
+     "wins": 3603,
+     "ties": 8,
+     "win_rate": 0.5004861786359217,
+     "win_rate_ci": [
+      0.4889387924407764,
+      0.5120330462291176
+     ],
+     "first_half": 0.5023617671575438,
+     "second_half": 0.4986111111111111,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9756804923888088,
+     "ev_per_unit": -0.02255049312404489,
+     "ev_per_unit_ci": [
+      -0.04510253836316358,
+      5.392854667274349e-07
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.012,
+      "median_final": 17.44,
+      "worst_5pct_final": 11.88,
+      "best_5pct_final": 27.79,
+      "stopped": {
+       "target": 52612,
+       "loss_limit": 73875,
+       "losing_streak": 19,
+       "max_contracts": 0,
+       "rested": 73158,
+       "ruined": 24
+      },
+      "mean_contracts_per_session": 3.61
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "digit_parity",
+     "title": "Even/odd pattern of the last five digits",
+     "duration": 5,
+     "contracts": 4933,
+     "wins": 2457,
+     "ties": 2,
+     "win_rate": 0.49807419420231097,
+     "win_rate_ci": [
+      0.484128132060924,
+      0.5120232534726933
+     ],
+     "first_half": 0.5162206001622061,
+     "second_half": 0.47993514389947306,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.9758988209769518,
+     "ev_per_unit": -0.027261098722886568,
+     "ev_per_unit_ci": [
+      -0.054497758085015446,
+      -1.8585967829998218e-05
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0125,
+      "median_final": 17.05,
+      "worst_5pct_final": 11.98,
+      "best_5pct_final": 26.9,
+      "stopped": {
+       "target": 51690,
+       "loss_limit": 74328,
+       "losing_streak": 10,
+       "max_contracts": 0,
+       "rested": 73582,
+       "ruined": 25
+      },
+      "mean_contracts_per_session": 3.57
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "clock_rule",
+     "title": "Second of the minute",
+     "duration": 5,
+     "contracts": 2880,
+     "wins": 1464,
+     "ties": 5,
+     "win_rate": 0.5083333333333333,
+     "win_rate_ci": [
+      0.49007570902357767,
+      0.5265687557764307
+     ],
+     "first_half": 0.5111111111111111,
+     "second_half": 0.5055555555555555,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.6612289733143275,
+     "ev_per_unit": -0.007225000000000037,
+     "ev_per_unit_ci": [
+      -0.04288214027695281,
+      0.028388780031369243
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.006,
+      "median_final": 18.59,
+      "worst_5pct_final": 12.71,
+      "best_5pct_final": 29.17,
+      "stopped": {
+       "target": 55571,
+       "loss_limit": 72467,
+       "losing_streak": 47,
+       "max_contracts": 0,
+       "rested": 71740,
+       "ruined": 12
+      },
+      "mean_contracts_per_session": 3.86
+     },
+     "p_holm": 1.0
+    },
+    {
+     "key": "candle_colour",
+     "title": "Follow the colour of the last 1-minute candle",
+     "duration": 55,
+     "contracts": 719,
+     "wins": 371,
+     "ties": 0,
+     "win_rate": 0.5159944367176634,
+     "win_rate_ci": [
+      0.4794774030165322,
+      0.5523414629701514
+     ],
+     "first_half": 0.5264623955431755,
+     "second_half": 0.5055555555555555,
+     "breakeven": 0.5120327700972862,
+     "p_value_vs_breakeven": 0.4305772619745404,
+     "ev_per_unit": 0.00773713490959671,
+     "ev_per_unit_ci": [
+      -0.0635806319087126,
+      0.0787228771807057
+     ],
+     "simulation": {
+      "start": 20.0,
+      "sessions": 100,
+      "paths": 2000,
+      "ruin_probability": 0.0055,
+      "median_final": 19.76,
+      "worst_5pct_final": 13.06,
+      "best_5pct_final": 31.81,
+      "stopped": {
+       "target": 58231,
+       "loss_limit": 71132,
+       "losing_streak": 96,
+       "max_contracts": 0,
+       "rested": 70379,
+       "ruined": 11
+      },
+      "mean_contracts_per_session": 4.12
+     },
+     "p_holm": 1.0
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,10 @@
+{
+  "source": "Deriv public proposal (no login, no purchase), stake 10 USD; Rise/Fall and Rise/Fall Equal over 5 ticks, digits over 1 tick",
+  "fetched_utc": "2026-11-13",
+  "stake": 10,
+  "payout": {
+    "R_10":  {"CALL": 19.53, "PUT": 19.53, "CALLE": 19.53, "DIGITDIFF": 10.96, "DIGITMATCH": 89.29, "DIGITOVER_2": 14.04, "DIGITOVER_3": 16.34, "DIGITUNDER_7": 14.04, "DIGITEVEN": 19.53, "DIGITODD": 19.53},
+    "R_25":  {"CALL": 19.53, "PUT": 19.53, "CALLE": 19.53, "DIGITDIFF": 10.96, "DIGITMATCH": 89.29, "DIGITOVER_2": 14.04, "DIGITOVER_3": 16.34, "DIGITUNDER_7": 14.04, "DIGITEVEN": 19.53, "DIGITODD": 19.53},
+    "R_100": {"CALL": 19.54, "PUT": 19.54, "CALLE": 19.54, "DIGITDIFF": 10.96, "DIGITMATCH": 89.29, "DIGITOVER_2": 14.04, "DIGITOVER_3": 16.34, "DIGITUNDER_7": 14.04, "DIGITEVEN": 19.53, "DIGITODD": 19.53}
+  }
+}
