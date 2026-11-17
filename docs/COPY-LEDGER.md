@@ -46,7 +46,7 @@ guessing one.
 |---|---|---|---|---|---|
 | Swaps (above) | 10 | 5: Open Higgsfield and openseo (whole), Cal.com's slot code, Chatwoot's website SDK, and OpenWhispr (ported file by file) | 0 | 5: VoiceStudio, AppFlowy, OpenProject, Cap (its MIT crates are in as files but don't run) and Roamies | 0 |
 | Apps on the Tools shelf | 9 | 2 | 2 | 0 | 5 |
-| Other plugin cards | 9 | 0 | 0 | 0 | 0 (card only: 9) |
+| Other plugin cards | 9 | 1: Open Notebook | 0 | 0 | 0 (card only: 8) |
 | World object types | 50 | 9 (Hermes and libraries), plus Open Higgsfield's catalog in the studio's three | 1 (`office`: installed packages) | 7 | 33 |
 | Components and libraries | 17 | 13 | 0 | 0 | 4 (our own) |
 
@@ -66,20 +66,21 @@ guessing one.
 
 ### Other plugin cards
 
-Each is a card that opens the original's own GUI at an address the owner gives (`webui/static/assimilis-plugins.json`).
-None of their code is in Assimilis yet; none of them is in the swaps count.
+Each card opens the original's own GUI at an address the owner gives (`webui/static/assimilis-plugins.json`). Under
+copy-first, each one's source comes in, and the card is made to do something with nothing else running, or says here
+that it is files only and why. In the ledger's order:
 
-| Card | Original | Licence | How it comes in under copy-first |
-|---|---|---|---|
-| Open Notebook | lfnovo/open-notebook | MIT | files in |
-| OmniRoute | diegosouzapw/OmniRoute | MIT | files in |
-| Strix | usestrix/strix | Apache-2.0 | files in, but never run from this Mac (standing rule) |
-| Open Generative AI | Anil-matcha/Open-Generative-AI | MIT | files in (overlaps the studio: compare with Open Higgsfield first) |
-| astryx | wearecyberrock/astryx | MIT | files in |
-| parallax | wearecyberrock/parallax | MIT | files in |
-| nod | wearecyberrock/nod | Apache-2.0 | files in |
-| PrivateAgent | wearecyberrock/private-agent | none | files in, recorded in `NOTICE.md` |
-| Blender MCP | ahujasid/blender-mcp | MIT | files in (it is an MCP server; it would run as its own process) |
+| Card | Original | Licence | How it comes in | Copied (commit · files → where) | Running with nothing else | Still our own code | Next |
+|---|---|---|---|---|---|---|---|
+| Open Notebook | lfnovo/open-notebook | MIT | Files in; Python, so its own files run on the server as they are, with Jinja2, MarkupSafe and LangChain's text splitters copied in under them | `0a50a34e2250` · the whole repository → `components/open-notebook/` (2026-11-17). Running: `prompts/` (chat, ask ×3, transformation, podcast ×2), `utils/chunking.py`, `token_utils.py`, `text_utils.py`, and the defaults in migrations `5.surrealql` and `7.surrealql` → `webui/api/open_notebook/upstream/`; Jinja2 3.1.6, MarkupSafe 3.0.2 and langchain-text-splitters (`4a188759dd52`) and typing_extensions 4.16.0 (`f29cd28d8ed7`, PSF-2.0) → `webui/api/open_notebook/vendor/`, so they load with only Python's standard library. Its own 34 chunking tests pass against the copy | The notebook card (`native: notebook`): notebooks, sources from a web page or pasted text, notes, its six transformations, chat with the context chosen per source and note, Ask across the notebook, keyword search and podcast transcripts | storage, reading a web page, the keyword search (it searches by vectors and SurrealDB's full-text index), the podcast's background run, the card; stand-ins for loguru and four names of langchain_core; a token estimate where tiktoken isn't installed | vector search (needs an embedding model); file uploads through content-core (PDF, audio, video); podcast audio (a text-to-speech provider); its own web UI (`frontend/`, Next.js) |
+| OmniRoute | diegosouzapw/OmniRoute | MIT | files in | not yet | not yet | | |
+| Strix | usestrix/strix | Apache-2.0 | files in, but never run from this Mac (standing rule) | not yet | not yet | | |
+| Open Generative AI | Anil-matcha/Open-Generative-AI | MIT | files in (overlaps the studio: compare with Open Higgsfield first) | not yet | not yet | | |
+| astryx | wearecyberrock/astryx | MIT | files in | not yet | not yet | | |
+| parallax | wearecyberrock/parallax | MIT | files in | not yet | not yet | | |
+| nod | wearecyberrock/nod | Apache-2.0 | files in | not yet | not yet | | |
+| PrivateAgent | wearecyberrock/private-agent | none | files in, recorded in `NOTICE.md` | not yet | not yet | | |
+| Blender MCP | ahujasid/blender-mcp | MIT | files in (it is an MCP server; it would run as its own process) | not yet | not yet | | |
 
 ### World object types
 

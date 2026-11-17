@@ -1440,3 +1440,23 @@ install.
       real screen.
 4. On a phone (pairing as usual): the core fits under the readouts. Report the phone and whether the motion looked
    smooth.
+
+## 79. Open Notebook's own code: the notebook card (added 2026-11-17)
+Branch `darnell/copy-notebook`, on top of step 78. A new server module (`webui/api/world_notebook.py`) and Open
+Notebook's own files under `webui/api/open_notebook/`, so the World's server needs a restart. Nothing to install:
+Jinja2, MarkupSafe and LangChain's text splitters come with it, and are used only if the server doesn't have them.
+
+1. Pull and restart the World's server. The World's cache is now `0.48.59`.
+2. `cd webui && ./scripts/test.sh tests/test_world_notebook.py tests/test_world_plugins.py -q`. One test runs Open
+   Notebook's own 34 chunking tests against the copy.
+3. Check in the World:
+   1. Add object > Plugins > Open Notebook. Create a notebook, then add a source: a public web page (for example a
+      Wikipedia article) and, separately, some pasted text. Each shows its size and chunks; with "Run Dense Summary"
+      ticked, a Dense Summary insight appears under it.
+   2. On a source, pick "Key Insights" and Transform: a second insight appears. "Keep as note" puts it on Notes.
+   3. Chat: ask about the source. The answer names the source it used (a small grey label).
+   4. Ask: a question about the source. The answer comes after a few model calls; "How it searched" lists the searches.
+   5. Podcast: Make a transcript. It takes a minute or two (an outline, then one call per segment); the transcript
+      then shows the speakers' lines.
+   6. Try a source at `http://127.0.0.1:8787/`: it is refused ("isn't a public address").
+4. Report the model the server uses and anything that failed, with the error the card showed.

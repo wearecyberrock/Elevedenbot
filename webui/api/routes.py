@@ -18534,6 +18534,12 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_dictation.handle(body, llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/notebook":
+        # Notebooks (Open Notebook · assimilated): sources, notes, transformations, chat, ask and podcast transcripts.
+        from api import world_notebook
+        payload, status = world_notebook.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/promises":
         # Promises (the helper's abilities in the Core): what the owner said they'd do, and reminders when it's due.
         from api import world_promises
