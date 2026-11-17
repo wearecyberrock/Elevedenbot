@@ -119,6 +119,26 @@ Each new channel is an adapter in `organelle/channels/wahgwan/engine/adapters.py
   * Tests: `organelle/channels/wahgwan/tests/test_webchat.py`, `controlplane/tests/test_webchat_api.py`.
 * **Next channels:** Gmail inbound, Telegram, Instagram and Facebook (needs the owner's Meta app approval and keys), then Discord, Slack, Signal, Matrix and Teams.
 
+### Communication: one queue for every channel (DAOP phase 5)
+
+* **All channels · one queue.** With two or more accounts, the Inbox opens on one list of every conversation from every
+  connected account.
+  * Conversations that need a person come first, then the ones being hunted, then the newest.
+  * Each row shows its channel, and the top of the list counts the conversations, how many need a person and how many
+    each channel has.
+  * Opening, hunting and replying use the row's own account, so a reply goes back the way the message came. The same
+    conversation id on two accounts never mixes.
+  * With one account, or an account picked from the list, the Inbox works as before.
+* **The queue only reads.** Replies still go through the hub's own rules: take over first, the verified recipient, and
+  tracked delivery. Nothing is sent to anyone by the queue itself (JOBS_FIRST job 7).
+* **Outlook and Chatwoot** are now in the channel list, marked "coming" like the others. Neither receives nor sends
+  yet. Outlook needs Microsoft Graph sign-in. Chatwoot is MIT, so its inbox can be coded in or reached as a plugin;
+  check `enterprise/` with Shakir first.
+* Code: `HubStore.queue` in `organelle/channels/wahgwan/hub/linked.py`, `GET /v1/wahgwan/queue` in `controlplane/api.py`,
+  and the Communication section of `webui/static/assimilis-notes.js`.
+* Tests: `organelle/channels/wahgwan/tests/test_queue.py`, `controlplane/tests/test_webchat_api.py`,
+  `webui/tests/test_world_comms_queue.py`.
+
 ### Channels that need the owner's setup first
 
 * **Gmail inbound** needs:

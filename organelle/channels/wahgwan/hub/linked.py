@@ -21,6 +21,7 @@ AUTO_FIELDS = {
     'interest': None,
 }
 CHAT_PAGE = 300
+QUEUE_LIMIT = 500                  # the one queue's rows; totals still count every conversation
 # Assimilis agent for clients: the tools they get unless an admin changes it. Host and
 # owner powers (computer use, delegation, connections) are never offered to clients.
 # 'mcp' = the workspace's own MCP servers; 'connections' = Hermes' hosted app connectors (Notion, Slack,
@@ -696,6 +697,33 @@ class LinkedMethods:
                              last_text=(data.get('text') or '')[:160], last_origin=_origin(data),
                              last_at=data.get('received_at') or data.get('created_at')))
         return rows
+
+    def queue(self, actor, limit=QUEUE_LIMIT):
+        """One queue for every account the business has connected (WhatsApp, Gmail, web chat and the rest, as each
+        channel's adapter is built): the conversations that need a person first, then the ones being hunted, then the
+        newest. Each row names its account and channel, so a reply goes back the way the message came."""
+        if type(limit) is not int or not 1 <= limit <= QUEUE_LIMIT:
+            raise ValueError('Invalid queue size')
+        scope = self._scope(actor)
+        with self._tx() as db:
+            self._dispatch_scope(actor, scope)
+            accounts = [(i, json.loads(d)) for i, d in db.execute('SELECT id,data FROM accounts WHERE scope=? ORDER BY rowid', (scope,))]
+        rows = []
+        for account_id, data in accounts:
+            for row in self.chats(actor, account_id):
+                rows.append(dict(row, account_id=account_id, channel=data.get('channel', ''), account_label=data.get('label', '')))
+
+        def newest(row):
+            try:
+                return -float(row['last_at'] or 0)
+            except (TypeError, ValueError):
+                return 0.0
+        rows.sort(key=lambda r: (not r['ai_paused'], not r['hunt'], newest(r)))
+        channels = {}
+        for row in rows:
+            channels[row['channel']] = channels.get(row['channel'], 0) + 1
+        return dict(total=len(rows), needs_person=sum(1 for r in rows if r['ai_paused']), channels=channels,
+                    accounts=len(accounts), conversations=rows[:limit])
 
     def chat(self, actor, account_id, conversation_id, after=0):
         """Messages of one conversation with their delivery state, profile and handoff."""

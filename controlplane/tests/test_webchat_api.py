@@ -49,6 +49,26 @@ class WebchatApiTests(unittest.TestCase):
         st, body, _ = self.call('GET', self.base, query='visitor=' + VISITOR)
         self.assertEqual([m['text'] for m in body['messages']], ['Do you have size 9?', 'Yes, in black.'])
 
+    def test_the_one_queue_is_for_the_signed_in_business_only(self):
+        self.call('POST', self.base, {'visitor': VISITOR, 'text': 'Open on Sunday?', 'client_id': 'msg00003'})
+
+        def get(cookie=True, query='', method='GET'):
+            env = dict(REQUEST_METHOD=method, PATH_INFO='/v1/wahgwan/queue', QUERY_STRING=query, HTTP_HOST='fixture.invalid',
+                       HTTP_ORIGIN='https://fixture.invalid', CONTENT_TYPE='application/json', CONTENT_LENGTH='2',
+                       HTTP_COOKIE='assimilis_session=' + self.store.session(self.owner['id']) if cookie else '',
+                       **{'wsgi.input': io.BytesIO(b'{}')})
+            out = []
+            data = json.loads(b''.join(self.app(env, lambda st, h: out.append(int(st.split()[0])))))
+            return out[0], data
+        status, body = get()
+        self.assertEqual(status, 200)
+        self.assertEqual((body['queue']['total'], body['queue']['channels']), (1, {'webchat': 1}))
+        row = body['queue']['conversations'][0]
+        self.assertEqual((row['account_id'], row['channel'], row['last_text']), (self.account['id'], 'webchat', 'Open on Sunday?'))
+        self.assertEqual(get(cookie=False)[0], 401)
+        self.assertEqual(get(query='limit=5')[0], 400)
+        self.assertEqual(get(method='POST')[0], 405)
+
     def test_bad_requests_fail_closed(self):
         self.assertEqual(self.call('GET', self.base, query='visitor=short')[0], 400)
         self.assertEqual(self.call('GET', self.base, query='visitor=' + VISITOR + '&tenant=x')[0], 400)

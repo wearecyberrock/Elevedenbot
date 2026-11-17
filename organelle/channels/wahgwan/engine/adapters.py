@@ -85,7 +85,7 @@ class ComingSoon(Adapter):
 
 REGISTRY = (WhatsAppCloud(), Gmail(), WebChat(), ComingSoon('telegram', 'Telegram'), ComingSoon('discord', 'Discord'),
             ComingSoon('slack', 'Slack'), ComingSoon('signal', 'Signal'), ComingSoon('matrix', 'Matrix'),
-            ComingSoon('teams', 'Microsoft Teams'))
+            ComingSoon('teams', 'Microsoft Teams'), ComingSoon('outlook', 'Outlook'), ComingSoon('chatwoot', 'Chatwoot'))
 
 
 def get(identifier):

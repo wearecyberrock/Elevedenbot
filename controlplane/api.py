@@ -400,6 +400,13 @@ class Application:
             after=query.get('after',['0'])[0]
             if not after.isdigit() or 'conversation_id' not in query:raise ValueError('Invalid chat filter')
             return 200,{'chat':hub.chat(actor,query['account_id'][0],query['conversation_id'][0],int(after))}
+        if resource=='queue':
+            # One queue across every connected channel: who needs a person first (DAOP phase 5).
+            if env.get('QUERY_STRING'):
+                raise ValueError('Queue query fields prohibited')
+            if method!='GET':
+                return 405,{'error':'method_not_allowed'}
+            return 200,{'queue':hub.queue(actor)}
         if resource=='hunt' and method=='POST':
             if set(body)!={'account_id','conversation_id','on'}:raise ValueError('Hunt takes account_id, conversation_id and on')
             return 200,{'hunt':hub.set_hunt(actor,body['account_id'],body['conversation_id'],body['on'])}

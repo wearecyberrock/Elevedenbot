@@ -566,3 +566,19 @@ Darnell's session, branch `darnell/daop-phase5-slice2`, stacked on step 26's bra
    - Signed in as a staff member the owner hasn't allowed, it should answer `403`.
 7. Nothing is installed, and no plugin starts. Only Roamies has a block so far; add one per hosted plugin
    (`docs/PLUGIN-OBJECTS.md`, "The plugin gate").
+
+## 28. DAOP phase 5, slice 3: one queue for every channel (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase5-slice3`, stacked on step 27's branch (merge it after step 27's).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service assimilis-accounts.service` (the accounts service now answers
+   `/v1/wahgwan/queue`; the World cache is `0.48.15`).
+3. `cd organelle/channels/wahgwan && python3 -m unittest tests.test_queue tests.test_engine`
+4. `cd ../../../controlplane && python3 -m unittest tests.test_webchat_api`
+5. `cd ../webui && ./scripts/test.sh tests/test_world_comms_queue.py tests/test_object_world_comms.py -q`
+6. In the World, open the Inbox. With two or more accounts it should open on **All channels · one queue**.
+   - Conversations that need a person should be at the top, each with its channel.
+   - Open one, then pick its account from the list: it should be the same conversation.
+   - The footer should list Outlook and Chatwoot under "coming".
+7. No nginx change. No migration. Nothing new is sent to anyone.
