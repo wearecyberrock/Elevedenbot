@@ -18293,6 +18293,12 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_manager.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/seo":
+        # The SEO checks (Open SEO · assimilated): a site audit with its own crawler, one-page checks and Lighthouse.
+        from api import world_seo
+        payload, status = world_seo.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/studio":
         # The studio (Open Higgsfield · assimilated): images and videos through the agent's own generation backends.
         from api import world_studio

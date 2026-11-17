@@ -57,6 +57,30 @@ starts a paid run.
 * **Open Higgsfield has no licence file,** so none of its code is used; the studio follows its idea in our own code
   (`NOTICE.md`).
 
+### The SEO checks (Open SEO · assimilated)
+* **Site audit.** It crawls one site from the address given and runs 53 checks on every page and on the site. It
+  stays on that host and follows robots.txt, starts from the links and then the sitemap, and stops at the page
+  limit (10, 30 or 100) or at 40 seconds. Findings come by importance (errors, warnings, notices), each with how to
+  fix it and the pages it's on, plus a health score:
+  * a page scores 100 − 15 per error − 5 per warning − 1 per notice;
+  * the site's score is the pages' average, less 10 for a site error and 3 for a site warning.
+* **One page.** The same checks on one page, with its headings, links, and the words and phrases it uses most.
+* **Speed.** Google's Lighthouse, through the free PageSpeed Insights API. The address goes to Google. Without a key,
+  every keyless caller shares one daily quota, and on 2026-11-17 it was used up. A free key from Google in
+  `PAGESPEED_API_KEY` gives the server its own quota. The key stays on the server.
+* **Only public addresses are fetched.** `POST /api/world/seo` (`webui/api/world_seo.py`) resolves each host and
+  refuses it if any of its addresses is private, loopback, link-local, multicast or reserved. It then connects to
+  the address it checked, and checks every redirect the same way. One audit runs at a time, and three page or speed
+  checks.
+* **Past checks** are kept on the server (`<STATE_DIR>/assimilis-seo.json`, 20 at most) under Earlier. The card's
+  output port carries the last result as plain text.
+* **Not here:** keyword volumes, backlinks, rank tracking, traffic and authority. They need a paid SEO data source,
+  which the original asks for.
+* **Checked:** in the built-in browser, on a scratch server running the real module.
+  * The site audit and the one-page check ran against a sample site on this machine.
+  * One live Lighthouse call reached Google and was refused for quota.
+* **Neither Open SEO is copied.** Both are MIT, but this is our own code, following their idea (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in
