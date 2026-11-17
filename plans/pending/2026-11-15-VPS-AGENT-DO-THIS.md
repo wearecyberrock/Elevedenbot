@@ -852,3 +852,11 @@ Branch `darnell/daop-6-2-sync`, stacked on step 48's. Details: `docs/SYNC.md`.
 4. Edit the same note's text in both, with one offline. When it's back, the newer text stays, and the other is
    beside it as "… (other version)", with a message saying so.
 5. No nginx change. Nothing is installed.
+
+## 50. DAOP 8.8, the design system's screenshot set (added 2026-11-17)
+Branch `darnell/daop-8-8-screenshots`, stacked on step 49's. Details: `docs/DESIGN-SYSTEM.md`, Screenshots.
+
+1. Nothing to deploy: this adds pictures under `docs/screenshots/`, the script that takes them
+   (`design/screenshots.py`, run on a Mac with Chrome, never on the VPS) and a test.
+2. `cd webui && ./scripts/test.sh tests/test_design_screenshots.py -q`
+3. No restart, no nginx change, no cache change. Nothing is installed.

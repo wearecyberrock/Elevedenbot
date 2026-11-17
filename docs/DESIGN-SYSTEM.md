@@ -221,9 +221,42 @@ tokens. Every value in it is a token; the only colour written is black, which da
   * Navigation and charts aren't components yet.
 
 ## Screenshots
-Checked in the desktop app's browser pane on 2026-11-16 (not saved in the repo):
-* the World's prompt bar, **Add object** and the brain view in the light theme, with the deep-green fills;
-* the desktop quick bar (a static preview of `app/quick.html`) with a user message, a reply, a VPS message and an
-  error, all from the tokens.
+The saved set (8.8), taken on 2026-11-17 from this checkout by `python3 design/screenshots.py`:
 
-A saved screenshot of every screen on every platform is still to do (8.8).
+| File | What it shows | Size (px) |
+|---|---|---|
+| `docs/screenshots/components-dark.png` | The component gallery (`static/design-system.html`), dark | 1280 × 2000 |
+| `docs/screenshots/components-light.png` | The same, light | 1280 × 2000 |
+| `docs/screenshots/components-phone.png` | The same at phone width | 375 × 1600 |
+| `docs/screenshots/world-dark.png` | The World, empty, dark | 1440 × 900 |
+| `docs/screenshots/world-light.png` | The same, light | 1440 × 900 |
+| `docs/screenshots/world-phone.png` | The World at phone width | 375 × 812 |
+| `docs/screenshots/devices-dark.png` | The devices page (`/devices`), signed out | 1280 × 900 |
+| `docs/screenshots/devices-phone.png` | The same at phone width | 375 × 812 |
+| `docs/screenshots/signin-dark.png` | The sign-in page (`/assimilis-login`) | 1280 × 900 |
+| `docs/screenshots/signin-phone.png` | The same at phone width | 375 × 812 |
+| `docs/screenshots/desktop-quick.png` | The desktop app's quick bar (`app/quick.html`), as a plain page | 760 × 560 |
+
+* **What's in them:** each screen's empty or signed-out state. The script serves the files itself and has no API
+  behind it, so no one's data appears. The devices page alone gets an invented list ("Sample phone", "Sample
+  laptop", "Sample tablet"), so its list shows rather than an error.
+* **To retake them:** `python3 design/screenshots.py` (or name the shots to retake). It takes about four minutes. The
+  script:
+  * serves `webui/` on a free port on 127.0.0.1, with the VPS's own paths for `/devices`, the sign-in page and the
+    desktop's pages;
+  * runs the Chrome already on the Mac, headless, with a new throwaway profile for each shot;
+  * shows each page in a frame of the shot's size and holds the shot back for a set wait (15 s for the World, so its
+    start-up finishes), then crops with `sips`. Headless Chrome won't go narrower than about 500 px, so this is also
+    how the phone shots get a true 375 px width.
+* **Seen while taking them:** at phone width the zoom controls sit just above the prompt bar, where the mascot walks,
+  and one take caught the mascot on top of them (the saved `world-phone.png` has it at the left). Left as it is, for
+  Shakir to decide.
+* **Checked by** `webui/tests/test_design_screenshots.py`: every file listed here exists at its size, and the table
+  and the script list the same shots.
+* **Not in the set:**
+  * the phone apps (none yet);
+  * the desktop app's own windows in Electron, since they need `npm install`. The quick bar here is the same page
+    without the app around it;
+  * the World with objects on it, and the brain view. Those need a signed-in World with data. They were checked by
+    hand in the browser pane on 2026-11-16 (the prompt bar, **Add object** and the brain view in the light theme), but
+    not saved.
