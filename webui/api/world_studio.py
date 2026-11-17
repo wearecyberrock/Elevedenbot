@@ -8,7 +8,12 @@ POST /api/world/studio {op: status | image | video | gallery | forget}
 * image: {prompt, aspect, seed?} makes one image. video: {prompt, aspect, duration?, resolution?} makes one video.
   Each run costs what the owner's backend charges, the same as when the agent makes one.
 * gallery: the last runs, newest first, kept in <STATE_DIR>/assimilis-studio.json (200 at most).
-* forget: {id} takes one run out of the gallery. The file stays where the backend saved it.
+* forget: {id} or {ids} takes runs out of the gallery. The file stays where the backend saved it.
+* start: {kind, prompt, aspect, resolution?, duration?, count 1-4} queues runs in the background and answers at once
+  with their jobs; jobs: {ids} says how each is doing (the card asks every 4 s); cancel: {id} stops waiting for one.
+  A run can't be stopped at the backend once it is sent, so a canceled run that still finishes goes into the gallery,
+  marked late. Failed and refused runs are kept as tiles with the reason and their settings, for a retry.
+* favorite: {ids, on} marks runs; favorites are kept past the 200-run cap.
 
 At most two runs go at once, so a double click never pays twice. A local result is shown through /api/media, which
 only serves files under the agent's own folders.
@@ -30,6 +35,10 @@ from urllib.parse import quote
 
 MAX_PROMPT = 2000
 MAX_GALLERY = 200
+MAX_FAVORITES = 500
+MAX_WAITING = 8                 # queued or running jobs at once
+DEADLINE_S = 600                # the card gives up waiting after 10 minutes
+REFUSED = re.compile(r"nsfw|safety|content polic|moderat|not allowed|refus", re.I)
 # The World's aspect names -> the image tool's three shapes. Videos take the ratio itself.
 IMAGE_SHAPE = {"1:1": "square", "16:9": "landscape", "21:9": "landscape", "4:3": "landscape", "3:2": "landscape",
                "9:16": "portrait", "4:5": "portrait", "3:4": "portrait", "2:3": "portrait",
@@ -39,6 +48,7 @@ VIDEO_RESOLUTIONS = ("480p", "720p", "1080p")
 
 _lock = threading.Lock()
 _runs = threading.BoundedSemaphore(2)
+_jobs: dict = {}                 # id -> job, in this process only (a restart loses the waiting ones)
 
 
 class StudioError(Exception):
@@ -65,7 +75,10 @@ def _write_gallery(runs: list) -> None:
     f = _state_file()
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"runs": runs[:MAX_GALLERY]}, ensure_ascii=False), encoding="utf-8")
+    favs = {r["id"] for r in [r for r in runs if r.get("fav")][:MAX_FAVORITES]}
+    rest = {r["id"] for r in [r for r in runs if not r.get("fav")][:MAX_GALLERY]}
+    runs = [r for r in runs if r["id"] in favs or r["id"] in rest]   # favorites are kept past the cap
+    tmp.write_text(json.dumps({"runs": runs}, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, f)
 
 
@@ -126,8 +139,8 @@ def _record(run: dict) -> dict:
     return run
 
 
-def _run(kind: str, fn, prompt: str, extra: dict) -> dict:
-    if not _runs.acquire(blocking=False):
+def _run(kind: str, fn, prompt: str, extra: dict, wait: float = 0) -> dict:
+    if not (_runs.acquire(timeout=wait) if wait > 0 else _runs.acquire(blocking=False)):
         raise StudioError("Two runs are going already. Wait for one to finish.")
     t0 = time.time()
     try:
@@ -153,7 +166,7 @@ def _run(kind: str, fn, prompt: str, extra: dict) -> dict:
     return _record(run)
 
 
-def make_image(body: dict) -> dict:
+def _image_call(body: dict):
     prompt = _clean_prompt(body.get("prompt"))
     aspect = str(body.get("aspect") or "1:1").strip().lower()
     shape = IMAGE_SHAPE.get(aspect)
@@ -162,11 +175,15 @@ def make_image(body: dict) -> dict:
     seed = body.get("seed")
     seed = int(seed) if isinstance(seed, (int, float)) and 0 <= int(seed) < 2 ** 31 else None
     images, _ = _tools()
-    return _run("image", lambda: images.image_generate_tool(prompt=prompt, aspect_ratio=shape, seed=seed),
-                prompt, {"aspect": aspect})
+    return (lambda: images.image_generate_tool(prompt=prompt, aspect_ratio=shape, seed=seed)), prompt, {"aspect": aspect}
 
 
-def make_video(body: dict) -> dict:
+def make_image(body: dict) -> dict:
+    fn, prompt, extra = _image_call(body)
+    return _run("image", fn, prompt, extra)
+
+
+def _video_call(body: dict):
     prompt = _clean_prompt(body.get("prompt"))
     aspect = str(body.get("aspect") or "16:9").strip()
     if aspect not in VIDEO_RATIOS:
@@ -182,23 +199,134 @@ def make_video(body: dict) -> dict:
     args = {"prompt": prompt, "aspect_ratio": aspect, "resolution": resolution}
     if duration:
         args["duration"] = duration
-    return _run("video", lambda: videos._handle_video_generate(args), prompt,
-                {"aspect": aspect, "resolution": resolution, "duration": duration or 0})
+    return (lambda: videos._handle_video_generate(args)), prompt, {"aspect": aspect, "resolution": resolution,
+                                                                   "duration": duration or 0}
+
+
+def make_video(body: dict) -> dict:
+    fn, prompt, extra = _video_call(body)
+    return _run("video", fn, prompt, extra)
+
+
+# --- background runs for the studio card ------------------------------------------------------------------------
+
+def _job_view(j: dict) -> dict:
+    out = {k: j[k] for k in ("id", "kind", "prompt", "status", "started", "error", "run") if k in j}
+    out.update(j["extra"])
+    if j["status"] in ("queued", "running") and time.time() - j["started"] > DEADLINE_S:
+        out["status"] = "timeout"
+        out["error"] = "It took over 10 minutes. If it still finishes, it goes into the gallery."
+    return out
+
+
+def _work(job_id: str, kind: str, fn, prompt: str, extra: dict) -> None:
+    with _lock:
+        _jobs[job_id]["status"] = "running"
+    try:
+        run = _run(kind, fn, prompt, extra, wait=DEADLINE_S)
+        with _lock:
+            j = _jobs[job_id]
+            late = j["status"] == "canceled"
+            j.update({"status": "canceled" if late else "done", "run": run})
+        if late:                                       # paid for anyway: keep it, marked late
+            with _lock:
+                runs = _read_gallery()
+                for r in runs:
+                    if r["id"] == run["id"]:
+                        r["late"] = True
+                _write_gallery(runs)
+    except Exception as e:                             # the backend failed or refused: a tile with the reason
+        why = str(e)[:400] if isinstance(e, StudioError) else f"The backend failed ({type(e).__name__})"
+        with _lock:
+            j = _jobs[job_id]
+            if j["status"] == "canceled":
+                return
+            j.update({"status": "failed", "error": why})
+        _record({"id": "run-" + uuid.uuid4().hex[:12], "kind": kind, "prompt": prompt, "url": "",
+                 "status": "refused" if REFUSED.search(why) else "failed", "error": why, "at": int(time.time()),
+                 **extra})
+
+
+def start(body: dict) -> dict:
+    kind = body.get("kind") if body.get("kind") in ("image", "video") else "image"
+    try:
+        count = max(1, min(4, int(body.get("count") or 1)))
+    except (TypeError, ValueError):
+        count = 1
+    with _lock:
+        waiting = sum(1 for j in _jobs.values() if j["status"] in ("queued", "running"))
+    if waiting + count > MAX_WAITING:
+        raise StudioError(f"{waiting} runs are waiting already. Wait for some to finish.")
+    out = []
+    for i in range(count):
+        b = dict(body)
+        if kind == "image" and count > 1 and not isinstance(body.get("seed"), (int, float)):
+            b["seed"] = int.from_bytes(os.urandom(4), "big") % (2 ** 31)   # a different picture each
+        fn, prompt, extra = (_image_call if kind == "image" else _video_call)(b)
+        job = {"id": "job-" + uuid.uuid4().hex[:12], "kind": kind, "prompt": prompt, "status": "queued",
+               "started": time.time(), "extra": extra}
+        with _lock:
+            _jobs[job["id"]] = job
+            for old in [k for k, v in _jobs.items() if v["status"] not in ("queued", "running")
+                        and time.time() - v["started"] > 3600]:
+                _jobs.pop(old, None)                   # finished jobs are forgotten after an hour
+        threading.Thread(target=_work, args=(job["id"], kind, fn, prompt, extra), daemon=True).start()
+        out.append(_job_view(job))
+    return {"ok": True, "jobs": out}
+
+
+def jobs(ids) -> dict:
+    ids = [str(i) for i in ids][:32] if isinstance(ids, list) else []
+    with _lock:
+        return {"jobs": [_job_view(_jobs[i]) if i in _jobs else {"id": i, "status": "lost",
+                         "error": "The server restarted while this was waiting"} for i in ids]}
+
+
+def cancel(job_id) -> dict:
+    with _lock:
+        j = _jobs.get(str(job_id or ""))
+        if not j:
+            raise StudioError("That run isn't waiting")
+        if j["status"] not in ("queued", "running"):
+            return {"ok": True, "job": _job_view(j)}
+        j["status"] = "canceled"
+        view = _job_view(j)
+    _record({"id": "run-" + uuid.uuid4().hex[:12], "kind": j["kind"], "prompt": j["prompt"], "url": "",
+             "status": "canceled", "error": "Canceled before it finished", "at": int(time.time()), **j["extra"]})
+    return {"ok": True, "job": view}
+
+
+def favorite(ids, on) -> dict:
+    want = {str(i) for i in ids} if isinstance(ids, list) else set()
+    with _lock:
+        runs = _read_gallery()
+        n = 0
+        for r in runs:
+            if r["id"] in want:
+                if on:
+                    r["fav"] = True
+                else:
+                    r.pop("fav", None)
+                n += 1
+        if on and sum(1 for r in runs if r.get("fav")) > MAX_FAVORITES:
+            raise StudioError(f"Up to {MAX_FAVORITES} favorites")
+        _write_gallery(runs)
+    return {"ok": True, "changed": n}
 
 
 def gallery(limit=60) -> dict:
     try:
-        n = max(1, min(MAX_GALLERY, int(limit)))
+        n = max(1, min(MAX_GALLERY + MAX_FAVORITES, int(limit)))
     except (TypeError, ValueError):
         n = 60
     return {"runs": _read_gallery()[:n]}
 
 
-def forget(run_id) -> dict:
-    rid = str(run_id or "")
+def forget(run_id, ids=None) -> dict:
+    want = {str(i) for i in ids} if isinstance(ids, list) and ids else {str(run_id or "")}
     with _lock:
         runs = _read_gallery()
-        kept = [r for r in runs if r.get("id") != rid]
+        kept = [r for r in runs if r.get("id") not in want]
         if len(kept) == len(runs):
             raise StudioError("That run isn't in the gallery")
         _write_gallery(kept)
@@ -219,7 +347,15 @@ def handle(body) -> tuple[dict, int]:
         if op == "gallery":
             return gallery(body.get("limit", 60)), 200
         if op == "forget":
-            return forget(body.get("id")), 200
+            return forget(body.get("id"), body.get("ids")), 200
+        if op == "start":
+            return start(body), 200
+        if op == "jobs":
+            return jobs(body.get("ids")), 200
+        if op == "cancel":
+            return cancel(body.get("id")), 200
+        if op == "favorite":
+            return favorite(body.get("ids"), bool(body.get("on"))), 200
     except StudioError as e:
         return {"error": str(e)}, 400
     except ImportError:

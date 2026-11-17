@@ -1139,3 +1139,24 @@ Branch `darnell/dictation`, on top of step 66. No nginx change, no key, nothing 
    3. Turn on **With text selected, what I say is an instruction for it** in Settings. Select a sentence, hold the
       talk keys, say `make it shorter`: the selection is replaced. With nothing selected it types as before.
    4. Stop the World's server and dictate: the words are typed as heard. A translation or an edit types nothing.
+
+## 68. The studio's gallery: Open Higgsfield · assimilated, pass 2 (added 2026-11-17)
+Branch `darnell/studio-gallery`, on top of step 67. No nginx change, no key, nothing to install.
+
+1. Pull, after step 67, and restart the World's server. `POST /api/world/studio` gains the ops `start`, `jobs`,
+   `cancel` and `favorite`; the old `image` and `video` ops are unchanged. Waiting runs are kept in memory only, so
+   a restart while runs are waiting loses them (the card says so).
+2. The World's cache is now `0.48.49`.
+3. `cd webui && ./scripts/test.sh tests/test_world_studio.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`
+4. Check in the World, on the Open Higgsfield card (expand it). Each image is billed by the server's image model, so
+   a ×4 press is four images:
+   1. Pick `16:9` and `×2`, type a prompt and press **Make the image**: two skeleton tiles in a 16:9 shape count up
+      the seconds, then turn into two different images.
+   2. Click one: the viewer shows the prompt (**Copy the prompt**), the model, when it was made and how long it took.
+      Press **★ Favorite**, then **Recreate**: the prompt and shape are back on the bar. Escape closes only the viewer.
+   3. **Favorites** shows the one favorite. Press **Select**, click one tile, shift-click another, press **Delete**:
+      the tiles go and **Undo** shows for 6 seconds. Press **Undo**: they come back.
+   4. Start a run and press **Cancel** on its tile: a "Canceled" tile appears. If the model still finishes it, the
+      image arrives marked "came after Cancel".
+   5. If the model refuses a prompt, the tile says **Refused** with the model's reason and a **Retry** button.
+   6. On a phone (375 px), the gallery and the viewer have no sideways scroll.

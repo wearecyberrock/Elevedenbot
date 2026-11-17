@@ -7966,21 +7966,74 @@
     if (!studioReady || force) {
       studioReady = Promise.all([
         assimilisApi('/api/world/studio', { op: 'status' }).catch((e) => ({ image: false, video: false, why: e.message || String(e) })),
-        assimilisApi('/api/world/studio', { op: 'gallery', limit: 60 }).catch(() => ({ runs: [] }))
+        assimilisApi('/api/world/studio', { op: 'gallery', limit: 700 }).catch(() => ({ runs: [] }))
       ]).then(([st, g]) => { studioState = st || { image: false, video: false }; studioRuns = (g && g.runs) || []; return studioState; });
     }
     return studioReady;
   }
+  // Runs go in the background (/api/world/studio start), and the card asks how they are doing every 4 s. Selection,
+  // the open viewer and the undo bar live in this page only: never saved with the canvas.
+  const studioJobs = new Map();          // job id -> { objId, job }
+  const studioUis = new Map();           // object id -> { scope, selecting, sel, last, view }
+  const studioHidden = new Set();        // deleted, waiting out the 6 s undo
+  let studioPollTimer = null, studioUndo = null;
+  const STUDIO_SCOPES = [['all', 'All'], ['image', 'Images'], ['video', 'Videos'], ['fav', 'Favorites'], ['failed', 'Failed']];
+  const STUDIO_RES = ['480p', '720p', '1080p'], STUDIO_DUR = [5, 8, 10];
+  function studioUi(obj) {
+    if (!studioUis.has(obj.id)) studioUis.set(obj.id, { scope: 'all', selecting: false, sel: new Set(), last: '', view: '' });
+    return studioUis.get(obj.id);
+  }
+  function studioRatio(a) { const m = /^(\d{1,2}):(\d{1,2})$/.exec(String(a || '')); return m ? `${m[1]} / ${m[2]}` : '1 / 1'; }
+  function studioShown(obj) {
+    const scope = studioUi(obj).scope;
+    return studioRuns.filter((r) => !studioHidden.has(r.id) && (scope === 'all' || (scope === 'fav' ? r.fav : scope === 'failed' ? !r.url : r.kind === scope && r.url)));
+  }
+  function studioRedraw() { state.objects.filter((o) => o.pluginId === 'open-higgsfield').forEach((o) => refreshObjectBody(o.id)); }
   function studioRunHtml(obj, r) {
-    const src = resolveMediaUrl(r.url);
-    const media = r.kind === 'video'
-      ? `<video src="${escHtml(src)}" muted playsinline preload="metadata" controls></video>`
-      : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}" loading="lazy">`;
+    const ui = studioUi(obj), ratio = studioRatio(r.aspect);
+    const src = r.url ? resolveMediaUrl(r.url) : '';
+    const media = !r.url
+      ? `<div class="studio-fail" style="aspect-ratio:${ratio}"><b>${r.status === 'refused' ? 'Refused' : r.status === 'canceled' ? 'Canceled' : 'Failed'}</b><span>${escHtml(r.error || 'No reason was given')}</span></div>`
+      : r.kind === 'video'
+        ? `<video src="${escHtml(src)}" muted playsinline preload="metadata" style="aspect-ratio:${ratio}"></video>`
+        : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}" loading="lazy" style="aspect-ratio:${ratio}">`;
     const when = r.at ? new Date(r.at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-    return `<figure class="studio-run">${media}<figcaption title="${escHtml(r.prompt)}">${escHtml(r.prompt)}</figcaption>
-      <div class="studio-run-meta o-muted">${escHtml([r.aspect, r.model, when].filter(Boolean).join(' · '))}</div>
-      <div class="studio-run-acts"><button class="o-btn" onclick="AssimilisWorld.studioPlace('${jsStr(obj.id)}','${jsStr(r.id)}')">Place on canvas</button>
-      <button class="o-btn" onclick="AssimilisWorld.studioForget('${jsStr(obj.id)}','${jsStr(r.id)}')" aria-label="Take out of the gallery">×</button></div></figure>`;
+    return `<figure class="studio-run${ui.sel.has(r.id) ? ' studio-sel' : ''}">
+      <button class="studio-open" aria-label="${ui.selecting ? 'Select' : 'Open'}: ${escHtml(r.prompt.slice(0, 80))}" aria-pressed="${ui.selecting ? ui.sel.has(r.id) : 'false'}" onclick="AssimilisWorld.studioTile('${jsStr(obj.id)}','${jsStr(r.id)}',event.shiftKey)">${media}</button>
+      <figcaption title="${escHtml(r.prompt)}">${escHtml(r.prompt)}</figcaption>
+      <div class="studio-run-meta o-muted">${escHtml([r.aspect, r.late ? 'came after Cancel' : '', when].filter(Boolean).join(' · '))}</div>
+      <div class="studio-run-acts">${r.url ? `<button class="o-btn" onclick="AssimilisWorld.studioPlace('${jsStr(obj.id)}','${jsStr(r.id)}')">Place on canvas</button>
+        <button class="o-btn${r.fav ? ' on' : ''}" aria-pressed="${!!r.fav}" aria-label="Favorite" onclick="AssimilisWorld.studioFav('${jsStr(obj.id)}','${jsStr(r.id)}')">★</button>`
+        : `<button class="o-btn go" onclick="AssimilisWorld.studioRetry('${jsStr(obj.id)}','${jsStr(r.id)}')">Retry</button>`}
+      <button class="o-btn" onclick="AssimilisWorld.studioDelete('${jsStr(obj.id)}','${jsStr(r.id)}')" aria-label="Take out of the gallery">×</button></div></figure>`;
+  }
+  function studioPendingHtml(obj) {
+    return [...studioJobs.values()].filter((x) => x.objId === obj.id).map(({ job }) => {
+      const secs = Math.max(0, Math.round(Date.now() / 1000 - job.started));
+      return `<figure class="studio-run studio-pending"><div class="studio-skel" style="aspect-ratio:${studioRatio(job.aspect)}"><span>${job.status === 'queued' ? 'Waiting…' : 'Making…'} ${secs} s</span></div>
+        <figcaption title="${escHtml(job.prompt)}">${escHtml(job.prompt)}</figcaption>
+        <div class="studio-run-acts"><button class="o-btn" onclick="AssimilisWorld.studioCancel('${jsStr(obj.id)}','${jsStr(job.id)}')">Cancel</button></div></figure>`;
+    }).join('');
+  }
+  function studioViewHtml(obj) {
+    const ui = studioUi(obj), r = studioRuns.find((x) => x.id === ui.view);
+    if (!r) return '';
+    const src = r.url ? resolveMediaUrl(r.url) : '';
+    const media = !r.url ? `<div class="studio-fail"><b>Failed</b><span>${escHtml(r.error || '')}</span></div>`
+      : r.kind === 'video' ? `<video src="${escHtml(src)}" controls playsinline></video>` : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}">`;
+    const facts = [['Model', r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
+      ['Made', r.at ? new Date(r.at * 1000).toLocaleString() : ''], ['Took', r.ms ? Math.round(r.ms / 1000) + ' s' : '']].filter(([, v]) => v);
+    return `<div class="studio-view" role="dialog" aria-label="The run" tabindex="-1" id="studio-view-${escHtml(obj.id)}" onkeydown="if(event.key==='Escape'){event.stopPropagation();AssimilisWorld.studioView('${jsStr(obj.id)}','')}">
+      <div class="studio-view-media">${media}</div>
+      <div class="studio-view-side"><div class="book-row"><b class="ws-grow">${r.kind === 'video' ? 'Video' : 'Image'}</b><button class="o-btn" aria-label="Close" onclick="AssimilisWorld.studioView('${jsStr(obj.id)}','')">×</button></div>
+        <div class="studio-view-prompt">${escHtml(r.prompt)}</div>
+        <button class="o-btn" onclick="AssimilisWorld.studioCopy('${jsStr(obj.id)}','${jsStr(r.id)}')">Copy the prompt</button>
+        <dl class="studio-facts">${facts.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(String(v))}</dd>`).join('')}</dl>
+        <div class="book-row">${r.url ? `<button class="o-btn" onclick="AssimilisWorld.studioDownload('${jsStr(obj.id)}','${jsStr(r.id)}')">⬇ Download</button>
+          <button class="o-btn${r.fav ? ' on' : ''}" aria-pressed="${!!r.fav}" onclick="AssimilisWorld.studioFav('${jsStr(obj.id)}','${jsStr(r.id)}')">★ Favorite</button>` : ''}
+          <button class="o-btn go" onclick="AssimilisWorld.studioRecreate('${jsStr(obj.id)}','${jsStr(r.id)}')">Recreate</button>
+          ${r.url ? `<button class="o-btn" onclick="AssimilisWorld.studioPlace('${jsStr(obj.id)}','${jsStr(r.id)}')">Place on canvas</button>` : ''}
+          <button class="o-btn" onclick="AssimilisWorld.studioDelete('${jsStr(obj.id)}','${jsStr(r.id)}')">Delete</button></div></div></div>`;
   }
   function studioHtml(obj, spec, full) {
     const kind = obj.studioKind === 'video' ? 'video' : 'image';
@@ -7989,24 +8042,74 @@
     const aspects = STUDIO_ASPECTS[kind];
     const aspect = aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0];
     const busy = studioBusy.has(obj.id);
-    const runs = studioRuns.filter((r) => r.kind === kind).slice(0, full ? 60 : 6);
+    const ui = studioUi(obj);
+    const shown = studioShown(obj), runs = shown.slice(0, full ? 700 : 6);
     const note = can === null ? 'Checking what this server can make…'
       : can ? `Uses this server's ${kind} model, the one the agent uses. Each ${kind} costs what that model charges.`
         : (kind === 'video' ? 'No video model is set up on this server. Set one up for the agent, and the studio uses it too.' : (st.why || 'No image model is set up on this server.'));
     const owner = !businessCtx || businessCtx.owner;
+    const opt = (list, sel) => list.map((v) => `<option value="${escHtml(String(v))}"${String(v) === String(sel) ? ' selected' : ''}>${escHtml(String(v))}</option>`).join('');
     return `<div class="studio${full ? ' studio-full' : ''}">
       <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to make">${['image', 'video'].map((k) =>
         `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.studioKind('${jsStr(obj.id)}','${jsStr(k)}')">${k === 'image' ? 'Image' : 'Video'}</button>`).join('')}</span>
-        <select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select></div>
+        <select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select>
+        ${kind === 'video' ? `<select class="ppu-select" aria-label="Resolution" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioRes',this.value)">${opt(STUDIO_RES, obj.studioRes || '720p')}</select>
+          <select class="ppu-select" aria-label="Seconds" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioDur',this.value)">${STUDIO_DUR.map((d) => `<option value="${d}"${d === (obj.studioDur || 5) ? ' selected' : ''}>${d} s</option>`).join('')}</select>` : ''}
+        <select class="ppu-select" aria-label="How many" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioCount',this.value)">${[1, 2, 3, 4].map((n) => `<option value="${n}"${n === (obj.studioCount || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select></div>
       <textarea class="o-input studio-prompt" id="studio-prompt-${obj.id}" rows="${full ? 4 : 3}" maxlength="2000" placeholder="Describe the ${kind} to make" oninput="AssimilisWorld.studioPrompt('${jsStr(obj.id)}',this.value)">${escHtml(obj.studioPrompt || '')}</textarea>
-      <div class="studio-go"><button class="o-btn go" ${busy || !can ? 'disabled' : ''} onclick="AssimilisWorld.studioMake('${jsStr(obj.id)}')">${busy ? 'Making…' : `Make the ${kind}`}</button>
+      <div class="studio-go"><button class="o-btn go" ${busy || !can ? 'disabled' : ''} onclick="AssimilisWorld.studioMake('${jsStr(obj.id)}')">${busy ? 'Starting…' : `Make the ${kind}`}</button>
         <span class="o-muted studio-note">${escHtml(note)}</span></div>
       ${obj.studioError ? `<div class="plug-err">${escHtml(obj.studioError)}</div>` : ''}
-      <div class="studio-grid">${runs.length ? runs.map((r) => studioRunHtml(obj, r)).join('') : `<div class="o-muted">Nothing made yet. Every ${kind} you make stays here.</div>`}</div>
+      <div class="book-row studio-scopes"><span class="proj-views" role="tablist" aria-label="Gallery">${STUDIO_SCOPES.map(([k, l]) => `<button class="o-btn${k === ui.scope ? ' on' : ''}" role="tab" aria-selected="${k === ui.scope}" onclick="AssimilisWorld.studioScope('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(l)}</button>`).join('')}</span>
+        <button class="o-btn${ui.selecting ? ' on' : ''}" aria-pressed="${ui.selecting}" onclick="AssimilisWorld.studioSelecting('${jsStr(obj.id)}')">${ui.selecting ? 'Done' : 'Select'}</button></div>
+      ${ui.selecting ? `<div class="book-row studio-selbar"><span class="o-muted">${ui.sel.size} selected · Shift-click picks a range</span>
+        <button class="o-btn" ${ui.sel.size ? '' : 'disabled'} onclick="AssimilisWorld.studioBulk('${jsStr(obj.id)}','download')">⬇ Download</button>
+        <button class="o-btn" ${ui.sel.size ? '' : 'disabled'} onclick="AssimilisWorld.studioBulk('${jsStr(obj.id)}','fav')">★ Favorite</button>
+        <button class="o-btn" ${ui.sel.size ? '' : 'disabled'} onclick="AssimilisWorld.studioBulk('${jsStr(obj.id)}','delete')">Delete</button></div>` : ''}
+      ${studioUndo ? `<div class="book-row studio-undo" role="status"><span>Took ${studioUndo.ids.length} out of the gallery.</span><button class="o-btn" onclick="AssimilisWorld.studioUndoDelete('${jsStr(obj.id)}')">Undo</button></div>` : ''}
+      <div class="studio-masonry">${studioPendingHtml(obj)}${runs.map((r) => studioRunHtml(obj, r)).join('') || (studioPendingHtml(obj) ? '' : `<div class="o-muted">Nothing here yet. Every ${kind} you make stays here.</div>`)}</div>
+      ${!full && shown.length > runs.length ? `<div class="o-muted">${shown.length - runs.length} more in full view.</div>` : ''}
+      ${studioViewHtml(obj)}
       ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
         <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
         <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
     </div>`;
+  }
+  function studioPoll() {
+    clearTimeout(studioPollTimer);
+    if (!studioJobs.size) return;
+    studioPollTimer = setTimeout(async () => {
+      let r = null;
+      try { r = await assimilisApi('/api/world/studio', { op: 'jobs', ids: [...studioJobs.keys()] }); } catch (_) { r = null; }
+      let finished = false;
+      for (const j of (r && r.jobs) || []) {
+        const x = studioJobs.get(j.id); if (!x) continue;
+        if (['queued', 'running'].includes(j.status) && Date.now() / 1000 - x.job.started < 600) { x.job = { ...x.job, ...j }; continue; }
+        studioJobs.delete(j.id); finished = true;
+        if (j.status === 'done') { const o = getObject(x.objId); if (o && j.run) { o.plugOutput = j.run.url; saveWorld(); } }
+        else if (['timeout', 'lost'].includes(j.status)) toast(j.error || 'That run took too long');
+      }
+      if (finished) await studioLoad(true);
+      studioRedraw();
+      studioPoll();
+    }, 4000);
+  }
+  async function studioStart(obj, body) {
+    studioBusy.add(obj.id);
+    obj.studioError = '';
+    refreshObjectBody(obj.id);
+    try {
+      const r = await assimilisApi('/api/world/studio', { op: 'start', ...body });
+      for (const job of r.jobs || []) studioJobs.set(job.id, { objId: obj.id, job });
+      studioPoll();
+      return true;
+    } catch (e) {
+      obj.studioError = e.message || String(e);
+      return false;
+    } finally {
+      studioBusy.delete(obj.id);
+      refreshObjectBody(obj.id);
+    }
   }
   async function studioMake(objId) {
     const obj = getObject(objId);
@@ -8015,40 +8118,39 @@
     const prompt = String(obj.studioPrompt || getPortInputData(obj.id, 'in') || '').trim();
     if (!prompt) { toast(`Describe the ${kind} first`); return; }
     const aspects = STUDIO_ASPECTS[kind];
-    studioBusy.add(obj.id);
-    obj.studioError = '';
-    refreshObjectBody(obj.id);
-    try {
-      const r = await assimilisApi('/api/world/studio', { op: kind, prompt, aspect: aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0] });
-      studioRuns.unshift(r.run);
-      obj.plugOutput = r.run.url;
-      toast(`Made the ${kind} (${Math.round((r.run.ms || 0) / 1000)} s)`);
-    } catch (e) {
-      obj.studioError = e.message || String(e);
-    } finally {
-      studioBusy.delete(obj.id);
-      refreshObjectBody(obj.id);
-      saveWorld();
-    }
+    const body = { kind, prompt, aspect: aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0], count: obj.studioCount || 1 };
+    if (kind === 'video') Object.assign(body, { resolution: obj.studioRes || '720p', duration: obj.studioDur || 5 });
+    if (await studioStart(obj, body)) saveWorld();
   }
   function studioPlace(objId, runId) {
     const obj = getObject(objId), r = studioRuns.find((x) => x.id === runId);
-    if (!obj || !r) return null;
+    if (!obj || !r || !r.url) return null;
     const x = obj.x + (obj.w || 420) + 40, y = obj.y;
     return r.kind === 'video'
       ? AssimilisWorld.spawnObject('video', x, y, { videoUrl: r.url, title: r.prompt.slice(0, 60) })
       : AssimilisWorld.spawnObject('image', x, y, { imageUrl: r.url, src: r.url, prompt: r.prompt, aspect: r.aspect || '1:1', title: r.prompt.slice(0, 60) });
   }
-  async function studioForget(objId, runId) {
+  async function studioCommitDelete() {
+    const u = studioUndo; if (!u) return;
+    clearTimeout(u.timer); studioUndo = null;
     try {
-      await assimilisApi('/api/world/studio', { op: 'forget', id: runId });
-      studioRuns = studioRuns.filter((r) => r.id !== runId);
+      await assimilisApi('/api/world/studio', { op: 'forget', ids: u.ids });
+      studioRuns = studioRuns.filter((r) => !u.ids.includes(r.id));
     } catch (e) { toast(e.message || String(e)); }
-    refreshObjectBody(objId);
+    u.ids.forEach((i) => studioHidden.delete(i));
+    studioRedraw();
+  }
+  async function studioForget(objId, runId) {
+    if (studioUndo) await studioCommitDelete();         // one undo at a time: the earlier delete goes through now
+    const ids = Array.isArray(runId) ? runId : [runId];
+    ids.forEach((i) => studioHidden.add(i));
+    studioUis.forEach((ui) => { ids.forEach((i) => ui.sel.delete(i)); if (ids.includes(ui.view)) ui.view = ''; });
+    studioUndo = { ids, timer: setTimeout(studioCommitDelete, 6000) };
+    studioRedraw();
   }
   PLUG_NATIVE.studio = {
     html: studioHtml,
-    report: (obj) => obj.plugOutput || ((studioRuns[0] && studioRuns[0].url) || ''),
+    report: (obj) => obj.plugOutput || ((studioRuns.find((r) => r.url) || {}).url || ''),
     mount: (obj) => studioLoad().then(() => refreshObjectBody(obj.id))
   };
 
@@ -20863,6 +20965,96 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     studioMake(objId) { return studioMake(objId); },
     studioPlace(objId, runId) { return studioPlace(objId, runId); },
     studioForget(objId, runId) { return studioForget(objId, runId); },
+    studioSet(objId, key, v) {
+      const o = getObject(objId); if (!o) return;
+      if (key === 'studioCount') o.studioCount = Math.max(1, Math.min(4, parseInt(v, 10) || 1));
+      else if (key === 'studioRes' && STUDIO_RES.includes(v)) o.studioRes = v;
+      else if (key === 'studioDur' && STUDIO_DUR.includes(parseInt(v, 10))) o.studioDur = parseInt(v, 10);
+      else return;
+      saveWorld();
+    },
+    studioScope(objId, k) { const o = getObject(objId); if (!o || !STUDIO_SCOPES.some(([s]) => s === k)) return; studioUi(o).scope = k; refreshObjectBody(objId); },
+    studioSelecting(objId) { const o = getObject(objId); if (!o) return; const ui = studioUi(o); ui.selecting = !ui.selecting; ui.sel.clear(); ui.last = ''; refreshObjectBody(objId); },
+    studioTile(objId, runId, shift) {
+      const o = getObject(objId); if (!o) return;
+      const ui = studioUi(o);
+      if (!ui.selecting) { ui.view = runId; refreshObjectBody(objId); const v = document.getElementById('studio-view-' + objId); if (v) v.focus(); return; }
+      const list = studioShown(o).map((r) => r.id);
+      if (shift && ui.last && list.includes(ui.last)) {
+        const [a, b] = [list.indexOf(ui.last), list.indexOf(runId)].sort((x, y) => x - y);
+        list.slice(a, b + 1).forEach((i) => ui.sel.add(i));
+      } else if (ui.sel.has(runId)) ui.sel.delete(runId); else ui.sel.add(runId);
+      ui.last = runId;
+      refreshObjectBody(objId);
+    },
+    studioView(objId, runId) { const o = getObject(objId); if (!o) return; studioUi(o).view = runId || ''; refreshObjectBody(objId); },
+    async studioFav(objId, runId, on) {
+      const ids = Array.isArray(runId) ? runId : [runId];
+      const want = on === undefined ? !(studioRuns.find((r) => r.id === ids[0]) || {}).fav : !!on;
+      try {
+        await assimilisApi('/api/world/studio', { op: 'favorite', ids, on: want });
+        studioRuns.forEach((r) => { if (ids.includes(r.id)) { if (want) r.fav = true; else delete r.fav; } });
+      } catch (e) { toast(e.message || String(e)); }
+      studioRedraw();
+    },
+    studioDownload(objId, runId) {
+      const ids = Array.isArray(runId) ? runId : [runId];
+      studioRuns.filter((r) => ids.includes(r.id) && r.url).forEach((r, i) => setTimeout(() => {
+        const a = document.createElement('a');
+        a.href = resolveMediaUrl(r.url);
+        a.download = (r.prompt.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'studio') + (r.kind === 'video' ? '.mp4' : '.png');
+        a.rel = 'noopener'; a.target = '_blank';
+        document.body.appendChild(a); a.click(); a.remove();
+      }, i * 400));
+    },
+    async studioBulk(objId, what) {
+      const o = getObject(objId); if (!o) return;
+      const ui = studioUi(o), ids = studioShown(o).map((r) => r.id).filter((i) => ui.sel.has(i));
+      if (!ids.length) return;
+      if (what === 'download') AssimilisWorld.studioDownload(objId, ids);
+      else if (what === 'fav') await AssimilisWorld.studioFav(objId, ids, true);
+      else if (what === 'delete') { ui.selecting = false; await studioForget(objId, ids); }
+    },
+    studioDelete(objId, runId) { return studioForget(objId, runId); },
+    studioUndoDelete() {
+      const u = studioUndo; if (!u) return;
+      clearTimeout(u.timer); studioUndo = null;
+      u.ids.forEach((i) => studioHidden.delete(i));
+      studioRedraw();
+    },
+    async studioCopy(objId, runId) {
+      const r = studioRuns.find((x) => x.id === runId); if (!r) return;
+      try { await navigator.clipboard.writeText(r.prompt); toast('Copied the prompt'); } catch (_) { toast('Copying was blocked by the browser'); }
+    },
+    studioRecreate(objId, runId) {
+      const o = getObject(objId), r = studioRuns.find((x) => x.id === runId);
+      if (!o || !r) return;
+      o.studioKind = r.kind === 'video' ? 'video' : 'image';
+      o.studioPrompt = r.prompt;
+      o.studioAspect = r.aspect;
+      if (r.kind === 'video') { if (STUDIO_RES.includes(r.resolution)) o.studioRes = r.resolution; if (STUDIO_DUR.includes(r.duration)) o.studioDur = r.duration; }
+      studioUi(o).view = '';
+      saveWorld(); refreshObjectBody(objId);
+      const t = document.getElementById('studio-prompt-' + objId); if (t) t.focus();
+      toast('Ready to make again: press Make');
+    },
+    async studioRetry(objId, runId) {
+      const o = getObject(objId), r = studioRuns.find((x) => x.id === runId);
+      if (!o || !r) return;
+      const body = { kind: r.kind === 'video' ? 'video' : 'image', prompt: r.prompt, aspect: r.aspect, count: 1 };
+      if (r.kind === 'video') Object.assign(body, { resolution: r.resolution || '720p', duration: r.duration || 5 });
+      if (await studioStart(o, body)) {
+        try { await assimilisApi('/api/world/studio', { op: 'forget', id: r.id }); studioRuns = studioRuns.filter((x) => x.id !== r.id); } catch (_) { /* the old tile stays */ }
+        studioRedraw();
+      }
+    },
+    async studioCancel(objId, jobId) {
+      try { await assimilisApi('/api/world/studio', { op: 'cancel', id: jobId }); } catch (e) { toast(e.message || String(e)); }
+      studioJobs.delete(jobId);
+      toast('Canceled. If the model still finishes it, it goes into the gallery.');
+      await studioLoad(true);
+      studioRedraw();
+    },
     seoKind(objId, k) { const o = getObject(objId); if (!o || !SEO_KINDS.some(([x]) => x === k)) return; o.seoKind = k; o.seoError = ''; refreshObjectBody(objId); saveWorld(); },
     seoSet(objId, field, v) {
       const o = getObject(objId); if (!o) return;
