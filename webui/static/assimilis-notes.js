@@ -9651,24 +9651,69 @@ Combine it into one answer for the owner: what the team found, the one decision 
     rt.sig = smWorldSig();
   }
 
+  // Repulsion between the dots: Coulomb, k / (d^2 + 100) (AGENTS.md section 4). Up to SM_EXACT dots every pair is
+  // computed. Above that, a Barnes-Hut quadtree treats a far group of dots as one (theta 0.7), with the same force
+  // law, so a brain of thousands of memory dots stays smooth (DAOP Phase 7; frame times in docs/BRAIN-VIEW.md).
+  const SM_EXACT = 1000, SM_THETA2 = 0.49;             // measured: below ~1000 dots every pair is faster. theta^2 < 0.5:
+                                                        // a cell is never grouped for a dot inside it
+  function smPush(p, x, y, m, k) {
+    let dx = p.x - x, dy = p.y - y, d2 = dx * dx + dy * dy;
+    if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 0.5; }
+    const d = Math.sqrt(d2), f = (k * m) / (d2 + 100);
+    p.vx += (dx / d) * f; p.vy += (dy / d) * f;
+  }
+  function smCell(x0, y0, s) { return { x0, y0, s, m: 0, sx: 0, sy: 0, kids: null, items: [] }; }
+  function smInsert(c, n, depth) {
+    c.m += 1; c.sx += n.x; c.sy += n.y;
+    if (!c.kids) {
+      if (!c.items.length || depth > 24) { c.items.push(n); return; }
+      const h = c.s / 2, old = c.items;
+      c.kids = [smCell(c.x0, c.y0, h), smCell(c.x0 + h, c.y0, h), smCell(c.x0, c.y0 + h, h), smCell(c.x0 + h, c.y0 + h, h)];
+      c.items = [];
+      old.forEach((o) => smInsertKid(c, o, depth));
+    }
+    smInsertKid(c, n, depth);
+  }
+  function smInsertKid(c, n, depth) {
+    const h = c.s / 2;
+    smInsert(c.kids[(n.x >= c.x0 + h ? 1 : 0) + (n.y >= c.y0 + h ? 2 : 0)], n, depth + 1);
+  }
+  function smForce(c, p, k) {
+    if (!c.kids) { for (const o of c.items) if (o !== p) smPush(p, o.x, o.y, 1, k); return; }
+    const cx = c.sx / c.m, cy = c.sy / c.m, dx = p.x - cx, dy = p.y - cy;
+    if (c.s * c.s < SM_THETA2 * (dx * dx + dy * dy)) { smPush(p, cx, cy, c.m, k); return; }
+    for (const kid of c.kids) if (kid.m) smForce(kid, p, k);
+  }
+  function smRepel(N, k) {
+    if (N.length <= SM_EXACT) {
+      for (let i = 0; i < N.length; i += 1) {
+        const p = N[i];
+        for (let j = i + 1; j < N.length; j += 1) {
+          const q = N[j];
+          let dx = p.x - q.x;
+          let dy = p.y - q.y;
+          let d2 = dx * dx + dy * dy;
+          if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 0.5; }
+          const d = Math.sqrt(d2);
+          const f = k / (d2 + 100);                     // Coulomb: k / (d^2 + 100)
+          const fx = (dx / d) * f;
+          const fy = (dy / d) * f;
+          p.vx += fx; p.vy += fy; q.vx -= fx; q.vy -= fy;
+        }
+      }
+      return;
+    }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of N) { if (n.x < x0) x0 = n.x; if (n.y < y0) y0 = n.y; if (n.x > x1) x1 = n.x; if (n.y > y1) y1 = n.y; }
+    const root = smCell(x0, y0, Math.max(x1 - x0, y1 - y0) + 1);
+    for (const n of N) smInsert(root, n, 0);
+    for (const n of N) smForce(root, n, k);
+  }
+
   function sysmapStep(rt) {
     const N = rt.nodes;
     const a = rt.alpha;
-    for (let i = 0; i < N.length; i += 1) {
-      const p = N[i];
-      for (let j = i + 1; j < N.length; j += 1) {
-        const q = N[j];
-        let dx = p.x - q.x;
-        let dy = p.y - q.y;
-        let d2 = dx * dx + dy * dy;
-        if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 0.5; }
-        const d = Math.sqrt(d2);
-        const f = (SM_K / (d2 + 100)) * a;          // Coulomb: k / (d^2 + 100)
-        const fx = (dx / d) * f;
-        const fy = (dy / d) * f;
-        p.vx += fx; p.vy += fy; q.vx -= fx; q.vy -= fy;
-      }
-    }
+    smRepel(N, SM_K * a);
     rt.links.forEach((l) => {
       const p = rt.byId.get(l.a);
       const q = rt.byId.get(l.b);

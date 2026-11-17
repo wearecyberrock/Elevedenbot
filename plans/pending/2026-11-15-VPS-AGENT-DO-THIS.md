@@ -653,3 +653,12 @@ Branch `darnell/daop-6-4-phone-ui`, stacked on step 32's.
 5. The desktop tray gets **Stop the agent on my phones** with its next build. With no phone paired, it says there
    was nothing to stop.
 6. Nothing is installed.
+
+## 34. DAOP Phase 7, slice 1: a brain layout that scales (added 2026-11-16)
+Branch `darnell/daop-7-brain-layout`, stacked on step 33's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.20`).
+2. `cd webui && ./scripts/test.sh tests/test_brain_layout.py -q -s`. It prints the step times on the VPS. Please add
+   them to `docs/BRAIN-VIEW.md` next to the MacBook Air's.
+3. The Assimilis Memory galaxy should look and move exactly as before: it stays under 1,000 dots.
+4. No nginx change. Nothing is installed.
