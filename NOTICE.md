@@ -36,6 +36,30 @@ license terms, which must be preserved with any copy or redistribution.
 | AppFlowy (the idea of the World's workspace: a tree of pages made of blocks, databases with grid, board, calendar and list views, filters, sorts and calculations, row pages, @ links and backlinks, comments, trash and history, templates, Markdown and CSV import and export, AI on blocks and columns; written fresh, none of its code copied, because AppFlowy is AGPL-3.0) | `webui/api/world_workspace.py`, the workspace card in `webui/static/assimilis-notes.js` | AppFlowy-IO (AppFlowy-IO/AppFlowy) | AGPL-3.0; no code taken, so nothing of theirs is shipped |
 | Cap (the idea of the World's recorder: screen and camera recording in the browser, a watch link ready when recording stops, trim and cut while playing, comments, reactions and view counts; written fresh, none of its code copied, because Cap is AGPL-3.0) | `webui/api/world_recorder.py`, the recorder card in `webui/static/assimilis-notes.js` | Cap Software, Inc. (CapSoftware/Cap) | AGPL-3.0 (camera and screen crates MIT); no code taken, so nothing of theirs is shipped. ffmpeg, when the server has it, runs as its own program (LGPL/GPL, not shipped with Assimilis) |
 
+Ideas credited (no code copied): the TPU's instruction pruning and failure-loop nudges follow TokenEconomizer
+(Aaron J. Li et al., UC Berkeley and Microsoft Research, Apache-2.0). Assimilis Desktop's abilities are a
+clean-room design from Roamies' public description (KenKaiii, AGPL-3.0); no Roamies code is used, nor any code
+from forks of it. Assimilis Desktop (`components/assimilis-desktop/`) is built with Electron and electron-builder
+(MIT), which are development dependencies and are not copied into this repository. It ships one runtime library,
+`uiohook-napi` 1.5.5 (MIT, Alexander Drozdov), used only to notice when the hold-to-talk keys are held. It contains
+**libuiohook** (Copyright (C) 2006-2023 Alexander Barker), licensed under the **GNU Lesser General Public License v3**
+(source: https://github.com/kwhat/libuiohook). It is shipped as its own replaceable native module file
+(`uiohook_napi.node`, kept outside the app archive); you may replace it with your own build of libuiohook. The LGPL
+does not extend to Assimilis's own code. The optional wake word uses `vosk-browser` 0.0.8 (Apache-2.0, Ciaran O'Reilly,
+built on Vosk/Kaldi, Apache-2.0) and downloads the `vosk-model-small-en-us-0.15` model (Apache-2.0, Alpha Cephei) when
+switched on. Without a server, the desktop can talk to Claude through the official `@anthropic-ai/sdk` 1.8.0
+(Apache-2.0, Anthropic; its dependencies `@opentelemetry/api`, `standardwebhooks` and `json-schema-to-ts` are under
+their own open licences).
+
+The Obsidian plugins are kept only so the vault opens with them in Obsidian;
+their code is not part of Assimilis and must not be copied into it.
+
+Assimilis's own changes inside a third-party folder (for example the Assimilis
+layer in `webui/static/assimilis*` and `webui/deployment/`) are covered by
+`LICENSE`.
+
+External services Assimilis can call (AGY / Google Antigravity, AI providers,
+WhatsApp, Google) are used under their own terms and are not part of this code.
 
 LICENCE CORRECTION.
 

@@ -877,6 +877,13 @@ their order, in one merge with Shakir's rollout notes above. Nothing was force-p
 2. After the last of them, the World's cache is `0.48.33` (`notes.html`, `service_worker.js`, `sw.js`).
 3. Record the rollout under this heading, the way steps 30-32 were recorded.
 
+### Rollout status (2026-11-17) — Steps 33–50
+- Rolled out together with steps 51–68 onto `main` (`f9b1c8e8`, World cache `0.48.49`; see Steps 33–68 Rollout status below).
+- Recorded VPS `test_brain_layout.py` timings in `docs/BRAIN-VIEW.md`.
+- Applied Step 33 (`phone-link` `adlk_` bearer regex) and Step 40 (`gzip` on `/assimilis/static/`) in nginx, verified `nginx -t`, and reloaded `nginx`.
+- Step 46 Puppeteer test (`node tests/test_assimilis_devices_ui.cjs`): 3 passed, 0 failed.
+- Steps 37/38 legacy headless harness tests (`test_object_world_multicanvas_zoom.py`, `test_object_world_bidirectional_ports_mutations.py`, `test_object_world_crisp_images.py`, `test_object_world_asci.py`, `test_object_world_v012_compositor_history_frames.py`): 6 passed, 7 failed (`img.getAttribute is not a function` in `updateMascotMood` mock DOM).
+
 ## 51. The UI brief, slice 1: the command deck (added 2026-11-17)
 Branch `darnell/ui-1-command-deck`, on top of the landing branch (PR #55). Details: `docs/COMMAND-DECK.md`.
 
@@ -1160,3 +1167,15 @@ Branch `darnell/studio-gallery`, on top of step 67. No nginx change, no key, not
       image arrives marked "came after Cancel".
    5. If the model refuses a prompt, the tile says **Refused** with the model's reason and a **Retry** button.
    6. On a phone (375 px), the gallery and the viewer have no sideways scroll.
+
+### Rollout status (2026-11-17) — Steps 33–68
+- **Merged onto `main` / deployed live on `/opt/assimilis` (`f9b1c8e8`):** Merged `origin/main` (`92f307ea`, NOTICE.md licensing edits) with `origin/darnell/studio-gallery` (`853083d6`, covering Steps 33–68). Fixed `NOTICE.md` auto-merge gap so both the updated licensing header/table and the `Ideas credited` / `TokenEconomizer` / `libuiohook` section are intact.
+- **nginx:** Backed up `/etc/nginx/sites-available/eleveden` to `/root/eleveden.nginx.bak.2026-11-17-studio`. Added `assimilis_book` & `assimilis_watch` limit zones, updated `location = /assimilis-link/api/phone-link` bearer regex to `"^Bearer (aph[np]|adlk)_"`, added quoted `location ~ "^/book/([A-Za-z0-9_-]{20,64})$"` and `location ~ "^/v/([A-Za-z0-9_-]{20,64})$"`, and enabled `gzip` in `location ^~ /assimilis/static/`. Verified `nginx -t` and reloaded `nginx`.
+- **Services:** Restarted `assimilis-webui.service` (World cache `0.48.49`). Verified `active` on `nginx`, `assimilis-webui`, `assimilis-accounts`, `assimilis-wahgwan-link`, `assimilis-owner-agent`, `assimilis-parallel`, and `assimilis-quantgent`.
+- **Optional dependencies (awaiting owner confirmation):** `ffmpeg` (Steps 61/65) and `edge-tts` (Step 65) are not installed on the VPS yet.
+- **Tests:**
+  - WebUI targeted re-runs after `NOTICE.md` fix (`tests/test_world_builder.py`, `tests/test_brain_layout.py`, `tests/test_world_studio.py`): **34 passed in 6.86s** (plus 327 passed / 5 skipped earlier in full 342-item DAOP/object suite; known VPS/harness items: `test_world_plugins.py` hit Linux `E2BIG` (`ARG_MAX`) passing combined `STUBS+SECTION` as `node -e` argv, `test_accessibility.py::DarkStageTests` reported `helper-glow` contrast `4.01 < 4.5` in upstream `tokens.json`).
+  - `node tests/test_assimilis_devices_ui.cjs`: **3 passed, 0 failed**.
+  - Desktop tests (`test/voicetype.test.js`, `test/dictate.test.js`): **14 passed, 0 failed** (`NODE_PATH` not populated in `components/assimilis-desktop` so `@anthropic-ai/sdk` test skipped/failed when running `test/*.test.js`).
+  - Quantgent tests (`tests/robust-stats.test.js`, `tests/pattern-evidence.test.js`, `tests/test_quantgent_workstation.js`, `tests/test_quantgent_imports_and_context.js`, `tests/test_quantgent_research.js` with `NODE_PATH=/opt/assimilis/components/quantgent/releases/0.4.0-preview.1/node_modules`): **19 passed, 0 failed**.
+- **Live HTTP checks:** `gzip` `assimilis-notes.js?v=0.48.49` = `404,975` bytes; `GET /book/aaaaaaaaaaaaaaaaaaaaaaaa` = `404`; `GET /v/aaaaaaaaaaaaaaaaaaaaaaaa` = `404`; `POST /assimilis-link/api/phone-link` (no bearer) = `401`; `GET /assimilis/static/design-system.html` = `200`.
