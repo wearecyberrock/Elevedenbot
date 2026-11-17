@@ -30,9 +30,10 @@
       "id": "voicestudio", "software": "VoiceStudio", "name": "VoiceStudio · assimilated", "repo": "https://github.com/debpalash/VoiceStudio",
       "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "ElevenLabs", "runs": "either",
       "tagline": "Local AI voice: cloning, voice design, dubbing, transcription and audiobooks",
-      "does": ["Voice cloning and design", "Video dubbing", "Transcription", "Audiobooks"],
-      "glyph": "mic", "color": "#9d8ec7",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+      "does": ["Voice gallery and profiles", "Stories and audiobooks with many voices", "Transcripts, captions and dubs"],
+      "glyph": "mic", "color": "#9d8ec7", "native": "voice",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
+      "licence_note": "VoiceStudio is AGPL-3.0, so none of its code is in Assimilis. Its Assimilis version (the voice gallery, profiles, multi-voice stories, transcripts with SRT, dubs and exports) is our own code using the server's speech engine; voice cloning, voice design and offline models are in the original."
     },
     {
       "id": "open-seo", "software": "Open SEO", "name": "Open SEO · assimilated", "repo": "https://github.com/every-app/open-seo",

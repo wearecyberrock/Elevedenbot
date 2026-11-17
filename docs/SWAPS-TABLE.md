@@ -25,7 +25,7 @@ guessed." This is that table. It is the starting count; each change that moves a
 |---|---|---|---|---|---|---|---|---|---|
 | Roamies (our fork) | the desktop companion | AGPL-3.0 | clean rewrite (the desktop app) | 17 | 7 | 1 | 25 | **82%** | 2 |
 | Open Higgsfield | Higgsfield | none | code in | 4 | 8 | 7 | 19 | **42%** | 9.1 |
-| VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 3 | 6 | 14 | 23 | **26%** | 14.7 |
+| VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 7 | 9 | 7 | 23 | **50%** | 9.2 |
 | openseo | Semrush | MIT | code in | 1 | 5 | 16 | 22 | **16%** | 16.3 |
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite, or plugin | 2 | 14 | 8 | 24 | **37%** | 12.6 |
 | OpenWhispr | Wispr Flow | MIT | code in | 5 | 7 | 9 | 21 | **40%** | 10.4 |
@@ -33,13 +33,13 @@ guessed." This is that table. It is the starting count; each change that moves a
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
-| **All ten** | | | | **68** | **80** | **82** | **230** | **46%** | |
+| **All ten** | | | | **72** | **83** | **75** | **230** | **49%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** openseo (16%), VoiceStudio (26%), AppFlowy (37%), OpenWhispr (40%), Open Higgsfield (42%),
-Chatwoot (44%), Cal.com (47%), OpenProject (59%), Cap (68%), Roamies (82%).
+**Worst gap first:** openseo (16%), AppFlowy (37%), OpenWhispr (40%), Open Higgsfield (42%), Chatwoot (44%),
+Cal.com (47%), VoiceStudio (50%), OpenProject (59%), Cap (68%), Roamies (82%).
 
 ## What the count corrected
 * **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
@@ -196,28 +196,28 @@ Not counted, and not in Roamies: Assimilis also has a wake word (`D/main.js:1586
 | 5 | Pick the engine and download only the models you want (Model Manager) | partial | Settings stores one engine of three (`webui/api/config.py:13402`, `tts_engine`). Missing: a model manager, downloads, the other engines. |
 | 6 | Many languages (README: 646) | partial | Edge neural voices are chosen by locale (`assimilis-notes.js:19436-19442`, names like `en-GB-RyanNeural`); desktop personas are English only (`brain.js:18-23`). Speech-to-text takes a language hint in the agent's STT config (`ElevEden Platform/eden-agent/tools/transcription_tools.py:102-106`). Far short of the engines' range. |
 | 7 | Speed and pitch controls for generated speech | done | Rate and pitch are accepted and checked by `/api/tts` (`routes.py:24299-24300`, `_normalize_tts_prosody` at `routes.py:24034`); Settings has a speed slider (`assimilis-notes.js:17740`, `tts_rate` at `config.py:13404`). |
-| 8 | Audio quality and export controls (16/24/32-bit WAV, mastering, sampling steps) | missing | `/api/tts` returns the engine's audio as is (MP3 for ElevenLabs, `routes.py:24449`). No format or quality choice. |
-| 9 | Expressive tags in the script: pauses, laughter, sighs, breaths, per-line emotion | missing | Text goes to the engine unchanged. No tag handling. |
-| 10 | Saved voice profiles you pick and reuse | partial | One saved voice name (`config.py:13403`, `tts_voice`) and the desktop's persona list (`brain.js:18-23`) plus a pasted Fish voice id. Missing: named profiles with their own settings, seeds or references. |
-| 11 | Voice gallery: browse by age, gender, accent and language, preview, star favorites | partial | The desktop offers five personas to choose from (`brain.js:18-23`). No browsing by traits, no preview page, no favorites. |
-| 12 | Video dubbing: translate and re-speak a video, timed to the original, with an editable transcript | missing | No dubbing or translation of audio or video. |
+| 8 | Audio quality and export controls (16/24/32-bit WAV, mastering, sampling steps) | partial | The voice studio exports MP3 or 16-, 24- or 32-bit WAV, with an optional loudness pass (`loudnorm`, 48 kHz) (`webui/api/world_voice.py:51-52`, export at `webui/api/world_voice.py:785-800`; picker at `webui/static/assimilis-notes.js:9406`). Missing: sampling steps and other model settings (no local model). |
+| 9 | Expressive tags in the script: pauses, laughter, sighs, breaths, per-line emotion | partial | Scripts take pauses and breaths (`[pause]`, `[pause 2s]`, `[long pause]`, `[breath]`, `webui/api/world_voice.py:50`) and a mood per line, which sets speed and pitch (`webui/api/world_voice.py:48-49`, parsed in `parse_script` at `webui/api/world_voice.py:268`). Missing: laughter, sighs and real emotion, which need an expressive model. |
+| 10 | Saved voice profiles you pick and reuse | done | Named voice profiles with their own voice, speed and pitch, saved, edited and deleted in the voice studio (`profile_save` at `webui/api/world_voice.py:227`, card at `webui/static/assimilis-notes.js:9367`); stories pick a profile per speaker. |
+| 11 | Voice gallery: browse by age, gender, accent and language, preview, star favorites | partial | The voice studio's gallery lists every Edge voice by language and gender, with search, a preview and starred favourites (`webui/static/assimilis-notes.js:9367`, `voice_list` at `webui/api/world_voice.py:191`, favourites at `webui/api/world_voice.py:725-727`). Missing: browsing by age, which the voice list doesn't give. |
+| 12 | Video dubbing: translate and re-speak a video, timed to the original, with an editable transcript | partial | Upload a video or audio file, edit the timed transcript, then dub it: the model translates each piece, the voice says it at its time, and a video comes back with the new sound (`translate` at `webui/api/world_voice.py:473`, `_render_dub` at `webui/api/world_voice.py:496`; card at `webui/static/assimilis-notes.js:9432`). Missing: matching each original speaker's voice, and lip timing finer than the pieces. |
 | 13 | Dictation widget: speak into any app | done | Hold-to-talk with the words typed at the cursor in any app (`components/assimilis-desktop/main.js:1008-1010`, `lib/voicetype.js:38-60`, chord in `lib/talk.js:27-48`); the overlay shows what it heard (`main.js:1011`). |
-| 14 | Transcribe an audio file, with timings and SRT or text export | partial | `/api/transcribe` takes an uploaded file and returns the transcript text (`webui/api/upload.py:513-552`); the World uses it for the mic only (`assimilis-notes.js:4255`). Missing: timings, SRT export, a file-drop screen, a history of results. |
+| 14 | Transcribe an audio file, with timings and SRT or text export | done | Upload any audio or video file (in 4 MB pieces, `webui/static/assimilis-notes.js:9506`); it is cut into 15-second pieces and transcribed with times (`_render_transcript` at `webui/api/world_voice.py:441`), edited on screen, and downloaded as SRT or text (`srt` at `webui/api/world_voice.py:426`). Every transcript stays in the library. |
 | 15 | Speaker diarization (who said what) | missing | No speaker labels anywhere in the STT path (`upload.py:540-552` returns one string). |
 | 16 | Vocal isolation (separate voice from background) | missing | Nothing in this repo. |
-| 17 | Stories and audiobooks: multi-voice scripts, chapters, long-form render, resume | missing | Replies are read aloud in short pieces (`assimilis-notes.js:4365` caps at 4000 characters; the desktop splits sentences, `lib/voice.js:6-30`), not a long-form renderer. |
-| 18 | Batch queue and watch folders for dubbing and narration | missing | The World has scheduled jobs for agents, none for audio. |
+| 17 | Stories and audiobooks: multi-voice scripts, chapters, long-form render, resume | done | Stories: `# Chapter` headings, `Name:` lines for each speaker, long scripts split into pieces, one file per chapter plus the whole, and a render that keeps pieces already made when it resumes (`parse_script` at `webui/api/world_voice.py:268`, `_render_narration` at `webui/api/world_voice.py:371`; card at `webui/static/assimilis-notes.js:9418`). |
+| 18 | Batch queue and watch folders for dubbing and narration | partial | Stories, transcripts and dubs wait in one queue that a single worker runs in order, with cancel (`work_once` at `webui/api/world_voice.py:553`, `_kick` at `webui/api/world_voice.py:580`). Missing: watch folders. |
 | 19 | Reusable workflows over many inputs (Speak, Convert, Transcribe, Translate, Normalize steps) | missing | The World canvas has an Audio object (`assimilis-notes.js:14443`, `buildAudioBodyHtml`) and wires, but no speech steps to chain. |
 | 20 | Local speech API other tools can use (OpenAI-compatible `/v1/audio/speech`, streaming) | partial | `/api/tts` and `/api/transcribe` exist with login and a 2 s rate limit (`routes.py:24403-24405`), but they are the World's own routes, not the OpenAI shape, and not streamed. |
 | 21 | MCP server so agents can call speech | missing | `webui/api/mcp_runtime.py` is a view of the agent's MCP client side; Assimilis does not offer speech as an MCP tool. |
-| 22 | Projects library: save and reopen dubs, stories, voices, transcripts | missing | The World saves canvases, not speech projects. |
-| 23 | AI watermark on generated audio | missing | None. |
+| 22 | Projects library: save and reopen dubs, stories, voices, transcripts | done | The voice studio's library keeps every story, transcript and dub with its files, to reopen, make again or delete (`webui/static/assimilis-notes.js:9448`, `state` at `webui/api/world_voice.py:637`). |
+| 23 | AI watermark on generated audio | partial | Every file the voice studio makes carries an "AI-generated speech (Assimilis)" tag in its metadata (`webui/api/world_voice.py:47`, written at `webui/api/world_voice.py:365`, `webui/api/world_voice.py:544` and `webui/api/world_voice.py:800`). Missing: a watermark you can hear or detect after re-encoding. |
 
-**Count:** done 3 · partial 6 · missing 14 · total 23 · **score 26%**
+**Count:** done 7 · partial 9 · missing 7 · total 23 · **score 50%** (26% before the voice studio, 2026-11-17)
 
-**Biggest gaps** (in order): (1) voice cloning and voice design (rows 1, 2); (2) speech models that run on the owner's own machine (row 4); (3) video dubbing with translation (row 12); (4) stories and audiobooks, and batch work (rows 17, 18); (5) diarization and timed transcripts with SRT (rows 14, 15).
+**Biggest gaps** (in order): (1) voice cloning and voice design (rows 1, 2); (2) speech models that run on the owner's own machine (row 4), which rows 1, 2, 8 and 9 also wait on; (3) diarization and vocal isolation (rows 15, 16); (4) speech steps for the World's workflows and an MCP speech tool (rows 19, 21). Each of these needs a local model installed, which this Mac may not do.
 
-**Plugin card:** `voicestudio` in `webui/static/assimilis-plugins.json:30` (`comes_in: plugin`) opens the original's own page when the owner runs VoiceStudio somewhere and types its address; nothing was run here, so it is not counted.
+**Plugin card:** `voicestudio` in `webui/static/assimilis-plugins.json:30` (`comes_in: plugin`, `"native": "voice"`) now opens the voice studio, written fresh in Assimilis (`webui/api/world_voice.py`, card `PLUG_NATIVE.voice` in `webui/static/assimilis-notes.js:9534`); the owner can still type the address of their own VoiceStudio under "Run your own VoiceStudio instead". No VoiceStudio code was copied: it is AGPL-3.0.
 
 ### OpenSEO (duckduckdeploy/openseo)
 - Replaces: Semrush

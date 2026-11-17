@@ -16235,6 +16235,22 @@ def _recorder_stt():
     return transcribe_audio
 
 
+def _world_voice_speak(text: str, voice: str, rate: str, pitch: str) -> bytes:
+    """The voice studio's speech: Edge voices, as /api/tts uses (webui/api/world_voice.py checks the voice)."""
+    import edge_tts
+    audio = bytearray()
+    for chunk in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).stream_sync():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            audio.extend(chunk["data"])
+    return bytes(audio)
+
+
+def _world_voice_list() -> list:
+    import asyncio
+    import edge_tts
+    return asyncio.run(edge_tts.list_voices())
+
+
 def _recorder_reply(handler, result) -> bool:
     from api import world_recorder
     if result[0] == "file":
@@ -16251,6 +16267,15 @@ def handle_get(handler, parsed) -> bool:
         from api import world_recorder
         return _recorder_reply(handler, world_recorder.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query),
                                                                   _recorder_viewer(handler)))
+    # The voice studio's files (signed in: this path is not public).
+    if parsed.path == "/api/world/voice/file":
+        from api import world_recorder, world_voice
+        q = parse_qs(parsed.query)
+        found = world_voice.file_of((q.get("p") or [""])[0], (q.get("f") or [""])[0])
+        if not found:
+            return j(handler, {"error": "Not found"}, status=404)
+        return world_recorder.send_file(handler, found[0], found[1], None,
+                                        found[0].name if (q.get("download") or [""])[0] == "1" else None)
     # The owner's player and downloads for the recorder (signed in: this path is not public).
     if parsed.path.startswith("/api/world/recorder/"):
         from api import world_recorder
@@ -18277,6 +18302,23 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/transcribe":
         return handle_transcribe(handler)
 
+    if parsed.path == "/api/world/voice/upload":
+        # A piece of a file to transcribe in the voice studio (raw bytes, in order; webui/api/world_voice.py).
+        from api import world_voice
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > world_voice.MAX_CHUNK:
+            handler.close_connection = True
+            return j(handler, {"error": "That piece is too big"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        q = parse_qs(parsed.query)
+        try:
+            return j(handler, world_voice.put_chunk((q.get("id") or [""])[0], (q.get("seq") or [""])[0], raw))
+        except world_voice.VoiceError as e:
+            return j(handler, {"error": str(e)}, status=400)
+
     if parsed.path == "/api/world/recorder/chunk":
         # A piece of a recording from the World's recorder (raw bytes, in order; webui/api/world_recorder.py).
         from api import world_recorder
@@ -18400,6 +18442,16 @@ def handle_post(handler, parsed) -> bool:
         # Booking pages (Cal.com · assimilated): the owner's event types, hours and bookings.
         from api import world_booking
         payload, status = world_booking.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/voice":
+        # The voice studio (VoiceStudio · assimilated): voices, stories, transcripts and dubs.
+        from api import world_voice
+        import importlib.util
+        edge = importlib.util.find_spec("edge_tts") is not None  # optional (requirements.txt); without it, say so
+        payload, status = world_voice.handle(body, speak=_world_voice_speak if edge else None,
+                                             voices=_world_voice_list if edge else None,
+                                             stt=_recorder_stt(), llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/projects":

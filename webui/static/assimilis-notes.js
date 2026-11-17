@@ -9323,6 +9323,219 @@
     },
     mount: (obj) => projLoad().then(() => refreshObjectBody(obj.id))
   };
+  // The voice studio (VoiceStudio · assimilated, our own code): a gallery of the server's voices with favourites and
+  // named profiles, multi-voice stories with chapters (rendered in the background, resumed where they stopped),
+  // transcripts of uploaded files with SRT, dubs into another language, exports, and a library (/api/world/voice).
+  let vsState = null, vsReady = null, vsVoices = null, vsPollTimer = null;
+  const vsBusy = new Set();              // in this page only: never saved with the canvas
+  const vsFull = new Map();              // open projects' full records (scripts, segments)
+  const VS_TABS = [['voices', 'Voices'], ['stories', 'Stories'], ['transcribe', 'Transcribe & dub'], ['library', 'Library']];
+  const VS_KIND = { narration: 'Story', transcript: 'Transcript', dub: 'Dub' };
+  const VS_STATUS = { draft: 'not made yet', queued: 'waiting its turn', working: 'making it…', done: 'ready', error: 'stopped', uploading: 'uploading…' };
+  function vsLoad(force) {
+    if (!vsReady || force) {
+      vsReady = assimilisApi('/api/world/voice', { op: 'state' })
+        .then((st) => { vsState = st; vsPoll(); })
+        .catch((e) => { vsState = { profiles: [], favourites: [], projects: [], error: e.message || String(e) }; });
+    }
+    return vsReady;
+  }
+  function vsRedraw() { state.objects.filter((o) => o.pluginId === 'voicestudio').forEach((o) => refreshObjectBody(o.id)); }
+  // While something is being made, look again every 3 s and redraw only when it changed.
+  function vsPoll() {
+    clearTimeout(vsPollTimer);
+    if (!((vsState && vsState.projects) || []).some((p) => p.status === 'queued' || p.status === 'working')) return;
+    vsPollTimer = setTimeout(async () => {
+      const before = JSON.stringify(vsState.projects);
+      await vsLoad(true);
+      if (JSON.stringify(vsState.projects) !== before) {
+        for (const p of vsState.projects) if (vsFull.has(p.id) && p.status === 'done') await vsOpenFull(p.id);
+        vsRedraw();
+      }
+    }, 3000);
+  }
+  async function vsOpenFull(pid) {
+    try { const r = await assimilisApi('/api/world/voice', { op: 'project', id: pid }); vsFull.set(pid, r.project); } catch (e) { vsFull.delete(pid); }
+  }
+  function vsUrl(pid, f, download) { return apiRoot() + 'api/world/voice/file?p=' + encodeURIComponent(pid) + '&f=' + encodeURIComponent(f) + (download ? '&download=1' : ''); }
+  function vsProfiles() { return (vsState && vsState.profiles) || []; }
+  function vsProfileSelect(obj, id, sel, blank) {
+    return `<select class="ppu-select" id="${id}" aria-label="Voice">${projOptions(vsProfiles().map((p) => [p.id, p.name]), sel, blank)}</select>`;
+  }
+  function vsSigned(n, unit) { n = Number(n) || 0; return (n > 0 ? '+' : '') + n + unit; }
+  function vsTime(s) { s = Math.max(0, Math.round(Number(s) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  function vsVoicesHtml(obj) {
+    const f = obj.vsFilter || {}, favs = new Set((vsState.favourites) || []);
+    if (!vsVoices) return '<div class="o-muted">Loading the voices…</div>';
+    const langs = [...new Set(vsVoices.map((v) => v.language).filter(Boolean))].sort();
+    const q = String(f.q || '').toLowerCase();
+    const list = vsVoices.filter((v) => (!f.lang || v.language === f.lang) && (!f.gender || v.gender === f.gender) && (!f.fav || favs.has(v.name))
+      && (!q || (v.label + ' ' + v.language + ' ' + v.personalities.join(' ') + ' ' + v.categories.join(' ')).toLowerCase().includes(q)));
+    const edit = vsProfiles().find((p) => p.id === obj.vsProfile) || (obj.vsProfile === 'new' ? { id: '', name: '', voice: obj.vsVoicePick || '', rate: 0, pitch: 0 } : null);
+    const id = (x) => `vs-${x}-${obj.id}`;
+    return `<div class="book-list"><b>Your voices</b>${vsProfiles().length ? vsProfiles().map((p) => `<div class="proj-card"><span><b>${escHtml(p.name)}</b> <span class="o-muted">${escHtml(p.voice)} · speed ${escHtml(vsSigned(p.rate, '%'))} · pitch ${escHtml(vsSigned(p.pitch, ' Hz'))}</span></span>
+        <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsPreview('${jsStr(obj.id)}','','${jsStr(p.id)}')">▶ Hear</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsProfile','${jsStr(p.id)}')">Edit</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsDelete('${jsStr(obj.id)}','profile_delete','${jsStr(p.id)}')">Delete</button></span></div>`).join('') : '<div class="o-muted">No voices yet: pick one below and make it yours.</div>'}
+      <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsProfile','new')">+ Voice profile</button></div>
+      ${edit ? `<div class="book-edit"><div class="book-row"><label>Name <input class="o-input" id="${id('pname')}" maxlength="60" value="${escHtml(edit.name)}" placeholder="Narrator"></label>
+        <label>Voice <select class="ppu-select" id="${id('pvoice')}">${projOptions(vsVoices.map((v) => [v.name, `${favs.has(v.name) ? '★ ' : ''}${v.label}, ${v.language} (${v.gender})`]).sort((a, b) => (b[1].startsWith('★') - a[1].startsWith('★'))), edit.voice)}</select></label></div>
+        <div class="book-row"><label>Speed <input type="range" id="${id('prate')}" min="-50" max="100" step="5" value="${Number(edit.rate) || 0}"></label>
+        <label>Pitch <input type="range" id="${id('ppitch')}" min="-50" max="50" step="1" value="${Number(edit.pitch) || 0}"></label></div>
+        <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.vsSaveProfile('${jsStr(obj.id)}','${jsStr(edit.id)}')">Save</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsPreviewForm('${jsStr(obj.id)}')">▶ Hear it</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsProfile','')">Close</button></div></div>` : ''}
+      <div class="book-row"><input class="o-input" aria-label="Search voices" placeholder="Search: name, language, friendly, news…" value="${escHtml(f.q || '')}" onchange="AssimilisWorld.vsFilter('${jsStr(obj.id)}','q',this.value)">
+        <select class="ppu-select" aria-label="Language" onchange="AssimilisWorld.vsFilter('${jsStr(obj.id)}','lang',this.value)">${projOptions(langs.map((l) => [l, l]), f.lang, 'Every language')}</select>
+        <select class="ppu-select" aria-label="Voice" onchange="AssimilisWorld.vsFilter('${jsStr(obj.id)}','gender',this.value)">${projOptions([['Female', 'Female'], ['Male', 'Male']], f.gender, 'Any voice')}</select>
+        <label class="book-check"><input type="checkbox"${f.fav ? ' checked' : ''} onchange="AssimilisWorld.vsFilter('${jsStr(obj.id)}','fav',this.checked)"> Favourites</label></div>
+      <div class="o-muted">${list.length} of ${vsVoices.length} voices${list.length > 60 ? ': the first 60 shown, search to narrow' : ''}.</div>
+      <div class="vs-voices">${list.slice(0, 60).map((v) => `<div class="proj-card"><span><b>${escHtml(v.label)}</b> <span class="o-muted">${escHtml(v.language)} · ${escHtml(v.gender)}${v.personalities.length ? ' · ' + escHtml(v.personalities.join(', ')) : ''}</span></span>
+        <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsPreview('${jsStr(obj.id)}','${jsStr(v.name)}','')">▶ Hear</button>
+        <button class="o-btn" aria-pressed="${favs.has(v.name)}" aria-label="${favs.has(v.name) ? 'Remove from favourites' : 'Add to favourites'}" onclick="AssimilisWorld.vsFav('${jsStr(obj.id)}','${jsStr(v.name)}',${favs.has(v.name) ? 'false' : 'true'})">${favs.has(v.name) ? '★' : '☆'}</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsUseVoice('${jsStr(obj.id)}','${jsStr(v.name)}')">Make a profile</button></span></div>`).join('')}</div>`;
+  }
+  function vsOutputsHtml(p) {
+    const outs = p.outputs || [], exports = p.exports || [];
+    if (!outs.length) return '';
+    return `<div class="book-list">${outs.map((o) => `<div class="proj-card vs-out"><b>${escHtml(o.title)}</b>
+        ${/\.(mp3|wav)$/.test(o.file) ? `<audio controls preload="none" src="${escHtml(vsUrl(p.id, o.file))}"></audio>` : /\.mp4$/.test(o.file) ? `<video controls preload="none" class="vs-video" src="${escHtml(vsUrl(p.id, o.file))}"></video>` : ''}
+        <a class="o-btn" href="${escHtml(vsUrl(p.id, o.file, true))}">Download</a></div>`).join('')}
+      ${exports.length ? `<div class="book-row">${exports.map((f) => `<a class="o-btn" href="${escHtml(vsUrl(p.id, f, true))}">${escHtml(f)}</a>`).join('')}</div>` : ''}</div>`;
+  }
+  function vsExportHtml(obj, p) {
+    if (!(p.outputs || []).some((o) => o.file.endsWith('.mp3'))) return '';
+    return `<div class="book-row"><select class="ppu-select" id="vs-fmt-${obj.id}" aria-label="Format">${projOptions([['mp3', 'MP3'], ['wav16', 'WAV 16-bit'], ['wav24', 'WAV 24-bit'], ['wav32', 'WAV 32-bit']], 'wav16')}</select>
+      <label class="book-check"><input type="checkbox" id="vs-master-${obj.id}"> Even out the loudness</label>
+      <button class="o-btn" ${vsState.ffmpeg ? '' : 'disabled title="Needs ffmpeg on the server"'} onclick="AssimilisWorld.vsExport('${jsStr(obj.id)}','${jsStr(p.id)}')">Export</button></div>`;
+  }
+  function vsStatusHtml(obj, p) {
+    const prog = p.progress && p.progress.total ? ` ${p.progress.done} of ${p.progress.total}` : '';
+    return `<div class="book-row"><span class="vs-status vs-${escHtml(p.status)}">${escHtml(VS_STATUS[p.status] || p.status)}${p.status === 'working' ? escHtml(prog) : ''}</span>
+      ${p.status === 'queued' || p.status === 'working' ? `<button class="o-btn" onclick="AssimilisWorld.vsAct('${jsStr(obj.id)}','cancel','${jsStr(p.id)}')">Cancel</button>` : ''}
+      ${p.error && p.status !== 'done' ? `<span class="plug-err">${escHtml(p.error)}</span>` : ''}</div>`;
+  }
+  function vsStoryHtml(obj, p) {
+    const full = vsFull.get(p.id);
+    if (!full) return '<div class="o-muted">Opening…</div>';
+    const id = (x) => `vs-${x}-${obj.id}`, busy = p.status === 'queued' || p.status === 'working';
+    return `<div class="book-edit"><label>Title <input class="o-input" id="${id('title')}" maxlength="120" value="${escHtml(full.title || '')}"></label>
+      <label>Script <textarea class="o-input vs-script" id="${id('script')}" rows="${obj.vsBig ? 18 : 9}" maxlength="200000" placeholder="# Chapter one&#10;Ann: (excited) We made it! [pause 1s]&#10;The room went quiet.">${escHtml(full.script || '')}</textarea></label>
+      <div class="o-muted">"# Title" starts a chapter. "Name: words" is a speaker. Moods at the start of a line: ${escHtml(((vsState.moods) || []).map((m) => '(' + m + ')').join(' '))}. Pauses: [pause], [pause 2s], [long pause], [breath].${(p.unsupported || []).length ? ` Skipped tags the voice can't do: ${escHtml(p.unsupported.map((t) => '[' + t + ']').join(' '))}.` : ''}</div>
+      <div class="book-row"><label>Narrator ${vsProfileSelect(obj, id('narrator'), full.profile, 'Pick a voice')}</label>
+        ${(full.speakers || []).map((s, i) => `<label>${escHtml(s)} <select class="ppu-select" id="${id('cast' + i)}" data-speaker="${escHtml(s)}">${projOptions(vsProfiles().map((x) => [x.id, x.name]), (full.cast || {})[s], 'The narrator')}</select></label>`).join('')}</div>
+      <div class="book-row"><button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.vsSaveStory('${jsStr(obj.id)}','${jsStr(p.id)}',false)">Save</button>
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.vsSaveStory('${jsStr(obj.id)}','${jsStr(p.id)}',true)">Save and make it</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsOpen','')">Close</button></div>
+      ${vsStatusHtml(obj, p)}${vsOutputsHtml(p)}${vsExportHtml(obj, p)}</div>`;
+  }
+  function vsSegmentsHtml(obj, p) {
+    const full = vsFull.get(p.id);
+    if (!full) return '<div class="o-muted">Opening…</div>';
+    const segs = full.segments || [], id = (x) => `vs-${x}-${obj.id}`;
+    const dubs = (vsState.projects || []).filter((x) => x.kind === 'dub' && x.source_project === p.id);
+    return `<div class="book-edit">${vsStatusHtml(obj, p)}
+      ${segs.length ? `<div class="vs-segs">${segs.map((s, i) => `<label class="vs-seg"><span class="o-muted">${vsTime(s.start)}–${vsTime(s.end)}${s.source_text ? ' · ' + escHtml(s.source_text) : ''}</span>
+        <textarea class="o-input" rows="2" id="${id('seg' + i)}" maxlength="2000">${escHtml(s.text)}</textarea></label>`).join('')}</div>
+        <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsSaveSegments('${jsStr(obj.id)}','${jsStr(p.id)}')">Save the words</button>
+        ${p.kind === 'dub' ? `<button class="o-btn go" onclick="AssimilisWorld.vsAct('${jsStr(obj.id)}','render','${jsStr(p.id)}')">Make the dub again</button>` : ''}</div>` : ''}
+      ${vsOutputsHtml(p)}${p.kind === 'dub' ? vsExportHtml(obj, p) : ''}
+      ${p.kind === 'transcript' && segs.length ? `<div class="book-row"><b>Dub it</b><input class="o-input proj-narrow" id="${id('lang')}" maxlength="40" placeholder="French" aria-label="Language">
+        ${vsProfileSelect(obj, id('dubvoice'), '', 'Pick a voice')}<button class="o-btn go" onclick="AssimilisWorld.vsDub('${jsStr(obj.id)}','${jsStr(p.id)}')">Dub</button></div>
+        <div class="o-muted">The model translates the words, then the voice says each piece at its time.</div>${dubs.length ? `<div class="o-muted">Dubs made from this: ${dubs.map((d) => escHtml(d.title)).join(', ')}</div>` : ''}` : ''}
+      <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsOpen','')">Close</button></div></div>`;
+  }
+  function vsListHtml(obj, kinds, empty) {
+    const list = ((vsState.projects) || []).filter((p) => kinds.includes(p.kind));
+    if (!list.length) return `<div class="o-muted">${escHtml(empty)}</div>`;
+    return `<div class="book-list">${list.map((p) => `<div class="proj-card${obj.vsOpen === p.id ? ' vs-on' : ''}"><span><b>${escHtml(p.title || 'Untitled')}</b> <span class="o-muted">${escHtml(VS_KIND[p.kind] || p.kind)} · ${escHtml(VS_STATUS[p.status] || p.status)}${p.duration ? ' · ' + vsTime(p.duration) : ''}</span></span>
+      <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsOpen('${jsStr(obj.id)}','${jsStr(p.id)}')">${obj.vsOpen === p.id ? 'Close' : 'Open'}</button>
+      <button class="o-btn" onclick="AssimilisWorld.vsDelete('${jsStr(obj.id)}','project_delete','${jsStr(p.id)}')">Delete</button></span></div>`).join('')}</div>`;
+  }
+  function vsHtml(obj, spec, full) {
+    if (!vsState) return '<div class="o-muted">Loading the voice studio…</div>';
+    const owner = !businessCtx || businessCtx.owner;
+    const tab = VS_TABS.some(([t]) => t === obj.vsTab) ? obj.vsTab : 'voices';
+    obj.vsBig = !!full;
+    const open = ((vsState.projects) || []).find((p) => p.id === obj.vsOpen);
+    let body = '';
+    if (tab === 'voices') body = vsVoicesHtml(obj);
+    else if (tab === 'stories') body = `<div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.vsNewStory('${jsStr(obj.id)}')">+ New story</button></div>
+      ${open && open.kind === 'narration' ? vsStoryHtml(obj, open) : ''}${vsListHtml(obj, ['narration'], 'No stories yet. A story can be one paragraph or a whole book, with a voice for each speaker.')}`;
+    else if (tab === 'transcribe') body = `<div class="book-row"><label class="o-btn rec-file">Choose an audio or video file<input type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.webm,.mov,.mkv" onchange="AssimilisWorld.vsUpload('${jsStr(obj.id)}',this)"></label>
+        ${obj.vsUploading ? `<span class="o-muted">${escHtml(obj.vsUploading)}</span>` : ''}</div>
+      ${vsState.ffmpeg ? '' : '<div class="o-muted">Transcribing and dubbing need ffmpeg on the server.</div>'}
+      ${open && (open.kind === 'transcript' || open.kind === 'dub') ? vsSegmentsHtml(obj, open) : ''}${vsListHtml(obj, ['transcript', 'dub'], 'Nothing transcribed yet. Choose a file: the words come back with their times, ready for captions or a dub.')}`;
+    else body = `${open ? (open.kind === 'narration' ? vsStoryHtml(obj, open) : vsSegmentsHtml(obj, open)) : ''}${vsListHtml(obj, ['narration', 'transcript', 'dub'], 'Nothing made yet.')}`;
+    return `<div class="proj vs${full ? ' proj-full' : ''}">
+      ${vsState.error ? `<div class="plug-err">${escHtml(vsState.error)}</div>` : ''}${obj.vsError ? `<div class="plug-err">${escHtml(obj.vsError)}</div>` : ''}
+      ${vsState.speech === false ? '<div class="o-muted">Speech needs the edge-tts package on the server (pip install edge-tts). Transcripts still work.</div>' : ''}
+      <div class="proj-views" role="tablist" aria-label="Part">${VS_TABS.map(([t, l]) => `<button class="o-btn${t === tab ? ' on' : ''}" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsTab','${jsStr(t)}')">${l}</button>`).join('')}</div>
+      ${body}
+      <div class="o-muted studio-note">Everything made here is tagged as AI-generated speech. No voice is copied from a recording.</div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function vsCall(obj, body, okMsg) {
+    vsBusy.add(obj.id);
+    obj.vsError = '';
+    try {
+      const r = await assimilisApi('/api/world/voice', body);
+      if (r && r.state) { vsState = r.state; vsReady = Promise.resolve(); vsPoll(); }
+      if (okMsg) toast(okMsg);
+      return r;
+    } catch (e) {
+      obj.vsError = e.message || String(e);
+      return null;
+    } finally {
+      vsBusy.delete(obj.id);
+      vsRedraw();
+    }
+  }
+  async function vsVoicesLoad(obj) {
+    if (vsVoices) return;
+    try { vsVoices = (await assimilisApi('/api/world/voice', { op: 'voices' })).voices || []; } catch (e) { vsVoices = []; obj.vsError = e.message || String(e); }
+    vsRedraw();
+  }
+  let vsAudio = null;
+  async function vsPlay(file) {
+    try { if (vsAudio) vsAudio.pause(); vsAudio = new Audio(vsUrl('previews', file)); await vsAudio.play(); } catch (e) { toast('Press play again: the browser stopped the sound'); }
+  }
+  async function vsUpload(objId, input) {
+    const obj = getObject(objId), file = input && input.files && input.files[0];
+    if (!obj || !file) return;
+    input.value = '';
+    const r = await vsCall(obj, { op: 'upload_start', name: file.name, size: file.size });
+    if (!r || !r.project) return;
+    const pid = r.project.id, piece = 4 * 1024 * 1024;
+    try {
+      for (let seq = 0, at = 0; at < file.size; seq++, at += piece) {
+        obj.vsUploading = `Uploading ${Math.min(100, Math.round((at / file.size) * 100))}%`; refreshObjectBody(objId);
+        const csrf = await ensureCsrfToken(false);
+        const res = await fetch(apiRoot() + 'api/world/voice/upload?id=' + encodeURIComponent(pid) + '&seq=' + seq, {
+          method: 'POST', credentials: 'include', body: file.slice(at, at + piece),
+          headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, csrf ? { 'X-Hermes-CSRF-Token': csrf } : {})
+        });
+        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))).error) || 'HTTP ' + res.status);
+      }
+      obj.vsUploading = '';
+      obj.vsOpen = pid;
+      await vsCall(obj, { op: 'upload_done', id: pid }, 'Uploaded: the words come back in a moment');
+      await vsOpenFull(pid);
+      saveWorld();
+    } catch (e) {
+      obj.vsUploading = '';
+      obj.vsError = 'The upload stopped: ' + (e.message || String(e));
+      vsRedraw();
+    }
+  }
+  PLUG_NATIVE.voice = {
+    html: vsHtml,
+    report: () => ((vsState && vsState.projects) || []).slice(0, 20).map((p) => `${VS_KIND[p.kind] || p.kind}: ${p.title || 'Untitled'}, ${VS_STATUS[p.status] || p.status}`).join('\n'),
+    mount: (obj) => vsLoad().then(async () => { if ((obj.vsTab || 'voices') === 'voices') await vsVoicesLoad(obj); if (obj.vsOpen) await vsOpenFull(obj.vsOpen); refreshObjectBody(obj.id); })
+  };
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -19981,6 +20194,91 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     bookSave(objId) { return bookSave(objId); },
     bookSet(objId, bookingId, status) { const o = getObject(objId); if (o && ['confirmed', 'declined', 'cancelled'].includes(status)) bookCall(o, { op: 'set_booking', id: bookingId, status }, { confirmed: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }[status]); },
     bookCopy(objId, typeId) { return bookCopy(objId, typeId); },
+    // The voice studio (VoiceStudio · assimilated)
+    vsSet(objId, field, v) {
+      const o = getObject(objId); if (!o) return;
+      v = String(v || '');
+      if (field === 'vsTab' && VS_TABS.some(([t]) => t === v)) { o.vsTab = v; if (v === 'voices') vsVoicesLoad(o); }
+      else if (field === 'vsProfile') { o.vsProfile = v; if (v !== 'new') o.vsVoicePick = ''; vsVoicesLoad(o); }
+      else if (field === 'vsOpen') o.vsOpen = v;
+      else return;
+      o.vsError = ''; refreshObjectBody(objId); saveWorld();
+    },
+    vsFilter(objId, key, v) {
+      const o = getObject(objId); if (!o || !['q', 'lang', 'gender', 'fav'].includes(key)) return;
+      o.vsFilter = Object.assign({}, o.vsFilter, { [key]: key === 'fav' ? !!v : String(v || '').slice(0, 80) });
+      refreshObjectBody(objId); saveWorld();
+    },
+    async vsPreview(objId, voice, profile) {
+      const o = getObject(objId); if (!o) return;
+      const r = await vsCall(o, profile ? { op: 'preview', profile } : { op: 'preview', voice });
+      if (r && r.file) vsPlay(r.file);
+    },
+    async vsPreviewForm(objId) {
+      const o = getObject(objId); if (!o) return;
+      const v = (f) => { const el = document.getElementById(`vs-${f}-${objId}`); return el ? el.value : ''; };
+      const r = await vsCall(o, { op: 'preview', voice: v('pvoice'), rate: v('prate'), pitch: v('ppitch') });
+      if (r && r.file) vsPlay(r.file);
+    },
+    vsFav(objId, voice, on) { const o = getObject(objId); if (o) vsCall(o, { op: 'favourite', voice, on: !!on }); },
+    vsUseVoice(objId, voice) { const o = getObject(objId); if (!o) return; o.vsProfile = 'new'; o.vsVoicePick = String(voice || ''); refreshObjectBody(objId); },
+    async vsSaveProfile(objId, id) {
+      const o = getObject(objId); if (!o) return;
+      const v = (f) => { const el = document.getElementById(`vs-${f}-${objId}`); return el ? el.value : ''; };
+      const r = await vsCall(o, { op: 'profile_save', profile: { id: id || undefined, name: v('pname'), voice: v('pvoice'), rate: v('prate'), pitch: v('ppitch') } }, 'Voice saved');
+      if (r) { o.vsProfile = ''; refreshObjectBody(objId); saveWorld(); }
+    },
+    async vsDelete(objId, op, id) {
+      const o = getObject(objId); if (!o) return;
+      const ask = { profile_delete: 'Delete this voice profile? Stories that use it need another voice.', project_delete: 'Delete this, with every file it made?' }[op];
+      if (!ask || !confirm(ask)) return;
+      const r = await vsCall(o, { op, id }, 'Deleted');
+      if (r && o.vsOpen === id) { o.vsOpen = ''; vsFull.delete(id); refreshObjectBody(objId); saveWorld(); }
+    },
+    async vsNewStory(objId) {
+      const o = getObject(objId); if (!o) return;
+      const r = await vsCall(o, { op: 'project_save', project: { title: 'New story', script: '', profile: (vsProfiles()[0] || {}).id } });
+      if (r && r.project) { o.vsOpen = r.project.id; await vsOpenFull(r.project.id); refreshObjectBody(objId); saveWorld(); }
+    },
+    async vsOpen(objId, pid) {
+      const o = getObject(objId); if (!o) return;
+      o.vsOpen = o.vsOpen === pid ? '' : String(pid || '');
+      if (o.vsOpen) await vsOpenFull(o.vsOpen);
+      refreshObjectBody(objId); saveWorld();
+    },
+    async vsSaveStory(objId, pid, make) {
+      const o = getObject(objId); if (!o) return;
+      const el = (f) => document.getElementById(`vs-${f}-${objId}`);
+      const cast = {};
+      document.querySelectorAll(`[id^="vs-cast"][id$="-${objId}"]`).forEach((s) => { if (s.value) cast[s.dataset.speaker] = s.value; });
+      const r = await vsCall(o, { op: 'project_save', project: { id: pid, title: el('title') ? el('title').value : '', script: el('script') ? el('script').value : '',
+        profile: el('narrator') ? el('narrator').value : '', cast } }, make ? '' : 'Saved');
+      if (!r) return;
+      await vsOpenFull(pid);
+      if (make) await vsCall(o, { op: 'render', id: pid }, 'Making it: pieces already made are kept');
+      vsRedraw();
+    },
+    async vsAct(objId, op, pid) {
+      const o = getObject(objId); if (!o || !['render', 'cancel'].includes(op)) return;
+      await vsCall(o, { op, id: pid }, op === 'render' ? 'Making it again' : 'Cancelled: what was made so far is kept');
+    },
+    async vsSaveSegments(objId, pid) {
+      const o = getObject(objId), full = vsFull.get(pid); if (!o || !full) return;
+      const segments = (full.segments || []).map((s, i) => ({ text: (document.getElementById(`vs-seg${i}-${objId}`) || {}).value ?? s.text }));
+      const r = await vsCall(o, { op: 'segments_save', id: pid, segments }, 'Saved');
+      if (r) { await vsOpenFull(pid); vsRedraw(); }
+    },
+    async vsDub(objId, pid) {
+      const o = getObject(objId); if (!o) return;
+      const v = (f) => { const el = document.getElementById(`vs-${f}-${objId}`); return el ? el.value : ''; };
+      await vsCall(o, { op: 'dub', id: pid, language: v('lang'), profile: v('dubvoice') }, 'Dubbing: it shows in the list when it is ready');
+    },
+    async vsExport(objId, pid) {
+      const o = getObject(objId); if (!o) return;
+      const fmt = (document.getElementById(`vs-fmt-${objId}`) || {}).value || 'wav16', master = !!(document.getElementById(`vs-master-${objId}`) || {}).checked;
+      await vsCall(o, { op: 'export', id: pid, format: fmt, master }, 'Exported: the file is under the players');
+    },
+    vsUpload(objId, input) { return vsUpload(objId, input); },
     // Projects (OpenProject · assimilated)
     projSet(objId, field, v) {
       const o = getObject(objId); if (!o) return;
