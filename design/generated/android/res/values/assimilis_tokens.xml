@@ -20,7 +20,7 @@
     <color name="as_line2">#cdd2db</color>
     <color name="as_text">#1b1f27</color>
     <color name="as_muted">#5d6573</color>
-    <color name="as_dim">#8c94a3</color>
+    <color name="as_dim">#676f7d</color>
     <color name="as_accent">#2f7357</color>
     <color name="as_accent2">#2f7357</color>
     <color name="as_accent_text">#2f7357</color>
@@ -28,7 +28,7 @@
     <color name="as_on_accent">#ffffff</color>
     <color name="as_cyan">#5d6f8c</color>
     <color name="as_ok">#2f7357</color>
-    <color name="as_warn">#a8700f</color>
+    <color name="as_warn">#8f5f0b</color>
     <color name="as_danger">#c53b33</color>
     <color name="as_wire">#9aa3b2</color>
     <color name="as_grid">#12000000</color>

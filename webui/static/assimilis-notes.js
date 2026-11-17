@@ -12678,7 +12678,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             <div class="fanout-item">
               <span class="fanout-item-badge">${escHtml(v.label || ('Variation ' + (i + 1)))}</span>
               <span class="fanout-item-txt" title="${escHtml(v.prompt)}">${escHtml(v.prompt)}</span>
-              <span style="font-size:9px;color:${v.status === 'done' ? '#2ecc71' : (v.status === 'running' ? '#19d3f2' : 'var(--dim)')}">${v.status || 'idle'}</span>
+              <span style="font-size:9px;color:${v.status === 'done' ? 'var(--ok)' : (v.status === 'running' ? 'var(--accent-text)' : 'var(--dim)')}">${v.status || 'idle'}</span>
             </div>
           `).join('')}
         </div>

@@ -20,7 +20,7 @@
   --as-line2: #343c4f;
   --as-text: #e8eaee;
   --as-muted: #9aa3b2;
-  --as-dim: #687183;
+  --as-dim: #808a9c;
   --as-accent: #3d8c6e;
   --as-accent2: #5fb08f;
   --as-accent-text: #5fb08f;
@@ -98,13 +98,13 @@
   --as-line2: #cdd2db;
   --as-text: #1b1f27;
   --as-muted: #5d6573;
-  --as-dim: #8c94a3;
+  --as-dim: #676f7d;
   --as-accent: #2f7357;
   --as-accent2: #2f7357;
   --as-accent-text: #2f7357;
   --as-cyan: #5d6f8c;
   --as-ok: #2f7357;
-  --as-warn: #a8700f;
+  --as-warn: #8f5f0b;
   --as-danger: #c53b33;
   --as-wire: #9aa3b2;
   --as-grid: rgba(0, 0, 0, 0.07);

@@ -687,3 +687,18 @@ Branch `darnell/daop-7-brain-memories`, stacked on step 35's.
 4. This was checked only against a stand-in for the memory API. Please note in `docs/BRAIN-VIEW.md` whether a real
    store opens the same way.
 5. No nginx change. Nothing is installed.
+
+## 37. DAOP 8.2, first slice: screens onto the tokens, the four contrast fixes (added 2026-11-16)
+Branch `darnell/daop-8-2-screens-tokens`, stacked on step 36's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.23`).
+2. `cd webui && ./scripts/test.sh tests/test_hardcoded_colours.py tests/test_design_tokens.py tests/test_world_plugins.py -q`
+3. The six headless harness tests that read `/opt/assimilis/webui/static/assimilis-notes.js` can only run on the
+   VPS. Please run them too and note the result in the PR:
+   `./scripts/test.sh tests/test_object_world_multicanvas_zoom.py tests/test_object_world_bidirectional_ports_mutations.py tests/test_object_world_crisp_images.py tests/test_object_world_asci.py tests/test_object_world_v012_compositor_history_frames.py -q`
+4. Look at the World in both themes:
+   * **Add object**, the send button and other green buttons are a deeper green with white text;
+   * green text is the lighter green in the dark theme;
+   * dim text is a little brighter, and the light theme's amber warnings are darker.
+5. Open `/devices`. It should now look like the World (navy and green), not red and black.
+6. No nginx change. Nothing is installed.
