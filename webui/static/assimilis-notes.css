@@ -3260,6 +3260,14 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-settings .aw-btn.on { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .aw-btn.danger-text:hover { color: var(--danger); border-color: var(--danger); }
 .aw-cmd-icon.recording { color: var(--danger); animation: aiStepPulse 1.2s ease-in-out infinite; }
+/* The helper's voice orb (DAOP 6.3, 8.3): the Assimilis eye in the mic button. It shows listening itself. */
+.aw-orb { display: none; width: 30px; height: 30px; pointer-events: none; }
+.aw-orb-on .aw-orb { display: block; }
+.aw-orb-on [data-ic="mic"] { display: none; }
+.aw-orb svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.aw-cmd-icon.aw-orb-on { transition: background var(--as-dur-fast) var(--as-ease-standard); }
+.aw-cmd-icon.aw-orb-on.recording { animation: none; background: var(--hover); }
+.aw-cmd-icon.aw-orb-on:focus-visible { outline: var(--as-hairline) solid var(--as-accent-text); outline-offset: 2px; }
 .aw-set-providers { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow: auto; padding-right: 2px; }
 .aw-set-provider { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
 .aw-set-provider.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }

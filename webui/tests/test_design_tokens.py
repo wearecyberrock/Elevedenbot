@@ -85,10 +85,11 @@ class DesignTokenTests(unittest.TestCase):
 
     def test_the_page_the_workers_and_the_desktop_load_the_tokens(self):
         notes = (STATIC / 'notes.html').read_text(encoding='utf-8')
-        tokens_at = notes.index('href="brand/assimilis-tokens.css?v=0.48.17"')
-        self.assertLess(tokens_at, notes.index('href="assimilis-notes.css?v=0.48.17"'))     # tokens first
-        self.assertIn("'brand/assimilis-tokens.css?v=0.48.17'", (STATIC / 'service_worker.js').read_text(encoding='utf-8'))
-        self.assertIn("'./static/brand/assimilis-tokens.css?v=0.48.17'", (STATIC / 'sw.js').read_text(encoding='utf-8'))
+        v = re.search(r'assimilis-notes\.css\?v=([\d.]+)', notes).group(1)
+        tokens_at = notes.index(f'href="brand/assimilis-tokens.css?v={v}"')
+        self.assertLess(tokens_at, notes.index(f'href="assimilis-notes.css?v={v}"'))         # tokens first
+        self.assertIn(f"'brand/assimilis-tokens.css?v={v}'", (STATIC / 'service_worker.js').read_text(encoding='utf-8'))
+        self.assertIn(f"'./static/brand/assimilis-tokens.css?v={v}'", (STATIC / 'sw.js').read_text(encoding='utf-8'))
         sync = (ROOT / 'components' / 'assimilis-desktop' / 'scripts' / 'sync-brand.js').read_text(encoding='utf-8')
         self.assertIn("'assimilis-tokens.css'", sync)
 
