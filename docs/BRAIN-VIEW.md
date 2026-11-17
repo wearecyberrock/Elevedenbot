@@ -88,12 +88,34 @@ brain needs one of two things, and both are Shakir's call:
 
 **Still not measured:** a phone, and a real full canvas (these are synthetic graphs with 5 groups).
 
+## Slice 3: real memories you can open, enter and find (2026-11-16)
+Every dot was already a real object, tool, store or chat, and double-clicking one opened it (`sysmapAct`). Memory
+stores were the gap: a store was one dot, and the memories inside it couldn't be seen. This slice adds:
+* **Enter a store.** Select a memory store (on this canvas or on the server) and press **Show its memories**.
+  * Each memory becomes its own small dot around the store, labelled with its first 40 characters.
+  * The view zooms to the store (1.4×). Selecting a memory shows its kind and up to 400 characters of its text.
+  * They're read with the memory API's own search (`/api/world/memory`, `op: search`, up to 200, the server's limit).
+  * **Hide its memories** closes the store again. One store is open at a time, and its memories count against the
+    1,000-leaf cap.
+* **Find a star.** A search box in the toolbar flies to the best match and selects it. A label that starts with the
+  words wins, then a label that contains them, then a dot whose text contains them, so a memory is found by what it
+  says, not only by its short label.
+
+### Checked
+* `tests/test_brain_memories.py`: the search ranking, the fly-to maths and the labels run in node; the wiring
+  (the API call, the store's dots, the button and the toolbar box) is checked in the source.
+* In the desktop app's browser pane, with the memory API answered by a stand-in (the static preview has no
+  server): a store with 30 memories opened into 30 dots, and searching "tuesday" flew to the one memory that says
+  it and showed its text.
+
+### Not checked
+* A real server's memory stores. The stand-in returned the same shape the API returns (`entries`, `stats`, `meta`).
+* A store with 200 memories on a phone.
+
 ## Next
-1. **Make every dot a real memory file or object:**
-   * read the memory stores and the canvas objects;
-   * click to open, zoom in to enter, search to fly to it.
-2. **Make the voice orb the brain's centre.** When the helper explains something, the dots it uses light up.
-3. **Questions for Shakir** (`docs/DAOP-PHASES-6-8.md`, question 6):
+1. **Make the voice orb the brain's centre.** When the helper explains something, the dots it uses light up.
+2. **Questions for Shakir** (`docs/DAOP-PHASES-6-8.md`, question 6):
    * May AGENTS.md section 4 allow labels only when zoomed in, for thousands of dots? Today's galaxy already hides
      leaf labels below 0.55× zoom.
    * Should the Eden Knowledge Graph object merge into the brain?
+   * Should entering a store open more than 200 memories (paged), or is 200 enough for the view?

@@ -9520,6 +9520,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return state.objects.length + ':' + state.wires.length + ':' + state.objects.map((o) => o.id + (o.appStatus || '') + o.title.length).join('').length;
   }
 
+  const smExcerpt = (t) => { const w = String(t || '').replace(/\s+/g, ' ').trim(); return w.length > 40 ? w.slice(0, 39) + '…' : w || 'Memory'; };
+  // Search: the best match by label (starts with, then contains), for "search to fly to it".
+  function smFind(rt, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return null;
+    // A label that starts with it beats one that contains it, which beats a match in the dot's text (a memory's words).
+    const score = (n) => { const l = String(n.label || '').toLowerCase(); return l.startsWith(q) ? 3 : l.includes(q) ? 2 : String(n.info || '').toLowerCase().includes(q) ? 1 : 0; };
+    let best = null, top = 0;
+    rt.nodes.forEach((n) => { const s = score(n); if (s > top || (s && s === top && String(n.label).length < String(best.label).length)) { best = n; top = s; } });
+    return best;
+  }
+  function smFlyTo(rt, n, zoom) {
+    rt.zoom = Math.min(3, Math.max(rt.zoom, zoom || 1.2));
+    rt.panX = -n.x * rt.zoom;
+    rt.panY = -n.y * rt.zoom;
+    rt.userMoved = true;
+  }
+
   function sysmapBuildGraph(obj) {
     const rt = smRt(obj);
     const show = smShow(obj);
@@ -9570,7 +9588,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const memHub = seen.has('srv:memory') ? 'srv:memory' : 'mem';
       if (memHub === 'mem') add({ id: 'mem', label: 'Memory', kind: 'hub', group: 'memory', parent: 'core', info: 'Memory stores on this canvas.' });
       state.objects.filter((o) => o.type === 'mpu').forEach((o) => {
-        const n = add({ id: 'obj:' + o.id, label: o.title, kind: 'leaf', group: 'memory', parent: memHub, objId: o.id,
+        const n = add({ id: 'obj:' + o.id, label: o.title, kind: 'leaf', group: 'memory', parent: memHub, objId: o.id, storeId: o.storeId,
                         info: `Memory store${o.stats ? ', ' + o.stats.count + ' memories' : ''}. Wire it to an object to give that object access.` });
         if (n) wireable.add(o.id);
       });
@@ -9579,6 +9597,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
       memStoresCache.filter((m) => !onCanvas.has(m.store)).slice(0, 60).forEach((m) => add({
         id: 'store:' + m.store, label: m.name || m.store, kind: 'leaf', group: 'memory', parent: memHub, storeId: m.store,
         info: `${m.count} memories${m.recall ? ', used in chats' : ''}. Not on this canvas yet.` }));
+      // Phase 7: an entered store shows each of its memories as its own dot (sysmapEnter).
+      if (rt.entered) {
+        const home = N.find((x) => x.storeId === rt.entered.store);
+        if (home) rt.entered.entries.forEach((e) => add({ id: 'mem:' + rt.entered.store + ':' + e.id, label: smExcerpt(e.text), kind: 'leaf',
+          group: 'memory', parent: home.id, memStore: rt.entered.store, memId: e.id, small: true,
+          info: (e.kind ? e.kind + ': ' : '') + String(e.text || '').slice(0, 400) }));
+      }
     }
     if (show.world) {
       const objs = state.objects.filter((o) => !o.isConversation && !['mpu', 'app', 'sysmap', 'frame'].includes(o.type));
@@ -10045,6 +10070,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
     else if (n.appId || n.storeId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('plus', 13)}Put on canvas</button>`;
     else if (n.convId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('chat', 13)}Open chat</button>`;
     else if (n.href && /^\/[A-Za-z0-9/_-]*$/.test(n.href)) act = `<a class="o-btn" href="${escHtml(n.href)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open page</a>`;
+    if (n.storeId) {
+      const inside = rt.entered && rt.entered.store === n.storeId;
+      act += `<button class="o-btn" onclick="AssimilisWorld.sysmapEnter('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('memory', 13)}${inside ? 'Hide its memories' : 'Show its memories'}</button>`;
+    }
     return `<div class="sm-detail">
         <span class="sm-dot" style="background:${smColor(n)}"></span>
         <div class="sm-detail-main">
@@ -10086,6 +10115,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <div class="o-toolbar sm-bar">
           ${chip('server', 'Server')}${chip('world', 'Canvas')}${chip('tools', 'Tools')}${chip('memory', 'Memory')}
           <span class="aw-spacer"></span>
+          <input class="sm-search" type="search" placeholder="Find a star…" aria-label="Find a star and fly to it" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.sysmapFind('${obj.id}',this.value)}" onpointerdown="event.stopPropagation()">
           <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.sysmapRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
           <button class="o-btn" title="Reset the view" onclick="AssimilisWorld.sysmapReset('${obj.id}')">${svgIcon('fit', 13)}Reset</button>
           <button class="o-btn" onclick="AssimilisWorld.openVaultModal()" title="Notes, recall and kept facts">${svgIcon('memory', 13)}Vault &amp; Notes</button>
@@ -17596,6 +17626,30 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const b = document.querySelector('#body-' + id + ' .sm-chip[data-k="' + key + '"]');
       if (b) b.classList.toggle('on', o.smShow[key]);
       sysmapBuildGraph(o); updateSysmapChrome(o); sysmapKick(o); saveWorld();
+    },
+    async sysmapEnter(id, nodeId) {                         // Phase 7: a memory store opens into its memories
+      const o = getObject(id); if (!o) return;
+      const rt = smRt(o);
+      const n = rt.byId.get(decodeURIComponent(nodeId)); if (!n || !n.storeId) return;
+      if (rt.entered && rt.entered.store === n.storeId) { rt.entered = null; sysmapBuildGraph(o); sysmapSelect(o, n.id); sysmapKick(o); return; }
+      try {
+        const r = await assimilisApi('/api/world/memory', { op: 'search', store: n.storeId, query: '', limit: 200 });
+        rt.entered = { store: n.storeId, entries: (r && r.entries) || [] };
+      } catch (e) { toast('Could not open that memory: ' + (e.message || String(e))); return; }
+      sysmapBuildGraph(o);
+      smFlyTo(rt, n, 1.4);
+      sysmapSelect(o, n.id);
+      sysmapKick(o);
+      if (!rt.entered.entries.length) toast('This memory store is empty.');
+    },
+    sysmapFind(id, query) {
+      const o = getObject(id); if (!o) return;
+      const rt = smRt(o);
+      const n = smFind(rt, query);
+      if (!n) { toast('No star matches "' + String(query || '').slice(0, 40) + '"'); return; }
+      smFlyTo(rt, n, 1.2);
+      sysmapSelect(o, n.id);
+      sysmapKick(o);
     },
     sysmapAct(id, nodeId) {
       const o = getObject(id); if (!o) return;

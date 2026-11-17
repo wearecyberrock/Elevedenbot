@@ -674,3 +674,16 @@ Branch `darnell/daop-7-brain-cap`, stacked on step 34's.
 4. The draw benchmark (`webui/tests/brain_draw_bench.html`) runs from a checkout on a desktop browser, not on the VPS.
    The MacBook Air's numbers are in `docs/BRAIN-VIEW.md`.
 5. No nginx change. Nothing is installed.
+
+## 36. DAOP Phase 7, slice 3: memories you can open and find (added 2026-11-16)
+Branch `darnell/daop-7-brain-memories`, stacked on step 35's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.22`).
+2. `cd webui && ./scripts/test.sh tests/test_brain_memories.py tests/test_brain_layout.py tests/test_object_world_tools.py -q`
+3. Open the Assimilis Memory object and select a memory store. Press **Show its memories**.
+   * Its memories should appear as small dots around it, and the view should zoom to it.
+   * Type a word from one memory into **Find a star…** and press Enter. The view should fly to that memory.
+   * **Hide its memories** closes it.
+4. This was checked only against a stand-in for the memory API. Please note in `docs/BRAIN-VIEW.md` whether a real
+   store opens the same way.
+5. No nginx change. Nothing is installed.

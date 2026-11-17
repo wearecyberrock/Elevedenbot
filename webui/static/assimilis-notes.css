@@ -2924,6 +2924,9 @@ label.aw-cmd-icon { cursor: pointer; }
 /* ---- B4: Assimilis Memory, System view ----------------------------------- */
 .sm-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .sm-bar { gap: 6px; }
+.sm-search { width: 160px; height: 26px; padding: 0 var(--as-space-4); border-radius: var(--as-radius-pill); border: var(--as-hairline) solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; font-size: 0.8em; }
+.sm-search:focus-visible { outline: none; border-color: var(--as-accent-text); }
+@media (max-width: 560px) { .sm-search { width: 110px; } }
 .sm-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 0.8em;
   border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
 .sm-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: 0.35; }
