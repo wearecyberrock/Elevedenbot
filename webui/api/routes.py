@@ -18454,6 +18454,12 @@ def handle_post(handler, parsed) -> bool:
                                              stt=_recorder_stt(), llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/dictation":
+        # Dictation (OpenWhispr · assimilated): the dictionary, cleanup, tone per app, translation, edits, history.
+        from api import world_dictation
+        payload, status = world_dictation.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/workspace":
         # The workspace (AppFlowy · assimilated): pages, databases and views, comments, history, templates, AI.
         from api import world_workspace

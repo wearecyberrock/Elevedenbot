@@ -1118,3 +1118,24 @@ Branch `darnell/workspace`, on top of step 65. No nginx change, no key, nothing 
    6. Press **Markdown** to download the page; on a database, **CSV**.
    7. Delete a page; it is in **Trash** and **Restore** brings it back.
 
+## 67. Dictation: OpenWhispr · assimilated (added 2026-11-17)
+Branch `darnell/dictation`, on top of step 66. No nginx change, no key, nothing to install.
+
+1. Pull, after step 66, and restart the World's server. It adds `POST /api/world/dictation`, behind sign-in and the
+   CSRF check like the other World routes. Its data is `assimilis-dictation.json` in the state folder.
+2. The World's cache is now `0.48.48`.
+3. `cd webui && ./scripts/test.sh tests/test_world_dictation.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`
+4. Check in the World:
+   1. Add the OpenWhispr card and expand it. In **Try it**, type `um so the the meeting is uh on friday`, put
+      `Mail` in **Typed into** and press **Make it ready to type**. The model is billed as usual for one short reply.
+   2. In **Apps**, add `Mail` with the **Email** tone; try it again: the line under the answer says `tone email`.
+   3. In **Dictionary**, add a name your speech model gets wrong with what it hears; try a sentence with it.
+   4. In **Settings**, set a language to translate into (for example `French`).
+   5. **History** and **Insights** stay empty after Try it: tries are not counted.
+5. Check with Assimilis Desktop (on a computer, not the VPS) when it is next built from this branch:
+   1. Turn on **Tray > Voice typing**. In a text box, hold the talk keys, speak with a filler word, let go: the words
+      are typed tidied, and **History** on the card counts one.
+   2. Hold **Left Shift** with the talk keys and speak: the translation is typed.
+   3. Turn on **With text selected, what I say is an instruction for it** in Settings. Select a sentence, hold the
+      talk keys, say `make it shorter`: the selection is replaced. With nothing selected it types as before.
+   4. Stop the World's server and dictate: the words are typed as heard. A translation or an edit types nothing.

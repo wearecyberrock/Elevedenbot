@@ -3330,6 +3330,31 @@ select.ws-sel.ws-c-none { border-color: transparent; background: none; }
   .ws-col { flex-basis: 78vw; }
 }
 /* end of the workspace */
+/* Dictation (OpenWhispr · assimilated): Try it, settings, the dictionary, app tones, history and insights. */
+.dz-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dz-body label { display: flex; flex-direction: column; gap: 2px; }
+.dz-body label.ws-check, .dz-body label.rec-file { flex-direction: row; }
+.dz-out { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 8px; background: var(--panel2); display: flex; flex-direction: column; gap: 4px; }
+.dz-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dz-body .book-row > .o-input:not(.proj-narrow) { flex: 1; min-width: 0; }
+.dz-body .ppu-select { max-width: 280px; }
+.dz-list .proj-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: left; }
+.dz-list { display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow: auto; }
+.dz.proj-full .dz-list { max-height: none; }
+.dz-word { flex: 0 0 140px; overflow-wrap: anywhere; }
+.dz-list .book-row .o-input { flex: 1; min-width: 0; }
+.dz-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.dz-tile { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.dz-tile b { font-size: 1.3em; font-variant-numeric: tabular-nums; }
+.dz-bar-row { display: grid; grid-template-columns: minmax(0, 140px) 1fr auto; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+.dz-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dz-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.dz-bar > span { display: block; height: 100%; background: var(--accent); }
+@media (max-width: 720px) {
+  .dz-word { flex: 1 1 100%; }
+  .dz-bar-row { grid-template-columns: minmax(0, 90px) 1fr auto; }
+}
+/* end of dictation */
 .plug-card .app-tile .plug-mark { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px;
   border-radius: 6px; box-shadow: 0 0 0 2px var(--panel); }
 .plug-full-bar .plug-mark { width: 18px; height: 18px; flex: none; border-radius: 5px; }

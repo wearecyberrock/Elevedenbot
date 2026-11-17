@@ -42,6 +42,7 @@ const uia = require('./lib/uia');
 const ocr = require('./lib/ocr');
 const { createTalk, CHORDS } = require('./lib/talk');
 const voicetype = require('./lib/voicetype');      // voice typing, OpenWhispr's approach (MIT, lib/OPENWHISPR-LICENSE)
+const dictateLib = require('./lib/dictate');       // what voice typing does before it types (Dictation, OpenWhispr · assimilated)
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -248,6 +249,13 @@ function createWorld() {
     if (!core.isSameOrigin(url, worldOrigin())) { e.preventDefault(); if (core.isExternalLink(url)) shell.openExternal(url); }
   });
   wc.on('will-redirect', (e, url) => { if (!core.isSameOrigin(url, worldOrigin())) e.preventDefault(); });
+  // Voice typing's settings (the translate key) are wanted before the first dictation, not after it.
+  wc.on('did-finish-load', () => {
+    if (!settings.voiceTyping) return;
+    let tries = 0;
+    const go = () => dictationCfg(true).then((c) => { if (!c && ++tries < 6) setTimeout(go, 3000); }).catch(() => {});
+    setTimeout(go, 1500);
+  });
   worldWin.on('close', (e) => { if (!quitting) { e.preventDefault(); worldWin.hide(); } });
   worldWin.on('closed', () => { worldWin = null; });
   worldWin.loadURL(brainIsHere() ? hereOrigin + '/' : core.worldUrl(settings.origin));
@@ -946,9 +954,11 @@ async function inkToArea() {
   pendingArea = await cropScreen(rect);
   if (pendingArea) pendingNote = '\n(The person circled this part of their screen while speaking.)';
 }
+let talkStartedAt = 0, talkSecs = 0, talkTranslate = false;   // for voice typing: how long, and Left Shift held
 function talkAction(act) {
   if (!act) return;
-  if (act === 'start') { ink = []; lastDictation = ''; dictate('start'); muteForListening(true); }
+  if (act === 'start') { ink = []; lastDictation = ''; talkStartedAt = Date.now(); dictate('start'); muteForListening(true); }
+  if (act === 'stop') { talkSecs = talkStartedAt ? (Date.now() - talkStartedAt) / 1000 : 0; talkTranslate = talk.translate; }
   if (act === 'stop' || act === 'cancel') { dictate('stop'); muteForListening(false); }
   if (act === 'stop') inkToArea().catch(() => {});
   if (act === 'cancel') { ink = []; overlaySend('voice:ink', []); }
@@ -1007,9 +1017,7 @@ async function heard(b64, mime) {
   if (!said) { showOnScreen({ cards: [], caption: 'I did not catch any words.', text: '' }, false); return; }
   if (settings.voiceTyping) {                                   // voice typing: type it where the cursor is, ask nothing
     pendingArea = null; pendingNote = '';
-    const r = await voicetype.typeAtCursor(said, { clipboard, run: (file, args) => runFile(file, args), wait: sleep, platform: process.platform });
-    showOnScreen({ cards: [], caption: r.ok ? 'Typed: “' + r.typed.slice(0, 160) + '”' + (rough ? ' (offline guess)' : '') : r.error, text: '' }, false);
-    logAction({ voiceTyping: r.ok ? 'typed' : 'failed', chars: said.length });     // the words themselves are not logged
+    await voiceTypeIt(said, rough);
     return;
   }
   showOnScreen({ cards: [], caption: '“' + said.slice(0, 200) + '”' + (rough ? ' (offline guess)' : ''), text: '' }, false);
@@ -1021,6 +1029,55 @@ async function heard(b64, mime) {
   if (out && out.ok && job) showOnScreen({ cards: [], caption: out.answer, text: out.answer }, true);
   else if (out && out.ok && out.answer && !out.cards && out.cards !== 0) showOnScreen({ cards: [], caption: out.answer, text: out.answer }, true);   // a finished task, said aloud
   if (out && !out.ok) showOnScreen({ cards: [], caption: out.error, text: '' }, false);
+}
+
+// Voice typing through the World (Dictation, OpenWhispr · assimilated): the World's dictionary and cleanup in the
+// tone of the app in front; Left Shift held with the talk keys translates; with "edit a selection" on, words said
+// over selected text are an instruction for it. Without a World (the brain on this computer) the words are typed as
+// heard, as before.
+let dictCfg = null, dictCfgAt = 0;
+async function dictationCfg(force) {
+  if (brainIsLocal() || !worldWin || worldWin.isDestroyed()) { dictCfg = null; talk.setTranslateKey(false); return null; }
+  if (!force && dictCfg && Date.now() - dictCfgAt < 60000) return dictCfg;
+  try {
+    const c = await worldWin.webContents.executeJavaScript('window.AssimilisWorld && window.AssimilisWorld.dictationSettings ? window.AssimilisWorld.dictationSettings() : null', true);
+    dictCfg = c && c.ok ? c : null;
+  } catch (_) { dictCfg = null; }
+  dictCfgAt = Date.now();
+  talk.setTranslateKey(!!(settings.voiceTyping && dictCfg && dictCfg.translate_to));
+  return dictCfg;
+}
+async function voiceTypeIt(said, rough) {
+  const deps = { clipboard, run: (file, args) => runFile(file, args), wait: sleep, platform: process.platform };
+  const translate = talkTranslate, secs = Math.round(talkSecs * 10) / 10;
+  talkTranslate = false;
+  let mode = 'type', text = said, note = '';
+  const cfg = rough ? null : await dictationCfg(false);        // an offline guess is typed as heard
+  if (cfg) {
+    const selection = dictateLib.wantsSelection({ translate, cfg }) ? await dictateLib.grabSelection(deps) : '';
+    mode = dictateLib.modeFor({ translate, selection, cfg });
+    const app = await frontApp();
+    try {
+      const out = await worldWin.webContents.executeJavaScript(
+        `window.AssimilisWorld.dictationPolish(${JSON.stringify({ text: said, mode, app, selection: mode === 'edit' ? selection : '', secs })})`, true);
+      text = String((out && out.text) || '');
+      if (!text) throw new Error('Nothing came back');
+    } catch (e) {
+      ({ text, note } = dictateLib.fallback(mode, said, (e && e.message) || String(e)));
+    }
+  } else if (translate) {
+    ({ text, note } = dictateLib.fallback('translate', said, 'The World is not reachable'));
+    mode = 'translate';
+  }
+  if (!text) {
+    showOnScreen({ cards: [], caption: note, text: '' }, false);
+    logAction({ voiceTyping: 'failed', mode, chars: said.length });
+    return;
+  }
+  const r = await voicetype.typeAtCursor(text, deps);
+  showOnScreen({ cards: [], caption: r.ok ? dictateLib.caption(mode, r.typed) + (rough ? ' (offline guess)' : '') + (note ? ' · ' + note : '') : r.error, text: '' }, false);
+  logAction({ voiceTyping: r.ok ? 'typed' : 'failed', mode, chars: said.length });     // the words themselves are not logged
+  if (cfg) dictationCfg(true).catch(() => {});                 // a changed setting counts from the next one
 }
 
 // ---------- Background agents ("send an agent to…"): up to 3, each in its own conversation on your server ----------
@@ -1582,7 +1639,7 @@ function refreshTray() {
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
     { label: 'Hold ' + talkChordLabel() + ' to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
-    { label: 'Voice typing: what you say is typed where your cursor is', type: 'checkbox', checked: !!settings.voiceTyping, click: (i) => { settings.voiceTyping = i.checked; save(); refreshTray(); } },
+    { label: 'Voice typing: what you say is typed where your cursor is', type: 'checkbox', checked: !!settings.voiceTyping, click: (i) => { settings.voiceTyping = i.checked; save(); refreshTray(); dictationCfg(true).catch(() => {}); } },
     { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Offline speech-to-text when the server cannot hear (41 MB once)', type: 'checkbox', checked: !!settings.offlineSpeech, click: (i) => { settings.offlineSpeech = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
@@ -2081,7 +2138,7 @@ ipcMain.handle('assimilis:save-jarvis', (e, v) => {
   const hold = typeof v.talkHold === 'boolean' && v.talkHold !== (settings.talkHold !== false);
   if (typeof v.wakeWord === 'boolean') settings.wakeWord = v.wakeWord;
   if (typeof v.talkHold === 'boolean') settings.talkHold = v.talkHold;
-  if (typeof v.voiceTyping === 'boolean') settings.voiceTyping = v.voiceTyping;
+  if (typeof v.voiceTyping === 'boolean') { settings.voiceTyping = v.voiceTyping; dictationCfg(true).catch(() => {}); }
   if (typeof v.talkChord === 'string' && CHORDS[v.talkChord]) {
     settings.talkChord = v.talkChord;
     talk.setChord(settings.talkChord);
