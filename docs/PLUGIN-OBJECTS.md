@@ -21,6 +21,7 @@ DAOP phase 5. A plugin object is software Assimilis runs as a World object. Each
 | The catalog: every plugin, its licence, how it connects | `webui/static/assimilis-plugins.json` |
 | Health checks and protocol runs (the World's own server) | `webui/api/plugin_objects.py`, `POST /api/world/plugins` |
 | Who may use each plugin (decided on the server) | `controlplane/business.py`, `GET` and `POST business/plugins` |
+| The plugin gate: plugin GUIs behind Assimilis's sign-in | `webui/deployment/assimilis-plugin-gate/`, `GET business/plugins/<id>/access` |
 | The object in the World | `webui/static/assimilis-notes.js`, section "Plugin objects (DAOP phase 5)" |
 
 The health checks run on the World's own server because it sits next to the plugins: on the desktop, or on the VPS for
@@ -44,8 +45,41 @@ hosted ones. The accounts service has no network of its own.
 - A member with no position, or with a role that can't be read, gets none.
 - **Strix** is the owner's alone, and only against systems the owner runs.
 - Every change is in the business audit log (`plugin.allow`).
-- Not yet: a plugin's own GUI is reached at its own address, so it still needs its own sign-in. Sending plugin traffic
-  through Assimilis's gate is a later slice.
+
+## The plugin gate
+
+On the hosted World, a plugin runs on the server's own loopback, where no browser can reach it. Its GUI is reached
+through the gate at `/assimilis-plugins/<id>/` instead, and only by people the owner allows.
+
+- **How it decides.** nginx asks the accounts service `GET /v1/business/plugins/<id>/access` (`auth_request`) before
+  every request.
+  - `200` means this person may use the plugin, so nginx passes the request on.
+  - `403` means they may not. An unknown plugin is a `403` too, never a `404`, so nginx refuses rather than fails.
+  - Someone not signed in is sent to the sign-in page.
+- **What the plugin gets.** Only the request. Assimilis's cookies, the `Authorization` header and the owner header are
+  removed, and any cookie the plugin tries to set is dropped.
+- **Why the sandbox.** Through the gate a plugin page shares Assimilis's address, so its scripts could otherwise call
+  the Assimilis API as the person signed in.
+  - The gate sends `Content-Security-Policy: sandbox` without `allow-same-origin`, so the page runs in an opaque
+    origin. The accounts API refuses those, because it checks `Origin` on every change.
+  - The World's Full view frame leaves out `allow-same-origin` for gated plugins as well.
+  - A plugin that needs its own sign-in or its own cookies won't work through the gate. It needs a subdomain of its
+    own; that is Shakir's call.
+- **Where the World sends Full view.** When the World is hosted and the plugin's address is on loopback, Full view and
+  Own window open `/assimilis-plugins/<id>/<gui>`. On the desktop, they open the plugin's address directly.
+- **Turning it on (the server).** Include the gate inside the `elevedenbot.tech` server block, above
+  `location /assimilis/`, then check and reload:
+
+  ```nginx
+  include /opt/assimilis/webui/deployment/assimilis-plugin-gate/nginx-plugin-gate.conf;
+  ```
+
+  ```bash
+  sudo nginx -t && sudo systemctl reload nginx
+  ```
+
+- **Adding a hosted plugin.** Copy the Roamies block in `nginx-plugin-gate.conf`, then change the id and the loopback
+  port. The id must be in the catalog; `tests/test_plugin_gate.py` checks that each block is gated and matches it.
 
 ## The Assimilis plugin protocol
 

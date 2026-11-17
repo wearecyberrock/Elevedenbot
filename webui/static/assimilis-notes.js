@@ -7559,9 +7559,18 @@
     const l = plugListing && plugListing[id], spec = plugSpec(id);
     return (l && l.url) || (spec && spec.connect.url) || '';
   }
+  // On the hosted World, a plugin on the server's own loopback can't be reached from the browser. Its GUI goes through
+  // the plugin gate instead: nginx asks the business service whether this person may use it (docs/PLUGIN-OBJECTS.md).
+  const PLUG_GATE = '/assimilis-plugins/';
+  function plugViaGate(base) {
+    const host = (typeof location !== 'undefined' && location.hostname) || '';
+    const localPage = !host || /^(localhost|127\.0\.0\.1|\[::1\]|tauri\.localhost)$/.test(host);
+    return !localPage && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(base);
+  }
   function plugGuiUrl(spec) {
     const base = spec ? plugAddress(spec.id) : '';
-    return base && spec.connect.gui ? base + spec.connect.gui : '';
+    if (!base || !spec.connect.gui) return '';
+    return plugViaGate(base) ? PLUG_GATE + spec.id + spec.connect.gui : base + spec.connect.gui;
   }
   function plugMatch(word) {
     const w = String(word || '').toLowerCase().replace(/\s*·?\s*assimilated$/, '').trim();
@@ -7657,9 +7666,11 @@
     if (!pluginAllowed(spec.id)) return `<div class="o-pad">Your role does not allow ${escHtml(spec.name)}. Ask the owner of ${escHtml(businessCtx ? businessCtx.business : 'this business')}.</div>`;
     const gui = plugGuiUrl(spec);
     if (obj.id === maximizedObjId && gui) {
-      // Full view: the plugin's own GUI. It loads only while open, never on the canvas.
+      // Full view: the plugin's own GUI. It loads only while open, never on the canvas. Through the gate it shares this
+      // site's address, so it never gets allow-same-origin (the gate also sends a sandbox header of its own).
+      const sandbox = 'allow-scripts ' + (gui.startsWith(PLUG_GATE) ? '' : 'allow-same-origin ') + 'allow-forms allow-popups allow-downloads allow-modals';
       return `<div class="plug-full"><div class="plug-full-bar"><b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
-        <iframe class="app-frame" src="${escHtml(gui)}" title="${escHtml(spec.name)}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen; microphone; camera" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"></iframe>
+        <iframe class="app-frame" src="${escHtml(gui)}" title="${escHtml(spec.name)}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen; microphone; camera" sandbox="${sandbox}"></iframe>
         <div class="o-muted plug-frame-note">Blank? The plugin does not allow being shown inside another page: use Own window.</div></div>`;
     }
     const h = obj.plugHealth || { state: 'unknown', why: '' };

@@ -26,7 +26,9 @@ another that does.
 Plugin objects (DAOP phase 5): the owner says which tiers may use each plugin in the catalog
 (webui/static/assimilis-plugins.json; admins only until the owner changes it). GET business/plugins gives a member
 only the plugins they may use; owners and admins also see who may use each. Strix is the owner's alone. The plugins'
-health checks run on the World's own server, because this service has no network of its own.
+health checks run on the World's own server, because this service has no network of its own. GET
+business/plugins/<id>/access is the plugin gate's question (nginx auth_request): 200 if this person may use the
+plugin, 403 if not, so a plugin's own GUI is reached only through Assimilis's sign-in.
 """
 import importlib.util
 import json
@@ -240,8 +242,13 @@ class BusinessService:
 
     # ---- plugin objects: who may use each (DAOP phase 5) -------------------------
     def _plugins(self):
-        try:
-            return {p["id"]: p for p in json.loads(PLUGIN_CATALOG.read_text(encoding="utf-8"))["plugins"]}
+        try:                                  # the gate asks on every request a plugin page makes: read the file once
+            key = (str(PLUGIN_CATALOG), PLUGIN_CATALOG.stat().st_mtime_ns)
+            cached = getattr(self, "_plugin_cache", None)
+            if not cached or cached[0] != key:
+                cached = (key, {p["id"]: p for p in json.loads(PLUGIN_CATALOG.read_text(encoding="utf-8"))["plugins"]})
+                self._plugin_cache = cached
+            return dict(cached[1])
         except (OSError, ValueError, KeyError, TypeError):
             return {}                         # no catalog here: nobody gets a plugin, never everyone
 
@@ -274,6 +281,10 @@ class BusinessService:
         if m["owner"] or (self.role_of(m) or {}).get("tier") == "admin":
             out["allow"] = allow
         return out
+
+    def plugin_access(self, m, pid):
+        """The plugin gate's question: may this person use this plugin? Unknown plugins are never allowed."""
+        return isinstance(pid, str) and bool(PLUGIN_ID_RE.match(pid)) and pid in self.plugins(m)["mine"]
 
     def set_plugin_allow(self, m, pid, body):
         """The owner says which tiers may use a plugin (an empty list: only the owner)."""
@@ -508,6 +519,10 @@ class BusinessService:
                 return 200, self.people(m, actor)
             if method == "GET" and parts == ["plugins"]:
                 return 200, self.plugins(m)
+            if method == "GET" and len(parts) == 3 and parts[0] == "plugins" and parts[2] == "access":
+                if self.plugin_access(m, parts[1]):        # nginx auth_request: any 2xx lets the request through
+                    return 200, {"id": parts[1], "allowed": True}
+                return 403, {"error": "not_allowed"}       # 403, never 404, so nginx refuses instead of failing
             if method == "POST" and len(parts) == 2 and parts[0] == "plugins":
                 return 200, self.set_plugin_allow(m, parts[1], body)
             if method == "POST" and len(parts) == 2 and parts[0] == "positions":
