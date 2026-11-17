@@ -3476,6 +3476,13 @@ select.ws-sel.ws-c-none { border-color: transparent; background: none; }
 .studio-model-away { font-size: 0.7em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
 .studio-picker-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 4px; font-size: 0.85em; }
 .studio-picker-empty span { color: var(--muted); }
+/* An Open Generative AI model's supplemental settings, as its own studio's parameters menu */
+.studio-more { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); padding: 4px 8px; font-size: 0.85em; }
+.studio-more > summary { cursor: pointer; color: var(--muted); padding: 2px 0; }
+.studio-more-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 12px; padding: 6px 0 2px; }
+.studio-more-row label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.studio-more-row .o-input, .studio-more-row .ppu-select { flex: 1; min-width: 0; }
+.studio-more-row input[type="number"] { max-width: 110px; }
 .studio-facts dt { color: var(--muted); }
 .studio-facts dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 720px) {

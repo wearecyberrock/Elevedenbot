@@ -23,6 +23,10 @@ only serves files under the agent's own folders.
   FAL has the same model and version (open_higgsfield.HERE); status lists those as catalog.here. Without a model, a
   run uses the server's one configured model, as before.
 
+* A run can also name a model from Open Generative AI's catalog ({model: "ogai:<id>", settings}): 91 image and 121
+  video models that its own MuAPI client runs (api/open_generative_ai), with the owner's MuAPI key from the server's
+  MUAPI_API_KEY setting. status lists them as ogai; ogai_catalog gives the models with the settings each one offers.
+
 Open Higgsfield (wide-trace/open-higgsfield) has no licence file. Its source is copied whole into
 components/open-higgsfield/, and its catalog, settings parser and labels run here and in the card (NOTICE.md). The
 rest of this file is our own code.
@@ -39,6 +43,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import quote
 
+from api import open_generative_ai as ogai
 from api import open_higgsfield as ohf
 
 MAX_PROMPT = 2000
@@ -121,7 +126,8 @@ def status() -> dict:
     try:
         images, videos = _tools()
     except Exception as e:  # the agent runtime isn't importable here
-        return {"image": False, "video": False, "why": f"The agent's tools aren't available on this server ({type(e).__name__})"}
+        return {"image": False, "video": False, "why": f"The agent's tools aren't available on this server ({type(e).__name__})",
+                "ogai": ogai_status()}
     out = {"image": False, "video": False, "why": ""}
     try:
         out["image"] = bool(images.check_image_generation_requirements())
@@ -145,7 +151,53 @@ def status() -> dict:
         "here": [mid for mid, (kind, _) in ohf.HERE.items()
                  if (kind == "image" and out["image"]) or (kind == "video" and video_backend == "fal")],
     }
+    out["ogai"] = ogai_status()
     return out
+
+
+def ogai_status() -> dict:
+    """Open Generative AI's catalog: whether it can run here (a MuAPI key and Node), and how many models it has."""
+    out = {"source": ogai.SOURCE["repo"], "commit": ogai.SOURCE["commit"], "ready": False, "image": 0, "video": 0,
+           "why": ""}
+    try:
+        cat = ogai.catalog()
+        out["image"], out["video"] = len(cat["image"]), len(cat["video"])
+    except ogai.OgaiError as e:
+        out["why"] = str(e)
+        return out
+    out["ready"] = ogai.has_key()
+    if not out["ready"]:
+        out["why"] = f"Needs a MuAPI key on this server ({ogai.KEY_ENV})"
+    return out
+
+
+def _ogai_pick(body: dict, kind: str):
+    """An Open Generative AI model a run names: (model, checked settings), or None for any other model."""
+    if not str(body.get("model") or "").startswith(ogai.PREFIX):
+        return None
+    try:
+        mkind, model = ogai.get_model(body["model"])
+    except ogai.OgaiError as e:
+        raise StudioError(str(e)) from None
+    if mkind != kind:
+        raise StudioError(f"{model['name']} makes {mkind}s")
+    if not ogai.has_key():
+        raise StudioError(f"{model['name']} runs on MuAPI, and this server has no MuAPI key ({ogai.KEY_ENV})")
+    return model, ogai.clean_settings(model, kind, body.get("settings"))
+
+
+def _ogai_call(kind: str, model: dict, prompt: str, settings: dict):
+    def go():
+        try:
+            return ogai.generate(kind, model, prompt, settings)
+        except ogai.OgaiError as e:
+            return {"success": False, "error": str(e)}
+    extra = {"aspect": settings.get("aspect_ratio") or model.get("defaultAspect") or ("16:9" if kind == "video" else "1:1"),
+             "ogai": model["id"], "label": f"{model['name']} · MuAPI", "settings": settings}
+    if kind == "video":
+        extra.update({"resolution": settings.get("resolution") or model.get("defaultResolution") or "",
+                      "duration": settings.get("duration") or model.get("defaultDuration") or 0})
+    return go, prompt, extra
 
 
 def _video_provider_name(videos) -> str:
@@ -210,6 +262,9 @@ def _run(kind: str, fn, prompt: str, extra: dict, wait: float = 0) -> dict:
 
 def _image_call(body: dict):
     prompt = _clean_prompt(body.get("prompt"))
+    ogai_pick = _ogai_pick(body, "image")
+    if ogai_pick:
+        return _ogai_call("image", ogai_pick[0], prompt, ogai_pick[1])
     pick = _catalog_pick(body, "image")
     if pick:
         model, settings, fal_model = pick
@@ -238,6 +293,9 @@ def make_image(body: dict) -> dict:
 
 def _video_call(body: dict):
     prompt = _clean_prompt(body.get("prompt"))
+    ogai_pick = _ogai_pick(body, "video")
+    if ogai_pick:
+        return _ogai_call("video", ogai_pick[0], prompt, ogai_pick[1])
     pick = _catalog_pick(body, "video")
     if pick:
         model, settings, family = pick
@@ -326,7 +384,12 @@ def _work(job_id: str, kind: str, fn, prompt: str, extra: dict) -> None:
 
 def start(body: dict) -> dict:
     kind = body.get("kind") if body.get("kind") in ("image", "video") else "image"
-    if body.get("model"):                              # a catalog model decides image or video, as in Open Higgsfield
+    if str(body.get("model") or "").startswith(ogai.PREFIX):
+        try:
+            kind = ogai.get_model(body["model"])[0]
+        except ogai.OgaiError as e:
+            raise StudioError(str(e)) from None
+    elif body.get("model"):                            # a catalog model decides image or video, as in Open Higgsfield
         try:
             kind = ohf.get_model(body.get("model"))["surface"]
         except ohf.CatalogError as e:
@@ -438,6 +501,11 @@ def handle(body) -> tuple[dict, int]:
             return cancel(body.get("id")), 200
         if op == "favorite":
             return favorite(body.get("ids"), bool(body.get("on"))), 200
+        if op == "ogai_catalog":
+            try:
+                return {"source": ogai.SOURCE, **ogai.catalog()}, 200
+            except ogai.OgaiError as e:
+                return {"error": str(e)}, 503
     except StudioError as e:
         return {"error": str(e)}, 400
     except ImportError:
