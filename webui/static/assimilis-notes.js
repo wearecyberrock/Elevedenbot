@@ -12677,10 +12677,14 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function mainCount(v) { const n = Number(v) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); }
   function mainClock(sec) { try { return new Date(sec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } }
   function mainOff(section) { return !section || section.unavailable; }
+  // What the Overview's cards show, kept for the dashboard: beside Assimilis's chat it lists the same things.
+  const mainParts = new Map();
   function mainCard(title, icon, body, wide) {
     return `<section class="main-card${wide ? ' wide' : ''}"><h4>${svgIcon(icon, 13)}${escHtml(title)}</h4>${body}</section>`;
   }
   function buildMainBodyHtml(obj) {
+    // The dashboard (all-agents-in-one's layout and status code) is the view a Main Object starts on.
+    if (obj.mainView === undefined) obj.mainView = 'agents';
     const d = mainData.get(obj.id);
     if (!d || (!d._loading && d._at && Date.now() - d._at > MAIN_STALE_MS)) setTimeout(() => mainRefresh(obj), 0);
     const ready = d && !d._error && d.at;
@@ -12724,6 +12728,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <div class="main-line"><span>Memory · disk</span><b>${h.memory_pct == null ? '·' : h.memory_pct + '%'} · ${h.disk_pct == null ? '·' : h.disk_pct + '%'}</b></div>
       <div class="main-chips">${devices}</div>`;
     const shortcuts = RECIPES.slice(0, 6).map((r) => `<button class="o-btn" title="${escHtml(r.description)}" onclick="AssimilisWorld.buildRecipe('${jsStr(r.id)}')">${svgIcon('layers', 12)}${escHtml(r.name)}</button>`).join('');
+    mainParts.set(obj.id, { money, agents, security, plan, health, shortcuts });
     const who = businessCtx ? `${escHtml(businessCtx.business)} · ${escHtml(businessCtx.position || 'no position yet')}` : 'Your canvas';
     return `<div class="rec-shell main-shell">
       <div class="biz-hq-head"><img src="brand/assimilis-icon-64.png" alt="" width="36" height="36"><div><b>${escHtml(obj.title)}</b><span>${who}${d && d._error ? ' · could not load: ' + escHtml(d._error) : ''}</span></div><span class="aw-spacer"></span>
@@ -12757,15 +12762,38 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function mainViewSwitchHtml(obj) {
     const v = obj.mainView === 'agents' || obj.mainView === 'deck' ? obj.mainView : 'overview';
     const b = (key, label, icon) => `<button type="button" class="${v === key ? 'on' : ''}" aria-pressed="${v === key}" onclick="AssimilisWorld.mainView('${jsStr(obj.id)}','${jsStr(key)}')">${svgIcon(icon, 12)}${label}</button>`;
-    return `<div class="main-views" role="group" aria-label="Main Object view">${b('overview', 'Overview', 'grid')}${b('deck', 'Deck', 'gauge')}${b('agents', 'Agents', 'crew')}</div>`;
+    return `<div class="main-views" role="group" aria-label="Main Object view">${b('agents', 'Dashboard', 'crew')}${b('overview', 'Overview', 'grid')}${b('deck', 'Deck', 'gauge')}</div>`;
   }
   function mainLastTs(o) { const m = (o.messages || [])[(o.messages || []).length - 1]; return (m && m.ts) || 0; }
   function mainAgentBrains() {
     return state.objects.filter((o) => o.type === 'ai' && !o.isConversation).sort((a, b) => mainLastTs(b) - mainLastTs(a));
   }
+  // Bot HQ's own status code (all-agents-in-one, MIT: vendor/all-agents-in-one, made from its web/src/lib/phrases.ts and
+  // time.ts). An agent's state is put in Bot HQ's live-state shape, from the step its reply is running, and Bot HQ's
+  // code says the word for the pill ("Searching", "Running commands", "Needs you") and the line under the name.
+  const AAIO_STEP_KINDS = [
+    [/search/i, 'searching_web'], [/browser|navigate|click|scrape/i, 'browsing_web'], [/fetch|web_extract|read_url/i, 'reading_web'],
+    [/terminal|shell|bash|process|command/i, 'running_commands'], [/write|patch|edit_file|create_file/i, 'drafting_file'],
+    [/read_file|list_files|search_files/i, 'reading_file'], [/memory|remember/i, 'remembering'],
+    [/image/i, 'generating_photo'], [/video/i, 'generating_video'], [/delegate|subagent|send_message/i, 'messaging_assistant'],
+    [/execute_code|python|code/i, 'coding'], [/mcp|gmail|calendar|drive|notion|slack/i, 'connecting_app']
+  ];
+  function aaio() { return (typeof window !== 'undefined' && window.AllAgentsInOne) || null; }
+  function aaioLive(o) {
+    if (!o) return null;
+    const waiting = !!(o.pendingApproval || o.pendingClarify);
+    if (!waiting && !o.busy) return null;
+    const msgs = o.messages || [], last = msgs[msgs.length - 1];
+    const step = last && last.role === 'assistant' ? (last.tools || []).filter((t) => t && !t.done).pop() : null;
+    const hit = step ? AAIO_STEP_KINDS.find((k) => k[0].test(String(step.name || ''))) : null;
+    const kind = waiting ? 'waiting_for_you' : hit ? hit[1] : step ? 'working' : 'thinking';
+    return { activity: { kind, since: (step && step.startedAt) || 0 },
+      awaiting: waiting ? { reason: o.pendingApproval ? 'approval' : 'question', since: 0 } : null };
+  }
   function mainAgentStatus(o) {
-    if (o && (o.pendingApproval || o.pendingClarify)) return { key: 'needs', word: 'Needs you' };
-    if (o && o.busy) return { key: 'working', word: 'Working' };
+    const live = aaioLive(o), A = aaio();
+    if (o && (o.pendingApproval || o.pendingClarify)) return { key: 'needs', word: A && live ? A.activityStatus(live, []) : 'Needs you' };
+    if (o && o.busy) return { key: 'working', word: A && live ? A.activityStatus(live, []) : 'Working' };
     return { key: 'idle', word: 'Idle' };
   }
   function mainAgentPreview(o) {
@@ -12773,7 +12801,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (o && o.pendingClarify) return 'Waiting for your answer';
     const msgs = (o && o.messages) || [];
     const last = msgs[msgs.length - 1];
-    if (o && o.busy && !(last && last.role === 'assistant' && last.content)) return 'Working…';
+    if (o && o.busy && !(last && last.role === 'assistant' && last.content)) {
+      const live = aaioLive(o), A = aaio();
+      return (A && live ? A.activityPhrase(live, [], Math.floor(Date.now() / 6000)) : 'Working') + '…';
+    }
     if (!last) return 'No messages yet';
     return (last.role === 'user' ? 'You: ' : last.role === 'automation' ? (last.job || 'Automation') + ': ' : '') + String(last.content || '').replace(/\s+/g, ' ').trim().slice(0, 90);
   }
@@ -12962,6 +12993,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
     return aiLogHtml(a.obj, false);
   }
+  // Assimilis's own functions in the dashboard: with Assimilis chosen, the panel beside its chat lists what the
+  // Overview's cards show (spend, agents and jobs with Full Auto, security, today's plan, connections, templates).
+  function mainDashAssimilisHtml(obj) {
+    const p = mainParts.get(obj.id);
+    if (!p) return '';
+    return `<h5>Money</h5>${p.money}<h5>Agents and jobs</h5>${p.agents}<h5>Security</h5>${p.security}
+      <h5>Today's plan</h5>${p.plan}<h5>Connections</h5>${p.health}
+      <h5>Start from a template</h5><div class="main-actions wrap">${p.shortcuts}</div>`;
+  }
   function mainDashSideHtml(obj, d) {
     const a = mainDashAgent(obj), o = a.obj;
     const st = mainAgentStatus(o);
@@ -12981,7 +13021,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <h5>Reads from</h5>
       ${upstream.length ? `<div class="main-chips">${upstream.slice(0, 8).map((u) => `<span class="o-chip">${escHtml(u.title || u.type)}</span>`).join('')}</div>`
         : `<div class="main-na">Nothing wired in. On the canvas, wire an object's OUT port to this agent's IN port.</div>`}
-      ${a.pinned ? '' : memberSideExtraHtml(o)}
+      ${a.pinned ? mainDashAssimilisHtml(obj) : memberSideExtraHtml(o)}
       ${o ? `<div class="main-actions wrap"><button type="button" class="o-btn" onclick="AssimilisWorld.mainShowAgent('${jsStr(o.id)}')">${svgIcon('fit', 12)}Show on canvas</button></div>` : ''}`;
   }
   // ---- Rooms (the UI brief of 2026-11-17, slice 4) ----------------------------------------------------------------

@@ -42,6 +42,23 @@ details sit below it.
   * Turns from before this update have no session, so they count under "Chats from before agent tracking".
 * Names reported by other devices are cleaned of markup and quotes before they're stored.
 
+## The dashboard is the first view, with Bot HQ's own code (2026-11-17)
+Darnell: "use this for the main dashboard + add functionality for assimlis functions. copy the code aswell".
+
+* **Copied in:** the repository is in `components/all-agents-in-one/` (MIT), without the artwork its own notices
+  keep out of the licence. What runs and what doesn't is in its `ASSIMILIS.md`.
+* **Its code runs here:** the status word in each agent's pill and the line under its name come from Bot HQ's
+  `phrases.ts`, with its types erased and nothing else changed. A working agent now says what it is doing
+  ("Searching", "Running commands", "Writing") from the step its reply is running, not only "Working".
+* **The first view:** a Main Object opens on the dashboard (the view called **Agents** before, now **Dashboard**).
+  Overview and Deck are beside it, and a view someone chose is kept.
+* **Assimilis's functions in it:** with Assimilis chosen, the panel beside its chat lists money, agents and jobs
+  with Full Auto's state, security, today's plan, connections and the template shortcuts: what the Overview shows.
+* **Roles:** nothing here adds access. The numbers come from the same `/api/world/main` snapshot as before, and a
+  member's World still offers only what the role allows.
+* **Not done:** Full Auto can't be switched from the dashboard (it shows its state); Bot HQ's React app and server
+  aren't run; its live caption timer, cards, task list and search aren't ported yet.
+
 ## all-agents-in-one
 * **What it is:** Shakir's fork of Bot HQ by Nick Vasilescu, MIT, read at commit `decf9a2` on 2026-11-16.
 * **What came from it:** the layout and the status wording:
@@ -50,8 +67,8 @@ details sit below it.
   * "Waiting for you: …" and "Working…" as the preview line;
   * the chat in the middle and a details panel beside it.
 * **Licence:** its licence is in `webui/static/third_party/ALL-AGENTS-IN-ONE-LICENSE`, with a row in `NOTICE.md`.
-* **What wasn't used:** Bot HQ is a React app, and none of its code was copied: this is written fresh in the World's
-  own code.
+* **What wasn't used at first:** Bot HQ is a React app, and in the first slice none of its code was copied. Since
+  2026-11-17 its repository is copied in and its status code runs (the section above).
 * **Its artwork and look weren't used either.** Its own notices say the bot artwork and some icons come from Grok
   Bot's design and aren't covered by its MIT licence. The README says its interface "is modeled on Grok Bot".
 * **No token tracking came from it.** Bot HQ has none, so spend per agent is built on our own usage ledger.

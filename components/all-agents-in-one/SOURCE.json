@@ -1,0 +1,10 @@
+{
+  "name": "all-agents-in-one (Bot HQ)",
+  "repo": "https://github.com/wearecyberrock/all-agents-in-one",
+  "upstream": "Bot HQ by Nick Vasilescu; this is Shakir's fork",
+  "commit": "decf9a215cddd8792a5f20f4a11a87d4dffa6d15",
+  "commit_date": "2026-11-11",
+  "fetched": "2026-11-17",
+  "licence": "MIT (LICENSE, Copyright (c) 2026 Nick Vasilescu). Its THIRD_PARTY_NOTICES.md says the bot artwork, UI icons and app tiles restored from the design export originate in xAI/Cursor's Grok Bot app and third-party app logos, and remain the property of their owners: those are not MIT's to give.",
+  "how": "Every file of the repository at that commit, unchanged, except: the .git folder; .env.example (this repo keeps .env files out); the artwork its own notices exclude from the MIT licence (assets/, web/artwork/, web/public/ with its icons, app tiles and favicon, and web/src/avatar/shapes.gen.ts, which is that artwork as code); and tests/ask-weather.wav (a 9.9 MB voice recording for one test). Nothing here is built or run as it is: it is a React and Node app whose packages are not installed. What of it runs in Assimilis is in ASSIMILIS.md."
+}
