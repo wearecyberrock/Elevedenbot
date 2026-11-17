@@ -1,8 +1,9 @@
 // The agent link on the desktop (plan step 2): what a command from another device means, whether it needs your OK,
 // and whether it is safe to try at all. No Electron here, so node --test covers it.
 const KINDS = ['chat', 'ask', 'open_url', 'open_path', 'notify', 'shell', 'status'];
-// Running a program always asks, even in Auto. Opening a file or app counts: opening an .app, a .command or an .exe
-// starts it (security pass, 2026-11-16).
+// Running a program asks, even in Auto. Opening a file or app counts: opening an .app, a .command or an .exe starts
+// it (security pass, 2026-11-16). FULL AUTO runs them without asking (Darnell's final answers, 2026-11-17: no prompt
+// may break Full Auto).
 const RISKY = new Set(['shell', 'open_path']);
 
 function deviceIdFor(hostname, rand) {
@@ -15,8 +16,9 @@ function platformName(p) {
 }
 
 // Ask mode (the default): everything waits for OK. Auto: links, messages and status run at once; files, apps and
-// commands still ask.
+// commands still ask. Full (FULL AUTO, this computer's switch or the World's): nothing asks.
 function needsApproval(kind, mode) {
+  if (mode === 'full') return false;
   if (mode !== 'auto') return true;
   return RISKY.has(kind);
 }

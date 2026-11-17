@@ -17148,9 +17148,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const caps = on.length
         ? on.map((c) => `<button type="button" class="aw-btn" onclick="AssimilisWorld.phoneCapOff('${jsStr(ph.id)}','${jsStr(c)}')" title="Switch off. Only the phone can switch it back on." aria-label="Switch off ${escHtml(PHONE_CAPS[c] || c)}">${escHtml(PHONE_CAPS[c] || c)} ${svgIcon('close', 10)}</button>`).join('')
         : '<span class="o-muted">Nothing is switched on. The owner switches each capability on in the phone\'s own settings.</span>';
-      return `<div class="aw-phone"><div class="aw-set-row"><span><i class="aw-dot${ph.killed ? '' : ' on'}"></i>${escHtml(ph.label || 'Phone')} <small class="o-muted">${ph.platform === 'ios' ? 'iPhone' : 'Android'} · check code <b>${escHtml(ph.check_code || '')}</b>${ph.killed ? ' · stopped' : ''}</small></span>
+      // Full Auto on the phone: switched on only at the phone; the World can switch it off.
+      const full = ph.full_auto && !ph.killed ? `<div class="aw-set-row aw-phone-full"><span><b>Full Auto is on, on this phone.</b> Sending, calling, paying, deleting and posting run without asking. The phone still shows that the agent has access, and every action is logged.</span>
+          <button type="button" class="aw-btn" onclick="AssimilisWorld.phoneFullAutoOff('${jsStr(ph.id)}')" title="Only the phone can switch it back on.">Switch Full Auto off</button></div>` : '';
+      return `<div class="aw-phone"><div class="aw-set-row"><span><i class="aw-dot${ph.killed ? '' : ' on'}"></i>${escHtml(ph.label || 'Phone')} <small class="o-muted">${ph.platform === 'ios' ? 'iPhone' : 'Android'} · check code <b>${escHtml(ph.check_code || '')}</b>${ph.killed ? ' · stopped' : ph.full_auto ? ' · Full Auto' : ''}</small></span>
           <div class="aw-theme-row">${ph.killed ? '' : `<button type="button" class="aw-btn" onclick="AssimilisWorld.stopPhone('${jsStr(ph.id)}')">Stop</button>`}<button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.revokePhone('${jsStr(ph.id)}')">Unpair</button></div></div>
-        <div class="aw-theme-row aw-phone-caps">${caps}</div></div>`;
+        ${full}<div class="aw-theme-row aw-phone-caps">${caps}</div></div>`;
     }).join('');
     const code = phoneOffer ? pairCode(phoneOffer) : '';
     const offer = phoneOffer ? `<div class="aw-phone-offer"><span><b>Pairing code</b> for ${escHtml(phoneOffer.label)}. It works once, for 10 minutes. Keep it private, like a password.</span>
@@ -17161,7 +17164,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <span>Pair your own phone</span>
         <div class="aw-theme-row"><input name="label" class="aw-input" maxlength="40" placeholder="e.g. My Android"><button type="submit" class="aw-btn primary">Make a pairing code</button></div>
       </form>
-      <p class="o-muted">Only for your own phone. Pairing, each capability and turning the agent back on are done on the phone, which always shows that the agent has access. Sending, calling, paying, deleting and posting wait for your yes on the phone, even in Full Auto. The phone app isn't out yet: until it is, nothing can act on a phone.</p>`;
+      <p class="o-muted">Only for your own phone. Pairing, each capability and turning the agent back on are done on the phone, which always shows that the agent has access. Sending, calling, paying, deleting and posting wait for your yes on the phone, unless you switch Full Auto on at the phone itself; Full Auto here or on a desktop never reaches a phone, and stopping a phone switches its Full Auto off. The phone app isn't out yet: until it is, nothing can act on a phone.</p>`;
   }
   async function loadPhones() {
     try { settingsPhones = (await assimilisApi('/api/phone-link', { op: 'list' })) || { phones: [] }; }
@@ -17848,6 +17851,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (!confirm('Unpair this phone? Its token stops working at once, and it has to pair again with a new code.')) return;
       try { await assimilisApi('/api/phone-link', { op: 'revoke', phone: id }); toast('Phone unpaired'); }
       catch (e) { toast('Could not unpair: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
+    },
+    async phoneFullAutoOff(id) {
+      try { await assimilisApi('/api/phone-link', { op: 'full_auto_off', phone: id }); toast('Full Auto is off on that phone. Sending, calling, paying, deleting and posting wait for a yes on the phone again.'); }
+      catch (e) { toast('Could not switch Full Auto off: ' + (e.message || String(e))); }
       await loadPhones(); paintPhones();
     },
     async phoneCapOff(id, cap) {

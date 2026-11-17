@@ -262,7 +262,7 @@ tests (step 42) and a real new version reaching an open World (step 43).
 | 2 | Purple: may AGENTS.md section 6 add one purple accent for the helper and the brain? | question 2 |
 | 3 | "Jarvis": keep the name in a paid product (a trademark check is advisable), or name the voice ourselves? | question 3 |
 | 4 | The 11 Settings skins: keep them as themes generated from the tokens, or remove them? | question 4; `docs/DESIGN-SYSTEM.md` |
-| 5 | Full Auto never covers the phone's sends, calls, payments, deletes and posts. Confirm? | question 5 |
+| 5 | ~~Full Auto never covers the phone's sends, calls, payments, deletes and posts. Confirm?~~ Answered 2026-11-17: Full Auto on the phone is an option, switched on only at the phone, and covers them. Built in `api/phone_link.py` | question 5; `docs/PHONE-LINK.md` |
 | 6 | The brain: a lower minimum zoom (about 0.1×), or a tighter layout, so 1,000 dots fit on screen? Labels only when zoomed in? Merge the Eden Knowledge Graph? | question 6; `docs/BRAIN-VIEW.md` |
 | 7 | Android distribution (with Darnell): Play with its accessibility declaration, a direct APK, F-Droid, or managed devices? | question 7 |
 | 8 | The VPS: keep systemd and git pulls, or move to the Docker install? | question 8 |

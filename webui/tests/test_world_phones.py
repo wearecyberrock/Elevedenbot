@@ -39,6 +39,10 @@ out.code = api.pairCode({ offer: 'of-0123456789abcdef', secret: 's3cret', core_k
 api.set({ phones: [{ id: 'ph-aaaaaaaaaaaa', label: 'P', platform: 'android', check_code: '1', killed: true, revoked: false, caps: caps(['sms']) }] }, null);
 out.killed = api.phonesHtml();
 out.accessKilled = api.phonesWithAccess().length;
+api.set({ phones: [{ id: 'ph-cccccccccccc', label: 'Full', platform: 'android', check_code: '2', killed: false, revoked: false, full_auto: true, caps: caps(['sms']) }] }, null);
+out.full = api.phonesHtml();
+api.set({ phones: [{ id: 'ph-cccccccccccc', label: 'Full', platform: 'android', check_code: '2', killed: true, revoked: false, full_auto: true, caps: caps(['sms']) }] }, null);
+out.fullKilled = api.phonesHtml();
 console.log(JSON.stringify(out));
 """
 
@@ -91,6 +95,17 @@ class WorldPhonePanelTests(unittest.TestCase):
         self.assertEqual(self.out['accessKilled'], 0)
 
 
+    def test_a_phones_own_full_auto_is_shown_and_can_only_be_switched_off_here(self):
+        html = self.out['full']
+        self.assertIn('Full Auto is on, on this phone.', html)
+        self.assertIn('The phone still shows that the agent has access, and every action is logged.', html)
+        self.assertIn("AssimilisWorld.phoneFullAutoOff('ph-cccccccccccc')", html)
+        self.assertNotRegex(html, r'(?i)phoneFullAutoOn|full_auto_on|switch full auto on</button>')   # never on here
+        self.assertNotIn('phoneFullAutoOff', self.out['live'])                         # only when it is on
+        self.assertNotIn('phoneFullAutoOff', self.out['fullKilled'])                   # a stopped phone has none
+        self.assertIn('unless you switch Full Auto on at the phone itself', self.out['none'])
+
+
 class WorldPhoneWiringTests(unittest.TestCase):
     def test_the_chip_above_the_prompt_bar_stops_every_phone_in_one_tap(self):
         start = WORLD_JS.index('  function renderMeter() {')
@@ -103,7 +118,8 @@ class WorldPhoneWiringTests(unittest.TestCase):
     def test_the_methods_call_only_the_owner_ops_the_core_allows(self):
         for name, op in (('stopPhones()', "op: 'kill', phone: 'all'"), ('stopPhone(id)', "op: 'kill', phone: id"),
                          ('revokePhone(id)', "op: 'revoke', phone: id"), ('pairPhone(form)', "op: 'offer', label"),
-                         ('phoneCapOff(id, cap)', "op: 'cap_off', phone: id, capability: cap")):
+                         ('phoneCapOff(id, cap)', "op: 'cap_off', phone: id, capability: cap"),
+                         ('phoneFullAutoOff(id)', "op: 'full_auto_off', phone: id")):
             start = WORLD_JS.index('    async ' + name + ' {')
             self.assertIn(op, WORLD_JS[start:WORLD_JS.index('\n    },\n', start)], name)
         self.assertNotIn("op: 'resume'", WORLD_JS)                                    # the World never resumes

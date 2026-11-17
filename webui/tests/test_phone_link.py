@@ -126,13 +126,14 @@ class PhoneLinkTests(unittest.TestCase):
         self.assertNotIn('Sent to Sam', (self.dir / 'results.json').read_text())   # results are sealed too
         self.assertEqual(owner('result_get', id=mid)[0]['output'], 'Sent to Sam')
 
-    def test_high_risk_actions_always_wait_for_the_owner_on_the_phone(self):
+    def test_high_risk_actions_wait_for_the_owner_on_the_phone(self):
         phone = self.paired()
         phone.call('caps', caps={c: True for c in pl.CAPABILITIES})
         for cap, action in (('sms', 'send_sms'), ('calls', 'call'), ('files', 'delete_file'), ('apps', 'post'),
                             ('apps', 'pay')):
-            out = owner('act', phone=phone.id, capability=cap, action=action, confirm=False, mode='auto')[0]
-            self.assertTrue(out['confirm'], action)                              # Full Auto or not
+            out = owner('act', phone=phone.id, capability=cap, action=action, confirm=False, mode='auto',
+                        full_auto=True)[0]
+            self.assertTrue(out['confirm'], action)                              # nothing the caller sends lowers it
         self.assertFalse(owner('act', phone=phone.id, capability='location', action='where_am_i')[0]['confirm'])
         for action in ('sendsms', 'reply_email', 'share_photo', 'buy_item', 'remove_contact', 'uninstall_app'):
             self.assertTrue(pl.needs_confirm(action), action)                   # any part of the name
@@ -149,6 +150,45 @@ class PhoneLinkTests(unittest.TestCase):
         phone.answer(declined, 'declined')
         self.assertEqual(owner('result_get', id=declined)[0]['state'], 'declined')
         self.assertNotIn(declined, [m for m, _ in phone.inbox()[1]])
+
+    def test_full_auto_on_the_phone_is_off_until_the_phone_switches_it_on_with_its_access_notice(self):
+        phone = self.paired()
+        phone.call('caps', caps={'sms': True, 'files': True})
+        self.assertFalse(owner('list')[0]['phones'][0]['full_auto'])            # off when paired
+        self.assertEqual(owner('full_auto', phone=phone.id, on=True)[1], 400)     # the World can't switch it on
+        self.assertEqual(phone.call('full_auto', on=True)[1], 409)               # not without the access notice
+        self.assertEqual(phone.call('full_auto', on='yes', notice=True)[0], {'full_auto': False})   # only a real yes
+        self.assertEqual(phone.call('full_auto', on=True, notice=True)[0], {'full_auto': True})
+        out = owner('act', phone=phone.id, capability='sms', action='send_sms', args={'text': 'hi'})[0]
+        self.assertEqual((out['confirm'], out['high_risk'], out['full_auto']), (False, True, True))
+        poll, inbox = phone.inbox()
+        self.assertEqual((poll['full_auto'], poll['show_access_notice']), (True, True))
+        mid, payload = inbox[0]
+        self.assertEqual((payload['confirm'], payload['high_risk'], payload['full_auto']), (False, True, True))
+        self.assertEqual(phone.answer(mid, 'done')[1], 200)                      # it runs without the phone's yes
+        raw = (self.dir / 'audit.jsonl').read_text()
+        self.assertIn("high-risk, run by the phone's Full Auto", raw)            # and is still logged as high-risk
+        self.assertIn('full_auto.on', raw)
+        self.assertFalse(owner('act', phone=phone.id, capability='sms', action='read_sms')[0]['high_risk'])
+        # The World can switch it off; the yes is back.
+        self.assertEqual(owner('full_auto_off', phone=phone.id)[0], {'phone': phone.id, 'full_auto': False})
+        self.assertTrue(owner('act', phone=phone.id, capability='files', action='delete_file')[0]['confirm'])
+        # The kill switch switches it off, and turning the agent back on doesn't bring it back.
+        phone.call('full_auto', on=True, notice=True)
+        owner('kill', phone=phone.id)
+        self.assertEqual(phone.call('full_auto', on=True, notice=True)[1], 423)  # not while stopped
+        self.assertEqual(phone.inbox()[0]['full_auto'], False)
+        phone.call('resume')
+        self.assertTrue(owner('act', phone=phone.id, capability='sms', action='send_sms')[0]['confirm'])
+        # The phone can switch it off itself, without the notice.
+        phone.call('full_auto', on=True, notice=True)
+        self.assertEqual(phone.call('full_auto', on=False)[0], {'full_auto': False})
+        self.assertIn('full_auto.off', (self.dir / 'audit.jsonl').read_text())
+        # A desktop can't touch it, and unpairing ends it.
+        self.assertEqual(pl.handle({'op': 'full_auto_off', 'phone': phone.id}, device={'name': 'PC'})[1], 403)
+        phone.call('full_auto', on=True, notice=True)
+        owner('revoke', phone=phone.id)
+        self.assertFalse(json.loads((self.dir / 'phones.json').read_text())[phone.id]['full_auto'])
 
     def test_the_kill_switch_cuts_access_at_once_and_only_the_phone_turns_it_back_on(self):
         phone = self.paired()

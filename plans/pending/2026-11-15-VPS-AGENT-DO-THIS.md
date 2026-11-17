@@ -900,3 +900,17 @@ Branch `darnell/ui-2-depths`, on top of slice 1 (step 51). Details: `docs/FOUR-D
    Deck one with the eye. Click each: the Main Object opens on Agents, then Deck, the canvas comes back, then the
    system view opens. Alt+Up and Alt+Down do the same, one step at a time.
 6. No nginx change. Nothing is installed.
+
+## 53. Full Auto on the phone, and the open-file prompt follows Full Auto (added 2026-11-17)
+Branch `darnell/full-auto-phone`, on top of step 52. Details: `docs/PHONE-LINK.md` (the guardrail table).
+
+1. Pull, after step 52.
+2. Restart the WebUI service: `api/phone_link.py` changed (a phone's own Full Auto, the `full_auto` and
+   `full_auto_off` operations). Paired phones keep working; each starts with Full Auto off.
+3. The World's cache is now `0.48.36` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_phone_link.py tests/test_world_phones.py tests/test_world_plugins.py -q`
+5. Check: Settings > Phones shows "Full Auto is on, on this phone" with **Switch Full Auto off** only for a phone
+   that switched it on itself. No phone app exists yet, so on the server this shows nothing new.
+6. The desktop app's change (`lib/link.js`) reaches desktops with their next update. No nginx change. Nothing is
+   installed.
+
