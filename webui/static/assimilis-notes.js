@@ -4474,7 +4474,8 @@
           assistantMsg.tools = assistantMsg.tools || [];
           if (assistantMsg.tools.length < 200) {
             // "at": where the answer had got to, so the step shows between the text before and after it.
-            assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false, at: (assistantMsg.content || '').length });
+            const wrote = /^(write_file|patch|create_file|edit_file)$/.test(String(d.name)) && d.args && typeof d.args.path === 'string' && !/\.\.\.$/.test(d.args.path) ? d.args.path.slice(0, 300) : '';
+            assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false, at: (assistantMsg.content || '').length, ...(wrote ? { file: wrote } : {}) });
           }
           updateAiBrainDom(aiObj);
         }
@@ -4622,7 +4623,7 @@
   function recordChatDecision(aiObj, decision) {
     const last = [...(aiObj.messages || [])].reverse().find((m) => m.role === 'assistant');
     if (!last) return;
-    last.decisions = (last.decisions || []).concat([Object.assign({ at: Date.now() }, decision)]).slice(-20);
+    last.decisions = (last.decisions || []).concat([Object.assign({ at: Date.now(), by: meName() }, decision)]).slice(-20);
     saveWorld();
   }
 
@@ -4647,7 +4648,7 @@
       return false;
     }
     if (aiObj.pendingClarify === c) aiObj.pendingClarify = null;
-    recordChatDecision(aiObj, { kind: 'clarify', answer: value.slice(0, 300) });
+    recordChatDecision(aiObj, { kind: 'clarify', answer: value.slice(0, 300), question: String(c.question || c.description || '').slice(0, 200) });
     updateAiBrainDom(aiObj);
     return true;
   }
@@ -5946,6 +5947,15 @@
     }
     return '';
   }
+  // How long a reply took, as the thread says it: "Worked for 36s", "4m 12s", "1h 5m".
+  function workedFor(ms) {
+    const s = Math.round(Number(ms) / 1000);
+    if (!Number.isFinite(s) || s < 1) return '';
+    if (s < 60) return s + 's';
+    if (s < 3600) return Math.floor(s / 60) + 'm' + (s % 60 ? ' ' + (s % 60) + 's' : '');
+    const mins = Math.floor((s % 3600) / 60);
+    return Math.floor(s / 3600) + 'h' + (mins ? ' ' + mins + 'm' : '');
+  }
   function fmtMs(ms) { return ms == null ? '' : (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s'); }
 
   function chatStepsHtml(m) {
@@ -6026,12 +6036,19 @@
     return `<details class="ai-mem"><summary>${svgIcon('memory', 12)}Used ${n} memor${n === 1 ? 'y' : 'ies'}</summary>${local.map((x) => `<div class="ai-mem-row">${escHtml(x.text)}<span>${escHtml(x.storeName || '')}</span></div>`).join('')}${agent ? `<div class="ai-mem-row">${agent} from the agent's own memory${m.agentMemory.notes ? ` and ${Number(m.agentMemory.notes)} note${Number(m.agentMemory.notes) === 1 ? '' : 's'}` : ''}<span>Assimilis memory</span></div>` : ''}</details>`;
   }
 
+  // Who made a decision: "You" for the person looking, otherwise the name of whoever made it (a shared room).
+  function meName() { try { return String(localStorage.getItem('assimilis-owner-name') || '').slice(0, 40); } catch (_) { return ''; } }
+  function whoChose(d) { const me = meName(); return d && d.by && String(d.by) !== me ? String(d.by).slice(0, 40) : 'You'; }
   function chatDecisionsHtml(m) {
     if (!Array.isArray(m.decisions) || !m.decisions.length) return '';
-    const word = { once: 'You allowed once', session: 'You allowed for this chat', always: 'You always allow', deny: 'You said no to' };
-    return m.decisions.map((d) => d.kind === 'clarify'
-      ? `<div class="ai-decision">${svgIcon('check', 12)}You answered: <strong>${escHtml(d.answer)}</strong></div>`
-      : `<div class="ai-decision${d.choice === 'deny' ? ' no' : ''}">${svgIcon(d.choice === 'deny' ? 'close' : 'check', 12)}${escHtml(word[d.choice] || d.choice)}: <code>${escHtml(String(d.what || '').slice(0, 160))}</code></div>`).join('');
+    return m.decisions.map((d) => {
+      const who = whoChose(d), you = who === 'You';
+      if (d.kind === 'clarify') {
+        return `<div class="ai-decision">${svgIcon('check', 12)}<span>${d.question ? `<span class="ai-decision-q">${escHtml(d.question)}</span>` : ''}${escHtml(who)} chose <strong>${escHtml(d.answer)}</strong></span></div>`;
+      }
+      const word = { once: 'allowed once', session: 'allowed for this chat', always: you ? 'always allow' : 'always allows', deny: 'said no to' };
+      return `<div class="ai-decision${d.choice === 'deny' ? ' no' : ''}">${svgIcon(d.choice === 'deny' ? 'close' : 'check', 12)}${escHtml(who)} ${escHtml(word[d.choice] || d.choice)}: <code>${escHtml(String(d.what || '').slice(0, 160))}</code></div>`;
+    }).join('');
   }
 
   function chatApprovalHtml(aiObj) {
@@ -8604,6 +8621,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     try { mainData.set(obj.id, Object.assign(await assimilisApi('/api/world/main', { op: 'snapshot' }), { _at: Date.now() })); }
     catch (e) { mainData.set(obj.id, { _error: e.message || String(e), _at: Date.now() }); }
     refreshObjectBody(obj.id);
+    if (obj.mainView === 'agents') { roomsCatchUp(obj); roomPoll(); }
   }
   function mainUsd(v) { const n = Number(v) || 0, a = Math.abs(n); return (n < 0 ? '-$' : '$') + (a >= 100 ? Math.round(a) : a.toFixed(2)); }
   function mainWhen(iso) { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''; }
@@ -8730,7 +8748,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const last = msgs[msgs.length - 1];
     if (o && o.busy && !(last && last.role === 'assistant' && last.content)) return 'Working…';
     if (!last) return 'No messages yet';
-    return (last.role === 'user' ? 'You: ' : '') + String(last.content || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    return (last.role === 'user' ? 'You: ' : last.role === 'automation' ? (last.job || 'Automation') + ': ' : '') + String(last.content || '').replace(/\s+/g, ' ').trim().slice(0, 90);
   }
   // The agent the Agents view shows: an AI brain on this canvas, or Assimilis (the current conversation).
   function mainDashAgent(obj) {
@@ -8939,13 +8957,215 @@ Combine it into one answer for the owner: what the team found, the one decision 
       ${a.pinned ? '' : memberSideExtraHtml(o)}
       ${o ? `<div class="main-actions wrap"><button type="button" class="o-btn" onclick="AssimilisWorld.mainShowAgent('${jsStr(o.id)}')">${svgIcon('fit', 12)}Show on canvas</button></div>` : ''}`;
   }
+  // ---- Rooms (the UI brief of 2026-11-17, slice 4) ----------------------------------------------------------------
+  // Every agent's thread is a room: Assimilis's and each AI brain's. A room has a drawer of Apps, Automations and Files.
+  //   Apps: live tiles of objects on this canvas (a brain's wired inputs, and any the owner adds). A tile opens its object.
+  //   Automations: the server's scheduled jobs, each with its schedule, last run and next run. Each new run posts its
+  //     result in the room (read from the run's own output file); a run from before the job joined the room doesn't.
+  //   Files: the files attached in the thread and the files the agent wrote, newest first.
+  // A room's lists are kept on the Main Object (obj.rooms), by the agent's id ('assimilis' for Assimilis).
+  const ROOM_TABS = [['apps', 'Apps'], ['autos', 'Automations'], ['files', 'Files']];
+  const ROOM_WHEN = [['0 17 * * 1-5', 'Every weekday at 17:00'], ['0 9 * * *', 'Every day at 9:00'],
+    ['0 9 * * 1', 'Every Monday at 9:00'], ['0 * * * *', 'Every hour']];
+  const ROOM_APP_SKIP = new Set(['ai', 'main', 'sysmap']);
+  const ROOM_POLL_MS = 60000;
+  function roomKeyOk(key) {
+    const k = String(key || '');
+    if (k === 'assimilis') return true;
+    const o = /^[\w-]{1,80}$/.test(k) && k !== '__proto__' ? getObject(k) : null;
+    return Boolean(o && o.type === 'ai' && !o.isConversation);
+  }
+  function roomGet(obj, key) {
+    const all = obj && obj.rooms && typeof obj.rooms === 'object' && !Array.isArray(obj.rooms) ? obj.rooms : {};
+    const r = Object.prototype.hasOwnProperty.call(all, key) && all[key] && typeof all[key] === 'object' ? all[key] : {};
+    return { apps: Array.isArray(r.apps) ? r.apps.map(String) : [], autos: Array.isArray(r.autos) ? r.autos.map(String) : [],
+      seen: r.seen && typeof r.seen === 'object' && !Array.isArray(r.seen) ? r.seen : {} };
+  }
+  function roomEdit(obj, key) {
+    const r = roomGet(obj, key);
+    obj.rooms = obj.rooms && typeof obj.rooms === 'object' && !Array.isArray(obj.rooms) ? obj.rooms : {};
+    obj.rooms[key] = r;
+    return r;
+  }
+  function roomAgentObj(key) { return key === 'assimilis' ? activeConversation(false) : getObject(key); }
+  function roomWhen(sec) {
+    const t = Number(sec) * 1000;
+    return Number.isFinite(t) && t > 0 ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  }
+  function roomSchedule(sched) {
+    const s = String(sched || '').trim();
+    const preset = ROOM_WHEN.find(([v]) => v === s);
+    return preset ? preset[1] : (s || 'No schedule');
+  }
+  function roomTileLine(o) {
+    try {
+      if (o.type === 'records') {
+        const s = recordsSummary(recordsTemplate(o), o.rows || [])[0];
+        return s ? `${s.text} ${s.label}` : `${(o.rows || []).length} records`;
+      }
+      if (o.type === 'table') { const n = (o.rows || []).length; return `${n} row${n === 1 ? '' : 's'}`; }
+      return String(summarizeObjectForAi(o) || '').replace(/^\[[^\]]*\]:?\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    } catch (_) { return ''; }
+  }
+  function roomApps(obj, key, agentObj) {
+    const wired = agentObj && key !== 'assimilis' ? getUpstreamObjects(agentObj.id).filter((u) => u && !ROOM_APP_SKIP.has(u.type)) : [];
+    const pinned = roomGet(obj, key).apps.map(getObject).filter((o) => o && !ROOM_APP_SKIP.has(o.type) && !wired.includes(o));
+    return { wired, pinned };
+  }
+  function roomFiles(agentObj) {
+    const out = [];
+    ((agentObj && agentObj.messages) || []).forEach((m) => {
+      if (m.role === 'user') (Array.isArray(m.attachments) ? m.attachments : []).forEach((f) => { if (f && f.name) out.push({ name: String(f.name), image: Boolean(f.is_image), by: 'you', at: m.ts }); });
+      else if (m.role === 'assistant') (Array.isArray(m.tools) ? m.tools : []).forEach((t) => { if (t && t.file && t.done && !t.error) out.push({ name: String(t.file), by: 'agent', at: m.ts }); });
+    });
+    const seen = new Set();
+    return out.reverse().filter((f) => !seen.has(f.name) && seen.add(f.name)).slice(0, 60);
+  }
+  function roomCounts(obj, a) {
+    const apps = roomApps(obj, a.id, a.obj);
+    return { apps: apps.wired.length + apps.pinned.length, autos: roomGet(obj, a.id).autos.length, files: roomFiles(a.obj).length };
+  }
+  function roomBarHtml(obj) {
+    const a = mainDashAgent(obj), n = roomCounts(obj, a);
+    return `<span class="mdash-room-name" title="${escHtml(a.name)}'s room">${escHtml(a.name)}</span><span class="aw-spacer"></span>${ROOM_TABS.map(([k, label]) => `<button type="button" class="${obj.roomDrawer === k ? 'on' : ''}" aria-pressed="${obj.roomDrawer === k}" onclick="AssimilisWorld.roomTab('${jsStr(obj.id)}','${jsStr(k)}')">${label}${n[k] ? `<small>${n[k]}</small>` : ''}</button>`).join('')}`;
+  }
+  function roomAppsHtml(obj, key, agentObj) {
+    const { wired, pinned } = roomApps(obj, key, agentObj);
+    const tile = (o, isWired) => `<div class="mdash-tile"><button type="button" class="mdash-tile-open" title="Open ${escHtml(o.title || o.type)}" onclick="AssimilisWorld.toggleMaximize('${jsStr(o.id)}')">${typeIcon(o.type, 14)}<b>${escHtml(o.title || o.type)}</b><span>${escHtml(roomTileLine(o))}</span></button>${isWired ? '<small>Wired in</small>' : `<button type="button" class="mdash-x" aria-label="Take ${escHtml(o.title || o.type)} out of this room" onclick="AssimilisWorld.roomApp('${jsStr(obj.id)}','${jsStr(key)}','${jsStr(o.id)}',false)">${svgIcon('close', 11)}</button>`}</div>`;
+    const have = new Set([...wired, ...pinned].map((o) => o.id));
+    const more = state.objects.filter((o) => o && !ROOM_APP_SKIP.has(o.type) && !have.has(o.id)).slice(0, 80);
+    const tiles = wired.map((o) => tile(o, true)).concat(pinned.map((o) => tile(o, false))).join('');
+    return `${tiles ? `<div class="mdash-tiles">${tiles}</div>` : '<div class="mdash-empty">No apps in this room yet. Add an object from this canvas as a live tile.</div>'}
+      ${more.length ? `<form class="mdash-room-add" onsubmit="event.preventDefault();AssimilisWorld.roomApp('${jsStr(obj.id)}','${jsStr(key)}',this.elements.app.value,true)"><select class="o-input" name="app" aria-label="An object to add as an app">${more.map((o) => `<option value="${escHtml(o.id)}">${escHtml(o.title || o.type)}</option>`).join('')}</select><button type="submit" class="o-btn">${svgIcon('plus', 12)}Add</button></form>` : ''}`;
+  }
+  function roomAutosHtml(obj, key) {
+    const d = mainData.get(obj.id) || {};
+    const jobs = Array.isArray(d.deck) ? d.deck : null;
+    if (!jobs) return `<div class="mdash-empty">${d._error ? 'The scheduled jobs could not load.' : 'Loading…'}</div>`;
+    const room = roomGet(obj, key);
+    const mine = room.autos.map((id) => jobs.find((j) => j.id === id)).filter(Boolean);
+    const missing = room.autos.length - mine.length;
+    const rows = mine.map((j) => `<div class="mdash-auto"><b>${escHtml(j.name)}</b>
+      <span>${escHtml(roomSchedule(j.schedule))}${j.enabled ? (j.next_run ? ' · next ' + escHtml(roomWhen(j.next_run)) : '') : ' · paused'}</span>
+      <span>${j.running ? 'Running now' : j.last_run ? `Last ran ${escHtml(roomWhen(j.last_run))}${j.last_status ? ' · ' + escHtml(j.last_status) : ''}` : "Hasn't run yet"}</span>
+      <div class="row"><button type="button" class="o-btn" onclick="AssimilisWorld.mainRunJob('${jsStr(obj.id)}','${jsStr(j.id)}')">${svgIcon('play', 12)}Run now</button><button type="button" class="o-btn" onclick="AssimilisWorld.roomAuto('${jsStr(obj.id)}','${jsStr(key)}','${jsStr(j.id)}',false)">Take out</button></div></div>`).join('');
+    const more = jobs.filter((j) => !room.autos.includes(j.id));
+    const form = obj.roomNewAuto ? `<form class="mdash-room-new" onsubmit="event.preventDefault();AssimilisWorld.roomNewAuto(this,'${jsStr(obj.id)}','${jsStr(key)}')">
+        <label>Name<input class="o-input" name="name" required maxlength="80" autocomplete="off" placeholder="Evening wrap-up"></label>
+        <label>When<select class="o-input" name="when">${ROOM_WHEN.map(([v, label]) => `<option value="${escHtml(v)}">${escHtml(label)}</option>`).join('')}</select></label>
+        <label>What it does<textarea class="o-input" name="prompt" rows="3" maxlength="2000" required placeholder="Sum up today's sales and anything that needs me."></textarea></label>
+        <div class="mdash-add"><button class="o-btn go" type="submit">Add automation</button><button class="o-btn" type="button" onclick="AssimilisWorld.roomNewAutoOpen('${jsStr(obj.id)}',false)">Cancel</button></div>
+      </form>` : `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.roomNewAutoOpen('${jsStr(obj.id)}',true)">${svgIcon('plus', 12)}New automation</button></div>`;
+    return `${rows || '<div class="mdash-empty">No automations in this room yet. Each run of one posts its result here.</div>'}
+      ${missing > 0 ? `<div class="mdash-empty">${missing} isn't listed: it was deleted, or it isn't among the ${jobs.length} jobs this view reads.</div>` : ''}
+      ${more.length ? `<form class="mdash-room-add" onsubmit="event.preventDefault();AssimilisWorld.roomAuto('${jsStr(obj.id)}','${jsStr(key)}',this.elements.job.value,true)"><select class="o-input" name="job" aria-label="A scheduled job to add">${more.map((j) => `<option value="${escHtml(j.id)}">${escHtml(j.name)}</option>`).join('')}</select><button type="submit" class="o-btn">${svgIcon('plus', 12)}Add</button></form>` : ''}
+      ${form}`;
+  }
+  function roomFilesHtml(agentObj) {
+    const files = roomFiles(agentObj), sid = (agentObj && agentObj.sessionId) || '';
+    if (!files.length) return '<div class="mdash-empty">No files in this room yet. Files attached in the chat, and files the agent writes, show here.</div>';
+    return files.map((f) => {
+      const href = sid ? apiRoot() + 'api/file/raw?session_id=' + encodeURIComponent(sid) + '&path=' + encodeURIComponent(f.name) : '';
+      const name = f.name.split('/').pop() || f.name;
+      return `<div class="mdash-file">${svgIcon(f.image ? 'image' : 'note', 12)}<span title="${escHtml(f.name)}">${escHtml(name)}</span><small>${f.by === 'you' ? 'Attached' : 'Written'}</small>${href ? `<a class="o-btn" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">Open</a>` : ''}</div>`;
+    }).join('');
+  }
+  function roomDrawerHtml(obj) {
+    const tab = ROOM_TABS.find(([k]) => k === obj.roomDrawer);
+    if (!tab) return '';
+    const a = mainDashAgent(obj);
+    const body = tab[0] === 'apps' ? roomAppsHtml(obj, a.id, a.obj) : tab[0] === 'autos' ? roomAutosHtml(obj, a.id) : roomFilesHtml(a.obj);
+    return `<div class="mdash-drawer-head"><b>${tab[1]}</b><span>${escHtml(a.name)}'s room</span><button type="button" class="mdash-x" aria-label="Close ${tab[1]}" onclick="AssimilisWorld.roomTab('${jsStr(obj.id)}','${jsStr(tab[0])}')">${svgIcon('close', 12)}</button></div>${body}`;
+  }
+  // The room's bar and drawer are drawn in place (never the whole object, so what's being typed stays), in every copy
+  // of the Main Object on the page, and not while the person is using them.
+  function roomDrawSync(obj, keepFocus) {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll(`[id="mdash-room-${obj.id}"]`).forEach((el) => {
+      if (!keepFocus || !el.contains(document.activeElement)) el.innerHTML = roomBarHtml(obj);
+    });
+    document.querySelectorAll(`[id="mdash-drawer-${obj.id}"]`).forEach((el) => {
+      el.hidden = !obj.roomDrawer;
+      if (!keepFocus || !el.contains(document.activeElement)) el.innerHTML = roomDrawerHtml(obj);
+    });
+  }
+  // A run's result, from its output file: the Response section when there is one.
+  function roomRunText(raw) {
+    const s = String(raw || '');
+    const m = s.match(/(^|\n)#{1,2} Response[^\n]*\n/);
+    const body = (m ? s.slice(m.index + m[0].length) : s).trim();
+    return body.length > 1500 ? body.slice(0, 1500).trimEnd() + '…' : body;
+  }
+  const roomPosting = new Set();
+  async function roomsCatchUp(obj) {
+    const d = mainData.get(obj.id);
+    if (!d || !Array.isArray(d.deck) || !obj.rooms || typeof obj.rooms !== 'object') return 0;
+    let posted = 0;
+    for (const key of Object.keys(obj.rooms)) {
+      if (!roomKeyOk(key)) continue;
+      const room = roomGet(obj, key);
+      for (const id of room.autos) {
+        const job = d.deck.find((j) => j.id === id);
+        const at = job ? Number(job.last_run) || 0 : 0;
+        if (!at || job.running || at <= (Number(room.seen[id]) || 0) || roomPosting.has(key + '\n' + id)) continue;
+        roomPosting.add(key + '\n' + id);
+        roomEdit(obj, key).seen[id] = at;          // marked first, so a slow fetch never posts the same run twice
+        let text = '';
+        try {
+          const r = await assimilisApi('/api/crons/output?job_id=' + encodeURIComponent(id) + '&limit=1');
+          text = roomRunText(r && Array.isArray(r.outputs) && r.outputs[0] ? r.outputs[0].content : '');
+        } catch (_) {}
+        roomPosting.delete(key + '\n' + id);
+        const agent = roomAgentObj(key);
+        if (!agent) continue;
+        agent.messages = (agent.messages || []).concat([{ role: 'automation', job: String(job.name || 'Automation').slice(0, 80), jobId: id,
+          status: String(job.last_status || '').slice(0, 20), at: at * 1000, ts: Date.now(), content: text }]);
+        posted += 1;
+        if (typeof updateAiBrainDom === 'function') updateAiBrainDom(agent);
+      }
+    }
+    if (posted) { saveWorld(); mainDashTouch(true); }
+    return posted;
+  }
+  // While a room with automations is open, its jobs are read again once a minute, quietly (no redraw of the object);
+  // a hidden tab waits. Nothing is scheduled once no open room has automations.
+  let roomTimer = 0;
+  function roomsOpen() {
+    return state.objects.filter((m) => m && m.type === 'main' && m.mainView === 'agents' && m.rooms && typeof m.rooms === 'object'
+      && Object.keys(m.rooms).some((k) => roomGet(m, k).autos.length));
+  }
+  function roomPoll() {
+    if (roomTimer || typeof setTimeout !== 'function') return;
+    roomTimer = setTimeout(async () => {
+      roomTimer = 0;
+      const open = roomsOpen();
+      if (!open.length) return;
+      if (!(typeof document !== 'undefined' && document.hidden)) {
+        for (const m of open) {
+          const prev = mainData.get(m.id) || {};
+          if (prev._loading) continue;
+          try {
+            mainData.set(m.id, Object.assign(await assimilisApi('/api/world/main', { op: 'snapshot' }), { _at: Date.now() }));
+            await roomsCatchUp(m);
+            roomDrawSync(m, true);
+          } catch (_) {}
+        }
+      }
+      roomPoll();
+    }, ROOM_POLL_MS);
+  }
+
   function mainDashHtml(obj, d) {
     const a = mainDashAgent(obj);
     const doit = a.pinned ? `<label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label>` : '';
     return `<div class="mdash">
       <nav class="mdash-list" id="mdash-list-${escHtml(obj.id)}" aria-label="Agents">${mainDashListHtml(obj)}</nav>
       <section class="mdash-chat" aria-label="${escHtml(a.name)}">
-        <div class="mdash-log" id="mdash-log-${escHtml(obj.id)}" aria-live="polite">${mainDashLogHtml(obj)}</div>
+        <div class="mdash-room" id="mdash-room-${escHtml(obj.id)}" role="toolbar" aria-label="This room">${roomBarHtml(obj)}</div>
+        <div class="mdash-thread">
+          <div class="mdash-log" id="mdash-log-${escHtml(obj.id)}" aria-live="polite">${mainDashLogHtml(obj)}</div>
+          <div class="mdash-drawer" id="mdash-drawer-${escHtml(obj.id)}" role="region" aria-label="Apps, Automations and Files"${obj.roomDrawer ? '' : ' hidden'}>${roomDrawerHtml(obj)}</div>
+        </div>
         <form class="mdash-compose" onsubmit="event.preventDefault();AssimilisWorld.mainDashSend(this,'${jsStr(obj.id)}')">
           <textarea class="o-input" name="q" rows="2" maxlength="4000" autocomplete="off" aria-label="Message ${escHtml(a.name)}" placeholder="${a.pinned ? 'Ask Assimilis, or say what to build' : 'Message ' + escHtml(a.name)}" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();this.form.requestSubmit();}"></textarea>
           <div class="mdash-compose-row">${doit}<span class="aw-spacer"></span><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></div>
@@ -8977,6 +9197,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         }
         const side = document.getElementById('mdash-side-' + m.id);
         if (side && !side.contains(document.activeElement)) side.innerHTML = mainDashSideHtml(m, mainData.get(m.id));
+        roomDrawSync(m, true);
       });
     }, 250);
   }
@@ -15458,6 +15679,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           }).join('')}</div>` : '';
           const txt = (atts.length && m.content === 'Here are some files.') ? '' : escHtml(m.content);
           html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${txt}${attsHtml}</div>`);
+        } else if (m.role === 'automation') {
+          const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: '', n: 0 };
+          html.push(`<div class="ai-msg automation" role="note"><div class="ai-auto-head">${svgIcon('history', 12)}<b>${escHtml(m.job || 'Automation')}</b><span>ran ${escHtml(roomWhen((Number(m.at) || 0) / 1000))}${m.status ? ' · ' + escHtml(m.status) : ''}</span></div>${m.content ? renderChatMarkdown(m.content, ctx) : '<span class="o-muted">No output was saved for this run.</span>'}</div>`);
         } else {
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
@@ -15472,6 +15696,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
               ${chatDecisionsHtml(m)}
               ${!m.streaming && m.content ? `
                 <div class="meta">
+                  ${workedFor(m.ms) ? `<span class="ai-worked">Worked for ${workedFor(m.ms)}</span>` : ''}
                   <button onclick="AssimilisWorld.copyChatMessage('${jsStr(aiObj.id)}', ${idx})" title="Copy this reply">Copy</button>
                   <button onclick="AssimilisWorld.spawnNoteFromAi('${jsStr(aiObj.id)}', ${idx})" title="Put this reply on the canvas as a Note">On canvas as a note</button>
                 </div>
@@ -18310,6 +18535,76 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       o.mainHiring = false;
       if (b) this.mainPick(objId, b.id); else refreshObjectBody(objId);
       return b;
+    },
+    roomTab(objId, tab) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return false;
+      o.roomDrawer = o.roomDrawer === tab || !ROOM_TABS.some(([k]) => k === tab) ? null : tab;
+      o.roomNewAuto = false;
+      saveWorld();
+      roomDrawSync(o);
+      if (o.roomDrawer === 'autos' && !mainData.get(objId)) mainRefresh(o);
+      return true;
+    },
+    roomApp(objId, key, appId, add) {
+      const o = getObject(objId), app = getObject(String(appId || ''));
+      if (!o || o.type !== 'main' || !roomKeyOk(key) || (add && (!app || ROOM_APP_SKIP.has(app.type)))) return false;
+      const room = roomEdit(o, String(key));
+      room.apps = room.apps.filter((id) => id !== String(appId));
+      if (add) room.apps.push(String(appId));
+      room.apps = room.apps.slice(-24);
+      saveWorld();
+      roomDrawSync(o);
+      return true;
+    },
+    roomAuto(objId, key, jobId, add) {
+      const o = getObject(objId); if (!o || o.type !== 'main' || !roomKeyOk(key)) return false;
+      const d = mainData.get(objId), id = String(jobId || '');
+      const job = d && Array.isArray(d.deck) ? d.deck.find((j) => j.id === id) : null;
+      if (add && !job) return false;
+      const room = roomEdit(o, String(key));
+      room.autos = room.autos.filter((x) => x !== id);
+      if (add) { room.autos.push(id); room.seen[id] = Number(job.last_run) || 0; }   // only runs from now on post here
+      else delete room.seen[id];
+      room.autos = room.autos.slice(-12);
+      saveWorld();
+      roomDrawSync(o);
+      if (add) roomPoll();
+      return true;
+    },
+    roomNewAutoOpen(objId, on) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return false;
+      o.roomNewAuto = Boolean(on);
+      roomDrawSync(o);
+      if (on && typeof document !== 'undefined') {
+        const f = document.querySelector(`[id="mdash-drawer-${objId}"] .mdash-room-new input[name="name"]`);
+        if (f) f.focus();
+      }
+      return true;
+    },
+    async roomNewAuto(form, objId, key) {
+      const o = getObject(objId); if (!o || o.type !== 'main' || !roomKeyOk(key) || !form) return false;
+      const name = String(form.elements.name.value || '').trim().slice(0, 80);
+      const prompt = String(form.elements.prompt.value || '').trim().slice(0, 2000);
+      const when = ROOM_WHEN.find(([v]) => v === form.elements.when.value);
+      if (!name || !prompt || !when) return false;
+      try {
+        const r = await assimilisApi('/api/crons/create', { name, schedule: when[0], prompt });
+        const id = r && r.job && r.job.id ? String(r.job.id) : '';
+        if (!id) throw new Error('the server sent no job back');
+        const room = roomEdit(o, String(key));
+        room.autos = room.autos.filter((x) => x !== id).concat([id]).slice(-12);
+        room.seen[id] = 0;                     // its first run posts here
+        o.roomNewAuto = false;
+        saveWorld();
+        toast(`${name} runs ${when[1].toLowerCase()} and posts here.`);
+        await mainRefresh(o);
+        roomDrawSync(o);
+        roomPoll();
+        return true;
+      } catch (e) {
+        toast('Could not add the automation: ' + (e.message || e));
+        return false;
+      }
     },
     mainMembers(objId, tab) {
       const o = getObject(objId); if (!o || o.type !== 'main') return;
