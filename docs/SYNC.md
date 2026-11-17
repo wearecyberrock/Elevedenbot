@@ -101,8 +101,8 @@ Each test ends with both devices and the server holding the same canvas and the 
 ## Not in this slice
 * **Link keys between separate Assimilis installs** (6.2: "given a link key, any two can message each other…").
   Today, devices share a canvas through one server, with one owner's sign-in.
-* **Memory sync** (Phase 7: "including edits and deletes"): looked at on 2026-11-17 and not built, because it
-  needs decisions first. See "Memory sync: questions for Shakir" below.
+* **Memory sync** (Phase 7: "including edits and deletes"): the rule and the API are in "Memory sync: the rule
+  and the API" below. The link between two copies is not built.
 * **The phone:** no phone app yet. A phone uses the World in its browser, which gets this slice.
 * **A per-field edit time:** "newer" is per object, not per field. When two devices change different content
   fields of one object, both changes stay (the field merge), so a field time would only matter for a clash on the
@@ -112,27 +112,72 @@ Each test ends with both devices and the server holding the same canvas and the 
 * **A real browser going offline and back** wasn't run. The two-device test covers the merge and the server.
   String checks cover the retry and the `online` listener.
 
-## Memory sync: questions for Shakir (2026-11-17)
-What the code does today (`webui/api/world_memory.py`, and the World's calls to `/api/world/memory`):
-* Every memory store is one file on the server. No device keeps a copy. The World, the desktop app and a phone's
-  browser all read and write that one store through the API.
-* So between devices that share one server there's nothing to sync: a memory added, pinned or forgotten on one is
-  already what the others see. Offline, a device can't read or write memory at all.
-* A memory can be added, pinned and forgotten. Its text can't be edited. A forgotten memory leaves no trace, and
-  entries have a created time but no changed time.
+## Memory sync: the rule and the API (first slice, 2026-11-17)
+Phase 7 asks for memory to sync between the desktop, the VPS and the phone, "including edits and deletes, not only
+new entries". Three things needed deciding first. `FINAL_ANSWERS` (2026-11-17) says to make the best call and
+write it down, so these are the calls. Shakir can change any of them in `webui/api/world_memory.py`.
 
-Memory sync only means something once there's a second copy. Each way of getting one is a design choice:
-1. **Which second copy comes first?**
-   * A copy on each device, so memory works offline (6.2: "works on its own and keeps working offline"). Where
-     would it live: the browser's IndexedDB, or only the desktop app's files? A phone browser can lose IndexedDB.
-   * Or a copy on each separate install (the Mac app's own server and the VPS). That is the link-key design, which
-     is yours.
-2. **Does forgetting beat an edit?** For canvases the rule is "an edit beats a delete", because a note someone
-   still wanted shouldn't vanish. A memory may be forgotten on purpose (a wrong fact, something private). My
-   suggestion: for memories, forgetting wins, and stays won on every device.
-3. **Should a memory's text be editable?** Phase 7 says sync "including edits", but today only the pin can change.
-   If yes, the same question as canvases follows: when two devices edit one memory, keep the later one and the
-   other as a second memory?
+**Where memory stands:** every memory store is one file on a World server. No device keeps a copy, so devices that
+share one server already see the same memories. Sync starts to matter with a second copy: another install, or a
+device that keeps its own. This slice builds what two copies need and decides the rule. It doesn't build the
+second copy or the link between copies.
 
-What any answer needs, and isn't built: a changed time on each entry, a record of what was forgotten and when (so a
-forget reaches a device that was offline), and a "what changed since" call. These are small once the answers are in.
+### The rule (decided in this slice)
+| Case | Result |
+|---|---|
+| A memory only one copy has | It's added to the other |
+| Edited on one copy | The other takes the edit. No second memory, however many edits |
+| Pinned or unpinned | A change like any other: the later one stays |
+| Edited on both copies, apart | The later edit stays in place. The other text is kept as a second memory, marked "(other version)" |
+| Forgotten on one copy, edited on the other | It's forgotten, even if the edit came later, and stays forgotten on every copy |
+| Forgotten on one copy | It's forgotten on the other, even one that was away |
+
+* **Why forgetting wins here, when an edit beats a delete on a canvas:** a memory is often forgotten on purpose (a
+  wrong fact, something private). Bringing it back because another device had edited it would be the wrong
+  surprise. On a canvas, a deleted note that someone else was still writing is the worse loss.
+* **A memory's text can now be edited** (it couldn't before; only the pin could change).
+* **No duplicate second memories:** a second memory's id comes from the memory and the text it holds, so two
+  copies that settle the same clash make the same one.
+
+### What was added (`webui/api/world_memory.py`)
+* Each entry has `updated` (when it last changed) and `was` (fingerprints of its earlier texts, up to 20). `was`
+  is how a merge tells "this is the newer version of that text" from "two copies edited apart".
+* A store's file keeps `forgotten` (id and time, the newest 5,000), so a forget can reach a copy that was away.
+* Three new operations on `/api/world/memory`:
+  * `edit`: change a memory's text, kind or tags;
+  * `changes`: everything that changed on this copy since a time (its own clock);
+  * `merge`: apply another copy's changes by the rule.
+* A change a copy heard from another counts from when it arrived. So a copy in the middle (the server, between a
+  laptop and a phone) passes it on, however old the change itself is.
+* A merge checks every incoming memory as strictly as a new one: credentials, empty or over-long text and bad ids
+  are refused. A role's memory scope covers all three operations.
+* Stores saved before this slice load as they are. An entry's created time stands in for its changed time.
+
+### How it's tested
+`webui/tests/test_world_memory_sync.py`: two stand-in copies (two folders), and a third for the relay case, go
+through the real `world_memory.handle`. Each test ends with the copies holding the same memories.
+
+| Test | What it shows |
+|---|---|
+| Added on each copy | Both end with all three |
+| Edited twice on one copy | The other has the last text, and no second memory |
+| Edited on both | The later text in place, the other as one "(other version)" memory, the same on both |
+| Forgotten here, edited there later | Gone on both, and a merge can't bring it back |
+| A forget and a copy that was away | The forget arrives, and the notes made meanwhile stay |
+| A copy in the middle | A laptop's old change reaches a phone through the server, after the phone was already ahead of it |
+| A pin | The later one wins |
+| `changes` | Only what changed since the mark |
+| Merging twice | Nothing changes the second time |
+| Bad input | A credential, a bad id, empty and over-long text are refused |
+| An older store | Loads and syncs |
+| A role's memory scope | `edit`, `changes` and `merge` are refused outside it |
+
+### Not in this slice
+* **The link between two copies.** Nothing calls `changes` and `merge` yet. Between installs that is the link-key
+  design, which is Shakir's. For a device's own copy, something has to hold it (the desktop app's files, or the
+  browser's IndexedDB) and run the exchange.
+* **An edit button in the World.** The `edit` operation is on the server only.
+* **Field by field.** Kind, tags and the pin travel with the later change as a whole.
+* **Limits:** a store keeps its newest 5,000 forgets. A copy away for longer than that many forgets could bring
+  an old memory back. A memory dropped because a store is full (2,000) isn't recorded as forgotten.
+* **Clocks:** "later" is by each copy's own clock, as for canvases.
