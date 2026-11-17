@@ -582,3 +582,18 @@ Darnell's session, branch `darnell/daop-phase5-slice3`, stacked on step 27's bra
    - Open one, then pick its account from the list: it should be the same conversation.
    - The footer should list Outlook and Chatwoot under "coming".
 7. No nginx change. No migration. Nothing new is sent to anyone.
+
+## 29. DAOP phase 5, slice 4: internal objects (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase5-slice4`, stacked on step 28's branch (merge it after step 28's).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.16`).
+3. `cd webui && ./scripts/test.sh tests/test_world_internal_objects.py tests/test_world_roles.py -q`
+4. In the World, open **+**, then **Internal objects · built in**, and add **Booking slots**.
+   - Its card should say **Running**. Wire a note with "10:00 and 13:30" into its IN: those slots should be crossed
+     out, and OUT should list the rest.
+5. Add **Quick table** and wire CSV text into it. It should show a table, and OUT should be JSON.
+6. Sign in as a staff member whose role lists only `records`. **Internal objects · built in** should say "None for
+   your role".
+7. No nginx change. No migration. Nothing is installed.

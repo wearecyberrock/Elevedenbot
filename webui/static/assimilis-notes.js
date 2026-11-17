@@ -3949,7 +3949,7 @@
       `• Make a quiz (multiple choice, with the index of the right answer and a short explanation): <CANVAS_MUTATE>{"action":"make_quiz", "title":"...", "questions":[{"q":"...","choices":["...","..."],"answer":0,"explain":"..."}]}</CANVAS_MUTATE>\n` +
       `• Remember something for later chats (never passwords or keys): <CANVAS_MUTATE>{"action":"remember", "text":"<one fact>", "kind":"project"|"procedural"|"episodic"|"working"}</CANVAS_MUTATE>\n` +
       `• Build a whole system in one step (use this whenever someone asks you to build, make or set up a system, tracker, workflow, app or business tool): <CANVAS_MUTATE>{"action":"build", "title":"...", "description":"what it does and how to use it", "into":"subcanvas"|"frame"|"canvas", "objects":[{"key":"stock","type":"records","title":"Stock","fields":[{"key":"name","label":"Name","type":"text"}]},{"key":"low","type":"custom","objectType":"ot-low-stock"},{"key":"howto","type":"note","title":"How to use","content":"<p>…</p>"}], "wires":[{"from":"stock","to":"low","fromPort":"out","toPort":"in"}], "inputs":[{"name":"orders","to":["stock"]}], "outputs":[{"name":"reorder","from":"low"}], "objectTypes":[{...define_object fields...}]}</CANVAS_MUTATE>. Keys are your own names inside the blueprint; layout is automatic. Or start from a recipe and override: {"action":"build","recipe":"${RECIPES.map((r) => r.id).join('"|"')}"}.\n` +
-      `• Make a NEW kind of object when no existing type fits (a calculator, a countdown, a chart, a form, a converter, a mini game…): <CANVAS_MUTATE>{"action":"define_object", "name":"...", "description":"...", "inputs":["in"], "outputs":["out"], "html":"...", "css":"...", "js":"assimilis.onInput(function(inputs){ /* inputs.in is the wired text */ assimilis.output('out', result); }); assimilis.save(data) keeps state; assimilis.data reads it."}</CANVAS_MUTATE>. It runs sandboxed (no network, no access to the page); inputs and outputs are text (JSON as text is fine). Existing types: ${loadObjectTypes().map((d) => d.id + ' (' + d.name + ')').slice(0, 20).join(', ') || 'none yet'}.\n` +
+      `• Make a NEW kind of object when no existing type fits (a calculator, a countdown, a chart, a form, a converter, a mini game…): <CANVAS_MUTATE>{"action":"define_object", "name":"...", "description":"...", "inputs":["in"], "outputs":["out"], "html":"...", "css":"...", "js":"assimilis.onInput(function(inputs){ /* inputs.in is the wired text */ assimilis.output('out', result); }); assimilis.save(data) keeps state; assimilis.data reads it."}</CANVAS_MUTATE>. It runs sandboxed (no network, no access to the page); inputs and outputs are text (JSON as text is fine). Existing types: ${loadObjectTypes().concat(internalCat || []).map((d) => d.id + ' (' + d.name + ')').slice(0, 24).join(', ') || 'none yet'}.\n` +
       `[Assimilis World builder playbook]\n` +
       `1. Understand the goal and who uses it; ask one short question only if the goal is truly unclear.\n` +
       `2. Prefer one "build" over many small steps. Put a system with more than two parts in a sub-canvas with named inputs and outputs, so the main canvas stays tidy and the system can be wired like one object.\n` +
@@ -7532,6 +7532,70 @@
       ${results.slice(0, 5).map((r) => `<div class="biz-elsewhere-row"><b>${escHtml(r.business || '')}</b>${r.area ? ' · ' + escHtml(r.area) : ''}${r.phone ? ' · <a href="tel:' + escHtml(r.phone.replace(/[^+\d]/g, '')) + '">' + escHtml(r.phone) + '</a>' : ''}
         <span>${escHtml(r.item || '')}${r.part_no ? ' (' + escHtml(r.part_no) + ')' : ''}${r.price != null ? ' · ' + fmtMoney(r.price) : ''} · ${r.in_stock ? 'in stock' : 'out of stock'}</span></div>`).join('')}</div>`;
   }
+
+  // ---- Internal objects (DAOP phase 5) -----------------------------------------------------------------------
+  // Internal objects are blocks of code in the canvas. These object types ship with Assimilis
+  // (webui/static/assimilis-internal-objects.json), so they are on every device, not only in this browser's library.
+  // Each runs like any custom object: a sandboxed frame with no network and no access to the page. Every code object
+  // gets a health check (it must start and report no error), and a member may add a built-in one only if their role
+  // allows "custom", "internal/*" or "internal/<id>". Edit makes your own copy; the built-in one never changes.
+  const INTERNAL_ID_RE = /^io-[a-z0-9-]{1,40}$/;
+  const CUSTOM_START_MS = 5000;
+  let internalCat = null, internalReady = null;
+  function loadInternalObjects() {
+    if (!internalReady) {
+      internalReady = fetch('assimilis-internal-objects.json?v=1', { cache: 'no-cache' })
+        .then((r) => (r.ok ? r.json() : { objects: [] }))
+        .then((cat) => {
+          internalCat = (Array.isArray(cat && cat.objects) ? cat.objects : []).map((raw) => {
+            if (!raw || !INTERNAL_ID_RE.test(String(raw.id || ''))) return null;
+            try { return Object.assign(cleanObjectDef(raw), { id: raw.id, builtin: true, version: Number(raw.version) || 1, author: 'assimilis', licence: String(raw.licence || 'Assimilis') }); }
+            catch (_) { return null; }
+          }).filter(Boolean);
+          return internalCat;
+        })
+        .catch(() => { internalCat = []; return internalCat; });
+    }
+    return internalReady;
+  }
+  function internalObject(ref) { const r = String(ref || ''); return INTERNAL_ID_RE.test(r) ? (internalCat || []).find((d) => d.id === r) || null : null; }
+  function internalAllowed(def) { return !def || !def.builtin || roleAllows('objects', 'custom') || roleAllows('objects', 'internal/' + def.id); }
+  function internalMenuHtml() {
+    const list = (internalCat || []).filter(internalAllowed);
+    return list.map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${escHtml(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description)}</span></div></button>`).join('')
+      || '<div class="o-muted" style="padding:6px 10px">None for your role.</div>';
+  }
+  // The health check: the frame says "ready" when it starts and "error" when its code throws. Not ready within
+  // 5 seconds counts as not running. Health is never saved: each time the object opens it is checked again.
+  const customRt = new Map();           // objId -> { health, timer }
+  function customHealthOf(obj) { return (customRt.get(obj.id) || {}).health || null; }
+  function customHealthMark(obj, state, why) {
+    const rt = customRt.get(obj.id) || {};
+    rt.health = { state, why: String(why || '').slice(0, 300), at: Date.now() / 1000 };
+    if (state !== 'starting' && rt.timer) { clearTimeout(rt.timer); rt.timer = null; }
+    customRt.set(obj.id, rt);
+    const el = typeof document !== 'undefined' && document.getElementById ? document.getElementById('cust-health-' + obj.id) : null;
+    if (el) el.innerHTML = customHealthChip(obj);              // in place: rebuilding would restart the frame
+  }
+  function customWatch(obj) {
+    const rt = customRt.get(obj.id) || {};
+    if (rt.timer) clearTimeout(rt.timer);
+    customRt.set(obj.id, rt);
+    customHealthMark(obj, 'starting', '');
+    rt.timer = setTimeout(() => {
+      rt.timer = null;
+      const h = customHealthOf(obj);
+      if (h && h.state === 'starting') customHealthMark(obj, 'down', 'It did not start within 5 seconds');
+    }, CUSTOM_START_MS);
+  }
+  function customHealthChip(obj) {
+    const h = customHealthOf(obj) || {};
+    if (h.state === 'ok') return '<span class="cust-ok" title="It started and reports no error">Running</span>';
+    if (h.state === 'error') return `<span class="cust-err" title="${escHtml(h.why)}">Error</span>`;
+    if (h.state === 'down') return `<span class="cust-err" title="${escHtml(h.why)}">Not running</span>`;
+    return '<span class="o-muted">Starting…</span>';
+  }
+  if (typeof fetch === 'function' && typeof document !== 'undefined' && document.querySelector) loadInternalObjects().catch(() => {});
 
   // ---- Plugin objects (DAOP phase 5): software Assimilis runs as World objects ------------------------------
   // Each is named "<software> · assimilated" and listed in static/assimilis-plugins.json, the same catalog the servers
@@ -11320,8 +11384,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function findObjectType(ref) {
     const r = String(ref || '').trim();
     if (!r) return null;
+    const builtin = internalObject(r);
+    if (builtin) return builtin;
     const list = loadObjectTypes();
-    return list.find((d) => d.id === r || d.id === 'ot-' + typeSlug(r.replace(/^ot-/, ''))) || list.find((d) => d.name.toLowerCase() === r.toLowerCase()) || null;
+    return list.find((d) => d.id === r || d.id === 'ot-' + typeSlug(r.replace(/^ot-/, ''))) || list.find((d) => d.name.toLowerCase() === r.toLowerCase())
+      || (internalCat || []).find((d) => d.name.toLowerCase() === r.toLowerCase()) || null;
   }
 
   const customInKey = (n) => (n === 'in' ? 'in' : 'in_' + n);
@@ -11380,10 +11447,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   function buildCustomBodyHtml(obj) {
     const def = obj.def;
     if (!def) return '<div class="o-muted" style="padding:12px">This object\'s type is missing. Ask Assimilis to make it again.</div>';
+    if (!internalAllowed(def)) return `<div class="o-pad">Your role does not allow ${escHtml(def.name)}. Ask the owner of ${escHtml(businessCtx ? businessCtx.business : 'this business')}.</div>`;
+    customWatch(obj);
     return `<div class="cust-shell">
         <iframe class="cust-frame" id="cw-${obj.id}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escHtml(def.name)}" srcdoc="${escHtml(customSrcdoc(obj))}"></iframe>
-        <div class="cust-bar"><span class="o-muted">${escHtml(def.name)} · v${def.version || 1} · made by ${def.author === 'you' ? 'you' : 'Assimilis'}</span>
-          ${obj.customError ? `<span class="cust-err" title="${escHtml(obj.customError)}">error</span>` : ''}
+        <div class="cust-bar"><span class="o-muted">${escHtml(def.name)} · v${def.version || 1} · ${def.builtin ? 'built in' : 'made by ' + (def.author === 'you' ? 'you' : 'Assimilis')}</span>
+          <span id="cust-health-${obj.id}">${customHealthChip(obj)}</span>
           <button class="o-btn" onclick="AssimilisWorld.openObjectMaker('${escHtml(def.id)}', '${obj.id}')">${svgIcon('edit', 12)}Edit</button></div>
       </div>`;
   }
@@ -11439,6 +11508,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         obj = hidden.obj;
       }
       if (m.__assimilis === 'ready') {
+        obj.customError = '';                     // a fresh start: only errors from this run count
+        customHealthMark(obj, 'ok', '');
         if (hidden) e.source.postMessage({ __assimilis: 'in', inputs: headlessInputs(hidden), data: obj.data || {} }, '*');
         else postCustomInputs(obj);
         return;
@@ -11459,7 +11530,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         try { const raw = JSON.stringify(m.data); if (raw.length <= 200000) { obj.data = JSON.parse(raw); saveWorld(); } } catch (_) {}
         return;
       }
-      if (m.__assimilis === 'error') { obj.customError = String(m.message || 'error').slice(0, 300); }
+      if (m.__assimilis === 'error') { obj.customError = String(m.message || 'error').slice(0, 300); customHealthMark(obj, 'error', obj.customError); }
     });
   }
 
@@ -16479,6 +16550,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-label">Ready-made systems</div>
         ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${r.id}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
         <hr>
+        <div class="aw-menu-label">Internal objects · built in</div>
+        ${internalMenuHtml()}
+        <hr>
         <div class="aw-menu-label">Your objects</div>
         ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${escHtml(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
@@ -16879,7 +16953,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     spawnObject(type, customX, customY, extra) {
       closeMenus();
-      try { roleCheckObjects([type]); } catch (e) { toast(e.message); throw e; }
+      const builtin = type === 'custom' ? internalObject(extra && (extra.defId || extra.objectType)) : null;
+      try { if (!builtin) roleCheckObjects([type]); else if (!internalAllowed(builtin)) throw new Error(roleRefusal('adding ' + builtin.name)); } catch (e) { toast(e.message); throw e; }
       const vp = document.getElementById('worldViewport');
       const r = vp.getBoundingClientRect();
       const meta = TYPE_META[type] || TYPE_META.note;
