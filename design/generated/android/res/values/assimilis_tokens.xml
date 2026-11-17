@@ -35,6 +35,16 @@
     <color name="as_glass">#c7ffffff</color>
     <color name="as_hairline_color">#1a141e32</color>
     <color name="as_glow">#382f7357</color>
+    <color name="as_code_kw">#cf222e</color>
+    <color name="as_code_type">#0550ae</color>
+    <color name="as_code_fn">#8250df</color>
+    <color name="as_code_string">#116329</color>
+    <color name="as_code_num">#953800</color>
+    <color name="as_code_comment">#6e7781</color>
+    <color name="as_code_directive">#cf222e</color>
+    <color name="as_code_bracket_0">#b08800</color>
+    <color name="as_code_bracket_1">#8a3fa8</color>
+    <color name="as_code_bracket_2">#00838f</color>
     <dimen name="as_size_xs">11sp</dimen>
     <dimen name="as_size_sm">12sp</dimen>
     <dimen name="as_size_base">13sp</dimen>

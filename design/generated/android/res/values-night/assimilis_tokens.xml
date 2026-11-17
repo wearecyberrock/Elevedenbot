@@ -26,4 +26,14 @@
     <color name="as_glass">#b8181d29</color>
     <color name="as_hairline_color">#14ffffff</color>
     <color name="as_glow">#593d8c6e</color>
+    <color name="as_code_kw">#ff7b72</color>
+    <color name="as_code_type">#79c0ff</color>
+    <color name="as_code_fn">#d2a8ff</color>
+    <color name="as_code_string">#a5d6ff</color>
+    <color name="as_code_num">#ffa657</color>
+    <color name="as_code_comment">#8b949e</color>
+    <color name="as_code_directive">#ff7b72</color>
+    <color name="as_code_bracket_0">#ffd700</color>
+    <color name="as_code_bracket_1">#da70d6</color>
+    <color name="as_code_bracket_2">#00e5ff</color>
 </resources>

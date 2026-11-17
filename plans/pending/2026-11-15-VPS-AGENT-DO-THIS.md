@@ -791,3 +791,14 @@ Branch `darnell/daop-7-brain-orb`, stacked on the test report's branch (`darnell
    brain used it.
 5. Please note in `docs/BRAIN-VIEW.md` whether step 4 lit the right dots. It was only checked in node.
 6. No nginx change. Nothing is installed.
+
+## 45. DAOP 8.2, second slice: the skins and the code colours in the token file (added 2026-11-17)
+Branch `darnell/daop-8-2-more-screens`, stacked on step 44's. Details: `docs/DESIGN-SYSTEM.md`.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.30`; the World now also loads
+   `brand/assimilis-skins.css`).
+2. `cd webui && ./scripts/test.sh tests/test_design_skins.py tests/test_design_tokens.py tests/test_hardcoded_colours.py -q`
+3. In the World, open **Appearance** and try each skin in dark and light. Each should look as before, and the menu's
+   swatches should show. Graphite and Codex now have the default cyan, where before they had none.
+4. Open a Code object: the syntax colours should be as before in both themes.
+5. No nginx change. Nothing is installed.

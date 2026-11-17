@@ -41,6 +41,16 @@ public enum AssimilisTokens {
         public static let glass = AssimilisTokens.RGBA(r: 24, g: 29, b: 41, a: 0.72)
         public static let hairlineColor = AssimilisTokens.RGBA(r: 255, g: 255, b: 255, a: 0.08)
         public static let glow = AssimilisTokens.RGBA(r: 61, g: 140, b: 110, a: 0.35)
+        public static let codeKw = AssimilisTokens.RGBA(r: 255, g: 123, b: 114, a: 1)
+        public static let codeType = AssimilisTokens.RGBA(r: 121, g: 192, b: 255, a: 1)
+        public static let codeFn = AssimilisTokens.RGBA(r: 210, g: 168, b: 255, a: 1)
+        public static let codeString = AssimilisTokens.RGBA(r: 165, g: 214, b: 255, a: 1)
+        public static let codeNum = AssimilisTokens.RGBA(r: 255, g: 166, b: 87, a: 1)
+        public static let codeComment = AssimilisTokens.RGBA(r: 139, g: 148, b: 158, a: 1)
+        public static let codeDirective = AssimilisTokens.RGBA(r: 255, g: 123, b: 114, a: 1)
+        public static let codeBracket0 = AssimilisTokens.RGBA(r: 255, g: 215, b: 0, a: 1)
+        public static let codeBracket1 = AssimilisTokens.RGBA(r: 218, g: 112, b: 214, a: 1)
+        public static let codeBracket2 = AssimilisTokens.RGBA(r: 0, g: 229, b: 255, a: 1)
     }
     public enum Light {
         public static let bg = AssimilisTokens.RGBA(r: 244, g: 245, b: 247, a: 1)
@@ -68,6 +78,16 @@ public enum AssimilisTokens {
         public static let glass = AssimilisTokens.RGBA(r: 255, g: 255, b: 255, a: 0.78)
         public static let hairlineColor = AssimilisTokens.RGBA(r: 20, g: 30, b: 50, a: 0.10)
         public static let glow = AssimilisTokens.RGBA(r: 47, g: 115, b: 87, a: 0.22)
+        public static let codeKw = AssimilisTokens.RGBA(r: 207, g: 34, b: 46, a: 1)
+        public static let codeType = AssimilisTokens.RGBA(r: 5, g: 80, b: 174, a: 1)
+        public static let codeFn = AssimilisTokens.RGBA(r: 130, g: 80, b: 223, a: 1)
+        public static let codeString = AssimilisTokens.RGBA(r: 17, g: 99, b: 41, a: 1)
+        public static let codeNum = AssimilisTokens.RGBA(r: 149, g: 56, b: 0, a: 1)
+        public static let codeComment = AssimilisTokens.RGBA(r: 110, g: 119, b: 129, a: 1)
+        public static let codeDirective = AssimilisTokens.RGBA(r: 207, g: 34, b: 46, a: 1)
+        public static let codeBracket0 = AssimilisTokens.RGBA(r: 176, g: 136, b: 0, a: 1)
+        public static let codeBracket1 = AssimilisTokens.RGBA(r: 138, g: 63, b: 168, a: 1)
+        public static let codeBracket2 = AssimilisTokens.RGBA(r: 0, g: 131, b: 143, a: 1)
     }
     public enum Size {
         public static let xs = 11.0

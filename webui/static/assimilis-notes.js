@@ -16562,9 +16562,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   // ---- Settings: one panel in the World (appearance, model, memory, connections, account) ----
-  const WORLD_SKINS = [['default', 'Assimilis', '#3d8c6e', '#121820'], ['charcoal', 'Charcoal', '#8ab4f8', '#262624'], ['graphite', 'Graphite', '#6366f1', '#1a1d23'],
-    ['poseidon', 'Poseidon', '#0ea5e9', '#0c2136'], ['catppuccin', 'Catppuccin', '#cba6f7', '#1e1e2e'], ['codex', 'Codex', '#34d399', '#0e261c'],
-    ['terracotta', 'Terracotta', '#e05d34', '#26160e'], ['neon', 'Neon', '#f43f5e', '#100726']];
+  // The skins' colours and swatches are in design/tokens.json (brand/assimilis-skins.css); only their names are here.
+  const WORLD_SKINS = [['default', 'Assimilis'], ['charcoal', 'Charcoal'], ['graphite', 'Graphite'], ['poseidon', 'Poseidon'],
+    ['catppuccin', 'Catppuccin'], ['codex', 'Codex'], ['terracotta', 'Terracotta'], ['neon', 'Neon']];
 
   // ---- The model layer (owner, 2026-11-14): backups tried in order when a model fails, and local models ----
   let settingsFallback = null;
@@ -16765,8 +16765,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <section id="set-usage"><h3>Usage</h3><div id="awUsage">${usageHtml()}</div></section>
         <section><h3>Appearance</h3>
           <div class="aw-set-row"><span>Mode</span><div class="aw-theme-row">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([t, n]) => choice(t === theme, n, `AssimilisWorld.settingsAppearance('${t}', null)`)).join('')}</div></div>
-          <div class="aw-set-row top"><span>Theme</span><div class="aw-theme-swatches">${WORLD_SKINS.map(([id, n, a, b]) =>
-            `<button type="button" class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.settingsAppearance(null, '${jsStr(id)}')"><i style="background:linear-gradient(135deg, ${b} 50%, ${a} 50%)"></i>${n}</button>`).join('')}</div></div>
+          <div class="aw-set-row top"><span>Theme</span><div class="aw-theme-swatches">${WORLD_SKINS.map(([id, n]) =>
+            `<button type="button" class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.settingsAppearance(null, '${jsStr(id)}')"><i class="as-skin-swatch" data-swatch="${escHtml(id)}"></i>${n}</button>`).join('')}</div></div>
           <div class="aw-set-row"><span>Text size</span><div class="aw-theme-row">${[['small', 'Small'], ['default', 'Normal'], ['large', 'Large']].map(([v, n]) => choice(v === size, n, `AssimilisWorld.settingsFontSize('${v}')`)).join('')}</div></div>
           <p class="o-muted">Saved for this browser, and shared with the sign-in pages.</p>
         </section>
@@ -17191,16 +17191,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (ev) ev.stopPropagation();
       const theme = (localStorage.getItem('hermes-theme') || 'dark').toLowerCase();
       const skin = document.documentElement.dataset.skin || 'default';
-      const skins = [['default', 'Assimilis', '#3d8c6e', '#121820'], ['charcoal', 'Charcoal', '#8ab4f8', '#262624'], ['graphite', 'Graphite', '#6366f1', '#1a1d23'],
-        ['poseidon', 'Poseidon', '#0ea5e9', '#0c2136'], ['catppuccin', 'Catppuccin', '#cba6f7', '#1e1e2e'], ['codex', 'Codex', '#34d399', '#0e261c'],
-        ['terracotta', 'Terracotta', '#e05d34', '#26160e'], ['neon', 'Neon', '#f43f5e', '#100726']];
+      const skins = WORLD_SKINS;
       openFixedMenu(document.getElementById('appearanceBtn') || document.getElementById('worldMenuBtn'), `
         <div class="aw-menu-label">Mode</div>
         <div class="aw-theme-row">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([t, n]) =>
           `<button class="aw-btn${t === theme ? ' on' : ''}" onclick="AssimilisWorld.setAppearance('${jsStr(t)}', null)">${n}</button>`).join('')}</div>
         <div class="aw-menu-label">Theme</div>
-        <div class="aw-theme-swatches">${skins.map(([id, n, a, b]) =>
-          `<button class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.setAppearance(null, '${jsStr(id)}')"><i style="background:linear-gradient(135deg, ${b} 50%, ${a} 50%)"></i>${n}</button>`).join('')}</div>
+        <div class="aw-theme-swatches">${skins.map(([id, n]) =>
+          `<button class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.setAppearance(null, '${jsStr(id)}')"><i class="as-skin-swatch" data-swatch="${escHtml(id)}"></i>${n}</button>`).join('')}</div>
         <div class="aw-menu-label" style="text-transform:none;font-weight:400">Saved for the main chat too.</div>
       `);
     },

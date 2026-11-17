@@ -14,10 +14,10 @@ spec = importlib.util.spec_from_file_location('colour_report', ROOT / 'design' /
 colour_report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(colour_report)
 
-# Distinct hand-written colours allowed per surface (2026-11-16, after 8.2's first slice).
+# Distinct hand-written colours allowed per surface (2026-11-17, after 8.2's second slice).
 CEILING = {
-    'World styles': 128,                           # 89 of them are the Settings skins
-    'World script': 85,                            # graph curves, ink, canvas drawing
+    'World styles': 21,                            # the mascot, dark media stages, paper; skins and syntax moved out
+    'World script': 71,                            # graph curves, ink, canvas drawing
     'Classic stylesheet (share page only)': 419,   # the retired classic shell; only share.html loads it
     'Desktop pages': 9,
     'Other web pages': 80,
