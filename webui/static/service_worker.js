@@ -1,26 +1,26 @@
-// Assimilis World PWA Service Worker (v0.48.31)
+// Assimilis World PWA Service Worker (v0.48.32)
 // Network-First strategy with Cache Fallback for instant updates and offline support
 
-const CACHE_NAME = 'assimilis-notes-v0.48.31';
+const CACHE_NAME = 'assimilis-notes-v0.48.32';
 
 const PRECACHE_ASSETS = [
   './',
   'notes.html',
-  'notes.html?v=0.48.31',
+  'notes.html?v=0.48.32',
   'brand/assimilis-tokens.css',
-  'brand/assimilis-tokens.css?v=0.48.31',
+  'brand/assimilis-tokens.css?v=0.48.32',
   'brand/assimilis-skins.css',
-  'brand/assimilis-skins.css?v=0.48.31',
+  'brand/assimilis-skins.css?v=0.48.32',
   'assimilis-notes.css',
-  'assimilis-notes.css?v=0.48.31',
+  'assimilis-notes.css?v=0.48.32',
   'assimilis-notes.js',
-  'brand/assimilis-logo-live.js?v=0.48.31',
-  'brand/assimilis-eye.js?v=0.48.31',
-  'assimilis-notes.js?v=0.48.31',
+  'brand/assimilis-logo-live.js?v=0.48.32',
+  'brand/assimilis-eye.js?v=0.48.32',
+  'assimilis-notes.js?v=0.48.32',
   'favicon.svg',
-  'favicon.svg?v=0.48.31',
+  'favicon.svg?v=0.48.32',
   'favicon-32.png',
-  'favicon-32.png?v=0.48.31',
+  'favicon-32.png?v=0.48.32',
   'brand/assimilis-icon-64.png',
   'brand/assimilis-mascot-animated.svg',
   'brand/assimilis-mascot-thinking.svg',

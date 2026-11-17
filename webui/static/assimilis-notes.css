@@ -2914,6 +2914,11 @@ label.aw-cmd-icon { cursor: pointer; }
 .plug-err { font-size: 0.82em; color: var(--danger); padding: 6px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
 .plug-full { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
 .plug-full-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 0.85em; }
+/* The Assimilis icon on every plugin object (DAOP 8.4): a badge on the tile's corner, and before the name in full view. */
+.plug-card .app-tile { position: relative; }
+.plug-card .app-tile .plug-mark { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px;
+  border-radius: 6px; box-shadow: 0 0 0 2px var(--panel); }
+.plug-full-bar .plug-mark { width: 18px; height: 18px; flex: none; border-radius: 5px; }
 .plug-full-bar .o-muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .plug-frame-note { font-size: 0.74em; padding: 4px 10px; }
 

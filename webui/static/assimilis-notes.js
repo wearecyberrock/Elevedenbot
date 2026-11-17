@@ -7799,6 +7799,8 @@
     } catch (e) { toast(e.message || String(e)); }
     refreshObjectBody(objId);
   }
+  // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
+  const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
     const spec = plugSpec(obj.pluginId);
     if (!spec) return `<div class="o-pad">${plugCat ? 'This plugin is not in the catalog.' : 'Loading the plugin…'}</div>`;
@@ -7808,7 +7810,7 @@
       // Full view: the plugin's own GUI. It loads only while open, never on the canvas. Through the gate it shares this
       // site's address, so it never gets allow-same-origin (the gate also sends a sandbox header of its own).
       const sandbox = 'allow-scripts ' + (gui.startsWith(PLUG_GATE) ? '' : 'allow-same-origin ') + 'allow-forms allow-popups allow-downloads allow-modals';
-      return `<div class="plug-full"><div class="plug-full-bar"><b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
+      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
         <iframe class="app-frame" src="${escHtml(gui)}" title="${escHtml(spec.name)}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen; microphone; camera" sandbox="${sandbox}"></iframe>
         <div class="o-muted plug-frame-note">Blank? The plugin does not allow being shown inside another page: use Own window.</div></div>`;
     }
@@ -7819,7 +7821,7 @@
     const checkable = spec.connect.protocol === 'assimilis' || spec.connect.protocol === 'page';
     const note = spec.licence_note ? ' ' + escHtml(spec.licence_note) : '';
     return `<div class="app-card plug-card" style="--app:${escHtml(spec.color)}">
-      <div class="app-hero"><span class="app-tile">${svgIcon(spec.glyph, 28)}</span>
+      <div class="app-hero"><span class="app-tile">${svgIcon(spec.glyph, 28)}${PLUG_MARK}</span>
         <div class="app-names"><div class="app-name">${escHtml(spec.name)}</div><div class="app-tag">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</div></div>
         <span class="app-state" style="--st:${STATE_COLORS[h.state] || STATE_COLORS.unknown}"><i></i>${escHtml(PLUG_STATE[h.state] || h.state)}</span></div>
       <div class="app-doing">${escHtml(h.why || '')}${h.state === 'ok' && h.ms != null ? ` · ${escHtml(h.ms)} ms` : ''}${ago != null ? ` · checked ${ago < 60 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : ''}</div>

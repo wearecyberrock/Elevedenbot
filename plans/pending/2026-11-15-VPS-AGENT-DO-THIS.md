@@ -826,3 +826,17 @@ Branch `darnell/daop-8-5-accessibility`, stacked on step 46's. Details: `docs/DE
 5. Press Tab into the sidebar. The canvas rows, object rows, a group's caret and the zoom readout should each take
    focus with a ring, and Enter should open or toggle them.
 6. No nginx change. Nothing is installed.
+
+## 48. DAOP 8.4: the branding audit (added 2026-11-17)
+Branch `darnell/daop-8-4-branding`, stacked on step 47's. Details: `docs/BRANDING-AUDIT.md`.
+
+1. No restart is needed for the static files. The World's cache goes to `0.48.32`, and the manifest to
+   `install-v4`.
+2. `cd webui && ./scripts/test.sh tests/test_branding.py tests/test_brand_and_code.py tests/test_world_plugins.py -q`
+   (two of the branding tests need Pillow; without it they're skipped, not failed).
+3. Open `/assimilis-login` and `/assimilis-account`. The browser tab should show the green seven-armed icon.
+4. In the World, add any plugin from **Add object**, under "Plugins · assimilated". Its tile should have the Assimilis
+   icon on its corner.
+5. On an Android phone, remove and re-install the web app. Its icon should show all seven arms whole, in any
+   launcher shape.
+6. No nginx change. Nothing is installed.
