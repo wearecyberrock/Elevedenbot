@@ -50,4 +50,39 @@ async function check({ origin, current, platform, arch, fetchJson, list }) {
   return best || { state: 'unreachable', error: lastErr };
 }
 
-module.exports = { GITHUB_FEED, sources, isNewer, pickFile, sha512Base64, check };
+// How this computer takes updates (the tray's Updates menu):
+//   auto   - check every 6 hours, then download, verify and install (Windows restarts the app by itself)
+//   ask    - check every 6 hours, then offer it: Update now, Skip this version, or Later
+//   manual - never check by itself; only "Check for updates now"
+// A version the owner skipped is never offered again by a background check; checking by hand still shows it.
+const MODES = Object.freeze(['auto', 'ask', 'manual']);
+const VERSION = /^\d+(\.\d+){0,3}$/;
+function cleanMode(mode) { return MODES.includes(mode) ? mode : 'auto'; }
+function cleanVersion(v) { return VERSION.test(String(v || '')) ? String(v) : ''; }
+function shouldCheck(mode, byHand) { return !!byHand || cleanMode(mode) !== 'manual'; }
+
+// What to do with a check's result: 'install', 'offer', 'skip' (the owner skipped this version) or 'none'.
+// Checking by hand always offers, so the owner chooses: update, skip, or later.
+function decide(found, { mode, skipped, byHand } = {}) {
+  if (!found || found.state !== 'available') return 'none';
+  if (byHand) return 'offer';
+  const m = cleanMode(mode);
+  if (m === 'manual') return 'none';
+  if (cleanVersion(skipped) && cleanVersion(skipped) === found.version) return 'skip';
+  return m === 'auto' ? 'install' : 'offer';
+}
+
+// One line for the tray menu.
+function statusText(st, current) {
+  const s = (st && st.state) || 'idle';
+  if (s === 'available') return 'Version ' + st.version + ' is ready (you have ' + current + ')';
+  if (s === 'downloading') return 'Downloading version ' + st.version + '…';
+  if (s === 'installing') return 'Installing version ' + st.version + '…';
+  if (s === 'current') return 'Up to date (version ' + current + ')';
+  if (s === 'no-file') return 'Version ' + st.version + ' has no installer for this computer yet';
+  if (s === 'failed') return 'The last update failed: ' + String(st.error || 'unknown error').slice(0, 80);
+  if (s === 'unreachable') return 'Could not check for updates';
+  return 'Version ' + current;
+}
+
+module.exports = { GITHUB_FEED, MODES, sources, isNewer, pickFile, sha512Base64, check, cleanMode, cleanVersion, shouldCheck, decide, statusText };

@@ -20032,8 +20032,54 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   // ==========================================================================
   // 12. Boot Sequence
   // ==========================================================================
+  // ---------- A new version of the World (DAOP deliverable 2) ----------
+  // When git updates the server, the service worker takes the new files at once, but an open page keeps running the
+  // old script until it reloads. Like other web apps, the World looks for a new version now and then (and when the
+  // tab comes back) and offers a reload. It never reloads by itself: that could lose what someone is typing.
+  const WORLD_UPDATE_EVERY = 30 * 60 * 1000, WORLD_UPDATE_GAP = 5 * 60 * 1000;
+  let worldUpdateShown = false, worldUpdateLast = 0;
+  function worldUpdateReady() {
+    if (worldUpdateShown || typeof document === 'undefined' || !document.body) return;
+    worldUpdateShown = true;
+    const el = document.createElement('div');
+    el.className = 'aw-update';
+    el.setAttribute('role', 'status');
+    el.innerHTML = '<span>A new version of Assimilis is ready.</span>' +
+      '<button type="button" class="o-btn go" data-act="reload">Reload</button>' +
+      '<button type="button" class="o-btn" data-act="later">Later</button>';
+    el.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+      if (!btn) return;
+      if (btn.dataset.act === 'reload') {
+        try { saveWorld(true); } catch (_) {}
+        setTimeout(() => location.reload(), 150);
+      } else {
+        el.remove();
+        worldUpdateShown = false;                  // the next new version is offered again
+      }
+    });
+    document.body.appendChild(el);
+  }
+  function worldUpdateCheck(force) {
+    const sw = typeof navigator !== 'undefined' && navigator.serviceWorker;
+    if (!sw || typeof sw.getRegistration !== 'function') return;
+    const now = Date.now();
+    if (!force && now - worldUpdateLast < WORLD_UPDATE_GAP) return;
+    worldUpdateLast = now;
+    sw.getRegistration().then((reg) => (reg && typeof reg.update === 'function' ? reg.update() : null)).catch(() => {});
+  }
+  function watchWorldUpdates() {
+    const sw = typeof navigator !== 'undefined' && navigator.serviceWorker;
+    if (!sw || typeof sw.addEventListener !== 'function') return;
+    let had = !!sw.controller;                     // the first install also changes the controller: that isn't an update
+    sw.addEventListener('controllerchange', () => { if (had) worldUpdateReady(); had = true; });
+    setInterval(() => { if (!document.hidden) worldUpdateCheck(true); }, WORLD_UPDATE_EVERY);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) worldUpdateCheck(false); });
+  }
+
   function boot() {
     hydrateIcons();
+    watchWorldUpdates();
     setTimeout(() => loadUsage().catch(() => {}), 1500);
     setInterval(() => { if (!document.hidden) loadUsage().catch(() => {}); }, 60000);
     // Phones: a placeholder that fits on one line of the prompt bar.

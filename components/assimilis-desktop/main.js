@@ -1380,10 +1380,10 @@ async function transcribe(b64, mime) {
   return { ok: false, error: core.friendlyError(lastErr || 'No speech-to-text: set your server, or add an OpenAI or Groq key in Settings.', 'voice (speech to text)') };
 }
 
-function notify(text) {
+function notify(text, onClick) {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title: 'Assimilis', body: text.replace(/\s+/g, ' ').slice(0, 240), icon: iconPath(), silent: false });
-  n.on('click', () => showQuick(false));
+  n.on('click', () => (typeof onClick === 'function' ? onClick() : showQuick(false)));
   n.show();
 }
 
@@ -1595,7 +1595,7 @@ function refreshTray() {
     { label: 'Listen again after a question', type: 'checkbox', checked: !!settings.autoListen, click: (i) => { settings.autoListen = i.checked; save(); } },
     { label: 'Check my setup', click: () => checkSetup().catch(() => {}) },
     { label: 'Save diagnostics…', click: () => saveDiagnostics().catch(() => {}) },
-    { label: 'Check for updates (version ' + app.getVersion() + ')', click: () => checkForUpdates(true).catch(() => {}) },
+    { label: 'Updates (version ' + app.getVersion() + ')', submenu: updateMenu() },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
   ]));
 }
@@ -1607,12 +1607,12 @@ function createTray() {
   refreshTray();
 }
 
-// ---------- Updates from the owner's server ----------
-// The server copies each new build (webui/deployment/desktop-updates). The app checks a minute after start and
-// every 6 hours with the signed-in session, checks the SHA-512, and on Windows installs silently and restarts.
-let updateState = { state: 'idle' }, updateTimer = null;
-async function checkForUpdates(byHand) {
-  if (updateState.state === 'downloading' || updateState.state === 'installing') return updateState;
+// ---------- Updates: GitHub releases first, the owner's server as backup ----------
+// The owner chooses how (the tray's Updates menu, lib/update.js): install automatically (as before), ask first
+// (Update now, Skip this version, or Later), or only when checking by hand. Every download's SHA-512 is checked
+// before it runs; on Windows it installs silently and the app restarts itself, never in the middle of an answer.
+let updateState = { state: 'idle' }, updateTimer = null, updateOffered = '', updateDialog = false;
+function updateFetch() {
   const ses = session.fromPartition(PARTITION);
   // GitHub needs nothing; the server mirror uses the signed-in session.
   const get = (url, via) => (via === 'server' ? ses.fetch(url, { cache: 'no-store' }) : net.fetch(url, { cache: 'no-store' }));
@@ -1622,11 +1622,63 @@ async function checkForUpdates(byHand) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
   };
+  return { get, fetchJson };
+}
+function setUpdateState(st) { updateState = st; refreshTray(); }
+async function checkForUpdates(byHand) {
+  if (updateState.state === 'downloading' || updateState.state === 'installing') {
+    if (byHand) notify(updater.statusText(updateState, app.getVersion()) + '.');
+    return updateState;
+  }
+  if (!updater.shouldCheck(settings.updateMode, byHand)) return updateState;   // "Only when I check"
+  const { fetchJson } = updateFetch();
   const found = await updater.check({ origin: settings.origin, current: app.getVersion(), platform: process.platform, arch: process.arch, fetchJson });
-  updateState = found;
-  if (found.state !== 'available') { if (byHand) notify(found.state === 'current' ? 'Assimilis is up to date (' + app.getVersion() + ').' : 'Could not check for updates now.'); return found; }
+  setUpdateState(found);
+  const action = updater.decide(found, { mode: settings.updateMode, skipped: settings.skipVersion, byHand });
+  if (action === 'install') return downloadUpdate(found, byHand);
+  if (action === 'offer') {
+    if (byHand) return offerUpdate(found);
+    if (updateOffered !== found.version) {                                     // once per version, not every 6 hours
+      updateOffered = found.version;
+      notify('Assimilis ' + found.version + ' is ready. Click to update or skip it, or use Updates in the tray menu.', () => offerUpdate(found).catch(() => {}));
+    }
+    return found;
+  }
+  if (byHand) {
+    notify(found.state === 'current' ? 'Assimilis is up to date (' + app.getVersion() + ').'
+      : found.state === 'no-file' ? 'Assimilis ' + found.version + ' is out, but there is no installer for this computer yet.'
+        : 'Could not check for updates now.');
+  }
+  return found;
+}
+// Update now, Skip this version, or Later. The box also sets whether future updates install by themselves.
+async function offerUpdate(found) {
+  if (updateDialog || !found || found.state !== 'available') return updateState;
+  if (updateState.state === 'downloading' || updateState.state === 'installing') return updateState;
+  updateDialog = true;
+  let r;
   try {
-    updateState = { state: 'downloading', version: found.version };
+    r = await dialog.showMessageBox({
+      type: 'info', title: 'Assimilis', noLink: true,
+      message: 'Assimilis ' + found.version + ' is ready',
+      detail: 'You have version ' + app.getVersion() + '. ' + (process.platform === 'win32'
+        ? 'Updating installs it and restarts Assimilis by itself, after any answer in progress.'
+        : 'Updating downloads it and opens the installer.'),
+      buttons: ['Update now', 'Skip this version', 'Later'], defaultId: 0, cancelId: 2,
+      checkboxLabel: 'Install future updates automatically', checkboxChecked: settings.updateMode === 'auto'
+    });
+  } finally { updateDialog = false; }
+  if (r.checkboxChecked) settings.updateMode = 'auto';
+  else if (settings.updateMode === 'auto') settings.updateMode = 'ask';
+  if (r.response === 0) { settings.skipVersion = ''; save(); return downloadUpdate(found, true); }
+  if (r.response === 1) { settings.skipVersion = found.version; save(); refreshTray(); notify('Version ' + found.version + ' is skipped. Assimilis offers the next one.'); return updateState; }
+  save(); refreshTray();
+  return updateState;
+}
+async function downloadUpdate(found, byHand) {
+  const { get } = updateFetch();
+  try {
+    setUpdateState({ state: 'downloading', version: found.version });
     const res = await get(found.url, found.via);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const buf = Buffer.from(await res.arrayBuffer());
@@ -1638,14 +1690,14 @@ async function checkForUpdates(byHand) {
     logAction({ update: found.version, via: found.via });
     installUpdate(file, found.version);
   } catch (e) {
-    updateState = { state: 'failed', error: String((e && e.message) || e) };
+    setUpdateState({ state: 'failed', error: String((e && e.message) || e) });
     if (byHand) notify('The update could not be downloaded: ' + updateState.error);
   }
   return updateState;
 }
 function installUpdate(file, version) {
   if (asking) { setTimeout(() => installUpdate(file, version), 30000); return; }   // never in the middle of an answer
-  updateState = { state: 'installing', version };
+  setUpdateState({ state: 'installing', version });
   if (process.platform === 'win32') {
     notify('Assimilis is updating to ' + version + '. It restarts by itself in a moment.');
     spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();   // silent install, then start again
@@ -1655,8 +1707,32 @@ function installUpdate(file, version) {
     shell.openPath(file);
   }
 }
+function setUpdateMode(mode) {
+  settings.updateMode = updater.cleanMode(mode); save(); refreshTray();
+  if (settings.updateMode !== 'manual') checkForUpdates(false).catch(() => {});
+}
+// The tray's Updates submenu.
+function updateMenu() {
+  const st = updateState, busy = st.state === 'downloading' || st.state === 'installing';
+  const items = [{ label: updater.statusText(st, app.getVersion()), enabled: false }];
+  if (st.state === 'available' && !busy) {
+    items.push({ label: 'Update to ' + st.version + ' now', click: () => { settings.skipVersion = ''; save(); downloadUpdate(st, true).catch(() => {}); } });
+    if (settings.skipVersion !== st.version) items.push({ label: 'Skip version ' + st.version, click: () => { settings.skipVersion = st.version; save(); refreshTray(); } });
+  }
+  items.push({ label: 'Check for updates now', enabled: !busy, click: () => checkForUpdates(true).catch(() => {}) });
+  items.push({ type: 'separator' });
+  items.push({ label: 'Install updates automatically', type: 'radio', checked: settings.updateMode === 'auto', click: () => setUpdateMode('auto') });
+  items.push({ label: 'Ask me before updating', type: 'radio', checked: settings.updateMode === 'ask', click: () => setUpdateMode('ask') });
+  items.push({ label: 'Only when I check', type: 'radio', checked: settings.updateMode === 'manual', click: () => setUpdateMode('manual') });
+  if (settings.skipVersion) {
+    items.push({ type: 'separator' });
+    items.push({ label: 'Offer version ' + settings.skipVersion + ' again', click: () => { settings.skipVersion = ''; save(); refreshTray(); checkForUpdates(true).catch(() => {}); } });
+  }
+  return items;
+}
 function startUpdateChecks() {
   if (updateTimer || SMOKE) return;
+  // The timers always run; checkForUpdates itself skips background checks when the owner chose "Only when I check".
   setTimeout(() => checkForUpdates(false).catch(() => {}), 60 * 1000);
   updateTimer = setInterval(() => checkForUpdates(false).catch(() => {}), 6 * 60 * 60 * 1000);
 }

@@ -17,6 +17,8 @@ const DEFAULTS = Object.freeze({
   speakAll: true,        // read every answer aloud (voice questions are always answered aloud)
   voiceV: 2,             // settings from before v2 had typed answers silent; they are moved to spoken once
   fullAuto: false,       // ONE switch: everything runs without asking (mirrored with the World's Full Auto)
+  updateMode: 'auto',    // updates: auto (as before) | ask (offer each one: update, skip or later) | manual
+  skipVersion: '',       // a version the owner chose to skip; background checks don't offer it again
   handsMode: 'auto',     // doing things: 'auto' (Jarvis: just does it; paying/deleting still ask) or 'ask' (approve each round)
   handsV: 2,             // settings from before v2 asked before each round; the owner moved everything to Auto (2026-11-15)
   allowExplicit: true,   // posting, sending, commenting run without asking when YOUR words asked for them
@@ -159,6 +161,8 @@ function cleanSettings(obj) {
   if ((obj.handsMode === 'auto' || obj.handsMode === 'ask') && obj.handsV === 2) out.handsMode = obj.handsMode;   // older files: Auto from now on
   if (typeof obj.allowExplicit === 'boolean') out.allowExplicit = obj.allowExplicit;
   if (typeof obj.fullAuto === 'boolean') out.fullAuto = obj.fullAuto;
+  if (['auto', 'ask', 'manual'].includes(obj.updateMode)) out.updateMode = obj.updateMode;
+  if (typeof obj.skipVersion === 'string' && /^\d+(\.\d+){0,3}$/.test(obj.skipVersion)) out.skipVersion = obj.skipVersion;
   if (typeof obj.visualPanels === 'boolean') out.visualPanels = obj.visualPanels;
   if (typeof obj.voicePersona === 'string' && /^[a-z-]{2,20}$/.test(obj.voicePersona)) out.voicePersona = obj.voicePersona;
   if (obj.brain === 'here' || obj.brain === 'local' || obj.brain === 'server') out.brain = obj.brain;

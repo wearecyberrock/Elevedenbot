@@ -242,6 +242,17 @@ Open it again from Tray > **Welcome guide**.
 New versions come straight from GitHub (the public releases page), so no server is needed. Your server's copy is the
 backup. Each download is checked against its SHA-512 before it installs.
 
+You choose how updates come, under **Updates** in the tray menu:
+* **Install updates automatically** (the default). The app checks a minute after it starts and every 6 hours. On
+  Windows it installs silently and restarts after any answer in progress; on a Mac it downloads the update and opens
+  the installer.
+* **Ask me before updating.** The same checks, but a new version is offered once with a notification. Click it, or
+  use the tray, for **Update now**, **Skip this version** or **Later**.
+* **Only when I check.** Nothing is checked in the background.
+
+**Check for updates now** always asks first, whatever the setting. A skipped version isn't offered again until you
+check by hand or choose **Offer version … again**. The next version is offered as usual.
+
 ## Safe by default
 
 * Only the app's own pages get a small named bridge (`preload.js`): no Node, no files and no shell.

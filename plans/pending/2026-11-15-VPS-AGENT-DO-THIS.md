@@ -764,3 +764,16 @@ strategy, stake, limit or gate changed.
 4. Please run Quantgent's own tests there, where `express` and `ws` are installed:
    `cd organelle/quantgent && node --test tests/*.test.js` and `node tests/test_quantgent_research.js`, and say in
    the PR what passed.
+
+## 43. Updates: check, update, skip or automatic (added 2026-11-16)
+Branch `darnell/daop-update-flow`, stacked on step 42's. Details: `docs/UPDATES.md`.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.28`).
+2. Keep a World tab open on the old version while the server pulls this branch. Within 30 minutes, or on returning
+   to the tab, it should say **A new version of Assimilis is ready**. **Reload** loads the new version, and the
+   canvas is still there.
+3. The desktop app gets the Updates menu with its next release from CI. CI is blocked by billing, so that waits.
+   When a release is out, check:
+   * **Ask me before updating** offers it once;
+   * **Skip this version** stops the offers;
+   * **Check for updates now** still shows it.
