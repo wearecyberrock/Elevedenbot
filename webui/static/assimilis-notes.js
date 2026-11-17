@@ -4237,6 +4237,7 @@
       orb.setMood(now === 'listening' || now === 'speaking' ? now : '');
     }
     try { smOrbsSync(); } catch (_) { /* the brain's code is not ready yet */ }
+    try { coreOrbState(now); } catch (_) { /* the Core is not built yet */ }
     return now;
   }
   function orbSpeak(on) { orbSpeaking = !!on; orbSync(); }
@@ -4370,6 +4371,7 @@
       say.pitch = Math.min(2, Math.max(0, Number(prefs.tts_pitch) || 1));
       say.onstart = () => orbSpeak(true);
       say.onend = say.onerror = () => orbSpeak(false);
+      say.onboundary = (e) => { if (coreView && (!e || !e.name || e.name === 'word')) coreView.beat(0.7); };
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(say);
     } catch (_) {}
@@ -6514,10 +6516,13 @@
       await steerConversation(conv0, text);
       return;
     }
+    const said = stagedFiles.length ? '' : coreSay(text);
+    if (said) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(said); return; }
     const done = stagedFiles.length ? null : runLocalCommand(text);
     if (input) { input.value = ''; autosizeCommand(); }
     if (done) { flashCommandHint(done); return; }
     const conv = activeConversation(true);
+    promisesScan(text, conv.id);                 // anything the owner said they'd do becomes a promise (in the background)
     openCommandPanel(true);
     let attachments = [];
     if (stagedFiles.length) {
@@ -12355,7 +12360,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!DEPTHS.includes(name)) return false;
     const from = depthNow();
     if (from === name) { depthSync(); return true; }
+    let applied = false;
     const apply = () => {
+      if (applied) return;
+      applied = true;
       if (maximizedObjId) syncActiveInputToState(maximizedObjId);
       const t = depthTarget(name);
       if (t && t.type === 'main') t.mainView = name === 'room' ? 'agents' : 'deck';
@@ -12371,6 +12379,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
     root.toggleAttribute('data-depth-still', depthReduced());
     const vt = document.startViewTransition(apply);
     vt.finished.finally(() => { root.removeAttribute('data-depth-dir'); root.removeAttribute('data-depth-still'); });
+    if (vt.ready && vt.ready.catch) vt.ready.catch(() => {});     // a skipped transition (hidden tab) is not an error
+    // A tab that is not being drawn (in the background, behind another window) never runs the transition's update,
+    // so a depth asked for by voice, the phone or an agent would wait until someone looks. Apply it anyway.
+    setTimeout(apply, 600);
     return true;
   }
   function depthStep(by) {
@@ -13757,6 +13769,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       if (!ids.length) return;
       rt.lit = { ids: new Set(ids), until: Date.now() + SM_LIT_MS, by: String((aiObj && aiObj.title) || 'Assimilis') };
       total += ids.length;
+      if (typeof coreLit === 'function') coreLit(objId, ids);       // the Core shows the same stars lit
       const live = getObject(objId);
       if (live) { updateSysmapChrome(live); sysmapKick(live); }
     });
@@ -14195,6 +14208,454 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return lines.join('\n');
   }
 
+  // ---- The Core: the brain depth, fully zoomed out (the UI reference of 2026-11-17) ------------------------------
+  // At the brain depth the system view becomes the Core: the whole screen, with every memory and object as a point of
+  // light inside it (assimilis-core.js draws it). The sidebar and toolbars fade; what is left is the core, a thin
+  // frame of real readouts joined to it by hairlines, and the conversation in the lower third, with the prompt bar
+  // under it for typing or talking. Zooming in on the core brings the chrome back; Esc goes back to the canvas.
+  // Promises (what the owner said they'd do) are nodes on their own orbit and pulse once when due.
+  const CORE_RECORDS = new Set(['records', 'people', 'hq']);
+  const CORE_THEMES = [['violet', 'Violet'], ['amber', 'Amber'], ['cyan', 'Cyan']];
+  let coreView = null, coreEl = null, coreMain = null, corePromises = [], corePromisesAt = 0, coreCardId = '';
+  let corePull = 0, corePullAt = 0, coreThreadRaf = 0;
+
+  function coreWanted() {
+    const o = maximizedObjId ? getObject(maximizedObjId) : null;
+    return !!(o && o.type === 'sysmap' && !maximizedSide && typeof window !== 'undefined' && window.AssimilisCore);
+  }
+  function coreSysmap() { return coreWanted() ? getObject(maximizedObjId) : state.objects.find((o) => o.type === 'sysmap') || null; }
+  function coreThemePref() {
+    try { const t = String(localStorage.getItem('assimilis-core-theme') || ''); return CORE_THEMES.some(([k]) => k === t) ? t : 'violet'; }
+    catch (_) { return 'violet'; }
+  }
+  // "today 5:00 pm", "tomorrow 9:00 am", "Fri 9:00 am"
+  function coreWhen(sec) {
+    const d = new Date(Number(sec) * 1000);
+    if (!isFinite(d.getTime())) return '';
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const diff = Math.floor((d.getTime() - day.getTime()) / 864e5);
+    const clock = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return (diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff > 1 && diff < 7 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' })) + ' ' + clock;
+  }
+
+  // The nodes, by orbit: the system view's stars (the same ids, so a reply lights the same ones), plus promises.
+  function coreGraph(sm) {
+    const rings = { promises: [], brains: [], memory: [], tools: [], records: [], canvas: [], server: [] };
+    if (sm) {
+      const rt = smRt(sm);
+      if (!rt.nodes.length || rt.sig !== smWorldSig()) sysmapBuildGraph(sm);
+      rt.nodes.forEach((n) => {
+        if (n.kind === 'core' || (n.kind === 'hub' && n.group !== 'server') || n.id === 'srv:none' || String(n.id).startsWith('mem:')) return;
+        const base = { id: n.id, label: n.label, info: n.info || '', state: n.state || '' };
+        if (n.group === 'tools') rings.tools.push(base);
+        else if (n.group === 'memory') rings.memory.push(base);
+        else if (n.group === 'convos') rings.brains.push(base);
+        else if (n.group === 'server') rings.server.push(base);
+        else if (n.group === 'world') {
+          const o = n.objId && getObject(n.objId);
+          if (!o) return;
+          if (o.type === 'ai') rings.brains.push(Object.assign(base, { busy: !!o.busy }));
+          else if (CORE_RECORDS.has(o.type)) rings.records.push(base);
+          else rings.canvas.push(base);
+        }
+      });
+    }
+    corePromises.filter((p) => !p.done).forEach((p) => rings.promises.push({
+      id: 'promise:' + p.id, label: p.text, info: p.due ? 'Due ' + coreWhen(p.due) : 'No time set', due: p.due }));
+    const memories = memStoresCache.map((m) => ({ store: m.store, label: m.name || m.store, count: Number(m.count) || 0 }));
+    return { rings, memories };
+  }
+
+  function coreBuild() {
+    coreEl = document.createElement('div');
+    coreEl.className = 'core-layer';
+    coreEl.id = 'awCore';
+    coreEl.setAttribute('role', 'region');
+    coreEl.setAttribute('aria-label', 'The Core');
+    coreEl.innerHTML = `<div class="core-stage" id="awCoreStage"></div>
+      <div class="core-top">
+        <span class="core-title">Assimilis<span>the Core</span></span>
+        <span class="core-themes" role="group" aria-label="Core colour">${CORE_THEMES.map(([k, l]) =>
+          `<button type="button" data-theme="${k}" title="${l}" aria-label="${l}" onclick="AssimilisWorld.coreTheme('${jsStr(k)}')"><i></i></button>`).join('')}</span>
+        <button type="button" class="core-exit" title="Back to the canvas (Esc)" aria-label="Back to the canvas" onclick="AssimilisWorld.depth('canvas')">${svgIcon('grid', 14)}<span>Canvas</span></button>
+      </div>
+      <div class="core-frame" id="awCoreFrame" aria-label="Readouts"></div>
+      <div class="core-card hidden" id="awCoreCard" role="dialog" aria-label="Node"></div>
+      <div class="core-thread" id="awCoreThread" aria-live="polite"></div>
+      <div class="core-say" id="awCoreSay" role="status" aria-live="polite"></div>`;
+    document.body.appendChild(coreEl);
+    try { coreView = mountCore(); }
+    catch (e) { coreEl.remove(); coreEl = null; coreView = null; throw e; }     // not half-built: the next render tries again
+    coreThemeMarks();
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { if (coreWanted()) coreAnchors(); });
+  }
+  function mountCore() {
+    return window.AssimilisCore.mount(document.getElementById('awCoreStage'), {
+      theme: coreThemePref(),
+      label: 'The Core: every memory and object around the eye. Drag to turn it, scroll to come closer, click a light to open it.',
+      onPick: corePick,
+      onView: coreChrome,
+      onZoomPast() {
+        const now = Date.now();
+        if (now - corePullAt > DEPTH_PULL_MS) corePull = 0;
+        corePullAt = now;
+        corePull += 1;
+        if (corePull >= DEPTH_PULL_TICKS) { corePull = 0; depthGo('canvas'); }
+      }
+    });
+  }
+
+  // Show or hide the Core with the brain depth (renderAllObjects calls this whenever full view changes).
+  function coreSync() {
+    if (typeof document === 'undefined' || !document.documentElement) return false;
+    const root = document.documentElement;
+    if (!coreWanted()) {
+      if (coreView) coreView.pause();
+      if (coreEl) coreEl.hidden = true;
+      if (root.dataset && root.dataset.core) { delete root.dataset.core; delete root.dataset.coreChrome; }
+      if (document.body) { document.body.classList.remove('core-on'); document.body.classList.remove('core-panel'); }
+      return false;
+    }
+    if (!coreEl) coreBuild();
+    coreEl.hidden = false;
+    root.dataset.core = 'on';
+    document.body.classList.add('core-on');
+    coreView.setGraph(coreGraph(coreSysmap()));
+    coreView.setState(orbStateNow());
+    coreView.start();
+    coreChrome();
+    coreFrame();
+    coreThread();
+    coreAnchors();
+    coreRefresh(false);
+    return true;
+  }
+  // The chrome fades at full zoom-out and comes back as soon as you come closer.
+  function coreChrome() {
+    const root = document.documentElement;
+    if (!coreView || !root.dataset) return;
+    if (coreView.zoom() > 1.05) root.dataset.coreChrome = 'on'; else delete root.dataset.coreChrome;
+  }
+  function coreThemeMarks() {
+    const now = coreView ? coreView.theme() : coreThemePref();
+    if (coreEl) coreEl.querySelectorAll('.core-themes [data-theme]').forEach((b) => {
+      const on = b.getAttribute('data-theme') === now;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (coreEl) coreEl.dataset.theme = now;
+  }
+
+  // Everything the Core shows comes from the server: the system map, the memory stores, the snapshot, the promises.
+  async function coreRefresh(force) {
+    if (!coreWanted()) return;
+    const now = Date.now();
+    if (!force && now - (coreRefresh.at || 0) < 15000) return;
+    coreRefresh.at = now;
+    const sm = coreSysmap();
+    await Promise.all([
+      sm ? sysmapRefresh(sm, false).catch(() => {}) : null,
+      assimilisApi('/api/world/main', { op: 'snapshot' }).then((d) => { coreMain = Object.assign(d || {}, { _at: Date.now() }); })
+        .catch((e) => { coreMain = { _error: e.message || String(e), _at: Date.now() }; }),
+      promisesLoad(true)
+    ]);
+    if (!coreWanted()) return;
+    coreView.setGraph(coreGraph(coreSysmap()));
+    coreFrame();
+    coreAnchors();
+  }
+
+  // The frame: five readouts, every one a real value from the server (or a dash and why, never a guess).
+  function coreReadouts() {
+    const m = coreMain && !coreMain._error ? coreMain : null;
+    const h = m && m.health && !m.health.unavailable ? m.health : null;
+    const out = [];
+    if (h && typeof h.load === 'number' && h.cpus) {
+      const pct = Math.round((100 * h.load) / h.cpus);
+      out.push({ k: 'load', label: 'Load', value: pct + '%', sub: `${h.load.toFixed(2)} over ${h.cpus} CPU${h.cpus === 1 ? '' : 's'}`, bar: Math.min(100, pct) });
+    } else out.push({ k: 'load', label: 'Load', value: '—', sub: m ? 'not reported here' : 'checking…' });
+    const hud = liveMapCache && !liveMapCache.error ? liveMapCache.hud || {} : null;
+    const jobs = m && Array.isArray(m.deck) ? m.deck.filter((j) => j && j.running).length : 0;
+    const chats = hud ? Number(hud.chats) || 0 : state.objects.filter((o) => o && o.type === 'ai' && o.busy).length;
+    out.push({ k: 'agents', label: 'Agents at work', value: String(chats + jobs),
+      sub: `${chats} chat${chats === 1 ? '' : 's'} · ${jobs} job${jobs === 1 ? '' : 's'}${hud ? '' : ' (this canvas)'}` });
+    if (m && m.money && !m.money.unavailable && m.money.today) {
+      out.push({ k: 'spend', label: 'Spend today', value: mainUsd(m.money.today.cost), sub: `${mainCount(m.money.today.tokens)} tokens · ${Number(m.money.today.calls) || 0} calls` });
+    } else out.push({ k: 'spend', label: 'Spend today', value: '—', sub: m ? 'not recorded' : 'checking…' });
+    const mem = memStoresCache.reduce((a, s) => a + (Number(s.count) || 0), 0);
+    out.push({ k: 'memory', label: 'Memories', value: mem < 100000 ? Number(mem).toLocaleString() : mainCount(mem), sub: `in ${memStoresCache.length} store${memStoresCache.length === 1 ? '' : 's'}` });
+    const open = corePromises.filter((p) => !p.done);
+    const next = open.find((p) => p.due);
+    out.push({ k: 'promises', label: 'Promises', value: String(open.length),
+      sub: next ? `next: ${next.text.slice(0, 28)} · ${coreWhen(next.due)}` : open.length ? 'none with a time' : 'say "remind me to…"' });
+    return out;
+  }
+  function coreFrame() {
+    const el = document.getElementById('awCoreFrame');
+    if (!el) return;
+    el.innerHTML = coreReadouts().map((r) => `<div class="core-read" data-k="${escHtml(r.k)}">
+        <span class="core-read-k">${escHtml(r.label)}</span><b class="core-read-v">${escHtml(r.value)}</b>
+        <span class="core-read-sub">${escHtml(r.sub)}</span>${r.bar != null ? `<i class="core-read-bar" style="--v:${Math.max(0, Math.min(100, Number(r.bar) || 0))}%"></i>` : ''}</div>`).join('');
+  }
+  // Where each readout's hairline starts (the edge nearest the core).
+  function coreAnchors() {
+    if (!coreView || !coreEl) return;
+    const stage = document.getElementById('awCoreStage');
+    if (!stage) return;
+    const box = stage.getBoundingClientRect();
+    const cx = box.width / 2;
+    const list = Array.from(coreEl.querySelectorAll('.core-read')).map((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width) return null;
+      const left = r.left + r.width / 2 - box.left < cx;
+      const top = r.bottom - box.top < box.height * 0.22 && Math.abs(r.left + r.width / 2 - box.left - cx) < box.width * 0.3;
+      return top ? { x: r.left + r.width / 2 - box.left, y: r.bottom - box.top } : { x: (left ? r.right : r.left) - box.left, y: r.top + r.height / 2 - box.top };
+    }).filter(Boolean);
+    coreView.setAnchors(list);
+  }
+
+  // The conversation, two-sided and quiet: the last few turns of the prompt bar's conversation.
+  function corePlain(text) {
+    return String(text || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, ' ').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, ' ')
+      .replace(/```[\s\S]*?(```|$)/g, ' [code] ').replace(/MEDIA:\S+/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[#*_`>|~]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function coreThread() {
+    coreThreadRaf = 0;
+    const el = document.getElementById('awCoreThread');
+    if (!el || !coreWanted()) return;
+    const conv = activeConversation(false);
+    const msgs = ((conv && conv.messages) || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && (corePlain(m.content) || m.streaming)).slice(-4);
+    el.innerHTML = msgs.map((m) => {
+      const txt = corePlain(m.content);
+      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}">${escHtml(txt.length > 420 ? '…' + txt.slice(-420) : txt) || '<i class="core-dots"><b></b><b></b><b></b></i>'}</div>`;
+    }).join('') || '<div class="core-msg it hint">Talk to Assimilis here. Say “open” and a name to pull it forward.</div>';
+    // An approval or a question from the agent waits in the full conversation: say so, with the way in.
+    if (conv && (conv.pendingApproval || conv.pendingClarify)) {
+      el.innerHTML += `<button type="button" class="core-msg it wait" onclick="AssimilisWorld.toggleCommandPanel(true)">${conv.pendingApproval ? 'Assimilis needs your OK' : 'Assimilis asked you something'}: open the conversation</button>`;
+    }
+  }
+  function coreThreadSoon() {
+    if (!coreView || coreThreadRaf || !coreWanted()) return;
+    coreThreadRaf = (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(() => {
+      coreThread();
+      if (orbStateNow() === 'thinking') coreView.reading(coreReadingIds());
+    });
+  }
+  // What the helper is reading while it thinks: the brain answering, what is wired to it, the stores it recalls
+  // from, and whatever its tool steps have named so far.
+  function coreReadingIds() {
+    const sm = coreSysmap();
+    const rt = sm && smRt(sm);
+    if (!rt || !rt.nodes.length) return [];
+    const ids = [];
+    const push = (id) => { if (id && rt.byId.has(id) && !ids.includes(id)) ids.push(id); };
+    state.objects.filter((o) => o && o.type === 'ai' && o.busy).forEach((ai) => {
+      push((ai.isConversation ? 'conv:' : 'obj:') + ai.id);
+      state.wires.forEach((w) => {
+        if (w.to !== ai.id && w.from !== ai.id) return;
+        const other = getObject(w.to === ai.id ? w.from : w.to);
+        if (other) push(other.type === 'app' ? 'tool:' + other.appId : 'obj:' + other.id);
+      });
+      const last = (ai.messages || [])[(ai.messages || []).length - 1];
+      if (last && Array.isArray(last.tools) && last.tools.length) {
+        smUsedIds(rt, last.tools.map((t) => String((t && t.name) || '') + ' ' + String((t && t.arg) || '')).join('\n'), null).forEach(push);
+      }
+    });
+    memStoresCache.filter((m) => m.recall).forEach((m) => {
+      const onCanvas = state.objects.find((o) => o.type === 'mpu' && o.storeId === m.store);
+      push(onCanvas ? 'obj:' + onCanvas.id : 'store:' + m.store);
+    });
+    return ids.slice(0, 24);
+  }
+  // State changes from the helper's orb (listening, thinking, speaking, idle).
+  function coreOrbState(now) {
+    if (!coreView || !coreWanted()) return;
+    coreView.setState(now);
+    if (now === 'thinking') coreView.reading(coreReadingIds());
+  }
+  // A reply finished and named some nodes: light them, point at the first and fly there.
+  function coreLit(objId, ids) {
+    if (!coreView || !coreWanted() || objId !== maximizedObjId || !ids || !ids.length) return;
+    coreView.light(ids);
+    ids.slice(0, 3).forEach((id) => coreView.point(id, 7000));
+    coreView.flyTo(ids[0], 1.6);
+    const say = document.getElementById('awCoreSay');
+    if (say) say.textContent = 'Used: ' + ids.map((id) => (coreView.node(id) || {}).label).filter(Boolean).slice(0, 5).join(', ');
+  }
+
+  // A click on a light: pull it forward and open it. Inside the Core it opens as a card; "Go to it" leaves for the
+  // canvas. A conversation becomes the thread; a promise can be done, snoozed or forgotten.
+  function corePick(n) {
+    if (!n) { coreCard(''); return; }
+    if (String(n.id).startsWith('conv:')) {
+      rootState().activeConversationId = n.id.slice(5);
+      saveWorld();
+      coreView.point(n.id, 2500);
+      coreThread();
+      coreCard('');
+      return;
+    }
+    coreView.pull(n.id);
+    coreCard(n.id);
+  }
+  function coreCard(id) {
+    coreCardId = id || '';
+    const el = document.getElementById('awCoreCard');
+    if (!el) return;
+    if (!id) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    const sm = coreSysmap();
+    const close = `<button type="button" class="core-card-x" aria-label="Close" onclick="AssimilisWorld.coreCard('')">${svgIcon('close', 13)}</button>`;
+    let kind = '', title = '', info = '', acts = '';
+    if (id.startsWith('promise:')) {
+      const p = corePromises.find((x) => x.id === id.slice(8));
+      if (!p) { coreCard(''); return; }
+      kind = 'Promise';
+      title = p.text;
+      info = (p.due ? 'Due ' + coreWhen(p.due) : 'No time set') + (p.said ? ` · you said: “${p.said}”` : '');
+      acts = `<button type="button" class="o-btn go" onclick="AssimilisWorld.promiseAct('${jsStr(p.id)}','done')">${svgIcon('check', 13)}Done</button>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.promiseAct('${jsStr(p.id)}','snooze')">In 10 min</button>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.promiseAct('${jsStr(p.id)}','forget')">Forget it</button>`;
+    } else {
+      const n = sm && smRt(sm).byId.get(id);
+      if (!n) { coreCard(''); return; }
+      kind = { server: 'On this server', world: 'On this canvas', tools: 'Tool', memory: 'Memory', convos: 'Conversation' }[n.group] || '';
+      const o = n.objId && getObject(n.objId);
+      if (o && o.type === 'ai') kind = 'AI brain';
+      else if (o && CORE_RECORDS.has(o.type)) kind = 'Business records';
+      title = n.label;
+      info = [n.info, n.doing && n.doing !== n.info ? n.doing : '', n.state ? (STATE_WORDS[n.state] || n.state) : ''].filter(Boolean).join(' · ');
+      if (n.objId || n.appId || n.storeId) acts = `<button type="button" class="o-btn go" onclick="AssimilisWorld.coreGo('${jsStr(encodeURIComponent(id))}')">${svgIcon('right', 13)}${n.objId ? 'Go to it' : 'Put on canvas'}</button>`;
+      else if (n.href && /^\/[A-Za-z0-9/_-]*$/.test(n.href)) acts = `<a class="o-btn" href="${escHtml(n.href)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open page</a>`;
+    }
+    el.innerHTML = `${close}<div class="core-card-k">${escHtml(kind)}</div><div class="core-card-t">${escHtml(title)}</div>
+      ${info ? `<div class="core-card-i">${escHtml(info)}</div>` : ''}${acts ? `<div class="core-card-a">${acts}</div>` : ''}`;
+    el.setAttribute('aria-label', title);
+    el.classList.remove('hidden');
+  }
+  // Saying a node's name: "open the sales tracker", "show me Tools", "where is Memory".
+  const CORE_SAY = /^(open|go to|take me to|pull up|bring up|show(?: me)?|point (?:at|to)|where(?:'s| is))\s+(?:the\s+|my\s+|our\s+)?(.{2,80}?)[.!?]*$/i;
+  function coreFind(query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q || !coreView) return null;
+    let best = null, top = 0;
+    coreView.nodes().forEach((n) => {
+      const l = String(n.label || '').toLowerCase();
+      const s = l === q ? 4 : l.startsWith(q) ? 3 : l.includes(q) ? 2 : 0;
+      if (s > top || (s && s === top && l.length < String(best.label).length)) { best = n; top = s; }
+    });
+    return best;
+  }
+  function coreSay(text) {
+    if (!coreView || !coreWanted()) return '';
+    const m = CORE_SAY.exec(String(text || '').trim());
+    if (!m) return '';
+    const n = coreFind(m[2]);
+    if (!n) return '';
+    const verb = m[1].toLowerCase();
+    if (/^(open|go to|take me to|pull up|bring up)$/.test(verb) && !String(n.id).startsWith('promise:') && !String(n.id).startsWith('conv:')) {
+      const sm = coreSysmap();
+      const rn = sm && smRt(sm).byId.get(n.id);
+      if (rn && (rn.objId || rn.appId || rn.storeId)) {
+        coreView.pull(n.id, () => { const s2 = coreSysmap(); if (s2) AssimilisWorld.sysmapAct(s2.id, encodeURIComponent(n.id)); });
+        return 'Opening ' + n.label;
+      }
+    }
+    corePick(n);
+    return (verb.startsWith('where') || verb.startsWith('point') || verb.startsWith('show') ? 'There: ' : 'Opened ') + n.label;
+  }
+
+  // ---- Promises: kept on the server (api/world_promises.py), shown in the Core, reminded anywhere in the World ----
+  async function promisesLoad(force) {
+    if (!force && Date.now() - corePromisesAt < 30000) return corePromises;
+    try {
+      const r = await assimilisApi('/api/world/promises', { op: 'list' });
+      corePromises = Array.isArray(r && r.promises) ? r.promises : [];
+      corePromisesAt = Date.now();
+    } catch (_) { /* no promises today: the server is older or offline */ }
+    return corePromises;
+  }
+  function promisesTz() { try { return new Date().getTimezoneOffset(); } catch (_) { return 0; } }
+  // What the owner said to the helper: anything they said they'd do is kept (the reply still comes from the model).
+  async function promisesScan(text, convId) {
+    if (!/\b(remind me|forget|note to self|to-?do|remember to|i'?ll|i will|i need to|i have to|i must|going to|gonna|promise|i should|plan to|gotta)\b/i.test(String(text || ''))) return [];
+    try {
+      const r = await assimilisApi('/api/world/promises', { op: 'scan', text: String(text).slice(0, 4000), conv: convId || '', tz: promisesTz() });
+      corePromises = Array.isArray(r && r.promises) ? r.promises : corePromises;
+      corePromisesAt = Date.now();
+      const added = Array.isArray(r && r.added) ? r.added : [];
+      if (added.length) {
+        flashCommandHint('Kept: ' + added.map((p) => p.text + (p.due ? ' · ' + coreWhen(p.due) : '')).join('; '));
+        if (coreWanted()) {
+          coreView.setGraph(coreGraph(coreSysmap()));
+          coreFrame();
+          added.forEach((p) => coreView.pulse('promise:' + p.id));
+        }
+      }
+      return added;
+    } catch (_) { return []; }
+  }
+  // Every 30 seconds: anything due? A card in the corner (and the node pulses once if the Core is open).
+  async function promisesDue() {
+    let due = [];
+    try {
+      const r = await assimilisApi('/api/world/promises', { op: 'due' });
+      due = Array.isArray(r && r.due) ? r.due : [];
+      if (Array.isArray(r && r.promises)) { corePromises = r.promises; corePromisesAt = Date.now(); }
+    } catch (_) { return []; }
+    due.forEach((p) => promiseRemind(p));
+    if (due.length && coreWanted()) {
+      coreView.setGraph(coreGraph(coreSysmap()));
+      coreFrame();
+      due.forEach((p) => { coreView.pulse('promise:' + p.id); coreView.point('promise:' + p.id, 5000); });
+    }
+    return due;
+  }
+  function promiseRemind(p) {
+    let host = document.getElementById('awReminders');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'awReminders';
+      host.className = 'aw-reminders';
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+      document.body.appendChild(host);
+    }
+    if (host.querySelector('[data-id="' + CSS.escape(p.id) + '"]')) return;
+    const card = document.createElement('div');
+    card.className = 'aw-reminder';
+    card.dataset.id = p.id;
+    card.innerHTML = `<span class="aw-reminder-k">${svgIcon('history', 13)}Reminder</span><b>${escHtml(p.text)}</b>
+      <span class="aw-reminder-a"><button type="button" class="o-btn go" onclick="AssimilisWorld.promiseAct('${jsStr(p.id)}','done')">Done</button>
+      <button type="button" class="o-btn" onclick="AssimilisWorld.promiseAct('${jsStr(p.id)}','snooze')">In 10 min</button>
+      <button type="button" class="o-btn" aria-label="Close" onclick="this.closest('.aw-reminder').remove()">${svgIcon('close', 12)}</button></span>`;
+    host.appendChild(card);
+    try {
+      const prefs = settingsPrefs || speechPrefs;
+      if (prefs && prefs.notifications_enabled && document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('Reminder', { body: p.text, tag: 'assimilis-promise-' + p.id });
+      }
+    } catch (_) {}
+  }
+  async function promiseAct(id, op) {
+    try {
+      const r = await assimilisApi('/api/world/promises', { op, id, minutes: 10 });
+      corePromises = Array.isArray(r && r.promises) ? r.promises : corePromises;
+      corePromisesAt = Date.now();
+      flashCommandHint(op === 'done' ? 'Done' : op === 'snooze' ? 'I’ll remind you in 10 minutes' : 'Forgotten');
+    } catch (e) { flashCommandHint(e.message || String(e)); }
+    document.querySelectorAll('.aw-reminder[data-id="' + CSS.escape(id) + '"]').forEach((c) => c.remove());
+    if (coreWanted()) {
+      coreView.setGraph(coreGraph(coreSysmap()));
+      coreFrame();
+      if (coreCardId === 'promise:' + id) coreCard(op === 'forget' || op === 'done' ? '' : coreCardId);
+    }
+  }
+  if (typeof window !== 'undefined' && typeof setInterval === 'function' && typeof document !== 'undefined' && document.addEventListener) {
+    const prTimer = setInterval(() => { if (document.getElementById('worldViewport')) promisesDue(); }, 30000);
+    if (prTimer && prTimer.unref) prTimer.unref();
+  }
+
   // Every few seconds: redraw the galaxy if the canvas changed; check the server every 15 seconds.
   let smTimerTick = 0;
   if (typeof window !== 'undefined' && typeof setInterval === 'function') {
@@ -14205,6 +14666,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
         if (smTimerTick % 3 === 0) sysmapRefresh(o, true);
         else if (rt.sig !== smWorldSig()) { sysmapBuildGraph(o); updateSysmapChrome(o); sysmapKick(o); }
       });
+      if (coreWanted()) {                         // the Core: the server every 15 s, the canvas when it changes
+        const sm = coreSysmap(), rt = sm && smRt(sm);
+        if (smTimerTick % 3 === 0) coreRefresh(true);
+        else if (rt && rt.sig !== smWorldSig()) { coreView.setGraph(coreGraph(sm)); coreFrame(); }
+      }
     }, 5000);
     if (smTimer && smTimer.unref) smTimer.unref();
   }
@@ -14588,11 +15054,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
     depthSync();                                  // the depth rail follows full view however it changed
 
     if (maxHost) {
+      const core = coreWanted();                    // the brain depth is the Core, not the system view's card
       maxHost.innerHTML = '';
-      maxHost.classList.toggle('active', !!maximizedObjId);
-      maxHost.classList.toggle('hidden', !maximizedObjId);
+      maxHost.classList.toggle('active', !!maximizedObjId && !core);
+      maxHost.classList.toggle('hidden', !maximizedObjId || core);
       maxHost.classList.toggle('side', !!maximizedObjId && maximizedSide);   // docked beside the canvas
-      document.body.classList.toggle('has-maximized-obj', !!maximizedObjId && !maximizedSide);
+      document.body.classList.toggle('has-maximized-obj', !!maximizedObjId && !maximizedSide && !core);
     }
 
     layer.innerHTML = '';
@@ -14604,7 +15071,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     sorted.forEach((obj) => {
       const isMax = obj.id === maximizedObjId;
       if (isMax) {
-        if (maxHost) {
+        if (maxHost && !coreWanted()) {
           const backdrop = document.createElement('div');
           backdrop.className = 'aw-maximized-backdrop';
           backdrop.onclick = (e) => {
@@ -14626,6 +15093,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     renderEmptyState();
     updateUndoRedoUI();
     updateViewportCulling();
+    try { coreSync(); } catch (e) { console.warn('The Core could not draw:', e); }
   }
 
   function getFrameMemberObjects(frameObj) {
@@ -18590,6 +19058,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   function updateAiBrainDom(aiObj) {
+    if (coreView && aiObj && aiObj.isConversation) coreThreadSoon();
     const sessEl = document.getElementById('ai-sess-' + aiObj.id);
     if (sessEl) {
       sessEl.innerHTML = aiObj.sessionId ? '<span class="o-live"></span>' + escHtml(aiObj.sessionId.slice(0, 14)) : 'Assimilis Agent';
@@ -23229,6 +23698,24 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       sysmapSelect(o, n.id);
       sysmapKick(o);
     },
+    coreTheme(name) {
+      if (!coreView) return '';
+      const now = coreView.setTheme(name);
+      try { localStorage.setItem('assimilis-core-theme', now); } catch (_) {}
+      coreThemeMarks();
+      return now;
+    },
+    coreCard(id) { coreCard(id ? decodeURIComponent(id) : ''); },
+    coreGo(nodeId) {
+      const sm = coreSysmap(), id = decodeURIComponent(nodeId);
+      if (!sm || !coreView) return;
+      coreView.pull(id, () => AssimilisWorld.sysmapAct(sm.id, nodeId));
+    },
+    coreSay(text) { return coreSay(text); },
+    coreStats() { return coreView ? coreView.stats() : null; },
+    coreView() { return coreView; },
+    promiseAct(id, op) { return promiseAct(id, op); },
+    promisesDue() { return promisesDue(); },
     sysmapAct(id, nodeId) {
       const o = getObject(id); if (!o) return;
       const n = smRt(o).byId.get(decodeURIComponent(nodeId)); if (!n) return;
@@ -23611,7 +24098,15 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (c.pinned) { openCommandPanel(false); flyToObject(c.id); flashCommandHint('Pinned to the canvas'); }
     },
     newConversation() { return newConversation(false); },
-    toggleCommandPanel(open) { openCommandPanel(open); },
+    toggleCommandPanel(open) {
+      if (coreWanted()) {                         // in the Core the thread is the conversation; the panel opens on demand
+        const show = open == null ? !document.body.classList.contains('core-panel') : !!open;
+        document.body.classList.toggle('core-panel', show);
+        if (show) openCommandPanel(true);
+        return;
+      }
+      openCommandPanel(open);
+    },
     autosizeCommand() { autosizeCommand(); renderCommandPanel(); },
     selectConversation(id) {
       if (id === '__past') { showPastChats(false); return; }
@@ -25493,7 +25988,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         window.addEventListener('blur', () => { spaceDown = false; });
         window.addEventListener('keydown', (e) => {
           if (e.key === 'Escape' && maximizedObjId) {
+            if (coreWanted() && e.target && e.target.closest && e.target.closest('#worldCommand')) return;
             e.preventDefault();
+            if (coreWanted() && coreCardId) { coreCard(''); return; }
             AssimilisWorld.toggleMaximize(maximizedObjId);
             return;
           }

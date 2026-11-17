@@ -1290,3 +1290,27 @@ Branch `darnell/copy-openwhispr`, on top of step 71. No nginx change, no key, no
    then Slack, then a Gmail tab in Chrome. **History** shows each with its kind (Emails, Work messages, Emails). On a
    Mac this reads the app's name, bundle id and window title through System Events; only the kind is sent.
 
+## 73. The Core: the brain depth as one full-screen core, with promises (added 2026-11-17)
+Branch `darnell/core`, on top of step 72. No nginx change, no key, nothing to install.
+
+1. Pull, after step 72, and restart the World's server. New route `POST /api/world/promises` (ops `list`, `scan`,
+   `add`, `due`, `done`, `undo`, `forget`, `snooze`), kept in `<state dir>/assimilis-promises.json` (set
+   `ASSIMILIS_PROMISES_DIR` to move it). It runs no model and sends nothing anywhere. `POST /api/world/main` (op
+   `snapshot`) gains `health.load` and `health.cpus`.
+2. The World's cache is now `0.48.54`; the page loads one new script, `assimilis-core.js`.
+3. `cd webui && ./scripts/test.sh tests/test_world_core.py tests/test_world_promises.py tests/test_world_main_object.py tests/test_world_depths.py tests/test_brain_orb.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`.
+   `test_world_core.py` runs the Core's geometry in Node; without Node on the server those checks are skipped (say so
+   in the reply), and the others still run.
+4. Check in the World:
+   1. Zoom out past the canvas (or Alt+Down until the rail says brain). The screen becomes the Core: the sidebar and
+      toolbars fade, the readouts (load, agents at work, promises, spend today, memories) show real numbers, and the
+      prompt bar stays at the bottom.
+   2. Type `remind me in 2 minutes to stretch` and send it. The model answers as usual; the promises readout goes up
+      by one and a light appears on the inner orbit. Two minutes later a **Reminder · Stretch** card shows, and the
+      node pulses once. Press **Done**.
+   3. Type `show me` and the name of any tool on your canvas: a beam points at it and its card opens. `open` and the
+      name of a memory store puts that store on the canvas.
+   4. Scroll in on the core: the top bar and the depth rail come back. Press Esc: you are back on the canvas.
+   5. Pick the amber or cyan dot at the top: the Core changes colour; the eye stays magenta.
+5. On a phone (pairing as usual): the Core fits the screen with the readouts in a row at the top. Report the phone and
+   whether the motion looked smooth; the frame rate on a real phone has not been measured yet.

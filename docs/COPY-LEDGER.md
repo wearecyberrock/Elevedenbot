@@ -30,7 +30,7 @@ much of the original is really in.
 | AppFlowy | AGPL-3.0 | A plugin object, or the clean rewrite where a plugin can't give the same result (it is a Flutter and Rust app) | nothing (clean rewrite) | the workspace | decide plugin or rewrite per feature |
 | OpenProject | GPL-3.0 | A plugin object (its own server) | nothing (clean rewrite) | the projects card | the source as an isolated plugin (needs Docker or Ruby; untested here) |
 | Cap | AGPL-3.0, except the MIT `scap-*` and `cap-camera*` crates | MIT crates in directly; the AGPL rest as a plugin | nothing yet (the recorder is ours) | the recorder | the MIT crates (need a Rust toolchain: untested on this Mac) |
-| Roamies (fork `wearecyberrock/Roamies`) | AGPL-3.0 | An isolated plugin or a clean rewrite, never copied into the base | nothing (the desktop is a clean rewrite) | Assimilis Desktop | its abilities (promises, reminders, pointing at things) in the Core's full-screen view, as our own code |
+| Roamies (fork `wearecyberrock/Roamies`) | AGPL-3.0 | An isolated plugin or a clean rewrite, never copied into the base | nothing (the desktop is a clean rewrite; the Core's abilities are our own code, written from the UI reference's description, not from Roamies' source) | Assimilis Desktop; in the World, the Core's promises (`webui/api/world_promises.py`), reminders and pointing (`webui/static/assimilis-core.js`, 2026-11-17) | the abilities still missing from the desktop count (`docs/SWAPS-TABLE.md`, rows 4, 8, 12, 14, 15, 18, 19, 23) |
 
 ## Other tools already in as their own source
 

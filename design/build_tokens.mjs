@@ -42,6 +42,8 @@ export function css(t) {
   add('stage-bg', t.stage.bg);
   add('stage-glass', t.stage.glass);
   for (const k of t.stage.roles) add(`stage-${k}`, t.color.dark[k]);
+  // The Core's colours (dark in both themes, like the stages).
+  for (const [k, v] of entries(t.core)) add(`core-${k}`, v);
   for (const [k, v] of Object.entries(t.shadow.dark)) add(`shadow-${k}`, v);
   for (const [k, v] of Object.entries(t.font)) add(`font-${k}`, v);
   for (const [k, v] of Object.entries(t.size)) add(`size-${k}`, px(v));

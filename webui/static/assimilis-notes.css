@@ -4284,3 +4284,118 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .rep-shell .rep-colour { flex: 0 0 64px; } .rep-shell input[type=color] { padding: 2px; height: 32px; }
 .rep-sent { display: flex; flex-wrap: wrap; gap: 6px; } .rep-to { font-size: 0.85em; padding: 2px 8px; border-radius: 99px; background: var(--panel2); }
 .rep-to.ok { color: var(--ok); } .rep-to.bad { color: var(--danger); }
+
+/* ---- The Core: the brain depth, fully zoomed out (assimilis-core.js draws it; the UI reference of 2026-11-17) ---- */
+.core-layer {
+  --core-line: var(--as-core-violet); --core-glow: var(--as-core-magenta); --core-hot: var(--as-core-hot);
+  position: fixed; inset: 0; z-index: 940; overflow: hidden; background: var(--as-core-bg); color: var(--as-stage-text);
+  font-family: inherit;
+}
+.core-layer[data-theme="amber"] { --core-line: var(--as-core-amber); --core-glow: var(--as-core-amber-glow); --core-hot: var(--as-core-amber-hot); }
+.core-layer[data-theme="cyan"] { --core-line: var(--as-core-cyan); --core-glow: var(--as-core-cyan-glow); --core-hot: var(--as-core-cyan-hot); }
+.core-layer[hidden] { display: none; }
+.core-stage { position: absolute; inset: 0; }
+.core-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; cursor: grab; }
+.core-canvas:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--core-glow) 70%, transparent); }
+.core-eye { position: absolute; left: 0; top: 0; width: 80px; height: 80px; pointer-events: none; will-change: transform; }
+.core-eye:empty { display: none; }
+.core-eye svg { width: 100%; height: 100%; display: block; }
+/* The top line: the name, the three core colours, the way back. */
+.core-top { position: absolute; top: 14px; left: 16px; right: 16px; display: flex; align-items: center; gap: 10px; pointer-events: none; transition: top 0.3s ease; }
+.core-top > * { pointer-events: auto; }
+.core-title { display: inline-flex; align-items: baseline; gap: 8px; margin-right: auto; font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--core-hot); }
+.core-title span { font-weight: 400; letter-spacing: 0.12em; color: color-mix(in srgb, var(--core-hot) 55%, transparent); }
+.core-themes { display: inline-flex; gap: 4px; }
+.core-themes button { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 50%; background: none; cursor: pointer; }
+.core-themes button i { width: 10px; height: 10px; border-radius: 50%; background: var(--as-core-violet); box-shadow: 0 0 8px var(--as-core-magenta); }
+.core-themes button[data-theme="amber"] i { background: var(--as-core-amber); box-shadow: 0 0 8px var(--as-core-amber-glow); }
+.core-themes button[data-theme="cyan"] i { background: var(--as-core-cyan); box-shadow: 0 0 8px var(--as-core-cyan-glow); }
+.core-themes button.on { border-color: color-mix(in srgb, var(--core-hot) 50%, transparent); }
+.core-themes button:focus-visible, .core-exit:focus-visible { outline: 2px solid var(--core-glow); outline-offset: 2px; }
+.core-exit { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--core-line) 55%, transparent); border-radius: 2px; background: rgba(5, 4, 10, 0.5); color: var(--core-hot); font-size: 12px; cursor: pointer; }
+.core-exit:hover { background: color-mix(in srgb, var(--core-line) 18%, transparent); }
+/* The frame: thin readouts with real values, joined to the core by hairlines (drawn on the canvas). */
+.core-frame { position: absolute; inset: 0; pointer-events: none; }
+.core-read {
+  position: absolute; width: 172px; display: grid; gap: 2px; padding: 8px 11px 9px; pointer-events: auto;
+  border: 1px solid color-mix(in srgb, var(--core-line) 45%, transparent); background: rgba(5, 4, 10, 0.62);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+.core-read-k { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--core-hot) 60%, transparent); }
+.core-read-v { font-size: 20px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--core-hot); text-shadow: 0 0 12px color-mix(in srgb, var(--core-glow) 55%, transparent); }
+.core-read-sub { font-size: 11px; color: var(--as-stage-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-read-bar { display: block; height: 2px; margin-top: 4px; background: color-mix(in srgb, var(--core-line) 25%, transparent); }
+.core-read-bar::after { content: ""; display: block; width: var(--v); height: 100%; background: var(--core-glow); box-shadow: 0 0 6px var(--core-glow); }
+.core-read[data-k="load"] { left: 20px; top: 20%; }
+.core-read[data-k="agents"] { left: 20px; top: calc(20% + 92px); }
+.core-read[data-k="promises"] { left: 20px; top: calc(20% + 184px); }
+.core-read[data-k="spend"] { right: 20px; top: 20%; }
+.core-read[data-k="memory"] { right: 20px; top: calc(20% + 92px); }
+/* A node, opened. */
+.core-card {
+  /* the free slot under the right-hand readouts, so a card never covers spend or memories */
+  position: absolute; top: min(calc(20% + 184px), calc(100% - 300px)); right: 20px; width: min(300px, calc(100vw - 32px)); display: grid; gap: 6px;
+  padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--core-glow) 55%, transparent); background: rgba(8, 6, 16, 0.86);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--core-glow) 25%, transparent);
+}
+.core-card.hidden { display: none; }
+.core-card-k { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--core-hot) 60%, transparent); }
+.core-card-t { padding-right: 24px; font-size: 15px; font-weight: 600; color: var(--core-hot); overflow-wrap: anywhere; }
+.core-card-i { font-size: 12px; line-height: 1.45; color: var(--as-stage-muted); overflow-wrap: anywhere; }
+.core-card-a { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.core-card-x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 2px; background: none; color: var(--as-stage-muted); cursor: pointer; }
+.core-card-x:hover { color: var(--core-hot); background: color-mix(in srgb, var(--core-line) 18%, transparent); }
+/* The conversation: quiet, two-sided, in the lower third, over the prompt bar. */
+.core-thread {
+  position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); width: min(680px, calc(100vw - 32px)); max-height: 30vh;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28%); mask-image: linear-gradient(to bottom, transparent, #000 28%);
+}
+.core-msg {
+  max-width: 82%; padding: 6px 11px; border-radius: 10px; font-size: 13px; line-height: 1.45; color: rgba(236, 232, 246, 0.88);
+  background: rgba(255, 255, 255, 0.035); border: 1px solid color-mix(in srgb, var(--core-line) 22%, transparent); overflow-wrap: anywhere; pointer-events: auto;
+}
+.core-msg.me { align-self: flex-end; background: color-mix(in srgb, var(--core-line) 16%, rgba(5, 4, 10, 0.6)); }
+.core-msg.it { align-self: flex-start; }
+.core-msg.live { border-color: color-mix(in srgb, var(--core-glow) 45%, transparent); }
+.core-msg.err { border-color: color-mix(in srgb, var(--as-stage-danger) 60%, transparent); }
+.core-msg.hint { color: var(--as-stage-muted); font-style: italic; }
+button.core-msg.wait { font: inherit; font-size: 13px; text-align: left; cursor: pointer; color: var(--core-hot); border-color: var(--core-glow); }
+.core-dots { display: inline-flex; gap: 4px; }
+.core-dots b { width: 5px; height: 5px; border-radius: 50%; background: var(--core-glow); animation: core-dot 1.2s infinite ease-in-out; }
+.core-dots b:nth-child(2) { animation-delay: 0.15s; }
+.core-dots b:nth-child(3) { animation-delay: 0.3s; }
+@keyframes core-dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.core-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* The chrome fades at full zoom-out; coming closer brings the top bar and the depth rail back (Esc: the canvas). */
+:root[data-core="on"] .aw-topbar, :root[data-core="on"] .aw-sidebar, :root[data-core="on"] .aw-hud, :root[data-core="on"] .aw-crumbs,
+:root[data-core="on"] .aw-proposals, :root[data-core="on"] .aw-flowbar, :root[data-core="on"] .aw-sheet-handle, :root[data-core="on"] .aw-backdrop {
+  opacity: 0; pointer-events: none; transition: opacity 0.45s ease;
+}
+:root[data-core="on"][data-core-chrome="on"] .aw-topbar, :root[data-core="on"][data-core-chrome="on"] .aw-hud { opacity: 1; pointer-events: auto; }
+:root[data-core="on"] .aw-hud > button, :root[data-core="on"] .aw-hud > .aw-zoom-label { display: none; }
+:root[data-core="on"][data-core-chrome="on"] .core-top { top: 64px; }
+body.core-on .aw-pet, body.core-on .aw-pet-fx, body.core-on:not(.core-panel) .aw-cmd-panel { display: none !important; }
+body.core-on .aw-cmd-bar { background: rgba(8, 6, 16, 0.78); border-color: color-mix(in srgb, var(--as-core-violet) 45%, transparent); }
+@media (max-width: 760px) {
+  .core-top { top: 10px; left: 10px; right: 10px; }
+  .core-title span { display: none; }
+  .core-frame { inset: 48px 8px auto 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .core-read { position: static; width: auto; padding: 6px 8px; }
+  .core-read-v { font-size: 15px; }
+  .core-read-sub { font-size: 10px; }
+  .core-card { top: auto; bottom: calc(88px + 18vh); left: 16px; right: 16px; width: auto; }
+  .core-thread { max-height: 24vh; bottom: 84px; }
+  .core-msg { font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-core="on"] .aw-topbar, :root[data-core="on"] .aw-hud, .core-top { transition: none; }
+  .core-dots b { animation: none; opacity: 0.7; }
+}
+/* Reminders: what the owner said they'd do, when it's due (anywhere in the World). */
+.aw-reminders { position: fixed; top: 64px; right: 16px; z-index: 1001; display: grid; gap: 8px; width: min(320px, calc(100vw - 32px)); }
+.aw-reminders:empty { display: none; }
+.aw-reminder { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--as-brand-magenta); background: var(--panel); box-shadow: var(--shadow); color: var(--text); }
+.aw-reminder-k { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.aw-reminder b { font-size: 14px; overflow-wrap: anywhere; }
+.aw-reminder-a { display: flex; flex-wrap: wrap; gap: 6px; }

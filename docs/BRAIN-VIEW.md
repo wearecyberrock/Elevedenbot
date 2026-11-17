@@ -159,6 +159,83 @@ up." This slice adds:
 * Whether 12 seconds is the right time and 24 the right number of dots. Both are one constant each
   (`SM_LIT_MS`, `SM_LIT_MAX`).
 
+## Slice 5: the Core, fully zoomed out (2026-11-17)
+Darnell's order (the UI reference of 2026-11-17, "the core, fully zoomed out"): full zoom-out is a full-screen core
+with every node inside it, where you talk to Assimilis and it talks back, with the Roamies abilities. At the brain
+depth the system view is now drawn by `webui/static/assimilis-core.js` (window.AssimilisCore) instead of the galaxy:
+* **The screen.** The sidebar, toolbars and HUD fade out. Zooming in on the core (or the wheel) brings the top bar and
+  the depth rail back; Esc closes an open card first, then goes back to the canvas (Esc in the prompt bar stays there).
+  The prompt bar stays as the Core's input, so the mic, files, approvals and questions all work as before; the full
+  chat panel opens on demand, and the thread in the lower third says when an approval or a question is waiting.
+* **The nodes.** One tilted orbit per group, inner to outer: promises, AI brains, memory, tools, business records, the
+  canvas, the server. They use the system view's own ids, so a reply lights the same stars here. Memories are points
+  along spokes, one per memory up to 1,600, shared out by store after that. Each orbit draws up to 160 nodes. An outer
+  shell of dashed arcs is as long as each group is big; group labels run along their arcs from zoom 1.25.
+* **Talking.** Listening: the rings draw in and ripple toward the centre. Thinking: filaments run from the centre to the
+  nodes being read. Speaking: the core pulses outward on each spoken word (browser speech gives no audio level, so
+  each word boundary is a beat). The nodes a reply used stay lit in magenta, with beams, and the view flies to them.
+* **Roamies abilities, as our own code** (Roamies is AGPL-3.0; nothing of its source is in here, this was written from
+  the UI reference's description):
+  * **Promises.** What the owner says they'll do ("remind me at 5 to call Sam", "I'll email Priya tomorrow morning",
+    "note to self: …") is found in their own words by rules, not a model (`webui/api/world_promises.py`, kept on the
+    server). The message still goes to the model as usual. Times are read on the owner's clock.
+  * **Reminders.** A due promise pulses its node once and shows a reminder card anywhere in the World (Done, In 10 min,
+    Forget it); a system notification only if the page is hidden and notifications are allowed.
+  * **Pointing.** Saying or typing "open …", "show me …", "where is …" or "point at …" with a node's name beams to it
+    and pulls it forward. A card opens for it, and "Go to it" or "open" leaves for the canvas with it. Clicking a light
+    does the same.
+* **The frame.** Hairlines from each readout to the shell, a faint grid floor, and real readouts: load (from the
+  server's load average over its CPUs), agents at work (busy chats and running jobs), spend today, promises (the next
+  one) and memories (the exact count, in how many stores).
+* **Colour.** Violet to magenta with a white-hot centre, from new tokens (`--as-core-*` in `design/tokens.json`). Amber
+  and cyan are **themes** the owner picks with the three dots at the top, not state colours: state is shown by motion,
+  and warnings and faults keep the World's own warn and danger colours. The eye stays magenta in every theme (the
+  brand rule).
+* **Motion.** Slow and eased. Idle draws ten frames a second; busy states draw every frame; with reduced motion it is
+  a still picture redrawn on each state change; nothing is drawn while the page is hidden.
+* **Licence:** all of it is our own code, and the reference images were not copied.
+
+### Measured
+Draw cost in the app's browser pane on this Mac, on a fresh canvas. "JS" is the main thread's share of a frame; "with
+flush" adds a forced GPU readback after each frame, so it is an upper bound on the whole frame.
+
+| Size (device pixel ratio) | Graph | JS per frame | With flush (median, p95) |
+|---|---|---|---|
+| 1024×768 (2) | real: 42 nodes, 1,087 points | 0.3–0.4 ms | 4.4–5.1 ms, ≤ 5.4 ms |
+| 375×812 phone (2) | real | 0.3 ms | 3.0–3.5 ms, ≤ 3.6 ms |
+| 1024×768 (2) | full: 1,120 nodes (160 a orbit), 1,596 points from 100,000 memories | 1.3–1.4 ms | 9.2–9.6 ms, ≤ 10.2 ms |
+| 375×812 phone (2) | full | 1.3–1.4 ms | 7.5–8.1 ms, ≤ 8.8 ms |
+| 1920×1080 (1.42, capped at ~4 million pixels) | full | 1.3–1.4 ms | 8.8–9.2 ms, ≤ 9.8 ms |
+
+The four states (idle, listening, thinking, speaking) cost about the same; thinking is the dearest by under 1 ms.
+
+### Checked
+* `tests/test_world_core.py` (10 tests, in node): orbits and the camera, the memory cap and fair share, the per-orbit
+  cap and the shell, the colours from tokens with fallbacks, saying a node's name, the system view's stars landing on
+  their orbits, a depth asked for while the tab is not drawn, and the wiring (scripts, cache, chrome fade, reduced
+  motion). `tests/test_world_promises.py` (8 tests): finding promises and times, what is left alone, the owner's
+  clock, keeping, due once, snooze, done, undo, forget.
+* In the browser pane, with a scratch server using the real promises module and example data: the Core opened at the
+  brain depth; labels at zoom 1.6; the chrome came back when zooming in; "open Example clients" pulled the node forward
+  and put the store on the canvas; "show me Wha Gwan" opened its card under the readouts; the "Stretch" promise came
+  due (reminder card), "In 10 min" moved it 10 minutes and it came back when due; listening, thinking (filaments) and
+  speaking (beats) drawn; the amber and cyan themes; the phone width; reduced motion (still, one redraw per state);
+  Esc in the bar, on a card and on the Core.
+* Two bugs found and fixed while checking: a depth change asked for while the tab is not being drawn waited for
+  someone to look (the view transition's update never ran), so it now applies after 600 ms anyway; and the eye
+  showed in the corner for the first frame.
+
+### Not checked
+* **Real frame rate.** The browser pane was not on screen, so the page got one animation frame a second and frame
+  pacing could not be measured. The table above is the cost of drawing, not frames per second.
+* **One odd reading.** The Core instance that had been running in the page all session measured 14–18 ms with the
+  forced flush, where a fresh instance with the same nodes, size and place measured 4.5 ms. Its JS share was the same
+  (0.3–0.7 ms). The cause was not found; check frame pacing on a visible page before relying on the table.
+* A real reply lighting the Core, and speech beats from a real voice (the scratch server has no model).
+* **For Shakir:** AGENTS.md section 4 sets the galaxy's zoom at 0.3× to 3.0× and its labels in capsule badges. The
+  Core is a different view (orbits, not a force graph): its zoom is 1× to 3.2× (zooming out further leaves for the
+  canvas) and its labels are plain text near each node. The galaxy itself is unchanged and still shows in the card.
+
 ## Next
 1. **Lighting while the reply streams.** Today the dots light when a reply finishes. Lighting each tool's dots as it
    runs needs the stream's tool events, which the brain doesn't read yet.

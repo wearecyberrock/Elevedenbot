@@ -63,6 +63,16 @@
   --as-stage-helper: #bb94f4;
   --as-stage-helper-line: rgba(187, 148, 244, 0.32);
   --as-stage-helper-glow: rgba(144, 81, 225, 0.28);
+  --as-core-bg: #05040a;
+  --as-core-violet: #9051e1;
+  --as-core-magenta: #e61478;
+  --as-core-hot: #fff3fb;
+  --as-core-amber: #e8892a;
+  --as-core-amber-glow: #ffb347;
+  --as-core-amber-hot: #fff4e0;
+  --as-core-cyan: #1aa7c9;
+  --as-core-cyan-glow: #5ee7ff;
+  --as-core-cyan-hot: #effcff;
   --as-shadow-pop: 0 18px 50px rgba(0, 0, 0, 0.5);
   --as-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.32);
   --as-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
