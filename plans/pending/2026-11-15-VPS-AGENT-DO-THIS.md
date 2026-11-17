@@ -1641,3 +1641,26 @@ Branch `darnell/memory-sync-rule`, on top of step 89. The memory store on the Wo
    forget it. A store's file now also has `"forgotten"` and `"heard"` after the first forget; older files load as
    they are.
 4. Not run anywhere: two real installs exchanging changes. There is no link between copies yet.
+
+## 91. A role's files and connections scopes are enforced on the server (added 2026-11-17)
+Branch `darnell/role-files-connections`, on top of step 90. The World's server changed (`webui/api/role_scopes.py`,
+`routes.py`, `workspace.py`, `helpers.py`): a member's role now also decides which files and which MCP servers the
+member's own World server will serve (`docs/ROLE-DATA-SCOPES.md`). It asks the broker the same way as step 89, so
+nothing is enforced until step 89's broker restart is done.
+
+1. Pull and restart the members' World servers (after step 89's broker restart).
+2. `cd webui && ./scripts/test.sh tests/test_role_files_connections.py tests/test_role_data_scopes.py -q`.
+3. **Before members notice:** the Staff and Guest templates have no connections. Once this is live, staff and
+   guests can't list or run MCP servers in their World (403, "Your role doesn't allow connections"). If staff
+   should keep them, the owner sets the role's connections to `own` in People. Tell Shakir which he wants.
+4. Check with a test business (sample data only):
+   1. A member on a Staff position: the MCP object in their World says the role doesn't allow connections; files
+      in their workspace still open.
+   2. Set that role's connections to one server's name: the MCP object lists only that server, and a tool on it
+      runs.
+   3. Set the role's files to `docs/*`: files under `docs` open and save; the workspace root and other folders
+      are refused.
+   4. The owner, and a member on a position without a tier, work as before.
+5. Not run: any of this against a real member's World server. The tests give the policy directly and use the real
+   gates.
+

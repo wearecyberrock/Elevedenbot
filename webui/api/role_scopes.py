@@ -147,3 +147,68 @@ def scope_allows(pol, kind: str, name: str, own: bool = False) -> bool:
 
 def allowed(kind: str, name: str, own: bool = False) -> bool:
     return scope_allows(policy(), kind, name, own)
+
+
+# ---- Files and connections (docs/ROLE-DATA-SCOPES.md) -------------------------
+# What the kinds mean on a member's own World server (decided 2026-11-17):
+#   files        the member's workspace, by path from its root. "*" and "own" are the whole workspace (it is the
+#                member's own); "docs/*" is that folder and all inside it; "notes.md" is that one file.
+#   connections  the MCP servers set up on that server, by name. "*" and "own" are all of them.
+# An empty list is none of that kind: the routes below answer 403.
+REFUSED = {"files": "Your role doesn't allow files. The business owner can change that in People.",
+           "connections": "Your role doesn't allow connections. The business owner can change that in People."}
+
+
+def route_kind(path: str):
+    """Which kind of data a World server route reaches: "files", "connections" or None."""
+    p = str(path or "").lower().rstrip("/")
+    if p in ("/api/list", "/api/file", "/api/upload", "/api/workspaces") or p.startswith(
+            ("/api/file/", "/api/upload/", "/api/workspace/", "/api/workspaces/")):
+        return "files"
+    if p == "/api/mcp" or p.startswith("/api/mcp/"):
+        return "connections"
+    return None
+
+
+def reaches_any(kind: str) -> bool:
+    """May this server's account reach anything of this kind at all?"""
+    pol = policy()
+    if pol is None:
+        return True
+    return not pol.get("closed") and bool((pol.get("scopes") or {}).get(kind))
+
+
+def connection_allowed(name: str) -> bool:
+    # Every MCP server on a member's own World server is the member's own.
+    return allowed("connections", str(name or ""), own=True)
+
+
+def file_allowed(rel: str) -> bool:
+    """May this account reach the workspace path `rel` (from the workspace root, with forward slashes)?"""
+    pol = policy()
+    if pol is None:
+        return True
+    names = (pol.get("scopes") or {}).get("files") or []
+    if pol.get("closed") or not names:
+        return False
+    if "*" in names or "own" in names:
+        return True
+    rel = str(rel or "").strip("/")
+    if rel in ("", "."):
+        return False                             # a role with named folders can't browse the whole workspace
+    for n in names:
+        if n == rel or (n.endswith("/*") and (rel == n[:-2] or rel.startswith(n[:-1]))):
+            return True
+    return False
+
+
+def route_refusal(path: str, name: str | None = None):
+    """Why this route is refused for this account, or None. `name`: the connection a route names in its path."""
+    kind = route_kind(path)
+    if kind is None or policy() is None:
+        return None
+    if not reaches_any(kind):
+        return REFUSED[kind]
+    if kind == "connections" and name and not connection_allowed(name):
+        return "Your role doesn't allow this connection. The business owner can change that in People."
+    return None

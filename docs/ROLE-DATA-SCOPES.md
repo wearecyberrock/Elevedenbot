@@ -1,8 +1,8 @@
 # A role's data scopes, enforced on the server (DAOP phase 1)
 
 Phase 1 says each role has "data scopes (memory stores, files, connections)". Slices 1 and 2 stored them on the role
-and let the owner edit them in People. Nothing enforced them. This slice enforces the first one, **memory stores**,
-on the server.
+and let the owner edit them in People. Nothing enforced them. Slice 3 enforces **memory stores** on the server, and
+slice 4 enforces **files** and **connections** (below).
 
 ## The rule
 A role lists what it may reach, per kind (`controlplane/role_policy.py`, `scope_allows`):
@@ -43,8 +43,9 @@ memory that members share, which doesn't exist yet.
   to anyone else, so no other person's data is exposed.
 * **It matters more later:** memory that a business shares has to live outside the members' sandboxes, behind this
   same check. That store doesn't exist yet.
-* **Who feels it today:** guests (no memory) and roles the owner narrowed to named stores. Staff, managers and
-  admins keep what they had, because their templates say `own` or `*`.
+* **Who feels it today, for memory:** guests (no memory) and roles the owner narrowed to named stores. Staff,
+  managers and admins keep what they had, because their templates say `own` or `*`. Files and connections differ
+  for staff: see below.
 
 ## When the answer is missing
 | Case | Result |
@@ -69,11 +70,46 @@ every account out of memory. Only the broker can send that answer, on a socket o
 Not run: the real worker socket (its owner check, `SO_PEERCRED`, is Linux-only), the sandbox, and a real member in a
 browser. VPS step 89 asks for those.
 
+## Files and connections (slice 4, 2026-11-17)
+Slice 3 left two questions about what the scopes mean for files and connections. `FINAL_ANSWERS` (2026-11-17) says
+to make the best call and write it down. These are the calls; each is a few lines in `webui/api/role_scopes.py`.
+
+| Kind | What it is on a member's own World server | `*` or `own` | Named entries | Empty |
+|---|---|---|---|---|
+| Files | The member's workspace, by path from its root | The whole workspace (it is the member's own) | `docs/*` is that folder and all inside it; `notes.md` is that one file | No file route at all |
+| Connections | The MCP servers set up on that server, by name | All of them | Only the servers named (names keep their case) | No connection route at all |
+
+**Where it's enforced**
+1. **Every route of that kind** (`_role_scope_refused`, the first thing each of the five dispatchers in
+   `webui/api/routes.py` does). With an empty scope the answer is 403 for:
+   * files: `/api/list`, `/api/file…`, `/api/upload…`, `/api/workspace/…`, `/api/workspaces…`;
+   * connections: `/api/mcp/…`. A route that names a server (`/api/mcp/servers/<name>`) is also refused when the
+     role doesn't name it.
+2. **Paths** (`safe_resolve_ws` in `api/workspace.py` and `safe_resolve` in `api/helpers.py`, which every file route
+   resolves its path through): a path outside the role's named folders is refused. The check runs on the resolved
+   path, so a link inside an allowed folder can't reach a file outside it.
+3. **Connections by name:** the lists of MCP servers, of their tools and of note sources leave out servers the role
+   doesn't name, and running a tool on one is refused before anything runs (`_handle_mcp_execute`).
+
+**What a role with named folders can't do:** browse the workspace root, or use file routes that resolve against
+another folder (chat attachments), unless the path matches. That is the closed side, on purpose.
+
+**What changes for existing members when this is deployed:** the Staff and Guest templates have no connections, so
+staff and guests lose MCP servers in their World. Managers and admins keep them (`own`, `*`). Guests also lose files.
+To give staff their connections back, set the role's connections to `own` in People. Like memory, nothing changes
+until the broker is restarted (VPS step 89).
+
+**The same limits as memory:** this binds the World server's routes. The member's agent has shell tools in the
+same sandbox and loads MCP servers from its own config, so it isn't bound by these routes. Nothing in a member's
+sandbox belongs to anyone else.
+
+**Tests:** `webui/tests/test_role_files_connections.py` (the route gate in every dispatcher, both resolvers, the
+link case, named connections, the lists, a closed policy, and an unbound server).
+
 ## Not in this slice
-* **Files.** The role's `files` scope is stored and sent, not enforced. A member's files are the workspace of their
-  own World server, so `own` is already what the sandbox gives. **Question for Shakir:** what should `*` and ids
-  mean for files: shared business folders that don't exist yet?
-* **Connections.** Stored and sent, not enforced. **Question for Shakir:** which things count as a connection (MCP
-  servers, the Google and WhatsApp links, API keys in the vault), and is `own` the ones the member added?
+* **Shared business folders and connections.** A business has none yet. When it does, they live outside the
+  members' sandboxes, behind these same checks, and `own` and `*` start to differ.
+* **Other things that could count as connections:** the Google and WhatsApp links and keys in the vault are served
+  by the accounts service, not by the member's World server, and aren't gated here.
 * **The agent's own memory files** (Hermes's `MEMORY.md` and the like) aren't World memory stores and aren't gated.
 * **The World** doesn't hide what a role can't reach. It shows the server's refusal.

@@ -119,7 +119,10 @@ def _sanitize_error(e: Exception) -> str:
 def safe_resolve(root: Path, requested: str) -> Path:
     """Resolve a relative path inside root, raising ValueError on traversal."""
     resolved = (root / requested).resolve()
-    resolved.relative_to(root.resolve())  # raises ValueError if outside root
+    rel = resolved.relative_to(root.resolve())  # raises ValueError if outside root
+    from api import role_scopes
+    if not role_scopes.file_allowed(rel.as_posix()):         # a role's files scope (DAOP phase 1)
+        raise ValueError("Your role doesn't allow this file or folder")
     return resolved
 
 

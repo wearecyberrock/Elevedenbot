@@ -1306,9 +1306,12 @@ def safe_resolve_ws(root: Path, requested: str) -> Path:
     root_resolved = root.resolve()
     resolved = (root / requested).resolve()
     try:
-        resolved.relative_to(root_resolved)
+        rel = resolved.relative_to(root_resolved)
     except ValueError:
         raise ValueError(f"Path traversal blocked: {requested}")
+    from api import role_scopes
+    if not role_scopes.file_allowed(rel.as_posix()):         # a role's files scope (DAOP phase 1)
+        raise ValueError("Your role doesn't allow this file or folder")
     return resolved
 
 

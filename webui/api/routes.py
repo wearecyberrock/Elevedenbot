@@ -6838,6 +6838,22 @@ _EXTENSION_SIDECAR_PROXY_RE_IC = _re.compile(
 )
 
 
+def _role_scope_refused(handler, parsed) -> bool:
+    """A role's files and connections scopes (DAOP phase 1, api/role_scopes.py): answer 403 and say True when the
+    signed-in member's role doesn't reach this route. Only a World server started for one account is ever bound."""
+    from api import role_scopes
+    if role_scopes.route_kind(parsed.path) is None:
+        return False
+    name = None
+    if parsed.path.startswith("/api/mcp/servers/"):
+        name = _original_api_path(handler, parsed)[len("/api/mcp/servers/"):]      # names keep their case
+    refusal = role_scopes.route_refusal(parsed.path, name)
+    if not refusal:
+        return False
+    bad(handler, refusal, status=403)
+    return True
+
+
 def _original_api_path(handler, parsed):
     """Return the request path exactly as received by the server.
 
@@ -16324,6 +16340,8 @@ def _recorder_reply(handler, result) -> bool:
 
 
 def handle_get(handler, parsed) -> bool:
+    if _role_scope_refused(handler, parsed):
+        return True
     # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
     # Watch pages for recordings (/v/<token> through nginx): the player, captions, comments (webui/api/world_recorder.py).
     if parsed.path.startswith("/api/public/watch/"):
@@ -18244,6 +18262,8 @@ def _handle_public_help_chat(handler) -> bool:
 
 def handle_post(handler, parsed) -> bool:
     """Handle all POST routes. Returns True if handled, False for 404."""
+    if _role_scope_refused(handler, parsed):
+        return True
     diag = RequestDiagnostics.maybe_start("POST", parsed.path, logger=logger, print_fn=getattr(handler, '_safe_webui_print', None))
     if parsed.path == "/api/csp-report":
         if diag:
@@ -22239,6 +22259,8 @@ def handle_post(handler, parsed) -> bool:
 
 def handle_patch(handler, parsed) -> bool:
     """Handle all PATCH routes. Returns True if handled, False for 404."""
+    if _role_scope_refused(handler, parsed):
+        return True
     if not _check_csrf(handler):
         return j(handler, {"error": _csrf_rejection_error(handler)}, status=403)
     proxy_result = _handle_extension_sidecar_proxy(
@@ -22273,6 +22295,8 @@ def handle_patch(handler, parsed) -> bool:
 
 def handle_delete(handler, parsed) -> bool:
     """Handle all DELETE routes. Returns True if handled, False for 404."""
+    if _role_scope_refused(handler, parsed):
+        return True
     if not _check_csrf(handler):
         return j(handler, {"error": _csrf_rejection_error(handler)}, status=403)
     proxy_result = _handle_extension_sidecar_proxy(
@@ -22315,6 +22339,8 @@ def handle_delete(handler, parsed) -> bool:
 
 def handle_put(handler, parsed) -> bool:
     """Handle all PUT routes. Returns True if handled, False for 404."""
+    if _role_scope_refused(handler, parsed):
+        return True
     if not _check_csrf(handler):
         return j(handler, {"error": "Cross-origin request rejected"}, status=403)
     proxy_result = _handle_extension_sidecar_proxy(
@@ -35513,6 +35539,8 @@ def _handle_mcp_tools_list(handler):
     servers = cfg.get("mcp_servers", {})
     if not isinstance(servers, dict):
         servers = {}
+    from api import role_scopes
+    servers = {k: v for k, v in servers.items() if role_scopes.connection_allowed(k)}   # a role sees only its connections
     server_summaries, tools, source, runtime_scope = _mcp_profile_runtime_inventory(
         servers, "/api/mcp/tools"
     )
@@ -35716,6 +35744,8 @@ def _handle_notes_sources_list(handler):
     servers = cfg.get("mcp_servers", {})
     if not isinstance(servers, dict):
         servers = {}
+    from api import role_scopes
+    servers = {k: v for k, v in servers.items() if role_scopes.connection_allowed(k)}   # a role sees only its connections
     server_summaries, tools, source, runtime_scope = _mcp_profile_runtime_inventory(
         servers, "/api/notes/sources"
     )
@@ -36337,6 +36367,9 @@ def _handle_mcp_execute(handler, body):
 
     server = str(body.get("server") or "").strip()
     tool = str(body.get("tool") or "").strip()
+    from api import role_scopes
+    if server and not role_scopes.connection_allowed(server):
+        return bad(handler, "Your role doesn't allow this connection. The business owner can change that in People.", status=403)
     arguments = body.get("arguments") or {}
     if isinstance(arguments, str):
         try:
@@ -36577,6 +36610,8 @@ def _handle_mcp_servers_list(handler):
     servers = cfg.get("mcp_servers", {})
     if not isinstance(servers, dict):
         servers = {}
+    from api import role_scopes
+    servers = {k: v for k, v in servers.items() if role_scopes.connection_allowed(k)}   # a role sees only its connections
     server_summaries, _tools, _source, runtime_scope = _mcp_profile_runtime_inventory(
         servers, "/api/mcp/servers", include_tools=False
     )
