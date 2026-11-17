@@ -36,6 +36,8 @@ fails if the generated files don't match.
     * Graphite and Codex had `--cyan: var(--cyan)`, which names itself. CSS treats that as invalid, so the two
       skins had no cyan at all.
     * They now keep the default cyan, as the rule meant. A test stops a skin naming itself again.
+* **8.2, the shared components (2026-11-17):** `brand/assimilis-components.css`, the gallery page and the devices
+  page on them (see Components).
 * **Not yet:** the classic stylesheet, the chat-share page, the UWI page, Chappa, and the sign-in and account pages'
   own copy of the skins (`webui/deployment/login.css`, `account.css`) (see "Hard-coded colours left").
 
@@ -142,8 +144,35 @@ World's prompt bar (`mount(host, { look: 'orb', hud: true, idleStill: true })`).
 thinking and speaking. Idle, it draws once and schedules no frames. It respects reduced motion and stops while hidden.
 The button around it keeps its label ("Voice input"), and the plain mic icon stays if the script can't load.
 
-To be built once in 8.2 and used everywhere: buttons, inputs, cards, navigation, modals, toasts, tables, charts,
-empty states and loading states (the eye indicators).
+**The shared components** (8.2, 2026-11-17): `webui/static/brand/assimilis-components.css`, loaded after the
+tokens. Every value in it is a token; the only colour written is black, which darkens a filled button on hover.
+| Component | Classes |
+|---|---|
+| Buttons | `.as-btn`, with `.primary`, `.danger`, `.ghost` and `.sm`; on `<button>` or `<a>` |
+| Fields | `.as-input` on `<input>`, `<select>` and `<textarea>`; `.as-field` wraps a label and its field; `aria-invalid="true"` turns the border red |
+| Options | `.as-option`: a card around a radio or checkbox, outlined when chosen |
+| Surfaces | `.as-card`, `.as-list` (rows as cards), `.as-header` (a page's top bar) |
+| Messages | `.as-note` and `.as-chip`, each plain or `.ok`, `.warn`, `.danger`; `.as-toast` |
+| States | `.as-empty`; `.as-loading` is the eye assembling (`brand/assimilis-eye-loading.svg`, AGENTS.md section 6) |
+| Data | `.as-table` (`.num` cells line up figures), `.as-code`, `.as-kbd` |
+| Dialogs | `.as-modal` inside `.as-backdrop` |
+| Text | `.as-page` (the body), `.as-muted` |
+
+* **Keyboard:** every control gets one focus ring, in `accent-text`, and only for the keyboard (`:focus-visible`).
+* **Touch:** on a touch screen, buttons and fields are at least 44 px tall (small buttons 40 px).
+* **Contrast:** white text sits only on `accent-fill`, and red text only on `panel`. Both pairs are checked in the
+  token file. On `panel2`, the red would be 4.29:1.
+* **The gallery:** `webui/static/design-system.html` shows every component; `?theme=light` shows the light theme.
+  * Checked in a browser on 2026-11-17: all 69 pieces of text pass AA in both themes.
+  * At 375 px it has no sideways scroll, and its buttons are 44 px.
+  * The screenshot set will be taken from it.
+* **Who uses them:** the devices page (`/devices`) is made only from them now. Its own style block is layout,
+  with no colours.
+* **Not yet:**
+  * The World keeps its own `.o-btn` and `.aw-btn`, which match these.
+  * The desktop's setup and welcome pages keep their styles in `quick.css`, which reads the same tokens. Moving them
+    onto the shared file needs `scripts/sync-brand.js` to copy it, and a check in the desktop app.
+  * Navigation and charts aren't components yet.
 
 ## Screenshots
 Checked in the desktop app's browser pane on 2026-11-16 (not saved in the repo):

@@ -27,7 +27,8 @@ SURFACES = {
     'Classic stylesheet (share page only)': ['webui/static/style.css'],
     'Desktop pages': ['components/assimilis-desktop/app/*.html', 'components/assimilis-desktop/app/*.css'],
     'Other web pages': ['webui/static/chappa.html', 'webui/static/devices.html', 'webui/static/share.html',
-                        'webui/static/uwi.html', 'webui/static/assimilis-uwi.css'],
+                        'webui/static/uwi.html', 'webui/static/assimilis-uwi.css', 'webui/static/design-system.html'],
+    'Shared components': ['webui/static/brand/assimilis-components.css'],
 }
 
 

@@ -802,3 +802,15 @@ Branch `darnell/daop-8-2-more-screens`, stacked on step 44's. Details: `docs/DES
    swatches should show. Graphite and Codex now have the default cyan, where before they had none.
 4. Open a Code object: the syntax colours should be as before in both themes.
 5. No nginx change. Nothing is installed.
+
+## 46. DAOP 8.2: the shared components and their gallery (added 2026-11-17)
+Branch `darnell/daop-8-2-components`, stacked on step 45's. Details: `docs/DESIGN-SYSTEM.md`, Components.
+
+1. No restart is needed for the static files. The World's cache is unchanged (`0.48.30`).
+2. `cd webui && ./scripts/test.sh tests/test_design_components.py tests/test_hardcoded_colours.py -q`
+3. `node tests/test_assimilis_devices_ui.cjs` (it needs the server's puppeteer, so it wasn't run on the Mac).
+4. Open `/devices`. It should look as before, with the shared buttons, fields and rows. Pair, Remove and Approve
+   should work as before.
+5. Open `static/design-system.html` (under the same prefix as the World's static files), and again with
+   `?theme=light`. Every component should show.
+6. No nginx change. Nothing is installed.

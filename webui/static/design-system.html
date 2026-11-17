@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Assimilis · Components</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="brand/assimilis-tokens.css">
+<link rel="stylesheet" href="brand/assimilis-components.css">
+<style>
+  /* The gallery's own layout only; every component's look comes from brand/assimilis-components.css. */
+  main { max-width: 920px; margin: 0 auto; padding: var(--as-space-5) var(--as-space-4) var(--as-space-8); }
+  section { margin: 0 0 var(--as-space-6); }
+  h2 { font-size: var(--as-size-md); margin: 0 0 var(--as-space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--as-space-2); align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--as-space-3); }
+  .demo-toast { position: static; transform: none; display: inline-block; }
+  .demo-backdrop { position: relative; inset: auto; min-height: 220px; border-radius: var(--as-radius-lg); }
+</style>
+</head>
+<body class="as-page">
+<header class="as-header">
+  <h1>Assimilis components</h1>
+  <button type="button" class="as-btn sm" id="dsTheme">Light theme</button>
+</header>
+<main>
+  <p class="as-muted">Every piece here comes from <code class="as-code">brand/assimilis-components.css</code>, built
+    only from the design tokens. The rules are in <code class="as-code">docs/DESIGN-SYSTEM.md</code>.</p>
+
+  <section aria-labelledby="ds-buttons">
+    <h2 id="ds-buttons">Buttons</h2>
+    <div class="row">
+      <button type="button" class="as-btn primary">Save</button>
+      <button type="button" class="as-btn">Cancel</button>
+      <button type="button" class="as-btn danger">Unpair</button>
+      <button type="button" class="as-btn ghost">More</button>
+      <button type="button" class="as-btn sm">Copy</button>
+      <button type="button" class="as-btn" disabled>Not now</button>
+      <a class="as-btn" href="#ds-buttons">A link as a button</a>
+    </div>
+  </section>
+
+  <section aria-labelledby="ds-fields">
+    <h2 id="ds-fields">Fields and options</h2>
+    <div class="grid">
+      <label class="as-field">Name<input class="as-input" placeholder="e.g. phone or laptop"></label>
+      <label class="as-field">Model<select class="as-input"><option>Assimilis default</option><option>Local model</option></select></label>
+      <label class="as-field">Device ID<input class="as-input" aria-invalid="true" value="not-a-device-id"></label>
+      <label class="as-field">Notes<textarea class="as-input" placeholder="Anything else"></textarea></label>
+    </div>
+    <div class="grid" style="margin-top: var(--as-space-3)">
+      <label class="as-option"><input type="radio" name="ds-brain" checked><div><b>On this server</b><span>Your helper runs on the VPS.</span></div></label>
+      <label class="as-option"><input type="radio" name="ds-brain"><div><b>On this computer</b><span>A local model, nothing leaves the machine.</span></div></label>
+    </div>
+  </section>
+
+  <section aria-labelledby="ds-messages">
+    <h2 id="ds-messages">Notes, chips and toasts</h2>
+    <p class="as-note">A plain note: something worth knowing.</p>
+    <p class="as-note ok">Paired. This phone can now receive your notes.</p>
+    <p class="as-note warn">This device only receives until it has everything.</p>
+    <p class="as-note danger">The server could not be reached.</p>
+    <div class="row">
+      <span class="as-chip ok">Running</span>
+      <span class="as-chip warn">Needs a look</span>
+      <span class="as-chip danger">Down</span>
+      <span class="as-chip">Not set up</span>
+    </div>
+    <p><span class="as-toast demo-toast" role="status">Copied to the clipboard.</span></p>
+  </section>
+
+  <section aria-labelledby="ds-surfaces">
+    <h2 id="ds-surfaces">Cards and lists</h2>
+    <div class="grid">
+      <div class="as-card"><b>A card</b><p class="as-muted">Panels, settings groups and objects sit on cards.</p></div>
+      <ul class="as-list">
+        <li><b>Phone</b><span class="as-chip ok">Connected</span><button type="button" class="as-btn sm danger">Unpair</button></li>
+        <li><b>Laptop</b><span class="as-chip">Last seen yesterday</span><button type="button" class="as-btn sm danger">Unpair</button></li>
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="ds-states">
+    <h2 id="ds-states">Empty and loading</h2>
+    <div class="grid">
+      <div class="as-card as-empty"><b>No devices yet</b>Pair a phone or a laptop to keep your notes on it.</div>
+      <div class="as-card as-empty"><img class="as-loading" src="brand/assimilis-eye-loading.svg" alt="Loading">Loading your devices…</div>
+    </div>
+  </section>
+
+  <section aria-labelledby="ds-data">
+    <h2 id="ds-data">Tables and code</h2>
+    <table class="as-table">
+      <caption class="as-muted" style="text-align:left">Spend by agent this month</caption>
+      <thead><tr><th scope="col">Agent</th><th scope="col">Model</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Spend</th></tr></thead>
+      <tbody>
+        <tr><td>Assimilis</td><td>default</td><td class="num">412</td><td class="num">$3.18</td></tr>
+        <tr><td>Sales brain</td><td>local</td><td class="num">88</td><td class="num">$0.00</td></tr>
+      </tbody>
+    </table>
+    <p>Press <kbd class="as-kbd">Ctrl</kbd> + <kbd class="as-kbd">K</kbd> to find anything. Server ID: <code class="as-code">ABCD123-EFGH456</code></p>
+  </section>
+
+  <section aria-labelledby="ds-dialogs">
+    <h2 id="ds-dialogs">Dialogs</h2>
+    <div class="as-backdrop demo-backdrop">
+      <div class="as-modal" role="dialog" aria-modal="false" aria-labelledby="ds-modal-title">
+        <h2 id="ds-modal-title">Unpair this phone?</h2>
+        <p class="as-muted">It stops receiving your notes. You can pair it again later.</p>
+        <div class="as-actions"><button type="button" class="as-btn">Keep it</button><button type="button" class="as-btn danger">Unpair</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="design-system.js"></script>
+</body>
+</html>

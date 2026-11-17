@@ -21,6 +21,7 @@ CEILING = {
     'Classic stylesheet (share page only)': 419,   # the retired classic shell; only share.html loads it
     'Desktop pages': 9,
     'Other web pages': 80,
+    'Shared components': 0,                        # brand/assimilis-components.css: tokens only, always
 }
 
 
