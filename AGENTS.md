@@ -127,23 +127,14 @@ animation and mascot must stay true to it.
 
 * **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`), the only plan. Follow the order in its **DAOP correction** section: finish Roamies first, then the 9 free swaps, then **all phases (Phases 0–8)** in order.
 * Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP first.
-* **Integration Licence Rule (for Darnell's Claude & all agents):** If any software being integrated does not have a licence that lets us sell Assimilis and keep base Assimilis completely our own: (1) use **REA**, (2) implement the needed capability natively in our **skills**, or **(3 — Preferred) wire/adapt it as a separate external plugin/object boundary rather than part of Assimilis base code**, so plugin objects never affect Assimilis's licence.
-  * **Code with no licence (Shakir, 2026-11-16):** code it in directly, like MIT or Apache code.
-  * **How a plugin stays legally separate (Shakir, 2026-11-16):** we may assimilate AGPL or GPL code and rework it
-    to fit Assimilis perfectly, as long as:
-    1. it runs as its **own program**, and Assimilis talks to it only over a connection (HTTP API, MCP, command
-       line, IPC). It is never imported, linked or loaded inside Assimilis's own code or process;
-    2. the plugin **keeps its own licence**: for AGPL/GPL code, our changed version is published in its own public
-       repo (for example the `wearecyberrock/Roamies` fork), with its licence file and a link to its source;
-    3. **base Assimilis works without it**: the plugin is optional, never needed to start or run;
-    4. the plugin code is **changed to fit our object design**: it plugs in as an Assimilis object (World object
-       with its ports, wires and canvas card, the same way our own objects work), so changed code can be entered
-       and swapped with ease.
-    5. its **GUI and code are changed to work natively with Assimilis**, and **Expand** on the object opens the
-       plugin's full GUI;
-    6. it is **named after the software plus "assimilated"**, like `OpenCode · assimilated` and
-       `Open Design · assimilated`.
-  * **Roamies exception:** Roamies (AGPL; our fork is `wearecyberrock/Roamies`) may be used with its **real code**
-    as an external plugin under the rules above. Change the fork as much as needed so it works perfectly with
-    Assimilis, keep the fork public, and **never copy Roamies code into base Assimilis** (the desktop app, the
-    World, Hermes).
+* **Integration Licence Rule — COPY CODE FIRST (Correction, 2026-11-17, for Darnell's Claude & all agents):**
+  * **See also:** `plans/pending/2026-11-17-DARNELL-LICENCE-CORRECTION.md`.
+  * **Primary Objective:** Copy and integrate as much of the original source code as legally possible **directly into Assimilis**, rather than keeping external libraries/repos as separate dependencies or writing clean-room stubs from scratch. **Licence compatibility is the deciding factor.** The **only** reason to avoid directly copying and integrating original source code is if doing so would impose open-source obligations on Assimilis or otherwise conflict with its proprietary/commercial distribution model.
+  * **Priority 1 — MIT-licensed code:** Use, modify, and integrate the **actual source code directly** into Assimilis. Preserve required copyright and licence notices (`NOTICE.md` / licence files), and do NOT unnecessarily retain it as a separate dependency or rewrite it as a clean-room stub.
+  * **Priority 2 — Other permissive licences & unlicenced code** (Apache-2.0, BSD, ISC, Unlicense, or repos with no licence file where commercial use/modification/redistribution without open-sourcing Assimilis is permitted): Prioritize **importing the original source code directly into Assimilis** (preserving required notices).
+  * **Priority 3 — Copyleft or restrictive licences (AGPL, GPL, or commercial-restricted folders like `enterprise/`):** Do **not** directly integrate copyleft code in a way that forces Assimilis, its derivative works, or proprietary components to become open source. Instead, choose the best isolated path:
+    1. Implement as an **independent native plugin** with strict licence isolation (own program/process over HTTP API, MCP, CLI, or IPC — never imported/linked/loaded into Assimilis's own code/process; optional so base Assimilis works without it; keeps its own licence & public fork when required by AGPL/GPL; branded as `<Name> · assimilated` with Expand opening its GUI);
+    2. Use a **clean-room reimplementation (RE)** based on independently developed code and publicly documented functionality;
+    3. Use **Reverse-Engineering Anything (`https://github.com/morluto/rea.git`, vendored in `rea/`)** — one of the best options for reverse-engineering and assimilating restricted features cleanly.
+  * **Mixed-licence repositories:** Copy and integrate the MIT/permissive directories/crates directly into Assimilis (`Cal.com`/`cal.diy` MIT code, `Chatwoot` MIT code excluding `enterprise/`, `Cap`'s MIT `cap-camera*` and `scap-*` crates), and isolate or clean-room/REA only the copyleft/enterprise parts.
+  * **Roamies exception:** Roamies (`AGPL-3.0`; fork `wearecyberrock/Roamies`) stays an independent external plugin or clean-room reimplementation under Priority 3 — **never copy AGPL Roamies code into base Assimilis**.
