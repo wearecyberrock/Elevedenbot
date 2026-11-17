@@ -5,8 +5,8 @@ all-agents-in-one … cause some users would be coming form normal agents and wo
 can use this dashboard object that help them manage assimilis".
 
 ## What it does
-The Main Object has two views. **Overview** is the card grid it had before. **Agents** is new, a dashboard laid out
-like an ordinary agent app:
+The Main Object has three views. **Overview** is the card grid it had before. **Deck** is the command deck
+(`docs/COMMAND-DECK.md`, 2026-11-17). **Agents** is a dashboard laid out like an ordinary agent app:
 * **Down the side:**
   * Assimilis, pinned at the top. This is the prompt bar's current conversation.
   * Every AI brain on the canvas, most recent first.

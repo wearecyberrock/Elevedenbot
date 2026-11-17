@@ -35,6 +35,10 @@
     <color name="as_glass">#c7ffffff</color>
     <color name="as_hairline_color">#1a141e32</color>
     <color name="as_glow">#382f7357</color>
+    <color name="as_helper">#6b3fc0</color>
+    <color name="as_helper_fill">#6b3fc0</color>
+    <color name="as_helper_line">#476b3fc0</color>
+    <color name="as_helper_glow">#296b3fc0</color>
     <color name="as_code_kw">#cf222e</color>
     <color name="as_code_type">#0550ae</color>
     <color name="as_code_fn">#8250df</color>

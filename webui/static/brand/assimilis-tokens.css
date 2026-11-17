@@ -8,8 +8,8 @@
   --as-brand-world: #121820;
   --as-brand-magenta: #e61478;
   --as-brand-magenta-light: #ff6fb3;
-  --as-brand-violet: #9051e1; /* proposed: waits for Shakir */
-  --as-brand-violet-light: #bb94f4; /* proposed: waits for Shakir */
+  --as-brand-violet: #9051e1;
+  --as-brand-violet-light: #bb94f4;
   --as-bg: #121820;
   --as-panel: #181d29;
   --as-panel2: #1c2230;
@@ -35,6 +35,10 @@
   --as-glass: rgba(24, 29, 41, 0.72);
   --as-hairline-color: rgba(255, 255, 255, 0.08);
   --as-glow: rgba(61, 140, 110, 0.35);
+  --as-helper: #bb94f4;
+  --as-helper-fill: #9051e1;
+  --as-helper-line: rgba(187, 148, 244, 0.32);
+  --as-helper-glow: rgba(144, 81, 225, 0.28);
   --as-code-kw: #ff7b72;
   --as-code-type: #79c0ff;
   --as-code-fn: #d2a8ff;
@@ -56,6 +60,9 @@
   --as-stage-warn: #e0a43a;
   --as-stage-danger: #e55f58;
   --as-stage-cyan: #8a9bb5;
+  --as-stage-helper: #bb94f4;
+  --as-stage-helper-line: rgba(187, 148, 244, 0.32);
+  --as-stage-helper-glow: rgba(144, 81, 225, 0.28);
   --as-shadow-pop: 0 18px 50px rgba(0, 0, 0, 0.5);
   --as-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.32);
   --as-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -132,6 +139,10 @@
   --as-glass: rgba(255, 255, 255, 0.78);
   --as-hairline-color: rgba(20, 30, 50, 0.10);
   --as-glow: rgba(47, 115, 87, 0.22);
+  --as-helper: #6b3fc0;
+  --as-helper-fill: #6b3fc0;
+  --as-helper-line: rgba(107, 63, 192, 0.28);
+  --as-helper-glow: rgba(107, 63, 192, 0.16);
   --as-code-kw: #cf222e;
   --as-code-type: #0550ae;
   --as-code-fn: #8250df;

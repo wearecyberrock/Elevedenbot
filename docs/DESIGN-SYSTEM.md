@@ -45,12 +45,15 @@ fails if the generated files don't match.
 **Brand** (AGENTS.md section 6): green `#3d8c6e` (and `#5fb08f`, `#2f7357`), navy `#171b26`, the World's `#121820`,
 magenta `#e61478` for the eye (with its highlight `#ff6fb3`). Magenta belongs to the eye, not to buttons or text.
 
-**Proposed, waiting for Shakir:** violet `#9051e1` (oklch 0.58 0.21 300) and its glow `#bb94f4`, for the helper and
-the brain view only. AGENTS.md has no purple yet, so nothing uses them; a test makes sure of that.
+**The helper's violet** (decided 2026-11-17, `docs/COMMAND-DECK.md`): violet `#9051e1` (oklch 0.58 0.21 300) and
+`#bb94f4` mark the three places Assimilis itself acts: the helper, the command deck and the brain. Screens use it
+through the `helper` roles below, never the brand value. Green stays the brand and "working"; magenta stays the eye
+and "needs you". Shakir can reverse it in `tokens.json` ("helper").
 
 **Colour roles**, with dark and light values: `bg`, `panel`, `panel2`, `hover`, `line`, `line2`, `text`, `muted`,
 `dim`, `accent`, `accent2`, `accent-text`, `accent-fill`, `on-accent`, `ok`, `warn`, `danger`, `wire`, `grid`,
-`glass`, `hairline-color`, `glow`.
+`glass`, `hairline-color`, `glow`, and the helper's `helper` (violet text and lines), `helper-fill` (under white
+text), `helper-line` and `helper-glow`.
 
 **Type:** Inter (sans), JetBrains Mono, Charter (serif); sizes 11, 12, 13, 15, 18, 22, 28 and 36 px; weights 400–700.
 
