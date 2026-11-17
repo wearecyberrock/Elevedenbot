@@ -300,6 +300,39 @@ starts a paid run.
   and the phone width (no sideways scroll; the page tree folds behind ☰ Pages).
 * **AppFlowy is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
 
+### Dictation (OpenWhispr · assimilated)
+* **What it is:** the OpenWhispr card (`webui/api/world_dictation.py`, `POST /api/world/dictation`, and
+  `PLUG_NATIVE.dictation`) and Assimilis Desktop's voice typing, which now sends what it heard through the World
+  before typing it. Saved on the server in `assimilis-dictation.json` in the state folder.
+* **The card:**
+  * **Try it:** type what was said and the app, pick a mode, and see what would be typed. Tries are not counted.
+  * **Settings:** clean up (on), the tone when no app style matches, the language Left Shift translates into, editing
+    a selection (off), and keeping the words in the history (off).
+  * **Dictionary:** a word and what the speech model hears instead; import a text or CSV list, export it. Everyone on
+    the World shares it.
+  * **Apps:** a tone for each app (as said, personal, work, email, chat, notes), matched against the app's name.
+  * **History:** search, copy, delete, clear, forget the words. Counts are always kept; the words only when asked.
+  * **Insights:** dictations, words, minutes spoken, words a minute, minutes saved against typing, by app and by day.
+* **On the desktop** (`components/assimilis-desktop/main.js` `voiceTypeIt`, `lib/dictate.js`, `lib/talk.js`):
+  * the World's settings are fetched when its window loads and after each dictation;
+  * Left Shift held with the talk keys translates (only when a language is set; otherwise Left Shift is any key);
+  * with editing on, a marker copy reads the selection, and the edited text is pasted over it;
+  * the World's answer is typed with the same paste-at-the-cursor as before. If the World can't help, plain typing
+    types the words as heard; a translation or an edit types nothing;
+  * without a World (the brain on this computer) voice typing works as it did.
+* **Safety:** the dictated words go to the model between markers, as text to work on and never as instructions; an
+  answer much longer than what was said is not typed. The desktop's own log keeps the mode and a count, never the
+  words.
+* **Not here:** local speech models with a picker, meeting transcription with speakers, a hotkey you record
+  yourself, and feeding the dictionary to the speech model as hotwords (it corrects the text after).
+* **Checked:** the World tests (6), the desktop's node tests (105, with the new `dictate.test.js` and the translate
+  key in `talk.test.js`), and in the built-in browser on a scratch server running the real module with a stub model:
+  Try it in each mode, an app style, settings, a dictionary word and an imported list, `dictationPolish` the way the
+  desktop calls it, history with search, delete and forget the words, insights, and the phone width (no sideways
+  scroll). Not run: Assimilis Desktop itself in Electron, typing into a real app, and the real model.
+* **OpenWhispr is MIT.** Its paste-at-the-cursor code was already in (`lib/voicetype.js`, with its licence); this
+  part is our own code (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in

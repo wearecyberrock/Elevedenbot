@@ -28,18 +28,18 @@ guessed." This is that table. It is the starting count; each change that moves a
 | VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 7 | 9 | 7 | 23 | **50%** | 9.2 |
 | openseo | Semrush | MIT | code in | 1 | 5 | 16 | 22 | **16%** | 16.3 |
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite (the workspace) | 20 | 3 | 1 | 24 | **89%** | 0.1 |
-| OpenWhispr | Wispr Flow | MIT | code in | 5 | 7 | 9 | 21 | **40%** | 10.4 |
+| OpenWhispr | Wispr Flow | MIT | code in (dictation is our own code) | 11 | 7 | 3 | 21 | **69%** | 4.4 |
 | OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 10 | 11 | 5 | 26 | **59%** | 7.9 |
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
-| **All ten** | | | | **90** | **72** | **68** | **230** | **54%** | |
+| **All ten** | | | | **96** | **72** | **62** | **230** | **57%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** openseo (16%), OpenWhispr (40%), Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%),
-VoiceStudio (50%), OpenProject (59%), Cap (68%), Roamies (82%), AppFlowy (89%).
+**Worst gap first:** openseo (16%), Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%), VoiceStudio (50%),
+OpenProject (59%), Cap (68%), OpenWhispr (69%), Roamies (82%), AppFlowy (89%).
 
 ## What the count corrected
 * **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
@@ -308,19 +308,26 @@ server (`webui/api/world_workspace.py`). Block commands are `prompt(...)` (AGENT
 - Licence: MIT, read from `gh api repos/OpenWhispr/openwhispr/license` (SPDX MIT, file `LICENSE`, "Copyright (c) 2024 OpenWhispr Team"). Folders with their own licence: `openwhispr-mobile/LICENSE` (MIT, Gizmo Labs Inc., 2026) and `resources/mediaremote-adapter/LICENSE` (BSD-3-Clause, Jonas van den Berg and contributors). This matches the catalog (`webui/static/assimilis-plugins.json:57` "licence": "MIT", `comes_in: code`) and the DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md:48`). No mismatch. Assimilis already carries the MIT text for the part it borrowed (`components/assimilis-desktop/lib/OPENWHISPR-LICENSE`; `NOTICE.md:29`). The README also sells a hosted "OpenWhispr Cloud", which is not part of the MIT repo's code.
 - Function list from: README "Features" (https://github.com/OpenWhispr/openwhispr) and its CHANGELOG.md (Dictionary, Tone & Style, Dictation, Notes, Meetings, Sync sections); the docs site (docs.openwhispr.com) was not fetched. Repo file names (`DictionaryView.tsx`, `HistoryView.tsx`, `InsightsView.tsx`, `LocalWhisperPicker.tsx`, `cleanup.js`) were used to confirm each row exists.
 
+Re-counted 2026-11-17 after Dictation (OpenWhispr · assimilated, `"native": "dictation"`) went in. MIT allows its
+code, but this part is our own code: the World does the work (`webui/api/world_dictation.py`, route
+`/api/world/dictation`) with its model, and Assimilis Desktop sends what it heard there before typing it
+(`components/assimilis-desktop/main.js:1039-1086`, `lib/dictate.js`, the translate key in `lib/talk.js:51-63`). The
+card (`webui/static/assimilis-notes.js:10149-10230`) has Try it, Settings, Dictionary, Apps, History and Insights.
+Rows 5, 8, 9, 10, 11 and 19 moved to done. The desktop half ran in node tests only, not in Electron on a real app.
+
 | # | Function | Status | In Assimilis (file:line) / what's missing |
 |---|---|---|---|
-| 1 | Dictate into any app: press a hotkey, speak, the words are pasted at the cursor, and your clipboard comes back | done | `components/assimilis-desktop/main.js:1008-1010` (Voice typing option, line 1585) calls `typeAtCursor` (`components/assimilis-desktop/lib/voicetype.js:38-60`): clipboard, paste keys for macOS, Windows and Linux (X11 and Wayland), then the old clipboard returns. Adapted from OpenWhispr (`voicetype.js:1-9`). |
+| 1 | Dictate into any app: press a hotkey, speak, the words are pasted at the cursor, and your clipboard comes back | done | `components/assimilis-desktop/main.js:1017-1021` and `voiceTypeIt` at `:1050` (Voice typing option, line 1642) call `typeAtCursor` (`components/assimilis-desktop/lib/voicetype.js:38-60`): clipboard, paste keys for macOS, Windows and Linux (X11 and Wayland), then the old clipboard returns. Adapted from OpenWhispr (`voicetype.js:1-9`). |
 | 2 | Choose the hotkey; hold to talk or tap for hands-free | partial | Hold-to-talk and tap-to-start-hands-free (`components/assimilis-desktop/lib/talk.js:80-95`) with four chords to choose from: Right Ctrl, Ctrl+Win, Ctrl+Alt, Right Shift (`talk.js:27-48`). Missing: any key or combination you record yourself. |
 | 3 | Local, private transcription with Whisper, Parakeet or Cohere models; GPU speed-up; pick the model | partial | The agent's STT can run `faster-whisper` on the server (`ElevEden Platform/eden-agent/tools/transcription_tools.py:4`, `:174`), reached from `webui/api/upload.py:513-552`. The desktop has a 41 MB offline model as a fallback "rough guess" (`main.js:1001`, tray option `main.js:1587`). Missing: a model picker with downloads, Parakeet, Cohere, GPU packs. |
 | 4 | Cloud transcription with your own keys | done | Providers `groq`, `openai`, `mistral`, `xai`, `elevenlabs`, `deepinfra`, plus command and plugin providers (`transcription_tools.py:4-9`); the World uses them through `/api/transcribe` (`webui/api/routes.py:18197`, `upload.py:513`) and reports which is active (`upload.py:684`). |
-| 5 | Dictation translation: a second hotkey dictates in one language and pastes another | missing | No translation step in the dictation path (`main.js:998-1016`). |
+| 5 | Dictation translation: a second hotkey dictates in one language and pastes another | done | Hold Left Shift with the talk keys (`lib/talk.js:51-63`, only when a language is set) and the words are translated by the World's model into the language chosen on the card (`world_dictation.py` `polish`, mode `translate`; `main.js:1050`). If the World can't translate, nothing is typed (`lib/dictate.js` `fallback`). |
 | 6 | Voice assistant hotkey: what you say goes to the AI as a command, with no wake word | done | With Voice typing off, the same hold-to-talk sends the words to the agent (`main.js:1021-1028`, `route(said, { voice: true })`) and speaks the answer. |
 | 7 | AI agent you talk to by name, with your choice of models (GPT, Claude, Gemini, local, and so on) | done | Wake word "Hey Assimilis" (`main.js:1586`), a model provider list (`components/assimilis-desktop/lib/brain.js:7`, exported at `brain.js:188`), and the World's AI Brain objects. |
-| 8 | Edit highlighted text in place by voice | missing | Nothing reads the current selection or replaces it. (`lib/uia.js` selects list items for the "hands", not text.) |
-| 9 | AI cleanup of dictation (filler words, punctuation, repeats) | missing | `heard()` types the raw words after `tidy` only trims spaces (`voicetype.js:31-33`). No model cleanup pass. |
-| 10 | Tone and style for each kind of app (personal, work, email) | missing | None. |
-| 11 | Custom dictionary of names and terms (import, shared team list) | missing | No dictionary, vocabulary or hotword list in the desktop or the STT calls. |
+| 8 | Edit highlighted text in place by voice | done | With "edit a selection" on (Settings, off by default), the desktop reads the selection with a marker copy (`lib/dictate.js:25` `grabSelection`), the World's model edits it as told (`polish`, mode `edit`, refused if the answer is too long) and the result is pasted over the selection. If it fails, the selection is left as it was. Editors that copy the whole line when nothing is selected (VS Code) will hand that line over. |
+| 9 | AI cleanup of dictation (filler words, punctuation, repeats) | done | The World's model tidies fillers, false starts, repeats, punctuation and capitals (`world_dictation.py:261` `polish`); without a model, or when its answer fails or runs long, plain rules do it (`rule_cleanup` `:230`). The words are never lost: on any failure they are typed as heard. |
+| 10 | Tone and style for each kind of app (personal, work, email) | done | Six tones (as said, personal, work, email, chat, notes; `world_dictation.py:40`) and a style per app, matched against the name of the app in front (`tone_for` `:207`; the card's Apps tab). |
+| 11 | Custom dictionary of names and terms (import, shared team list) | done | Words with what the speech model hears instead, applied before and after the cleanup and given to the model (`apply_dictionary` `:218`); import a text or CSV list and export it (`:167`, `:186`). Kept on the World, so everyone on it shares the list. It corrects the text after transcription; it is not fed to the speech model as hotwords. |
 | 12 | Send a screenshot or a circled part of the screen as context with what you say | done | Circling while the talk keys are held, the circled area goes with the words (`main.js:925-930`, `pendingArea` at `main.js:565`). OpenWhispr's is an opt-in full screenshot; this is the same idea. |
 | 13 | Meeting transcription: auto-detect Zoom, Teams, FaceTime and record live | missing | No meeting detection or call recording. |
 | 14 | Local speaker diarization and voice fingerprints | missing | No speaker labels (`upload.py:540-552` returns one text string). |
@@ -328,15 +335,15 @@ server (`webui/api/world_workspace.py`). Block commands are `prompt(...)` (AGENT
 | 16 | Notes: create, organize in folders, search, AI actions on a note | partial | The World's Notes object has Books, sections and pages (`webui/static/assimilis-notes.js:15845`, `addNoteBook` `:19945`) and the agent can work on them. Missing: semantic search over notes, the one-click AI actions and templates, a voice-first note. |
 | 17 | Team spaces and sharing notes on the web (link, domain, invite only) | partial | Public read-only share links for a conversation (`webui/api/shares.py:1-8`, `/api/share/create` `webui/api/routes.py:18487`, revoke `:18534`). Missing: notes sharing, team spaces with roles, domain or invite-only visibility. |
 | 18 | Import audio or video files, or paste a YouTube URL, and transcribe, with optional speakers | partial | `/api/transcribe` accepts an uploaded file of any audio type and returns text (`upload.py:513-552`, 25 MB cap in the World's helper `assimilis-notes.js:19487`). Missing: a drop-in screen, batch upload, URL import, speakers, timings. |
-| 19 | Dictation history and insights (what you dictated, usage) | missing | The desktop logs that a dictation happened and how many characters, never the words (`main.js:1012`); no history or insights view. |
+| 19 | Dictation history and insights (what you dictated, usage) | done | History on the card with search, copy, delete and clear; counts are always kept, the words only when "Keep what I dictate" is on (default off). Insights: dictations, words, minutes spoken, words a minute, minutes saved against typing, by app and by day (`insights` `:333`). |
 | 20 | Public API and MCP to manage notes and transcriptions | partial | The World has its own authed HTTP API (for example `/api/transcribe` `routes.py:18197`) and an MCP client view (`webui/api/mcp_runtime.py`). I did not find an MCP server for notes or transcripts. |
 | 21 | Enterprise controls: organization policy, company SSO and SCIM, managed cloud access | partial | OIDC sign-in exists (`webui/api/auth_oidc.py`). Missing: policy, SCIM, centrally managed provider access. |
 
-**Count:** done 5 · partial 7 · missing 9 · total 21 · **score 40%**
+**Count:** done 11 · partial 7 · missing 3 · total 21 · **score 69%** ((11 + 3.5) / 21 = 69.0%). It was 40% before Dictation (2026-11-17).
 
-**Biggest gaps** (in order): (1) AI cleanup, tone and a custom dictionary, which are what make dictation read well (rows 9, 10, 11); (2) a selection-edit and a translation hotkey (rows 8, 5); (3) meeting transcription with speakers (rows 13, 14); (4) a model picker for local speech models with GPU (row 3); (5) dictation history (row 19).
+**Biggest gaps** (in order): (1) meeting transcription with speakers (rows 13, 14); (2) a model picker for local speech models with GPU (row 3); (3) a hotkey you record yourself (row 2); (4) calendar links for meeting notes (row 15).
 
-**Plugin card:** `openwhispr` in `webui/static/assimilis-plugins.json:55` has `connect.protocol: "none"` and a hint that it is "Built into Assimilis Desktop as voice typing" (Tray > Voice typing); it opens no GUI of the original, and it is not counted beyond what rows 1 and 6 show.
+**Plugin card:** `openwhispr` in `webui/static/assimilis-plugins.json` ("OpenWhispr · assimilated", `"native": "dictation"`) opens the Dictation card. Voice typing itself is still switched on in Assimilis Desktop (Tray > Voice typing).
 
 ### OpenProject (opf/openproject)
 - Replaces: Asana

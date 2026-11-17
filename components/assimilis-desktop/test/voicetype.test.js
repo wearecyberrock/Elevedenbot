@@ -70,5 +70,5 @@ test('OpenWhispr keeps its licence and notice, and the desktop wires it in', () 
   assert.ok(pkg.build.files.includes('lib/**'), 'the licence ships with the app');
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.match(main, /if \(settings\.voiceTyping\) \{/);
-  assert.match(main, /logAction\(\{ voiceTyping: r\.ok \? 'typed' : 'failed', chars: said\.length \}\)/);   // never the words
+  assert.match(main, /logAction\(\{ voiceTyping: r\.ok \? 'typed' : 'failed', mode, chars: said\.length \}\)/);   // never the words
 });
