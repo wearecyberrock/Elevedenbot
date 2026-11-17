@@ -138,9 +138,10 @@
       "id": "astryx", "software": "astryx", "name": "astryx · assimilated", "repo": "https://github.com/wearecyberrock/astryx",
       "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
       "tagline": "A design system ready for agents",
-      "does": ["Components", "Design tokens", "Ready for agents"],
-      "glyph": "palette", "color": "#b98aa2",
-      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A design system: code, not a running app" }
+      "does": ["342 documented components, hooks and blocks, searchable", "Each one's guidance, props and example, with a short form for agents", "Seven themes' colour palettes, copied as CSS variables"],
+      "glyph": "palette", "color": "#b98aa2", "native": "astryx",
+      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A design system: code, not a running app" },
+      "licence_note": "MIT (Copyright Meta Platforms, Inc.). Its packages are in components/astryx/. The card shows Astryx's own docs and theme palettes, read from those files; its React components don't run in the World, and its command-line tool, docs site and Storybook are in the original."
     },
     {
       "id": "parallax", "software": "parallax", "name": "parallax · assimilated", "repo": "https://github.com/wearecyberrock/parallax",

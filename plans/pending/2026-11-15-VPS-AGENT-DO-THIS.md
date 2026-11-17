@@ -1512,3 +1512,18 @@ a restart. Node as in step 80. Nothing to install.
    Then one image with a cheap model, for example Nano Banana, should land in the gallery labelled "· MuAPI". This
    has not been tested against MuAPI itself: report what happened, with the error the card showed if it failed.
 5. Report the test result and step 3.
+
+## 83. astryx's files: the design-system card (added 2026-11-17)
+Branch `darnell/copy-astryx`, on top of step 82. Astryx's packages come in under `components/astryx/` (70 MB of
+source text), and the card reads two data files made from them (`webui/static/vendor/astryx/`). Only static files
+changed: no server restart is needed beyond the pull.
+
+1. Pull. The World's cache is now `0.48.62`.
+2. `cd webui && ./scripts/test.sh tests/test_world_astryx.py tests/test_world_plugins.py -q`.
+3. Check in the World: Add object > Plugins > astryx.
+   1. Search `date range`: DateRangeInput is in the list. Open it: its guidance (Do and Don't), props and an example
+      show. "Copy for an agent" copies its short form.
+   2. Wire the card's OUT to an AI Brain's input: the brain receives that short form as text.
+   3. Themes: pick Matcha. Ten colour families show; Light and Dark switch them; a click on a colour copies it; "Copy
+      as CSS variables" copies the palette. Gothic has Dark only.
+4. Report anything that failed.
