@@ -23445,7 +23445,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     commRefresh(id) { const o = getObject(id); if (o) commRefresh(o); },
     commWidgetCode(id) {
       const o = getObject(id); if (!o || !commAcct(o)) return;
-      const code = `<script src="${location.origin}/assimilis-api/v1/wahgwan/webchat/widget.js" data-account="${commAcct(o)}" data-title="Chat with us" defer></script>`;
+      // Chatwoot's own embed code (its app/models/channel/web_widget.rb), loading Chatwoot's SDK from this server; two
+      // changes: the SDK's path here, and type="module" (it is served as modules: controlplane/webchat_sdk/).
+      const base = `${location.origin}/assimilis-api/v1/wahgwan/webchat`;
+      const code = `<script>
+  (function(d,t) {
+    var BASE_URL=${JSON.stringify(base)};
+    var g=d.createElement(t),s=d.getElementsByTagName(t)[0];
+    g.src=BASE_URL+"/sdk/chatwoot/entrypoints/sdk.mjs";
+    g.type="module";
+    g.async = true;
+    s.parentNode.insertBefore(g,s);
+    g.onload=function(){
+      window.chatwootSDK.run({
+        websiteToken: ${JSON.stringify(commAcct(o))},
+        baseUrl: BASE_URL
+      })
+    }
+  })(document,"script");
+</script>`;
       try { navigator.clipboard.writeText(code); toast('Website code copied: paste it before </body> on your site'); }
       catch (_) { window.prompt('Paste this before </body> on your website:', code); }
     },

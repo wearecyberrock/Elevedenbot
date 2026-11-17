@@ -110,13 +110,16 @@ Each new channel is an adapter in `organelle/channels/wahgwan/engine/adapters.py
 * **Wha Gwan on the canvas is the inbox.** "open wha gwan", "open inbox" and the Tools menu all open the same object. Its footer links to the full Wha Gwan settings (phones, bots, AI behaviour, policies, team).
 * **Web chat channel (live).**
   * A business adds one script tag to its website (**Website code** in the Inbox, when a web chat account is selected).
+    Since 2026-11-17 that is Chatwoot's own embed code, loading Chatwoot's website SDK from this server (copy-first;
+    `docs/PLUGIN-OBJECTS.md`, the help desk section). Sites with the old script tag keep working.
   * Visitors chat in a bubble, and their messages land in the same inbox with the hub's duplicate checks, rate bounds, audit, holds and hand-overs.
   * Replies reach the visitor when the widget fetches them; replies waiting for approval or cancelled never do.
   * Each visitor sees only their own conversation (an unguessable id kept in their browser).
   * The owner can limit which websites may carry the chat (`webchat_origins` on the account).
   * Requests are rate-limited per address.
-  * Code: `organelle/channels/wahgwan/hub/webchat.py`, `controlplane/api.py` (`/v1/wahgwan/webchat/...`), `controlplane/webchat_widget.js`.
-  * Tests: `organelle/channels/wahgwan/tests/test_webchat.py`, `controlplane/tests/test_webchat_api.py`.
+  * Code: `organelle/channels/wahgwan/hub/webchat.py`, `controlplane/api.py` (`/v1/wahgwan/webchat/...`), Chatwoot's SDK in
+    `controlplane/webchat_sdk/` with our page inside it (`controlplane/webchat_frame.js`), and the old `controlplane/webchat_widget.js`.
+  * Tests: `organelle/channels/wahgwan/tests/test_webchat.py`, `controlplane/tests/test_webchat_api.py`, `controlplane/tests/test_webchat_chatwoot.py`.
 * **Next channels:** Gmail inbound, Telegram, Instagram and Facebook (needs the owner's Meta app approval and keys), then Discord, Slack, Signal, Matrix and Teams.
 
 ### Communication: one queue for every channel (DAOP phase 5)
@@ -132,8 +135,8 @@ Each new channel is an adapter in `organelle/channels/wahgwan/engine/adapters.py
 * **The queue only reads.** Replies still go through the hub's own rules: take over first, the verified recipient, and
   tracked delivery. Nothing is sent to anyone by the queue itself (JOBS_FIRST job 7).
 * **Outlook and Chatwoot** are now in the channel list, marked "coming" like the others. Neither receives nor sends
-  yet. Outlook needs Microsoft Graph sign-in. Chatwoot is MIT, so its inbox can be coded in or reached as a plugin;
-  check `enterprise/` with Shakir first.
+  yet. Outlook needs Microsoft Graph sign-in. Chatwoot is MIT outside `enterprise/` (which stays out); its website SDK
+  is now the web chat bubble (above), and a running Chatwoot's own inbox could still be reached as a plugin.
 * Code: `HubStore.queue` in `organelle/channels/wahgwan/hub/linked.py`, `GET /v1/wahgwan/queue` in `controlplane/api.py`,
   and the Communication section of `webui/static/assimilis-notes.js`.
 * Tests: `organelle/channels/wahgwan/tests/test_queue.py`, `controlplane/tests/test_webchat_api.py`,

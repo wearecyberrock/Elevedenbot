@@ -291,6 +291,19 @@ class Application:
                                       ('Cache-Control', 'public, max-age=300'), ('X-Content-Type-Options', 'nosniff'),
                                       ('Cross-Origin-Resource-Policy', 'cross-origin')])
             return [data]
+        # Chatwoot's website SDK (copy-first, 2026-11-17): its own files, then the chat page it opens in its iframe.
+        if method == 'GET' and (rest.startswith('sdk/') or rest == 'audio/widget/ding.mp3'):
+            return self.webchat_sdk_file(start_response, rest[4:] if rest.startswith('sdk/') else rest)
+        if method == 'GET' and rest in ('frame.js', 'frame.css'):
+            name = 'webchat_frame.js' if rest == 'frame.js' else 'webchat_frame.css'
+            data = (Path(__file__).resolve().parent / name).read_bytes()
+            kind = 'application/javascript' if rest == 'frame.js' else 'text/css'
+            start_response('200 OK', [('Content-Type', kind + '; charset=utf-8'), ('Content-Length', str(len(data))),
+                                      ('Cache-Control', 'public, max-age=300'), ('X-Content-Type-Options', 'nosniff'),
+                                      ('Cross-Origin-Resource-Policy', 'same-origin')])
+            return [data]
+        if method == 'GET' and rest == 'widget':
+            return self.webchat_frame_page(env, start_response)
         parts = rest.split('/')
         origin = env.get('HTTP_ORIGIN')
         headers = [('Content-Type', 'application/json'), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Vary', 'Origin')]
@@ -298,7 +311,9 @@ class Application:
             return self.reply(start_response, 404, {'error': 'not_found'}, headers)
         account_id = parts[0]
         try:
-            if origin is not None and not self.hub.webchat_origin_allowed(account_id, origin):
+            # The chat page inside Chatwoot's SDK is served from here, so its requests carry this server's own origin;
+            # which websites may show that page is its CSP's frame-ancestors (webchat_frame_page).
+            if origin is not None and origin != self.origin and not self.hub.webchat_origin_allowed(account_id, origin):
                 return self.reply(start_response, 403, {'error': 'This website may not use this chat'}, headers)
         except LookupError:
             return self.reply(start_response, 404, {'error': 'Chat unavailable'}, headers)
@@ -345,6 +360,72 @@ class Application:
         except ValueError as exc:
             status = 429 if type(exc).__name__ == 'CapacityError' else 400
             return self.reply(start_response, status, {'error': str(exc)[:200]}, headers)
+
+    WEBCHAT_SDK = None   # the files webui/scripts/gen_chatwoot.mjs made (controlplane/webchat_sdk/GENERATED.json)
+
+    def webchat_sdk_file(self, start_response, path):
+        """One of Chatwoot's SDK files, exactly as generated. Websites load them as modules, so any site may (CORS *)."""
+        from pathlib import Path
+        here = Path(__file__).resolve().parent / 'webchat_sdk'
+        if Application.WEBCHAT_SDK is None:
+            Application.WEBCHAT_SDK = frozenset(json.loads((here / 'GENERATED.json').read_text(encoding='utf-8'))['files'])
+        if path not in Application.WEBCHAT_SDK or path.endswith('.json'):
+            return self.reply(start_response, 404, {'error': 'not_found'}, [('Content-Type', 'application/json'), ('Cache-Control', 'no-store')])
+        data = (here / path).read_bytes()
+        kind = 'audio/mpeg' if path.endswith('.mp3') else 'text/javascript; charset=utf-8'
+        start_response('200 OK', [('Content-Type', kind), ('Content-Length', str(len(data))), ('Cache-Control', 'public, max-age=300'),
+                                  ('X-Content-Type-Options', 'nosniff'), ('Cross-Origin-Resource-Policy', 'cross-origin'),
+                                  ('Access-Control-Allow-Origin', '*')])
+        return [data]
+
+    WEBCHAT_WORDS = None  # Chatwoot's widget words the chat page uses, from its widget/i18n/locale/en.json
+
+    def webchat_frame_page(self, env, start_response):
+        """The chat page Chatwoot's SDK opens in its iframe: <baseUrl>/widget?website_token=<account>[&cw_conversation=<visitor>].
+
+        Only the websites on the account's list may frame it (CSP frame-ancestors); with no list, any may, as for
+        widget.js. The visitor id comes back from the SDK's cw_conversation cookie on the website. Our own page and
+        script (webchat_frame.js); the words are Chatwoot's."""
+        from pathlib import Path
+        import html as html_lib
+        import re
+        def page(status, text, csp="default-src 'none'; style-src 'self'; frame-ancestors *"):
+            data = text.encode()
+            start_response(status, [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(data))),
+                                    ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'),
+                                    ('Referrer-Policy', 'no-referrer'), ('Content-Security-Policy', csp)])
+            return [data]
+        query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True, max_num_fields=5)
+        if set(query) - {'website_token', 'cw_conversation', 'locale'} or any(len(v) > 1 for v in query.values()):
+            return page('400 Bad Request', '<!doctype html><title>Chat</title><p>That chat link isn\'t valid.</p>')
+        account_id = query.get('website_token', [''])[0]
+        missing = '<!doctype html><title>Chat</title><p>This chat isn\'t available.</p>'
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', account_id):
+            return page('404 Not Found', missing)
+        try:
+            frame = self.hub.webchat_frame(account_id)
+        except (LookupError, ValueError):
+            return page('404 Not Found', missing)
+        visitor = query.get('cw_conversation', [''])[0]
+        visitor = visitor if re.fullmatch(r'[A-Za-z0-9_-]{22,64}', visitor) else ''
+        if Application.WEBCHAT_WORDS is None:
+            en = json.loads((Path(__file__).resolve().parent / 'webchat_sdk/chatwoot/widget/i18n/locale/en.json').read_text(encoding='utf-8'))
+            Application.WEBCHAT_WORDS = dict(
+                label=en['BUBBLE']['LABEL'], placeholder=en['CHAT_PLACEHOLDER'], you=en['YOU'],
+                not_sent=en['COMPONENTS']['MESSAGE_BUBBLE']['ERROR_MESSAGE'], close=en['UNREAD_VIEW']['CLOSE_MESSAGES_BUTTON'],
+                send='Send')   # "Send" is ours: Chatwoot's send button is an icon
+        ancestors = ("'none'" if not frame['origins'] else ' '.join(frame['origins'])) if frame['limited'] else '*'
+        csp = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; "
+               f"base-uri 'none'; form-action 'none'; frame-ancestors {ancestors}")
+        config = json.dumps(dict(account=account_id, visitor=visitor, color='#3d8c6e', words=Application.WEBCHAT_WORDS))
+        config = config.replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
+        title = html_lib.escape(Application.WEBCHAT_WORDS['label'])
+        body = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                f'<title>{title}</title><link rel="stylesheet" href="frame.css"></head><body>'
+                f'<script type="application/json" id="cw-config">{config}</script>'
+                '<script src="frame.js"></script></body></html>')
+        return page('200 OK', body, csp)
 
     def session_cookie(self, env):
         """Return (cookie name, token) for this request, or None when ambiguous.
