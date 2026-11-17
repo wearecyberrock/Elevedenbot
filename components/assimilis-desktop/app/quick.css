@@ -4,7 +4,7 @@
   --bg: var(--as-brand-navy, #171b26); --well: var(--as-bg, #121820); --raise: var(--as-panel2, #1c2230); --hover: var(--as-hover, #242b3b);
   --line: var(--as-line, #2a3140); --text: var(--as-text, #e8eaee); --dim: var(--as-muted, #9aa3b2);
   --green: var(--as-accent-fill, #2f7357); --green-mid: var(--as-brand-green, #3d8c6e); --green-hi: var(--as-accent-text, #5fb08f);
-  --cyan: var(--as-cyan, #8a9bb5); --warn: var(--as-warn, #e0a43a); --danger: var(--as-danger, #e5534b); --mag: var(--as-brand-magenta, #e61478); }
+  --cyan: var(--as-cyan, #8a9bb5); --warn: var(--as-warn, #e0a43a); --danger: var(--as-danger, #e55f58); --mag: var(--as-brand-magenta, #e61478); }
 html, body { margin: 0; background: transparent; font: 14px/1.45 "Inter", "Segoe UI", system-ui, sans-serif; color: var(--text); overflow: hidden; }
 #card { margin: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.45); padding: 10px 10px 6px; display: flex; flex-direction: column; }
 #head { display: flex; align-items: center; gap: 6px; padding: 0 0 8px; -webkit-app-region: drag; user-select: none; cursor: grab; }

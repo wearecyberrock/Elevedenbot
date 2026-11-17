@@ -10743,7 +10743,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     container.innerHTML = canvases.map((c) => {
       const isActive = c.id === activeCanvasId;
       return `
-        <div class="aw-canvas-item ${isActive ? 'active' : ''}" onclick="AssimilisWorld.switchCanvas('${jsStr(c.id)}')" title="Switch to ${escHtml(c.name)}">
+        <div class="aw-canvas-item ${isActive ? 'active' : ''}" role="button" tabindex="0"${isActive ? ' aria-current="true"' : ''} onclick="AssimilisWorld.switchCanvas('${jsStr(c.id)}')" title="Switch to ${escHtml(c.name)}">
           <span class="aw-obj-ico">${svgIcon('layers', 14)}</span>
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${escHtml(c.name)}</span>
           <span class="aw-canvas-count">${c.objectCount || 0}</span>
@@ -10782,7 +10782,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       return `
         <div class="aw-group">
           <div class="aw-group-head" onclick="AssimilisWorld.toggleGroup('${jsStr(g.id)}')">
-            <span class="aw-group-caret">${svgIcon(g.open ? 'down' : 'right', 12)}</span>
+            <button type="button" class="aw-group-caret" aria-expanded="${g.open ? 'true' : 'false'}" aria-label="${g.open ? 'Collapse' : 'Expand'} ${escHtml(g.name)}" onclick="event.stopPropagation();AssimilisWorld.toggleGroup('${jsStr(g.id)}')">${svgIcon(g.open ? 'down' : 'right', 12)}</button>
             <span class="aw-group-dot" style="background:${escHtml(g.color)}"></span>
             <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(g.name)}</span>
             <span class="aw-group-count">${objs.length}</span>
@@ -10794,7 +10794,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           ${g.open ? objs.map((o) => {
             const meta = TYPE_META[o.type] || TYPE_META.note;
             return `
-              <div class="aw-obj-item ${o.id === selectedObjId ? 'selected' : ''}" onclick="AssimilisWorld.${o.isConversation && !o.pinned ? 'openConversation' : 'focusObject'}('${jsStr(o.id)}')">
+              <div class="aw-obj-item ${o.id === selectedObjId ? 'selected' : ''}" role="button" tabindex="0" onclick="AssimilisWorld.${o.isConversation && !o.pinned ? 'openConversation' : 'focusObject'}('${jsStr(o.id)}')">
                 <span class="aw-obj-ico">${objIcon(o, 14)}</span>
                 <span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${escHtml(o.title)}</span>
                 <span style="font-size:0.78em;color:var(--dim)">${o.collapsed ? '▸' : ''}</span>
@@ -15295,10 +15295,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return `
       <div class="o-toolbar">
         <span style="font-family:var(--mono);color:var(--muted)">f(x) =</span>
-        <input type="text" style="flex:1;font-family:var(--mono)" value="${escHtml(obj.expr)}"
+        <input type="text" style="flex:1;font-family:var(--mono)" value="${escHtml(obj.expr)}" aria-label="Function f(x)"
           oninput="AssimilisWorld.updateMath('${jsStr(obj.id)}',this.value,null)">
         <span style="font-family:var(--mono);color:var(--muted)">x =</span>
-        <input type="number" style="width:62px;font-family:var(--mono)" value="${x}" step="0.5"
+        <input type="number" style="width:62px;font-family:var(--mono)" value="${x}" step="0.5" aria-label="Value of x"
           oninput="AssimilisWorld.updateMath('${jsStr(obj.id)}',null,this.value)">
       </div>
       <div class="math-render" id="math-katex-${obj.id}"></div>
@@ -16560,6 +16560,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       else delete document.documentElement.dataset.skin;
     } catch (_) {}
   }
+
+  // Keyboard (DAOP 8.4): Enter or Space on a control that isn't a real button (role="button", such as the sidebar's
+  // rows and the zoom label) does what a click does.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target;
+    if (!el || !el.getAttribute || el.getAttribute('role') !== 'button' || /^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    e.preventDefault();
+    el.click();
+  });
 
   // ---- Settings: one panel in the World (appearance, model, memory, connections, account) ----
   // The skins' colours and swatches are in design/tokens.json (brand/assimilis-skins.css); only their names are here.

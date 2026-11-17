@@ -38,6 +38,10 @@ export function css(t) {
   for (const [k, v] of Object.entries(t.brand)) add(`brand-${k}`, v, t.proposed && t.proposed[k] ? 'proposed: waits for Shakir' : '');
   for (const [k, v] of Object.entries(t.color.dark)) add(k, v);
   for (const [k, v] of Object.entries(code(t, 'dark'))) add(k, v);
+  // Dark stages keep the dark roles in the light theme too, so these are written once, here, and never overridden.
+  add('stage-bg', t.stage.bg);
+  add('stage-glass', t.stage.glass);
+  for (const k of t.stage.roles) add(`stage-${k}`, t.color.dark[k]);
   for (const [k, v] of Object.entries(t.shadow.dark)) add(`shadow-${k}`, v);
   for (const [k, v] of Object.entries(t.font)) add(`font-${k}`, v);
   for (const [k, v] of Object.entries(t.size)) add(`size-${k}`, px(v));

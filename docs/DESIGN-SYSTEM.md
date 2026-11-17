@@ -79,26 +79,72 @@ The token file now also checks `dim` on `bg`, `panel` and `panel2`, `warn` on `b
 `panel2`, in both themes. In the World, `--accent-text` and `--accent-fill` follow the skin's own accent when a skin
 is chosen, so the skins look as before.
 
-**The skins (measured 2026-11-17):** most skins fall below AA somewhere. A skin uses its own accent as text and as
-the fill behind white text. Their dim text is also low on panels.
+**The skins, fixed in the accessibility pass (8.5, 2026-11-17):** every skin now passes AA in both themes. Before,
+most fell below it somewhere: a skin used its own accent as text and as the fill behind white text, and its `dim`
+text was low on panels. Each skin now sets its own values in `design/tokens.json` (`skins.<id>.dark` and `.light`),
+the way the default theme does:
+* a raised `dim`;
+* its own `accent-text` where the accent is too light or too dark to read;
+* an `on-accent` label in the skin's background colour (or the dark text colour) where white on the fill was low,
+  keeping the fill. The fill is deepened only where neither label passes (Graphite, Neon's light theme);
+* in five dark themes its own red (`danger`), and in four light themes its own `cyan`.
 
-| Skin | Dark theme below 4.5:1 | Light theme below 4.5:1 |
+The accent stays as it was for borders, dots and wires, so the skins look the same.
+
+| Skin | Lowest pair before | Lowest pair now (dark, light) |
 |---|---|---|
-| Charcoal | dim on panels (3.89–4.27) | accent as text (4.28–4.47) |
-| Graphite | dim (3.14–3.99), accent as text (3.40–4.32), white on accent (4.47) | accent as text (4.09–4.47), white on accent (4.47) |
-| Poseidon | dim on panels (3.87–4.34), white on accent (2.77) | accent as text (2.54–2.77), white on accent (2.77) |
-| Catppuccin | dim (3.03–3.84), white on accent (2.03) | accent as text (1.86–2.03), white on accent (2.03) |
-| Codex | dim on panels (3.70–4.31), white on accent (2.59) | all pass |
-| Terracotta | dim (3.55–4.27), accent on panel2 (4.45), white on accent (3.63) | accent as text (3.33–3.63), white on accent (3.63) |
-| Neon | dim (3.28–3.66), white on accent (3.67) | accent as text (3.37–3.67), white on accent (3.67) |
+| Charcoal | 3.89 (dim on panels) | 4.61, 4.60 |
+| Graphite | 3.14 (dim) | 4.61, 4.62 |
+| Poseidon | 2.54 (accent as text, light) | 4.63, 4.62 |
+| Catppuccin | 1.86 (accent as text, light) | 4.62, 4.61 |
+| Codex | 2.59 (white on accent) | 4.61, 4.64 |
+| Terracotta | 3.33 (accent as text, light) | 4.62, 4.55 |
+| Neon | 3.28 (dim) | 4.70, 4.60 |
 
-`tests/test_design_skins.py` lists these and fails if a new one appears, or if one is fixed and still listed. The
-fix follows the default theme's: each skin gets its own `accent-text`, `accent-fill` and `on-accent`, and a
-raised `dim`, keeping its accent for borders and dots. That's the accessibility pass (8.4).
+`tests/test_design_skins.py` checks 23 pairs per skin and theme: text, muted, dim and `accent-text` on the page and
+panels, `on-accent` on `accent-fill`, and cyan, ok, warn and danger on the page and panels.
+
+**The default red** went from `#e5534b` to `#e55f58` in the dark theme, so red text passes on `panel2` too (4.29 before,
+4.61 now). The token file checks red on `bg`, `panel` and `panel2`.
+
+**The dark stage:** the brain view stays dark in the light theme. It now takes its colours from the `stage` tokens
+(`--as-stage-bg`, `--as-stage-glass`, and `--as-stage-<role>`, the dark theme's text, muted, dim, line, accent-text,
+ok, warn, danger and cyan), which the light theme never overrides. Before, the light theme's dark text landed on the
+dark stage. Now its stats and legend read at 7.3–8.5:1 in both themes.
 
 **Still open:** magenta is used for the FULL AUTO chip and the outgoing ports. As a border or stroke it passes
 (3.88, above the 3:1 for shapes), and it's never text. But magenta belongs to the eye (AGENTS.md section 6), so
 whether FULL AUTO and the ports keep it is Shakir's call.
+
+## Accessibility (8.5, 2026-11-17)
+**What was checked,** in the desktop app's browser pane, with transitions turned off so nothing was measured
+mid-fade:
+* **Contrast:** 2,624 pieces of text in the World, across the 8 skins in both themes, each against the background it
+  actually sits on. The failures were the skins (above), the memory panel's red error text, the code object's error,
+  the graph object's readout, and the brain view in the light theme. All are fixed, and a re-run found none.
+* **Names:** every button, field and control the World draws was checked for a name a screen reader can say.
+* **Keyboard:** which controls Tab can reach, and whether Enter or Space works them.
+
+**What changed:**
+* The sidebar's canvas and object rows were click-only. They are now buttons (`role="button"`, `tabindex="0"`), and
+  the open canvas is marked `aria-current`.
+* A group's caret is a real button that says "Collapse <group>" or "Expand <group>" and reports `aria-expanded`.
+* A group's rename and delete buttons show when the keyboard is on the group, not only on hover.
+* The zoom readout ("100%") resets the view. It is now a button named "Zoom level; reset to 100%".
+* The graph object's two fields are named "Function f(x)" and "Value of x".
+* One handler makes Enter and Space click anything marked `role="button"` that isn't already a real button, link or
+  field.
+* These rows, the caret and the zoom readout get the same focus ring as the shared components, in `accent-text`.
+
+`tests/test_accessibility.py` checks the stage's contrast, the roles, names and focus rings, and runs the key handler
+in Node.
+
+**Not done:**
+* A screen-reader pass with VoiceOver or NVDA. The names were read from the page, not heard.
+* The canvas itself: objects on it are moved with a mouse or a finger, and there is no keyboard way to move or wire
+  them yet.
+* The classic stylesheet, Chappa and the UWI page were not checked (see "Hard-coded colours left").
+* The desktop app's own windows were checked only through their static pages.
 
 ## Hard-coded colours left (2026-11-17)
 `python3 design/colour_report.py` counts the six-digit hex colours still typed into each surface (`--list` names
@@ -107,17 +153,17 @@ growing; lower its ceiling when a slice moves more.
 
 | Surface | Files | Distinct colours before 8.2 | After the first slice | After the second |
 |---|---:|---:|---:|---:|
-| World styles (`assimilis-notes.css`) | 1 | 149 | 128 | 21 |
+| World styles (`assimilis-notes.css`) | 1 | 149 | 128 | 21, then 20 (8.5) |
 | World script (`assimilis-notes.js`) | 1 | 85 | 85 | 71 |
 | Classic stylesheet (`style.css`) | 1 | 419 | 419 | 419 |
 | Desktop pages (`app/*.html`, `app/*.css`) | 8 | 33 | 9 | 9 |
 | Other web pages (Chappa, devices, share, UWI) | 5 | 82 | 80 | 80 |
 
 **What's left, and why:**
-* **World styles (21):**
+* **World styles (20):**
   * The mascot's pixels and their glow (brand art, AGENTS.md section 6).
-  * Dark stages behind media and the brain view (`#0c1118`, `#08090c` and similar). They stay dark in the light
-    theme on purpose.
+  * Dark stages behind media (`#08090c`, `#050608` and similar). They stay dark in the light theme on purpose. The
+    brain view's stage moved to the `stage` tokens in 8.5; the media stages could follow.
   * The paper and whiteboard colours of the note editor.
   * FULL AUTO's deep magenta (`#b3124f`), for white text at AA. Shakir's call.
 * **World script (71):** colours drawn on canvases, which can't read CSS variables directly. They are:

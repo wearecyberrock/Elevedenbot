@@ -814,3 +814,15 @@ Branch `darnell/daop-8-2-components`, stacked on step 45's. Details: `docs/DESIG
 5. Open `static/design-system.html` (under the same prefix as the World's static files), and again with
    `?theme=light`. Every component should show.
 6. No nginx change. Nothing is installed.
+
+## 47. DAOP 8.5: the accessibility pass (added 2026-11-17)
+Branch `darnell/daop-8-5-accessibility`, stacked on step 46's. Details: `docs/DESIGN-SYSTEM.md`, Accessibility.
+
+1. No restart is needed for the static files. The World's cache goes to `0.48.31`, so open Worlds reload once.
+2. `cd webui && ./scripts/test.sh tests/test_accessibility.py tests/test_design_skins.py tests/test_design_tokens.py tests/test_hardcoded_colours.py tests/test_world_plugins.py -q`
+3. In the World, try each skin from the Appearance button (the brush) in both themes. Text, buttons and red text should
+   be easy to read. The accent colours of borders and wires should look as before.
+4. Open the brain view in the light theme. Its stage should stay dark, with light text on it.
+5. Press Tab into the sidebar. The canvas rows, object rows, a group's caret and the zoom readout should each take
+   focus with a ring, and Enter should open or toggle them.
+6. No nginx change. Nothing is installed.

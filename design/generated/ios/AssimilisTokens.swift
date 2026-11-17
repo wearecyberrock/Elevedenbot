@@ -35,7 +35,7 @@ public enum AssimilisTokens {
         public static let cyan = AssimilisTokens.RGBA(r: 138, g: 155, b: 181, a: 1)
         public static let ok = AssimilisTokens.RGBA(r: 95, g: 176, b: 143, a: 1)
         public static let warn = AssimilisTokens.RGBA(r: 224, g: 164, b: 58, a: 1)
-        public static let danger = AssimilisTokens.RGBA(r: 229, g: 83, b: 75, a: 1)
+        public static let danger = AssimilisTokens.RGBA(r: 229, g: 95, b: 88, a: 1)
         public static let wire = AssimilisTokens.RGBA(r: 91, g: 102, b: 120, a: 1)
         public static let grid = AssimilisTokens.RGBA(r: 255, g: 255, b: 255, a: 0.05)
         public static let glass = AssimilisTokens.RGBA(r: 24, g: 29, b: 41, a: 0.72)

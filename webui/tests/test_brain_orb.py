@@ -152,7 +152,7 @@ def test_wired_into_the_brain():
     assert "#e61478" not in SECTION                                                    # the colour comes from the tokens
     orb = CSS[CSS.index(".sm-orb {"):CSS.index("}", CSS.index(".sm-orb {"))]
     assert "pointer-events: none" in orb
-    assert ".sm-stage { position: relative; flex: 1; min-height: 0; background: #0c1118; overflow: hidden; }" in CSS
+    assert ".sm-stage { position: relative; flex: 1; min-height: 0; background: var(--as-stage-bg); overflow: hidden;" in CSS   # the orb sits on the dark stage
     assert ".sm-stat.eye {" in CSS and "var(--as-brand-magenta)" in CSS
 
 

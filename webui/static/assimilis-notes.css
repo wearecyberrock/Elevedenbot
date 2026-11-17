@@ -396,6 +396,12 @@ body.has-maximized-obj .aw-pet-fx { display: none; }
 .aw-quick { display: inline-flex; align-items: center; gap: 2px; }
 .aw-zoom-label { cursor: pointer; }
 .aw-obj-ico, .aw-group-caret { display: grid; place-items: center; color: var(--dim); }
+button.aw-group-caret { background: none; border: 0; padding: 2px; border-radius: 4px; font: inherit; cursor: pointer; }
+/* Keyboard (DAOP 8.5): the sidebar's rows, a group's caret and the zoom label take focus, with one ring. */
+.aw-canvas-item:focus-visible, .aw-obj-item:focus-visible, .aw-group-caret:focus-visible, .aw-zoom-label:focus-visible {
+  outline: 2px solid var(--accent-text); outline-offset: 1px;
+}
+.aw-group-head:focus-within .aw-group-actions { display: inline-flex; }
 .aw-obj-item:hover .aw-obj-ico, .aw-obj-item.selected .aw-obj-ico { color: var(--text); }
 
 /* Zoom HUD */
@@ -2669,7 +2675,7 @@ body.has-maximized-obj {
 .mpu-tag { color: var(--dim); }
 .mpu-tag::before { content: "#"; }
 .mpu-empty { padding: 16px; color: var(--dim); text-align: center; line-height: 1.5; }
-.mpu-error { padding: 8px 10px; border-radius: var(--radius-sm); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.mpu-error { padding: 8px 10px; border-radius: var(--radius-sm); color: var(--text); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .mpu-add { border-top: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .mpu-add textarea { width: 100%; resize: vertical; min-height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); padding: 6px 8px; }
 .mpu-add textarea:focus { outline: none; border-color: var(--accent); }
@@ -2882,7 +2888,7 @@ label.aw-cmd-icon { cursor: pointer; }
   background: linear-gradient(160deg, color-mix(in srgb, var(--app) 14%, transparent), transparent 55%); }
 .app-hero { display: flex; align-items: center; gap: 12px; }
 .app-tile { width: 52px; height: 52px; flex: none; border-radius: 14px; display: grid; place-items: center; color: #fff;
-  background: linear-gradient(145deg, var(--app), color-mix(in srgb, var(--app) 55%, #0c1118));
+  background: linear-gradient(145deg, var(--app), color-mix(in srgb, var(--app) 55%, var(--as-stage-bg)));
   box-shadow: 0 6px 18px color-mix(in srgb, var(--app) 35%, transparent), inset 0 1px 0 rgba(255,255,255,0.18); }
 .app-names { min-width: 0; flex: 1; }
 .app-name { font-size: 1.15em; font-weight: 700; color: var(--text); line-height: 1.2; }
@@ -2922,7 +2928,10 @@ label.aw-cmd-icon { cursor: pointer; }
 .sm-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: 0.35; }
 .sm-chip.on { color: var(--text); border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent); }
 .sm-chip.on i { opacity: 1; box-shadow: 0 0 6px var(--c); }
-.sm-stage { position: relative; flex: 1; min-height: 0; background: #0c1118; overflow: hidden; }
+.sm-stage { position: relative; flex: 1; min-height: 0; background: var(--as-stage-bg); overflow: hidden;
+  /* The brain stays dark in the light theme, so its labels use the dark roles (design/tokens.json "stage"). */
+  --text: var(--as-stage-text); --muted: var(--as-stage-muted); --dim: var(--as-stage-dim); --line: var(--as-stage-line);
+  --accent-text: var(--as-stage-accent-text); --ok: var(--as-stage-ok); --warn: var(--as-stage-warn); --danger: var(--as-stage-danger); --cyan: var(--as-stage-cyan); }
 /* The helper's voice orb at the brain's centre (placed over the core star by smOrbPlace) */
 .sm-orb { position: absolute; left: 0; top: 0; width: 72px; height: 72px; pointer-events: none; will-change: transform; }
 .sm-orb:empty { display: none; }
@@ -2930,7 +2939,7 @@ label.aw-cmd-icon { cursor: pointer; }
 .sm-stat.eye { color: var(--text); border-color: var(--as-brand-magenta); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .sm-stats { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; max-width: calc(100% - 20px); }
-.sm-stat { font-size: 0.74em; padding: 3px 9px; border-radius: 999px; background: rgba(14,19,27,0.85); border: 1px solid var(--line); color: var(--muted); }
+.sm-stat { font-size: 0.74em; padding: 3px 9px; border-radius: 999px; background: var(--as-stage-glass); border: 1px solid var(--line); color: var(--muted); }
 .sm-stat.ok { color: var(--accent2); border-color: color-mix(in srgb, var(--accent2) 40%, transparent); }
 .sm-stat.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); pointer-events: auto; }
 .sm-stat.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }

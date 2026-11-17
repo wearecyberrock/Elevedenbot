@@ -2,7 +2,7 @@
 
 design/tokens.json "skins" -> design/build_tokens.mjs -> brand/assimilis-skins.css (the World loads it after the
 tokens), and "code" -> --as-code-* in brand/assimilis-tokens.css. The World's own CSS and script keep only the names.
-Every skin's text pairs are measured; the ones below AA are listed here and the list may only shrink.
+Every skin's text pairs meet WCAG AA in both themes (the accessibility pass, 2026-11-17).
 """
 import json
 import re
@@ -18,27 +18,13 @@ WORLD_JS = (STATIC / 'assimilis-notes.js').read_text(encoding='utf-8')
 SKINS_CSS = (STATIC / 'brand' / 'assimilis-skins.css').read_text(encoding='utf-8')
 TOKENS_CSS = (STATIC / 'brand' / 'assimilis-tokens.css').read_text(encoding='utf-8')
 
+# The pairs every skin must pass at WCAG AA (4.5:1), in both themes. With a skin on, the World uses --accent-text for
+# green-role text and --accent-fill behind --on-accent; both follow the skin's accent unless the skin sets them
+# (assimilis-notes.css, ":root[data-skin]"). Fixed in the accessibility pass, 2026-11-17 (docs/DESIGN-SYSTEM.md).
 PAIRS = [('text', 'bg'), ('text', 'panel'), ('muted', 'bg'), ('muted', 'panel'), ('dim', 'bg'), ('dim', 'panel'),
-         ('dim', 'panel2'), ('accent', 'bg'), ('accent', 'panel'), ('accent', 'panel2'), ('on-accent', 'accent')]
-
-# Skin text pairs below WCAG AA (4.5:1), measured 2026-11-17. A skin uses its accent as text and as the fill behind
-# --on-accent. Fix them in the tokens and delete the line; a fixed pair left here fails the test.
-KNOWN_BELOW_AA = {
-    'charcoal/dark': {'dim/panel', 'dim/panel2'},
-    'charcoal/light': {'accent/bg', 'accent/panel2'},
-    'poseidon/dark': {'dim/panel', 'dim/panel2', 'on-accent/accent'},
-    'poseidon/light': {'accent/bg', 'accent/panel', 'accent/panel2', 'on-accent/accent'},
-    'catppuccin/dark': {'dim/bg', 'dim/panel', 'dim/panel2', 'on-accent/accent'},
-    'catppuccin/light': {'accent/bg', 'accent/panel', 'accent/panel2', 'on-accent/accent'},
-    'graphite/dark': {'dim/bg', 'dim/panel', 'dim/panel2', 'accent/bg', 'accent/panel', 'accent/panel2',
-                      'on-accent/accent'},
-    'graphite/light': {'accent/bg', 'accent/panel', 'accent/panel2', 'on-accent/accent'},
-    'codex/dark': {'dim/panel', 'dim/panel2', 'on-accent/accent'},
-    'terracotta/dark': {'dim/bg', 'dim/panel', 'dim/panel2', 'accent/panel2', 'on-accent/accent'},
-    'terracotta/light': {'accent/bg', 'accent/panel', 'accent/panel2', 'on-accent/accent'},
-    'neon/dark': {'dim/bg', 'dim/panel', 'dim/panel2', 'on-accent/accent'},
-    'neon/light': {'accent/bg', 'accent/panel', 'accent/panel2', 'on-accent/accent'},
-}
+         ('dim', 'panel2'), ('accent-text', 'bg'), ('accent-text', 'panel'), ('accent-text', 'panel2'),
+         ('on-accent', 'accent-fill')] + [(role, bg) for role in ('cyan', 'ok', 'warn', 'danger')
+                                          for bg in ('bg', 'panel', 'panel2')]   # status colours are text too
 
 
 def luminance(hex_colour):
@@ -55,7 +41,7 @@ def contrast(a, b):
 def skin_colours(skin, theme):
     """The World's colours with this skin on, var(--x) resolved the way the browser does."""
     base = {**TOKENS['color']['dark'], **(TOKENS['color']['light'] if theme == 'light' else {})}
-    own = {**skin.get('all', {}), **skin.get(theme, {})}
+    own = {'accent-text': 'var(--accent)', 'accent-fill': 'var(--accent)', **skin.get('all', {}), **skin.get(theme, {})}
 
     def value(name, seen=()):
         if name not in own:
@@ -116,21 +102,21 @@ class SkinTokenTests(unittest.TestCase):
             self.assertIn(f'color: var(--as-code-{role});', WORLD_CSS)
         self.assertIsNone(re.search(r'\.hl-[\w.-]+ \{ color: #', WORLD_CSS))
 
-    def test_skin_contrast_only_gets_better(self):
-        found = {}
+    def test_every_skin_meets_wcag_aa_in_both_themes(self):
         for sid, skin in SKINS.items():
             if sid == 'default':
                 continue                    # the default theme is the colour tokens, checked in test_design_tokens
             for theme in ('dark', 'light'):
                 c = skin_colours(skin, theme)
-                low = {f'{fg}/{bg}' for fg, bg in PAIRS if contrast(c[fg], c[bg]) < 4.5}
-                if low:
-                    found[f'{sid}/{theme}'] = low
-        for key, pairs in found.items():
-            self.assertLessEqual(pairs, KNOWN_BELOW_AA.get(key, set()), f'{key}: new pairs below AA')
-        for key, pairs in KNOWN_BELOW_AA.items():
-            self.assertEqual(pairs, found.get(key, set()), f'{key} improved: shrink KNOWN_BELOW_AA')
+                for fg, bg in PAIRS:
+                    ratio = contrast(c[fg], c[bg])
+                    self.assertGreaterEqual(ratio, 4.5, f'{sid} {theme}: {fg} on {bg} is {ratio:.2f}')
 
+    def test_the_world_lets_a_skin_set_its_own_text_and_fill(self):
+        # The skins' per-theme rules (three attributes) outrank this default (two), so a skin's own values win.
+        self.assertIn(':root[data-skin] { --accent-text: var(--accent); --accent-fill: var(--accent); }', WORLD_CSS)
+        self.assertIn(':root[data-theme="dark"][data-skin="catppuccin"] {', SKINS_CSS)
+        self.assertIn('--on-accent: #11111b;', SKINS_CSS)
 
 if __name__ == '__main__':
     unittest.main()
