@@ -26,19 +26,19 @@ guessed." This is that table. It is the starting count; each change that moves a
 | Roamies (our fork) | the desktop companion | AGPL-3.0 | clean rewrite (the desktop app) | 17 | 7 | 1 | 25 | **82%** | 2 |
 | Open Higgsfield | Higgsfield | none | code in | 4 | 8 | 7 | 19 | **42%** | 9.1 |
 | VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 3 | 6 | 14 | 23 | **26%** | 14.7 |
-| openseo | Semrush | MIT | code in | 1 | 4 | 17 | 22 | **13%** | 16.8 |
+| openseo | Semrush | MIT | code in | 1 | 5 | 16 | 22 | **16%** | 16.3 |
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite, or plugin | 2 | 14 | 8 | 24 | **37%** | 12.6 |
 | OpenWhispr | Wispr Flow | MIT | code in | 5 | 7 | 9 | 21 | **40%** | 10.4 |
 | OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 2 | 10 | 14 | 26 | **26%** | 16.4 |
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
-| **All ten** | | | | **60** | **78** | **92** | **230** | **43%** | |
+| **All ten** | | | | **60** | **79** | **91** | **230** | **43%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** openseo (13%), OpenProject and VoiceStudio (26%), AppFlowy (37%), OpenWhispr (40%),
+**Worst gap first:** openseo (16%), OpenProject and VoiceStudio (26%), AppFlowy (37%), OpenWhispr (40%),
 Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%), Cap (68%), Roamies (82%).
 
 ## What the count corrected
@@ -68,7 +68,7 @@ Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%), Cap (68%), Roamies (82%).
     "Assimilis versions").
   * The Image object's Generate makes a real image through the same route, or says plainly that it drew a sketch.
   * The Open SEO card is now the Assimilis SEO checks: a site audit with its own crawler, one-page checks and
-    Lighthouse (`docs/PLUGIN-OBJECTS.md`). openseo went from 2% to 13%. The rest of its rows need a paid SEO data source.
+    Lighthouse (`docs/PLUGIN-OBJECTS.md`). openseo went from 2% to 13%, and AI answers (row 15) took it to 16%. The rest of its rows need a paid SEO data source.
   * The Cal.com card is now the Assimilis booking pages (`docs/PLUGIN-OBJECTS.md`). Cal.com went from 4% to 47%.
     What's still missing needs mail, a payment provider, team members or calendar sign-ins.
   * The Cap card is now the Assimilis recorder (`docs/PLUGIN-OBJECTS.md`): screen and camera recording in the browser,
@@ -244,7 +244,7 @@ In this repo, grep for seo, keyword, backlink, rank tracking, audit, crawl, site
 | 12 | Backlink gap with competitors | missing | No code. |
 | 13 | Technical site audit with its own crawler (59 checks, health score) | done | Its own crawler (`world_seo.py`, `_audit_site`) stays on the host and follows robots.txt and the sitemap, up to 100 pages or 40 seconds. It runs 53 checks (`CHECKS`; theirs: 59) and gives findings by importance and a health score. Tested against a sample site served on this machine. |
 | 14 | Lighthouse audits with failed audits rated by severity | partial | Lighthouse runs through Google's free PageSpeed Insights, with failed audits by severity (`world_seo.py`, `run_speed`). It's tested with a stand-in report. The one live call (2026-11-17) was refused because Google's shared keyless quota was used up. It needs the owner's free Google key (`PAGESPEED_API_KEY`). |
-| 15 | AI visibility tracker (mentions, citations, share of voice across chat models) | missing | No code. |
+| 15 | AI visibility tracker (mentions, citations, share of voice across chat models) | partial | The card's AI answers tab asks the World's own model a buyer's questions and scores each answer: whether the brand is named, its position among the competitors tracked, its share of voice, and which sites are cited, with the trend over runs (`world_seo.py`, `ask` and `run_visibility`). One model at a time (the owner's), not several chat models side by side. |
 | 16 | Local rank tracker: business lookup, reviews, geo-grid rank maps | missing | No code. |
 | 17 | Website traffic checker (several sites at once) | missing | No code. |
 | 18 | Website authority checker (domain rating, referring domains, backlinks) | missing | No code. |

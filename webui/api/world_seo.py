@@ -9,6 +9,12 @@ POST /api/world/seo {op: audit | page | speed | history | forget}
 * speed: {url, strategy: mobile | desktop} runs Google's Lighthouse through the free PageSpeed Insights API. The
   address goes to Google. Without a key, every keyless caller shares one daily quota, which is often used up (it was on
   2026-11-17). A free key from Google in PAGESPEED_API_KEY gives this server its own; it never leaves the server.
+* ask: {brand, domain?, competitors?, prompt} puts one buyer's question to the World's own model (the owner's chosen
+  model, no extra key) and scores the answer: is the brand named, in what position among the names tracked, which
+  sites it cites. One question per request, so a long run never waits on one connection.
+* visibility: {brand, domain?, competitors?, answers: [{prompt, text}]} scores every answer again on the server and
+  records the run: how often the brand is named (visibility), its share of all the tracked names (share of voice), its
+  average position and how often its site is cited. The history gives the trend.
 * history: the last runs (20 at most), newest first, kept in <STATE_DIR>/assimilis-seo.json. forget: {id}.
 
 Only public addresses are fetched. The server resolves each host, refuses it if any address is private, loopback,
@@ -741,6 +747,140 @@ def run_speed(url, strategy="mobile") -> dict:
             "ms": int((time.time() - t0) * 1000)}
 
 
+# --- AI visibility ---------------------------------------------------------------------------------------------
+
+VIS_MAX_PROMPTS = 8
+VIS_MAX_RIVALS = 8
+VIS_SYSTEM = ("You are a helpful assistant answering someone who is choosing a product, service or company. Recommend "
+              "specific companies, products and websites by name where that helps, and include the web addresses you "
+              "would cite. Answer in under 250 words.")
+_URL = re.compile(r"https?://[^\s<>()\[\]\"'`]+", re.I)
+
+
+def _clean_name(raw, what: str) -> str:
+    name = " ".join(str(raw or "").split())[:80]
+    if len(name) < 2:
+        raise SeoError(f"Give {what}")
+    return name
+
+
+def _vis_names(body) -> tuple[str, str, list]:
+    brand = _clean_name(body.get("brand"), "the brand or product name to look for")
+    domain = ""
+    if body.get("domain"):
+        raw = str(body.get("domain")).strip().lower()
+        host = (urlsplit(raw if "://" in raw else "https://" + raw).hostname or "").removeprefix("www.")
+        if not host or "." not in host or len(host) > 200:
+            raise SeoError("That site address doesn't look right")
+        domain = host
+    raw = body.get("competitors") or []
+    items = raw if isinstance(raw, list) else re.split(r"[\n,]", str(raw))
+    rivals, seen = [], {brand.lower()}
+    for item in items:
+        name = " ".join(str(item or "").split())[:80]
+        if len(name) >= 2 and name.lower() not in seen:
+            seen.add(name.lower())
+            rivals.append(name)
+    if len(rivals) > VIS_MAX_RIVALS:
+        raise SeoError(f"Track {VIS_MAX_RIVALS} competitors at most")
+    return brand, domain, rivals
+
+
+def _vis_prompt(raw) -> str:
+    prompt = " ".join(str(raw or "").split())
+    if len(prompt) < 5:
+        raise SeoError("Write the question a buyer would ask")
+    if len(prompt) > 300:
+        raise SeoError("Keep each question under 300 characters")
+    return prompt
+
+
+def _mentions(text: str, name: str) -> tuple[int, int]:
+    hits = [m.start() for m in re.finditer(r"(?<![\w])" + re.escape(name) + r"(?![\w])", text, re.I)]
+    return len(hits), (hits[0] if hits else -1)
+
+
+def _cited(text: str) -> list:
+    out = []
+    for m in _URL.finditer(text):
+        host = (urlsplit(m.group(0).rstrip(".,;:!?")).hostname or "").lower().removeprefix("www.")
+        if host and host not in out:
+            out.append(host)
+    return out[:15]
+
+
+def score_answer(text: str, brand: str, domain: str, rivals: list) -> dict:
+    text = str(text or "")[:20000]
+    names = [brand] + rivals
+    prose = _URL.sub(" ", text)   # a name inside an address is a citation, not a mention
+    found = {n: _mentions(prose, n) for n in names}
+    order = sorted((first, n) for n, (count, first) in found.items() if count)
+    cites = _cited(text)
+    position = next((i + 1 for i, (_, n) in enumerate(order) if n == brand), None)
+    return {
+        "mentioned": found[brand][0] > 0,
+        "position": position,
+        "names_found": len(order),
+        "counts": {n: c for n, (c, _) in found.items()},
+        "cites": cites,
+        "brand_cited": bool(domain) and any(h == domain or h.endswith("." + domain) for h in cites),
+    }
+
+
+def _model_name() -> str:
+    try:
+        from api.config import get_effective_default_model
+        return str(get_effective_default_model() or "")[:80]
+    except Exception:
+        return ""
+
+
+def ask(body, llm) -> dict:
+    brand, domain, rivals = _vis_names(body)
+    prompt = _vis_prompt(body.get("prompt"))
+    if llm is None:
+        raise SeoError("No model is set up for the World, so there's nothing to ask")
+    try:
+        text = str(llm(VIS_SYSTEM, prompt) or "").strip()
+    except Exception as e:  # the model's own error, shortened; never a key
+        raise SeoError("The model didn't answer: " + (str(e).splitlines() or ["no reason given"])[0][:160])
+    if not text:
+        raise SeoError("The model gave an empty answer")
+    return {"prompt": prompt, "text": text[:20000], **score_answer(text, brand, domain, rivals)}
+
+
+def run_visibility(body) -> dict:
+    t0 = time.time()
+    brand, domain, rivals = _vis_names(body)
+    answers = body.get("answers")
+    if not isinstance(answers, list) or not answers:
+        raise SeoError("Ask the model at least one question first")
+    if len(answers) > VIS_MAX_PROMPTS:
+        raise SeoError(f"Ask {VIS_MAX_PROMPTS} questions at most")
+    rows = []
+    for a in answers:
+        if not isinstance(a, dict):
+            raise SeoError("Each answer needs its question and text")
+        text = str(a.get("text") or "")[:20000]
+        rows.append({"prompt": _vis_prompt(a.get("prompt")), "excerpt": text[:1200], **score_answer(text, brand, domain, rivals)})
+    asked = len(rows)
+    total = {n: sum(r["counts"][n] for r in rows) for n in [brand] + rivals}
+    all_mentions = sum(total.values())
+    pct = lambda part, whole: round(100 * part / whole) if whole else 0
+    positions = [r["position"] for r in rows if r["position"]]
+    table = [{"name": n, "you": n == brand, "visibility": pct(sum(1 for r in rows if r["counts"][n]), asked),
+              "share": pct(total[n], all_mentions), "mentions": total[n]} for n in [brand] + rivals]
+    return {
+        "kind": "visibility", "url": domain or brand, "brand": brand, "domain": domain, "competitors": rivals,
+        "model": str(body.get("model") or _model_name())[:80], "asked": asked,
+        "visibility": pct(sum(1 for r in rows if r["mentioned"]), asked),
+        "share": pct(total[brand], all_mentions),
+        "avg_position": round(sum(positions) / len(positions), 1) if positions else None,
+        "cited": pct(sum(1 for r in rows if r["brand_cited"]), asked) if domain else None,
+        "table": table, "answers": rows, "ms": int((time.time() - t0) * 1000),
+    }
+
+
 # --- History -----------------------------------------------------------------------------------------------------
 
 def _state_file() -> Path:
@@ -787,7 +927,7 @@ def forget(run_id) -> dict:
     return {"ok": True}
 
 
-def handle(body) -> tuple[dict, int]:
+def handle(body, llm=None) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
@@ -798,6 +938,10 @@ def handle(body) -> tuple[dict, int]:
             return {"ok": True, "run": _record(run_page(body.get("url")))}, 200
         if op == "speed":
             return {"ok": True, "run": _record(run_speed(body.get("url"), body.get("strategy")))}, 200
+        if op == "ask":
+            return {"ok": True, "answer": ask(body, llm)}, 200
+        if op == "visibility":
+            return {"ok": True, "run": _record(run_visibility(body))}, 200
         if op == "history":
             return {"runs": _read()}, 200
         if op == "forget":

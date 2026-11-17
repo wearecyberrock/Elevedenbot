@@ -3000,6 +3000,10 @@ label.aw-cmd-icon { cursor: pointer; }
 .seo-past { display: inline-flex; gap: 2px; }
 .seo-past .o-btn { font-size: 0.85em; padding: 2px 6px; }
 .seo-past.on .o-btn:first-child { border-color: var(--accent); }
+.seo-vis-in { display: grid; gap: 6px; margin-bottom: 6px; }
+.seo-vis-in textarea { resize: vertical; min-height: 44px; }
+.seo-you td { font-weight: 600; }
+.seo-answer { white-space: pre-wrap; max-height: 220px; overflow: auto; }
 /* end of the SEO checks */
 /* Booking pages (Cal.com · assimilated): event types, the editor, bookings. Tokens only; no motion of their own. */
 .book { display: flex; flex-direction: column; gap: 10px; min-height: 0; }

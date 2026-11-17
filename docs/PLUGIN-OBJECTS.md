@@ -68,6 +68,20 @@ starts a paid run.
 * **Speed.** Google's Lighthouse, through the free PageSpeed Insights API. The address goes to Google. Without a key,
   every keyless caller shares one daily quota, and on 2026-11-17 it was used up. A free key from Google in
   `PAGESPEED_API_KEY` gives the server its own quota. The key stays on the server.
+* **AI answers** (AI visibility):
+  * **What it asks:** the owner writes up to 8 questions a buyer would ask, the brand, up to 8 competitors and,
+    optionally, the site.
+  * **How it asks:** the World's own model (the owner's chosen model, no extra key) answers each question, one per
+    request, so a long run never waits on one connection. The system prompt never names the brand.
+  * **What it measures:**
+    * how often the brand is named;
+    * its share of all the tracked names;
+    * its average position among them;
+    * how often its own site is cited.
+  * **How it counts:** names are counted as whole words outside addresses. An address counts as a citation. The
+    server scores every answer again before keeping the run.
+  * **Trend:** earlier runs for the same brand show the trend.
+  * **Limit:** one model at a time, not several chat models side by side.
 * **Only public addresses are fetched.** `POST /api/world/seo` (`webui/api/world_seo.py`) resolves each host and
   refuses it if any of its addresses is private, loopback, link-local, multicast or reserved. It then connects to
   the address it checked, and checks every redirect the same way. One audit runs at a time, and three page or speed
@@ -79,6 +93,10 @@ starts a paid run.
 * **Checked:** in the built-in browser, on a scratch server running the real module.
   * The site audit and the one-page check ran against a sample site on this machine.
   * One live Lighthouse call reached Google and was refused for quota.
+  * AI answers ran twice with a stub model giving canned answers: the progress, the scores, the competitor table, the
+    answers and the trend.
+
+    A real model wasn't asked.
 * **Neither Open SEO is copied.** Both are MIT, but this is our own code, following their idea (`NOTICE.md`).
 
 ### The booking pages (Cal.com · assimilated)

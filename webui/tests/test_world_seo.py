@@ -242,7 +242,7 @@ def test_the_checks_list_is_whole():
 
 def test_the_route_the_catalog_and_the_card():
     routes = (ROOT / "api" / "routes.py").read_text(encoding="utf-8")
-    assert 'if parsed.path == "/api/world/seo":' in routes and "world_seo.handle(body)" in routes
+    assert 'if parsed.path == "/api/world/seo":' in routes and "world_seo.handle(body, llm=_llm_update_summary)" in routes
     spec = next(p for p in CATALOG["plugins"] if p["id"] == "open-seo")
     assert spec["native"] == "seo" and spec["licence"] == "MIT"
     notice = (ROOT.parent / "NOTICE.md").read_text(encoding="utf-8")
@@ -254,3 +254,69 @@ def test_the_route_the_catalog_and_the_card():
     assert "rel=\"noopener noreferrer\"" in card
     block = CSS[CSS.index("/* The SEO checks"):CSS.index("/* end of the SEO checks */")]
     assert "#" not in block and "animation" not in block and "transition" not in block
+
+
+# --- AI visibility (AI answers) ---
+
+def test_answers_are_scored_for_names_position_and_citations():
+    from api import world_seo as ws
+    s = ws.score_answer("Globex is popular. Try Acme (https://www.acme.com/pricing) too; Acme is cheaper. https://globex.io",
+                        "Acme", "acme.com", ["Globex", "Initech"])
+    assert s["counts"] == {"Acme": 2, "Globex": 1, "Initech": 0}, "a name inside an address is a citation, not a mention"
+    assert s["position"] == 2 and s["names_found"] == 2
+    assert s["cites"] == ["acme.com", "globex.io"] and s["brand_cited"] is True
+    assert ws.score_answer("acmeware and Acme-ish", "Acme", "", [])["counts"]["Acme"] == 1, "whole words only"
+    assert ws.score_answer("See https://shop.acme.com/x", "Acme", "acme.com", [])["brand_cited"] is True
+    assert ws.score_answer("See https://notacme.com", "Acme", "acme.com", [])["brand_cited"] is False
+
+
+def test_one_question_per_request_then_the_run_is_scored_again_and_kept(served):
+    from api import world_seo as ws
+    seen = []
+    def llm(system, user):
+        seen.append((system, user))
+        return {"Best widget maker?": "Acme leads; Globex is close. https://acme.com",
+                "Cheapest widgets?": "Globex, then Initech."}[user]
+    base = {"brand": "Acme", "domain": "https://www.Acme.com/", "competitors": "Globex, Initech\nglobex"}
+    answers = []
+    for q in ["Best widget maker?", "Cheapest widgets?"]:
+        out, code = ws.handle({"op": "ask", **base, "prompt": q}, llm=llm)
+        assert code == 200
+        answers.append({"prompt": out["answer"]["prompt"], "text": out["answer"]["text"]})
+    assert "Acme" not in seen[0][0], "the system prompt never names the brand"
+    out, code = ws.handle({"op": "visibility", **base, "answers": answers, "model": "test-model"})
+    assert code == 200
+    run = out["run"]
+    assert run["kind"] == "visibility" and run["domain"] == "acme.com" and run["competitors"] == ["Globex", "Initech"]
+    assert run["visibility"] == 50 and run["avg_position"] == 1 and run["cited"] == 50
+    assert run["share"] == 25, "Acme 1 of 4 tracked mentions"
+    assert [t["name"] for t in run["table"]] == ["Acme", "Globex", "Initech"] and run["table"][1]["visibility"] == 100
+    assert ws.handle({"op": "history"})[0]["runs"][0]["id"] == run["id"]
+    # the server scores the text it's given, not any score sent with it
+    forged = ws.handle({"op": "visibility", **base, "answers": [{"prompt": "Best widget maker?", "text": "Globex only.", "mentioned": True}]})[0]["run"]
+    assert forged["visibility"] == 0
+
+
+def test_ai_answers_refuse_bad_input_and_explain_a_missing_model(served):
+    from api import world_seo as ws
+    assert ws.handle({"op": "ask", "brand": "Acme", "prompt": "Best widget maker?"})[0]["error"].startswith("No model")
+    assert ws.handle({"op": "ask", "brand": "", "prompt": "Best widget maker?"}, llm=lambda s, u: "x")[1] == 400
+    assert ws.handle({"op": "ask", "brand": "Acme", "prompt": "x" * 301}, llm=lambda s, u: "x")[1] == 400
+    assert ws.handle({"op": "ask", "brand": "Acme", "prompt": "Best one?", "competitors": [f"C{i}" for i in range(9)]}, llm=lambda s, u: "x")[1] == 400
+    assert ws.handle({"op": "visibility", "brand": "Acme", "answers": [{"prompt": "Best one?", "text": "x"}] * 9})[1] == 400
+    def broken(system, user):
+        raise RuntimeError("upstream 529 overloaded\nsecret detail")
+    err = ws.handle({"op": "ask", "brand": "Acme", "prompt": "Best one?"}, llm=broken)[0]["error"]
+    assert err == "The model didn't answer: upstream 529 overloaded"
+
+
+def test_the_ai_answers_card_and_route():
+    root = Path(__file__).resolve().parents[1]
+    js = (root / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
+    routes = (root / "api" / "routes.py").read_text(encoding="utf-8")
+    assert "world_seo.handle(body, llm=_llm_update_summary)" in routes
+    assert "['visibility', 'AI answers']" in js and "function seoVisibility(obj)" in js
+    assert "op: 'ask', ...base, prompt: prompts[i]" in js and "op: 'visibility', ...base, answers" in js
+    catalog = json.loads((root / "static" / "assimilis-plugins.json").read_text(encoding="utf-8"))
+    seo = next(p for p in catalog["plugins"] if p["id"] == "open-seo")
+    assert "How often AI answers name you" in seo["does"]

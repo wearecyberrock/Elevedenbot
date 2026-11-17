@@ -18405,7 +18405,7 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/world/seo":
         # The SEO checks (Open SEO · assimilated): a site audit with its own crawler, one-page checks and Lighthouse.
         from api import world_seo
-        payload, status = world_seo.handle(body)
+        payload, status = world_seo.handle(body, llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/studio":

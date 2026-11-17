@@ -1051,3 +1051,17 @@ Branch `darnell/quantgent-maths`, on top of step 61. Details: `docs/QUANTGENT-PA
    * Nothing is promoted automatically.
 5. Check that the Desk's Strategy lab shows **Pattern evidence · recorded gold**, with Gold H1 and H4. It comes from
    `GET /api/quant/research/patterns`, owner only.
+
+## 63. The SEO checks get AI answers (added 2026-11-17)
+Branch `darnell/seo-ai-answers`, on top of step 62. No nginx change, no new package, no key.
+
+1. Pull, after step 62, and restart the World's server. `POST /api/world/seo` gains `ask` and `visibility`, and uses the
+   World's default model, the same one the update summary uses.
+2. The World's cache is now `0.48.44`.
+3. `cd webui && ./scripts/test.sh tests/test_world_seo.py tests/test_world_plugins.py -q`
+4. Check:
+   1. Open the Open SEO card's **AI answers** tab.
+   2. Give a brand, one competitor and two questions, then press **Ask the model**.
+   3. It reads "Asking 1 of 2…", then shows the scores and the answers. The model is billed as usual for two short
+      answers.
+
