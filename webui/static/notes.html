@@ -12,8 +12,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.17">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.17">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.18">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.18">
   <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,8 +37,8 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.48.17">
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.48.17">
+  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.48.18">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.48.18">
 </head>
 <body>
   <div class="aw-boot" id="awBoot" role="status" aria-label="Loading Assimilis World"><img src="brand/assimilis-eye-loading.svg" width="56" height="56" alt=""><span>Loading Assimilis World…</span></div>
@@ -174,7 +174,7 @@
     <form class="aw-cmd-bar" onsubmit="event.preventDefault();AssimilisWorld.commandSendOrStop()">
       <button type="button" class="aw-cmd-icon" title="Show or hide the conversation" aria-label="Show or hide the conversation" onclick="AssimilisWorld.toggleCommandPanel()"><span data-ic="chat"></span></button>
       <label class="aw-cmd-icon" title="Attach files" aria-label="Attach files"><span data-ic="clip"></span><input type="file" multiple hidden onchange="AssimilisWorld.stageFiles(this)"></label>
-      <button type="button" class="aw-cmd-icon" id="cmdMic" title="Speak instead of typing" aria-label="Voice input" aria-pressed="false" onclick="AssimilisWorld.toggleVoiceInput()"><span data-ic="mic"></span></button>
+      <button type="button" class="aw-cmd-icon" id="cmdMic" title="Speak instead of typing" aria-label="Voice input" aria-pressed="false" onclick="AssimilisWorld.toggleVoiceInput()"><span class="aw-orb" id="cmdOrb" aria-hidden="true"></span><span data-ic="mic"></span></button>
       <textarea id="cmdInput" rows="1" placeholder="Ask Assimilis, or say what to do…" aria-label="Ask Assimilis"
         oninput="AssimilisWorld.autosizeCommand()"
         onkeydown="AssimilisWorld.commandKey(event)"
@@ -214,7 +214,8 @@
       });
     }
   </script>
-  <script src="brand/assimilis-logo-live.js?v=0.48.17"></script>
-  <script src="assimilis-notes.js?v=0.48.17"></script>
+  <script src="brand/assimilis-logo-live.js?v=0.48.18"></script>
+  <script src="brand/assimilis-eye.js?v=0.48.18"></script>
+  <script src="assimilis-notes.js?v=0.48.18"></script>
 </body>
 </html>

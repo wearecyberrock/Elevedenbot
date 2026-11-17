@@ -63,8 +63,13 @@ Distinct six-digit hex colours still written by hand: `assimilis-notes.css` 149,
 with tokens and lists any that must stay (the brand art, for example).
 
 ## Components
+**The voice orb** (built): `webui/static/brand/assimilis-eye.js`, one file for the desktop's character and the
+World's prompt bar (`mount(host, { look: 'orb', hud: true, idleStill: true })`). Its states are idle, listening,
+thinking and speaking. Idle, it draws once and schedules no frames. It respects reduced motion and stops while hidden.
+The button around it keeps its label ("Voice input"), and the plain mic icon stays if the script can't load.
+
 To be built once in 8.2 and used everywhere: buttons, inputs, cards, navigation, modals, toasts, tables, charts,
-empty states, loading states (the eye indicators) and the voice orb.
+empty states and loading states (the eye indicators).
 
 ## Screenshots
 None yet. They come with 8.2, a screenshot of each screen before and after.

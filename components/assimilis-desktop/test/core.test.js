@@ -105,7 +105,7 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   assert.equal(pkg.build.win.artifactName, 'Assimilis-Setup.${ext}');                         // the download link's file name
   assert.equal(pkg.build.publish, null);                                                     // CI publishes, not the builder
   assert.ok(fs.existsSync(path.join(ROOT, 'package-lock.json')));
-  const all = ['main.js', 'preload.js', 'lib/core.js', 'lib/brain.js', 'lib/hands.js', 'app/eye.js', 'app/buddy.js', 'app/quick.js', 'app/setup.js'].map(read).join('\n');
+  const all = ['main.js', 'preload.js', 'lib/core.js', 'lib/brain.js', 'lib/hands.js', '../../webui/static/brand/assimilis-eye.js', 'app/buddy.js', 'app/quick.js', 'app/setup.js'].map(read).join('\n');
   assert.ok(!/roamies|gg-agent|AGPL/i.test(all));
 });
 

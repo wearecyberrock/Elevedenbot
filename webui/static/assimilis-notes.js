@@ -283,6 +283,7 @@
     }
     if (mascotCtrl) { mascotCtrl.setThinking(busy); mascotCtrl.setAssimilating(assimilating); }
     if (logoCtrl) logoCtrl.setThinking(busy);
+    try { orbSync(); } catch (_) {}
     if (assimilating && !assimilateTimer) {
       assimilateTimer = setInterval(() => { if (mascotCtrl && !document.hidden) mascotCtrl.setAssimilating(true); }, 4000);
     } else if (!assimilating && assimilateTimer) {
@@ -4083,6 +4084,44 @@
     voiceInput.active = on;
     const btn = document.getElementById('cmdMic');
     if (btn) { btn.classList.toggle('recording', on); btn.title = on ? 'Stop and use what I said' : 'Speak instead of typing'; btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    orbSync();
+  }
+
+  // ---- The helper's voice orb (DAOP 6.3 and 8.3) ----
+  // The mic button carries the Assimilis eye (brand/assimilis-eye.js, the same file as the desktop's character) with
+  // its HUD rings. It listens while the mic is on, speaks while a reply is read aloud and thinks while any AI Brain
+  // works. Idle, it is still and schedules no frames. Without the eye script the plain mic icon stays.
+  var helperOrb = null, orbSpeaking = false;
+  function orbStateNow() {
+    if (voiceInput.active) return 'listening';
+    if (orbSpeaking) return 'speaking';
+    if ((state.objects || []).some((o) => o && o.type === 'ai' && o.busy)) return 'thinking';
+    return 'idle';
+  }
+  function orbSync() {
+    if (typeof document === 'undefined' || !document.getElementById) return '';
+    const btn = document.getElementById('cmdMic');
+    const now = orbStateNow();
+    if (btn) btn.dataset.orb = now;
+    if (!helperOrb && typeof window !== 'undefined' && window.AssimilisEye) {
+      const host = document.getElementById('cmdOrb');
+      if (host) {
+        helperOrb = window.AssimilisEye.mount(host, { look: 'orb', hud: true, idleStill: true });
+        const svg = host.querySelector && host.querySelector('svg');
+        if (svg) svg.setAttribute('aria-hidden', 'true');
+        if (btn) btn.classList.add('aw-orb-on');
+      }
+    }
+    if (helperOrb) {
+      helperOrb.setThinking(now === 'thinking');
+      helperOrb.setMood(now === 'listening' || now === 'speaking' ? now : '');
+    }
+    return now;
+  }
+  function orbSpeak(on) { orbSpeaking = !!on; orbSync(); }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => orbSync());
+    else setTimeout(() => orbSync(), 0);
   }
   function addSpokenText(text) {
     const input = document.getElementById('cmdInput');
@@ -4208,6 +4247,8 @@
       const say = new SpeechSynthesisUtterance(text);
       say.rate = Math.min(2, Math.max(0.5, Number(prefs.tts_rate) || 1));
       say.pitch = Math.min(2, Math.max(0, Number(prefs.tts_pitch) || 1));
+      say.onstart = () => orbSpeak(true);
+      say.onend = say.onerror = () => orbSpeak(false);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(say);
     } catch (_) {}

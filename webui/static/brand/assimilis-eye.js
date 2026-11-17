@@ -1,10 +1,13 @@
-/* The floating character on the desktop: the Assimilis eye (owner, 2026-11-15: "keep it as eyes and variations").
+/* The Assimilis eye: the desktop's floating character and the World's voice orb (owner, 2026-11-15: "keep it as
+   eyes and variations"). One file for both (DAOP 6.3 and 8.3): the desktop copies it with `npm run sync-brand`.
    The logo's square magenta eye in its white frame, with the green pixel cloud around it (brand rules, AGENTS.md 6).
    It watches the cursor, blinks, and its pixels show what it is doing:
      idle: a slow orbit · thinking: faster, wider drift · listening: pulsing in · speaking: the iris beats
      working: the pixels pull into a tight ring · happy: a burst out and back · surprised: wide open
      concerned: a magenta glow · sleepy: half-closed lids, slow.
    Looks (Tray > Look): classic (framed eye), orb (a glowing iris, no frame), pixel (a chunky 8-bit eye).
+   opts.idleStill (the World's voice orb): when nothing is happening it draws once and schedules no frames, so an
+   idle orb costs nothing; any change of state wakes it.
    Own code. Plain script; CSP "script-src 'self'" safe; respects prefers-reduced-motion; no frames while hidden. */
 (function () {
   'use strict';
@@ -139,12 +142,15 @@
         p.el.setAttribute('opacity', sleepy ? '0.35' : '1');
       }
     }
+    // Nothing to animate: the boot is over, no mood, not thinking, no blink or burst still running.
+    const still = () => opts.idleStill && boot >= 1 && !thinking && !mood && blink <= 0 && burst <= 0;
     function frame_(now) {
       raf = 0;
       if (!visible()) { last = 0; return; }
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
       last = now;
       draw(dt);
+      if (still()) { last = 0; return; }
       if (!reduced()) raf = requestAnimationFrame(frame_);
     }
     function wake() { if (!raf && visible()) raf = requestAnimationFrame(frame_); }
@@ -162,6 +168,7 @@
       get style() { return style; },
       get thinking() { return thinking; },
       get mood() { return mood; },
+      get running() { return !!raf; },
       wake,
       reboot() { boot = 0; wake(); }
     };
