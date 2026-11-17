@@ -3137,6 +3137,8 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .comm-badges .b-wait { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
 .comm-badges .b-hunt { background: var(--accent2); }
 .comm-badges em { font-style: normal; text-transform: capitalize; }
+.comm-badges .comm-ch { text-transform: none; color: var(--accent2); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; }
+.comm-queue-sum { position: sticky; top: 0; z-index: 1; padding: 6px 10px; font-size: 0.74em; color: var(--muted); background: var(--panel, var(--bg)); border-bottom: 1px solid var(--line); }
 .comm-conv { display: flex; flex-direction: column; min-height: 0; }
 .comm-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .comm-state { font-size: 0.76em; color: var(--muted); padding: 4px 10px; border-bottom: 1px solid var(--line); }

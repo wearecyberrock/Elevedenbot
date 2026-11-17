@@ -42,7 +42,7 @@ class AdapterTests(unittest.TestCase):
         listed = adapters.channels()
         self.assertEqual([c['id'] for c in listed[:3]], ['whatsapp','gmail','webchat'])
         self.assertTrue(all(c['status']=='live' for c in listed[:3]))
-        self.assertEqual([c['id'] for c in listed[3:]], ['telegram','discord','slack','signal','matrix','teams'])
+        self.assertEqual([c['id'] for c in listed[3:]], ['telegram','discord','slack','signal','matrix','teams','outlook','chatwoot'])
         self.assertTrue(all(c['status']=='coming_soon' and c['capabilities']==[] for c in listed[3:]))
         self.assertIn('send_text', listed[0]['capabilities'])
         for coming in adapters.REGISTRY[3:]:

@@ -2835,7 +2835,7 @@
     if (type === 'comms') {
       return Object.assign(base, {
         title: (extra && extra.title) || 'Inbox',
-        commAccount: '', commConv: '', commFilter: 'all', commQuery: '',
+        commAccount: '', commConv: '', commConvAccount: '', commFilter: 'all', commQuery: '',
         ports: (extra && extra.ports) || { out: { mode: 'out', label: 'INBOX', side: 'right', top: 12, title: 'Conversations and who needs a person, as text' } }
       }, extra || {});
     }
@@ -7248,6 +7248,11 @@
   // ==========================================================================
   const commRt = new Map();       // objId -> live inbox data (never saved: customer messages stay on the server)
   const COMM_STAGES = ['new', 'interested', 'quoted', 'won', 'repeat', 'lost'];
+  // DAOP phase 5: "All channels" is one queue across every connected account (wahgwan/queue). Who needs a person comes
+  // first, and each row keeps its own account, so opening, hunting and replying go back the way the message came.
+  const COMM_ALL = '*';
+  function commAcct(obj) { return obj.commAccount === COMM_ALL ? (obj.commConvAccount || '') : obj.commAccount; }
+  function commChannelName(d, id) { const c = (d.channels || []).find((x) => x.id === id); return c ? c.name : (id || ''); }
 
   async function acctFetch(path, body, method) {
     const m = method || (body !== undefined ? 'POST' : 'GET');
@@ -7276,12 +7281,20 @@
       const [acc, ch] = await Promise.all([acctFetch('wahgwan/accounts'), acctFetch('wahgwan/channels').catch(() => ({ channels: [] }))]);
       d.accounts = acc.accounts || [];
       d.channels = ch.channels || [];
-      if (!obj.commAccount || !d.accounts.some((a) => a.id === obj.commAccount)) obj.commAccount = d.accounts[0] ? d.accounts[0].id : '';
+      const known = obj.commAccount === COMM_ALL ? d.accounts.length > 1 : d.accounts.some((a) => a.id === obj.commAccount);
+      if (!obj.commAccount || !known) obj.commAccount = d.accounts.length > 1 ? COMM_ALL : (d.accounts[0] ? d.accounts[0].id : '');
       d.desk = await acctFetch('wahgwan/desk').then((x) => x.desk).catch(() => null);
-      d.chats = obj.commAccount ? (await acctFetch('wahgwan/chats?account_id=' + encodeURIComponent(obj.commAccount))).chats || [] : [];
+      if (obj.commAccount === COMM_ALL) {
+        const q = (await acctFetch('wahgwan/queue')).queue || {};
+        d.chats = q.conversations || [];
+        d.queue = { total: q.total || 0, needs: q.needs_person || 0, channels: q.channels || {} };
+      } else {
+        d.chats = obj.commAccount ? (await acctFetch('wahgwan/chats?account_id=' + encodeURIComponent(obj.commAccount))).chats || [] : [];
+        d.queue = null;
+      }
       d.status = 'ok';
       d.error = '';
-      if (obj.commConv) await commOpen(obj, obj.commConv, true);
+      if (obj.commConv) await commOpen(obj, obj.commConv, true, obj.commConvAccount);
     } catch (e) {
       d.status = e.status === 401 || e.status === 404 || e instanceof TypeError ? 'offline' : 'error';
       d.error = e.message || String(e);
@@ -7290,11 +7303,15 @@
     propagateDownstreamFrom(obj.id);
   }
 
-  async function commOpen(obj, convId, quiet) {
+  async function commOpen(obj, convId, quiet, accountId) {
     const d = commData(obj);
     obj.commConv = convId;
+    if (obj.commAccount === COMM_ALL) {
+      const row = (d.chats || []).find((c) => c.conversation_id === convId && (!accountId || c.account_id === accountId));
+      obj.commConvAccount = accountId || (row && row.account_id) || '';
+    } else obj.commConvAccount = '';
     try {
-      d.chat = (await acctFetch('wahgwan/chat?account_id=' + encodeURIComponent(obj.commAccount) + '&conversation_id=' + encodeURIComponent(convId))).chat;
+      d.chat = (await acctFetch('wahgwan/chat?account_id=' + encodeURIComponent(commAcct(obj)) + '&conversation_id=' + encodeURIComponent(convId))).chat;
       d.chatError = '';
     } catch (e) { d.chat = null; d.chatError = e.message || String(e); }
     if (!quiet) updateCommDom(obj);
@@ -7326,6 +7343,7 @@
     const live = (d.channels || []).filter((c) => c.status === 'live').map((c) => c.name);
     const soon = (d.channels || []).filter((c) => c.status !== 'live').map((c) => c.name);
     const chip = (k, label, n) => `<button class="sm-chip${f === k ? ' on' : ''}" style="--c:var(--accent2)" onclick="AssimilisWorld.commSet('${obj.id}','commFilter','${k}')"><i></i>${escHtml(label)}${n != null ? ' ' + n : ''}</button>`;
+    const all = obj.commAccount === COMM_ALL;
     const chat = d.chat && d.chat.conversation_id === obj.commConv ? d.chat : null;
     const h = commHandoff(d, chat);
     const canReply = h && h.ai_paused && !h.assignee_id;
@@ -7347,20 +7365,20 @@
       </div>` : `<div class="mpu-empty">${d.chatError ? escHtml(d.chatError) : 'Pick a conversation.'}</div>`;
     return `<div class="comm-shell">
       <div class="o-toolbar">
-        <select onchange="AssimilisWorld.commSet('${obj.id}','commAccount',this.value)" aria-label="Account">${d.accounts.map((a) => `<option value="${escHtml(a.id)}" ${a.id === obj.commAccount ? 'selected' : ''}>${escHtml(a.label || a.name || a.id)} · ${escHtml(a.channel || '')}</option>`).join('') || '<option>No accounts yet</option>'}</select>
+        <select onchange="AssimilisWorld.commSet('${obj.id}','commAccount',this.value)" aria-label="Account">${d.accounts.length > 1 ? `<option value="${COMM_ALL}" ${all ? 'selected' : ''}>All channels · one queue</option>` : ''}${d.accounts.map((a) => `<option value="${escHtml(a.id)}" ${a.id === obj.commAccount ? 'selected' : ''}>${escHtml(a.label || a.name || a.id)} · ${escHtml(a.channel || '')}</option>`).join('') || '<option>No accounts yet</option>'}</select>
         <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find a customer" value="${escHtml(obj.commQuery || '')}" onkeydown="if(event.key==='Enter')AssimilisWorld.commSet('${obj.id}','commQuery',this.value)"></span>
         <span class="aw-spacer"></span>
         <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.commRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
       </div>
       <div class="comm-chips">${chip('all', 'All', sum.total)}${chip('waiting', 'Needs a person', sum.waiting)}${chip('hunt', 'Hunting', sum.hunting)}${COMM_STAGES.filter((s) => sum.byStage[s]).map((s) => chip(s, s[0].toUpperCase() + s.slice(1), sum.byStage[s])).join('')}</div>
       <div class="comm-split">
-        <div class="comm-list">${chats.map((c) => `<button class="comm-row${c.conversation_id === obj.commConv ? ' on' : ''}" onclick="AssimilisWorld.commOpen('${obj.id}','${encodeURIComponent(c.conversation_id)}')">
+        <div class="comm-list">${all && d.queue ? `<div class="comm-queue-sum">${d.queue.total} conversations · ${d.queue.needs} need a person · ${escHtml(Object.entries(d.queue.channels).map(([k, v]) => commChannelName(d, k) + ' ' + v).join(', ') || 'no channels yet')}</div>` : ''}${chats.map((c) => `<button class="comm-row${c.conversation_id === obj.commConv && (!all || c.account_id === obj.commConvAccount) ? ' on' : ''}" onclick="AssimilisWorld.commOpen('${obj.id}','${encodeURIComponent(c.conversation_id)}','${encodeURIComponent(c.account_id || '')}')">
             <span class="biz-avatar">${escHtml(String(c.name || c.address || '?').slice(0, 1).toUpperCase())}</span>
             <span class="biz-main"><b>${escHtml(c.name || c.address || c.conversation_id)}</b><span>${escHtml(c.last_text || '')}</span></span>
-            <span class="comm-badges">${c.ai_paused ? '<i class="b-wait" title="Needs a person"></i>' : ''}${c.hunt ? '<i class="b-hunt" title="Hunting"></i>' : ''}<em>${escHtml(c.stage || '')}</em></span></button>`).join('') || '<div class="mpu-empty">No conversations here.</div>'}</div>
+            <span class="comm-badges">${all ? `<em class="comm-ch" title="${escHtml(c.account_label || '')}">${escHtml(commChannelName(d, c.channel))}</em>` : ''}${c.ai_paused ? '<i class="b-wait" title="Needs a person"></i>' : ''}${c.hunt ? '<i class="b-hunt" title="Hunting"></i>' : ''}<em>${escHtml(c.stage || '')}</em></span></button>`).join('') || '<div class="mpu-empty">No conversations here.</div>'}</div>
         <div class="comm-conv">${conv}</div>
       </div>
-      <div class="o-foot"><span>Channels live: ${escHtml(live.join(', ') || 'none yet')}${soon.length ? ' · coming: ' + escHtml(soon.join(', ')) : ''}</span><span class="aw-spacer"></span>${(d.accounts.find((a) => a.id === obj.commAccount) || {}).channel === 'webchat' ? `<button class="o-btn" onclick="AssimilisWorld.commWidgetCode('${obj.id}')" title="Code to put the chat bubble on your website">Website code</button>` : ''}<a class="o-btn" href="/wahgwan" target="_blank" rel="noopener" title="Phones, bots, AI behaviour, policies, team and exports">Wha Gwan settings</a></div>
+      <div class="o-foot"><span>Channels live: ${escHtml(live.join(', ') || 'none yet')}${soon.length ? ' · coming: ' + escHtml(soon.join(', ')) : ''}</span><span class="aw-spacer"></span>${(d.accounts.find((a) => a.id === commAcct(obj)) || {}).channel === 'webchat' ? `<button class="o-btn" onclick="AssimilisWorld.commWidgetCode('${obj.id}')" title="Code to put the chat bubble on your website">Website code</button>` : ''}<a class="o-btn" href="/wahgwan" target="_blank" rel="noopener" title="Phones, bots, AI behaviour, policies, team and exports">Wha Gwan settings</a></div>
     </div>`;
   }
 
@@ -7381,8 +7399,8 @@
     const s = commSummary(obj);
     const d = commData(obj);
     if (d.status !== 'ok') return 'Inbox not loaded.';
-    return `Inbox: ${s.total} conversations, ${s.waiting} need a person, ${s.hunting} hunting. By stage: ${Object.entries(s.byStage).map(([k, v]) => k + ' ' + v).join(', ') || 'none'}.\n` +
-      (d.chats || []).slice(0, 20).map((c) => `- ${c.name || c.address}: "${String(c.last_text || '').slice(0, 80)}" (${c.stage || 'new'}${c.ai_paused ? ', needs a person' : ''})`).join('\n');
+    return `Inbox${obj.commAccount === COMM_ALL ? ' (all channels, one queue)' : ''}: ${s.total} conversations, ${s.waiting} need a person, ${s.hunting} hunting. By stage: ${Object.entries(s.byStage).map(([k, v]) => k + ' ' + v).join(', ') || 'none'}.\n` +
+      (d.chats || []).slice(0, 20).map((c) => `- ${c.name || c.address}${c.channel ? ' [' + commChannelName(d, c.channel) + ']' : ''}: "${String(c.last_text || '').slice(0, 80)}" (${c.stage || 'new'}${c.ai_paused ? ', needs a person' : ''})`).join('\n');
   }
 
   // ==========================================================================
@@ -17089,18 +17107,18 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     commRefresh(id) { const o = getObject(id); if (o) commRefresh(o); },
     commWidgetCode(id) {
-      const o = getObject(id); if (!o || !o.commAccount) return;
-      const code = `<script src="${location.origin}/assimilis-api/v1/wahgwan/webchat/widget.js" data-account="${o.commAccount}" data-title="Chat with us" defer></script>`;
+      const o = getObject(id); if (!o || !commAcct(o)) return;
+      const code = `<script src="${location.origin}/assimilis-api/v1/wahgwan/webchat/widget.js" data-account="${commAcct(o)}" data-title="Chat with us" defer></script>`;
       try { navigator.clipboard.writeText(code); toast('Website code copied: paste it before </body> on your site'); }
       catch (_) { window.prompt('Paste this before </body> on your website:', code); }
     },
     commSet(id, key, value) {
       const o = getObject(id); if (!o || !['commAccount', 'commFilter', 'commQuery'].includes(key)) return;
       o[key] = String(value || '');
-      if (key === 'commAccount') { o.commConv = ''; commRefresh(o); } else updateCommDom(o);
+      if (key === 'commAccount') { o.commConv = ''; o.commConvAccount = ''; commRefresh(o); } else updateCommDom(o);
       saveWorld();
     },
-    async commOpen(id, conv) { const o = getObject(id); if (!o) return; o.commMsg = ''; o.commDraft = ''; await commOpen(o, decodeURIComponent(conv)); saveWorld(); },
+    async commOpen(id, conv, acct) { const o = getObject(id); if (!o) return; o.commMsg = ''; o.commDraft = ''; await commOpen(o, decodeURIComponent(conv), false, acct ? decodeURIComponent(acct) : ''); saveWorld(); },
     async commHandoffAct(id, action) {
       const o = getObject(id); if (!o) return;
       const d = commData(o); const chat = d.chat; if (!chat || !chat.bot_id) { toast('This conversation has no AI bot to take over from'); return; }
@@ -17122,11 +17140,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         o.commMsg = 'Queued. Delivery shows on the message.'; o.commMsgOk = true; o.commDraft = ''; o.commRequest = '';
         if (ta) { ta.value = ''; ta.blur(); }
       } catch (e) { o.commMsg = e.message || String(e); o.commMsgOk = false; if (ta) ta.blur(); }
-      await commOpen(o, chat.conversation_id);
+      await commOpen(o, chat.conversation_id, false, o.commConvAccount);
     },
     async commHunt(id, on) {
       const o = getObject(id); if (!o) return; const chat = commData(o).chat; if (!chat) return;
-      try { await acctFetch('wahgwan/hunt', { account_id: o.commAccount, conversation_id: chat.conversation_id, on: Boolean(on) }); } catch (e) { toast(e.message || String(e)); }
+      try { await acctFetch('wahgwan/hunt', { account_id: commAcct(o), conversation_id: chat.conversation_id, on: Boolean(on) }); } catch (e) { toast(e.message || String(e)); }
       await commRefresh(o);
     },
     // The AI drafts a reply from the conversation and what Assimilis remembers about the customer.
