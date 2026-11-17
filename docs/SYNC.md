@@ -29,21 +29,43 @@ same thing is decided and tested in the first sync slice". This is that slice, f
 |---|---|
 | Different objects changed on each device | Both changes stay |
 | Different fields of one object (moved here, renamed there) | Both changes stay, field by field |
-| The same layout field (position, size, layer) changed on both | The newer save's value, no copy |
-| The same content field (text, title, settings…) changed on both | The newer save's version stays in place. The other version is kept as a copy beside it, titled "… (other version)", and the World says so |
+| The same layout field (position, size, layer) changed on both | The value from the device that edited the object later, no copy |
+| The same content field (text, title, settings…) changed on both | The version edited later stays in place. The other version is kept as a copy beside it, titled "… (other version)", and the World says so |
 | Deleted on one device, changed on the other | The change wins: the object stays, with the change |
 | Deleted on one device, untouched on the other | It's deleted |
 | Made on one device | It's added |
 
 * **Why keep a copy rather than pick one:** a note typed on a phone in a tunnel shouldn't vanish because the laptop
   saved later. The copy is an ordinary object, so the owner keeps one, merges by hand or deletes it.
-* **"Newer"** means the later save, by each device's clock. A skewed clock only changes which version stays in
-  place, and the other is still kept.
+* **"Newer"** means the object that was edited later, by each device's clock (see "A per-object edit time" below).
+  A skewed clock only changes which version stays in place, and the other is still kept.
 * **No duplicate copies:** a copy's id comes from the version it holds. Two devices settling the same clash make the
   same copy.
 * **To merge by field,** the agreed copy now also keeps one fingerprint per field of each object and group. An
   agreed copy saved by an older World has no field fingerprints. Then a clash falls back to the newer save, without
   a copy, until the next save.
+
+## A per-object edit time (second slice, 2026-11-17)
+The first slice judged "newer" by save: a device that saved last won the in-place spot for every clash, even for an
+object it had edited hours before the other device did. Now each object and group has its own edit time.
+
+* **Where it's kept:** in the canvas itself, as `edits.objects[id]` and `edits.groups[id]`. Each is
+  `{ t: time, h: fingerprint }`. The objects themselves are unchanged, so their fingerprints and the agreed copy
+  are the same as before.
+* **When it's set:** at every save, the World compares each object with its stamp. An object whose fingerprint
+  moved was edited now. One that didn't keeps its time (`stampEdits`, in the "Sync merge" block).
+* **In a merge:** a clash on one object is settled by the two edit times of that object. The merged canvas carries
+  each object's time from whichever device made that version. An object merged field by field takes the later of
+  the two. A kept "(other version)" copy is as old as the version it holds.
+* **Older Worlds and older canvases:**
+  * A canvas saved before this slice has no stamps. Its objects take the time of its last save, not "now", so
+    opening it in a new World doesn't make everything look freshly edited.
+  * A stamp that no longer matches its object (an older World edited it and kept the stale stamp) is ignored.
+    That object's time is then the time its canvas was saved, which is the first slice's rule.
+  * Two edits at the very same millisecond also fall back to the newer save.
+* **The server** stores the canvas as text and never changes it, so it needed no change (`api/world_canvas.py`).
+* **Cost:** stamping a canvas of 1,000 objects (2 MB) takes about 7 ms on this Mac (Node, 2026-11-17), next to
+  about 3.5 ms for the save's own `JSON.stringify`. Saves are already debounced.
 
 ## Offline
 * The latest canvas stays queued while the device is offline or the server is down.
@@ -68,16 +90,49 @@ same thing is decided and tested in the first sync slice". This is that slice, f
 | An edit beats a delete, either way round | Both deleted objects come back, with the other device's edit |
 | Deleting an untouched object | It stays deleted |
 | Offline edits after a reload | They still reach the phone |
+| The object edited later stays, even when the other device saved last | The phone's later edit stays in place though the laptop saved after it; the laptop's is the copy, stamped with its own earlier time |
+| The later move wins, even when the other device saved last | The phone's position, no copy |
+| An edit time survives a sync it had no part in | The laptop syncs a different object; the phone's object keeps the phone's edit time on both |
+| A World from before edit times | It saves no stamps; the clash falls back to the newer save and both versions are still kept |
+| A canvas saved before edit times | Its objects are stamped with its last save, a changed or new object with now, and an unchanged one keeps its stamp |
 
-Each test ends with both devices and the server holding the same canvas.
+Each test ends with both devices and the server holding the same canvas and the same edit time for every object.
 
 ## Not in this slice
 * **Link keys between separate Assimilis installs** (6.2: "given a link key, any two can message each other…").
   Today, devices share a canvas through one server, with one owner's sign-in.
-* **Memory sync** (Phase 7: "including edits and deletes"): memories have their own store and API.
+* **Memory sync** (Phase 7: "including edits and deletes"): looked at on 2026-11-17 and not built, because it
+  needs decisions first. See "Memory sync: questions for Shakir" below.
 * **The phone:** no phone app yet. A phone uses the World in its browser, which gets this slice.
-* **A per-object edit time:** "newer" is per save, not per object. A device that saved later, but edited this object
-  earlier, still wins the in-place spot. The other version is kept, so nothing is lost, but the order can surprise.
+* **A per-field edit time:** "newer" is per object, not per field. When two devices change different content
+  fields of one object, both changes stay (the field merge), so a field time would only matter for a clash on the
+  same field, where the object's time already decides.
+* **Clock skew:** edit times come from each device's own clock. Nothing corrects a device whose clock is wrong.
 * **Ink strokes and wires** merge whole (they have no fields worth merging).
 * **A real browser going offline and back** wasn't run. The two-device test covers the merge and the server.
   String checks cover the retry and the `online` listener.
+
+## Memory sync: questions for Shakir (2026-11-17)
+What the code does today (`webui/api/world_memory.py`, and the World's calls to `/api/world/memory`):
+* Every memory store is one file on the server. No device keeps a copy. The World, the desktop app and a phone's
+  browser all read and write that one store through the API.
+* So between devices that share one server there's nothing to sync: a memory added, pinned or forgotten on one is
+  already what the others see. Offline, a device can't read or write memory at all.
+* A memory can be added, pinned and forgotten. Its text can't be edited. A forgotten memory leaves no trace, and
+  entries have a created time but no changed time.
+
+Memory sync only means something once there's a second copy. Each way of getting one is a design choice:
+1. **Which second copy comes first?**
+   * A copy on each device, so memory works offline (6.2: "works on its own and keeps working offline"). Where
+     would it live: the browser's IndexedDB, or only the desktop app's files? A phone browser can lose IndexedDB.
+   * Or a copy on each separate install (the Mac app's own server and the VPS). That is the link-key design, which
+     is yours.
+2. **Does forgetting beat an edit?** For canvases the rule is "an edit beats a delete", because a note someone
+   still wanted shouldn't vanish. A memory may be forgotten on purpose (a wrong fact, something private). My
+   suggestion: for memories, forgetting wins, and stays won on every device.
+3. **Should a memory's text be editable?** Phase 7 says sync "including edits", but today only the pin can change.
+   If yes, the same question as canvases follows: when two devices edit one memory, keep the later one and the
+   other as a second memory?
+
+What any answer needs, and isn't built: a changed time on each entry, a record of what was forgotten and when (so a
+forget reaches a device that was offline), and a "what changed since" call. These are small once the answers are in.

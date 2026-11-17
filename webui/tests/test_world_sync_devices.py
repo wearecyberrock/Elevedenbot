@@ -21,7 +21,7 @@ const keys = src.match(/const SYNC_KEYS = \[[^\]]*\];/)[0];
 const start = src.indexOf('  // ---- Sync merge (DAOP 6.2');
 const end = src.indexOf('  // ---- Sync merge: end.');
 const api = new Function(keys + src.slice(start, end) +
-  'return { syncBaseOf, reconcileCanvas, differsFromBase, sameLists };')();
+  'return { syncBaseOf, reconcileCanvas, differsFromBase, sameLists, stampEdits };')();
 require('readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const { fn, args } = JSON.parse(line);
   let out;
@@ -63,11 +63,16 @@ class Device:
         self.pending = None
         self.online = True
         self.kept_both = []
+        self.stamps = True          # False: a World from before edit times (it saves no stamps)
 
-    # Editing: every local save queues the latest canvas for the server (the World's scheduleServerSync).
+    # Editing: every local save stamps what changed and queues the latest canvas for the server (the World's
+    # saveWorld and scheduleServerSync).
     def edit(self, change):
         change(self.canvas)
-        self.canvas['savedAt'] = self.t.now()
+        now = self.t.now()
+        if self.stamps:
+            self.canvas = self.t.bridge('stampEdits', self.canvas, now)
+        self.canvas['savedAt'] = now
         self.pending = json.dumps(self.canvas)
 
     def obj(self, oid):
@@ -151,6 +156,10 @@ class TwoDeviceSyncTests(unittest.TestCase):
         server = json.loads(self.server({'op': 'get', 'id': 'default'})[0]['data'])
         self.assertTrue(self.bridge('sameLists', self.a.canvas, self.b.canvas), (self.a.canvas, self.b.canvas))
         self.assertTrue(self.bridge('sameLists', self.a.canvas, server))
+        if self.a.stamps and self.b.stamps:                       # and the same edit time for every object
+            self.assertEqual(self.a.canvas['edits'], self.b.canvas['edits'])
+            self.assertEqual(self.a.canvas['edits'], server['edits'])
+            self.assertEqual(set(self.a.canvas['edits']['objects']), {o['id'] for o in self.a.canvas['objects']})
 
     def settle(self):
         for d in (self.a, self.b, self.a, self.b):
@@ -233,6 +242,74 @@ class TwoDeviceSyncTests(unittest.TestCase):
         self.a.online = True
         self.settle()
         self.assertEqual(self.b.obj('n1')['text'], 'typed offline, then the tab was closed')
+
+    # ---- A per-object edit time (sync's second slice): "newer" is judged for each object, not for each save.
+    def test_the_object_edited_later_stays_even_when_the_other_device_saved_last(self):
+        self.a.online = False
+        self.a.edit(lambda c: c['objects'][0].update(text='the laptop version, typed first'))
+        self.b.edit(lambda c: c['objects'][0].update(text='the phone version, typed second'))
+        self.b.sync()
+        self.a.edit(lambda c: c['objects'][2].update(text='n3, so the laptop saved last'))
+        self.assertGreater(self.a.canvas['savedAt'], self.b.canvas['savedAt'])
+        self.a.online = True
+        self.settle()
+        self.assertEqual(self.b.obj('n1')['text'], 'the phone version, typed second')
+        copies = [o for o in self.a.canvas['objects'] if o.get('conflictOf') == 'n1']
+        self.assertEqual([c['text'] for c in copies], ['the laptop version, typed first'])
+        self.assertEqual(self.b.obj('n3')['text'], 'n3, so the laptop saved last')
+        # The copy is as old as the version it holds, and n1 is as new as the phone's edit.
+        edits = self.a.canvas['edits']['objects']
+        self.assertLess(edits[copies[0]['id']]['t'], edits['n1']['t'])
+
+    def test_the_later_move_wins_even_when_the_other_device_saved_last(self):
+        self.a.online = False
+        self.a.edit(lambda c: c['objects'][0].update(x=100))
+        self.b.edit(lambda c: c['objects'][0].update(x=900))             # moved later
+        self.b.sync()
+        self.a.edit(lambda c: c['objects'][1].update(text='the laptop saves last'))
+        self.a.online = True
+        self.settle()
+        self.assertEqual(self.a.obj('n1')['x'], 900)
+        self.assertEqual(len(self.a.canvas['objects']), 3)
+
+    def test_an_edit_time_survives_a_sync_it_had_no_part_in(self):
+        self.b.edit(lambda c: c['objects'][0].update(text='phone edit'))
+        self.b.sync()
+        at = self.b.canvas['edits']['objects']['n1']['t']
+        self.a.edit(lambda c: c['objects'][1].update(text='laptop edit, later'))
+        self.settle()
+        self.assertEqual(self.a.canvas['edits']['objects']['n1']['t'], at)
+        self.assertGreater(self.a.canvas['edits']['objects']['n2']['t'], at)
+
+    def test_a_world_from_before_edit_times_falls_back_to_the_newer_save(self):
+        self.b.stamps = False
+        self.b.canvas.pop('edits', None)                                 # an older World keeps no stamps
+        self.a.online = False
+        self.a.edit(lambda c: c['objects'][0].update(text='the laptop version'))
+        self.b.edit(lambda c: c['objects'][0].update(text='the phone version'))     # saved later, no stamps
+        self.b.sync()
+        self.a.online = True
+        for d in (self.a, self.b, self.a, self.b):
+            d.sync()
+        self.assertTrue(self.bridge('sameLists', self.a.canvas, self.b.canvas))
+        self.assertEqual(self.a.obj('n1')['text'], 'the phone version')
+        self.assertEqual(len([o for o in self.a.canvas['objects'] if o.get('conflictOf') == 'n1']), 1)
+
+    def test_a_canvas_saved_before_edit_times_is_not_stamped_as_edited_now(self):
+        old = {'objects': [note('n1', 'first')], 'wires': [], 'groups': [], 'ink': [], 'savedAt': 500}
+        stamped = self.bridge('stampEdits', old, 9_000)
+        self.assertEqual(stamped['edits']['objects']['n1']['t'], 500)    # its last save, not now
+        stamped['objects'].append(note('n9', 'new'))
+        stamped['objects'][0]['text'] = 'edited'
+        again = self.bridge('stampEdits', stamped, 9_500)
+        self.assertEqual({k: v['t'] for k, v in again['edits']['objects'].items()}, {'n1': 9_500, 'n9': 9_500})
+        self.assertEqual(self.bridge('stampEdits', again, 9_900)['edits'], again['edits'])     # unchanged: same stamps
+
+    def test_the_world_stamps_edits_at_every_save(self):
+        save = JS[JS.index('function saveWorld('):JS.index('function saveWorld(') + 700]
+        self.assertIn('stampEdits(root, now);', save)
+        pull = JS[JS.index('async function pullServerCanvas('):JS.index('function startServerSyncPolling(')]
+        self.assertIn('local.edits = r.merged.edits;', pull)
 
     def test_the_world_retries_when_it_is_back_online(self):
         block = JS[JS.index('function scheduleServerSync('):JS.index('async function pushCanvasNow(')]
