@@ -208,6 +208,7 @@ def test_main_object_renders_every_state():
     const state = { objects: [{ id: 'b1', type: 'ai', title: 'Sales brain', busy: true }, { id: 'c1', type: 'ai', isConversation: true, busy: true },
       { id: 'r1', type: 'records', template: 'sales', title: 'Sales', rows: [{ date: '2026-11-16', total: 5, status: 'paid' }] }] };
     const escHtml = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
     const svgIcon = () => '', recordsSummary = () => [], recordsTemplate = () => null, hqReport = () => '';
     const RECIPES = [{ id: 'crm', name: 'CRM', description: 'x' }]; let businessCtx = null;
     const localStorage = { getItem: () => null };

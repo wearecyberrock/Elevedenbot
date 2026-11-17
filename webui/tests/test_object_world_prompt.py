@@ -80,7 +80,7 @@ def test_fresh_start_hides_and_indexes_but_deletes_nothing():
 def test_pasting_images_into_world_chat_stages_previews_and_uploads():
     import subprocess
     assert 'onpaste="AssimilisWorld.commandPaste(event)"' in HTML
-    assert "onpaste=\"AssimilisWorld.onAiPaste('${obj.id}', event)\"" in JS
+    assert "onpaste=\"AssimilisWorld.onAiPaste('${jsStr(obj.id)}', event)\"" in JS
     script = f"""
 const fs = require('fs');
 const vm = require('vm');

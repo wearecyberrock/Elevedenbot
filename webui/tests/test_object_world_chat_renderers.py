@@ -27,6 +27,7 @@ function apiRoot() { return 'https://box.example/assimilis/'; }
 function svgIcon(n) { return '<i data-ic="' + n + '"></i>'; }
 function eyeIcon(k) { return '<img data-eye="' + k + '">'; }
 function escHtml(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
 function getObject(id) { return id === 'obj-a' ? { id: 'obj-a', title: 'Stock' } : null; }
 %SECTION%
 const cases = JSON.parse(process.argv[1]);

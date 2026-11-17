@@ -84,17 +84,19 @@ def test_device_tokens_and_bidirectional_chat(dl):
     assert dl.bearer_token_from_headers({"Authorization": f"Bearer {created['token']}"}) == created["token"]
     assert dl.verify_token(created["token"])["id"] == tid
     assert dl.verify_token("adlk_wrong_token_value") is None
+    tok = dl.verify_token(created["token"])
 
     # Token-authenticated desktop can register, send chat to server, and poll its own messages
-    reg, st = dl.handle({"op": "register", "device": "pc-tok-1", "name": "PC", "platform": "windows", "can": ["chat", "notify"]}, token_auth=True)
+    reg, st = dl.handle({"op": "register", "device": "pc-tok-1", "name": "PC", "platform": "windows", "can": ["chat", "notify"]}, token_auth=True, token=tok)
     assert st == 200 and reg["ok"]
+    tok = dl.verify_token(created["token"])
     # Restricted ops are forbidden via device token (403)
     for forbidden_op in ("list", "mode", "remove", "token_create", "token_list", "token_revoke"):
-        _, st = dl.handle({"op": forbidden_op, "id": tid, "device": "pc-tok-1", "mode": "auto"}, token_auth=True)
+        _, st = dl.handle({"op": forbidden_op, "id": tid, "device": "pc-tok-1", "mode": "auto"}, token_auth=True, token=tok)
         assert st == 403
 
     # Desktop -> Server plain text chat
-    out_msg, st = dl.handle({"op": "send", "from": "pc-tok-1", "to": "server", "kind": "chat", "payload": {"text": "hello vps"}}, token_auth=True)
+    out_msg, st = dl.handle({"op": "send", "from": "pc-tok-1", "to": "server", "kind": "chat", "payload": {"text": "hello vps"}}, token_auth=True, token=tok)
     assert st == 200 and out_msg["message"]["state"] == "waiting"
     inbox, st = dl.handle({"op": "poll", "device": "server"})
     assert st == 200 and len(inbox["messages"]) == 1 and inbox["messages"][0]["payload"]["text"] == "hello vps"
@@ -103,7 +105,7 @@ def test_device_tokens_and_bidirectional_chat(dl):
     # Server -> Desktop plain text chat
     in_msg, st = dl.handle({"op": "send", "from": "server", "to": "pc-tok-1", "kind": "chat", "payload": {"text": "hi from vps"}})
     assert st == 200
-    got, st = dl.handle({"op": "poll", "device": "pc-tok-1"}, token_auth=True)
+    got, st = dl.handle({"op": "poll", "device": "pc-tok-1"}, token_auth=True, token=tok)
     assert st == 200 and len(got["messages"]) == 1 and got["messages"][0]["payload"]["text"] == "hi from vps"
 
     # Revoking token prevents verification
@@ -144,7 +146,8 @@ def test_new_tokens_are_bound_to_the_first_device_that_registers(dl):
     assert dl.handle({"op": "result", "id": mine["id"], "state": "done", "output": "{}"}, token_auth=True, token=tok)[1] == 200
 
 
-def test_legacy_tokens_keep_working_unbound(dl, monkeypatch):
+def test_older_unbound_tokens_are_bound_on_their_next_register(dl):
+    """Security pass (2026-11-16): a token made before binding existed no longer acts as any device."""
     raw = dl.handle({"op": "token_create", "name": "Old desktop"})[0]["token"]
     tokens = dl._read("tokens.json", [])
     for t in tokens:                      # a token made before binding existed has neither field
@@ -153,5 +156,22 @@ def test_legacy_tokens_keep_working_unbound(dl, monkeypatch):
     dl._write("tokens.json", tokens)
     tok = dl.verify_token(raw)
     assert not tok.get("bind")
+    dl.handle({"op": "register", "device": "pc-other", "platform": "windows"})           # the owner's other PC
+    victim = dl.handle({"op": "send", "from": "server", "to": "pc-other", "kind": "notify", "payload": {"text": "x"}})[0]["message"]
+    # Before it registers it can do nothing else, and it is told to register (the desktop and bridge then do).
+    res, st = dl.handle({"op": "poll", "device": "pc-other"}, token_auth=True, token=tok)
+    assert st == 403 and res.get("register") is True
+    assert dl.handle({"op": "send", "from": "world", "to": "pc-other", "kind": "shell", "payload": {"command": "id"}},
+                     token_auth=True, token=tok)[1] == 403
+    # Its next register ties it to that device, like a new token.
     assert dl.handle({"op": "register", "device": "pc-old", "platform": "windows"}, token_auth=True, token=tok)[1] == 200
-    assert dl.handle({"op": "register", "device": "pc-old-2", "platform": "windows"}, token_auth=True, token=tok)[1] == 200
+    tok = dl.verify_token(raw)
+    assert tok["device"] == "pc-old"
+    assert dl.handle({"op": "register", "device": "pc-old-2", "platform": "windows"}, token_auth=True, token=tok)[1] == 403
+    assert dl.handle({"op": "poll", "device": "pc-other"}, token_auth=True, token=tok)[1] == 403
+    assert dl.handle({"op": "result", "id": victim["id"], "state": "done"}, token_auth=True, token=tok)[1] == 403
+    assert dl.handle({"op": "get", "id": victim["id"]}, token_auth=True, token=tok)[1] == 403
+    sent, st = dl.handle({"op": "send", "from": "world", "to": "server", "kind": "chat", "payload": {"text": "hi"}},
+                         token_auth=True, token=tok)
+    assert st == 200 and sent["message"]["from"] == "pc-old"           # it can't claim to be the World
+    assert dl.handle({"op": "poll", "device": "pc-old"}, token_auth=True, token=tok)[1] == 200

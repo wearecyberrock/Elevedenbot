@@ -8,6 +8,7 @@ const link = require('../lib/link');
 test('Ask mode asks for everything; Auto still asks before running a program', () => {
   for (const k of link.KINDS) assert.equal(link.needsApproval(k, 'ask'), true, k);
   assert.equal(link.needsApproval('shell', 'auto'), true);
+  assert.equal(link.needsApproval('open_path', 'auto'), true);          // opening an app or script runs it
   assert.equal(link.needsApproval('open_url', 'auto'), false);
   assert.equal(link.needsApproval('status', undefined), true);          // unknown mode = Ask
 });
@@ -57,4 +58,13 @@ test('the tray stops every phone with the device token, and says what happened',
   assert.match(link.phoneStopMessage(0, null), /Stop them in the World or on the phone/);
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   assert.ok(main.includes("{ label: 'Stop the agent on my phones', click: () => stopPhones().catch(() => {}) }"));
+});
+
+test('keys are never written to disk in plain text (security pass, 2026-11-16)', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const save = main.slice(main.indexOf('function saveKeys('), main.indexOf('const localCfg ='));
+  assert.ok(save.length > 0 && !/Buffer\.from\(/.test(save), 'saveKeys must not write a plain buffer');
+  assert.ok(save.indexOf('if (!keysEncrypted())') < save.indexOf('fs.writeFileSync'), 'no keyring: nothing is written');
+  assert.match(save, /fs\.writeFileSync\(keysFile\(\), safeStorage\.encryptString\(/);
+  assert.match(main, /keysSaved: keysEncrypted\(\)/);                     // the setup page can say "this session only"
 });

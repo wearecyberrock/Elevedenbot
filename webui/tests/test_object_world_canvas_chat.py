@@ -13,7 +13,7 @@ def block(start, end="\n    },\n"):
 
 def test_any_canvas_can_be_deleted_and_never_comes_back():
     menu = block("    openCanvasMenu(ev) {", "\n    async loadUwiAcademicCanvas")
-    assert menu.count("AssimilisWorld.deleteCanvasConfirm('${c.id}')") == 2      # live and archived rows
+    assert menu.count("AssimilisWorld.deleteCanvasConfirm('${jsStr(c.id)}')") == 2      # live and archived rows
     assert "${allCanvases.length > 1 ? `" in menu                                 # not hidden after a fresh start
     delete = block("    deleteCanvas(targetId) {")
     assert "clearTimeout(saveTimer)" in delete                                    # a pending save cannot re-add it

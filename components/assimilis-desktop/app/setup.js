@@ -49,7 +49,7 @@
     const r = desk && desk.saveDeviceToken ? await desk.saveDeviceToken(val) : { ok: false, error: 'Run this inside Assimilis Desktop.' };
     $('deviceToken').value = '';
     if (r && r.settings) fillToken(r.settings);
-    $('tmsg').textContent = r && r.ok ? 'Device token saved (encrypted).' : ((r && r.error) || 'Could not save device token.');
+    $('tmsg').textContent = r && r.ok ? (r.settings && r.settings.keysSaved === false ? 'Device token kept for this session only: this computer has no keyring to encrypt it, so it is not saved.' : 'Device token saved (encrypted).') : ((r && r.error) || 'Could not save device token.');
   });
   $('t-clear').addEventListener('click', async () => {
     const r = desk && desk.saveDeviceToken ? await desk.saveDeviceToken('') : null;
@@ -111,7 +111,7 @@
     if (res && res.settings) fillBrain(res.settings);
     return res;
   }
-  $('brainForm').addEventListener('submit', async (e) => { e.preventDefault(); const r = await saveBrain(); bmsg.textContent = r && r.ok ? 'Saved.' : ((r && r.error) || 'Could not save.'); });
+  $('brainForm').addEventListener('submit', async (e) => { e.preventDefault(); const r = await saveBrain(); bmsg.textContent = r && r.ok ? (r.settings && r.settings.keysSaved === false ? 'Saved for this session only: this computer has no keyring to encrypt keys, so they are not written to disk.' : 'Saved.') : ((r && r.error) || 'Could not save.'); });
   $('b-test').addEventListener('click', async () => {
     bmsg.textContent = 'Asking the model…';
     const saved = await saveBrain();

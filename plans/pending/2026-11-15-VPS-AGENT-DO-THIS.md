@@ -702,3 +702,18 @@ Branch `darnell/daop-8-2-screens-tokens`, stacked on step 36's.
    * dim text is a little brighter, and the light theme's amber warnings are darker.
 5. Open `/devices`. It should now look like the World (navy and green), not red and black.
 6. No nginx change. Nothing is installed.
+
+## 38. Security pass: five fixes in our own code (added 2026-11-16)
+Branch `darnell/daop-security-pass`, stacked on step 37's. Details: `docs/SECURITY-PASS.md`.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.24`).
+2. `cd webui && ./scripts/test.sh tests/test_world_handler_strings.py tests/test_device_link.py tests/test_episode_bridge.py tests/test_world_plugins.py -q`
+3. Please also run the five tests that can't run on the Mac and note the result in the PR:
+   `./scripts/test.sh tests/test_object_world_multicanvas_zoom.py tests/test_object_world_bidirectional_ports_mutations.py tests/test_object_world_crisp_images.py tests/test_object_world_v012_compositor_history_frames.py tests/test_world_manager.py -q`
+4. **Device tokens made before 2026-11-15** now tie themselves to the first device that registers with them. If two
+   computers or bridges share one older token, the second one gets "this device token belongs to device ..." after
+   the restart. Make it its own token (World > Settings > Devices > New token) and paste it there. Nothing else
+   changes for a token used by one device.
+5. Look at the World: buttons still work (open a plugin, hire an agent, open an image preview, switch canvas), and
+   Settings > Devices says Auto still asks before opening files or apps.
+6. No nginx change. Nothing is installed.

@@ -20,6 +20,7 @@ CATALOG = json.loads((STATIC / "assimilis-plugins.json").read_text(encoding="utf
 SECTION = JS[JS.index("  // ---- Plugin objects (DAOP phase 5)"):JS.index("  // ---- Business agents (DAOP phase 4)")]
 STUBS = f"""
 const escHtml = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
 const svgIcon = () => '', refreshObjectBody = () => {{}}, saveWorld = () => {{}};
 const STATE_COLORS = {{ ok: 'g', down: 'r', off: 'x', unknown: 'x' }};
 const calls = {{ api: [], biz: [], toast: [] }};
@@ -190,4 +191,4 @@ def test_the_plugin_object_is_wired_in():
         assert "." + cls in CSS, cls
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.48.23" in text and "0.48.22" not in text, name
+        assert "0.48.24" in text and "0.48.23" not in text, name

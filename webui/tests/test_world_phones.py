@@ -21,9 +21,9 @@ const end = src.indexOf('  // ---- Usage and Full Auto', start);
 globalThis.location = { origin: 'https://assimilis.example.com' };
 globalThis.document = { addEventListener() {}, hidden: false, getElementById: () => null };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const api = new Function('assimilisApi', 'loadingHtml', 'escHtml', 'svgIcon', 'renderMeter',
+const api = new Function('assimilisApi', 'loadingHtml', 'escHtml', 'jsStr', 'svgIcon', 'renderMeter',
   src.slice(start, end) + '\nreturn { phonesHtml, pairCode, phonesWithAccess, set: (p, o) => { settingsPhones = p; phoneOffer = o; } };')(
-  async () => ({}), () => 'loading', esc, () => '<svg></svg>', () => {});
+  async () => ({}), () => 'loading', esc, esc, () => '<svg></svg>', () => {});
 const caps = (on) => Object.fromEntries(['notifications', 'sms', 'calls', 'calendar', 'contacts', 'apps', 'tap_type', 'location', 'files', 'photos'].map((c) => [c, on.includes(c)]));
 const out = {};
 out.loading = api.phonesHtml();

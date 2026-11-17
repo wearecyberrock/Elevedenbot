@@ -11,7 +11,10 @@ commands and questions through this server, and get the results back.
   original message.
 * Device tokens made from 2026-11-15 on are bound to one device the first time it registers with them: after that
   the token can register and poll only as that device, post results only for messages sent to it, and send only to
-  the server. Older tokens (no ``bind`` field) keep working as before.
+  the server. Older tokens (no ``bind`` field) are bound the same way the next time a device registers with them
+  (security pass, 2026-11-16): before that, an older token could read any device's queue, post results for any
+  message and send to any device as any sender. The desktop and the episode bridge register again on their own
+  when told to; a second computer that shared an older token needs a token of its own.
 
 State: <STATE_DIR>/device_link/devices.json and messages.json (both small, capped). The agent on the server reaches
 the same store through controlplane/device_link_cli.py.
@@ -400,8 +403,9 @@ def handle(body, token_auth: bool = False, token: dict | None = None) -> tuple[d
     op = body.get("op")
     if token_auth and op not in DEVICE_TOKEN_OPS:
         return {"error": "Forbidden for device token"}, 403
-    if token_auth and isinstance(token, dict) and token.get("bind"):
-        return _bound_handle(str(op), body, token)
+    if token_auth:
+        # Every device token acts only as its own device, older unbound ones included (see the module notes).
+        return _bound_handle(str(op), body, token if isinstance(token, dict) else {})
     if op == "list":
         return list_devices()
     fn = OPS.get(op)

@@ -1,7 +1,9 @@
 // The agent link on the desktop (plan step 2): what a command from another device means, whether it needs your OK,
 // and whether it is safe to try at all. No Electron here, so node --test covers it.
 const KINDS = ['chat', 'ask', 'open_url', 'open_path', 'notify', 'shell', 'status'];
-const RISKY = new Set(['shell']);            // running a program always asks, even in Auto
+// Running a program always asks, even in Auto. Opening a file or app counts: opening an .app, a .command or an .exe
+// starts it (security pass, 2026-11-16).
+const RISKY = new Set(['shell', 'open_path']);
 
 function deviceIdFor(hostname, rand) {
   const slug = String(hostname || 'pc').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'pc';
@@ -12,7 +14,8 @@ function platformName(p) {
   return p === 'win32' ? 'windows' : p === 'darwin' ? 'mac' : 'linux';
 }
 
-// Ask mode (the default): everything waits for OK. Auto: safe kinds run at once, risky ones still ask.
+// Ask mode (the default): everything waits for OK. Auto: links, messages and status run at once; files, apps and
+// commands still ask.
 function needsApproval(kind, mode) {
   if (mode !== 'auto') return true;
   return RISKY.has(kind);

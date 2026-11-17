@@ -334,23 +334,34 @@ function clearFloatingChat() {
 const keysFile = () => path.join(app.getPath('userData'), 'keys.bin');
 let keysCache = null;
 const KEY_NAMES = ['main', 'openai', 'elevenlabs', 'fish', 'deviceToken'];
-// Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain); they never reach a web page.
+// Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain, the Linux keyring); they never
+// reach a web page. With no such store (a Linux desktop with no keyring), keys are kept for this session only and are
+// never written in plain text (security pass, 2026-11-16). A plain file left by an older version is encrypted the
+// first time it's read on a computer that can.
+const keysEncrypted = () => { try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; } };
 function keys() {
   if (keysCache) return keysCache;
   const out = { main: '', openai: '', elevenlabs: '', fish: '', deviceToken: '' };
+  let plain = false;
   try {
     const raw = fs.readFileSync(keysFile());
-    const json = raw[0] === 0x7b ? raw.toString('utf8') : safeStorage.decryptString(raw);
-    const o = JSON.parse(json);
+    plain = raw[0] === 0x7b;
+    const o = JSON.parse(plain ? raw.toString('utf8') : safeStorage.decryptString(raw));
     for (const k of KEY_NAMES) if (typeof o[k] === 'string') out[k] = o[k].trim().slice(0, 400);
   } catch (_) {}
-  return (keysCache = out);
+  keysCache = out;
+  if (plain && keysEncrypted()) saveKeys(out);
+  return keysCache;
 }
+// True when the keys are saved (encrypted) on this computer; false when they're kept for this session only.
 function saveKeys(next) {
   keysCache = Object.assign({ main: '', openai: '', elevenlabs: '', fish: '', deviceToken: '' }, next);
-  const json = JSON.stringify(keysCache);
-  const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json);
-  fs.writeFileSync(keysFile(), data, { mode: 0o600 });
+  if (!keysEncrypted()) {
+    try { fs.rmSync(keysFile(), { force: true }); } catch (_) {}       // never leave an older plain copy behind
+    return false;
+  }
+  fs.writeFileSync(keysFile(), safeStorage.encryptString(JSON.stringify(keysCache)), { mode: 0o600 });
+  return true;
 }
 const localCfg = () => brainLib.cleanLocal(settings.local);
 const localUsable = () => !brainLib.needsKey(settings.local) || !!keys().main;
@@ -1722,7 +1733,7 @@ async function linkHandle(msg, mode) {
   if (mode !== 'full' && link.needsApproval(msg.kind, mode)) {
     const r = await dialog.showMessageBox({
       type: msg.kind === 'shell' ? 'warning' : 'question', title: 'Assimilis', noLink: true,
-      message: link.describe(msg, c.value), detail: mode === 'auto' ? 'Running programs always asks, even in Auto.' : 'Ask mode: nothing runs without your OK.',
+      message: link.describe(msg, c.value), detail: mode === 'auto' ? 'Opening files and apps and running commands always ask, even in Auto.' : 'Ask mode: nothing runs without your OK.',
       buttons: ['Allow', 'Decline'], defaultId: 1, cancelId: 1
     });
     if (r.response !== 0) return report('declined', 'Declined on ' + os.hostname() + '.');
@@ -1933,7 +1944,7 @@ function settingsView() {
   return {
     origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS,
     brain: brainIsHere() ? 'here' : brainIsLocal() ? 'local' : 'server', hereAvailable: hereAvailable(), hereState, local: localCfg(), providers: brainLib.PROVIDERS,
-    keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken }, fishVoice: settings.fishVoice || '',
+    keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken }, keysSaved: keysEncrypted(), fishVoice: settings.fishVoice || '',
     fullAuto: fullAuto(), handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
     talkHold: settings.talkHold !== false, talkChord: settings.talkChord || 'rctrl',
     talkChords: Object.entries(CHORDS).map(([id, c]) => ({ id, label: c.label })),

@@ -72,7 +72,7 @@ class BrainMemoryWiringTests(unittest.TestCase):
         self.assertIn("'Hide its memories' : 'Show its memories'", detail)
         body = JS[JS.index('  function buildSysmapBodyHtml(obj) {'):JS.index('  function updateSysmapChrome(obj) {')]
         self.assertIn('class="sm-search" type="search"', body)
-        self.assertIn("AssimilisWorld.sysmapFind('${obj.id}',this.value)", body)
+        self.assertIn("AssimilisWorld.sysmapFind('${jsStr(obj.id)}',this.value)", body)
         self.assertIn('aria-label="Find a star and fly to it"', body)
 
 
