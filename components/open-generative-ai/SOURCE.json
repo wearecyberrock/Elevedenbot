@@ -1,0 +1,14 @@
+{
+ "repo": "https://github.com/Anil-matcha/Open-Generative-AI",
+ "commit": "b57f02f7ad7712dc5f611f2c4e792d28269e94ab",
+ "commit_date": "2026-11-17",
+ "version": "2.0.0",
+ "licence": "MIT",
+ "copied": "2026-11-17",
+ "files": "the whole repository except .git, docs/assets/ and three thumbnail PNGs at the top",
+ "left_out": {
+  "images": "docs/assets/ (17 MB of screenshots for the README) and thumbnail.png, thumbnail-ai-v2-1920x1080.png and video-27-minimax-hailuo-h3-guide-v3.png: pictures only, no code. The README's image links point at them.",
+  "submodules": "packages/Vibe-Workflow, packages/Open-Poe-AI and packages/Open-AI-Design-Agent are git submodules (other repositories: SamurAIGPT/Vibe-Workflow, Anil-matcha/Open-Poe-AI, Anil-matcha/Open-AI-Design-Agent); the copy has their empty folders, as a clone without --recursive does."
+ },
+ "runs": "packages/studio/src/muapi.js and the 20 files it imports run on the server, copied unchanged into webui/api/open_generative_ai/engine/ by webui/scripts/gen_open_generative_ai.mjs"
+}

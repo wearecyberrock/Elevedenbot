@@ -1493,3 +1493,22 @@ Branch `darnell/copy-strix`, on top of step 80. Strix (an AI penetration tester)
 1. Pull. `cd webui && ./scripts/test.sh tests/test_copy_files_only.py tests/test_plugin_objects.py -q`.
 2. Don't install or run Strix. Whether it ever runs, where, and against what is the owner's decision; it may only be
    pointed at systems the owner runs.
+
+## 82. Open Generative AI's own code: 212 more models in the studio (added 2026-11-17)
+Branch `darnell/copy-ogai`, on top of step 81. Open Generative AI's own MuAPI client and model catalog run on the
+server in Node (`webui/api/open_generative_ai/`), and the studio's server module changed, so the World's server needs
+a restart. Node as in step 80. Nothing to install.
+
+1. Pull and restart the World's server. The World's cache is now `0.48.61`.
+2. `cd webui && ./scripts/test.sh tests/test_world_ogai.py tests/test_world_studio.py tests/test_world_plugins.py -q`.
+   The runs in these tests go to a stand-in on the server itself, never to MuAPI.
+3. Check in the World, with no key set:
+   1. Add object > Plugins > Open Generative AI. It opens as the studio. Open the model picker: below Open
+      Higgsfield's models is "91 image models · Open Generative AI, on MuAPI", each marked "Needs a MuAPI key".
+   2. Search `flux dev`: FLUX.1 Dev is found. Pick it: Shape and "More settings (2)" appear, and the note under Make
+      says this server has no MuAPI key. Make is off.
+4. **Only if the owner wants these models:** the owner gets a MuAPI key (a paid service; don't sign up for him) and
+   puts it in the World's environment as `MUAPI_API_KEY`, then restarts. Don't put the key in git or in the card.
+   Then one image with a cheap model, for example Nano Banana, should land in the gallery labelled "· MuAPI". This
+   has not been tested against MuAPI itself: report what happened, with the error the card showed if it failed.
+5. Report the test result and step 3.

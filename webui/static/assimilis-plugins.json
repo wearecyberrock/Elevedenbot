@@ -24,7 +24,7 @@
       "does": ["Image and video generation, through this server's own models", "Each kind's own settings: shape, and image or video", "Every run in one gallery, placed on the canvas in one click"],
       "glyph": "film", "color": "#c48b7c",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
-      "licence_note": "No licence file: by default the authors keep all rights. The Assimilis studio follows its idea in our own code; none of its code is copied (NOTICE.md)."
+      "licence_note": "No licence file: by default the authors keep all rights; it is copied in under the owner's copy-first order and recorded in NOTICE.md. Its own catalog, settings parser and labels run in the Assimilis studio (components/open-higgsfield/), which it shares with Open Generative AI."
     },
     {
       "id": "voicestudio", "software": "VoiceStudio", "name": "VoiceStudio · assimilated", "repo": "https://github.com/debpalash/VoiceStudio",
@@ -129,9 +129,10 @@
       "id": "open-generative-ai", "software": "Open Generative AI", "name": "Open Generative AI · assimilated", "repo": "https://github.com/Anil-matcha/Open-Generative-AI",
       "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
       "tagline": "AI image and video studio with many models",
-      "does": ["Image generation", "Video generation", "Many models"],
-      "glyph": "image", "color": "#c48b7c",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+      "does": ["91 image and 121 video models from its catalog, on MuAPI", "Each model's own settings, as its studio shows them", "Every run in the studio's gallery, placed on the canvas in one click"],
+      "glyph": "image", "color": "#c48b7c", "native": "studio",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:3000" },
+      "licence_note": "MIT. It and Open Higgsfield share the Assimilis studio. Its own MuAPI client and model catalog run on this server (api/open_generative_ai/, copied unchanged from its studio package), with the owner's MuAPI key in the server's MUAPI_API_KEY setting; the whole repository is in components/open-generative-ai/. The studio's gallery, queue and card are our own code. Its other studios (cinema, lip sync, workflows, agents, local models) are in the original."
     },
     {
       "id": "astryx", "software": "astryx", "name": "astryx · assimilated", "repo": "https://github.com/wearecyberrock/astryx",

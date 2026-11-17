@@ -337,7 +337,7 @@ def test_the_card_uses_the_original_catalog():
     assert html.index("vendor/open-higgsfield/open-higgsfield.js") < html.index("assimilis-notes.js?v=")
     for needle in ("function studioPickerRows(obj, kind)", "O.describeModel(m)", "placeholder=\"Search models\"",
                    "No model matches", "Clear search", "O.parseSettings(model, saved)", "O.COUNT_KEYS.includes(k)",
-                   "model: model.id, settings: studioValues(obj, model)", "o.studioModel = r.ohf || '';"):
+                   "model: model.id, settings: studioValues(obj, model)", "o.studioModel = r.ogai ? 'ogai:' + r.ogai : (r.ohf || '');"):
         assert needle in JS, needle
     source = (ROOT.parent / "components" / "open-higgsfield" / "SOURCE.json").read_text(encoding="utf-8")
     assert json.loads(source)["commit"] == "b16a0efe4d7e2707b56f8ccb02387fd2a9d2eddf"

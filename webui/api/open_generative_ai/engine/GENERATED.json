@@ -1,0 +1,31 @@
+{
+ "source": {
+  "repo": "https://github.com/Anil-matcha/Open-Generative-AI",
+  "commit": "b57f02f7ad7712dc5f611f2c4e792d28269e94ab"
+ },
+ "from": "packages/studio/src",
+ "entry": "muapi.js",
+ "files": [
+  "alibabaModels.js",
+  "groupedVideoModels.js",
+  "groupedVideoRegistry.js",
+  "happyHorseModels.js",
+  "imageInputContracts.js",
+  "imageSizing.js",
+  "klingModels.js",
+  "ltxModels.js",
+  "minimaxModels.js",
+  "modelCapabilities.js",
+  "modelParameters.js",
+  "models.js",
+  "muapi.js",
+  "pixverseModels.js",
+  "seedanceModels.js",
+  "soraModels.js",
+  "utils/generationLifecycle.js",
+  "veoModels.js",
+  "videoToolCapabilities.js",
+  "viduModels.js",
+  "xaiModels.js"
+ ]
+}
