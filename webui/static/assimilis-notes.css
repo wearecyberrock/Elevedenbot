@@ -3195,6 +3195,48 @@ a.o-btn { text-decoration: none; color: var(--text); }
 /* In full view the depth rail floats at the bottom right: leave room under the agent page so nothing hides. */
 #maximizedHost .mdash-side { padding-bottom: 56px; }
 .mdash-empty { padding: 14px 10px; color: var(--muted); font-size: 0.84em; line-height: 1.5; }
+/* Rooms (the UI brief, slice 4): the room's bar, its drawer of Apps, Automations and Files, an automation's post,
+   who chose what and "Worked for". The drawer floats over the thread, so it is this view's one glass layer. */
+.mdash-room { display: flex; align-items: center; gap: 2px; min-height: 40px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
+.mdash-room-name { min-width: 0; overflow: hidden; font-weight: 600; font-size: 0.84em; text-overflow: ellipsis; white-space: nowrap; }
+.mdash-room button { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 9px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--muted); font: inherit; font-size: 0.8em; cursor: pointer; }
+.mdash-room button:hover { color: var(--text); background: var(--hover); }
+.mdash-room button.on { border-color: var(--line2); background: var(--panel2); color: var(--as-helper); }
+.mdash-room button small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.mdash-thread { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.mdash-drawer { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; gap: 8px; width: min(320px, 100%); padding: 10px 12px; overflow-y: auto; border-left: 1px solid var(--line2); background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: mdash-drawer-in var(--as-dur-base) var(--as-ease-out); }
+.mdash-drawer[hidden] { display: none; }
+.mdash-drawer-head { display: flex; align-items: center; gap: 8px; }
+.mdash-drawer-head b { font-size: 0.86em; }
+.mdash-drawer-head span { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 0.76em; text-overflow: ellipsis; white-space: nowrap; }
+.mdash-x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
+.mdash-x:hover { background: var(--hover); color: var(--text); }
+.mdash-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; }
+.mdash-tile { position: relative; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.mdash-tile-open { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; min-height: 68px; padding: 8px 30px 8px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.mdash-tile-open b { font-size: 0.8em; }
+.mdash-tile-open span { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: 0.74em; font-variant-numeric: tabular-nums; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mdash-tile small { position: absolute; top: 7px; right: 8px; color: var(--muted); font-size: 0.66em; }
+.mdash-tile .mdash-x { position: absolute; top: 2px; right: 2px; }
+.mdash-auto { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.mdash-auto b { font-size: 0.82em; }
+.mdash-auto span { color: var(--muted); font-size: 0.76em; font-variant-numeric: tabular-nums; }
+.mdash-auto .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.mdash-room-add { display: flex; gap: 6px; }
+.mdash-room-add select { flex: 1; min-width: 0; }
+.mdash-room-new { display: flex; flex-direction: column; gap: 6px; }
+.mdash-room-new label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 0.76em; }
+.mdash-file { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 2px; border-bottom: 1px solid var(--line); font-size: 0.8em; }
+.mdash-file > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdash-file small { color: var(--muted); }
+.ai-msg.automation { align-self: flex-start; border: 1px solid var(--line2); background: var(--panel); }
+.ai-auto-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 0.8em; }
+.ai-auto-head span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ai-decision-q { display: block; color: var(--muted); }
+.ai-msg .meta .ai-worked { align-self: center; margin-right: auto; color: var(--muted); font-size: 0.78em; font-variant-numeric: tabular-nums; }
+@keyframes mdash-drawer-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes mdash-drawer-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mdash-drawer { animation: mdash-drawer-fade 150ms linear; } }
 .mdash-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .mdash-log { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 160px; padding: 12px 14px; overflow-y: auto; }
 .mdash-compose { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
@@ -3203,9 +3245,13 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .mdash-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 10px 12px; border-left: 1px solid var(--line); overflow-y: auto; }
 .mdash-side h5 { margin: 8px 0 0; color: var(--muted); font-size: 0.74em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 @container (max-width: 760px) {
-  .mdash { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .mdash-list { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+  /* One column that scrolls: the members in a row, then the room (never squeezed below 380 px), then the agent's page. */
+  .mdash { grid-template-columns: 1fr; grid-template-rows: auto minmax(380px, 1fr) auto; overflow-y: auto; }
+  .mdash-list { flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
   .mdash-row { flex: none; width: auto; max-width: 220px; }
+  .mdash-list .mdash-tabs { flex: none; margin-bottom: 0; }
+  .mdash-list .mdash-sec { display: none; }
+  .mdash-list .mdash-empty { flex: none; max-width: 220px; padding: 4px 8px; }
   .mdash-add { flex-wrap: nowrap; padding: 4px; }
   .mdash-side { border-top: 1px solid var(--line); border-left: 0; }
 }

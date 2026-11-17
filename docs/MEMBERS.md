@@ -70,7 +70,7 @@ Choose an agent to open its page beside its chat.
 * **People as chat members.** People are listed; they can't be messaged from the room yet. That waits on
   per-account chats (Phase 1).
 * **Editing access and skills** from the agent's page. They're shown, set where they were set before.
-* **Rooms of their own** (Apps, Automations and Files) are the next slice.
+* **Rooms** with Apps, Automations and Files came in the next slice (`docs/ROOMS.md`).
 
 ## Checked
 In the built-in browser, on a scratch server with sample providers (ChatGPT plan, Claude plan, DeepSeek key, Groq

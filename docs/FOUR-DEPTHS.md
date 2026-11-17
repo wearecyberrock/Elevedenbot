@@ -7,7 +7,7 @@ the home button. This slice joins the four depths. The deck is slice 1 (`docs/CO
 ## The four depths
 | Depth | What it is today | Opens |
 |---|---|---|
-| **Room** | The Main Object's **Agents** view: people and agents in one thread. Rooms of their own (with Apps, Automations and Files) are a later slice. | The Main Object in full view, on Agents |
+| **Room** | The Main Object's **Agents** view: each agent's thread is a room, with a drawer of Apps, Automations and Files (`docs/ROOMS.md`). | The Main Object in full view, on Agents |
 | **Deck** | The Main Object's **Deck** view: the goal, the agents at work around the eye, one-click jobs. | The Main Object in full view, on Deck |
 | **Canvas** | The World: the objects and their wires. | Full view closed |
 | **Brain** | The system view: every memory and object around the eye. | The system view in full view |
@@ -41,8 +41,8 @@ going to the brain adds a system view. The room and the deck share one Main Obje
   for 3 seconds: no animation frames were requested at all.
 
 ## Not done yet
-* **Rooms of their own.** The room is the Agents view until rooms with Apps, Automations and Files land (a later
-  slice of the brief).
+* **Rooms several agents and people share.** Each room is one agent's thread, with its Apps, Automations and Files
+  (`docs/ROOMS.md`).
 * **A continuous zoom.** The canvas's own zoom and the depth zoom are separate. The canvas zooms smoothly; a depth
   change is one 400 ms transition. Zooming the canvas in on the Main Object doesn't open the deck.
 * **Pinch on a phone.** The wheel gesture is wired; pinching out past the smallest zoom isn't yet. The phone layout

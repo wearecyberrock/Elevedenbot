@@ -926,3 +926,17 @@ Branch `darnell/ui-3-members`, on top of step 53. Details: `docs/MEMBERS.md`.
    name, a specialty and how it runs. A Claude plan is never offered there, even with Claude signed in on this server.
    Choose an agent: its page has Profile (three fields), Runs on, Access and Skills.
 6. No nginx change. Nothing is installed.
+
+## 55. The UI brief, slice 4: rooms with Apps, Automations and Files (added 2026-11-17)
+Branch `darnell/ui-4-rooms`, on top of step 54. Details: `docs/ROOMS.md`.
+
+1. Pull, after step 54.
+2. No restart: only the World's front end changed (`notes.html`, `assimilis-notes.js`, `assimilis-notes.css`). The
+   room uses routes the server already has (`/api/world/main`, `/api/crons/create`, `/api/crons/output`,
+   `/api/file/raw`).
+3. The World's cache is now `0.48.38` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_rooms.py tests/test_world_members.py tests/test_world_plugins.py -q`
+5. Check: open the Main Object, choose **Agents**, then an agent. The bar above its thread has Apps, Automations and
+   Files. Add one of this server's jobs under Automations and press **Run now**. When it finishes, its result shows in
+   the thread within a minute.
+6. No nginx change. Nothing is installed.
