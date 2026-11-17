@@ -1664,3 +1664,16 @@ nothing is enforced until step 89's broker restart is done.
 5. Not run: any of this against a real member's World server. The tests give the policy directly and use the real
    gates.
 
+### Rollout status (2026-11-17) — Steps 69–91
+- **Merged & deployed live on `/opt/assimilis` (`6a73caea`):** Fast-forwarded `origin/main` (`5bafdb74`, PRs #74–#99) while preserving the VPS's live Graph object pan/zoom/parser update and bumping the World cache to `0.48.69`. Added all 18 new `components/*` directories to `/opt/assimilis` sparse-checkout (`node --version` is `v24.21.0`).
+- **nginx:** Backed up `/etc/nginx/sites-available/eleveden` to `/root/eleveden.nginx.bak.2026-11-17-roles`. Added `assimilis_speech` (`60r/m`) limit zone and `location ~ ^/assimilis-speech/v1/audio/(speech|voices)$` (Step 71). Verified `nginx -t` and reloaded `nginx`.
+- **Services restarted (in dependency order):** Restarted `assimilis-shared-models.service` (Step 89) first, followed by `assimilis-accounts.service`, `assimilis-native-clients.service`, `assimilis-webui.service`, and all 3 active native workers (`assimilis-native-nw-*`). All verified `active`, plus `nginx`, `assimilis-wahgwan-link`, `assimilis-owner-agent`, and `assimilis-parallel`.
+- **Live HTTP checks:** `POST https://elevedenbot.tech/assimilis-speech/v1/audio/speech` (no bearer) → `401`; `GET https://elevedenbot.tech/assimilis/api/public/speech/v1/audio/voices` (unauthenticated) → `401`; `GET https://elevedenbot.tech/assimilis/static/assimilis-notes.js?v=0.48.69` (`gzip`) → `200` (`461,248` bytes).
+- **Tests:**
+  - `controlplane` unittest (`test_role_data_scopes`, `test_business_roles`, `test_shared_ledger`, `test_webchat_chatwoot`, `test_webchat_api`, `test_api`): **50 passed, 1 skipped, 1 failed** (`test_chatwoots_own_tests_for_the_sdk_pass`: Node 24 rejects directory arg without glob).
+  - `organelle/channels/wahgwan/tests/test_helpdesk.py`: **10 passed in 0.78s**.
+  - Desktop `test/dictate.test.js` + `test/voicetype.test.js`: **16 passed, 0 failed**.
+  - `webui/tests/test_wahgwan_hub_ui.cjs`: **55 passed, 6 failed** (Step 69 expected `wahgwan/helpdesk` team-panel requests).
+  - WebUI Steps 69–91 pytest suite (258 items): **245 passed, 8 skipped, 5 failed** (`test_calcoms_own_slot_tests_pass` & `test_openseos_own_tests_pass` hit Node 24 directory-arg `MODULE_NOT_FOUND`; `test_world_studio::test_each_model_said_to_run_here_is_the_same_model_in_the_agents_catalogs` hit missing `/ElevEden Platform/` in `/opt/assimilis` sparse-checkout; `test_world_studio::test_background_runs_a_batch_of_four_and_a_failed_tile_to_retry` mock timing race; `test_world_blender::test_nothing_listening_and_wrong_answers_are_said_plainly` returned wrong-answer message instead of no-listener). Re-run of `test_role_files_connections.py` + `test_world_memory_sync.py` + `test_world_blender.py`: **28 passed, 1 failed** (same `test_world_blender` check; all role/memory-sync tests passed).
+- **Owner follow-up:** Step 91 is live (`staff` and `guest` role templates now block MCP connections by default until set to `own` in People); 30 already-merged PRs on GitHub remain to be closed by the owner (`gh` CLI is not installed on the VPS).
+
