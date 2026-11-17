@@ -251,3 +251,64 @@ def test_the_prompts_are_openwhispr_own():
     src = (UP / "src/config/prompts/index.ts").read_text(encoding="utf-8")
     tpl = re.search(r"return `(<transcript>.*?)`;", src, re.S).group(1)
     assert prompts.wrap_cleanup_transcript("hi") == tpl.replace("\\n", "\n").replace("${text}", "hi")
+
+
+AGENT_CASES = [
+    ["Hey Assimilis, make this shorter", "Assimilis", None],
+    ["Assimilis translate this to French", "Assimilis", None],
+    ["I showed Assimilis to a friend", "Assimilis", None],
+    ["That is done. Assimilis, summarise it", "Assimilis", None],
+    ["hey a similis write a haiku", "Assimilis", None],
+    ["Okay asimilis reply politely", "Assimilis", None],
+    ["the meeting is at five", "Assimilis", None],
+    ["please open whispr summarize this", "OpenWhispr", "en"],
+    ["we met Aria yesterday", "Aria", "en"],
+    ["Hi Aria what time is it", "Aria", "en-US"],
+    ["oye Assimilis escribe un correo", "Assimilis", "es"],
+    ["oye Assimilis escribe un correo", "Assimilis", "en"],
+    ["oye Assimilis escribe un correo", "Assimilis", "auto"],
+    ["ねぇ、Assimilis、メールを書いて", "Assimilis", "ja"],
+    ["メールをAssimilisに送った", "Assimilis", "ja"],
+    ["嘿Assimilis帮我写邮件", "Assimilis", "zh"],
+    ["Hey Jo, hello", "Jo", None],
+    ["x", "A", None],
+    ["", "Assimilis", None],
+    ["Assimilis", "Assimilis", None],
+    ["She said \"stop.\" Assimilis, continue", "Assimilis", None],
+]
+
+
+@needs_node
+def test_agent_detection_matches_the_original(tmp_path):
+    """The original runs as it is, with its two imports given small stand-ins: the base language of a code
+    (getBaseLanguageCode, as in utils/languageSupport.ts) and no snippets (Assimilis's dictation has none)."""
+    from api.openwhispr import agent_detection
+    src = (UP / "src/config/agentDetection.ts").read_text(encoding="utf-8")
+    src = src.replace('from "../utils/languageSupport"', 'from "./languageSupport.ts"')
+    src = re.sub(r'from "\.\./utils/snippets";', 'from "./snippets.ts";', src)
+    assert "../utils/" not in src
+    (tmp_path / "agentDetection.ts").write_text(src, encoding="utf-8")
+    lang = (ROOT.parent if False else UP).parent                                   # the stand-ins are written here, not kept
+    (tmp_path / "languageSupport.ts").write_text(
+        "export function getBaseLanguageCode(language: string | null | undefined): string | undefined {\n"
+        "  if (!language || language === \"auto\") return undefined;\n  return language.split(\"-\")[0];\n}\n", encoding="utf-8")
+    (tmp_path / "snippets.ts").write_text(
+        "export type Snippet = unknown;\nexport type SnippetTriggerRange = { start: number; end: number };\n"
+        "export function findSnippetTriggerRanges(): SnippetTriggerRange[] { return []; }\n", encoding="utf-8")
+    got = node(tmp_path, "import { detectAgentName, stripAgentAddress } from './agentDetection.ts';\n"
+               f"const C = {json.dumps(AGENT_CASES)};\n"
+               "console.log(JSON.stringify(C.map(([t, n, l]) => [detectAgentName(t, n, l ?? undefined), stripAgentAddress(t, n, l ?? undefined)])));\n")
+    ours = [[agent_detection.detect_agent_name(t, n, l), agent_detection.strip_agent_address(t, n, l)] for t, n, l in AGENT_CASES]
+    assert ours == got
+    assert [d for d, _ in ours][:7] == [True, True, False, True, True, True, False]
+
+
+def test_smart_spacing_and_the_files_not_run_are_kept_as_they_are():
+    """smartSpacing.js runs in the desktop as it is (components/assimilis-desktop/test/voicetype.test.js). The edit
+    monitor and the agent's provider routing are kept as the record: neither runs here (docs/COPY-LEDGER.md)."""
+    for f in ("src/helpers/smartSpacing.js", "src/helpers/textEditMonitor.js", "src/helpers/dictationAgentInference.js",
+              "src/config/agentDetection.ts"):
+        assert (UP / f).is_file(), f
+    desktop = ROOT / "components" / "assimilis-desktop" / "lib" / "openwhispr" / "smartSpacing.js"
+    assert desktop.read_text(encoding="utf-8") == (UP / "src/helpers/smartSpacing.js").read_text(encoding="utf-8")
+    assert "applySmartSpacing" in (ROOT / "components" / "assimilis-desktop" / "lib" / "voicetype.js").read_text(encoding="utf-8")

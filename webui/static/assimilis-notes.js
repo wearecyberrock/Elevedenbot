@@ -10639,7 +10639,8 @@
     const st = dzState.settings || {}, mode = obj.dzMode || 'type', out = obj.dzOut;
     return `<div class="o-muted">In Assimilis Desktop turn on <b>Tray › Voice typing</b>, hold the talk keys and speak: the words come here first, then are typed where your cursor is.
         ${st.translate_to ? `Hold <b>Left Shift</b> with the talk keys to translate into ${escHtml(st.translate_to)}.` : 'Choose a language in Settings to translate by holding <b>Left Shift</b> with the talk keys.'}
-        ${st.edit_selection ? 'With text selected, what you say is an instruction for it.' : ''}</div>
+        ${st.edit_selection ? 'With text selected, what you say is an instruction for it.' : ''}
+        ${st.agent !== false ? 'Start with <b>“Hey Assimilis, …”</b> and what follows is a command: the answer is typed instead of your words.' : ''}</div>
       <label>What was said <textarea class="o-input" id="dz-try-${escHtml(obj.id)}" rows="3" placeholder="um so the the meeting is uh on friday">${escHtml(obj.dzTry || '')}</textarea></label>
       <div class="book-row"><label>Typed into <input class="o-input proj-narrow" id="dz-app-${escHtml(obj.id)}" placeholder="Mail" value="${escHtml(obj.dzApp || '')}"></label>
         <label>Mode <select class="ppu-select" onchange="AssimilisWorld.dzMode('${jsStr(obj.id)}',this.value)">${projOptions(DZ_MODES, mode)}</select></label></div>
@@ -10678,6 +10679,7 @@
       <div class="dz-kinds">${kinds}</div>
       <label>Left Shift with the talk keys translates into <input class="o-input proj-narrow" placeholder="French" maxlength="40" value="${escHtml(st.translate_to || '')}" onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','translate_to',this.value)"></label>
       ${box('edit_selection', 'With text selected, what I say is an instruction for it')}
+      ${box('agent', 'When I start with “Hey Assimilis, …”, treat what follows as a command and type the answer')}
       ${box('keep_words', 'Keep what I dictate in the history (counts are always kept, never the words unless this is on)')}`;
   }
   function dzWordsHtml(obj) {
