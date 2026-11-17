@@ -101,7 +101,7 @@ def test_no_jobs_and_odd_times(mo):
 def test_route_is_wired_after_the_manager():
     i = ROUTES.index('if parsed.path == "/api/world/manager"')
     j = ROUTES.index('if parsed.path == "/api/world/main"')
-    assert j > i and "main_object.snapshot(crons)" in ROUTES[j:j + 600]
+    assert j > i and "main_object.snapshot(crons, job_runs=_main_deck_job_runs)" in ROUTES[j:j + 600]
 
 
 def test_security_findings_show_on_the_card_and_as_an_alert(mo, monkeypatch):

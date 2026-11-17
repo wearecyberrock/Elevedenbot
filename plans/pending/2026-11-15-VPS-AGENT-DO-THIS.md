@@ -876,3 +876,16 @@ their order, in one merge with Shakir's rollout notes above. Nothing was force-p
    neither.
 2. After the last of them, the World's cache is `0.48.33` (`notes.html`, `service_worker.js`, `sw.js`).
 3. Record the rollout under this heading, the way steps 30-32 were recorded.
+
+## 51. The UI brief, slice 1: the command deck (added 2026-11-17)
+Branch `darnell/ui-1-command-deck`, on top of the landing branch (PR #55). Details: `docs/COMMAND-DECK.md`.
+
+1. Pull, after steps 33-50.
+2. Restart the WebUI service: `api/main_object.py` and `api/routes.py` changed (the Main Object's snapshot now
+   carries the deck's jobs, with their usual time and cost read from the top of each run's output file).
+3. The World's cache is now `0.48.34` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_command_deck.py tests/test_world_main_object.py tests/test_design_tokens.py -q`
+5. Check: open the Main Object, choose **Deck**. The jobs listed under Run now should be this server's scheduled
+   jobs. A job that has run shows "usually …" only if its output files record a duration.
+6. No nginx change. Nothing is installed.
+

@@ -18309,7 +18309,7 @@ def handle_post(handler, parsed) -> bool:
             crons = _cron_jobs_cross_profile(_get_active_profile_name() or "default")[0]
         except Exception:
             crons = []                  # no agent cron package here: the Main Object shows no scheduled jobs
-        return j(handler, main_object.snapshot(crons))
+        return j(handler, main_object.snapshot(crons, job_runs=_main_deck_job_runs))
 
     if parsed.path == "/api/device-link":
         # The agent link: the owner's devices (VPS, desktop, phone) send each other commands; Ask mode by default.
@@ -26358,6 +26358,27 @@ def _handle_cron_run_detail(handler, parsed):
                            "usage": usage})
     except Exception as e:
         return j(handler, {"error": str(e)}, status=500)
+
+
+def _main_deck_job_runs(job_id: str) -> dict:
+    """The command deck's view of one job (api/main_object.py `_deck`): its last runs' time and cost, read from the
+    top of each output file, and whether it is running now. Never the prompt or the output itself."""
+    import re as _re
+
+    running, elapsed = _is_cron_running(job_id)
+    runs = []
+    if _re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}", job_id or "") and job_id not in (".", ".."):
+        try:
+            from cron.jobs import OUTPUT_DIR as CRON_OUT
+
+            out_dir = CRON_OUT / job_id
+            files = sorted(out_dir.glob("*.md"), key=lambda f: f.stat().st_mtime, reverse=True)[:8] if out_dir.is_dir() else []
+            for f in files:
+                with open(f, encoding="utf-8", errors="replace") as fh:
+                    runs.append(_cron_output_usage_metadata(fh.read(4096)))
+        except Exception:
+            runs = []
+    return {"runs": runs, "running": running, "elapsed": elapsed}
 
 
 def _cron_output_usage_metadata(text: str) -> dict:

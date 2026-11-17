@@ -3107,7 +3107,7 @@ a.o-btn { text-decoration: none; color: var(--text); }
 /* The Main Object's views and its Agents view (DAOP 8.7): agents with a live status down the side, the chosen
    agent's chat, its engine and spend beside it. Narrow cards stack the three. Colours are tokens only. */
 .main-shell { container-type: inline-size; }
-.main-views { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
+.main-views, .biz-hq-head .main-views { display: inline-flex; flex-direction: row; flex: none; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .main-views button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.8em; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
 .main-views button + button { border-left: 1px solid var(--line); }
 .main-views button:hover { color: var(--text); background: var(--hover); }
@@ -3157,6 +3157,85 @@ a.o-btn { text-decoration: none; color: var(--text); }
   .mdash-row { flex: none; width: auto; max-width: 220px; }
   .mdash-add { flex-wrap: nowrap; padding: 4px; }
   .mdash-side { border-top: 1px solid var(--line); border-left: 0; }
+}
+/* The Main Object's command deck (the UI brief of 2026-11-17): the goal across the top, then vitals, the eye with
+   one arc per agent at work, and one-click jobs. The violet (the helper role) marks the deck; green is working and
+   the eye's magenta is "needs you". Readouts are small mono capitals with tabular numbers. Arcs ease their length
+   (400 ms); with reduced motion they jump, and a turning arc stands still. Narrow cards stack the three. */
+.mdeck { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; padding: 12px; overflow-y: auto; }
+.mdeck small, .mdeck h5, .mdeck-readout small { color: var(--muted); font-family: var(--as-font-mono); font-size: 0.68em; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
+.mdeck h5 { margin: 0 0 2px; }
+.mdeck-goal { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--as-helper-line); border-radius: var(--as-radius-md); background: var(--panel2); }
+.mdeck-goal.empty { flex-direction: row; align-items: center; gap: 10px; color: var(--muted); font-size: 0.84em; }
+.mdeck-goal.empty span { flex: 1; }
+.mdeck-goal-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mdeck-goal-head b { overflow: hidden; color: var(--text); font-size: 0.92em; white-space: nowrap; text-overflow: ellipsis; }
+.mdeck-goal-num { color: var(--text); font-size: 0.84em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mdeck-goal-bar { height: 3px; overflow: hidden; border-radius: var(--as-radius-pill); background: var(--line); }
+.mdeck-goal-bar i { display: block; height: 100%; border-radius: inherit; background: var(--as-helper); transition: width var(--as-dur-slow) var(--as-ease-out); }
+.mdeck-goal-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); gap: 8px 10px; padding: 12px; border: 1px solid var(--as-helper-line); border-radius: var(--as-radius-md); background: var(--panel2); }
+.mdeck-goal-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--muted); font-size: 0.78em; }
+.mdeck-goal-form .mdeck-goal-now { display: none; }
+.mdeck-goal-form.manual .mdeck-goal-now { display: flex; }
+.mdeck-goal-form .main-actions { grid-column: 1 / -1; }
+.mdeck-grid { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(260px, 1.5fr) minmax(200px, 1.2fr); gap: 12px; align-items: start; }
+.mdeck-vitals { display: grid; gap: 8px; }
+.mdeck-vital { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-left: 2px solid var(--as-helper-line); }
+.mdeck-vital b { color: var(--text); font-size: 1.35em; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.mdeck-vital b.bad { color: var(--danger); }
+.mdeck-vital span { color: var(--dim); font-size: 0.76em; }
+.mdeck-core { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.mdeck-stage { position: relative; width: min(100%, 300px); aspect-ratio: 1; }
+.mdeck-arcs-host, .mdeck-arcs { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mdeck-stage::before { content: ""; position: absolute; inset: 28%; border-radius: 50%; background: radial-gradient(closest-side, var(--as-helper-glow), transparent); pointer-events: none; }
+.mdeck-eye { position: absolute; top: 50%; left: 50%; width: 38%; height: 38%; transform: translate(-50%, -50%); }
+.mdeck-eye svg { display: block; width: 100%; height: 100%; }
+.mdeck-track { fill: none; stroke: var(--line); stroke-width: 1; }
+.mdeck-arc { fill: none; stroke-width: 3; stroke-linecap: round; cursor: pointer; transition: stroke-dasharray var(--as-dur-slow) var(--as-ease-out), stroke var(--as-dur-fast) ease; }
+.mdeck-ring:hover .mdeck-arc { stroke-width: 4.5; }
+.mdeck-arc.st-working { stroke: var(--ok); }
+.mdeck-arc.st-needs { stroke: var(--as-brand-magenta); animation: mdeck-once 1.2s var(--as-ease-out) 1; }
+.mdeck-arc.st-stopped { stroke: var(--warn); stroke-dasharray: 2 3; opacity: 0.8; }
+.mdeck-turn { transform-box: view-box; transform-origin: 150px 150px; }
+.mdeck-turn.spin { animation: mdeck-turn 2.4s linear infinite; }
+@keyframes mdeck-turn { to { transform: rotate(360deg); } }
+@keyframes mdeck-once { 0% { stroke-width: 3; } 35% { stroke-width: 6; } 100% { stroke-width: 3; } }
+.mdeck-readout { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+.mdeck-readout span { display: inline-flex; align-items: baseline; gap: 5px; }
+.mdeck-readout b { color: var(--text); font-size: 0.86em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mdeck-workers { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.mdeck-worker { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--as-dur-fast) ease; }
+.mdeck-worker:hover { background: var(--hover); }
+.mdeck-worker b { overflow: hidden; font-size: 0.84em; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.mdeck-worker small { grid-column: 2; font-family: inherit; font-size: 0.74em; letter-spacing: 0; text-transform: none; color: var(--dim); }
+.mdeck-swatch { grid-row: span 2; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.mdeck-swatch.st-working { background: var(--ok); }
+.mdeck-swatch.st-needs { background: var(--as-brand-magenta); }
+.mdeck-swatch.st-stopped { background: var(--warn); }
+.mdeck-quiet { padding: 4px 8px; color: var(--muted); font-size: 0.8em; text-align: center; }
+.mdeck-jobs { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mdeck-job { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--as-radius-md); background: var(--panel2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--as-dur-fast) ease, background-color var(--as-dur-fast) ease, transform var(--as-dur-fast) var(--as-ease-out); }
+.mdeck-job:hover { border-color: var(--as-helper-line); background: var(--hover); }
+.mdeck-job:active { transform: scale(0.98); }
+.mdeck-job:focus-visible, .mdeck-worker:focus-visible { outline: 2px solid var(--as-helper); outline-offset: 1px; }
+.mdeck-job.running { border-color: var(--as-helper-line); }
+.mdeck-job kbd { grid-row: span 2; min-width: 34px; padding: 3px 6px; border: 1px solid var(--as-helper-line); border-radius: var(--as-radius-xs); color: var(--as-helper); font-family: var(--as-font-mono); font-size: 0.74em; text-align: center; }
+.mdeck-job-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mdeck-job-txt b { overflow: hidden; font-size: 0.86em; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.mdeck-job-txt small { font-family: inherit; font-size: 0.74em; letter-spacing: 0; text-transform: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+.mdeck-job-st { grid-column: 2; color: var(--dim); font-size: 0.74em; font-variant-numeric: tabular-nums; }
+.mdeck-job-st.bad { color: var(--danger); }
+.mdeck-job.running .mdeck-job-st { color: var(--ok); }
+@media (prefers-reduced-motion: reduce) {
+  .mdeck-turn.spin, .mdeck-arc.st-needs { animation: none; }
+  .mdeck-arc, .mdeck-goal-bar i, .mdeck-job, .mdeck-worker { transition: none; }
+}
+@container (max-width: 760px) {
+  .mdeck-grid { grid-template-columns: 1fr; }
+  .mdeck-core { order: -1; }
+  .mdeck-vitals { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .mdeck-goal-form { grid-template-columns: 1fr; }
+  .mdeck-stage { width: min(100%, 240px); }
 }
 .aw-canvas-row { display: flex; align-items: stretch; gap: 2px; }
 .aw-canvas-row > button:first-child { flex: 1; min-width: 0; }

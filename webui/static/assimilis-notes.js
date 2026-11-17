@@ -4527,6 +4527,7 @@
           }
         }
       } catch (_) {}
+      if (assistantMsg.ts) assistantMsg.ms = Math.max(0, Date.now() - assistantMsg.ts);   // "worked for", and the deck's usual time
       processAiStreamMutations(aiObj, assistantMsg);
       finish();
     });
@@ -8670,7 +8671,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ${mainViewSwitchHtml(obj)}
         <button class="o-btn" title="Refresh" aria-label="Refresh the Main Object" onclick="AssimilisWorld.mainRefresh('${jsStr(obj.id)}')">${svgIcon('history', 13)}</button></div>
       ${alerts ? `<div class="main-alerts" role="status">${alerts}</div>` : ''}
-      ${obj.mainView === 'agents' ? mainDashHtml(obj, d) + '</div>' : ''}${obj.mainView === 'agents' ? '' : `<form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
+      ${obj.mainView === 'agents' ? mainDashHtml(obj, d) + '</div>' : obj.mainView === 'deck' ? mainDeckHtml(obj, d) + '</div>' : ''}${obj.mainView === 'agents' || obj.mainView === 'deck' ? '' : `<form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
       <div class="o-scroll main-grid">
         ${mainCard('Money', 'trend', money)}
         ${mainCard('Agents and tasks', 'nodes', agents)}
@@ -8695,9 +8696,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
   const MAIN_SOURCE_WORDS = { chat: 'Chats from before agent tracking', desktop: 'Desktop', agent: 'Agents', whatsapp: 'WhatsApp',
     automation: 'Automations', phone: 'Phone', other: 'Other' };
   function mainViewSwitchHtml(obj) {
-    const v = obj.mainView === 'agents' ? 'agents' : 'overview';
+    const v = obj.mainView === 'agents' || obj.mainView === 'deck' ? obj.mainView : 'overview';
     const b = (key, label, icon) => `<button type="button" class="${v === key ? 'on' : ''}" aria-pressed="${v === key}" onclick="AssimilisWorld.mainView('${jsStr(obj.id)}','${jsStr(key)}')">${svgIcon(icon, 12)}${label}</button>`;
-    return `<div class="main-views" role="group" aria-label="Main Object view">${b('overview', 'Overview', 'grid')}${b('agents', 'Agents', 'crew')}</div>`;
+    return `<div class="main-views" role="group" aria-label="Main Object view">${b('overview', 'Overview', 'grid')}${b('deck', 'Deck', 'gauge')}${b('agents', 'Agents', 'crew')}</div>`;
   }
   function mainLastTs(o) { const m = (o.messages || [])[(o.messages || []).length - 1]; return (m && m.ts) || 0; }
   function mainAgentBrains() {
@@ -8825,10 +8826,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // only its three panes: what the person is typing in the box is never redrawn.
   let mainDashTimer = 0;
   function mainDashTouch() {
-    if (mainDashTimer || !state.objects.some((m) => m.type === 'main' && m.mainView === 'agents')) return;
+    if (mainDashTimer || !state.objects.some((m) => m.type === 'main' && (m.mainView === 'agents' || m.mainView === 'deck'))) return;
     mainDashTimer = setTimeout(() => {
       mainDashTimer = 0;
       state.objects.forEach((m) => {
+        if (m.type === 'main' && m.mainView === 'deck') { deckUpdate(m); return; }
         if (m.type !== 'main' || m.mainView !== 'agents') return;
         const list = document.getElementById('mdash-list-' + m.id);
         if (!list) return;
@@ -8845,6 +8847,279 @@ Combine it into one answer for the owner: what the team found, the one decision 
       });
     }, 250);
   }
+  // ---- The command deck (the UI brief of 2026-11-17): the Main Object as the place to run things from -------------
+  // The owner's goal across the top; vitals on the left; the eye in the middle with one arc for each agent at work;
+  // the scheduled jobs on the right as one-click buttons (Alt+1 to Alt+5). Every number is a real one, and a value
+  // that isn't known isn't shown. An arc's length is the time it has worked against its own usual time (from its
+  // past replies or runs); with no past to go by, a short arc turns instead. The arcs are SVG and move by CSS
+  // transitions, and the deck ticks once a second only while something works, so an idle deck schedules nothing.
+  // Colours: the violet (helper role) marks the deck; green is working, the eye's magenta is "needs you".
+  const DECK_SLOTS = 5, DECK_MAX_ARCS = 7, DECK_STOPPED_MS = 10 * 60000, DECK_JOB_POLL_MS = 15000;
+  const DECK_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(String(navigator.platform || navigator.userAgent || ''));
+  const DECK_STATE_WORDS = { working: 'Working', needs: 'Needs you', stopped: 'Stopped' };
+  function deckMedian(list) {
+    const xs = list.filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+    if (!xs.length) return null;
+    const mid = Math.floor(xs.length / 2);
+    return xs.length % 2 ? xs[mid] : (xs[mid - 1] + xs[mid]) / 2;
+  }
+  function deckDur(ms) {
+    const s = Math.round((Number(ms) || 0) / 1000);
+    if (s < 60) return s + ' s';
+    const m = Math.round(s / 60);
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  }
+  function deckKey(slot) { return (DECK_MAC ? '⌥' : 'Alt+') + slot; }
+  // A brain's usual time: the median of its last eight finished replies (each reply records how long it worked).
+  function deckBrainUsual(o) {
+    return deckMedian((o.messages || []).filter((m) => m.role === 'assistant' && !m.streaming && !m.error).slice(-8).map((m) => Number(m.ms)));
+  }
+  function deckJobs(d) {
+    const list = d && Array.isArray(d.deck) ? d.deck.slice() : [];
+    // Enabled first, then by name, so a job keeps its hotkey while the schedule moves on.
+    return list.sort((a, b) => (b.enabled - a.enabled) || String(a.name).localeCompare(String(b.name)));
+  }
+  function deckJobElapsed(j, d, now) {
+    if (j._started) return Math.max(0, now - j._started);
+    return Math.max(0, (Number(j.elapsed) || 0) * 1000 + (d && d._at ? now - d._at : 0));
+  }
+  // Everyone at work now: AI brains working or waiting for the owner, brains stopped by an error in the last ten
+  // minutes, and scheduled jobs running on the server (or stopped by an error in their last run within the hour).
+  function deckWorkers(obj, d, now) {
+    now = now || Date.now();
+    const out = [];
+    const conv = activeConversation(false);
+    state.objects.filter((o) => o.type === 'ai').forEach((o) => {
+      const msgs = o.messages || [];
+      const last = msgs[msgs.length - 1];
+      let st = mainAgentStatus(o).key;
+      if (st === 'idle') {
+        if (!(last && last.role === 'assistant' && last.error && now - (Number(last.ts) || 0) < DECK_STOPPED_MS)) return;
+        st = 'stopped';
+      }
+      const mine = o.isConversation ? (o === conv) : true;
+      if (o.isConversation && !mine) return;
+      const run = st === 'working' ? msgs.slice().reverse().find((m) => m.role === 'assistant' && m.streaming) : null;
+      const elapsed = run && run.ts ? Math.max(0, now - run.ts) : null;
+      const usual = st === 'working' ? deckBrainUsual(o) : null;
+      out.push({ key: 'brain:' + o.id, kind: 'brain', id: o.isConversation ? 'assimilis' : o.id,
+        name: o.isConversation ? 'Assimilis' : (o.title || 'AI brain'), state: st, elapsed, usual,
+        progress: usual && elapsed != null ? Math.min(0.95, elapsed / usual) : null });
+    });
+    deckJobs(d).forEach((j) => {
+      const failed = !j.running && !j._started && /^(error|failed)$/.test(String(j.last_status || '')) && j.last_run && now / 1000 - j.last_run < 3600;
+      if (!j.running && !j._started && !failed) return;
+      const elapsed = failed ? null : deckJobElapsed(j, d, now);
+      const usual = j.usual_s ? j.usual_s * 1000 : null;
+      out.push({ key: 'job:' + j.id, kind: 'job', id: j.id, name: j.name, state: failed ? 'stopped' : 'working', elapsed, usual,
+        progress: usual && elapsed != null ? Math.min(0.95, elapsed / usual) : null });
+    });
+    const rank = { needs: 0, working: 1, stopped: 2 };
+    return out.sort((a, b) => rank[a.state] - rank[b.state]).slice(0, DECK_MAX_ARCS);
+  }
+  function deckArcLen(w) { return w.state !== 'working' ? 100 : w.progress == null ? 14 : Math.max(4, Math.round(w.progress * 100)); }
+  function deckArcsSvg(obj, workers) {
+    const rings = workers.map((w, i) => {
+      const r = 76 + i * 9, len = deckArcLen(w);
+      const spin = w.state === 'working' && w.progress == null;
+      const open = w.kind === 'job' ? `AssimilisWorld.mainOpen('tasks')` : `AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(w.id)}')`;
+      return `<g class="mdeck-ring" data-k="${escHtml(w.key)}"><circle class="mdeck-track" cx="150" cy="150" r="${r}" pathLength="100"></circle>
+        <g class="mdeck-turn${spin ? ' spin' : ''}"><circle class="mdeck-arc st-${w.state}" cx="150" cy="150" r="${r}" pathLength="100" stroke-dasharray="${len} ${100 - len}" transform="rotate(${-90 + i * 41} 150 150)" onclick="${open}"><title>${escHtml(w.name)} · ${DECK_STATE_WORDS[w.state]}</title></circle></g></g>`;
+    }).join('');
+    return `<svg class="mdeck-arcs" viewBox="0 0 300 300" aria-hidden="true" focusable="false">${rings}</svg>`;
+  }
+  function deckWorkerWords(w) {
+    if (w.state !== 'working') return DECK_STATE_WORDS[w.state];
+    const t = w.elapsed != null ? deckDur(w.elapsed) : '';
+    return 'Working' + (t ? ' · ' + t : '') + (w.usual ? ' of usually ' + deckDur(w.usual) : ' · no usual time yet');
+  }
+  function deckWorkersHtml(obj, workers) {
+    if (!workers.length) return '<li class="mdeck-quiet">Nothing is working right now.</li>';
+    return workers.map((w) => {
+      const open = w.kind === 'job' ? `AssimilisWorld.mainOpen('tasks')` : `AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(w.id)}')`;
+      return `<li><button type="button" class="mdeck-worker" onclick="${open}"><i class="mdeck-swatch st-${w.state}"></i><b>${escHtml(w.name)}</b><small>${escHtml(deckWorkerWords(w))}</small></button></li>`;
+    }).join('');
+  }
+  // The readout under the eye: memory in use on this machine, how many are running and today's AI spend.
+  function deckReadoutHtml(d, workers) {
+    const ready = d && !d._error && d.at;
+    const parts = [];
+    const h = ready ? d.health : null, m = ready ? d.money : null;
+    if (h && !mainOff(h) && h.memory_pct != null) parts.push(['Memory', Math.round(Number(h.memory_pct)) + '%']);
+    parts.push(['Running', String(workers.filter((w) => w.state === 'working').length)]);
+    const needs = workers.filter((w) => w.state === 'needs').length;
+    if (needs) parts.push(['Needs you', String(needs)]);
+    if (m && !mainOff(m)) parts.push(['Spend today', mainUsd(m.today.cost)]);
+    return parts.map(([k, v]) => `<span><small>${escHtml(k)}</small><b>${escHtml(v)}</b></span>`).join('');
+  }
+  function deckVitalsHtml(d) {
+    if (!d || (!d.at && !d._error)) return '<div class="main-na">Loading…</div>';
+    if (d._error) return `<div class="main-na">Could not load: ${escHtml(d._error)}</div>`;
+    const out = [];
+    const m = d.money, a = d.agents, h = d.health, sec = d.security;
+    if (!mainOff(m)) out.push(['AI this month', mainUsd(m.month.cost), mainCount(m.month.tokens) + ' tokens', m.level === 'over']);
+    if (!mainOff(a)) out.push(['Jobs on', `${a.jobs_on} of ${a.jobs}`, 'Full Auto ' + (a.full_auto ? 'on' : 'off'), false]);
+    if (!mainOff(h)) {
+      const failed = (h.services_failed || []).length;
+      out.push(['Services', `${h.services_up} of ${h.services}`, failed ? failed + ' stopped by an error' : 'running', failed > 0]);
+      if (h.disk_pct != null) out.push(['Disk', Math.round(Number(h.disk_pct)) + '%', 'in use on this machine', Number(h.disk_pct) >= 90]);
+    }
+    if (sec && !mainOff(sec) && sec.available) out.push(['Security', sec.found_count ? String(sec.found_count) : 'Clear', sec.found_count ? 'found in the last check' : 'last check', sec.found_count > 0]);
+    if (!out.length) return '<div class="main-na">No figures on this machine yet</div>';
+    return out.map(([k, v, sub, bad]) => `<div class="mdeck-vital"><small>${escHtml(k)}</small><b class="${bad ? 'bad' : ''}">${escHtml(v)}</b><span>${escHtml(sub)}</span></div>`).join('');
+  }
+  function deckJobsHtml(obj, d) {
+    if (!d || (!d.at && !d._error)) return '<div class="main-na">Loading…</div>';
+    if (d._error) return '<div class="main-na">The jobs could not load</div>';
+    if (mainOff(d.deck)) return '<div class="main-na">Scheduled jobs aren’t available on this machine</div>';
+    const jobs = deckJobs(d);
+    if (!jobs.length) return `<div class="main-na">No scheduled jobs yet.</div><div class="main-actions"><button type="button" class="o-btn" onclick="AssimilisWorld.mainOpen('tasks')">${svgIcon('plus', 12)}Make one in Jobs</button></div>`;
+    const now = Date.now();
+    const rows = jobs.slice(0, DECK_SLOTS).map((j, i) => {
+      const running = j.running || j._started;
+      const usual = j.usual_s ? 'usually ' + deckDur(j.usual_s * 1000) : 'not timed yet';
+      const cost = j.usual_cost != null ? ' · ' + mainUsd(j.usual_cost) : '';
+      const st = running ? 'Running · ' + deckDur(deckJobElapsed(j, d, now))
+        : /^(error|failed)$/.test(String(j.last_status || '')) ? 'Last run failed'
+        : !j.enabled ? 'Paused' : j.next_run ? 'Next ' + mainClock(j.next_run) : '';
+      return `<button type="button" class="mdeck-job${running ? ' running' : ''}" data-slot="${i + 1}" aria-keyshortcuts="Alt+${i + 1}" ${running ? 'aria-busy="true"' : ''}
+        title="Run ${escHtml(j.name)} now (${escHtml(deckKey(i + 1))})" onclick="AssimilisWorld.mainRunJob('${jsStr(obj.id)}','${jsStr(j.id)}')">
+        <kbd>${escHtml(deckKey(i + 1))}</kbd><span class="mdeck-job-txt"><b>${escHtml(j.name)}</b><small>${escHtml(usual + cost)}</small></span>
+        <span class="mdeck-job-st${/failed/.test(st) ? ' bad' : ''}">${escHtml(st)}</span></button>`;
+    }).join('');
+    const more = jobs.length > DECK_SLOTS ? `<button type="button" class="main-line small main-link" onclick="AssimilisWorld.mainOpen('tasks')"><span>and ${jobs.length - DECK_SLOTS} more in Jobs</span></button>` : '';
+    return rows + more;
+  }
+  // The owner's goal: a target and where its number comes from (this canvas's takings, or a number they update).
+  const DECK_GOAL_SOURCES = { takings_month: 'Takings this month, from this canvas’s records', manual: 'A number I update myself' };
+  function deckGoalValue(g) {
+    if (!g) return null;
+    if (g.source === 'takings_month') { const bm = mainBizMoney(); return bm.sources ? bm.month : null; }
+    return Number.isFinite(Number(g.value)) && g.value !== '' && g.value != null ? Number(g.value) : null;
+  }
+  function deckGoalNum(g, v) {
+    return g.source === 'takings_month' ? mainUsd(v) : Number(v).toLocaleString();
+  }
+  function deckGoalHtml(obj) {
+    const g = obj.goal && Number(obj.goal.target) > 0 ? obj.goal : null;
+    if (obj.goalEditing || !g) {
+      if (!obj.goalEditing) return `<div class="mdeck-goal empty"><small>Goal</small><span>No goal set.</span><button type="button" class="o-btn" onclick="AssimilisWorld.mainGoalEdit('${jsStr(obj.id)}',true)">${svgIcon('plus', 12)}Set a goal</button></div>`;
+      const src = (g && g.source) || 'takings_month';
+      return `<form class="mdeck-goal-form${src === 'manual' ? ' manual' : ''}" onsubmit="event.preventDefault();AssimilisWorld.mainSetGoal(this,'${jsStr(obj.id)}')">
+        <label>Goal<input class="o-input" name="label" maxlength="60" required value="${escHtml((g && g.label) || '')}" placeholder="Road to $10,000 a month"></label>
+        <label>Target<input class="o-input" name="target" type="number" min="1" step="any" required value="${g ? escHtml(String(g.target)) : ''}"></label>
+        <label>Measured by<select class="o-input" name="source" onchange="this.form.classList.toggle('manual', this.value === 'manual')">${Object.entries(DECK_GOAL_SOURCES).map(([k, w]) => `<option value="${k}"${k === src ? ' selected' : ''}>${escHtml(w)}</option>`).join('')}</select></label>
+        <label class="mdeck-goal-now">Where it stands now<input class="o-input" name="value" type="number" min="0" step="any" value="${g && g.source === 'manual' && g.value != null ? escHtml(String(g.value)) : ''}"></label>
+        <div class="main-actions"><button type="submit" class="o-btn go">Save goal</button><button type="button" class="o-btn" onclick="AssimilisWorld.mainGoalEdit('${jsStr(obj.id)}',false)">Cancel</button>${g ? `<button type="button" class="o-btn" onclick="AssimilisWorld.mainSetGoal(null,'${jsStr(obj.id)}')">Remove goal</button>` : ''}</div></form>`;
+    }
+    const v = deckGoalValue(g);
+    const pct = v == null ? null : Math.max(0, Math.round((v / Number(g.target)) * 1000) / 10);
+    const nums = v == null
+      ? (g.source === 'takings_month' ? 'Not measured yet: add Sales or Invoices records' : 'Not measured yet')
+      : `${deckGoalNum(g, v)} of ${deckGoalNum(g, g.target)} · ${pct}%`;
+    return `<div class="mdeck-goal"><div class="mdeck-goal-head"><small>Goal</small><b>${escHtml(g.label || 'Goal')}</b><span class="aw-spacer"></span>
+      <span class="mdeck-goal-num">${escHtml(nums)}</span><button type="button" class="o-btn" aria-label="Change the goal" onclick="AssimilisWorld.mainGoalEdit('${jsStr(obj.id)}',true)">${svgIcon('edit', 12)}</button></div>
+      <div class="mdeck-goal-bar"${pct == null ? '' : ` role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}" aria-label="${escHtml(g.label || 'Goal')}"`}><i style="width:${pct == null ? 0 : Math.min(100, pct)}%"></i></div></div>`;
+  }
+  function mainDeckHtml(obj, d) {
+    const workers = deckWorkers(obj, d);
+    const id = escHtml(obj.id);
+    if (typeof setTimeout === 'function') setTimeout(() => deckMount(obj), 0);
+    return `<div class="mdeck">
+      ${deckGoalHtml(obj)}
+      <div class="mdeck-grid">
+        <section class="mdeck-vitals" aria-label="Vitals">${deckVitalsHtml(d)}</section>
+        <section class="mdeck-core" aria-label="Agents at work">
+          <div class="mdeck-stage" id="mdeck-stage-${id}"><div class="mdeck-arcs-host" id="mdeck-arcs-${id}">${deckArcsSvg(obj, workers)}</div>
+            <div class="mdeck-eye" id="mdeck-eye-${id}"></div></div>
+          <div class="mdeck-readout" id="mdeck-readout-${id}" aria-live="polite">${deckReadoutHtml(d, workers)}</div>
+          <ul class="mdeck-workers" id="mdeck-workers-${id}">${deckWorkersHtml(obj, workers)}</ul>
+        </section>
+        <section class="mdeck-jobs" aria-label="Command deck"><h5>Run now</h5>${deckJobsHtml(obj, d)}</section>
+      </div>
+    </div>`;
+  }
+  // The eye in the middle is the helper's orb, still when nothing works. It is mounted after each render.
+  const deckOrbs = new Map();
+  function deckMount(obj) {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const host = document.getElementById('mdeck-eye-' + obj.id);
+    if (!host) return;
+    let rec = deckOrbs.get(obj.id);
+    if (!rec || rec.host !== host) {
+      if (typeof window === 'undefined' || !window.AssimilisEye) return;
+      host.textContent = '';
+      rec = { host, orb: window.AssimilisEye.mount(host, { look: 'orb', hud: true, idleStill: true }) };
+      const svg = host.querySelector && host.querySelector('svg');
+      if (svg) svg.setAttribute('aria-hidden', 'true');
+      deckOrbs.set(obj.id, rec);
+    }
+    deckUpdate(obj);
+  }
+  // Brings a shown deck up to date without rebuilding it: arcs keep their element, so their length eases.
+  function deckUpdate(obj) {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const host = document.getElementById('mdeck-arcs-' + obj.id);
+    if (!host) return;
+    const d = mainData.get(obj.id);
+    const workers = deckWorkers(obj, d);
+    const rings = host.querySelectorAll('.mdeck-ring');
+    const same = rings.length === workers.length && workers.every((w, i) => rings[i].getAttribute('data-k') === w.key);
+    if (!same) host.innerHTML = deckArcsSvg(obj, workers);
+    else workers.forEach((w, i) => {
+      const arc = rings[i].querySelector('.mdeck-arc'), turn = rings[i].querySelector('.mdeck-turn');
+      const len = deckArcLen(w);
+      arc.setAttribute('stroke-dasharray', len + ' ' + (100 - len));
+      arc.setAttribute('class', 'mdeck-arc st-' + w.state);
+      turn.classList.toggle('spin', w.state === 'working' && w.progress == null);
+    });
+    const ro = document.getElementById('mdeck-readout-' + obj.id); if (ro) ro.innerHTML = deckReadoutHtml(d, workers);
+    const wl = document.getElementById('mdeck-workers-' + obj.id); if (wl) wl.innerHTML = deckWorkersHtml(obj, workers);
+    const rec = deckOrbs.get(obj.id);
+    if (rec && rec.orb) rec.orb.setThinking(workers.some((w) => w.state === 'working'));
+    deckKick();
+  }
+  let deckTimer = 0;
+  function deckShown() {
+    if (typeof document === 'undefined' || !document.getElementById) return [];
+    return state.objects.filter((m) => m.type === 'main' && m.mainView === 'deck' && document.getElementById('mdeck-stage-' + m.id));
+  }
+  function deckKick() {
+    if (deckTimer || (typeof document !== 'undefined' && document.hidden)) return;
+    const decks = deckShown();
+    const busy = decks.some((m) => deckWorkers(m, mainData.get(m.id)).some((w) => w.state === 'working'));
+    if (!busy) return;
+    deckTimer = setTimeout(() => {
+      deckTimer = 0;
+      deckShown().forEach((m) => {
+        const d = mainData.get(m.id);
+        const jobRunning = d && Array.isArray(d.deck) && d.deck.some((j) => j.running || j._started);
+        if (jobRunning && !d._loading && Date.now() - (d._at || 0) > DECK_JOB_POLL_MS) mainRefresh(m);
+        else deckUpdate(m);
+      });
+      deckKick();
+    }, 1000);
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) deckKick(); });
+    // Alt+1 to Alt+5 run the deck's jobs while a deck is on screen and nothing is being typed.
+    document.addEventListener('keydown', (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^Digit[1-5]$/.test(e.code || '')) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+      const deck = deckShown().find((m) => {
+        const el = document.getElementById('mdeck-stage-' + m.id);
+        const r = el && el.getBoundingClientRect();
+        return r && r.width && r.bottom > 0 && r.top < (window.innerHeight || 0) && r.right > 0 && r.left < (window.innerWidth || 0);
+      });
+      if (!deck) return;
+      const job = deckJobs(mainData.get(deck.id))[Number(e.code.slice(5)) - 1];
+      if (!job) return;
+      e.preventDefault();
+      AssimilisWorld.mainRunJob(deck.id, job.id);
+    });
+  }
+
   function mainReport(obj) {
     const d = mainData.get(obj.id) || {};
     const out = [];
@@ -17734,9 +18009,51 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
     mainView(objId, view) {
       const o = getObject(objId); if (!o || o.type !== 'main') return;
-      o.mainView = view === 'agents' ? 'agents' : 'overview';
+      o.mainView = view === 'agents' || view === 'deck' ? view : 'overview';
       refreshObjectBody(objId); saveWorld();
       if (o.mainView === 'agents') { const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; } }
+    },
+    // The deck's one-click jobs: run a scheduled job now (the server refuses a second run of one already running).
+    async mainRunJob(objId, jobId) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return false;
+      const d = mainData.get(objId);
+      const job = d && Array.isArray(d.deck) ? d.deck.find((j) => j.id === jobId) : null;
+      if (!job) return false;
+      if (job.running || job._started) { toast(job.name + ' is already running'); return false; }
+      job._started = Date.now();
+      deckUpdate(o);
+      try {
+        const r = await assimilisApi('/api/crons/run', { job_id: jobId });
+        if (r && r.status === 'already_running') toast(job.name + ' is already running');
+        else toast('Started ' + job.name);
+      } catch (e) {
+        job._started = 0;
+        toast('Could not start ' + job.name + ': ' + (e.message || e));
+      }
+      refreshObjectBody(objId);
+      setTimeout(() => mainRefresh(o), 1500);
+      return true;
+    },
+    mainGoalEdit(objId, on) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.goalEditing = Boolean(on);
+      refreshObjectBody(objId);
+      if (on) { const f = document.querySelector('#dom-' + CSS.escape(objId) + ' .mdeck-goal-form input'); if (f) f.focus({ preventScroll: true }); }
+    },
+    // Saves the deck's goal from its form, or removes it (no form).
+    mainSetGoal(form, objId) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return null;
+      o.goalEditing = false;
+      if (!form) { o.goal = null; refreshObjectBody(objId); saveWorld(); return null; }
+      const f = new FormData(form);
+      const target = Number(f.get('target'));
+      if (!Number.isFinite(target) || target <= 0) { toast('The target must be a number above 0'); o.goalEditing = true; return null; }
+      const source = f.get('source') === 'manual' ? 'manual' : 'takings_month';
+      const raw = String(f.get('value') || '').trim();
+      const value = source === 'manual' && raw !== '' && Number.isFinite(Number(raw)) ? Math.max(0, Number(raw)) : null;
+      o.goal = { label: String(f.get('label') || '').trim().slice(0, 60) || 'Goal', target, source, value, at: Date.now() };
+      refreshObjectBody(objId); saveWorld();
+      return o.goal;
     },
     mainPick(objId, agentId) {
       const o = getObject(objId); if (!o || o.type !== 'main') return;
