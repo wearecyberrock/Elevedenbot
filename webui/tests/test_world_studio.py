@@ -151,3 +151,81 @@ def test_the_studio_styles_use_tokens_only():
     block = CSS[CSS.index("/* Assimilis versions of plugin tools"):CSS.index(".plug-card .app-tile .plug-mark")]
     assert "#" not in block and "animation" not in block and "transition" not in block
     assert ".studio-grid { display: grid;" in block
+
+
+def _wait_jobs(ws, ids, until=("done", "failed", "canceled")):
+    import time as _t
+    for _ in range(200):
+        js = ws.handle({"op": "jobs", "ids": ids})[0]["jobs"]
+        if all(j["status"] in until for j in js):
+            return js
+        _t.sleep(0.02)
+    raise AssertionError(js)
+
+
+def test_background_runs_a_batch_of_four_and_a_failed_tile_to_retry(studio):
+    ws, calls, _, _ = studio
+    out, code = ws.handle({"op": "start", "kind": "image", "prompt": "a red kite", "aspect": "16:9", "count": 4})
+    assert code == 200 and len(out["jobs"]) == 4 and {j["status"] for j in out["jobs"]} <= {"queued", "running"}
+    js = _wait_jobs(ws, [j["id"] for j in out["jobs"]])
+    assert [j["status"] for j in js] == ["done"] * 4 and all(j["run"]["aspect"] == "16:9" for j in js)
+    assert len({c["seed"] for c in calls["image"]}) == 4                  # four different pictures
+    bad = ws.handle({"op": "start", "kind": "image", "prompt": "fail this one", "aspect": "1:1"})[0]["jobs"][0]
+    js = _wait_jobs(ws, [bad["id"]])
+    assert js[0]["status"] == "failed" and js[0]["error"] == "The model refused"
+    tile = ws.handle({"op": "gallery"})[0]["runs"][0]
+    assert tile["status"] == "refused" and tile["error"] == "The model refused" and tile["url"] == ""
+    assert tile["prompt"] == "fail this one" and tile["aspect"] == "1:1"   # what a retry needs
+    assert ws.handle({"op": "start", "kind": "image", "prompt": "x", "count": 9})[0]["jobs"].__len__() == 4
+    _wait_jobs(ws, [j["id"] for j in ws.handle({"op": "jobs", "ids": []})[0]["jobs"]])
+    assert ws.handle({"op": "jobs", "ids": ["job-gone"]})[0]["jobs"][0]["status"] == "lost"
+
+
+def test_cancel_stops_waiting_and_a_late_result_is_still_kept(studio):
+    ws, calls, gate, _ = studio
+    gate["hold"] = threading.Event()
+    job = ws.handle({"op": "start", "kind": "image", "prompt": "slow one"})[0]["jobs"][0]
+    while not calls["image"]:
+        pass
+    c = ws.handle({"op": "cancel", "id": job["id"]})[0]
+    assert c["job"]["status"] == "canceled"
+    gate["hold"].set()
+    js = _wait_jobs(ws, [job["id"]], until=("canceled",))
+    import time as _t
+    for _ in range(100):
+        runs = ws.handle({"op": "gallery"})[0]["runs"]
+        if runs and runs[0].get("late"):
+            break
+        _t.sleep(0.02)
+    assert runs[0]["prompt"] == "slow one" and runs[0]["late"] is True    # paid for, so not thrown away
+    assert runs[1]["status"] == "canceled" and runs[1]["url"] == "" and runs[1]["prompt"] == "slow one"
+    assert ws.handle({"op": "cancel", "id": "job-nope"})[1] == 400
+
+
+def test_too_many_waiting_is_refused(studio):
+    ws, calls, gate, _ = studio
+    gate["hold"] = threading.Event()
+    ids = []
+    for _ in range(2):
+        ids += [j["id"] for j in ws.handle({"op": "start", "kind": "image", "prompt": "hold", "count": 4})[0]["jobs"]]
+    refused = ws.handle({"op": "start", "kind": "image", "prompt": "one more"})
+    gate["hold"].set()
+    _wait_jobs(ws, ids)
+    assert refused[1] == 400 and "waiting already" in refused[0]["error"]
+
+
+def test_favorites_bulk_forget_and_the_cap(studio, monkeypatch):
+    ws, _, _, _ = studio
+    monkeypatch.setattr(ws, "MAX_GALLERY", 3)
+    made = [ws.handle({"op": "image", "prompt": f"p{i}"})[0]["run"]["id"] for i in range(3)]
+    assert ws.handle({"op": "favorite", "ids": [made[0]], "on": True})[0] == {"ok": True, "changed": 1}
+    for i in range(3, 6):
+        ws.handle({"op": "image", "prompt": f"p{i}"})
+    runs = ws.handle({"op": "gallery", "limit": 50})[0]["runs"]
+    assert [r["prompt"] for r in runs] == ["p5", "p4", "p3", "p0"]          # p0 is a favorite: kept past the cap
+    assert runs[-1]["fav"] is True
+    ws.handle({"op": "favorite", "ids": [made[0]], "on": False})          # no longer a favorite: the cap applies
+    assert [r["prompt"] for r in ws.handle({"op": "gallery"})[0]["runs"]] == ["p5", "p4", "p3"]
+    ids = [r["id"] for r in runs[:2]]
+    assert ws.handle({"op": "forget", "ids": ids})[0] == {"ok": True}
+    assert [r["prompt"] for r in ws.handle({"op": "gallery"})[0]["runs"]] == ["p3"]

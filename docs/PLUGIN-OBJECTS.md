@@ -39,21 +39,38 @@ touches nothing else. An Assimilis version makes things only when its own button
 starts a paid run.
 
 ### The studio (Open Higgsfield · assimilated)
-* **What it is.** One prompt bar, Image or Video, the shape, and one gallery. Each result can be placed on the canvas
-  as an Image or Video object, or taken out of the gallery.
+* **What it is.** One prompt bar, Image or Video, the shape (and for video the resolution and length), how many to
+  make (1 to 4), and one gallery. Each result can be placed on the canvas as an Image or Video object, or taken out
+  of the gallery.
 * **How it makes things.** `POST /api/world/studio` (`webui/api/world_studio.py`) calls the agent's own image and video
   tools, so it uses whatever backend the owner set up for the agent (FAL, or a provider plugin). The key never
   reaches the browser.
-* **What it costs.** Each run costs what that backend charges, and the card says so. At most two runs go at once.
-* **The gallery** is kept on the server (`<STATE_DIR>/assimilis-studio.json`, 200 runs). A file made on this server
-  is shown through `/api/media`.
+* **What it costs.** Each run costs what that backend charges, and the card says so. A press of ×4 is four runs.
+  At most two runs go at once, and up to eight can wait.
+* **Runs go in the background** (ops `start`, `jobs`, `cancel`). The card shows a skeleton tile in the run's shape,
+  asks every 4 s, and gives up after 10 minutes. Waiting runs are kept in memory only: after a server restart the card
+  says they were lost. Cancel can't stop the model, so a result that still arrives is kept and marked "came after
+  Cancel". The old one-call ops (`image`, `video`) stay for the Image object's Generate.
+* **The gallery** is kept on the server (`<STATE_DIR>/assimilis-studio.json`: the newest 200 runs, plus up to 500
+  favorites past that). A file made on this server is shown through `/api/media`.
+  * Scopes: All, Images, Videos, Favorites and Failed, in a masonry grid at each run's shape.
+  * A failed, refused or canceled run stays as a tile with its reason and Retry.
+  * The viewer: the full image or video, the prompt with Copy, the model and settings, when it was made, Download,
+    Favorite, Recreate (puts the prompt and settings back on the bar), Place on canvas and Delete. Escape closes only
+    the viewer.
+  * Select: click tiles or shift-click a range, then download, favorite or delete them. A delete can be undone for
+    6 seconds before it reaches the server.
+  * Selection, the open viewer and the undo bar live in the page only; they are never saved with the canvas.
 * **With no image model set up,** the card says how to set one up and its button is off.
 * **The Image object's Generate** uses the same route. With no model, or no prompt, it draws a sketch and says it's a
   sketch. When the agent edits an Image object, it only gets the sketch: the agent makes real images with its own
   tool.
 * **Checked:** in the built-in browser, on a scratch server running the real module with stand-in tools. An image was
   made, shown and kept in the gallery, then placed on the canvas. The Video tab said no video model was set up, and
-  the Image object showed "Making…" and then the image. **Not checked:** a paid image or video model.
+  the Image object showed "Making…" and then the image. The gallery pass was checked the same way: a batch of four
+  16:9 images with skeleton tiles, a refused run with its reason and Retry, the viewer, Favorites and Failed, Recreate,
+  a shift-click selection with bulk favorite, delete and Undo, Cancel with the late result, and 375 px with no
+  sideways scroll. **Not checked:** a paid image or video model, and a server restart with runs waiting.
 * **Open Higgsfield has no licence file,** so none of its code is used; the studio follows its idea in our own code
   (`NOTICE.md`).
 
