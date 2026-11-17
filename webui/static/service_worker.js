@@ -1,28 +1,28 @@
-// Assimilis World PWA Service Worker (v0.48.59)
+// Assimilis World PWA Service Worker (v0.48.60)
 // Network-First strategy with Cache Fallback for instant updates and offline support
 
-const CACHE_NAME = 'assimilis-notes-v0.48.59';
+const CACHE_NAME = 'assimilis-notes-v0.48.60';
 
 const PRECACHE_ASSETS = [
   './',
   'notes.html',
-  'notes.html?v=0.48.59',
+  'notes.html?v=0.48.60',
   'brand/assimilis-tokens.css',
-  'brand/assimilis-tokens.css?v=0.48.59',
+  'brand/assimilis-tokens.css?v=0.48.60',
   'brand/assimilis-skins.css',
-  'brand/assimilis-skins.css?v=0.48.59',
+  'brand/assimilis-skins.css?v=0.48.60',
   'assimilis-notes.css',
-  'assimilis-notes.css?v=0.48.59',
+  'assimilis-notes.css?v=0.48.60',
   'assimilis-notes.js',
-  'brand/assimilis-logo-live.js?v=0.48.59',
-  'brand/assimilis-eye.js?v=0.48.59',
-  'assimilis-core.js?v=0.48.59',
-  'vendor/open-higgsfield/open-higgsfield.js?v=0.48.59',
-  'assimilis-notes.js?v=0.48.59',
+  'brand/assimilis-logo-live.js?v=0.48.60',
+  'brand/assimilis-eye.js?v=0.48.60',
+  'assimilis-core.js?v=0.48.60',
+  'vendor/open-higgsfield/open-higgsfield.js?v=0.48.60',
+  'assimilis-notes.js?v=0.48.60',
   'favicon.svg',
-  'favicon.svg?v=0.48.59',
+  'favicon.svg?v=0.48.60',
   'favicon-32.png',
-  'favicon-32.png?v=0.48.59',
+  'favicon-32.png?v=0.48.60',
   'brand/assimilis-icon-64.png',
   'brand/assimilis-mascot-animated.svg',
   'brand/assimilis-mascot-thinking.svg',

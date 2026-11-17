@@ -11056,6 +11056,184 @@
     },
     mount: (obj) => nbLoad().then(async () => { const nb = nbCurrent(obj); if (nb) await nbLoadView(nb.id); refreshObjectBody(obj.id); })
   };
+  // Routing (OmniRoute · assimilated): one endpoint for many model providers, with fallbacks and spend limits
+  // (/api/world/omniroute). OmniRoute's own gateway, routing engine, price table and Caveman compression run on the
+  // server (api/omniroute/); the card is ours. The server's own model is always a provider, so it routes with
+  // nothing else running. Keys never pass through the card: a provider names a server setting that holds its key.
+  let orState = null, orReady = null;
+  const orBusy = new Map();              // object id -> what it's doing (this page only)
+  const orLast = new Map();              // object id -> the last send or compress result (this page only)
+  const OR_TABS = [['send', 'Send'], ['providers', 'Providers'], ['rules', 'Rules'], ['compress', 'Compress']];
+  const OR_KINDS = [['openai', 'OpenAI-compatible'], ['anthropic', 'Anthropic'], ['local', 'Local (this server or your network)']];
+  function orLoad(force) {
+    if (!orReady || force) {
+      orReady = assimilisApi('/api/world/omniroute', { op: 'state' })
+        .then((st) => { orState = st; }).catch((e) => { orState = { providers: [], log: [], error: e.message || String(e) }; });
+    }
+    return orReady;
+  }
+  const orMoney = (v) => (v == null ? '' : `$${Number(v) < 0.01 && Number(v) > 0 ? Number(v).toFixed(5) : Number(v).toFixed(2)}`);
+  function orTrail(attempts) {
+    return (attempts || []).map((t) => {
+      const ok = t.status >= 200 && t.status < 300;
+      return `<span class="or-hop ${ok ? 'ok' : 'bad'}" title="${escHtml(t.error || `answered ${t.status}`)}">${escHtml(t.provider)} <span class="o-muted">${ok ? '✓' : (t.status || '×')} · ${t.ms} ms</span></span>`;
+    }).join('<span class="or-arrow" aria-hidden="true">→</span>');
+  }
+  function orEntryHtml(e, full) {
+    return `<div class="or-entry">
+      <div class="or-trail" aria-label="Who was tried, in order">${orTrail(e.attempts)}</div>
+      ${e.reply && full ? `<div class="nb-md">${renderSimpleMarkdown(e.reply)}</div>` : ''}
+      ${e.error ? `<div class="plug-err">${escHtml(e.error)}</div>` : ''}
+      <div class="o-muted">${e.provider ? `Answered by <b>${escHtml(e.provider)}</b> · ` : ''}${e.tokens[0].toLocaleString()} in, ${e.tokens[1].toLocaleString()} out${e.cost ? ` · ${orMoney(e.cost)}` : ''}${e.compression != null ? ` · Caveman saved ${e.compression}%` : ''} · ${(e.ms / 1000).toFixed(1)} s</div>
+      ${e.decision ? `<details><summary>OmniRoute's decision</summary><code class="or-why">${escHtml(e.decision)}</code></details>` : ''}</div>`;
+  }
+  function orSendHtml(obj) {
+    const busy = orBusy.get(obj.id) || '';
+    const last = orLast.get(obj.id);
+    const ps = orState.providers || [];
+    const log = (orState.log || []).filter((e) => !last || last.at !== e.at).slice(0, 6);
+    return `<div class="nb-add">
+      <textarea class="o-input" rows="3" aria-label="Message" placeholder="A message for whichever provider the rules pick" onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();AssimilisWorld.or('${jsStr(obj.id)}','send')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','set','orMsg',this.value)">${escHtml(obj.orMsg || '')}</textarea>
+      <div class="nb-row"><select class="ppu-select" aria-label="Send to" onchange="AssimilisWorld.or('${jsStr(obj.id)}','set','orPin',this.value)">
+        <option value="">Let the rules choose</option>${ps.map((p) => `<option value="${escHtml(p.id)}"${obj.orPin === p.id ? ' selected' : ''}>Only ${escHtml(p.id)}</option>`).join('')}</select>
+        <span class="nb-grow"></span>
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.or('${jsStr(obj.id)}','send')">${busy === 'send' ? 'Routing…' : 'Send'}</button></div></div>
+      ${last && last.kind === 'send' ? orEntryHtml(last.entry, true) : ''}
+      ${log.length ? `<details class="nb-src"><summary><b>Recent</b> <span class="o-muted">${(orState.log || []).length} kept</span></summary>${log.map((e) => `<div class="or-logrow"><div class="o-muted">${escHtml(new Date(e.at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} · ${escHtml(e.prompt.slice(0, 80))}</div>${orEntryHtml(e, false)}</div>`).join('')}
+        <button class="o-btn" onclick="AssimilisWorld.or('${jsStr(obj.id)}','clearLog')">Clear the log</button></details>` : ''}`;
+  }
+  function orProvidersHtml(obj, owner) {
+    const busy = orBusy.get(obj.id) || '';
+    const f = obj.orForm || {};
+    const rows = (orState.providers || []).map((p, i, all) => `<div class="or-prov">
+      <div class="nb-row"><b>${escHtml(p.id)}</b><span class="o-muted">${escHtml(p.builtin ? "The server's own model" : (OR_KINDS.find((k) => k[0] === p.kind) || [0, p.kind])[1])}</span><span class="nb-grow"></span>
+        ${owner ? `<button class="o-btn" aria-label="Move ${escHtml(p.id)} up" ${i === 0 ? 'disabled' : ''} onclick="AssimilisWorld.or('${jsStr(obj.id)}','move','${jsStr(p.id)}','up')">↑</button>
+        <button class="o-btn" aria-label="Move ${escHtml(p.id)} down" ${i === all.length - 1 ? 'disabled' : ''} onclick="AssimilisWorld.or('${jsStr(obj.id)}','move','${jsStr(p.id)}','down')">↓</button>
+        ${p.builtin ? '' : `<button class="o-btn" aria-label="Remove ${escHtml(p.id)}" onclick="AssimilisWorld.or('${jsStr(obj.id)}','delProvider','${jsStr(p.id)}')">Remove</button>`}` : ''}</div>
+      ${p.builtin ? '' : `<div class="o-muted or-addr">${escHtml(p.base_url)} · ${escHtml(p.model)}</div>
+      <div class="o-muted">${p.key_env ? `Key: ${escHtml(p.key_env)} ${p.key_set ? '<span class="or-ok">set on the server</span>' : '<span class="or-warn">not set on the server</span>'}` : 'No key'}</div>`}
+      <div class="o-muted">${p.cost_in != null ? `${orMoney(p.cost_in)} in, ${orMoney(p.cost_out)} out per million tokens${p.price_from ? ` (OmniRoute's table: ${escHtml(p.price_from)})` : ''}` : (p.builtin ? 'No price the card knows of' : 'No price set')} · ${orMoney(p.spent) || '$0.00'} this month${p.cap != null ? ` of ${orMoney(p.cap)}` : ''}</div></div>`).join('');
+    const add = owner ? `<details class="studio-own" ${obj.orAddOpen ? 'open' : ''} ontoggle="AssimilisWorld.or('${jsStr(obj.id)}','set','orAddOpen',this.open)"><summary>Add a provider</summary>
+      <div class="nb-add">
+        <div class="nb-row"><input class="o-input" aria-label="Name" placeholder="Name, e.g. openrouter" value="${escHtml(f.id || '')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','form','id',this.value)">
+          <select class="ppu-select" aria-label="Kind" onchange="AssimilisWorld.or('${jsStr(obj.id)}','form','kind',this.value)">${OR_KINDS.map(([v, l]) => `<option value="${v}"${(f.kind || 'openai') === v ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select></div>
+        <input class="o-input" type="url" inputmode="url" aria-label="Address" placeholder="https://api.example.com/v1" value="${escHtml(f.base_url || '')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','form','base_url',this.value)">
+        <div class="nb-row"><input class="o-input" aria-label="Model" placeholder="Model, e.g. gpt-4o-mini" value="${escHtml(f.model || '')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','form','model',this.value)">
+          <input class="o-input" aria-label="Server setting that holds its key" placeholder="Key setting, e.g. OPENROUTER_API_KEY" value="${escHtml(f.key_env || '')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','form','key_env',this.value)"></div>
+        <div class="o-muted studio-note">The key itself stays on the server: name the environment variable that holds it. The card never asks for or shows a key.</div>
+        <div class="nb-row"><input class="o-input" aria-label="Price table's provider" placeholder="Price from OmniRoute's table: openai, anthropic…" value="${escHtml(f.price_from || '')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','form','price_from',this.value)">
+          <input class="o-input or-num" inputmode="decimal" aria-label="Monthly cap in dollars" placeholder="Cap $/month" value="${escHtml(f.cap || '')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','form','cap',this.value)"></div>
+        <div class="nb-row"><input class="o-input or-num" inputmode="decimal" aria-label="Input price, dollars per million tokens" placeholder="$ in / 1M" value="${escHtml(f.cost_in || '')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','form','cost_in',this.value)">
+          <input class="o-input or-num" inputmode="decimal" aria-label="Output price, dollars per million tokens" placeholder="$ out / 1M" value="${escHtml(f.cost_out || '')}" oninput="AssimilisWorld.or('${jsStr(obj.id)}','form','cost_out',this.value)">
+          <button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.or('${jsStr(obj.id)}','prices')">Look up prices</button>
+          <span class="nb-grow"></span><button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.or('${jsStr(obj.id)}','addProvider')">Add</button></div>
+        ${obj.orPrices ? `<div class="or-prices">${obj.orPrices.rows.length ? obj.orPrices.rows.map((r) => `<button class="o-btn or-price" onclick="AssimilisWorld.or('${jsStr(obj.id)}','usePrice','${jsStr(r.provider)}','${jsStr(r.model)}')">${escHtml(r.model)} <span class="o-muted">${escHtml(r.provider)} · ${orMoney(r.input)} / ${orMoney(r.output)}</span></button>`).join('') : '<div class="o-muted">Nothing in the table matches that model.</div>'}${obj.orPrices.total > obj.orPrices.rows.length ? `<div class="o-muted">${obj.orPrices.total} in all; type more of the name.</div>` : ''}</div>` : ''}
+      </div></details>` : '';
+    return rows + add;
+  }
+  function orRulesHtml(obj, owner) {
+    const s = orState.strategy || {}, st = orState.settings || {};
+    const ps = orState.providers || [];
+    const dis = owner ? '' : 'disabled';
+    const tick = (list, id) => (s[list] || []).includes(id) ? 'checked' : '';
+    return `<div class="or-rules">
+      <div class="o-muted studio-note">OmniRoute's routing engine decides, in this order: the blacklist and whitelist, then the cooldown breaker, then cheapest or fastest first if those are on, then the fallback chain (the providers' order, top first). A provider over its monthly cap goes on the blacklist until the month turns.</div>
+      <label class="nb-check"><input type="checkbox" ${dis} ${s.costPriority ? 'checked' : ''} onchange="AssimilisWorld.or('${jsStr(obj.id)}','rule','costPriority',this.checked)"> Cheapest first (by input price)</label>
+      <label class="nb-check"><input type="checkbox" ${dis} ${s.latencyAware ? 'checked' : ''} onchange="AssimilisWorld.or('${jsStr(obj.id)}','rule','latencyAware',this.checked)"> Fastest first (by recent answers)</label>
+      <div class="nb-row"><span>Rest a provider after</span><input class="o-input or-num" ${dis} inputmode="numeric" aria-label="Failures in a row" value="${escHtml(String(s.cooldownFailures || 2))}" onchange="AssimilisWorld.or('${jsStr(obj.id)}','rule','cooldownFailures',this.value)"><span>failures in a row, for</span><input class="o-input or-num" ${dis} inputmode="numeric" aria-label="Seconds" value="${escHtml(String(s.cooldownSeconds || 30))}" onchange="AssimilisWorld.or('${jsStr(obj.id)}','rule','cooldownSeconds',this.value)"><span>seconds</span></div>
+      <table class="or-table"><thead><tr><th>Provider</th><th>Never use</th><th>Only these</th></tr></thead><tbody>${ps.map((p) => `<tr><td>${escHtml(p.id)}</td>
+        <td><input type="checkbox" ${dis} aria-label="Never use ${escHtml(p.id)}" ${tick('blacklist', p.id)} onchange="AssimilisWorld.or('${jsStr(obj.id)}','list','blacklist','${jsStr(p.id)}',this.checked)"></td>
+        <td><input type="checkbox" ${dis} aria-label="Use only the ticked, including ${escHtml(p.id)}" ${tick('whitelist', p.id)} onchange="AssimilisWorld.or('${jsStr(obj.id)}','list','whitelist','${jsStr(p.id)}',this.checked)"></td></tr>`).join('')}</tbody></table>
+      <div class="nb-row"><span>Stop all requests when this month's spend reaches</span><input class="o-input or-num" ${dis} inputmode="decimal" aria-label="Monthly cap for everything, in dollars" placeholder="no cap" value="${escHtml(st.monthly_cap == null ? '' : String(st.monthly_cap))}" onchange="AssimilisWorld.or('${jsStr(obj.id)}','setting','monthly_cap',this.value)"></div>
+      <div class="nb-row"><label class="nb-check"><input type="checkbox" ${dis} ${st.compress ? 'checked' : ''} onchange="AssimilisWorld.or('${jsStr(obj.id)}','setting','compress',this.checked)"> Shorten prompts with Caveman before sending</label>
+        <select class="ppu-select" ${dis} aria-label="How hard" onchange="AssimilisWorld.or('${jsStr(obj.id)}','setting','intensity',this.value)">${['lite', 'full', 'ultra'].map((v) => `<option value="${v}"${(st.intensity || 'lite') === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>`;
+  }
+  function orCompressHtml(obj) {
+    const busy = orBusy.get(obj.id) || '';
+    const last = orLast.get(obj.id);
+    const r = last && last.kind === 'compress' ? last : null;
+    return `<div class="nb-add"><textarea class="o-input" rows="5" aria-label="Text to shorten" placeholder="Paste a prompt to see what OmniRoute's Caveman rules take out" oninput="AssimilisWorld.or('${jsStr(obj.id)}','set','orText',this.value)">${escHtml(obj.orText || '')}</textarea>
+      <div class="nb-row"><select class="ppu-select" aria-label="How hard" onchange="AssimilisWorld.or('${jsStr(obj.id)}','set','orIntensity',this.value)">${['lite', 'full', 'ultra'].map((v) => `<option value="${v}"${(obj.orIntensity || 'lite') === v ? ' selected' : ''}>${v}</option>`).join('')}</select>
+        <span class="o-muted studio-note">No model is used: rules for 11 languages, which keep code, links, paths and errors as written.</span><span class="nb-grow"></span>
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.or('${jsStr(obj.id)}','compress')">${busy === 'compress' ? 'Shortening…' : 'Shorten'}</button></div></div>
+      ${r ? `<div class="or-entry"><div class="o-muted">${r.stats.originalTokens} → ${r.stats.compressedTokens} tokens · ${r.stats.savingsPercent}% shorter${(r.stats.rulesApplied || []).length ? ` · ${escHtml(r.stats.rulesApplied.join(', '))}` : ''}</div><pre class="nb-text">${escHtml(r.text)}</pre></div>` : ''}`;
+  }
+  function orHtml(obj, spec, full) {
+    if (!orState) return '<div class="o-muted">Loading the router…</div>';
+    if (orState.error) return `<div class="plug-err">${escHtml(orState.error)}</div>`;
+    const tab = obj.orTab || 'send';
+    const owner = !businessCtx || businessCtx.owner;
+    const cap = orState.settings && orState.settings.monthly_cap;
+    const tabs = `<span class="studio-kinds" role="group" aria-label="Router view">${OR_TABS.map(([k, l]) =>
+      `<button class="o-btn${k === tab ? ' on' : ''}" aria-pressed="${k === tab}" onclick="AssimilisWorld.or('${jsStr(obj.id)}','tab','${jsStr(k)}')">${escHtml(l)}</button>`).join('')}</span>`;
+    const body = tab === 'providers' ? orProvidersHtml(obj, owner) : tab === 'rules' ? orRulesHtml(obj, owner) : tab === 'compress' ? orCompressHtml(obj) : orSendHtml(obj);
+    return `<div class="nb or${full ? ' nb-full' : ''}">
+      <div class="studio-bar">${tabs}<span class="nb-grow"></span><span class="o-muted">${(orState.providers || []).length} providers · ${orMoney(orState.spent) || '$0.00'} in ${escHtml(orState.month || '')}${cap != null ? ` of ${orMoney(cap)}` : ''}</span></div>
+      ${orState.node === false ? '<div class="plug-err">OmniRoute runs in Node, and Node isn\'t installed on this server.</div>' : ''}
+      ${obj.orError ? `<div class="plug-err">${escHtml(obj.orError)}</div>` : ''}
+      <div class="nb-body">${body}</div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:20128')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">Its dashboard, combos, usage analytics, MCP and A2A are in the original. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function orAct(objId, act, a, b, c) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const call = (body) => assimilisApi('/api/world/omniroute', body);
+    const busy = (what, fn) => async () => {
+      if (orBusy.get(obj.id)) return;
+      orBusy.set(obj.id, what); obj.orError = ''; refreshObjectBody(obj.id);
+      try { await fn(); } catch (e) { obj.orError = e.message || String(e); }
+      orBusy.delete(obj.id); refreshObjectBody(obj.id);
+    };
+    const save = async (body) => { orState = await call(body); orReady = Promise.resolve(); };
+    if (act === 'set') {
+      obj[a] = typeof b === 'boolean' ? b : String(b == null ? '' : b).slice(0, a === 'orText' ? 200000 : 60000);
+      saveWorld(); return;
+    }
+    if (act === 'form') { obj.orForm = Object.assign({}, obj.orForm || {}, { [a]: String(b == null ? '' : b).slice(0, 300) }); saveWorld(); return; }
+    if (act === 'tab') { obj.orTab = a; obj.orError = ''; refreshObjectBody(objId); saveWorld(); return; }
+    if (act === 'send') return busy('send', async () => {
+      const message = String(obj.orMsg || '').trim(); if (!message) throw new Error('Write a message first');
+      const r = await call({ op: 'send', message, pin: obj.orPin || '' });
+      orState = r.state; orLast.set(obj.id, { kind: 'send', at: r.entry.at, entry: r.entry });
+      if (r.ok) { obj.orMsg = ''; saveWorld(); }
+    })();
+    if (act === 'compress') return busy('compress', async () => {
+      const text = String(obj.orText || ''); if (!text.trim()) throw new Error('Paste some text first');
+      const r = await call({ op: 'compress', text, intensity: obj.orIntensity || 'lite' });
+      orLast.set(obj.id, Object.assign({ kind: 'compress' }, r));
+    })();
+    if (act === 'clearLog') return busy('log', () => save({ op: 'log_clear' }))();
+    if (act === 'move') return busy('move', () => save({ op: 'provider_move', id: a, dir: b }))();
+    if (act === 'delProvider') { if (!confirm(`Remove the provider "${a}"? Its spend this month stays counted.`)) return; return busy('del', () => save({ op: 'provider_delete', id: a }))(); }
+    if (act === 'prices') return busy('prices', async () => {
+      const f = obj.orForm || {}; const q = String(f.model || '').trim(); if (!q) throw new Error('Type the model first');
+      obj.orPrices = await call({ op: 'prices', q });
+    })();
+    if (act === 'usePrice') { obj.orForm = Object.assign({}, obj.orForm || {}, { price_from: a, model: b, cost_in: '', cost_out: '' }); obj.orPrices = null; saveWorld(); refreshObjectBody(objId); return; }
+    if (act === 'addProvider') return busy('add', async () => {
+      const f = obj.orForm || {};
+      await save({ op: 'provider_add', id: f.id || '', kind: f.kind || 'openai', base_url: f.base_url || '', model: f.model || '', key_env: f.key_env || '',
+        price_from: f.price_from || '', cost_in: f.cost_in || null, cost_out: f.cost_out || null, cap: f.cap || null });
+      obj.orForm = {}; obj.orPrices = null; obj.orAddOpen = false; saveWorld(); toast('Provider added');
+    })();
+    if (act === 'rule') return busy('rule', () => save({ op: 'strategy', [a]: (a === 'cooldownFailures' || a === 'cooldownSeconds') ? Number(b) : b }))();
+    if (act === 'list') {
+      const cur = new Set((orState.strategy && orState.strategy[a]) || []);
+      if (c) cur.add(b); else cur.delete(b);
+      return busy('rule', () => save({ op: 'strategy', [a]: [...cur] }))();
+    }
+    if (act === 'setting') return busy('setting', () => save({ op: 'settings', [a]: a === 'monthly_cap' ? (String(b).trim() === '' ? null : b) : b }))();
+  }
+  PLUG_NATIVE.omniroute = {
+    html: orHtml,
+    report: () => orState && !orState.error
+      ? `Router: ${(orState.providers || []).length} providers (${(orState.providers || []).map((p) => p.id).join(', ')}), ${orMoney(orState.spent) || '$0.00'} spent in ${orState.month}, ${(orState.log || []).length} recent requests.`
+      : 'Router: not loaded.',
+    mount: (obj) => orLoad().then(() => refreshObjectBody(obj.id))
+  };
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -22315,6 +22493,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     seoShow(objId, runId) { const o = getObject(objId); if (!o) return; o.seoRunId = runId; refreshObjectBody(objId); },
     seoRun(objId) { return seoRun(objId); },
     nb(objId, act, a, b, c) { return nbAct(objId, act, a, b, c); },
+    or(objId, act, a, b, c) { return orAct(objId, act, a, b, c); },
     seoForget(objId, runId) { return seoForget(objId, runId); },
     bookPick(objId, typeId) { const o = getObject(objId); if (!o) return; o.bookTypeId = o.bookTypeId === typeId ? '' : typeId; o.bookError = ''; refreshObjectBody(objId); saveWorld(); },
     async bookType(objId, op, typeId) {

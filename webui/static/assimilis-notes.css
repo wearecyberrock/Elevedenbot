@@ -3018,6 +3018,27 @@ label.aw-cmd-icon { cursor: pointer; }
 .nb-hit { font-size: 0.84em; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
 .nb-outline { margin: 0; padding-left: 18px; font-size: 0.9em; }
 .nb-transcript p { margin: 0 0 4px; font-size: 0.92em; }
+/* Routing (OmniRoute · assimilated) */
+.or-entry { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); min-width: 0; }
+.or-entry details summary { cursor: pointer; font-size: 0.8em; color: var(--muted); }
+.or-trail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.or-hop { font-size: 0.8em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); white-space: nowrap; }
+.or-hop.ok { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+.or-hop.bad { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.or-arrow { color: var(--muted); font-size: 0.8em; }
+.or-why { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78em; padding: 6px; border-radius: 6px; background: var(--panel); }
+.or-logrow { display: flex; flex-direction: column; gap: 4px; }
+.or-prov { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); font-size: 0.88em; min-width: 0; }
+.or-addr { overflow-wrap: anywhere; }
+.or-ok { color: var(--ok); }
+.or-warn { color: var(--warn); }
+.or-num { flex: 0 0 auto !important; width: 7.5em; min-width: 0 !important; }
+.or-rules { display: flex; flex-direction: column; gap: 8px; font-size: 0.9em; }
+.or-table { border-collapse: collapse; font-size: 0.9em; }
+.or-table th, .or-table td { text-align: left; padding: 3px 10px 3px 0; }
+.or-table th { color: var(--muted); font-weight: 500; }
+.or-prices { display: flex; flex-wrap: wrap; gap: 4px; }
+.or-price { font-size: 0.8em; }
 .seo-item a { color: var(--accent-text); }
 .seo-chip { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; margin-right: 4px; }
 .seo-table { width: 100%; border-collapse: collapse; font-size: 0.82em; }

@@ -110,10 +110,11 @@
     {
       "id": "omniroute", "software": "OmniRoute", "name": "OmniRoute · assimilated", "repo": "https://github.com/diegosouzapw/OmniRoute",
       "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
-      "tagline": "Model routing: one endpoint for many providers, with spend limits",
-      "does": ["One endpoint, many providers", "Fallbacks", "Spend limits"],
-      "glyph": "split", "color": "#7fb8a4",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+      "tagline": "Model routing: one endpoint for many providers, with fallbacks and spend limits",
+      "does": ["Falls back through your providers, top first", "Rests a provider that keeps failing", "Cheapest or fastest first", "Monthly spend caps, per provider and in all", "Shortens prompts first (Caveman)"],
+      "glyph": "split", "color": "#7fb8a4", "native": "omniroute",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:20128" },
+      "licence_note": "MIT. Its own self-hosted gateway, routing engine, price table and Caveman compression run on this server (api/omniroute/, made from its TypeScript with the types erased, and js-yaml under them); the files are in components/omniroute/. The server's own model is always one of the providers. The store, the address checks, the spend caps and the card are our own code. Its dashboard, combos, usage analytics, MCP and A2A are in the original."
     },
     {
       "id": "strix", "software": "Strix", "name": "Strix · assimilated", "repo": "https://github.com/usestrix/strix",
