@@ -7972,6 +7972,8 @@
   function plugLicenceLine(spec) {
     if (spec.comes_in === 'plugin') return `${spec.licence}: runs as its own program, reached over a connection; its code stays in its own repo.`;
     if (spec.licence === 'none') return 'No licence file.';
+    // The card is the Assimilis version: the original's own code is already in, so say that, not "until then".
+    if (spec.comes_in === 'code' && plugNative(spec)) return `${spec.licence}: its own code is copied in, with its notice kept (NOTICE.md).`;
     return `${spec.licence}: may be coded in, keeping its notice; it runs as a plugin until then.`;
   }
   function spawnPlugin(id, opts) {
@@ -8218,7 +8220,7 @@
       const label = x.title || x.key, cur = v[x.key], on = `AssimilisWorld.studioOgaiSet('${id}','${jsStr(x.key)}',`;
       if (x.enum) return `<label>${escHtml(label)} <select class="ppu-select" aria-label="${escHtml(label)}" onchange="${on}this.value)">${x.enum.map((e) =>
         `<option value="${escHtml(String(e))}"${String(e) === String(cur) ? ' selected' : ''}>${escHtml(String(e))}</option>`).join('')}</select></label>`;
-      if (x.type === 'boolean') return `<label><input type="checkbox"${cur ? ' checked' : ''} onchange="${on}this.checked)"> ${escHtml(label)}</label>`;
+      if (x.type === 'boolean') return `<label><input type="checkbox" aria-label="${escHtml(label)}"${cur ? ' checked' : ''} onchange="${on}this.checked)"> ${escHtml(label)}</label>`;
       if (['int', 'integer', 'number', 'float'].includes(x.type)) {
         const lo = x.minValue ?? x.minimum, hi = x.maxValue ?? x.maximum;
         return `<label>${escHtml(label)} <input class="o-input" type="number"${lo != null ? ` min="${escHtml(String(lo))}"` : ''}${hi != null ? ` max="${escHtml(String(hi))}"` : ''}${x.step != null ? ` step="${escHtml(String(x.step))}"` : ''}
@@ -11454,6 +11456,134 @@
     // The output: the open component's short form for an agent, or else what the design system holds.
     report: (obj) => { const d = axDoc(obj); return d ? axBrief(d) : axDocs ? `Astryx design system: ${(axDocs.docs || []).length} documented components, hooks and blocks, and ${(axThemes || []).length} themes. Open one in the card to pass its guidance on.` : ''; },
     mount: (obj) => axLoad().then(() => refreshObjectBody(obj.id))
+  };
+
+  // The price desk (parallax · assimilated): Parallax's own model registry, request builders and price quoting
+  // (vendor/parallax/parallax.js, made from components/parallax/src/registry by webui/scripts/gen_parallax.mjs). Pick
+  // one of its 39 image, video, voice and music models, set its controls, and see what the provider will charge and
+  // the request Parallax would send, before anything is spent. Nothing is sent from here: Parallax reaches its models
+  // through the Treg gateway with a paid token, which this server doesn't hold.
+  let pxReady = null, pxError = '';
+  const PX_SURFACES = [['image', 'Image'], ['video', 'Video'], ['speech', 'Voice'], ['music', 'Music'], ['avatar', 'Avatar']];
+  function pxApi() { return (typeof window !== 'undefined' && window.Parallax) || null; }
+  function pxLoad() {
+    if (pxApi()) return Promise.resolve();
+    if (!pxReady) {
+      pxReady = new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = 'vendor/parallax/parallax.js?v=f1bad631c83b';
+        s.onload = () => { pxError = pxApi() ? '' : "Parallax's registry loaded without its models"; resolve(); };
+        s.onerror = () => { pxError = "Parallax's registry didn't load"; pxReady = null; resolve(); };
+        document.head.appendChild(s);
+      });
+    }
+    return pxReady;
+  }
+  function pxSurface(obj) { return PX_SURFACES.some(([k]) => k === obj.pxSurface) ? obj.pxSurface : 'image'; }
+  function pxModel(obj) {
+    const P = pxApi(), list = P.modelsFor(pxSurface(obj));
+    return list.find((m) => m.id === obj.pxModel) || P.defaultModel(pxSurface(obj)) || list[0] || null;
+  }
+  // Media a model must have (a start frame, a portrait) is priced as present, as Parallax prices a draft.
+  function pxFilled(m) { const f = {}; m.slots.forEach((s) => { if (s.min > 0) f[s.id] = s.min; }); return f; }
+  function pxDraft(obj, m) {
+    const P = pxApi(), filled = pxFilled(m);
+    const values = P.resolveValues(m, (obj.pxValues && obj.pxValues[m.id]) || {}, filled);
+    const count = P.clampCount(m, obj.pxCount || 1);
+    return { values, filled, count, prompt: m.prompt ? String(obj.pxPrompt || '') : '' };
+  }
+  function pxQuote(obj, m) {
+    const P = pxApi(), d = pxDraft(obj, m);
+    try { return { d, q: P.quoteJob(m, { prompt: d.prompt, values: d.values, filled: d.filled, count: d.count }) }; }
+    catch (e) { return { d, q: null, error: e.message || String(e) }; }
+  }
+  const pxUsd = (v) => `$${v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(v < 1 ? 3 : 2)}`;
+  function pxLine(m, d, q) {
+    const P = pxApi(), total = q.usdPerJob * q.jobs;
+    return `${m.name} (${m.vendor}): ${q.metered ? 'up to ' : ''}${pxUsd(total)} from the provider${q.jobs > 1 ? ` for ${q.jobs} runs (${pxUsd(q.usdPerJob)} each)` : q.perJobCount > 1 ? ` for ${q.perJobCount} results` : ''}`
+      + `${q.exact ? '' : ' (no price row matched: this is the most it can cost)'}; ${P.formatCredits(q.millicredits)} Parallax credits.`;
+  }
+  function pxReport(obj) {
+    const P = pxApi(); if (!P) return '';
+    const m = pxModel(obj); if (!m) return '';
+    const { d, q, error } = pxQuote(obj, m);
+    if (!q) return `${m.name}: ${error}`;
+    const ep = P.catalogEndpoint(q.request.endpoint);
+    return [pxLine(m, d, q), `Settings: ${JSON.stringify(d.values)}`,
+      `Request: ${ep ? `${ep.method} ${ep.path} (${ep.provider})` : q.request.endpoint}`, JSON.stringify(q.request.body, null, 1),
+      `Prices: Treg's public catalog, captured for Parallax at ${P.source.commit.slice(0, 12)}. Nothing was sent.`].join('\n');
+  }
+  function pxControlHtml(obj, m, c, values, filled) {
+    const P = pxApi(), id = jsStr(obj.id), on = `AssimilisWorld.px('${id}','set','${jsStr(c.id)}',`;
+    const v = values[c.id];
+    if (c.type === 'select') {
+      const opts = P.enabledOptions(c, values, filled);
+      return `<label class="px-ctl" title="${escHtml(c.hint || '')}">${escHtml(c.label)} <select class="ppu-select" aria-label="${escHtml(c.label)}" onchange="${on}this.value)">${opts.map((o) =>
+        `<option value="${escHtml(o.value)}"${String(o.value) === String(v) ? ' selected' : ''}>${escHtml(o.label)}${o.hint ? ` · ${escHtml(o.hint)}` : ''}</option>`).join('')}</select></label>`;
+    }
+    if (c.type === 'toggle') return `<label class="px-ctl" title="${escHtml(c.hint || '')}"><input type="checkbox" aria-label="${escHtml(c.label)}"${v ? ' checked' : ''} onchange="${on}this.checked)"> ${escHtml(c.label)}</label>`;
+    if (c.type === 'slider') return `<label class="px-ctl studio-range" title="${escHtml(c.hint || '')}">${escHtml(c.label)} <input type="range" min="${c.min}" max="${c.max}" step="${c.step}" value="${escHtml(String(v))}" aria-label="${escHtml(c.label)}"
+      oninput="this.nextElementSibling.textContent=this.value+'${escHtml(c.unit ? ' ' + c.unit : '')}'" onchange="${on}Number(this.value))"><output>${escHtml(String(v))}${escHtml(c.unit ? ' ' + c.unit : '')}</output></label>`;
+    return `<label class="px-ctl px-wide" title="${escHtml(c.hint || '')}">${escHtml(c.label)} <input class="o-input" value="${escHtml(String(v == null ? '' : v))}" maxlength="${c.maxLength}" placeholder="${escHtml(c.placeholder || '')}" aria-label="${escHtml(c.label)}" onchange="${on}this.value)"></label>`;
+  }
+  function pxPriceHtml(obj, m) {
+    const P = pxApi(), { d, q, error } = pxQuote(obj, m);
+    if (!q) return `<div class="plug-err">${escHtml(error)}</div>`;
+    const ep = P.catalogEndpoint(q.request.endpoint), total = q.usdPerJob * q.jobs;
+    return `<div class="px-price"><span class="px-usd">${q.metered ? 'up to ' : ''}${escHtml(pxUsd(total))}</span>
+        <span class="o-muted">${q.jobs > 1 ? `${q.jobs} runs at ${escHtml(pxUsd(q.usdPerJob))} each` : q.perJobCount > 1 ? `one run, ${q.perJobCount} results` : 'one run'} · ${escHtml(P.formatCredits(q.millicredits))} Parallax credits${q.exact ? '' : ' · no price row matched: the most it can cost'}${q.metered ? ' · billed by use, so it may cost less' : ''}</span></div>
+      <details class="px-req"><summary>The request Parallax would send${ep ? `: ${escHtml(ep.method)} ${escHtml(ep.path)}` : ''}</summary>
+        <pre class="nb-text">${escHtml(JSON.stringify(q.request.body, null, 1))}</pre>
+        <div class="o-muted">${ep ? `${escHtml(ep.provider)}${ep.async ? ' · answers later (polled)' : ' · answers at once'}` : escHtml(q.request.endpoint)}</div></details>`;
+  }
+  function pxHtml(obj, spec, full) {
+    if (pxError) return `<div class="plug-err">${escHtml(pxError)}</div>`;
+    const P = pxApi();
+    if (!P) return '<div class="o-muted">Loading Parallax’s models…</div>';
+    const surface = pxSurface(obj), list = P.modelsFor(surface), m = pxModel(obj), id = jsStr(obj.id);
+    const tabs = `<span class="studio-kinds" role="group" aria-label="What to price">${PX_SURFACES.filter(([k]) => P.modelsFor(k).length).map(([k, l]) =>
+      `<button class="o-btn${k === surface ? ' on' : ''}" aria-pressed="${k === surface}" onclick="AssimilisWorld.px('${id}','surface','${k}')">${escHtml(l)}</button>`).join('')}</span>`;
+    if (!m) return `<div class="nb px">${tabs}<div class="o-muted">No models here.</div></div>`;
+    const d = pxDraft(obj, m), controls = P.visibleControls(m, d.values, d.filled);
+    const need = m.slots.filter((s) => s.min > 0).map((s) => s.label.toLowerCase());
+    return `<div class="nb px${full ? ' nb-full' : ''}">
+      <div class="studio-bar">${tabs}<span class="nb-grow"></span><span class="o-muted">${P.models.length} models</span></div>
+      <div class="studio-bar"><select class="ppu-select px-model" aria-label="Model" onchange="AssimilisWorld.px('${id}','model',this.value)">${list.map((x) =>
+          `<option value="${escHtml(x.id)}"${x.id === m.id ? ' selected' : ''}>${escHtml(x.name)} · ${escHtml(x.vendor)}${x.status === 'available' ? '' : x.status === 'soon' ? ' (soon)' : ' (offline)'}</option>`).join('')}</select>
+        ${m.batch.max > 1 ? `<select class="ppu-select" aria-label="How many" onchange="AssimilisWorld.px('${id}','count',this.value)">${Array.from({ length: m.batch.max }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === d.count ? ' selected' : ''}>×${n}</option>`).join('')}</select>` : ''}</div>
+      <div class="o-muted">${escHtml(m.status === 'available' ? m.tagline : (m.statusNote || m.tagline))}${need.length ? ` Needs ${escHtml(need.join(' and '))}: priced as given.` : ''}</div>
+      ${m.prompt ? `<textarea class="o-input studio-prompt" rows="${full ? 4 : 2}" maxlength="${m.prompt.maxLength}" placeholder="${escHtml(m.prompt.placeholder || m.prompt.label || 'Prompt')}" aria-label="${escHtml(m.prompt.label || 'Prompt')}"
+        oninput="AssimilisWorld.px('${id}','prompt',this.value)">${escHtml(obj.pxPrompt || '')}</textarea>` : ''}
+      <div class="px-ctls">${controls.map((c) => pxControlHtml(obj, m, c, d.values, d.filled)).join('')}</div>
+      <div id="px-price-${escHtml(obj.id)}">${pxPriceHtml(obj, m)}</div>
+      <div class="o-muted">Parallax’s own registry and price rules (<code>components/parallax/</code>), with the prices it captured from Treg’s public catalog. Nothing is sent or charged from here: running a model needs a Treg token, which this server doesn’t hold. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
+      ${!businessCtx || businessCtx.owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${id}',this.value)"></label></details>` : ''}
+    </div>`;
+  }
+  function pxAct(objId, act, a, b) {
+    const obj = getObject(objId), P = pxApi();
+    if (!obj || !P) return;
+    if (act === 'surface') { if (!PX_SURFACES.some(([k]) => k === a)) return; obj.pxSurface = a; obj.pxModel = ''; }
+    else if (act === 'model') { if (!P.modelsFor(pxSurface(obj)).some((m) => m.id === a)) return; obj.pxModel = a; }
+    else if (act === 'count') obj.pxCount = Math.max(1, Math.min(8, parseInt(a, 10) || 1));
+    else if (act === 'prompt') {                         // a text price follows the typing: only the price is redrawn
+      obj.pxPrompt = String(a || '').slice(0, 5000); obj.plugOutput = pxReport(obj); saveWorld();
+      const box = document.getElementById('px-price-' + objId), m = pxModel(obj);
+      if (box && m) box.innerHTML = pxPriceHtml(obj, m);
+      return;
+    } else if (act === 'set') {
+      const m = pxModel(obj); if (!m || !m.controls.some((c) => c.id === a)) return;
+      obj.pxValues = obj.pxValues || {};
+      obj.pxValues[m.id] = { ...(obj.pxValues[m.id] || {}), [a]: b };
+    } else return;
+    obj.plugOutput = pxReport(obj);
+    saveWorld(); refreshObjectBody(objId);
+  }
+  PLUG_NATIVE.parallax = {
+    html: pxHtml,
+    report: (obj) => pxReport(obj),
+    mount: (obj) => pxLoad().then(() => refreshObjectBody(obj.id))
   };
 
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
@@ -22747,6 +22877,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     nb(objId, act, a, b, c) { return nbAct(objId, act, a, b, c); },
     or(objId, act, a, b, c) { return orAct(objId, act, a, b, c); },
     ax(objId, act, a) { return axAct(objId, act, a); },
+    px(objId, act, a, b) { return pxAct(objId, act, a, b); },
     seoForget(objId, runId) { return seoForget(objId, runId); },
     bookPick(objId, typeId) { const o = getObject(objId); if (!o) return; o.bookTypeId = o.bookTypeId === typeId ? '' : typeId; o.bookError = ''; refreshObjectBody(objId); saveWorld(); },
     async bookType(objId, op, typeId) {
