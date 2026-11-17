@@ -662,3 +662,15 @@ Branch `darnell/daop-7-brain-layout`, stacked on step 33's.
    them to `docs/BRAIN-VIEW.md` next to the MacBook Air's.
 3. The Assimilis Memory galaxy should look and move exactly as before: it stays under 1,000 dots.
 4. No nginx change. Nothing is installed.
+
+## 35. DAOP Phase 7, slice 2: drawing measured, the brain's cap raised to 1,000 (added 2026-11-16)
+Branch `darnell/daop-7-brain-cap`, stacked on step 34's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.21`).
+2. `cd webui && ./scripts/test.sh tests/test_brain_layout.py tests/test_object_world_tools.py -q`
+3. Open the Assimilis Memory object.
+   * It may now show up to 1,000 leaves instead of 240.
+   * It should settle within about a second and stay smooth.
+4. The draw benchmark (`webui/tests/brain_draw_bench.html`) runs from a checkout on a desktop browser, not on the VPS.
+   The MacBook Air's numbers are in `docs/BRAIN-VIEW.md`.
+5. No nginx change. Nothing is installed.

@@ -75,6 +75,14 @@ class BrainLayoutTests(unittest.TestCase):
         for n in ('2000', '5000'):
             self.assertLess(self.out['ms'][n]['galaxy'], self.out['ms'][n]['exact'], n)
 
+    def test_the_cap_is_the_measured_one_and_the_bench_still_fits_the_code(self):
+        src = WORLD.read_text(encoding='utf-8')
+        self.assertIn('const SM_MAX_LEAVES = 1000;', src)                    # docs/BRAIN-VIEW.md, slice 2
+        bench = (ROOT / 'webui' / 'tests' / 'brain_draw_bench.html').read_text(encoding='utf-8')
+        for marker in ("  // ---- Assimilis Memory: the System view", "  function sysmapNeedsMotion(rt) {"):
+            self.assertIn(marker, bench)
+            self.assertIn(marker, src)                                       # the bench slices the real code
+
     def test_the_force_law_is_still_coulomb(self):
         src = WORLD.read_text(encoding='utf-8')
         block = src[src.index('  // Repulsion between the dots: Coulomb'):src.index('  function sysmapStep(rt) {')]

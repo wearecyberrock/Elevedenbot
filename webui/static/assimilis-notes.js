@@ -9496,7 +9496,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // Coulomb repulsion k/(d^2+100), polar seeding around hubs, capsule labels
   // that never overlap, drag to pan, wheel to zoom (0.3x to 3x), reset.
   const SM_K = 30000;
-  const SM_MAX_LEAVES = 240;
+  const SM_MAX_LEAVES = 1000;     // measured: settles in 0.5 s, then 1.6 ms physics + 2.2 ms drawing a frame (docs/BRAIN-VIEW.md)
   const SM_GROUP_COLORS = { core: '#5fb08f', server: '#7fa3c4', world: '#b5a283', tools: '#9d8ec7', memory: '#a3b8d6', convos: '#c48b7c' };
   const smRuntime = new Map();     // objId -> layout and view (not saved)
   let memStoresCache = [];         // every memory store on the server (op: list)

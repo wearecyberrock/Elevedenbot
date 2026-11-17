@@ -50,14 +50,50 @@ The setup:
 * **A phone.** No phone or emulator is available here.
 * **A real full canvas.** The numbers above come from synthetic discs.
 
+## Slice 2: drawing measured, the cap raised to 1,000 (2026-11-16)
+**The benchmark page.** `webui/tests/brain_draw_bench.html` loads the World's own galaxy code into a real canvas
+(1200 × 800 CSS px, device pixel ratio 2). For each size it:
+1. settles the layout with `sysmapStep`;
+2. times `sysmapDraw` for 120 frames, zoomed out and at 1×.
+
+To repeat it, serve `webui/` and open `/tests/brain_draw_bench.html`. The browser must be visible: hidden pages
+pause animation frames.
+
+It ran in the desktop app's Chromium pane on the MacBook Air M2. The times are the draw call's CPU time; the GPU's
+raster work isn't included. Frames held at 16.7 ms (60 fps) throughout.
+
+| Leaves | Settle | Physics a frame | Drawing, zoomed out (median / p95) | Drawing at 1× (median / p95) |
+|---:|---:|---:|---:|---:|
+| 240 | 49 ms | 0.16 ms | 1.0 / 1.7 ms | 0.7 / 1.3 ms |
+| 1,000 | 0.50 s | 1.64 ms | 2.2 / 3.3 ms | 2.5 / 3.6 ms |
+| 2,000 | 1.15 s | 3.77 ms | 2.0 / 3.3 ms | 2.3 / 3.5 ms |
+
+**The decision: `SM_MAX_LEAVES` goes from 240 to 1,000.** While the dots settle, a frame costs about 3.8 ms
+(physics plus drawing). After half a second they settle and only drawing is left. That's well inside an 8 ms budget.
+2,000 would fit the budget too, but the layout gets too wide to see (below).
+
+**Zoomed all the way out, the brain doesn't fit.** The settled layout's radius, measured in node:
+
+| Leaves | Radius | Zoom that shows it all on 1200 × 800 |
+|---:|---:|---:|
+| 240 | 1,486 px | 0.27× |
+| 1,000 | 2,392 px | 0.17× |
+| 2,000 | 2,967 px | 0.13× |
+
+AGENTS.md section 4 sets the zoom range at 0.3×–3×, so even today's 240 leaves don't quite fit. Seeing the whole
+brain needs one of two things, and both are Shakir's call:
+* a lower minimum zoom in the brain view (about 0.1×);
+* a tighter layout for big graphs: shorter springs or a stronger pull home. Section 4 warns against strong centre
+  gravity.
+
+**Still not measured:** a phone, and a real full canvas (these are synthetic graphs with 5 groups).
+
 ## Next
-1. **Measure drawing** in the browser at 240, 1,000 and 2,000 dots. Then raise `SM_MAX_LEAVES` to what stays under
-   about 8 ms a frame on this MacBook Air.
-2. **Make every dot a real memory file or object:**
+1. **Make every dot a real memory file or object:**
    * read the memory stores and the canvas objects;
    * click to open, zoom in to enter, search to fly to it.
-3. **Make the voice orb the brain's centre.** When the helper explains something, the dots it uses light up.
-4. **Questions for Shakir** (`docs/DAOP-PHASES-6-8.md`, question 6):
+2. **Make the voice orb the brain's centre.** When the helper explains something, the dots it uses light up.
+3. **Questions for Shakir** (`docs/DAOP-PHASES-6-8.md`, question 6):
    * May AGENTS.md section 4 allow labels only when zoomed in, for thousands of dots? Today's galaxy already hides
      leaf labels below 0.55× zoom.
    * Should the Eden Knowledge Graph object merge into the brain?
