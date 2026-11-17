@@ -30,6 +30,7 @@
     <color name="as_helper_fill">#9051e1</color>
     <color name="as_helper_line">#52bb94f4</color>
     <color name="as_helper_glow">#479051e1</color>
+    <color name="as_full_auto">#b3124f</color>
     <color name="as_code_kw">#ff7b72</color>
     <color name="as_code_type">#79c0ff</color>
     <color name="as_code_fn">#d2a8ff</color>

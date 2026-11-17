@@ -14,12 +14,12 @@ spec = importlib.util.spec_from_file_location('colour_report', ROOT / 'design' /
 colour_report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(colour_report)
 
-# Distinct hand-written colours allowed per surface (2026-11-17, after 8.2's second slice).
+# Distinct hand-written colours allowed per surface (2026-11-17, after 8.2's third slice).
 CEILING = {
-    'World styles': 20,                            # the mascot, dark media stages, paper; skins, syntax and the brain stage moved out
+    'World styles': 15,                            # the mascot, paper; skins, syntax, the brain and media stages moved out
     'World script': 71,                            # graph curves, ink, canvas drawing
     'Classic stylesheet (share page only)': 419,   # the retired classic shell; only share.html loads it
-    'Desktop pages': 9,
+    'Desktop pages': 0,                            # the overlay and the buddy read the overlay tokens
     'Other web pages': 80,
     'Shared components': 0,                        # brand/assimilis-components.css: tokens only, always
 }
@@ -45,6 +45,47 @@ class HardCodedColourTests(unittest.TestCase):
             self.assertEqual(dict(colour_report.colours(tmp)), {'#123456': 1})
         finally:
             tmp.unlink(missing_ok=True)
+
+
+class OverlayAndStageTokenTests(unittest.TestCase):
+    """8.2, third slice: the desktop's overlay and character, the World's media stages and FULL AUTO's fill read the
+    tokens, with the values they had when they were written by hand."""
+    TOKENS = (ROOT / 'webui' / 'static' / 'brand' / 'assimilis-tokens.css').read_text(encoding='utf-8')
+    APP = ROOT / 'components' / 'assimilis-desktop' / 'app'
+
+    def test_the_new_tokens_keep_the_old_values(self):
+        was = {'overlay-glass': 'rgba(10, 30, 32, 0.86)', 'overlay-edge': '#52b58f',
+               'overlay-edge-dim': 'rgba(82, 181, 143, 0.45)', 'overlay-text': '#e6f4ee', 'overlay-dim': '#9cc7b7',
+               'overlay-link': '#8fe3bf', 'overlay-button-text': '#e8fff4', 'overlay-axis': '#9fb3ab',
+               'stage-media-preview': '#08090c', 'stage-media-wave': '#0a0c10', 'stage-media-video': '#050608',
+               'stage-media-image': '#0b0f16', 'full-auto': '#b3124f', 'brand-magenta': '#e61478',
+               'brand-green': '#3d8c6e'}
+        for name, value in was.items():
+            self.assertEqual(css_var(self.TOKENS, 'as-' + name), value, name)
+        # One palette in both themes: the light theme doesn't override them.
+        light = self.TOKENS.split(':root[data-theme="light"] {')[1].split('}')[0]
+        for name in was:
+            self.assertNotIn(f'--as-{name}:', light, name)
+
+    def test_the_overlay_and_the_character_load_the_tokens_before_they_use_them(self):
+        overlay = (self.APP / 'overlay.html').read_text(encoding='utf-8')
+        self.assertLess(overlay.index('href="brand/assimilis-tokens.css"'), overlay.index('href="overlay.css"'))
+        buddy = (self.APP / 'buddy.html').read_text(encoding='utf-8')
+        self.assertLess(buddy.index('href="brand/assimilis-tokens.css"'), buddy.index('<style>'))
+        css = (self.APP / 'overlay.css').read_text(encoding='utf-8')
+        self.assertIn('--edge: var(--as-overlay-edge);', css)
+        self.assertIn('--mag: var(--as-brand-magenta);', css)
+
+    def test_every_token_a_desktop_page_names_exists(self):
+        defined = set(re.findall(r'--(as-[\w-]+):', self.TOKENS))
+        for p in sorted(list(self.APP.glob('*.html')) + list(self.APP.glob('*.css'))):
+            for name in set(re.findall(r'var\(--(as-[\w-]+)', p.read_text(encoding='utf-8'))):
+                self.assertIn(name, defined, f'{p.name} names --{name}, which the tokens do not define')
+
+    def test_the_world_reads_the_media_stages_and_full_auto_from_the_tokens(self):
+        world = (ROOT / 'webui' / 'static' / 'assimilis-notes.css').read_text(encoding='utf-8')
+        for name in ('stage-media-preview', 'stage-media-wave', 'stage-media-video', 'stage-media-image', 'full-auto'):
+            self.assertIn(f'var(--as-{name})', world)
 
 
 class ContrastFixTests(unittest.TestCase):

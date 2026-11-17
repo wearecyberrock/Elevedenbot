@@ -154,21 +154,32 @@ in Node.
 each one). Fallbacks inside `var(--as-…, #…)` don't count. `tests/test_hardcoded_colours.py` keeps every count from
 growing; lower its ceiling when a slice moves more.
 
-| Surface | Files | Distinct colours before 8.2 | After the first slice | After the second |
-|---|---:|---:|---:|---:|
-| World styles (`assimilis-notes.css`) | 1 | 149 | 128 | 21, then 20 (8.5) |
-| World script (`assimilis-notes.js`) | 1 | 85 | 85 | 71 |
-| Classic stylesheet (`style.css`) | 1 | 419 | 419 | 419 |
-| Desktop pages (`app/*.html`, `app/*.css`) | 8 | 33 | 9 | 9 |
-| Other web pages (Chappa, devices, share, UWI) | 5 | 82 | 80 | 80 |
+| Surface | Files | Distinct colours before 8.2 | After the first slice | After the second | After the third |
+|---|---:|---:|---:|---:|---:|
+| World styles (`assimilis-notes.css`) | 1 | 149 | 128 | 21, then 20 (8.5) | 15 |
+| World script (`assimilis-notes.js`) | 1 | 85 | 85 | 71 | 71 |
+| Classic stylesheet (`style.css`) | 1 | 419 | 419 | 419 | 419 |
+| Desktop pages (`app/*.html`, `app/*.css`) | 8 | 33 | 9 | 9 | 0 |
+| Other web pages (Chappa, devices, share, UWI) | 5 | 82 | 80 | 80 | 80 |
+
+**The third slice (2026-11-17)** moved three things onto `tokens.json`, each with the value it had by hand:
+* **The desktop's overlay and character** (`overlay.css`, `buddy.html`): a new `overlay` block, written as
+  `--as-overlay-*` (glass, edge, text, dim, link, button text, chart axis). The overlay draws over the user's own
+  screen, so it has one palette in both themes. Both pages now load the desktop's copy of the token file.
+* **The World's media stages** (the media preview, the audio waveform, the video stage and the image preview):
+  `stage.media`, written as `--as-stage-media-*`. Dark in both themes, like the brain's stage.
+* **FULL AUTO's fill** (`#b3124f`): the role `full-auto` (`--as-full-auto`), used by the World's chip, the quick
+  bar and the character's AUTO badge. Whether FULL AUTO keeps the magenta is still Shakir's call; it is now one
+  line to change.
+
+Checked in a browser on a scratch server: every colour that moved reads back as the same value, in the dark and
+the light theme. Not checked: the desktop app's own windows (Electron wasn't run), only their pages.
 
 **What's left, and why:**
-* **World styles (20):**
+* **World styles (15):**
   * The mascot's pixels and their glow (brand art, AGENTS.md section 6).
-  * Dark stages behind media (`#08090c`, `#050608` and similar). They stay dark in the light theme on purpose. The
-    brain view's stage moved to the `stage` tokens in 8.5; the media stages could follow.
   * The paper and whiteboard colours of the note editor.
-  * FULL AUTO's deep magenta (`#b3124f`), for white text at AA. Shakir's call.
+  * FULL AUTO's lighter pink text (`#ff8fb8`) and black on a cyan badge.
 * **World script (71):** colours drawn on canvases, which can't read CSS variables directly. They are:
   * the brain view's state and group colours;
   * graph-plot curves and the default ink colour;
@@ -181,8 +192,7 @@ growing; lower its ceiling when a slice moves more.
   (`static/index.html`) is retired and the World is the only shell (`api/routes.py`, the home choice). Most of the
   419 are the classic skins. **Shakir's call:** move `share.html` onto the tokens and retire `style.css`, or keep
   the classic look for shared chats.
-* **Desktop pages (9):** the buddy's mood glows and the overlay's own glass palette (it draws over the user's
-  screen), and FULL AUTO's magenta.
+* **Desktop pages (0):** nothing left by hand.
 * **Other web pages (80):** Chappa (42) and the UWI page (its own course palette) aren't moved yet. The share page
   uses the classic stylesheet. The devices page has only its `theme-color` left, which a meta tag can't take from
   CSS.

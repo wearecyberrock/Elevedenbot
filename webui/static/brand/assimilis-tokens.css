@@ -39,6 +39,7 @@
   --as-helper-fill: #9051e1;
   --as-helper-line: rgba(187, 148, 244, 0.32);
   --as-helper-glow: rgba(144, 81, 225, 0.28);
+  --as-full-auto: #b3124f;
   --as-code-kw: #ff7b72;
   --as-code-type: #79c0ff;
   --as-code-fn: #d2a8ff;
@@ -51,6 +52,10 @@
   --as-code-bracket-2: #00e5ff;
   --as-stage-bg: #0c1118;
   --as-stage-glass: rgba(14, 19, 27, 0.85);
+  --as-stage-media-preview: #08090c;
+  --as-stage-media-wave: #0a0c10;
+  --as-stage-media-video: #050608;
+  --as-stage-media-image: #0b0f16;
   --as-stage-text: #e8eaee;
   --as-stage-muted: #9aa3b2;
   --as-stage-dim: #808a9c;
@@ -63,6 +68,14 @@
   --as-stage-helper: #bb94f4;
   --as-stage-helper-line: rgba(187, 148, 244, 0.32);
   --as-stage-helper-glow: rgba(144, 81, 225, 0.28);
+  --as-overlay-glass: rgba(10, 30, 32, 0.86);
+  --as-overlay-edge: #52b58f;
+  --as-overlay-edge-dim: rgba(82, 181, 143, 0.45);
+  --as-overlay-text: #e6f4ee;
+  --as-overlay-dim: #9cc7b7;
+  --as-overlay-link: #8fe3bf;
+  --as-overlay-button-text: #e8fff4;
+  --as-overlay-axis: #9fb3ab;
   --as-core-bg: #05040a;
   --as-core-violet: #9051e1;
   --as-core-magenta: #e61478;
