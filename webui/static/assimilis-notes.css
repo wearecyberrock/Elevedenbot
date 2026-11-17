@@ -3022,6 +3022,55 @@ label.aw-cmd-icon { cursor: pointer; }
 .book-status { font-size: 0.8em; color: var(--muted); margin-left: 6px; }
 .book-pending .book-status { color: var(--warn); }
 /* end of the booking pages */
+/* The recorder (Cap · assimilated): start, the library, one recording, the screenshot editor, and the recording dock.
+   Tokens only; no motion of its own. */
+.rec { display: flex; flex-direction: column; gap: 10px; min-height: 0; font-size: 0.9em; }
+.rec-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.rec-row > label { display: flex; flex-direction: column; gap: 2px; min-width: 120px; flex: 1; }
+.rec-row > label.rec-check, .rec-check { flex-direction: row; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; }
+.rec-start, .rec-draft, .rec-shot, .rec-detail, .rec-live-note { display: flex; flex-direction: column; gap: 8px; padding: 8px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); background: var(--panel2); }
+.rec-go { border-color: var(--accent); }
+.rec-file { position: relative; overflow: hidden; }
+.rec-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.rec-prompt textarea, .rec-detail textarea, .rec-edit textarea { width: 100%; }
+.rec-player { display: block; width: 100%; height: auto; max-height: 60vh; border-radius: 6px; background: var(--bg); }
+.rec-stage { position: relative; }
+.rec-crop { position: absolute; outline: 2px dashed var(--accent); pointer-events: none; }
+.rec-canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; border-radius: 6px; }
+.rec-shot .o-btn.on { border-color: var(--accent); color: var(--accent-text); }
+.rec-lib { display: flex; flex-direction: column; gap: 6px; }
+.rec-list { display: flex; flex-direction: column; gap: 4px; }
+.rec-item { display: flex; gap: 8px; align-items: center; width: 100%; padding: 4px 6px; text-align: left; font: inherit; color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); cursor: pointer; }
+.rec-item.on { border-color: var(--accent); }
+.rec-item img, .rec-thumb { flex: 0 0 auto; width: 64px; height: 36px; object-fit: cover; border-radius: 4px; background: var(--bg);
+  display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.rec-item-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.rec-title { flex: 1; min-width: 160px; }
+.rec-share { display: flex; flex-direction: column; gap: 6px; }
+.rec-link { font-family: var(--mono); font-size: 0.85em; overflow-wrap: anywhere; color: var(--muted); }
+.rec-edit { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.rec-edit[open] { display: flex; flex-direction: column; gap: 6px; }
+.rec-edit label { display: flex; flex-direction: column; gap: 2px; }
+.rec-exp { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rec-job { font-size: 0.85em; color: var(--muted); }
+.rec-bad { color: var(--danger); }
+.rec-ai { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border-left: 3px solid var(--accent); }
+.rec-ai p { margin: 0; }
+.rec-comments { display: flex; flex-direction: column; gap: 4px; }
+.rec-comment { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.rec-dock { position: fixed; right: 16px; bottom: 16px; z-index: 99990; width: min(300px, calc(100vw - 32px)); display: flex;
+  flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius, 12px);
+  background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+.rec-dock-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+.rec-dock-time { font-family: var(--mono); }
+.rec-dock-state { color: var(--muted); font-size: 0.85em; overflow-wrap: anywhere; }
+.rec-dock-view { width: 100%; height: auto; max-height: 150px; border-radius: 6px; background: var(--bg); }
+.rec-dock-cam { width: 96px; height: 96px; object-fit: cover; border-radius: 50%; align-self: flex-end; background: var(--bg); }
+.rec-prompter { height: 120px; border: 1px solid var(--line); border-radius: 6px; }
+/* end of the recorder */
 .plug-card .app-tile .plug-mark { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px;
   border-radius: 6px; box-shadow: 0 0 0 2px var(--panel); }
 .plug-full-bar .plug-mark { width: 18px; height: 18px; flex: none; border-radius: 5px; }

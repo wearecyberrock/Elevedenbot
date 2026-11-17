@@ -89,10 +89,10 @@
       "id": "cap", "software": "Cap", "name": "Cap · assimilated", "repo": "https://github.com/CapSoftware/Cap",
       "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "Loom", "runs": "either",
       "tagline": "Screen and webcam recording with shareable links",
-      "does": ["Screen and webcam recording", "Shareable links", "Self-hosted sharing"],
-      "glyph": "video", "color": "#e5534b",
+      "does": ["Record the screen, the camera, or both", "A watch link the moment you stop", "Trim, cut, crop, zoom and export"],
+      "glyph": "video", "color": "#e5534b", "native": "recorder",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your self-hosted Cap web address" },
-      "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). So it comes in as a plugin, not as code."
+      "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). So Cap's own code never comes in. Until you type the address of your own Cap, the card is the Assimilis recorder: our own code, written fresh from the idea."
     },
     {
       "id": "open-notebook", "software": "Open Notebook", "name": "Open Notebook · assimilated", "repo": "https://github.com/lfnovo/open-notebook",

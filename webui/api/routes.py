@@ -16220,8 +16220,45 @@ def _booking_reply(handler, status: int, body: str, headers: dict) -> bool:
     return True
 
 
+def _recorder_viewer(handler) -> str:
+    """Address and browser of a watch-page viewer, only ever hashed (webui/api/world_recorder.py)."""
+    peer = (handler.client_address or ("",))[0]
+    address = (handler.headers.get("X-Real-IP") or peer) if peer in ("127.0.0.1", "::1") else peer
+    return f"{address}|{handler.headers.get('User-Agent') or ''}"
+
+
+def _recorder_stt():
+    try:
+        from tools.transcription_tools import transcribe_audio
+    except ImportError:
+        return None
+    return transcribe_audio
+
+
+def _recorder_reply(handler, result) -> bool:
+    from api import world_recorder
+    if result[0] == "file":
+        _, path, mime, headers, download = result
+        return world_recorder.send_file(handler, path, mime, headers, download)
+    _, status, body, headers = result
+    return _booking_reply(handler, status, body, headers)
+
+
 def handle_get(handler, parsed) -> bool:
     # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
+    # Watch pages for recordings (/v/<token> through nginx): the player, captions, comments (webui/api/world_recorder.py).
+    if parsed.path.startswith("/api/public/watch/"):
+        from api import world_recorder
+        return _recorder_reply(handler, world_recorder.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query),
+                                                                  _recorder_viewer(handler)))
+    # The owner's player and downloads for the recorder (signed in: this path is not public).
+    if parsed.path.startswith("/api/world/recorder/"):
+        from api import world_recorder
+        bits = parsed.path.split("/")
+        found = world_recorder.owner_file(bits[4], bits[5]) if len(bits) == 6 else None
+        if not found:
+            return j(handler, {"error": "Not found"}, status=404)
+        return world_recorder.send_file(handler, found[0], found[1], None, found[2])
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
         return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
@@ -18169,6 +18206,19 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"error": "Too large"}, status=413)
         raw = handler.rfile.read(n) if n > 0 else b""
         return _booking_reply(handler, *world_booking.public_post(parsed.path.rsplit("/", 1)[-1], raw))
+    # A viewer comments, reacts or types the password on a watch page (public, token only, rate limited by nginx).
+    if parsed.path.startswith("/api/public/watch/"):
+        from api import world_recorder
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 16384:
+            handler.close_connection = True
+            return j(handler, {"error": "Too large"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        return _recorder_reply(handler, world_recorder.public_post(parsed.path.rsplit("/", 1)[-1], raw,
+                                                                   _recorder_viewer(handler)))
     # A business's website or app sends events to an automation's webhook (public, token only, rate limited by nginx).
     if parsed.path.startswith("/api/public/hook/"):
         from api import world_canvas
@@ -18226,6 +18276,23 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/transcribe":
         return handle_transcribe(handler)
+
+    if parsed.path == "/api/world/recorder/chunk":
+        # A piece of a recording from the World's recorder (raw bytes, in order; webui/api/world_recorder.py).
+        from api import world_recorder
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > world_recorder.MAX_CHUNK:
+            handler.close_connection = True
+            return j(handler, {"error": "That piece is too big"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        q = parse_qs(parsed.query)
+        try:
+            return j(handler, world_recorder.put_chunk((q.get("id") or [""])[0], (q.get("seq") or [""])[0], raw))
+        except world_recorder.RecorderError as e:
+            return j(handler, {"error": str(e)}, status=400)
 
     if parsed.path == "/api/tts":
         return _handle_tts(handler, parsed)
@@ -18321,6 +18388,12 @@ def handle_post(handler, parsed) -> bool:
         from api import world_manager
 
         payload, status = world_manager.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/recorder":
+        # The recorder (Cap · assimilated): recordings, their watch pages, edits, captions and exports.
+        from api import world_recorder
+        payload, status = world_recorder.handle(body, llm=_llm_update_summary, stt=_recorder_stt())
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/booking":
