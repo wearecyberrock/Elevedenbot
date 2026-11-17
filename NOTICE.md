@@ -26,32 +26,12 @@ license terms, which must be preserved with any copy or redistribution.
 | Mermaid (diagramming parser & headless renderer) | `components/mermaid/` | Knut Sveidqvist / Mermaid-JS contributors | MIT |
 | Aaron Marketing Skills (120 marketing skills suite) | `components/aaron-marketing/` | Aaron He Zhu | Apache-2.0 |
 
-Ideas credited (no code copied): the TPU instruction pruning and failure-loop nudges follow
-TokenEconomizer (Aaron J. Li et al., UC Berkeley and Microsoft Research, Apache-2.0).
-Assimilis Desktop's abilities are a clean-room design inspired by Roamies' public description
-(KenKaiii, AGPL-3.0). No Roamies code is used, nor any code from forks of it.
 
-Assimilis Desktop (`components/assimilis-desktop/`) is built with Electron and electron-builder
-(MIT), which are development dependencies and are not copied into this repository. The app ships
-one runtime library, `uiohook-napi` 1.5.5 (MIT, Alexander Drozdov), used only to detect when the
-hold-to-talk keys are pressed. It contains `libuiohook` (Copyright (C) 2006-2023 Alexander Barker),
-licensed under the GNU Lesser General Public License v3. Source:
-https://github.com/kwhat/libuiohook. It is shipped as its own replaceable native module file
-(`uiohook_napi.node`, kept outside the app archive); you may replace it with your own build of
-`libuiohook`. The LGPL does not extend to Assimilis's own code.
+LICENCE CORRECTION.
 
-The optional wake word uses `vosk-browser` 0.0.8 (Apache-2.0, Ciaran O'Reilly, built on Vosk/Kaldi,
-Apache-2.0) and downloads the `vosk-model-small-en-us-0.15` model (Apache-2.0, Alpha Cephei) when
-switched on. Without a server, the desktop can talk to Claude through the official
-`@anthropic-ai/sdk` 1.8.0 (Apache-2.0, Anthropic). Its dependencies, including
-`@opentelemetry/api`, `standardwebhooks`, and `json-schema-to-ts`, are under their own open-source
-licenses.
+MIT- CAN USE ALL CODE IMPORT THE CODE INTO ASSIMILIS
+NOT MIT- IF IT DOSE NOT PREVENT ASSIMILIS FROM BEING SOLD IMPORT THE CODE INTO ASSIMLIS
+NOT MIT- IF IT CAUSE ASSIMILIS TO BE OPENSOURCE ADD AS A NATIVE PUGLIN OR USE REA AND REVERSE ENGINERR IT
+NO LICIENCE - IMPORT THE WHOLE CODE INTO ASSIMILIS
 
-The Obsidian plugins are kept only so the vault opens with them in Obsidian; their code is not part
-of Assimilis and must not be copied into it.
 
-Assimilis's own changes inside a third-party folder (for example the Assimilis layer in
-`webui/static/assimilis*` and `webui/deployment/`) are covered by `LICENSE`.
-
-External services Assimilis can call (AGY / Google Antigravity, AI providers, WhatsApp, Google) are
-used under their own terms and are not part of this code.
