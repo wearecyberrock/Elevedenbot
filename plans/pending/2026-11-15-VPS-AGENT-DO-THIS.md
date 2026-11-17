@@ -1677,3 +1677,30 @@ nothing is enforced until step 89's broker restart is done.
   - WebUI Steps 69–91 pytest suite (258 items): **245 passed, 8 skipped, 5 failed** (`test_calcoms_own_slot_tests_pass` & `test_openseos_own_tests_pass` hit Node 24 directory-arg `MODULE_NOT_FOUND`; `test_world_studio::test_each_model_said_to_run_here_is_the_same_model_in_the_agents_catalogs` hit missing `/ElevEden Platform/` in `/opt/assimilis` sparse-checkout; `test_world_studio::test_background_runs_a_batch_of_four_and_a_failed_tile_to_retry` mock timing race; `test_world_blender::test_nothing_listening_and_wrong_answers_are_said_plainly` returned wrong-answer message instead of no-listener). Re-run of `test_role_files_connections.py` + `test_world_memory_sync.py` + `test_world_blender.py`: **28 passed, 1 failed** (same `test_world_blender` check; all role/memory-sync tests passed).
 - **Owner follow-up:** Step 91 is live (`staff` and `guest` role templates now block MCP connections by default until set to `own` in People); 30 already-merged PRs on GitHub remain to be closed by the owner (`gh` CLI is not installed on the VPS).
 
+## 92. Open Higgsfield's own app behind its card's Open button (added 2026-11-17)
+Branch `darnell/higgsfield-gui`. Darnell asked for the same as Open Design: press Open on the Open Higgsfield card
+and see its real screen, working. Read `webui/deployment/assimilis-open-higgsfield/README.md` first. **None of the
+deployment files has been run**: they were written on a Mac that may not install the app's dependencies.
+
+1. Pull and restart the World's server. The World's cache is now `0.48.70`. (`tests/test_world_plugins.py` asked
+   for `0.48.68` after your `0.48.69` bump; it now asks for `0.48.70`.)
+2. `cd webui && ./scripts/test.sh tests/test_open_higgsfield_platform.py tests/test_world_studio.py tests/test_world_plugins.py -q`.
+   One test runs Open Higgsfield's own client and mapper (its TypeScript, types erased) against this server's
+   stand-in for Higgsfield's platform.
+3. Install the app: `sudo webui/deployment/assimilis-open-higgsfield/install.sh`. It needs Node 20+, `corepack`
+   and the npm registry (about 400 MB of the app's own packages; no sign-up, nothing paid). It builds a copy in
+   `/opt/assimilis-open-higgsfield` and leaves `components/open-higgsfield` as it is.
+4. Add `nginx-open-higgsfield.conf` to the server block above `location /assimilis/`, then `nginx -t` and reload.
+   Do not add a location for `/assimilis/api/public/higgsfield/`.
+5. Check, and report each line:
+   1. `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7466/higgsfield` gives 200 (the first call takes a
+      few seconds).
+   2. In the World: the Open Higgsfield card now has an **Open** button. Press it: the full view is Open
+      Higgsfield's own screen. It doesn't ask for a key.
+   3. In that screen, pick a model FAL has (Flux 2, or Seedance 2.5 for video), type a prompt and run it. If this
+      server has the agent's FAL key, the picture appears in its gallery. Each run costs what FAL charges.
+   4. Pick Soul 2: it says the model isn't on this server.
+   5. `journalctl -u assimilis-open-higgsfield` if the page is blank or a run hangs. The service is sealed (its
+      own user, read-only files): if Next can't start that way, say what it needed.
+6. Known gaps: starting a run from a picture or video doesn't work (the app uploads to Vercel Blob, which needs a
+   Vercel token), and the desktop app doesn't carry this.

@@ -192,6 +192,8 @@ Not counted, and not in Roamies: Assimilis also has a wake word (`D/main.js:1596
 
 **Count:** done 13 · partial 4 · missing 2 · total 19 · **score 78%** ((13 + 2) / 19 = 78.9%). It was 73% before Open Higgsfield's own catalog came in (2026-11-17). It was 42% after the studio's first pass and 28% before the studio (2026-11-17).
 
+**Its own app (2026-11-17):** the original Next.js app can now run unchanged beside the studio, behind the card's Open button, with its runs made by this server's studio (`components/open-higgsfield/ASSIMILIS.md`, "Its own app"). It isn't counted above: the app has not run yet (VPS step 92), and this table counts what runs.
+
 **Biggest gaps** (in order): (1) video from a start frame or references (row 3), with media inputs by role and the asset picker, and the Assets scope (rows 6, 7, 10), from Open Higgsfield's `media-tray.tsx`, `asset-picker.tsx` and `uploads.ts`; (2) the two settings not passed on (row 5); (3) entering the generation key from the studio (row 19).
 
 **Plugin card:** `open-higgsfield` in `webui/static/assimilis-plugins.json:21` opens the original's own page when the owner runs it somewhere and types its address; nothing was run here, so it is not counted. (The catalog has a second card, `open-generative-ai`, MIT, `assimilis-plugins.json:123`, which is a separate repo and not part of this count.)

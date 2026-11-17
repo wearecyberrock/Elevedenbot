@@ -1,0 +1,42 @@
+[Unit]
+Description=Open Higgsfield (assimilated): its own Next.js app, behind the owner gate at /higgsfield/
+After=network.target
+StartLimitIntervalSec=0
+# Started by the proxy on first use and stopped with it, so an idle app costs nothing.
+StopWhenUnneeded=yes
+
+[Service]
+ExecStart=/opt/assimilis/webui/deployment/assimilis-open-higgsfield/run.sh
+Environment=HOME=/var/lib/assimilis-open-higgsfield NODE_ENV=production PORT=7467 HOSTNAME=127.0.0.1
+Environment=ASSIMILIS_OPEN_HIGGSFIELD_HOME=/opt/assimilis-open-higgsfield
+# "The platform" its runs go to is this server's own studio, not Higgsfield's (webui/api/open_higgsfield/platform.py).
+# 8790 is the World's server. The app's key reaches it as a cookie nginx sets (nginx-open-higgsfield.conf).
+Environment=HF_API_BASE_URL=http://127.0.0.1:8790/api/public/higgsfield
+DynamicUser=yes
+StateDirectory=assimilis-open-higgsfield
+WorkingDirectory=/opt/assimilis-open-higgsfield
+Restart=on-failure
+RestartSec=5
+# Hold 'activating' until the port accepts, so the proxy never connects too early (bash: dash has no /dev/tcp).
+ExecStartPost=/bin/bash -c 'for i in {1..90}; do (exec 3<>/dev/tcp/127.0.0.1/7467) 2>/dev/null && exit 0; sleep 1; done; exit 1'
+# It only serves pages and calls the World's server on loopback: sealed, loopback-only and capped.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=700M
+MemoryHigh=550M
+CPUQuota=80%
+TasksMax=128
+UMask=0077
+
+[Install]

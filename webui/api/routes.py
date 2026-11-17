@@ -16368,6 +16368,11 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
         return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
+    if parsed.path.startswith("/api/public/higgsfield/"):
+        # Open Higgsfield's own app asks how a run is going (api/open_higgsfield/platform.py; this server's key).
+        from api.open_higgsfield import platform as ohf_platform
+        payload, status = ohf_platform.handle("GET", parsed.path[len("/api/public/higgsfield"):], handler.headers)
+        return j(handler, payload, status=status)
     if parsed.path == "/api/public/speech/v1/audio/voices":
         # The voices a speech key may use (webui/api/world_speech_api.py).
         from api import world_speech_api
@@ -18313,6 +18318,22 @@ def handle_post(handler, parsed) -> bool:
     # Other tools speak with the voice studio's voices: a speech key, OpenAI's request shape (world_speech_api.py).
     if parsed.path == "/api/public/speech/v1/audio/speech":
         return _speech_api_post(handler)
+    if parsed.path.startswith("/api/public/higgsfield/"):
+        # Open Higgsfield's own app starts a run (api/open_higgsfield/platform.py; this server's key, checked there).
+        from api.open_higgsfield import platform as ohf_platform
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 262144:
+            handler.close_connection = True
+            return j(handler, {"detail": "Too large"}, status=413)
+        try:
+            sent = json.loads(handler.rfile.read(n) or b"{}") if n > 0 else {}
+        except ValueError:
+            return j(handler, {"detail": "Not JSON"}, status=400)
+        payload, status = ohf_platform.handle("POST", parsed.path[len("/api/public/higgsfield"):], handler.headers, sent)
+        return j(handler, payload, status=status)
     # Someone books a time, or cancels or moves their booking (public, token only, rate limited by nginx).
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking

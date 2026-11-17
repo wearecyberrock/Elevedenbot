@@ -13,6 +13,31 @@ recorded in `NOTICE.md`. Don't edit these files: they are the record of what was
 | `src/openhiggsfield/data.ts` | The labels, the prompt placeholders, each model's one-line description, and the count keys | as above |
 | `src/openhiggsfield/model-picker.tsx`, `settings.tsx` | The studio's model picker (search over name and description, the count while searching, the empty state) and the settings that follow the chosen model | ported into the studio card (`studioPickerRows`, `studioSettingsHtml` in `webui/static/assimilis-notes.js`), with its strings kept |
 
+## Its own app (added 2026-11-17)
+Darnell asked for the same as Open Design: press Open on the card and see the original's real screen, working.
+
+* **The app itself runs, unchanged,** as its own program on the server: `webui/deployment/assimilis-open-higgsfield/`
+  (a Next.js server on loopback that starts on first use, behind the owner gate at `/higgsfield/`). `install.sh`
+  builds a copy of this folder; its one change to the copy is `basePath: "/higgsfield"` in `next.config.ts`. This
+  folder stays as it came.
+* **Its runs are made here.** The app sends each run to "the platform" named by `HF_API_BASE_URL`. That is set to
+  this server (`/api/public/higgsfield`), where `webui/api/open_higgsfield/platform.py` answers the platform's two
+  calls from the Assimilis studio. So no Higgsfield key is needed: the 18 models FAL has run through the agent's
+  FAL backend, and the other 20 are refused with the reason, which the app shows as the platform's own error.
+* **Its key** is this server's own. nginx sets it as the app's `api_key` cookie, so the owner is never asked.
+* **Which model a platform path means** comes from the original's own `src/generation/to-platform.ts`, run by
+  `webui/scripts/gen_open_higgsfield.mjs` (`webui/api/open_higgsfield/platform_paths.json`, 61 paths, 38 models).
+* **The card:** when the app answers on this server, the card has an **Open** button and its full view is the app's
+  own screen, with **Assimilis studio** to go back and **Own window** for a tab of its own.
+
+Not working yet, and why:
+* **Starting from a picture, video or sound.** The app uploads media to Vercel Blob (`src/app/api/blob/route.ts`),
+  which needs a Vercel token (`OPEN_HIGGSFIELD_READ_WRITE_TOKEN`), and the Assimilis studio takes words only so far.
+* **The 20 models FAL doesn't have** need Higgsfield's own platform and a Higgsfield key.
+* **Nothing above has run as a whole.** The app's dependencies (Next, React) aren't installed on the Mac this was
+  written on. What ran: the original's client and mapper against the stand-in (`tests/test_open_higgsfield_platform.py`),
+  and the card with a stand-in page at `/higgsfield/`.
+
 ## What doesn't run here
 
 * **Higgsfield's platform.** Open Higgsfield sends every run to Higgsfield's own platform with the owner's key
@@ -20,9 +45,9 @@ recorded in `NOTICE.md`. Don't edit these files: they are the record of what was
   FAL backend instead, and only where FAL has the same model and version: 18 of the 38
   (`webui/api/open_higgsfield/__init__.py`, `HERE`). The other 20 stay in the picker, marked "Not on this server".
   Porting the platform calls would need a Higgsfield key to test, and this Mac signs up for nothing.
-* **The React app itself**: the composer, gallery, viewer, uploads and key dialog. The studio's own card does those
-  jobs (`docs/SWAPS-TABLE.md`, Open Higgsfield). Next from here: media inputs by role (`media-tray.tsx`,
-  `asset-picker.tsx`, `uploads.ts`).
+* **The React app inside the World's own card**: the card's composer, gallery and viewer are the studio's
+  (`docs/SWAPS-TABLE.md`, Open Higgsfield). The React app itself runs as its own program: see "Its own app" above.
+  Next from here: media inputs by role (`media-tray.tsx`, `asset-picker.tsx`, `uploads.ts`).
 
 To bring in a newer version: replace this folder with the new commit, update `SOURCE.json`, run
 `node webui/scripts/gen_open_higgsfield.mjs`, and run `webui/tests/test_world_studio.py`.

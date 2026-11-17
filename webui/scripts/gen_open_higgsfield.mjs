@@ -24,6 +24,7 @@ const SRC = join(ROOT, 'components', 'open-higgsfield', 'src');
 const SOURCE = JSON.parse(readFileSync(join(ROOT, 'components', 'open-higgsfield', 'SOURCE.json'), 'utf8'));
 const OUT_JS = join(ROOT, 'webui', 'static', 'vendor', 'open-higgsfield', 'open-higgsfield.js');
 const OUT_JSON = join(ROOT, 'webui', 'api', 'open_higgsfield', 'catalog.json');
+const OUT_PATHS = join(ROOT, 'webui', 'api', 'open_higgsfield', 'platform_paths.json');
 
 // The files, by their import name. Each is a module; a dependency comes before what imports it.
 const CATALOG = 'generation/catalog/';
@@ -33,11 +34,11 @@ const MODEL_FILES = ['dop', 'flux-2', 'flux-3', 'grok-imagine-2', 'grok-imagine-
   'seedance-2.5', 'soul', 'wan-2.6', 'wan-2.7', 'wan-3', 'wan-3-prime', 'z-image-turbo'];
 const FILES = [
   CATALOG + 'tokens', CATALOG + 'defaults', ...MODEL_FILES.map((f) => CATALOG + f), CATALOG + 'parse-settings',
-  CATALOG + 'index', 'openhiggsfield/data',
+  CATALOG + 'index', 'openhiggsfield/data', 'generation/to-platform',
 ];
 
 function resolve(from, spec) {
-  if (spec === '@/generation/catalog') return 'generation/catalog/index';
+  if (spec === '@/generation/catalog' || (from === 'generation/to-platform' && spec === './catalog')) return 'generation/catalog/index';
   if (!spec.startsWith('./')) throw new Error(`${from}: an import this script doesn't know: ${spec}`);
   return dirname(from) + '/' + spec.slice(2);
 }
@@ -78,7 +79,7 @@ function build() {
 'use strict';
 ${parts.join('\n')}
 const api = Object.freeze(Object.assign({ source: ${JSON.stringify({ repo: SOURCE.repo, commit: SOURCE.commit })} },
-  ${ident(CATALOG + 'index')}, ${ident('openhiggsfield/data')}));
+  ${ident(CATALOG + 'index')}, ${ident('openhiggsfield/data')}, ${ident('generation/to-platform')}));
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.OpenHiggsfield = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -90,13 +91,31 @@ else root.OpenHiggsfield = api;
     source: { repo: SOURCE.repo, commit: SOURCE.commit, files: FILES.filter((f) => f.startsWith(CATALOG)).map((f) => `src/${f}.ts`) },
     models: JSON.parse(JSON.stringify(api.MODELS)),
   };
-  return { js, json: JSON.stringify(catalog, null, 1) + '\n' };
+  // Every platform path a model can submit to, found by running the original's own toPlatform over each mix of media
+  // roles. The server's stand-in for Higgsfield's platform (api/open_higgsfield/platform.py) reads a run's model from it.
+  const ROLES = ['start', 'end', 'reference', 'video', 'audio'];
+  const paths = {};
+  for (const model of api.MODELS) {
+    for (let mask = 0; mask < 1 << ROLES.length; mask++) {
+      const media = {};
+      ROLES.forEach((role, i) => { if (mask & (1 << i)) media[role] = [{ id: role, url: `https://example.com/${role}`, role }]; });
+      let path;
+      try {
+        path = api.toPlatform({ model: model.id, prompt: { text: 'x' }, settings: api.parseSettings(model, {}), media }).path;
+      } catch { continue; }
+      if (paths[path] && paths[path] !== model.id) throw new Error(`two models submit to ${path}: ${paths[path]} and ${model.id}`);
+      paths[path] = model.id;
+    }
+  }
+  const sorted = Object.fromEntries(Object.keys(paths).sort().map((k) => [k, paths[k]]));
+  const pathsJson = JSON.stringify({ source: { repo: SOURCE.repo, commit: SOURCE.commit, file: 'src/generation/to-platform.ts' }, paths: sorted }, null, 1) + '\n';
+  return { js, json: JSON.stringify(catalog, null, 1) + '\n', pathsJson };
 }
 
-const { js, json } = build();
+const { js, json, pathsJson } = build();
 if (process.argv.includes('--check')) {
   const same = (path, text) => { try { return readFileSync(path, 'utf8') === text; } catch { return false; } };
-  const ok = same(OUT_JS, js) && same(OUT_JSON, json);
+  const ok = same(OUT_JS, js) && same(OUT_JSON, json) && same(OUT_PATHS, pathsJson);
   console.log(ok ? 'up to date' : 'out of date: run node webui/scripts/gen_open_higgsfield.mjs');
   process.exit(ok ? 0 : 1);
 }
@@ -104,4 +123,5 @@ mkdirSync(dirname(OUT_JS), { recursive: true });
 mkdirSync(dirname(OUT_JSON), { recursive: true });
 writeFileSync(OUT_JS, js);
 writeFileSync(OUT_JSON, json);
+writeFileSync(OUT_PATHS, pathsJson);
 console.log(`wrote ${OUT_JS.slice(ROOT.length + 1)} and ${OUT_JSON.slice(ROOT.length + 1)}`);

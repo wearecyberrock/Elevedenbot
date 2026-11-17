@@ -1,0 +1,15 @@
+[Unit]
+Description=Open Higgsfield front proxy (starts its app on first use, stops it when idle)
+Requires=assimilis-open-higgsfield.service
+After=assimilis-open-higgsfield.service
+Requires=assimilis-open-higgsfield.socket
+After=assimilis-open-higgsfield.socket
+
+[Service]
+# After 20 minutes with no connection the proxy exits and the app is stopped with it.
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=20min 127.0.0.1:7467
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

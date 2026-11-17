@@ -122,12 +122,18 @@ def _clean_prompt(raw) -> str:
     return p[:MAX_PROMPT]
 
 
+def _own_app() -> dict:
+    """Open Higgsfield's own app, if this server runs it: its address, and whether it answers."""
+    from api.open_higgsfield import platform as ohf_platform
+    return {k: v for k, v in ohf_platform.gui().items() if k != "port"}
+
+
 def status() -> dict:
     try:
         images, videos = _tools()
     except Exception as e:  # the agent runtime isn't importable here
         return {"image": False, "video": False, "why": f"The agent's tools aren't available on this server ({type(e).__name__})",
-                "ogai": ogai_status()}
+                "ogai": ogai_status(), "gui": _own_app()}
     out = {"image": False, "video": False, "why": ""}
     try:
         out["image"] = bool(images.check_image_generation_requirements())
@@ -152,6 +158,7 @@ def status() -> dict:
                  if (kind == "image" and out["image"]) or (kind == "video" and video_backend == "fal")],
     }
     out["ogai"] = ogai_status()
+    out["gui"] = _own_app()
     return out
 
 

@@ -8633,6 +8633,8 @@
   }
   PLUG_NATIVE.studio = {
     html: studioHtml,
+    // Open Higgsfield's own app, when this server runs it (webui/deployment/assimilis-open-higgsfield/).
+    own: (obj, spec) => (spec.id === 'open-higgsfield' && studioState && studioState.gui && studioState.gui.up ? String(studioState.gui.url || '') : ''),
     report: (obj) => obj.plugOutput || ((studioRuns.find((r) => r.url) || {}).url || ''),
     mount: (obj) => Promise.all([studioLoad(), String(obj.studioModel || '').startsWith('ogai:') ? studioOgaiLoad() : null]).then(() => refreshObjectBody(obj.id))
   };
@@ -11948,12 +11950,25 @@
 
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
+  // The original's own screen in the full view. It is this site's own page behind the owner gate (not the plugin
+  // gate), so it keeps its cookie and its storage: no sandbox.
+  function plugOwnHtml(obj, spec, url) {
+    return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">its own screen, running on this server</span><span class="aw-spacer"></span>
+        <button class="o-btn" onclick="AssimilisWorld.plugOwn('${jsStr(obj.id)}',false)">Assimilis studio</button>
+        <a class="o-btn" href="${escHtml(url)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
+        <iframe class="app-frame" src="${escHtml(url)}" title="${escHtml(spec.software)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+  }
   function buildPluginBodyHtml(obj) {
     const spec = plugSpec(obj.pluginId);
     if (!spec) return `<div class="o-pad">${plugCat ? 'This plugin is not in the catalog.' : 'Loading the plugin…'}</div>`;
     if (!pluginAllowed(spec.id)) return `<div class="o-pad">Your role does not allow ${escHtml(spec.name)}. Ask the owner of ${escHtml(businessCtx ? businessCtx.business : 'this business')}.</div>`;
     const native = plugNative(spec);
-    if (native) return `<div class="plug-native">${obj.id === maximizedObjId ? '' : `<div class="plug-native-head">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span></div>`}${native.html(obj, spec, obj.id === maximizedObjId)}</div>`;
+    // The original's own screen, when it runs on this server beside the Assimilis version (Open Higgsfield's app).
+    // Open shows it; "Assimilis studio" goes back to the card's own version.
+    const own = native && native.own ? native.own(obj, spec) : '';
+    if (own && obj.id === maximizedObjId && obj.plugOwn !== false) return plugOwnHtml(obj, spec, own);
+    const ownBtn = own ? `<span class="aw-spacer"></span><button class="o-btn go" title="${escHtml(spec.software)}'s own screen" onclick="AssimilisWorld.plugOwn('${jsStr(obj.id)}',true)">${svgIcon('expand', 13)}Open</button>` : '';
+    if (native) return `<div class="plug-native">${obj.id === maximizedObjId && !own ? '' : `<div class="plug-native-head">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span>${ownBtn}</div>`}${native.html(obj, spec, obj.id === maximizedObjId)}</div>`;
     const gui = plugGuiUrl(spec);
     if (obj.id === maximizedObjId && gui) {
       // Full view: the plugin's own GUI. It loads only while open, never on the canvas. Through the gate it shares this
@@ -23279,6 +23294,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     flyTo(objId) { return flyToObject(objId); },
     spawnPlugin(id) { return spawnPlugin(id); },
+    // Show the original's own screen (true: open it full view) or the Assimilis version of the card (false).
+    plugOwn(objId, on) {
+      const obj = getObject(objId); if (!obj) return;
+      obj.plugOwn = !!on;
+      saveWorld();
+      if (on && maximizedObjId !== objId) AssimilisWorld.toggleMaximize(objId); else refreshObjectBody(objId);
+    },
     pluginCheck(objId) { const o = getObject(objId); if (o) pluginRefresh(o, true); },
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
     // The studio (Open Higgsfield · assimilated)
