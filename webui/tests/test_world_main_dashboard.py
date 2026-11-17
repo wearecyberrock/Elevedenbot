@@ -176,3 +176,78 @@ def test_all_agents_in_one_notice_is_kept():
     assert "The above copyright notice and this permission notice shall be included" in lic
     assert "third_party/ALL-AGENTS-IN-ONE-LICENSE" in (ROOT / "NOTICE.md").read_text(encoding="utf-8")
     assert "webui/static/third_party/ALL-AGENTS-IN-ONE-LICENSE" in SECTION and "none of its artwork or look is used" in SECTION
+
+
+# ---- all-agents-in-one's own code in the dashboard, and the dashboard as the Main Object's first view (2026-11-17)
+AAIO = Path(__file__).resolve().parents[2] / "components" / "all-agents-in-one"
+AAIO_JS = Path(__file__).resolve().parents[1] / "static" / "vendor" / "all-agents-in-one" / "all-agents-in-one.js"
+
+
+def test_the_status_words_come_from_bot_hqs_own_code():
+    out = _node(HARNESS + "global.window = { AllAgentsInOne: require(" + json.dumps(str(AAIO_JS)) + ") };" + SECTION + SNAPSHOT + """
+    const b1 = getObject('b1'), step = (name, done) => ({ id: 't', name, done: !!done, startedAt: 1 });
+    const says = (tools) => { b1.messages[1].tools = tools; return [mainAgentStatus(b1).word, mainAgentPreview(b1)]; };
+    console.log(JSON.stringify({
+      thinking: says([]), searching: says([step('web_search')]), commands: says([step('web_search', true), step('terminal')]),
+      writing: says([step('write_file')]), other: says([step('some_new_tool')]), done: says([step('web_search', true)]),
+      needs: [mainAgentStatus(getObject('b2')).word, mainAgentPreview(getObject('b2'))],
+      idle: mainAgentStatus(getObject('b3')).word, key: mainAgentStatus(b1).key,
+      list: mainDashListHtml(getObject('m1')) }));
+    """)
+    assert out["thinking"][0] == "Thinking" and out["thinking"][1].rstrip("…") in ("Thinking it through", "Mulling it over", "Putting it together")
+    assert out["searching"] == ["Searching", "Digging around…"]
+    assert out["commands"] == ["Running commands", "Running a few commands…"]            # the step still running, not the finished one
+    assert out["writing"] == ["Writing", "Jotting it down…"]
+    assert out["other"][0] == "Working" and out["done"][0] == "Thinking"                  # an unknown step, and none running
+    assert out["needs"] == ["Needs you", "Waiting for you: approve or decline"]
+    assert out["idle"] == "Idle" and out["key"] == "working"
+    assert "Thinking" in out["list"] or "Working" in out["list"]
+
+
+def test_a_main_object_starts_on_the_dashboard_with_assimiliss_functions_beside_its_chat():
+    out = _node(HARNESS + SECTION + """
+    mainData.set('m1', { at: 1, _at: Date.now(), plan: [{ name: 'Morning report', at: 1794900000 }],
+      alerts: [{ level: 'over', text: 'Security check found 1 issue: SSH' }],
+      money: { today: { cost: 1.5, tokens: 1200 }, month: { cost: 30, tokens: 900000 }, top_models: [], agents: [] },
+      agents: { full_auto: true, jobs: 2, jobs_on: 1, runs: [] },
+      health: { services: 3, services_up: 3, services_failed: [], devices: [{ name: 'Laptop', online: true }] },
+      security: { available: true, at: '2026-11-16T06:00:00Z', next: null, found: ['SSH allows passwords'], found_count: 1 } });
+    const m = getObject('m1'); delete m.mainView;
+    const body = buildMainBodyHtml(m);
+    const side = mainDashSideHtml(m, mainData.get('m1'));
+    m.mainAgent = 'b1'; buildMainBodyHtml(m); const brain = mainDashSideHtml(m, mainData.get('m1'));
+    console.log(JSON.stringify({ view: m.mainView, body, side, brain, sw: mainViewSwitchHtml(m) }));
+    """)
+    assert out["view"] == "agents"                                              # an unset view is the dashboard
+    assert out["sw"].index("Dashboard") < out["sw"].index("Overview") < out["sw"].index("Deck")
+    assert 'class="mdash' in out["body"] and "Security check found 1 issue: SSH" in out["body"]     # alerts above it
+    side = out["side"]
+    for heading in ("Money", "Agents and jobs", "Security", "Today's plan", "Connections", "Start from a template"):
+        assert f"<h5>{heading}</h5>" in side, heading
+    assert "$1.50" in side and "Full Auto" in side and ">On<" in side          # spend from the ledger, Full Auto's state
+    assert "1 found" in side and "SSH allows passwords" in side and "Morning report" in side
+    assert "3 of 3 running" in side and "Laptop" in side and "buildRecipe('crm')" in side
+    assert "<h5>Money</h5>" not in out["brain"]                                # a brain's panel is about that brain
+
+
+def test_bot_hqs_code_is_copied_in_recorded_and_loaded():
+    src = json.loads((AAIO / "SOURCE.json").read_text(encoding="utf-8"))
+    assert src["commit"] == "decf9a215cddd8792a5f20f4a11a87d4dffa6d15" and src["licence"].startswith("MIT")
+    assert (AAIO / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    assert (AAIO / "THIRD_PARTY_NOTICES.md").exists() and (AAIO / "web" / "src" / "lib" / "phrases.ts").exists()
+    assert (AAIO / "server" / "src" / "engine.ts").exists() and (AAIO / "web" / "src" / "components" / "Sidebar.tsx").exists()
+    # The artwork its own notices keep out of the MIT licence is not here, and no .env file or big recording.
+    for left_out in ("assets", "web/artwork", "web/public", "web/src/avatar/shapes.gen.ts", ".env.example", "tests/ask-weather.wav"):
+        assert not (AAIO / left_out).exists(), left_out
+    check = subprocess.run(["node", str(Path(__file__).resolve().parents[1] / "scripts" / "gen_all_agents_in_one.mjs"), "--check"],
+                           capture_output=True, text=True)
+    assert check.returncode == 0, check.stdout                                  # the World's copy is made from the original
+    made = AAIO_JS.read_text(encoding="utf-8")
+    assert "Copyright (c) 2026 Nick Vasilescu" in made and src["commit"] in made
+    static = Path(__file__).resolve().parents[1] / "static"
+    notes = (static / "notes.html").read_text(encoding="utf-8")
+    assert notes.index("vendor/all-agents-in-one/all-agents-in-one.js") < notes.index('src="assimilis-notes.js')
+    assert "vendor/all-agents-in-one/all-agents-in-one.js" in (static / "service_worker.js").read_text(encoding="utf-8")
+    assert "vendor/all-agents-in-one/all-agents-in-one.js" in (static / "sw.js").read_text(encoding="utf-8")
+    notice = (Path(__file__).resolve().parents[2] / "NOTICE.md").read_text(encoding="utf-8")
+    assert "components/all-agents-in-one/" in notice

@@ -217,7 +217,7 @@ def test_main_object_renders_every_state():
     global.setTimeout = () => 0;
     const rootState = () => state, formatModelName = (m) => m;   // the spend-by-agent card (test_world_main_dashboard.py)
     """ + section + """
-    const obj = { id: 'm1', title: 'Main Object' };
+    const obj = { id: 'm1', title: 'Main Object', mainView: 'overview' };   // the Overview's states (an unset view is the dashboard)
     const html = [];
     html.push(buildMainBodyHtml(obj));                                      // loading
     mainData.set('m1', { at: 1, _at: Date.now(), money: { unavailable: true }, agents: { unavailable: true }, plan: [],

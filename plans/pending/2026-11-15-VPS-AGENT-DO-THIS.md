@@ -1704,3 +1704,18 @@ deployment files has been run**: they were written on a Mac that may not install
       own user, read-only files): if Next can't start that way, say what it needed.
 6. Known gaps: starting a run from a picture or video doesn't work (the app uploads to Vercel Blob, which needs a
    Vercel token), and the desktop app doesn't carry this.
+
+## 93. The Main Object starts on the dashboard, with all-agents-in-one's own code (added 2026-11-17)
+Branch `darnell/all-agents-dashboard`, on top of step 92's branch. Static files and a copied component only: no
+service changed, so nothing needs a restart. The World's cache is now `0.48.71`.
+
+1. Pull. `cd webui && ./scripts/test.sh tests/test_world_main_dashboard.py tests/test_world_main_object.py tests/test_world_plugins.py -q`.
+2. Check in the World:
+   1. Add a Main Object, or open one whose view was never changed: it opens on **Dashboard** (agents down the
+      side, Assimilis's chat in the middle). Overview and Deck are beside it.
+   2. With Assimilis chosen, the panel on the right lists Money, Agents and jobs, Security, Today's plan,
+      Connections and Start from a template, with this server's real numbers.
+   3. Ask an AI brain to search the web: while it works, its pill says "Searching" and the line under its name
+      says "Digging around…". This is the first run against a real agent: report what it said.
+3. `components/all-agents-in-one/` is Bot HQ's source, kept as a record. Don't build or run it: its server needs
+   Orgo, Composio and xAI accounts.
