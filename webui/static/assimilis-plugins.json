@@ -156,9 +156,10 @@
       "id": "nod", "software": "nod", "name": "nod · assimilated", "repo": "https://github.com/wearecyberrock/nod",
       "licence": "Apache-2.0", "comes_in": "code", "replaces": "", "runs": "either",
       "tagline": "A personal agent with its own computer that asks before it acts",
-      "does": ["Chases invoices", "Preps calls", "Cancels trials", "Asks before it acts"],
-      "glyph": "user", "color": "#5fb08f",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+      "does": ["25 errand skills: bills, travel, inbox, calendar, finance and more", "A plan drafted from a skill: what to check, the steps, a draft message", "Marks each step that needs your yes; nothing is acted on"],
+      "glyph": "user", "color": "#5fb08f", "native": "nod",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
+      "licence_note": "Apache-2.0 (Copyright n8n GmbH; its LICENSE and NOTICE are kept). The repository is in components/nod/, without one GPL file (its local phoneme worker). Its own errand skills guide the plan this card drafts with the server's own model. Nod itself, the agent with its own computer and browser, its approvals, schedules and memory, is in the original."
     },
     {
       "id": "private-agent", "software": "PrivateAgent", "name": "PrivateAgent · assimilated", "repo": "https://github.com/wearecyberrock/private-agent",
