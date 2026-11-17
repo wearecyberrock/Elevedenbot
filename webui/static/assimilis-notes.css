@@ -3171,6 +3171,29 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .mdash-st.needs { color: var(--warn); }
 .mdash-txt .mdash-st.idle { display: none; }
 .mdash-add { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 4px 2px; }
+/* Members, the agent page and hiring (the UI brief, slice 3). Tabs for All, People and Agents; an agent's avatar has
+   a ring for its state (green working, the eye's magenta "needs you", which pulses once and holds) and a small badge
+   for its engine. Tokens only. */
+.mdash-tabs { display: flex; gap: 2px; padding: 2px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.mdash-tabs button { flex: 1; min-height: 28px; padding: 0 8px; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: transparent; color: var(--muted); font: inherit; font-size: 0.8em; cursor: pointer; }
+.mdash-tabs button.on { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--line2); }
+.mdash-tabs button:focus-visible { outline: 2px solid var(--as-helper); outline-offset: 1px; }
+.mdash-sec { padding: 8px 8px 2px; color: var(--muted); font-size: 0.7em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.mdash-row.person { cursor: default; }
+.mdash-row.person:hover { background: transparent; }
+.mdash-row.person .mdash-av { color: var(--muted); font-size: 0.8em; font-weight: 600; }
+.mdash-av.ring-working { box-shadow: 0 0 0 2px var(--as-ok); }
+.mdash-av.ring-needs { box-shadow: 0 0 0 2px var(--as-brand-magenta); animation: mdash-ring-once var(--as-dur-slow) var(--as-ease-out) 1; }
+@keyframes mdash-ring-once { 50% { box-shadow: 0 0 0 5px var(--as-brand-magenta); } }
+.mdash-eng { flex: none; margin-left: auto; padding: 1px 6px; border: 1px solid var(--line2); border-radius: 999px; color: var(--muted); font-size: 0.66em; font-weight: 600; letter-spacing: 0.02em; }
+.mdash-eng.eng-default { border-style: dashed; }
+.mdash-hire, .mdash-persona { display: flex; flex-direction: column; gap: 8px; padding: 8px 4px; }
+.mdash-hire label, .mdash-persona label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 0.78em; }
+.mdash-persona textarea { min-height: 52px; resize: vertical; color: var(--text); font-size: 1.1em; }
+.mdash-hire .small { font-size: 0.74em; line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) { .mdash-av.ring-needs { animation: none; } }
+/* In full view the depth rail floats at the bottom right: leave room under the agent page so nothing hides. */
+#maximizedHost .mdash-side { padding-bottom: 56px; }
 .mdash-empty { padding: 14px 10px; color: var(--muted); font-size: 0.84em; line-height: 1.5; }
 .mdash-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .mdash-log { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 160px; padding: 12px 14px; overflow-y: auto; }

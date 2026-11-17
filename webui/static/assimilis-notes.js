@@ -4069,6 +4069,8 @@
     // Conversations from the prompt bar see a compact index of the canvas, so the
     // agent can take the user to objects, create them and wire them by id.
     if (aiObj.rolePrompt) contextSummaries.unshift(`[Your job here: ${aiObj.title}]: ${String(aiObj.rolePrompt).slice(0, 1500)}`);
+    const persona = personaPrompt(aiObj);                       // the agent page's three fields (UI brief, slice 3)
+    if (persona) contextSummaries.unshift(persona);
     const skillDocs = await agentSkillDocs(aiObj);      // business agents: third-party skills, once per session
     skillDocs.blocks.forEach((b) => contextSummaries.push(b));
     let recalled = [];
@@ -8777,18 +8779,135 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <td>${mainCount(r.today_tokens)} · ${mainUsd(r.today_cost)}</td><td>${mainCount(r.tokens)} · ${mainUsd(r.cost)}</td><td>${Number(r.calls) || 0}</td></tr>`).join('')}</tbody></table></div>
       ${rows.length > 12 ? `<div class="main-line small"><span>and ${rows.length - 12} more</span></div>` : ''}`;
   }
+  // ---- Members, the agent page and hiring (the UI brief, slice 3) --------------------------------------------------
+  // One members list with All, People and Agents tabs. People are the business account's team (the People object);
+  // agents are Assimilis and the AI brains on this canvas. An agent's avatar carries a ring for its state (green
+  // working; the eye's magenta "needs you", which pulses once and then holds) and a small badge for its engine. Its
+  // page has three plain fields the owner writes (who it is, how it thinks, its voice), sent with each of its turns,
+  // beside its model, access, skills and spend. Hiring asks where the agent runs: this server's default model, a
+  // provider with an API key, or the owner's own plan where the provider's terms allow a plan to power another tool.
+  const MEMBER_TABS = [['all', 'All'], ['people', 'People'], ['agents', 'Agents']];
+  // Checked 2026-11-17: OpenAI lets a ChatGPT plan power other tools through Sign in with ChatGPT. Anthropic's terms
+  // forbid using a Claude Free, Pro or Max sign-in in any other product, so a Claude plan is never offered here. Other
+  // sign-ins are left out until someone checks their terms.
+  const PLAN_OK = new Set(['openai-codex']);
+  const PERSONA_FIELDS = [['who', 'Who it is', 'A sales lead for a small bakery. Finds and follows up wholesale customers.'],
+    ['think', 'How it thinks', 'Checks the records before it answers. Asks one question when something is unclear.'],
+    ['voice', 'Voice', 'Warm and short. Plain words, no jargon, never pushy.']];
+  let mainPeople = null, mainPeopleAt = 0, mainHireRuns = null;
+  function engineOf(o) {
+    const label = o && o.modelLabel && !/default/i.test(o.modelLabel) ? o.modelLabel : '';   // 'Assimilis Default Agent'
+    const m = String((o && o.modelOverride) || label || '').toLowerCase();
+    if (!m) return { key: 'default', word: 'Default' };
+    if (/claude|anthropic/.test(m)) return { key: 'claude', word: 'Claude' };
+    if (/gpt|openai|codex|(^|\/)o\d/.test(m)) return { key: 'openai', word: 'GPT' };
+    if (/gemini|google/.test(m)) return { key: 'gemini', word: 'Gemini' };
+    if (/deepseek/.test(m)) return { key: 'deepseek', word: 'DeepSeek' };
+    if (/llama|qwen|mistral|grok/.test(m)) return { key: 'open', word: (m.match(/llama|qwen|mistral|grok/) || [''])[0].replace(/^./, (c) => c.toUpperCase()) };
+    return { key: 'other', word: String(formatModelName(o.modelOverride || label) || 'Model').split(/[\s/:]/)[0].slice(0, 10) };
+  }
+  function personaPrompt(o) {
+    const p = (o && o.persona) || {};
+    const lines = PERSONA_FIELDS.map(([k, label]) => (String(p[k] || '').trim() ? `${label}: ${String(p[k]).trim().slice(0, 600)}` : '')).filter(Boolean);
+    if (o && o.agentRole) lines.unshift('Specialty: ' + String(o.agentRole).slice(0, 80));
+    return lines.length ? `[Who you are, how you think and your voice, set by the owner]: ${lines.join('\n')}` : '';
+  }
+  function mainPeopleLoad(force) {
+    if (!force && mainPeople && Date.now() - mainPeopleAt < 60000) return;
+    mainPeopleAt = Date.now();
+    if (!businessCtx) { mainPeople = { local: true, people: [] }; return; }
+    if (!businessCtx.owner) { mainPeople = { staff: true, people: [] }; return; }
+    bizFetch('people').then((d) => { mainPeople = { people: (d && d.people) || [], business: d && d.business }; mainDashTouch(true); })
+      .catch(() => { mainPeople = { error: true, people: [] }; mainDashTouch(true); });
+  }
+  function memberPeopleHtml() {
+    mainPeopleLoad();
+    const me = businessCtx && !businessCtx.owner
+      ? `<div class="mdash-row person"><span class="mdash-av">${svgIcon('user', 14)}</span><span class="mdash-txt"><b>You</b><span>${escHtml(businessCtx.position || 'Staff')} · ${escHtml(businessCtx.business || '')}</span></span></div>`
+      : '';
+    const rows = ((mainPeople && mainPeople.people) || []).map((u) => `<div class="mdash-row person"><span class="mdash-av">${escHtml(String(u.name || u.username || '?').slice(0, 1).toUpperCase())}</span>
+      <span class="mdash-txt"><b>${escHtml(u.name || u.username || 'Someone')}${u.role === 'client' ? '<small class="mdash-st">Owner</small>' : ''}</b><span>${escHtml(u.role === 'client' ? 'Owner' : (u.position || 'No position yet'))}${u.enabled === false ? ' · disabled' : ''}</span></span></div>`).join('');
+    const note = !mainPeople ? '<div class="mdash-empty">Loading…</div>'
+      : mainPeople.local ? '<div class="mdash-empty">Just you. People join through a business account: open People to invite them.</div>'
+      : mainPeople.error ? '<div class="mdash-empty">The team could not load.</div>'
+      : mainPeople.staff ? '' : rows ? '' : '<div class="mdash-empty">No one else yet. Open People to invite your team.</div>';
+    return me + rows + note;
+  }
+  function memberAgentRow(obj, sel, id, name, o, pinned) {
+    const st = mainAgentStatus(o), eng = engineOf(o);
+    const role = pinned ? 'Head of your agents' : (o && o.agentRole) || '';
+    return `<button type="button" class="mdash-row${sel === id ? ' sel' : ''}" aria-current="${sel === id}" onclick="AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(id)}')">
+        <span class="mdash-av ring-${st.key}${pinned ? ' pin' : ''}">${pinned ? '<img src="brand/assimilis-icon-64.png" alt="" width="26" height="26">' : typeIcon('ai', 15)}<i class="mdash-dot ${st.key}"></i></span>
+        <span class="mdash-txt"><b>${escHtml(name)}<small class="mdash-st ${st.key}">${st.word}</small></b><span>${role ? escHtml(role) + ' · ' : ''}${escHtml(mainAgentPreview(o))}</span></span>
+        <small class="mdash-eng eng-${eng.key}" title="Engine: ${escHtml(o ? formatModelName(o.modelOverride || o.modelLabel || '') || 'the default model' : 'the default model')}">${escHtml(eng.word)}</small></button>`;
+  }
+  // Where an agent can run, from this server's own provider list: the default model, providers with an API key, and
+  // the owner's own plan only where PLAN_OK says the provider's terms allow it.
+  async function mainHireLoad() {
+    let providers = [], groups = [];
+    try { providers = ((await assimilisApi('/api/providers')) || {}).providers || []; } catch (_) {}
+    try { groups = ((await assimilisApi('/api/models')) || {}).groups || []; } catch (_) {}
+    mainHireRuns = hireRunOptions(providers, groups);
+    // Fill the open form's choice in place, so a name being typed is kept.
+    document.querySelectorAll('.mdash-hire select[name="run"]').forEach((sel) => { sel.innerHTML = hireOptionsHtml(mainHireRuns); sel.disabled = false; });
+  }
+  function hireRunOptions(providers, groups) {
+    const out = [{ value: '', label: "This server's default model", how: 'default' }];
+    (providers || []).forEach((p) => {
+      if (!p || !p.has_key) return;
+      const plan = !!p.is_oauth;
+      if (plan && !PLAN_OK.has(p.id)) return;
+      const how = plan ? 'plan' : 'key';
+      const models = [];
+      (groups || []).filter((g) => (g.provider_id || g.provider) === p.id).forEach((g) => (g.models || []).forEach((m) => { if (m && m.id) models.push({ id: String(m.id), label: String(m.label || m.name || m.id) }); }));
+      const who = plan ? 'your own plan, signed in on this server' : p.key_source === 'env' ? "the server's API key, paid per use" : 'your API key, paid per use';
+      models.slice(0, 30).forEach((m) => out.push({ value: m.id, label: `${m.label}`, group: `${p.display_name || p.id}: ${who}`, how, provider: p.id }));
+    });
+    return out;
+  }
+  function hireOptionsHtml(runs) {
+    const groups = {};
+    (runs || []).slice(1).forEach((r) => { (groups[r.group] = groups[r.group] || []).push(r); });
+    return `<option value="">This server's default model</option>${Object.keys(groups).map((g) => `<optgroup label="${escHtml(g)}">${groups[g].map((r) => `<option value="${escHtml(r.value)}">${escHtml(r.label)}</option>`).join('')}</optgroup>`).join('')}`;
+  }
+  function memberHireHtml(obj) {
+    const runs = mainHireRuns;
+    const options = hireOptionsHtml(runs);
+    return `<form class="mdash-hire" onsubmit="event.preventDefault();AssimilisWorld.mainHire(this,'${jsStr(obj.id)}')" aria-label="New agent">
+      <label>Name<input class="o-input" name="name" required maxlength="40" placeholder="e.g. Sales lead"></label>
+      <label>Specialty<input class="o-input" name="role" maxlength="80" placeholder="e.g. Wholesale customers"></label>
+      <label>How it runs<select class="o-input" name="run" ${runs ? '' : 'disabled'}>${runs ? options : '<option>Loading…</option>'}</select></label>
+      <span class="o-muted small">A Claude plan isn't offered: Anthropic's terms keep it to its own apps. Use an API key for Claude.</span>
+      <div class="mdash-add"><button class="o-btn go" type="submit">Hire</button><button class="o-btn" type="button" onclick="AssimilisWorld.mainHireCancel('${jsStr(obj.id)}')">Cancel</button></div>
+    </form>`;
+  }
+  function memberSideExtraHtml(o) {
+    if (!o) return '';
+    const p = o.persona || {};
+    const access = [o.readOnly ? 'Read-only: it never changes the canvas' : 'Can change the canvas (big changes follow your approval setting)',
+      Array.isArray(o.toolsets) ? `Narrow toolset (${o.toolsets.length} tools): no terminal, files, code or schedules` : 'The full toolset'];
+    const skills = (o.skillDocs || []).filter(Boolean);
+    const runs = o.runsOn ? o.runsOn.label : (o.modelOverride ? 'A chosen model on this server' : "This server's default model");
+    return `<h5>Profile</h5>
+      <form class="mdash-persona" onsubmit="event.preventDefault();AssimilisWorld.mainPersona(this,'${jsStr(o.id)}')">
+        ${PERSONA_FIELDS.map(([k, label, eg]) => `<label>${label}<textarea class="o-input" name="${k}" rows="2" maxlength="600" placeholder="${escHtml(eg)}">${escHtml(p[k] || '')}</textarea></label>`).join('')}
+        <div class="mdash-add"><button class="o-btn" type="submit">Save profile</button></div>
+      </form>
+      <h5>Runs on</h5><div class="main-line small"><span>${escHtml(runs)}</span></div>
+      <h5>Access</h5>${access.map((a) => `<div class="main-line small"><span>${escHtml(a)}</span></div>`).join('')}
+      <h5>Skills</h5>${skills.length ? `<div class="main-chips">${skills.map((x) => `<span class="o-chip">${escHtml(x)}</span>`).join('')}</div>` : '<div class="main-na">No extra skills</div>'}`;
+  }
   function mainDashListHtml(obj) {
     const sel = mainDashAgent(obj).id;
-    const row = (id, name, o, pinned) => {
-      const st = mainAgentStatus(o);
-      return `<button type="button" class="mdash-row${sel === id ? ' sel' : ''}" aria-current="${sel === id}" onclick="AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(id)}')">
-        <span class="mdash-av${pinned ? ' pin' : ''}">${pinned ? '<img src="brand/assimilis-icon-64.png" alt="" width="26" height="26">' : typeIcon('ai', 15)}<i class="mdash-dot ${st.key}"></i></span>
-        <span class="mdash-txt"><b>${escHtml(name)}<small class="mdash-st ${st.key}">${st.word}</small></b><span>${escHtml(mainAgentPreview(o))}</span></span></button>`;
-    };
+    const tab = MEMBER_TABS.some(([k]) => k === obj.memberTab) ? obj.memberTab : 'all';
+    const tabs = `<div class="mdash-tabs" role="tablist" aria-label="Members">${MEMBER_TABS.map(([k, label]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" onclick="AssimilisWorld.mainMembers('${jsStr(obj.id)}','${jsStr(k)}')">${label}</button>`).join('')}</div>`;
     const brains = mainAgentBrains();
-    return row('assimilis', 'Assimilis', activeConversation(false), true)
-      + (brains.map((o) => row(o.id, o.title || 'AI brain', o, false)).join('') || '<div class="mdash-empty">No other agents on this canvas yet.</div>')
-      + `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.mainNewAgent('${jsStr(obj.id)}')">${svgIcon('plus', 12)}New agent</button><button type="button" class="o-btn" onclick="AssimilisWorld.spawnObject('crew')">${svgIcon('crew', 12)}Hire a business agent</button></div>`;
+    const agents = memberAgentRow(obj, sel, 'assimilis', 'Assimilis', activeConversation(false), true)
+      + (brains.map((o) => memberAgentRow(obj, sel, o.id, o.title || 'AI brain', o, false)).join('') || '<div class="mdash-empty">No other agents on this canvas yet.</div>');
+    const people = tab === 'agents' ? '' : `${tab === 'all' ? '<div class="mdash-sec">People</div>' : ''}${memberPeopleHtml()}`;
+    const add = obj.mainHiring ? memberHireHtml(obj)
+      : `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.mainNewAgent('${jsStr(obj.id)}')">${svgIcon('plus', 12)}New agent</button><button type="button" class="o-btn" onclick="AssimilisWorld.spawnObject('crew')">${svgIcon('crew', 12)}Hire a business agent</button>${tab === 'agents' ? '' : `<button type="button" class="o-btn" onclick="AssimilisWorld.mainOpenPeople()">${svgIcon('user', 12)}People</button>`}</div>`;
+    return tabs + (tab === 'people' ? people : `${tab === 'all' ? '<div class="mdash-sec">Agents</div>' : ''}${agents}${people}`) + (tab === 'people' ? `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.mainOpenPeople()">${svgIcon('user', 12)}People</button></div>` : add);
   }
   function mainDashLogHtml(obj) {
     const a = mainDashAgent(obj);
@@ -8817,6 +8936,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <h5>Reads from</h5>
       ${upstream.length ? `<div class="main-chips">${upstream.slice(0, 8).map((u) => `<span class="o-chip">${escHtml(u.title || u.type)}</span>`).join('')}</div>`
         : `<div class="main-na">Nothing wired in. On the canvas, wire an object's OUT port to this agent's IN port.</div>`}
+      ${a.pinned ? '' : memberSideExtraHtml(o)}
       ${o ? `<div class="main-actions wrap"><button type="button" class="o-btn" onclick="AssimilisWorld.mainShowAgent('${jsStr(o.id)}')">${svgIcon('fit', 12)}Show on canvas</button></div>` : ''}`;
   }
   function mainDashHtml(obj, d) {
@@ -8837,7 +8957,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // A brain's chat changes on every streamed token, so the Agents view catches up at most four times a second, and
   // only its three panes: what the person is typing in the box is never redrawn.
   let mainDashTimer = 0;
-  function mainDashTouch() {
+  function mainDashTouch(force) {
+    if (force && mainDashTimer) { clearTimeout(mainDashTimer); mainDashTimer = 0; }
     if (mainDashTimer || !state.objects.some((m) => m.type === 'main' && (m.mainView === 'agents' || m.mainView === 'deck'))) return;
     mainDashTimer = setTimeout(() => {
       mainDashTimer = 0;
@@ -8846,7 +8967,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         if (m.type !== 'main' || m.mainView !== 'agents') return;
         const list = document.getElementById('mdash-list-' + m.id);
         if (!list) return;
-        list.innerHTML = mainDashListHtml(m);
+        if (!list.contains(document.activeElement) || !list.querySelector('.mdash-hire')) list.innerHTML = mainDashListHtml(m);
         const log = document.getElementById('mdash-log-' + m.id);
         if (log) {
           const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
@@ -8855,7 +8976,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           if (atEnd) log.scrollTop = log.scrollHeight;
         }
         const side = document.getElementById('mdash-side-' + m.id);
-        if (side) side.innerHTML = mainDashSideHtml(m, mainData.get(m.id));
+        if (side && !side.contains(document.activeElement)) side.innerHTML = mainDashSideHtml(m, mainData.get(m.id));
       });
     }, 250);
   }
@@ -18165,12 +18286,51 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; }
       const box = document.querySelector('#mdash-log-' + CSS.escape(objId) + ' ~ .mdash-compose textarea'); if (box) box.focus({ preventScroll: true });
     },
-    mainNewAgent(objId) {
+    mainNewAgent(objId) {                          // hiring asks where the agent runs first (UI brief, slice 3)
       const o = getObject(objId); if (!o || o.type !== 'main') return null;
+      o.mainHiring = true;
+      if (!mainHireRuns) mainHireLoad();
+      refreshObjectBody(objId);
+      setTimeout(() => { const f = document.querySelector('.mdash-hire input[name="name"]'); if (f) f.focus(); }, 0);
+      return true;
+    },
+    mainHireCancel(objId) { const o = getObject(objId); if (o) { o.mainHiring = false; refreshObjectBody(objId); } },
+    mainHire(form, objId) {
+      const o = getObject(objId); if (!o || o.type !== 'main' || !form) return null;
+      const name = String((form.name && form.name.value) || '').trim().slice(0, 40);
+      if (!name) return null;
+      const role = String((form.role && form.role.value) || '').trim().slice(0, 80);
+      const runValue = String((form.run && form.run.value) || '');
+      const run = (mainHireRuns || []).find((r) => r.value === runValue) || { value: '', label: "This server's default model", how: 'default' };
       const n = state.objects.filter((x) => x.type === 'ai' && !x.isConversation).length + 1;
-      const b = this.spawnObject('ai', (o.x || 0) + (o.w || 600) + 48, (o.y || 0) + (n - 1) * 36, { title: 'Agent ' + n });
-      if (b) this.mainPick(objId, b.id);
+      const extra = { title: name, agentRole: role,
+        runsOn: { how: run.how, provider: run.provider || '', label: run.how === 'default' ? run.label : `${run.label} (${run.group})` } };
+      if (run.value) extra.modelOverride = run.value;
+      const b = this.spawnObject('ai', (o.x || 0) + (o.w || 600) + 48, (o.y || 0) + (n - 1) * 36, extra);
+      o.mainHiring = false;
+      if (b) this.mainPick(objId, b.id); else refreshObjectBody(objId);
       return b;
+    },
+    mainMembers(objId, tab) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.memberTab = MEMBER_TABS.some(([k]) => k === tab) ? tab : 'all';
+      if (o.memberTab !== 'agents') mainPeopleLoad(true);
+      saveWorld(); refreshObjectBody(objId);
+    },
+    mainPersona(form, agentId) {
+      const b = getObject(agentId); if (!b || b.type !== 'ai' || !form) return;
+      const p = {};
+      PERSONA_FIELDS.forEach(([k]) => { const v = String((form[k] && form[k].value) || '').trim().slice(0, 600); if (v) p[k] = v; });
+      b.persona = p;
+      saveWorld();
+      if (document.activeElement && form.contains(document.activeElement)) document.activeElement.blur();
+      toast('Profile saved. It goes with each of ' + (b.title || 'this agent') + "'s turns.");
+      mainDashTouch(true);
+    },
+    mainOpenPeople() {
+      const p = state.objects.find((x) => x.type === 'people');
+      if (maximizedObjId) { syncActiveInputToState(maximizedObjId); maximizedObjId = null; renderAllObjects(); }
+      return p ? flyToObject(p.id) : this.spawnObject('people');
     },
     mainShowAgent(agentId) {
       if (maximizedObjId) { syncActiveInputToState(maximizedObjId); maximizedObjId = null; renderAllObjects(); }

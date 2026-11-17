@@ -152,8 +152,9 @@ def test_sending_goes_to_the_chosen_agent():
 
 
 def test_live_updates_redraw_only_the_three_panes():
-    touch = JS[JS.index("  function mainDashTouch() {"):JS.index("  function mainReport(obj) {")]
+    touch = JS[JS.index("  function mainDashTouch(force) {"):JS.index("  function mainReport(obj) {")]
     assert "}, 250);" in touch and "refreshObjectBody" not in touch            # the message box is never redrawn
+    assert "if (side && !side.contains(document.activeElement))" in touch      # nor the agent page while typing
     for pane in ("mdash-list-", "mdash-log-", "mdash-side-"):
         assert f"document.getElementById('{pane}' + m.id)" in touch
     upd = JS[JS.index("  function updateAiBrainDom(aiObj) {"):JS.index("    const logEl = document.getElementById('ai-log-' + aiObj.id);")]
