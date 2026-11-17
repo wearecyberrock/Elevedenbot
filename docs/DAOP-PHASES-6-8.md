@@ -115,6 +115,9 @@ To be confirmed when the iPhone slice is built and run; nothing here is tested y
     authors to add a licence?
 
 ## What Darnell would need to provide (deliverable 5, first draft)
+The final list, with what was and wasn't done and Shakir's decisions, is in `docs/DAOP-TEST-REPORT.md`
+(deliverables 4 and 5, 2026-11-16). This first draft is kept for the record.
+
 Nothing below has been installed, bought or signed up for. Sizes are approximate; check each download page on the
 day. This Mac has about 57 GB free, so all three installs together would take about half of it.
 
