@@ -30,15 +30,15 @@ guessed." This is that table. It is the starting count; each change that moves a
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite (the workspace) | 20 | 3 | 1 | 24 | **89%** | 0.1 |
 | OpenWhispr | Wispr Flow | MIT | code in (dictation is our own code) | 11 | 7 | 3 | 21 | **69%** | 4.4 |
 | OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 10 | 11 | 5 | 26 | **59%** | 7.9 |
-| Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
+| Cal.com (= cal.diy) | Calendly | MIT | code in | 12 | 4 | 7 | 23 | **60%** | 6.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in (the help desk is our own code) | 11 | 9 | 5 | 25 | **62%** | 7 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
-| **All ten** | | | | **109** | **67** | **54** | **230** | **62%** | |
+| **All ten** | | | | **113** | **65** | **52** | **230** | **63%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** openseo (16%), Cal.com (47%), VoiceStudio (50%), OpenProject (59%), Chatwoot (62%),
+**Worst gap first:** openseo (16%), VoiceStudio (50%), OpenProject (59%), Cal.com (60%), Chatwoot (62%),
 Cap (68%), OpenWhispr (69%), Open Higgsfield (73%), Roamies (82%), AppFlowy (89%).
 
 ## What the count corrected
@@ -72,7 +72,9 @@ Cap (68%), OpenWhispr (69%), Open Higgsfield (73%), Roamies (82%), AppFlowy (89%
   * The Open SEO card is now the Assimilis SEO checks: a site audit with its own crawler, one-page checks and
     Lighthouse (`docs/PLUGIN-OBJECTS.md`). openseo went from 2% to 13%, and AI answers (row 15) took it to 16%. The rest of its rows need a paid SEO data source.
   * The Cal.com card is now the Assimilis booking pages (`docs/PLUGIN-OBJECTS.md`). Cal.com went from 4% to 47%.
-    What's still missing needs mail, a payment provider, team members or calendar sign-ins.
+    The second pass (repeats weekly or monthly, a Jitsi room for each booking, time off and trips for every event
+    type, and embedding on the owner's own sites) took it to 60%. What's still missing needs mail, a payment
+    provider, team members or calendar sign-ins, plus webhooks and an API.
   * The Cap card is now the Assimilis recorder (`docs/PLUGIN-OBJECTS.md`): screen and camera recording in the browser,
     a watch link the moment recording stops, edits, MP4 and GIF exports, captions, comments and screenshots. Cap went
     from 6% to 68%. Exports and captions need ffmpeg on the server.
@@ -406,30 +408,30 @@ Where Assimilis does this today: the agent task board is `webui/api/kanban_bridg
 | 1 | Public booking page with a shareable link per event type | done | The booking page at `/book/<token>` (nginx), served by `webui/api/world_booking.py` (`public_get`, `public_post`). Each event type has its own secret link. |
 | 2 | Event types (title, length, several lengths, description, location) | done | Event types with a title, one or more lengths, a description and a location (`clean_type`). They're made in the World's booking card. |
 | 3 | Availability schedules: weekly hours and date overrides, several schedules | done | Weekly hours in the event type's own time zone, plus date overrides for a day off or other hours (`hours`, `overrides`, `free_slots`). Each event type is its own schedule. |
-| 4 | Time zones: booker's zone detected, host travel schedule | partial | The booker's time zone is picked from the browser by a tiny script under a nonce CSP, and can be changed. The host's zone is set per event type. There's no travel schedule. |
+| 4 | Time zones: booker's zone detected, host travel schedule | done | The booker's time zone is picked from the browser by a tiny script under a nonce CSP, and can be changed. The host's zone is set per event type. Trips (`travel`, `_spans`) are date ranges with a zone: on those days the hours are read in the trip's zone, for every event type (`free_slots`). |
 | 5 | Check connected calendars for conflicts (Google, Outlook, Apple, CalDAV, ICS feed) | partial | Reads Google Calendar events only: `ElevEden Platform/eden-agent/skills/productivity/google-workspace/scripts/google_api.py:526` (`calendar_list`). No Outlook/Apple/CalDAV/ICS, and no free/busy check against slots. World lists Google Calendar as a connection: `webui/static/assimilis-notes.js:12556`. |
 | 6 | Write each booking to a destination calendar | partial | Can create and delete a Google event with attendees: `google_api.py:580` (`calendar_create`, attendees at 590), `google_api.py:618` (`calendar_delete`). Not tied to any booking record. |
-| 7 | Video link on the booking (Cal Video, Zoom, Meet, Teams, etc.) | partial | A fixed meeting link per event type is shown only after booking, and goes in the calendar file. Nothing makes a new link for each booking. |
+| 7 | Video link on the booking (Cal Video, Zoom, Meet, Teams, etc.) | done | "A new Jitsi room for each booking" (`video: jitsi`): each booking gets its own unguessable `meet.jit.si` room, shown after booking, on the owner's card and in the calendar file, with no account. A fixed link per event type still works. Zoom, Meet and Teams rooms aren't made (each needs a sign-in). |
 | 8 | Booker confirms, reschedules and cancels from email links | partial | The booker's own link (`?manage=<secret>`) cancels or moves the booking, and gives a calendar file. Nothing is emailed. |
 | 9 | Buffers, minimum notice, booking window, slot interval, daily/weekly booking and duration limits | done | Buffers before and after, minimum notice, days ahead, slot step, the most a day and a week, and the most minutes a day (`free_slots`). All the owner's bookings block each other. |
 | 10 | Opt-in bookings: host must confirm | done | "I confirm each booking first": a booking waits until the owner confirms or declines it on the card. It holds its time meanwhile. |
 | 11 | Round-robin team scheduling | missing | None (Cal.diy keeps `SchedulingType.ROUND_ROBIN` and `Host`). |
 | 12 | Collective team scheduling (everyone must be free) | missing | None. |
-| 13 | Recurring bookings | missing | None. |
+| 13 | Recurring bookings | done | The booker picks up to `repeat_max` times (12 at most), every 1 to 4 weeks or months (`book`, `_add_months`). All or nothing; each time keeps its wall-clock time; "Cancel this one and the later ones" (`cancel_series`); the calendar file has the whole series. |
 | 14 | Seated / group events (many attendees in one slot) | done | Seats per time: several people book the same time until it's full (`seats`). |
 | 15 | Custom booking questions | done | Up to 10 questions per event type, each optional or needed (`questions`). |
 | 16 | Take payment when booking (Stripe, PayPal, others) | missing | No booking payments in `webui/api` or `controlplane/`. |
 | 17 | Email/SMS/WhatsApp reminders to attendees | missing | HES reminders are for the owner's own tasks (`organelle/hes/store.py:489`), not attendees. |
 | 18 | Webhooks on booking created, rescheduled, cancelled | missing | Hermes has an inbound webhook platform (`ElevEden Platform/eden-agent/gateway/platforms/webhook.py`), which is the opposite direction. |
 | 19 | Public REST API and API keys | missing | None for bookings. |
-| 20 | Embed the booker in a website (inline, popup, React) | missing | None. |
-| 21 | Out-of-office and public-holiday blocks | partial | Days off are date overrides, one a line. There are no date ranges or holiday calendars. |
+| 20 | Embed the booker in a website (inline, popup, React) | done | The card gives an inline iframe snippet and a button snippet that opens the page in a dialog (`bookEmbedHtml`). The CSP allows framing only by the https sites listed on that event type (`csp`, `_embed_for`). No React package; the iframe works inside React. |
+| 21 | Out-of-office and public-holiday blocks | partial | Time off is date ranges for every event type (`away`, `_spans`), as well as days off per type. There are no public-holiday calendars, and no "send bookers to someone else" while away (that needs team members). |
 | 22 | Private one-time or hashed links for an event type | done | Every event type's link is a secret token. "New link" replaces it (the old one stops at once), and switching the type off makes its link show nothing. |
 | 23 | Instant meetings (book "now") | missing | None. |
 
-**Count:** done 8 · partial 6 · missing 9 · total 23 · **score 47%** ((8 + 3) / 23 = 47.8%, rounded down). Was 4% before the booking pages (2026-11-17).
+**Count:** done 12 · partial 4 · missing 7 · total 23 · **score 60%** ((12 + 2) / 23 = 60.9%, rounded down). Was 4% before the booking pages and 47% after the first pass (2026-11-17).
 
-**Biggest gaps** (in order): 1 public booking page, 3 availability schedules, 2 event types, 8 confirm/reschedule/cancel emails, 9 buffers and notice rules.
+**Biggest gaps** (in order): 18 webhooks, 19 API keys and REST, 17 reminders (needs mail or a message channel), 16 payments (needs a payment provider), 11 and 12 team scheduling (needs team members), 5 connected calendars (needs sign-ins).
 **Plugin card:** `webui/static/assimilis-plugins.json:71-77` ("Cal.com · assimilated", `comes_in: code`, `runs: either`) opens Cal.com's own GUI when the owner runs it and types its address (hint `http://localhost:3000`); nothing was run here, so it is not counted. Optional extra not counted: Hermes ships a Calendly MCP entry (`ElevEden Platform/eden-agent/optional-mcps/calendly/manifest.yaml`), which is the paid tool, not this swap.
 
 ### Chatwoot (chatwoot/chatwoot)

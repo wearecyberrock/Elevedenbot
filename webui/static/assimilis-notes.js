@@ -8498,11 +8498,29 @@
         ${num('per_week', 'Most a week', t.per_week, 500)}${num('minutes_day', 'Most minutes a day', t.minutes_day || 0, 1440)}${num('seats', 'Seats per time', t.seats, 500)}</div>
       <label class="book-check"><input type="checkbox" id="${id('confirm')}"${t.confirm ? ' checked' : ''}> I confirm each booking first</label>
       <label>Questions to ask (one a line; end with * if it must be answered) <textarea class="o-input" id="${id('questions')}" rows="2">${escHtml(qs)}</textarea></label>
+      <div class="book-row">${num('repeat_max', 'Most times in a row a booker may book (0 = once only)', t.repeat_max || 0, 12)}${num('repeat_weeks', 'Every how many', t.repeat_weeks || 1, 4)}
+        <label>Weeks or months <select class="ppu-select" id="${id('repeat_unit')}"><option value="week">Weeks</option><option value="month"${t.repeat_unit === 'month' ? ' selected' : ''}>Months (the same date)</option></select></label>
+        <label>Video <select class="ppu-select" id="${id('video')}"><option value="">The place above</option><option value="jitsi"${t.video === 'jitsi' ? ' selected' : ''}>A new Jitsi room for each booking</option></select></label></div>
+      <label>Websites that may show this page inside theirs (one a line, like https://example.com) <textarea class="o-input" id="${id('embed')}" rows="2">${escHtml((t.embed || []).join('\n'))}</textarea></label>
+      ${(t.embed || []).length && t.on ? bookEmbedHtml(t) : ''}
       <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.bookSave('${jsStr(obj.id)}')">Save</button>
         <button class="o-btn" onclick="AssimilisWorld.bookType('${jsStr(obj.id)}','new_link','${jsStr(t.id)}')">New link (the old one stops)</button>
         <button class="o-btn" onclick="AssimilisWorld.bookType('${jsStr(obj.id)}','delete_type','${jsStr(t.id)}')">Delete</button></div>
     </div>`;
   }
+  // What the owner pastes into their own website: the page inside theirs, or a button that opens it on top.
+  function bookEmbedHtml(t) {
+    const src = bookLink(t) + '?embed=1';
+    const inline = '<iframe src="' + src + '" title="Book a time" style="width:100%;height:720px;border:0"></iframe>';
+    const pop = '<button type="button" onclick="var d=document.createElement(\'dialog\');d.style.cssText=\'width:min(480px,95vw);height:80vh;padding:0;border:0\';'
+      + 'var f=document.createElement(\'iframe\');f.src=\'' + src + '\';f.title=\'Book a time\';f.style.cssText=\'width:100%;height:100%;border:0\';'
+      + 'd.appendChild(f);d.addEventListener(\'click\',function(e){if(e.target===d)d.close()});d.addEventListener(\'close\',function(){d.remove()});document.body.appendChild(d);d.showModal()">Book a time</button>';
+    return `<div class="book-embed"><label>On the page <textarea class="o-input" rows="2" readonly>${escHtml(inline)}</textarea></label>
+      <label>As a button that opens it <textarea class="o-input" rows="3" readonly>${escHtml(pop)}</textarea></label></div>`;
+  }
+  // What the owner typed stays in the box when the save is refused, so a bad line can be fixed instead of typed again.
+  function bookDraft(obj, key, saved) { const d = obj.bookDrafts && obj.bookDrafts[key]; return typeof d === 'string' ? d : saved; }
+  function bookSpansText(list, trips) { return (list || []).map((x) => [x.from, x.to, trips ? x.tz : x.note].filter(Boolean).join(' ')).join('\n'); }
   function bookRowHtml(obj, b) {
     const acts = b.status === 'pending'
       ? `<button class="o-btn go" onclick="AssimilisWorld.bookSet('${jsStr(obj.id)}','${jsStr(b.id)}','confirmed')">Confirm</button><button class="o-btn" onclick="AssimilisWorld.bookSet('${jsStr(obj.id)}','${jsStr(b.id)}','declined')">Decline</button>`
@@ -8510,7 +8528,8 @@
     const answers = Object.values(b.answers || {}).filter(Boolean);
     return `<div class="book-booking book-${escHtml(b.status)}"><div><b>${escHtml(bookWhen(b.start))}</b> · ${escHtml(b.title)} · ${escHtml(String(b.length))} min
       <span class="book-status">${escHtml({ confirmed: 'booked', pending: 'waits for you', declined: 'declined', cancelled: 'cancelled' }[b.status] || b.status)}</span></div>
-      <div class="o-muted">${escHtml(b.name)} · ${escHtml(b.email)}${answers.length ? ' · ' + escHtml(answers.join(' · ')) : ''}</div>
+      <div class="o-muted">${escHtml(b.name)} · ${escHtml(b.email)}${answers.length ? ' · ' + escHtml(answers.join(' · ')) : ''}${b.of > 1 ? ' · ' + escHtml(`repeats: ${b.occurrence} of ${b.of}`) : ''}</div>
+      ${/^https:\/\/meet\.jit\.si\//.test(b.meet || '') ? `<div class="o-muted">Video: <a href="${escHtml(b.meet)}" target="_blank" rel="noopener noreferrer">${escHtml(b.meet)}</a></div>` : ''}
       ${acts ? `<div class="book-row">${acts}</div>` : ''}</div>`;
   }
   function bookHtml(obj, spec, full) {
@@ -8524,12 +8543,17 @@
       ${bookState.error ? `<div class="plug-err">${escHtml(bookState.error)}</div>` : ''}
       ${obj.bookError ? `<div class="plug-err">${escHtml(obj.bookError)}</div>` : ''}
       <div class="book-types">${types.map((t) => `<div class="book-type${sel && sel.id === t.id ? ' on' : ''}">
-        <label class="book-check"><input type="checkbox"${t.on ? ' checked' : ''} aria-label="Open for booking" onchange="AssimilisWorld.bookOn('${jsStr(obj.id)}','${jsStr(t.id)}',this.checked)"> <b>${escHtml(t.title)}</b></label>
+        <label class="book-check"><input type="checkbox"${t.on ? ' checked' : ''} aria-label="Open for booking" onchange="AssimilisWorld.bookOn('${jsStr(obj.id)}','${jsStr(t.id)}',this.checked)"></label> <b>${escHtml(t.title)}</b>
         <span class="o-muted">${escHtml((t.lengths || []).join(', '))} min · ${escHtml(t.tz)}</span>
         <span class="book-row">${t.on ? `<button class="o-btn" onclick="AssimilisWorld.bookCopy('${jsStr(obj.id)}','${jsStr(t.id)}')">Copy link</button><a class="o-btn" href="${escHtml(bookLink(t))}" target="_blank" rel="noopener noreferrer">Open</a>` : '<span class="o-muted">off: the link shows nothing</span>'}
         <button class="o-btn" onclick="AssimilisWorld.bookPick('${jsStr(obj.id)}','${jsStr(t.id)}')">${sel && sel.id === t.id ? 'Close' : 'Edit'}</button></span></div>`).join('')}
         <button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.bookType('${jsStr(obj.id)}','new_type','')">+ New event type</button></div>
       ${sel ? bookEditorHtml(obj, sel) : ''}
+      ${owner ? `<details class="book-away"${obj.bookAwayOpen ? ' open' : ''} ontoggle="AssimilisWorld.bookFold('${jsStr(obj.id)}',this.open)"><summary>Time off and trips (every event type)</summary>
+        <label>Time off: no times on these days (one a line: 2026-12-24 2026-12-31 Holidays) <textarea class="o-input" id="book-away-${escHtml(obj.id)}" rows="2">${escHtml(bookDraft(obj, 'away', bookSpansText(bookState.away)))}</textarea></label>
+        <label>Trips: your hours are read in the trip's time zone (one a line: 2026-12-01 2026-12-05 America/New_York) <textarea class="o-input" id="book-travel-${escHtml(obj.id)}" rows="2">${escHtml(bookDraft(obj, 'travel', bookSpansText(bookState.travel, true)))}</textarea></label>
+        ${obj.bookSpanError ? `<div class="plug-err" role="alert">${escHtml(obj.bookSpanError)}</div>` : ''}
+        <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.bookSpans('${jsStr(obj.id)}','away')">Save time off</button><button class="o-btn" onclick="AssimilisWorld.bookSpans('${jsStr(obj.id)}','travel')">Save trips</button></div></details>` : ''}
       <div class="book-list"><b>Coming up</b>${upcoming.length ? upcoming.slice(0, full ? 100 : 8).map((b) => bookRowHtml(obj, b)).join('') : '<div class="o-muted">No bookings yet. Share a link, and bookings show here.</div>'}</div>
       <div class="o-muted studio-note">No email is sent: each booker gets their own link to cancel or move the booking, and a calendar file.</div>
       ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
@@ -8571,9 +8595,25 @@
       notice: Number(v('notice')), window: Number(v('window')), interval: Number(v('interval')), before: Number(v('before')),
       after: Number(v('after')), per_day: Number(v('per_day')), per_week: Number(v('per_week')), minutes_day: Number(v('minutes_day')), seats: Number(v('seats')),
       confirm: !!(document.getElementById(`book-confirm-${obj.id}`) || {}).checked,
+      repeat_max: Number(v('repeat_max')), repeat_weeks: Number(v('repeat_weeks')) || 1, repeat_unit: v('repeat_unit') || 'week', video: v('video'),
+      embed: v('embed').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean),
       questions: v('questions').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => ({ label: x.replace(/\s*\*$/, ''), required: /\*$/.test(x) }))
     };
     await bookCall(obj, { op: 'save_type', id: t.id, type }, 'Saved');
+  }
+  async function bookSpans(objId, key) {
+    const obj = getObject(objId); if (!obj) return;
+    const el = document.getElementById(`book-${key}-${obj.id}`); if (!el) return;
+    const list = el.value.split('\n').map((x) => x.trim()).filter(Boolean).map((line) => {
+      const [from, to, ...rest] = line.split(/\s+/);
+      const more = rest.join(' ');
+      return key === 'travel' ? { from, to: to || from, tz: more } : { from, to: /^\d{4}-\d\d-\d\d$/.test(to || '') ? to : from, note: /^\d{4}-\d\d-\d\d$/.test(to || '') ? more : [to, more].filter(Boolean).join(' ') };
+    });
+    obj.bookDrafts = Object.assign({}, obj.bookDrafts, { [key]: el.value });
+    obj.bookSpanError = '';
+    const r = await bookCall(obj, { op: 'save_' + key, [key]: list }, key === 'away' ? 'Time off saved' : 'Trips saved');
+    if (r) { delete obj.bookDrafts[key]; } else { obj.bookSpanError = obj.bookError; obj.bookError = ''; }
+    refreshObjectBody(obj.id);
   }
   async function bookCopy(objId, typeId) {
     const t = bookState && (bookState.types || []).find((x) => x.id === typeId);
@@ -21328,6 +21368,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     bookOn(objId, typeId, on) { const o = getObject(objId); if (o) bookCall(o, { op: 'save_type', id: typeId, type: { on: !!on } }, on ? 'Open for booking' : 'Closed: the link shows nothing'); },
     bookSave(objId) { return bookSave(objId); },
+    bookSpans(objId, key) { return bookSpans(objId, key); },
+    bookFold(objId, open) { const o = getObject(objId); if (o) { o.bookAwayOpen = !!open; } },
     bookSet(objId, bookingId, status) { const o = getObject(objId); if (o && ['confirmed', 'declined', 'cancelled'].includes(status)) bookCall(o, { op: 'set_booking', id: bookingId, status }, { confirmed: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }[status]); },
     bookCopy(objId, typeId) { return bookCopy(objId, typeId); },
     // The workspace (AppFlowy · assimilated)
