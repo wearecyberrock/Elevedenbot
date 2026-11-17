@@ -640,6 +640,13 @@ this step.
 6. The state lives in `<STATE_DIR>/phone_link/`, with files at 0600. Nothing is installed: `cryptography` is already in
    `webui/requirements.txt`.
 
+### Rollout status (2026-11-17) — Steps 30–32
+- **Merged onto `main` / deployed live on `/opt/assimilis` (`5802e4a4`):** `darnell/daop-roadmap-6-8` (`6991a356`) -> `darnell/daop-8-1-tokens` (`d71eee6f`) -> `darnell/daop-6-3-orb` (`1faf21ec`) -> `darnell/daop-6-4-phone` (`5802e4a4`). Added `/design/` to `/opt/assimilis` sparse-checkout and checked `node --check` on `assimilis-notes.js` and `brand/assimilis-eye.js`.
+- **nginx:** Backed up `/etc/nginx/sites-available/eleveden` to `/root/eleveden.nginx.bak.2026-11-17-daop6`, added `location = /assimilis-link/api/phone-link`, verified `nginx -t`, and reloaded `nginx`.
+- **Services:** Restarted `assimilis-webui.service` (World cache `0.48.18`). Active services verified: `nginx`, `assimilis-webui`, `assimilis-accounts`, `assimilis-wahgwan-link`, `assimilis-owner-agent`, `assimilis-parallel`.
+- **Tests:** `webui/scripts/test.sh tests/test_design_tokens.py tests/test_world_voice_orb.py tests/test_phone_link.py tests/test_world_plugins.py tests/test_object_world_prompt.py tests/test_world_sync.py -q` passed (`42 passed in 8.73s`); `node --test components/assimilis-desktop/test/core.test.js` passed (`12 passed`, `0 failed`).
+- **Live HTTP checks:** `POST https://elevedenbot.tech/assimilis-link/api/phone-link` (no bearer) returned `401`; `GET` returned `403`; `GET http://127.0.0.1:8790/static/brand/assimilis-tokens.css?v=0.48.18` and `assimilis-eye.js?v=0.48.18` returned `200`; `GET https://elevedenbot.tech/assimilis-brand/assimilis-eye.js` returned `200`.
+
 ## 33. DAOP 6.4: the phone panel and the kill switches (added 2026-11-16)
 Branch `darnell/daop-6-4-phone-ui`, stacked on step 32's.
 
