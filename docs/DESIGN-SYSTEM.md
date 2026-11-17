@@ -239,18 +239,27 @@ The saved set (8.8), taken on 2026-11-17 from this checkout by `python3 design/s
 | `docs/screenshots/signin-dark.png` | The sign-in page (`/assimilis-login`) | 1280 × 900 |
 | `docs/screenshots/signin-phone.png` | The same at phone width | 375 × 812 |
 | `docs/screenshots/desktop-quick.png` | The desktop app's quick bar (`app/quick.html`), as a plain page | 760 × 560 |
+| `docs/screenshots/core-idle.png` | The Core (the World's brain depth), idle, on invented sample data | 1440 × 900 |
+| `docs/screenshots/core-thinking.png` | The same, thinking: lines out to the tool, memory and record nodes it is reading | 1440 × 900 |
+| `docs/screenshots/core-amber.png` | The same, idle, in the amber theme | 1440 × 900 |
+| `docs/screenshots/core-phone.png` | The Core at phone width | 375 × 812 |
 
 * **What's in them:** each screen's empty or signed-out state. The script serves the files itself and has no API
   behind it, so no one's data appears. The devices page alone gets an invented list ("Sample phone", "Sample
-  laptop", "Sample tablet"), so its list shows rather than an error.
-* **To retake them:** `python3 design/screenshots.py` (or name the shots to retake). It takes about four minutes. The
+  laptop", "Sample tablet"), so its list shows rather than an error. The Core's four shots get invented answers
+  too (`SAMPLE_*` in the script: a server of "Example" parts, three example memory stores, a day's spend of $1.84,
+  and three promises such as "Call Sam"), switched on for those shots only. The promise times are set from the
+  moment the shot is taken, so "next: Call Sam" shows a different hour on each retake.
+* **To retake them:** `python3 design/screenshots.py` (or name the shots to retake). It takes about five minutes. The
   script:
   * serves `webui/` on a free port on 127.0.0.1, with the VPS's own paths for `/devices`, the sign-in page and the
     desktop's pages;
   * runs the Chrome already on the Mac, headless, with a new throwaway profile for each shot;
   * shows each page in a frame of the shot's size and holds the shot back for a set wait (15 s for the World, so its
-    start-up finishes), then crops with `sips`. Headless Chrome won't go narrower than about 500 px, so this is also
-    how the phone shots get a true 375 px width.
+    start-up finishes; 17 s for the Core), then crops with `sips`. Headless Chrome won't go narrower than about
+    500 px, so this is also how the phone shots get a true 375 px width;
+  * for the Core's shots, runs set steps on the frame's own `AssimilisWorld` at set times: `depth('brain')` at 9 s,
+    then the theme (`coreTheme('amber')`) or the thinking state with up to eight nodes marked as being read.
 * **Seen while taking them:** at phone width the zoom controls sit just above the prompt bar, where the mascot walks,
   and one take caught the mascot on top of them (the saved `world-phone.png` has it at the left). Left as it is, for
   Shakir to decide.

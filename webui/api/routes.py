@@ -18534,6 +18534,12 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_dictation.handle(body, llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/promises":
+        # Promises (the helper's abilities in the Core): what the owner said they'd do, and reminders when it's due.
+        from api import world_promises
+        payload, status = world_promises.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/workspace":
         # The workspace (AppFlowy · assimilated): pages, databases and views, comments, history, templates, AI.
         from api import world_workspace

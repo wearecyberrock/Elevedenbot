@@ -37,7 +37,7 @@ def mo(monkeypatch):
         "services": [{"unit": "assimilis-webui.service", "active": "active"},
                      {"unit": "assimilis-notes.service", "active": "failed"}],
         "devices": [{"id": "server", "name": "Server", "platform": "linux", "online": True, "token": "never-shown"}],
-        "machine": {"memory": {"used_pct": 91.0}, "disk": {"used_pct": 40.0}},
+        "machine": {"memory": {"used_pct": 91.0}, "disk": {"used_pct": 40.0}, "load": [1.5, 1.2, 1.0], "cpus": 4},
         "alerts": [{"kind": "memory", "text": "Memory is at 91%"}]}, 200))
     return main_object
 
@@ -63,6 +63,7 @@ def test_snapshot_gathers_every_part(mo):
     h = s["health"]
     assert (h["services"], h["services_up"], h["services_failed"]) == (2, 1, ["assimilis-notes.service"])
     assert h["devices"] == [{"name": "Server", "platform": "linux", "online": True}] and h["memory_pct"] == 91.0
+    assert (h["load"], h["cpus"]) == (1.5, 4)                                           # the Core's load readout
 
 
 def test_alerts_cover_spend_machine_jobs_and_todays_failed_runs(mo):

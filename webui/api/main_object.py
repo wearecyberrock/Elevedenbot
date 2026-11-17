@@ -128,6 +128,7 @@ def _health():
             "devices": [{"name": str(d.get("name") or d.get("id") or "")[:60], "platform": str(d.get("platform") or "")[:20],
                          "online": bool(d.get("online"))} for d in devices[:12]],
             "memory_pct": (m.get("memory") or {}).get("used_pct"), "disk_pct": (m.get("disk") or {}).get("used_pct"),
+            "load": (m.get("load") or [None])[0], "cpus": m.get("cpus"),
             "manager_alerts": [a.get("text", "")[:160] for a in status.get("alerts", [])][:4]}
 
 
