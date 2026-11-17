@@ -48,9 +48,10 @@
       "id": "appflowy", "software": "AppFlowy", "name": "AppFlowy · assimilated", "repo": "https://github.com/AppFlowy-IO/AppFlowy",
       "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "Notion", "runs": "either",
       "tagline": "Docs, wikis and projects in one workspace, with local AI",
-      "does": ["Docs and wikis", "Boards and grids", "Local AI"],
-      "glyph": "note", "color": "#8fb3d9",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your AppFlowy Cloud web address" }
+      "does": ["Pages of blocks with sub-pages, links and backlinks", "Databases with grid, board and calendar views", "Comments, history, trash, templates and AI"],
+      "glyph": "note", "color": "#8fb3d9", "native": "workspace",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your AppFlowy Cloud web address" },
+      "licence_note": "AppFlowy is AGPL-3.0, so none of its code is in Assimilis. Its Assimilis version (pages of blocks, databases with views, comments, history, trash, templates, Markdown and CSV, and the World's model) is our own code; live co-editing, publishing to the web and the mobile apps are in the original."
     },
     {
       "id": "openwhispr", "software": "OpenWhispr", "name": "OpenWhispr · assimilated", "repo": "https://github.com/OpenWhispr/openwhispr",

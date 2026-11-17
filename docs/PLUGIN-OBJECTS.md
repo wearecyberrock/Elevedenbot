@@ -267,6 +267,39 @@ starts a paid run.
 * **VoiceStudio is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea
   (`NOTICE.md`).
 
+### Workspace (AppFlowy · assimilated)
+* **What it is:** pages and databases in the AppFlowy card (`webui/api/world_workspace.py`, `POST /api/world/workspace`,
+  and `PLUG_NATIVE.workspace`). Everything is a page: a page of blocks, a database, or a database's row (a row is a
+  page whose parent is its database). They are saved on the server in `assimilis-workspace.json` in the state folder.
+* **Pages:**
+  * a tree in the sidebar with pages inside pages; drag to nest or reorder; an icon and a title each;
+  * blocks: headings 1–3, text, bullet, numbered and to-do lists, quote, callout, toggle, code, maths (KaTeX), a
+    diagram (a code block in the `mermaid` language), divider, image by address, a sub-page and an inline database;
+  * add blocks with the + beside a block, or type `prompt(todo)`, `prompt(h2)`, `prompt(table)`, `prompt(page)`…
+    and Enter (AGENTS.md: never slash commands); `#`, `-`, `1.`, `[]` and `>` at the start of a line also work;
+  * `**bold**`, `*italic*`, `__underline__`, `~~strike~~`, `` `code` `` and `[links](https://…)`; `@` links a page,
+    and the linked page lists "Linked from".
+* **Databases:** properties of type text, number, date, select, multi-select, checkbox, URL, checklist, relation,
+  created and edited time. Views: grid, board (grouped by a select, multi-select or checkbox), calendar (by a date)
+  and list, each with its own filters, sorts, shown columns, widths and footer calculations. Drag rows, cards and
+  calendar entries. Open a row as its own page: its properties above its own blocks.
+* **Comments** on a page or one block, with reactions; **history** (a snapshot when you come back to edit after two
+  minutes, 30 kept); **trash** for 30 days; **templates** (four built in, and Save as template); **search** across
+  titles, blocks and row cells.
+* **Import and export:** Markdown pages and CSV databases both ways (a CSV's types are guessed; cells that start like
+  a formula are escaped on export), and Print / PDF through the browser.
+* **AI (the World's model):** on a block, summarise, continue, improve, shorter, longer, fix or translate; on a
+  column, fill the empty cells (20 rows a press; a select only takes an option it already has).
+* **Not here:** live co-editing of one page, per-page permissions, publishing a page to the web (it needs a public
+  route and an nginx change), an offline copy of the workspace, and the native mobile apps.
+* **Checked:** the tests (10), then in the built-in browser on a scratch server running the real module with a stub
+  model: a template page, typing with `prompt(todo)`, Markdown shortcuts and an @ link, a sub-page and an inline
+  database, the project tracker's board (drag to Done), grid (count, a filter, a sort, a new multi-select property,
+  AI fill), calendar (drag to a day) and a new list view, a row page, a comment with a reaction, search, trash and
+  restore, Markdown and CSV import and export, history, a diagram and a maths block, Print (the print dialog opened),
+  and the phone width (no sideways scroll; the page tree folds behind ☰ Pages).
+* **AppFlowy is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in

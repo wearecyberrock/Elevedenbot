@@ -9536,6 +9536,576 @@
     report: () => ((vsState && vsState.projects) || []).slice(0, 20).map((p) => `${VS_KIND[p.kind] || p.kind}: ${p.title || 'Untitled'}, ${VS_STATUS[p.status] || p.status}`).join('\n'),
     mount: (obj) => vsLoad().then(async () => { if ((obj.vsTab || 'voices') === 'voices') await vsVoicesLoad(obj); if (obj.vsOpen) await vsOpenFull(obj.vsOpen); refreshObjectBody(obj.id); })
   };
+  // The workspace (AppFlowy · assimilated, our own code): pages of blocks with sub-pages, mentions and backlinks;
+  // databases with grid, board, calendar and list views, filters, sorts, groups and calculations; comments, history,
+  // trash, templates, Markdown and CSV, and the World's model. Commands in a block are prompt(...), as AGENTS.md asks.
+  let wsState = null, wsReady = null;
+  const wsPages = new Map();             // page id -> the last full read (page, path, rows, result, comments, history…)
+  const wsUis = new Map();               // object id -> what this card is doing (editing, menus, search, month, drag)
+  const wsTimers = new Map();            // page id -> a pending save of its blocks
+  const WS_TYPES = [['p', 'Text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['bullet', 'Bulleted list'],
+    ['number', 'Numbered list'], ['todo', 'To-do'], ['quote', 'Quote'], ['callout', 'Callout'], ['toggle', 'Toggle'],
+    ['code', 'Code'], ['math', 'Maths'], ['divider', 'Divider'], ['image', 'Image'], ['page', 'Sub-page'], ['db', 'Database']];
+  const WS_PROMPTS = { text: 'p', p: 'p', h1: 'h1', h2: 'h2', h3: 'h3', heading: 'h1', bullet: 'bullet', list: 'bullet',
+    number: 'number', numbered: 'number', todo: 'todo', check: 'todo', quote: 'quote', callout: 'callout', toggle: 'toggle',
+    code: 'code', math: 'math', divider: 'divider', image: 'image', page: 'page', db: 'db', table: 'db', database: 'db' };
+  const WS_PROP_TYPES = [['text', 'Text'], ['number', 'Number'], ['date', 'Date'], ['select', 'Select'], ['multi', 'Multi-select'],
+    ['checkbox', 'Checkbox'], ['url', 'Link'], ['checklist', 'Checklist'], ['relation', 'Relation'], ['created', 'Created time'], ['edited', 'Edited time']];
+  const WS_LAYOUTS = [['grid', 'Grid'], ['board', 'Board'], ['calendar', 'Calendar'], ['list', 'List']];
+  const WS_OPS = { contains: 'contains', not_contains: "doesn't contain", is: 'is', is_not: 'is not', starts: 'starts with',
+    empty: 'is empty', not_empty: 'is not empty', eq: '=', ne: '≠', gt: '>', lt: '<', ge: '≥', le: '≤', before: 'is before',
+    after: 'is after', on_or_before: 'on or before', on_or_after: 'on or after', has: 'has', has_not: "doesn't have",
+    checked: 'is checked', unchecked: 'is not checked', all_done: 'all done', not_done: 'not all done' };
+  const WS_FILTER_OPS = { text: ['contains', 'not_contains', 'is', 'is_not', 'starts', 'empty', 'not_empty'],
+    number: ['eq', 'ne', 'gt', 'lt', 'ge', 'le', 'empty', 'not_empty'], date: ['is', 'before', 'after', 'on_or_before', 'on_or_after', 'empty', 'not_empty'],
+    select: ['is', 'is_not', 'empty', 'not_empty'], multi: ['has', 'has_not', 'empty', 'not_empty'], checkbox: ['checked', 'unchecked'],
+    checklist: ['all_done', 'not_done', 'empty', 'not_empty'], relation: ['has', 'empty', 'not_empty'] };
+  WS_FILTER_OPS.url = WS_FILTER_OPS.title = WS_FILTER_OPS.text;
+  WS_FILTER_OPS.created = WS_FILTER_OPS.edited = WS_FILTER_OPS.date;
+  const WS_CALCS = [['', 'None'], ['count', 'Count'], ['empty', 'Empty'], ['filled', 'Filled'], ['unique', 'Unique'], ['sum', 'Sum'],
+    ['avg', 'Average'], ['min', 'Min'], ['max', 'Max'], ['checked', 'Checked'], ['pct_checked', '% checked']];
+  const WS_CALC_FOR = { sum: ['number'], avg: ['number'], min: ['number', 'date', 'created', 'edited'], max: ['number', 'date', 'created', 'edited'],
+    checked: ['checkbox'], pct_checked: ['checkbox'] };
+  const WS_AI = [['improve', 'Improve'], ['shorter', 'Shorter'], ['longer', 'Longer'], ['fix', 'Fix spelling'], ['continue', 'Continue']];
+  const WS_REACT = ['👍', '❤️', '🎉', '😄', '👀', '✅'];
+  const WS_ICONS = ['📄', '📝', '📚', '📋', '🗓️', '✅', '💡', '🚀', '🎯', '📈', '🧪', '🏠', '💼', '🎨', '🔖', '⭐'];
+  const WS_COLOURS = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'];
+  const WS_MENTION = /@\[([^\]\n]{0,200})\]\((page-[0-9a-f]{10})\)/g;
+
+  function wsUi(obj) {
+    if (!wsUis.has(obj.id)) wsUis.set(obj.id, { editing: '', caret: null, menu: '', panel: '', q: '', hits: null, month: '', collapsed: new Set(), side: false });
+    return wsUis.get(obj.id);
+  }
+  function wsNewId(prefix) {
+    const a = new Uint8Array(5); crypto.getRandomValues(a);
+    return prefix + '-' + Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  function wsLoad(force) {
+    if (!wsReady || force) {
+      wsReady = assimilisApi('/api/world/workspace', { op: 'state' })
+        .then((st) => { wsState = st; })
+        .catch((e) => { wsState = { pages: [], trash: [], templates: [], error: e.message || String(e) }; });
+    }
+    return wsReady;
+  }
+  function wsRedraw() { state.objects.filter((o) => o.pluginId === 'appflowy').forEach((o) => refreshObjectBody(o.id)); }
+  function wsKeep(open) {
+    // A save's answer must not undo typing that happened while it was on its way: keep the local blocks and title.
+    const id = open.page.id, mine = wsPages.get(id);
+    if (mine && (mine.dirty || wsTimers.has(id))) { open.page.blocks = mine.page.blocks; open.page.title = mine.page.title; open.dirty = mine.dirty; }
+    wsPages.set(id, open);
+  }
+  async function wsCall(obj, body, okMsg) {
+    obj.wsError = '';
+    try {
+      const r = await assimilisApi('/api/world/workspace', body);
+      if (r && r.state) wsState = Object.assign({}, wsState, r.state);
+      if (r && r.open) wsKeep(r.open);
+      if (okMsg) toast(okMsg);
+      return r;
+    } catch (e) {
+      obj.wsError = e.message || String(e);
+      wsRedraw();
+      return null;
+    }
+  }
+  function wsViewOf(obj, dbid) { return (obj.wsViews || {})[dbid] || ''; }
+  async function wsOpenFull(obj, id) {
+    if (!id) return;
+    const pg = wsPages.get(id);
+    const body = { op: 'page', id };
+    if (pg && pg.page.kind === 'database' || wsViewOf(obj, id)) body.view = wsViewOf(obj, id);
+    try { wsKeep(await assimilisApi('/api/world/workspace', body)); } catch (e) { obj.wsError = e.message || String(e); if (obj.wsOpen === id) obj.wsOpen = ''; }
+  }
+  function wsTitleOf(id) {
+    const p = ((wsState && wsState.pages) || []).find((x) => x.id === id);
+    return p ? (p.title || 'Untitled') : '';
+  }
+  function wsIconOf(p) { return p.icon || (p.kind === 'database' ? '📊' : '📄'); }
+
+  // --- text: escaped, then **bold**, *italic*, __underline__, ~~strike~~, `code`, [links](https://…) and @mentions
+  function wsInline(text, objId, titles) {
+    const codes = [];
+    let s = escHtml(text || '').replace(/`([^`\n]+)`/g, (m, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+    s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
+    s = s.replace(WS_MENTION, (m, label, id) => {
+      const known = (titles && titles[id] && titles[id].title) || wsTitleOf(id);
+      const t = known ? escHtml(known) : label;            // the label is already escaped; a title from the server is not
+      return objId ? `<button type="button" class="ws-mention" onclick="event.stopPropagation();AssimilisWorld.wsOpen('${jsStr(objId)}','${jsStr(id)}')">@${t}</button>` : `<span class="ws-mention">@${t}</span>`;
+    });
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/__([^_\n]+)__/g, '<u>$1</u>').replace(/~~([^~\n]+)~~/g, '<s>$1</s>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>').replace(/\n/g, '<br>');
+    return s.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${codes[Number(i)]}</code>`);
+  }
+  function wsMath(tex) {
+    try { if (window.katex && window.katex.renderToString) return window.katex.renderToString(String(tex || ''), { displayMode: true, throwOnError: false, output: 'html' }); } catch (_) {}
+    return `<pre class="ws-code">${escHtml(tex || '')}</pre>`;
+  }
+
+  // --- the sidebar: search, the page tree, new pages, the trash
+  function wsTreeHtml(obj, parent, depth) {
+    const ui = wsUi(obj), kids = ((wsState && wsState.pages) || []).filter((p) => (p.parent || '') === parent);
+    return kids.map((p) => {
+      const has = wsState.pages.some((x) => x.parent === p.id), shut = ui.collapsed.has(p.id);
+      return `<div class="ws-tree-item${obj.wsOpen === p.id ? ' on' : ''}" style="padding-left:${4 + depth * 12}px" draggable="true"
+        ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','page','${jsStr(p.id)}','')" ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','page','${jsStr(p.id)}')">
+        <button class="ws-caret" aria-label="${shut ? 'Open' : 'Close'}" ${has ? '' : 'disabled'} onclick="AssimilisWorld.wsFold('${jsStr(obj.id)}','${jsStr(p.id)}')">${has ? (shut ? '▸' : '▾') : '·'}</button>
+        <button class="ws-tree-name" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(p.id)}')">${escHtml(wsIconOf(p))} ${escHtml(p.title || 'Untitled')}</button>
+        ${p.kind === 'doc' ? `<button class="ws-mini" title="Add a page inside" aria-label="Add a page inside" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','doc','${jsStr(p.id)}')">+</button>` : ''}
+      </div>${has && !shut ? wsTreeHtml(obj, p.id, depth + 1) : ''}`;
+    }).join('');
+  }
+  function wsSideHtml(obj) {
+    const ui = wsUi(obj), owner = !businessCtx || businessCtx.owner;
+    const search = `<input class="o-input" id="ws-q-${escHtml(obj.id)}" type="search" placeholder="Search everything" aria-label="Search the workspace" value="${escHtml(ui.q)}" oninput="AssimilisWorld.wsSearch('${jsStr(obj.id)}',this.value)">`;
+    const hits = ui.hits ? (ui.hits.length ? ui.hits.map((h) => {
+      let t = '', at = 0;
+      for (const [a, b] of h.marks) { t += escHtml(h.text.slice(at, a)) + '<mark>' + escHtml(h.text.slice(a, b)) + '</mark>'; at = b; }
+      t += escHtml(h.text.slice(at));
+      return `<button class="ws-hit" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(h.page)}','${jsStr(h.block || '')}')"><b>${escHtml(h.title)}</b>${h.in ? ` <span class="o-muted">in ${escHtml(h.in)}</span>` : ''}<span class="o-muted"> · ${escHtml(h.where)}</span><br>${t}</button>`;
+    }).join('') : '<div class="o-muted">Nothing found.</div>') : '';
+    const tpls = ((wsState && wsState.templates) || []);
+    const menu = ui.menu === 'new' ? `<div class="ws-pop">
+      <button class="o-btn" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','doc','')">📄 Page</button>
+      <button class="o-btn" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','database','')">📊 Database</button>
+      <label class="o-btn rec-file">⬆ Markdown<input type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onchange="AssimilisWorld.wsImport('${jsStr(obj.id)}',this,'md')"></label>
+      <label class="o-btn rec-file">⬆ CSV<input type="file" accept=".csv,text/csv" onchange="AssimilisWorld.wsImport('${jsStr(obj.id)}',this,'csv')"></label>
+      <div class="o-muted">Templates</div>
+      ${tpls.map((t) => `<div class="book-row"><button class="o-btn" onclick="AssimilisWorld.wsTemplate('${jsStr(obj.id)}','${jsStr(t.id)}')">${t.kind === 'database' ? '📊' : '📄'} ${escHtml(t.name)}</button>${!t.builtin && owner ? `<button class="ws-mini" aria-label="Delete this template" onclick="AssimilisWorld.wsTemplateDel('${jsStr(obj.id)}','${jsStr(t.id)}')">×</button>` : ''}</div>`).join('')}
+    </div>` : '';
+    const trash = ((wsState && wsState.trash) || []);
+    return `<aside class="ws-side${ui.side ? ' open' : ''}">
+      <div class="book-row">${search}</div>
+      ${ui.hits ? `<div class="ws-hits">${hits}</div>` : ''}
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','${jsStr(ui.menu === 'new' ? '' : 'new')}')">+ New</button></div>
+      ${menu}
+      <div class="ws-tree" ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','root','')">${wsTreeHtml(obj, '', 0) || '<div class="o-muted">No pages yet.</div>'}</div>
+      <details class="ws-trash"${ui.trash ? ' open' : ''} ontoggle="AssimilisWorld.wsSet('${jsStr(obj.id)}','trash',this.open,true)"><summary>Trash (${trash.length})</summary>
+        ${trash.length ? trash.map((t) => `<div class="book-row"><span class="ws-grow">${escHtml(wsIconOf(t))} ${escHtml(t.title || 'Untitled')}</span>
+          <button class="ws-mini" onclick="AssimilisWorld.wsRestore('${jsStr(obj.id)}','${jsStr(t.id)}')">Restore</button>
+          ${owner ? `<button class="ws-mini" onclick="AssimilisWorld.wsPurge('${jsStr(obj.id)}','${jsStr(t.id)}')">Delete</button>` : ''}</div>`).join('') : '<div class="o-muted">Empty. Pages stay here for 30 days.</div>'}
+      </details>
+    </aside>`;
+  }
+
+  // --- a page of blocks (a doc, or a row's body)
+  function wsBlockView(obj, pg, b, n, print) {
+    const id = obj ? obj.id : null, titles = pg.titles || {};
+    const text = wsInline(b.text, print ? null : id, titles);
+    switch (b.type) {
+      case 'h1': return `<h2 class="ws-h1">${text || '<span class="ws-ph">Heading 1</span>'}</h2>`;
+      case 'h2': return `<h3 class="ws-h2">${text || '<span class="ws-ph">Heading 2</span>'}</h3>`;
+      case 'h3': return `<h4 class="ws-h3">${text || '<span class="ws-ph">Heading 3</span>'}</h4>`;
+      case 'bullet': return `<div class="ws-li"><span class="ws-dot">•</span><div>${text || '&nbsp;'}</div></div>`;
+      case 'number': return `<div class="ws-li"><span class="ws-dot">${n}.</span><div>${text || '&nbsp;'}</div></div>`;
+      case 'todo': return `<div class="ws-li${b.checked ? ' ws-done' : ''}"><input type="checkbox" aria-label="Done" ${b.checked ? 'checked' : ''} ${print ? 'disabled' : `onclick="event.stopPropagation()" onchange="AssimilisWorld.wsCheck('${jsStr(id)}','${jsStr(b.id)}',this.checked)"`}><div>${text || '<span class="ws-ph">To-do</span>'}</div></div>`;
+      case 'quote': return `<blockquote class="ws-quote">${text || '&nbsp;'}</blockquote>`;
+      case 'callout': return `<div class="ws-callout"><span>${escHtml(b.icon || '💡')}</span><div>${text || '&nbsp;'}</div></div>`;
+      case 'toggle': return `<div class="ws-toggle"><button class="ws-caret" aria-label="${b.open ? 'Close' : 'Open'}" ${print ? '' : `onclick="event.stopPropagation();AssimilisWorld.wsFoldBlock('${jsStr(id)}','${jsStr(b.id)}')"`}>${b.open ? '▾' : '▸'}</button><div>${text || '<span class="ws-ph">Toggle</span>'}${b.open || print ? `<div class="ws-toggle-body">${wsInline(b.body, print ? null : id, titles)}</div>` : ''}</div></div>`;
+      case 'code': {
+        // A code block in the "mermaid" language draws as a diagram, with the chat's own renderer (strict mode, cached).
+        const src = String(b.text || '').trim();
+        if (!print && String(b.lang || '').toLowerCase() === 'mermaid' && src) {
+          const svg = mermaidSvgCache.get(mermaidKey(src));
+          return `<div class="ws-diagram aw-mermaid" data-src="${escHtml(src)}"${svg ? ' data-rendered="1"' : ''}>${svg || `<pre class="ws-code">${escHtml(src)}</pre>`}</div>`;
+        }
+        return `<pre class="ws-code"${b.lang ? ` data-lang="${escHtml(b.lang)}"` : ''}><code>${escHtml(b.text || '')}</code></pre>`;
+      }
+      case 'math': return `<div class="ws-math">${b.text ? wsMath(b.text) : '<span class="ws-ph">Maths (TeX)</span>'}</div>`;
+      case 'divider': return '<hr class="ws-hr">';
+      case 'image': return b.url ? `<figure class="ws-fig"><img src="${escHtml(b.url)}" alt="${escHtml(b.text || '')}" loading="lazy" referrerpolicy="no-referrer">${b.text ? `<figcaption>${escHtml(b.text)}</figcaption>` : ''}</figure>` : '<span class="ws-ph">Image: click to give its web address</span>';
+      case 'page': {
+        const t = titles[b.ref] || (wsTitleOf(b.ref) ? { title: wsTitleOf(b.ref) } : null);
+        return t ? (print ? `<div>📄 ${escHtml(t.title)}</div>` : `<button class="ws-link" onclick="event.stopPropagation();AssimilisWorld.wsOpen('${jsStr(id)}','${jsStr(b.ref)}')">📄 ${escHtml(t.title)}</button>`) : '<span class="ws-ph">A page that was deleted</span>';
+      }
+      case 'db': return wsInlineDbHtml(obj, pg, b, print);
+      default: return `<div class="ws-p">${text || (print ? '' : '<span class="ws-ph">Write, or type prompt(todo), prompt(h2), prompt(table)… and Enter</span>')}</div>`;
+    }
+  }
+  function wsInlineDbHtml(obj, pg, b, print) {
+    const d = (pg.inline || {})[b.ref];
+    if (!d) return '<span class="ws-ph">A database that was deleted</span>';
+    const view = (d.views || []).find((v) => v.id === d.result.view) || { order: [], hidden: [] };
+    const props = (view.order || []).map((k) => d.props.find((p) => p.id === k)).filter((p) => p && !(view.hidden || []).includes(p.id)).slice(0, 5);
+    return `<div class="ws-inline-db"><div class="book-row"><b>📊 ${escHtml(d.title || 'Untitled')}</b><span class="o-muted">${d.total} rows</span>
+      ${print ? '' : `<button class="ws-mini" onclick="event.stopPropagation();AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(b.ref)}')">Open</button>`}</div>
+      <div class="ws-scroll"><table class="ws-grid"><thead><tr><th>Name</th>${props.map((p) => `<th>${escHtml(p.name)}</th>`).join('')}</tr></thead>
+      <tbody>${d.rows.map((r) => `<tr><td>${escHtml(r.title || 'Untitled')}</td>${props.map((p) => `<td>${escHtml(wsShow(d, p, r))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  }
+  function wsNumbered(blocks) {
+    const out = []; let n = 0;
+    for (const b of blocks) { n = b.type === 'number' ? n + 1 : 0; out.push(n); }
+    return out;
+  }
+  function wsEditorHtml(obj, pg, b) {
+    const ui = wsUi(obj);
+    const area = (field, ph, cls) => `<textarea class="o-input ws-ed${cls ? ' ' + cls : ''}" id="ws-ed-${escHtml(obj.id)}${field === 'text' ? '' : '-' + field}" rows="1" placeholder="${escHtml(ph)}"
+      oninput="AssimilisWorld.wsInput(event,'${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(field)}')" onkeydown="AssimilisWorld.wsKey(event,'${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(field)}')" onblur="AssimilisWorld.wsBlur('${jsStr(obj.id)}','${jsStr(b.id)}')">${escHtml(b[field] || '')}</textarea>`;
+    let extra = '';
+    if (b.type === 'code') extra = `<input class="o-input proj-narrow" placeholder="Language" aria-label="Language" value="${escHtml(b.lang || '')}" onblur="AssimilisWorld.wsBlur('${jsStr(obj.id)}','${jsStr(b.id)}')" onchange="AssimilisWorld.wsField('${jsStr(obj.id)}','${jsStr(b.id)}','lang',this.value)">`;
+    if (b.type === 'image') extra = `<input class="o-input" placeholder="https://… the picture's web address" aria-label="Picture address" value="${escHtml(b.url || '')}" onblur="AssimilisWorld.wsBlur('${jsStr(obj.id)}','${jsStr(b.id)}')" onchange="AssimilisWorld.wsField('${jsStr(obj.id)}','${jsStr(b.id)}','url',this.value)">`;
+    if (b.type === 'callout') extra = `<input class="o-input proj-narrow" aria-label="Callout icon" maxlength="4" value="${escHtml(b.icon || '💡')}" onblur="AssimilisWorld.wsBlur('${jsStr(obj.id)}','${jsStr(b.id)}')" onchange="AssimilisWorld.wsField('${jsStr(obj.id)}','${jsStr(b.id)}','icon',this.value)">`;
+    const ph = { code: 'Code', math: 'TeX, like e = mc^2', image: 'Caption', toggle: 'Toggle title' }[b.type] || 'Write, or type prompt(todo), prompt(h2), prompt(table)… and Enter. @ links a page.';
+    const mention = ui.mention ? wsMentionHtml(obj) : '';
+    return `<div class="ws-editing ws-t-${escHtml(b.type)}">${extra}${area('text', ph, b.type === 'code' || b.type === 'math' ? 'ws-mono' : '')}
+      ${b.type === 'toggle' ? area('body', 'What shows when it is open', '') : ''}<div class="ws-mentions" id="ws-mn-${escHtml(obj.id)}">${mention}</div></div>`;
+  }
+  function wsMentionHtml(obj) {
+    const ui = wsUi(obj), q = (ui.mention && ui.mention.q || '').toLowerCase();
+    const list = ((wsState && wsState.pages) || []).filter((p) => (p.title || 'Untitled').toLowerCase().includes(q)).slice(0, 6);
+    ui.mentionList = list;
+    return list.length ? list.map((p) => `<button type="button" class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.wsMentionPick('${jsStr(obj.id)}','${jsStr(p.id)}')">${escHtml(wsIconOf(p))} ${escHtml(p.title || 'Untitled')}</button>`).join('') : '';
+  }
+  function wsBlockMenuHtml(obj, pg, b) {
+    const ai = wsState && wsState.ai;
+    return `<div class="ws-pop ws-block-menu" onclick="event.stopPropagation()">
+      <div class="o-muted">Turn into</div><div class="book-row">${WS_TYPES.filter(([t]) => !['page', 'db'].includes(t)).map(([t, l]) => `<button class="ws-mini${t === b.type ? ' on' : ''}" onclick="AssimilisWorld.wsTurn('${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(t)}')">${escHtml(l)}</button>`).join('')}</div>
+      <div class="book-row"><button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','up')">Move up</button><button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','down')">Move down</button>
+        <button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','copy')">Duplicate</button><button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','comment')">Comment</button>
+        <button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','delete')">Delete</button></div>
+      ${ai ? `<div class="o-muted">The model</div><div class="book-row">${WS_AI.map(([a, l]) => `<button class="ws-mini" onclick="AssimilisWorld.wsAi('${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(a)}')">${escHtml(l)}</button>`).join('')}
+        <input class="o-input proj-narrow" id="ws-lang-${escHtml(obj.id)}" placeholder="French" aria-label="Translate into"><button class="ws-mini" onclick="AssimilisWorld.wsAi('${jsStr(obj.id)}','${jsStr(b.id)}','translate')">Translate</button></div>` : ''}
+    </div>`;
+  }
+  function wsInsertMenuHtml(obj, b) {
+    return `<div class="ws-pop" onclick="event.stopPropagation()"><div class="o-muted">Add below</div><div class="book-row">${WS_TYPES.map(([t, l]) => `<button class="ws-mini" onclick="AssimilisWorld.wsInsert('${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(t)}')">${escHtml(l)}</button>`).join('')}</div>
+      <div class="o-muted">Or type prompt(${WS_TYPES.slice(1, 4).map(([t]) => t).join('), prompt(')}), prompt(table)… in a block and press Enter.</div></div>`;
+  }
+  function wsBlocksHtml(obj, pg) {
+    const ui = wsUi(obj), blocks = pg.page.blocks || [], nums = wsNumbered(blocks);
+    const counts = {};
+    for (const c of pg.comments || []) if (c.block) counts[c.block] = (counts[c.block] || 0) + 1;
+    const rows = blocks.map((b, i) => `<div class="ws-block${ui.flash === b.id ? ' ws-flash' : ''}" id="ws-b-${escHtml(obj.id)}-${escHtml(b.id)}" ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','block','${jsStr(b.id)}')">
+        <div class="ws-gutter"><button class="ws-mini" aria-label="Add a block below" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','${jsStr(ui.menu === 'add:' + b.id ? '' : 'add:' + b.id)}')">+</button>
+          <button class="ws-mini ws-grip" draggable="true" aria-label="Block menu, or drag to move" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','block','${jsStr(b.id)}','')" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','${jsStr(ui.menu === 'blk:' + b.id ? '' : 'blk:' + b.id)}')">⋮⋮</button></div>
+        <div class="ws-content" onclick="AssimilisWorld.wsEdit('${jsStr(obj.id)}','${jsStr(b.id)}',event)">${ui.editing === b.id ? wsEditorHtml(obj, pg, b) : wsBlockView(obj, pg, b, nums[i], false)}</div>
+        ${counts[b.id] ? `<button class="ws-mini ws-cnote" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','comments')">💬 ${counts[b.id]}</button>` : ''}
+        ${ui.menu === 'blk:' + b.id ? wsBlockMenuHtml(obj, pg, b) : ''}${ui.menu === 'add:' + b.id ? wsInsertMenuHtml(obj, b) : ''}
+      </div>`).join('');
+    return `<div class="ws-blocks">${rows}<button class="ws-tail" onclick="AssimilisWorld.wsInsert('${jsStr(obj.id)}','','p')">${blocks.length ? '+ Add a block' : 'Click here to start writing'}</button></div>`;
+  }
+  function wsPanelHtml(obj, pg) {
+    const ui = wsUi(obj);
+    if (ui.panel === 'history') {
+      return `<div class="ws-panel"><div class="book-row"><b>Earlier versions</b><button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','')">Close</button></div>
+        ${(pg.history || []).length ? pg.history.map((h) => `<div class="book-row"><span class="ws-grow">${escHtml(new Date(h.at * 1000).toLocaleString())} · ${escHtml(h.title || 'Untitled')}</span>
+          <button class="ws-mini" onclick="AssimilisWorld.wsVersion('${jsStr(obj.id)}','${jsStr(String(h.at))}')">Restore</button></div>`).join('') : '<div class="o-muted">No earlier versions yet. One is kept each time you come back to edit after two minutes.</div>'}</div>`;
+    }
+    if (ui.panel !== 'comments') return '';
+    const blockText = (bid) => { const b = (pg.page.blocks || []).find((x) => x.id === bid); return b ? (b.text || b.type).slice(0, 80) : ''; };
+    const me = (businessCtx && (businessCtx.position || businessCtx.role)) || 'Owner';
+    return `<div class="ws-panel"><div class="book-row"><b>Comments</b><button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','')">Close</button></div>
+      ${(pg.comments || []).map((c) => `<div class="ws-comment">${c.block ? `<div class="o-muted ws-cq">On: ${escHtml(blockText(c.block))}</div>` : ''}
+        <div><b>${escHtml(c.by)}</b> <span class="o-muted">${escHtml(new Date(c.at * 1000).toLocaleString())}</span></div><div>${wsInline(c.text, obj.id, pg.titles)}</div>
+        <div class="book-row">${WS_REACT.map((e) => { const who = (c.reactions || {})[e] || []; return `<button class="ws-mini${who.includes(me) ? ' on' : ''}" title="${escHtml(who.join(', '))}" onclick="AssimilisWorld.wsReact('${jsStr(obj.id)}','${jsStr(c.id)}','${jsStr(e)}')">${e}${who.length ? ' ' + who.length : ''}</button>`; }).join('')}
+          <button class="ws-mini" onclick="AssimilisWorld.wsCommentDel('${jsStr(obj.id)}','${jsStr(c.id)}')">Delete</button></div></div>`).join('') || '<div class="o-muted">No comments yet.</div>'}
+      ${ui.cblock ? `<div class="o-muted">On: ${escHtml(blockText(ui.cblock))} <button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','cblock','')">×</button></div>` : ''}
+      <textarea class="o-input" id="ws-cm-${escHtml(obj.id)}" rows="2" placeholder="Add a comment"></textarea>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.wsComment('${jsStr(obj.id)}')">Comment</button></div></div>`;
+  }
+  function wsHeadHtml(obj, pg) {
+    const p = pg.page, ui = wsUi(obj), owner = !businessCtx || businessCtx.owner;
+    const crumbs = (pg.path || []).map((x) => `<button class="ws-crumb" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(x.id)}')">${escHtml(x.title)}</button>`).join(' / ');
+    const icons = ui.menu === 'icon' ? `<div class="ws-pop"><div class="book-row">${WS_ICONS.map((e) => `<button class="ws-mini" onclick="AssimilisWorld.wsIcon('${jsStr(obj.id)}','${jsStr(e)}')">${e}</button>`).join('')}
+      <button class="ws-mini" onclick="AssimilisWorld.wsIcon('${jsStr(obj.id)}','')">None</button></div></div>` : '';
+    const n = (pg.comments || []).length;
+    const tools = [
+      `<button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','${jsStr(ui.panel === 'comments' ? '' : 'comments')}')">💬 ${n || ''} Comments</button>`,
+      p.kind !== 'database' ? `<button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','${jsStr(ui.panel === 'history' ? '' : 'history')}')">History</button>` : '',
+      p.kind !== 'database' && wsState.ai ? `<button class="ws-mini" onclick="AssimilisWorld.wsAi('${jsStr(obj.id)}','','summarise')">Summarise</button>` : '',
+      `<button class="ws-mini" onclick="AssimilisWorld.wsExport('${jsStr(obj.id)}','md')">Markdown</button>`,
+      p.kind === 'database' ? `<button class="ws-mini" onclick="AssimilisWorld.wsExport('${jsStr(obj.id)}','csv')">CSV</button>` : `<button class="ws-mini" onclick="AssimilisWorld.wsPrint('${jsStr(obj.id)}')">Print / PDF</button>`,
+      p.kind !== 'row' && owner ? `<button class="ws-mini" onclick="AssimilisWorld.wsTemplateSave('${jsStr(obj.id)}')">Save as template</button>` : '',
+      p.kind !== 'row' ? `<button class="ws-mini" onclick="AssimilisWorld.wsMove('${jsStr(obj.id)}','up')">↑</button><button class="ws-mini" onclick="AssimilisWorld.wsMove('${jsStr(obj.id)}','down')">↓</button>${p.parent ? `<button class="ws-mini" onclick="AssimilisWorld.wsMove('${jsStr(obj.id)}','top')">To the top level</button>` : ''}` : '',
+      `<button class="ws-mini" onclick="AssimilisWorld.wsTrash('${jsStr(obj.id)}')">Delete</button>`].join('');
+    return `<div class="ws-crumbs">${p.kind === 'row' && pg.db ? `<button class="ws-crumb" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(pg.db.id)}')">📊 ${escHtml(pg.db.title || 'Untitled')}</button>` : crumbs}</div>
+      <div class="ws-title-row"><button class="ws-icon" aria-label="Change the icon" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','${jsStr(ui.menu === 'icon' ? '' : 'icon')}')">${escHtml(p.icon || (p.kind === 'database' ? '📊' : '📄'))}</button>
+        <input class="ws-title" aria-label="Title" placeholder="Untitled" maxlength="200" value="${escHtml(p.title || '')}" onchange="AssimilisWorld.wsTitle('${jsStr(obj.id)}',this.value)"></div>
+      ${icons}<div class="book-row ws-tools">${tools}</div>`;
+  }
+  function wsFootHtml(obj, pg) {
+        const kids = (pg.children || []).length ? `<div class="ws-foot"><div class="o-muted">Pages inside</div>${pg.children.map((c) => `<button class="ws-link" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(c.id)}')">${escHtml(wsIconOf(c))} ${escHtml(c.title || 'Untitled')}</button>`).join('')}</div>` : '';
+    const back = (pg.backlinks || []).length ? `<div class="ws-foot"><div class="o-muted">Linked from</div>${pg.backlinks.map((c) => `<button class="ws-link" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(c.id)}')">${c.kind === 'row' ? '▫' : c.kind === 'database' ? '📊' : '📄'} ${escHtml(c.title)}</button>`).join('')}</div>` : '';
+    return kids + back;
+  }
+
+  // --- databases
+  function wsShow(d, p, r) {
+    const v = (r.values || {})[p.id];
+    if (p.type === 'created') return new Date(r.created * 1000).toLocaleString();
+    if (p.type === 'edited') return new Date(r.edited * 1000).toLocaleString();
+    if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return '';
+    if (p.type === 'select') return ((p.options || []).find((o) => o.id === v) || {}).name || '';
+    if (p.type === 'multi') return (p.options || []).filter((o) => v.includes(o.id)).map((o) => o.name).join(', ');
+    if (p.type === 'checkbox') return v ? '✓' : '';
+    if (p.type === 'checklist') return `${v.filter((i) => i.done).length}/${v.length}`;
+    if (p.type === 'relation') { const rel = ((d.related || {})[p.relation] || {}).rows || []; return v.map((x) => (rel.find((y) => y.id === x) || {}).title || '…').join(', '); }
+    return String(v);
+  }
+  function wsChip(o) { return o ? `<span class="ws-chip ws-c-${escHtml(o.colour || 'grey')}">${escHtml(o.name)}</span>` : ''; }
+  function wsCellHtml(obj, pg, p, r) {
+    const v = (r.values || {})[p.id];
+    const set = (expr) => `AssimilisWorld.wsCell('${jsStr(obj.id)}','${jsStr(r.id)}','${jsStr(p.id)}',${expr})`;
+    switch (p.type) {
+      case 'text': return `<input class="ws-cell" aria-label="${escHtml(p.name)}" value="${escHtml(v || '')}" onchange="${set('this.value')}">`;
+      case 'number': return `<input class="ws-cell ws-num" type="number" step="any" aria-label="${escHtml(p.name)}" value="${escHtml(v ?? '')}" onchange="${set('this.value')}">`;
+      case 'date': return `<input class="ws-cell" type="date" aria-label="${escHtml(p.name)}" value="${escHtml(v || '')}" onchange="${set('this.value')}">`;
+      case 'url': return `<span class="ws-urlcell"><input class="ws-cell" type="url" aria-label="${escHtml(p.name)}" value="${escHtml(v || '')}" onchange="${set('this.value')}">${v ? `<a href="${escHtml(v)}" target="_blank" rel="noopener noreferrer" aria-label="Open the link">↗</a>` : ''}</span>`;
+      case 'checkbox': return `<input type="checkbox" aria-label="${escHtml(p.name)}" ${v ? 'checked' : ''} onchange="${set('this.checked')}">`;
+      case 'select': return `<select class="ws-cell ws-sel ws-c-${escHtml(((p.options || []).find((o) => o.id === v) || {}).colour || 'none')}" aria-label="${escHtml(p.name)}" onchange="${set('this.value')}">${projOptions((p.options || []).map((o) => [o.id, o.name]), v || '', ' ')}</select>`;
+      case 'multi': {
+        const on = (p.options || []).filter((o) => (v || []).includes(o.id)), off = (p.options || []).filter((o) => !(v || []).includes(o.id));
+        return `<span class="ws-chips">${on.map((o) => `<button class="ws-chip ws-c-${escHtml(o.colour)}" title="Remove" onclick="AssimilisWorld.wsMulti('${jsStr(obj.id)}','${jsStr(r.id)}','${jsStr(p.id)}','${jsStr(o.id)}',false)">${escHtml(o.name)} ×</button>`).join('')}
+          ${off.length ? `<select class="ws-cell ws-add" aria-label="Add to ${escHtml(p.name)}" onchange="AssimilisWorld.wsMulti('${jsStr(obj.id)}','${jsStr(r.id)}','${jsStr(p.id)}',this.value,true)">${projOptions(off.map((o) => [o.id, o.name]), '', '+')}</select>` : ''}</span>`;
+      }
+      default: return `<button class="ws-mini" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">${escHtml(wsShow(pg, p, r) || (p.type === 'created' || p.type === 'edited' ? '' : 'Open'))}</button>`;
+    }
+  }
+  function wsCols(pg, view) {
+    const props = pg.page.props || [];
+    return (view.order || props.map((p) => p.id)).map((k) => props.find((p) => p.id === k)).filter((p) => p && !(view.hidden || []).includes(p.id));
+  }
+  function wsGridHtml(obj, pg, view, rows) {
+    const cols = wsCols(pg, view), res = pg.result || {}, sorted = (view.sorts || []).length > 0;
+    const calc = (k) => {
+      const t = k === 'title' ? 'title' : (pg.page.props.find((p) => p.id === k) || {}).type;
+      const fns = WS_CALCS.filter(([f]) => !f || !WS_CALC_FOR[f] || WS_CALC_FOR[f].includes(t));
+      const val = (res.calcs || {})[k];
+      return `<select class="ws-cell ws-calc" aria-label="Calculation" onchange="AssimilisWorld.wsCalc('${jsStr(obj.id)}','${jsStr(k)}',this.value)">${projOptions(fns, (view.calcs || {})[k] || '')}</select>${val !== undefined && val !== null ? ` <b>${escHtml(String(val))}</b>` : ''}`;
+    };
+    const w = (k) => ({ s: ' class="ws-w-s"', l: ' class="ws-w-l"' })[(view.width || {})[k]] || '';
+    return `<div class="ws-scroll"><table class="ws-grid"><thead><tr><th class="ws-grip-col"></th><th${w('title')}>Name</th>${cols.map((p) => `<th${w(p.id)}><button class="ws-th" onclick="AssimilisWorld.wsProp('${jsStr(obj.id)}','${jsStr(p.id)}')">${escHtml(p.name)}</button></th>`).join('')}
+        <th><button class="ws-th" aria-label="Add a property" onclick="AssimilisWorld.wsProp('${jsStr(obj.id)}','new')">+</button></th></tr></thead>
+      <tbody>${rows.map((r) => `<tr ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}')">
+        <td class="ws-grip-col">${sorted ? '' : `<span class="ws-grip" draggable="true" title="Drag to move" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}','')">⋮⋮</span>`}</td>
+        <td><span class="ws-namecell"><input class="ws-cell ws-name" aria-label="Name" value="${escHtml(r.title || '')}" placeholder="Untitled" onchange="AssimilisWorld.wsRowTitle('${jsStr(obj.id)}','${jsStr(r.id)}',this.value)"><button class="ws-mini" aria-label="Open as a page" title="Open as a page" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">↗</button></span></td>
+        ${cols.map((p) => `<td>${wsCellHtml(obj, pg, p, r)}</td>`).join('')}<td></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td></td><td>${calc('title')}</td>${cols.map((p) => `<td>${calc(p.id)}</td>`).join('')}<td></td></tr></tfoot></table></div>
+      <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.wsRowNew('${jsStr(obj.id)}','','')">+ New row</button>${sorted ? '<span class="o-muted">Rows are sorted, so dragging is off.</span>' : ''}</div>`;
+  }
+  function wsBoardHtml(obj, pg, view, byId) {
+    const cols = wsCols(pg, view).filter((p) => p.id !== view.group).slice(0, 3);
+    const groups = (pg.result || {}).groups || [];
+    if (!view.group) return '<div class="o-muted">A board groups the rows by a select, multi-select or checkbox property. Add one, then pick it in the view settings.</div>';
+    return `<div class="ws-board">${groups.map((g) => {
+      const key = JSON.stringify(g.key);
+      return `<div class="ws-col" ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','col','${jsStr(key)}')">
+        <div class="ws-col-head"><span class="ws-chip ws-c-${escHtml(g.colour || 'grey')}">${escHtml(g.label)}</span><span class="o-muted">${g.rows.length}</span></div>
+        ${g.rows.map((id) => byId[id]).filter(Boolean).map((r) => `<div class="ws-card" draggable="true" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}','${jsStr(key)}')" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">
+          <b>${escHtml(r.icon ? r.icon + ' ' : '')}${escHtml(r.title || 'Untitled')}</b>${cols.map((p) => { const s = wsShow(pg, p, r); return s ? `<div class="o-muted">${escHtml(p.name)}: ${escHtml(s)}</div>` : ''; }).join('')}</div>`).join('')}
+        <button class="ws-mini" onclick="AssimilisWorld.wsRowNew('${jsStr(obj.id)}','${jsStr(view.group)}','${jsStr(key)}')">+ New</button></div>`;
+    }).join('')}</div>`;
+  }
+  function wsCalHtml(obj, pg, view, rows) {
+    const ui = wsUi(obj), prop = (pg.page.props || []).find((p) => p.id === view.date);
+    if (!prop) return '<div class="o-muted">A calendar places the rows by a date property. Add one, then pick it in the view settings.</div>';
+    const month = ui.month || new Date().toISOString().slice(0, 7);
+    const [y, m] = month.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), start = new Date(first);
+    start.setUTCDate(1 - ((first.getUTCDay() + 6) % 7));
+    const dayOf = (r) => prop.type === 'date' ? (r.values || {})[prop.id] : new Date((prop.type === 'created' ? r.created : r.edited) * 1000).toISOString().slice(0, 10);
+    const by = {};
+    for (const r of rows) { const d = dayOf(r); if (d) (by[d] = by[d] || []).push(r); }
+    const today = new Date().toISOString().slice(0, 10), movable = prop.type === 'date';
+    let cells = '';
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start); d.setUTCDate(start.getUTCDate() + i);
+      const iso = d.toISOString().slice(0, 10), inMonth = d.getUTCMonth() === m - 1;
+      cells += `<div class="ws-day${inMonth ? '' : ' ws-out'}${iso === today ? ' ws-today' : ''}" ${movable ? `ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','day','${jsStr(iso)}')"` : ''}>
+        <div class="ws-day-head"><span>${d.getUTCDate()}</span>${movable ? `<button class="ws-mini" aria-label="New row on ${escHtml(iso)}" onclick="AssimilisWorld.wsRowNew('${jsStr(obj.id)}','${jsStr(prop.id)}','${jsStr(JSON.stringify(iso))}')">+</button>` : ''}</div>
+        ${(by[iso] || []).map((r) => `<button class="ws-event" ${movable ? `draggable="true" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}','')"` : ''} onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">${escHtml(r.title || 'Untitled')}</button>`).join('')}</div>`;
+    }
+    const undated = rows.filter((r) => !dayOf(r));
+    const label = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const heads = [1, 2, 3, 4, 5, 6, 7].map((i) => new Date(Date.UTC(2024, 0, i)).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }));
+    return `<div class="book-row"><button class="ws-mini" aria-label="Last month" onclick="AssimilisWorld.wsMonth('${jsStr(obj.id)}',-1)">‹</button><b>${escHtml(label)}</b>
+        <button class="ws-mini" aria-label="Next month" onclick="AssimilisWorld.wsMonth('${jsStr(obj.id)}',1)">›</button><button class="ws-mini" onclick="AssimilisWorld.wsMonth('${jsStr(obj.id)}',0)">Today</button></div>
+      <div class="ws-scroll"><div class="ws-cal">${heads.map((h) => `<div class="ws-dow">${escHtml(h)}</div>`).join('')}${cells}</div></div>
+      ${undated.length ? `<div class="o-muted">No date: ${undated.map((r) => `<button class="ws-event" ${movable ? `draggable="true" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}','')"` : ''} onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">${escHtml(r.title || 'Untitled')}</button>`).join(' ')}</div>` : ''}`;
+  }
+  function wsListHtml(obj, pg, view, rows) {
+    const cols = wsCols(pg, view).slice(0, 4);
+    return `<div class="ws-list">${rows.map((r) => `<button class="ws-card ws-row" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')"><b>${escHtml(r.title || 'Untitled')}</b>
+      ${cols.map((p) => { const s = wsShow(pg, p, r); if (!s) return ''; const o = p.type === 'select' ? (p.options || []).find((x) => x.id === r.values[p.id]) : null; return o ? wsChip(o) : `<span class="o-muted">${escHtml(s)}</span>`; }).join('')}</button>`).join('') || '<div class="o-muted">No rows in this view.</div>'}</div>
+      <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.wsRowNew('${jsStr(obj.id)}','','')">+ New row</button></div>`;
+  }
+  function wsPropPanelHtml(obj, pg) {
+    const ui = wsUi(obj), isNew = ui.prop === 'new';
+    const p = isNew ? { id: '', name: '', type: 'text', options: [] } : (pg.page.props || []).find((x) => x.id === ui.prop);
+    if (!p) return '';
+    const draft = ui.propDraft || (ui.propDraft = { type: p.type, options: (p.options || []).map((o) => Object.assign({}, o)) });
+    const dbs = ((wsState && wsState.pages) || []).filter((x) => x.kind === 'database');
+    const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view) || {};
+    return `<div class="ws-panel"><div class="book-row"><b>${isNew ? 'New property' : 'Property'}</b><button class="ws-mini" onclick="AssimilisWorld.wsProp('${jsStr(obj.id)}','')">Close</button></div>
+      <label>Name <input class="o-input" id="ws-pn-${escHtml(obj.id)}" maxlength="60" value="${escHtml(draft.name !== undefined ? draft.name : p.name)}"></label>
+      <label>Type <select class="ppu-select" aria-label="Type" onchange="AssimilisWorld.wsPropDraft('${jsStr(obj.id)}','type',this.value)">${projOptions(WS_PROP_TYPES, draft.type)}</select></label>
+      ${draft.type === 'select' || draft.type === 'multi' ? `<div class="o-muted">Options</div>${draft.options.map((o, i) => `<div class="book-row"><input class="o-input proj-narrow" aria-label="Option name" value="${escHtml(o.name)}" onchange="AssimilisWorld.wsPropOpt('${jsStr(obj.id)}',${i},'name',this.value)">
+        <select class="ppu-select" aria-label="Colour" onchange="AssimilisWorld.wsPropOpt('${jsStr(obj.id)}',${i},'colour',this.value)">${projOptions(WS_COLOURS.map((c) => [c, c]), o.colour)}</select>${wsChip(o)}
+        <button class="ws-mini" aria-label="Remove this option" onclick="AssimilisWorld.wsPropOpt('${jsStr(obj.id)}',${i},'remove','')">×</button></div>`).join('')}
+        <div class="book-row"><input class="o-input proj-narrow" id="ws-po-${escHtml(obj.id)}" placeholder="New option" aria-label="New option"><button class="ws-mini" onclick="AssimilisWorld.wsPropOpt('${jsStr(obj.id)}',-1,'add','')">Add</button></div>` : ''}
+      ${draft.type === 'relation' ? `<label>Rows of <select class="ppu-select" id="ws-pr-${escHtml(obj.id)}" aria-label="Related database">${projOptions(dbs.map((d) => [d.id, d.title || 'Untitled']), p.relation || '')}</select></label>` : ''}
+      ${!isNew ? `<div class="book-row"><span class="o-muted">In this view:</span><button class="ws-mini" onclick="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}','left')">← Move</button><button class="ws-mini" onclick="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}','right')">Move →</button>
+        <button class="ws-mini" onclick="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}','hide')">Hide</button><select class="ppu-select" aria-label="Width" onchange="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}',this.value)">${projOptions([['m', 'Normal width'], ['s', 'Narrow'], ['l', 'Wide']], (view.width || {})[p.id] || 'm')}</select></div>` : ''}
+      ${!isNew && wsState.ai && ['text', 'number', 'select', 'multi', 'url'].includes(p.type) ? `<div class="book-row"><input class="o-input" id="ws-af-${escHtml(obj.id)}" placeholder="Fill the empty cells with… (the model, 20 rows a press)" aria-label="What the model should fill in"><button class="ws-mini" onclick="AssimilisWorld.wsAiFill('${jsStr(obj.id)}','${jsStr(p.id)}')">Fill with AI</button></div>` : ''}
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.wsPropSave('${jsStr(obj.id)}')">Save</button>${!isNew ? `<button class="o-btn" onclick="AssimilisWorld.wsPropDel('${jsStr(obj.id)}','${jsStr(p.id)}')">Delete property</button>` : ''}</div></div>`;
+  }
+  function wsViewPanelHtml(obj, pg, view) {
+    const props = pg.page.props || [];
+    const all = [['title', 'Name']].concat(props.map((p) => [p.id, p.name]));
+    const typeOf = (k) => k === 'title' ? 'title' : (props.find((p) => p.id === k) || {}).type || 'text';
+    const valueBox = (f, i) => {
+      const t = typeOf(f.prop), p = props.find((x) => x.id === f.prop);
+      if (['empty', 'not_empty', 'checked', 'unchecked', 'all_done', 'not_done'].includes(f.op)) return '';
+      const ch = `onchange="AssimilisWorld.wsFilter('${jsStr(obj.id)}',${i},'value',this.value)"`;
+      if (t === 'select' || t === 'multi') return `<select class="ppu-select" aria-label="Value" ${ch}>${projOptions((p.options || []).map((o) => [o.id, o.name]), f.value, ' ')}</select>`;
+      if (t === 'relation') return `<select class="ppu-select" aria-label="Value" ${ch}>${projOptions((((pg.related || {})[p.relation] || {}).rows || []).map((r) => [r.id, r.title]), f.value, ' ')}</select>`;
+      return `<input class="o-input proj-narrow" aria-label="Value" type="${['date', 'created', 'edited'].includes(t) ? 'date' : t === 'number' ? 'number' : 'text'}" value="${escHtml(f.value || '')}" ${ch}>`;
+    };
+    return `<div class="ws-panel"><div class="book-row"><b>View settings</b><button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','')">Close</button></div>
+      <div class="book-row"><label>Name <input class="o-input proj-narrow" maxlength="60" value="${escHtml(view.name)}" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','name',this.value)"></label>
+        <label>Layout <select class="ppu-select" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','layout',this.value)">${projOptions(WS_LAYOUTS, view.layout)}</select></label>
+        ${view.layout === 'board' ? `<label>Group by <select class="ppu-select" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','group',this.value)">${projOptions(props.filter((p) => ['select', 'multi', 'checkbox'].includes(p.type)).map((p) => [p.id, p.name]), view.group, ' ')}</select></label>` : ''}
+        ${view.layout === 'calendar' ? `<label>Date <select class="ppu-select" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','date',this.value)">${projOptions(props.filter((p) => ['date', 'created', 'edited'].includes(p.type)).map((p) => [p.id, p.name]), view.date, ' ')}</select></label>` : ''}</div>
+      <div class="o-muted">Filters ${(view.filters || []).length > 1 ? `<select class="ppu-select" aria-label="Match" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','match',this.value)">${projOptions([['all', 'all of them'], ['any', 'any of them']], view.match)}</select>` : ''}</div>
+      ${(view.filters || []).map((f, i) => `<div class="book-row"><select class="ppu-select" aria-label="Property" onchange="AssimilisWorld.wsFilter('${jsStr(obj.id)}',${i},'prop',this.value)">${projOptions(all, f.prop)}</select>
+        <select class="ppu-select" aria-label="Test" onchange="AssimilisWorld.wsFilter('${jsStr(obj.id)}',${i},'op',this.value)">${projOptions((WS_FILTER_OPS[typeOf(f.prop)] || []).map((o) => [o, WS_OPS[o]]), f.op)}</select>${valueBox(f, i)}
+        <button class="ws-mini" aria-label="Remove this filter" onclick="AssimilisWorld.wsFilter('${jsStr(obj.id)}',${i},'remove','')">×</button></div>`).join('')}
+      <div class="book-row"><button class="ws-mini" onclick="AssimilisWorld.wsFilter('${jsStr(obj.id)}',-1,'add','')">+ Filter</button></div>
+      <div class="o-muted">Sorts</div>
+      ${(view.sorts || []).map((s, i) => `<div class="book-row"><select class="ppu-select" aria-label="Sort by" onchange="AssimilisWorld.wsSort('${jsStr(obj.id)}',${i},'prop',this.value)">${projOptions(all, s.prop)}</select>
+        <select class="ppu-select" aria-label="Direction" onchange="AssimilisWorld.wsSort('${jsStr(obj.id)}',${i},'dir',this.value)">${projOptions([['asc', 'A → Z, low → high'], ['desc', 'Z → A, high → low']], s.dir)}</select>
+        <button class="ws-mini" aria-label="Remove this sort" onclick="AssimilisWorld.wsSort('${jsStr(obj.id)}',${i},'remove','')">×</button></div>`).join('')}
+      <div class="book-row"><button class="ws-mini" onclick="AssimilisWorld.wsSort('${jsStr(obj.id)}',-1,'add','')">+ Sort</button></div>
+      <div class="o-muted">Properties shown</div><div class="book-row">${props.map((p) => `<label class="ws-check"><input type="checkbox" ${(view.hidden || []).includes(p.id) ? '' : 'checked'} onchange="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}',this.checked ? 'show' : 'hide')">${escHtml(p.name)}</label>`).join('')}</div>
+      <div class="book-row">${(pg.page.views || []).length > 1 ? `<button class="o-btn" onclick="AssimilisWorld.wsViewDel('${jsStr(obj.id)}')">Delete this view</button>` : ''}</div></div>`;
+  }
+  function wsDbHtml(obj, pg) {
+    const ui = wsUi(obj), views = pg.page.views || [], res = pg.result || { rows: [] };
+    const view = views.find((v) => v.id === res.view) || views[0] || { layout: 'grid', order: [], hidden: [] };
+    const byId = {}; for (const r of pg.rows || []) byId[r.id] = r;
+    const rows = (res.rows || []).map((id) => byId[id]).filter(Boolean);
+    const tabs = views.map((v) => `<button class="o-btn${v.id === view.id ? ' on' : ''}" role="tab" aria-selected="${v.id === view.id}" onclick="AssimilisWorld.wsView('${jsStr(obj.id)}','${jsStr(v.id)}')">${({ grid: '▦', board: '▥', calendar: '🗓', list: '☰' })[v.layout] || ''} ${escHtml(v.name)}</button>`).join('');
+    const filtered = (view.filters || []).length, sortedN = (view.sorts || []).length;
+    const layout = view.layout === 'board' ? wsBoardHtml(obj, pg, view, byId) : view.layout === 'calendar' ? wsCalHtml(obj, pg, view, rows) : view.layout === 'list' ? wsListHtml(obj, pg, view, rows) : wsGridHtml(obj, pg, view, rows);
+    return `<div class="proj-views" role="tablist" aria-label="Views">${tabs}<button class="o-btn" onclick="AssimilisWorld.wsViewNew('${jsStr(obj.id)}')">+ View</button>
+        <button class="o-btn${ui.panel === 'view' ? ' on' : ''}" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','${jsStr(ui.panel === 'view' ? '' : 'view')}')">Settings${filtered ? ` · ${filtered} filter${filtered > 1 ? 's' : ''}` : ''}${sortedN ? ` · ${sortedN} sort${sortedN > 1 ? 's' : ''}` : ''}</button>
+        ${view.layout !== 'grid' ? `<button class="o-btn" onclick="AssimilisWorld.wsProp('${jsStr(obj.id)}','new')">+ Property</button>` : ''}</div>
+      ${ui.panel === 'view' ? wsViewPanelHtml(obj, pg, view) : ''}${ui.prop ? wsPropPanelHtml(obj, pg) : ''}
+      <div class="o-muted">${rows.length} of ${(pg.rows || []).length} rows</div>${layout}`;
+  }
+  function wsRowPropsHtml(obj, pg) {
+    const r = Object.assign({}, pg.page), d = Object.assign({}, pg, { page: Object.assign({}, pg.page, { props: pg.db.props }) });
+    return `<div class="ws-props">${(pg.db.props || []).map((p) => {
+      const v = (r.values || {})[p.id];
+      let edit;
+      if (p.type === 'checklist') {
+        const items = v || [];
+        edit = `<div class="ws-checklist">${items.map((it, i) => `<div class="book-row"><input type="checkbox" aria-label="Done" ${it.done ? 'checked' : ''} onchange="AssimilisWorld.wsList('${jsStr(obj.id)}','${jsStr(p.id)}',${i},'done',this.checked)">
+            <input class="o-input" aria-label="Item" value="${escHtml(it.text)}" onchange="AssimilisWorld.wsList('${jsStr(obj.id)}','${jsStr(p.id)}',${i},'text',this.value)"><button class="ws-mini" aria-label="Remove" onclick="AssimilisWorld.wsList('${jsStr(obj.id)}','${jsStr(p.id)}',${i},'remove','')">×</button></div>`).join('')}
+          <input class="o-input" placeholder="Add an item and press Enter" aria-label="New item" onkeydown="if(event.key==='Enter'){AssimilisWorld.wsList('${jsStr(obj.id)}','${jsStr(p.id)}',-1,'add',this.value)}"></div>`;
+      } else if (p.type === 'relation') {
+        const rel = ((pg.related || {})[p.relation] || {}).rows || [];
+        edit = `<div class="ws-rel">${rel.length ? rel.map((x) => `<label class="ws-check"><input type="checkbox" ${(v || []).includes(x.id) ? 'checked' : ''} onchange="AssimilisWorld.wsRelate('${jsStr(obj.id)}','${jsStr(p.id)}','${jsStr(x.id)}',this.checked)">${escHtml(x.title)}</label>`).join('') : '<span class="o-muted">That database has no rows yet.</span>'}</div>`;
+      } else if (p.type === 'created' || p.type === 'edited') {
+        edit = `<span class="o-muted">${escHtml(wsShow(d, p, r))}</span>`;
+      } else edit = wsCellHtml(obj, d, p, r);
+      return `<div class="ws-prop"><span class="o-muted">${escHtml(p.name)}</span><div>${edit}</div></div>`;
+    }).join('')}</div>`;
+  }
+  function wsMainHtml(obj, full) {
+    const ui = wsUi(obj), pg = wsPages.get(obj.wsOpen);
+    if (!obj.wsOpen) return `<div class="ws-empty"><div class="o-muted">Pick a page, or start one.</div><div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','doc','')">📄 New page</button>
+      <button class="o-btn" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','database','')">📊 New database</button><button class="o-btn" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','new')">Templates</button></div></div>`;
+    if (!pg) return '<div class="o-muted">Opening…</div>';
+    const p = pg.page;
+    return `${wsHeadHtml(obj, pg)}${wsPanelHtml(obj, pg)}
+      ${p.kind === 'database' ? wsDbHtml(obj, pg) : `${p.kind === 'row' && pg.db ? wsRowPropsHtml(obj, pg) : ''}${wsBlocksHtml(obj, pg)}`}
+      ${wsFootHtml(obj, pg)}`;
+  }
+  function wsHtml(obj, spec, full) {
+    if (!wsState) return '<div class="o-muted">Loading the workspace…</div>';
+    const ui = wsUi(obj), owner = !businessCtx || businessCtx.owner;
+    if (typeof document !== 'undefined') setTimeout(() => { const el = document.getElementById('body-' + obj.id); if (el) renderChatDiagrams(el); }, 0);
+    return `<div class="proj ws${full ? ' proj-full ws-full' : ''}">
+      ${wsState.error ? `<div class="plug-err">${escHtml(wsState.error)}</div>` : ''}${obj.wsError ? `<div class="plug-err">${escHtml(obj.wsError)}</div>` : ''}
+      <div class="book-row ws-bar"><button class="o-btn ws-side-btn" aria-expanded="${!!ui.side}" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','side',${ui.side ? 'false' : 'true'})">☰ Pages</button>
+        ${obj.wsOpen && wsPages.get(obj.wsOpen) && wsPages.get(obj.wsOpen).dirty ? '<span class="o-muted">Saving…</span>' : ''}</div>
+      <div class="ws-body">${wsSideHtml(obj)}<div class="ws-main">${wsMainHtml(obj, full)}</div></div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+
+  // --- editing: blocks live in the open page's copy and are saved shortly after the last change
+  function wsBlocksOf(obj) { const pg = wsPages.get(obj.wsOpen); return pg && pg.page.kind !== 'database' ? pg : null; }
+  function wsQueue(obj, pid, now) {
+    const pg = wsPages.get(pid); if (!pg) return;
+    pg.dirty = true;
+    clearTimeout(wsTimers.get(pid));
+    const go = async () => {
+      wsTimers.delete(pid);
+      const cur = wsPages.get(pid); if (!cur) return;
+      const sent = JSON.stringify(cur.page.blocks);
+      const r = await wsCall(obj, { op: 'page_save', id: pid, blocks: cur.page.blocks });
+      const after = wsPages.get(pid);
+      if (after && JSON.stringify(after.page.blocks) === sent && !wsTimers.has(pid)) after.dirty = false;
+      if (!r && after) after.dirty = false;
+      if (!wsUi(obj).editing) wsRedraw();
+    };
+    if (now) return go();
+    wsTimers.set(pid, setTimeout(go, 700));
+  }
+  async function wsFlush(obj) {
+    for (const [pid, t] of Array.from(wsTimers)) { clearTimeout(t); wsTimers.delete(pid); const pg = wsPages.get(pid); if (pg) { pg.dirty = true; await wsQueue(obj, pid, true); } }
+  }
+  function wsFocus(obj, field, caret) {
+    // Focus at once, in the same turn as the redraw, so keys typed straight after Enter land in the new block.
+    const el = document.getElementById(`ws-ed-${obj.id}${field && field !== 'text' ? '-' + field : ''}`);
+    if (!el) return;
+    el.focus();
+    const at = caret === 'start' ? 0 : typeof caret === 'number' ? caret : el.value.length;
+    try { el.setSelectionRange(at, at); } catch (_) {}
+    el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px';
+  }
+  function wsEditBlock(obj, bid, caret) {
+    const ui = wsUi(obj);
+    ui.editing = bid; ui.menu = ''; ui.mention = null;
+    refreshObjectBody(obj.id);
+    wsFocus(obj, 'text', caret);
+  }
+  function wsMakeBlock(type) {
+    const b = { id: wsNewId('blk'), type, text: '' };
+    if (type === 'todo') b.checked = false;
+    if (type === 'callout') b.icon = '💡';
+    if (type === 'toggle') { b.body = ''; b.open = true; }
+    if (type === 'code') b.lang = '';
+    if (type === 'image') b.url = '';
+    return b;
+  }
+  async function wsSpecialBlock(obj, pg, b, type) {
+    // A sub-page or an inline database is made first, then the block points at it.
+    const parent = pg.page.kind === 'doc' ? pg.page.id : '';
+    const r = await wsCall(obj, { op: 'page_new', kind: type === 'db' ? 'database' : 'doc', parent });
+    if (!r || !r.id) return false;
+    Object.keys(b).forEach((k) => { if (k !== 'id') delete b[k]; });
+    b.type = type; b.ref = r.id;
+    (pg.titles = pg.titles || {})[r.id] = { title: '', kind: type === 'db' ? 'database' : 'doc' };
+    if (type === 'db') { await wsQueue(obj, pg.page.id, true); await wsOpenFull(obj, pg.page.id); }
+    return true;
+  }
+  PLUG_NATIVE.workspace = {
+    html: wsHtml,
+    report: () => {
+      const pages = (wsState && wsState.pages) || [];
+      const depth = (p) => { let d = 0, cur = p; while (cur && cur.parent && d < 8) { cur = pages.find((x) => x.id === cur.parent); d++; } return d; };
+      return pages.slice(0, 60).map((p) => `${'  '.repeat(depth(p))}${p.kind === 'database' ? 'Database' : 'Page'}: ${p.title || 'Untitled'}`).join('\n');
+    },
+    mount: (obj) => wsLoad().then(async () => {
+      if (!obj.wsOpen) { const first = ((wsState && wsState.pages) || []).find((p) => !p.parent); if (first) obj.wsOpen = first.id; }
+      if (obj.wsOpen) await wsOpenFull(obj, obj.wsOpen);
+      refreshObjectBody(obj.id);
+    })
+  };
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -20194,6 +20764,577 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     bookSave(objId) { return bookSave(objId); },
     bookSet(objId, bookingId, status) { const o = getObject(objId); if (o && ['confirmed', 'declined', 'cancelled'].includes(status)) bookCall(o, { op: 'set_booking', id: bookingId, status }, { confirmed: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }[status]); },
     bookCopy(objId, typeId) { return bookCopy(objId, typeId); },
+    // The workspace (AppFlowy · assimilated)
+    wsSet(objId, key, value, quiet) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o);
+      ui[key] = value;
+      if (key === 'panel' && value !== 'comments') ui.cblock = '';
+      if (key === 'menu' && value) ui.editing = '';
+      if (!quiet) refreshObjectBody(objId);
+    },
+    wsFold(objId, id) {
+      const o = getObject(objId); if (!o) return;
+      const c = wsUi(o).collapsed;
+      if (c.has(id)) c.delete(id); else c.add(id);
+      refreshObjectBody(objId);
+    },
+    async wsOpen(objId, id, block) {
+      const o = getObject(objId); if (!o || !id) return;
+      await wsFlush(o);
+      const ui = wsUi(o);
+      Object.assign(ui, { editing: '', menu: '', prop: '', propDraft: null, mention: null, side: false, flash: block || '' });
+      if (ui.panel === 'view' || ui.panel === 'history') ui.panel = '';
+      o.wsOpen = id;
+      refreshObjectBody(objId);
+      await wsOpenFull(o, id);
+      refreshObjectBody(objId); saveWorld();
+      if (block) requestAnimationFrame(() => {
+        const el = document.getElementById(`ws-b-${o.id}-${block}`);
+        if (el) el.scrollIntoView({ block: 'center' });
+        setTimeout(() => { if (ui.flash === block) { ui.flash = ''; refreshObjectBody(objId); } }, 2500);
+      });
+    },
+    async wsNew(objId, kind, parent) {
+      const o = getObject(objId); if (!o) return;
+      await wsFlush(o);
+      const r = await wsCall(o, { op: 'page_new', kind, parent: parent || '' });
+      if (!r || !r.id) return;
+      if (parent) wsUi(o).collapsed.delete(parent);
+      wsUi(o).menu = '';
+      await AssimilisWorld.wsOpen(objId, r.id);
+      requestAnimationFrame(() => { const t = document.querySelector(`#body-${CSS.escape(objId)} .ws-title`); if (t) t.focus(); });
+    },
+    async wsTemplate(objId, tpl) {
+      const o = getObject(objId); if (!o) return;
+      const r = await wsCall(o, { op: 'page_new', template: tpl }, 'Made from the template');
+      if (r && r.id) { wsUi(o).menu = ''; await AssimilisWorld.wsOpen(objId, r.id); }
+    },
+    async wsTemplateDel(objId, tpl) {
+      const o = getObject(objId); if (!o) return;
+      if (await wsCall(o, { op: 'template_delete', id: tpl }, 'Template deleted')) refreshObjectBody(objId);
+    },
+    async wsImport(objId, input, kind) {
+      const o = getObject(objId), file = input && input.files && input.files[0];
+      if (!o || !file) return;
+      input.value = '';
+      if (file.size > 5 * 1024 * 1024) { o.wsError = 'That file is over 5 MB.'; wsRedraw(); return; }
+      const text = await file.text(), title = file.name.replace(/\.[^.]+$/, '');
+      const r = await wsCall(o, kind === 'csv' ? { op: 'import_csv', csv: text, title } : { op: 'import_md', markdown: text, title }, 'Imported');
+      if (r && r.id) { wsUi(o).menu = ''; await AssimilisWorld.wsOpen(objId, r.id); }
+    },
+    wsSearch(objId, q) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o);
+      ui.q = q;
+      clearTimeout(ui.qTimer);
+      ui.qTimer = setTimeout(async () => {
+        if (String(q).trim().length < 2) ui.hits = null;
+        else {
+          try { ui.hits = (await assimilisApi('/api/world/workspace', { op: 'search', q })).hits || []; } catch (e) { o.wsError = e.message || String(e); }
+        }
+        if (ui.q !== q) return;
+        const had = document.activeElement && document.activeElement.id === `ws-q-${o.id}`;
+        refreshObjectBody(objId);
+        if (had) { const el = document.getElementById(`ws-q-${o.id}`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+      }, 250);
+    },
+    async wsTitle(objId, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      pg.page.title = value;
+      const r = await wsCall(o, pg.page.kind === 'row' ? { op: 'row_save', id: pg.page.id, title: value } : { op: 'page_save', id: pg.page.id, title: value });
+      if (r) refreshObjectBody(objId);
+    },
+    async wsIcon(objId, icon) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      wsUi(o).menu = '';
+      pg.page.icon = icon;
+      await wsCall(o, { op: 'page_save', id: pg.page.id, icon });
+      refreshObjectBody(objId);
+    },
+    wsEdit(objId, bid, event) {
+      const o = getObject(objId); if (!o) return;
+      if (event && event.target && event.target.closest && event.target.closest('a,button,input,select,textarea')) return;
+      const ui = wsUi(o), pg = wsBlocksOf(o);
+      if (!pg || ui.editing === bid) return;
+      const b = (pg.page.blocks || []).find((x) => x.id === bid);
+      if (!b || ['divider', 'page', 'db'].includes(b.type)) { ui.menu = ''; refreshObjectBody(objId); return; }
+      wsEditBlock(o, bid);
+    },
+    wsInput(event, objId, bid, field) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const ui = wsUi(o), b = pg.page.blocks.find((x) => x.id === bid), el = event.target;
+      if (!b) return;
+      b[field] = el.value;
+      el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px';
+      if (field === 'text' && b.type === 'p') {
+        const rules = [[/^### /, 'h3'], [/^## /, 'h2'], [/^# /, 'h1'], [/^[-*] /, 'bullet'], [/^1[.)] /, 'number'], [/^\[ ?\] /, 'todo'], [/^> /, 'quote']];
+        const hit = rules.find(([re]) => re.test(el.value));
+        if (hit) {
+          Object.assign(b, wsMakeBlock(hit[1]), { id: b.id, text: el.value.replace(hit[0], '') });
+          wsQueue(o, pg.page.id);
+          wsEditBlock(o, bid);
+          return;
+        }
+      }
+      const caret = el.selectionStart || 0, m = /(^|\s)@([^\s@\]\[()]{0,30})$/.exec(el.value.slice(0, caret));
+      const box = document.getElementById(`ws-mn-${o.id}`);
+      if (m) { ui.mention = { q: m[2], at: caret - m[2].length - 1, field }; if (box) box.innerHTML = wsMentionHtml(o); }
+      else if (ui.mention) { ui.mention = null; if (box) box.innerHTML = ''; }
+      wsQueue(o, pg.page.id);
+    },
+    async wsKey(event, objId, bid, field) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const ui = wsUi(o), blocks = pg.page.blocks, i = blocks.findIndex((x) => x.id === bid), b = blocks[i], el = event.target;
+      if (!b) return;
+      if (ui.mention && (ui.mentionList || []).length && (event.key === 'Enter' || event.key === 'Tab')) {
+        event.preventDefault(); AssimilisWorld.wsMentionPick(objId, ui.mentionList[0].id); return;
+      }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); ui.mention = null; ui.editing = ''; wsQueue(o, pg.page.id, true); refreshObjectBody(objId); return; }
+      const textual = (x) => x && !['divider', 'image', 'page', 'db'].includes(x.type);
+      const at0 = el.selectionStart === 0 && el.selectionEnd === 0, atEnd = el.selectionStart === el.value.length;
+      if (field === 'text' && event.key === 'ArrowUp' && at0) { const prev = blocks.slice(0, i).reverse().find(textual); if (prev) { event.preventDefault(); wsEditBlock(o, prev.id); } return; }
+      if (field === 'text' && event.key === 'ArrowDown' && atEnd) { const next = blocks.slice(i + 1).find(textual); if (next) { event.preventDefault(); wsEditBlock(o, next.id, 'start'); } return; }
+      if (field !== 'text') return;
+      if (event.key === 'Backspace' && at0) {
+        if (!['p', 'code', 'math'].includes(b.type)) { event.preventDefault(); Object.assign(b, { type: 'p' }); wsQueue(o, pg.page.id); wsEditBlock(o, bid, 'start'); return; }
+        const prev = blocks[i - 1];
+        if (!prev) return;
+        event.preventDefault();
+        if (textual(prev) && !['code', 'math'].includes(prev.type)) {
+          const join = (prev.text || '').length;
+          prev.text = (prev.text || '') + (b.text || '');
+          blocks.splice(i, 1);
+          wsQueue(o, pg.page.id);
+          wsEditBlock(o, prev.id, join);
+        } else if (!b.text) {
+          blocks.splice(i, 1); ui.editing = ''; wsQueue(o, pg.page.id); refreshObjectBody(objId);
+        }
+        return;
+      }
+      if (event.key !== 'Enter' || event.shiftKey) return;
+      if (['code', 'math'].includes(b.type) && !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      const raw = el.value.trim();
+      const cmd = /^prompt\(\s*["']?([a-z0-9]+)["']?\s*\)$/i.exec(raw);
+      if (cmd || ['```', '---', '$$'].includes(raw)) {
+        const type = cmd ? WS_PROMPTS[cmd[1].toLowerCase()] : { '```': 'code', '---': 'divider', '$$': 'math' }[raw];
+        if (!type) { toast(`prompt(${cmd[1]}) isn't a block here. Try prompt(todo), prompt(h2), prompt(code) or prompt(table).`); return; }
+        if (type === 'page' || type === 'db') {
+          b.text = '';
+          if (await wsSpecialBlock(o, pg, b, type)) { ui.editing = ''; wsQueue(o, pg.page.id, true); refreshObjectBody(objId); }
+          return;
+        }
+        Object.assign(b, wsMakeBlock(type), { id: b.id });
+        if (type === 'divider') { const nb = wsMakeBlock('p'); blocks.splice(i + 1, 0, nb); wsQueue(o, pg.page.id); wsEditBlock(o, nb.id); return; }
+        wsQueue(o, pg.page.id);
+        wsEditBlock(o, bid);
+        return;
+      }
+      if (['bullet', 'number', 'todo', 'quote'].includes(b.type) && !raw) {
+        Object.assign(b, { type: 'p' }); delete b.checked; wsQueue(o, pg.page.id); wsEditBlock(o, bid); return;
+      }
+      const caret = el.selectionStart, before = el.value.slice(0, caret), after = el.value.slice(el.selectionEnd);
+      if (b.type !== 'code' && b.type !== 'math') b.text = before;
+      const nb = wsMakeBlock(['bullet', 'number', 'todo'].includes(b.type) ? b.type : 'p');
+      nb.text = b.type === 'code' || b.type === 'math' ? '' : after;
+      blocks.splice(i + 1, 0, nb);
+      wsQueue(o, pg.page.id);
+      wsEditBlock(o, nb.id, 'start');
+    },
+    wsBlur(objId, bid) {
+      const o = getObject(objId); if (!o) return;
+      setTimeout(() => {
+        const ui = wsUi(o);
+        if (ui.editing !== bid) return;
+        const box = document.getElementById(`ws-b-${o.id}-${bid}`), a = document.activeElement;
+        if (box && a && box.contains(a)) return;
+        ui.editing = ''; ui.mention = null;
+        if (o.wsOpen) wsQueue(o, o.wsOpen, true);
+        refreshObjectBody(objId);
+      }, 150);
+    },
+    wsField(objId, bid, field, value) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const b = pg.page.blocks.find((x) => x.id === bid); if (!b) return;
+      b[field] = field === 'url' ? (/^https?:\/\//i.test(String(value).trim()) ? String(value).trim() : '') : value;
+      wsQueue(o, pg.page.id);
+    },
+    wsCheck(objId, bid, checked) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const b = pg.page.blocks.find((x) => x.id === bid); if (!b) return;
+      b.checked = !!checked;
+      wsQueue(o, pg.page.id, true);
+      refreshObjectBody(objId);
+    },
+    wsFoldBlock(objId, bid) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const b = pg.page.blocks.find((x) => x.id === bid); if (!b) return;
+      b.open = !b.open;
+      wsQueue(o, pg.page.id);
+      refreshObjectBody(objId);
+    },
+    wsTurn(objId, bid, type) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const i = pg.page.blocks.findIndex((x) => x.id === bid); if (i < 0) return;
+      const old = pg.page.blocks[i];
+      pg.page.blocks[i] = Object.assign(wsMakeBlock(type), { id: old.id, text: old.text || '' }, type === 'toggle' && old.body ? { body: old.body } : {});
+      wsUi(o).menu = '';
+      wsQueue(o, pg.page.id);
+      if (['divider'].includes(type)) refreshObjectBody(objId); else wsEditBlock(o, bid);
+    },
+    wsBlockAct(objId, bid, act) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const ui = wsUi(o), blocks = pg.page.blocks, i = blocks.findIndex((x) => x.id === bid); if (i < 0) return;
+      ui.menu = '';
+      if (act === 'up' && i > 0) [blocks[i - 1], blocks[i]] = [blocks[i], blocks[i - 1]];
+      else if (act === 'down' && i < blocks.length - 1) [blocks[i + 1], blocks[i]] = [blocks[i], blocks[i + 1]];
+      else if (act === 'copy') blocks.splice(i + 1, 0, Object.assign(JSON.parse(JSON.stringify(blocks[i])), { id: wsNewId('blk') }));
+      else if (act === 'delete') blocks.splice(i, 1);
+      else if (act === 'comment') { ui.panel = 'comments'; ui.cblock = bid; refreshObjectBody(objId); requestAnimationFrame(() => { const t = document.getElementById(`ws-cm-${o.id}`); if (t) t.focus(); }); return; }
+      wsQueue(o, pg.page.id, true);
+      refreshObjectBody(objId);
+    },
+    async wsInsert(objId, after, type) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const blocks = pg.page.blocks, i = after ? blocks.findIndex((x) => x.id === after) : blocks.length - 1;
+      const nb = wsMakeBlock(type === 'page' || type === 'db' ? 'p' : type);
+      blocks.splice(i + 1, 0, nb);
+      wsUi(o).menu = '';
+      if (type === 'page' || type === 'db') {
+        if (!(await wsSpecialBlock(o, pg, nb, type))) blocks.splice(blocks.indexOf(nb), 1);
+        wsQueue(o, pg.page.id, true); refreshObjectBody(objId); return;
+      }
+      wsQueue(o, pg.page.id);
+      if (type === 'divider') { refreshObjectBody(objId); return; }
+      wsEditBlock(o, nb.id);
+    },
+    wsMentionPick(objId, pageId) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const ui = wsUi(o), m = ui.mention; if (!m) return;
+      const b = pg.page.blocks.find((x) => x.id === ui.editing); if (!b) return;
+      const el = document.getElementById(`ws-ed-${o.id}${m.field === 'text' ? '' : '-' + m.field}`); if (!el) return;
+      const caret = el.selectionStart, label = (wsTitleOf(pageId) || 'Untitled').replace(/[[\]\n]/g, '');
+      const ins = `@[${label}](${pageId}) `;
+      el.value = el.value.slice(0, m.at) + ins + el.value.slice(caret);
+      b[m.field] = el.value;
+      ui.mention = null;
+      const box = document.getElementById(`ws-mn-${o.id}`); if (box) box.innerHTML = '';
+      el.focus(); el.setSelectionRange(m.at + ins.length, m.at + ins.length);
+      wsQueue(o, pg.page.id);
+    },
+    async wsAi(objId, bid, action) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const lang = (document.getElementById(`ws-lang-${o.id}`) || {}).value || '';
+      if (action === 'translate' && !lang.trim()) { toast('Type the language to translate into first.'); return; }
+      await wsFlush(o);
+      const blocks = pg.page.blocks, block = bid || (blocks.length ? blocks[blocks.length - 1].id : '');
+      wsUi(o).menu = ''; wsUi(o).editing = '';
+      toast('Asking the model…');
+      const r = await wsCall(o, { op: 'ai', id: pg.page.id, block, action, language: lang }, 'The model wrote in the page. History has the version before.');
+      if (r) refreshObjectBody(objId);
+    },
+    async wsComment(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const ui = wsUi(o), el = document.getElementById(`ws-cm-${o.id}`), text = el ? el.value : '';
+      const by = (businessCtx && (businessCtx.position || businessCtx.role)) || 'Owner';
+      const r = await wsCall(o, { op: 'comment_add', page: pg.page.id, block: ui.cblock || '', text, by });
+      if (r) { ui.cblock = ''; refreshObjectBody(objId); }
+    },
+    async wsReact(objId, cid, emoji) {
+      const o = getObject(objId); if (!o) return;
+      const by = (businessCtx && (businessCtx.position || businessCtx.role)) || 'Owner';
+      if (await wsCall(o, { op: 'react', id: cid, emoji, by })) refreshObjectBody(objId);
+    },
+    async wsCommentDel(objId, cid) {
+      const o = getObject(objId); if (!o) return;
+      if (await wsCall(o, { op: 'comment_delete', id: cid })) refreshObjectBody(objId);
+    },
+    async wsVersion(objId, at) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      await wsFlush(o);
+      if (await wsCall(o, { op: 'history_restore', id: pg.page.id, at: Number(at) }, 'Restored. The version it replaced is in History too.')) refreshObjectBody(objId);
+    },
+    async wsExport(objId, kind) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      await wsFlush(o);
+      const r = await wsCall(o, kind === 'csv' ? { op: 'export_csv', db: pg.page.id, view: wsViewOf(o, pg.page.id) } : { op: 'export_md', id: pg.page.id });
+      const text = r && (kind === 'csv' ? r.csv : r.markdown);
+      if (typeof text !== 'string') return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: kind === 'csv' ? 'text/csv' : 'text/markdown' }));
+      a.download = ((pg.page.title || 'page').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'page') + (kind === 'csv' ? '.csv' : '.md');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+    async wsPrint(objId) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      await wsFlush(o);
+      const nums = wsNumbered(pg.page.blocks || []);
+      const body = (pg.page.blocks || []).map((b, i) => wsBlockView(null, pg, b, nums[i], true)).join('\n');
+      const f = document.createElement('iframe');
+      f.className = 'ws-print-frame'; f.setAttribute('aria-hidden', 'true');
+      f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${escHtml(pg.page.title || 'Page')}</title><style>body{font:15px/1.55 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}pre{white-space:pre-wrap;background:rgba(0,0,0,.05);padding:.6rem;border-radius:6px}blockquote{border-left:3px solid currentColor;margin:0;padding-left:.8rem;opacity:.85}.ws-li,.ws-callout,.ws-toggle{display:flex;gap:.5rem}.ws-callout{padding:.6rem;border:1px solid rgba(0,0,0,.2);border-radius:6px}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid rgba(0,0,0,.25);padding:.2rem .4rem}.ws-ph{display:none}</style></head><body><h1>${escHtml((pg.page.icon ? pg.page.icon + ' ' : '') + (pg.page.title || 'Untitled'))}</h1>${body}</body></html>`;
+      f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) {} setTimeout(() => f.remove(), 60000); };
+      document.body.appendChild(f);
+    },
+    async wsTemplateSave(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      await wsFlush(o);
+      if (await wsCall(o, { op: 'template_save', id: pg.page.id, name: pg.page.title || 'Template' }, 'Saved as a template: it is under + New')) refreshObjectBody(objId);
+    },
+    async wsMove(objId, dir) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const me = wsState.pages.find((p) => p.id === pg.page.id); if (!me) return;
+      const sibs = wsState.pages.filter((p) => (p.parent || '') === (me.parent || '')), i = sibs.findIndex((p) => p.id === me.id);
+      let body;
+      if (dir === 'top') body = { parent: '', before: '' };
+      else if (dir === 'up') { if (i <= 0) return; body = { parent: me.parent || '', before: sibs[i - 1].id }; }
+      else { if (i >= sibs.length - 1) return; body = { parent: me.parent || '', before: (sibs[i + 2] || {}).id || '' }; }
+      if (await wsCall(o, Object.assign({ op: 'page_move', id: me.id }, body))) { await wsOpenFull(o, me.id); refreshObjectBody(objId); }
+    },
+    async wsTrash(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      await wsFlush(o);
+      const r = await wsCall(o, { op: 'page_trash', id: pg.page.id }, 'Moved to the trash. It stays there for 30 days.');
+      if (!r) return;
+      wsPages.delete(pg.page.id);
+      const back = pg.page.kind === 'row' ? pg.page.parent : ((pg.path || []).slice(-1)[0] || {}).id;
+      o.wsOpen = '';
+      if (back) await AssimilisWorld.wsOpen(objId, back); else { refreshObjectBody(objId); saveWorld(); }
+    },
+    async wsRestore(objId, id) {
+      const o = getObject(objId); if (!o) return;
+      const r = await wsCall(o, { op: 'page_restore', id }, 'Restored');
+      if (r) await AssimilisWorld.wsOpen(objId, r.id || id);
+    },
+    async wsPurge(objId, id) {
+      const o = getObject(objId); if (!o) return;
+      if (!confirm('Delete this page and everything in it for good? This cannot be undone.')) return;
+      if (await wsCall(o, { op: 'page_purge', id }, 'Deleted for good')) refreshObjectBody(objId);
+    },
+    wsDrag(event, objId, kind, id, from) {
+      const o = getObject(objId); if (!o) return;
+      event.stopPropagation();
+      try { event.dataTransfer.setData('text/plain', id); event.dataTransfer.effectAllowed = 'move'; } catch (_) {}
+      wsUi(o).drag = { kind, id, from };
+    },
+    wsDragOver(event) { event.preventDefault(); },
+    async wsDrop(event, objId, kind, target) {
+      const o = getObject(objId); if (!o) return;
+      event.preventDefault(); event.stopPropagation();
+      const ui = wsUi(o), drag = ui.drag; ui.drag = null;
+      if (!drag || drag.id === target) return;
+      const rect = event.currentTarget.getBoundingClientRect(), upper = event.clientY < rect.top + rect.height * (kind === 'page' ? 0.35 : 0.5);
+      if (drag.kind === 'page' && (kind === 'page' || kind === 'root')) {
+        const t = kind === 'page' ? wsState.pages.find((p) => p.id === target) : null;
+        let body;
+        if (!t) body = { parent: '', before: '' };
+        else if (!upper && t.kind === 'doc') { body = { parent: t.id, before: '' }; ui.collapsed.delete(t.id); }
+        else {
+          const sibs = wsState.pages.filter((p) => (p.parent || '') === (t.parent || '') && p.id !== drag.id), i = sibs.findIndex((p) => p.id === t.id);
+          body = { parent: t.parent || '', before: upper ? t.id : ((sibs[i + 1] || {}).id || '') };
+        }
+        if (await wsCall(o, Object.assign({ op: 'page_move', id: drag.id }, body))) refreshObjectBody(objId);
+        return;
+      }
+      const pg = wsPages.get(o.wsOpen); if (!pg) return;
+      if (drag.kind === 'block' && kind === 'block') {
+        const blocks = pg.page.blocks, from = blocks.findIndex((b) => b.id === drag.id); if (from < 0) return;
+        const [b] = blocks.splice(from, 1);
+        const to = blocks.findIndex((x) => x.id === target);
+        blocks.splice(upper ? to : to + 1, 0, b);
+        wsQueue(o, pg.page.id, true); refreshObjectBody(objId); return;
+      }
+      if (drag.kind !== 'row') return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view) || {};
+      if (kind === 'row') {
+        const order = (pg.result || {}).rows || [], ids = order.filter((x) => x !== drag.id), i = ids.indexOf(target);
+        const r = await wsCall(o, { op: 'row_move', id: drag.id, before: upper ? target : (ids[i + 1] || ''), view: wsViewOf(o, pg.page.id) });
+        if (r) refreshObjectBody(objId);
+      } else if (kind === 'col') {
+        const prop = (pg.page.props || []).find((p) => p.id === view.group); if (!prop) return;
+        const key = JSON.parse(target), from = drag.from ? JSON.parse(drag.from) : null;
+        const row = (pg.rows || []).find((r) => r.id === drag.id); if (!row) return;
+        let value = key;
+        if (prop.type === 'multi') value = ((row.values || {})[prop.id] || []).filter((x) => x !== from).concat(key && !((row.values || {})[prop.id] || []).includes(key) ? [key] : []);
+        else if (prop.type === 'select') value = key || '';
+        await AssimilisWorld.wsCell(objId, drag.id, prop.id, value);
+      } else if (kind === 'day') {
+        await AssimilisWorld.wsCell(objId, drag.id, view.date, target);
+      }
+    },
+    async wsView(objId, viewId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      o.wsViews = Object.assign({}, o.wsViews, { [pg.page.id]: viewId });
+      wsUi(o).prop = '';
+      await wsOpenFull(o, pg.page.id);
+      refreshObjectBody(objId); saveWorld();
+    },
+    async wsViewNew(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const r = await wsCall(o, { op: 'view_save', db: pg.page.id, view: { name: `View ${(pg.page.views || []).length + 1}`, layout: 'grid' } });
+      if (r && r.view) { o.wsViews = Object.assign({}, o.wsViews, { [pg.page.id]: r.view.id }); wsUi(o).panel = 'view'; refreshObjectBody(objId); saveWorld(); }
+    },
+    async wsViewPatch(objId, patch) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return null;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return null;
+      const r = await wsCall(o, { op: 'view_save', db: pg.page.id, view: Object.assign({ id: view.id }, patch) });
+      if (r) refreshObjectBody(objId);
+      return r;
+    },
+    wsViewSet(objId, field, value) { return AssimilisWorld.wsViewPatch(objId, { [field]: value }); },
+    wsFilter(objId, i, field, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return;
+      const list = JSON.parse(JSON.stringify(view.filters || []));
+      const typeOf = (k) => k === 'title' ? 'title' : ((pg.page.props || []).find((p) => p.id === k) || {}).type || 'text';
+      if (field === 'add') list.push({ prop: 'title', op: 'contains', value: '' });
+      else if (field === 'remove') list.splice(i, 1);
+      else if (list[i]) {
+        list[i][field] = value;
+        if (field === 'prop') { list[i].op = (WS_FILTER_OPS[typeOf(value)] || ['contains'])[0]; list[i].value = ''; }
+      }
+      return AssimilisWorld.wsViewPatch(objId, { filters: list });
+    },
+    wsSort(objId, i, field, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return;
+      const list = JSON.parse(JSON.stringify(view.sorts || []));
+      if (field === 'add') list.push({ prop: 'title', dir: 'asc' });
+      else if (field === 'remove') list.splice(i, 1);
+      else if (list[i]) list[i][field] = value;
+      return AssimilisWorld.wsViewPatch(objId, { sorts: list });
+    },
+    wsCol(objId, propId, act) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return;
+      const order = (view.order || []).slice(), hidden = new Set(view.hidden || []), width = Object.assign({}, view.width);
+      const i = order.indexOf(propId);
+      if (act === 'left' && i > 0) [order[i - 1], order[i]] = [order[i], order[i - 1]];
+      else if (act === 'right' && i >= 0 && i < order.length - 1) [order[i + 1], order[i]] = [order[i], order[i + 1]];
+      else if (act === 'hide') { hidden.add(propId); wsUi(o).prop = ''; }
+      else if (act === 'show') hidden.delete(propId);
+      else if (['s', 'm', 'l'].includes(act)) { if (act === 'm') delete width[propId]; else width[propId] = act; }
+      return AssimilisWorld.wsViewPatch(objId, { order, hidden: Array.from(hidden), width });
+    },
+    wsCalc(objId, key, fn) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return;
+      const calcs = Object.assign({}, view.calcs);
+      if (fn) calcs[key] = fn; else delete calcs[key];
+      return AssimilisWorld.wsViewPatch(objId, { calcs });
+    },
+    async wsViewDel(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const r = await wsCall(o, { op: 'view_delete', db: pg.page.id, id: (pg.result || {}).view });
+      if (r) { o.wsViews = Object.assign({}, o.wsViews, { [pg.page.id]: '' }); wsUi(o).panel = ''; await wsOpenFull(o, pg.page.id); refreshObjectBody(objId); saveWorld(); }
+    },
+    wsProp(objId, propId) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o);
+      ui.prop = ui.prop === propId ? '' : propId; ui.propDraft = null; ui.panel = '';
+      refreshObjectBody(objId);
+    },
+    wsPropKeepName(o) {
+      const ui = wsUi(o), el = document.getElementById(`ws-pn-${o.id}`);
+      if (el && ui.propDraft) ui.propDraft.name = el.value;
+    },
+    wsPropDraft(objId, field, value) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o); if (!ui.propDraft) return;
+      AssimilisWorld.wsPropKeepName(o);
+      ui.propDraft[field] = value;
+      refreshObjectBody(objId);
+    },
+    wsPropOpt(objId, i, field, value) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o), d = ui.propDraft; if (!d) return;
+      AssimilisWorld.wsPropKeepName(o);
+      if (field === 'add') {
+        const el = document.getElementById(`ws-po-${o.id}`), name = el ? el.value.trim() : '';
+        if (!name) return;
+        d.options.push({ name, colour: WS_COLOURS[d.options.length % WS_COLOURS.length] });
+      } else if (field === 'remove') d.options.splice(i, 1);
+      else if (d.options[i]) d.options[i][field] = value;
+      refreshObjectBody(objId);
+    },
+    async wsPropSave(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const ui = wsUi(o), d = ui.propDraft || {};
+      AssimilisWorld.wsPropKeepName(o);
+      const prop = { name: d.name || '', type: d.type || 'text', options: d.options || [] };
+      if (ui.prop !== 'new') prop.id = ui.prop;
+      if (prop.type === 'relation') prop.relation = (document.getElementById(`ws-pr-${o.id}`) || {}).value || '';
+      const r = await wsCall(o, { op: 'prop_save', db: pg.page.id, prop, view: wsViewOf(o, pg.page.id) });
+      if (r) { ui.prop = ''; ui.propDraft = null; refreshObjectBody(objId); }
+    },
+    async wsPropDel(objId, propId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      if (!confirm('Delete this property and its values in every row?')) return;
+      const r = await wsCall(o, { op: 'prop_delete', db: pg.page.id, id: propId, view: wsViewOf(o, pg.page.id) });
+      if (r) { wsUi(o).prop = ''; refreshObjectBody(objId); }
+    },
+    async wsAiFill(objId, propId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const instruction = (document.getElementById(`ws-af-${o.id}`) || {}).value || '';
+      if (!instruction.trim()) { toast('Say what the model should fill in first.'); return; }
+      toast('The model is filling the empty cells…');
+      const r = await wsCall(o, { op: 'ai_fill', db: pg.page.id, prop: propId, instruction, view: wsViewOf(o, pg.page.id) });
+      if (r) { toast(`Filled ${r.filled} cell${r.filled === 1 ? '' : 's'}`); wsUi(o).prop = ''; refreshObjectBody(objId); }
+    },
+    async wsRowNew(objId, propId, keyJson) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg || pg.page.kind !== 'database') return;
+      const values = {};
+      if (propId) {
+        const prop = (pg.page.props || []).find((p) => p.id === propId), key = JSON.parse(keyJson);
+        if (prop && key !== null) values[propId] = prop.type === 'multi' ? [key] : key;
+      }
+      if (await wsCall(o, { op: 'row_new', db: pg.page.id, values, view: wsViewOf(o, pg.page.id) })) refreshObjectBody(objId);
+    },
+    async wsRowTitle(objId, rowId, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      if (await wsCall(o, { op: 'row_save', id: rowId, title: value, open: pg.page.id, view: wsViewOf(o, pg.page.id) })) refreshObjectBody(objId);
+    },
+    async wsCell(objId, rowId, propId, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const open = pg.page.id;                    // the database's grid, or the row's own page
+      if (await wsCall(o, { op: 'row_save', id: rowId, values: { [propId]: value }, open, view: wsViewOf(o, open) })) refreshObjectBody(objId);
+    },
+    wsRowValues(o, rowId) {
+      const pg = wsPages.get(o.wsOpen); if (!pg) return {};
+      if (pg.page.kind === 'row' && pg.page.id === rowId) return pg.page.values || {};
+      return ((pg.rows || []).find((r) => r.id === rowId) || {}).values || {};
+    },
+    wsMulti(objId, rowId, propId, optId, on) {
+      const o = getObject(objId); if (!o || !optId) return;
+      const cur = (AssimilisWorld.wsRowValues(o, rowId)[propId] || []).filter((x) => x !== optId);
+      return AssimilisWorld.wsCell(objId, rowId, propId, on ? cur.concat([optId]) : cur);
+    },
+    wsList(objId, propId, i, act, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg || pg.page.kind !== 'row') return;
+      const items = JSON.parse(JSON.stringify((pg.page.values || {})[propId] || []));
+      if (act === 'add') { if (!String(value).trim()) return; items.push({ text: String(value).trim(), done: false }); }
+      else if (act === 'remove') items.splice(i, 1);
+      else if (items[i]) items[i][act] = value;
+      return AssimilisWorld.wsCell(objId, pg.page.id, propId, items);
+    },
+    wsRelate(objId, propId, target, on) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg || pg.page.kind !== 'row') return;
+      const cur = ((pg.page.values || {})[propId] || []).filter((x) => x !== target);
+      return AssimilisWorld.wsCell(objId, pg.page.id, propId, on ? cur.concat([target]) : cur);
+    },
+    wsMonth(objId, step) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o);
+      if (!step) ui.month = '';
+      else {
+        const [y, m] = (ui.month || new Date().toISOString().slice(0, 7)).split('-').map(Number);
+        const d = new Date(Date.UTC(y, m - 1 + step, 1));
+        ui.month = d.toISOString().slice(0, 7);
+      }
+      refreshObjectBody(objId);
+    },
     // The voice studio (VoiceStudio · assimilated)
     vsSet(objId, field, v) {
       const o = getObject(objId); if (!o) return;
