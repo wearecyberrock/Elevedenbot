@@ -1629,3 +1629,15 @@ Branch `darnell/role-data-scopes`, on top of `darnell/tokens-more-screens`. Two 
    check is Linux-only) and the sandbox have not been run: the tests use a plain Unix socket on a Mac.
 5. If members lose memory they should have: `journalctl -u assimilis-shared-models` for the broker, and check the
    worker has `/ipc/m.sock`. A managed World that can't reach the broker closes memory on purpose.
+
+## 90. Memory sync: the rule and the API (added 2026-11-17)
+Branch `darnell/memory-sync-rule`, on top of step 89. The memory store on the World's server changed
+(`webui/api/world_memory.py`): every memory has a changed time, a store remembers what was forgotten, and
+`/api/world/memory` has three new operations (`edit`, `changes`, `merge`). Nothing calls them yet (`docs/SYNC.md`).
+
+1. Pull and restart the World's server, and the members' World servers.
+2. `cd webui && ./scripts/test.sh tests/test_world_memory_sync.py tests/test_world_memory.py tests/test_role_data_scopes.py -q`.
+3. Check that today's memory still works in the World: add a memory in an MPU object, pin it, search for it,
+   forget it. A store's file now also has `"forgotten"` and `"heard"` after the first forget; older files load as
+   they are.
+4. Not run anywhere: two real installs exchanging changes. There is no link between copies yet.
