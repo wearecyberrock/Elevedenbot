@@ -118,6 +118,25 @@ def test_full_view_opens_the_plugins_own_gui_only_when_it_has_one():
     assert "<iframe" not in out["none"] and "Full view" not in out["none"]               # not set up: nothing to open
 
 
+def test_the_hosted_world_opens_loopback_plugins_through_the_gate():
+    out = run_node("""
+    (async () => {
+      await loadPlugins(); await loadPluginListing();
+      const r = spawnPlugin('roamies'), c = spawnPlugin('calcom');
+      const local = plugGuiUrl(plugSpec('roamies'));
+      globalThis.location = { hostname: 'elevedenbot.tech' };
+      maximizedObjId = r.id; const gated = buildPluginBodyHtml(r);
+      const direct = plugGuiUrl(Object.assign({}, plugSpec('calcom'), { connect: { gui: '/' } }));
+      console.log(JSON.stringify({ local, gated, direct, r: plugGuiUrl(plugSpec('roamies')) }));
+    })();
+    """)
+    assert out["local"] == "http://127.0.0.1:47811/assimilis/panel"          # the desktop World: straight there
+    assert out["r"] == "/assimilis-plugins/roamies/assimilis/panel"           # hosted: through the gate
+    assert 'src="/assimilis-plugins/roamies/assimilis/panel"' in out["gated"]
+    assert 'sandbox="allow-scripts allow-forms allow-popups allow-downloads allow-modals"' in out["gated"]
+    assert out["direct"] == "http://cal.local/"                              # not on loopback: its own address
+
+
 def test_protocol_plugins_run_with_the_in_ports_text_and_others_get_checked():
     out = run_node("""
     (async () => {
@@ -171,4 +190,4 @@ def test_the_plugin_object_is_wired_in():
         assert "." + cls in CSS, cls
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.48.13" in text and "0.48.12" not in text, name
+        assert "0.48.14" in text and "0.48.13" not in text, name

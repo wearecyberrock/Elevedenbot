@@ -3,7 +3,11 @@
 The owner picks the tiers for each plugin (admins only until then). A member is told only the plugins their tier may
 use; a member with no position, or a role that can't be read, gets none. Strix is the owner's alone. Changes are
 audited and only the owner makes them.
+
+Slice 2, the plugin gate: nginx asks GET business/plugins/<id>/access before it lets anyone reach a plugin's own GUI.
+200 means this person may use it; anything else is a refusal (403, so nginx refuses rather than fails).
 """
+import io
 import json
 import os
 import sys
@@ -89,11 +93,45 @@ class PluginAccessTests(unittest.TestCase):
         team.write_text(json.dumps(data), encoding='utf-8')
         self.assertEqual(self.mine(self.ada), [])
 
+    def access(self, who, pid):
+        return self.call(who, 'GET', f'plugins/{pid}/access')
+
+    def test_the_gate_lets_through_only_who_may_use_the_plugin(self):
+        self.assertEqual(self.access(self.alice, 'strix'), (200, {'id': 'strix', 'allowed': True}))   # the owner: all
+        self.assertEqual(self.access(self.ada, 'calcom')[0], 200)                                     # admins by default
+        for who, pid in ((self.ada, 'strix'), (self.bob, 'calcom'), (self.lee, 'roamies'),
+                         (self.alice, 'nope'), (self.alice, 'Calcom'), (self.alice, 'x')):
+            self.assertEqual(self.access(who, pid), (403, {'error': 'not_allowed'}), pid)
+        self.call(self.alice, 'POST', 'plugins/calcom', {'allow': ['staff']})
+        self.assertEqual(self.access(self.bob, 'calcom')[0], 200)
+        self.assertEqual(self.access(self.ada, 'calcom')[0], 403)                                     # admin untoggled
+        self.assertEqual(self.call(self.bob, 'POST', 'plugins/calcom/access')[0], 404)                # a question only
+        with self.assertRaises(PermissionError):                                                      # no business: 403
+            self.access({'id': 'nobody'}, 'calcom')
+
+    def test_the_gate_over_http_sends_strangers_to_sign_in(self):
+        from api import Application
+        app = Application(self.s, origin='https://fixture.invalid', business=self.b)
+
+        def get(path, user=None):
+            cookie = 'assimilis_session=' + self.s.session(user['id']) if user else ''
+            env = {'REQUEST_METHOD': 'GET', 'PATH_INFO': path, 'HTTP_HOST': 'fixture.invalid', 'HTTP_COOKIE': cookie,
+                   'CONTENT_LENGTH': '0', 'wsgi.input': io.BytesIO(b'')}      # as nginx asks: no Origin, no body
+            status = []
+            json.loads(b''.join(app(env, lambda s, h: status.append(int(s.split()[0])))))
+            return status[0]
+        path = '/v1/business/plugins/calcom/access'
+        self.assertEqual(get(path), 401)                                      # nginx: error_page 401 -> sign in
+        self.assertEqual(get(path, self.bob), 403)
+        self.assertEqual(get(path, self.ada), 200)
+        self.assertEqual(get('/v1/business/plugins/strix/access', self.alice), 200)
+
     def test_a_missing_catalog_gives_nobody_a_plugin(self):
         old = business.PLUGIN_CATALOG
         business.PLUGIN_CATALOG = Path(self.tmp.name) / 'missing.json'
         try:
             self.assertEqual(self.mine(self.alice), [])
+            self.assertEqual(self.access(self.alice, 'calcom')[0], 403)
             self.assertEqual(self.call(self.alice, 'POST', 'plugins/calcom', {'allow': []})[0], 400)
         finally:
             business.PLUGIN_CATALOG = old

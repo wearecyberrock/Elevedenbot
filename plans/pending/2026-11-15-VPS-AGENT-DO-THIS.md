@@ -540,3 +540,29 @@ Darnell's session, branch `darnell/daop-phase5`, stacked on step 25's branch (me
    + menu lists only that plugin. The audit log should show `plugin.allow`.
 8. No nginx change. No migration. Nothing is installed: each plugin is installed and run on its own, outside
    Assimilis.
+
+## 27. DAOP phase 5, slice 2: the plugin gate (added 2026-11-16)
+
+Darnell's session, branch `darnell/daop-phase5-slice2`, stacked on step 26's branch (merge it after step 26's).
+
+1. `git merge origin/main` on the server checkout (it pulls `main` on its own; check it has).
+2. `sudo systemctl restart assimilis-webui.service assimilis-accounts.service` (the accounts service now answers
+   `business/plugins/<id>/access`; the World cache is `0.48.14`).
+3. Back up the live site config, as in step 2. Then add this line inside the `elevedenbot.tech` server block, above
+   `location /assimilis/`:
+   ```nginx
+   include /opt/assimilis/webui/deployment/assimilis-plugin-gate/nginx-plugin-gate.conf;
+   ```
+   ```bash
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+4. `cd webui && ./scripts/test.sh tests/test_plugin_gate.py tests/test_world_plugins.py -q`
+5. `cd ../controlplane && python3 -m unittest tests.test_business_plugins`
+6. Live checks:
+   - Signed out, `curl -sI https://elevedenbot.tech/assimilis-plugins/roamies/` should answer `302` to
+     `/assimilis-login`.
+   - Signed in as the owner, the same address should answer `502` until Roamies runs on `127.0.0.1:47811` (the fork
+     doesn't speak the plugin protocol yet). A `502` means the gate let you through.
+   - Signed in as a staff member the owner hasn't allowed, it should answer `403`.
+7. Nothing is installed, and no plugin starts. Only Roamies has a block so far; add one per hosted plugin
+   (`docs/PLUGIN-OBJECTS.md`, "The plugin gate").
