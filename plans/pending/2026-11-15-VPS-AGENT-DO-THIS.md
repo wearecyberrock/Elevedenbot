@@ -1679,8 +1679,13 @@ nothing is enforced until step 89's broker restart is done.
 
 ## 92. Open Higgsfield's own app behind its card's Open button (added 2026-11-17)
 Branch `darnell/higgsfield-gui`. Darnell asked for the same as Open Design: press Open on the Open Higgsfield card
-and see its real screen, working. Read `webui/deployment/assimilis-open-higgsfield/README.md` first. **None of the
-deployment files has been run**: they were written on a Mac that may not install the app's dependencies.
+and see its real screen, working. Read `webui/deployment/assimilis-open-higgsfield/README.md` first.
+
+**Checked on a Mac first (2026-11-17).** The app was built from a copy with the `/higgsfield` base path (npm
+install, next 16.4.6) and run against the stand-in platform behind a small proxy that set its key cookie. From the
+card's Open, its real screen showed; a Soul 2 run failed with "isn't on this server" on its tile; a Flux 2 run
+went Rendering, then finished. No model was called there (no FAL key on the Mac), so the finished picture was a
+sample. **Not run anywhere: `install.sh` as a script, the systemd units and the nginx rules.**
 
 1. Pull and restart the World's server. The World's cache is now `0.48.70`. (`tests/test_world_plugins.py` asked
    for `0.48.68` after your `0.48.69` bump; it now asks for `0.48.70`.)
@@ -1699,8 +1704,10 @@ deployment files has been run**: they were written on a Mac that may not install
       Higgsfield's own screen. It doesn't ask for a key.
    3. In that screen, pick a model FAL has (Flux 2, or Seedance 2.5 for video), type a prompt and run it. If this
       server has the agent's FAL key, the picture appears in its gallery. Each run costs what FAL charges.
-   4. Pick Soul 2: it says the model isn't on this server.
-   5. `journalctl -u assimilis-open-higgsfield` if the page is blank or a run hangs. The service is sealed (its
+   4. Pick Soul 2 and run it: its tile says "Soul 2 didn't deliver", with "isn't on this server".
+   5. Open `https://elevedenbot.tech/higgsfield/` (with the slash): it lands on `/higgsfield` once, with no
+      redirect loop. The first nginx rule looped here; the one in the repo now is a single location.
+   6. `journalctl -u assimilis-open-higgsfield` if the page is blank or a run hangs. The service is sealed (its
       own user, read-only files): if Next can't start that way, say what it needed.
 6. Known gaps: starting a run from a picture or video doesn't work (the app uploads to Vercel Blob, which needs a
    Vercel token), and the desktop app doesn't carry this.

@@ -17,7 +17,9 @@ its runs made here.
 * Which model a path means comes from the original's own mapper (platform_paths.json, written by
   webui/scripts/gen_open_higgsfield.mjs by running src/generation/to-platform.ts).
 * A model that isn't on this server, or a run with pictures, videos or sound as inputs (the studio takes none yet),
-  is refused with the reason in "detail", which the app shows as it would show the platform's own error.
+  is taken and then reported as a failed run with the reason. The app shows a failed run's reason on its tile. It
+  does not show the reason of a refused request: a production build of the app replaces it with a generic error
+  (seen running the real app, 2026-11-17).
 """
 from __future__ import annotations
 
@@ -108,9 +110,18 @@ def submit(path: str, body) -> dict:
     if not isinstance(body, dict):
         raise Refused(400, "The run's settings are missing")
     model = ohf.get_model(model_id)
+
+    def cannot(reason: str) -> dict:
+        """A run this server can't make: taken, and failed with the reason, so the app's tile says why."""
+        rid = "req-" + uuid.uuid4().hex[:16]
+        with _lock:
+            _requests[rid] = {"jobs": [], "kind": model["surface"], "at": time.time(), "refused": reason}
+        return {"request_id": rid, "status": "queued", "status_url": f"/requests/{rid}/status",
+                "cancel_url": f"/requests/{rid}/cancel"}
+
     if any(body.get(k) for k in MEDIA):
-        raise Refused(422, f"{model['label']} was given a picture, video or sound to start from. This server's studio "
-                           "makes runs from words only so far.")
+        return cannot(f"{model['label']} was given a picture, video or sound to start from. This server's studio "
+                      "makes runs from words only so far.")
     try:
         count = int(str(body.get("batch_size") or 1))
     except ValueError:
@@ -119,7 +130,7 @@ def submit(path: str, body) -> dict:
         started = world_studio.start({"model": model_id, "settings": _settings(model, body), "prompt": body.get("prompt"),
                                       "count": max(1, min(4, count))})
     except world_studio.StudioError as e:
-        raise Refused(422, str(e)) from None
+        return cannot(str(e))
     except ohf.CatalogError as e:
         raise Refused(400, str(e)) from None
     rid = "req-" + uuid.uuid4().hex[:16]
@@ -144,6 +155,8 @@ def status(request_id: str) -> dict:
         req = _requests.get(request_id) if REQUEST_RE.fullmatch(str(request_id or "")) else None
     if not req:
         raise Refused(404, "No such run. If this server restarted while it was waiting, start it again.")
+    if req.get("refused"):
+        return {"request_id": request_id, "status": "failed", "error": req["refused"]}
     jobs = world_studio.jobs(req["jobs"])["jobs"]
     states = [j.get("status") for j in jobs]
     out = {"request_id": request_id}
@@ -184,7 +197,7 @@ def handle(method: str, path: str, headers, body=None) -> tuple[dict, int]:
 # ---- Where Open Higgsfield's own app runs on this server (webui/deployment/assimilis-open-higgsfield/) ----
 def gui() -> dict:
     """The app's address for the World's card, and whether something answers there."""
-    url = os.environ.get("ASSIMILIS_OPEN_HIGGSFIELD_URL", "/higgsfield/")
+    url = os.environ.get("ASSIMILIS_OPEN_HIGGSFIELD_URL", "/higgsfield")     # no trailing slash: Next redirects it away
     try:
         port = int(os.environ.get("ASSIMILIS_OPEN_HIGGSFIELD_PORT", "7466"))
     except ValueError:

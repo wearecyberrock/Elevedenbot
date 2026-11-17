@@ -4,8 +4,9 @@ Open Higgsfield (`components/open-higgsfield`, https://github.com/wide-trace/ope
 `NOTICE.md`) is a Next.js app. This folder runs that app, unchanged, on the server, so the Open Higgsfield card in
 the World can show its real screen, as the Open Design card shows Open Design's.
 
-**Not run yet.** These files were written on a Mac that may not install the app's dependencies. Read them before
-running them. What was tested is in `components/open-higgsfield/ASSIMILIS.md`.
+**Partly run.** The steps `install.sh` does (copy, base path, install, build, start, the key as a cookie) were done
+by hand on a Mac on 2026-11-17, and the app worked from the card. The script itself, the systemd units and the
+nginx rules have not been run. What was seen is in `components/open-higgsfield/ASSIMILIS.md`.
 
 ## How it fits together
 | Piece | What it does |
@@ -15,7 +16,7 @@ running them. What was tested is in `components/open-higgsfield/ASSIMILIS.md`.
 | `assimilis-open-higgsfield-proxy.service` | Starts the app on the first request and stops it after 20 idle minutes |
 | `assimilis-open-higgsfield.service` | The app (`next start` on 7467), sealed: its own user, loopback only, 700 MB at most |
 | `run.sh` | Starts `next start` from the built copy |
-| `nginx-open-higgsfield.conf` | `/higgsfield/` behind the owner gate. Sets the app's one cookie (its key) and lets the World frame it |
+| `nginx-open-higgsfield.conf` | `/higgsfield` behind the owner gate. Sets the app's one cookie (its key) and lets the World frame it |
 
 ## Why no Higgsfield key is needed
 The app sends every run to the address in `HF_API_BASE_URL`. The service sets that to the World's own server,
@@ -35,5 +36,7 @@ That route is for the app's server only, on loopback. **Don't add an nginx locat
 ## Not working yet
 * Starting from a picture, video or sound: the app uploads to Vercel Blob, which needs a Vercel token, and the
   studio takes words only so far.
-* The 20 catalog models FAL doesn't have. The app shows "isn't on this server" for them.
+* The 20 catalog models FAL doesn't have. Their runs fail at once, and the tile says the model isn't on this server.
+* The app also sets a device cookie for its uploads. nginx drops it, like every cookie the app sets; nothing else
+  uses it.
 * The desktop app doesn't carry this: it needs a Next.js server beside the World's.

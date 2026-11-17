@@ -121,13 +121,20 @@ def test_a_video_run_answers_with_one_video(studio):
     assert call('GET', f'/requests/{rid}/status')[0] == {'request_id': rid, 'status': 'completed', 'video': {'url': 'https://example.com/v.mp4'}}
 
 
-def test_what_this_server_cannot_do_is_refused_with_the_reason(studio):
+def failed_reason(path, body):
+    """A run this server can't make is taken, then reported as failed with the reason (the app shows that)."""
+    out, status = call('POST', '/' + path, body)
+    assert status == 200 and out['status'] == 'queued'
+    after, code = call('GET', f"/requests/{out['request_id']}/status")
+    assert code == 200 and after['status'] == 'failed' and after['request_id'] == out['request_id']
+    return after['error']
+
+
+def test_what_this_server_cannot_do_fails_with_the_reason(studio):
     soul = next(p for p, m in platform.PATHS.items() if m == 'soul-2')
-    out, status = call('POST', '/' + soul, {'prompt': 'x', 'batch_size': 4})
-    assert status == 422 and "isn't on this server" in out['detail']                     # 20 of the 38 models
+    assert "isn't on this server" in failed_reason(soul, {'prompt': 'x', 'batch_size': 4})    # 20 of the 38 models
     kling = next(p for p, m in platform.PATHS.items() if m == 'kling-3-pro' and 'image-to-video' in p)
-    out, status = call('POST', '/' + kling, {'prompt': 'x', 'image_url': 'https://example.com/start.png'})
-    assert status == 422 and 'words only' in out['detail']                               # no media inputs yet
+    assert 'words only' in failed_reason(kling, {'prompt': 'x', 'image_url': 'https://example.com/start.png'})   # no media inputs yet
     assert call('POST', '/not/a/model', {'prompt': 'x'})[1] == 404
     assert call('POST', '/' + kling, 'not a body')[1] == 400
     assert call('GET', '/requests/req-ffffffffffffffff/status')[1] == 404
@@ -139,8 +146,7 @@ def test_what_this_server_cannot_do_is_refused_with_the_reason(studio):
 def test_the_real_studio_refuses_a_model_that_is_not_on_this_server(tmp_path, monkeypatch):
     monkeypatch.setenv('ASSIMILIS_STUDIO_DIR', str(tmp_path))
     soul = next(p for p, m in platform.PATHS.items() if m == 'soul-2')
-    out, status = call('POST', '/' + soul, {'prompt': 'A sample picture'})
-    assert status == 422 and "isn't on this server" in out['detail']
+    assert "isn't on this server" in failed_reason(soul, {'prompt': 'A sample picture'})
 
 
 class _Http(BaseHTTPRequestHandler):
@@ -183,8 +189,8 @@ const plane = (id, text) => ({ model: id, prompt: { text }, settings: O.parseSet
   out.path = a.path;
   out.queued = await client.submit(a.path, a.body);
   out.status = await client.status(out.queued.requestId);
-  try { const b = O.toPlatform(plane('soul-2', 'x')); await client.submit(b.path, b.body); }
-  catch (e) { out.refused = { name: e.name, status: e.status, message: e.message }; }
+  const b = O.toPlatform(plane('soul-2', 'x'));
+  out.refused = await client.status((await client.submit(b.path, b.body)).requestId);
   try { await mod.createPlatformClient({ apiKey: 'aa:bb', baseUrl: base }).status(out.queued.requestId); }
   catch (e) { out.badKey = { status: e.status, message: e.message }; }
   process.stdout.write(JSON.stringify(out));
@@ -216,8 +222,8 @@ def test_open_higgsfields_own_client_and_mapper_work_against_this_server(studio)
     assert out['queued']['status'] == 'queued' and out['queued']['statusUrl'].endswith('/status')
     assert out['status'] == {'status': 'completed', 'requestId': out['queued']['requestId'],
                              'images': [{'url': 'https://example.com/kite.png'}]}
-    assert out['refused']['name'] == 'PlatformError' and out['refused']['status'] == 422
-    assert "isn't on this server" in out['refused']['message']        # the app shows the platform's own "detail"
+    assert out['refused']['status'] == 'failed'
+    assert "isn't on this server" in out['refused']['error']          # the app puts a failed run's reason on its tile
     assert out['badKey'] == {'status': 401, 'message': "This isn't this server's platform key"}
     assert studio.started[0]['model'] == 'flux-2' and studio.started[0]['prompt'] == 'A red kite over a harbour'
 
@@ -228,7 +234,7 @@ def test_the_route_is_public_only_by_key_and_the_studio_says_where_the_app_is(mo
     routes = (REPO / 'api' / 'routes.py').read_text(encoding='utf-8')
     assert routes.count('ohf_platform.handle(') == 2                                    # GET and POST
     monkeypatch.setenv('ASSIMILIS_OPEN_HIGGSFIELD_PORT', '1')                           # nothing listens there
-    assert platform.gui() == {'url': '/higgsfield/', 'up': False, 'port': 1}
+    assert platform.gui() == {'url': '/higgsfield', 'up': False, 'port': 1}
 
 
 def test_the_card_opens_the_apps_own_screen_when_this_server_runs_it():
@@ -253,6 +259,7 @@ def test_the_deployment_runs_the_original_app_against_this_servers_studio():
     assert 'auth_request /_assimilis_owner_check;' in rules and 'proxy_hide_header Set-Cookie;' in rules
     assert 'include /etc/nginx/snippets/assimilis-open-higgsfield-key.conf;' in rules
     assert 'api/public/higgsfield' not in rules                                         # the platform route is never published
+    assert 'location ~ ^/higgsfield(/.*)?$ {' in rules and 'return 302' not in rules   # no redirect to fight Next's own
     install = (d / 'install.sh').read_text(encoding='utf-8')
     assert 'basePath: "/higgsfield"' in install and "rsync -a --delete --exclude node_modules --exclude .next" in install
     assert '0o600' in install                                                           # the key snippet is root's alone

@@ -3,7 +3,8 @@
 #   sudo ./install.sh
 # It builds a copy of components/open-higgsfield (the repo's copy is never changed), so it needs node 20 or newer and
 # network access to the npm registry for the app's own dependencies (next, react, zustand: free, about 400 MB).
-# NOT RUN YET: written on a Mac that may not install the app's dependencies. Read it before running it.
+# This script has NOT been run. Its steps were done by hand on a Mac on 2026-11-17 (copy, basePath, npm install,
+# next build, next start, the key as a cookie) and the app worked; the units and the nginx rules were not run.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=${ASSIMILIS_OPEN_HIGGSFIELD_SRC:-$HERE/../../../components/open-higgsfield}
@@ -30,9 +31,15 @@ CONFIG
 
 echo "installing the app's own dependencies and building it (a few minutes)"
 cd "$DEST"
-corepack pnpm install --frozen-lockfile
+# corepack no longer comes with newer Node. Without it, npm installs the same packages from package.json (this is
+# what the Mac check on 2026-11-17 used: next 16.4.6, react 19.3.1).
+if command -v corepack >/dev/null 2>&1; then
+  corepack pnpm install --frozen-lockfile
+else
+  npm install --no-audit --no-fund
+fi
 # The build reads no key. HF_API_BASE_URL is only read when a run is sent, from the service's environment.
-corepack pnpm build
+NEXT_TELEMETRY_DISABLED=1 node node_modules/next/dist/bin/next build
 chmod -R a+rX "$DEST"
 
 # The platform key is the World's own (api/open_higgsfield/platform.py makes the same file the same way).
