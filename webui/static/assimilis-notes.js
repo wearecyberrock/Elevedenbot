@@ -9490,6 +9490,62 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (o && o.type === 'sysmap') return 'brain';
     return 'canvas';
   }
+  // ---- Two moods and the phone (the UI brief of 2026-11-17, slice 5) -----------------------------------------------
+  // Two moods from the one token file: calm (the light theme) in rooms, where people read and write, and command (the
+  // dark theme) on the deck and in the brain. The canvas always keeps the owner's own theme. The owner can pin calm or
+  // command for all three, or turn moods off (Appearance). The pin is kept on this device.
+  const MOODS = [['auto', 'Auto'], ['calm', 'Calm'], ['command', 'Command'], ['theme', 'Off']];
+  function moodPref() {
+    try { const m = String(localStorage.getItem('assimilis-mood') || ''); return MOODS.some(([k]) => k === m) ? m : 'auto'; }
+    catch (_) { return 'auto'; }
+  }
+  function moodFor(depth, pref) {
+    if (pref === 'theme' || !['room', 'deck', 'brain'].includes(depth)) return null;
+    if (pref === 'calm') return 'light';
+    if (pref === 'command') return 'dark';
+    return depth === 'room' ? 'light' : 'dark';
+  }
+  function moodSync(depth) {
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    if (!root || !root.dataset) return null;
+    root.dataset.depthNow = depth;
+    const want = moodFor(depth, moodPref());
+    if (want) {
+      root.dataset.mood = want === 'light' ? 'calm' : 'command';
+      if (root.dataset.theme !== want) { root.dataset.theme = want; root.classList.toggle('dark', want === 'dark'); }
+    } else if (root.dataset.mood) {
+      delete root.dataset.mood;
+      applyThemeAndSkin();                       // back to the owner's own theme
+    }
+    return want;
+  }
+  // The phone: the room is a bottom sheet with a handle. A swipe up on the handle, or on the eye (home), opens the
+  // deck; a swipe down on the handle goes back to the canvas. Tapping the handle opens the deck too, so a keyboard or a
+  // screen reader has the same way in. Only touch and pen swipes count; a mouse drag never does.
+  const SWIPE_PX = 56, SWIPE_MS = 700;
+  function swipeDir(dx, dy, ms) {
+    if (!(ms <= SWIPE_MS) || Math.abs(dy) < SWIPE_PX || Math.abs(dy) < 1.5 * Math.abs(dx)) return 0;
+    return dy < 0 ? 1 : -1;
+  }
+  let swipeStart = null, swipeWired = false;
+  function swipeWire() {
+    if (swipeWired || typeof document === 'undefined' || !document.addEventListener) return;
+    swipeWired = true;
+    document.addEventListener('pointerdown', (e) => {
+      swipeStart = null;
+      if (e.pointerType === 'mouse' || !e.target || !e.target.closest) return;
+      const from = e.target.closest('#awSheetHandle') ? 'sheet' : e.target.closest('#worldDepths') ? 'eye' : '';
+      if (from) swipeStart = { x: e.clientX, y: e.clientY, at: Date.now(), from };
+    }, { passive: true });
+    document.addEventListener('pointercancel', () => { swipeStart = null; }, { passive: true });
+    document.addEventListener('pointerup', (e) => {
+      const st = swipeStart; swipeStart = null;
+      if (!st) return;
+      const dir = swipeDir(e.clientX - st.x, e.clientY - st.y, Date.now() - st.at);
+      if (dir === 1) { swipeWire.last = Date.now(); depthGo('deck'); }
+      else if (dir === -1 && st.from === 'sheet') { swipeWire.last = Date.now(); depthGo('canvas'); }
+    }, { passive: true });
+  }
   function depthSync() {
     if (typeof document === 'undefined' || !document.querySelectorAll) return;
     const now = depthNow();
@@ -9498,6 +9554,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
       b.classList.toggle('on', on);
       if (on) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
     });
+    moodSync(now);
+    swipeWire();
   }
   function depthTarget(name) {
     if (name === 'room' || name === 'deck') return state.objects.find((o) => o.type === 'main') || AssimilisWorld.spawnObject('main');
@@ -17378,6 +17436,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       document.documentElement.classList.toggle('dark', effT === 'dark');
       if (s && s !== 'default') document.documentElement.dataset.skin = s;
       else delete document.documentElement.dataset.skin;
+      if (document.documentElement.dataset.depthNow) moodSync(document.documentElement.dataset.depthNow);
     } catch (_) {}
   }
 
@@ -18032,8 +18091,24 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-label">Theme</div>
         <div class="aw-theme-swatches">${skins.map(([id, n]) =>
           `<button class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.setAppearance(null, '${jsStr(id)}')"><i class="as-skin-swatch" data-swatch="${escHtml(id)}"></i>${n}</button>`).join('')}</div>
+        <div class="aw-menu-label">Moods</div>
+        <div class="aw-theme-row" role="group" aria-label="Moods">${MOODS.map(([m, n]) =>
+          `<button class="aw-btn${m === moodPref() ? ' on' : ''}" aria-pressed="${m === moodPref()}" onclick="AssimilisWorld.setMood('${jsStr(m)}')">${n}</button>`).join('')}</div>
+        <div class="aw-menu-label" style="text-transform:none;font-weight:400">${escHtml(moodPref() === 'auto' ? 'Calm (light) in rooms, command (dark) on the deck and in the brain. The canvas keeps your mode.'
+          : moodPref() === 'theme' ? 'Rooms, the deck and the brain use your mode.' : `${moodPref() === 'calm' ? 'Calm (light)' : 'Command (dark)'} in rooms, on the deck and in the brain. The canvas keeps your mode.`)}</div>
         <div class="aw-menu-label" style="text-transform:none;font-weight:400">Saved for the main chat too.</div>
       `);
+    },
+    setMood(m) {
+      if (!MOODS.some(([k]) => k === m)) return false;
+      try { localStorage.setItem('assimilis-mood', m); } catch (_) {}
+      depthSync();
+      AssimilisWorld.openAppearanceMenu();
+      return true;
+    },
+    sheetHandle() {
+      if (Date.now() - (swipeWire.last || 0) < 400) return false;   // the swipe already moved
+      return depthGo('deck');
     },
 
     openSettings(section) {

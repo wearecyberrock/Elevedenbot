@@ -45,8 +45,8 @@ going to the brain adds a system view. The room and the deck share one Main Obje
   (`docs/ROOMS.md`).
 * **A continuous zoom.** The canvas's own zoom and the depth zoom are separate. The canvas zooms smoothly; a depth
   change is one 400 ms transition. Zooming the canvas in on the Main Object doesn't open the deck.
-* **Pinch on a phone.** The wheel gesture is wired; pinching out past the smallest zoom isn't yet. The phone layout
-  (the eye as home, rooms as a bottom sheet, swipe up for the deck) is its own slice.
+* **Pinch on a phone.** The wheel gesture is wired; pinching out past the smallest zoom isn't yet. The phone has the
+  eye as home, rooms as a bottom sheet, and a swipe up for the deck (`docs/MOODS-AND-PHONE.md`).
 * **The desktop app's own keys.** Only the browser's Alt+Up and Alt+Down are wired.
 
 ## Tests

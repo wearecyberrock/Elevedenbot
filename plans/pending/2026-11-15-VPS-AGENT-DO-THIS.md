@@ -940,3 +940,15 @@ Branch `darnell/ui-4-rooms`, on top of step 54. Details: `docs/ROOMS.md`.
    Files. Add one of this server's jobs under Automations and press **Run now**. When it finishes, its result shows in
    the thread within a minute.
 6. No nginx change. Nothing is installed.
+
+## 56. The UI brief, slice 5: two moods and the phone (added 2026-11-17)
+Branch `darnell/ui-5-moods`, on top of step 55. Details: `docs/MOODS-AND-PHONE.md`.
+
+1. Pull, after step 55.
+2. No restart: only the World's front end changed (`notes.html`, `assimilis-notes.js`, `assimilis-notes.css`).
+3. The World's cache is now `0.48.39` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_moods.py tests/test_world_depths.py tests/test_world_plugins.py -q`
+5. Check: open the World, press Alt+Up to go to the deck. It turns dark (command). Alt+Down twice to the room: it
+   turns light (calm). Alt+Up back to the canvas: it is in your own theme again. On a phone, open the room: it is a
+   sheet from the bottom with a handle; swipe up on the handle for the deck.
+6. No nginx change. Nothing is installed.
