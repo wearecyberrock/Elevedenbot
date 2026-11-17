@@ -116,6 +116,19 @@ circled part of the screen goes with your words.
   held. Nothing you type is kept.
 * Turn it off in Tray > **Hold Ctrl+Alt to talk**.
 
+## Voice typing
+Turn on Tray > **Voice typing** (or Settings > Voice typing). Then holding the talk keys and speaking types your words
+where your cursor is, in any app, instead of asking Assimilis. Turn it off to ask again.
+* It puts the words on the clipboard and presses paste: Cmd+V on a Mac, Ctrl+V on Windows, and `xdotool` or `wtype`
+  on Linux (which must be installed).
+* About half a second later your own clipboard comes back. If you copied something new in that time, yours is kept.
+* If the paste can't be pressed (on a Mac, Assimilis needs Accessibility in System Settings), the words stay on the
+  clipboard and it says how to paste them.
+* Only that something was typed and how many letters goes in the action log, never the words.
+* The approach, key commands and delays come from OpenWhispr (MIT, OpenWhispr Team), adapted in `lib/voicetype.js`.
+  Its licence is in `lib/OPENWHISPR-LICENSE` and NOTICE.md. Darnell's own OpenWhispr app is separate and isn't
+  touched.
+
 ## The full Assimilis on this computer
 The installer carries the whole Assimilis: a private Python, the World server and the Hermes agent. It is the same
 code as your VPS.

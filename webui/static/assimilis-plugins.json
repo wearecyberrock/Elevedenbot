@@ -57,7 +57,7 @@
       "tagline": "Voice typing in any app, with local or cloud speech models",
       "does": ["Dictation anywhere", "Local Whisper and Parakeet", "Your own keys for cloud models"],
       "glyph": "mic", "color": "#5fb08f",
-      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A desktop app with no address to check" }
+      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "Built into Assimilis Desktop as voice typing: Tray > Voice typing, or Settings > Voice typing" }
     },
     {
       "id": "openproject", "software": "OpenProject", "name": "OpenProject · assimilated", "repo": "https://github.com/opf/openproject",

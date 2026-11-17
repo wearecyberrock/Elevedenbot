@@ -717,3 +717,14 @@ Branch `darnell/daop-security-pass`, stacked on step 37's. Details: `docs/SECURI
 5. Look at the World: buttons still work (open a plugin, hire an agent, open an image preview, switch canvas), and
    Settings > Devices says Auto still asks before opening files or apps.
 6. No nginx change. Nothing is installed.
+
+## 39. Voice typing from OpenWhispr, in the desktop (added 2026-11-16)
+Branch `darnell/daop-voice-typing`, stacked on step 38's. Desktop only; the server just serves an updated plugin
+catalog line.
+
+1. `cd components/assimilis-desktop && npm test`. The new tests are in `test/voicetype.test.js`.
+2. Nothing to restart. `webui/static/assimilis-plugins.json` only changes the OpenWhispr card's hint.
+3. On a Windows or Linux desktop, if you have one: turn on Tray > Voice typing, click into a text box, hold the talk
+   keys and say a sentence. It should be typed there, and the clipboard should come back. Linux needs `xdotool`
+   (X11) or `wtype` (Wayland). Please say in the PR whether it worked.
+

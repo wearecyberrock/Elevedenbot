@@ -89,7 +89,7 @@
   }
   function fillJarvis(s) {
     document.querySelector('input[name=hands][value=' + (s.handsMode === 'ask' ? 'ask' : 'auto') + ']').checked = true;
-    for (const id of ['fullAuto', 'allowExplicit', 'speakAll', 'visualPanels', 'talkHold', 'wakeWord', 'hideFromCapture']) $(id).checked = !!s[id];
+    for (const id of ['fullAuto', 'allowExplicit', 'speakAll', 'visualPanels', 'talkHold', 'voiceTyping', 'wakeWord', 'hideFromCapture']) $(id).checked = !!s[id];
     const chords = s.talkChords || DEFAULT_CHORDS;
     $('talkChord').innerHTML = '';
     for (const c of chords) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; $('talkChord').append(o); }
@@ -124,7 +124,7 @@
   const jarvisPatch = () => ({
     handsMode: (document.querySelector('input[name=hands]:checked') || {}).value || 'auto',
     fullAuto: $('fullAuto').checked, allowExplicit: $('allowExplicit').checked, speakAll: $('speakAll').checked, visualPanels: $('visualPanels').checked,
-    talkChord: $('talkChord').value, talkHold: $('talkHold').checked, wakeWord: $('wakeWord').checked, hideFromCapture: $('hideFromCapture').checked, voicePersona: $('persona').value
+    talkChord: $('talkChord').value, talkHold: $('talkHold').checked, voiceTyping: $('voiceTyping').checked, wakeWord: $('wakeWord').checked, hideFromCapture: $('hideFromCapture').checked, voicePersona: $('persona').value
   });
   $('jarvisForm').addEventListener('change', async () => {
     syncChordLabels(null, $('talkChord').value);

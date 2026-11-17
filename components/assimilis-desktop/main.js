@@ -41,6 +41,7 @@ const hands = require('./lib/hands');
 const uia = require('./lib/uia');
 const ocr = require('./lib/ocr');
 const { createTalk, CHORDS } = require('./lib/talk');
+const voicetype = require('./lib/voicetype');      // voice typing, OpenWhispr's approach (MIT, lib/OPENWHISPR-LICENSE)
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -1004,6 +1005,13 @@ async function heard(b64, mime) {
   if (!res || !res.ok) { showOnScreen({ cards: [], caption: (res && res.error) || 'Could not hear that.', text: '' }, false); return; }
   const said = String(res.text || '').trim();
   if (!said) { showOnScreen({ cards: [], caption: 'I did not catch any words.', text: '' }, false); return; }
+  if (settings.voiceTyping) {                                   // voice typing: type it where the cursor is, ask nothing
+    pendingArea = null; pendingNote = '';
+    const r = await voicetype.typeAtCursor(said, { clipboard, run: (file, args) => runFile(file, args), wait: sleep, platform: process.platform });
+    showOnScreen({ cards: [], caption: r.ok ? 'Typed: “' + r.typed.slice(0, 160) + '”' + (rough ? ' (offline guess)' : '') : r.error, text: '' }, false);
+    logAction({ voiceTyping: r.ok ? 'typed' : 'failed', chars: said.length });     // the words themselves are not logged
+    return;
+  }
   showOnScreen({ cards: [], caption: '“' + said.slice(0, 200) + '”' + (rough ? ' (offline guess)' : ''), text: '' }, false);
   if (rough) { await ask(said, { voice: true }); return; }      // an offline guess never drives the mouse
   const localV = localAnswer(said);
@@ -1574,6 +1582,7 @@ function refreshTray() {
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
     { label: 'Hold ' + talkChordLabel() + ' to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
+    { label: 'Voice typing: what you say is typed where your cursor is', type: 'checkbox', checked: !!settings.voiceTyping, click: (i) => { settings.voiceTyping = i.checked; save(); refreshTray(); } },
     { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Offline speech-to-text when the server cannot hear (41 MB once)', type: 'checkbox', checked: !!settings.offlineSpeech, click: (i) => { settings.offlineSpeech = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
@@ -1946,7 +1955,7 @@ function settingsView() {
     brain: brainIsHere() ? 'here' : brainIsLocal() ? 'local' : 'server', hereAvailable: hereAvailable(), hereState, local: localCfg(), providers: brainLib.PROVIDERS,
     keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken }, keysSaved: keysEncrypted(), fishVoice: settings.fishVoice || '',
     fullAuto: fullAuto(), handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
-    talkHold: settings.talkHold !== false, talkChord: settings.talkChord || 'rctrl',
+    talkHold: settings.talkHold !== false, talkChord: settings.talkChord || 'rctrl', voiceTyping: !!settings.voiceTyping,
     talkChords: Object.entries(CHORDS).map(([id, c]) => ({ id, label: c.label })),
     hideFromCapture: !!settings.hideFromCapture,
     wakeWord: !!settings.wakeWord, voicePersona: settings.voicePersona, personas: brainLib.PERSONAS
@@ -1996,6 +2005,7 @@ ipcMain.handle('assimilis:save-jarvis', (e, v) => {
   const hold = typeof v.talkHold === 'boolean' && v.talkHold !== (settings.talkHold !== false);
   if (typeof v.wakeWord === 'boolean') settings.wakeWord = v.wakeWord;
   if (typeof v.talkHold === 'boolean') settings.talkHold = v.talkHold;
+  if (typeof v.voiceTyping === 'boolean') settings.voiceTyping = v.voiceTyping;
   if (typeof v.talkChord === 'string' && CHORDS[v.talkChord]) {
     settings.talkChord = v.talkChord;
     talk.setChord(settings.talkChord);
