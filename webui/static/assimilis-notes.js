@@ -8558,19 +8558,183 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const who = businessCtx ? `${escHtml(businessCtx.business)} · ${escHtml(businessCtx.position || 'no position yet')}` : 'Your canvas';
     return `<div class="rec-shell main-shell">
       <div class="biz-hq-head"><img src="brand/assimilis-icon-64.png" alt="" width="36" height="36"><div><b>${escHtml(obj.title)}</b><span>${who}${d && d._error ? ' · could not load: ' + escHtml(d._error) : ''}</span></div><span class="aw-spacer"></span>
+        ${mainViewSwitchHtml(obj)}
         <button class="o-btn" title="Refresh" aria-label="Refresh the Main Object" onclick="AssimilisWorld.mainRefresh('${jsStr(obj.id)}')">${svgIcon('history', 13)}</button></div>
       ${alerts ? `<div class="main-alerts" role="status">${alerts}</div>` : ''}
-      <form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
+      ${obj.mainView === 'agents' ? mainDashHtml(obj, d) + '</div>' : ''}${obj.mainView === 'agents' ? '' : `<form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
       <div class="o-scroll main-grid">
         ${mainCard('Money', 'trend', money)}
         ${mainCard('Agents and tasks', 'nodes', agents)}
         ${mainCard("Today's plan", 'history', plan)}
         ${mainCard('Connections', 'plug', health)}
         ${mainCard('Security', 'shield', security)}
+        ${mainCard('Spend by agent this month', 'gauge', mainSpendCardHtml(obj, d), true)}
         ${mainCard('Business figures', 'chart', `<div class="main-figs">${figures}</div>`, true)}
         ${mainCard('Start from a template', 'layers', `<div class="main-actions wrap">${shortcuts}</div>`, true)}
       </div>
+    </div>`}`;
+  }
+
+  // ---- The Main Object's Agents view (DAOP 8.7): a dashboard for people who come from ordinary agent apps -------
+  // Agents down the side, each with a live status (working, needs you) and its last line; the chosen agent's chat
+  // in the middle; its engine, spend and inputs beside it. Assimilis (the prompt bar's conversation) is pinned at the
+  // top. The layout and the status wording follow all-agents-in-one, Shakir's fork of bot-hq (MIT, Copyright (c)
+  // 2026 Nick Vasilescu; licence in webui/static/third_party/ALL-AGENTS-IN-ONE-LICENSE). That app is React, so this
+  // is written fresh for the World; none of its artwork or look is used.
+  // Spend per agent comes from the usage ledger, which now records each turn's chat session (DAOP 6.5): every AI
+  // brain has its own session, so its tokens are its own.
+  const MAIN_SOURCE_WORDS = { chat: 'Chats from before agent tracking', desktop: 'Desktop', agent: 'Agents', whatsapp: 'WhatsApp',
+    automation: 'Automations', phone: 'Phone', other: 'Other' };
+  function mainViewSwitchHtml(obj) {
+    const v = obj.mainView === 'agents' ? 'agents' : 'overview';
+    const b = (key, label, icon) => `<button type="button" class="${v === key ? 'on' : ''}" aria-pressed="${v === key}" onclick="AssimilisWorld.mainView('${jsStr(obj.id)}','${jsStr(key)}')">${svgIcon(icon, 12)}${label}</button>`;
+    return `<div class="main-views" role="group" aria-label="Main Object view">${b('overview', 'Overview', 'grid')}${b('agents', 'Agents', 'crew')}</div>`;
+  }
+  function mainLastTs(o) { const m = (o.messages || [])[(o.messages || []).length - 1]; return (m && m.ts) || 0; }
+  function mainAgentBrains() {
+    return state.objects.filter((o) => o.type === 'ai' && !o.isConversation).sort((a, b) => mainLastTs(b) - mainLastTs(a));
+  }
+  function mainAgentStatus(o) {
+    if (o && (o.pendingApproval || o.pendingClarify)) return { key: 'needs', word: 'Needs you' };
+    if (o && o.busy) return { key: 'working', word: 'Working' };
+    return { key: 'idle', word: 'Idle' };
+  }
+  function mainAgentPreview(o) {
+    if (o && o.pendingApproval) return 'Waiting for you: approve or decline';
+    if (o && o.pendingClarify) return 'Waiting for your answer';
+    const msgs = (o && o.messages) || [];
+    const last = msgs[msgs.length - 1];
+    if (o && o.busy && !(last && last.role === 'assistant' && last.content)) return 'Working…';
+    if (!last) return 'No messages yet';
+    return (last.role === 'user' ? 'You: ' : '') + String(last.content || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  }
+  // The agent the Agents view shows: an AI brain on this canvas, or Assimilis (the current conversation).
+  function mainDashAgent(obj) {
+    const id = obj.mainAgent || 'assimilis';
+    if (id !== 'assimilis') {
+      const o = getObject(id);
+      if (o && o.type === 'ai' && !o.isConversation) return { id, obj: o, pinned: false, name: o.title || 'AI brain' };
+    }
+    return { id: 'assimilis', obj: activeConversation(false), pinned: true, name: 'Assimilis' };
+  }
+  function mainSpendList(d) { return (d && d.money && !d.money.unavailable && Array.isArray(d.money.agents)) ? d.money.agents : []; }
+  function mainAgentSpend(d, o) {
+    if (!o || !o.sessionId) return null;
+    return mainSpendList(d).find((a) => a.kind === 'session' && a.id === o.sessionId) || { tokens: 0, cost: 0, calls: 0, today_tokens: 0, today_cost: 0 };
+  }
+  // This month's spend per agent, named from the canvas: a session that belongs to no AI brain here is summed into
+  // one row, and turns from before tracking (or from other Assimilis copies) keep their source's name.
+  function mainSpendRows(d) {
+    const bySession = new Map();
+    rootState().objects.concat(state.objects).forEach((o) => { if (o.type === 'ai' && o.sessionId) bySession.set(o.sessionId, o); });
+    const keys = ['tokens', 'cost', 'calls', 'today_tokens', 'today_cost'];
+    const rows = [];
+    const other = { name: 'Chats on other canvases or closed', model: '', tokens: 0, cost: 0, calls: 0, today_tokens: 0, today_cost: 0 };
+    mainSpendList(d).forEach((a) => {
+      if (a.kind === 'session') {
+        const o = bySession.get(a.id);
+        if (o) rows.push(Object.assign({}, a, { name: o.isConversation ? 'Assimilis · ' + (o.title || 'Conversation') : (o.title || 'AI brain'), agentId: o.isConversation ? 'assimilis' : o.id }));
+        else keys.forEach((k) => { other[k] += Number(a[k]) || 0; });
+      } else {
+        rows.push(Object.assign({}, a, { name: a.kind === 'agent' ? `${a.id} · ${MAIN_SOURCE_WORDS[a.source] || a.source}` : (MAIN_SOURCE_WORDS[a.id] || a.id) }));
+      }
+    });
+    if (other.tokens) rows.push(other);
+    return rows.sort((x, y) => (Number(y.tokens) || 0) - (Number(x.tokens) || 0));
+  }
+  function mainSpendCardHtml(obj, d) {
+    if (!(d && !d._error && d.at)) return '<div class="main-na">Loading…</div>';
+    if (mainOff(d.money)) return '<div class="main-na">Not available on this machine</div>';
+    const rows = mainSpendRows(d);
+    if (!rows.length) return '<div class="main-na">No AI use recorded this month yet</div>';
+    const name = (r) => r.agentId
+      ? `<button type="button" class="main-link" onclick="AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(r.agentId)}')">${escHtml(r.name)}</button>`
+      : escHtml(r.name);
+    return `<div class="main-spend-wrap"><table class="main-spend"><thead><tr><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Today</th><th scope="col">This month</th><th scope="col">Calls</th></tr></thead>
+      <tbody>${rows.slice(0, 12).map((r) => `<tr><th scope="row">${name(r)}</th><td>${escHtml(r.model ? formatModelName(r.model) : '·')}</td>
+        <td>${mainCount(r.today_tokens)} · ${mainUsd(r.today_cost)}</td><td>${mainCount(r.tokens)} · ${mainUsd(r.cost)}</td><td>${Number(r.calls) || 0}</td></tr>`).join('')}</tbody></table></div>
+      ${rows.length > 12 ? `<div class="main-line small"><span>and ${rows.length - 12} more</span></div>` : ''}`;
+  }
+  function mainDashListHtml(obj) {
+    const sel = mainDashAgent(obj).id;
+    const row = (id, name, o, pinned) => {
+      const st = mainAgentStatus(o);
+      return `<button type="button" class="mdash-row${sel === id ? ' sel' : ''}" aria-current="${sel === id}" onclick="AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(id)}')">
+        <span class="mdash-av${pinned ? ' pin' : ''}">${pinned ? '<img src="brand/assimilis-icon-64.png" alt="" width="26" height="26">' : typeIcon('ai', 15)}<i class="mdash-dot ${st.key}"></i></span>
+        <span class="mdash-txt"><b>${escHtml(name)}<small class="mdash-st ${st.key}">${st.word}</small></b><span>${escHtml(mainAgentPreview(o))}</span></span></button>`;
+    };
+    const brains = mainAgentBrains();
+    return row('assimilis', 'Assimilis', activeConversation(false), true)
+      + (brains.map((o) => row(o.id, o.title || 'AI brain', o, false)).join('') || '<div class="mdash-empty">No other agents on this canvas yet.</div>')
+      + `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.mainNewAgent('${jsStr(obj.id)}')">${svgIcon('plus', 12)}New agent</button><button type="button" class="o-btn" onclick="AssimilisWorld.spawnObject('crew')">${svgIcon('crew', 12)}Hire a business agent</button></div>`;
+  }
+  function mainDashLogHtml(obj) {
+    const a = mainDashAgent(obj);
+    if (!a.obj || !(a.obj.messages || []).length) {
+      return a.pinned ? '<div class="mdash-empty">Ask Assimilis anything below, or say what to build, such as "set up a restaurant".</div>'
+        : '<div class="mdash-empty">No messages yet. Give this agent a job below.</div>';
+    }
+    return aiLogHtml(a.obj, false);
+  }
+  function mainDashSideHtml(obj, d) {
+    const a = mainDashAgent(obj), o = a.obj;
+    const st = mainAgentStatus(o);
+    const spend = mainAgentSpend(d, o);
+    const model = o ? formatModelName(o.modelOverride || o.modelLabel || '') : '';
+    const upstream = o ? getUpstreamObjects(o.id) : [];
+    const last = o ? (o.messages || []).slice().reverse().find((m) => m.role === 'assistant' && !m.streaming) : null;
+    const steps = last ? (last.tools || []).length : 0;
+    return `<div class="main-line"><span>Status</span><b class="mdash-st ${st.key}">${st.word}</b></div>
+      <div class="main-line"><span>Engine</span><b title="${escHtml(model)}">${escHtml(model || 'Default model')}</b></div>
+      ${last ? `<div class="main-line small"><span>Last reply</span><b>${steps} step${steps === 1 ? '' : 's'}</b></div>` : ''}
+      <h5>Spend</h5>
+      ${spend ? `<div class="main-line"><span>Today</span><b>${mainCount(spend.today_tokens)} · ${mainUsd(spend.today_cost)}</b></div>
+        <div class="main-line"><span>This month</span><b>${mainCount(spend.tokens)} · ${mainUsd(spend.cost)}</b></div>
+        <div class="main-line small"><span>Calls this month</span><b>${Number(spend.calls) || 0}</b></div>`
+        : `<div class="main-na">${d && d.at ? 'Shows after its first reply' : d && d._error ? 'Spend could not load' : 'Loading…'}</div>`}
+      <h5>Reads from</h5>
+      ${upstream.length ? `<div class="main-chips">${upstream.slice(0, 8).map((u) => `<span class="o-chip">${escHtml(u.title || u.type)}</span>`).join('')}</div>`
+        : `<div class="main-na">Nothing wired in. On the canvas, wire an object's OUT port to this agent's IN port.</div>`}
+      ${o ? `<div class="main-actions wrap"><button type="button" class="o-btn" onclick="AssimilisWorld.mainShowAgent('${jsStr(o.id)}')">${svgIcon('fit', 12)}Show on canvas</button></div>` : ''}`;
+  }
+  function mainDashHtml(obj, d) {
+    const a = mainDashAgent(obj);
+    const doit = a.pinned ? `<label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label>` : '';
+    return `<div class="mdash">
+      <nav class="mdash-list" id="mdash-list-${escHtml(obj.id)}" aria-label="Agents">${mainDashListHtml(obj)}</nav>
+      <section class="mdash-chat" aria-label="${escHtml(a.name)}">
+        <div class="mdash-log" id="mdash-log-${escHtml(obj.id)}" aria-live="polite">${mainDashLogHtml(obj)}</div>
+        <form class="mdash-compose" onsubmit="event.preventDefault();AssimilisWorld.mainDashSend(this,'${jsStr(obj.id)}')">
+          <textarea class="o-input" name="q" rows="2" maxlength="4000" autocomplete="off" aria-label="Message ${escHtml(a.name)}" placeholder="${a.pinned ? 'Ask Assimilis, or say what to build' : 'Message ' + escHtml(a.name)}" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();this.form.requestSubmit();}"></textarea>
+          <div class="mdash-compose-row">${doit}<span class="aw-spacer"></span><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></div>
+        </form>
+      </section>
+      <aside class="mdash-side" id="mdash-side-${escHtml(obj.id)}" aria-label="About this agent">${mainDashSideHtml(obj, d)}</aside>
     </div>`;
+  }
+  // A brain's chat changes on every streamed token, so the Agents view catches up at most four times a second, and
+  // only its three panes: what the person is typing in the box is never redrawn.
+  let mainDashTimer = 0;
+  function mainDashTouch() {
+    if (mainDashTimer || !state.objects.some((m) => m.type === 'main' && m.mainView === 'agents')) return;
+    mainDashTimer = setTimeout(() => {
+      mainDashTimer = 0;
+      state.objects.forEach((m) => {
+        if (m.type !== 'main' || m.mainView !== 'agents') return;
+        const list = document.getElementById('mdash-list-' + m.id);
+        if (!list) return;
+        list.innerHTML = mainDashListHtml(m);
+        const log = document.getElementById('mdash-log-' + m.id);
+        if (log) {
+          const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+          log.innerHTML = mainDashLogHtml(m);
+          renderChatDiagrams(log);
+          if (atEnd) log.scrollTop = log.scrollHeight;
+        }
+        const side = document.getElementById('mdash-side-' + m.id);
+        if (side) side.innerHTML = mainDashSideHtml(m, mainData.get(m.id));
+      });
+    }, 250);
   }
   function mainReport(obj) {
     const d = mainData.get(obj.id) || {};
@@ -14553,6 +14717,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         : `<span class="o-muted">Wire any object's ● OUT port to ● IN to auto-attach live context</span>`;
     }
     if (aiObj.isConversation) renderCommandPanel();
+    mainDashTouch();
     const logEl = document.getElementById('ai-log-' + aiObj.id);
     if (!logEl) return;
     logEl.innerHTML = aiLogHtml(aiObj, false);
@@ -17254,6 +17419,40 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
     pluginAllow(objId, tier, on) { return pluginAllow(objId, tier, on); },
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
+    mainView(objId, view) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.mainView = view === 'agents' ? 'agents' : 'overview';
+      refreshObjectBody(objId); saveWorld();
+      if (o.mainView === 'agents') { const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; } }
+    },
+    mainPick(objId, agentId) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.mainView = 'agents';
+      o.mainAgent = String(agentId || 'assimilis').slice(0, 80);
+      refreshObjectBody(objId); saveWorld();
+      const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; }
+      const box = document.querySelector('#mdash-log-' + CSS.escape(objId) + ' ~ .mdash-compose textarea'); if (box) box.focus({ preventScroll: true });
+    },
+    mainNewAgent(objId) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return null;
+      const n = state.objects.filter((x) => x.type === 'ai' && !x.isConversation).length + 1;
+      const b = this.spawnObject('ai', (o.x || 0) + (o.w || 600) + 48, (o.y || 0) + (n - 1) * 36, { title: 'Agent ' + n });
+      if (b) this.mainPick(objId, b.id);
+      return b;
+    },
+    mainShowAgent(agentId) {
+      if (maximizedObjId) { syncActiveInputToState(maximizedObjId); maximizedObjId = null; renderAllObjects(); }
+      return flyToObject(agentId);
+    },
+    mainDashSend(form, objId) {
+      const o = getObject(objId); if (!o || !form || !form.q) return;
+      const q = String(form.q.value || '').trim(); if (!q) return;
+      form.q.value = '';
+      const a = mainDashAgent(o);
+      if (a.pinned) submitCommand(q, { doItForMe: Boolean(form.doit ? form.doit.checked : mainDoIt()) });
+      else sendAiBrainMessage(a.id, q);
+      mainDashTouch();
+    },
     mainAsk(form) {
       const q = form && form.q ? String(form.q.value || '').trim() : ''; if (!q) return;
       form.q.value = '';

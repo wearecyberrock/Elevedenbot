@@ -740,3 +740,14 @@ Branch `darnell/daop-productivity-pass`, stacked on step 39's. Details: `docs/PR
 4. Open the World and add a Maths object: the formula should be typeset (KaTeX), not plain text.
 5. Nothing is installed.
 
+
+## 41. Main Object Agents view and spend per agent (added 2026-11-16)
+Branch `darnell/daop-8-7-dashboard`, stacked on step 40's. Details: `docs/MAIN-DASHBOARD.md`.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.26`). No nginx change, nothing installed.
+2. In the World, open the Main Object and press **Agents**: Assimilis is at the top, then every AI brain on the
+   canvas. Pick one, send it a message, and check that its reply shows both here and on its card.
+3. After that reply, **Spend** beside the chat should show tokens for that agent, and **Overview > Spend by agent
+   this month** should list it by name. Turns from before this update count under "Chats from before agent
+   tracking"; that's expected.
+4. The ledger files in `<STATE_DIR>/usage/` gain a `session` field on new lines. Older lines are read as before.

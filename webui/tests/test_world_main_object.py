@@ -214,6 +214,7 @@ def test_main_object_renders_every_state():
     const localStorage = { getItem: () => null };
     const assimilisApi = () => new Promise(() => {}), refreshObjectBody = () => {};
     global.setTimeout = () => 0;
+    const rootState = () => state, formatModelName = (m) => m;   // the spend-by-agent card (test_world_main_dashboard.py)
     """ + section + """
     const obj = { id: 'm1', title: 'Main Object' };
     const html = [];

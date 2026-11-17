@@ -17037,7 +17037,8 @@ def _run_agent_streaming(
                     from api.usage_ledger import record as _usage_record
                     _usage_record(getattr(s, 'model', '') or getattr(agent, 'model', ''), getattr(s, 'model_provider', '') or '',
                                   turn_input_tokens, turn_output_tokens, turn_cache_read_tokens,
-                                  turn_estimated_cost if estimated_cost is not None else None, 'chat')
+                                  turn_estimated_cost if estimated_cost is not None else None, 'chat',
+                                  session=getattr(s, 'session_id', '') or '')
                 except Exception:
                     pass
                 if input_tokens > 0:

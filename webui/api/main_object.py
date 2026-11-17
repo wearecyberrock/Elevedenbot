@@ -1,7 +1,7 @@
 """The Main Object (DAOP phase 2): one snapshot for the dashboard every canvas starts from.
 
 `snapshot(crons)` gathers what the Main Object shows, from sources the World already has:
-  - money: AI spend and tokens today and this month, against the owner's limits (usage_ledger);
+  - money: AI spend and tokens today and this month, against the owner's limits, and this month per agent (usage_ledger);
   - agents: Full Auto, the scheduled jobs and the latest object runs (full_auto, the agent's cron jobs, world_runs);
   - plan: today's scheduled runs, in order;
   - alerts: limits passed, services stopped by an error, memory or disk running out, security findings, failed jobs
@@ -22,6 +22,7 @@ MAX_JOBS = 50
 MAX_RUNS = 8
 MAX_PLAN = 10
 MAX_FINDINGS = 5
+MAX_AGENTS_SPEND = 60
 DAY = 86400
 
 
@@ -52,7 +53,10 @@ def _money(now):
             "month_name": s.get("month_name", ""), "level": s.get("level", "ok"), "notes": s.get("notes", [])[:4],
             "limits": s.get("limits", {}), "last_model": s.get("last_model", ""),
             "top_models": [{"model": m["model"], "cost": m.get("cost", 0), "tokens": m.get("tokens", 0)}
-                           for m in s.get("models", [])[:3]]}
+                           for m in s.get("models", [])[:3]],
+            # Multi-agent tracking: this month per chat session (the World matches its AI brains) or reported agent.
+            "agents": [{k: a.get(k) for k in ("kind", "id", "source", "model", "last", "tokens", "cost", "calls", "today_tokens", "today_cost")}
+                       for a in s.get("agents", [])[:MAX_AGENTS_SPEND]]}
 
 
 def _jobs(crons):

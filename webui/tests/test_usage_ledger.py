@@ -53,3 +53,29 @@ def test_other_assimilis_copies_report_their_usage(ul):
 def test_wired_into_turns_and_routes():
     assert "from api.usage_ledger import record as _usage_record" in (REPO / "api" / "streaming.py").read_text(encoding="utf-8")
     assert (REPO / "api" / "routes.py").read_text(encoding="utf-8").count('if parsed.path == "/api/usage":') == 2
+
+
+def test_spend_is_tracked_per_agent_session_and_reported_agent(ul):
+    """DAOP 6.5/8.7: each AI brain has its own chat session, so the World can show spend per agent."""
+    now = time.time()
+    ul.record("claude-opus-5-5", "anthropic", 1000, 100, 0, 0.02, "chat", now, session="sess_brain_a")
+    ul.record("claude-sonnet-5-5", "anthropic", 400, 50, 0, 0.004, "chat", now, session="sess_brain_a")
+    ul.record("gpt-4.1", "openai", 200, 20, 0, None, "chat", now - 40 * 86400, session="sess_old")   # last month: not counted
+    ul.record("m", "p", 300, 30, 0, None, "chat", now, session="sess_brain_b")
+    ul.record("m", "p", 70, 0, 0, None, "chat", now)                                                   # an older turn: no session
+    ul.handle("POST", {"op": "record", "items": [{"model": "local", "in": 9, "out": 1, "source": "desktop", "agent": "Desk <b>helper</b>", "ts": now}]})
+    agents = ul.summary(now)["agents"]
+    by = {(a["kind"], a["id"]): a for a in agents}
+    a = by[("session", "sess_brain_a")]
+    assert a["tokens"] == 1550 and a["calls"] == 2 and abs(a["cost"] - 0.024) < 1e-9
+    assert a["today_tokens"] == 1550 and a["model"] == "claude-sonnet-5-5" and a["source"] == "chat"
+    assert [x["id"] for x in agents][:2] == ["sess_brain_a", "sess_brain_b"]            # most tokens first
+    assert ("session", "sess_old") not in by
+    assert by[("source", "chat")]["tokens"] == 70
+    assert by[("agent", "Desk bhelper/b")]["source"] == "desktop"                        # markup and quotes are dropped
+
+
+def test_turns_record_their_chat_session():
+    for f in ("streaming.py", "antigravity_stream.py"):
+        text = (REPO / "api" / f).read_text(encoding="utf-8")
+        assert "session=getattr(s, " in text, f

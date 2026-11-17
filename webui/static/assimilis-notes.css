@@ -3097,6 +3097,60 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .main-fig b { color: var(--text); font-variant-numeric: tabular-nums; }
 .main-fig small { color: var(--dim); font-weight: 400; }
 @media (max-width: 768px) { .main-grid { grid-template-columns: 1fr; padding: 10px; } .main-chat { flex-wrap: wrap; } }
+/* The Main Object's views and its Agents view (DAOP 8.7): agents with a live status down the side, the chosen
+   agent's chat, its engine and spend beside it. Narrow cards stack the three. Colours are tokens only. */
+.main-shell { container-type: inline-size; }
+.main-views { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
+.main-views button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 0.8em; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
+.main-views button + button { border-left: 1px solid var(--line); }
+.main-views button:hover { color: var(--text); background: var(--hover); }
+.main-views button.on { color: var(--text); background: var(--panel2); }
+.main-views button:focus-visible, .mdash-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.main-spend-wrap { overflow-x: auto; }
+.main-spend { width: 100%; border-collapse: collapse; font-size: 0.82em; font-variant-numeric: tabular-nums; }
+.main-spend th, .main-spend td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.main-spend th:first-child, .main-spend td:nth-child(2) { text-align: left; }
+.main-spend thead th { color: var(--muted); font-size: 0.92em; font-weight: 600; }
+.main-spend tbody th { max-width: 240px; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
+.main-spend td { color: var(--muted); }
+.main-spend .main-link { color: var(--text); }
+.main-spend .main-link:hover { text-decoration: underline; }
+.mdash { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(190px, 240px) minmax(0, 1fr) minmax(190px, 240px); }
+.mdash-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 8px; border-right: 1px solid var(--line); overflow-y: auto; }
+.mdash-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms ease; }
+.mdash-row:hover { background: var(--hover); }
+.mdash-row.sel { background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line2); }
+.mdash-av { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel2); color: var(--accent-text); }
+.mdash-av.pin { border-radius: 9px; background: var(--bg); }
+.mdash-av img { border-radius: 7px; }
+.mdash-dot { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border: 2px solid var(--panel); border-radius: 50%; background: var(--dim); }
+.mdash-dot.working { background: var(--ok); animation: mdash-breathe 2s ease-in-out infinite; }
+.mdash-dot.needs { background: var(--warn); }
+@keyframes mdash-breathe { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .mdash-dot.working { animation: none; } .main-views button, .mdash-row { transition: none; } }
+.mdash-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mdash-txt b { display: flex; align-items: baseline; gap: 6px; overflow: hidden; font-size: 0.86em; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.mdash-txt > span { overflow: hidden; color: var(--muted); font-size: 0.78em; white-space: nowrap; text-overflow: ellipsis; }
+.mdash-st { color: var(--muted); font-size: 0.78em; font-weight: 500; }
+.mdash-st.working { color: var(--ok); }
+.mdash-st.needs { color: var(--warn); }
+.mdash-txt .mdash-st.idle { display: none; }
+.mdash-add { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 4px 2px; }
+.mdash-empty { padding: 14px 10px; color: var(--muted); font-size: 0.84em; line-height: 1.5; }
+.mdash-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.mdash-log { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 160px; padding: 12px 14px; overflow-y: auto; }
+.mdash-compose { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.mdash-compose textarea { min-height: 44px; resize: none; }
+.mdash-compose-row { display: flex; align-items: center; gap: 8px; }
+.mdash-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 10px 12px; border-left: 1px solid var(--line); overflow-y: auto; }
+.mdash-side h5 { margin: 8px 0 0; color: var(--muted); font-size: 0.74em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+@container (max-width: 760px) {
+  .mdash { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .mdash-list { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+  .mdash-row { flex: none; width: auto; max-width: 220px; }
+  .mdash-add { flex-wrap: nowrap; padding: 4px; }
+  .mdash-side { border-top: 1px solid var(--line); border-left: 0; }
+}
 .aw-canvas-row { display: flex; align-items: stretch; gap: 2px; }
 .aw-canvas-row > button:first-child { flex: 1; min-width: 0; }
 .aw-canvas-del { flex: none !important; width: 34px; justify-content: center; color: var(--muted); opacity: 0.6; }
