@@ -47,6 +47,16 @@ class MemoryError_(ValueError):
     """A request the store refuses; the message is safe to show."""
 
 
+class MemoryDenied(MemoryError_):
+    """The signed-in member's role doesn't reach this store (DAOP phase 1, data scopes)."""
+
+
+def _allowed(store: str) -> bool:
+    # Every store on a member's own World server is the member's own (api/role_scopes.py).
+    from api import role_scopes
+    return role_scopes.allowed("memory", store, own=True)
+
+
 def looks_like_credential(text: str) -> bool:
     return any(r.search(text or "") for r in _CREDENTIAL_RES)
 
@@ -59,6 +69,8 @@ def _root() -> Path:
 def _path(store: str) -> Path:
     if not isinstance(store, str) or not STORE_ID_RE.match(store):
         raise MemoryError_("Invalid memory store id")
+    if not _allowed(store):                      # the one gate every read and write of a store passes
+        raise MemoryDenied("Your role doesn't allow this memory store. The business owner can change that in People.")
     return _root() / f"{store}.json"
 
 
@@ -254,7 +266,7 @@ def list_stores() -> list[dict]:
         for p in root.glob("*.json"):
             # <store>.json holds memories; <store>.meta.json alone is a named store with none yet.
             sid = p.name[:-10] if p.name.endswith(".meta.json") else p.name[:-5]
-            if STORE_ID_RE.match(sid):
+            if STORE_ID_RE.match(sid) and _allowed(sid):       # a role sees only the stores it may reach
                 ids[sid] = max(ids.get(sid, 0), p.stat().st_mtime)
         for sid, updated in ids.items():
             st = stats(sid)
@@ -272,10 +284,10 @@ def recall(query: str, stores=None, limit=6) -> list[dict]:
     if not q:
         return []
     names = {s["store"]: s for s in list_stores() if s["recall"]}
-    if MAIN_STORE not in names and get_meta(MAIN_STORE)["recall"]:
+    if MAIN_STORE not in names and _allowed(MAIN_STORE) and get_meta(MAIN_STORE)["recall"]:
         names[MAIN_STORE] = {"store": MAIN_STORE, "name": get_meta(MAIN_STORE)["name"]}
     for extra in stores or []:
-        if isinstance(extra, str) and STORE_ID_RE.match(extra) and extra not in names:
+        if isinstance(extra, str) and STORE_ID_RE.match(extra) and extra not in names and _allowed(extra):
             names[extra] = {"store": extra, "name": get_meta(extra)["name"] or extra}
     scored = []
     for sid, info in list(names.items())[:50]:
@@ -314,6 +326,8 @@ def handle(body: dict) -> tuple[dict, int]:
         if op == "recall":
             stores = body.get("stores") if isinstance(body.get("stores"), list) else None
             return {"entries": recall(str(body.get("query") or ""), stores, body.get("limit", 6))}, 200
+    except MemoryDenied as exc:
+        return {"error": str(exc)}, 403
     except MemoryError_ as exc:
         return {"error": str(exc)}, 400
     return {"error": "Unknown operation; use add, search, forget, pin, stats, list, describe or recall"}, 400

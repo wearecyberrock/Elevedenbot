@@ -1602,3 +1602,30 @@ people with the next desktop build.
    3. Settings: untick "When I start with Hey Assimilis…". The first sentence is then cleaned up as dictation.
 4. On a desktop with the next build: dictate two short sentences one after the other into a text field. There is a
    space between them. This has not been run on a real machine yet.
+
+## 89. A role's memory scope is enforced on the server (added 2026-11-17)
+Branch `darnell/role-data-scopes`, on top of `darnell/tokens-more-screens`. Two services changed:
+* the shared-model broker (`controlplane/shared_models_service.py`, `shared_ledger.py`, `role_policy.py`): a
+  member's own World server can now ask it `GET /v1/role` on its worker socket;
+* the World's server (`webui/api/role_scopes.py`, new, and `webui/api/world_memory.py`): it asks, and refuses a
+  memory store the member's role doesn't name (`docs/ROLE-DATA-SCOPES.md`).
+
+1. Pull. Restart the shared-model broker (`assimilis-shared-models.service`), then the members' World servers (the
+   native workers). Until the broker is restarted nothing changes: a World that asks an older broker gets a 403 or
+   404 for `/v1/role` and keeps today's access. The World's cache is `0.48.68` (static files only, from the two
+   branches under this one).
+2. `cd controlplane && python -m unittest tests.test_role_data_scopes tests.test_business_roles tests.test_shared_ledger`
+   and `cd webui && ./scripts/test.sh tests/test_role_data_scopes.py tests/test_world_memory.py -q`.
+3. Check with a test business (sample data only):
+   1. As the owner, in People, give a position the tier Staff and set its memory scope to one store id (the MPU
+      object's store id, for example `mpu-sales`).
+   2. Sign in as a member on that position. Within 30 seconds: that MPU object saves and searches; any other MPU
+      object, and "remember this" in the prompt bar (the main store, `assimilis`), say the role doesn't allow that
+      memory store.
+   3. A member on a Guest position reaches no memory store. A member on a position without a tier, and the owner,
+      work as before.
+4. Report: does a member's World still load cleanly in its first seconds? A World server that has just started
+   waits up to about 4 seconds for the broker to make its socket. This wait, the real worker socket (its owner
+   check is Linux-only) and the sandbox have not been run: the tests use a plain Unix socket on a Mac.
+5. If members lose memory they should have: `journalctl -u assimilis-shared-models` for the broker, and check the
+   worker has `/ipc/m.sock`. A managed World that can't reach the broker closes memory on purpose.

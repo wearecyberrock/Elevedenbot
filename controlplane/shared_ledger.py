@@ -65,6 +65,12 @@ CREATE TABLE IF NOT EXISTS subscription_requests(id TEXT PRIMARY KEY,uid TEXT NO
   """The member's role policy, or None. A team file that can't be read closes access; it never opens it."""
   try:return self.roles(uid)
   except Exception:return dict(role_policy.CLOSED)
+ def data_scopes(self,uid):
+  """What a member's own World server enforces (DAOP phase 1): None when no role policy binds them, else the role's
+  tier and its data scopes (memory, files, connections). A closed policy has empty scopes."""
+  pol=self.role(uid)
+  if pol is None:return None
+  return dict(tier=pol['tier'],closed=bool(pol.get('closed')),scopes={k:list((pol.get('scopes') or {}).get(k) or []) for k in role_policy.SCOPE_KEYS})
  @staticmethod
  def month_start(now):
   t=time.gmtime(now);return int(calendar.timegm((t.tm_year,t.tm_mon,1,0,0,0))//86400)
