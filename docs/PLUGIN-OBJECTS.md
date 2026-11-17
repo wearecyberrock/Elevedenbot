@@ -474,15 +474,33 @@ starts a paid run.
 * **For staff:** the Communication object is the owner's. Staff see **Notes for you** and the open conversation's
   **Team notes** (add one, tell someone) on the Wha Gwan page's team panel (`webui/deployment/wahgwan.js`).
 * **Deleting a customer** (and the retention purge) deletes their labels, attributes, notes and mentions too.
-* **Not here:** CSAT surveys, teams, auto-assignment, macros, the web chat bubble showing away or online, and saved
-  replies in the Wha Gwan staff reply box.
+* **Not here:** CSAT surveys, teams, auto-assignment, macros, the web chat bubble showing away or online, a
+  pre-chat form, and saved replies in the Wha Gwan staff reply box.
 * **Checked:** the hub's help desk tests (10), the control plane's route test, the World tests, and in the built-in
   browser on a scratch server running the real hub behind the real control-plane routing, with sample customers:
   every card tab saving (with the errors for bad hours and a rule that does nothing), the report and CSV, labels,
   details, a note telling Pat, saved replies, a saved view, Pat's **Notes for you** and a note back on the Wha Gwan
   page, and the phone width (no sideways scroll). Not run: a live WhatsApp number and the VPS.
-* **Chatwoot is MIT except `enterprise/`.** None of Chatwoot's code is used, and nothing from `enterprise/`; this is
-  our own code, written from its feature list (`NOTICE.md`).
+* **The chat bubble on a business's website is Chatwoot's own** (2026-11-17). **Website code** on a web chat
+  Communication object copies Chatwoot's embed code (its `app/models/channel/web_widget.rb`). That loads Chatwoot's
+  website SDK, unchanged, from this server (`/assimilis-api/v1/wahgwan/webchat/sdk/…`, made from
+  `components/chatwoot/` by `webui/scripts/gen_chatwoot.mjs`). The SDK draws Chatwoot's bubble and window, keeps the
+  visitor in its `cw_conversation` cookie, and takes Chatwoot's calls on the site (`window.$chatwoot.setUser`,
+  `toggle`, `setColorScheme`, …).
+  * Inside the window is our own page (`controlplane/webchat_frame.js`, `.css`), because Chatwoot's widget there is
+    a Vue app this server can't build. It speaks the SDK's messages and uses Chatwoot's widget words. Messages go to
+    the same visitor routes as before, so they land in the same inbox with the same rules, holds and handoffs.
+  * Only the websites on the account's allowed list may show the window; with no list, any site may, as before.
+  * What the SDK's other calls do here: `setUser` passes the name; `setLabel`, custom attributes, locale and
+    `popoutChatWindow` do nothing (no popout).
+  * Sites that pasted the old code keep working: `webchat_widget.js` is still served.
+  * **Checked:** `controlplane/tests/test_webchat_chatwoot.py` (11, with Chatwoot's own 67 tests for those files),
+    the web chat API tests, and in the built-in browser on a sample shop page with the World's code, against a scratch
+    server running the real control plane: the bubble, the window, sending, the owner's reply, the unread dot while
+    closed, the visitor coming back after a reload, `setUser`'s name reaching the inbox, dark mode, and the phone
+    width (full screen, the close button, no sideways scroll). Not run: the VPS behind nginx.
+* **Chatwoot is MIT except `enterprise/`.** Its website SDK is copied in and runs as it is; the help desk is our own
+  code, written from its feature list; nothing from `enterprise/` (`NOTICE.md`).
 
 ## Health checks
 

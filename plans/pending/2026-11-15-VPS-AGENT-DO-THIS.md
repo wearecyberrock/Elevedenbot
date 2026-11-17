@@ -1387,3 +1387,34 @@ Branch `darnell/core`, on top of step 72. No nginx change, no key, nothing to in
 5. Check in the World, on the booking card: open an event type's link. Report how long the page took to show its
    times, and whether the times match the hours set on the card.
 
+
+## 77. The website chat bubble is Chatwoot's own (added 2026-11-17)
+
+1. Pull. This adds:
+   * `components/chatwoot/`: Chatwoot's website SDK, the files it imports, their tests and its embed code, unchanged
+     (MIT outside `enterprise/`; nothing from `enterprise/`; `NOTICE.md`), and `components/js-cookie/` (3.0.5) and
+     `components/color2k/` (2.0.3), the versions Chatwoot pins (MIT).
+   * `controlplane/webchat_sdk/`: the SDK as browser modules (already generated; nothing to build or install).
+   * `controlplane/webchat_frame.js` and `.css`: our page inside the SDK's window.
+   The control plane now serves, under `/assimilis-api/v1/wahgwan/webchat/`: `sdk/…` (the SDK, to any website),
+   `audio/widget/ding.mp3`, `widget?website_token=<account>` (the chat page), `frame.js` and `frame.css`.
+   **Website code** in the World now copies Chatwoot's embed code. Sites that pasted the old code keep working:
+   `widget.js` is still served.
+2. Restart the control plane so it serves the new routes (as for any `controlplane/api.py` change), and nothing else.
+   Node isn't needed: the SDK runs in the visitor's browser.
+3. The World's cache is now `0.48.57`.
+4. Run the tests:
+   * `cd controlplane && python3 -m unittest tests.test_webchat_chatwoot tests.test_webchat_api` (the Chatwoot test also
+     runs Chatwoot's own 67 SDK tests if Node is installed, and skips them if not; say which in the reply).
+   * `cd webui && ./scripts/test.sh tests/test_world_plugins.py -q`.
+5. Check it on a test page (not a customer's site):
+   1. In the World, on a web chat Communication object, press **Website code** and paste it into a plain HTML page on
+      any site Shakir owns (or open the page from a laptop: a local file works).
+   2. A green bubble shows bottom right. Open it: the window says "Chat with us". Send a message. It appears in the
+      World's inbox; reply from there (take over first). The reply shows in the window within about 5 seconds.
+   3. Close the window, reply again from the inbox: within about 20 seconds the bubble gets a red dot.
+   4. Reload the page and open the bubble: the conversation is still there.
+   5. Report anything the browser console says on that page.
+6. One note, nothing to change unless Shakir wants to: nginx adds `Cache-Control: no-store` to everything under
+   `/assimilis-api/`, so each page view loads the SDK's 22 small files again. If that is slow, an nginx
+   `location /assimilis-api/v1/wahgwan/webchat/sdk/` with a short cache would fix it; ask Shakir first.

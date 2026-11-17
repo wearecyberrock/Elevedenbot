@@ -1,0 +1,11 @@
+{
+ "repo": "https://github.com/js-cookie/js-cookie",
+ "tag": "v3.0.5",
+ "commit": "ab3f67fc4fad88cdf07b258c08e4164e06bf7506",
+ "commit_date": "2023-04-24T09:23:52Z",
+ "fetched": "2026-11-17",
+ "licence": "MIT",
+ "licence_file": "LICENSE (Copyright (c) 2018 Copyright 2018 Klaus Hartl, Fagner Brack, GitHub Contributors)",
+ "why_this_version": "Chatwoot's pnpm-lock.yaml locks js-cookie 3.0.5; its SDK imports it.",
+ "how": "git clone --depth 1 --branch v3.0.5, then copied with rsync, everything but .git. Nothing was changed."
+}

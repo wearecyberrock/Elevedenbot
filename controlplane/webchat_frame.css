@@ -1,0 +1,67 @@
+/* Assimilis web chat: the page inside Chatwoot's website SDK (webchat_frame.js). Our own styles. */
+:root {
+  --cw-accent: #3d8c6e;
+  --cw-bg: #f6f7f9;
+  --cw-panel: #ffffff;
+  --cw-text: #16181d;
+  --cw-muted: #5b6270;
+  --cw-line: #e1e4e9;
+  --cw-error: #b42318;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root.cw-auto {
+    --cw-bg: #121820;
+    --cw-panel: #171b26;
+    --cw-text: #e8ebf0;
+    --cw-muted: #a3abb8;
+    --cw-line: #2a3140;
+    --cw-error: #f97066;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--cw-panel);
+  color: var(--cw-text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.cw { display: flex; flex-direction: column; height: 100%; }
+.cw-h {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 16px; background: var(--cw-accent); color: #fff;
+}
+.cw-hd { flex: 1; min-width: 0; }
+.cw-t { margin: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.cw-d { margin: 4px 0 0; font-size: 13px; opacity: .9; overflow-wrap: anywhere; }
+.cw-x {
+  flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px;
+  background: rgba(255, 255, 255, .16); color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.cw-m {
+  flex: 1; overflow-y: auto; padding: 12px; background: var(--cw-bg);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.cw-r { display: flex; }
+.cw-r.you { justify-content: flex-end; }
+.cw-b {
+  max-width: 82%; padding: 8px 12px; border-radius: 14px;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.you .cw-b { background: var(--cw-accent); color: #fff; border-bottom-right-radius: 4px; }
+.biz .cw-b { background: var(--cw-panel); border: 1px solid var(--cw-line); border-bottom-left-radius: 4px; }
+.cw-e { margin: 0; padding: 0 12px; color: var(--cw-error); font-size: 12px; }
+.cw-e:empty { display: none; }
+.cw-f { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--cw-line); background: var(--cw-panel); }
+.cw-f textarea {
+  flex: 1; min-width: 0; resize: none; height: 40px; padding: 9px 10px;
+  border: 1px solid var(--cw-line); border-radius: 10px; background: var(--cw-panel); color: var(--cw-text);
+  font: inherit;
+}
+.cw-f textarea:focus-visible, .cw-s:focus-visible, .cw-x:focus-visible { outline: 2px solid var(--cw-accent); outline-offset: 2px; }
+.cw-s {
+  flex: none; padding: 0 14px; border: 0; border-radius: 10px;
+  background: var(--cw-accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+}
+.cw-s:disabled { opacity: .6; cursor: default; }

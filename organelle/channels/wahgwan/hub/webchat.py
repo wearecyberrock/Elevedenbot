@@ -18,6 +18,7 @@ from typing import Any
 
 VISITOR = re.compile(r'[A-Za-z0-9_-]{22,64}')
 CLIENT_ID = re.compile(r'[A-Za-z0-9_-]{8,64}')
+ORIGIN = re.compile(r'https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?')   # a website's origin, safe to put in a CSP
 SHOWN = ('approved', 'leased', 'sending', 'provider_accepted', 'sent', 'delivered', 'read', 'confirmed_delivered')
 
 
@@ -43,6 +44,17 @@ class WebchatMethods:
             _, account = self._webchat_account(db, account_id)
         allowed = account.get('webchat_origins') or []
         return not allowed or origin in allowed
+
+    def webchat_frame(self, account_id):
+        """What the chat page inside Chatwoot's website SDK needs: the websites that may frame it.
+
+        limited False: no list, so any site may (as webchat_origin_allowed). limited True: only these origins; a list
+        whose entries are all malformed allows none, never any."""
+        with self._tx() as db:
+            _, account = self._webchat_account(db, account_id)
+        listed = account.get('webchat_origins') or []
+        origins = [o for o in listed if isinstance(o, str) and ORIGIN.fullmatch(o)]
+        return dict(origins=origins, limited=bool(listed))
 
     def webchat_post(self, account_id, visitor, text, client_id, name=None):
         from . import CapacityError

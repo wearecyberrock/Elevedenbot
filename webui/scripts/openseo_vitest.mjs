@@ -18,14 +18,19 @@ export const afterEach = (fn) => nodeAfterEach(fn);
 function runIt(name, fn, timeout) {
   return nodeIt(name, typeof timeout === 'number' ? { timeout } : {}, fn);
 }
-const format = (name, value, i) => {
+const format = (name, args, i) => {
   let k = 0;
-  const args = Array.isArray(value) ? value : [value];
   return name.replace(/%[sdio#j]/g, (m) => (m === '%#' ? String(i) : String(args[k++])));
 };
+// As vitest does: rows are spread into the arguments only when every row is an array; otherwise each row is one argument.
 export const it = Object.assign(runIt, {
-  each: (table) => (name, fn, timeout) => table.forEach((row, i) =>
-    runIt(format(name, row, i), () => (Array.isArray(row) ? fn(...row) : fn(row)), timeout)),
+  each: (table) => (name, fn, timeout) => {
+    const spread = table.every(Array.isArray);
+    table.forEach((row, i) => {
+      const args = spread ? row : [row];
+      runIt(format(name, args, i), () => fn(...args), timeout);
+    });
+  },
   skip: (name, fn) => nodeIt(name, { skip: true }, fn),
 });
 export const test = it;

@@ -1,0 +1,11 @@
+{
+ "repo": "https://github.com/ricokahler/color2k",
+ "tag": "v2.0.3",
+ "commit": "85fc150957ed12a545f63439d3e5bd6a6a36c803",
+ "commit_date": "2023-12-08T17:31:03-06:00",
+ "fetched": "2026-11-17",
+ "licence": "MIT",
+ "licence_file": "LICENSE (Copyright (c) 2020 Rico Kahler)",
+ "why_this_version": "Chatwoot's pnpm-lock.yaml locks color2k 2.0.3; its SDK's colorHelper.js imports it. The package.json in the repository says 2.0.0: the release tool sets the number when it publishes.",
+ "how": "git clone --depth 1 --branch v2.0.3, then copied with rsync, everything but .git. Nothing was changed."
+}
