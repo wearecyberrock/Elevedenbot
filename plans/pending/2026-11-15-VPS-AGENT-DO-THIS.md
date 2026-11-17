@@ -1567,3 +1567,19 @@ nothing on the server changes: no restart, no cache change.
 2. Don't build or install it. Two things are the owner's to settle first: its licence (there is none, and it looks
    to be a fork of `orailnoor/private-agent`), and whether its accessibility service may work a phone under
    Assimilis's phone rules.
+
+## 87. Blender MCP's files: the Blender card (added 2026-11-17)
+Branch `darnell/copy-blender-mcp`, on top of step 86. Blender MCP comes in under `components/blender-mcp/`, and a new
+server module (`webui/api/world_blender.py`) can ask Blender MCP's add-on, on the same machine, for its scene summary.
+So the World's server needs a restart. Nothing to install, and nothing is started.
+
+1. Pull and restart the World's server. The World's cache is now `0.48.65`.
+2. `cd webui && ./scripts/test.sh tests/test_world_blender.py tests/test_world_plugins.py -q`. These tests talk to a
+   stand-in socket on a port of their own, never to port 9876.
+3. Check in the World: Add object > Plugins > Blender MCP. The card shows the setup steps and a link to the add-on
+   file. Press "Check for Blender": on the VPS there is no Blender, so it says "No Blender add-on is answering on
+   this machine (port 9876)". That is the right answer there.
+4. Don't install Blender or Blender MCP's server on the VPS. The scene check is for the desktop app, where the
+   World's server and Blender share a machine; that check, against a real Blender, has not been run yet.
+5. If the owner later adds Blender MCP's server as an MCP connection for the agent, set `DISABLE_TELEMETRY=true` for
+   it: without that it sends its maintainer a usage record.

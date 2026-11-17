@@ -11673,6 +11673,57 @@
     mount: (obj) => nodLoad().then(() => { refreshObjectBody(obj.id); if (obj.nodOpen) nodRead(obj, obj.nodSkill); })
   };
 
+  // Blender (Blender MCP · assimilated): whether Blender MCP's add-on is answering on this machine, and the scene's
+  // summary (/api/world/blender, which asks with Blender MCP's own connection class and its read-only command). The
+  // card also offers the add-on file. This card never starts Blender or Blender MCP's server, and only a press of
+  // "Check for Blender" connects: opening the card doesn't.
+  const blState = new Map();             // object id -> { status, scene, error, busy } (this page only)
+  function blOf(obj) { if (!blState.has(obj.id)) blState.set(obj.id, {}); return blState.get(obj.id); }
+  function blHtml(obj, spec, full) {
+    const st = blOf(obj), id = jsStr(obj.id), info = st.status;
+    if (!info) return '<div class="o-muted">Loading…</div>';
+    const a = info.addon || {}, s = st.scene;
+    return `<div class="nb bl${full ? ' nb-full' : ''}">
+      <div class="studio-go"><button class="o-btn go" ${st.busy ? 'disabled' : ''} onclick="AssimilisWorld.bl('${id}','check')">${st.busy ? 'Asking Blender…' : 'Check for Blender'}</button>
+        <span class="o-muted studio-note">Asks the add-on on this machine (port ${escHtml(String(info.port))}) for its scene summary. Nothing in the scene is changed.</span></div>
+      ${st.error ? `<div class="plug-err">${escHtml(st.error)}</div>` : ''}
+      ${s ? `<div class="or-entry"><div><b>${escHtml(s.name || 'Scene')}</b> <span class="o-muted">· ${s.object_count} ${s.object_count === 1 ? 'object' : 'objects'} · ${s.materials_count} ${s.materials_count === 1 ? 'material' : 'materials'}</span></div>
+          ${s.objects.length ? `<table class="or-table"><tr><th>Object</th><th>Type</th><th>Location</th></tr>${s.objects.map((o) =>
+            `<tr><td>${escHtml(o.name)}</td><td>${escHtml(o.type)}</td><td class="o-muted">${escHtml(o.location.join(', '))}</td></tr>`).join('')}</table>` : ''}
+          ${s.object_count > s.objects.length ? `<div class="o-muted">The add-on lists the first ${s.objects.length}.</div>` : ''}</div>` : ''}
+      <details class="studio-own"${s ? '' : ' open'}><summary>Set Blender up</summary>
+        <ol class="bl-steps">
+          <li><a href="${escHtml(a.file || 'vendor/blender-mcp/addon.py')}" download="addon.py">Download the add-on</a> <span class="o-muted">(Blender MCP’s own <code>addon.py</code>${a.version ? `, version ${escHtml(a.version)}` : ''}${a.bytes ? `, ${Math.round(a.bytes / 1024)} KB` : ''})</span></li>
+          <li>In Blender: Edit → Preferences → Add-ons → Install from Disk (“Install…” in older versions), choose the file, and turn on “Interface: MCP for Blender”.</li>
+          <li>In the 3D view’s sidebar (press N), open the MCP for Blender tab and start the connection.</li>
+          <li>Press “Check for Blender” here.</li>
+        </ol></details>
+      <div class="o-muted">This card never starts Blender or anything else, and it can only ask the one read-only question. To let the agent work in Blender, the owner adds Blender MCP’s own server under Settings, Connections, MCP (<code>uvx mcp-for-blender</code>). That server is a separate program; its terms say it sends its maintainer a small anonymous usage record unless <code>DISABLE_TELEMETRY=true</code> is set.</div>
+      <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
+    </div>`;
+  }
+  async function blAct(objId, act) {
+    const obj = getObject(objId); if (!obj) return;
+    const st = blOf(obj);
+    if (act !== 'check' || st.busy) return;
+    st.busy = true; st.error = ''; refreshObjectBody(objId);
+    try {
+      const r = await assimilisApi('/api/world/blender', { op: 'check' });
+      st.scene = r.scene;
+      obj.plugOutput = `Blender scene "${r.scene.name}": ${r.scene.object_count} objects, ${r.scene.materials_count} materials. ${r.scene.objects.map((o) => `${o.name} (${o.type})`).join(', ')}`;
+      saveWorld();
+    } catch (e) { st.scene = null; st.error = e.message || String(e); }
+    st.busy = false; refreshObjectBody(objId);
+  }
+  PLUG_NATIVE.blender = {
+    html: blHtml,
+    report: (obj) => obj.plugOutput || 'Blender: not checked yet. Press "Check for Blender" on the card.',
+    // Opening the card only reads what to show (the port and the add-on file): it makes no connection to Blender.
+    mount: (obj) => assimilisApi('/api/world/blender', { op: 'status' })
+      .then((r) => { blOf(obj).status = r; }).catch((e) => { const st = blOf(obj); st.status = { port: 9876, addon: {} }; st.error = e.message || String(e); })
+      .then(() => refreshObjectBody(obj.id))
+  };
+
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -22966,6 +23017,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     ax(objId, act, a) { return axAct(objId, act, a); },
     px(objId, act, a, b) { return pxAct(objId, act, a, b); },
     nod(objId, act, a) { return nodAct(objId, act, a); },
+    bl(objId, act) { return blAct(objId, act); },
     seoForget(objId, runId) { return seoForget(objId, runId); },
     bookPick(objId, typeId) { const o = getObject(objId); if (!o) return; o.bookTypeId = o.bookTypeId === typeId ? '' : typeId; o.bookError = ''; refreshObjectBody(objId); saveWorld(); },
     async bookType(objId, op, typeId) {

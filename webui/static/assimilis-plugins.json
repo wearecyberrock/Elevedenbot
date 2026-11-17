@@ -174,9 +174,10 @@
       "id": "blender-mcp", "software": "Blender MCP", "name": "Blender MCP · assimilated", "repo": "https://github.com/ahujasid/blender-mcp",
       "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "computer",
       "tagline": "Blender 3D, driven by your AI over MCP",
-      "does": ["Make and change 3D scenes", "Materials and lights", "Renders"],
-      "glyph": "galaxy", "color": "#e0a43a",
-      "connect": { "protocol": "mcp", "url": "", "health": "", "gui": "", "hint": "An MCP server: add it under Settings, Connections, MCP" }
+      "does": ["Checks that Blender's add-on is answering on this machine", "Shows the scene: its objects and materials", "Offers the add-on file; the agent works in Blender over MCP"],
+      "glyph": "galaxy", "color": "#e0a43a", "native": "blender",
+      "connect": { "protocol": "mcp", "url": "", "health": "", "gui": "", "hint": "An MCP server: add it under Settings, Connections, MCP" },
+      "licence_note": "MIT (Copyright Siddharth Ahuja). The whole repository is in components/blender-mcp/. The card asks Blender's add-on for its scene summary with Blender MCP's own connection code, and offers its add-on file. Its MCP server, which makes and changes scenes, is its own program and is not started from here."
     }
   ]
 }
