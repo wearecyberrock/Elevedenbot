@@ -10798,6 +10798,264 @@
       : 'Help desk: not loaded.',
     mount: (obj) => hdDeskLoad().then(() => { refreshObjectBody(obj.id); if (hdDesk && hdDesk.owner && (obj.hdTab || 'report') === 'report' && !hdReports.has(obj.id)) hdLoadReport(obj); })
   };
+
+  // Notebooks (Open Notebook · assimilated): sources and notes per notebook, with Open Notebook's transformations,
+  // chat with a chosen context, Ask across the notebook and podcast transcripts (/api/world/notebook). Its prompts,
+  // chunker and defaults run on the server as they are (api/open_notebook/); the card is ours.
+  let nbState = null, nbReady = null;
+  const nbViews = new Map();             // notebook id -> its sources, notes, chat and podcasts (this page only)
+  const nbBusy = new Map();              // object id -> what it's doing (this page only)
+  const nbAsks = new Map();              // object id -> the last Ask answer (this page only)
+  const nbJobs = new Map();              // object id -> podcast job (this page only)
+  const NB_TABS = [['sources', 'Sources'], ['notes', 'Notes'], ['chat', 'Chat'], ['ask', 'Ask'], ['podcast', 'Podcast']];
+  const NB_CTX = [['not in', 'Not in chat'], ['insights', 'Insights'], ['full content', 'Full text']];
+  function nbLoad(force) {
+    if (!nbReady || force) {
+      nbReady = assimilisApi('/api/world/notebook', { op: 'state' })
+        .then((st) => { nbState = st; }).catch((e) => { nbState = { notebooks: [], transformations: [], podcast_profiles: [], error: e.message || String(e) }; });
+    }
+    return nbReady;
+  }
+  async function nbLoadView(nid, force) {
+    if (!nid) return null;
+    if (!force && nbViews.has(nid)) return nbViews.get(nid);
+    try { const v = await assimilisApi('/api/world/notebook', { op: 'notebook', id: nid }); nbViews.set(nid, v); return v; }
+    catch (e) { nbViews.delete(nid); return null; }
+  }
+  function nbCurrent(obj) {
+    const list = (nbState && nbState.notebooks) || [];
+    const nb = list.find((n) => n.id === obj.nbId) || list.find((n) => !n.archived) || null;
+    return nb;
+  }
+  function nbMd(text, view) {
+    // Open Notebook's answers cite [source:…], [note:…] and [insight:…]: each becomes the title it points at.
+    const titles = new Map();
+    if (view) {
+      (view.sources || []).forEach((s) => { titles.set(s.id, s.title); (s.insights || []).forEach((i) => titles.set(i.id, `${i.title} · ${s.title}`)); });
+      (view.notes || []).forEach((n) => titles.set(n.id, n.title));
+    }
+    const clean = String(text || '').replace(/<\/?canvas_mutate[^>]*>/gi, '');
+    return renderSimpleMarkdown(clean).replace(/\[((?:source|note|insight):[a-z0-9]+)\]/gi, (m, id) =>
+      `<span class="nb-cite" title="${escHtml(id)}">${escHtml(titles.get(id) || id)}</span>`);
+  }
+  function nbCtxOf(obj, kind, id) {
+    const c = (obj.nbCtx && obj.nbCtx[kind] && obj.nbCtx[kind][id]);
+    return c || (kind === 'sources' ? 'insights' : 'full content');
+  }
+  function nbSourcesHtml(obj, view) {
+    const trs = (nbState && nbState.transformations) || [];
+    const busy = nbBusy.get(obj.id) || '';
+    const add = `<div class="nb-add">
+      <input class="o-input" type="url" inputmode="url" aria-label="A web page to read in" placeholder="A web page, example.com/article" value="${escHtml(obj.nbUrl || '')}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbUrl',this.value)">
+      <textarea class="o-input" rows="3" aria-label="Or paste text" placeholder="Or paste text" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbPaste',this.value)">${escHtml(obj.nbPaste || '')}</textarea>
+      <div class="nb-row"><input class="o-input" aria-label="Title (optional)" placeholder="Title (optional)" value="${escHtml(obj.nbTitle || '')}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbTitle',this.value)">
+        <label class="nb-check"><input type="checkbox" ${obj.nbDefaults === false ? '' : 'checked'} onchange="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbDefaults',this.checked)"> Run ${escHtml(trs.filter((t) => t.apply_default).map((t) => t.title).join(', ') || 'the default transformations')}</label>
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','addSource')">${busy === 'source' ? 'Reading…' : 'Add source'}</button></div></div>`;
+    const rows = (view.sources || []).map((s) => {
+      const ctx = nbCtxOf(obj, 'sources', s.id);
+      return `<details class="nb-src"><summary><b>${escHtml(s.title || 'Untitled')}</b>
+        <span class="o-muted">${s.kind === 'url' ? escHtml(seoHost(s.url)) + ' · ' : ''}${s.chars.toLocaleString()} characters · ${s.chunks} chunks${s.insights.length ? ` · ${s.insights.length} insight${s.insights.length > 1 ? 's' : ''}` : ''}</span></summary>
+        <div class="nb-row"><select class="ppu-select" aria-label="What the chat sees of it" onchange="AssimilisWorld.nb('${jsStr(obj.id)}','ctx','sources','${jsStr(s.id)}',this.value)">${NB_CTX.map(([v, l]) => `<option value="${escHtml(v)}"${ctx === v ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select>
+          <select class="ppu-select" aria-label="Transformation" id="nb-tr-${escHtml(obj.id)}-${escHtml(s.id.split(':')[1])}">${trs.map((t) => `<option value="${escHtml(t.id)}" title="${escHtml(t.description)}">${escHtml(t.title)}</option>`).join('')}</select>
+          <button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','transform','${jsStr(s.id)}')">${busy === 'transform:' + s.id ? 'Working…' : 'Transform'}</button>
+          <button class="o-btn" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','text','${jsStr(s.id)}')">Read</button>
+          <button class="o-btn" aria-label="Delete ${escHtml(s.title)}" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','delSource','${jsStr(s.id)}')">Delete</button></div>
+        ${(s.insights || []).map((i) => `<div class="nb-insight"><div class="nb-row"><b>${escHtml(i.title)}</b><span class="nb-grow"></span>
+          <button class="o-btn" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','keepInsight','${jsStr(s.id)}','${jsStr(i.id)}')">Keep as note</button>
+          <button class="o-btn" aria-label="Delete this insight" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','delInsight','${jsStr(s.id)}','${jsStr(i.id)}')">×</button></div>
+          <div class="nb-md">${nbMd(i.content, view)}</div></div>`).join('')}
+        ${obj.nbRead === s.id && obj.nbReadText != null ? `<pre class="nb-text">${escHtml(obj.nbReadText)}</pre>` : ''}</details>`;
+    }).join('');
+    return add + (rows || '<div class="o-muted">No sources yet. Add a web page or paste text.</div>');
+  }
+  function nbNotesHtml(obj, view) {
+    const busy = nbBusy.get(obj.id) || '';
+    const add = `<div class="nb-add"><input class="o-input" aria-label="Note title" placeholder="Title" value="${escHtml(obj.nbNoteTitle || '')}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbNoteTitle',this.value)">
+      <textarea class="o-input" rows="3" aria-label="Note" placeholder="Write a note" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbNote',this.value)">${escHtml(obj.nbNote || '')}</textarea>
+      <div class="nb-row"><span class="nb-grow"></span><button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','addNote')">Save note</button></div></div>`;
+    const rows = (view.notes || []).slice().reverse().map((n) => `<details class="nb-src"><summary><b>${escHtml(n.title || 'Note')}</b>
+      <span class="o-muted">${n.kind === 'ai' ? 'From the model · ' : ''}${escHtml(new Date(n.updated || n.created).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span></summary>
+      <div class="nb-row"><label class="nb-check"><input type="checkbox" ${nbCtxOf(obj, 'notes', n.id) === 'full content' ? 'checked' : ''} onchange="AssimilisWorld.nb('${jsStr(obj.id)}','ctx','notes','${jsStr(n.id)}',this.checked ? 'full content' : 'not in')"> In the chat</label>
+        <span class="nb-grow"></span><button class="o-btn" aria-label="Delete this note" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','delNote','${jsStr(n.id)}')">Delete</button></div>
+      <div class="nb-md">${nbMd(n.content, view)}</div></details>`).join('');
+    return add + (rows || '<div class="o-muted">No notes yet.</div>');
+  }
+  function nbChatHtml(obj, view) {
+    const busy = nbBusy.get(obj.id) || '';
+    const srcIn = (view.sources || []).filter((s) => nbCtxOf(obj, 'sources', s.id) !== 'not in').length;
+    const notesIn = (view.notes || []).filter((n) => nbCtxOf(obj, 'notes', n.id) !== 'not in').length;
+    const msgs = (view.chat || []).map((m, i) => `<div class="nb-msg ${m.role === 'human' ? 'me' : 'ai'}">${m.role === 'human' ? escHtml(m.content) : nbMd(m.content, view)}
+      ${m.role === 'ai' ? `<button class="o-btn nb-keep" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','keepMsg',${i})">Keep as note</button>` : ''}</div>`).join('');
+    return `<div class="o-muted nb-ctx">In context: ${srcIn} source${srcIn === 1 ? '' : 's'}, ${notesIn} note${notesIn === 1 ? '' : 's'}. Choose on Sources and Notes.</div>
+      <div class="nb-chat" id="nb-chat-${escHtml(obj.id)}">${msgs || '<div class="o-muted">Ask about your sources. The model cites what it used.</div>'}</div>
+      <div class="nb-row"><textarea class="o-input nb-grow" rows="2" aria-label="Message" placeholder="Message" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();AssimilisWorld.nb('${jsStr(obj.id)}','chat',this.value)}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbMsg',this.value)">${escHtml(obj.nbMsg || '')}</textarea>
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','chat')">${busy === 'chat' ? 'Thinking…' : 'Send'}</button>
+        ${(view.chat || []).length ? `<button class="o-btn" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','clearChat')">Clear</button>` : ''}</div>`;
+  }
+  function nbAskHtml(obj, view) {
+    const busy = nbBusy.get(obj.id) || '';
+    const a = nbAsks.get(obj.id);
+    const res = obj.nbFound || null;
+    return `<div class="nb-row"><input class="o-input nb-grow" aria-label="Question or words to find" placeholder="A question, or words to find" value="${escHtml(obj.nbQ || '')}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbQ',this.value)" onkeydown="if(event.key==='Enter'){AssimilisWorld.nb('${jsStr(obj.id)}','ask')}">
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','ask')">${busy === 'ask' ? 'Searching and answering…' : 'Ask'}</button>
+        <button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','search')">Find</button></div>
+      <div class="o-muted studio-note">Ask: the model plans up to ${5} searches, answers each from what it finds in this notebook and joins them into one answer that cites its sources. Find: the words alone, no model.</div>
+      ${a ? `<div class="nb-answer"><div class="nb-md">${nbMd(a.answer, view)}</div>
+        <details><summary>How it searched</summary><div class="o-muted">${escHtml(a.reasoning || '')}</div>${(a.searches || []).map((s) => `<div class="nb-search"><b>${escHtml(s.term)}</b> <span class="o-muted">${s.ids.length} found</span></div>`).join('')}</details>
+        <button class="o-btn" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','keepAsk')">Keep as note</button></div>` : ''}
+      ${res ? `<div class="nb-found">${res.length ? res.map((r) => `<div class="nb-hit"><b>${escHtml(r.title || r.id)}</b> <span class="o-muted">${escHtml(r.kind)}</span><div>${escHtml(r.text)}</div></div>`).join('') : '<div class="o-muted">Nothing matches those words.</div>'}</div>` : ''}`;
+  }
+  function nbPodcastHtml(obj, view) {
+    const profiles = (nbState && nbState.podcast_profiles) || [];
+    const p = profiles.find((x) => x.name === obj.nbProfile) || profiles[0];
+    const job = nbJobs.get(obj.id);
+    const running = job && job.state === 'running';
+    const eps = (view.podcasts || []).slice().reverse();
+    return `<div class="nb-row"><select class="ppu-select" aria-label="Speakers" onchange="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbProfile',this.value)">${profiles.map((x) => `<option value="${escHtml(x.name)}"${p && x.name === p.name ? ' selected' : ''}>${escHtml(x.description)} (${x.speakers.map((s) => escHtml(s.name)).join(', ')})</option>`).join('')}</select></div>
+      <textarea class="o-input" rows="3" aria-label="Briefing" placeholder="${escHtml(p ? p.briefing : 'What the episode should do')}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbBrief',this.value)">${escHtml(obj.nbBrief || '')}</textarea>
+      <div class="nb-row"><span class="o-muted studio-note">From every source in this notebook: an outline of ${p ? p.segments : 4} segments, then each segment's dialogue. A transcript only: voicing it needs a text-to-speech service this server doesn't have.</span>
+        <button class="o-btn go" ${running ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','podcast')">${running ? (job.step === 'outline' ? 'Writing the outline…' : `Segment ${Math.min(job.done + 1, job.total)} of ${job.total}…`) : 'Make a transcript'}</button></div>
+      ${job && job.state === 'failed' ? `<div class="plug-err">${escHtml(job.error || 'The podcast stopped')}</div>` : ''}
+      ${eps.map((e) => `<details class="nb-src"><summary><b>${escHtml((profiles.find((x) => x.name === e.profile) || { description: e.profile }).description)}</b> <span class="o-muted">${e.transcript.length} lines · ${escHtml(new Date(e.created).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span></summary>
+        <ol class="nb-outline">${e.outline.map((s) => `<li><b>${escHtml(s.name || '')}</b> ${escHtml(s.description || '')}</li>`).join('')}</ol>
+        <div class="nb-transcript">${e.transcript.map((d) => `<p><b>${escHtml(d.speaker)}:</b> ${escHtml(d.dialogue)}</p>`).join('')}</div>
+        <button class="o-btn" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','delPodcast','${jsStr(e.id)}')">Delete</button></details>`).join('')}`;
+  }
+  function nbHtml(obj, spec, full) {
+    if (!nbState) return '<div class="o-muted">Loading the notebooks…</div>';
+    if (nbState.error) return `<div class="plug-err">${escHtml(nbState.error)}</div>`;
+    const nb = nbCurrent(obj), tab = obj.nbTab || 'sources';
+    const list = nbState.notebooks || [];
+    const view = nb ? nbViews.get(nb.id) : null;
+    const owner = !businessCtx || businessCtx.owner;
+    const pick = `<div class="studio-bar nb-head">
+      ${list.length ? `<select class="ppu-select" aria-label="Notebook" onchange="AssimilisWorld.nb('${jsStr(obj.id)}','pick',this.value)">${list.map((n) => `<option value="${escHtml(n.id)}"${nb && n.id === nb.id ? ' selected' : ''}>${escHtml(n.name)}${n.archived ? ' (archived)' : ''} · ${n.sources} source${n.sources === 1 ? '' : 's'}</option>`).join('')}</select>` : ''}
+      <input class="o-input" aria-label="New notebook's name" placeholder="New notebook" value="${escHtml(obj.nbNew || '')}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbNew',this.value)" onkeydown="if(event.key==='Enter'){AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook')}">
+      <button class="o-btn" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook')">Create</button>
+      ${nb ? `<button class="o-btn" aria-label="Delete the notebook ${escHtml(nb.name)}" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','delNotebook','${jsStr(nb.id)}')">Delete notebook</button>` : ''}</div>`;
+    if (!nb) return `<div class="nb">${pick}<div class="o-muted">Make a notebook for a topic, then add its sources: web pages or pasted text.</div></div>`;
+    const tabs = `<span class="studio-kinds" role="group" aria-label="Notebook view">${NB_TABS.map(([k, l]) =>
+      `<button class="o-btn${k === tab ? ' on' : ''}" aria-pressed="${k === tab}" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','tab','${jsStr(k)}')">${escHtml(l)}</button>`).join('')}</span>`;
+    const body = !view ? '<div class="o-muted">Loading…</div>' : tab === 'notes' ? nbNotesHtml(obj, view) : tab === 'chat' ? nbChatHtml(obj, view)
+      : tab === 'ask' ? nbAskHtml(obj, view) : tab === 'podcast' ? nbPodcastHtml(obj, view) : nbSourcesHtml(obj, view);
+    return `<div class="nb${full ? ' nb-full' : ''}">${pick}
+      ${nb.description ? `<div class="o-muted">${escHtml(nb.description)}</div>` : ''}
+      <div class="studio-bar">${tabs}</div>
+      ${obj.nbError ? `<div class="plug-err">${escHtml(obj.nbError)}</div>` : ''}
+      <div class="nb-body">${body}</div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8502')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">Vector search, file uploads (PDF, audio, video) and podcast audio are in the original. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  function nbPollJob(obj) {
+    const job = nbJobs.get(obj.id);
+    if (!job || job.state !== 'running') return;
+    setTimeout(async () => {
+      try {
+        const r = await assimilisApi('/api/world/notebook', { op: 'job', id: job.id });
+        nbJobs.set(obj.id, r.job);
+        if (r.job.state === 'done') { await nbLoadView(job.notebook, true); toast('The podcast transcript is ready'); }
+      } catch (e) { nbJobs.set(obj.id, Object.assign({}, job, { state: 'failed', error: e.message || String(e) })); }
+      refreshObjectBody(obj.id);
+      nbPollJob(obj);
+    }, 4000);
+  }
+  async function nbAct(objId, act, a, b, c) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const nb = nbCurrent(obj), nid = nb && nb.id;
+    const call = (body) => assimilisApi('/api/world/notebook', body);
+    const busy = (what, fn) => async () => {
+      if (nbBusy.get(obj.id)) return;
+      nbBusy.set(obj.id, what); obj.nbError = ''; refreshObjectBody(obj.id);
+      try { await fn(); } catch (e) { obj.nbError = e.message || String(e); }
+      nbBusy.delete(obj.id); refreshObjectBody(obj.id);
+    };
+    const keep = async (title, content) => { await call({ op: 'note_add', notebook: nid, title, content, kind: 'ai' }); await nbLoadView(nid, true); toast('Kept as a note'); };
+    if (act === 'set') {
+      const lim = { nbPaste: 400000, nbNote: 100000, nbBrief: 4000, nbMsg: 8000 }[a] || 2000;
+      obj[a] = typeof b === 'boolean' ? b : String(b == null ? '' : b).slice(0, lim);
+      if (a === 'nbProfile') refreshObjectBody(objId);
+      saveWorld(); return;
+    }
+    if (act === 'tab') { obj.nbTab = a; obj.nbError = ''; refreshObjectBody(objId); saveWorld(); return; }
+    if (act === 'pick') { obj.nbId = a; obj.nbError = ''; obj.nbFound = null; nbAsks.delete(obj.id); refreshObjectBody(objId); await nbLoadView(a); refreshObjectBody(objId); saveWorld(); return; }
+    if (act === 'ctx') { obj.nbCtx = obj.nbCtx || { sources: {}, notes: {} }; (obj.nbCtx[a] = obj.nbCtx[a] || {})[b] = c; saveWorld(); refreshObjectBody(objId); return; }
+    if (act === 'newNotebook') return busy('new', async () => {
+      const name = String(obj.nbNew || '').trim(); if (!name) throw new Error('Give the notebook a name');
+      const r = await call({ op: 'notebook_add', name }); obj.nbNew = ''; obj.nbId = r.notebook.id; await nbLoad(true); await nbLoadView(r.notebook.id, true); saveWorld();
+    })();
+    if (!nid) return;
+    if (act === 'delNotebook') {
+      if (!confirm(`Delete the notebook "${nb.name}"? Its notes go too, and sources that are in no other notebook.`)) return;
+      return busy('del', async () => { await call({ op: 'notebook_delete', id: nid }); nbViews.delete(nid); obj.nbId = ''; await nbLoad(true); saveWorld(); })();
+    }
+    if (act === 'addSource') return busy('source', async () => {
+      const url = String(obj.nbUrl || '').trim(), text = String(obj.nbPaste || '');
+      if (!url && !text.trim()) throw new Error('Give a web page or paste some text');
+      const r = await call({ op: 'source_add', notebook: nid, url, text: url ? '' : text, title: obj.nbTitle || '', apply_defaults: obj.nbDefaults !== false });
+      obj.nbUrl = ''; obj.nbPaste = ''; obj.nbTitle = ''; saveWorld();
+      await Promise.all([nbLoad(true), nbLoadView(nid, true)]);
+      toast(r.applied && r.applied.length ? `Added, with ${r.applied.join(', ')}` : 'Source added');
+    })();
+    if (act === 'delSource') { if (!confirm('Delete this source and its insights?')) return; return busy('del', async () => { await call({ op: 'source_delete', id: a }); await Promise.all([nbLoad(true), nbLoadView(nid, true)]); })(); }
+    if (act === 'text') return busy('read', async () => { if (obj.nbRead === a) { obj.nbRead = ''; obj.nbReadText = null; return; } const r = await call({ op: 'source_text', id: a }); obj.nbRead = a; obj.nbReadText = r.text; })();
+    if (act === 'transform') {
+      const sel = document.getElementById(`nb-tr-${obj.id}-${a.split(':')[1]}`);
+      const tr = sel ? sel.value : '';
+      return busy('transform:' + a, async () => { await call({ op: 'transform', source: a, transformation: tr }); await nbLoadView(nid, true); })();
+    }
+    if (act === 'delInsight') return busy('del', async () => { await call({ op: 'insight_delete', source: a, id: b }); await nbLoadView(nid, true); })();
+    if (act === 'keepInsight') {
+      const v = nbViews.get(nid), s = v && v.sources.find((x) => x.id === a), i = s && s.insights.find((x) => x.id === b);
+      if (i) return busy('keep', () => keep(`${i.title}: ${s.title}`, i.content))();
+      return;
+    }
+    if (act === 'keepMsg') { const v = nbViews.get(nid), m = v && v.chat[Number(a)]; if (m) return busy('keep', () => keep('From the chat', m.content))(); return; }
+    if (act === 'keepAsk') { const x = nbAsks.get(obj.id); if (x) return busy('keep', () => keep(String(obj.nbQ || 'Ask').slice(0, 120), x.answer))(); return; }
+    if (act === 'addNote') return busy('note', async () => {
+      const content = String(obj.nbNote || '').trim(); if (!content) throw new Error('Write the note first');
+      await call({ op: 'note_add', notebook: nid, title: obj.nbNoteTitle || '', content }); obj.nbNote = ''; obj.nbNoteTitle = ''; saveWorld();
+      await Promise.all([nbLoad(true), nbLoadView(nid, true)]);
+    })();
+    if (act === 'delNote') { if (!confirm('Delete this note?')) return; return busy('del', async () => { await call({ op: 'note_delete', id: a }); await Promise.all([nbLoad(true), nbLoadView(nid, true)]); })(); }
+    if (act === 'chat') return busy('chat', async () => {
+      const msg = String(a != null ? a : obj.nbMsg || '').trim(); if (!msg) return;
+      const v = nbViews.get(nid) || { sources: [], notes: [] };
+      const context = { sources: {}, notes: {} };
+      v.sources.forEach((s) => { context.sources[s.id] = nbCtxOf(obj, 'sources', s.id); });
+      v.notes.forEach((n) => { context.notes[n.id] = nbCtxOf(obj, 'notes', n.id); });
+      obj.nbMsg = ''; saveWorld();
+      await call({ op: 'chat', notebook: nid, message: msg, context });
+      await nbLoadView(nid, true);
+      setTimeout(() => { const el = document.getElementById('nb-chat-' + obj.id); if (el) el.scrollTop = el.scrollHeight; }, 0);
+    })();
+    if (act === 'clearChat') return busy('del', async () => { await call({ op: 'chat_clear', notebook: nid }); await nbLoadView(nid, true); })();
+    if (act === 'ask') return busy('ask', async () => {
+      const q = String(obj.nbQ || '').trim(); if (!q) throw new Error('Ask a question first');
+      obj.nbFound = null; nbAsks.set(obj.id, await call({ op: 'ask', notebook: nid, question: q }));
+    })();
+    if (act === 'search') return busy('find', async () => {
+      const q = String(obj.nbQ || '').trim(); if (!q) throw new Error('Give words to find');
+      nbAsks.delete(obj.id); obj.nbFound = (await call({ op: 'search', notebook: nid, q })).results;
+    })();
+    if (act === 'podcast') return busy('podcast', async () => {
+      const r = await call({ op: 'podcast', notebook: nid, profile: obj.nbProfile || '', briefing: obj.nbBrief || '' });
+      nbJobs.set(obj.id, r.job); nbPollJob(obj);
+    })();
+    if (act === 'delPodcast') return busy('del', async () => { await call({ op: 'podcast_delete', id: a }); await nbLoadView(nid, true); })();
+  }
+  PLUG_NATIVE.notebook = {
+    html: nbHtml,
+    report: (obj) => {
+      const nb = nbState && nbCurrent(obj);
+      if (!nb) return 'Notebooks: none yet.';
+      const v = nbViews.get(nb.id);
+      return `Notebook "${nb.name}": ${nb.sources} sources, ${nb.notes} notes${v && v.chat.length ? `, ${v.chat.length / 2 | 0} chat turns` : ''}.`;
+    },
+    mount: (obj) => nbLoad().then(async () => { const nb = nbCurrent(obj); if (nb) await nbLoadView(nb.id); refreshObjectBody(obj.id); })
+  };
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -22056,6 +22314,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     seoShow(objId, runId) { const o = getObject(objId); if (!o) return; o.seoRunId = runId; refreshObjectBody(objId); },
     seoRun(objId) { return seoRun(objId); },
+    nb(objId, act, a, b, c) { return nbAct(objId, act, a, b, c); },
     seoForget(objId, runId) { return seoForget(objId, runId); },
     bookPick(objId, typeId) { const o = getObject(objId); if (!o) return; o.bookTypeId = o.bookTypeId === typeId ? '' : typeId; o.bookError = ''; refreshObjectBody(objId); saveWorld(); },
     async bookType(objId, op, typeId) {

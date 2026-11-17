@@ -101,10 +101,11 @@
     {
       "id": "open-notebook", "software": "Open Notebook", "name": "Open Notebook · assimilated", "repo": "https://github.com/lfnovo/open-notebook",
       "licence": "MIT", "comes_in": "code", "replaces": "NotebookLM", "runs": "either",
-      "tagline": "Research notebooks: sources, notes, chat and podcasts",
-      "does": ["Sources and notes", "Chat with your sources", "Podcasts"],
-      "glyph": "book", "color": "#b98aa2",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8502" }
+      "tagline": "Research notebooks: sources, notes, chat, ask and podcast transcripts",
+      "does": ["Sources from web pages or pasted text, and notes", "Transformations: summaries, key insights, reflection questions", "Chat with the context you choose, and Ask across the notebook", "Podcast transcripts for one to three speakers"],
+      "glyph": "book", "color": "#b98aa2", "native": "notebook",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8502" },
+      "licence_note": "MIT. Its own prompts, chunker, text helpers, default transformations and podcast profiles run on this server as they are (api/open_notebook/, with Jinja2 and LangChain's text splitters under them), and the whole repository is in components/open-notebook/. The storage, keyword search, page reading and the card are our own code. Vector search, file uploads and podcast audio are in the original."
     },
     {
       "id": "omniroute", "software": "OmniRoute", "name": "OmniRoute · assimilated", "repo": "https://github.com/diegosouzapw/OmniRoute",
