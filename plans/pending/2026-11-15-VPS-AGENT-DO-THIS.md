@@ -1100,3 +1100,21 @@ Branch `darnell/voice`, on top of step 64. No nginx change, no key.
    4. In **Transcribe & dub**, choose a short video. The words come back with times. Download the SRT.
    5. Type a language under **Dub it**, pick a voice and press **Dub**. The model is billed as usual for one short
       translation. Open the dub: the video plays with the new voice.
+
+## 66. The workspace: AppFlowy · assimilated (added 2026-11-17)
+Branch `darnell/workspace`, on top of step 65. No nginx change, no key, nothing to install.
+
+1. Pull, after step 65, and restart the World's server. It adds `POST /api/world/workspace`, behind sign-in and the
+   CSRF check like the other World routes. Its data is `assimilis-workspace.json` in the state folder.
+2. The World's cache is now `0.48.47`.
+3. `cd webui && ./scripts/test.sh tests/test_world_workspace.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`
+4. Check:
+   1. Add the AppFlowy card and expand it. Press **+ New**, then the **Meeting notes** template.
+   2. Click under **Notes**, type `prompt(todo)` and Enter, then a few words. Type `@Meet` and pick the page.
+   3. From **+ New**, take the **Project tracker** template. Drag a card to **Done** on the board. In **Table**, add a
+      filter in **Settings**; in **Calendar**, drag a row to another day.
+   4. Open a row with ↗, add a comment and a 👍.
+   5. Press **Summarise** on a page. The model is billed as usual for one short reply; the summary is added at the end.
+   6. Press **Markdown** to download the page; on a database, **CSV**.
+   7. Delete a page; it is in **Trash** and **Restore** brings it back.
+

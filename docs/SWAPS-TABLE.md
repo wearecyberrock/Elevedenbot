@@ -27,19 +27,19 @@ guessed." This is that table. It is the starting count; each change that moves a
 | Open Higgsfield | Higgsfield | none | code in | 4 | 8 | 7 | 19 | **42%** | 9.1 |
 | VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 7 | 9 | 7 | 23 | **50%** | 9.2 |
 | openseo | Semrush | MIT | code in | 1 | 5 | 16 | 22 | **16%** | 16.3 |
-| AppFlowy | Notion | AGPL-3.0 | clean rewrite, or plugin | 2 | 14 | 8 | 24 | **37%** | 12.6 |
+| AppFlowy | Notion | AGPL-3.0 | clean rewrite (the workspace) | 20 | 3 | 1 | 24 | **89%** | 0.1 |
 | OpenWhispr | Wispr Flow | MIT | code in | 5 | 7 | 9 | 21 | **40%** | 10.4 |
 | OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 10 | 11 | 5 | 26 | **59%** | 7.9 |
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
-| **All ten** | | | | **72** | **83** | **75** | **230** | **49%** | |
+| **All ten** | | | | **90** | **72** | **68** | **230** | **54%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** openseo (16%), AppFlowy (37%), OpenWhispr (40%), Open Higgsfield (42%), Chatwoot (44%),
-Cal.com (47%), VoiceStudio (50%), OpenProject (59%), Cap (68%), Roamies (82%).
+**Worst gap first:** openseo (16%), OpenWhispr (40%), Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%),
+VoiceStudio (50%), OpenProject (59%), Cap (68%), Roamies (82%), AppFlowy (89%).
 
 ## What the count corrected
 * **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
@@ -266,39 +266,42 @@ In this repo, grep for seo, keyword, backlink, rank tracking, audit, crawl, site
   Matches the catalog (`webui/static/assimilis-plugins.json`, "AGPL-3.0") and the DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md:47`, AGPL-3.0, "Plugin object"). No mismatch.
 - Function list from: the README (https://github.com/AppFlowy-IO/AppFlowy, "AI workspace", Kanban board, databases, docs, team wikis with ask-AI, mobile apps, comments on row pages), plus the upstream source tree under `frontend/appflowy_flutter/lib/plugins/` (document, database with grid/board/calendar, ai_chat, trash, emoji, inline_actions) and `lib/mobile/`. Read with `gh api` only; nothing run.
 
-Note on this repo: `AGENTS.md` describes a Notes app with `pagesData`, `pageSetup`, `AssimilisPrompt` and `prompt(...)` commands. Those names are not in `webui/static/assimilis-notes.js` today (grep count 0). The file is now the "World": a canvas of objects. Pages live inside a `note` object (books > sections > pages). Rows below are judged against the code as it is.
+Re-counted 2026-11-17 after the workspace (AppFlowy · assimilated, `"native": "workspace"`) went in. It is a clean
+rewrite: no AppFlowy code was copied. The rows are judged against the workspace card (`webui/static/assimilis-notes.js`, the `ws…` functions) and its
+server (`webui/api/world_workspace.py`). Block commands are `prompt(...)` (AGENTS.md), never slash commands.
 
 | # | Function | Status | In Assimilis (file:line) / what's missing |
 |---|---|---|---|
-| 1 | Rich-text pages: headings, bold/italic/underline, bullet lists | partial | `webui/static/assimilis-notes.js:15821` (`buildNoteBodyHtml`: H1, H2, bold, italic, underline, bullet list in a contenteditable). Missing: H3+, numbered list, checklist, quote, divider, callout, toggle, text colour, alignment. |
-| 2 | Slash / block menu to insert blocks into a page | missing | No insert menu in `buildNoteBodyHtml` (15821-15900). |
-| 3 | Page tree: sidebar of pages with nested sub-pages and spaces | partial | `assimilis-notes.js:3747` (`getNoteActivePage`) and `:15848-15860`: three levels (book, section, page) picked from drop-downs. Missing: nested sub-pages, a sidebar tree, drag to reorder. |
-| 4 | Embed maths, diagrams, code and images in a page | partial | KaTeX and Mermaid render in chat replies (`assimilis-notes.js:5582`, `:5703`); separate `math`, `graph`, `code`, `image` objects (in `TYPE_META`, `:32-84`) can be wired on the canvas. Not inline in a note page. |
-| 5 | Database grid view (spreadsheet of rows) | partial | `assimilis-notes.js:16416` (`buildTableBodyHtml`: add row, add column, edit header and cell, plain text cells) and `:7297` (`buildRecordsBodyHtml`, typed business records). Missing: column resize/reorder, hide columns, row drag. |
-| 6 | Typed properties: text, number, date, single/multi select, checkbox, URL, checklist, relation | partial | `webui/static/assimilis-business-kits.json` field types: text, longtext, number, money, date, choice, bool, phone, email (counted by script); rendered by `recordsInput` in `assimilis-notes.js:7297+`; custom schema `:7191-7193`. Missing: multi-select, URL, checklist, relation, created/edited time, media. |
-| 7 | Board view (kanban) grouped by a select property | partial | `assimilis-notes.js:7088-7098` (`board` object) and `:7149-7153`: six fixed columns (`BOARD_COLUMNS`, `:7034`), move by drop-down. Missing: group by any property, drag cards, add/rename columns. It shows the agent task board, not a view of a table. |
-| 8 | Calendar view of a database by date property | missing | No calendar view in `assimilis-notes.js`. (`:9649` "Calendar and money" is a Hes tool card, not a view.) |
-| 9 | Filters, sorts and groups on a database view | missing | `buildTableBodyHtml` has none; `buildRecordsBodyHtml` (`:7297+`) only does a text filter on all fields (`const rows = ... .includes(q)`). |
-| 10 | Several saved views on one database (grid, board, calendar side by side) | missing | One body per object; no linked or saved views. |
-| 11 | Open a row as its own page with fields and a body | partial | `assimilis-notes.js:7297+` (`obj.recEdit`, edit form for one record). Missing: a rich-text page body per row, row comments. |
-| 12 | Calculations in a grid (sum, count, average) | partial | `assimilis-notes.js:7203-7215` (`recordsSummary`: count, sum, sumWhere, value, low, diff) on records objects. Not for the plain table object, no per-column footer. |
-| 13 | Comments and reactions on pages and rows | missing | None in notes or records. (Task comments exist on the agent board server: `webui/api/kanban_bridge.py:490`, not on pages.) |
-| 14 | Link pages together: @-mention a page, backlinks | missing | No `@ref` or backlink code in `assimilis-notes.js`. `webui/docs/ASSIMILIS_MEMORY_VAULT.md` says a vault with wiki links and backlinks exists, but grep found no backlink code in `webui/static` or `webui/api`. |
-| 15 | Search across all pages and databases | partial | `assimilis-notes.js:11490` (`searchObjects`, Ctrl+K palette: title, kind, group, summary text) and `:10448-10516` (workspace Markdown notes search). Missing: full text inside every page and row with highlighted hits. |
-| 16 | Chat with an AI on your own or local models (Ollama) | done | AI Brain object (`assimilis-notes.js:33`); local-model settings with Ollama at `:17458-17481`. |
-| 17 | AI writes and edits inside a page (summarise, continue, improve) | partial | The agent can set a note's content (`assimilis-notes.js:12515`, `<CANVAS_MUTATE>` at `:4041`). Missing: select text in the page and run an AI action on it; AI fill of database columns. |
-| 18 | Templates for pages and databases | partial | `webui/static/assimilis-business-kits.json` ("templates", "kits", "samples") for records; `assimilis-notes.js:7191` (`recordsTemplate`). No page templates, no template gallery. |
-| 19 | Import and export (Markdown, CSV, PDF) | partial | Excel export op `assimilis-notes.js:19261`; PDF report object `:12462`; canvas JSON export `:1377`. Missing: Markdown/CSV import, page-to-Markdown export. |
-| 20 | Team workspace: members, roles, shared editing | partial | Members and positions `assimilis-notes.js:8549` (`buildPeopleBodyHtml`); roles admin/client/staff `controlplane/accounts_cli.py:22`; two-device merge `assimilis-notes.js:1416`. Missing: live co-editing of one page, per-page permissions. |
-| 21 | Publish a page to the web / share a read-only link | missing | `webui/api/shares.py:1-6` shares conversation snapshots only, not pages. |
-| 22 | Local-first: works offline, data on your own machine | done | `assimilis-notes.js:10-13` (localStorage key, IndexedDB `AssimilisWorldDB_v0_10`), `:1430`, `:1920`. |
-| 23 | Trash and page history (restore deleted pages, earlier versions) | missing | No trash or version history for notes (grep trash/revision/history in `assimilis-notes.js`: none for pages). |
-| 24 | Mobile app (iOS and Android) | partial | Phone layout: `docs/MOODS-AND-PHONE.md` (describes the phone layout), `webui/static/assimilis-notes.css:1312` (`@media (max-width: 900px)`). Missing: native apps with offline sync. |
+| 1 | Rich-text pages: headings, bold/italic/underline, bullet lists | done | `webui/static/assimilis-notes.js:9692` (`wsBlockView`: H1–H3, paragraph, bullet, numbered, to-do, quote, callout, toggle, code, maths, divider, image) and `:9627` (`wsInline`: bold, italic, underline, strike, inline code, links). No text colour or alignment. |
+| 2 | Slash / block menu to insert blocks into a page | done | `webui/static/assimilis-notes.js:9770` (`wsInsertMenuHtml`, the + beside each block), `:9759` (turn into, move, duplicate, delete), `:20886` (`wsKey`: `prompt(todo)`, `prompt(h2)`, `prompt(table)`… and ```` ``` ````, `---`, `$$`) and `:20864` (`wsInput`: `#`, `-`, `1.`, `[]`, `>` shortcuts). |
+| 3 | Page tree: sidebar of pages with nested sub-pages and spaces | done | `webui/static/assimilis-notes.js:9646` (`wsTreeHtml`: nested, fold, + a page inside), `:21123` (`wsDrop`: drag to nest or reorder), `webui/api/world_workspace.py:370` (`page_move`). One space: the top-level pages play that part. |
+| 4 | Embed maths, diagrams, code and images in a page | done | `webui/static/assimilis-notes.js:9692`: maths with KaTeX (`wsMath`), a code block in the `mermaid` language drawn with the chat's Mermaid renderer, code with its language, images by address with a caption. |
+| 5 | Database grid view (spreadsheet of rows) | done | `webui/static/assimilis-notes.js:9868` (`wsGridHtml`: typed cells, column order, hide and width, row drag) and `:9846` (`wsCellHtml`). |
+| 6 | Typed properties: text, number, date, single/multi select, checkbox, URL, checklist, relation | done | `webui/api/world_workspace.py:65` (`PROP_TYPES`, plus created and edited time), `:553` (`prop_save`, converting values when the type changes); `webui/static/assimilis-notes.js:9931` (`wsPropPanelHtml`, options with colours). No file/media property. |
+| 7 | Board view (kanban) grouped by a select property | done | `webui/static/assimilis-notes.js:9886` (`wsBoardHtml`: group by any select, multi-select or checkbox; drag cards between columns; + New per column); `webui/api/world_workspace.py:702` (`row_move`). |
+| 8 | Calendar view of a database by date property | done | `webui/static/assimilis-notes.js:9899` (`wsCalHtml`: month grid, today, drag a row to a day, + New on a day, the undated rows listed). |
+| 9 | Filters, sorts and groups on a database view | done | `webui/api/world_workspace.py:811` (`run_view`: filters with all/any, stable sorts with empties last, groups) and `:603` (`_view_clean`); `webui/static/assimilis-notes.js:9951` (`wsViewPanelHtml`). |
+| 10 | Several saved views on one database (grid, board, calendar side by side) | done | `webui/api/world_workspace.py:648` (`view_save`: grid, board, calendar, list); `webui/static/assimilis-notes.js:9981` (`wsDbHtml`: view tabs, + View). |
+| 11 | Open a row as its own page with fields and a body | done | `webui/static/assimilis-notes.js:9995` (`wsRowPropsHtml`: every property, checklist and relation editors) above the row's own blocks; comments work on rows too. |
+| 12 | Calculations in a grid (sum, count, average) | done | `webui/api/world_workspace.py:70` (`CALCS`: count, empty, filled, unique, sum, average, median, min, max, range, percent checked) shown in the grid's footer (`webui/static/assimilis-notes.js:9868`). |
+| 13 | Comments and reactions on pages and rows | done | `webui/api/world_workspace.py:865` (`comment_add`, on a page or one block) and `:879` (`react`); `webui/static/assimilis-notes.js:9787` (`wsPanelHtml`). |
+| 14 | Link pages together: @-mention a page, backlinks | done | `webui/static/assimilis-notes.js:20864` (`@` opens the page picker), `:9627` (mentions render as links), `:9826` (`wsFootHtml`: Linked from); `webui/api/world_workspace.py:860` (`backlinks`). |
+| 15 | Search across all pages and databases | done | `webui/api/world_workspace.py:911` (`search`: titles, blocks and row cells, with where and in which database); `webui/static/assimilis-notes.js:9658` (hits with the match marked; opening one scrolls to the block). |
+| 16 | Chat with an AI on your own or local models (Ollama) | done | AI Brain object (`webui/static/assimilis-notes.js:33`); local-model settings with Ollama. |
+| 17 | AI writes and edits inside a page (summarise, continue, improve) | done | `webui/api/world_workspace.py:1303` (`ai`: summarise, continue, improve, shorter, longer, fix, translate) and `:1338` (`ai_fill`: fill a column's empty cells, matching existing options only); `webui/static/assimilis-notes.js:9759` and `:21278`. Checked with a stub model only. |
+| 18 | Templates for pages and databases | done | `webui/api/world_workspace.py:1177` (`_builtin`: meeting notes, to-do list, project tracker with three views, reading list) and `:1282` (`template_save`: save any page or database as one). |
+| 19 | Import and export (Markdown, CSV, PDF) | done | `webui/api/world_workspace.py:952` (`export_md`), `:1085` (`import_md`), `:1094` (`export_csv`, formula cells escaped), `:1128` (`import_csv`, types guessed); `webui/static/assimilis-notes.js:21070` (`wsPrint`: Print / PDF). |
+| 20 | Team workspace: members, roles, shared editing | partial | Comments carry the member's position or role; members and roles as before (`controlplane/accounts_cli.py:22`). Missing: live co-editing of one page, per-page permissions. |
+| 21 | Publish a page to the web / share a read-only link | missing | Needs a public route and an nginx change; not done here. |
+| 22 | Local-first: works offline, data on your own machine | partial | The World is local-first (`webui/static/assimilis-notes.js:10-13`, IndexedDB). The workspace's pages are kept on the Assimilis server (the owner's own, `webui/api/world_workspace.py`), so they need it: there is no offline copy yet. |
+| 23 | Trash and page history (restore deleted pages, earlier versions) | done | `webui/api/world_workspace.py:378` (`page_trash`), `:386` (`page_restore`), 30 days in the trash; `:419` (`history_restore`: a snapshot when you come back after 2 minutes, 30 kept). |
+| 24 | Mobile app (iOS and Android) | partial | The card has a phone layout (`webui/static/assimilis-notes.css:3320`: the page tree folds behind ☰ Pages). Missing: native apps with offline sync. |
 
-**Count:** done 2 · partial 14 · missing 8 · total 24 · **score 37%** ((2 + 7) / 24 = 37.5%, rounded down)
+**Count:** done 20 · partial 3 · missing 1 · total 24 · **score 89%** ((20 + 1.5) / 24 = 89.6%, rounded down)
 
-**Biggest gaps** (most missed first): (1) filters, sorts and groups on tables, with saved views (rows 9, 10); (2) calendar view (8); (3) block menu and richer blocks in pages: headings 3+, checklists, quotes, callouts, toggles (rows 1, 2); (4) page links and backlinks (14); (5) comments, trash and version history (13, 23).
-**Plugin card:** `webui/static/assimilis-plugins.json` id `appflowy` ("AppFlowy · assimilated", plugin, AGPL-3.0) opens AppFlowy Cloud's own web page when the owner types the address of an instance they run. Nothing was run here, so it is not counted.
+**Biggest gaps** (most missed first): (1) publish a page to the web (21); (2) an offline copy of the workspace (22);
+(3) live co-editing and per-page permissions (20); (4) native mobile apps (24).
+**Plugin card:** `webui/static/assimilis-plugins.json` id `appflowy` ("AppFlowy · assimilated", `"native": "workspace"`) now opens the workspace above. "Run your own AppFlowy instead" still takes the address of an AppFlowy Cloud the owner runs; nothing of that was run here, so it is not counted.
 
 ### OpenWhispr (OpenWhispr/openwhispr)
 - Replaces: Wispr Flow (voice typing, dictation)
