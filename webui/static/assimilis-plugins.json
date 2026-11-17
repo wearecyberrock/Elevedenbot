@@ -123,7 +123,7 @@
       "does": ["Finds holes in your own apps", "Proves each finding", "Suggests fixes"],
       "glyph": "shield", "color": "#e5534b",
       "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A command-line tool with no address to check" },
-      "licence_note": "Only the owner may use it, and only against systems the owner runs."
+      "licence_note": "Apache-2.0. The whole repository is in components/strix/ as files only: Strix attacks the apps it is pointed at, from tools it runs in a Docker sandbox, so nothing here runs it. Only the owner may use it, and only against systems the owner runs."
     },
     {
       "id": "open-generative-ai", "software": "Open Generative AI", "name": "Open Generative AI · assimilated", "repo": "https://github.com/Anil-matcha/Open-Generative-AI",

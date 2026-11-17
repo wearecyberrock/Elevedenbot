@@ -1485,3 +1485,11 @@ asks for 22.22.2 or later (it was tested here on 26.13.1). Nothing to install fr
 5. If a provider is to be used for real, its key goes in a server setting (for example `OPENROUTER_API_KEY` in the
    World's environment), and the card is given only that setting's name. Don't put a key in the card or in git.
 6. Report the Node version, the test result and anything that failed, with the error the card showed.
+
+## 81. Strix's files (added 2026-11-17)
+Branch `darnell/copy-strix`, on top of step 80. Strix (an AI penetration tester) comes in as files only, under
+`components/strix/`. Nothing in Assimilis runs it, and nothing on the server changes: no restart, no cache change.
+
+1. Pull. `cd webui && ./scripts/test.sh tests/test_copy_files_only.py tests/test_plugin_objects.py -q`.
+2. Don't install or run Strix. Whether it ever runs, where, and against what is the owner's decision; it may only be
+   pointed at systems the owner runs.
