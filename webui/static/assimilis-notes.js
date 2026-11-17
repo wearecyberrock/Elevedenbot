@@ -11317,6 +11317,145 @@
       : 'Router: not loaded.',
     mount: (obj) => orLoad().then(() => refreshObjectBody(obj.id))
   };
+  // The design system (astryx · assimilated): Astryx's own component docs and theme palettes, read from its files
+  // (vendor/astryx/docs.json and themes.json, made by webui/scripts/gen_astryx.mjs from components/astryx/). Search
+  // a component, hook or block, read its guidance, props and example, and hand its short form (the one Astryx writes
+  // for agents) to an agent through the card's output. Nothing is built or run: Astryx itself is React and StyleX.
+  let axDocs = null, axThemes = null, axReady = null, axError = '';
+  const AX_TABS = [['components', 'Components'], ['themes', 'Themes']];
+  const AX_KINDS = [['all', 'All'], ['component', 'Components'], ['hook', 'Hooks'], ['block', 'Blocks']];
+  const AX_V = 'd542f3925f3d';           // the copied commit: a new copy gets a new address
+  function axLoad() {
+    if (!axReady) {
+      const get = (f) => fetch(`vendor/astryx/${f}?v=${AX_V}`).then((r) => { if (!r.ok) throw new Error(`${f} didn't load (${r.status})`); return r.json(); });
+      axReady = Promise.all([get('docs.json'), get('themes.json')])
+        .then(([d, t]) => { axDocs = d; axThemes = t.themes || []; axError = ''; })
+        .catch((e) => { axError = e.message || String(e); axReady = null; });
+    }
+    return axReady;
+  }
+  function axFind(obj) {
+    const words = String(obj.axQ || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const kind = AX_KINDS.some(([k]) => k === obj.axKind) ? obj.axKind : 'all';
+    return (axDocs.docs || []).filter((d) => {
+      if (kind !== 'all' && d.kind !== kind) return false;
+      if (!words.length) return true;
+      const t = `${d.name} ${d.title} ${d.group} ${d.category} ${d.keywords.join(' ')} ${d.dense.description} ${d.description}`.toLowerCase();
+      return words.every((w) => t.includes(w));
+    });
+  }
+  function axDoc(obj) { return axDocs ? (axDocs.docs || []).find((d) => d.file === obj.axFile) || null : null; }
+  // What goes to an agent: Astryx's short form where it wrote one, its full text where it didn't.
+  function axBrief(d) {
+    const lines = [`# ${d.name} (Astryx ${d.kind}, @astryxdesign/${d.pkg})`, d.dense.description, '', d.dense.usage || d.description];
+    const pr = d.dense.practices.length ? d.dense.practices : d.practices;
+    if (pr.some((p) => p.do)) lines.push('', 'Do:', ...pr.filter((p) => p.do).map((p) => `- ${p.text}`));
+    if (pr.some((p) => !p.do)) lines.push('', "Don't:", ...pr.filter((p) => !p.do).map((p) => `- ${p.text}`));
+    if (d.props.length) lines.push('', 'Props:', ...d.props.map((p) => `- ${p.name}${p.required ? ' (required)' : ''}: ${p.type}${p.default ? ` = ${p.default}` : ''}. ${p.dense || p.description}`));
+    if (d.examples[0]) lines.push('', 'Example:', '```tsx', d.examples[0].code, '```');
+    lines.push('', `Source: ${d.file} in ${axDocs.source.repo} at ${axDocs.source.commit.slice(0, 12)} (MIT).`);
+    return lines.filter((l) => l != null).join('\n');
+  }
+  function axListHtml(obj, full) {
+    const found = axFind(obj), shown = found.slice(0, full ? 200 : 40);
+    return `<div class="ax-list" role="listbox" aria-label="Components">${shown.map((d) =>
+      `<button class="studio-model-row" role="option" aria-selected="${d.file === obj.axFile}" onclick="AssimilisWorld.ax('${jsStr(obj.id)}','open','${jsStr(d.file)}')">
+        <span class="studio-model-text"><span class="studio-model-name">${escHtml(d.kind === 'block' ? d.title : d.name)}</span><span class="studio-model-desc">${escHtml(d.kind === 'block' ? d.description : (d.dense.description || d.description))}</span></span>
+        <span class="studio-model-away">${escHtml(d.kind === 'component' ? (d.category || d.pkg) : d.kind)}</span></button>`).join('')
+      || `<div class="o-muted">Nothing matches “${escHtml(String(obj.axQ || '').trim())}”. Astryx has ${(axDocs.docs || []).length} documented components, hooks and blocks.</div>`}</div>
+      ${found.length > shown.length ? `<div class="o-muted">${found.length - shown.length} more${full ? '' : ' in full view'}: narrow the search.</div>` : ''}`;
+  }
+  function axDocHtml(obj, d) {
+    const pr = (yes) => d.practices.filter((p) => p.do === yes).map((p) => `<li>${escHtml(p.text)}</li>`).join('');
+    return `<div class="ax-doc">
+      <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.ax('${jsStr(obj.id)}','open','')">‹ All</button><b class="ws-grow">${escHtml(d.title)}</b>
+        <button class="o-btn go" onclick="AssimilisWorld.ax('${jsStr(obj.id)}','copy')">Copy for an agent</button></div>
+      <div class="o-muted">${escHtml([d.kind, `@astryxdesign/${d.pkg}`, d.category, d.group && d.group !== d.name ? d.group : ''].filter(Boolean).join(' · '))}</div>
+      <p class="ax-text">${escHtml(d.description)}</p>
+      ${pr(true) ? `<div class="ax-h">Do</div><ul class="ax-ul ax-do">${pr(true)}</ul>` : ''}
+      ${pr(false) ? `<div class="ax-h">Don't</div><ul class="ax-ul ax-dont">${pr(false)}</ul>` : ''}
+      ${d.props.length ? `<details${d.props.length <= 8 ? ' open' : ''}><summary>${d.props.length} props</summary><div class="ax-props">${d.props.map((p) =>
+        `<div class="ax-prop"><code>${escHtml(p.name)}</code>${p.required ? ' <span class="ax-req">required</span>' : ''} <span class="o-muted">${escHtml(p.type)}${p.default ? ` · default ${escHtml(p.default)}` : ''}</span>
+          <div>${escHtml(p.description || p.dense)}</div></div>`).join('')}</div></details>` : ''}
+      ${d.examples[0] ? `<details><summary>Example${d.examples[0].title ? `: ${escHtml(d.examples[0].title)}` : ''}</summary><pre class="nb-text ax-code">${escHtml(d.examples[0].code)}</pre></details>` : ''}
+      <div class="o-muted">From <code>${escHtml(d.file)}</code>. The card's output carries the short form Astryx writes for agents.</div></div>`;
+  }
+  function axTheme(obj) { return (axThemes || []).find((t) => t.name === obj.axTheme) || (axThemes || []).find((t) => t.families.length) || null; }
+  function axThemesHtml(obj) {
+    const t = axTheme(obj);
+    if (!t) return '<div class="o-muted">No themes were found.</div>';
+    const modes = t.mode === 'dark-only' ? ['dark'] : ['light', 'dark'];
+    const mode = modes.includes(obj.axMode) ? obj.axMode : modes[0];
+    const row = (f) => `<div class="ax-fam"><span class="ax-fam-name">${escHtml(f.id)}</span><span class="ax-stops">${(f[mode] || []).map(([s, c]) =>
+      `<button class="ax-sw" style="background:${escHtml(c)}" title="${escHtml(`${f.id} ${s}: ${c}`)}" aria-label="${escHtml(`${f.id} ${s}, ${c}. Copy`)}" onclick="AssimilisWorld.ax('${jsStr(obj.id)}','hex','${jsStr(c)}')"></button>`).join('')}</span></div>`;
+    return `<div class="studio-bar"><select class="ppu-select" aria-label="Theme" onchange="AssimilisWorld.ax('${jsStr(obj.id)}','theme',this.value)">${axThemes.map((x) =>
+        `<option value="${escHtml(x.name)}"${x.name === t.name ? ' selected' : ''}>${escHtml(x.title)}${x.families.length ? '' : ' (no palette file)'}</option>`).join('')}</select>
+      <span class="studio-kinds" role="group" aria-label="Mode">${modes.map((m) => `<button class="o-btn${m === mode ? ' on' : ''}" aria-pressed="${m === mode}" onclick="AssimilisWorld.ax('${jsStr(obj.id)}','mode','${m}')">${m === 'light' ? 'Light' : 'Dark'}</button>`).join('')}</span>
+      <span class="nb-grow"></span>${t.families.length ? `<button class="o-btn" onclick="AssimilisWorld.ax('${jsStr(obj.id)}','css')">Copy as CSS variables</button>` : ''}</div>
+      <p class="ax-text">${escHtml(t.description)}</p>
+      ${t.families.length ? `<div class="ax-fams">${t.families.map(row).join('')}</div><div class="o-muted">${t.families.length} colour families, ${((t.families[0] || {})[mode] || []).length} stops each (0 to 100). Click a colour to copy it.</div>`
+        : `<div class="o-muted">${escHtml(t.title)} sets its colours in its theme file, without a generated palette: see <code>packages/themes/${escHtml(t.name)}/src/${escHtml(t.name)}Theme.ts</code>.</div>`}`;
+  }
+  function axCss(t, mode) {
+    return `/* Astryx ${t.title} palette, ${mode} (${axDocs.source.repo} at ${axDocs.source.commit.slice(0, 12)}, MIT) */\n:root {\n${t.families.map((f) =>
+      (f[mode] || []).map(([s, c]) => `  --astryx-${f.id}-${s}: ${c};`).join('\n')).join('\n')}\n}\n`;
+  }
+  function axHtml(obj, spec, full) {
+    if (axError) return `<div class="plug-err">${escHtml(axError)}</div>`;
+    if (!axDocs) return '<div class="o-muted">Loading Astryx’s docs…</div>';
+    const tab = obj.axTab === 'themes' ? 'themes' : 'components', d = axDoc(obj);
+    const kind = AX_KINDS.some(([k]) => k === obj.axKind) ? obj.axKind : 'all';
+    const body = tab === 'themes' ? axThemesHtml(obj) : d ? axDocHtml(obj, d)
+      : `<div class="studio-bar"><input class="o-input ax-q" id="ax-q-${escHtml(obj.id)}" value="${escHtml(obj.axQ || '')}" placeholder="Search: date picker, focus trap, toast…" aria-label="Search Astryx"
+          oninput="AssimilisWorld.ax('${jsStr(obj.id)}','q',this.value)">
+        <select class="ppu-select" aria-label="Kind" onchange="AssimilisWorld.ax('${jsStr(obj.id)}','kind',this.value)">${AX_KINDS.map(([k, l]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select></div>
+        <div id="ax-list-${escHtml(obj.id)}">${axListHtml(obj, full)}</div>`;
+    return `<div class="nb ax${full ? ' nb-full' : ''}">
+      <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="View">${AX_TABS.map(([k, l]) =>
+        `<button class="o-btn${k === tab ? ' on' : ''}" aria-pressed="${k === tab}" onclick="AssimilisWorld.ax('${jsStr(obj.id)}','tab','${k}')">${escHtml(l)}</button>`).join('')}</span>
+        <span class="nb-grow"></span><span class="o-muted">${(axDocs.docs || []).length} docs · ${(axThemes || []).length} themes</span></div>
+      <div class="nb-body">${body}</div>
+      <div class="o-muted">Astryx’s own docs and palettes, read from its files (<code>components/astryx/</code>). Astryx is React and StyleX, so its components don’t run in the World. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
+    </div>`;
+  }
+  async function axCopy(text, done) {
+    try { await navigator.clipboard.writeText(text); toast(done); } catch (_) { toast('Copying was blocked by the browser'); }
+  }
+  function axAct(objId, act, a) {
+    const obj = getObject(objId);
+    if (!obj || !axDocs) return;
+    if (act === 'q') {                                   // the list is redrawn in place, so the search box keeps its caret
+      obj.axQ = String(a || '').slice(0, 80); saveWorld();
+      const list = document.getElementById('ax-list-' + objId);
+      if (list) list.innerHTML = axListHtml(obj, !!list.closest('.nb-full')); else refreshObjectBody(objId);
+      return;
+    }
+    if (act === 'tab') obj.axTab = a === 'themes' ? 'themes' : 'components';
+    else if (act === 'kind') { if (!AX_KINDS.some(([k]) => k === a)) return; obj.axKind = a; }
+    else if (act === 'open') {
+      const d = a ? (axDocs.docs || []).find((x) => x.file === a) : null;
+      if (a && !d) return;
+      obj.axFile = d ? d.file : '';
+      obj.plugOutput = d ? axBrief(d) : '';
+    }
+    else if (act === 'copy') { const d = axDoc(obj); if (d) axCopy(axBrief(d), `Copied ${d.name} for an agent`); return; }
+    else if (act === 'theme') { if (!(axThemes || []).some((t) => t.name === a)) return; obj.axTheme = a; }
+    else if (act === 'mode') { if (!['light', 'dark'].includes(a)) return; obj.axMode = a; }
+    else if (act === 'hex') { if (/^#[0-9a-f]{6,8}$/i.test(a)) axCopy(a, `Copied ${a}`); return; }
+    else if (act === 'css') {
+      const t = axTheme(obj); if (!t) return;
+      const modes = t.mode === 'dark-only' ? ['dark'] : ['light', 'dark'];
+      axCopy(axCss(t, modes.includes(obj.axMode) ? obj.axMode : modes[0]), `Copied ${t.title}'s palette as CSS variables`); return;
+    } else return;
+    saveWorld(); refreshObjectBody(objId);
+  }
+  PLUG_NATIVE.astryx = {
+    html: axHtml,
+    // The output: the open component's short form for an agent, or else what the design system holds.
+    report: (obj) => { const d = axDoc(obj); return d ? axBrief(d) : axDocs ? `Astryx design system: ${(axDocs.docs || []).length} documented components, hooks and blocks, and ${(axThemes || []).length} themes. Open one in the card to pass its guidance on.` : ''; },
+    mount: (obj) => axLoad().then(() => refreshObjectBody(obj.id))
+  };
+
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -22607,6 +22746,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     seoRun(objId) { return seoRun(objId); },
     nb(objId, act, a, b, c) { return nbAct(objId, act, a, b, c); },
     or(objId, act, a, b, c) { return orAct(objId, act, a, b, c); },
+    ax(objId, act, a) { return axAct(objId, act, a); },
     seoForget(objId, runId) { return seoForget(objId, runId); },
     bookPick(objId, typeId) { const o = getObject(objId); if (!o) return; o.bookTypeId = o.bookTypeId === typeId ? '' : typeId; o.bookError = ''; refreshObjectBody(objId); saveWorld(); },
     async bookType(objId, op, typeId) {

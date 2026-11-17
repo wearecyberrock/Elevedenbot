@@ -1,0 +1,14 @@
+{
+ "repo": "https://github.com/wearecyberrock/astryx",
+ "commit": "d542f3925f3d6a8b689eb653f6ce97e30f088a11",
+ "commit_date": "2026-11-14",
+ "licence": "MIT (Copyright (c) 2026 Meta Platforms, Inc.)",
+ "copied": "2026-11-17",
+ "files": "the repository's top-level files and packages/ (core, lab, themes, charts, richtext, vega, native, build), except what left_out lists",
+ "left_out": {
+  "apps/": "250 MB: the docs site, Storybook, the sandbox and example apps",
+  "docs/, internal/, scripts/": "36 MB: the project's own docs, its internal tools and its repository scripts",
+  "packages/cli/": "34 MB: the astryx command-line tool, with its templates and preview app. It needs its npm packages installed to run, and this Mac installs none; it is the next thing to bring in"
+ },
+ "runs": "nothing is built. webui/scripts/gen_astryx.mjs reads the component docs (*.doc.mjs) and the themes' generated palettes and writes webui/static/vendor/astryx/docs.json and themes.json, which the design-system card shows"
+}
