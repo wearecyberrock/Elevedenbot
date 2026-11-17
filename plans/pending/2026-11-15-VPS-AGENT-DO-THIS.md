@@ -1583,3 +1583,22 @@ So the World's server needs a restart. Nothing to install, and nothing is starte
    World's server and Blender share a machine; that check, against a real Blender, has not been run yet.
 5. If the owner later adds Blender MCP's server as an MCP connection for the agent, set `DISABLE_TELEMETRY=true` for
    it: without that it sends its maintainer a usage record.
+
+## 88. The rest of OpenWhispr: the dictation agent and smart spacing (added 2026-11-17)
+Branch `darnell/openwhispr-rest`, on top of step 87. The dictation module on the server changed
+(`webui/api/world_dictation.py`, and a new port, `webui/api/openwhispr/agent_detection.py`), so the World's server
+needs a restart. The desktop app's paste changed too (`components/assimilis-desktop/lib/voicetype.js`): that reaches
+people with the next desktop build.
+
+1. Pull and restart the World's server. The World's cache is now `0.48.66`.
+2. `cd webui && ./scripts/test.sh tests/test_openwhispr_port.py tests/test_world_dictation.py -q`, and
+   `cd components/assimilis-desktop && npm test`. One test runs OpenWhispr's own detection file in Node against the
+   port on 21 cases.
+3. Check in the World: the OpenWhispr card > Try it.
+   1. Type "Hey Assimilis, write a two line thank you note for dinner" and press "Make it ready to type". The answer
+      is a thank-you note, not the sentence itself, and the line under it lists "agent". This is the first run with
+      a real model: report what it typed.
+   2. Type "I showed Assimilis to a friend": it is cleaned up as usual, with no "agent".
+   3. Settings: untick "When I start with Hey Assimilis…". The first sentence is then cleaned up as dictation.
+4. On a desktop with the next build: dictate two short sentences one after the other into a text field. There is a
+   space between them. This has not been run on a real machine yet.

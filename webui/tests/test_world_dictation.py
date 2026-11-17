@@ -150,6 +150,41 @@ def test_translation_and_editing_the_selection(dz):
     assert "didn't fit" in refused("polish", llm=huge, text="longer", mode="edit", selection="tiny")
 
 
+def test_naming_the_agent_makes_the_dictation_a_command(dz):
+    call("word_save", word={"word": "Assimilis", "heard": "assimilate us"})
+    model = Model(reply=lambda system, user: "Thank you so much for the lovely dinner.\nIt meant a lot." if "an AI integrated into a speech-to-text" in system else "Tidied")
+    out = call("polish", llm=model, text="hey assimilate us, write a two line thank you note for dinner", app="Notes")
+    # The dictionary turned what was heard into the name, OpenWhispr's rule saw the address, and its agent prompt ran.
+    assert out["steps"] == ["dictionary", "agent"] and out["text"].startswith("Thank you so much")
+    system, user = model.asked[-1]
+    assert system.startswith('You are "Assimilis", an AI integrated into a speech-to-text dictation app.')
+    assert system.endswith("Assimilis") and user == "hey Assimilis, write a two line thank you note for dinner"
+    # A mere mention is dictation, cleaned up as usual.
+    model = Model()
+    out = call("polish", llm=model, text="i showed assimilate us to a friend", app="Notes")
+    assert "agent" not in out["steps"] and out["text"] == "Tidied: i showed Assimilis to a friend"
+    # Turned off in Settings: the name at the start is dictation too.
+    call("settings_save", settings={"agent": False})
+    out = call("polish", llm=Model(), text="Assimilis write a note", app="Notes")
+    assert "agent" not in out["steps"]
+    call("settings_save", settings={"agent": True})
+    # No model, an empty answer or a failing model: what was said is typed, and the note says why.
+    out = call("polish", text="Hey Assimilis, write a note", app="Notes")
+    assert out["steps"] == ["rules"] and "model isn't available" in out["note"] and "write a note" in out["text"]
+    out = call("polish", llm=Model(reply="   "), text="Hey Assimilis, write a note", app="Notes")
+    assert out["steps"] == ["rules"] and "didn't answer" in out["note"]
+
+    def broken(system, user):
+        raise RuntimeError("down")
+    out = call("polish", llm=broken, text="Hey Assimilis, write a note", app="Notes")
+    assert out["steps"] == ["rules"] and "write a note" in out["text"]
+    # An answer too long to type is not typed.
+    out = call("polish", llm=Model(reply="x" * 9000), text="Hey Assimilis, write a note", app="Notes")
+    assert out["steps"] == ["rules"]
+    # Translating and editing a selection keep their own meaning even when the name is said.
+    assert call("state")["settings"]["agent"] is True
+
+
 def test_corrections_teach_the_dictionary(dz):
     m = Model(reply="I talked to Shunade about the plan.")
     call("settings_save", settings={"keep_words": True})

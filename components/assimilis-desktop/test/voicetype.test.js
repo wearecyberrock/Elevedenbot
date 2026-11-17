@@ -48,7 +48,28 @@ test('when the paste keys fail, the words stay on the clipboard and it says how 
   assert.equal(r.ok, false);
   assert.equal(r.copied, true);
   assert.match(r.error, /paste with Ctrl\+V/);
-  assert.equal(f.board(), 'hello');
+  assert.equal(f.board(), 'hello ');                                 // as it would have been pasted
+});
+
+test('what is pasted ends with OpenWhispr\'s smart space, by its own rules', async () => {
+  const pasted = async (text, extra) => {
+    const f = fakeDeps(extra);
+    let at = null;
+    f.deps.run = async () => { at = f.board(); };
+    const r = await vt.typeAtCursor(text, f.deps);
+    return [at, r.typed];
+  };
+  assert.deepStrictEqual(await pasted('hello there'), ['hello there ', 'hello there']);   // so the next dictation doesn't run into it
+  assert.deepStrictEqual(await pasted('你好'), ['你好', '你好']);                              // not after Chinese or Japanese
+  assert.deepStrictEqual(await pasted('です。'), ['です。', 'です。']);
+  assert.deepStrictEqual(await pasted('안녕하세요'), ['안녕하세요 ', '안녕하세요']);             // Korean separates words with spaces
+  const f = fakeDeps(); f.deps.raw = true; let at = null; f.deps.run = async () => { at = f.board(); };
+  await vt.typeAtCursor('hello', f.deps);
+  assert.equal(at, 'hello');                                         // raw: as it is
+  // The file that decides is OpenWhispr's own, unchanged.
+  const ours = fs.readFileSync(path.join(__dirname, '..', 'lib', 'openwhispr', 'smartSpacing.js'), 'utf8');
+  const theirs = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'webui', 'api', 'openwhispr', 'upstream', 'src', 'helpers', 'smartSpacing.js'), 'utf8');
+  assert.equal(ours, theirs);
 });
 
 test('nothing heard, nothing typed', async () => {

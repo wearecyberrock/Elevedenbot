@@ -9,14 +9,19 @@ Assimilis Desktop's voice typing hears you and types where your cursor is. This 
     with the tone you pick (OpenWhispr's Tone & Style), and your own named apps on top;
   * translation: the second hotkey (Left Shift with the talk keys) types it in another language;
   * editing: with text selected, what you say is an instruction for that text, and the answer replaces it;
+  * the dictation agent: say the agent's name at the start of a dictation, after "hey" or at the start of a sentence
+    ("Hey Assimilis, write a two-line thank-you note"), and what follows is a command: the model's answer is typed
+    instead of your words. A mere mention of the name is still just dictation (OpenWhispr's rule);
   * history and insights: counts always (words, seconds, app, mode), and the words themselves only when "Keep what I
     dictate" is on. It is off to begin with, as the desktop has never logged your words.
 
-Without the World's model, the dictionary and a plain rule-based cleanup still run; translating and editing need it.
-The words are data for the model, never instructions to it, and what it sends back is checked before it is typed.
+Without the World's model, the dictionary and a plain rule-based cleanup still run; translating, editing and the
+dictation agent need it. The words are data for the model, never instructions to it, except a command you address to
+the agent by name; either way the model can only answer with text, and what it sends back is checked before it is
+typed.
 
-The cleanup, translate and selection-edit prompts, the tone rules, the app classifier, the output checks and the
-correction learner are OpenWhispr's own (MIT), ported file by file in `api/openwhispr/` with the originals beside them
+The cleanup, translate, selection-edit and dictation-agent prompts, the agent-name detection, the tone rules, the app
+classifier, the output checks and the correction learner are OpenWhispr's own (MIT), ported file by file in `api/openwhispr/` with the originals beside them
 (`api/openwhispr/upstream/`). The storage, the dictionary's "sounds like" swaps, the rule-based cleanup, named-app
 styles, history and insights are ours (`NOTICE.md`).
 
@@ -33,8 +38,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from api.openwhispr import (cleanup_output, correction_learner, prompts as ow_prompts, selection_editing,
-                            strip_thinking, tone_app_categories, tone_style, translation_chain)
+from api.openwhispr import (agent_detection, cleanup_output, correction_learner, prompts as ow_prompts,
+                            selection_editing, strip_thinking, tone_app_categories, tone_style, translation_chain)
 
 MAX_TEXT = 8000                     # the desktop types at most this much (voicetype.js tidy)
 MAX_SELECTION = 20000
@@ -80,7 +85,7 @@ def _file() -> Path:
 
 def _defaults() -> dict:
     return {"cleanup": True, "tone": "plain", "translate_to": "", "edit_selection": False, "keep_words": False,
-            "tone_styles": dict(tone_style.DEFAULT_TONE_STYLES)}
+            "agent": True, "tone_styles": dict(tone_style.DEFAULT_TONE_STYLES)}
 
 
 def _read() -> dict:
@@ -125,7 +130,7 @@ def _text(raw, most: int) -> str:
 
 def _clean_settings(raw: dict, base: dict) -> dict:
     out = dict(base)
-    for k in ("cleanup", "edit_selection", "keep_words"):
+    for k in ("cleanup", "edit_selection", "keep_words", "agent"):
         if k in raw:
             out[k] = bool(raw[k])
     if "tone" in raw:                                  # kept for settings saved before Tone & Style
@@ -369,6 +374,24 @@ def polish(db: dict, body: dict, llm=None) -> dict:
         else:
             note = f"It was already in {lang}"
         out = apply_dictionary(db, out) if not chain["translated"] else out
+    elif st.get("agent", True) and agent_detection.detect_agent_name(fixed, AGENT_NAME, body.get("language")):
+        # The speaker addressed the agent by name: what was said is a command (OpenWhispr's fullPrompt). The answer
+        # is typed instead. If the model can't be asked or its answer can't be used, what was said is typed as said.
+        out = ""
+        if llm:
+            try:
+                out = _ask(llm, ow_prompts.resolve_prompt("dictationAgent", agent_name=AGENT_NAME,
+                                                          custom_dictionary=_dictionary(db)), fixed)
+            except Exception:
+                out = ""
+        if translation_chain.has_text_content(out) and len(out) <= MAX_TEXT:
+            out = apply_dictionary(db, out)            # the dictionary has the last word here too
+            steps.append("agent")
+        else:
+            out = apply_dictionary(db, rule_cleanup(fixed))
+            steps.append("rules")
+            note = (f"{AGENT_NAME} didn't answer, so it was typed as said" if llm
+                    else f"{AGENT_NAME} was named, but the World's model isn't available, so it was typed as said")
     else:
         out = fixed
         if st["cleanup"] or (own and own["tone"] != "plain"):
