@@ -18325,6 +18325,18 @@ def handle_post(handler, parsed) -> bool:
         payload, status = device_link.handle(body, token_auth=bool(token_info), token=token_info)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/phone-link":
+        # The phone link (DAOP 6.4, api/phone_link.py): a phone's own token or a pairing bearer speaks for a phone;
+        # anything else here is the signed-in owner. Every guardrail is enforced in the module, not in the UI.
+        from api import device_link, phone_link
+
+        bearer = getattr(handler, "_phone_link_bearer", "") or device_link.bearer_token_from_headers(
+            getattr(handler, "headers", None))
+        if bearer and not bearer.startswith(("aphn_", "aphp_")):
+            return j(handler, {"error": "Not a phone token"}, status=401)
+        payload, status = phone_link.handle(body, bearer=bearer, owner=not bearer)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/episode-pilot":
         # Phase J pilot (docs/PILOT-ONE-EPISODE.md): one Daily Critic episode, four decisions, jobs on Darnell's Mac.
         # The Mac uses its bound device token; the owner's session can only read, report and stop.

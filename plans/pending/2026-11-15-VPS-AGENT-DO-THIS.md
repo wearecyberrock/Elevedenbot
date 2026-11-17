@@ -603,3 +603,39 @@ Darnell's session, branch `darnell/daop-phase5-slice4`, stacked on step 28's bra
 6. Sign in as a staff member whose role lists only `records`. **Internal objects · built in** should say "None for
    your role".
 7. No nginx change. No migration. Nothing is installed.
+
+## 30. DAOP 8.1: one token file for every screen (added 2026-11-16)
+Darnell's session, branch `darnell/daop-8-1-tokens`, stacked on the Phases 6–8 roadmap branch. Merge the stack in
+order: the roadmap, then 8.1, then the voice orb, then the phone link.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.17` after this step).
+2. `cd webui && ./scripts/test.sh tests/test_design_tokens.py -q` (it runs `node design/build_tokens.mjs --check`).
+3. Open the World in dark and in light: it should look exactly as before. The colours now come from
+   `brand/assimilis-tokens.css`.
+4. No nginx change. Nothing is installed.
+
+## 31. DAOP 6.3/8.3: the helper's voice orb (added 2026-11-16)
+Branch `darnell/daop-6-3-orb`, stacked on step 30's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.18`).
+2. `cd webui && ./scripts/test.sh tests/test_world_voice_orb.py -q`
+3. In the World, the mic button in the prompt bar shows the Assimilis eye with its rings.
+   - Ask an AI Brain something: the orb should think while it works.
+   - Click the orb to speak: it should listen.
+4. The desktop app takes the eye from `webui/static/brand/assimilis-eye.js` when it is built (`npm run sync-brand`).
+5. No nginx change. Nothing is installed.
+
+## 32. DAOP 6.4: the phone link's guardrails in the core (added 2026-11-16)
+Branch `darnell/daop-6-4-phone`, stacked on step 31's. There is no phone app yet, so nothing can act on a phone after
+this step.
+
+1. `sudo systemctl restart assimilis-webui.service`
+2. `cd webui && ./scripts/test.sh tests/test_phone_link.py -q`
+3. Add the new `location = /assimilis-link/api/phone-link` block from `webui/deployment/nginx-site.conf` to the live
+   site config, next to the device-link block. It's POST only, takes `aph[np]_` bearers only, is rate-limited, and
+   clears the owner header and cookies.
+4. `sudo nginx -t && sudo systemctl reload nginx`
+5. From outside: `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://elevedenbot.tech/assimilis-link/api/phone-link`
+   should print `401`, because it has no bearer.
+6. The state lives in `<STATE_DIR>/phone_link/`, with files at 0600. Nothing is installed: `cryptography` is already in
+   `webui/requirements.txt`.
