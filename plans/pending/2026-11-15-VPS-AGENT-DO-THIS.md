@@ -986,3 +986,25 @@ Branch `darnell/seo`, on top of step 58. Details: `docs/PLUGIN-OBJECTS.md`, "The
 6. Optional: for the Speed tab, the owner can create a free PageSpeed Insights key in Google Cloud and put it in the
    server's environment as `PAGESPEED_API_KEY`. Without it, Google's shared quota is often used up. Never commit it.
 7. No nginx change: an audit stops at 40 seconds, inside nginx's default 60. Nothing is installed.
+
+## 60. The booking pages (Cal.com · assimilated): an nginx change (added 2026-11-17)
+Branch `darnell/booking`, on top of step 59. Details: `docs/PLUGIN-OBJECTS.md`, "The booking pages".
+
+1. Pull, after step 59.
+2. **nginx** (the public booking page):
+   1. Back up `/etc/nginx/sites-available/eleveden`.
+   2. Add the line `limit_req_zone $binary_remote_addr zone=assimilis_book:10m rate=30r/m;` next to the
+      `assimilis_hooks` zone.
+   3. Add the `location ~ ^/book/([A-Za-z0-9_-]{20,64})$ { ... }` block from
+      `webui/deployment/assimilis-nginx-site.conf`, next to the `/assimilis-hook/` block.
+   4. Run `sudo nginx -t`, and only if it says ok, `sudo systemctl reload nginx`.
+3. Restart the World's server: new routes `POST /api/world/booking`, and `GET`/`POST /api/public/book/<token>`
+   (public, token only: `webui/api/auth.py`).
+4. The World's cache is now `0.48.42` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+5. `cd webui && ./scripts/test.sh tests/test_world_booking.py tests/test_world_plugins.py tests/test_brand_and_code.py -q`
+6. Check:
+   1. Add **Cal.com · assimilated** from the + menu, make an event type and tick it open.
+   2. Open its link in a private window: free times show in that browser's time zone.
+   3. Don't book a real time unless the owner wants one; a test booking can be cancelled from its own link.
+   4. Then `curl -sI https://elevedenbot.tech/book/aaaaaaaaaaaaaaaaaaaaaaaa` should give 404, with no sign-in redirect.
+7. Bookings are kept in `<STATE_DIR>/assimilis-booking.json`. No mail is sent. Nothing is installed.

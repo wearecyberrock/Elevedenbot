@@ -30,16 +30,16 @@ guessed." This is that table. It is the starting count; each change that moves a
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite, or plugin | 2 | 14 | 8 | 24 | **37%** | 12.6 |
 | OpenWhispr | Wispr Flow | MIT | code in | 5 | 7 | 9 | 21 | **40%** | 10.4 |
 | OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 2 | 10 | 14 | 26 | **26%** | 16.4 |
-| Cal.com (= cal.diy) | Calendly | MIT | code in | 0 | 2 | 21 | 23 | **4%** | 19.7 |
+| Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite, or plugin | 0 | 3 | 19 | 22 | **6%** | 18.3 |
-| **All ten** | | | | **40** | **71** | **119** | **230** | **32%** | |
+| **All ten** | | | | **48** | **75** | **107** | **230** | **37%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** Cal.com (4%), Cap (6%), openseo (13%), OpenProject and VoiceStudio (26%), AppFlowy (37%),
-OpenWhispr (40%), Open Higgsfield (42%), Chatwoot (44%), Roamies (82%).
+**Worst gap first:** Cap (6%), openseo (13%), OpenProject and VoiceStudio (26%), AppFlowy (37%), OpenWhispr (40%),
+Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%), Roamies (82%).
 
 ## What the count corrected
 * **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
@@ -69,6 +69,8 @@ OpenWhispr (40%), Open Higgsfield (42%), Chatwoot (44%), Roamies (82%).
   * The Image object's Generate makes a real image through the same route, or says plainly that it drew a sketch.
   * The Open SEO card is now the Assimilis SEO checks: a site audit with its own crawler, one-page checks and
     Lighthouse (`docs/PLUGIN-OBJECTS.md`). openseo went from 2% to 13%. The rest of its rows need a paid SEO data source.
+  * The Cal.com card is now the Assimilis booking pages (`docs/PLUGIN-OBJECTS.md`). Cal.com went from 4% to 47%.
+    What's still missing needs mail, a payment provider, team members or calendar sign-ins.
 * **Speech out is cloud only.** `/api/tts` offers Edge, ElevenLabs and OpenAI. No voice model runs on the owner's
   machine, and there's no cloning or dubbing yet.
 
@@ -381,31 +383,31 @@ Where Assimilis does this today: the agent task board is `webui/api/kanban_bridg
 
 | # | Function | Status | In Assimilis (file:line) / what's missing |
 |---|---|---|---|
-| 1 | Public booking page with a shareable link per event type | missing | Nothing in this repo serves a booking page. `/api/crons` is Hermes's job scheduler, not booking. |
-| 2 | Event types (title, length, several lengths, description, location) | missing | No event type object anywhere in `webui/`, `controlplane/`, `components/`. |
-| 3 | Availability schedules: weekly hours and date overrides, several schedules | missing | HES keeps a personal day view with "classes and work blocks" (`organelle/hes/store.py:418`) but that is the owner's own planner, not bookable hours. |
-| 4 | Time zones: booker's zone detected, host travel schedule | missing | HES has a per-person time zone (`organelle/hes/store.py:431` `self._tz(subj)`) but no booker zone or travel schedule. |
+| 1 | Public booking page with a shareable link per event type | done | The booking page at `/book/<token>` (nginx), served by `webui/api/world_booking.py` (`public_get`, `public_post`). Each event type has its own secret link. |
+| 2 | Event types (title, length, several lengths, description, location) | done | Event types with a title, one or more lengths, a description and a location (`clean_type`). They're made in the World's booking card. |
+| 3 | Availability schedules: weekly hours and date overrides, several schedules | done | Weekly hours in the event type's own time zone, plus date overrides for a day off or other hours (`hours`, `overrides`, `free_slots`). Each event type is its own schedule. |
+| 4 | Time zones: booker's zone detected, host travel schedule | partial | The booker's time zone is picked from the browser by a tiny script under a nonce CSP, and can be changed. The host's zone is set per event type. There's no travel schedule. |
 | 5 | Check connected calendars for conflicts (Google, Outlook, Apple, CalDAV, ICS feed) | partial | Reads Google Calendar events only: `ElevEden Platform/eden-agent/skills/productivity/google-workspace/scripts/google_api.py:526` (`calendar_list`). No Outlook/Apple/CalDAV/ICS, and no free/busy check against slots. World lists Google Calendar as a connection: `webui/static/assimilis-notes.js:12556`. |
 | 6 | Write each booking to a destination calendar | partial | Can create and delete a Google event with attendees: `google_api.py:580` (`calendar_create`, attendees at 590), `google_api.py:618` (`calendar_delete`). Not tied to any booking record. |
-| 7 | Video link on the booking (Cal Video, Zoom, Meet, Teams, etc.) | missing | No grep hit for a meeting-link generator in `webui/api`. |
-| 8 | Booker confirms, reschedules and cancels from email links | missing | No booking emails or reschedule links. |
-| 9 | Buffers, minimum notice, booking window, slot interval, daily/weekly booking and duration limits | missing | None. |
-| 10 | Opt-in bookings: host must confirm | missing | None. |
+| 7 | Video link on the booking (Cal Video, Zoom, Meet, Teams, etc.) | partial | A fixed meeting link per event type is shown only after booking, and goes in the calendar file. Nothing makes a new link for each booking. |
+| 8 | Booker confirms, reschedules and cancels from email links | partial | The booker's own link (`?manage=<secret>`) cancels or moves the booking, and gives a calendar file. Nothing is emailed. |
+| 9 | Buffers, minimum notice, booking window, slot interval, daily/weekly booking and duration limits | done | Buffers before and after, minimum notice, days ahead, slot step, the most a day and a week, and the most minutes a day (`free_slots`). All the owner's bookings block each other. |
+| 10 | Opt-in bookings: host must confirm | done | "I confirm each booking first": a booking waits until the owner confirms or declines it on the card. It holds its time meanwhile. |
 | 11 | Round-robin team scheduling | missing | None (Cal.diy keeps `SchedulingType.ROUND_ROBIN` and `Host`). |
 | 12 | Collective team scheduling (everyone must be free) | missing | None. |
 | 13 | Recurring bookings | missing | None. |
-| 14 | Seated / group events (many attendees in one slot) | missing | None. |
-| 15 | Custom booking questions | missing | None. |
+| 14 | Seated / group events (many attendees in one slot) | done | Seats per time: several people book the same time until it's full (`seats`). |
+| 15 | Custom booking questions | done | Up to 10 questions per event type, each optional or needed (`questions`). |
 | 16 | Take payment when booking (Stripe, PayPal, others) | missing | No booking payments in `webui/api` or `controlplane/`. |
 | 17 | Email/SMS/WhatsApp reminders to attendees | missing | HES reminders are for the owner's own tasks (`organelle/hes/store.py:489`), not attendees. |
 | 18 | Webhooks on booking created, rescheduled, cancelled | missing | Hermes has an inbound webhook platform (`ElevEden Platform/eden-agent/gateway/platforms/webhook.py`), which is the opposite direction. |
 | 19 | Public REST API and API keys | missing | None for bookings. |
 | 20 | Embed the booker in a website (inline, popup, React) | missing | None. |
-| 21 | Out-of-office and public-holiday blocks | missing | None. |
-| 22 | Private one-time or hashed links for an event type | missing | None. |
+| 21 | Out-of-office and public-holiday blocks | partial | Days off are date overrides, one a line. There are no date ranges or holiday calendars. |
+| 22 | Private one-time or hashed links for an event type | done | Every event type's link is a secret token. "New link" replaces it (the old one stops at once), and switching the type off makes its link show nothing. |
 | 23 | Instant meetings (book "now") | missing | None. |
 
-**Count:** done 0 · partial 2 · missing 21 · total 23 · **score 4%**
+**Count:** done 8 · partial 6 · missing 9 · total 23 · **score 47%** ((8 + 3) / 23 = 47.8%, rounded down). Was 4% before the booking pages (2026-11-17).
 
 **Biggest gaps** (in order): 1 public booking page, 3 availability schedules, 2 event types, 8 confirm/reschedule/cancel emails, 9 buffers and notice rules.
 **Plugin card:** `webui/static/assimilis-plugins.json:71-77` ("Cal.com · assimilated", `comes_in: code`, `runs: either`) opens Cal.com's own GUI when the owner runs it and types its address (hint `http://localhost:3000`); nothing was run here, so it is not counted. Optional extra not counted: Hermes ships a Calendly MCP entry (`ElevEden Platform/eden-agent/optional-mcps/calendly/manifest.yaml`), which is the paid tool, not this swap.
