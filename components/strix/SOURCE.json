@@ -1,0 +1,11 @@
+{
+ "repo": "https://github.com/usestrix/strix",
+ "commit": "1152d53579d5b3af37ada8c798f197ab093b99c6",
+ "commit_date": "2026-11-17",
+ "version": "1.7.1",
+ "licence": "Apache-2.0",
+ "copied": "2026-11-17",
+ "files": "the whole repository except .git",
+ "runs": "nothing: files only",
+ "why_files_only": "Strix is an AI penetration tester: it attacks the apps it is pointed at, with tools it runs in a Docker sandbox. The standing rule is never to run it from Darnell's Mac, and Docker builds stay untested until a cloud environment is running. Only the owner may run it, and only against systems the owner runs."
+}
