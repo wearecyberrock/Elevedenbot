@@ -3404,6 +3404,27 @@ select.ws-sel.ws-c-none { border-color: transparent; background: none; }
 .studio-view-side .book-row { flex-wrap: wrap; gap: 6px; }
 .studio-view-prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .studio-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 0.85em; }
+/* The model picker and per-model settings (Open Higgsfield's catalog, 2026-11-17) */
+.studio-model-btn { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-range { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8em; color: var(--muted); }
+.studio-range input { width: 110px; }
+.studio-range output { color: var(--text); min-width: 3ch; }
+.studio-picker { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--panel2); }
+.studio-picker-head { display: flex; gap: 6px; }
+.studio-picker-head .o-input { flex: 1; min-width: 0; }
+.studio-picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
+.studio-picker-group { font-size: 0.72em; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 2px 4px; }
+.studio-model-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.studio-model-row:hover, .studio-model-row:focus-visible { border-color: var(--line); background: var(--panel); outline: none; }
+.studio-model-row[aria-selected="true"] { border-color: var(--accent); }
+.studio-model-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.studio-model-name { font-size: 0.88em; }
+.studio-model-desc { font-size: 0.74em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-model-away { font-size: 0.7em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
+.studio-picker-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 4px; font-size: 0.85em; }
+.studio-picker-empty span { color: var(--muted); }
 .studio-facts dt { color: var(--muted); }
 .studio-facts dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 720px) {

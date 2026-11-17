@@ -22,7 +22,7 @@ much of the original is really in.
 | Tool | Licence | How it comes in | Copied so far (commit · files → where) | Still our own code | Next |
 |---|---|---|---|---|---|
 | OpenWhispr | MIT | Ported file by file to Python for the server, and one file run as it is in the desktop (the server polishes dictation; the desktop is Node) | `1611a290440c` · `helpers/toneAppCategories.js`, `stripThinking.js`, `selectionEditing.js`, `translationChain.js`, `utils/correctionLearner.js`, `cleanupOutput.ts`, `config/toneStyle.ts`, `config/prompts/toneStyle.ts`, `config/prompts/index.ts`, `locales/en/prompts.json`, the `toneStyle` strings of `translation.json` → originals in `webui/api/openwhispr/upstream/`, ports in `webui/api/openwhispr/*.py`, `toneAppCategories.js` also in `components/assimilis-desktop/lib/openwhispr/`. Earlier: `clipboard.js` paste approach (`e6834b20d429`) → `components/assimilis-desktop/lib/voicetype.js` | storage, the dictionary's "sounds like" swaps, rule-based cleanup without a model, named-app styles, history, insights | the dictation agent ("Hey Assimilis, …" inside a dictation, `fullPrompt` and `dictationAgentInference.js`); auto-learn from edits in the field (`textEditMonitor.js`); smart spacing (`smartSpacing.js`) |
-| Open Higgsfield | none | Files in, recorded in `NOTICE.md` | nothing yet (the studio is ours, written from its features) | the whole studio | its model catalog (`src/generation/catalog/*.ts`) as the studio's data |
+| Open Higgsfield | none | Files in, recorded in `NOTICE.md`; TypeScript, so its plain files run in the browser with the types erased, and the settings parser is ported to Python for the server | `b16a0efe4d7e` · the whole repository → `components/open-higgsfield/` (2026-11-17). Running: `src/generation/catalog/*.ts` (38 models), `parse-settings.ts`, `src/openhiggsfield/data.ts` → `webui/static/vendor/open-higgsfield/open-higgsfield.js` and `webui/api/open_higgsfield/`; `model-picker.tsx` and `settings.tsx` ported into the studio card | the studio's server, gallery, viewer and composer | media inputs by role (`media-tray.tsx`, `asset-picker.tsx`, `uploads.ts`); the Higgsfield platform calls (`platform.ts`, `to-platform.ts`, `poll.ts`) need an owner's key to test |
 | openseo | MIT | Files in; TypeScript, so ported or run as a Node helper | nothing yet | the SEO checks and AI answers | its audit and rank-tracking code; its data provider needs a paid DataForSEO key |
 | Cal.com (= cal.diy) | MIT, except non-MIT folders | Files in from the MIT folders; TypeScript, so ported or a Node helper | nothing yet (the booking pages are ours) | the booking pages | its slot and availability logic and its booker |
 | Chatwoot | MIT, except `enterprise/` (stays out) | Files in from the MIT parts; Ruby, so the data and the widget's JavaScript | nothing yet (the help desk is ours) | the help desk | the website chat widget and the canned data |
@@ -44,10 +44,10 @@ guessing one.
 
 | Group | Rows | Original's code in, whole | Original runs beside it (wrapped) | Written fresh from an original's features | No named original |
 |---|---|---|---|---|---|
-| Swaps (above) | 10 | 0 | 0 | 9 (OpenWhispr partly ported) | 0 |
+| Swaps (above) | 10 | 1 (Open Higgsfield) | 0 | 8 (OpenWhispr partly ported) | 0 |
 | Apps on the Tools shelf | 9 | 2 | 2 | 0 | 5 |
 | Other plugin cards | 9 | 0 | 0 | 0 | 0 (card only: 9) |
-| World object types | 50 | 9 (Hermes and libraries) | 1 (`office`: installed packages) | 7 | 33 |
+| World object types | 50 | 9 (Hermes and libraries), plus Open Higgsfield's catalog in the studio's three | 1 (`office`: installed packages) | 7 | 33 |
 | Components and libraries | 17 | 13 | 0 | 0 | 4 (our own) |
 
 ### Apps on the Tools shelf
@@ -88,7 +88,7 @@ None of their code is in Assimilis yet; none of them is in the swaps count.
 | `ai` AI Brain, `mcp` MCP tool runner, `tasks` scheduled tasks, `board` Workboard, `skills`, `agents`, `logs` | Hermes Agent and Hermes WebUI (their chat, MCP, cron, kanban, skills, sessions and logs) | MIT | whole: `ElevEden Platform/eden-agent/` and `webui/`; the objects are our front ends on their APIs |
 | `note` Note document, `math` formula | KaTeX; streaming-markdown (`smd.min.js`); js-yaml | MIT | whole: `webui/static/vendor/katex/`, `vendor/smd.min.js`, `vendor/js-yaml/` |
 | `office` Microsoft (Excel, Word, Access) | openpyxl, python-docx | MIT | used as installed Python packages, not copied |
-| `image`, `video`, `audio` (the studio) | Open Higgsfield | none | written fresh; see the swaps row |
+| `image`, `video`, `audio` (the studio) | Open Higgsfield | none | the catalog, settings parser and labels are its own code; the rest is ours; see the swaps row |
 | `comms` Communication | Wha Gwan (ours) with Chatwoot's help desk features | MIT | written fresh; see the swaps row |
 | `main` Main Object (its Agents view) | all-agents-in-one (Bot HQ) | MIT | written fresh from its layout and wording (`NOTICE.md`) |
 | `tpu` Token Processing Unit | TokenEconomizer (its pruning and nudges) | Apache-2.0 | written fresh from the paper; the paper's code, if published, could come in |
@@ -132,7 +132,7 @@ These came in as their own source before this order, each with its licence kept 
 
 ### The order the remaining imports go in
 
-1. Open Higgsfield
+1. Open Higgsfield (first part in, 2026-11-17)
 2. openseo
 3. Cal.com
 4. Chatwoot

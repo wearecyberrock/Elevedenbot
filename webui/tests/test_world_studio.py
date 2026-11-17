@@ -22,8 +22,8 @@ def studio(tmp_path, monkeypatch):
     gate = {"hold": None}
     ig = types.ModuleType("tools.image_generation_tool")
 
-    def image_generate_tool(prompt, aspect_ratio="landscape", seed=None, **_):
-        calls["image"].append({"prompt": prompt, "shape": aspect_ratio, "seed": seed})
+    def image_generate_tool(prompt, aspect_ratio="landscape", seed=None, fal_model=None, **_):
+        calls["image"].append({"prompt": prompt, "shape": aspect_ratio, "seed": seed, **({"fal_model": fal_model} if fal_model else {})})
         if gate["hold"]:
             gate["hold"].wait(5)
         if prompt.startswith("fail"):
@@ -41,6 +41,16 @@ def studio(tmp_path, monkeypatch):
         return json.dumps({"success": True, "video": "https://cdn.example/v.mp4", "model": "sample-video"})
 
     vg._handle_video_generate = handle_video
+
+    class Provider:                                     # the agent's active video backend, as the FAL plugin answers
+        name = "fal"
+
+        def generate(self, prompt, **kw):
+            calls["video"].append({"prompt": prompt, **kw})
+            return {"success": True, "video": "https://cdn.example/m.mp4", "model": kw.get("model")}
+
+    provider = Provider()
+    vg._resolve_active_provider = lambda: provider
     pkg = types.ModuleType("tools")
     pkg.image_generation_tool, pkg.video_generation_tool = ig, vg
     monkeypatch.setitem(sys.modules, "tools", pkg)
@@ -48,6 +58,7 @@ def studio(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "tools.video_generation_tool", vg)
     monkeypatch.setenv("ASSIMILIS_STUDIO_DIR", str(tmp_path))
     from api import world_studio
+    world_studio.TEST_PROVIDER = provider
     return world_studio, calls, gate, ig
 
 
@@ -90,7 +101,13 @@ def test_a_video_goes_to_the_agents_video_tool(studio):
 
 def test_status_says_what_this_server_can_make(studio):
     ws, _, _, ig = studio
-    assert ws.handle({"op": "status"})[0] == {"image": True, "video": True, "why": ""}
+    st = ws.handle({"op": "status"})[0]
+    assert {k: st[k] for k in ("image", "video", "why")} == {"image": True, "video": True, "why": ""}
+    cat = st["catalog"]
+    assert cat["models"] == 38 and cat["video_backend"] == "fal" and cat["commit"].startswith("b16a0efe")
+    assert sorted(cat["here"]) == sorted(ws.ohf.HERE)                  # all 18, since FAL makes both kinds here
+    ws.TEST_PROVIDER.name = "xai"                                      # another video backend: only the images
+    assert sorted(ws.handle({"op": "status"})[0]["catalog"]["here"]) == ["flux-2", "recraft-4.1", "z-image-turbo"]
     ig.check_image_generation_requirements = lambda: False
     ig._build_no_backend_setup_message = lambda: "Set FAL_KEY or pick a provider"
     st = ws.handle({"op": "status"})[0]
@@ -119,7 +136,8 @@ def test_the_route_and_the_catalog():
     spec = next(p for p in CATALOG["plugins"] if p["id"] == "open-higgsfield")
     assert spec["native"] == "studio" and spec["comes_in"] == "code" and spec["licence"] == "none"
     notice = (ROOT.parent / "NOTICE.md").read_text(encoding="utf-8")
-    assert "Open Higgsfield (the idea of the World's studio" in notice and "none of its code copied" in notice
+    row = next(line for line in notice.splitlines() if line.startswith("| Open Higgsfield"))
+    assert "components/open-higgsfield/" in row and "b16a0efe4d7e" in row and "No licence file" in row
 
 
 def test_a_card_is_its_assimilis_version_until_the_owner_runs_the_original():
@@ -229,3 +247,98 @@ def test_favorites_bulk_forget_and_the_cap(studio, monkeypatch):
     ids = [r["id"] for r in runs[:2]]
     assert ws.handle({"op": "forget", "ids": ids})[0] == {"ok": True}
     assert [r["prompt"] for r in ws.handle({"op": "gallery"})[0]["runs"]] == ["p3"]
+
+
+# ---- Open Higgsfield's own catalog and settings parser (copy-first, 2026-11-17) --------------------------------------
+
+def test_a_catalog_model_runs_through_the_agents_fal_backend(studio):
+    ws, calls, _, _ = studio
+    out, code = ws.handle({"op": "image", "prompt": "a kite", "model": "flux-2", "settings": {"aspectRatio": "16:9"}})
+    assert code == 200, out
+    assert calls["image"][-1] == {"prompt": "a kite", "shape": "landscape", "seed": None, "fal_model": "fal-ai/flux-2-pro"}
+    run = out["run"]
+    assert run["ohf"] == "flux-2" and run["label"] == "Flux 2" and run["settings"] == {"aspectRatio": "16:9", "resolution": "1k"}
+    out, code = ws.handle({"op": "video", "prompt": "a kite", "model": "kling-3-pro", "settings": {"duration": 8, "sound": False}})
+    assert code == 200, out
+    assert calls["video"][-1] == {"prompt": "a kite", "model": "kling-v3-pro", "aspect_ratio": "16:9", "duration": 8, "audio": False}
+    assert out["run"]["url"] == "https://cdn.example/m.mp4" and out["run"]["duration"] == 8
+    # start: the model decides image or video, as in Open Higgsfield
+    jobs = ws.handle({"op": "start", "kind": "image", "prompt": "a kite", "model": "seedance-2", "settings": {"resolution": "4k"}})[0]["jobs"]
+    assert jobs[0]["kind"] == "video" and jobs[0]["ohf"] == "seedance-2"
+
+
+def test_what_a_catalog_run_refuses(studio):
+    ws, calls, _, _ = studio
+    before = (len(calls["image"]), len(calls["video"]))
+    assert ws.handle({"op": "image", "prompt": "x", "model": "nope"}) == ({"error": "Unknown model: nope"}, 400)
+    assert ws.handle({"op": "video", "prompt": "x", "model": "kling-3-pro", "settings": {"duration": 99}}) == ({"error": "Invalid duration"}, 400)
+    assert ws.handle({"op": "video", "prompt": "x", "model": "wan-3", "settings": {"aspectRatio": "7:3"}}) == ({"error": "Invalid aspectRatio"}, 400)
+    assert "isn't on this server" in ws.handle({"op": "image", "prompt": "x", "model": "soul-2"})[0]["error"]
+    assert ws.handle({"op": "image", "prompt": "x", "model": "kling-3-pro"})[0] == {"error": "Kling 3.0 Pro makes videos"}
+    ws.TEST_PROVIDER.name = "xai"
+    assert "this server's video backend is xai" in ws.handle({"op": "video", "prompt": "x", "model": "wan-3"})[0]["error"]
+    assert (len(calls["image"]), len(calls["video"])) == before          # nothing reached a backend
+
+
+def test_each_model_said_to_run_here_is_the_same_model_in_the_agents_catalogs():
+    from api import open_higgsfield as ohf
+    agent = ROOT.parent / "ElevEden Platform" / "eden-agent"
+    images = (agent / "tools" / "image_generation_catalog.py").read_text(encoding="utf-8")
+    videos = (agent / "plugins" / "video_gen" / "fal" / "__init__.py").read_text(encoding="utf-8")
+    assert len(ohf.MODELS) == 38 and len(ohf.HERE) == 18
+    for mid, (kind, target) in ohf.HERE.items():
+        assert ohf.get_model(mid)["surface"] == kind, mid
+        assert (f'"{target}": _model(' in images) if kind == "image" else (f'"{target}": _family(' in videos), mid
+
+
+def test_the_settings_parser_is_open_higgsfields_own():
+    """The Python port answers as the original parse-settings.ts does (run here through the generated browser file)."""
+    import shutil
+    import subprocess
+    from api import open_higgsfield as ohf
+    cases = [("kling-3-pro", {}), ("kling-3-pro", {"duration": 8, "sound": False, "cfgScale": 0.25}),
+             ("kling-3-pro", {"duration": 99}), ("kling-3-pro", {"duration": True}), ("seedance-2", {"resolution": "4k"}),
+             ("seedance-2", {"resolution": "8k"}), ("soul-2", {"batchSize": "4", "enhancePrompt": "yes"}),
+             ("flux-2", {"aspectRatio": "auto", "extra": 1}), ("wan-3", {"aspectRatio": 16})]
+
+    def py(mid, raw):
+        try:
+            return {"ok": ohf.parse_settings(ohf.get_model(mid), raw)}
+        except ohf.CatalogError as e:
+            return {"error": str(e)}
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node isn't on this machine, so the original can't be run against the port")
+    script = ("const O=require(process.argv[1]);const cases=JSON.parse(process.argv[2]);"
+              "console.log(JSON.stringify(cases.map(([m,r])=>{try{return {ok:O.parseSettings(O.getModel(m),r)}}"
+              "catch(e){return {error:e.message}}})))")
+    out = subprocess.run([node, "-e", script, str(ROOT / "static" / "vendor" / "open-higgsfield" / "open-higgsfield.js"),
+                          json.dumps(cases)], capture_output=True, text=True, timeout=30, check=True).stdout
+    assert json.loads(out) == [py(m, r) for m, r in cases]
+
+
+def test_the_generated_files_match_the_original():
+    import shutil
+    import subprocess
+    gen = ROOT / "scripts" / "gen_open_higgsfield.mjs"
+    js = (ROOT / "static" / "vendor" / "open-higgsfield" / "open-higgsfield.js").read_text(encoding="utf-8")
+    assert "GENERATED by webui/scripts/gen_open_higgsfield.mjs" in js and "b16a0efe4d7e2707b56f8ccb02387fd2a9d2eddf" in js
+    for name in ("generation/catalog/parse-settings", "generation/catalog/index", "openhiggsfield/data"):
+        assert f"// ---- components/open-higgsfield/src/{name}.ts" in js
+    if not shutil.which("node"):
+        pytest.skip("node isn't on this machine")
+    r = subprocess.run(["node", str(gen), "--check"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_the_card_uses_the_original_catalog():
+    html = (ROOT / "static" / "notes.html").read_text(encoding="utf-8")
+    assert '<script src="vendor/open-higgsfield/open-higgsfield.js?v=' in html
+    assert html.index("vendor/open-higgsfield/open-higgsfield.js") < html.index("assimilis-notes.js?v=")
+    for needle in ("function studioPickerRows(obj, kind)", "O.describeModel(m)", "placeholder=\"Search models\"",
+                   "No model matches", "Clear search", "O.parseSettings(model, saved)", "O.COUNT_KEYS.includes(k)",
+                   "model: model.id, settings: studioValues(obj, model)", "o.studioModel = r.ohf || '';"):
+        assert needle in JS, needle
+    source = (ROOT.parent / "components" / "open-higgsfield" / "SOURCE.json").read_text(encoding="utf-8")
+    assert json.loads(source)["commit"] == "b16a0efe4d7e2707b56f8ccb02387fd2a9d2eddf"
+    assert (ROOT.parent / "components" / "open-higgsfield" / "src" / "generation" / "catalog" / "parse-settings.ts").is_file()
