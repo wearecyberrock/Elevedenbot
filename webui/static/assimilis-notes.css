@@ -4,61 +4,43 @@
    Library (World) > Object Groups > Objects (obj-*), wires (conn-*).
    ===================================================================== */
 
-/* Assimilis design language (brand pack: green #3D8C6E, background #121820): about 90% neutral, green only for what is alive
-   or selected, red only for danger. Magenta belongs to the mascot's eye and is
-   not a UI colour. Skins below still override these. */
+/* Assimilis design language: about 90% neutral, green only for what is alive or selected, red only for danger.
+   Magenta belongs to the mascot's eye and is not a UI colour. Every value comes from the design tokens
+   (design/tokens.json -> brand/assimilis-tokens.css, loaded first; docs/DESIGN-SYSTEM.md). The light theme is
+   in the tokens too. Skins below still override these. */
 :root {
-  --bg: #121820;
-  --panel: #181d29;
-  --panel2: #1c2230;
-  --hover: #242b3b;
-  --paper: #fbf8f3;
-  --paper-ink: #1d1a17;
-  --line: #2a3140;
-  --line2: #343c4f;
-  --text: #e8eaee;
-  --muted: #9aa3b2;
-  --dim: #687183;
-  --accent: #3d8c6e;
-  --accent2: #5fb08f;
-  --on-accent: #ffffff;
-  --cyan: #8a9bb5;
-  --ok: #5fb08f;
-  --warn: #e0a43a;
-  --danger: #e5534b;
-  --wire: #5b6678;
-  --grid: rgba(255, 255, 255, 0.05);
-  --shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.32);
-  --radius: 10px;
-  --radius-sm: 6px;
-  --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-  --serif: "Charter", "Georgia", "Times New Roman", serif;
-  --fs: 13px;
+  --bg: var(--as-bg);
+  --panel: var(--as-panel);
+  --panel2: var(--as-panel2);
+  --hover: var(--as-hover);
+  --paper: var(--as-paper);
+  --paper-ink: var(--as-paper-ink);
+  --line: var(--as-line);
+  --line2: var(--as-line2);
+  --text: var(--as-text);
+  --muted: var(--as-muted);
+  --dim: var(--as-dim);
+  --accent: var(--as-accent);
+  --accent2: var(--as-accent2);
+  --on-accent: var(--as-on-accent);
+  --cyan: var(--as-cyan);
+  --ok: var(--as-ok);
+  --warn: var(--as-warn);
+  --danger: var(--as-danger);
+  --wire: var(--as-wire);
+  --grid: var(--as-grid);
+  --shadow: var(--as-shadow-pop);
+  --shadow-card: var(--as-shadow-card);
+  --radius: var(--as-radius-md);
+  --radius-sm: var(--as-radius-sm);
+  --font: var(--as-font-sans);
+  --mono: var(--as-font-mono);
+  --serif: var(--as-font-serif);
+  --fs: var(--as-size-base);
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --bg: #f4f5f7;
-  --panel: #ffffff;
-  --panel2: #f7f8fa;
-  --hover: #eceef2;
-  --line: #e1e4ea;
-  --line2: #cdd2db;
-  --text: #1b1f27;
-  --muted: #5d6573;
-  --dim: #8c94a3;
-  --accent: #2f7357;
-  --accent2: #2f7357;
-  --cyan: #5d6f8c;
-  --ok: #2f7357;
-  --warn: #a8700f;
-  --danger: #c53b33;
-  --wire: #9aa3b2;
-  --grid: rgba(0, 0, 0, 0.07);
-  --shadow: 0 14px 40px rgba(20, 30, 50, 0.14);
-  --shadow-card: 0 1px 2px rgba(20, 30, 50, 0.06), 0 6px 18px rgba(20, 30, 50, 0.08);
   color-scheme: light;
 }
 

@@ -1,0 +1,124 @@
+/* Generated from design/tokens.json by design/build_tokens.mjs. Do not edit by hand.
+   Assimilis design tokens: every screen reads these (docs/DESIGN-SYSTEM.md). */
+:root {
+  --as-brand-green: #3d8c6e;
+  --as-brand-green-light: #5fb08f;
+  --as-brand-green-deep: #2f7357;
+  --as-brand-navy: #171b26;
+  --as-brand-world: #121820;
+  --as-brand-magenta: #e61478;
+  --as-brand-magenta-light: #ff6fb3;
+  --as-brand-violet: #9051e1; /* proposed: waits for Shakir */
+  --as-brand-violet-light: #bb94f4; /* proposed: waits for Shakir */
+  --as-bg: #121820;
+  --as-panel: #181d29;
+  --as-panel2: #1c2230;
+  --as-hover: #242b3b;
+  --as-paper: #fbf8f3;
+  --as-paper-ink: #1d1a17;
+  --as-line: #2a3140;
+  --as-line2: #343c4f;
+  --as-text: #e8eaee;
+  --as-muted: #9aa3b2;
+  --as-dim: #687183;
+  --as-accent: #3d8c6e;
+  --as-accent2: #5fb08f;
+  --as-accent-text: #5fb08f;
+  --as-accent-fill: #2f7357;
+  --as-on-accent: #ffffff;
+  --as-cyan: #8a9bb5;
+  --as-ok: #5fb08f;
+  --as-warn: #e0a43a;
+  --as-danger: #e5534b;
+  --as-wire: #5b6678;
+  --as-grid: rgba(255, 255, 255, 0.05);
+  --as-glass: rgba(24, 29, 41, 0.72);
+  --as-hairline-color: rgba(255, 255, 255, 0.08);
+  --as-glow: rgba(61, 140, 110, 0.35);
+  --as-shadow-pop: 0 18px 50px rgba(0, 0, 0, 0.5);
+  --as-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.32);
+  --as-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --as-font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --as-font-serif: "Charter", "Georgia", "Times New Roman", serif;
+  --as-size-xs: 11px;
+  --as-size-sm: 12px;
+  --as-size-base: 13px;
+  --as-size-md: 15px;
+  --as-size-lg: 18px;
+  --as-size-xl: 22px;
+  --as-size-2xl: 28px;
+  --as-size-3xl: 36px;
+  --as-weight-regular: 400;
+  --as-weight-medium: 500;
+  --as-weight-semibold: 600;
+  --as-weight-bold: 700;
+  --as-leading-tight: 1.2;
+  --as-leading-base: 1.45;
+  --as-leading-loose: 1.65;
+  --as-space-1: 2px;
+  --as-space-2: 4px;
+  --as-space-3: 8px;
+  --as-space-4: 12px;
+  --as-space-5: 16px;
+  --as-space-6: 24px;
+  --as-space-7: 32px;
+  --as-space-8: 48px;
+  --as-space-9: 64px;
+  --as-radius-xs: 4px;
+  --as-radius-sm: 6px;
+  --as-radius-md: 10px;
+  --as-radius-lg: 14px;
+  --as-radius-xl: 20px;
+  --as-radius-pill: 999px;
+  --as-hairline: 1px;
+  --as-blur: 14px;
+  --as-dur-fast: 150ms;
+  --as-dur-base: 240ms;
+  --as-dur-slow: 400ms;
+  --as-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --as-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --as-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --as-bp-phone: 768px; /* for scripts; media queries use the number */
+  --as-bp-tablet: 1024px; /* for scripts; media queries use the number */
+  --as-bp-laptop: 1600px; /* for scripts; media queries use the number */
+  --as-bp-ultrawide: 2200px; /* for scripts; media queries use the number */
+  --as-z-header: 1000;
+  --as-z-drawer: 2000;
+  --as-z-modal: 5000;
+  --as-z-toast: 8000;
+  --as-z-dropdown: 99999;
+}
+
+:root[data-theme="light"] {
+  --as-bg: #f4f5f7;
+  --as-panel: #ffffff;
+  --as-panel2: #f7f8fa;
+  --as-hover: #eceef2;
+  --as-line: #e1e4ea;
+  --as-line2: #cdd2db;
+  --as-text: #1b1f27;
+  --as-muted: #5d6573;
+  --as-dim: #8c94a3;
+  --as-accent: #2f7357;
+  --as-accent2: #2f7357;
+  --as-accent-text: #2f7357;
+  --as-cyan: #5d6f8c;
+  --as-ok: #2f7357;
+  --as-warn: #a8700f;
+  --as-danger: #c53b33;
+  --as-wire: #9aa3b2;
+  --as-grid: rgba(0, 0, 0, 0.07);
+  --as-glass: rgba(255, 255, 255, 0.78);
+  --as-hairline-color: rgba(20, 30, 50, 0.10);
+  --as-glow: rgba(47, 115, 87, 0.22);
+  --as-shadow-pop: 0 14px 40px rgba(20, 30, 50, 0.14);
+  --as-shadow-card: 0 1px 2px rgba(20, 30, 50, 0.06), 0 6px 18px rgba(20, 30, 50, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --as-dur-fast: 0ms;
+    --as-dur-base: 0ms;
+    --as-dur-slow: 0ms;
+  }
+}

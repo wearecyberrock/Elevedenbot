@@ -5,7 +5,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.resolve(ROOT, '..', '..', 'webui', 'static', 'brand');
-const FILES = ['assimilis-logo-live.js', 'assimilis-buddy.js', 'assimilis-app-icon-64.png', 'assimilis-app-icon-256.png'];
+const FILES = ['assimilis-logo-live.js', 'assimilis-buddy.js', 'assimilis-tokens.css', 'assimilis-app-icon-64.png', 'assimilis-app-icon-256.png'];
 // The installer icon is the owner's reference icon (webui/scripts/gen_app_icon.py makes it from the brand reference).
 const APP_ICON = 'assimilis-app-icon-512.png';
 
