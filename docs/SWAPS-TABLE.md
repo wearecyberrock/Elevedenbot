@@ -528,3 +528,4 @@ Where Assimilis does this today: the agent task board is `webui/api/kanban_bridg
 
 **Biggest gaps** (in order): 2 the camera drawn into the file, 9 a readable transcript, 15 own storage, 20 notifications, 13 teams.
 **Plugin card:** `webui/static/assimilis-plugins.json` ("Cap · assimilated", `native: "recorder"`). Until the owner types the address of their own Cap, the card is the Assimilis recorder (our own code; Cap is AGPL, so none of its code is in it).
+**Cap's MIT crates (2026-11-17):** the twelve `cap-camera*` and `scap-*` crates are copied into `components/cap/` (`NOTICE.md`, `docs/COPY-LEDGER.md`). They are Rust and nothing builds them on this Mac, so nothing above changes: the table counts what runs. What they would add, once Assimilis Desktop builds them: native screen, window and camera capture, and camera background blur.

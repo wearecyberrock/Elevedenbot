@@ -29,7 +29,7 @@ much of the original is really in.
 | VoiceStudio | AGPL-3.0 | A plugin object with its own licence, folder and process | nothing (clean rewrite so far) | the voice studio | the source as an isolated plugin; cloning and local engines need models this Mac can't install |
 | AppFlowy | AGPL-3.0 | A plugin object, or the clean rewrite where a plugin can't give the same result (it is a Flutter and Rust app) | nothing (clean rewrite) | the workspace | decide plugin or rewrite per feature |
 | OpenProject | GPL-3.0 | A plugin object (its own server) | nothing (clean rewrite) | the projects card | the source as an isolated plugin (needs Docker or Ruby; untested here) |
-| Cap | AGPL-3.0, except the MIT `scap-*` and `cap-camera*` crates | MIT crates in directly; the AGPL rest as a plugin | nothing yet (the recorder is ours) | the recorder | the MIT crates (need a Rust toolchain: untested on this Mac) |
+| Cap | AGPL-3.0, except the MIT `scap-*` and `cap-camera*` crates | MIT crates in directly; they are Rust, so they are kept as files until a Rust toolchain builds them for Assimilis Desktop (the browser recorder doesn't need them); the AGPL rest as a plugin | `6af4ec965675` · the twelve `cap-camera*` and `scap-*` crate folders, `LICENSE`, `licenses/LICENSE-MIT` → `components/cap/` (2026-11-17), all but one unused 25 MB model. Running: nothing (no Rust toolchain on this Mac; installing one isn't approved) | the recorder | build the crates into Assimilis Desktop (needs Rust, and stand-ins for Cap's AGPL `workspace-hack`, `cap-mediafoundation-utils` and `cap-d3d-adapter`); the AGPL rest as a plugin |
 | Roamies (fork `wearecyberrock/Roamies`) | AGPL-3.0 | An isolated plugin or a clean rewrite, never copied into the base | nothing (the desktop is a clean rewrite; the Core's abilities are our own code, written from the UI reference's description, not from Roamies' source) | Assimilis Desktop; in the World, the Core's promises (`webui/api/world_promises.py`), reminders and pointing (`webui/static/assimilis-core.js`, 2026-11-17) | the abilities still missing from the desktop count (`docs/SWAPS-TABLE.md`, rows 4, 8, 12, 14, 15, 18, 19, 23) |
 
 ## Every tool and object against its original (counted 2026-11-17)
@@ -44,7 +44,7 @@ guessing one.
 
 | Group | Rows | Original's code in, whole | Original runs beside it (wrapped) | Written fresh from an original's features | No named original |
 |---|---|---|---|---|---|
-| Swaps (above) | 10 | 1 (Open Higgsfield) | 0 | 8 (OpenWhispr partly ported) | 0 |
+| Swaps (above) | 10 | 5: Open Higgsfield and openseo (whole), Cal.com's slot code, Chatwoot's website SDK, and OpenWhispr (ported file by file) | 0 | 5: VoiceStudio, AppFlowy, OpenProject, Cap (its MIT crates are in as files but don't run) and Roamies | 0 |
 | Apps on the Tools shelf | 9 | 2 | 2 | 0 | 5 |
 | Other plugin cards | 9 | 0 | 0 | 0 | 0 (card only: 9) |
 | World object types | 50 | 9 (Hermes and libraries), plus Open Higgsfield's catalog in the studio's three | 1 (`office`: installed packages) | 7 | 33 |
@@ -136,7 +136,7 @@ These came in as their own source before this order, each with its licence kept 
 2. openseo (in, 2026-11-17)
 3. Cal.com (the slot code in, 2026-11-17)
 4. Chatwoot (the website SDK in, 2026-11-17)
-5. Cap
+5. Cap (its MIT crates in as files, 2026-11-17; nothing runs without Rust)
 
 These come first, as Darnell's main session set them. After them, in order:
 

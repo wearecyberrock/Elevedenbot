@@ -268,6 +268,10 @@ starts a paid run.
   * an annotated screenshot;
   * the password page.
 * **Cap is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
+* **Cap's MIT crates are in, as files** (2026-11-17): the `cap-camera*` and `scap-*` crates, Rust code for camera and
+  screen capture, display and window lists, and camera background blur, in `components/cap/`
+  (`components/cap/ASSIMILIS.md`). Nothing builds or runs them yet: there's no Rust toolchain on this Mac. They are
+  for Assimilis Desktop's native capture later; the browser recorder above doesn't use them.
 
 ### Projects (OpenProject · assimilated)
 * **What it is:** the planning layer, in the OpenProject card (`webui/api/world_projects.py`, `POST /api/world/projects`,
