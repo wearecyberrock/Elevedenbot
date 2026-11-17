@@ -101,7 +101,8 @@ Each test ends with both devices and the server holding the same canvas and the 
 ## Not in this slice
 * **Link keys between separate Assimilis installs** (6.2: "given a link key, any two can message each other…").
   Today, devices share a canvas through one server, with one owner's sign-in.
-* **Memory sync** (Phase 7: "including edits and deletes"): memories have their own store and API.
+* **Memory sync** (Phase 7: "including edits and deletes"): looked at on 2026-11-17 and not built, because it
+  needs decisions first. See "Memory sync: questions for Shakir" below.
 * **The phone:** no phone app yet. A phone uses the World in its browser, which gets this slice.
 * **A per-field edit time:** "newer" is per object, not per field. When two devices change different content
   fields of one object, both changes stay (the field merge), so a field time would only matter for a clash on the
@@ -110,3 +111,28 @@ Each test ends with both devices and the server holding the same canvas and the 
 * **Ink strokes and wires** merge whole (they have no fields worth merging).
 * **A real browser going offline and back** wasn't run. The two-device test covers the merge and the server.
   String checks cover the retry and the `online` listener.
+
+## Memory sync: questions for Shakir (2026-11-17)
+What the code does today (`webui/api/world_memory.py`, and the World's calls to `/api/world/memory`):
+* Every memory store is one file on the server. No device keeps a copy. The World, the desktop app and a phone's
+  browser all read and write that one store through the API.
+* So between devices that share one server there's nothing to sync: a memory added, pinned or forgotten on one is
+  already what the others see. Offline, a device can't read or write memory at all.
+* A memory can be added, pinned and forgotten. Its text can't be edited. A forgotten memory leaves no trace, and
+  entries have a created time but no changed time.
+
+Memory sync only means something once there's a second copy. Each way of getting one is a design choice:
+1. **Which second copy comes first?**
+   * A copy on each device, so memory works offline (6.2: "works on its own and keeps working offline"). Where
+     would it live: the browser's IndexedDB, or only the desktop app's files? A phone browser can lose IndexedDB.
+   * Or a copy on each separate install (the Mac app's own server and the VPS). That is the link-key design, which
+     is yours.
+2. **Does forgetting beat an edit?** For canvases the rule is "an edit beats a delete", because a note someone
+   still wanted shouldn't vanish. A memory may be forgotten on purpose (a wrong fact, something private). My
+   suggestion: for memories, forgetting wins, and stays won on every device.
+3. **Should a memory's text be editable?** Phase 7 says sync "including edits", but today only the pin can change.
+   If yes, the same question as canvases follows: when two devices edit one memory, keep the later one and the
+   other as a second memory?
+
+What any answer needs, and isn't built: a changed time on each entry, a record of what was forgotten and when (so a
+forget reaches a device that was offline), and a "what changed since" call. These are small once the answers are in.
