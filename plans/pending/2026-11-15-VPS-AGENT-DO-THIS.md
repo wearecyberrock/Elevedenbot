@@ -1338,3 +1338,29 @@ Branch `darnell/core`, on top of step 72. No nginx change, no key, nothing to in
       says under **Model**. This is the first real run of a catalog model; none has been run anywhere yet.
    4. With the same OK, do the same with an image model marked as on this server (**Flux 2**). Report the same.
 
+
+## 75. The SEO checks run OpenSEO's own crawler (added 2026-11-17)
+
+1. Pull. This adds:
+   * `components/openseo/`: OpenSEO's whole source, unchanged (MIT; `NOTICE.md`). Nothing in it is built, installed or
+     run on the server as it is: no `pnpm install`, no Docker.
+   * `webui/api/openseo/`: its crawler and Lighthouse rule, made runnable in Node (plain `.mjs` files, already
+     generated; nothing to build), the original robots-parser, and stand-ins for two npm packages over Python's own
+     parsers. No npm install is needed.
+   The site audit and the one-page check now run OpenSEO's crawler in Node: its 117 checks, its health score and its
+   AI search score. Lighthouse failed audits are rated by OpenSEO's rule (critical, warning, info).
+2. **Node is needed for the audit and the page check.** Run `node --version` as the user the World runs as, and say in
+   the reply what it printed. OpenSEO asks for Node 26 or later; it has only been run on Node 26. Without Node the card
+   says "Node isn't installed on this server"; Lighthouse and AI answers still work. If Node is older than 26, say so
+   and run step 3 anyway: the results will show whether it works there. Don't install or upgrade Node without
+   Shakir's OK.
+3. The World's cache is now `0.48.56`.
+4. `cd webui && ./scripts/test.sh tests/test_world_seo.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`.
+   This also runs OpenSEO's own 115 tests against the copy. Without Node, the Node checks are skipped (say so in the
+   reply). `test_the_crawler_is_what_the_original_gives` is skipped unless the server's Node major version is 26.
+5. Check in the World, on the Open SEO card:
+   1. **Site audit**, 10 pages, on a site Shakir owns (or `example.com`). It shows a health score, an **AI search**
+      score, and findings by importance. Open one: it says what it means, **Fix:**, its section, and the pages.
+   2. **One page** on an address that redirects (for example `http://` of a site that moves to `https://`). The first
+      finding is the redirect, with the hops.
+   3. Report how long the 10-page audit took, and the two scores.

@@ -71,20 +71,30 @@ starts a paid run.
   16:9 images with skeleton tiles, a refused run with its reason and Retry, the viewer, Favorites and Failed, Recreate,
   a shift-click selection with bulk favorite, delete and Undo, Cancel with the late result, and 375 px with no
   sideways scroll. **Not checked:** a paid image or video model, and a server restart with runs waiting.
-* **Open Higgsfield has no licence file,** so none of its code is used; the studio follows its idea in our own code
-  (`NOTICE.md`).
+* **Open Higgsfield has no licence file.** Its code was copied in under Darnell's copy-first order (2026-11-17), which
+  leaves the licence question to him: the studio runs its model catalog, settings parser and labels; the studio's
+  server and gallery are our own code (`NOTICE.md`).
 
 ### The SEO checks (Open SEO · assimilated)
-* **Site audit.** It crawls one site from the address given and runs 53 checks on every page and on the site. It
-  stays on that host and follows robots.txt, starts from the links and then the sitemap, and stops at the page
-  limit (10, 30 or 100) or at 40 seconds. Findings come by importance (errors, warnings, notices), each with how to
-  fix it and the pages it's on, plus a health score:
-  * a page scores 100 − 15 per error − 5 per warning − 1 per notice;
-  * the site's score is the pages' average, less 10 for a site error and 3 for a site warning.
-* **One page.** The same checks on one page, with its headings, links, and the words and phrases it uses most.
+* **Whose code.** The site audit and the page checks run OpenSEO's own crawler (duckduckdeploy/openseo, MIT, copied
+  into `components/openseo/` on 2026-11-17 and made runnable in Node as `webui/api/openseo/`; `NOTICE.md`). The
+  checks, their words, the order and both scores are OpenSEO's. Node is needed on the server for these two.
+* **Site audit.** It crawls one site from the address given and runs OpenSEO's checks (117 issue types in its catalog)
+  on every page and on the site. It stays on that host, follows robots.txt and the sitemap, checks the images,
+  scripts and styles pages use, and stops at the page limit (10, 30 or 100) or at 40 seconds. Findings come by
+  importance (errors, warnings, notices), each with what it means, how to fix it, its report section and the pages
+  it's on with what was found on each. Two scores:
+  * **health:** the share of the pages crawled (all but those robots.txt keeps out) with no error on them;
+  * **AI search:** how well AI assistants can reach, read and cite the site: half for the answering bots robots.txt
+    lets in, 30% for pages readable without JavaScript with a title and description, 15% for fast pages, 5% for an
+    `llms.txt`.
+* **One page.** The address's redirects are followed, then OpenSEO's checks run on the page it ends on, with its
+  headings, links, structured data, and the words and phrases it uses most (that count is ours).
 * **Speed.** Google's Lighthouse, through the free PageSpeed Insights API. The address goes to Google. Without a key,
   every keyless caller shares one daily quota, and on 2026-11-17 it was used up. A free key from Google in
-  `PAGESPEED_API_KEY` gives the server its own quota. The key stays on the server.
+  `PAGESPEED_API_KEY` gives the server its own quota. The key stays on the server. Failed audits are rated by
+  OpenSEO's rule: critical when fixing it saves 300 ms or 150 KB or more, or it scores under 50; a warning at 100 ms,
+  50 KB or under 90; info otherwise.
 * **AI answers** (AI visibility):
   * **What it asks:** the owner writes up to 8 questions a buyer would ask, the brand, up to 8 competitors and,
     optionally, the site.
