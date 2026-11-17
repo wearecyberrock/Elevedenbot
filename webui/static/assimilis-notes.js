@@ -14311,32 +14311,48 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return (diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff > 1 && diff < 7 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' })) + ' ' + clock;
   }
 
-  // The nodes, by orbit: the system view's stars (the same ids, so a reply lights the same ones), plus promises.
+  // A promise's day, for its sub-group orbit.
+  function coreDueSub(due) {
+    if (!due) return 'No time set';
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const d = Math.floor((Number(due) * 1000 - day.getTime()) / 864e5);
+    return d < 0 ? 'Overdue' : d === 0 ? 'Due today' : d < 7 ? 'This week' : 'Later';
+  }
+  // The nodes, by orbit: the system view's stars (the same ids, so a reply lights the same ones), plus promises. Each
+  // has a sub-group (a server part, a canvas group, a kind of record, a promise's day: its own thinner orbit), and the
+  // system view's links between them come too.
   function coreGraph(sm) {
     const rings = { promises: [], brains: [], memory: [], tools: [], records: [], canvas: [], server: [] };
+    let links = [];
     if (sm) {
       const rt = smRt(sm);
       if (!rt.nodes.length || rt.sig !== smWorldSig()) sysmapBuildGraph(sm);
+      const byId = rt.byId || new Map();
+      const parentLabel = (n) => { const p = n.parent && byId.get(n.parent); return p ? p.label : ''; };
+      const typeLabel = (t) => { const m = typeof TYPE_META === 'object' && TYPE_META ? TYPE_META[t] : null; return (m && m.label) || t; };
+      const inCore = new Set();
       rt.nodes.forEach((n) => {
         if (n.kind === 'core' || (n.kind === 'hub' && n.group !== 'server') || n.id === 'srv:none' || String(n.id).startsWith('mem:')) return;
         const base = { id: n.id, label: n.label, info: n.info || '', state: n.state || '' };
-        if (n.group === 'tools') rings.tools.push(base);
-        else if (n.group === 'memory') rings.memory.push(base);
-        else if (n.group === 'convos') rings.brains.push(base);
-        else if (n.group === 'server') rings.server.push(base);
+        const push = (ring, extra) => { rings[ring].push(Object.assign(base, extra)); inCore.add(n.id); };
+        if (n.group === 'tools') push('tools', { sub: n.state ? 'Reporting live' : n.objId ? 'On this canvas' : 'Ready to add' });
+        else if (n.group === 'memory') push('memory', { sub: n.objId ? 'On this canvas' : 'On the server', store: n.storeId || '' });
+        else if (n.group === 'convos') push('brains', { sub: 'Conversations' });
+        else if (n.group === 'server') push('server', { sub: n.parent && n.parent !== 'core' ? parentLabel(n) : n.label });
         else if (n.group === 'world') {
           const o = n.objId && getObject(n.objId);
           if (!o) return;
-          if (o.type === 'ai') rings.brains.push(Object.assign(base, { busy: !!o.busy }));
-          else if (CORE_RECORDS.has(o.type)) rings.records.push(base);
-          else rings.canvas.push(base);
+          if (o.type === 'ai') push('brains', { busy: !!o.busy, sub: 'On this canvas' });
+          else if (CORE_RECORDS.has(o.type)) push('records', { sub: typeLabel(o.type) });
+          else push('canvas', { sub: parentLabel(n) || typeLabel(o.type) });
         }
       });
+      links = (rt.links || []).filter((l) => inCore.has(l.a) && inCore.has(l.b)).slice(0, 600).map((l) => ({ a: l.a, b: l.b, kind: l.kind }));
     }
     corePromises.filter((p) => !p.done).forEach((p) => rings.promises.push({
-      id: 'promise:' + p.id, label: p.text, info: p.due ? 'Due ' + coreWhen(p.due) : 'No time set', due: p.due }));
+      id: 'promise:' + p.id, label: p.text, info: p.due ? 'Due ' + coreWhen(p.due) : 'No time set', due: p.due, sub: coreDueSub(p.due) }));
     const memories = memStoresCache.map((m) => ({ store: m.store, label: m.name || m.store, count: Number(m.count) || 0 }));
-    return { rings, memories };
+    return { rings, memories, links };
   }
 
   function coreBuild() {
@@ -14417,6 +14433,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     if (coreEl) coreEl.dataset.theme = now;
+    // The prompt bar sits outside the Core's layer: the page carries the colour too (it applies only with the Core on).
+    if (document.documentElement && document.documentElement.dataset) document.documentElement.dataset.coreTheme = now;
   }
 
   // Everything the Core shows comes from the server: the system map, the memory stores, the snapshot, the promises.
