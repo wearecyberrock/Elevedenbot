@@ -70,6 +70,8 @@ class Handler(BaseHTTPRequestHandler):
   except (KeyError,TypeError):self.reply(400,{'error':'Invalid shared-model request'})
   except Exception:self.reply(503,{'error':'Shared-model service unavailable'})
  def inference(self,method):
+  # The worker's own World server asks which data its account's role may reach. It needs no unlocked models.
+  if method=='GET' and self.path=='/v1/role':return self.reply(200,{'role':self.server.ledger.data_scopes(self.server.principal)})
   uid=self.server.principal;engine=self.server.engine;status=self.server.ledger.status(uid)
   if not status['granted']:raise PermissionError('Unlock creator models first; access may have expired or been revoked')
   if method=='GET' and self.path=='/v1/models':

@@ -10,8 +10,9 @@ A business owner (the CEO, a `client` account) gives each staff member a positio
   - canvas: the canvas type its World starts with.
 
 This module is the single place that validates a policy and finds a member's policy. The shared-model ledger
-enforces models and budgets on the server, where a member's own World cannot change them. Positions made before
-roles existed (no tier) keep today's limits until the owner gives them a tier.
+enforces models and budgets on the server, where a member's own World cannot change them. Data scopes are enforced
+by the member's own World server, which asks the shared-model broker for them (webui/api/role_scopes.py; memory
+stores first). Positions made before roles existed (no tier) keep today's limits until the owner gives them a tier.
 """
 from __future__ import annotations
 
@@ -121,6 +122,23 @@ def allows(names, value: str) -> bool:
         if n == "*" or n == value or (n.endswith("/*") and value.startswith(n[:-1])):
             return True
     return False
+
+
+def scope_allows(policy, kind: str, name: str, own: bool = False) -> bool:
+    """May this role reach one memory store, file or connection?
+
+    No policy (the owner, the creator, a position without a tier) keeps today's access. Otherwise the role's list for
+    `kind` decides: "*" is everything, "own" is what belongs to the member (the caller says so with `own`), and any
+    other entry is an exact id or a "prefix/*". An empty list, an unknown kind or a closed policy allows nothing.
+    """
+    if policy is None:
+        return True
+    if kind not in SCOPE_KEYS or policy.get("closed"):
+        return False
+    names = (policy.get("scopes") or {}).get(kind) or []
+    if own and "own" in names:
+        return True
+    return allows([n for n in names if n != "own"], str(name or ""))
 
 
 def model_allowed(policy, model: str) -> bool:
