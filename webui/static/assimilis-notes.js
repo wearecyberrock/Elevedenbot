@@ -8333,13 +8333,14 @@
   };
 
 
-  // The SEO checks (Open SEO · assimilated): a site audit with its own crawler, one-page checks, and Lighthouse through
-  // Google's free PageSpeed Insights (/api/world/seo). Keyword, backlink and rank data need a paid source; not here.
+  // The SEO checks (Open SEO · assimilated): OpenSEO's own crawler and its 117 checks for the site audit and one-page
+  // checks, and Lighthouse through Google's free PageSpeed Insights rated by OpenSEO's rule (/api/world/seo). Keyword,
+  // backlink and rank data need a paid source; not here.
   let seoRuns = [], seoReady = null;
   const seoBusy = new Set();             // in this page only: never saved with the canvas
   const SEO_KINDS = [['audit', 'Site audit'], ['page', 'One page'], ['speed', 'Speed'], ['visibility', 'AI answers']];
   const seoProgress = new Map();         // in this page only: 'Asking 2 of 5…'
-  const SEO_LEVEL = { error: 'Error', warning: 'Warning', notice: 'Notice', high: 'High', medium: 'Medium', low: 'Low' };
+  const SEO_LEVEL = { error: 'Error', warning: 'Warning', notice: 'Notice', critical: 'Critical', info: 'Info', high: 'High', medium: 'Medium', low: 'Low' };
   const SEO_SCORE = { performance: 'Performance', accessibility: 'Accessibility', 'best-practices': 'Best practices', seo: 'SEO' };
   function seoLoad(force) {
     if (!seoReady || force) {
@@ -8359,27 +8360,35 @@
     return /^https?:\/\//i.test(s) ? `<a href="${escHtml(s)}" target="_blank" rel="noopener noreferrer">${escHtml(s)}</a>` : escHtml(s);
   }
   function seoChip(level) {
-    const tone = { high: 'error', medium: 'warning', low: 'notice' }[level] || level;
+    const tone = { critical: 'error', info: 'notice', high: 'error', medium: 'warning', low: 'notice' }[level] || level;
     return `<span class="seo-chip seo-l-${['error', 'warning', 'notice'].includes(tone) ? tone : 'notice'}">${escHtml(SEO_LEVEL[level] || String(level))}</span>`;
   }
   function seoTone(n, good, fair) { return n >= good ? 'good' : n >= fair ? 'fair' : 'poor'; }
   function seoAuditHtml(r, full) {
-    const stop = r.stopped === 'time' ? ' Stopped at 40 seconds.' : r.stopped === 'pages' ? ' Stopped at the page limit.' : '';
-    return `<div class="seo-sum"><div class="seo-health seo-${seoTone(Number(r.health), 80, 50)}"><b>${escHtml(String(r.health))}</b><small>health</small></div>
+    const stop = { time: ' Stopped at 40 seconds.', pages: ' Stopped at the page limit.', rate: ' Stopped: the site asked it to slow down.' }[r.stopped] || '';
+    const found = [r.robots === undefined ? '' : r.robots ? 'robots.txt' : 'no robots.txt', r.sitemap ? `sitemap: ${r.sitemap} addresses` : r.sitemap === 0 ? 'no sitemap' : '',
+      r.llms === undefined ? '' : r.llms ? 'llms.txt' : 'no llms.txt', r.blocked ? `${r.blocked} kept out by robots.txt` : ''].filter(Boolean).join(' · ');
+    const ai = r.ai ? `<div class="seo-health seo-${seoTone(Number(r.ai.score), 80, 50)}"><b>${escHtml(String(r.ai.score))}</b><small>AI search</small></div>` : '';
+    return `<div class="seo-sum"><div class="seo-health seo-${seoTone(Number(r.health), 80, 50)}"><b>${escHtml(String(r.health))}</b><small>health</small></div>${ai}
       <div class="seo-counts"><span class="seo-l-error">${escHtml(String(r.errors))} errors</span> · <span class="seo-l-warning">${escHtml(String(r.warnings))} warnings</span> · <span class="seo-l-notice">${escHtml(String(r.notices))} notices</span>
-      <div class="o-muted">${escHtml(String(r.pages))} pages of ${seoLink(r.url)} in ${escHtml(String(Math.round((r.ms || 0) / 1000)))} s.${escHtml(stop)}</div></div></div>
-      <div class="seo-list">${(r.findings || []).slice(0, full ? 60 : 8).map((f) => `<details class="seo-item"><summary>${seoChip(f.level)} ${escHtml(f.label)} <span class="o-muted">${escHtml(String(f.count))}</span></summary>
-        <div class="o-muted">${escHtml(f.fix)}</div><ul>${(f.pages || []).slice(0, full ? 50 : 10).map((u) => `<li>${seoLink(u)}</li>`).join('')}</ul></details>`).join('')}</div>`;
+      <div class="o-muted">${escHtml(String(r.pages))} pages of ${seoLink(r.url)} in ${escHtml(String(Math.round((r.ms || 0) / 1000)))} s.${escHtml(stop)}</div>
+      ${found ? `<div class="o-muted">${escHtml(found)}</div>` : ''}</div></div>
+      ${full && r.ai && (r.ai.blocked_bots || []).length ? `<div class="o-muted">AI crawlers robots.txt keeps out: ${escHtml(r.ai.blocked_bots.join(', '))}</div>` : ''}
+      <div class="seo-list">${(r.findings || []).slice(0, full ? 120 : 8).map((f) => `<details class="seo-item"><summary>${seoChip(f.level)} ${escHtml(f.label)} <span class="o-muted">${escHtml(String(f.count))}${f.category ? ' · ' + escHtml(f.category) : ''}</span></summary>
+        ${f.about ? `<div class="o-muted">${escHtml(f.about)}</div>` : ''}<div class="o-muted"><b>Fix:</b> ${escHtml(f.fix)}</div>
+        <ul>${(f.pages || []).slice(0, full ? 50 : 10).map((u, i) => `<li>${seoLink(u)}${(f.details || [])[i] ? ` <span class="o-muted">${escHtml(f.details[i])}</span>` : ''}</li>`).join('')}</ul></details>`).join('')}</div>`;
   }
   function seoPageHtml(r, full) {
     const issues = r.issues || [];
     const rows = [['Status', r.status], ['Title', r.title], ['Description', r.description], ['H1', (r.h1 || []).join(' · ')],
       ['Words', r.words], ['Links', r.links ? `${r.links.internal} on this site, ${r.links.external} elsewhere` : ''],
-      ['Images without alt', r.images_no_alt], ['Canonical', r.canonical], ['Language', r.lang]]
+      ['Images without alt', r.images_no_alt], ['Canonical', r.canonical], ['Language', r.lang],
+      ['Structured data', (r.structured_data || []).join(', ')], ['Search engines may list it', r.indexable === undefined ? '' : r.indexable ? 'Yes' : 'No']]
       .filter(([, v]) => v !== undefined && v !== null && v !== '');
     return `<div class="seo-counts">${seoLink(r.url)}<div class="o-muted">${escHtml(String(issues.length))} things to fix · ${escHtml(String(r.ms))} ms</div></div>
       <table class="seo-table">${rows.map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(String(v))}</td></tr>`).join('')}</table>
-      <div class="seo-list">${issues.map((f) => `<div class="seo-item">${seoChip(f.level)} ${escHtml(f.label)} <span class="o-muted">${escHtml(f.fix)}</span></div>`).join('')}</div>
+      <div class="seo-list">${issues.map((f) => `<details class="seo-item"><summary>${seoChip(f.level)} ${escHtml(f.label)}${f.detail ? ` <span class="o-muted">${escHtml(f.detail)}</span>` : ''}</summary>
+        ${f.about ? `<div class="o-muted">${escHtml(f.about)}</div>` : ''}<div class="o-muted"><b>Fix:</b> ${escHtml(f.fix)}</div></details>`).join('')}</div>
       ${(r.top_words || []).length ? `<div class="seo-words"><b>Words it uses most</b> ${r.top_words.slice(0, full ? 15 : 8).map((w) => `<span class="seo-word">${escHtml(w.word)} <small>${escHtml(String(w.count))}</small></span>`).join('')}</div>` : ''}
       ${full && (r.top_phrases || []).length ? `<div class="seo-words"><b>Phrases</b> ${r.top_phrases.map((w) => `<span class="seo-word">${escHtml(w.phrase)} <small>${escHtml(String(w.count))}</small></span>`).join('')}</div>` : ''}
       ${full && (r.h2 || []).length ? `<div class="seo-words"><b>H2 headings</b> ${r.h2.map((h) => `<span class="seo-word">${escHtml(h)}</span>`).join('')}</div>` : ''}`;
@@ -8414,7 +8423,8 @@
         .concat((r.table || []).map((t) => `- ${t.name}: named in ${t.visibility}%, share ${t.share}%`)).join('\n');
     }
     if (r.kind === 'audit') {
-      return [`Site audit of ${r.url}: health ${r.health}, ${r.pages} pages, ${r.errors} errors, ${r.warnings} warnings, ${r.notices} notices.`]
+      return [`Site audit of ${r.url}: health ${r.health}, ${r.pages} pages, ${r.errors} errors, ${r.warnings} warnings, ${r.notices} notices` +
+        (r.ai ? `, AI search ${r.ai.score}` : '') + '.']
         .concat((r.findings || []).slice(0, 20).map((f) => `- ${f.level}: ${f.label} (${f.count}). ${f.fix}`)).join('\n');
     }
     if (r.kind === 'page') return [`Page check of ${r.url}: ${(r.issues || []).length} things to fix.`].concat((r.issues || []).map((f) => `- ${f.level}: ${f.label}. ${f.fix}`)).join('\n');
@@ -8426,8 +8436,8 @@
     const owner = !businessCtx || businessCtx.owner;
     const earlier = seoRuns.filter((x) => x.kind === kind).slice(0, full ? 20 : 5);
     const what = { audit: 'Check the site', page: 'Check the page', speed: 'Run Lighthouse', visibility: 'Ask the model' }[kind];
-    const note = { audit: 'Crawls this one site up to the page limit, follows robots.txt and stops at 40 seconds. Nothing is paid for.',
-      page: 'Checks one page: its title, description, headings, links, images and the words it uses most.',
+    const note = { audit: "OpenSEO's own crawler and its 117 checks, on this one site: it follows robots.txt and the sitemap, stops at the page limit or 40 seconds, and scores how well AI search can read it. Nothing is paid for.",
+      page: "OpenSEO's checks on one page: its title, description, headings, links, images, structured data and social tags, and the words it uses most.",
       speed: "Google's Lighthouse, through the free PageSpeed Insights. The address is sent to Google. Without the owner's free Google key, a shared daily quota can run out.",
       visibility: "Asks the World's own model the questions a buyer would ask (8 at most), then counts where your name and your competitors' come up and which sites it cites. One model at a time; ask again later to see the trend." }[kind];
     const pages = String(obj.seoPages || 30), strategy = obj.seoStrategy === 'desktop' ? 'desktop' : 'mobile';

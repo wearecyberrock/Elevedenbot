@@ -1,0 +1,28 @@
+{
+ "source": {
+  "repo": "https://github.com/duckduckdeploy/openseo",
+  "commit": "12b525400539f980668d088ff7154236a2376e88"
+ },
+ "node": "26",
+ "parameter_properties": [
+  "components/openseo/packages/crawler/src/fetch.ts",
+  "components/openseo/packages/crawler/src/pace.ts"
+ ],
+ "files": [
+  "crawler/ai.mjs",
+  "crawler/analyse.mjs",
+  "crawler/catalog.mjs",
+  "crawler/crawl.mjs",
+  "crawler/extract.mjs",
+  "crawler/fetch.mjs",
+  "crawler/graph.mjs",
+  "crawler/index.mjs",
+  "crawler/pace.mjs",
+  "crawler/robots.mjs",
+  "crawler/site.mjs",
+  "crawler/ssrf.mjs",
+  "crawler/types.mjs",
+  "crawler/url.mjs",
+  "shared/lighthouse.mjs"
+ ]
+}

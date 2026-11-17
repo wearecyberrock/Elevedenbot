@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1791894873582,
+      "tag": "0000_dapper_vargas",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792020710401,
+      "tag": "0001_run_ceiling_and_heartbeat",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792078094745,
+      "tag": "0002_google_free_tools_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792088039007,
+      "tag": "0003_oauth_for_mcp",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792186098111,
+      "tag": "0004_drop_free_tools",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792188203186,
+      "tag": "0005_move_project_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792971086049,
+      "tag": "0006_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792987761251,
+      "tag": "0007_drop_ga4_accounts",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+{
+  "ai-overview-checker": {
+    "width": 1440,
+    "height": 900
+  },
+  "ai-overview-checker-sources": {
+    "width": 1176,
+    "height": 718
+  },
+  "ai-overview-checker-table": {
+    "width": 1176,
+    "height": 739
+  },
+  "ai-tracking": {
+    "width": 1440,
+    "height": 900
+  },
+  "ai-tracking-domains": {
+    "width": 594,
+    "height": 424
+  },
+  "ai-tracking-models": {
+    "width": 594,
+    "height": 349
+  },
+  "ai-tracking-prompts": {
+    "width": 1176,
+    "height": 510
+  },
+  "ai-tracking-share": {
+    "width": 594,
+    "height": 424
+  },
+  "ai-visibility": {
+    "width": 1440,
+    "height": 900
+  },
+  "ai-visibility-order": {
+    "width": 1176,
+    "height": 934
+  },
+  "ai-visibility-sites": {
+    "width": 1176,
+    "height": 747
+  },
+  "backlinks": {
+    "width": 1440,
+    "height": 900
+  },
+  "backlinks-anchors": {
+    "width": 1176,
+    "height": 796
+  },
+  "backlinks-domains": {
+    "width": 1176,
+    "height": 796
+  },
+  "backlinks-history": {
+    "width": 1176,
+    "height": 613
+  },
+  "backlinks-intersect": {
+    "width": 1176,
+    "height": 916
+  },
+  "backlinks-list": {
+    "width": 1176,
+    "height": 796
+  },
+  "competitors": {
+    "width": 1440,
+    "height": 900
+  },
+  "competitors-serp": {
+    "width": 1176,
+    "height": 923
+  },
+  "domain-overview": {
+    "width": 1440,
+    "height": 900
+  },
+  "domain-overview-competitors": {
+    "width": 1176,
+    "height": 784
+  },
+  "domain-overview-keywords": {
+    "width": 1176,
+    "height": 800
+  },
+  "domain-overview-metrics": {
+    "width": 1176,
+    "height": 131
+  },
+  "domain-overview-pages": {
+    "width": 1176,
+    "height": 796
+  },
+  "domain-overview-positions": {
+    "width": 1176,
+    "height": 347
+  },
+  "keyword-difficulty-checker": {
+    "width": 1440,
+    "height": 900
+  },
+  "keyword-gap": {
+    "width": 1176,
+    "height": 894
+  },
+  "keyword-ideas": {
+    "width": 1440,
+    "height": 900
+  },
+  "keyword-ideas-questions": {
+    "width": 1176,
+    "height": 417
+  },
+  "keyword-overview": {
+    "width": 1440,
+    "height": 900
+  },
+  "keyword-overview-cards": {
+    "width": 1176,
+    "height": 346
+  },
+  "keyword-overview-ideas": {
+    "width": 1176,
+    "height": 368
+  },
+  "keyword-overview-local": {
+    "width": 1176,
+    "height": 346
+  },
+  "keyword-overview-serp": {
+    "width": 1176,
+    "height": 1113
+  },
+  "local-grid": {
+    "width": 1142,
+    "height": 637
+  },
+  "local-rank": {
+    "width": 1440,
+    "height": 900
+  },
+  "local-rank-grid": {
+    "width": 1176,
+    "height": 688
+  },
+  "page-analyser": {
+    "width": 1440,
+    "height": 900
+  },
+  "page-analyser-keywords": {
+    "width": 1176,
+    "height": 743
+  },
+  "page-analyser-links": {
+    "width": 1176,
+    "height": 731
+  },
+  "page-analyser-onpage": {
+    "width": 1176,
+    "height": 387
+  },
+  "rank-tracker": {
+    "width": 1440,
+    "height": 900
+  },
+  "rank-tracker-competitors": {
+    "width": 1176,
+    "height": 852
+  },
+  "rank-tracker-distribution": {
+    "width": 1176,
+    "height": 328
+  },
+  "rank-tracker-features": {
+    "width": 1176,
+    "height": 930
+  },
+  "rank-tracker-keywords": {
+    "width": 1176,
+    "height": 1029
+  },
+  "search-bar": {
+    "width": 1176,
+    "height": 110
+  },
+  "search-bar-city": {
+    "width": 1176,
+    "height": 110
+  },
+  "seo-audit": {
+    "width": 1440,
+    "height": 900
+  },
+  "seo-audit-backlink-gap": {
+    "width": 1176,
+    "height": 739
+  },
+  "seo-audit-backlinks": {
+    "width": 1176,
+    "height": 900
+  },
+  "seo-audit-close-to-top": {
+    "width": 1176,
+    "height": 739
+  },
+  "seo-audit-findings": {
+    "width": 1176,
+    "height": 380
+  },
+  "seo-audit-keyword-gap": {
+    "width": 1176,
+    "height": 417
+  },
+  "serp-checker": {
+    "width": 1440,
+    "height": 900
+  },
+  "serp-checker-mobile": {
+    "width": 1176,
+    "height": 1314
+  },
+  "serp-checker-table": {
+    "width": 1176,
+    "height": 1225
+  },
+  "site-audit": {
+    "width": 1440,
+    "height": 900
+  },
+  "site-audit-issues": {
+    "width": 1174,
+    "height": 1132
+  },
+  "site-audit-tool": {
+    "width": 1440,
+    "height": 900
+  },
+  "site-audit-tool-exports": {
+    "width": 1176,
+    "height": 932
+  },
+  "site-audit-tool-pages": {
+    "width": 1176,
+    "height": 852
+  },
+  "site-audit-tool-status": {
+    "width": 1176,
+    "height": 317
+  },
+  "site-audit-tool-top-issues": {
+    "width": 1176,
+    "height": 612
+  },
+  "website-authority-checker": {
+    "width": 1440,
+    "height": 900
+  },
+  "website-traffic-checker": {
+    "width": 1440,
+    "height": 900
+  }
+}

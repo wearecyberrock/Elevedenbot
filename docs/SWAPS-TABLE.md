@@ -26,7 +26,7 @@ guessed." This is that table. It is the starting count; each change that moves a
 | Roamies (our fork) | the desktop companion | AGPL-3.0 | clean rewrite (the desktop app) | 17 | 7 | 1 | 25 | **82%** | 2 |
 | Open Higgsfield | Higgsfield | none | code in (its catalog, settings parser and labels run; the rest is ours) | 13 | 4 | 2 | 19 | **78%** | 2.1 |
 | VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 10 | 9 | 4 | 23 | **63%** | 6.2 |
-| openseo | Semrush | MIT | code in | 1 | 5 | 16 | 22 | **16%** | 16.3 |
+| openseo | Semrush | MIT | code in (its crawler, its 117 checks and its Lighthouse rule run; the rest needs a paid data key) | 1 | 5 | 16 | 22 | **16%** | 16.3 |
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite (the workspace) | 20 | 3 | 1 | 24 | **89%** | 0.1 |
 | OpenWhispr | Wispr Flow | MIT | code in (its dictation code, ported file by file) | 11 | 7 | 3 | 21 | **69%** | 4.4 |
 | OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 10 | 11 | 5 | 26 | **59%** | 7.9 |
@@ -69,8 +69,11 @@ Cap (68%), OpenWhispr (69%), Open Higgsfield (78%), Roamies (82%), AppFlowy (89%
     Its gallery pass (runs in the background, up to four a press, favorites, the viewer, selection, failed tiles)
     took Open Higgsfield from 42% to 73%.
   * The Image object's Generate makes a real image through the same route, or says plainly that it drew a sketch.
-  * The Open SEO card is now the Assimilis SEO checks: a site audit with its own crawler, one-page checks and
-    Lighthouse (`docs/PLUGIN-OBJECTS.md`). openseo went from 2% to 13%, and AI answers (row 15) took it to 16%. The rest of its rows need a paid SEO data source.
+  * The Open SEO card is now the Assimilis SEO checks: a site audit, one-page checks and Lighthouse
+    (`docs/PLUGIN-OBJECTS.md`). openseo went from 2% to 13%, and AI answers (row 15) took it to 16%. Since the copy-first
+    pass (2026-11-17) the audit and the page checks are OpenSEO's own crawler and checks, run in Node, and Lighthouse is
+    rated by its own rule; that changed how much of the original is in (`docs/COPY-LEDGER.md`), not the score. The
+    rest of its rows need a paid SEO data source.
   * The Cal.com card is now the Assimilis booking pages (`docs/PLUGIN-OBJECTS.md`). Cal.com went from 4% to 47%.
     The second pass (repeats weekly or monthly, a Jitsi room for each booking, time off and trips for every event
     type, and embedding on the owner's own sites) took it to 60%. What's still missing needs mail, a payment
@@ -241,7 +244,7 @@ In this repo, grep for seo, keyword, backlink, rank tracking, audit, crawl, site
 
 | # | Function | Status | In Assimilis (file:line) / what's missing |
 |---|---|---|---|
-| 1 | Full SEO audit of any domain on one page (findings by importance, traffic, authority, keyword and backlink gaps) | partial | The site audit gives findings by importance and a health score on one card (`webui/api/world_seo.py`, `run_audit`). Traffic, authority, and keyword or backlink gaps need a paid SEO data source. |
+| 1 | Full SEO audit of any domain on one page (findings by importance, traffic, authority, keyword and backlink gaps) | partial | The site audit gives OpenSEO's findings by importance, its health score and its AI search score on one card (`webui/api/world_seo.py`, `run_audit`). Traffic, authority, and keyword or backlink gaps need a paid SEO data source. |
 | 2 | Keyword overview: difficulty, volume, traffic potential, by country, down to a city | missing | No code. |
 | 3 | Keyword ideas: matching terms, questions, volume, CPC, intent, saved lists with tags | missing | No code. |
 | 4 | Keyword difficulty checker for a batch of keywords | missing | No code. |
@@ -249,26 +252,26 @@ In this repo, grep for seo, keyword, backlink, rank tracking, audit, crawl, site
 | 6 | Rank tracking on a schedule: by country, city or coordinates, desktop and mobile, history | missing | No code. A scheduled Automation object exists (`webui/static/assimilis-notes.js:12516`) but no rank data source. |
 | 7 | Google Search Console and Analytics dashboard (queries near page one, opportunity scores) | missing | No Search Console or Analytics code. |
 | 8 | Domain overview: estimated traffic, ranking distribution, top keywords and pages | missing | No code. |
-| 9 | Page analyser: one page's authority, links, on-page checks, keywords | partial | One page: the on-page checks, headings, links in and out, and the words and phrases it uses most (`world_seo.py`, `run_page`). Authority needs a paid data source. |
+| 9 | Page analyser: one page's authority, links, on-page checks, keywords | partial | One page: OpenSEO's on-page checks run on it, its headings, links in and out, structured data, and the words and phrases it uses most (`world_seo.py`, `run_page`). Authority needs a paid data source. |
 | 10 | Backlink checker: summary, monthly history, referring domains, anchors, top pages, link intersect | missing | No code. |
 | 11 | Competitor analysis and keyword gap | missing | No code. |
 | 12 | Backlink gap with competitors | missing | No code. |
-| 13 | Technical site audit with its own crawler (59 checks, health score) | done | Its own crawler (`world_seo.py`, `_audit_site`) stays on the host and follows robots.txt and the sitemap, up to 100 pages or 40 seconds. It runs 53 checks (`CHECKS`; theirs: 59) and gives findings by importance and a health score. Tested against a sample site served on this machine. |
-| 14 | Lighthouse audits with failed audits rated by severity | partial | Lighthouse runs through Google's free PageSpeed Insights, with failed audits by severity (`world_seo.py`, `run_speed`). It's tested with a stand-in report. The one live call (2026-11-17) was refused because Google's shared keyless quota was used up. It needs the owner's free Google key (`PAGESPEED_API_KEY`). |
+| 13 | Technical site audit with its own crawler (59 checks, health score) | done | OpenSEO's own crawler, copied in (`components/openseo/packages/crawler`, made runnable as `webui/api/openseo/crawler/`, called from `world_seo.py`, `run_audit`): it stays on the host, follows robots.txt and the sitemap, checks images, scripts and styles, and stops at 100 pages or 40 seconds. Its catalog has 117 issue types (the README says 59), each with its own title, explanation and fix, and it gives findings by importance, a health score and an AI search score. Tested against a sample site served on this machine, and OpenSEO's own 115 tests pass against the copy (`webui/tests/test_world_seo.py`). |
+| 14 | Lighthouse audits with failed audits rated by severity | partial | Lighthouse runs through Google's free PageSpeed Insights, with failed audits rated and ordered by OpenSEO's own rule (`packages/shared/src/lighthouse.ts`, ported in `webui/api/openseo/__init__.py` and tested against the original; `world_seo.py`, `run_speed`). It's tested with a stand-in report. The one live call (2026-11-17) was refused because Google's shared keyless quota was used up. It needs the owner's free Google key (`PAGESPEED_API_KEY`). |
 | 15 | AI visibility tracker (mentions, citations, share of voice across chat models) | partial | The card's AI answers tab asks the World's own model a buyer's questions and scores each answer: whether the brand is named, its position among the competitors tracked, its share of voice, and which sites are cited, with the trend over runs (`world_seo.py`, `ask` and `run_visibility`). One model at a time (the owner's), not several chat models side by side. |
 | 16 | Local rank tracker: business lookup, reviews, geo-grid rank maps | missing | No code. |
 | 17 | Website traffic checker (several sites at once) | missing | No code. |
 | 18 | Website authority checker (domain rating, referring domains, backlinks) | missing | No code. |
 | 19 | AI Overview checker (does Google show one, which sites it cites) | missing | No code. |
-| 20 | Agent access: MCP server with 76 tools, REST API, ready-made SEO skills | partial | Only the pipe exists: an MCP Tool Runner object (`assimilis-notes.js:34`) and MCP runtime (`webui/api/mcp_runtime.py:36`) can call any MCP server the owner adds. No OpenSEO server is configured and none of its tools or skills are in this repo. |
+| 20 | Agent access: MCP server with 76 tools, REST API, ready-made SEO skills | partial | Only the pipe exists: an MCP Tool Runner object (`assimilis-notes.js:34`) and MCP runtime (`webui/api/mcp_runtime.py:36`) can call any MCP server the owner adds. No OpenSEO server is configured. Its seven skills and its MCP config are copied in (`components/openseo/plugins/openseo`) but not wired: they talk to an OpenSEO server (`api.openseo.gg` or the owner's own), which needs its key. |
 | 21 | Spending caps on paid lookups (`dry_run`, `max_cost_usd`, monthly limit, per-call prices listed) | missing | No SEO lookups to cap. (AI model spend is metered elsewhere: `webui/api/metering.py`; not SEO data.) |
 | 22 | Accounts for a team on one install (first user is admin, invite links, OAuth sign-in for MCP clients) | missing | Not an SEO feature in this repo; Assimilis has its own accounts (`controlplane/api.py:203`) but nothing for OpenSEO. |
 
-**Count:** done 1 · partial 4 · missing 17 · total 22 · **score 13%** ((1 + 2) / 22 = 13.6%, rounded down). Was 2% before the SEO checks (2026-11-17).
+**Count:** done 1 · partial 5 · missing 16 · total 22 · **score 16%** ((1 + 2.5) / 22 = 15.9%). Was 2% before the SEO checks and 13% before AI answers (2026-11-17).
 
 **Overlap with every-app/open-seo:** its six workflows are rows 2-3 (keyword research), 6 (rank tracking), 11 (competitors), 10 (backlinks), 13 (site audit) and 15 (AI visibility), plus row 20 (MCP and skills). That is 8 of the 22 rows; the other 14 exist only in duckduckdeploy/openseo. On every-app's own list the score would be the same shape: 0 done, 1 partial.
 
-**Biggest gaps** (most missed first): (1) rank tracking (6); (2) keyword research: overview, ideas, difficulty (2, 3, 4); (3) backlink checker (10); (4) site audit crawler (13); (5) the SEO audit of any domain (1). All of them need a paid search-data provider key (YepAPI for duckduckdeploy, DataForSEO for every-app), so none can be done natively without that dependency; this is the strongest case in the licence rules for wiring OpenSEO in as a separate plugin (it is MIT, so code could also go in directly).
+**Biggest gaps** (most missed first): (1) rank tracking (6); (2) keyword research: overview, ideas, difficulty (2, 3, 4); (3) backlink checker (10); (4) the SEO audit of any domain (1). All of them need a paid search-data provider key (YepAPI for duckduckdeploy, DataForSEO for every-app), so none can be done natively without that dependency; this is the strongest case in the licence rules for wiring OpenSEO in as a separate plugin (it is MIT, so code could also go in directly).
 **Plugin card:** `webui/static/assimilis-plugins.json` id `open-seo` ("Open SEO · assimilated", MIT, repo every-app/open-seo, "comes_in": "code") opens Open SEO's own web page when the owner types the address of an instance they run. Nothing was run here, so it is not counted.
 
 ### AppFlowy (AppFlowy-IO/AppFlowy)

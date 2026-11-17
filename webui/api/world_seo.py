@@ -1,12 +1,15 @@
-"""SEO checks from the World (Open SEO · assimilated, coded in as our own code).
+"""SEO checks from the World (Open SEO · assimilated): OpenSEO's own crawler and Lighthouse rules (copy-first, 2026-11-17).
 
-POST /api/world/seo {op: audit | page | speed | history | forget}
+POST /api/world/seo {op: audit | page | speed | ask | visibility | history | forget}
 
-* audit: {url, max_pages?} crawls one site from that address and runs every check (CHECKS) on every page, plus the
-  site checks (robots.txt, sitemap, broken links, duplicate titles and descriptions, orphan pages). It stays on that
-  host, follows robots.txt, and stops at 100 pages or 40 seconds. Findings come by importance, with a health score.
-* page: {url} runs the page checks on one page, with its headings, links and the words and phrases it uses most.
-* speed: {url, strategy: mobile | desktop} runs Google's Lighthouse through the free PageSpeed Insights API. The
+* audit: {url, max_pages?} runs OpenSEO's crawler (duckduckdeploy/openseo, MIT; webui/api/openseo) on one site: its own
+  fetching, robots.txt and sitemap reading, page extraction and its 117 issue types (catalog.ts), each with its title,
+  explanation, fix and report section, its health score and its AI discoverability score. It stays on that site, follows
+  robots.txt, and stops at 100 pages or 40 seconds. Findings come by importance.
+* page: {url} follows the address's redirects, runs OpenSEO's crawler on the page it ends on, and adds the words and
+  phrases the page uses most (our own count; OpenSEO's keyword tools need a paid data source).
+* speed: {url, strategy: mobile | desktop} runs Google's Lighthouse through the free PageSpeed Insights API and rates the
+  failed audits with OpenSEO's own rule (lighthouse.ts: by the time and bytes they would save, and the score). The
   address goes to Google. Without a key, every keyless caller shares one daily quota, which is often used up (it was on
   2026-11-17). A free key from Google in PAGESPEED_API_KEY gives this server its own; it never leaves the server.
 * ask: {brand, domain?, competitors?, prompt} puts one buyer's question to the World's own model (the owner's chosen
@@ -17,15 +20,13 @@ POST /api/world/seo {op: audit | page | speed | history | forget}
   average position and how often its site is cited. The history gives the trend.
 * history: the last runs (20 at most), newest first, kept in <STATE_DIR>/assimilis-seo.json. forget: {id}.
 
-Only public addresses are fetched. The server resolves each host, refuses it if any address is private, loopback,
-link-local, multicast or reserved, and connects to the address it checked, so DNS can't swap it afterwards. Every
-redirect is checked the same way. One audit runs at a time.
+Only public addresses are fetched. Before a crawl this server resolves the host and refuses it if any address is
+private, loopback, link-local, multicast or reserved; OpenSEO's crawler then checks every address it fetches the same
+way and connects to the address it checked (its ssrf.ts and fetch.ts). The one-page fetch here does the same, and every
+redirect is checked again. One audit runs at a time.
 
 Nothing paid is used. Keyword volumes, backlinks, rank tracking and traffic need a paid SEO data source and are not
 here (docs/SWAPS-TABLE.md).
-
-Open SEO (every-app/open-seo, MIT) and OpenSEO (duckduckdeploy/openseo, MIT) gave the idea: an audit with findings by
-importance and a health score. None of their code is copied (NOTICE.md).
 """
 
 from __future__ import annotations
@@ -41,13 +42,13 @@ import threading
 import time
 import uuid
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit, parse_qsl
-from urllib.robotparser import RobotFileParser
+from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
-UA = "AssimilisSEO/1.0 (site audit)"
+from api import openseo
+
+UA = "AssimilisSEO/1.0 (site audit; OpenSEO crawler)"
 MAX_BYTES = 2_000_000
 TIMEOUT = 10
 MAX_PAGES = 100
@@ -56,67 +57,10 @@ TIME_BUDGET = 40
 MAX_HISTORY = 20
 MAX_LISTED = 50
 PSI = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed"
-ASSET = re.compile(r"\.(?:jpe?g|png|gif|webp|avif|svg|ico|bmp|pdf|zip|gz|tgz|rar|7z|mp4|m4v|mov|webm|mp3|wav|ogg|"
-                   r"css|js|mjs|json|xml|rss|txt|csv|woff2?|ttf|otf|eot|exe|dmg|apk)$", re.I)
-
-# id -> (level, what it means, how to fix). Page checks first, then the site checks.
-CHECKS = {
-    "unreachable": ("error", "The page couldn't be fetched", "Check that the address works and the server answers."),
-    "status_4xx": ("error", "The page returns an error (4xx)", "Fix or remove the links to it, or redirect it."),
-    "status_5xx": ("error", "The server fails on the page (5xx)", "Look at the server's log for this address."),
-    "no_title": ("error", "No title", "Give the page a <title> that says what it is."),
-    "broken_internal": ("error", "Links to pages on this site that don't work", "Fix or remove those links."),
-    "canonical_broken": ("error", "Canonical address doesn't work", "Point the canonical at a page that loads."),
-    "title_long": ("warning", "Title longer than 60 characters", "Search results cut it off. Shorten it."),
-    "title_short": ("warning", "Title shorter than 10 characters", "Say more about the page in the title."),
-    "many_titles": ("warning", "More than one title", "Keep one <title> in the page's head."),
-    "dup_title": ("warning", "Same title as another page", "Give each page its own title."),
-    "no_description": ("warning", "No meta description", "Add a one or two sentence summary for search results."),
-    "dup_description": ("warning", "Same meta description as another page", "Write one for each page."),
-    "no_h1": ("warning", "No H1 heading", "Give the page one main heading."),
-    "empty_h1": ("warning", "Empty H1 heading", "Put words in the main heading."),
-    "no_viewport": ("warning", "No viewport tag, so it isn't set up for phones", "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">."),
-    "img_no_alt": ("warning", "Images without alt text", "Describe each image in its alt text (alt=\"\" for decoration)."),
-    "mixed_content": ("warning", "Loads http:// files on an https page", "Load them over https."),
-    "not_https": ("warning", "Served over http, not https", "Serve the page over https."),
-    "slow": ("warning", "Took longer than 2 seconds to answer", "Cache the page or speed up the server."),
-    "large": ("warning", "HTML larger than 2 MB", "Cut what the page loads inline."),
-    "noindex": ("warning", "Tells search engines not to list it (noindex)", "Remove noindex if the page should be found."),
-    "description_long": ("notice", "Meta description longer than 160 characters", "Search results cut it off."),
-    "description_short": ("notice", "Meta description shorter than 50 characters", "Say a little more."),
-    "many_h1": ("notice", "More than one H1 heading", "Keep one main heading; use H2 for the rest."),
-    "no_lang": ("notice", "No language set on the page", "Add lang to <html>, for example lang=\"en\"."),
-    "no_charset": ("notice", "No character set given", "Add <meta charset=\"utf-8\">."),
-    "no_doctype": ("notice", "No doctype", "Start the page with <!doctype html>."),
-    "no_canonical": ("notice", "No canonical address", "Add <link rel=\"canonical\"> with the page's main address."),
-    "canonical_elsewhere": ("notice", "Canonical points at another site", "Check that this is meant."),
-    "thin": ("notice", "Fewer than 200 words", "Say more on the page, or merge it with another."),
-    "low_text_ratio": ("notice", "Less than a tenth of the HTML is text", "Cut markup and inline code."),
-    "no_og": ("notice", "No Open Graph title or image, so shared links show no picture or summary", "Add og:title and og:image."),
-    "no_structured_data": ("notice", "No structured data (JSON-LD)", "Describe the page with schema.org JSON-LD."),
-    "meta_refresh": ("notice", "Redirects with a meta refresh", "Use a server redirect (301) instead."),
-    "nofollow_page": ("notice", "Tells search engines not to follow its links (nofollow)", "Remove nofollow if they should."),
-    "redirect": ("notice", "Address redirects", "Link straight to where it ends up."),
-    "many_links": ("notice", "More than 300 links on the page", "Keep the links that matter."),
-    "empty_anchor": ("notice", "Links with no text", "Give each link words, or an image with alt text."),
-    "nofollow_internal": ("notice", "Links to this site marked nofollow", "Let search engines follow your own links."),
-    "links_to_http": ("notice", "Links to http:// pages of this site", "Link to the https addresses."),
-    "url_unfriendly": ("notice", "Address has capitals, underscores, many parameters or over 115 characters", "Use short lower-case addresses with hyphens."),
-    "deep": ("notice", "More than 3 clicks from the start page", "Link to it from higher up."),
-    "iframes": ("notice", "Uses iframes", "Search engines may not count what's inside them."),
-    "blocked_robots": ("notice", "Blocked by robots.txt, so it wasn't checked", "Allow it in robots.txt if it should be found."),
-    "orphan": ("notice", "In the sitemap, but no page links to it", "Link to it from a page."),
-    "not_in_sitemap": ("notice", "Not in the sitemap", "Add the page to sitemap.xml."),
-    "no_robots": ("notice", "No robots.txt", "Add one, with a Sitemap: line."),
-    "robots_no_sitemap": ("notice", "robots.txt doesn't name the sitemap", "Add a Sitemap: line."),
-    "no_sitemap": ("warning", "No sitemap.xml", "Add a sitemap listing the pages to find."),
-    "sitemap_errors": ("error", "Sitemap lists addresses that don't work", "Take them out or fix them."),
-    "http_open": ("warning", "The http:// address doesn't redirect to https", "Redirect http to https with a 301."),
-    "no_hsts": ("notice", "No HSTS header", "Send Strict-Transport-Security on https."),
-    "no_favicon": ("notice", "No favicon on the start page", "Add <link rel=\"icon\">."),
-}
-SITE_CHECKS = ("no_robots", "robots_no_sitemap", "no_sitemap", "sitemap_errors", "http_open", "no_hsts", "no_favicon")
+# OpenSEO's severities, as the card names them (it named them so before, and old runs in the history use these).
+LEVEL = {"critical": "error", "warning": "warning", "info": "notice"}
 LEVELS = {"error": 0, "warning": 1, "notice": 2}
+STOPPED = {"time_limit": "time", "max_pages": "pages", "rate_limited": "rate", "aborted": "time"}
 STOP = set("""a about above after again all also am an and any are as at be because been before being below between both
 but by can could did do does doing down during each few for from further had has have having he her here hers him his
 how i if in into is it its itself just me more most my no nor not now of off on once only or other our ours out over own
@@ -232,88 +176,24 @@ def _normal(raw) -> str:
 
 # --- Reading a page ----------------------------------------------------------------------------------------------
 
-class _Page(HTMLParser):
+class _Text(HTMLParser):
+    """The words a page shows, for its most used words and phrases."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.title, self.titles, self._in_title = "", 0, False
-        self.meta, self.canonical, self.lang = {}, None, None
-        self.charset = self.doctype = self.refresh = self.favicon = False
-        self.heads = {1: [], 2: [], 3: []}
-        self._h, self._htext = None, []
-        self.links, self._a, self._atext = [], None, []
-        self.imgs = self.imgs_no_alt = self.jsonld = self.iframes = self.http_files = 0
         self._skip, self.text = 0, []
 
-    def handle_decl(self, decl):
-        if decl.lower().startswith("doctype"):
-            self.doctype = True
-
     def handle_starttag(self, tag, attrs):
-        raw = dict(attrs)
-        a = {k.lower(): (v or "") for k, v in attrs}
-        src = a.get("src", "")
-        if tag == "html":
-            self.lang = a.get("lang") or a.get("xml:lang") or None
-        elif tag == "title":
-            self._in_title, self.titles = True, self.titles + 1
-        elif tag == "meta":
-            if "charset" in a or ("charset=" in a.get("content", "").lower() and a.get("http-equiv", "").lower() == "content-type"):
-                self.charset = True
-            if a.get("http-equiv", "").lower() == "refresh":
-                self.refresh = True
-            name = (a.get("name") or a.get("property") or "").lower()
-            if name:
-                self.meta[name] = a.get("content", "")
-        elif tag == "link":
-            rel = a.get("rel", "").lower().split()
-            if "canonical" in rel:
-                self.canonical = a.get("href", "").strip() or None
-            if "icon" in rel:
-                self.favicon = True
-            if "stylesheet" in rel and a.get("href", "").startswith("http://"):
-                self.http_files += 1
-        elif tag in ("h1", "h2", "h3"):
-            self._h, self._htext = int(tag[1]), []
-        elif tag == "a":
-            self._a, self._atext = (a.get("href", "").strip(), a.get("rel", "").lower()), []
-        elif tag == "img":
-            self.imgs += 1
-            if "alt" not in raw:
-                self.imgs_no_alt += 1
-            elif self._a is not None:
-                self._atext.append(a.get("alt", ""))
-        elif tag == "iframe":
-            self.iframes += 1
-        elif tag in ("script", "style", "noscript", "template"):
+        if tag in ("script", "style", "noscript", "template", "title"):
             self._skip += 1
-            if tag == "script" and a.get("type", "").lower() == "application/ld+json":
-                self.jsonld += 1
-        if src.startswith("http://") and tag in ("img", "script", "iframe", "source", "video", "audio", "embed"):
-            self.http_files += 1
 
     def handle_endtag(self, tag):
-        if tag == "title":
-            self._in_title = False
-        elif tag in ("h1", "h2", "h3") and self._h:
-            self.heads[self._h].append(re.sub(r"\s+", " ", "".join(self._htext)).strip())
-            self._h = None
-        elif tag == "a" and self._a is not None:
-            self.links.append((self._a[0], self._a[1], re.sub(r"\s+", " ", "".join(self._atext)).strip()))
-            self._a = None
-        elif tag in ("script", "style", "noscript", "template"):
+        if tag in ("script", "style", "noscript", "template", "title"):
             self._skip = max(0, self._skip - 1)
 
     def handle_data(self, data):
-        if self._skip:
-            return
-        if self._in_title:
-            self.title += data
-            return
-        self.text.append(data)
-        if self._h:
-            self._htext.append(data)
-        if self._a is not None:
-            self._atext.append(data)
+        if not self._skip:
+            self.text.append(data)
 
 
 def _decode(res: dict) -> str:
@@ -333,114 +213,50 @@ def _words(text: str) -> list:
     return re.findall(r"[^\W\d_][\w'’-]*", text.lower())
 
 
-def read_page(res: dict) -> dict:
-    """The facts the checks need from one fetched HTML page."""
-    html = _decode(res)
-    p = _Page()
+def page_words(res: dict) -> list:
+    p = _Text()
     try:
-        p.feed(html)
+        p.feed(_decode(res))
         p.close()
     except Exception:   # a page the parser can't finish: keep what it read
         pass
-    words = _words(" ".join(p.text))
-    text_chars = len(re.sub(r"\s+", " ", " ".join(p.text)).strip())
-    robots = (p.meta.get("robots", "") + "," + res["headers"].get("x-robots-tag", "")).lower()
-    return {"title": re.sub(r"\s+", " ", p.title).strip(), "titles": p.titles, "description": p.meta.get("description"),
-            "canonical": p.canonical, "lang": p.lang, "charset": p.charset or "charset=" in res["headers"].get("content-type", "").lower(),
-            "doctype": p.doctype, "refresh": p.refresh, "favicon": p.favicon, "viewport": "viewport" in p.meta,
-            "og": bool(p.meta.get("og:title") and p.meta.get("og:image")), "noindex": "noindex" in robots,
-            "nofollow": "nofollow" in robots, "h1": p.heads[1], "h2": p.heads[2], "h3": p.heads[3], "links": p.links,
-            "imgs": p.imgs, "imgs_no_alt": p.imgs_no_alt, "jsonld": p.jsonld, "iframes": p.iframes,
-            "http_files": p.http_files, "words": words, "text_ratio": text_chars / max(1, len(html))}
+    return _words(" ".join(p.text))
 
 
-def _unfriendly(url: str) -> bool:
-    u = urlsplit(url)
-    return (len(url) > 115 or "_" in u.path or u.path != u.path.lower() or len(parse_qsl(u.query)) > 2)
+# --- The site audit: OpenSEO's crawler -----------------------------------------------------------------------------
 
-
-def page_checks(url: str, res: dict, info: dict | None) -> list:
-    """The check ids one page fails. info is None for a page that isn't HTML."""
-    out = []
-    s = res["status"]
-    if 300 <= s < 400:
-        return ["redirect"]
-    if 400 <= s < 500:
-        return ["status_4xx"]
-    if s >= 500:
-        return ["status_5xx"]
-    if urlsplit(url).scheme == "http":
-        out.append("not_https")
-    if res["ms"] > 2000:
-        out.append("slow")
-    if res.get("truncated"):
-        out.append("large")
-    if _unfriendly(url):
-        out.append("url_unfriendly")
-    if info is None:
-        return out
-    t, d = info["title"], info["description"]
-    if not t:
-        out.append("no_title")
-    elif len(t) > 60:
-        out.append("title_long")
-    elif len(t) < 10:
-        out.append("title_short")
-    if info["titles"] > 1:
-        out.append("many_titles")
-    if d is None or not d.strip():
-        out.append("no_description")
-    elif len(d.strip()) > 160:
-        out.append("description_long")
-    elif len(d.strip()) < 50:
-        out.append("description_short")
-    if not info["h1"]:
-        out.append("no_h1")
-    else:
-        if not any(info["h1"]):
-            out.append("empty_h1")
-        if len(info["h1"]) > 1:
-            out.append("many_h1")
-    for cond, cid in ((not info["viewport"], "no_viewport"), (info["imgs_no_alt"] > 0, "img_no_alt"),
-                      (info["http_files"] > 0 and urlsplit(url).scheme == "https", "mixed_content"),
-                      (info["noindex"], "noindex"), (info["nofollow"], "nofollow_page"), (not info["lang"], "no_lang"),
-                      (not info["charset"], "no_charset"), (not info["doctype"], "no_doctype"),
-                      (not info["canonical"], "no_canonical"), (len(info["words"]) < 200, "thin"),
-                      (info["text_ratio"] < 0.1, "low_text_ratio"), (not info["og"], "no_og"),
-                      (not info["jsonld"], "no_structured_data"), (info["refresh"], "meta_refresh"),
-                      (len(info["links"]) > 300, "many_links"), (info["iframes"] > 0, "iframes"),
-                      (any(not txt for href, _, txt in info["links"] if href and not href.startswith("#")), "empty_anchor")):
-        if cond:
-            out.append(cid)
-    if info["canonical"]:
-        ch = urlsplit(urljoin(url, info["canonical"])).hostname
-        if ch and ch != urlsplit(url).hostname:
-            out.append("canonical_elsewhere")
-    return out
-
-
-def _internal(base: str, href: str, host: str):
-    if not href or href.startswith(("#", "mailto:", "tel:", "javascript:", "data:", "sms:")):
-        return None
+def _crawl(start: str, pages: int, **more) -> dict:
+    u = urlsplit(start)
+    public_addresses(u.hostname, u.port or (443 if u.scheme == "https" else 80))   # refused here before anything starts
+    options = {"startUrl": start, "maxPages": pages, "maxDurationMs": TIME_BUDGET * 1000, "userAgent": UA,
+               "timeoutMs": TIMEOUT * 1000, "maxBodyBytes": MAX_BYTES, **more}
+    if _allow_private():   # the tests only: a site served on this machine, on its own port, with no pause between pages
+        options.update(allowPrivateNetwork=True, allowedPorts=[u.port] if u.port else [], delayMs=0)
     try:
-        u = urlsplit(urljoin(base, href))
-    except ValueError:
-        return None
-    if u.scheme not in ("http", "https") or u.hostname != host:
-        return None
-    return urlunsplit((u.scheme, u.netloc.lower(), u.path or "/", u.query, ""))
+        return openseo.crawl(options, timeout=TIME_BUDGET + 45)
+    except openseo.OpenSeoError as e:
+        raise SeoError(str(e))
 
 
-def _same_page(url: str) -> str:   # http and https of one address count as one page for links and the sitemap
-    u = urlsplit(url)
-    return urlunsplit(("", u.netloc, u.path or "/", u.query, ""))
+def _issue(kind: str, catalog: dict) -> dict:
+    c = catalog[kind]
+    return {"id": kind, "level": LEVEL[c["severity"]], "label": c["title"], "about": c["description"],
+            "fix": c["howToFix"], "category": c["category"]}
 
 
-# --- The site audit ----------------------------------------------------------------------------------------------
-
-def _sitemap_urls(text: str) -> tuple[list, list]:
-    locs = [m.strip() for m in re.findall(r"<loc>\s*([^<]+?)\s*</loc>", text, re.I)]
-    return (locs, []) if "<sitemapindex" not in text.lower() else ([], locs)
+def findings_of(out: dict) -> list:
+    """OpenSEO's issues, one finding per issue type with the pages it is on (and what it found on each)."""
+    groups: dict = {}
+    for issue in out["issues"]:
+        groups.setdefault(issue["type"], {}).setdefault(issue["url"], issue.get("detail") or "")
+    order = {name: i for i, name in enumerate(out.get("categories") or [])}
+    findings = []
+    for kind, pages in groups.items():
+        urls = list(pages)[:MAX_LISTED]
+        findings.append({**_issue(kind, out["catalog"]), "count": len(pages), "pages": urls,
+                         "details": [pages[u] for u in urls]})
+    findings.sort(key=lambda f: (LEVELS[f["level"]], -f["count"], order.get(f["category"], 99), f["id"]))
+    return findings
 
 
 def run_audit(url, max_pages=None) -> dict:
@@ -452,197 +268,25 @@ def run_audit(url, max_pages=None) -> dict:
     if not _audit.acquire(blocking=False):
         raise SeoError("An audit is running already. Wait for it to finish.")
     try:
-        return _audit_site(start, n)
+        out = _crawl(start, n)
     finally:
         _audit.release()
-
-
-def _audit_site(start: str, n: int) -> dict:
-    t0 = time.time()
-    first = fetch(start, follow=5)
-    base = first["url"]
-    bu = urlsplit(base)
-    host, root = bu.hostname, f"{bu.scheme}://{bu.netloc}"
-    site, notes = [], []
-
-    rp, robots_sitemaps = None, []
-    try:
-        rr = fetch(root + "/robots.txt", follow=3, accept="text/plain,*/*")
-        if rr["status"] == 200 and not _is_html(rr):
-            rp = RobotFileParser()
-            rp.parse(_decode(rr).splitlines())
-            robots_sitemaps = list(rp.site_maps() or [])
-    except SeoError:
-        pass
-    if rp is None:
-        site.append("no_robots")
-    elif not robots_sitemaps:
-        site.append("robots_no_sitemap")
-
-    sitemap = []
-    for sm in (robots_sitemaps or [root + "/sitemap.xml"])[:3]:
-        try:
-            r = fetch(urljoin(root, sm), follow=3, max_bytes=5_000_000, accept="application/xml,text/xml,*/*")
-        except SeoError:
-            continue
-        if r["status"] != 200:
-            continue
-        locs, children = _sitemap_urls(_decode(r))
-        for child in children[:3]:
-            try:
-                cr = fetch(child, follow=3, max_bytes=5_000_000, accept="application/xml,text/xml,*/*")
-                if cr["status"] == 200:
-                    locs += _sitemap_urls(_decode(cr))[0]
-            except SeoError:
-                continue
-        sitemap += locs
-    sitemap = [u for u in dict.fromkeys(_internal(base, s, host) for s in sitemap[:2000]) if u]
-    if not sitemap:
-        site.append("no_sitemap")
-
-    if bu.scheme == "https":
-        if "strict-transport-security" not in first["headers"]:
-            site.append("no_hsts")
-        try:
-            plain = fetch(f"http://{bu.netloc}{bu.path or '/'}", follow=0)
-            if plain["status"] < 300:
-                site.append("http_open")
-        except SeoError:
-            pass
-
-    pages, depth, inlinks, blocked = {}, {base: 0}, Counter(), []
-    queue, later, seen = [base], list(sitemap), {base}
-
-    def allowed(u):
-        return rp is None or rp.can_fetch(UA, u)
-
-    def take():
-        batch = []
-        while (queue or later) and len(batch) < 4 and len(pages) + len(batch) < n:
-            u = queue.pop(0) if queue else later.pop(0)
-            if u in pages or u in batch:
-                continue
-            if not allowed(u):
-                blocked.append(u)
-                continue
-            batch.append(u)
-        return batch
-
-    def one(u):
-        if u == base:
-            return u, first
-        try:
-            return u, fetch(u, follow=0)
-        except (SeoError, ValueError) as e:
-            return u, {"url": u, "status": 0, "headers": {}, "body": b"", "ms": 0, "redirects": [], "error": str(e)}
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        while time.time() - t0 < TIME_BUDGET and len(pages) < n:
-            batch = take()
-            if not batch:
-                break
-            for u, res in pool.map(one, batch):
-                info = read_page(res) if res["status"] == 200 and _is_html(res) else None
-                pages[u] = {"res": res, "info": info}
-                d = depth.get(u)
-                targets = []
-                if info:
-                    targets = [t for t in (_internal(u, h, host) for h, _, _ in info["links"]) if t]
-                elif 300 <= res["status"] < 400 and res["headers"].get("location"):
-                    t = _internal(u, res["headers"]["location"], host)
-                    targets = [t] if t else []
-                for t in targets:
-                    inlinks[_same_page(t)] += 1
-                    if d is not None and (t not in depth or depth[t] > d + 1):
-                        depth[t] = d + 1
-                    if t not in seen and not ASSET.search(urlsplit(t).path):
-                        seen.add(t)
-                        queue.append(t)
-    left = [u for u in queue + later if u not in pages and allowed(u)]
-    stopped = "time" if time.time() - t0 >= TIME_BUDGET and left else ("pages" if left else "")
-    if not pages:
-        raise SeoError("robots.txt blocks the start page, so nothing was checked")
-    sm_set = {_same_page(s) for s in sitemap}
-
-    found = {cid: [] for cid in CHECKS}
-    for u, p in pages.items():
-        res, info = p["res"], p["info"]
-        if res["status"] == 0:
-            ids = ["unreachable"]
-        else:
-            ids = page_checks(u, res, info)
-        if (depth.get(u) or 0) > 3:
-            ids.append("deep")
-        if info:
-            for h, rel, _ in info["links"]:
-                t = _internal(u, h, host)
-                if not t:
-                    continue
-                tp = pages.get(t)
-                if tp and (tp["res"]["status"] >= 400 or tp["res"]["status"] == 0):
-                    ids.append("broken_internal")
-                if "nofollow" in rel:
-                    ids.append("nofollow_internal")
-                if urlsplit(u).scheme == "https" and urlsplit(t).scheme == "http":
-                    ids.append("links_to_http")
-            if info["canonical"]:
-                c = _internal(u, info["canonical"], host)
-                cp = pages.get(c) if c else None
-                if cp and (cp["res"]["status"] >= 400 or cp["res"]["status"] == 0):
-                    ids.append("canonical_broken")
-        if res["status"] == 200 and info and sitemap:
-            if _same_page(u) not in sm_set:
-                ids.append("not_in_sitemap")
-            elif u != base and not inlinks[_same_page(u)]:
-                ids.append("orphan")
-        p["ids"] = list(dict.fromkeys(ids))
-        for cid in p["ids"]:
-            found[cid].append(u)
-
-    for field, cid in (("title", "dup_title"), ("description", "dup_description")):
-        groups = {}
-        for u, p in pages.items():
-            info = p.get("info")
-            v = (info or {}).get(field)
-            if v and v.strip():
-                groups.setdefault(v.strip().lower(), []).append(u)
-        for urls in groups.values():
-            if len(urls) > 1:
-                for u in urls:
-                    found[cid].append(u)
-                    pages[u]["ids"].append(cid)
-    bad_sitemap = [s for s in sitemap if s in pages and (pages[s]["res"]["status"] >= 400 or pages[s]["res"]["status"] == 0)]
-    if bad_sitemap:
-        site.append("sitemap_errors")
-        found["sitemap_errors"] = bad_sitemap
-    first_info = pages.get(base, {}).get("info")
-    if first_info is not None and not first_info["favicon"]:
-        site.append("no_favicon")
-    found["blocked_robots"] = list(dict.fromkeys(blocked))
-    for cid in site:
-        if not found[cid]:
-            found[cid] = [root + "/"]
-
-    checked = list(pages)
-    scores = []
-    for u in checked:
-        lv = Counter(CHECKS[c][0] for c in pages[u]["ids"])
-        scores.append(max(0, 100 - 15 * lv["error"] - 5 * lv["warning"] - lv["notice"]))
-    site_lv = Counter(CHECKS[c][0] for c in set(site))
-    health = max(0, min(100, round(sum(scores) / max(1, len(scores))) - 10 * site_lv["error"] - 3 * site_lv["warning"]))
-    findings = [{"id": cid, "level": CHECKS[cid][0], "label": CHECKS[cid][1], "fix": CHECKS[cid][2],
-                 "count": len(dict.fromkeys(urls)), "pages": list(dict.fromkeys(urls))[:MAX_LISTED]}
-                for cid, urls in found.items() if urls]
-    findings.sort(key=lambda f: (LEVELS[f["level"]], -f["count"], f["id"]))
-    totals = Counter()
-    for f in findings:
-        totals[f["level"]] += f["count"]
-    listed = [{"url": u, "status": pages[u]["res"]["status"], "ms": pages[u]["res"]["ms"],
-               "title": (pages[u].get("info") or {}).get("title", ""), "issues": len(pages[u]["ids"])} for u in checked]
-    return {"kind": "audit", "url": base, "health": health, "pages": len(checked), "errors": totals["error"],
-            "warnings": totals["warning"], "notices": totals["notice"], "findings": findings,
-            "checked": listed[:MAX_PAGES], "sitemap": len(sitemap), "robots": rp is not None, "stopped": stopped,
-            "ms": int((time.time() - t0) * 1000)}
+    s = out["summary"]
+    per_url = Counter(i["url"] for i in out["issues"])
+    rows = [p for p in out["pages"] if p["fetchClass"] != "robots_blocked"]
+    sev = s.get("issuesBySeverity") or {}
+    ai = s.get("aiDiscoverability")
+    return {"kind": "audit", "url": s.get("finalStartUrl") or s["startUrl"], "health": s["healthScore"],
+            "pages": len(rows), "errors": sev.get("critical", 0), "warnings": sev.get("warning", 0),
+            "notices": sev.get("info", 0), "findings": findings_of(out),
+            "checked": [{"url": p["url"], "status": p["status"], "ms": p["responseTimeMs"], "title": p["title"] or "",
+                         "issues": per_url[p["url"]]} for p in rows][:MAX_PAGES],
+            "sitemap": s["sitemapUrls"], "robots": s["robotsTxtFound"], "llms": s["llmsTxtFound"],
+            "blocked": s["pagesRobotsBlocked"], "broken_files": len(out.get("resources") or []),
+            "ai": None if not ai else {k: ai[k] for k in ("score", "botAccess", "readability", "speed", "llmsTxt")}
+                  | {"blocked_bots": [f"{b['token']} ({b['owner']})" for b in ai["bots"] if not b["allowed"]]},
+            "stopped": STOPPED.get(s["stoppedReason"], ""), "ms": s["durationMs"],
+            "engine": f"OpenSEO {openseo.SOURCE['commit'][:12]}"}
 
 
 # --- One page ----------------------------------------------------------------------------------------------------
@@ -653,29 +297,39 @@ def run_page(url) -> dict:
         raise SeoError("Three checks are going already. Wait for one to finish.")
     try:
         res = fetch(target, follow=5)
+        out = _crawl(res["url"], 1, detail=True, useSitemaps=False, probeHttp=False)
     finally:
         _quick.release()
-    info = read_page(res) if res["status"] == 200 and _is_html(res) else None
-    ids = page_checks(res["url"], res, info)
-    if res["redirects"]:
-        ids.insert(0, "redirect")
-    issues = [{"id": c, "level": CHECKS[c][0], "label": CHECKS[c][1], "fix": CHECKS[c][2]} for c in dict.fromkeys(ids)]
+    row = next((p for p in out["pages"] if p["url"] == res["url"] or p["finalUrl"] == res["url"]), None) \
+        or (out["pages"][0] if out["pages"] else {})
+    issues, seen = [], set()
+    for issue in out["issues"]:
+        if issue["type"] not in seen:
+            seen.add(issue["type"])
+            issues.append({**_issue(issue["type"], out["catalog"]), "detail": issue.get("detail") or ""})
+    if res["redirects"] and "redirect-3xx" not in seen:   # the crawl starts where the address ends up, so it's said here
+        issues.insert(0, {**_issue("redirect-3xx", out["catalog"]),
+                          "detail": " → ".join([f"{h['url']} ({h['status']})" for h in res["redirects"]] + [res["url"]])})
     issues.sort(key=lambda f: LEVELS[f["level"]])
-    out = {"kind": "page", "url": res["url"], "status": res["status"], "ms": res["ms"], "bytes": len(res["body"]),
-           "redirects": res["redirects"], "issues": issues}
-    if info:
-        host = urlsplit(res["url"]).hostname
-        inside = [h for h, _, _ in info["links"] if _internal(res["url"], h, host)]
-        words = [w for w in info["words"] if w not in STOP and len(w) > 2]
-        pairs = [f"{a} {b}" for a, b in zip(info["words"], info["words"][1:]) if a not in STOP and b not in STOP and len(a) > 2 and len(b) > 2]
-        total = max(1, len(info["words"]))
-        out.update({"title": info["title"], "description": info["description"] or "", "canonical": info["canonical"] or "",
-                    "lang": info["lang"] or "", "h1": info["h1"][:5], "h2": info["h2"][:20], "h3": info["h3"][:20],
-                    "words": len(info["words"]), "links": {"internal": len(inside), "external": len(info["links"]) - len(inside)},
-                    "images": info["imgs"], "images_no_alt": info["imgs_no_alt"],
-                    "top_words": [{"word": w, "count": c, "pct": round(100 * c / total, 1)} for w, c in Counter(words).most_common(15)],
-                    "top_phrases": [{"phrase": w, "count": c} for w, c in Counter(pairs).most_common(10) if c > 1]})
-    return out
+    result = {"kind": "page", "url": res["url"], "status": row.get("status", res["status"]), "ms": res["ms"],
+              "bytes": len(res["body"]), "redirects": res["redirects"], "issues": issues,
+              "engine": f"OpenSEO {openseo.SOURCE['commit'][:12]}"}
+    if row.get("fetchClass") == "ok":
+        heads = row.get("headings") or []
+        words = page_words(res) if res["status"] == 200 and _is_html(res) else []
+        common = [w for w in words if w not in STOP and len(w) > 2]
+        pairs = [f"{a} {b}" for a, b in zip(words, words[1:]) if a not in STOP and b not in STOP and len(a) > 2 and len(b) > 2]
+        total = max(1, len(words))
+        result.update({"title": row.get("title") or "", "description": row.get("metaDescription") or "",
+                       "canonical": row.get("canonical") or "", "lang": row.get("lang") or "",
+                       "h1": (row.get("h1s") or [])[:5], "h2": [h["text"] for h in heads if h["level"] == 2][:20],
+                       "h3": [h["text"] for h in heads if h["level"] == 3][:20], "words": row.get("wordCount", 0),
+                       "links": {"internal": row.get("internalLinks", 0), "external": row.get("externalLinks", 0)},
+                       "images": row.get("imageCount", 0), "images_no_alt": row.get("imagesMissingAlt", 0),
+                       "structured_data": row.get("structuredData") or [], "indexable": row.get("indexable"),
+                       "top_words": [{"word": w, "count": c, "pct": round(100 * c / total, 1)} for w, c in Counter(common).most_common(15)],
+                       "top_phrases": [{"phrase": w, "count": c} for w, c in Counter(pairs).most_common(10) if c > 1]})
+    return result
 
 
 # --- Lighthouse through PageSpeed Insights -----------------------------------------------------------------------
@@ -729,11 +383,16 @@ def run_speed(url, strategy="mobile") -> dict:
         sc = a.get("score")
         if sc is None or a.get("scoreDisplayMode") not in ("numeric", "binary", "metricSavings") or sc >= 0.9:
             continue
-        w = weight.get(aid, 0)
-        sev = "high" if sc < 0.5 and w > 0 else ("medium" if w > 0 or sc < 0.5 else "low")
-        failed.append({"id": aid, "title": _plain(a.get("title")), "severity": sev, "score": round(sc * 100),
-                       "value": str(a.get("displayValue") or "")[:80], "weight": w, "how": _plain(a.get("description"))})
-    failed.sort(key=lambda f: ({"high": 0, "medium": 1, "low": 2}[f["severity"]], -f["weight"], f["score"]))
+        d = a.get("details") if isinstance(a.get("details"), dict) else {}
+        row = {"id": aid, "title": _plain(a.get("title")), "score": sc, "value": str(a.get("displayValue") or "")[:80],
+               "weight": weight.get(aid, 0), "how": _plain(a.get("description"))}
+        for key, field in (("savingsMs", "overallSavingsMs"), ("savingsBytes", "overallSavingsBytes")):
+            if isinstance(d.get(field), (int, float)) and d[field] > 0:
+                row[key] = d[field]
+        failed.append(row)
+    failed = openseo.sort_lighthouse_audits(failed)   # OpenSEO's severity and order (packages/shared/src/lighthouse.ts)
+    for row in failed:
+        row["score"] = round(row["score"] * 100)
     metrics = []
     for mid in ("first-contentful-paint", "largest-contentful-paint", "total-blocking-time", "cumulative-layout-shift", "speed-index"):
         a = audits.get(mid) or {}
