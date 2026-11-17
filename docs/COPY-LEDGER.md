@@ -32,10 +32,114 @@ much of the original is really in.
 | Cap | AGPL-3.0, except the MIT `scap-*` and `cap-camera*` crates | MIT crates in directly; the AGPL rest as a plugin | nothing yet (the recorder is ours) | the recorder | the MIT crates (need a Rust toolchain: untested on this Mac) |
 | Roamies (fork `wearecyberrock/Roamies`) | AGPL-3.0 | An isolated plugin or a clean rewrite, never copied into the base | nothing (the desktop is a clean rewrite; the Core's abilities are our own code, written from the UI reference's description, not from Roamies' source) | Assimilis Desktop; in the World, the Core's promises (`webui/api/world_promises.py`), reminders and pointing (`webui/static/assimilis-core.js`, 2026-11-17) | the abilities still missing from the desktop count (`docs/SWAPS-TABLE.md`, rows 4, 8, 12, 14, 15, 18, 19, 23) |
 
-## Other tools already in as their own source
+## Every tool and object against its original (counted 2026-11-17)
 
-These were brought in whole before this order, each with its licence (see `NOTICE.md`): Hermes Agent and Hermes WebUI
-(MIT), REA (`rea/`, MIT), God's Eye View (MIT), Vibe-Trading (MIT), the D3 Nose map (ISC), Waitress (ZPL 2.1), the
-Obsidian plugins (MIT, one AGPL, one GPL, one custom), Agent Reach (MIT), Dembrandt (MIT), KaTeX (MIT), Mermaid (MIT)
-and the Aaron marketing skills (Apache-2.0). The full inventory of every tool and object against its original is the
-next pass of this ledger.
+This is the full pass. It lists every object type in the World (`TYPE_META` in `webui/static/assimilis-notes.js`), every
+app on the Tools shelf (`APP_SPECS`), every plugin card (`webui/static/assimilis-plugins.json`) and every component
+folder, and says for each one which original it does the job of and how much of that original's own code is in.
+"Original" means a named project whose code could come in; where none has been named, the row says so rather than
+guessing one.
+
+**Totals:**
+
+| Group | Rows | Original's code in, whole | Original runs beside it (wrapped) | Written fresh from an original's features | No named original |
+|---|---|---|---|---|---|
+| Swaps (above) | 10 | 0 | 0 | 9 (OpenWhispr partly ported) | 0 |
+| Apps on the Tools shelf | 9 | 2 | 2 | 0 | 5 |
+| Other plugin cards | 9 | 0 | 0 | 0 | 0 (card only: 9) |
+| World object types | 50 | 9 (Hermes and libraries) | 1 (`office`: installed packages) | 7 | 33 |
+| Components and libraries | 17 | 13 | 0 | 0 | 4 (our own) |
+
+### Apps on the Tools shelf
+
+| App | Original | Licence | Its code in Assimilis | Next |
+|---|---|---|---|---|
+| Wha Gwan | none: Assimilis's own | ours | our own (`organelle/channels/wahgwan/`) | the help desk part takes Chatwoot's MIT code (row above) |
+| HES | none: Assimilis's own | ours | our own (`organelle/hes/`) | nothing to copy |
+| UWI Academic | none: Assimilis's own | ours | our own (`components/uwi-academic/`) | nothing to copy |
+| Carmic Studio | none: Assimilis's own | proprietary (`webui/static/carmic/PROPRIETARY-NOTICE.txt`) | our own (`components/carmic/`) | nothing to copy |
+| Chappa | God's Eye View (Bilawal Sidhu), Cesium | MIT; Cesium Apache-2.0 | whole: `components/chappa/current/` (`GODS_EYE_LICENSE.md`), `webui/static/chappa-vendor/cesium/` | nothing missing |
+| Quantgent | none named for the desk; Vibe-Trading for the strategy code | ours; Vibe-Trading MIT | Vibe-Trading whole in `ElevEden Platform/gemini-whatsapp-bot-clean/third_party/vibe-trading/` | nothing missing |
+| Agent Reach | Agent Reach | MIT | whole: `components/agent-reach/` | nothing missing |
+| Open Design | nexu-io/open-design | Apache-2.0 | runs as its own server on the VPS, wrapped (`webui/deployment/assimilis-opendesign/`); its source isn't in the repo | bring the source in as a component, since Apache-2.0 allows it (needs Shakir: it changes the VPS build) |
+| OpenCode | OpenCode (Shakir's fork `wearecyberrock/opencode`) | MIT | runs as its own server, wrapped (`webui/deployment/assimilis-code/`, `webui/api/opencode_proxy.py`); its source isn't in the repo | as for Open Design |
+
+### Other plugin cards
+
+Each is a card that opens the original's own GUI at an address the owner gives (`webui/static/assimilis-plugins.json`).
+None of their code is in Assimilis yet; none of them is in the swaps count.
+
+| Card | Original | Licence | How it comes in under copy-first |
+|---|---|---|---|
+| Open Notebook | lfnovo/open-notebook | MIT | files in |
+| OmniRoute | diegosouzapw/OmniRoute | MIT | files in |
+| Strix | usestrix/strix | Apache-2.0 | files in, but never run from this Mac (standing rule) |
+| Open Generative AI | Anil-matcha/Open-Generative-AI | MIT | files in (overlaps the studio: compare with Open Higgsfield first) |
+| astryx | wearecyberrock/astryx | MIT | files in |
+| parallax | wearecyberrock/parallax | MIT | files in |
+| nod | wearecyberrock/nod | Apache-2.0 | files in |
+| PrivateAgent | wearecyberrock/private-agent | none | files in, recorded in `NOTICE.md` |
+| Blender MCP | ahujasid/blender-mcp | MIT | files in (it is an MCP server; it would run as its own process) |
+
+### World object types
+
+| Object (`type`) | Original | Licence | Its code in Assimilis |
+|---|---|---|---|
+| `ai` AI Brain, `mcp` MCP tool runner, `tasks` scheduled tasks, `board` Workboard, `skills`, `agents`, `logs` | Hermes Agent and Hermes WebUI (their chat, MCP, cron, kanban, skills, sessions and logs) | MIT | whole: `ElevEden Platform/eden-agent/` and `webui/`; the objects are our front ends on their APIs |
+| `note` Note document, `math` formula | KaTeX; streaming-markdown (`smd.min.js`); js-yaml | MIT | whole: `webui/static/vendor/katex/`, `vendor/smd.min.js`, `vendor/js-yaml/` |
+| `office` Microsoft (Excel, Word, Access) | openpyxl, python-docx | MIT | used as installed Python packages, not copied |
+| `image`, `video`, `audio` (the studio) | Open Higgsfield | none | written fresh; see the swaps row |
+| `comms` Communication | Wha Gwan (ours) with Chatwoot's help desk features | MIT | written fresh; see the swaps row |
+| `main` Main Object (its Agents view) | all-agents-in-one (Bot HQ) | MIT | written fresh from its layout and wording (`NOTICE.md`) |
+| `tpu` Token Processing Unit | TokenEconomizer (its pruning and nudges) | Apache-2.0 | written fresh from the paper; the paper's code, if published, could come in |
+| `sysmap` System view and the Core | Roamies' description (the Core) | AGPL-3.0 | written fresh from the description; never Roamies' code |
+| `api` REST client, `ppu`, `mpu`, `fanout`, `doc`, `eden_graph`, `process_bus`, `vault`, `graph`, `circuit`, `code`/`asci`, `arci`, `table`, `frame`, `subcanvas`, `port_in`, `port_out`, `custom`, `app`, `records`, `people`, `hq`, `setup`, `crew`, `plugin`, `quiz`, `automation`, `report`, `bizhub`, `manager`, `website`, `engine` | none named | ours | our own code. The graph plotter, logic circuit, quiz and code runner each do a job that well-known open projects also do, but no one has named one to copy, so none is counted as missing |
+
+### Components and libraries already in whole
+
+These came in as their own source before this order, each with its licence kept (see `NOTICE.md`):
+
+* Hermes Agent and Hermes WebUI (MIT)
+* REA (`rea/`, MIT)
+* God's Eye View (MIT)
+* Vibe-Trading (MIT)
+* the D3 Nose map (ISC)
+* Waitress (ZPL 2.1)
+* the Obsidian plugins (MIT, one AGPL, one GPL, one custom; kept for the vault only)
+* Agent Reach (MIT)
+* Dembrandt (MIT)
+* KaTeX (MIT)
+* Mermaid (MIT)
+* the Aaron marketing skills (Apache-2.0)
+* the UI toolkit's Motion 14.7.1, Anime.js 4.5.0 and three Kokonut UI components (all MIT,
+  `components/ui-toolkit/releases/1.0.0/`, each licence beside it)
+
+**Found while counting:**
+
+* **Missing from `NOTICE.md`:** the UI toolkit's three libraries. Added now.
+* **A stale licence file:** `webui/static/workboard-motion-LICENSE.md` is Motion's licence, left behind when
+  `workboard-motion.js` was removed. It is kept, because a licence file is never removed here; Shakir can drop it if
+  he wants.
+
+**Our own, no original:**
+
+* `components/angel/`
+* `components/assimilis-engine/`
+* `components/episode-bridge/`
+* `components/memory-workspace/`
+
+`components/local-stt/` records its own model provenance.
+
+### The order the remaining imports go in
+
+1. Open Higgsfield
+2. openseo
+3. Cal.com
+4. Chatwoot
+5. Cap
+
+These come first, as Darnell's main session set them. After them, in order:
+
+1. the nine plugin cards above
+2. the rest of OpenWhispr
+3. Open Design and OpenCode as components (both need Shakir, because they change the VPS build)
