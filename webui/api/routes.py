@@ -17500,7 +17500,8 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/quantgent/status":
         from api import quantgent_proxy
-        return j(handler, quantgent_proxy.get_status())
+        view = parse_qs(parsed.query).get("view", [""])[0]
+        return j(handler, quantgent_proxy.get_status("card" if view == "card" else ""))
 
     if parsed.path == "/api/opencode/events":
         # Assimilis Code: OpenCode's live events (permission requests, message parts) for the World's code object.

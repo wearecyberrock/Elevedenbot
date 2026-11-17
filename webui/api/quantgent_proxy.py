@@ -21,8 +21,42 @@ class QuantgentUnixConnection(http.client.HTTPConnection):
         self.sock.connect(SOCKET)
 
 
-def get_status() -> dict[str, Any]:
-    """Fetch live status, active trading stats, and telemetry from Quantgent service."""
+# The World's Quantgent card asks for its status every 4 seconds. The service's full status carries the list of
+# every strategy and market (about 140 KB), which the card never shows, so the card asks for this slim view
+# (?view=card, 2026-11-16 Quantgent pass). It's read-only: the same numbers, fewer of them. The full status stays
+# the default for the HUD and anything else that reads it.
+CARD_STRATEGY = "trend_follow"   # what the card's Start runs (assimilis-notes.js QG_QUICK); only its name is shown
+_CARD_STATS = ("trades", "wins", "losses", "winRatePct", "netProfit", "balance")
+_CARD_RISK = ("stateLabel", "killSwitch", "hardStopToday", "coolingOff", "remainingLossBudget", "tradesToday", "maxTradesPerDay")
+_CARD_TRADE = ("type", "profit", "symbol", "at", "time", "contractId")
+
+
+def _pick(src: Any, keys: tuple[str, ...]) -> dict[str, Any]:
+    return {k: src[k] for k in keys if isinstance(src, dict) and k in src}
+
+
+def card_view(data: dict[str, Any]) -> dict[str, Any]:
+    """The few fields the World's Quantgent card shows, from the service's full status."""
+    t = data.get("trading") if isinstance(data.get("trading"), dict) else None
+    quick = next((s for s in data.get("strategies") or [] if isinstance(s, dict) and s.get("id") == CARD_STRATEGY), None)
+    out: dict[str, Any] = {k: data.get(k) for k in ("ok", "available", "error", "mode", "realEnabled", "configured", "busy", "lastError") if k in data}
+    out["quick"] = {"id": CARD_STRATEGY, "name": (quick or {}).get("name") or "", "retired": bool((quick or {}).get("retired"))}
+    if t is None:
+        out["trading"] = None
+        return out
+    out["trading"] = {
+        **_pick(t, ("running", "mode", "inTrade", "pendingReconciliation", "symbol", "contract")),
+        "strategy": _pick(t.get("strategy"), ("id", "name")),
+        "account": _pick(t.get("account"), ("currency", "isVirtual", "balance")),
+        "stats": _pick(t.get("stats"), _CARD_STATS),
+        "risk": _pick(t.get("risk"), _CARD_RISK),
+        "recentTrades": [_pick(x, _CARD_TRADE) for x in (t.get("recentTrades") or [])[:1] if isinstance(x, dict)],
+    }
+    return out
+
+
+def get_status(view: str = "") -> dict[str, Any]:
+    """Fetch live status, active trading stats, and telemetry from Quantgent service. view="card": the slim view."""
     connection = QuantgentUnixConnection("localhost", timeout=5)
     try:
         connection.request("GET", "/api/status", headers={"X-Assimilis-Owner": "1"})
@@ -33,7 +67,7 @@ def get_status() -> dict[str, Any]:
         data = json.loads(raw.decode("utf-8"))
         data["ok"] = True
         data["available"] = True
-        return data
+        return card_view(data) if view == "card" else data
     except (OSError, ValueError, http.client.HTTPException) as exc:
         logger.debug("Quantgent unix connection unavailable: %s", exc)
         return {"ok": False, "available": False, "error": "Quantgent service is not running or socket is unavailable."}

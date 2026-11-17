@@ -751,3 +751,16 @@ Branch `darnell/daop-8-7-dashboard`, stacked on step 40's. Details: `docs/MAIN-D
    this month** should list it by name. Turns from before this update count under "Chats from before agent
    tracking"; that's expected.
 4. The ledger files in `<STATE_DIR>/usage/` gain a `session` field on new lines. Older lines are read as before.
+
+## 42. Quantgent card: slim status, honest states (added 2026-11-16)
+Branch `darnell/daop-quantgent-ui`, stacked on step 41's. Details: `docs/QUANTGENT-PASS.md`. Software only: no
+strategy, stake, limit or gate changed.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.27`). Quantgent itself isn't restarted.
+2. In the World, open the Quantgent tool and look at the browser's network panel:
+   `/api/assimilis/quantgent/status?view=card` should be about 1-2 KB.
+3. On the card: the badge says what the service says (Running, Stopped, Kill switch on, ...), the mode matches the
+   account, and amounts are in the account's currency.
+4. Please run Quantgent's own tests there, where `express` and `ws` are installed:
+   `cd organelle/quantgent && node --test tests/*.test.js` and `node tests/test_quantgent_research.js`, and say in
+   the PR what passed.

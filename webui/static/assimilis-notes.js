@@ -8829,7 +8829,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     let doing = '';
     try {
       if (spec.probe === 'quantgent') {
-        const d = await assimilisApi('/api/assimilis/quantgent/status');
+        const d = await assimilisApi('/api/assimilis/quantgent/status?view=card');
         status = d && d.available ? 'ok' : 'off';
         doing = d && d.available ? 'The trading service is answering.' : String((d && d.error) || 'Not running.');
       } else {
@@ -9077,15 +9077,23 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!qgRuntime.has(obj.id)) qgRuntime.set(obj.id, { loaded: false, busy: false, data: null, error: '', timer: null });
     return qgRuntime.get(obj.id);
   }
+  // Redraw only when something changed, so a button under the pointer or keyboard keeps its focus between polls.
   function qgRender(obj) {
     const body = document.getElementById('body-' + obj.id);
-    if (body) body.innerHTML = buildQuantgentHtml(obj);
+    if (!body) return;
+    const html = buildQuantgentHtml(obj), rt = qgRt(obj);
+    if (rt.html === html && body.innerHTML) return;
+    rt.html = html;
+    body.innerHTML = html;
   }
+  // The card asks for the slim status (?view=card: about 1 KB instead of about 140 KB of strategy and market lists)
+  // every 4 seconds, and not at all while the tab is hidden; it catches up as soon as the tab is shown again.
   async function qgRefresh(obj) {
     const rt = qgRt(obj);
     rt.loaded = true;
+    rt.paused = false;
     try {
-      const data = await assimilisApi('/api/assimilis/quantgent/status');
+      const data = await assimilisApi('/api/assimilis/quantgent/status?view=card');
       rt.data = data || null;
       rt.error = (data && data.available === false && data.error) ? String(data.error) : '';
       const trading = (data && data.trading) || {};
@@ -9103,11 +9111,27 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (document.getElementById('body-' + obj.id)) {
       rt.timer = setTimeout(() => {
         const live = getObject(obj.id);
-        if (live && document.getElementById('body-' + live.id)) qgRefresh(live);
+        if (!live || !document.getElementById('body-' + live.id)) return;
+        if (document.hidden) { rt.paused = true; return; }
+        qgRefresh(live);
       }, 4000);
       if (rt.timer && rt.timer.unref) rt.timer.unref();
     }
   }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      qgRuntime.forEach((rt, id) => {
+        if (!rt.paused) return;
+        rt.paused = false;
+        const o = getObject(id);
+        if (o && document.getElementById('body-' + id)) qgRefresh(o);
+      });
+    });
+  }
+  // What the card's Start runs. Other bots, markets and stakes are chosen in the Desk; the service applies every
+  // limit and gate itself. The server's slim status names this strategy (api/quantgent_proxy.py CARD_STRATEGY).
+  const QG_QUICK = { strategyId: 'trend_follow', symbol: 'R_100', executionMode: 'auto' };
   async function qgAction(objId, action) {
     const obj = getObject(objId);
     if (!obj) return;
@@ -9116,7 +9140,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     rt.busy = true;
     qgRender(obj);
     try {
-      const body = action === 'start' ? { strategyId: 'trend_follow', symbol: 'R_100', executionMode: 'auto' } : {};
+      const body = action === 'start' ? Object.assign({}, QG_QUICK) : {};
       await assimilisApi('/api/assimilis/quantgent/control/' + encodeURIComponent(action), body, 'POST');
       toast(action === 'kill' ? 'Quantgent kill switch activated' : (action === 'start' ? 'Quantgent trading started' : 'Quantgent paused'));
       await qgRefresh(obj);
@@ -9128,6 +9152,29 @@ Combine it into one answer for the owner: what the team found, the one decision 
       qgRender(obj);
     }
   }
+  // Money in the account's own currency: Deriv accounts are USD, EUR, GBP, AUD or a crypto code.
+  function qgMoney(v, currency, signed) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '·';
+    const cur = String(currency || 'USD');
+    let text = Math.abs(n).toFixed(2) + ' ' + cur;
+    if (/^[A-Z]{3}$/.test(cur)) {
+      try { text = new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(n)); } catch (_) {}
+    }
+    return (signed ? (n >= 0 ? '+' : '−') : (n < 0 ? '−' : '')) + text;
+  }
+  // One honest word for the card's badge: a service it can't reach is never shown as merely stopped.
+  function qgState(rt) {
+    const d = rt.data || {};
+    const t = d.trading || {}, risk = t.risk || {};
+    if (!rt.data && !rt.error) return { key: 'off', word: 'Checking…' };
+    if (rt.error || d.available === false) return { key: 'off', word: 'Not connected' };
+    if (risk.killSwitch || risk.stateLabel === 'KILL SWITCH') return { key: 'killed', word: 'Kill switch on' };
+    if (t.pendingReconciliation) return { key: 'pending', word: 'Needs reconciling' };
+    if (t.inTrade) return { key: 'in-trade', word: 'In trade' };
+    if (t.running) return { key: 'running', word: 'Running' };
+    return { key: 'stopped', word: 'Stopped' };
+  }
   function buildQuantgentHtml(obj) {
     const rt = qgRt(obj);
     if (!rt.loaded) { rt.loaded = true; setTimeout(() => qgRefresh(obj), 0); }
@@ -9135,46 +9182,59 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const trading = d.trading || {};
     const stats = trading.stats || {};
     const account = trading.account || {};
+    const risk = trading.risk || {};
+    const st = qgState(rt);
+    const live = st.key !== 'off';
     const running = !!trading.running;
-    const inTrade = !!trading.inTrade;
-    const symbol = trading.symbol || 'R_100';
-    const strat = (trading.strategy && trading.strategy.name) || 'Trend Follow';
-    const isVirtual = account.isVirtual !== false;
     const currency = account.currency || 'USD';
-    const netProfit = Number(stats.netProfit || 0);
-    const balance = Number(account.balance != null ? account.balance : (stats.balance || 0)).toFixed(2);
-    const trades = Number(stats.trades || 0);
-    const wins = Number(stats.wins || 0);
-    const losses = Number(stats.losses || 0);
-    const winRate = Number(stats.winRatePct || 0).toFixed(1);
-    const stClass = inTrade ? 'in-trade' : (running ? 'running' : 'stopped');
-    const stLabel = inTrade ? '● IN TRADE' : (running ? '● RUNNING' : '○ STOPPED');
+    // The account the broker verified, or else the saved environment: a real account is never labelled Demo.
+    const mode = account.isVirtual === true ? 'demo' : account.isVirtual === false ? 'real' : (d.mode === 'real' || d.mode === 'demo' ? d.mode : '');
+    const modeWord = mode === 'real' ? 'Real money' : mode === 'demo' ? 'Demo' : '';
+    const trades = Number(stats.trades) || 0, wins = Number(stats.wins) || 0, losses = Number(stats.losses) || 0;
+    const hasStats = live && !!trading.stats;
+    const balance = account.balance != null ? account.balance : stats.balance;
     const recent = (trading.recentTrades && trading.recentTrades[0]) || null;
-    const lastTradeLine = inTrade
-      ? `Active ${escHtml((trading.pendingTrade && trading.pendingTrade.type) || 'CONTRACT')} · Stake $${Number((trading.pendingTrade && trading.pendingTrade.stake) || (d.defaults && d.defaults.stake) || 0.35).toFixed(2)} ${escHtml(currency)}`
-      : (recent
-        ? `Last order: ${Number(recent.profit || 0) >= 0 ? 'WON +' : 'LOST '}$${Math.abs(Number(recent.profit || 0)).toFixed(2)} (${escHtml(recent.type || 'TRADE')})`
-        : `Strategy: ${escHtml(strat)} · ${isVirtual ? 'Demo' : 'Real'} account`);
+    const quick = d.quick || {};
+    const quickName = quick.name || 'Trend Follow';
+    const startBlock = !live ? "Quantgent isn't answering"
+      : st.key === 'killed' ? 'The kill switch is on: clear it in the Desk first'
+      : st.key === 'pending' ? 'An order needs reconciling in the Desk first'
+      : quick.retired ? quickName + ' was retired; choose a bot in the Desk' : '';
+    const pulse = !live ? (st.word === 'Checking…' ? 'Checking the Quantgent service…' : "Can't reach the Quantgent service. Its own limits and kill switch still apply on the server.")
+      : st.key === 'killed' ? 'The kill switch is on: no new entries. Contracts already placed still settle. Clear it in the Desk when you are ready.'
+      : st.key === 'pending' ? 'An order is waiting to be reconciled with the broker. Open the Desk to finish it before anything else.'
+      : trading.inTrade ? `A ${escHtml(trading.contract === 'multiplier' ? 'Multiplier' : 'Rise/Fall')} contract is open on ${escHtml(trading.symbol || '')}.`
+      : recent ? `Last trade: ${Number(recent.profit || 0) >= 0 ? 'won' : 'lost'} ${escHtml(qgMoney(recent.profit, currency, true))}${recent.type ? ` (${escHtml(recent.type)})` : ''}`
+      : running ? `${escHtml((trading.strategy && trading.strategy.name) || 'A bot')} is watching ${escHtml(trading.symbol || '')}.`
+      : `Start runs ${escHtml(quickName)} on ${escHtml(QG_QUICK.symbol)}, automatically${modeWord ? ', on the ' + escHtml(modeWord.toLowerCase()) + ' account' : ''}. Other bots and markets are in the Desk.`;
+    const riskLine = live && risk.stateLabel
+      ? `<div class="qg-risk"><span>Risk</span><b class="${risk.stateLabel === 'ACTIVE' ? '' : 'warn'}">${escHtml(risk.stateLabel)}</b>${risk.remainingLossBudget != null ? `<span>${escHtml(qgMoney(risk.remainingLossBudget, currency))} loss budget left today</span>` : ''}${risk.tradesToday != null ? `<span>${Number(risk.tradesToday) || 0}${risk.maxTradesPerDay ? ' of ' + Number(risk.maxTradesPerDay) : ''} trades today</span>` : ''}</div>`
+      : '';
     return `<div class="qg-shell">
       <div class="o-toolbar qg-bar">
-        <span class="qg-badge ${stClass}">${stLabel}</span>
-        <span class="o-muted">${escHtml(symbol)} · ${isVirtual ? 'Demo' : 'Real'}</span>
+        <span class="qg-badge ${st.key}" role="status"><i class="qg-dot" aria-hidden="true"></i>${escHtml(st.word)}</span>
+        ${modeWord ? `<span class="qg-mode ${mode}">${escHtml(modeWord)}</span>` : ''}
+        ${trading.symbol ? `<span class="o-muted">${escHtml(trading.symbol)}</span>` : ''}
         <span class="aw-spacer"></span>
         <button class="o-btn" title="Refresh status" aria-label="Refresh Quantgent" onclick="AssimilisWorld.qgRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
         <a class="o-btn" href="/assimilis/quantgent/" target="_blank" rel="noopener">${svgIcon('right', 13)}Desk</a>
       </div>
       ${rt.error ? `<div class="oc-err qg-err">${escHtml(rt.error)}</div>` : ''}
-      <div class="qg-pulse">${lastTradeLine}</div>
+      <div class="qg-pulse">${pulse}</div>
+      ${riskLine}
       <div class="qg-stats">
-        <div class="qg-stat"><span>Trades</span><strong>${trades}</strong></div>
-        <div class="qg-stat"><span>Win rate</span><strong>${winRate}% <small>(${wins}W/${losses}L)</small></strong></div>
-        <div class="qg-stat"><span>Net P&amp;L</span><strong class="${netProfit >= 0 ? 'ok' : 'bad'}">${netProfit >= 0 ? '+' : '-'}$${Math.abs(netProfit).toFixed(2)}</strong></div>
-        <div class="qg-stat"><span>Balance</span><strong>$${balance}</strong></div>
+        <div class="qg-stat"><span>Trades</span><strong>${hasStats ? trades : '·'}</strong></div>
+        <div class="qg-stat"><span>Win rate</span><strong>${hasStats && trades ? `${Number(stats.winRatePct || 0).toFixed(1)}% <small>(${wins}W/${losses}L)</small>` : '·'}</strong></div>
+        <div class="qg-stat"><span>Net P&amp;L</span><strong class="${!hasStats ? '' : Number(stats.netProfit || 0) >= 0 ? 'ok' : 'bad'}">${hasStats ? escHtml(qgMoney(stats.netProfit || 0, currency, true)) : '·'}</strong></div>
+        <div class="qg-stat"><span>Balance</span><strong>${live && balance != null ? escHtml(qgMoney(balance, currency)) : '·'}</strong></div>
       </div>
       <div class="qg-actions">
-        <button class="o-btn ${running ? '' : 'go'}" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${jsStr(obj.id)}','${jsStr(running ? 'stop' : 'start')}')">${running ? 'Pause' : 'Start Trading'}</button>
-        <button class="o-btn danger" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${jsStr(obj.id)}','kill')">Kill</button>
+        ${running
+          ? `<button class="o-btn" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${jsStr(obj.id)}','stop')">Pause</button>`
+          : `<button class="o-btn go" ${rt.busy || startBlock ? 'disabled' : ''} ${startBlock ? `title="${escHtml(startBlock)}"` : ''} onclick="AssimilisWorld.qgAction('${jsStr(obj.id)}','start')">Start trading</button>`}
+        <button class="o-btn danger" ${rt.busy || !live ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${jsStr(obj.id)}','kill')">Kill</button>
       </div>
+      ${startBlock && live && !running ? `<div class="qg-note">${escHtml(startBlock)}.</div>` : ''}
     </div>`;
   }
 
