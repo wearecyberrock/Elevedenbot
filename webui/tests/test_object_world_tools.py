@@ -102,7 +102,10 @@ def test_system_view_follows_the_graph_rules():
     m = re.search(r"const SM_K = (\d+);", JS)
     assert m and 22000 <= int(m.group(1)) <= 60000            # Coulomb strength
     step = block("function sysmapStep(rt)")
-    assert "SM_K / (d2 + 100)" in step                          # F = k / (d^2 + 100)
+    assert "smRepel(N, SM_K * a);" in step
+    repel = block("  // Repulsion between the dots: Coulomb", "\n  function sysmapStep")
+    assert "const f = k / (d2 + 100);" in repel                 # F = k / (d^2 + 100), every pair
+    assert "f = (k * m) / (d2 + 100)" in repel                  # the same law for a far group (Phase 7)
     graph = block("function sysmapBuildGraph(obj)", "\n  function sysmapStep")
     assert "Math.cos(ang)" in graph and "rt.pos.get(n.id)" in graph   # polar seeding, stable layout
     draw = block("function sysmapDraw(obj, rt)", "\n  // Frame the whole galaxy")
@@ -123,10 +126,16 @@ def test_system_view_only_animates_when_visible_and_reports_as_text():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 def test_physics_spreads_a_clump_apart():
-    code = "const SM_K = 30000;\n" + _extract("sysmapStep")
+    repel = block("  // Repulsion between the dots: Coulomb", "\n  function sysmapStep")
+    code = "const SM_K = 30000;\n" + repel + _extract("sysmapStep")
+    for count in (40, 1200):                                    # every pair, then the quadtree (Phase 7)
+        _spread(code, count)
+
+
+def _spread(code, count):
     script = code + r"""
 const nodes = [{ id: 'core', x: 0, y: 0, vx: 0, vy: 0, kind: 'core' }];
-for (let i = 0; i < 40; i += 1) nodes.push({ id: 'n' + i, x: Math.cos(i) * 5, y: Math.sin(i) * 5, vx: 0, vy: 0, kind: 'leaf' });
+for (let i = 0; i < COUNT; i += 1) nodes.push({ id: 'n' + i, x: Math.cos(i) * 5, y: Math.sin(i) * 5, vx: 0, vy: 0, kind: 'leaf' });
 const links = nodes.slice(1).map((n) => ({ a: 'core', b: n.id, kind: 'contains' }));
 const rt = { nodes, links, byId: new Map(nodes.map((n) => [n.id, n])), pos: new Map(), alpha: 1 };
 for (let k = 0; k < 400; k += 1) sysmapStep(rt);
@@ -135,7 +144,8 @@ for (let i = 0; i < nodes.length; i += 1) for (let j = i + 1; j < nodes.length; 
   min = Math.min(min, Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y));
 console.log(JSON.stringify({ min, core: [nodes[0].x, nodes[0].y], finite: nodes.every((n) => isFinite(n.x) && isFinite(n.y)) }));
 """
-    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    res = subprocess.run(["node", "-e", script.replace("COUNT", str(count))], capture_output=True, text=True,
+                         timeout=60)
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
     assert out["finite"] and out["core"] == [0, 0]
