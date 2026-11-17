@@ -18402,6 +18402,12 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_booking.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/projects":
+        # Projects (OpenProject · assimilated): work packages, Gantt, dependencies, sprints, roadmap and time logs.
+        from api import world_projects
+        payload, status = world_projects.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/seo":
         # The SEO checks (Open SEO · assimilated): a site audit with its own crawler, one-page checks and Lighthouse.
         from api import world_seo

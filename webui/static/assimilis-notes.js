@@ -8971,6 +8971,358 @@
     report: () => ((recState && recState.videos) || []).slice(0, 20).map((v) => `${v.title} (${v.kind === 'shot' ? 'screenshot' : recTime(v.duration)}), ${(v.stats || {}).views || 0} views, ${(v.comments || []).length} comments${v.public ? ', ' + recLink(v) : ', private'}`).join('\n'),
     mount: (obj) => recLoad().then(() => refreshObjectBody(obj.id))
   };
+  // Projects (OpenProject · assimilated, our own code): projects and sub-projects, work packages with dates and
+  // finish-to-start links, the critical path, sprints with a burndown, versions on a roadmap, time against a budget, and
+  // a CSV export (webui/api/world_projects.py). Separate from the agents' kanban, which has no dates or links.
+  let projState = null, projReady = null;
+  const projBusy = new Set();            // in this page only: never saved with the canvas
+  const PROJ_VIEWS = [['list', 'List'], ['gantt', 'Gantt'], ['team', 'Team'], ['calendar', 'Calendar'], ['board', 'Board'], ['sprint', 'Sprints'], ['roadmap', 'Roadmap'], ['time', 'Time'], ['portfolio', 'All projects']];
+  const PROJ_STATUS = { new: 'New', in_progress: 'In progress', on_hold: 'On hold', done: 'Done', rejected: 'Rejected' };
+  const PROJ_TYPES = { task: 'Task', feature: 'Feature', bug: 'Bug', milestone: 'Milestone' };
+  const PROJ_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  const PROJ_DAY = 86400000;
+  function projLoad(force) {
+    if (!projReady || force) {
+      projReady = assimilisApi('/api/world/projects', { op: 'state' })
+        .then((st) => { projState = st; })
+        .catch((e) => { projState = { projects: [], packages: [], versions: [], sprints: [], times: [], derived: {}, error: e.message || String(e) }; });
+    }
+    return projReady;
+  }
+  function projMs(iso) { const [y, m, d] = String(iso || '').split('-').map(Number); return y ? Date.UTC(y, m - 1, d) : NaN; }
+  function projIso(ms) { return new Date(ms).toISOString().slice(0, 10); }
+  function projToday() { const d = new Date(); return projIso(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); }
+  function projShort(iso) { const ms = projMs(iso); return isNaN(ms) ? '' : new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+  function projWork(p) {
+    const w = (p && p.working_days) || PROJ_DAYS.slice(0, 5), off = new Set((p && p.days_off) || []);
+    return (ms) => w.includes(PROJ_DAYS[(new Date(ms).getUTCDay() + 6) % 7]) && !off.has(projIso(ms));
+  }
+  function projCurrent(obj) {
+    const list = (projState && projState.projects) || [];
+    return list.find((p) => p.id === obj.projId) || list[0] || null;
+  }
+  function projPkgs(p) { return p ? (projState.packages || []).filter((x) => x.project === p.id) : []; }
+  function projFinish(pkg) { return ((projState.derived || {}).finish || {})[pkg.id] || pkg.start || ''; }
+  function projCrit(p) { return new Set((((projState.derived || {}).critical || {})[p.id] || {}).ids || []); }
+  function projName(p) {
+    const chain = [];
+    for (let cur = p, n = 0; cur && n < 8; n++) { chain.unshift(cur.name); cur = (projState.projects || []).find((x) => x.id === cur.parent); }
+    return chain.join(' › ');
+  }
+  function projHours(n) { n = Number(n) || 0; return (Math.round(n * 100) / 100) + ' h'; }
+  function projOptions(list, sel, blank) {
+    return (blank ? `<option value="">${escHtml(blank)}</option>` : '') + list.map(([v, l]) => `<option value="${escHtml(v)}"${v === sel ? ' selected' : ''}>${escHtml(l)}</option>`).join('');
+  }
+  function projListHtml(obj, p, full) {
+    const pkgs = projPkgs(p).slice().sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || a.title.localeCompare(b.title));
+    const crit = projCrit(p), logged = (projState.derived || {}).logged || {};
+    if (!pkgs.length) return '<div class="o-muted">No work packages yet. Add one, give it a start and a length, and link the ones that follow.</div>';
+    return `<div class="proj-scroll"><table class="proj-table"><thead><tr><th>Work package</th><th>Status</th>${full ? '<th>Who</th>' : ''}<th>Start</th><th>Finish</th>${full ? '<th>Estimate</th><th>Logged</th>' : ''}</tr></thead><tbody>
+      ${pkgs.map((x) => `<tr class="${crit.has(x.id) ? 'proj-crit' : ''}"><td><button class="proj-link" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')">${x.type === 'milestone' ? '◆ ' : ''}${escHtml(x.title)}</button>${crit.has(x.id) ? ' <span class="proj-tag">critical</span>' : ''}${x.parent ? ' <span class="o-muted">sub</span>' : ''}</td>
+        <td>${escHtml(PROJ_STATUS[x.status] || x.status)}</td>${full ? `<td>${escHtml(x.assignee || '')}</td>` : ''}<td>${escHtml(projShort(x.start))}</td><td>${escHtml(projShort(projFinish(x)))}</td>
+        ${full ? `<td>${x.estimate != null ? escHtml(projHours(x.estimate)) : ''}</td><td>${logged[x.id] ? escHtml(projHours(logged[x.id])) : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+  }
+  // The Gantt chart: one row per dated package, bars by calendar day with days off shaded, the critical path marked,
+  // milestones as diamonds and each link drawn from the end of one bar to the start of the next. Click a row to edit it.
+  // The team planner is the same chart with a band for each person and their work under it (no link lines).
+  function projGanttHtml(obj, p, full, team) {
+    let pkgs = projPkgs(p).filter((x) => x.start && (!team || (x.status !== 'done' && x.status !== 'rejected')))
+      .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+    if (!pkgs.length) return `<div class="o-muted">${team ? 'Nothing open with a start date: give work packages a start and someone to do them.' : 'Give work packages a start date to see them here.'}</div>`;
+    const heads = [];
+    if (team) {
+      const who = (x) => x.assignee || '';
+      pkgs.sort((a, b) => (who(a) ? 0 : 1) - (who(b) ? 0 : 1) || who(a).localeCompare(who(b)) || a.start.localeCompare(b.start));
+      const out = [];
+      for (const x of pkgs) { if (!out.length || who(out[out.length - 1]) !== who(x)) { heads.push([out.length + heads.length, who(x) || 'Nobody yet']); } out.push(x); }
+      pkgs = out;
+    }
+    const crit = projCrit(p), work = projWork(p), today = projMs(projToday());
+    let lo = Math.min(...pkgs.map((x) => projMs(x.start))), hi = Math.max(...pkgs.map((x) => projMs(projFinish(x))));
+    lo -= PROJ_DAY; hi += 2 * PROJ_DAY;
+    const days = Math.min(730, Math.round((hi - lo) / PROJ_DAY) + 1);
+    const dw = days > 150 ? 5 : days > 60 ? 10 : full ? 24 : 16, lw = full ? 200 : 140, rh = 24, top = 30;
+    const W = lw + days * dw, H = top + (pkgs.length + heads.length) * rh + 6;
+    const x0 = (iso) => lw + Math.round((projMs(iso) - lo) / PROJ_DAY) * dw;
+    const row = new Map();
+    { let h = 0; pkgs.forEach((x, i) => { while (h < heads.length && heads[h][0] <= i + h) h++; row.set(x.id, i + h); }); }
+    const parts = [];
+    for (let i = 0; i < days; i++) {
+      const ms = lo + i * PROJ_DAY, d = new Date(ms), x = lw + i * dw;
+      if (!work(ms)) parts.push(`<rect class="pg-off" x="${x}" y="${top}" width="${dw}" height="${H - top}"/>`);
+      if (d.getUTCDate() === 1 || i === 0) parts.push(`<text class="pg-month" x="${x + 2}" y="12">${escHtml(d.toLocaleDateString([], { month: 'short', year: 'numeric', timeZone: 'UTC' }))}</text>`);
+      if (dw >= 16 || (dw >= 10 && d.getUTCDay() === 1)) parts.push(`<text class="pg-day" x="${x + 2}" y="25">${d.getUTCDate()}</text>`);
+    }
+    if (today >= lo && today <= hi) parts.push(`<line class="pg-today" x1="${x0(projIso(today)) + dw / 2}" x2="${x0(projIso(today)) + dw / 2}" y1="${top - 4}" y2="${H}"/>`);
+    for (const [r, name] of heads) parts.push(`<rect class="pg-band" x="0" y="${top + r * rh}" width="${W}" height="${rh}"/><text class="pg-who" x="4" y="${top + r * rh + 16}">${escHtml(name)}</text>`);
+    pkgs.forEach((x) => {
+      const y = top + row.get(x.id) * rh, sx = x0(x.start), ex = x0(projFinish(x)) + dw, cls = crit.has(x.id) ? ' pg-crit' : '';
+      const tip = `${x.title}: ${projShort(x.start)} to ${projShort(projFinish(x))}${crit.has(x.id) ? ' (critical)' : ''}`;
+      parts.push(`<g class="pg-row" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')"><title>${escHtml(tip)}</title>
+        <text class="pg-label" x="4" y="${y + 16}">${escHtml(x.title.length > (full ? 30 : 20) ? x.title.slice(0, full ? 29 : 19) + '…' : x.title)}</text>
+        ${x.type === 'milestone' ? `<polygon class="pg-ms${cls}" points="${sx + dw / 2},${y + 4} ${sx + dw / 2 + 8},${y + 12} ${sx + dw / 2},${y + 20} ${sx + dw / 2 - 8},${y + 12}"/>`
+          : `<rect class="pg-bar${cls}${x.status === 'done' ? ' pg-done' : ''}" x="${sx + 1}" y="${y + 5}" width="${Math.max(3, ex - sx - 2)}" height="${rh - 10}" rx="3"/>`}</g>`);
+    });
+    for (const x of team ? [] : pkgs) {
+      for (const l of x.predecessors || []) {
+        const q = pkgs.find((z) => z.id === l.id);
+        if (!q) continue;
+        const ax = q.type === 'milestone' ? x0(q.start) + dw / 2 + 8 : x0(projFinish(q)) + dw - 1, ay = top + row.get(q.id) * rh + 12;
+        const bx = x.type === 'milestone' ? x0(x.start) + dw / 2 - 8 : x0(x.start) + 1, by = top + row.get(x.id) * rh + 12, mx = Math.max(ax + 6, bx - 6);
+        parts.push(`<path class="pg-dep${crit.has(x.id) && crit.has(q.id) ? ' pg-crit' : ''}" d="M${ax} ${ay} H${mx} V${by} H${bx}"/><polygon class="pg-head" points="${bx},${by} ${bx - 5},${by - 3} ${bx - 5},${by + 3}"/>`);
+      }
+    }
+    const label = team ? `Team planner: open work for ${heads.length} ${heads.length === 1 ? 'person' : 'people'}, ${pkgs.length} work packages. The board view has the same packages as text.` : `Gantt chart of ${pkgs.length} work packages from ${projShort(projIso(lo + PROJ_DAY))} to ${projShort(projIso(hi - 2 * PROJ_DAY))}; ${crit.size} on the critical path. The list view has the same packages as text.`;
+    return `<div class="proj-gantt"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${escHtml(label)}">${parts.join('')}</svg></div>
+      <div class="o-muted proj-key"><span class="proj-sw pg-k-bar"></span> work <span class="proj-sw pg-k-crit"></span> critical path (no slack) ◆ milestone; shaded days are days off.</div>`;
+  }
+  function projCalendarHtml(obj, p) {
+    const month = /^\d{4}-\d{2}$/.test(obj.projMonth || '') ? obj.projMonth : projToday().slice(0, 7);
+    const first = projMs(month + '-01'), work = projWork(p);
+    const start = first - ((new Date(first).getUTCDay() + 6) % 7) * PROJ_DAY;
+    const pkgs = projPkgs(p).filter((x) => x.start);
+    const step = (n) => { const d = new Date(first); d.setUTCMonth(d.getUTCMonth() + n); return projIso(d.getTime()).slice(0, 7); };
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const ms = start + i * PROJ_DAY, iso = projIso(ms), on = pkgs.filter((x) => x.start <= iso && iso <= projFinish(x) && (work(ms) || x.type === 'milestone'));
+      cells.push(`<div class="proj-cell${iso.slice(0, 7) !== month ? ' proj-out' : ''}${work(ms) ? '' : ' proj-offday'}${iso === projToday() ? ' proj-now' : ''}"><span class="proj-date">${new Date(ms).getUTCDate()}</span>
+        ${on.slice(0, 3).map((x) => `<button class="proj-chip" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')">${x.type === 'milestone' ? '◆ ' : ''}${escHtml(x.title)}</button>`).join('')}${on.length > 3 ? `<span class="o-muted">+${on.length - 3} more</span>` : ''}</div>`);
+    }
+    return `<div class="book-row"><button class="o-btn" aria-label="Month before" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projMonth','${jsStr(step(-1))}')">‹</button>
+      <b>${escHtml(new Date(first).toLocaleDateString([], { month: 'long', year: 'numeric', timeZone: 'UTC' }))}</b>
+      <button class="o-btn" aria-label="Month after" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projMonth','${jsStr(step(1))}')">›</button>
+      <button class="o-btn" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projMonth','')">This month</button></div>
+      <div class="proj-cal"><div class="proj-head">Mon</div><div class="proj-head">Tue</div><div class="proj-head">Wed</div><div class="proj-head">Thu</div><div class="proj-head">Fri</div><div class="proj-head">Sat</div><div class="proj-head">Sun</div>${cells.join('')}</div>`;
+  }
+  function projStatusSelect(obj, x) {
+    return `<select class="ppu-select" aria-label="Status of ${escHtml(x.title)}" onchange="AssimilisWorld.projStatus('${jsStr(obj.id)}','${jsStr(x.id)}',this.value)">${projOptions(Object.entries(PROJ_STATUS), x.status)}</select>`;
+  }
+  function projBoardHtml(obj, p, full) {
+    const sprints = (projState.sprints || []).filter((s) => s.project === p.id);
+    const only = sprints.find((s) => s.id === obj.projBoardSprint);
+    const pkgs = projPkgs(p).filter((x) => !only || x.sprint === only.id), cols = Object.keys(PROJ_STATUS).filter((s) => full || s !== 'rejected');
+    return `${sprints.length ? `<div class="book-row"><label class="book-check">Show <select class="ppu-select" onchange="AssimilisWorld.projSet('${jsStr(obj.id)}','projBoardSprint',this.value)">${projOptions(sprints.map((s) => [s.id, s.name]), only && only.id, 'Every work package')}</select></label></div>` : ''}
+      <div class="proj-board">${cols.map((s) => {
+      const here = pkgs.filter((x) => x.status === s);
+      return `<div class="proj-col"><b>${escHtml(PROJ_STATUS[s])} <span class="o-muted">${here.length}</span></b>
+        ${here.map((x) => `<div class="proj-card"><button class="proj-link" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')">${escHtml(x.title)}</button>
+          <span class="o-muted">${escHtml([PROJ_TYPES[x.type], x.assignee, x.start ? projShort(x.start) : ''].filter(Boolean).join(' · '))}</span>${projStatusSelect(obj, x)}</div>`).join('')}</div>`;
+    }).join('')}</div>`;
+  }
+  function projBurnSvg(points) {
+    if (!points || points.length < 2) return '';
+    const W = 420, H = 150, l = 34, b = 22, max = Math.max(1, ...points.map((x) => Math.max(x.remaining, x.ideal)));
+    const px = (i) => l + (i * (W - l - 8)) / (points.length - 1), py = (v) => 8 + (1 - v / max) * (H - b - 8);
+    const line = (k) => points.map((x, i) => `${px(i).toFixed(1)},${py(x[k]).toFixed(1)}`).join(' ');
+    const today = projToday(), ti = points.findIndex((x) => x.day === today);
+    return `<svg class="proj-burn" viewBox="0 0 ${W} ${H}" role="img" aria-label="Burndown: ${escHtml(String(points[0].remaining))} hours at the start, ${escHtml(String(points[points.length - 1].remaining))} left at the end">
+      <line class="pb-axis" x1="${l}" y1="${H - b}" x2="${W - 8}" y2="${H - b}"/><line class="pb-axis" x1="${l}" y1="8" x2="${l}" y2="${H - b}"/>
+      <text class="pb-text" x="${l - 4}" y="12" text-anchor="end">${escHtml(String(Math.round(max)))}h</text><text class="pb-text" x="${l - 4}" y="${H - b}" text-anchor="end">0</text>
+      <text class="pb-text" x="${l}" y="${H - 6}">${escHtml(projShort(points[0].day))}</text><text class="pb-text" x="${W - 8}" y="${H - 6}" text-anchor="end">${escHtml(projShort(points[points.length - 1].day))}</text>
+      ${ti >= 0 ? `<line class="pg-today" x1="${px(ti)}" x2="${px(ti)}" y1="8" y2="${H - b}"/>` : ''}
+      <polyline class="pb-ideal" points="${line('ideal')}"/><polyline class="pb-left" points="${line('remaining')}"/></svg>
+      <div class="o-muted proj-key"><span class="proj-sw pb-k-left"></span> hours left <span class="proj-sw pb-k-ideal"></span> ideal line</div>`;
+  }
+  function projSprintHtml(obj, p) {
+    const sprints = (projState.sprints || []).filter((s) => s.project === p.id).sort((a, b) => a.start.localeCompare(b.start));
+    const sel = sprints.find((s) => s.id === obj.projSprintId) || sprints.find((s) => s.start <= projToday() && projToday() <= s.end) || sprints[sprints.length - 1];
+    const pkgs = projPkgs(p), id = (f) => `proj-s${f}-${obj.id}`;
+    const inSprint = sel ? pkgs.filter((x) => x.sprint === sel.id) : [];
+    const backlog = pkgs.filter((x) => !x.sprint && x.status !== 'done' && x.status !== 'rejected');
+    return `${sprints.length ? `<div class="book-row"><select class="ppu-select" aria-label="Sprint" onchange="AssimilisWorld.projSet('${jsStr(obj.id)}','projSprintId',this.value)">${projOptions(sprints.map((s) => [s.id, `${s.name} (${projShort(s.start)} to ${projShort(s.end)})`]), sel && sel.id)}</select>
+        ${sel ? `<button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','sprint_delete','${jsStr(sel.id)}')">Delete sprint</button>` : ''}</div>` : '<div class="o-muted">No sprints yet.</div>'}
+      ${sel ? projBurnSvg(((projState.derived || {}).burndown || {})[sel.id]) : ''}
+      ${sel ? `<div class="book-list"><b>In this sprint</b>${inSprint.length ? inSprint.map((x) => `<div class="proj-card"><button class="proj-link" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')">${escHtml(x.title)}</button>
+        <span class="o-muted">${x.estimate != null ? escHtml(projHours(x.estimate)) : 'no estimate'}</span>${projStatusSelect(obj, x)}
+        <button class="o-btn" onclick="AssimilisWorld.projSprintMove('${jsStr(obj.id)}','${jsStr(x.id)}','')">Back to backlog</button></div>`).join('') : '<div class="o-muted">Nothing yet: add from the backlog.</div>'}</div>` : ''}
+      <div class="book-list"><b>Backlog</b>${backlog.length ? backlog.map((x) => `<div class="proj-card"><span>${escHtml(x.title)}</span><span class="o-muted">${x.estimate != null ? escHtml(projHours(x.estimate)) : 'no estimate'}</span>
+        ${sel ? `<button class="o-btn" onclick="AssimilisWorld.projSprintMove('${jsStr(obj.id)}','${jsStr(x.id)}','${jsStr(sel.id)}')">Add to ${escHtml(sel.name)}</button>` : ''}</div>`).join('') : '<div class="o-muted">The backlog is empty.</div>'}</div>
+      <details class="proj-new"><summary>New sprint</summary><div class="book-row"><label>Name <input class="o-input" id="${id('name')}" maxlength="120" placeholder="Sprint ${sprints.length + 1}"></label>
+        <label>Start <input class="o-input" type="date" id="${id('start')}" value="${escHtml(projToday())}"></label><label>End <input class="o-input" type="date" id="${id('end')}"></label>
+        <button class="o-btn go" onclick="AssimilisWorld.projNewSprint('${jsStr(obj.id)}')">Add sprint</button></div></details>`;
+  }
+  function projRoadmapHtml(obj, p) {
+    const vers = (projState.versions || []).filter((v) => v.project === p.id).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+    const road = new Map((((projState.derived || {}).roadmap) || []).map((r) => [r.id, r])), id = (f) => `proj-v${f}-${obj.id}`;
+    return `<div class="book-list">${vers.length ? vers.map((v) => {
+      const r = road.get(v.id) || { packages: 0, closed: 0, progress: 0 };
+      const pkgs = projPkgs(p).filter((x) => x.version === v.id);
+      return `<div class="proj-version"><div class="book-row"><b>${escHtml(v.name)}</b><span class="o-muted">${v.due ? 'due ' + escHtml(projShort(v.due)) : 'no due date'} · ${escHtml(v.status)}</span>
+        <button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','version_delete','${jsStr(v.id)}')">Delete</button></div>
+        <div class="proj-bar" role="img" aria-label="${r.closed} of ${r.packages} closed"><span style="width:${Number(r.progress) || 0}%"></span></div>
+        <div class="o-muted">${r.closed} of ${r.packages} closed (${Number(r.progress) || 0}%)${pkgs.length ? ': ' + pkgs.map((x) => escHtml(x.title) + (x.status === 'done' ? ' ✓' : '')).join(', ') : ''}</div></div>`;
+    }).join('') : '<div class="o-muted">No versions yet. A version is a release: give work packages a version to see its progress here.</div>'}</div>
+      <details class="proj-new"><summary>New version</summary><div class="book-row"><label>Name <input class="o-input" id="${id('name')}" maxlength="120" placeholder="1.0"></label>
+        <label>Due <input class="o-input" type="date" id="${id('due')}"></label><button class="o-btn go" onclick="AssimilisWorld.projNewVersion('${jsStr(obj.id)}')">Add version</button></div></details>`;
+  }
+  function projTimeHtml(obj, p) {
+    const pkgs = projPkgs(p), b = ((projState.derived || {}).budgets || {})[p.id] || {}, id = (f) => `proj-t${f}-${obj.id}`;
+    const times = (projState.times || []).filter((t) => t.project === p.id).sort((a, c) => c.date.localeCompare(a.date)).slice(0, 60);
+    const title = new Map(pkgs.map((x) => [x.id, x.title]));
+    const money = (n) => (p.currency ? p.currency + ' ' : '') + (Math.round(n * 100) / 100).toLocaleString();
+    return `<div class="proj-budget"><b>${escHtml(projHours(b.logged))} logged</b> of ${escHtml(projHours(b.estimate))} estimated${p.budget ? ` · budget ${escHtml(projHours(p.budget))} (${Number(b.used) || 0}% used)` : ''}${b.cost != null ? ` · cost ${escHtml(money(b.cost))}` : ''}
+        ${p.budget ? `<div class="proj-bar${(b.used || 0) > 100 ? ' proj-over' : ''}" role="img" aria-label="${Number(b.used) || 0}% of the hour budget used"><span style="width:${Math.min(100, Number(b.used) || 0)}%"></span></div>` : ''}</div>
+      ${pkgs.length ? `<div class="book-row"><select class="ppu-select" id="${id('pkg')}" aria-label="Work package">${projOptions(pkgs.map((x) => [x.id, x.title]), obj.projPkgId)}</select>
+        <input class="o-input proj-narrow" type="date" id="${id('date')}" aria-label="Day" value="${escHtml(projToday())}">
+        <input class="o-input proj-narrow" type="number" id="${id('hours')}" aria-label="Hours" min="0.25" max="24" step="0.25" placeholder="Hours">
+        <input class="o-input proj-narrow" id="${id('who')}" aria-label="Who" maxlength="80" placeholder="Who" value="${escHtml(obj.projWho || '')}">
+        <input class="o-input" id="${id('note')}" aria-label="What was done" maxlength="300" placeholder="What was done">
+        <button class="o-btn go" onclick="AssimilisWorld.projLogTime('${jsStr(obj.id)}')">Log time</button></div>` : '<div class="o-muted">Add a work package to log time on it.</div>'}
+      ${projSheetHtml(obj, p)}
+      <div class="book-list">${times.length ? times.map((t) => `<div class="proj-card"><span>${escHtml(projShort(t.date))} · <b>${escHtml(projHours(t.hours))}</b> · ${escHtml(title.get(t.package) || '')}${t.who ? ' · ' + escHtml(t.who) : ''}${t.note ? ' · ' + escHtml(t.note) : ''}</span>
+        <button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','time_delete','${jsStr(t.id)}')">Delete</button></div>`).join('') : '<div class="o-muted">No time logged yet.</div>'}</div>`;
+  }
+  // The timesheet: hours per person per day for one week (Monday first), from the time entries.
+  function projSheetHtml(obj, p) {
+    const today = projMs(projToday()), monday = /^\d{4}-\d{2}-\d{2}$/.test(obj.projWeek || '') ? projMs(obj.projWeek) : today - ((new Date(today).getUTCDay() + 6) % 7) * PROJ_DAY;
+    const days = [...Array(7)].map((_, i) => projIso(monday + i * PROJ_DAY)), end = days[6];
+    const times = (projState.times || []).filter((t) => t.project === p.id && t.date >= days[0] && t.date <= end);
+    const people = [...new Set(times.map((t) => t.who || 'Not named'))].sort();
+    const sum = (who, d) => times.filter((t) => (t.who || 'Not named') === who && (!d || t.date === d)).reduce((n, t) => n + Number(t.hours || 0), 0);
+    const cell = (n) => (n ? escHtml(String(Math.round(n * 100) / 100)) : '');
+    return `<div class="proj-sheet"><div class="book-row"><b>Timesheet</b>
+        <button class="o-btn" aria-label="Week before" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projWeek','${jsStr(projIso(monday - 7 * PROJ_DAY))}')">‹</button>
+        <span>${escHtml(projShort(days[0]))} to ${escHtml(projShort(end))}</span>
+        <button class="o-btn" aria-label="Week after" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projWeek','${jsStr(projIso(monday + 7 * PROJ_DAY))}')">›</button></div>
+      ${people.length ? `<div class="proj-scroll"><table class="proj-table"><thead><tr><th>Who</th>${days.map((d) => `<th>${escHtml(new Date(projMs(d)).toLocaleDateString([], { weekday: 'short', timeZone: 'UTC' }))} ${new Date(projMs(d)).getUTCDate()}</th>`).join('')}<th>Week</th></tr></thead>
+        <tbody>${people.map((w) => `<tr><td>${escHtml(w)}</td>${days.map((d) => `<td>${cell(sum(w, d))}</td>`).join('')}<td><b>${cell(sum(w))}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="o-muted">No time logged this week.</div>'}</div>`;
+  }
+  function projPortfolioHtml(obj) {
+    const port = (projState.derived || {}).portfolio || {}, bud = (projState.derived || {}).budgets || {};
+    const list = (projState.projects || []).slice().sort((a, b) => projName(a).localeCompare(projName(b)));
+    return `<div class="proj-scroll"><table class="proj-table"><thead><tr><th>Project</th><th>Done</th><th>Late</th><th>Next milestone</th><th>Dates</th><th>Hours</th></tr></thead><tbody>
+      ${list.map((z) => { const r = port[z.id] || {}, b = bud[z.id] || {};
+        return `<tr><td><button class="proj-link" onclick="AssimilisWorld.projOpen('${jsStr(obj.id)}','${jsStr(z.id)}')">${escHtml(projName(z))}</button></td>
+        <td><div class="proj-bar" role="img" aria-label="${Number(r.progress) || 0}% done"><span style="width:${Number(r.progress) || 0}%"></span></div><span class="o-muted">${Number(r.closed) || 0} of ${Number(r.packages) || 0}</span></td>
+        <td>${r.late ? `<span class="proj-late">${Number(r.late)}</span>` : '0'}</td>
+        <td>${r.next_milestone ? `${escHtml(r.next_milestone.title)}, ${escHtml(projShort(r.next_milestone.date))}` : ''}</td>
+        <td>${r.start ? `${escHtml(projShort(r.start))} to ${escHtml(projShort(r.finish))}` : ''}</td>
+        <td>${escHtml(projHours(b.logged))}${z.budget ? ` of ${escHtml(projHours(z.budget))}` : ''}</td></tr>`; }).join('')}</tbody></table></div>
+      <div class="o-muted">Late means not done and its finish date has passed.</div>`;
+  }
+  function projPkgEditor(obj, p, x) {
+    const id = (f) => `proj-p${f}-${obj.id}`, pkgs = projPkgs(p);
+    const others = pkgs.filter((z) => z.id !== x.id);
+    const vers = (projState.versions || []).filter((v) => v.project === p.id), sprints = (projState.sprints || []).filter((s) => s.project === p.id);
+    const follows = (x.predecessors || []).map((l) => [l, pkgs.find((z) => z.id === l.id)]).filter(([, q]) => q);
+    return `<div class="book-edit proj-edit"><label>Title <input class="o-input" id="${id('title')}" maxlength="200" value="${escHtml(x.title)}"></label>
+      <div class="book-row"><label>Type <select class="ppu-select" id="${id('type')}">${projOptions(Object.entries(PROJ_TYPES), x.type)}</select></label>
+        <label>Status <select class="ppu-select" id="${id('status')}">${projOptions(Object.entries(PROJ_STATUS), x.status)}</select></label>
+        <label>Priority <select class="ppu-select" id="${id('priority')}">${projOptions([['low', 'Low'], ['normal', 'Normal'], ['high', 'High'], ['immediate', 'Immediate']], x.priority)}</select></label>
+        <label>Who <input class="o-input" id="${id('assignee')}" maxlength="80" value="${escHtml(x.assignee || '')}"></label></div>
+      <div class="book-row"><label>Start <input class="o-input" type="date" id="${id('start')}" value="${escHtml(x.start || '')}"></label>
+        <label>Working days <input class="o-input" type="number" min="1" max="1000" id="${id('duration')}" value="${escHtml(String(x.duration || 1))}"${x.type === 'milestone' ? ' disabled' : ''}></label>
+        <label>Estimate (hours) <input class="o-input" type="number" min="0" step="0.25" id="${id('estimate')}" value="${x.estimate != null ? escHtml(String(x.estimate)) : ''}"></label>
+        <span class="o-muted">finishes ${escHtml(projShort(projFinish(x)) || '·')}</span>
+        <label class="book-check"><input type="checkbox" id="${id('manual')}"${x.manual ? ' checked' : ''}> Keep my dates (never moved by what it follows)</label></div>
+      <div class="book-row"><label>Version <select class="ppu-select" id="${id('version')}">${projOptions(vers.map((v) => [v.id, v.name]), x.version, 'None')}</select></label>
+        <label>Sprint <select class="ppu-select" id="${id('sprint')}">${projOptions(sprints.map((s) => [s.id, s.name]), x.sprint, 'Backlog')}</select></label>
+        <label>Part of <select class="ppu-select" id="${id('parent')}">${projOptions(others.map((z) => [z.id, z.title]), x.parent, 'Nothing')}</select></label></div>
+      <label>Notes <textarea class="o-input" id="${id('description')}" rows="3" maxlength="8000">${escHtml(x.description || '')}</textarea></label>
+      <div class="proj-follows"><b>Starts after</b>${follows.length ? follows.map(([l, q]) => `<span class="proj-chip">${escHtml(q.title)}${l.lag ? ` + ${escHtml(String(l.lag))} d` : ''}
+          <button class="o-btn" aria-label="Stop following ${escHtml(q.title)}" onclick="AssimilisWorld.projUnlink('${jsStr(obj.id)}','${jsStr(q.id)}','${jsStr(x.id)}')">×</button></span>`).join('') : ' <span class="o-muted">nothing</span>'}
+        ${others.length ? `<div class="book-row"><select class="ppu-select" id="${id('after')}" aria-label="Starts after">${projOptions(others.map((z) => [z.id, z.title]), '')}</select>
+          <input class="o-input proj-narrow" type="number" min="0" max="365" id="${id('lag')}" aria-label="Days of lag" placeholder="Lag (days)">
+          <button class="o-btn" onclick="AssimilisWorld.projLink('${jsStr(obj.id)}','${jsStr(x.id)}')">Add</button></div>` : ''}</div>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.projSavePkg('${jsStr(obj.id)}')">Save</button>
+        <button class="o-btn" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','')">Close</button>
+        <button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','package_delete','${jsStr(x.id)}')">Delete</button></div></div>`;
+  }
+  function projProjectEditor(obj, p) {
+    const id = (f) => `proj-j${f}-${obj.id}`, list = (projState.projects || []).filter((z) => !p || z.id !== p.id);
+    const days = (p && p.working_days) || PROJ_DAYS.slice(0, 5);
+    return `<div class="book-edit proj-edit"><label>Project name <input class="o-input" id="${id('name')}" maxlength="120" value="${escHtml(p ? p.name : '')}"></label>
+      <div class="book-row"><label>Part of <select class="ppu-select" id="${id('parent')}">${projOptions(list.map((z) => [z.id, projName(z)]), p && p.parent, 'No parent')}</select></label>
+        <label>Hour budget <input class="o-input" type="number" min="0" id="${id('budget')}" value="${p && p.budget != null ? escHtml(String(p.budget)) : ''}"></label>
+        <label>Rate per hour <input class="o-input" type="number" min="0" step="0.01" id="${id('rate')}" value="${p && p.rate != null ? escHtml(String(p.rate)) : ''}"></label>
+        <label>Currency <input class="o-input proj-narrow" id="${id('currency')}" maxlength="8" value="${escHtml((p && p.currency) || '')}" placeholder="GBP"></label></div>
+      <fieldset class="book-hours"><legend>Working days</legend>${PROJ_DAYS.map((d) => `<label class="book-check"><input type="checkbox" id="${id('d-' + d)}"${days.includes(d) ? ' checked' : ''}> ${d[0].toUpperCase() + d.slice(1)}</label>`).join('')}</fieldset>
+      <label>Days off: holidays, one date a line (2026-12-25) <textarea class="o-input" id="${id('off')}" rows="2">${escHtml(((p && p.days_off) || []).join('\n'))}</textarea></label>
+      <label>About <textarea class="o-input" id="${id('description')}" rows="2" maxlength="4000">${escHtml((p && p.description) || '')}</textarea></label>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.projSaveProject('${jsStr(obj.id)}','${jsStr(p ? p.id : '')}')">Save</button>
+        <button class="o-btn" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projEditing','')">Close</button>
+        ${p ? `<button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','project_delete','${jsStr(p.id)}')">Delete project</button>` : ''}</div></div>`;
+  }
+  function projHtml(obj, spec, full) {
+    if (!projState) return '<div class="o-muted">Loading the projects…</div>';
+    const owner = !businessCtx || businessCtx.owner;
+    const p = projCurrent(obj), view = PROJ_VIEWS.some(([v]) => v === obj.projView) ? obj.projView : 'list';
+    const pkg = p && projPkgs(p).find((x) => x.id === obj.projPkgId);
+    const busy = projBusy.has(obj.id);
+    const body = !p ? '' : view === 'portfolio' ? projPortfolioHtml(obj) : view === 'gantt' ? projGanttHtml(obj, p, full) : view === 'team' ? projGanttHtml(obj, p, full, true) : view === 'calendar' ? projCalendarHtml(obj, p) : view === 'board' ? projBoardHtml(obj, p, full)
+      : view === 'sprint' ? projSprintHtml(obj, p) : view === 'roadmap' ? projRoadmapHtml(obj, p) : view === 'time' ? projTimeHtml(obj, p) : projListHtml(obj, p, full);
+    return `<div class="proj${full ? ' proj-full' : ''}">
+      ${projState.error ? `<div class="plug-err">${escHtml(projState.error)}</div>` : ''}
+      ${obj.projError ? `<div class="plug-err">${escHtml(obj.projError)}</div>` : ''}
+      <div class="book-row">${(projState.projects || []).length ? `<select class="ppu-select" aria-label="Project" onchange="AssimilisWorld.projSet('${jsStr(obj.id)}','projId',this.value)">${projOptions((projState.projects || []).map((z) => [z.id, projName(z)]), p && p.id)}</select>
+        <button class="o-btn" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projEditing','project')">Edit project</button>` : '<span class="o-muted">No projects yet.</span>'}
+        <button class="o-btn" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projEditing','new')">+ Project</button></div>
+      ${obj.projEditing === 'new' ? projProjectEditor(obj, null) : obj.projEditing === 'project' && p ? projProjectEditor(obj, p) : ''}
+      ${p ? `<div class="proj-views" role="tablist" aria-label="View">${PROJ_VIEWS.map(([v, l]) => `<button class="o-btn${v === view ? ' on' : ''}" role="tab" aria-selected="${v === view}" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projView','${jsStr(v)}')">${l}</button>`).join('')}</div>
+      <div class="book-row"><button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.projNewPkg('${jsStr(obj.id)}')">+ Work package</button>
+        <button class="o-btn" ${busy ? 'disabled' : ''} title="Move every package that starts before what it follows has finished" onclick="AssimilisWorld.projSchedule('${jsStr(obj.id)}')">Reschedule</button>
+        <button class="o-btn" onclick="AssimilisWorld.projExport('${jsStr(obj.id)}')">Export CSV</button></div>
+      ${pkg ? projPkgEditor(obj, p, pkg) : ''}${body}` : ''}
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8080')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function projCall(obj, body, okMsg) {
+    projBusy.add(obj.id);
+    obj.projError = '';
+    try {
+      const r = await assimilisApi('/api/world/projects', body);
+      if (r && r.state) { projState = r.state; projReady = Promise.resolve(); } else await projLoad(true);
+      const moved = body.op !== 'schedule' && r && r.moved && r.moved.length ? `Moved ${r.moved.length} work package${r.moved.length === 1 ? '' : 's'} after what ${r.moved.length === 1 ? 'it follows' : 'they follow'}` : '';
+      const msg = okMsg ? (typeof okMsg === 'function' ? okMsg(r) : okMsg) : '';
+      if (msg || moved) toast([msg, moved].filter(Boolean).join('. '));
+      return r;
+    } catch (e) {
+      obj.projError = e.message || String(e);
+      return null;
+    } finally {
+      projBusy.delete(obj.id);
+      state.objects.filter((o) => o.pluginId === 'openproject').forEach((o) => refreshObjectBody(o.id));
+    }
+  }
+  function projVal(obj, f) { const el = document.getElementById(`proj-${f}-${obj.id}`); return el ? el.value : ''; }
+  async function projSavePkg(objId) {
+    const obj = getObject(objId), p = obj && projCurrent(obj);
+    const x = p && projPkgs(p).find((z) => z.id === obj.projPkgId);
+    if (!x) return;
+    const v = (f) => projVal(obj, 'p' + f);
+    await projCall(obj, { op: 'package_save', package: { id: x.id, title: v('title'), type: v('type'), status: v('status'), priority: v('priority'),
+      assignee: v('assignee'), start: v('start'), duration: v('duration'), estimate: v('estimate'), version: v('version'), sprint: v('sprint'),
+      parent: v('parent'), description: v('description'), manual: !!(document.getElementById(`proj-pmanual-${obj.id}`) || {}).checked } }, 'Saved');
+  }
+  async function projSaveProject(objId, projectId) {
+    const obj = getObject(objId); if (!obj) return;
+    const v = (f) => projVal(obj, 'j' + f);
+    const r = await projCall(obj, { op: 'project_save', project: { id: projectId || undefined, name: v('name'), parent: v('parent'), budget: v('budget'),
+      rate: v('rate'), currency: v('currency'), description: v('description'), days_off: v('off'),
+      working_days: PROJ_DAYS.filter((d) => (document.getElementById(`proj-jd-${d}-${obj.id}`) || {}).checked) } }, 'Saved');
+    if (r && r.project) { obj.projId = r.project.id; obj.projEditing = ''; refreshObjectBody(objId); saveWorld(); }
+  }
+  async function projExport(objId) {
+    const obj = getObject(objId), p = obj && projCurrent(obj); if (!p) return;
+    const r = await projCall(obj, { op: 'export', project: p.id });
+    if (!r || typeof r.csv !== 'string') return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv' }));
+    a.download = (p.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'project') + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  PLUG_NATIVE.projects = {
+    html: projHtml,
+    report: (obj) => {
+      const p = projState && projCurrent(obj); if (!p) return '';
+      const crit = projCrit(p);
+      return [`Project ${projName(p)}`].concat(projPkgs(p).slice(0, 60).map((x) => `${x.title} (${PROJ_STATUS[x.status] || x.status}${x.start ? `, ${x.start} to ${projFinish(x)}` : ''}${crit.has(x.id) ? ', critical' : ''}${x.assignee ? ', ' + x.assignee : ''})`)).join('\n');
+    },
+    mount: (obj) => projLoad().then(() => refreshObjectBody(obj.id))
+  };
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -19629,6 +19981,68 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     bookSave(objId) { return bookSave(objId); },
     bookSet(objId, bookingId, status) { const o = getObject(objId); if (o && ['confirmed', 'declined', 'cancelled'].includes(status)) bookCall(o, { op: 'set_booking', id: bookingId, status }, { confirmed: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }[status]); },
     bookCopy(objId, typeId) { return bookCopy(objId, typeId); },
+    // Projects (OpenProject · assimilated)
+    projSet(objId, field, v) {
+      const o = getObject(objId); if (!o) return;
+      v = String(v || '');
+      if (field === 'projId') { o.projId = v; o.projPkgId = ''; o.projEditing = ''; o.projSprintId = ''; }
+      else if (field === 'projView' && PROJ_VIEWS.some(([x]) => x === v)) o.projView = v;
+      else if (field === 'projMonth' && (v === '' || /^\d{4}-\d{2}$/.test(v))) o.projMonth = v;
+      else if (field === 'projSprintId') o.projSprintId = v;
+      else if (field === 'projBoardSprint') o.projBoardSprint = v;
+      else if (field === 'projWeek' && (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v))) o.projWeek = v;
+      else if (field === 'projEditing' && ['', 'new', 'project'].includes(v)) o.projEditing = v;
+      else return;
+      o.projError = ''; refreshObjectBody(objId); saveWorld();
+    },
+    projOpen(objId, projectId) { const o = getObject(objId); if (!o) return; o.projId = String(projectId || ''); o.projView = 'list'; o.projPkgId = ''; o.projEditing = ''; refreshObjectBody(objId); saveWorld(); },
+    projPick(objId, pkgId) { const o = getObject(objId); if (!o) return; o.projPkgId = o.projPkgId === pkgId ? '' : String(pkgId || ''); o.projError = ''; refreshObjectBody(objId); saveWorld(); },
+    async projNewPkg(objId) {
+      const o = getObject(objId), p = o && projCurrent(o); if (!p) return;
+      const r = await projCall(o, { op: 'package_save', package: { project: p.id, title: 'New work package', start: projToday(), duration: 1 } }, 'Added: give it a title and dates');
+      if (r && r.package) { o.projPkgId = r.package.id; refreshObjectBody(objId); saveWorld(); }
+    },
+    projSavePkg(objId) { return projSavePkg(objId); },
+    projSaveProject(objId, projectId) { return projSaveProject(objId, projectId); },
+    projStatus(objId, pkgId, status) { const o = getObject(objId); if (o && PROJ_STATUS[status]) projCall(o, { op: 'package_save', package: { id: pkgId, status } }); },
+    projSprintMove(objId, pkgId, sprintId) { const o = getObject(objId); if (o) projCall(o, { op: 'package_save', package: { id: pkgId, sprint: sprintId || null } }, sprintId ? 'Added to the sprint' : 'Back in the backlog'); },
+    projLink(objId, pkgId) {
+      const o = getObject(objId); if (!o) return;
+      const from = projVal(o, 'pafter'); if (!from) return;
+      projCall(o, { op: 'link', from, to: pkgId, lag: projVal(o, 'plag') || 0 }, 'Linked');
+    },
+    projUnlink(objId, from, to) { const o = getObject(objId); if (o) projCall(o, { op: 'unlink', from, to }); },
+    projSchedule(objId) {
+      const o = getObject(objId), p = o && projCurrent(o); if (!p) return;
+      projCall(o, { op: 'schedule', project: p.id }, (r) => (r && r.moved && r.moved.length) ? `Moved ${r.moved.length} work package${r.moved.length === 1 ? '' : 's'} after what they follow` : 'Nothing needed moving');
+    },
+    projNewSprint(objId) {
+      const o = getObject(objId), p = o && projCurrent(o); if (!p) return;
+      const n = (projState.sprints || []).filter((s) => s.project === p.id).length + 1;
+      projCall(o, { op: 'sprint_save', sprint: { project: p.id, name: projVal(o, 'sname') || `Sprint ${n}`, start: projVal(o, 'sstart'), end: projVal(o, 'send') } }, 'Sprint added')
+        .then((r) => { if (r && r.sprint) { o.projSprintId = r.sprint.id; refreshObjectBody(objId); saveWorld(); } });
+    },
+    projNewVersion(objId) {
+      const o = getObject(objId), p = o && projCurrent(o); if (!p) return;
+      projCall(o, { op: 'version_save', version: { project: p.id, name: projVal(o, 'vname'), due: projVal(o, 'vdue') } }, 'Version added');
+    },
+    projLogTime(objId) {
+      const o = getObject(objId); if (!o) return;
+      o.projWho = projVal(o, 'twho').slice(0, 80);
+      projCall(o, { op: 'time_log', time: { package: projVal(o, 'tpkg'), date: projVal(o, 'tdate'), hours: projVal(o, 'thours'), who: o.projWho, note: projVal(o, 'tnote') } }, 'Time logged');
+      saveWorld();
+    },
+    async projDelete(objId, op, id) {
+      const o = getObject(objId); if (!o) return;
+      const ask = { package_delete: 'Delete this work package and its time entries?', project_delete: 'Delete this project, with its work packages, sprints, versions and time?',
+        sprint_delete: 'Delete this sprint? Its work packages go back to the backlog.', version_delete: 'Delete this version? Its work packages keep going without one.', time_delete: 'Delete this time entry?' }[op];
+      if (!ask || !confirm(ask)) return;
+      const r = await projCall(o, { op, id }, 'Deleted');
+      if (r && op === 'package_delete') o.projPkgId = '';
+      if (r && op === 'project_delete') { o.projId = ''; o.projEditing = ''; }
+      if (r) { refreshObjectBody(objId); saveWorld(); }
+    },
+    projExport(objId) { return projExport(objId); },
     recPick(objId, vid) { const o = getObject(objId); if (!o) return; o.recId = o.recId === vid ? '' : vid; o.recMark = null; o.recError = ''; refreshObjectBody(objId); saveWorld(); },
     recStart(objId) { return recStart(objId); },
     recShot(objId) { return recShot(objId); },
