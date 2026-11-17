@@ -8057,7 +8057,8 @@
   // Google's free PageSpeed Insights (/api/world/seo). Keyword, backlink and rank data need a paid source; not here.
   let seoRuns = [], seoReady = null;
   const seoBusy = new Set();             // in this page only: never saved with the canvas
-  const SEO_KINDS = [['audit', 'Site audit'], ['page', 'One page'], ['speed', 'Speed']];
+  const SEO_KINDS = [['audit', 'Site audit'], ['page', 'One page'], ['speed', 'Speed'], ['visibility', 'AI answers']];
+  const seoProgress = new Map();         // in this page only: 'Asking 2 of 5…'
   const SEO_LEVEL = { error: 'Error', warning: 'Warning', notice: 'Notice', high: 'High', medium: 'Medium', low: 'Low' };
   const SEO_SCORE = { performance: 'Performance', accessibility: 'Accessibility', 'best-practices': 'Best practices', seo: 'SEO' };
   function seoLoad(force) {
@@ -8110,8 +8111,28 @@
       <table class="seo-table">${(r.metrics || []).map((m) => `<tr><th>${escHtml(m.title)}</th><td>${escHtml(m.value)}</td></tr>`).join('')}</table>
       <div class="seo-list">${(r.failed || []).slice(0, full ? 40 : 8).map((a) => `<details class="seo-item"><summary>${seoChip(a.severity)} ${escHtml(a.title)} <span class="o-muted">${escHtml(a.value || '')}</span></summary><div class="o-muted">${escHtml(a.how || '')}</div></details>`).join('')}</div>`;
   }
+  function seoList(raw) { return String(raw || '').split(/\n/).map((x) => x.trim()).filter(Boolean); }
+  // AI visibility: how often the World's own model names the brand, against its competitors, and which sites it cites.
+  function seoVisHtml(r, full) {
+    const pc = (v) => (v === null || v === undefined ? '·' : escHtml(String(v)) + '%');
+    const tile = (v, label, good, fair) => `<div class="seo-health seo-${v === null || v === undefined ? 'fair' : seoTone(Number(v), good, fair)}"><b>${pc(v)}</b><small>${escHtml(label)}</small></div>`;
+    const trend = seoRuns.filter((x) => x.kind === 'visibility' && String(x.brand || '').toLowerCase() === String(r.brand || '').toLowerCase()).slice(0, 8).reverse();
+    return `<div class="seo-scores">${tile(r.visibility, 'named in answers', 60, 30)}${tile(r.share, 'share of voice', 40, 20)}
+        <div class="seo-health"><b>${r.avg_position === null || r.avg_position === undefined ? '·' : escHtml(String(r.avg_position))}</b><small>average position</small></div>
+        ${r.cited === null || r.cited === undefined ? '' : tile(r.cited, 'cite your site', 40, 10)}</div>
+      <div class="o-muted">${escHtml(r.brand || '')}${r.domain ? ' · ' + escHtml(r.domain) : ''} · ${escHtml(String(r.asked))} questions · ${escHtml(r.model || "the World's model")}</div>
+      <table class="seo-table"><tr><th>Name</th><th>Named in</th><th>Share</th></tr>${(r.table || []).map((t) => `<tr${t.you ? ' class="seo-you"' : ''}><td>${escHtml(t.name)}</td><td>${pc(t.visibility)}</td><td>${pc(t.share)}</td></tr>`).join('')}</table>
+      ${trend.length > 1 ? `<div class="seo-words"><b>Over time</b> ${trend.map((x) => `<span class="seo-word">${escHtml(new Date((x.at || 0) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }))} <small>${pc(x.visibility)} · ${pc(x.share)}</small></span>`).join('')}</div>` : ''}
+      <div class="seo-list">${(r.answers || []).slice(0, full ? 8 : 4).map((a) => `<details class="seo-item"><summary>${a.mentioned ? `<span class="seo-chip seo-l-notice">#${escHtml(String(a.position))}</span>` : '<span class="seo-chip seo-l-error">Not named</span>'} ${escHtml(a.prompt)}</summary>
+        <div class="o-muted seo-answer">${escHtml(a.excerpt || '')}</div>${(a.cites || []).length ? `<div class="o-muted">Cites ${a.cites.map((c) => escHtml(c)).join(', ')}</div>` : ''}</details>`).join('')}</div>`;
+  }
   function seoText(r) {
     if (!r) return '';
+    if (r.kind === 'visibility') {
+      return [`AI visibility of ${r.brand} (${r.model || "the World's model"}): named in ${r.visibility}% of ${r.asked} answers, share of voice ${r.share}%` +
+        (r.avg_position ? `, average position ${r.avg_position}` : '') + (r.cited !== null && r.cited !== undefined ? `, cites ${r.domain} in ${r.cited}%` : '') + '.']
+        .concat((r.table || []).map((t) => `- ${t.name}: named in ${t.visibility}%, share ${t.share}%`)).join('\n');
+    }
     if (r.kind === 'audit') {
       return [`Site audit of ${r.url}: health ${r.health}, ${r.pages} pages, ${r.errors} errors, ${r.warnings} warnings, ${r.notices} notices.`]
         .concat((r.findings || []).slice(0, 20).map((f) => `- ${f.level}: ${f.label} (${f.count}). ${f.fix}`)).join('\n');
@@ -8124,19 +8145,25 @@
     const kind = seoKind(obj), busy = seoBusy.has(obj.id), r = seoShown(obj);
     const owner = !businessCtx || businessCtx.owner;
     const earlier = seoRuns.filter((x) => x.kind === kind).slice(0, full ? 20 : 5);
-    const what = { audit: 'Check the site', page: 'Check the page', speed: 'Run Lighthouse' }[kind];
+    const what = { audit: 'Check the site', page: 'Check the page', speed: 'Run Lighthouse', visibility: 'Ask the model' }[kind];
     const note = { audit: 'Crawls this one site up to the page limit, follows robots.txt and stops at 40 seconds. Nothing is paid for.',
       page: 'Checks one page: its title, description, headings, links, images and the words it uses most.',
-      speed: "Google's Lighthouse, through the free PageSpeed Insights. The address is sent to Google. Without the owner's free Google key, a shared daily quota can run out." }[kind];
+      speed: "Google's Lighthouse, through the free PageSpeed Insights. The address is sent to Google. Without the owner's free Google key, a shared daily quota can run out.",
+      visibility: "Asks the World's own model the questions a buyer would ask (8 at most), then counts where your name and your competitors' come up and which sites it cites. One model at a time; ask again later to see the trend." }[kind];
     const pages = String(obj.seoPages || 30), strategy = obj.seoStrategy === 'desktop' ? 'desktop' : 'mobile';
-    const body = r ? (r.kind === 'audit' ? seoAuditHtml(r, full) : r.kind === 'page' ? seoPageHtml(r, full) : seoSpeedHtml(r, full)) : '<div class="o-muted">Nothing checked yet.</div>';
+    const body = r ? (r.kind === 'audit' ? seoAuditHtml(r, full) : r.kind === 'page' ? seoPageHtml(r, full) : r.kind === 'visibility' ? seoVisHtml(r, full) : seoSpeedHtml(r, full)) : '<div class="o-muted">Nothing checked yet.</div>';
+    const label = busy ? (seoProgress.get(obj.id) || 'Checking…') : what;
     return `<div class="seo${full ? ' seo-full' : ''}">
       <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to check">${SEO_KINDS.map(([k, label]) =>
         `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.seoKind('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(label)}</button>`).join('')}</span>
         ${kind === 'audit' ? `<select class="ppu-select" aria-label="How many pages" onchange="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoPages',this.value)">${['10', '30', '100'].map((n) => `<option value="${n}"${pages === n ? ' selected' : ''}>${n} pages</option>`).join('')}</select>` : ''}
         ${kind === 'speed' ? `<select class="ppu-select" aria-label="Phone or computer" onchange="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoStrategy',this.value)">${[['mobile', 'Phone'], ['desktop', 'Computer']].map(([v, l]) => `<option value="${v}"${strategy === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
-      <div class="seo-go"><input class="o-input" type="url" inputmode="url" aria-label="Address to check" placeholder="example.com" value="${escHtml(obj.seoUrl || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoUrl',this.value)">
-        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.seoRun('${jsStr(obj.id)}')">${busy ? 'Checking…' : what}</button></div>
+      ${kind === 'visibility' ? `<div class="seo-vis-in">
+        <input class="o-input" aria-label="Brand or product to look for" placeholder="Your brand or product" value="${escHtml(obj.seoBrand || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoBrand',this.value)">
+        <textarea class="o-input" rows="2" aria-label="Competitors, one per line" placeholder="Competitors, one per line (8 at most)" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoRivals',this.value)">${escHtml(obj.seoRivals || '')}</textarea>
+        <textarea class="o-input" rows="3" aria-label="Questions a buyer would ask, one per line" placeholder="Questions a buyer would ask, one per line" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoPrompts',this.value)">${escHtml(obj.seoPrompts || '')}</textarea></div>` : ''}
+      <div class="seo-go"><input class="o-input" type="url" inputmode="url" aria-label="${kind === 'visibility' ? 'Your site (optional)' : 'Address to check'}" placeholder="${kind === 'visibility' ? 'Your site (optional), example.com' : 'example.com'}" value="${escHtml(obj.seoUrl || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoUrl',this.value)">
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.seoRun('${jsStr(obj.id)}')">${escHtml(label)}</button></div>
       <div class="o-muted studio-note">${escHtml(note)}</div>
       ${obj.seoError ? `<div class="plug-err">${escHtml(obj.seoError)}</div>` : ''}
       <div class="seo-result">${body}</div>
@@ -8150,6 +8177,7 @@
     const obj = getObject(objId);
     if (!obj || seoBusy.has(obj.id)) return;
     const kind = seoKind(obj);
+    if (kind === 'visibility') return seoVisibility(obj);
     const url = String(obj.seoUrl || getPortInputData(obj.id, 'in') || '').trim();
     if (!url) { toast('Give an address to check first'); return; }
     const body = { op: kind, url };
@@ -8168,6 +8196,36 @@
       obj.seoError = e.message || String(e);
     } finally {
       seoBusy.delete(obj.id);
+      refreshObjectBody(obj.id);
+      saveWorld();
+    }
+  }
+  // One question per request, so a long run never waits on one connection; the server scores them all again.
+  async function seoVisibility(obj) {
+    const prompts = seoList(obj.seoPrompts).slice(0, 8);
+    if (!String(obj.seoBrand || '').trim()) { toast('Give the brand or product name to look for'); return; }
+    if (!prompts.length) { toast('Write at least one question a buyer would ask'); return; }
+    const base = { brand: obj.seoBrand, domain: obj.seoUrl || '', competitors: seoList(String(obj.seoRivals || '').replace(/,/g, '\n')) };
+    seoBusy.add(obj.id);
+    obj.seoError = '';
+    const answers = [];
+    try {
+      for (let i = 0; i < prompts.length; i++) {
+        seoProgress.set(obj.id, `Asking ${i + 1} of ${prompts.length}…`);
+        refreshObjectBody(obj.id);
+        const r = await assimilisApi('/api/world/seo', { op: 'ask', ...base, prompt: prompts[i] });
+        answers.push({ prompt: r.answer.prompt, text: r.answer.text });
+      }
+      const r = await assimilisApi('/api/world/seo', { op: 'visibility', ...base, answers });
+      seoRuns.unshift(r.run);
+      obj.seoRunId = r.run.id;
+      obj.plugOutput = seoText(r.run);
+      toast(`Named in ${r.run.visibility}% of the answers`);
+    } catch (e) {
+      obj.seoError = e.message || String(e);
+    } finally {
+      seoBusy.delete(obj.id);
+      seoProgress.delete(obj.id);
       refreshObjectBody(obj.id);
       saveWorld();
     }
@@ -19550,6 +19608,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     seoSet(objId, field, v) {
       const o = getObject(objId); if (!o) return;
       if (field === 'seoUrl') { o.seoUrl = String(v || '').trim().slice(0, 2000); saveWorld(); return; }
+      if (['seoBrand', 'seoRivals', 'seoPrompts'].includes(field)) { o[field] = String(v || '').slice(0, field === 'seoBrand' ? 80 : 2700); saveWorld(); return; }
       if (field === 'seoPages' && ['10', '30', '100'].includes(String(v))) o.seoPages = Number(v);
       else if (field === 'seoStrategy' && ['mobile', 'desktop'].includes(v)) o.seoStrategy = v;
       else return;
