@@ -1077,3 +1077,26 @@ Branch `darnell/projects`, on top of step 63. No nginx change, no new package, n
    2. Add two work packages with start dates. Open the second, pick the first under **Starts after**, and press
       **Add**. The second moves after the first, and a message says so.
    3. Open **Gantt**: both bars, the link arrow, and the critical path in the warning colour.
+
+## 65. The voice studio: VoiceStudio · assimilated (added 2026-11-17)
+Branch `darnell/voice`, on top of step 64. No nginx change, no key.
+
+1. Pull, after step 64, and restart the World's server. It adds `POST /api/world/voice`,
+   `POST /api/world/voice/upload` (raw pieces of at most 4 MB) and `GET /api/world/voice/file`, behind sign-in and
+   the CSRF check like the other World routes. Its data is `assimilis-voice.json` and the folder `assimilis-voice/`
+   in the state folder.
+2. **edge-tts** (optional, but the voices need it): check with `python -c "import edge_tts"` in the World's Python.
+   If it is missing, ask the owner before installing it (`pip install edge-tts`, as `requirements.txt` says).
+   Without it the card says speech needs it, and transcripts still work.
+3. **ffmpeg**, as step 61: transcripts, dubs and WAV export need it.
+4. The World's cache is now `0.48.46`.
+5. `cd webui && ./scripts/test.sh tests/test_world_voice.py tests/test_world_plugins.py -q` (the ffmpeg tests are
+   skipped, not passed, without ffmpeg).
+6. Check:
+   1. Add the VoiceStudio card and expand it. The **Voices** tab lists the Edge voices. Press **▶ Hear** on one.
+   2. Press **Make a profile** on a voice, name it and save.
+   3. In **Stories**, press **+ New story**, paste a script with `# Chapter one`, a line `Ann: Hello.` and
+      `[pause 1s]`, pick voices, and press **Save and make it**. It reads "ready" with one player per chapter.
+   4. In **Transcribe & dub**, choose a short video. The words come back with times. Download the SRT.
+   5. Type a language under **Dub it**, pick a voice and press **Dub**. The model is billed as usual for one short
+      translation. Open the dub: the video plays with the new voice.

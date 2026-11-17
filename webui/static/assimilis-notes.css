@@ -3144,6 +3144,20 @@ label.aw-cmd-icon { cursor: pointer; }
 .proj-sheet .proj-table td:first-child { min-width: 90px; }
 .proj-late { color: var(--warn); font-weight: 600; }
 /* end of the projects */
+/* The voice studio (VoiceStudio · assimilated): the gallery, stories, transcripts and dubs. Reuses the projects card's
+   layout classes; tokens only, no motion of its own. */
+.vs-voices { display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow-y: auto; }
+.vs .proj-card.vs-on { border-color: var(--accent); }
+.vs-script { font-family: var(--mono, ui-monospace, monospace); font-size: 0.95em; resize: vertical; }
+.vs-out audio { width: min(100%, 360px); height: 32px; }
+.vs-video { width: min(100%, 420px); border-radius: 6px; background: var(--panel); }
+.vs-status { font-size: 0.85em; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+.vs-status.vs-done { border-color: var(--accent); color: var(--accent2); }
+.vs-status.vs-error { border-color: var(--warn); color: var(--warn); }
+.vs-segs { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; }
+.vs-seg { display: flex; flex-direction: column; gap: 2px; }
+.vs-seg textarea { resize: vertical; }
+/* end of the voice studio */
 .plug-card .app-tile .plug-mark { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px;
   border-radius: 6px; box-shadow: 0 0 0 2px var(--panel); }
 .plug-full-bar .plug-mark { width: 18px; height: 18px; flex: none; border-radius: 5px; }

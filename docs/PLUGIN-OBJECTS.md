@@ -230,6 +230,43 @@ starts a paid run.
   sideways scroll; the Gantt scrolls inside its box).
 * **OpenProject is GPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
 
+### Voice studio (VoiceStudio · assimilated)
+* **What it is:** speech in the VoiceStudio card (`webui/api/world_voice.py`, `POST /api/world/voice`, raw upload
+  pieces at `POST /api/world/voice/upload`, files at `GET /api/world/voice/file`, and `PLUG_NATIVE.voice`). It speaks
+  with the server's Edge voices, the same engine as `/api/tts`, and transcribes with the recorder's speech-to-text.
+* **Voices:** the gallery lists every Edge voice by language and gender, with search, a preview and starred
+  favourites. **Voice profiles** keep a name, a voice, a speed and a pitch.
+* **Stories:**
+  * a script with `# Chapter` headings, `Name:` lines for each speaker, a mood at the start of a line
+    (`(happy)`, `(whisper)`, …, which set speed and pitch) and pauses (`[pause]`, `[pause 2s]`, `[long pause]`,
+    `[breath]`);
+  * a profile for the narrator and one per speaker;
+  * "Save and make it" renders it in the background: one file per chapter and the whole, and a render that resumes
+    keeps the pieces already made (each piece is named by a hash of its voice, speed, pitch and words).
+* **Transcribe & dub:**
+  * upload an audio or video file in 4 MB pieces; it is cut into 15-second pieces with ffmpeg and transcribed, with
+    the times;
+  * edit the words, then download SRT or text;
+  * **Dub it:** give a language and a voice. The model translates the numbered pieces (a reply that doesn't line up
+    is refused rather than misplaced), the voice says each piece at its time, and a video comes back with the new
+    sound, plus its SRT.
+* **Export:** MP3 or 16-, 24- or 32-bit WAV, with "Even out the loudness" (ffmpeg `loudnorm`).
+* **Library:** every story, transcript and dub, to reopen, make again or delete. One worker runs them in order;
+  Cancel keeps what was made.
+* **Labelled:** every file it makes has "AI-generated speech (Assimilis)" in its metadata. No voice is copied from a
+  recording.
+* **Needs:** `edge-tts` for speech (optional in `requirements.txt`; without it the card says so and transcripts
+  still work) and ffmpeg for transcripts, dubs and WAV export (as the recorder does).
+* **Not here:** voice cloning and voice design, local speech models, diarization, vocal isolation, laughter and
+  sighs, watch folders, speech steps for workflows, an MCP speech tool. They need a local model.
+* **Checked:** the tests (9), then in the built-in browser on a scratch server running the real module, with
+  ffmpeg tones in place of Edge (edge-tts isn't installed on this Mac): profiles and favourites, a two-chapter story
+  with two voices (three players and a 24-bit WAV export), a video upload, its transcript and SRT, a French dub
+  with the dubbed video playing, the library, and the phone width (no sideways scroll). Edge's own voices were
+  not heard here.
+* **VoiceStudio is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea
+  (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in
