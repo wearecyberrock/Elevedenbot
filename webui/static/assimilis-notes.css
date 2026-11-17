@@ -2948,7 +2948,12 @@ label.aw-cmd-icon { cursor: pointer; }
 .sm-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: 0.35; }
 .sm-chip.on { color: var(--text); border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent); }
 .sm-chip.on i { opacity: 1; box-shadow: 0 0 6px var(--c); }
-.sm-stage { position: relative; flex: 1; min-height: 0; background: #0c1118; }
+.sm-stage { position: relative; flex: 1; min-height: 0; background: #0c1118; overflow: hidden; }
+/* The helper's voice orb at the brain's centre (placed over the core star by smOrbPlace) */
+.sm-orb { position: absolute; left: 0; top: 0; width: 72px; height: 72px; pointer-events: none; will-change: transform; }
+.sm-orb:empty { display: none; }
+.sm-orb svg { width: 100%; height: 100%; display: block; }
+.sm-stat.eye { color: var(--text); border-color: var(--as-brand-magenta); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .sm-stats { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; max-width: calc(100% - 20px); }
 .sm-stat { font-size: 0.74em; padding: 3px 9px; border-radius: 999px; background: rgba(14,19,27,0.85); border: 1px solid var(--line); color: var(--muted); }

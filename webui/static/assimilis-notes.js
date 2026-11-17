@@ -4116,6 +4116,7 @@
       helperOrb.setThinking(now === 'thinking');
       helperOrb.setMood(now === 'listening' || now === 'speaking' ? now : '');
     }
+    try { smOrbsSync(); } catch (_) { /* the brain's code is not ready yet */ }
     return now;
   }
   function orbSpeak(on) { orbSpeaking = !!on; orbSync(); }
@@ -4296,6 +4297,7 @@
       autoTitleConversation(aiObj);
       speakReply(assistantMsg);
       announceReply(aiObj, assistantMsg);
+      try { smLightFromReply(aiObj, assistantMsg); } catch (_) { /* the brain view is optional */ }
       settled = true;
       assistantMsg.streaming = false;
       aiObj.busy = false; updateMascotMood();
@@ -10010,6 +10012,104 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return (typeof n.color === 'string' && SM_SAFE_COLOR.test(n.color) ? n.color : '') || SM_GROUP_COLORS[n.group] || '#7fa3c4';
   }
 
+  // ---- The helper at the brain's centre (DAOP Phase 7, slice 4) ----
+  // The core star is the helper's voice orb: the same Assimilis eye as the prompt bar's mic, listening, thinking and
+  // speaking with it. When a reply finishes, the stars it used (the objects, stores, tools and chats it named, or whose
+  // ids its tool steps carried) light up in the eye's magenta, with a beam from the orb, for a few seconds.
+  const SM_LIT_MS = 12000, SM_LIT_MAX = 24;
+  const SM_STRUCTURE = new Set(['core', 'tools', 'world', 'convos', 'mem', 'srv:none']);
+  const SM_GENERIC = new Set(['note', 'notes', 'chat', 'chats', 'text', 'task', 'tasks', 'memory', 'canvas', 'image', 'table',
+    'code', 'graph', 'assimilis', 'object', 'objects', 'tools', 'server', 'agent', 'agents', 'world', 'brain', 'store',
+    'new chat', 'ai brain', 'this canvas', 'untitled', 'conversation', 'conversations']);
+  let smEyeColour = '';
+  function smEye() {
+    if (!smEyeColour) {
+      try { smEyeColour = getComputedStyle(document.documentElement).getPropertyValue('--as-brand-magenta').trim(); } catch (_) {}
+      if (!smEyeColour) smEyeColour = 'rgb(230,20,120)';
+    }
+    return smEyeColour;
+  }
+  function smReduced() {
+    try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+  }
+  function smOrbState(rt) {
+    if (!rt.orb) return;
+    const now = orbStateNow();
+    rt.orb.setThinking(now === 'thinking');
+    rt.orb.setMood(now === 'listening' || now === 'speaking' ? now : '');
+  }
+  function smOrbsSync() { smRuntime.forEach((rt) => smOrbState(rt)); }
+  function smOrbMount(obj, rt) {
+    if (typeof window === 'undefined' || !window.AssimilisEye || typeof document === 'undefined') return null;
+    const host = document.getElementById('sm-orb-' + obj.id);
+    if (!host) return null;
+    if (rt.orb && rt.orbHost === host) return rt.orb;
+    host.textContent = '';
+    rt.orb = window.AssimilisEye.mount(host, { look: 'orb', hud: true, idleStill: true });
+    rt.orbHost = host;
+    rt.orbBox = '';
+    const svg = host.querySelector && host.querySelector('svg');
+    if (svg) svg.setAttribute('aria-hidden', 'true');
+    smOrbState(rt);
+    return rt.orb;
+  }
+  // Keeps the orb over the core star as the view pans and zooms (only touching the style when it moved).
+  function smOrbPlace(rt, x, y, r) {
+    const size = Math.round(Math.max(40, Math.min(140, r * 3.4)));
+    const left = Math.round(x - size / 2), top = Math.round(y - size / 2);
+    const box = left + ',' + top + ',' + size;
+    if (box === rt.orbBox || !rt.orbHost) return;
+    rt.orbBox = box;
+    const st = rt.orbHost.style;
+    st.width = size + 'px';
+    st.height = size + 'px';
+    st.transform = 'translate(' + left + 'px,' + top + 'px)';
+  }
+  function smEscRe(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  // The stars a reply used: its own brain or conversation, then every star whose id or name is in the reply or in
+  // its tool steps. Names shorter than 4 letters, and words like "Note" or "Chat", don't count.
+  function smUsedIds(rt, text, aiObj) {
+    const out = [];
+    const push = (id) => { if (id && rt.byId.has(id) && !out.includes(id) && out.length < SM_LIT_MAX) out.push(id); };
+    if (aiObj) push((aiObj.isConversation ? 'conv:' : 'obj:') + aiObj.id);
+    for (const n of rt.nodes) {
+      if (out.length >= SM_LIT_MAX) break;
+      if (SM_STRUCTURE.has(n.id)) continue;
+      const keys = [n.objId, n.convId, n.storeId, n.appId].filter((k) => typeof k === 'string' && k.length >= 4);
+      let hit = keys.some((k) => new RegExp('(^|[^\\w-])' + smEscRe(k) + '($|[^\\w-])').test(text));
+      if (!hit) {
+        const label = String(n.label || '').trim();
+        if (label.length >= 4 && !SM_GENERIC.has(label.toLowerCase()) && !/^\d+$/.test(label)) {
+          hit = new RegExp('(^|[^\\p{L}\\p{N}])' + smEscRe(label) + '($|[^\\p{L}\\p{N}])', 'iu').test(text);
+        }
+      }
+      if (hit) push(n.id);
+    }
+    return out;
+  }
+  // A reply finished: light the stars it used in every brain view.
+  function smLightFromReply(aiObj, msg) {
+    if (!msg || msg.error) return 0;
+    const text = String(msg.content || '').replace(/<think>[\s\S]*?<\/think>/gi, ' ') + '\n' +
+      (Array.isArray(msg.tools) ? msg.tools : []).map((t) => String((t && t.name) || '') + ' ' + String((t && t.arg) || '')).join('\n');
+    let total = 0;
+    smRuntime.forEach((rt, objId) => {
+      if (!rt.nodes.length) return;
+      const ids = smUsedIds(rt, text, aiObj);
+      if (!ids.length) return;
+      rt.lit = { ids: new Set(ids), until: Date.now() + SM_LIT_MS, by: String((aiObj && aiObj.title) || 'Assimilis') };
+      total += ids.length;
+      const live = getObject(objId);
+      if (live) { updateSysmapChrome(live); sysmapKick(live); }
+    });
+    return total;
+  }
+  function smLitIds(rt) {
+    if (!rt.lit) return null;
+    if (Date.now() > rt.lit.until) { rt.lit = null; return null; }
+    return rt.lit.ids;
+  }
+
   let smLogo = null;
   function smLogoImage() {
     if (!smLogo && typeof Image !== 'undefined') { smLogo = new Image(); smLogo.src = 'brand/assimilis-icon-128.png'; }
@@ -10042,6 +10142,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const focus = rt.hover || rt.selected;
     const near = new Set();
     if (focus) { near.add(focus); rt.links.forEach((l) => { if (l.a === focus) near.add(l.b); if (l.b === focus) near.add(l.a); }); }
+    if (rt.lit && Date.now() > rt.lit.until) { rt.lit = null; updateSysmapChrome(obj); }
+    const litIds = smLitIds(rt);
+    const litFade = litIds ? Math.max(0, Math.min(1, (rt.lit.until - Date.now()) / 2000)) : 0;
+    const still = smReduced();
+    // the stars the last reply used: a beam from the orb to each
+    if (litIds) {
+      const core = rt.byId.get('core');
+      const [cx, cy] = core ? S(core) : [ox, oy];
+      ctx.save();
+      ctx.strokeStyle = smEye(); ctx.lineWidth = 1.4; ctx.globalAlpha = 0.5 * litFade;
+      litIds.forEach((id) => {
+        const n = rt.byId.get(id);
+        if (!n || n.id === 'core') return;
+        const [x, y] = S(n);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+      });
+      ctx.restore();
+    }
     // links
     rt.links.forEach((l) => {
       const p = rt.byId.get(l.a);
@@ -10092,6 +10210,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         const glow = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.6);
         glow.addColorStop(0, 'rgba(95,176,143,0.45)'); glow.addColorStop(1, 'rgba(95,176,143,0)');
         ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fill();
+        if (smOrbMount(obj, rt)) { ctx.restore(); return; }      // the helper's orb sits here (placed below)
         const img = smLogoImage();
         ctx.fillStyle = '#121820'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
         if (img && img.complete && img.naturalWidth) {
@@ -10107,18 +10226,28 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ctx.stroke();
       }
       if (n.id === rt.selected) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.stroke(); }
+      if (litIds && litIds.has(n.id)) {
+        const pr = r + 5 + (still ? 1.5 : 3 * (0.5 + 0.5 * Math.sin(t * 3)));
+        ctx.globalAlpha = litFade; ctx.strokeStyle = smEye(); ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
     });
+    // the orb follows the core star, wherever the view is
+    if (rt.orbHost) {
+      const core = rt.byId.get('core');
+      if (core) { const [x, y] = S(core); smOrbPlace(rt, x, y, core.r * Math.max(0.6, Math.min(1.6, z))); }
+    }
     // labels: dark capsules with the group's colour, never on top of each other
     const placed = [];
     const order = rt.nodes.slice().sort((p, q) => {
-      const rank = (n) => (n.id === rt.selected || n.id === rt.hover ? 0 : n.kind === 'core' ? 1 : n.kind === 'hub' ? 2 : near.has(n.id) ? 3 : 4);
+      const rank = (n) => (n.id === rt.selected || n.id === rt.hover ? 0 : n.kind === 'core' ? 1 : n.kind === 'hub' ? 2 : near.has(n.id) || (litIds && litIds.has(n.id)) ? 3 : 4);
       return rank(p) - rank(q);
     });
     ctx.font = '600 11px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     order.forEach((n) => {
-      const important = n.kind !== 'leaf' || n.group === 'tools' || n.id === rt.selected || n.id === rt.hover || (focus && near.has(n.id));
+      const important = n.kind !== 'leaf' || n.group === 'tools' || n.id === rt.selected || n.id === rt.hover || (focus && near.has(n.id)) || (litIds && litIds.has(n.id));
       if (!important && z < 0.55) return;
       const [x, y] = S(n);
       const text = n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label;
@@ -10158,7 +10287,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   }
 
   function sysmapNeedsMotion(rt) {
-    return rt.alpha > 0.01 || rt.dragNode || rt.links.some((l) => l.kind === 'wire' || l.state === 'active') ||
+    return rt.alpha > 0.01 || rt.dragNode || !!rt.lit || rt.links.some((l) => l.kind === 'wire' || l.state === 'active') ||
       rt.nodes.some((n) => n.state === 'active' || n.state === 'down' || n.state === 'warning');
   }
 
@@ -10345,7 +10474,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
       ${hud.chats ? `<span class="sm-stat">${Number(hud.chats)} chat${Number(hud.chats) === 1 ? '' : 's'} now</span>` : ''}
       ${c.working ? `<span class="sm-stat ok">${c.working} working now</span>` : ''}
       ${c.attention.length ? `<span class="sm-stat bad" title="${escHtml(c.attention.map((n) => n.label).join(', '))}">${c.attention.length} need a look</span>` : (err ? '' : '<span class="sm-stat ok">all healthy</span>')}
-      <span class="sm-stat">${c.objects} objects · ${c.wires} wires</span>`;
+      <span class="sm-stat">${c.objects} objects · ${c.wires} wires</span>${smLitStatHtml(obj)}`;
+  }
+  function smLitStatHtml(obj) {
+    const rt = smRuntime.get(obj.id);
+    const ids = rt && smLitIds(rt);
+    if (!ids || !ids.size) return '';
+    const names = Array.from(ids).map((id) => rt.byId.get(id)).filter(Boolean).map((n) => String(n.label || ''));
+    const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
+    return `<span class="sm-stat eye" role="status" title="${escHtml(names.join(', '))}">${escHtml(rt.lit.by)} used: ${escHtml(shown)}</span>`;
   }
 
   function buildSysmapBodyHtml(obj) {
@@ -10361,6 +10498,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           <button class="o-btn" onclick="AssimilisWorld.openVaultModal()" title="Notes, recall and kept facts">${svgIcon('memory', 13)}Vault &amp; Notes</button>
         </div>
         <div class="sm-stage"><canvas class="sm-canvas" id="sm-canvas-${obj.id}" aria-label="System view of Assimilis"></canvas>
+          <div class="sm-orb" id="sm-orb-${obj.id}" aria-hidden="true"></div>
           <div class="sm-stats" id="sm-stats-${obj.id}">${sysmapStatsHtml(obj)}</div>
           <div class="sm-legend">${['active', 'ok', 'warning', 'down', 'off'].map((s) => `<span><i style="background:${STATE_COLORS[s]}"></i>${STATE_WORDS[s]}</span>`).join('')}</div>
         </div>

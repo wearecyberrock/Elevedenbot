@@ -777,3 +777,17 @@ Branch `darnell/daop-update-flow`, stacked on step 42's. Details: `docs/UPDATES.
    * **Ask me before updating** offers it once;
    * **Skip this version** stops the offers;
    * **Check for updates now** still shows it.
+
+## 44. DAOP Phase 7, slice 4: the orb at the brain's centre (added 2026-11-17)
+Branch `darnell/daop-7-brain-orb`, stacked on the test report's branch (`darnell/daop-test-report`). Details:
+`docs/BRAIN-VIEW.md`, slice 4.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.29`).
+2. `cd webui && ./scripts/test.sh tests/test_brain_orb.py tests/test_brain_layout.py tests/test_world_voice_orb.py -q`
+3. Open the Assimilis Memory object. The centre star should be the Assimilis eye, and it should follow the centre
+   when you drag or zoom.
+4. Ask an AI Brain something about one of the objects or tools on the canvas, by name. When it finishes, that dot
+   should get a magenta ring and a beam from the centre for about 12 seconds, and the status row should say which
+   brain used it.
+5. Please note in `docs/BRAIN-VIEW.md` whether step 4 lit the right dots. It was only checked in node.
+6. No nginx change. Nothing is installed.

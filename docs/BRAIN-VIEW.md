@@ -112,8 +112,46 @@ stores were the gap: a store was one dot, and the memories inside it couldn't be
 * A real server's memory stores. The stand-in returned the same shape the API returns (`entries`, `stats`, `meta`).
 * A store with 200 memories on a phone.
 
+## Slice 4: the helper's orb at the centre, and the stars a reply used (2026-11-17)
+Darnell's task: "make the voice orb the brain's centre. When the helper explains something, the dots it uses light
+up." This slice adds:
+* **The orb at the centre.** The brain's centre star (Assimilis) is now the same Assimilis eye the prompt bar's mic
+  uses (`brand/assimilis-eye.js`, the `orb` look).
+  * It's placed over the centre star and follows it when the view moves or zooms (40 to 140 px).
+  * It mirrors the helper: listening while the mic is on, speaking while a reply is read aloud, thinking while an AI
+    Brain works, and still when idle. An idle orb schedules no frames, and reduced motion keeps it still.
+  * If the eye's script hasn't loaded, the centre star draws the logo as before.
+* **The stars a reply used light up.** When an AI Brain finishes a reply, every brain view on the canvas lights the
+  dots the reply named, for 12 seconds:
+  * the brain or conversation that answered;
+  * any object, conversation, memory store or tool the reply (or the tools it ran) names by its id;
+  * any dot whose label the reply names as a whole word: at least 4 letters, not a number, and not a generic word
+    such as "note", "chat", "memory" or "tools". Up to 24 dots.
+  * Each lit dot gets a magenta ring and a beam from the centre, and keeps its label. The status row says who used
+    them, for example "Sales brain used: Quantgent, HES and 2 more". It is marked as a status for screen readers.
+  * The lighting ends by itself; the view stops drawing frames once nothing moves.
+* **Licence:** all of it is our own code. The eye is our brand file.
+
+### Checked
+* `tests/test_brain_orb.py` (5 tests, in node):
+  * which dots a reply lights, including ids, labels, the generic words that don't count and the cap;
+  * that a finished reply lights every brain view and names them in its status;
+  * that the orb mounts once, follows the centre and mirrors the helper;
+  * the wiring into the reply, the voice orb and the status row;
+  * the real `sysmapDraw` with a stand-in canvas: two lit dots draw two magenta beams, and the orb is sized and
+    placed at the centre.
+* In the desktop app's browser pane (a static preview, so no server replies): both brain views mounted the orb at
+  their centre, in the card, in full view and at 375 px wide, with no script errors.
+
+### Not checked
+* Lighting from a real reply in the browser. The static preview has no server to answer, so the lighting was only
+  checked in node.
+* Whether 12 seconds is the right time and 24 the right number of dots. Both are one constant each
+  (`SM_LIT_MS`, `SM_LIT_MAX`).
+
 ## Next
-1. **Make the voice orb the brain's centre.** When the helper explains something, the dots it uses light up.
+1. **Lighting while the reply streams.** Today the dots light when a reply finishes. Lighting each tool's dots as it
+   runs needs the stream's tool events, which the brain doesn't read yet.
 2. **Questions for Shakir** (`docs/DAOP-PHASES-6-8.md`, question 6):
    * May AGENTS.md section 4 allow labels only when zoomed in, for thousands of dots? Today's galaxy already hides
      leaf labels below 0.55× zoom.
