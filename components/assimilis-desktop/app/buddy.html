@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:">
 <title>Assimilis</title>
+<link rel="stylesheet" href="brand/assimilis-tokens.css">
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
   #buddy { position: absolute; inset: 8%; cursor: pointer; }
@@ -12,13 +13,13 @@
   @keyframes hop { 40% { transform: translateY(-10%) scale(1.06, .94); } }
   /* Moods (Assimilis green; the eye's magenta for concern). */
   #buddy { transition: filter .4s ease, opacity .6s ease, transform .4s ease; }
-  #buddy.mood-happy { animation: happy .9s cubic-bezier(.3,1.6,.5,1) 2; filter: drop-shadow(0 0 10px #52b58f); }
+  #buddy.mood-happy { animation: happy .9s cubic-bezier(.3,1.6,.5,1) 2; filter: drop-shadow(0 0 10px var(--as-overlay-edge)); }
   #buddy.mood-surprised { animation: surprised .45s cubic-bezier(.2,1.6,.4,1); }
-  #buddy.mood-concerned { filter: drop-shadow(0 0 10px #e61478) saturate(.8); animation: shake .5s ease 1; }
-  #buddy.mood-determined { filter: drop-shadow(0 0 8px #52b58f); }
-  #buddy.mood-listening { animation: listen 1.1s ease-in-out infinite; filter: drop-shadow(0 0 12px #e61478); }
-  #buddy.mood-speaking { animation: speak .32s ease-in-out infinite alternate; filter: drop-shadow(0 0 10px #52b58f); }
-  #buddy.thinking { filter: drop-shadow(0 0 12px #e61478); }
+  #buddy.mood-concerned { filter: drop-shadow(0 0 10px var(--as-brand-magenta)) saturate(.8); animation: shake .5s ease 1; }
+  #buddy.mood-determined { filter: drop-shadow(0 0 8px var(--as-overlay-edge)); }
+  #buddy.mood-listening { animation: listen 1.1s ease-in-out infinite; filter: drop-shadow(0 0 12px var(--as-brand-magenta)); }
+  #buddy.mood-speaking { animation: speak .32s ease-in-out infinite alternate; filter: drop-shadow(0 0 10px var(--as-overlay-edge)); }
+  #buddy.thinking { filter: drop-shadow(0 0 12px var(--as-brand-magenta)); }
   #buddy.mood-sleepy { opacity: .55; animation: breathe 4s ease-in-out infinite; filter: grayscale(.4); }
   @keyframes happy { 30% { transform: translateY(-14%) scale(1.06, .95); } 60% { transform: translateY(0) scale(.97, 1.04); } }
   @keyframes surprised { 40% { transform: scale(1.18); } }
@@ -27,7 +28,7 @@
   @keyframes speak { from { transform: scale(1); } to { transform: scale(1.05, .97); } }
   @keyframes breathe { 50% { transform: scale(.96) translateY(3%); } }
   /* Full Auto: a small red badge on the eye */
-  body.full-auto #buddy::after { content: 'AUTO'; position: absolute; right: -4%; top: -2%; font: 700 9px system-ui, sans-serif; color: #fff; background: #b3124f; border-radius: 6px; padding: 1px 4px; letter-spacing: .04em; }
+  body.full-auto #buddy::after { content: 'AUTO'; position: absolute; right: -4%; top: -2%; font: 700 9px system-ui, sans-serif; color: #fff; background: var(--as-full-auto); border-radius: 6px; padding: 1px 4px; letter-spacing: .04em; }
   @media (prefers-reduced-motion: reduce) { #buddy.react, #buddy[class*="mood-"] { animation: none !important; } }
 </style>
 </head>

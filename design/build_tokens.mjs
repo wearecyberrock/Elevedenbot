@@ -41,7 +41,10 @@ export function css(t) {
   // Dark stages keep the dark roles in the light theme too, so these are written once, here, and never overridden.
   add('stage-bg', t.stage.bg);
   add('stage-glass', t.stage.glass);
+  for (const [k, v] of entries(t.stage.media)) add(`stage-media-${k}`, v);
   for (const k of t.stage.roles) add(`stage-${k}`, t.color.dark[k]);
+  // The desktop overlay draws over the user's screen: one palette, whatever the theme.
+  for (const [k, v] of entries(t.overlay)) add(`overlay-${k}`, v);
   // The Core's colours (dark in both themes, like the stages).
   for (const [k, v] of entries(t.core)) add(`core-${k}`, v);
   for (const [k, v] of Object.entries(t.shadow.dark)) add(`shadow-${k}`, v);

@@ -88,4 +88,4 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--green-hi
 /* Usage meter and the FULL AUTO chip */
 #meter { display: inline-flex; gap: 6px; align-items: center; margin-right: 8px; font-size: 11px; color: var(--dim); }
 #meter .warn { color: var(--warn); } #meter .over { color: var(--danger); }
-#meter .fa { background: #b3124f; /* FULL AUTO keeps its deep magenta: listed for Shakir (DESIGN-SYSTEM.md) */ color: #fff; border-radius: 999px; padding: 0 7px; font-size: 10.5px; letter-spacing: .04em; }
+#meter .fa { background: var(--as-full-auto); /* FULL AUTO keeps its deep magenta: listed for Shakir (DESIGN-SYSTEM.md) */ color: #fff; border-radius: 999px; padding: 0 7px; font-size: 10.5px; letter-spacing: .04em; }
