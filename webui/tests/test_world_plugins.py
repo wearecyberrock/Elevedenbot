@@ -142,7 +142,7 @@ def test_protocol_plugins_run_with_the_in_ports_text_and_others_get_checked():
     out = run_node("""
     (async () => {
       await loadPlugins();
-      const r = spawnPlugin('roamies'), a = spawnPlugin('chatwoot');   // a page plugin with no card of its own yet
+      const r = spawnPlugin('roamies'), a = spawnPlugin('open-notebook');   // a page plugin with no card of its own yet
       await pluginRun(r); const ran = pluginReport(r);
       runFails = true; await pluginRun(r);
       const failed = { err: r.plugError, out: r.plugOutput, html: buildPluginBodyHtml(r) };
@@ -155,7 +155,7 @@ def test_protocol_plugins_run_with_the_in_ports_text_and_others_get_checked():
     assert "plug-err" in out["failed"]["html"]
     runs = [b for b in out["ops"] if b["op"] == "run"]
     assert runs[0] == {"op": "run", "id": "roamies", "port": "in", "input": "remind me at 5"}
-    assert out["ops"][-1] == {"op": "health", "id": "chatwoot", "force": True} and out["aState"] == "ok"
+    assert out["ops"][-1] == {"op": "health", "id": "open-notebook", "force": True} and out["aState"] == "ok"
 
 
 def test_the_owner_sets_the_address_and_who_may_use_it():
@@ -191,4 +191,4 @@ def test_the_plugin_object_is_wired_in():
         assert "." + cls in CSS, cls
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.48.49" in text and "0.48.32" not in text, name
+        assert "0.48.50" in text and "0.48.32" not in text, name

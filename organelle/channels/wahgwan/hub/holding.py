@@ -30,6 +30,7 @@ class HoldingMethods:
     _handoff: Any
     _outbound_full: Any
     _policy_admits: Any
+    _hd_away: Any
 
     @staticmethod
     def _hold_text(bot, handoff, ref):
@@ -58,7 +59,9 @@ class HoldingMethods:
             return
         ref = handoff.get('ref') or 'EV-' + address[-4:] + '-' + _base36(int((handoff.get('opened_at') or now) // 60))[-3:].upper()
         data = dict(account_id=account_id, bot_id=bot_id, conversation_id=conversation, recipient=address,
-                    text=self._hold_text(bot, handoff, ref), origin='hold', channel='whatsapp', connection_mode='cloud')
+                    # Outside business hours the help desk's away message stands in for the usual one.
+                    text=self._hd_away(db, scope, now, ref) or self._hold_text(bot, handoff, ref),
+                    origin='hold', channel='whatsapp', connection_mode='cloud')
         message_id, identifier = uuid.uuid4().hex, uuid.uuid4().hex
         event = 'hold:' + identifier
         db.execute('INSERT INTO messages (id,scope,account_id,conversation_id,event_id,payload,data) VALUES (?,?,?,?,?,?,?)',

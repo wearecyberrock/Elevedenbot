@@ -82,12 +82,12 @@
     },
     {
       "id": "chatwoot", "software": "Chatwoot", "name": "Chatwoot · assimilated", "repo": "https://github.com/chatwoot/chatwoot",
-      "licence": "MIT", "comes_in": "code", "replaces": "Intercom", "runs": "either",
-      "tagline": "One customer inbox: live chat, email and social",
-      "does": ["Live chat", "Email and social in one inbox", "Teams and labels"],
+      "licence": "MIT", "comes_in": "code", "replaces": "Intercom", "runs": "either", "native": "helpdesk",
+      "tagline": "The help desk on your inbox: labels, notes, saved replies, rules and reports",
+      "does": ["Labels, private notes and @mentions", "Saved replies and customer details", "Business hours, rules and reports"],
       "glyph": "chat", "color": "#6fa8dc",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:3000" },
-      "licence_note": "MIT, except enterprise/, which has its own licence: ask Shakir before using enterprise/."
+      "licence_note": "MIT, except enterprise/, which has its own licence. The help desk is our own code, written from the feature list; nothing from enterprise/ is used."
     },
     {
       "id": "cap", "software": "Cap", "name": "Cap · assimilated", "repo": "https://github.com/CapSoftware/Cap",

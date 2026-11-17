@@ -237,14 +237,17 @@ def _work(job_id: str, kind: str, fn, prompt: str, extra: dict) -> None:
                 _write_gallery(runs)
     except Exception as e:                             # the backend failed or refused: a tile with the reason
         why = str(e)[:400] if isinstance(e, StudioError) else f"The backend failed ({type(e).__name__})"
+        tile = {"id": "run-" + uuid.uuid4().hex[:12], "kind": kind, "prompt": prompt, "url": "",
+                "status": "refused" if REFUSED.search(why) else "failed", "error": why, "at": int(time.time()), **extra}
         with _lock:
             j = _jobs[job_id]
             if j["status"] == "canceled":
                 return
+            # The tile is in the gallery before the job says "failed", so a card that sees the failure finds its tile.
+            runs = _read_gallery()
+            runs.insert(0, tile)
+            _write_gallery(runs)
             j.update({"status": "failed", "error": why})
-        _record({"id": "run-" + uuid.uuid4().hex[:12], "kind": kind, "prompt": prompt, "url": "",
-                 "status": "refused" if REFUSED.search(why) else "failed", "error": why, "at": int(time.time()),
-                 **extra})
 
 
 def start(body: dict) -> dict:

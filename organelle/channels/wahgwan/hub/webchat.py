@@ -27,6 +27,7 @@ class WebchatMethods:
     _routed_bot: Any
     _tombstoned: Any
     _maybe_hold: Any
+    _hd_inbound: Any
     _dispatch_event: Any
     capacity: dict
 
@@ -82,6 +83,7 @@ class WebchatMethods:
             db.execute('''INSERT INTO conversation_addresses VALUES(?,?,?,?,?,?)
                 ON CONFLICT(scope,account_id,conversation_id) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)''',
                        (scope, account_id, conversation, address, now, now))
+            self._hd_inbound(db, scope, account_id, conversation, data['text'], now)   # the help desk's rules
             if bot_id:
                 self._maybe_hold(db, scope, account_id, bot_id, conversation, address, now)
             db.execute('INSERT INTO ingress_audit(scope,account_id,event,at) VALUES(?,?,?,?)',

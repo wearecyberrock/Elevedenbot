@@ -1160,3 +1160,31 @@ Branch `darnell/studio-gallery`, on top of step 67. No nginx change, no key, not
       image arrives marked "came after Cancel".
    5. If the model refuses a prompt, the tile says **Refused** with the model's reason and a **Retry** button.
    6. On a phone (375 px), the gallery and the viewer have no sideways scroll.
+
+## 69. The help desk: Chatwoot · assimilated (added 2026-11-17)
+Branch `darnell/helpdesk`, on top of step 68. No nginx change, no key, nothing to install.
+
+1. Pull, after step 68, and restart the control plane (it runs the hub) and the World's server. The hub makes its
+   five new help desk tables (`hd_*`) when it starts; nothing to migrate. The new route is
+   `POST /assimilis-api/v1/wahgwan/helpdesk`.
+2. The World's cache is now `0.48.50`. The Wha Gwan page is served `no-store`, so it needs no bump.
+3. Run the tests:
+   - `cd organelle/channels/wahgwan && python -m pytest tests/test_helpdesk.py -q`
+   - `python -m pytest controlplane/tests/test_api.py controlplane/tests/test_webchat_api.py -q` (from the repo root)
+   - `cd webui && ./scripts/test.sh tests/test_world_plugins.py tests/test_world_comms_queue.py tests/test_object_world_comms.py tests/test_world_studio.py -q`
+   - The Wha Gwan page's browser tests (`webui/tests/test_wahgwan_hub_ui.cjs`) need this server's Chrome and
+     puppeteer, so they were not run on the Mac. Run them here: the team panel now also asks
+     `wahgwan/helpdesk` once a bot is open.
+4. Check as the business owner, in the World:
+   1. Add the Chatwoot card and expand it. On **Labels**, add two, then **Save labels**. On **Saved replies** add one
+      with `{name}`. On **Attributes** add a list with two options. On **Hours** set the week. On **Rules** add one
+      on a word that labels and tells a staff member who has a bot grant.
+   2. Send a test message with that word from a WhatsApp number you own: in the Communication object the
+      conversation has the label, and its **Private notes** has the rule's note.
+   3. Open the conversation: add a label, fill a detail, add a note with **@ Tell…** a staff member, and pick the
+      saved reply (it fills the reply box; nothing is sent until **Send**).
+   4. Filter by the label and save it as a view; clear the filter, pick the view.
+   5. **Reports** shows the counts and **CSV** downloads them.
+5. As that staff member, on the Wha Gwan page: open the bot and the conversation, **Refresh team access**. **Notes
+   for you** lists the note; add one back and tell the owner. The owner's **@ n** goes up.
+6. On a phone (375 px), the card and the inbox have no sideways scroll.

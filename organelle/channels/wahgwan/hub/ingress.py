@@ -16,6 +16,7 @@ class IngressMethods:
     _budget: Any
     _apply_receipt: Any
     _maybe_hold: Any
+    _hd_inbound: Any
     _attachment: Any
     _tombstoned: Any
     capacity: dict
@@ -111,6 +112,7 @@ class IngressMethods:
                     ON CONFLICT(scope,account_id,conversation_id) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)''',
                            (scope, account_id, conversation, address, seen, seen))
                 result['stored'] += 1
+                self._hd_inbound(db, scope, account_id, conversation, body or '', now)   # the help desk's rules
                 if bot_id:
                     self._maybe_hold(db, scope, account_id, bot_id, conversation, address, now)
             db.execute('INSERT INTO ingress_audit(scope,account_id,event,at) VALUES(?,?,?,?)',

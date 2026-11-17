@@ -31,14 +31,14 @@ guessed." This is that table. It is the starting count; each change that moves a
 | OpenWhispr | Wispr Flow | MIT | code in (dictation is our own code) | 11 | 7 | 3 | 21 | **69%** | 4.4 |
 | OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 10 | 11 | 5 | 26 | **59%** | 7.9 |
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
-| Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
+| Chatwoot | Intercom | MIT, except `enterprise/` | code in (the help desk is our own code) | 11 | 9 | 5 | 25 | **62%** | 7 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
-| **All ten** | | | | **104** | **68** | **58** | **230** | **60%** | |
+| **All ten** | | | | **109** | **67** | **54** | **230** | **62%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** openseo (16%), Chatwoot (44%), Cal.com (47%), VoiceStudio (50%), OpenProject (59%),
+**Worst gap first:** openseo (16%), Cal.com (47%), VoiceStudio (50%), OpenProject (59%), Chatwoot (62%),
 Cap (68%), OpenWhispr (69%), Open Higgsfield (73%), Roamies (82%), AppFlowy (89%).
 
 ## What the count corrected
@@ -76,6 +76,9 @@ Cap (68%), OpenWhispr (69%), Open Higgsfield (73%), Roamies (82%), AppFlowy (89%
   * The Cap card is now the Assimilis recorder (`docs/PLUGIN-OBJECTS.md`): screen and camera recording in the browser,
     a watch link the moment recording stops, edits, MP4 and GIF exports, captions, comments and screenshots. Cap went
     from 6% to 68%. Exports and captions need ffmpeg on the server.
+  * The Chatwoot card is now the Assimilis help desk's set-up and reports, and the Communication object's inbox has
+    its labels, private notes with @mentions, saved replies, details and views (`docs/PLUGIN-OBJECTS.md`). Chatwoot
+    went from 44% to 62%. What's still missing is mostly other channels, teams and CSAT.
 * **Speech out is cloud only.** `/api/tts` offers Edge, ElevenLabs and OpenAI. No voice model runs on the owner's
   machine, and there's no cloning or dubbing yet.
 
@@ -447,25 +450,27 @@ Where Assimilis does this today: the agent task board is `webui/api/kanban_bridg
 | 8 | Assign a conversation to an agent (open, claim, assign, resolve) | done | `organelle/channels/wahgwan/hub/team.py:187` (`change_handoff`, actions open/claim/assign/resolve, version check, "Already assigned" guard); buttons "Take over" / "Give back to AI" `webui/static/assimilis-notes.js:18883`. |
 | 9 | Teams and agent roles | partial | Per-bot staff grants and owner/staff roles: `hub/team.py:155` (`set_staff_grant`). Missing: named teams, team inboxes. |
 | 10 | Auto-assignment by availability and agent capacity (capacity policy is enterprise) | missing | Assignment is manual only (`team.py:187`). |
-| 11 | Private notes and @mentions between agents | missing | A per-customer notes field exists (`hub/customers.py:109`) but nothing on a conversation and no mentions. |
-| 12 | Labels to categorise conversations | partial | Fixed pipeline stages new/interested/quoted/won/repeat/lost: `webui/static/assimilis-notes.js:7444`, validated at `hub/customers.py:115`. Missing: free-form labels. |
-| 13 | Canned responses | missing | No saved replies. ("Draft with AI" at `assimilis-notes.js:18912` is a different thing.) |
-| 14 | Search, filters, saved views | partial | Customer search and filter chips (stage, needs a person, hunting): `assimilis-notes.js:7539-7547`, search box 7563. Missing: saved views, multi-field filters. |
+| 11 | Private notes and @mentions between agents | done | Notes on each conversation, never sent to the customer, up to 200 each; @mentions only reach people who can see the conversation (the owner, staff granted on it); "Notes for you" with unread counts and mark read: `organelle/channels/wahgwan/hub/helpdesk.py:445` (`_hd_add_note`), 105 (`_hd_people`), ops `note`, `delete_note`, `mentions`, `read` from 528. In the World inbox `webui/static/assimilis-notes.js:7570` (`hdConvHtml`), 7589 (mentions); for staff on the Wha Gwan page `webui/deployment/wahgwan.js:995` (`hdRender`). Tests `organelle/channels/wahgwan/tests/test_helpdesk.py:117`, 185. |
+| 12 | Labels to categorise conversations | done | Owner-made labels with colours (up to 50), up to 10 on a conversation, a filter chip per label with counts, a dot on each row; rules can add them: `organelle/channels/wahgwan/hub/helpdesk.py:178` (`_hd_labels`), op `tag`; card tab `webui/static/assimilis-notes.js:10560` (`hdCardHtml`), inbox 7570. The fixed pipeline stages stay as they were. Test `test_helpdesk.py:65`. |
+| 13 | Canned responses | done | Saved replies (up to 60) with `{name}` filled in, picked into the reply box: `organelle/channels/wahgwan/hub/helpdesk.py:196` (`_hd_canned`); "Saved reply…" in the inbox `webui/static/assimilis-notes.js:22704` (`hdCanned`); staff can read them (`test_helpdesk.py:65`). The staff reply box on the Wha Gwan page does not offer them yet. |
+| 14 | Search, filters, saved views | done | Search plus filters by status, stage, label, channel and attribute, combined; each person's own saved views (up to 20): `organelle/channels/wahgwan/hub/helpdesk.py:635` (`views`, `save_views`); `webui/static/assimilis-notes.js:7595` (`hdViewsHtml`). Test `test_helpdesk.py:234`. |
 | 15 | Contacts: profile, history, corrections, export, delete | done | `organelle/channels/wahgwan/hub/customers.py:89` (directory), 108 (`correct_customer`), 149 (`customers_csv`), 164 (`delete_customer`); profile and remembered facts panel `assimilis-notes.js:7544`. |
-| 16 | Custom attributes and contact segments | partial | Fixed auto-filled facts only (`hub/linked.py:15` `AUTO_FIELDS`: country, budget tier, interest, etc.). Missing: owner-defined attributes, segments. |
-| 17 | Business hours and auto-responders | partial | Holding message while a customer waits for staff, once per interval, `hub/holding.py:26`, settings `hub/config.py:18` (`hold_enabled`, `hold_minutes`). Missing: business-hours schedule, out-of-hours reply. |
-| 18 | Automation rules and macros | missing | None. |
+| 16 | Custom attributes and contact segments | done | Owner-defined attributes (text, number, date, list, checkbox; up to 30) filled in on each conversation, filterable, and a filtered list saved as a view is the segment: `organelle/channels/wahgwan/hub/helpdesk.py:213` (`_hd_attributes`), 321 (`_hd_values`), op `attrs`; inbox "Details" `webui/static/assimilis-notes.js:7570`. The auto-filled facts (`hub/linked.py:15`) stay. A campaign cannot target a view yet (row 19). |
+| 17 | Business hours and auto-responders | partial | Weekly hours in the business's time zone (up to 3 spans a day), "Open now" or when it opens next on the inbox, and an away message with `{opens}` and `{ref}` that replaces the holding message while a customer waits for a person: `organelle/channels/wahgwan/hub/helpdesk.py:242` (`_hd_hours`), 355 (`_hd_open`), 372 (`_hd_away`), used at `hub/holding.py:63`. Test `test_helpdesk.py:212`. Missing: the web chat bubble does not show away or online, and a closed hour with no one waiting gets no away reply (the AI answers, by design). |
+| 18 | Automation rules and macros | partial | Rules (up to 20) on every customer message, from verified WhatsApp ingress and the web chat: when words, channels, first message or closed hours match, they add labels, fill attributes, and leave a note that tells people. They never reply, assign or pause the AI, and a broken rule never loses the message: `organelle/channels/wahgwan/hub/helpdesk.py:276` (`_hd_rules`), 383 (`_hd_inbound`), called at `hub/ingress.py:115` and `hub/webchat.py:86`. Test `test_helpdesk.py:153`. Missing: macros (one button that runs several actions), and rules on other events (assignment, resolve). The card has no editor for a rule's attributes (the API takes them). |
 | 19 | Campaigns: proactive messages (campaign recipients are enterprise) | partial | Quiet-lead follow-up and "Hunt" mode: `hub/config.py:26` (`follow_up_minutes`), button `assimilis-notes.js:18906`. Missing: broadcast campaigns, widget triggers. |
 | 20 | Live view of ongoing conversations | partial | Manual refresh plus counts by stage and "need a person": `assimilis-notes.js:7519` (`commSummary`), 7565 (refresh), `commReport` 7593. No live push, no agent activity view. |
-| 21 | Reports (conversation, agent, inbox, label, team), CSAT, downloadable | missing | Only the tally above and a customer CSV (`hub/customers.py:149`). `webui/api/world_report.py` makes a monthly PDF from wired inputs, not inbox metrics. No response times, no CSAT. |
+| 21 | Reports (conversation, agent, inbox, label, team), CSAT, downloadable | partial | 7, 30 or 90 days: conversations, new customers, messages in, replies by the AI and by people, taken over, given back, waiting now, median first reply and time to give back, by person, label, channel and day (in the business's time zone), and a CSV: `organelle/channels/wahgwan/hub/helpdesk.py:461` (`_hd_report`); card `webui/static/assimilis-notes.js:10491` (`hdReportHtml`), CSV 22079. Test `test_helpdesk.py:247`. Missing: CSAT (needs a survey sent after each conversation) and team reports (no teams, row 9). |
 | 22 | AI agent / bots answer customers, with handoff to a person (Captain is enterprise; Dialogflow) | done | Engine stages `organelle/channels/wahgwan/engine/pipeline.py:125` (`bot_stage`), auto-reply setting `hub/config.py:20`, handoff pause `hub/team.py:187`, AI draft from conversation and memory `assimilis-notes.js:18912`. Native code, not Captain's. |
 | 23 | Help Center portal (articles, FAQs) | missing | None. |
 | 24 | Integrations: Slack, Shopify, Linear, Dashboard Apps, Google Translate | missing | Slack/Discord appear only as channel account types (`hub/__init__.py:181`); no Shopify, Linear, dashboard apps or translation. |
 | 25 | Public API and webhooks | missing | The hub HTTP API (`controlplane/api.py:403`) is session-scoped for the owner's browser, not a third-party API; no outgoing webhooks. |
 
-**Count:** done 6 · partial 10 · missing 9 · total 25 · **score 44%** (counting `enterprise/` features as part of the original, as the README sells them: 3 of the 25 rows are mostly enterprise, rows 10, 19 and 22).
+**Count:** done 11 · partial 9 · missing 5 · total 25 · **score 62%** (was 44%; counting `enterprise/` features as part of the original, as the README sells them: 3 of the 25 rows are mostly enterprise, rows 10, 19 and 22).
 
-**Biggest gaps** (in order): 21 reports and CSAT, 13 canned responses, 11 private notes and mentions, 18 automation rules, 6 social channels (Facebook, Instagram, X, TikTok).
+**Biggest gaps** (in order): 6 social channels (Facebook, Instagram, X, TikTok), 10 auto-assignment, 23 help center, 24 integrations, 25 public API and webhooks; then CSAT (21), macros (18) and teams (9).
+
+**The help desk (built 2026-11-17):** rows 11, 12, 13, 14 and 16 are now done and 18 and 21 partial. It is our own code in the hub (`organelle/channels/wahgwan/hub/helpdesk.py`), written from Chatwoot's feature list; nothing from `enterprise/` or Chatwoot's code is used. The owner sets it up on the Chatwoot card (`"native": "helpdesk"`), works it in the Communication object's inbox, and staff see their notes on the Wha Gwan page.
 **Plugin card:** `webui/static/assimilis-plugins.json:80-87` ("Chatwoot · assimilated", `comes_in: code`) opens Chatwoot's own GUI when the owner runs it and types its address (hint `http://localhost:3000`); nothing was run here, so it is not counted. Note `webui/api/gateway_chat.py` is the browser-to-Hermes chat bridge for the owner's own agent chat, not a customer inbox, so it is not counted.
 
 ### Cap (CapSoftware/Cap)

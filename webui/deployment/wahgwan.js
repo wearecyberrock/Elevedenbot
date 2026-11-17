@@ -949,6 +949,8 @@ SOFTWARE.
    const grants=(teamData?.grants||[]).filter(g=>g.bot_id===botId);
    controls.append(el('p',grants.length?'Granted staff IDs: '+grants.map(g=>g.user_id).join(', '):'No loaded staff grants for this bot.','muted'));
   }
+  const hdBox=el('div');hdBox.id='hd-desk';controls.append(hdBox);
+  { const c=currentConversation(), h=c&&teamData?.handoffs?.find(x=>x.bot_id===botId&&x.conversation_id===c); hdEnsure(c?(h?.account_id||selected):'',c||''); }
   const conversation=currentConversation();
   if(!conversation){controls.append(el('p','Choose or enter a conversation ID for handoff controls.'));return;}
   const handoff=teamData?.handoffs?.find(h=>h.bot_id===botId&&h.conversation_id===conversation);
@@ -970,6 +972,51 @@ SOFTWARE.
   }
   if(handoff?.ai_paused&&(user?.role==='staff'?handoff.assignee_id===user.id:!handoff.assignee_id))renderReply(controls,conversation,handoff.customer);
   controls.append(el('p','Handoff cancels unstarted lane work; started sends remain uncertain. Resolve cancels replies not yet sending, waits for one being sent, and never replays held work.','muted'));
+ }
+ // ---- The help desk (Chatwoot · assimilated): the team's private notes and @mentions. The owner sets up labels,
+ // saved replies and rules in Assimilis World; here staff and the owner read and add notes on the open conversation,
+ // and see the notes that told them. Nothing here reaches the customer. A server without the help desk shows nothing.
+ const hd={key:'',conv:null,mentions:null,text:'',tell:'',busy:false,error:''};
+ function hdEnsure(account,conversation){
+  const key=botId+'\n'+account+'\n'+conversation;
+  if(hd.key===key&&!hd.error){hdRender();return;}   // after an error, the next draw tries again
+  Object.assign(hd,{key,conv:null,mentions:null,text:'',tell:'',error:''});
+  const lane=account&&conversation?api('wahgwan/helpdesk','POST',{op:'conversation',account_id:account,conversation_id:conversation}):Promise.resolve(null);
+  Promise.all([lane,api('wahgwan/helpdesk','POST',{op:'mentions'})]).then(([c,m])=>{
+   if(hd.key!==key)return;hd.conv=c?c.helpdesk:null;hd.mentions=m.helpdesk;hdRender();
+  }).catch(error=>{if(hd.key!==key||error?.name==='AbortError')return;hd.error=error?.status===404?'':'Team notes could not be loaded. Refresh to try again.';hdRender();});
+ }
+ function hdWho(id){
+  if(!id)return '';
+  if(id===user?.id)return 'You';
+  const p=(hd.conv?.people||[]).find(x=>x.id===id)||teamMembers.find(x=>x.id===id);
+  return p?(p.name||p.display_name):'A teammate';
+ }
+ function hdRender(){
+  const box=$('hd-desk');if(!box)return;box.replaceChildren();
+  if(hd.error){box.append(el('p',hd.error,'muted'));return;}
+  const m=hd.mentions;
+  if(m&&m.mentions.length){
+   box.append(el('h3','Notes for you'+(m.unread?' · '+m.unread+' new':'')));
+   for(const x of m.mentions.slice(0,10)){const p=el('p','',x.read?'muted':'notice');p.append(el('strong',(x.rule?'Rule: '+x.rule:hdWho(x.author_id))+' · '+x.conversation_id+' · '),document.createTextNode(x.text));box.append(p);}
+   if(m.unread){const read=el('button','Mark all as read');read.type='button';read.id='hd-read';read.disabled=hd.busy;read.onclick=()=>hdRun({op:'read',ids:'all'},()=>{m.mentions.forEach(x=>{x.read=true;});m.unread=0;});box.append(read);}
+  }
+  const c=hd.conv;if(!c)return;
+  box.append(el('h3','Team notes'));
+  if(c.labels.length)box.append(el('p','Labels: '+c.labels.join(', '),'muted'));
+  for(const n of c.notes){const p=el('p','','notice');p.append(el('strong',(n.rule?'Rule: '+n.rule:hdWho(n.author_id))+' · '+new Date(n.at*1000).toLocaleString()+' · '),document.createTextNode(n.text));box.append(p);}
+  if(!c.notes.length)box.append(el('p','No notes yet. Only your team sees them, never the customer.','muted'));
+  const text=field(box,'A note for your team','hd-note-text','textarea');text.required=false;text.maxLength=2000;text.value=hd.text;text.oninput=()=>{hd.text=text.value;};
+  if(c.people.length){const tell=field(box,'Tell someone (optional)','hd-note-tell','select');tell.required=false;option(tell,'','Nobody');for(const p of c.people)option(tell,p.id,p.name);tell.value=hd.tell;tell.onchange=()=>{hd.tell=tell.value;};}
+  const add=el('button','Add the note');add.type='button';add.id='hd-note-add';add.disabled=hd.busy;
+  add.onclick=()=>{if(!hd.text.trim())return;hdRun({op:'note',account_id:c.account_id,conversation_id:c.conversation_id,text:hd.text.trim(),mentions:hd.tell?[hd.tell]:[]},r=>{hd.conv=r;hd.text='';hd.tell='';});};
+  box.append(add);
+ }
+ async function hdRun(body,done){
+  if(hd.busy)return;const key=hd.key;hd.busy=true;hdRender();
+  try{const r=await api('wahgwan/helpdesk','POST',body);if(hd.key===key){done(r.helpdesk);hd.error='';}}
+  catch(error){if(hd.key===key&&error?.name!=='AbortError')hd.error='That was not saved. Refresh and try again.';}
+  finally{hd.busy=false;if(hd.key===key)hdRender();}
  }
  function renderReply(controls,conversation,customer) {
   const lane=botId+'\n'+conversation;

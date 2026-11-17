@@ -425,6 +425,14 @@ class Application:
             if method!='GET':
                 return 405,{'error':'method_not_allowed'}
             return 200,{'system':hub.system_overview(actor)}
+        if resource=='helpdesk':
+            # The help desk (Chatwoot · assimilated): labels, notes and mentions, saved replies, attributes, saved
+            # views, business hours, rules and reports. One POST with an op; the hub checks owner and staff itself.
+            if env.get('QUERY_STRING'):
+                raise ValueError('Help desk query fields prohibited')
+            if method!='POST':
+                return 405,{'error':'method_not_allowed'}
+            return 200,{'helpdesk':hub.helpdesk(actor,body)}
         if resource in ('desk','staff-grants','handoffs','handoff-replies','team-members'):
             if env.get('QUERY_STRING'):
                 raise ValueError('Team query fields prohibited')

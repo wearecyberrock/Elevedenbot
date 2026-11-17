@@ -7478,7 +7478,8 @@
       d.channels = ch.channels || [];
       const known = obj.commAccount === COMM_ALL ? d.accounts.length > 1 : d.accounts.some((a) => a.id === obj.commAccount);
       if (!obj.commAccount || !known) obj.commAccount = d.accounts.length > 1 ? COMM_ALL : (d.accounts[0] ? d.accounts[0].id : '');
-      d.desk = await acctFetch('wahgwan/desk').then((x) => x.desk).catch(() => null);
+      const [desk] = await Promise.all([acctFetch('wahgwan/desk').then((x) => x.desk).catch(() => null), hdLoad(d).catch(() => { d.hd = null; })]);
+      d.desk = desk;
       if (obj.commAccount === COMM_ALL) {
         const q = (await acctFetch('wahgwan/queue')).queue || {};
         d.chats = q.conversations || [];
@@ -7505,10 +7506,13 @@
       const row = (d.chats || []).find((c) => c.conversation_id === convId && (!accountId || c.account_id === accountId));
       obj.commConvAccount = accountId || (row && row.account_id) || '';
     } else obj.commConvAccount = '';
+    // The help desk's labels and notes are asked for first, alongside the messages.
+    const hdP = d.hd ? hdCall('conversation', { account_id: commAcct(obj), conversation_id: convId }).catch(() => null) : Promise.resolve(null);
     try {
       d.chat = (await acctFetch('wahgwan/chat?account_id=' + encodeURIComponent(commAcct(obj)) + '&conversation_id=' + encodeURIComponent(convId))).chat;
       d.chatError = '';
     } catch (e) { d.chat = null; d.chatError = e.message || String(e); }
+    if (d.hd) d.hd.conv = await hdP;
     if (!quiet) updateCommDom(obj);
   }
 
@@ -7525,6 +7529,99 @@
     return { total: chats.length, waiting: chats.filter((c) => c.ai_paused).length, hunting: chats.filter((c) => c.hunt).length, byStage };
   }
 
+  // The help desk (Chatwoot · assimilated, 2026-11-17) on the same conversations: labels, private notes with
+  // @mentions, saved replies, attributes, saved views and the mentions list. It is the hub's own data
+  // (wahgwan/helpdesk), so staff granted on a conversation see the same labels and notes. A server without it shows
+  // none of this. Drafts of notes live in this page only.
+  const HD_COLOURS = { green: 'var(--ok)', blue: 'var(--accent2)', amber: 'var(--warn)', red: 'var(--danger)', violet: 'var(--accent)', grey: 'var(--muted)' };
+  const hdNotes = new Map();      // objId -> { text, mentions: [user ids] }, never saved
+  function hdCall(op, args) { return acctFetch('wahgwan/helpdesk', Object.assign({ op }, args || {})).then((x) => (x && x.helpdesk) || {}); }
+  function hdKey(acct, conv) { return acct + '\u0000' + conv; }
+  async function hdLoad(d) {
+    const [settings, tags, mentions, views, members] = await Promise.all([
+      hdCall('settings').catch(() => null), hdCall('tags').catch(() => ({})), hdCall('mentions').catch(() => ({})),
+      hdCall('views').catch(() => ({})), acctFetch('wahgwan/team-members').then((x) => x.members || []).catch(() => [])]);
+    d.hd = settings && Array.isArray(settings.labels) ? {
+      settings, tags: new Map(((tags && tags.tags) || []).map((t) => [hdKey(t.account_id, t.conversation_id), t])),
+      mentions: (mentions && mentions.mentions) || [], unread: (mentions && mentions.unread) || 0,
+      views: (views && views.views) || [], members: members || [], conv: null } : null;
+  }
+  function hdTagOf(d, obj, c) { return (d.hd && d.hd.tags.get(hdKey(c.account_id || obj.commAccount, c.conversation_id))) || { labels: [], attrs: {} }; }
+  function hdWho(hd, id) {
+    if (!id) return '';
+    if (hd.settings.me === id) return 'You';
+    const p = ((hd.conv && hd.conv.people) || []).find((x) => x.id === id);
+    if (p) return p.name;
+    const m = (hd.members || []).find((x) => x.id === id);
+    return m ? (m.display_name || m.id) : id;
+  }
+  function hdLabelHtml(obj, l, removable) {
+    return `<span class="hd-label" style="--c:${HD_COLOURS[l.colour] || HD_COLOURS.grey}"><i></i>${escHtml(l.name)}${removable ? `<button aria-label="Take the label ${escHtml(l.name)} off" onclick="AssimilisWorld.hdTag('${jsStr(obj.id)}','${jsStr(l.name)}',false)">×</button>` : ''}</span>`;
+  }
+  function hdAttrHtml(obj, a, v) {
+    const label = escHtml(a.label);
+    let input;
+    if (a.type === 'checkbox') input = `<input type="checkbox" ${v === true ? 'checked' : ''} onchange="AssimilisWorld.hdAttr('${jsStr(obj.id)}','${jsStr(a.key)}',this.checked)">`;
+    else if (a.type === 'list') input = `<select class="ppu-select" onchange="AssimilisWorld.hdAttr('${jsStr(obj.id)}','${jsStr(a.key)}',this.value)"><option value="">—</option>${(a.options || []).map((o) => `<option ${o === v ? 'selected' : ''}>${escHtml(o)}</option>`).join('')}</select>`;
+    else input = `<input class="o-input" type="${a.type === 'number' ? 'number' : a.type === 'date' ? 'date' : 'text'}" value="${escHtml(v == null ? '' : String(v))}" maxlength="200" onchange="AssimilisWorld.hdAttr('${jsStr(obj.id)}','${jsStr(a.key)}',${a.type === 'number' ? "this.value===''?null:Number(this.value)" : 'this.value'})">`;
+    return `<label class="hd-attr${a.type === 'checkbox' ? ' ws-check' : ''}"><span>${label}</span>${input}</label>`;
+  }
+  // The labels, attributes and notes of the open conversation.
+  function hdConvHtml(obj, d) {
+    const hd = d.hd;
+    if (!hd || !hd.conv) return '';
+    const s = hd.settings, c = hd.conv;
+    const on = (s.labels || []).filter((l) => (c.labels || []).includes(l.name));
+    const off = (s.labels || []).filter((l) => !(c.labels || []).includes(l.name));
+    const notes = c.notes || [];
+    const draft = hdNotes.get(obj.id) || { text: '', mentions: [] };
+    const filled = (s.attributes || []).filter((a) => c.attrs && c.attrs[a.key] != null).length;
+    return `<div class="hd-conv">
+      <div class="hd-labels">${on.map((l) => hdLabelHtml(obj, l, true)).join('')}${off.length ? `<select class="ppu-select hd-add" aria-label="Add a label" onchange="AssimilisWorld.hdTag('${jsStr(obj.id)}',this.value,true)"><option value="">＋ Label</option>${off.map((l) => `<option value="${escHtml(l.name)}">${escHtml(l.name)}</option>`).join('')}</select>` : (s.labels || []).length ? '' : '<span class="o-muted">No labels yet: make them on the Chatwoot card.</span>'}</div>
+      ${(s.attributes || []).length ? `<details class="hd-fold"${obj.hdAttrsOpen ? ' open' : ''} ontoggle="AssimilisWorld.hdFold('${jsStr(obj.id)}','hdAttrsOpen',this.open)"><summary>Details (${filled} of ${s.attributes.length})</summary><div class="hd-attrs">${s.attributes.map((a) => hdAttrHtml(obj, a, c.attrs ? c.attrs[a.key] : null)).join('')}</div></details>` : ''}
+      <details class="hd-fold"${obj.hdNotesOpen || notes.length ? ' open' : ''} ontoggle="AssimilisWorld.hdFold('${jsStr(obj.id)}','hdNotesOpen',this.open)"><summary>Private notes (${notes.length})</summary>
+        <div class="hd-notes">${notes.map((n) => `<div class="hd-note${n.rule ? ' hd-rule' : ''}"><div class="book-row"><b>${escHtml(n.rule ? 'Rule: ' + n.rule : hdWho(hd, n.author_id))}</b><span class="o-muted">${escHtml(n.at ? new Date(n.at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')}</span><span class="aw-spacer"></span>${s.owner || n.author_id === s.me ? `<button class="o-btn" aria-label="Delete the note" onclick="AssimilisWorld.hdNoteDel('${jsStr(obj.id)}','${jsStr(n.id)}')">×</button>` : ''}</div>
+          <div class="hd-note-text">${escHtml(n.text)}</div>${(n.mentions || []).length ? `<div class="o-muted">Told ${escHtml(n.mentions.map((m) => hdWho(hd, m)).join(', '))}</div>` : ''}</div>`).join('') || '<div class="o-muted">Only your team sees notes. The customer never does.</div>'}</div>
+        <textarea class="o-input" id="hd-note-${obj.id}" aria-label="Private note" rows="2" maxlength="2000" placeholder="A note for your team. Pick someone to tell them." oninput="AssimilisWorld.hdNoteDraft('${jsStr(obj.id)}',this.value)">${escHtml(draft.text)}</textarea>
+        <div class="book-row">${(c.people || []).length ? `<select class="ppu-select" aria-label="Tell someone" onchange="AssimilisWorld.hdMention('${jsStr(obj.id)}',this.value);this.value=''"><option value="">@ Tell…</option>${c.people.map((m) => `<option value="${escHtml(m.id)}">${escHtml(m.name)}</option>`).join('')}</select>` : ''}<span class="aw-spacer"></span><button class="o-btn go" onclick="AssimilisWorld.hdNote('${jsStr(obj.id)}')">Add the note</button></div>
+      </details></div>`;
+  }
+  function hdMentionsHtml(obj, d) {
+    const hd = d.hd;
+    if (!hd || !obj.hdMentionsOpen) return '';
+    return `<div class="hd-mentions" role="region" aria-label="Mentions"><div class="book-row"><b>Mentions</b><span class="aw-spacer"></span>${hd.unread ? `<button class="o-btn" onclick="AssimilisWorld.hdMentionsRead('${jsStr(obj.id)}')">Mark all read</button>` : ''}<button class="o-btn" aria-label="Close" onclick="AssimilisWorld.hdFold('${jsStr(obj.id)}','hdMentionsOpen',false)">×</button></div>
+      ${hd.mentions.map((m) => `<button class="hd-mention${m.read ? '' : ' hd-unread'}" onclick="AssimilisWorld.hdMentionOpen('${jsStr(obj.id)}','${jsStr(encodeURIComponent(m.account_id))}','${jsStr(encodeURIComponent(m.conversation_id))}','${jsStr(m.note_id)}')"><b>${escHtml(m.rule ? 'Rule: ' + m.rule : hdWho(hd, m.author_id))}</b><span>${escHtml(m.text)}</span></button>`).join('') || '<div class="o-muted">Nobody has told you about a conversation yet.</div>'}</div>`;
+  }
+  function hdViewsHtml(obj, d) {
+    const hd = d.hd;
+    if (!hd) return '';
+    const select = `<select class="ppu-select" aria-label="Saved views" onchange="AssimilisWorld.hdView('${jsStr(obj.id)}',this.value)"><option value="">Views…</option>${hd.views.map((v, i) => `<option value="${i}">${escHtml(v.name)}</option>`).join('')}<option value="save">＋ Save this view</option></select>`;
+    const saving = obj.hdSaving ? `<div class="book-row hd-save"><input class="o-input" id="hd-view-${obj.id}" aria-label="Name this view" maxlength="40" placeholder="Name this view" onkeydown="if(event.key==='Enter')AssimilisWorld.hdViewSave('${jsStr(obj.id)}')"><button class="o-btn go" onclick="AssimilisWorld.hdViewSave('${jsStr(obj.id)}')">Save</button><button class="o-btn" onclick="AssimilisWorld.hdFold('${jsStr(obj.id)}','hdSaving',false)">Cancel</button>${hd.views.map((v, i) => `<span class="hd-label" style="--c:var(--muted)">${escHtml(v.name)}<button aria-label="Delete the view ${escHtml(v.name)}" onclick="AssimilisWorld.hdViewDel('${jsStr(obj.id)}',${i})">×</button></span>`).join('')}</div>` : '';
+    return { select, saving };
+  }
+
+  function hdError(e) {
+    const m = (e && e.message) || String(e);
+    return m === 'invalid_request' ? 'That was not accepted: check what you typed.' : m === 'Not available on this server' ? 'This server has no help desk yet.' : m;
+  }
+  // One change to the open conversation's desk data; the answer is the conversation's labels, attributes and notes.
+  async function hdConvCall(obj, op, args) {
+    const d = commData(obj), chat = d.chat;
+    if (!d.hd || !chat) return null;
+    const acct = commAcct(obj);
+    try {
+      const conv = await hdCall(op, Object.assign({ account_id: acct, conversation_id: chat.conversation_id }, args || {}));
+      d.hd.conv = conv;
+      d.hd.tags.set(hdKey(acct, chat.conversation_id), { account_id: acct, conversation_id: chat.conversation_id, labels: conv.labels || [], attrs: conv.attrs || {} });
+      obj.commMsg = '';
+      updateCommDom(obj);
+      return conv;
+    } catch (e) {
+      obj.commMsg = hdError(e); obj.commMsgOk = false;
+      updateCommDom(obj);
+      return null;
+    }
+  }
   function buildCommBodyHtml(obj) {
     const d = commData(obj);
     if (d.status === 'offline') return `<div class="o-pad biz-note"><b>The inbox lives on your Assimilis server.</b><br>Sign in on the server to see WhatsApp and other channels here. ${d.error ? '<br><span class="o-muted">' + escHtml(d.error) + '</span>' : ''}</div>`;
@@ -7533,8 +7630,13 @@
     const sum = commSummary(obj);
     const f = obj.commFilter || 'all';
     const q = String(obj.commQuery || '').toLowerCase();
-    const chats = (d.chats || []).filter((c) => (f === 'all' || (f === 'waiting' && c.ai_paused) || (f === 'hunt' && c.hunt) || String(c.stage || 'new').toLowerCase() === f)
-      && (!q || [c.name, c.address, c.last_text].join(' ').toLowerCase().includes(q)));
+    const lab = obj.commLabel || '', chan = obj.commChannel || '', attr = obj.commAttr || '', attrVal = String(obj.commAttrValue || '').toLowerCase();
+    const chats = (d.chats || []).filter((c) => (f === 'all' || (f === 'waiting' && c.ai_paused) || (f === 'ai' && !c.ai_paused) || (f === 'hunt' && c.hunt) || String(c.stage || 'new').toLowerCase() === f)
+      && (!q || [c.name, c.address, c.last_text].join(' ').toLowerCase().includes(q))
+      && (!lab || hdTagOf(d, obj, c).labels.includes(lab)) && (!chan || c.channel === chan)
+      && (!attr || String(hdTagOf(d, obj, c).attrs[attr] == null ? '' : hdTagOf(d, obj, c).attrs[attr]).toLowerCase() === attrVal));
+    const hd = d.hd, views = hdViewsHtml(obj, d), labelsBy = new Map(((hd && hd.settings.labels) || []).map((l) => [l.name, l]));
+    const hours = hd && hd.settings.hours && hd.settings.hours.on ? (hd.settings.open ? 'Open now' : 'Closed' + (hd.settings.opens ? ' · opens ' + hd.settings.opens : '')) : '';
     const live = (d.channels || []).filter((c) => c.status === 'live').map((c) => c.name);
     const soon = (d.channels || []).filter((c) => c.status !== 'live').map((c) => c.name);
     const chip = (k, label, n) => `<button class="sm-chip${f === k ? ' on' : ''}" style="--c:var(--accent2)" onclick="AssimilisWorld.commSet('${jsStr(obj.id)}','commFilter','${jsStr(k)}')"><i></i>${escHtml(label)}${n != null ? ' ' + n : ''}</button>`;
@@ -7551,26 +7653,34 @@
         ${h && h.ai_paused ? `<button class="o-btn" onclick="AssimilisWorld.commHandoffAct('${jsStr(obj.id)}','resolve')">Give back to AI</button>` : `<button class="o-btn go" onclick="AssimilisWorld.commHandoffAct('${jsStr(obj.id)}','open')">Take over</button>`}
       </div>
       ${h ? `<div class="comm-state">${h.ai_paused ? 'A person is handling this; the AI is paused' : 'The AI is handling this'}${h.assignee_id ? ' · assigned to ' + escHtml(h.assignee_id) : ''}${h.reason ? ' · ' + escHtml(h.reason) : ''}</div>` : ''}
+      ${hdConvHtml(obj, d)}
       <div class="comm-msgs" id="comm-msgs-${obj.id}">${(chat.messages || []).map((m) => `<div class="comm-msg ${escHtml(m.origin || 'customer')}"><div>${escHtml(m.text || (m.unsupported_type ? '[' + m.unsupported_type + ']' : ''))}${(m.attachments || []).length ? ' 📎' : ''}</div><span>${escHtml(m.origin || '')}${m.at ? ' · ' + escHtml(new Date(m.at * 1000).toLocaleString()) : ''}${m.delivery ? ' · ' + escHtml(m.delivery) : ''}</span></div>`).join('') || '<div class="mpu-empty">No messages yet.</div>'}</div>
       ${mem.length ? `<details class="comm-mem"><summary>${svgIcon('memory', 12)}What Assimilis remembers about ${escHtml(prof.name || 'this customer')}</summary>${mem.map(([k, v]) => `<div><b>${escHtml(k)}</b> ${escHtml(typeof v === 'object' ? (v.value != null ? v.value : JSON.stringify(v)) : v)}</div>`).join('')}</details>` : ''}
       <div class="comm-reply">
         <textarea id="comm-text-${obj.id}" rows="2" maxlength="4096" placeholder="${canReply ? 'Write your reply' : 'Take over to reply yourself; the AI is answering'}" ${canReply ? '' : 'disabled'}>${escHtml(obj.commDraft || '')}</textarea>
-        <div class="dash-form-row"><button class="o-btn" onclick="AssimilisWorld.commAiDraft('${jsStr(obj.id)}')">${svgIcon('spark', 13)}Draft with AI</button><span class="aw-spacer"></span><button class="o-btn go" ${canReply ? '' : 'disabled'} onclick="AssimilisWorld.commReply('${jsStr(obj.id)}')">${svgIcon('send', 13)}Send</button></div>
+        <div class="dash-form-row"><button class="o-btn" onclick="AssimilisWorld.commAiDraft('${jsStr(obj.id)}')">${svgIcon('spark', 13)}Draft with AI</button>${hd && (hd.settings.canned || []).length ? `<select class="ppu-select" aria-label="Saved reply" onchange="AssimilisWorld.hdCanned('${jsStr(obj.id)}',this.value);this.value=''"><option value="">Saved reply…</option>${hd.settings.canned.map((c) => `<option value="${escHtml(c.short)}">${escHtml(c.short)}</option>`).join('')}</select>` : ''}<span class="aw-spacer"></span><button class="o-btn go" ${canReply ? '' : 'disabled'} onclick="AssimilisWorld.commReply('${jsStr(obj.id)}')">${svgIcon('send', 13)}Send</button></div>
         ${obj.commMsg ? `<div class="${obj.commMsgOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.commMsg)}</div>` : ''}
       </div>` : `<div class="mpu-empty">${d.chatError ? escHtml(d.chatError) : 'Pick a conversation.'}</div>`;
     return `<div class="comm-shell">
       <div class="o-toolbar">
         <select onchange="AssimilisWorld.commSet('${jsStr(obj.id)}','commAccount',this.value)" aria-label="Account">${d.accounts.length > 1 ? `<option value="${COMM_ALL}" ${all ? 'selected' : ''}>All channels · one queue</option>` : ''}${d.accounts.map((a) => `<option value="${escHtml(a.id)}" ${a.id === obj.commAccount ? 'selected' : ''}>${escHtml(a.label || a.name || a.id)} · ${escHtml(a.channel || '')}</option>`).join('') || '<option>No accounts yet</option>'}</select>
         <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find a customer" value="${escHtml(obj.commQuery || '')}" onkeydown="if(event.key==='Enter')AssimilisWorld.commSet('${jsStr(obj.id)}','commQuery',this.value)"></span>
+        ${hd ? views.select : ''}
         <span class="aw-spacer"></span>
+        ${hours ? `<span class="hd-hours${hd.settings.open ? ' on' : ''}" title="Business hours, set on the Chatwoot card">${escHtml(hours)}</span>` : ''}
+        ${hd ? `<button class="o-btn${hd.unread ? ' go' : ''}" aria-pressed="${!!obj.hdMentionsOpen}" title="Notes that mention you" onclick="AssimilisWorld.hdFold('${jsStr(obj.id)}','hdMentionsOpen',${!obj.hdMentionsOpen})">@ ${hd.unread}</button>` : ''}
         <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.commRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
       </div>
-      <div class="comm-chips">${chip('all', 'All', sum.total)}${chip('waiting', 'Needs a person', sum.waiting)}${chip('hunt', 'Hunting', sum.hunting)}${COMM_STAGES.filter((s) => sum.byStage[s]).map((s) => chip(s, s[0].toUpperCase() + s.slice(1), sum.byStage[s])).join('')}</div>
+      ${hd ? views.saving + hdMentionsHtml(obj, d) : ''}
+      <div class="comm-chips">${chip('all', 'All', sum.total)}${chip('waiting', 'Needs a person', sum.waiting)}${chip('hunt', 'Hunting', sum.hunting)}${COMM_STAGES.filter((s) => sum.byStage[s]).map((s) => chip(s, s[0].toUpperCase() + s.slice(1), sum.byStage[s])).join('')}${hd ? (hd.settings.labels || []).map((l) => {
+        const n = (d.chats || []).filter((c) => hdTagOf(d, obj, c).labels.includes(l.name)).length;
+        return n || lab === l.name ? `<button class="sm-chip${lab === l.name ? ' on' : ''}" style="--c:${HD_COLOURS[l.colour] || HD_COLOURS.grey}" aria-pressed="${lab === l.name}" onclick="AssimilisWorld.commSet('${jsStr(obj.id)}','commLabel','${jsStr(lab === l.name ? '' : l.name)}')"><i></i>${escHtml(l.name)} ${n}</button>` : '';
+      }).join('') : ''}${attr || chan || (f === 'ai') ? `<button class="sm-chip on" style="--c:var(--muted)" onclick="AssimilisWorld.hdView('${jsStr(obj.id)}','clear')"><i></i>${escHtml([f === 'ai' ? 'AI handling' : '', chan, attr ? attr + ' = ' + (obj.commAttrValue || '') : ''].filter(Boolean).join(' · '))} ×</button>` : ''}</div>
       <div class="comm-split">
         <div class="comm-list">${all && d.queue ? `<div class="comm-queue-sum">${d.queue.total} conversations · ${d.queue.needs} need a person · ${escHtml(Object.entries(d.queue.channels).map(([k, v]) => commChannelName(d, k) + ' ' + v).join(', ') || 'no channels yet')}</div>` : ''}${chats.map((c) => `<button class="comm-row${c.conversation_id === obj.commConv && (!all || c.account_id === obj.commConvAccount) ? ' on' : ''}" onclick="AssimilisWorld.commOpen('${jsStr(obj.id)}','${jsStr(encodeURIComponent(c.conversation_id))}','${jsStr(encodeURIComponent(c.account_id || ''))}')">
             <span class="biz-avatar">${escHtml(String(c.name || c.address || '?').slice(0, 1).toUpperCase())}</span>
             <span class="biz-main"><b>${escHtml(c.name || c.address || c.conversation_id)}</b><span>${escHtml(c.last_text || '')}</span></span>
-            <span class="comm-badges">${all ? `<em class="comm-ch" title="${escHtml(c.account_label || '')}">${escHtml(commChannelName(d, c.channel))}</em>` : ''}${c.ai_paused ? '<i class="b-wait" title="Needs a person"></i>' : ''}${c.hunt ? '<i class="b-hunt" title="Hunting"></i>' : ''}<em>${escHtml(c.stage || '')}</em></span></button>`).join('') || '<div class="mpu-empty">No conversations here.</div>'}</div>
+            <span class="comm-badges">${hd ? hdTagOf(d, obj, c).labels.map((n) => labelsBy.get(n)).filter(Boolean).slice(0, 3).map((l) => `<i class="hd-dot" style="--c:${HD_COLOURS[l.colour] || HD_COLOURS.grey}" title="${escHtml(l.name)}"></i>`).join('') : ''}${all ? `<em class="comm-ch" title="${escHtml(c.account_label || '')}">${escHtml(commChannelName(d, c.channel))}</em>` : ''}${c.ai_paused ? '<i class="b-wait" title="Needs a person"></i>' : ''}${c.hunt ? '<i class="b-hunt" title="Hunting"></i>' : ''}<em>${escHtml(c.stage || '')}</em></span></button>`).join('') || '<div class="mpu-empty">No conversations here.</div>'}</div>
         <div class="comm-conv">${conv}</div>
       </div>
       <div class="o-foot"><span>Channels live: ${escHtml(live.join(', ') || 'none yet')}${soon.length ? ' · coming: ' + escHtml(soon.join(', ')) : ''}</span><span class="aw-spacer"></span>${(d.accounts.find((a) => a.id === commAcct(obj)) || {}).channel === 'webchat' ? `<button class="o-btn" onclick="AssimilisWorld.commWidgetCode('${jsStr(obj.id)}')" title="Code to put the chat bubble on your website">Website code</button>` : ''}<a class="o-btn" href="/wahgwan" target="_blank" rel="noopener" title="Phones, bots, AI behaviour, policies, team and exports">Wha Gwan settings</a></div>
@@ -7582,7 +7692,7 @@
     if (b) {
       const ta = document.getElementById('comm-text-' + obj.id);
       if (ta) obj.commDraft = ta.value;
-      if (document.activeElement && document.activeElement === ta) return;     // never wipe a reply being typed
+      if (document.activeElement && (document.activeElement === ta || document.activeElement === document.getElementById('hd-note-' + obj.id))) return;     // never wipe a reply or a note being typed
       b.innerHTML = buildCommBodyHtml(obj);
       const msgs = document.getElementById('comm-msgs-' + obj.id);
       if (msgs) msgs.scrollTop = msgs.scrollHeight;
@@ -10331,6 +10441,146 @@
       return `Dictation: ${i.dictations || 0} dictations, ${i.words || 0} words, ${(dzState && dzState.words || []).length} dictionary words, ${(dzState && dzState.styles || []).length} app styles.`;
     },
     mount: (obj) => dzLoad().then(() => refreshObjectBody(obj.id))
+  };
+  // ==========================================================================
+  // The help desk's set-up and reports (Chatwoot · assimilated, 2026-11-17). The labels, saved replies and
+  // attributes are used in the Communication object's inbox; this card is where the owner makes them, sets the
+  // business hours and the rules, and reads the reports. It is the hub's own data (wahgwan/helpdesk). Drafts stay in
+  // this page until Save.
+  // ==========================================================================
+  const HD_TABS = [['report', 'Reports'], ['labels', 'Labels'], ['canned', 'Saved replies'], ['attributes', 'Attributes'], ['hours', 'Hours'], ['rules', 'Rules']];
+  const HD_DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+  const HD_BLANK = { labels: () => ({ name: '', colour: 'green' }), canned: () => ({ short: '', text: '' }), attributes: () => ({ key: '', label: '', type: 'text' }),
+    rules: () => ({ name: '', on: true, when: { channels: [], words: [] }, then: { labels: [], notify: [], note: '' } }) };
+  let hdDesk = null, hdDeskReady = null, hdMembers = [];
+  const hdDrafts = new Map();     // objId -> { part: draft }, never saved
+  const hdReports = new Map();    // objId -> the last report
+  function hdDeskLoad(force) {
+    if (!hdDeskReady || force) {
+      hdDeskReady = Promise.all([hdCall('settings'), acctFetch('wahgwan/team-members').then((x) => x.members || []).catch(() => [])])
+        .then(([st, m]) => { hdDesk = st && Array.isArray(st.labels) ? st : { error: 'This server has no help desk yet.' }; hdMembers = m; })
+        .catch((e) => { hdDesk = { error: e.status === 401 || e.status === 404 || e instanceof TypeError ? 'The help desk lives on your Assimilis server: sign in there to set it up.' : hdError(e) }; });
+    }
+    return hdDeskReady;
+  }
+  function hdDeskRedraw() { state.objects.filter((o) => o.pluginId === 'chatwoot').forEach((o) => refreshObjectBody(o.id)); }
+  function hdMemberName(id) { const m = hdMembers.find((x) => x.id === id); return m ? (m.display_name || m.id) : id; }
+  function hdDraft(obj, part) {
+    const all = hdDrafts.get(obj.id) || {};
+    hdDrafts.set(obj.id, all);
+    if (!(part in all)) {
+      const v = JSON.parse(JSON.stringify(hdDesk[part]));
+      if (part === 'hours') v.text = Object.fromEntries(HD_DAYS.map(([d]) => [d, (v.days[d] || []).map((s) => s.join('-')).join(', ')]));
+      if (part === 'attributes') v.forEach((a) => { a.optionsText = (a.options || []).join(', '); });
+      all[part] = v;
+    }
+    return all[part];
+  }
+  function hdDur(s) {
+    if (s == null) return '—';
+    if (s < 60) return s + ' s';
+    if (s < 3600) return Math.round(s / 60) + ' min';
+    return (s / 3600).toFixed(1).replace(/\.0$/, '') + ' h';
+  }
+  async function hdLoadReport(obj) {
+    hdReports.set(obj.id, { loading: true });
+    refreshObjectBody(obj.id);
+    try { hdReports.set(obj.id, await hdCall('report', { days: obj.hdDays || 7 })); } catch (e) { hdReports.set(obj.id, { error: hdError(e) }); }
+    refreshObjectBody(obj.id);
+  }
+  function hdReportHtml(obj) {
+    const r = hdReports.get(obj.id), days = obj.hdDays || 7;
+    const head = `<div class="book-row"><select class="ppu-select" aria-label="Period" onchange="AssimilisWorld.hdDays('${jsStr(obj.id)}',this.value)">${[7, 30, 90].map((n) => `<option value="${n}"${n === days ? ' selected' : ''}>Last ${n} days</option>`).join('')}</select><span class="aw-spacer"></span>${r && r.replies ? `<button class="o-btn" onclick="AssimilisWorld.hdCsv('${jsStr(obj.id)}')">⬇ CSV</button>` : ''}</div>`;
+    if (!r || r.loading) return head + '<div class="o-muted">Counting…</div>';
+    if (r.error) return head + `<div class="plug-err">${escHtml(r.error)}</div>`;
+    const tile = (n, l) => `<div class="dz-tile"><b>${escHtml(String(n))}</b><span class="o-muted">${escHtml(l)}</span></div>`;
+    const bars = (rows, key, label) => {
+      const max = Math.max(1, ...rows.map((x) => x[key]));
+      return rows.map((x) => `<div class="dz-bar-row"><span>${escHtml(label(x))}</span><span class="hd-bar"><i style="width:${Math.round(100 * x[key] / max)}%"></i></span><span>${x[key]}</span></div>`).join('');
+    };
+    return head + `<div class="dz-tiles">${tile(r.conversations, 'conversations')}${tile(r.new, 'new customers')}${tile(r.messages_in, 'messages in')}${tile(r.replies.ai, 'AI replies')}${tile(r.replies.person, 'replies by a person')}${tile(r.handoffs.opened, 'taken over')}${tile(r.handoffs.resolved, 'given back')}${tile(r.handoffs.waiting_now, 'waiting now')}${tile(hdDur(r.first_response.median_s), 'first reply (median)')}${tile(hdDur(r.resolution.median_s), 'to give back (median)')}</div>
+      ${r.by_agent.length ? `<b>By person</b><div class="dz-bar-row o-muted"><span>Who</span><span>Given back</span><span>First reply</span></div>${r.by_agent.map((a) => `<div class="dz-bar-row"><span>${escHtml(a.id ? hdMemberName(a.id) : 'Not assigned')}</span><span>${a.resolved}</span><span>${escHtml(hdDur(a.median_first_response_s))}</span></div>`).join('')}` : ''}
+      ${r.by_label.length ? `<b>By label</b>${bars(r.by_label, 'conversations', (x) => x.label)}` : ''}
+      ${r.by_channel.length ? `<b>By channel</b>${bars(r.by_channel, 'conversations', (x) => x.channel || 'other')}` : ''}
+      ${r.by_day.length ? `<b>Messages by day</b> <span class="o-muted">(${escHtml(r.timezone)})</span>${bars(r.by_day, 'messages', (x) => x.day + (x.new ? ' · ' + x.new + ' new' : ''))}` : '<div class="o-muted">No customer messages in this period.</div>'}
+      <div class="o-muted">Satisfaction surveys (CSAT) are not built: they need a message sent to every customer after a conversation.</div>`;
+  }
+  function hdRow(obj, part, i, inner) {
+    return `<div class="proj-card hd-row">${inner}<button class="o-btn hd-x" aria-label="Remove" onclick="AssimilisWorld.hdRemove('${jsStr(obj.id)}','${jsStr(part)}',${i})">×</button></div>`;
+  }
+  function hdFoot(obj, part, add, save) {
+    return `<div class="book-row">${add ? `<button class="o-btn" onclick="AssimilisWorld.hdAdd('${jsStr(obj.id)}','${jsStr(part)}')">＋ ${escHtml(add)}</button>` : ''}<span class="aw-spacer"></span><button class="o-btn go" onclick="AssimilisWorld.hdSave('${jsStr(obj.id)}','${jsStr(part)}')">${escHtml(save)}</button></div>`;
+  }
+  function hdLabelsTab(obj) {
+    const list = hdDraft(obj, 'labels');
+    return `<div class="o-muted">Labels sort conversations. Put them on and take them off in the Communication object's inbox, or let a rule do it.</div>
+      <div class="dz-list">${list.map((l, i) => hdRow(obj, 'labels', i, `<div class="book-row"><input class="o-input" maxlength="32" value="${escHtml(l.name)}" aria-label="Label name" placeholder="billing" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','labels',${i},'name',this.value)"><select class="ppu-select proj-narrow" aria-label="Colour" onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','labels',${i},'colour',this.value,true)">${Object.keys(HD_COLOURS).map((c) => `<option${c === l.colour ? ' selected' : ''}>${c}</option>`).join('')}</select><i class="hd-dot" style="--c:${HD_COLOURS[l.colour] || HD_COLOURS.grey}"></i></div>`)).join('') || '<div class="o-muted">No labels yet.</div>'}</div>
+      ${hdFoot(obj, 'labels', 'Label', 'Save labels')}`;
+  }
+  function hdCannedTab(obj) {
+    const list = hdDraft(obj, 'canned');
+    return `<div class="o-muted">Saved replies go into the reply box with one pick. {name} becomes the customer's name. Your staff can use them too.</div>
+      <div class="dz-list">${list.map((c, i) => hdRow(obj, 'canned', i, `<input class="o-input proj-narrow" maxlength="32" value="${escHtml(c.short)}" aria-label="Short name" placeholder="opening-hours" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','canned',${i},'short',this.value)"><textarea class="o-input" rows="2" maxlength="1000" aria-label="The reply" placeholder="Hi {name}, we open at 9." oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','canned',${i},'text',this.value)">${escHtml(c.text)}</textarea>`)).join('') || '<div class="o-muted">No saved replies yet.</div>'}</div>
+      ${hdFoot(obj, 'canned', 'Saved reply', 'Save the replies')}`;
+  }
+  function hdAttrsTab(obj) {
+    const list = hdDraft(obj, 'attributes');
+    return `<div class="o-muted">Details you keep on each customer, filled in from the inbox: a plan, an order number, a renewal date.</div>
+      <div class="dz-list">${list.map((a, i) => hdRow(obj, 'attributes', i, `<div class="book-row"><input class="o-input" maxlength="40" value="${escHtml(a.label)}" aria-label="Label" placeholder="Plan" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'label',this.value)"><input class="o-input proj-narrow" maxlength="32" value="${escHtml(a.key)}" aria-label="Key" placeholder="plan" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'key',this.value)"><select class="ppu-select proj-narrow" aria-label="Type" onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'type',this.value,true)">${['text', 'number', 'date', 'list', 'checkbox'].map((t) => `<option${t === a.type ? ' selected' : ''}>${t}</option>`).join('')}</select></div>${a.type === 'list' ? `<input class="o-input" maxlength="800" value="${escHtml(a.optionsText || '')}" aria-label="Options, separated by commas" placeholder="basic, pro, team" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'optionsText',this.value)">` : ''}`)).join('') || '<div class="o-muted">No attributes yet.</div>'}</div>
+      ${hdFoot(obj, 'attributes', 'Attribute', 'Save attributes')}`;
+  }
+  function hdHoursTab(obj) {
+    const h = hdDraft(obj, 'hours');
+    const zones = (typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []).slice(0, 600);
+    return `<div class="o-muted">${hdDesk.hours.on ? (hdDesk.open ? 'Open now.' : 'Closed now' + (hdDesk.opens ? ', opens ' + escHtml(hdDesk.opens) : '') + '.') : 'Business hours are off: the inbox is always open.'} While closed, a customer waiting for a person gets the away message instead of the usual holding message. The AI still answers as it does now.</div>
+      <label class="ws-check"><input type="checkbox" ${h.on ? 'checked' : ''} onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'on',this.checked)"> Use business hours</label>
+      <label>Time zone<input class="o-input" list="hd-zones-${escHtml(obj.id)}" maxlength="64" value="${escHtml(h.tz)}" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'tz',this.value)"></label>
+      <datalist id="hd-zones-${escHtml(obj.id)}">${zones.map((z) => `<option value="${escHtml(z)}">`).join('')}</datalist>
+      <div class="hd-days">${HD_DAYS.map(([d, name]) => `<label><span>${name}</span><input class="o-input" maxlength="40" value="${escHtml(h.text[d] || '')}" placeholder="Closed" aria-label="${name}: open from and to, like 09:00-17:00" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'day.${d}',this.value)"></label>`).join('')}</div>
+      <div class="o-muted">Write each day as 09:00-17:00. Two spans: 09:00-12:00, 13:00-17:00. Leave a day empty when you are closed.</div>
+      <label>Away message<textarea class="o-input" rows="3" maxlength="1000" placeholder="Thanks for writing. We are closed now and open {opens}. Your reference is {ref}." oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'away',this.value)">${escHtml(h.away)}</textarea></label>
+      <div class="o-muted">{opens} becomes when you open next (like "Monday 09:00"), {ref} the customer's reference.</div>
+      ${hdFoot(obj, 'hours', '', 'Save the hours')}`;
+  }
+  function hdRulesTab(obj) {
+    const list = hdDraft(obj, 'rules'), labels = hdDesk.labels || [];
+    const check = (i, field, value, on, text) => `<label class="ws-check"><input type="checkbox" ${on ? 'checked' : ''} onchange="AssimilisWorld.hdRuleSet('${jsStr(obj.id)}',${i},'${jsStr(field)}','${jsStr(value)}',this.checked)"> ${escHtml(text)}</label>`;
+    return `<div class="o-muted">A rule runs on each customer message. It can label the conversation, fill in a detail, or leave a note that tells someone. Rules never reply, assign or pause the AI.</div>
+      <div class="dz-list">${list.map((r, i) => hdRow(obj, 'rules', i, `<div class="book-row"><input class="o-input" maxlength="60" value="${escHtml(r.name)}" aria-label="Rule name" placeholder="Refunds to billing" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'name',this.value)">${check(i, 'on', '', r.on, 'On')}</div>
+        <div class="hd-when"><b>When</b>
+          <input class="o-input" maxlength="440" value="${escHtml((r.when.words || []).join(', '))}" aria-label="Words, separated by commas" placeholder="Any of these words: refund, invoice" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'when.words',this.value)">
+          <input class="o-input" maxlength="250" value="${escHtml((r.when.channels || []).join(', '))}" aria-label="Channels, separated by commas" placeholder="On any channel, or: whatsapp, webchat" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'when.channels',this.value)">
+          <div class="book-row">${check(i, 'when.first', '', r.when.first, 'Only a new customer\'s first message')}${check(i, 'when.closed', '', r.when.closed, 'Only while closed')}</div></div>
+        <div class="hd-then"><b>Then</b>
+          ${labels.length ? `<div class="book-row">${labels.map((l) => check(i, 'then.labels', l.name, (r.then.labels || []).includes(l.name), 'Label ' + l.name)).join('')}</div>` : '<span class="o-muted">Make labels first to label with a rule.</span>'}
+          ${hdMembers.length ? `<div class="book-row">${hdMembers.map((m) => check(i, 'then.notify', m.id, (r.then.notify || []).includes(m.id), 'Tell ' + (m.display_name || m.id))).join('')}</div>` : ''}
+          <input class="o-input" maxlength="300" value="${escHtml(r.then.note || '')}" aria-label="A note to leave" placeholder="A note to leave (optional)" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'then.note',this.value)"></div>`)).join('') || '<div class="o-muted">No rules yet.</div>'}</div>
+      ${hdFoot(obj, 'rules', 'Rule', 'Save the rules')}`;
+  }
+  function hdCardHtml(obj, spec, full) {
+    if (!hdDesk) return '<div class="o-muted">Loading the help desk…</div>';
+    const about = `<details class="studio-own"><summary>About ${escHtml(spec.name)}</summary><div class="o-muted">${escHtml(plugLicenceLine(spec))}${spec.licence_note ? ' ' + escHtml(spec.licence_note) : ''} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>`;
+    if (hdDesk.error) return `<div class="proj hd${full ? ' proj-full' : ''}"><div class="plug-err">${escHtml(hdDesk.error)}</div>${about}</div>`;
+    if (!hdDesk.owner) {
+      return `<div class="proj hd${full ? ' proj-full' : ''}"><div class="o-muted">The business owner sets up the help desk. Your saved replies:</div>
+        <div class="dz-list">${(hdDesk.canned || []).map((c) => `<div class="proj-card"><b>${escHtml(c.short)}</b><span class="dz-text">${escHtml(c.text)}</span></div>`).join('') || '<div class="o-muted">None yet.</div>'}</div>${about}</div>`;
+    }
+    const tab = HD_TABS.some(([t]) => t === obj.hdTab) ? obj.hdTab : 'report';
+    const body = { report: hdReportHtml, labels: hdLabelsTab, canned: hdCannedTab, attributes: hdAttrsTab, hours: hdHoursTab, rules: hdRulesTab }[tab];
+    return `<div class="proj hd${full ? ' proj-full' : ''}">
+      ${obj.hdError ? `<div class="plug-err">${escHtml(obj.hdError)}</div>` : ''}
+      <div class="proj-views" role="tablist" aria-label="Help desk">${HD_TABS.map(([t, l]) => `<button class="o-btn${t === tab ? ' on' : ''}" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.hdTab('${jsStr(obj.id)}','${jsStr(t)}')">${escHtml(l)}</button>`).join('')}</div>
+      <div class="dz-body">${body(obj)}</div>
+      <div class="o-muted">Labels, notes and saved replies are used in the Communication object's inbox.</div>
+      ${about}
+    </div>`;
+  }
+  PLUG_NATIVE.helpdesk = {
+    html: hdCardHtml,
+    report: () => hdDesk && !hdDesk.error
+      ? `Help desk: ${(hdDesk.labels || []).length} labels, ${(hdDesk.canned || []).length} saved replies, ${(hdDesk.attributes || []).length} attributes, ${(hdDesk.rules || []).filter((r) => r.on).length} rules on, business hours ${hdDesk.hours && hdDesk.hours.on ? (hdDesk.open ? 'open now' : 'closed now') : 'off'}.`
+      : 'Help desk: not loaded.',
+    mount: (obj) => hdDeskLoad().then(() => { refreshObjectBody(obj.id); if (hdDesk && hdDesk.owner && (obj.hdTab || 'report') === 'report' && !hdReports.has(obj.id)) hdLoadReport(obj); })
   };
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
@@ -21741,6 +21991,106 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (dzState) dzLoad(true).then(dzRedraw);
       return { text: String((r && r.text) || ''), mode: r && r.mode, tone: r && r.tone, steps: (r && r.steps) || [] };
     },
+    // The help desk card (Chatwoot · assimilated)
+    hdTab(objId, t) {
+      const o = getObject(objId); if (!o || !HD_TABS.some(([x]) => x === t)) return;
+      o.hdTab = t; o.hdError = '';
+      refreshObjectBody(objId);
+      if (t === 'report') hdLoadReport(o);
+    },
+    hdDays(objId, v) { const o = getObject(objId); if (!o || ![7, 30, 90].includes(Number(v))) return; o.hdDays = Number(v); saveWorld(); hdLoadReport(o); },
+    hdEdit(objId, part, i, field, value, redraw) {
+      const o = getObject(objId); if (!o || !hdDesk || hdDesk.error) return;
+      const d = hdDraft(o, part), target = i < 0 ? d : d[i];
+      if (!target) return;
+      const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+      if (field.startsWith('day.')) target.text[field.slice(4)] = String(value || '');
+      else if (field === 'when.words' || field === 'when.channels') target.when[field.slice(5)] = list(value).map((x) => (field === 'when.channels' ? x.toLowerCase() : x));
+      else if (field === 'then.note') target.then.note = String(value || '');
+      else target[field] = value;
+      if (redraw) refreshObjectBody(objId);
+    },
+    hdRuleSet(objId, i, field, value, on) {
+      const o = getObject(objId); if (!o || !hdDesk) return;
+      const r = hdDraft(o, 'rules')[i]; if (!r) return;
+      if (field === 'on') r.on = !!on;
+      else if (field === 'when.first' || field === 'when.closed') { if (on) r.when[field.slice(5)] = true; else delete r.when[field.slice(5)]; }
+      else if (field === 'then.labels' || field === 'then.notify') {
+        const k = field.slice(5), cur = (r.then[k] || []).filter((x) => x !== value);
+        r.then[k] = on ? cur.concat([value]) : cur;
+      }
+    },
+    hdAdd(objId, part) {
+      const o = getObject(objId); if (!o || !hdDesk || !HD_BLANK[part]) return;
+      hdDraft(o, part).push(HD_BLANK[part]());
+      refreshObjectBody(objId);
+    },
+    hdRemove(objId, part, i) {
+      const o = getObject(objId); if (!o || !hdDesk) return;
+      const d = hdDraft(o, part); if (!Array.isArray(d)) return;
+      d.splice(i, 1);
+      refreshObjectBody(objId);
+    },
+    async hdSave(objId, part) {
+      const o = getObject(objId); if (!o || !hdDesk || hdDesk.error) return;
+      const d = hdDraft(o, part);
+      let value;
+      if (part === 'labels') value = d.filter((l) => l.name.trim()).map((l) => ({ name: l.name.trim().toLowerCase(), colour: l.colour }));
+      else if (part === 'canned') value = d.filter((c) => c.short.trim() || c.text.trim()).map((c) => ({ short: c.short.trim().toLowerCase(), text: c.text.trim() }));
+      else if (part === 'attributes') {
+        value = d.filter((a) => a.label.trim()).map((a) => {
+          const key = (a.key.trim() || a.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'n$1')).slice(0, 32);
+          const out = { key, label: a.label.trim(), type: a.type };
+          if (a.type === 'list') out.options = String(a.optionsText || '').split(',').map((x) => x.trim()).filter(Boolean);
+          return out;
+        });
+      } else if (part === 'hours') {
+        const days = {};
+        for (const [day, name] of HD_DAYS) {
+          const spans = String(d.text[day] || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => x.split(/\s*[-–]\s*/));
+          if (spans.some((s) => s.length !== 2 || s.some((c) => !/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(c)))) { o.hdError = `${name}: write it as 09:00-17:00`; refreshObjectBody(objId); return; }
+          days[day] = spans;
+        }
+        value = { on: !!d.on, tz: String(d.tz || 'UTC').trim(), days, away: String(d.away || '') };
+      } else if (part === 'rules') {
+        value = d.filter((r) => r.name.trim()).map((r) => {
+          const out = { name: r.name.trim(), on: !!r.on, when: { channels: r.when.channels || [], words: r.when.words || [] }, then: {} };
+          if (r.when.first) out.when.first = true;
+          if (r.when.closed) out.when.closed = true;
+          if (r.id) out.id = r.id;
+          if ((r.then.labels || []).length) out.then.labels = r.then.labels;
+          if ((r.then.notify || []).length) out.then.notify = r.then.notify;
+          if (r.then.note && r.then.note.trim()) out.then.note = r.then.note.trim();
+          if (r.then.attrs && Object.keys(r.then.attrs).length) out.then.attrs = r.then.attrs;
+          return out;
+        });
+        const empty = value.find((r) => !Object.keys(r.then).length);
+        if (empty) { o.hdError = `The rule “${empty.name}” does nothing yet: pick a label, someone to tell, or a note.`; refreshObjectBody(objId); return; }
+      } else return;
+      try {
+        hdDesk = await hdCall('save_settings', { part, value });
+        const dr = hdDrafts.get(objId); if (dr) delete dr[part];
+        o.hdError = '';
+        toast('Saved');
+        state.objects.filter((x) => x.type === 'comms').forEach((x) => { const cd = commRt.get(x.id); if (cd && cd.hd) { cd.hd.settings = hdDesk; updateCommDom(x); } });
+      } catch (e) { o.hdError = hdError(e) === 'That was not accepted: check what you typed.' ? 'That was not accepted. Names must be different, keys are lowercase letters, numbers or _, and a list needs options.' : hdError(e); }
+      hdDeskRedraw();
+    },
+    hdCsv(objId) {
+      const r = hdReports.get(objId); if (!r || !r.replies) return;
+      const rows = [['measure', 'value'], ['days', r.days], ['conversations', r.conversations], ['new customers', r.new], ['messages in', r.messages_in],
+        ['AI replies', r.replies.ai], ['replies by a person', r.replies.person], ['holding messages', r.replies.holding], ['taken over', r.handoffs.opened],
+        ['given back', r.handoffs.resolved], ['waiting now', r.handoffs.waiting_now], ['first reply median (s)', r.first_response.median_s == null ? '' : r.first_response.median_s],
+        ['to give back median (s)', r.resolution.median_s == null ? '' : r.resolution.median_s], [], ['day', 'messages', 'new customers'], ...r.by_day.map((x) => [x.day, x.messages, x.new]),
+        [], ['label', 'conversations'], ...r.by_label.map((x) => [x.label, x.conversations]), [], ['channel', 'conversations'], ...r.by_channel.map((x) => [x.channel, x.conversations]),
+        [], ['person', 'given back', 'first reply median (s)'], ...r.by_agent.map((x) => [x.id ? hdMemberName(x.id) : 'owner', x.resolved, x.median_first_response_s == null ? '' : x.median_first_response_s])];
+      const cell = (v) => { const t = String(v); const safe = /^[=+\-@\t\r]/.test(t) ? "'" + t : t; return /[",\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe; };
+      const blob = new Blob([rows.map((row) => row.map(cell).join(',')).join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `help-desk-${r.days}-days.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    },
     // The voice studio (VoiceStudio · assimilated)
     vsSet(objId, field, v) {
       const o = getObject(objId); if (!o) return;
@@ -22299,10 +22649,118 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       catch (_) { window.prompt('Paste this before </body> on your website:', code); }
     },
     commSet(id, key, value) {
-      const o = getObject(id); if (!o || !['commAccount', 'commFilter', 'commQuery'].includes(key)) return;
+      const o = getObject(id); if (!o || !['commAccount', 'commFilter', 'commQuery', 'commLabel'].includes(key)) return;
       o[key] = String(value || '');
       if (key === 'commAccount') { o.commConv = ''; o.commConvAccount = ''; commRefresh(o); } else updateCommDom(o);
       saveWorld();
+    },
+    // The help desk on the inbox (Chatwoot · assimilated)
+    hdFold(id, key, open) {
+      const o = getObject(id); if (!o || !['hdAttrsOpen', 'hdNotesOpen', 'hdMentionsOpen', 'hdSaving'].includes(key) || !!o[key] === !!open) return;
+      o[key] = !!open;
+      if (key === 'hdMentionsOpen' || key === 'hdSaving') updateCommDom(o);
+    },
+    async hdTag(id, name, on) {
+      const o = getObject(id); if (!o || !name) return;
+      const hd = commData(o).hd; if (!hd || !hd.conv) return;
+      await hdConvCall(o, 'tag', { labels: (hd.conv.labels || []).filter((l) => l !== name).concat(on ? [name] : []) });
+    },
+    async hdAttr(id, key, value) {
+      const o = getObject(id); if (!o) return;
+      await hdConvCall(o, 'attrs', { values: { [key]: typeof value === 'number' && !Number.isFinite(value) ? null : value } });
+    },
+    hdNoteDraft(id, v) { const n = hdNotes.get(id) || { text: '', mentions: [] }; n.text = String(v || '').slice(0, 2000); hdNotes.set(id, n); },
+    hdMention(id, uid) {
+      const o = getObject(id); if (!o || !uid) return;
+      const hd = commData(o).hd; if (!hd) return;
+      const n = hdNotes.get(id) || { text: '', mentions: [] };
+      const ta = document.getElementById('hd-note-' + id);
+      if (ta) n.text = ta.value;
+      if (!n.mentions.includes(uid)) n.mentions.push(uid);
+      n.text = (n.text ? n.text.replace(/\s*$/, ' ') : '') + '@' + hdWho(hd, uid) + ' ';
+      hdNotes.set(id, n);
+      if (ta) { ta.value = n.text; ta.focus(); }
+    },
+    async hdNote(id) {
+      const o = getObject(id); if (!o) return;
+      const hd = commData(o).hd; if (!hd) return;
+      const ta = document.getElementById('hd-note-' + id);
+      const text = (ta ? ta.value : (hdNotes.get(id) || {}).text || '').trim();
+      if (!text) { toast('Write the note first'); return; }
+      const mentions = ((hdNotes.get(id) || {}).mentions || []).filter((m) => text.includes('@' + hdWho(hd, m)));
+      if (ta) ta.blur();
+      if (await hdConvCall(o, 'note', { text, mentions })) {
+        hdNotes.delete(id);
+        o.hdNotesOpen = true;
+        toast(mentions.length ? `Note added. Told ${mentions.map((m) => hdWho(hd, m)).join(', ')}.` : 'Note added');
+        updateCommDom(o);
+      }
+    },
+    async hdNoteDel(id, noteId) {
+      const o = getObject(id); if (!o) return;
+      try { await hdCall('delete_note', { id: noteId }); } catch (e) { toast(hdError(e)); return; }
+      await hdConvCall(o, 'conversation', {});
+    },
+    hdCanned(id, short) {
+      const o = getObject(id); if (!o || !short) return;
+      const d = commData(o), hd = d.hd; if (!hd) return;
+      const c = (hd.settings.canned || []).find((x) => x.short === short); if (!c) return;
+      const name = ((d.chat && d.chat.profile) || {}).name || '';
+      const text = c.text.replace(/\{name\}/g, name || 'there');
+      const ta = document.getElementById('comm-text-' + id);
+      const cur = ta ? ta.value : (o.commDraft || '');
+      o.commDraft = cur.trim() ? cur.replace(/\s*$/, '\n') + text : text;
+      if (ta) { ta.value = o.commDraft; if (!ta.disabled) ta.focus(); }
+      if (ta && ta.disabled) toast('Saved reply ready: take over to send it');
+    },
+    hdView(id, v) {
+      const o = getObject(id); if (!o) return;
+      const hd = commData(o).hd;
+      if (v === 'save') { o.hdSaving = true; updateCommDom(o); setTimeout(() => { const i = document.getElementById('hd-view-' + id); if (i) i.focus(); }, 0); return; }
+      const f = v === 'clear' ? {} : ((hd && hd.views[Number(v)]) || {}).filter;
+      if (!f) return;
+      Object.assign(o, { commFilter: f.stage || f.status || 'all', commLabel: f.label || '', commChannel: f.channel || '', commAttr: f.attr || '', commAttrValue: f.value || '', commQuery: f.query || '' });
+      updateCommDom(o); saveWorld();
+    },
+    async hdViewSave(id) {
+      const o = getObject(id); if (!o) return;
+      const hd = commData(o).hd; if (!hd) return;
+      const inp = document.getElementById('hd-view-' + id);
+      const name = (inp ? inp.value : '').trim().slice(0, 40);
+      if (!name) { toast('Name the view first'); return; }
+      const st = o.commFilter || 'all', statuses = ['all', 'waiting', 'ai', 'hunt'];
+      const filter = { status: statuses.includes(st) ? st : 'all' };
+      if (!statuses.includes(st)) filter.stage = st;
+      if (o.commLabel) filter.label = o.commLabel;
+      if (o.commChannel) filter.channel = o.commChannel;
+      if (o.commQuery) filter.query = String(o.commQuery).slice(0, 80);
+      if (o.commAttr) { filter.attr = o.commAttr; filter.value = String(o.commAttrValue || '').slice(0, 80); }
+      const views = hd.views.filter((x) => x.name !== name).concat([{ name, filter }]).slice(-20);
+      try { hd.views = (await hdCall('save_views', { views })).views || views; o.hdSaving = false; toast('View saved'); } catch (e) { toast(hdError(e)); }
+      updateCommDom(o);
+    },
+    async hdViewDel(id, i) {
+      const o = getObject(id); if (!o) return;
+      const hd = commData(o).hd; if (!hd) return;
+      try { hd.views = (await hdCall('save_views', { views: hd.views.filter((_, j) => j !== i) })).views || []; } catch (e) { toast(hdError(e)); }
+      updateCommDom(o);
+    },
+    async hdMentionOpen(id, acct, conv, noteId) {
+      const o = getObject(id); if (!o) return;
+      const d = commData(o), hd = d.hd;
+      try { await hdCall('read', { ids: [noteId] }); } catch (_) { /* still open it */ }
+      if (hd) { const m = hd.mentions.find((x) => x.note_id === noteId); if (m && !m.read) { m.read = true; hd.unread = Math.max(0, hd.unread - 1); } }
+      o.hdMentionsOpen = false; o.hdNotesOpen = true; o.commMsg = '';
+      const account = decodeURIComponent(acct), convId = decodeURIComponent(conv);
+      if (o.commAccount !== COMM_ALL && o.commAccount !== account) { o.commAccount = account; o.commConv = convId; await commRefresh(o); }
+      else await commOpen(o, convId, false, account);
+      saveWorld();
+    },
+    async hdMentionsRead(id) {
+      const o = getObject(id); if (!o) return;
+      const hd = commData(o).hd; if (!hd) return;
+      try { await hdCall('read', { ids: 'all' }); hd.mentions.forEach((m) => { m.read = true; }); hd.unread = 0; } catch (e) { toast(hdError(e)); }
+      updateCommDom(o);
     },
     async commOpen(id, conv, acct) { const o = getObject(id); if (!o) return; o.commMsg = ''; o.commDraft = ''; await commOpen(o, decodeURIComponent(conv), false, acct ? decodeURIComponent(acct) : ''); saveWorld(); },
     async commHandoffAct(id, action) {

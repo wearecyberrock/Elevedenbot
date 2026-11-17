@@ -33,8 +33,9 @@ from .system import SystemMethods
 from .engine_state import EngineStateMethods
 from .legacy import LegacyImportMethods
 from .linked import LinkedMethods
+from .helpdesk import HelpdeskMethods
 
-class HubStore(WebchatMethods, DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods, SystemMethods, EngineStateMethods, LegacyImportMethods, LinkedMethods):
+class HubStore(WebchatMethods, DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods, SystemMethods, EngineStateMethods, LegacyImportMethods, LinkedMethods, HelpdeskMethods):
     def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536, max_inbound_per_hour=3600,
                  max_active_per_scope=4, max_active_per_account=1):
@@ -76,6 +77,7 @@ class HubStore(WebchatMethods, DispatchMethods, TeamMethods, ConfigMethods, Ingr
             self._policy_init(db)
             self._engine_init(db)
             self._linked_init(db)
+            self._helpdesk_init(db)
 
     def _safe_paths(self):
         for path in (*reversed(self.root.parents), self.root):

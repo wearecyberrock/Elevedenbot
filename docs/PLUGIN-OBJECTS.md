@@ -350,6 +350,40 @@ starts a paid run.
 * **OpenWhispr is MIT.** Its paste-at-the-cursor code was already in (`lib/voicetype.js`, with its licence); this
   part is our own code (`NOTICE.md`).
 
+### The help desk (Chatwoot · assimilated)
+* **What it is:** the Chatwoot card (`"native": "helpdesk"`, `PLUG_NATIVE.helpdesk`) and the help desk in the
+  Communication object's inbox. The data lives in the hub (`organelle/channels/wahgwan/hub/helpdesk.py`, one route
+  `POST /assimilis-api/v1/wahgwan/helpdesk` with an `op`), so the owner and their staff share it. Five new hub tables
+  are made when the hub starts.
+* **The card** (the owner sets it up; staff see the saved replies only):
+  * **Reports:** 7, 30 or 90 days. Conversations, new customers, messages in, replies by the AI and by people, taken
+    over, given back, waiting now, median first reply and time to give back; by person, label, channel and day, in
+    the business's time zone. **CSV** downloads it.
+  * **Labels** with colours, **Saved replies** (`{name}` becomes the customer's name), **Attributes** (text, number,
+    date, list, checkbox).
+  * **Hours:** a week in the business's time zone, up to three spans a day, and an away message with `{opens}` and
+    `{ref}`. While closed, a customer waiting for a person gets the away message instead of the holding message. The
+    AI still answers.
+  * **Rules:** on each customer message (WhatsApp and the web chat). When words, channels, a first message or closed
+    hours match, they add labels, fill attributes and leave a note that tells people. They never reply, assign or
+    pause the AI, and a broken rule never loses the message.
+* **In the inbox:** labels on the open conversation and a dot on each row, a chip per label to filter, filters by
+  channel and attribute, **Details** for the attributes, **Private notes** with **@ Tell…** (only people who can see
+  the conversation), **Saved reply…** in the reply box, each person's own **Views…**, the hours badge, and **@ n**
+  for the notes that told you.
+* **For staff:** the Communication object is the owner's. Staff see **Notes for you** and the open conversation's
+  **Team notes** (add one, tell someone) on the Wha Gwan page's team panel (`webui/deployment/wahgwan.js`).
+* **Deleting a customer** (and the retention purge) deletes their labels, attributes, notes and mentions too.
+* **Not here:** CSAT surveys, teams, auto-assignment, macros, the web chat bubble showing away or online, and saved
+  replies in the Wha Gwan staff reply box.
+* **Checked:** the hub's help desk tests (10), the control plane's route test, the World tests, and in the built-in
+  browser on a scratch server running the real hub behind the real control-plane routing, with sample customers:
+  every card tab saving (with the errors for bad hours and a rule that does nothing), the report and CSV, labels,
+  details, a note telling Pat, saved replies, a saved view, Pat's **Notes for you** and a note back on the Wha Gwan
+  page, and the phone width (no sideways scroll). Not run: a live WhatsApp number and the VPS.
+* **Chatwoot is MIT except `enterprise/`.** None of Chatwoot's code is used, and nothing from `enterprise/`; this is
+  our own code, written from its feature list (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in

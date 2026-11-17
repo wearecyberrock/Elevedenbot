@@ -3390,6 +3390,57 @@ select.ws-sel.ws-c-none { border-color: transparent; background: none; }
   .studio-view-side { flex: none; }
 }
 /* end of the studio pass 2 */
+
+/* The help desk (Chatwoot · assimilated): labels, notes and mentions on the inbox, and the set-up card. */
+.hd-label { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px 0 8px; border-radius: 999px; font-size: 0.8em;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--text); }
+.hd-label i, .hd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: 0 0 auto; display: inline-block; }
+.hd-label button { border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0 4px; min-height: 20px; }
+.hd-label button:hover { color: var(--text); }
+.comm-badges .hd-dot { margin-right: 2px; }
+.hd-conv { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.hd-labels { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.hd-add { max-width: 140px; height: 24px; }
+.hd-fold > summary { cursor: pointer; color: var(--muted); font-size: 0.85em; padding: 2px 0; }
+.hd-fold[open] > summary { color: var(--text); }
+.hd-attrs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; padding: 4px 0; }
+.hd-attr { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; min-width: 0; }
+.hd-attr.ws-check { flex-direction: row; align-items: center; gap: 6px; }
+.hd-attr .o-input, .hd-attr .ppu-select { width: 100%; min-width: 0; }
+.hd-notes { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; padding: 4px 0; }
+.hd-note { border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--radius-sm); padding: 4px 8px; background: var(--panel2); font-size: 0.88em; }
+.hd-note.hd-rule { border-left-color: var(--accent2); }
+.hd-note .book-row { gap: 6px; }
+.hd-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hd-conv textarea { width: 100%; resize: vertical; }
+.hd-mentions { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); padding: 6px 8px; margin: 4px 0; max-height: 260px; overflow: auto; }
+.hd-mention { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; padding: 4px 8px; cursor: pointer; }
+.hd-mention span { color: var(--muted); font-size: 0.85em; overflow-wrap: anywhere; }
+.hd-mention.hd-unread { border-left: 3px solid var(--accent2); }
+.hd-save { flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+.hd-save .o-input { flex: 1 1 160px; min-width: 0; }
+.hd-hours { font-size: 0.8em; color: var(--muted); white-space: nowrap; }
+.hd-hours.on { color: var(--ok); }
+.hd-bar { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.hd-bar i { display: block; height: 100%; background: var(--accent2); }
+.hd .hd-row { display: flex; flex-direction: column; align-items: stretch; gap: 6px; position: relative; padding-right: 36px; }
+.hd .hd-row .book-row { flex-wrap: wrap; }
+.hd .hd-row .o-input { flex: 1 1 140px; min-width: 0; }
+.hd .hd-row textarea.o-input { width: 100%; resize: vertical; }
+.hd .hd-x { position: absolute; top: 6px; right: 6px; }
+.hd .dz-list { max-height: 520px; }
+.hd.proj-full .dz-list { max-height: none; }
+.hd-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+.hd-days label { font-size: 0.85em; }
+.hd-when, .hd-then { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
+/* In these columns the row rule's 140px basis would be a height: fields keep their own height here. */
+.hd .hd-when > .o-input, .hd .hd-then > .o-input { flex: none; }
+.hd-when .book-row, .hd-then .book-row { flex-wrap: wrap; gap: 4px 12px; }
+@media (max-width: 720px) {
+  .hd-attrs, .hd-days { grid-template-columns: 1fr; }
+  .hd-hours { display: none; }
+}
+/* end of the help desk */
 .plug-card .app-tile .plug-mark { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px;
   border-radius: 6px; box-shadow: 0 0 0 2px var(--panel); }
 .plug-full-bar .plug-mark { width: 18px; height: 18px; flex: none; border-radius: 5px; }

@@ -189,7 +189,10 @@ class CustomerMethods:
         digests = {a['sha256'] for _, raw in events for a in json.loads(raw).get('attachments', []) if a.get('sha256')}
         for event_id, _ in events:
             db.execute('INSERT OR IGNORE INTO deleted_events VALUES(?,?,?,?)', (scope, account_id, self._event_hash(conversation_id, event_id), now))
-        for table in ('outbox', 'messages', 'handoffs', 'customer_profiles', 'conversation_addresses'):
+        # The help desk's notes, mentions, labels and attributes on this conversation go too.
+        db.execute('DELETE FROM hd_mentions WHERE scope=? AND note_id IN (SELECT id FROM hd_notes WHERE scope=? AND account_id=? AND conversation_id=?)',
+                   (scope, *key))
+        for table in ('outbox', 'messages', 'handoffs', 'customer_profiles', 'conversation_addresses', 'hd_notes', 'hd_conversations'):
             db.execute(f'DELETE FROM {table} WHERE scope=? AND account_id=? AND conversation_id=?', key)
         # Audit rows keep the event, never the deleted customer's identity or content.
         for table in ('team_audit', 'customer_audit'):
