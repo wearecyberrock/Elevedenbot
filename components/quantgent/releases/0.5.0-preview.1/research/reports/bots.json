@@ -1,0 +1,6341 @@
+[
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/1 tick DIgit Over 2.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 2.5)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/24-MKZ RF PREMIUM BOT.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "candles"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "VALOR DO CONTRATO = (2.15 * VALOR DO CONTRATO)",
+   "VALOR DO CONTRATO = (1.99 * VALOR DO CONTRATO)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "streak3_follow",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/420-High-Digits.xml.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_stake += (_stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/7-UP-DIGIT-BOT.XML.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 0.3)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Absolute Deriv Bot.xml",
+  "symbols": [
+   "R_25"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.071)"
+  ],
+  "flags": [
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Atrium Binary Deriv Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "extreme_fade",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/BEAM-Up-Down-RF-auto-bot.xml.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.041)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/BEAR-MARKET-AUTO-BOT-TRADER.XML",
+  "symbols": [
+   "RDBEAR"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * 1.9)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/BULL-MARKET-AUTO-BOT TRADER.XML",
+  "symbols": [
+   "RDBULL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * 1.9)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/BULL-POWER-BINARY-BOT V1.1.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "ticks",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * MARTI)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Bonus Bot.XML",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stk = (mrt * stk)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Bonus Bot2.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "modal += (modal * 1.07)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "candle_sma2",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Bonus- intel-RF-auto-bot (1).xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "clock"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * 2)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "clock_rule",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Bot Sniper.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake ladder [0.35, 0.39, 0.8, 1.62]... (x364 over 10 steps)",
+   "steps += 1  (index into a stake list)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "macd_12_26_9",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/CALEB- FX DBOT 1.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 2.5)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/DIGIT-OVER COMPOUNDER STRATEGY BOT.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "ticks",
+   "last digit",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake += (abs(contract_detail(4)) * MartingaleFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Defender_Digits Auto Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "ticks",
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += abs((Stake * martingle))"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Digit Over 3.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Y = (Initial Y + abs(contract_detail(4)))",
+   "Initial Amount = (Initial Y * 2)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Digit-Ranger-Auto-Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.05)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Dynamic_Digits-Auto-Bot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "amountLoss += abs(contract_detail(4))",
+   "stake = (amountLoss * 5)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Entry_Touch_BBot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (Initial Amount * MartingaleValue)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type touchnotouch: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Equalizer-Auto-Botv1.1.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "contracts": [
+   "CALLE"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.041)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Exponential Strategy Bot 2.0.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.25)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "always_call",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Flex Period Bot - Long to Shorter  - by DailyPro.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "lookback10",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Flex Period Bot - Short & Long Repeated Turn - by DailyPro.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "lookback10",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Flex Period Bot - Short to Longer - by DailyPro.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "lookback10",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Free Digit Socail Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 0.71)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/HARAMI Binary-Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * Factor Martin)"
+  ],
+  "flags": [
+   "asks the user for values at run time",
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/HL BearKing premium Bot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/HL EASY PROFIT B-BOT 1ST WAVE  (1).xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Stake += (abs(Initial Stake) * kfm)",
+   "Контроль убытка += contract_detail(4)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/HL HAMMER B-BOT 1.0.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Amount Stake = (Amount Stake * 11)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/HL Market-Maker 1.0 B-Bot.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * (MartiFactor / Split Martingale into how many places? (Put 2 or 3 is advisable)))",
+   "Stake = (Stake * (MartiFactor / Split Martingale into how many places? (Put 2 or 3 is advisable)))"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/HL Market-Maker 1.0 Deriv D-Bot.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * (MartiFactor / Split Martingale into how many places? (Put 2 or 3 is advisable)))",
+   "Stake = (Stake * (MartiFactor / Split Martingale into how many places? (Put 2 or 3 is advisable)))"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/High Profit Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * martingale)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type touchnotouch: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Higher-Lower Trend-Challenger BinaryBot .xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Stake += (abs(contract_detail(4)) * Marti)"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/Fruitfella/747c4922ef8370be110dee90da032784/raw/c40dac1781592136c682df741c05ef6d0ba72c09/FTD.xml",
+   "https://t.me/Binaryboss101"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/Fruitfella/747c4922ef8370be110dee90da032784/raw/c40dac1781592136c682df741c05ef6d0ba72c09/FTD.xml, https://t.me/Binaryboss101 at start-up: never load this file; only the rule visible in the file was studied",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/House of Rise_Fall Auto_Bots.xml",
+  "symbols": [
+   "RDBULL"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (Initial Amount * Martingle Leval)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "sma3_follow",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/I_DIGIT_V2.0_UPDATE.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * martingale)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Insync_Equals BinaryBot.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "contracts": [
+   "CALLE"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "ставка = (ставка * мартин коэф)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "always_call",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/LastDigit1-Strategy-Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake awal += (abs(contract_detail(4)) * Martingale)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Leo_Even_Odd.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Aposta inicial += (abs(contract_detail(4)) * 1.071)"
+  ],
+  "flags": [
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Low Risk Manager Deriv Bot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_stake = (_stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/MPSU-SMART UP-DOWN AUTO-BOT.XML",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "contracts": [
+   "CALLE"
+  ],
+  "inputs": [
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_stake += (_stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "always_call",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Mavic-Air-RF Vix Bot.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (Initial Amount * Martingle Leval)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "sma3_follow",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/ONE-TOUCH-STIMULI-BOT.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * martingale)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type touchnotouch: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/OPTIMO-VOLATILITY-AUTO-BOT.XML.xml",
+  "symbols": [
+   "R_25"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake ladder [0.35, 0.39, 0.8, 1.62]... (x86 over 8 steps)",
+   "steps += 1  (index into a stake list)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/One Touch Tetris B-Bot.xml",
+  "symbols": [
+   "R_25"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "NTH Stake = (NTH Stake + 1)  (index into a stake list)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type touchnotouch: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Price_Rover RF Strategy.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake ladder [0.35, 0.39, 0.8, 1.62]... (x364 over 10 steps)",
+   "steps += 1  (index into a stake list)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "macd_3_5_5",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Pulse-up-down-AutoBot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "contracts": [
+   "PUTE",
+   "CALLE"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Stake = (Initial Stake * Martingale Level)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "bb_revert",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/QUANTUM ENDS-IN-OUT DERIV D-BOT  .xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "endsinout"
+  ],
+  "contracts": [
+   "EXPIRYRANGE"
+  ],
+  "inputs": [
+   "ticks",
+   "candles"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type endsinout: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/QUANTUM ENDS-IN-OUT-BINARY-BOT .xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "endsinout"
+  ],
+  "contracts": [
+   "EXPIRYRANGE"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type endsinout: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Quad Digit Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 4.1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF Black_Out 1.0 Deriv DBot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_stake += (_stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "tick_majority5",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF CONTIGENCY B-BOT 1.0.xml",
+  "symbols": [
+   "RDBEAR"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "bb_mid_streak",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF Heist B-Bot.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_stake = (_stake * Marti Multiplier)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "candle_colour",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF-ARRAY-autobot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "ставка = (ставка * мартин коэф)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "wma_sma_cross",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF-Compressor Signal Bot V1.0.1.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "mm:MartingaleSize = (mm:MartingaleSize * mm:MartingaleFactor)",
+   "mm:MartingaleSize = (mm:MartingaleSize * mm:MartingaleFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "digit_parity",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF-Flex.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles",
+   "clock"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "losses += ::profit"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF-MARBLE B-BOT.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "candles"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "VALOR DO CONTRATO = (2.15 * VALOR DO CONTRATO)",
+   "VALOR DO CONTRATO = (1.99 * VALOR DO CONTRATO)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "streak3_follow",
+  "duplicate_of": "free-dbots/24-MKZ RF PREMIUM BOT.xml"
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF-OPTIC-TRENDBOT.XML.xml",
+  "symbols": [
+   "R_75"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Aposta Inicial += (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF-Valor-AutoTrader_Bot.xml.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "clock"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "VALOR INICIAL += (abs(VALOR INICIAL) * 1.061)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF_Market-Monitor.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "rsi_sma_trend",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RF_Spider_Profit.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (Stake * 1.2)"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/Fruitfella/e053ca9696b70d8fafa66f7f69e278ed/raw/3d8ed76674910ece771ecf0625da2da70cb6d118/FXL_v.1.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/Fruitfella/e053ca9696b70d8fafa66f7f69e278ed/raw/3d8ed76674910ece771ecf0625da2da70cb6d118/FXL_v.1.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "its signal comes from code downloaded at run time, so it cannot be assessed"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/RISE-FALL-ProfitTargeter.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "modal += (modal * 1.05)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Renko-Digits.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += abs((Initial Amount * 4))"
+  ],
+  "flags": [
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Rf-Hi-Lo DBot.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "extreme_fade",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Roller Deriv Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (initial if result == win else (stake * martingale))"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Russ Cobetckar Deriv Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "mm:MartingaleSize = (mm:MartingaleSize * mm:MartingaleFactor)",
+   "mm:MartingaleSize = (mm:MartingaleSize * mm:MartingaleFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "digit_parity",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/SENSEI-RF-BINARYBOT.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.03)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "rsi_sma_sensei",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/SHASH DIGITS V- 4-20.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "💰 += abs((LUCRO * 1.58))",
+   "💰 += abs((LUCRO * 2.43))"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/SPUTNIK_DIGIT-DIFFER BOT.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "накопленный убыток = (накопленный убыток + contract_detail(4))",
+   "накопленный убыток = (накопленный убыток + contract_detail(4))"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Shark_Digits.xml",
+  "symbols": [
+   "1HZ75V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "last digit",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Stake += (abs(contract_detail(4)) * Marti)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Sonic Digits BinaryBot.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "ticks",
+   "last digit",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "amountLoss += contract_detail(4)",
+   "amountLoss += (contract_detail(4) if ((contract_detail(4) + amountLoss) < 0) else abs(amountLoss))"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Stealth-Mode-DigitOver-AutoBot.xml",
+  "symbols": [
+   "R_75"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "STAKE += (STAKE * MARTINGALE)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Stoch and RSI Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "rsi_sma_trend",
+  "duplicate_of": "free-dbots/RF_Market-Monitor.xml"
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Super Digit Differ Bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake awal += (abs(contract_detail(4)) * 11)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Super Digit Under.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/TIC-TAC RF V2.0.xml",
+  "symbols": [
+   "R_25"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "streak3_follow",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/TICK-RANGER-RF_2ND{edition}.xml.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "last digit",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "ORDEM INICIAL += (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Tick-Pip Rf.xml",
+  "symbols": [
+   "RDBEAR"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Stake = (abs(Initial Stake) * 2.2)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Trend-Inveter-Auto-bot.xml.xml",
+  "symbols": [
+   "R_25"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "ticks",
+   "candles",
+   "indicators",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Aposta Inicial += (abs(contract_detail(4)) * 1.05)"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520candle%2520new.xml"
+  ],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520candle%2520new.xml at start-up: never load this file; only the rule visible in the file was studied"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Unicorn Only Up-Down BinaryBot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "runs"
+  ],
+  "contracts": [
+   "RUNLOW"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type runs: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Up-Down Volt Binary Bot.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "staysinout"
+  ],
+  "contracts": [
+   "UPORDOWN"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += abs((Initial Amount * 1.1))"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type staysinout: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/VIX 100 UNDER DOG INDEX BOT.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER",
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "AmountLoss += (contract_detail(4) if ((contract_detail(4) + AmountLoss) < 0) else abs(AmountLoss))",
+   "stake awal = (abs(AmountLoss) * Martingale)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Vix-Lower Strategy Bot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * MARTINGALE)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/Volatility-Index-Techinical-Analysis-premium-bot.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.01)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "always_put",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/X-Formula-Vix-100.xml.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "x += (abs(contract_detail(4)) * 1.041)"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://t.me/Binaryboss101"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://t.me/Binaryboss101 at start-up: never load this file; only the rule visible in the file was studied",
+   "its signal comes from code downloaded at run time, so it cannot be assessed"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/binary-bot Premium Rise_Fall .xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Martiangle size = (Martiangle size * mm:MartingaleFactor)",
+   "Martiangle size = (Martiangle size * mm:MartingaleFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "premium_sma_rsi",
+  "duplicate_of": null
+ },
+ {
+  "repo": "free-dbots",
+  "file": "free-dbots/iso_Touch AutoBot V2.0.1.xml",
+  "symbols": [
+   "R_25"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(Initial Amount) * 3)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type touchnotouch: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/$DollarprinterbotOrignal$ (1).xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/1 Tick DigitDiffer.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount = (abs(Initial Amount) + contract_detail(4))",
+   "Initial Amount += (abs(Initial Amount) * 10)"
+  ],
+  "flags": [
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/AUTO C4 VOLT 🇬🇧 2 🇬🇧 AI PREMIUM ROBOT  (2) (1).xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit",
+   "random"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (abs(contract_detail(4)) * 2.1)"
+  ],
+  "flags": [
+   "asks the user for values at run time",
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/BINARY BOT THE DOLLAR PATH PRO BY LEWIS LUSEKA (GITHUB) +254111421356.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * martingale)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/BinaryBotsAfrica [BBA] Free Asians Bot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "asians"
+  ],
+  "contracts": [
+   "ASIAND",
+   "ASIANU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "price action = (price action + 1)  (index into a stake list)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type asians: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/BinaryBotsAfrica [BBA] Free Rise and Fall Bot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "risefallequals"
+  ],
+  "contracts": [
+   "CALLE",
+   "PUTE"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Stake = (Initial Stake * Martingale Multiplier)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/BinaryBotsAfrica [BBA] Free Touch Bot.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "touchnotouch"
+  ],
+  "contracts": [
+   "ONETOUCH"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Stake = (Initial Stake * Martingale Multiplier)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type touchnotouch: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/Binogator Gecko Lite v22.06.14.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "initial stake = (initial stake * 5.2)",
+   "initial stake = (initial stake * 2.75)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/Binogator Gecko Pro v22.07.18.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "initial stake = (initial stake * 5.2)",
+   "initial stake = (initial stake * 1.7)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/Binogator Mantis (free bot) 22.06.10.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "reset"
+  ],
+  "contracts": [
+   "RESETCALL",
+   "RESETPUT"
+  ],
+  "inputs": [
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * 2.5)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type reset: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/Binogator Scuba v22.0.29.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Stake += (abs(contract_detail(4)) * Stake Multipier)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": "binogator_reversal",
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/DERIV BOT RISEFALL (AxB)  BY LEWIS LUSEKA (GITHUB) +254111421356.xml",
+  "symbols": [
+   "R_25"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "initial stake = (initial stake * martingale multiplier)",
+   "initial stake = (initial stake * martingale multiplier)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/DIGIT DIFFER AABA.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_posstake += 1  (index into a stake list)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/Digit Prime Strategy[2nd June 2022].xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "ticks",
+   "last digit",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * 11)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/DigitDiff_NO_M_V1.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_stake += (_stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/EVENODD BREAKER.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "inputs": [
+   "ticks",
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_posstake += 1  (index into a stake list)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/Lewis Luseka +254111421356 Trade Bot.xml",
+  "symbols": [
+   "R_50"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount = (abs(Initial Amount) + contract_detail(4))",
+   "Initial Amount += (abs(Initial Amount) * 10)"
+  ],
+  "flags": [
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/PUT-Lower-v2.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "ticks"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Trade Based Variable = (Trade Based Variable * MG)"
+  ],
+  "flags": [
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/Premium Digit Pairing .xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * 11)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/RISE FALL MARUBOZU 3.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.05)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/RISE FALL RANGER.xml",
+  "symbols": [
+   "R_10"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_posstake += 1  (index into a stake list)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "deriv-bots-xml",
+  "file": "deriv-bots-xml/Upper up.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "_stake += (_stake * MartiFactor)",
+   "_stake += (_stake * MartiFactor)"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/Fruitfella/7769025cf7244180119844c150af3e00/raw/f91859bca43a73d0ce8fef838bad9e775d0febe0/FMv3.0.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/Fruitfella/7769025cf7244180119844c150af3e00/raw/f91859bca43a73d0ce8fef838bad9e775d0febe0/FMv3.0.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/AI_with_Entry_Point_1765711647658.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * Martingale)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659.xml",
+  "symbols": [
+   "1HZ50V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit",
+   "random"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (abs(contract_detail(4)) * 2.1)"
+  ],
+  "flags": [
+   "asks the user for values at run time",
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/Accumulators_Pro_Bot_1765711647657.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "total_lost += stake",
+   "stake = (total_lost * martingale)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/Alpha_Ai_Two_Predictions__1765711647659.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake one += (abs(contract_detail(4)) * BBFTY)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/BINARYTOOL@EVEN&ODD_AI_BOT_(2)_1765711647663.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/BINARYTOOL@EVEN_ODD_THUNDER_AI_PRO_BOT_1765711647662.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITODD",
+   "DIGITEVEN"
+  ],
+  "inputs": [
+   "last digit",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (abs(Stake) * 1)",
+   "Stake += (abs(Stake) * 1)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/BINARYTOOL@_DIFFER_V2.0_(1)_(1)_1765711647662.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * martingale)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/BINARYTOOL_WIZARD_AI_BOT_1765711647661.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = abs((contract_detail(4) * 2.1))"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/attached_assets/BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit",
+   "random"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake1 = (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [
+   "asks the user for values at run time",
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (Stake * MartiFactor)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/2_2025_Updated_Expert_Speed_Bot_Version_📉📉📉📈📈📈_1_1_1765711647656.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/3_2025_Updated_Version_Of_Candle_Mine🇬🇧_1765711647657.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/AI_with_Entry_Point_1765711647658.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER",
+   "DIGITOVER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (Stake * Martingale)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/AI_with_Entry_Point_1765711647658.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659.xml",
+  "symbols": [
+   "1HZ50V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/ALEXSPEEDBOT__EXPRO2_(2)_(1)_1765711647659.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit",
+   "random"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = (abs(contract_detail(4)) * 2.1)"
+  ],
+  "flags": [
+   "asks the user for values at run time",
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/AUTO_C4_VOLT_🇬🇧_2_🇬🇧_AI_PREMIUM_ROBOT_(2)_(1)_1765711647660.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/Accumulators_Pro_Bot_1765711647657.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "total_lost += stake",
+   "stake = (total_lost * martingale)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/Accumulators_Pro_Bot_1765711647657.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/Alpha_Ai_Two_Predictions__1765711647659.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake one += (abs(contract_detail(4)) * BBFTY)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/Alpha_Ai_Two_Predictions__1765711647659.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/BINARYTOOL@EVEN&ODD_AI_BOT_(2)_1765711647663.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/BINARYTOOL@EVEN&ODD_AI_BOT_(2)_1765711647663.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/BINARYTOOL@EVEN_ODD_THUNDER_AI_PRO_BOT_1765711647662.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITODD",
+   "DIGITEVEN"
+  ],
+  "inputs": [
+   "last digit",
+   "tick direction"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake += (abs(Stake) * 1)",
+   "Stake += (abs(Stake) * 1)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/BINARYTOOL@EVEN_ODD_THUNDER_AI_PRO_BOT_1765711647662.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/BINARYTOOL@_DIFFER_V2.0_(1)_(1)_1765711647662.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake = (stake * martingale)"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/BINARYTOOL@_DIFFER_V2.0_(1)_(1)_1765711647662.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/BINARYTOOL_WIZARD_AI_BOT_1765711647661.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Stake = abs((contract_detail(4) * 2.1))"
+  ],
+  "flags": [
+   "sends messages to Telegram or a web hook"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/BINARYTOOL_WIZARD_AI_BOT_1765711647661.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/public/bots/BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "overunder"
+  ],
+  "contracts": [
+   "DIGITUNDER"
+  ],
+  "inputs": [
+   "last digit",
+   "random"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake1 = (abs(contract_detail(4)) * 1)"
+  ],
+  "flags": [
+   "asks the user for values at run time",
+   "random entry or stake"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "uses random numbers",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/attached_assets/BINARY_FLIPPER_AI_ROBOT_PLUS_+_1765711647660.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Alternate Even-Odd.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Get previous tick candle or RSI.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Get the last digit after purchase.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Great Martingale.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template",
+   "martingale:size = ((martingale:size * 2) + 1)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/alternate call put on loss.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/buy_on_desired_net_profit.xml",
+  "symbols": [
+   "frxAUDJPY"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/is candle new package.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520candle%2520new.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520candle%2520new.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "contract type : outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/macd_signal_range.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "candles",
+   "indicators"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/martingale_alternate_even_odd.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/moving-average-example.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles",
+   "indicators"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/pause 10s after 3 runs.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "contract type : outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/rsi call put.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "candles",
+   "indicators"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/simple_three_line_strike.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/sma_compare_threshold.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "indicators"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/switch_barrier_sign.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "higherlower"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "Higher/Lower with a barrier offset: a different contract from Rise/Fall, not tested"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/wait 3 mins after 3 loss.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/money-management/index.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/8cfc8554f894311e9a80480d28882bf2/raw/stop_loss.xml",
+   "https://gist.githubusercontent.com/aminmarashi/8cfc8554f894311e9a80480d28882bf2/raw/take_profit.xml",
+   "https://gist.githubusercontent.com/aminmarashi/8cfc8554f894311e9a80480d28882bf2/raw/take_profit_and_stop_loss.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/8cfc8554f894311e9a80480d28882bf2/raw/stop_loss.xml, https://gist.githubusercontent.com/aminmarashi/8cfc8554f894311e9a80480d28882bf2/raw/take_profit.xml, https://gist.githubusercontent.com/aminmarashi/8cfc8554f894311e9a80480d28882bf2/raw/take_profit_and_stop_loss.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Get previous tick candle or RSI.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/money-management/stop_loss.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/money-management/take_profit.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/money-management/take_profit_and_stop_loss.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/price-actions/three line strike.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/index.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/index.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "contract type : outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/3 same candle colors.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/Candle Analysis Revised.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "ticks",
+   "candles"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) * 1.1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/Greate Martingale.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/Use last digit in trade definition.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate 3 times then change order (1).xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate call put martingale.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "its signal comes from code downloaded at run time, so it cannot be assessed"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate call put on new candle.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/alternate-call-up-on-two-loss.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL",
+   "PUT"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/dalembert_predefined_params.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "additive loss recovery",
+  "recovery_evidence": [
+   "stake comes from the 'd'alembert' money-management template",
+   "dalembert:size = (dalembert:size + 1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: additive loss recovery raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/fixed package for carloscarraro.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "PUT",
+   "CALL"
+  ],
+  "inputs": [
+   "candles",
+   "indicators"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "Initial Amount += (abs(contract_detail(4)) / 1)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": true,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/get last digit after purchase.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/green_or_red_on_new_candle.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520candle%2520new.xml"
+  ],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520candle%2520new.xml at start-up: never load this file; only the rule visible in the file was studied"
+  ],
+  "tested_as": "candle_colour",
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/is stripes pattern.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520candle%2520new.xml",
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520stripes%2520pattern.xml"
+  ],
+  "usable": true,
+  "recovery_rejected": false,
+  "reasons": [
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520candle%2520new.xml, https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is%2520stripes%2520pattern.xml at start-up: never load this file; only the rule visible in the file was studied"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/last digit demo.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITMATCH",
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/martingale_alternate_even_odd_with_timeout.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN",
+   "DIGITODD"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/prediction example.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITMATCH",
+   "DIGITDIFF"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/reset_martingale_after_5_loss.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "its signal comes from code downloaded at run time, so it cannot be assessed"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/reset_martingale_after_5_trades.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "its signal comes from code downloaded at run time, so it cannot be assessed"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/start martingale after 2 loss.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [
+   "DIGITEVEN"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/static_stake_martingale.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "nth stake = (nth stake + 1)  (index into a stake list)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/switch_contract_type_on_loss_with_martingale.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "evenodd"
+  ],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template"
+  ],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/0feb52b5802519cd4157b612d9bd3471/raw/martingale.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "contract type evenodd: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/two predictions.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "matchesdiffers"
+  ],
+  "contracts": [
+   "DIGITMATCH"
+  ],
+  "inputs": [
+   "last digit"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "digit contract: outside the plan's Rise/Fall scope; every digit contract has a negative expected value at its true probability (see SYNTHETIC_REPORT.md)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/random/var_set_test.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "risefall"
+  ],
+  "contracts": [],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/risk-management/dalembert.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/risk-management/martingale reset on expected.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/risk-management/martingale.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/risk-management/oscars_grind.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/body_percentage.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/index.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [
+   "loads remote bot code from a URL"
+  ],
+  "remote": [
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/body_percentage.xml",
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is_downtrend.xml",
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is_uptrend.xml",
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/lower_shadow_percentage.xml",
+   "https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/upper_shadow_percentage.xml"
+  ],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "downloads and runs code from https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/body_percentage.xml, https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is_downtrend.xml, https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/is_uptrend.xml, https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/lower_shadow_percentage.xml, https://gist.githubusercontent.com/aminmarashi/7cd7be9f3ce9004de767f4d4f6a6c5a0/raw/upper_shadow_percentage.xml at start-up: never load this file; only the rule visible in the file was studied",
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": "ddbot/src/external/bot-skeleton/examples/xml-examples/misc/Get previous tick candle or RSI.xml"
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/is candle new.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "candles"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/is stripes pattern.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/is_downtrend.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/is_uptrend.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/lower_shadow_percentage.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/test_suite.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/examples/xml-examples/tools/upper_shadow_percentage.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "none"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/external/bot-skeleton/scratch/xml/main.xml",
+  "symbols": [],
+  "trade_type": [],
+  "contracts": [],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "fixed",
+  "recovery_evidence": [],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "not a bot: a template or helper-block library with no trade definition"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/1_3_2_6.xml",
+  "symbols": [
+   "JD10"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "compounding after wins",
+  "recovery_evidence": [
+   "stake comes from the '1-3-2-6' money-management template"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "stake rule not used: it grows the stake after wins; the plan's fractional stake replaces it",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/accumulators_dalembert.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "additive loss recovery",
+  "recovery_evidence": [
+   "stake comes from the 'd'alembert' money-management template",
+   "dalembert:totalUnits = (dalembert:totalUnits + dalembert:changeInUnit)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: additive loss recovery raises the stake after losses, which the plan forbids",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/accumulators_dalembert_on_stat_reset.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "additive loss recovery",
+  "recovery_evidence": [
+   "stake comes from the 'd'alembert' money-management template",
+   "dalembert:totalUnits = (dalembert:totalUnits + dalembert:changeInUnit)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: additive loss recovery raises the stake after losses, which the plan forbids",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/accumulators_martingale.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template",
+   "martingale:multiplier = (martingale:multiplier * martingale:size)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/accumulators_martingale_on_stat_reset.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template",
+   "martingale:multiplier = (martingale:multiplier * martingale:size)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/accumulators_reverse_dalembert.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "compounding after wins",
+  "recovery_evidence": [
+   "stake comes from the 'reverse d'alembert' money-management template",
+   "rdalembert:totalUnits = (rdalembert:totalUnits + rdalembert:changeInUnit)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "stake rule not used: it grows the stake after wins; the plan's fractional stake replaces it",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/accumulators_reverse_dalembert_on_stat_reset.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "compounding after wins",
+  "recovery_evidence": [
+   "stake comes from the 'reverse d'alembert' money-management template",
+   "rdalembert:totalUnits = (rdalembert:totalUnits + rdalembert:changeInUnit)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "stake rule not used: it grows the stake after wins; the plan's fractional stake replaces it",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/accumulators_reverse_martingale.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "compounding after wins",
+  "recovery_evidence": [
+   "stake comes from the 'reverse martingale' money-management template",
+   "martingale:multiplier = (martingale:multiplier * martingale:size)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "stake rule not used: it grows the stake after wins; the plan's fractional stake replaces it",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/accumulators_reverse_martingale_on_stat_reset.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "accumulator"
+  ],
+  "contracts": [
+   "ACCU"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "compounding after wins",
+  "recovery_evidence": [
+   "stake comes from the 'reverse martingale' money-management template",
+   "martingale:multiplier = (martingale:multiplier * martingale:size)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "stake rule not used: it grows the stake after wins; the plan's fractional stake replaces it",
+   "contract type accumulator: outside the plan's Rise/Fall scope"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/dalembert.xml",
+  "symbols": [
+   "WLDAUD"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "additive loss recovery",
+  "recovery_evidence": [
+   "stake comes from the 'd'alembert' money-management template",
+   "dalembert:alembert_unit = (dalembert:alembert_unit + dalembert:units)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: additive loss recovery raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/dalembert_max-stake.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "additive loss recovery",
+  "recovery_evidence": [
+   "stake comes from the 'd'alembert' money-management template",
+   "dalembert:totalUnits = (dalembert:totalUnits + dalembert:changeInUnit)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: additive loss recovery raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/martingale.xml",
+  "symbols": [
+   "WLDAUD"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template",
+   "martingale:multiplier = (martingale:multiplier * martingale:size)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/martingale_max-stake.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'martingale' money-management template",
+   "martingale:multiplier = (martingale:multiplier * martingale:size)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/oscars_grind.xml",
+  "symbols": [
+   "WLDAUD"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "compounding after wins",
+  "recovery_evidence": [
+   "stake comes from the 'oscar' money-management template",
+   "oscarsGrind:oscar_unit = (oscarsGrind:oscar_unit + oscarsGrind:units)"
+  ],
+  "flags": [
+   "asks the user for values at run time"
+  ],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "stake rule not used: it grows the stake after wins; the plan's fractional stake replaces it",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/oscars_grind_max-stake.xml",
+  "symbols": [
+   "R_100"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "martingale",
+  "recovery_evidence": [
+   "stake comes from the 'oscar' money-management template",
+   "oscarsGrind:oscar_unit = (oscarsGrind:oscar_unit + oscarsGrind:initialStake)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": true,
+  "reasons": [
+   "recovery rejected: martingale raises the stake after losses, which the plan forbids",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/reverse_dalembert.xml",
+  "symbols": [
+   "1HZ100V"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "compounding after wins",
+  "recovery_evidence": [
+   "stake comes from the 'reverse d'alembert' money-management template",
+   "rdalembert:totalUnits = (rdalembert:totalUnits + rdalembert:changeInUnit)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "stake rule not used: it grows the stake after wins; the plan's fractional stake replaces it",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ },
+ {
+  "repo": "ddbot",
+  "file": "ddbot/src/xml/reverse_martingale.xml",
+  "symbols": [
+   "1HZ10V"
+  ],
+  "trade_type": [
+   "callput"
+  ],
+  "contracts": [
+   "CALL"
+  ],
+  "inputs": [
+   "bot state only"
+  ],
+  "recovery": "compounding after wins",
+  "recovery_evidence": [
+   "stake comes from the 'reverse martingale' money-management template",
+   "martingale:multiplier = (martingale:multiplier * martingale:size)"
+  ],
+  "flags": [],
+  "remote": [],
+  "usable": false,
+  "recovery_rejected": false,
+  "reasons": [
+   "stake rule not used: it grows the stake after wins; the plan's fractional stake replaces it",
+   "no market signal: the direction comes only from the bot's own state (e.g. flip after a loss)"
+  ],
+  "tested_as": null,
+  "duplicate_of": null
+ }
+]

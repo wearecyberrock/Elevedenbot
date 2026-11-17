@@ -140,5 +140,60 @@ class QuantgentAiHistoryTests(unittest.TestCase):
         self.assertFalse(res["ok"])
 
 
+class QuantgentCsrfGateTests(unittest.TestCase):
+    """Same-origin trusted-owner POSTs to /api/assimilis/quantgent/* pass without a WebUI CSRF token."""
+
+    def _handler(self, headers: dict[str, str], client_ip: str = "127.0.0.1"):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(headers=headers, client_address=(client_ip, 51234))
+
+    def test_trusted_owner_same_origin_quantgent_post_allowed(self):
+        from api import routes
+
+        handler = self._handler({
+            "Host": "elevedenbot.tech",
+            "Origin": "https://elevedenbot.tech",
+            "Sec-Fetch-Site": "same-origin",
+            "X-Assimilis-Owner": "SHAKIRCREATOR",
+        })
+        with patch.dict(
+            "os.environ",
+            {"HERMES_WEBUI_TRUSTED_AUTH_HEADER": "X-Assimilis-Owner", "HERMES_WEBUI_TRUSTED_PROXY_CIDRS": "127.0.0.1/32"},
+        ):
+            self.assertTrue(routes._is_trusted_owner_quantgent_post(handler, "/api/assimilis/quantgent/ai-review"))
+            self.assertTrue(routes._is_trusted_owner_quantgent_post(handler, "/api/assimilis/quantgent/ai-analyze-history"))
+            self.assertFalse(routes._is_trusted_owner_quantgent_post(handler, "/api/session/new"))
+
+    def test_cross_origin_or_missing_provenance_or_untrusted_peer_rejected(self):
+        from api import routes
+
+        with patch.dict(
+            "os.environ",
+            {"HERMES_WEBUI_TRUSTED_AUTH_HEADER": "X-Assimilis-Owner", "HERMES_WEBUI_TRUSTED_PROXY_CIDRS": "127.0.0.1/32"},
+        ):
+            cross = self._handler({
+                "Host": "elevedenbot.tech",
+                "Origin": "https://evil.invalid",
+                "Sec-Fetch-Site": "cross-site",
+                "X-Assimilis-Owner": "SHAKIRCREATOR",
+            })
+            self.assertFalse(routes._is_trusted_owner_quantgent_post(cross, "/api/assimilis/quantgent/ai-review"))
+
+            no_origin = self._handler({
+                "Host": "elevedenbot.tech",
+                "X-Assimilis-Owner": "SHAKIRCREATOR",
+            })
+            self.assertFalse(routes._is_trusted_owner_quantgent_post(no_origin, "/api/assimilis/quantgent/ai-review"))
+
+            untrusted_peer = self._handler({
+                "Host": "elevedenbot.tech",
+                "Origin": "https://elevedenbot.tech",
+                "Sec-Fetch-Site": "same-origin",
+                "X-Assimilis-Owner": "SHAKIRCREATOR",
+            }, client_ip="203.0.113.10")
+            self.assertFalse(routes._is_trusted_owner_quantgent_post(untrusted_peer, "/api/assimilis/quantgent/ai-review"))
+
+
 if __name__ == "__main__":
     unittest.main()

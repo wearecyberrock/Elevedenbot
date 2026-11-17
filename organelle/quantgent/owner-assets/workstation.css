@@ -59,3 +59,4 @@ html,body{height:auto;min-height:100%;overflow:visible}
 .plot-hist-item { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px; background: #0d131d; cursor: pointer; text-align: left; width: 100%; }
 .plot-hist-item:hover { border-color: var(--accent); }
 @media (max-width: 760px) { .pine-layout { grid-template-columns: minmax(0, 1fr); } .insight-panel .form-row { grid-template-columns: 1fr; } }
+.pattern-forest svg{display:block;width:100%;height:auto;margin:14px 0}.pf-zero{stroke:var(--line)}.pf-label{fill:var(--text);font:11px var(--sans)}.pf-n{fill:var(--muted);font:10px var(--mono)}line.pf-held,line.pf-found,line.pf-none{stroke-width:2}.pf-held{stroke:var(--good);fill:var(--good)}.pf-found{stroke:var(--accent);fill:var(--accent)}.pf-none{stroke:var(--muted);fill:var(--muted)}.pf-pale{fill-opacity:.4}

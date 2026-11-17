@@ -23,7 +23,8 @@ Darnell asked for the same as Open Design: press Open on the card and see the or
 * **Its runs are made here.** The app sends each run to "the platform" named by `HF_API_BASE_URL`. That is set to
   this server (`/api/public/higgsfield`), where `webui/api/open_higgsfield/platform.py` answers the platform's two
   calls from the Assimilis studio. So no Higgsfield key is needed: the 18 models FAL has run through the agent's
-  FAL backend, and the other 20 are refused with the reason, which the app shows as the platform's own error.
+  FAL backend. The other 20 are taken and reported as failed runs with the reason, which the app shows on the
+  run's tile ("Soul 2 didn't deliver: Soul 2 isn't on this server…").
 * **Its key** is this server's own. nginx sets it as the app's `api_key` cookie, so the owner is never asked.
 * **Which model a platform path means** comes from the original's own `src/generation/to-platform.ts`, run by
   `webui/scripts/gen_open_higgsfield.mjs` (`webui/api/open_higgsfield/platform_paths.json`, 61 paths, 38 models).
@@ -34,9 +35,20 @@ Not working yet, and why:
 * **Starting from a picture, video or sound.** The app uploads media to Vercel Blob (`src/app/api/blob/route.ts`),
   which needs a Vercel token (`OPEN_HIGGSFIELD_READ_WRITE_TOKEN`), and the Assimilis studio takes words only so far.
 * **The 20 models FAL doesn't have** need Higgsfield's own platform and a Higgsfield key.
-* **Nothing above has run as a whole.** The app's dependencies (Next, React) aren't installed on the Mac this was
-  written on. What ran: the original's client and mapper against the stand-in (`tests/test_open_higgsfield_platform.py`),
-  and the card with a stand-in page at `/higgsfield/`.
+
+What ran, on a Mac on 2026-11-17 (Darnell allowed the app's packages to be installed in a scratch copy):
+* The app was built from a copy with `basePath: "/higgsfield"` (next 16.4.6, react 19.3.1) and started with
+  `HF_API_BASE_URL` pointing at the stand-in, behind a small proxy that set its key cookie as nginx will.
+* In the World, the card's **Open** showed the app's real screen in the full view.
+* Soul 2 (not on this server): the run's tile said "Soul 2 didn't deliver" with the reason.
+* Flux 2: the app showed "Rendering", then the finished picture. The stand-in platform answered queued, in
+  progress, then completed. **No model was called:** this Mac has no FAL key, so the studio behind the stand-in was
+  a stand-in too, and the picture was a labelled sample.
+* Found by running it, and fixed: the app's address has no trailing slash (Next redirects `/higgsfield/` away, and
+  the first nginx rule redirected back: a loop); a refused request's reason never reaches the screen in a
+  production build, so a run this server can't make is now taken and failed with the reason.
+
+Still not run: the systemd units, the nginx rules and `install.sh` as a script; a real picture through FAL.
 
 ## What doesn't run here
 

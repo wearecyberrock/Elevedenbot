@@ -6829,6 +6829,25 @@ def _check_csrf(handler) -> bool:
     return _set_csrf_failure_reason(handler, "token_mismatch")
 
 
+def _is_trusted_owner_quantgent_post(handler, path: str) -> bool:
+    """Allow owner-gated /api/assimilis/quantgent/* browser POSTs that lack a WebUI CSRF token.
+
+    The Quantgent Desk runs in an isolated Node process behind nginx owner auth (`owner-gate.mjs`)
+    and does not receive WebUI's injected CSRF token. Still require explicit same-origin browser
+    provenance (Origin/Referer matching Host and Sec-Fetch-Site != cross-site), a trusted proxy
+    peer, and a verified trusted-auth owner header before bypassing the session CSRF header check.
+    """
+    if not path.startswith("/api/assimilis/quantgent/"):
+        return False
+    if not _check_same_origin_browser_request(handler, require_provenance=True):
+        return False
+    from api.auth import _trusted_auth_username, is_trusted_auth_enabled
+
+    if not is_trusted_auth_enabled() or not _raw_peer_is_trusted_proxy(handler):
+        return False
+    return bool(_trusted_auth_username(handler))
+
+
 _EXTENSION_SIDECAR_PROXY_RE = _re.compile(
     r"^/api/extensions/(?P<extension_id>[^/]+)/sidecar(?:/(?P<proxy_path>.*))?$"
 )
@@ -18384,7 +18403,11 @@ def handle_post(handler, parsed) -> bool:
     # is intentionally unauthenticated for browser-generated violation reports.
     if diag:
         diag.stage("csrf")
-    if not _csrf_exempt_path(parsed.path) and not _check_csrf(handler):
+    if (
+        not _csrf_exempt_path(parsed.path)
+        and not _is_trusted_owner_quantgent_post(handler, parsed.path)
+        and not _check_csrf(handler)
+    ):
         try:
             return j(handler, {"error": _csrf_rejection_error(handler)}, status=403)
         finally:
