@@ -80,3 +80,94 @@ This pass worked from the code and recorded data only.
   30-second market refresh already stops while the tab is hidden. Moving it onto the design tokens is part of 8.2's
   remaining screens.
 * **The kill switch** still asks before it fires. One tap would be faster in an emergency. Shakir's call.
+
+# Quantgent pass 2 (2026-11-17): the maths, the pattern evidence and the plot
+Darnell's order: bring the maths, the algorithms, the pattern plotting and the GUI to a professional level, offline,
+with tests. Same limits as pass 1: no broker sign-in, no trades, no token. No strategy, stake, risk limit, weight or
+promotion gate was changed, and nothing new feeds a trading decision.
+
+## New: robust statistics (`modules/quantgent/robustStats.js`)
+Our own code for published methods (references in the file):
+* **Probabilistic Sharpe ratio:** the chance the true Sharpe ratio beats a benchmark, allowing for skew and fat tails.
+* **Deflated Sharpe ratio:** the same, against the Sharpe ratio the best of N tries reaches by luck alone.
+* **Probability of backtest overfitting** (CSCV): how often the in-sample winner ranks below the median out of sample.
+* **Corrections and tests:**
+  * Benjamini–Hochberg and Holm corrections;
+  * a t-test with an exact Student t;
+  * the Wald–Wolfowitz runs test;
+  * Ljung–Box;
+  * the Lo–MacKinlay variance ratio (heteroskedasticity-robust);
+  * the rescaled-range Hurst exponent;
+  * a drawdown profile (ulcer index, longest underwater run, recovery factor);
+  * a seeded bootstrap.
+* Special functions (incomplete gamma and beta, normal and inverse normal) checked against published table values.
+
+## New: the Strategy lab deflates its winner
+`compareStrategies` now returns a `selection` block, and the Desk's notes start with it:
+* the best current strategy by Sharpe;
+* its chance of being real alone, and after allowing for how many strategies were compared;
+* the probability that the in-sample winner is overfitted.
+
+Every existing field is unchanged. On a random walk, the best of 3 read 67% on its own, 33% deflated, and 63% overfitted.
+
+## New: pattern evidence (`modules/quantgent/patternEvidence.js`, `tools/pattern-evidence.js`)
+**The question:** do the 172 pattern detectors predict anything?
+
+**How the event study works,** offline on the recorded gold candles in `research/data/`:
+* The detector only sees bars up to the one it's judged on. A test proves it.
+* A pattern counts on the first bar it is reported as confirmed.
+* Entry is the next bar's open. The move is measured in ATR, signed by direction, and minus the move after any bar.
+* Overlapping holds are thinned.
+* Discovery uses the first 70% of bars, with Benjamini–Hochberg across every pattern and horizon. The last 30% must
+  then agree on its own.
+
+**Result** (`research/reports/PATTERN_EVIDENCE.md`, plots `pattern_evidence_H1.svg` and `pattern_evidence_H4.svg`):
+
+| | Gold H1 | Gold H4 |
+|---|---|---|
+| Bars | 5,792 | 1,539 |
+| First confirmations | 42,385 | 10,280 |
+| Pattern-and-horizon tests | 768 | 276 |
+| Survived the correction | **0** | **0** |
+| Held out of sample | 0 | 0 |
+
+**On a year of gold, no pattern shows an edge once hundreds of them are tested at once.** Some look good alone (Bullish
+Order Block, Supply Zone, with intervals above zero), which is what testing hundreds of patterns produces by chance.
+
+**Findings for Shakir** (nothing changed, his call):
+* **The volume detectors (17 pattern and direction pairs on H1) fire on data that has no volume,** so they run on zeros.
+  The study and the plot flag them.
+* **The 5-0, Cypher and Shark harmonic detectors stamp `confirmedAt` 1 to 27 bars before the pattern could be seen.**
+  A marker drawn at that time appears earlier than it was knowable.
+* **Premium/Discount, ADX above 25, round numbers and pivot levels fire almost every bar.** They're states, not events.
+* **`patternPerformance.js` calibrates confluence weights from as few as 6–8 trades,** with an assumed 1.5 R when none
+  is recorded. Shrinking those weights toward 1 until there is evidence would be safer. That changes trading
+  decisions, so it waits for Shakir and the gates.
+
+## New: the pattern plot on the Desk
+The Strategy lab has a **Pattern evidence** panel. It has:
+* timeframe and horizon pickers;
+* the summary;
+* a forest plot: every pattern's mean excess move with its 95% interval, coloured by verdict, and pale where the data
+  lacks what the detector needs.
+
+When the list is capped, it keeps the 20 best and the 20 worst, so it never shows only winners. It's drawn with DOM
+nodes from data, never from HTML. The route is `GET /api/quant/research/patterns` (owner only), which reads the
+recorded report.
+
+## Tests run (MacBook Air, 2026-11-17)
+* `node --test` touches no network:
+  * `robust-stats.test.js`: 10 passed;
+  * `pattern-evidence.test.js`: 6 passed;
+  * `deriv-modern.test.js`: 9 passed;
+  * `live-readiness.test.js`: 4 passed;
+  * `test_quant_engine.js`: passed.
+* `node tools/pattern-evidence.js` ran in about 4 s.
+* **In the browser pane,** on a localhost scratch server serving the Desk's files and the recorded report, the panel:
+  * loaded both timeframes;
+  * switched timeframe;
+  * drew 40 rows with the gap row.
+
+  The Desk's sign-in was bypassed in that page for the check.
+* **Not run:** the tests that need `express`, `ws` or `puppeteer`, which aren't installed here. These include
+  `test_quantgent_workstation.js`, which calls `compareStrategies`. The VPS can run them (step 42).
