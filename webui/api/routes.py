@@ -16251,6 +16251,69 @@ def _world_voice_list() -> list:
     return asyncio.run(edge_tts.list_voices())
 
 
+def _speech_api_json(handler, status: int, payload: dict) -> bool:
+    data = json.dumps(payload).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.end_headers()
+    handler.wfile.write(data)
+    return True
+
+
+def _speech_api_post(handler) -> bool:
+    """POST /v1/audio/speech for other tools, with a speech key (webui/api/world_speech_api.py). MP3 is streamed with
+    chunked transfer as each sentence group is made; if the engine stops part way, the stream ends without its last
+    chunk, so the client sees it as cut short."""
+    from api import world_speech_api as S
+    import importlib.util
+    try:
+        n = int(handler.headers.get("Content-Length") or 0)
+    except ValueError:
+        n = 0
+    if n > 65536:
+        handler.close_connection = True
+        return _speech_api_json(handler, 413, S.SpeechApiError(413, "The request is too large").body())
+    raw = handler.rfile.read(n) if n > 0 else b""
+    try:
+        S.authorize(handler.headers)
+        try:
+            body = json.loads(raw or b"{}")
+        except ValueError:
+            raise S.SpeechApiError(400, "Send a JSON body")
+        edge = importlib.util.find_spec("edge_tts") is not None
+        ctype, pieces = S.speech(body, _world_voice_speak if edge else None)
+        first = next(pieces, None)
+        if not first:
+            raise S.SpeechApiError(502, "The speech engine gave no sound", "server_error")
+    except S.SpeechApiError as e:
+        return _speech_api_json(handler, e.status, e.body())
+    except Exception:
+        return _speech_api_json(handler, 502, S.SpeechApiError(502, "The speech engine stopped", "server_error").body())
+    handler.send_response(200)
+    handler.send_header("Content-Type", ctype)
+    handler.send_header("Transfer-Encoding", "chunked")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.end_headers()
+    try:
+        for part in _chain_first(first, pieces):
+            if part:
+                handler.wfile.write(b"%x\r\n" % len(part) + part + b"\r\n")
+                handler.wfile.flush()
+        handler.wfile.write(b"0\r\n\r\n")
+    except Exception:
+        handler.close_connection = True
+    return True
+
+
+def _chain_first(first: bytes, rest):
+    yield first
+    yield from rest
+
+
 def _recorder_reply(handler, result) -> bool:
     from api import world_recorder
     if result[0] == "file":
@@ -16287,6 +16350,14 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
         return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
+    if parsed.path == "/api/public/speech/v1/audio/voices":
+        # The voices a speech key may use (webui/api/world_speech_api.py).
+        from api import world_speech_api
+        try:
+            world_speech_api.authorize(handler.headers)
+        except world_speech_api.SpeechApiError as e:
+            return _speech_api_json(handler, e.status, e.body())
+        return _speech_api_json(handler, 200, world_speech_api.voices())
     # Hosted landing pages (/p/<name> through nginx): rendered from fields, no scripts, sandboxed.
     if parsed.path.startswith("/api/public/page/"):
         from api import world_canvas
@@ -18219,6 +18290,9 @@ def handle_post(handler, parsed) -> bool:
         finally:
             if diag:
                 diag.finish()
+    # Other tools speak with the voice studio's voices: a speech key, OpenAI's request shape (world_speech_api.py).
+    if parsed.path == "/api/public/speech/v1/audio/speech":
+        return _speech_api_post(handler)
     # Someone books a time, or cancels or moves their booking (public, token only, rate limited by nginx).
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking

@@ -59,7 +59,7 @@ to provide. Shakir has the final say on all of it (AGENTS.md section 7).
    `webui/static/assimilis-notes.js:9458`), and every pair of nodes pushes on every other on each frame. The task
    wants every memory file and object as a dot on a full canvas. AGENTS.md section 4 asks for a capsule label on
    every node; with thousands of dots, labels have to wait until you zoom in. There is also a second graph, the Eden
-   Knowledge Graph object (`assimilis-notes.js:13397`).
+   Knowledge Graph object (`assimilis-notes.js:13469`).
 8. **Sync only adds.** The desktop's memory sync copies entries the other side lacks, matched by their words
    (`components/assimilis-desktop/lib/memsync.js:1`). An edit arrives as a second entry and a delete comes back. The
    task needs offline edits to reconcile.

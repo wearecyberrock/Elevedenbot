@@ -1233,3 +1233,34 @@ Branch `darnell/booking2`, on top of step 69. No nginx change, no key, nothing t
    5. Paste the inline snippet into a page on one of the listed https sites (if the owner has one): the booking page
       shows inside it. From any other site the browser refuses to frame it.
 6. On a phone (375 px), the card and the booking page have no sideways scroll.
+
+## 71. The voice studio, pass 2: VoiceStudio · assimilated (added 2026-11-17)
+Branch `darnell/voice2`, on top of step 70. One nginx change (a new location and a rate-limit zone). No key in git,
+and nothing new to install (ffmpeg and `edge-tts` as in step 65).
+
+1. Pull, after step 70, and restart the World's server. `POST /api/world/voice` gains the ops `workflow_save`,
+   `workflow_delete`, `workflow_run`, `key_new` and `key_delete`, and `upload_start` takes `keep`. The voice store
+   gains `workflows` and `keys`; an existing store loads as before.
+2. The World's cache is now `0.48.52`.
+3. `cd webui && ./scripts/test.sh tests/test_world_voice.py tests/test_world_voice_tools.py tests/test_world_plugins.py tests/test_world_handler_strings.py tests/test_plugin_objects.py -q`
+4. nginx: copy the new `limit_req_zone ... zone=assimilis_speech` line (top of the file) and the
+   `location ~ ^/assimilis-speech/v1/audio/(speech|voices)$` block from `webui/deployment/assimilis-nginx-site.conf`
+   (or `nginx-site.conf`, whichever the server uses) into the live site file, then `sudo nginx -t` and
+   `sudo systemctl reload nginx`. The block must sit inside the same `server { }` as `/book/`. It proxies to
+   `127.0.0.1:8790/api/public/speech/v1/audio/$1` with no cookies and no owner header, and passes `Authorization`.
+5. Check without a key: `curl -s -o /dev/null -w "%{http_code}\n" -X POST https://<server>/assimilis-speech/v1/audio/speech -H 'Content-Type: application/json' -d '{"input":"hi","voice":"alloy"}'`
+   says `401`. `curl -s -o /dev/null -w "%{http_code}\n" https://<server>/assimilis/api/public/speech/v1/audio/voices`
+   (the owner-gated path) does not reach the speech API without the owner's sign-in.
+6. Check in the World, on the VoiceStudio card (expand it):
+   1. **Workflows** → **+ New workflow**: steps Translate (French), Say it with a voice, Save as WAV 16-bit. **Save**,
+      then **Run…** on two lines of words: two WAV players come back. Setting a step that doesn't fit (Translate after
+      a voice) shows a warning, and Save refuses it.
+   2. **Add sound files to use** with a short MP3, then a workflow Clean up → Even out the loudness → Save as WAV
+      24-bit, run on that file.
+   3. **Voices** → **Use these voices from other tools** → name a key → **+ New key**. Copy it; it shows once.
+7. With that key, on the owner's own computer (never in git): `curl -s https://<server>/assimilis-speech/v1/audio/speech -H "Authorization: Bearer <key>" -H 'Content-Type: application/json' -d '{"input":"Hello from the server.","voice":"alloy"}' -o hello.mp3`
+   plays, and `curl -sN ... | head -c 2000 | wc -c` shows the sound arriving before the whole reply is made (the
+   MP3 streams). Then delete the key on the card; the same curl says `401`.
+8. Optional: on the agent's computer, add the MCP snippet the card shows (with the key in the agent's settings) and
+   ask the agent to say something: it saves an MP3 under `~/Assimilis/speech`.
+9. On a phone (375 px), the Workflows tab and the key section have no sideways scroll.

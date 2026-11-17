@@ -57,7 +57,7 @@ These are suggestions for Shakir. He has full control of Assimilis and decides w
 
 **Performance**
 9. **Every poll rewrites both JSON files**, even when nothing is waiting (`device_link.py:264`, `:270`). Each linked device costs two full-file writes every 5 seconds.
-10. **One 36k-line `routes.py` and one 18k-line `assimilis-notes.js`** (the `/api/device-link` branch is at `webui/api/routes.py:18295`). Every route change touches the same file, reviews are slow, and the World ships as one large script.
+10. **One 36k-line `routes.py` and one 18k-line `assimilis-notes.js`** (the `/api/device-link` branch is at `webui/api/routes.py:18369`). Every route change touches the same file, reviews are slow, and the World ships as one large script.
 11. **Usage recording swallows every error** (`usage_ledger.py:51`). A full disk or a bad path silently stops the spend numbers that the limits depend on.
 
 **UX and learning curve**

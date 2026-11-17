@@ -297,19 +297,55 @@ starts a paid run.
     is refused rather than misplaced), the voice says each piece at its time, and a video comes back with the new
     sound, plus its SRT.
 * **Export:** MP3 or 16-, 24- or 32-bit WAV, with "Even out the loudness" (ffmpeg `loudnorm`).
-* **Library:** every story, transcript and dub, to reopen, make again or delete. One worker runs them in order;
-  Cancel keeps what was made.
+* **Workflows** (second pass, 2026-11-17):
+  * a workflow is up to 8 saved steps: say it with a voice, translate, write down the words, clean up (ffmpeg
+    high-pass, low-pass and `afftdn` noise reduction), even out the loudness, and save as MP3 or 16-, 24- or 32-bit
+    WAV;
+  * a step must take what the one before gives (sound or words). The card warns while you edit, and the server
+    refuses the save;
+  * a run takes up to 50 inputs: sound files from the library ("Add sound files to use" keeps an upload as a sound
+    file), each sound a run made (so one workflow's results can go through another), or lines of words;
+  * each input makes its own output (`out-01.wav`, or text and SRT when the last step writes words). One failed
+    input never stops the rest, and the run names the ones that stopped. Cancel stops between steps;
+  * runs are in the library with "Run again".
+* **Speech for other tools:**
+  * on the Voices tab, "Use these voices from other tools" makes speech keys (the owner only). A key is shown once,
+    kept only as a SHA-256 with its first 9 characters, and can be deleted;
+  * `POST /assimilis-speech/v1/audio/speech` takes OpenAI's request: `input` (4,096 characters at most), `voice` (a
+    profile's name, an Edge voice, or one of OpenAI's names, mapped to Edge voices), `response_format` mp3 or wav,
+    and `speed` 0.25 to 4. MP3 streams a sentence group at a time. `GET /assimilis-speech/v1/audio/voices` lists the
+    voices. Both need `Authorization: Bearer aspk_…` (`webui/api/world_speech_api.py`);
+  * nginx sends those two paths to the app's `/api/public/speech/v1/audio/…` with no cookies and no owner header,
+    limited to 60 a minute for each address; the app allows 20 a minute for each key;
+  * `webui/scripts/assimilis_speech_mcp.py` is an MCP server (stdio, standard library only) with `speak` and
+    `list_voices`. It runs on the agent's computer with `ASSIMILIS_SPEECH_URL` and `ASSIMILIS_SPEECH_KEY` set in
+    the agent's settings, sends the key only over https (or http to localhost), and saves each sound in
+    `~/Assimilis/speech`.
+* **Library:** every story, transcript, dub, sound file and workflow run, to reopen, make again or delete. One worker
+  runs them in order; Cancel keeps what was made.
 * **Labelled:** every file it makes has "AI-generated speech (Assimilis)" in its metadata. No voice is copied from a
   recording.
 * **Needs:** `edge-tts` for speech (optional in `requirements.txt`; without it the card says so and transcripts
   still work) and ffmpeg for transcripts, dubs and WAV export (as the recorder does).
-* **Not here:** voice cloning and voice design, local speech models, diarization, vocal isolation, laughter and
-  sighs, watch folders, speech steps for workflows, an MCP speech tool. They need a local model.
+* **Not here:** voice cloning and voice design, local speech models, diarization, separating a voice from music,
+  laughter and sighs, watch folders. All but watch folders need a local model.
 * **Checked:** the tests (9), then in the built-in browser on a scratch server running the real module, with
   ffmpeg tones in place of Edge (edge-tts isn't installed on this Mac): profiles and favourites, a two-chapter story
   with two voices (three players and a 24-bit WAV export), a video upload, its transcript and SRT, a French dub
   with the dubbed video playing, the library, and the phone width (no sideways scroll). Edge's own voices were
   not heard here.
+  * Second pass: the tests (22 with the first pass's), then the same kind of scratch server, now also running the
+    real speech API route:
+    * a "Translate to French, say it, save as WAV 16" workflow on three lines made three 16-bit WAVs (checked with
+      ffprobe);
+    * a mismatched step showed the warning, and the save was refused;
+    * an upload kept as a sound file, then "Clean up, even out, save as WAV 24" on it and on the first run;
+    * a key shown once and deleted (it was never in the page's saved state);
+    * curl: 401 without a key, the voice list, a chunked MP3 and a WAV, and OpenAI's error shape for an unknown
+      voice;
+    * the MCP script against that route: `speak` saved an MP3 and `list_voices` answered;
+    * at 375 px, no sideways scroll.
+  * Not checked: the nginx location on the VPS (VPS step 71 says how), and a real agent using the MCP tool.
 * **VoiceStudio is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea
   (`NOTICE.md`).
 

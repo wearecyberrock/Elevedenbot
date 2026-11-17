@@ -9581,8 +9581,14 @@
   let vsState = null, vsReady = null, vsVoices = null, vsPollTimer = null;
   const vsBusy = new Set();              // in this page only: never saved with the canvas
   const vsFull = new Map();              // open projects' full records (scripts, segments)
-  const VS_TABS = [['voices', 'Voices'], ['stories', 'Stories'], ['transcribe', 'Transcribe & dub'], ['library', 'Library']];
-  const VS_KIND = { narration: 'Story', transcript: 'Transcript', dub: 'Dub' };
+  const VS_TABS = [['voices', 'Voices'], ['stories', 'Stories'], ['transcribe', 'Transcribe & dub'], ['workflows', 'Workflows'], ['library', 'Library']];
+  const VS_KIND = { narration: 'Story', transcript: 'Transcript', dub: 'Dub', batch: 'Workflow run', file: 'Sound file' };
+  // What each workflow step does, what it takes and what it gives (webui/api/world_voice.py, STEPS).
+  const VS_STEPS = [['speak', 'Say it with a voice', 'words', 'audio'], ['translate', 'Translate', 'words', 'words'],
+    ['transcribe', 'Write down the words', 'audio', 'words'], ['clean', 'Clean up (less hiss and hum)', 'audio', 'audio'],
+    ['normalize', 'Even out the loudness', 'audio', 'audio'], ['convert', 'Save as', 'audio', 'audio']];
+  const vsStepText = (x) => (VS_STEPS.find((y) => y[0] === x.do) || [x.do, x.do])[1] + (x.language ? ' to ' + x.language : '') + (x.format ? ' ' + x.format.toUpperCase() : '');
+  const vsSecrets = new Map();           // a new speech key, shown once: in this page only, never saved with the canvas
   const VS_STATUS = { draft: 'not made yet', queued: 'waiting its turn', working: 'making it…', done: 'ready', error: 'stopped', uploading: 'uploading…' };
   function vsLoad(force) {
     if (!vsReady || force) {
@@ -9645,7 +9651,66 @@
       <div class="vs-voices">${list.slice(0, 60).map((v) => `<div class="proj-card"><span><b>${escHtml(v.label)}</b> <span class="o-muted">${escHtml(v.language)} · ${escHtml(v.gender)}${v.personalities.length ? ' · ' + escHtml(v.personalities.join(', ')) : ''}</span></span>
         <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsPreview('${jsStr(obj.id)}','${jsStr(v.name)}','')">▶ Hear</button>
         <button class="o-btn" aria-pressed="${favs.has(v.name)}" aria-label="${favs.has(v.name) ? 'Remove from favourites' : 'Add to favourites'}" onclick="AssimilisWorld.vsFav('${jsStr(obj.id)}','${jsStr(v.name)}',${favs.has(v.name) ? 'false' : 'true'})">${favs.has(v.name) ? '★' : '☆'}</button>
-        <button class="o-btn" onclick="AssimilisWorld.vsUseVoice('${jsStr(obj.id)}','${jsStr(v.name)}')">Make a profile</button></span></div>`).join('')}</div>`;
+        <button class="o-btn" onclick="AssimilisWorld.vsUseVoice('${jsStr(obj.id)}','${jsStr(v.name)}')">Make a profile</button></span></div>`).join('')}</div>
+      ${!businessCtx || businessCtx.owner ? vsKeysHtml(obj) : ''}`;
+  }
+  // Speech keys: other tools (an editor, a script, an agent through MCP) speak with these voices. OpenAI's request shape.
+  function vsKeysHtml(obj) {
+    const keys = (vsState.keys) || [], secret = vsSecrets.get(obj.id), base = location.origin + '/assimilis-speech/v1';
+    const when = (t) => (t ? new Date(t * 1000).toLocaleDateString() : 'never');
+    return `<details class="book-away vs-keys"${obj.vsKeysOpen || secret ? ' open' : ''} ontoggle="AssimilisWorld.vsKeysFold('${jsStr(obj.id)}',this.open)"><summary>Use these voices from other tools</summary>
+      <div class="o-muted">Other tools send OpenAI's speech request to <code>${escHtml(base)}/audio/speech</code> with a key. The voice is a profile's name, an Edge voice, or alloy, echo, fable, nova, onyx or shimmer. A key can only make speech and list voices.</div>
+      ${secret ? `<div class="vs-secret" role="status"><b>Your new key. Copy it now: it isn't shown again.</b><input class="o-input" readonly value="${escHtml(secret)}" aria-label="New speech key" onfocus="this.select()">
+        <button class="o-btn" onclick="AssimilisWorld.vsKeyCopy('${jsStr(obj.id)}')">Copy</button><button class="o-btn" onclick="AssimilisWorld.vsKeyHide('${jsStr(obj.id)}')">Done</button></div>` : ''}
+      ${keys.length ? keys.map((k) => `<div class="proj-card"><span><b>${escHtml(k.name)}</b> <span class="o-muted">${escHtml(k.prefix)}… · made ${escHtml(when(k.created))} · last used ${escHtml(when(k.last_used))}</span></span>
+        <button class="o-btn" onclick="AssimilisWorld.vsKeyDelete('${jsStr(obj.id)}','${jsStr(k.id)}')">Delete</button></div>`).join('') : '<div class="o-muted">No keys yet.</div>'}
+      <div class="book-row"><input class="o-input" id="vs-keyname-${escHtml(obj.id)}" maxlength="60" placeholder="What will use it, like My editor" aria-label="Key name">
+        <button class="o-btn" onclick="AssimilisWorld.vsKeyNew('${jsStr(obj.id)}')">+ New key</button></div>
+      <label>For an agent that speaks MCP (run on the agent's computer; put the key in its settings, never in git)
+        <textarea class="o-input vs-mcp" rows="7" readonly>${escHtml(JSON.stringify({ mcpServers: { 'assimilis-speech': { command: 'python3', args: ['webui/scripts/assimilis_speech_mcp.py'], env: { ASSIMILIS_SPEECH_URL: base, ASSIMILIS_SPEECH_KEY: 'aspk_…' } } } }, null, 1))}</textarea></label></details>`;
+  }
+  function vsStepRowHtml(obj, st, i) {
+    const arg = st.do === 'translate' ? `<input class="o-input proj-narrow" maxlength="40" placeholder="French" aria-label="Language for step ${i + 1}" value="${escHtml(st.language || '')}" onchange="AssimilisWorld.vsWfStep('${jsStr(obj.id)}',${i},'language',this.value)">`
+      : st.do === 'speak' ? `<select class="ppu-select" aria-label="Voice for step ${i + 1}" onchange="AssimilisWorld.vsWfStep('${jsStr(obj.id)}',${i},'profile',this.value)">${projOptions(vsProfiles().map((x) => [x.id, x.name]), st.profile, 'Pick a voice')}</select>`
+        : st.do === 'convert' ? `<select class="ppu-select" aria-label="Format for step ${i + 1}" onchange="AssimilisWorld.vsWfStep('${jsStr(obj.id)}',${i},'format',this.value)">${projOptions([['mp3', 'MP3'], ['wav16', 'WAV 16-bit'], ['wav24', 'WAV 24-bit'], ['wav32', 'WAV 32-bit']], st.format || 'mp3')}</select>` : '';
+    return `<div class="book-row vs-step"><span class="o-muted">${i + 1}.</span><select class="ppu-select" aria-label="Step ${i + 1}" onchange="AssimilisWorld.vsWfStep('${jsStr(obj.id)}',${i},'do',this.value)">${projOptions(VS_STEPS.map(([k, l]) => [k, l]), st.do)}</select>${arg}
+      <button class="o-btn" aria-label="Remove step ${i + 1}" onclick="AssimilisWorld.vsWfDel('${jsStr(obj.id)}',${i})">✕</button></div>`;
+  }
+  function vsWorkflowsHtml(obj) {
+    const wfs = (vsState.workflows) || [], d = obj.vsWfDraft, run = wfs.find((w) => w.id === obj.vsWfRun);
+    const withSound = ((vsState.projects) || []).filter((p) => p.status === 'done' && (['transcript', 'file'].includes(p.kind) || (p.outputs || []).some((o) => /\.(mp3|wav)$/.test(o.file))));
+    let mismatch = '';
+    if (d) for (let i = 1; i < d.steps.length; i++) {
+      const a = VS_STEPS.find((x) => x[0] === d.steps[i - 1].do), b = VS_STEPS.find((x) => x[0] === d.steps[i].do);
+      if (a && b && a[3] !== b[2]) { mismatch = `Step ${i + 1} needs ${b[2] === 'audio' ? 'sound' : 'words'}, but step ${i} gives ${a[3] === 'audio' ? 'sound' : 'words'}.`; break; }
+    }
+    return `<div class="o-muted">A workflow is steps you save once and run over many sound files or many pieces of words, one after another.</div>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.vsWfNew('${jsStr(obj.id)}')">+ New workflow</button>
+        <label class="o-btn rec-file">Add sound files to use<input type="file" multiple accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.webm,.mov,.mkv" onchange="AssimilisWorld.vsUploadKeep('${jsStr(obj.id)}',this)"></label>
+        ${obj.vsUploading ? `<span class="o-muted">${escHtml(obj.vsUploading)}</span>` : ''}</div>
+      ${d ? `<div class="book-edit"><label>Name <input class="o-input" maxlength="80" value="${escHtml(d.name || '')}" placeholder="Clean and caption" onchange="AssimilisWorld.vsWfName('${jsStr(obj.id)}',this.value)"></label>
+        ${d.steps.map((st, i) => vsStepRowHtml(obj, st, i)).join('')}
+        ${mismatch ? `<div class="plug-err">${escHtml(mismatch)}</div>` : ''}
+        <div class="book-row">${d.steps.length < 8 ? `<button class="o-btn" onclick="AssimilisWorld.vsWfAdd('${jsStr(obj.id)}')">+ Add a step</button>` : ''}
+          <button class="o-btn go" onclick="AssimilisWorld.vsWfSave('${jsStr(obj.id)}')">Save</button><button class="o-btn" onclick="AssimilisWorld.vsWfClose('${jsStr(obj.id)}')">Close</button></div></div>` : ''}
+      <div class="book-list">${wfs.length ? wfs.map((w) => `<div class="proj-card${obj.vsWfRun === w.id ? ' vs-on' : ''}"><span><b>${escHtml(w.name)}</b> <span class="o-muted">${escHtml(w.steps.map(vsStepText).join(' → '))}</span></span>
+        <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsWfRunPick('${jsStr(obj.id)}','${jsStr(w.id)}')">${obj.vsWfRun === w.id ? 'Close' : 'Run…'}</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsWfEdit('${jsStr(obj.id)}','${jsStr(w.id)}')">Edit</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsWfDelete('${jsStr(obj.id)}','${jsStr(w.id)}')">Delete</button></span></div>`).join('') : '<div class="o-muted">No workflows yet.</div>'}</div>
+      ${run ? `<div class="book-edit"><b>Run “${escHtml(run.name)}” on</b>${run.takes === 'audio'
+        ? (withSound.length ? `<div class="vs-pick">${withSound.map((p) => `<label class="book-check"><input type="checkbox" class="vs-wf-in" data-obj="${escHtml(obj.id)}" value="${escHtml(p.id)}"> ${escHtml(p.title || 'Untitled')} <span class="o-muted">${escHtml(VS_KIND[p.kind] || p.kind)}</span></label>`).join('')}</div>`
+          : '<div class="o-muted">Nothing with sound yet: add sound files above, or make a story or a transcript first.</div>')
+        : `<textarea class="o-input vs-texts" rows="4" aria-label="Words to run, one a line" id="vs-wf-texts-${escHtml(obj.id)}" maxlength="250000" placeholder="One piece of words a line. Each line becomes its own file."></textarea>`}
+        <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.vsWfGo('${jsStr(obj.id)}','${jsStr(run.id)}')">Run</button><span class="o-muted">Up to 50 at a time.</span></div></div>` : ''}
+      ${vsListHtml(obj, ['batch'], 'No runs yet.')}`;
+  }
+  function vsRunHtml(obj, p) {
+    const steps = ((p.workflow || {}).steps || []).map(vsStepText).join(' → ');
+    return `<div class="book-edit"><div class="o-muted">${escHtml(steps)} · ${escHtml(String((p.inputs || []).length))} in all</div>${vsStatusHtml(obj, p)}
+      ${(p.failed || []).length ? `<ul class="vs-failed">${p.failed.map((f) => `<li>${escHtml(f)}</li>`).join('')}</ul>` : ''}
+      ${vsOutputsHtml(p)}
+      <div class="book-row">${p.kind === 'batch' && p.status !== 'queued' && p.status !== 'working' ? `<button class="o-btn" onclick="AssimilisWorld.vsAct('${jsStr(obj.id)}','render','${jsStr(p.id)}')">Run again</button>` : ''}
+        <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsOpen','')">Close</button></div></div>`;
   }
   function vsOutputsHtml(p) {
     const outs = p.outputs || [], exports = p.exports || [];
@@ -9718,7 +9783,8 @@
         ${obj.vsUploading ? `<span class="o-muted">${escHtml(obj.vsUploading)}</span>` : ''}</div>
       ${vsState.ffmpeg ? '' : '<div class="o-muted">Transcribing and dubbing need ffmpeg on the server.</div>'}
       ${open && (open.kind === 'transcript' || open.kind === 'dub') ? vsSegmentsHtml(obj, open) : ''}${vsListHtml(obj, ['transcript', 'dub'], 'Nothing transcribed yet. Choose a file: the words come back with their times, ready for captions or a dub.')}`;
-    else body = `${open ? (open.kind === 'narration' ? vsStoryHtml(obj, open) : vsSegmentsHtml(obj, open)) : ''}${vsListHtml(obj, ['narration', 'transcript', 'dub'], 'Nothing made yet.')}`;
+    else if (tab === 'workflows') body = `${open && open.kind === 'batch' ? vsRunHtml(obj, open) : ''}${vsWorkflowsHtml(obj)}`;
+    else body = `${open ? (open.kind === 'narration' ? vsStoryHtml(obj, open) : ['batch', 'file'].includes(open.kind) ? vsRunHtml(obj, open) : vsSegmentsHtml(obj, open)) : ''}${vsListHtml(obj, ['narration', 'transcript', 'dub', 'batch', 'file'], 'Nothing made yet.')}`;
     return `<div class="proj vs${full ? ' proj-full' : ''}">
       ${vsState.error ? `<div class="plug-err">${escHtml(vsState.error)}</div>` : ''}${obj.vsError ? `<div class="plug-err">${escHtml(obj.vsError)}</div>` : ''}
       ${vsState.speech === false ? '<div class="o-muted">Speech needs the edge-tts package on the server (pip install edge-tts). Transcripts still work.</div>' : ''}
@@ -9755,11 +9821,16 @@
   async function vsPlay(file) {
     try { if (vsAudio) vsAudio.pause(); vsAudio = new Audio(vsUrl('previews', file)); await vsAudio.play(); } catch (e) { toast('Press play again: the browser stopped the sound'); }
   }
-  async function vsUpload(objId, input) {
-    const obj = getObject(objId), file = input && input.files && input.files[0];
+  async function vsUploadKeep(objId, input) {
+    const files = [...((input && input.files) || [])].slice(0, 20);
+    if (input) input.value = '';
+    for (const file of files) await vsUpload(objId, null, file, true);
+  }
+  async function vsUpload(objId, input, given, keep) {
+    const obj = getObject(objId), file = given || (input && input.files && input.files[0]);
     if (!obj || !file) return;
-    input.value = '';
-    const r = await vsCall(obj, { op: 'upload_start', name: file.name, size: file.size });
+    if (input) input.value = '';
+    const r = await vsCall(obj, { op: 'upload_start', name: file.name, size: file.size, keep: !!keep });
     if (!r || !r.project) return;
     const pid = r.project.id, piece = 4 * 1024 * 1024;
     try {
@@ -9773,6 +9844,7 @@
         if (!res.ok) throw new Error(((await res.json().catch(() => ({}))).error) || 'HTTP ' + res.status);
       }
       obj.vsUploading = '';
+      if (keep) { await vsCall(obj, { op: 'upload_done', id: pid }, `Added ${file.name}`); return; }
       obj.vsOpen = pid;
       await vsCall(obj, { op: 'upload_done', id: pid }, 'Uploaded: the words come back in a moment');
       await vsOpenFull(pid);
@@ -22218,6 +22290,60 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       await vsCall(o, { op: 'export', id: pid, format: fmt, master }, 'Exported: the file is under the players');
     },
     vsUpload(objId, input) { return vsUpload(objId, input); },
+    vsUploadKeep(objId, input) { return vsUploadKeep(objId, input); },
+    // Workflows: the draft being edited lives on the card until it is saved.
+    vsWfNew(objId) { const o = getObject(objId); if (!o) return; o.vsWfDraft = { name: '', steps: [{ do: 'speak', profile: (vsProfiles()[0] || {}).id || '' }] }; o.vsWfRun = ''; refreshObjectBody(objId); },
+    vsWfEdit(objId, wfId) {
+      const o = getObject(objId), w = ((vsState && vsState.workflows) || []).find((x) => x.id === wfId); if (!o || !w) return;
+      o.vsWfDraft = JSON.parse(JSON.stringify({ id: w.id, name: w.name, steps: w.steps })); o.vsWfRun = ''; refreshObjectBody(objId);
+    },
+    vsWfClose(objId) { const o = getObject(objId); if (o) { o.vsWfDraft = null; o.vsError = ''; refreshObjectBody(objId); } },
+    vsWfName(objId, v) { const o = getObject(objId); if (o && o.vsWfDraft) o.vsWfDraft.name = String(v || '').slice(0, 80); },
+    vsWfStep(objId, i, field, v) {
+      const o = getObject(objId), st = o && o.vsWfDraft && o.vsWfDraft.steps[i]; if (!st || !['do', 'language', 'profile', 'format'].includes(field)) return;
+      if (field === 'do') { o.vsWfDraft.steps[i] = { do: String(v) }; if (v === 'speak') o.vsWfDraft.steps[i].profile = (vsProfiles()[0] || {}).id || ''; if (v === 'convert') o.vsWfDraft.steps[i].format = 'mp3'; }
+      else st[field] = String(v || '').slice(0, 40);
+      refreshObjectBody(objId);
+    },
+    vsWfAdd(objId) {
+      const o = getObject(objId), d = o && o.vsWfDraft; if (!d || d.steps.length >= 8) return;
+      // The likely next step: one not used yet that takes what the last step gives (translate, speak, clean, even out, save as).
+      const last = VS_STEPS.find((x) => x[0] === (d.steps[d.steps.length - 1] || {}).do), used = new Set(d.steps.map((x) => x.do));
+      const fits = ['translate', 'speak', 'clean', 'normalize', 'convert', 'transcribe'].map((k) => VS_STEPS.find((x) => x[0] === k)).filter((x) => !last || x[2] === last[3]);
+      const next = fits.find((x) => !used.has(x[0])) || fits[0] || VS_STEPS[0];
+      d.steps.push(next[0] === 'speak' ? { do: 'speak', profile: (vsProfiles()[0] || {}).id || '' } : next[0] === 'convert' ? { do: 'convert', format: 'mp3' } : { do: next[0] }); refreshObjectBody(objId);
+    },
+    vsWfDel(objId, i) { const o = getObject(objId), d = o && o.vsWfDraft; if (d && d.steps.length > 1) { d.steps.splice(i, 1); refreshObjectBody(objId); } },
+    async vsWfSave(objId) {
+      const o = getObject(objId); if (!o || !o.vsWfDraft) return;
+      const r = await vsCall(o, { op: 'workflow_save', workflow: o.vsWfDraft }, 'Workflow saved');
+      if (r) { o.vsWfDraft = null; refreshObjectBody(objId); saveWorld(); }
+    },
+    async vsWfDelete(objId, wfId) {
+      const o = getObject(objId); if (!o || !confirm('Delete this workflow? Runs already made are kept.')) return;
+      await vsCall(o, { op: 'workflow_delete', id: wfId }, 'Deleted');
+    },
+    vsWfRunPick(objId, wfId) { const o = getObject(objId); if (!o) return; o.vsWfRun = o.vsWfRun === wfId ? '' : String(wfId || ''); o.vsWfDraft = null; refreshObjectBody(objId); },
+    async vsWfGo(objId, wfId) {
+      const o = getObject(objId); if (!o) return;
+      const inputs = [...document.querySelectorAll('.vs-wf-in')].filter((x) => x.dataset.obj === objId && x.checked).map((x) => x.value);
+      const texts = (document.getElementById(`vs-wf-texts-${objId}`) || {}).value || '';
+      const r = await vsCall(o, { op: 'workflow_run', id: wfId, inputs, texts }, 'Running: each one shows under the run when it is done');
+      if (r && r.project) { o.vsWfRun = ''; o.vsOpen = r.project.id; refreshObjectBody(objId); saveWorld(); }
+    },
+    // Speech keys: the new key is kept in this page only, and shown once.
+    vsKeysFold(objId, open) { const o = getObject(objId); if (o) o.vsKeysOpen = !!open; },
+    async vsKeyNew(objId) {
+      const o = getObject(objId); if (!o) return;
+      const r = await vsCall(o, { op: 'key_new', name: (document.getElementById(`vs-keyname-${objId}`) || {}).value || '' });
+      if (r && r.secret) { vsSecrets.set(objId, r.secret); o.vsKeysOpen = true; refreshObjectBody(objId); }
+    },
+    async vsKeyCopy(objId) { try { await navigator.clipboard.writeText(vsSecrets.get(objId) || ''); toast('Copied'); } catch (e) { toast('Select the key and copy it'); } },
+    vsKeyHide(objId) { vsSecrets.delete(objId); refreshObjectBody(objId); },
+    async vsKeyDelete(objId, keyId) {
+      const o = getObject(objId); if (!o || !confirm('Delete this key? Tools using it stop at once.')) return;
+      await vsCall(o, { op: 'key_delete', id: keyId }, 'Key deleted');
+    },
     // Projects (OpenProject · assimilated)
     projSet(objId, field, v) {
       const o = getObject(objId); if (!o) return;
