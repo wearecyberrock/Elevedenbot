@@ -64,7 +64,7 @@ to provide. Shakir has the final say on all of it (AGENTS.md section 7).
    (`components/assimilis-desktop/lib/memsync.js:1`). An edit arrives as a second entry and a delete comes back. The
    task needs offline edits to reconcile.
 9. **Updates install on their own.** The desktop downloads and installs a new version with no choice
-   (`components/assimilis-desktop/main.js:1617`). The task wants Auto, check-then-update-or-skip, and Off. The feed
+   (`components/assimilis-desktop/main.js:1627`). The task wants Auto, check-then-update-or-skip, and Off. The feed
    address also differs: `lib/update.js:4` uses `wearecyberrock/assimilis-releases`, while the desktop README points
    at `Elevedenbot/releases/tag/desktop-latest` (README line 10).
 10. **Unsigned installers, built by CI that can't run.** The mac build has `"identity": null`

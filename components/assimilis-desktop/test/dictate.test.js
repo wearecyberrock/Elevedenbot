@@ -81,3 +81,21 @@ test('main.js sends voice typing through the World and keeps the old path withou
   assert.match(main, /dictateLib\.grabSelection\(deps\)/);
   assert.match(main, /logAction\(\{ voiceTyping: r\.ok \? 'typed' : 'failed', mode, chars: said\.length \}\)/);   // never the words
 });
+
+test('the kind of app comes from OpenWhispr\'s own classifier, and only the kind leaves the computer', () => {
+  assert.equal(dz.toneCategory({ app: 'Mail', bundle: 'com.apple.mail', title: 'Inbox' }), 'email');
+  assert.equal(dz.toneCategory({ app: 'Slack', bundle: 'com.tinyspeck.slackmacgap' }), 'work');
+  assert.equal(dz.toneCategory({ app: '微信', bundle: 'com.tencent.xinWeChat' }), 'personal');          // by its bundle id
+  assert.equal(dz.toneCategory({ app: 'Google Chrome', bundle: 'com.google.Chrome', title: 'Inbox (3) - me@example.com - Gmail - Google Chrome' }), 'email');
+  assert.equal(dz.toneCategory({ app: 'Google Chrome', bundle: 'com.google.Chrome', title: 'Hey - Notion' }), 'other');
+  assert.equal(dz.toneCategory({ app: 'OUTLOOK', title: 'Inbox - me@example.com - Outlook' }), 'email');       // Windows
+  assert.equal(dz.toneCategory({ app: 'Notes', bundle: 'com.apple.Notes' }), 'other');
+  assert.equal(dz.toneCategory(null), 'other');
+  assert.deepEqual(dz.toneContext({ app: 'Mail', bundle: 'com.apple.mail', title: 'x' }), { appSignature: 'Mail com.apple.mail', windowTitle: 'x' });
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /dictationPolish\(\$\{JSON\.stringify\(\{ text: said, mode, app, category, selection/);   // no title sent
+  const original = fs.readFileSync(path.join(__dirname, '..', 'lib', 'openwhispr', 'toneAppCategories.js'), 'utf8');
+  assert.match(original, /^\/\/ What kind of writing a dictation is/);                                     // the upstream file, as it is
+  const uia = require('../lib/uia');
+  assert.ok(uia.MAC_FRONT_ID.join(' ').includes('bundle identifier of p'));
+});

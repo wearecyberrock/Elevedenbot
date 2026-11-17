@@ -388,22 +388,29 @@ starts a paid run.
   before typing it. Saved on the server in `assimilis-dictation.json` in the state folder.
 * **The card:**
   * **Try it:** type what was said and the app, pick a mode, and see what would be typed. Tries are not counted.
-  * **Settings:** clean up (on), the tone when no app style matches, the language Left Shift translates into, editing
-    a selection (off), and keeping the words in the history (off).
+  * **Settings:** clean up (on); **Tone & Style**, OpenWhispr's own: for personal messages, work messages, emails and
+    other apps, pick the example that sounds most like you (its sample texts); the language Left Shift translates
+    into; editing a selection (off); and keeping the words in the history (off).
   * **Dictionary:** a word and what the speech model hears instead; import a text or CSV list, export it. Everyone on
     the World shares it.
-  * **Apps:** a tone for each app (as said, personal, work, email, chat, notes), matched against the app's name.
+  * **Apps:** your own tone for an app (as said, personal, work, email, chat, notes), matched against the app's name;
+    it wins over the kind of app.
   * **History:** search, copy, delete, clear, forget the words. Counts are always kept; the words only when asked.
+    With the words kept, **Fix the words** takes how it should have read, and OpenWhispr's correction learner offers
+    the words the speech model got wrong for the dictionary (the Try-it answer has the same button).
   * **Insights:** dictations, words, minutes spoken, words a minute, minutes saved against typing, by app and by day.
 * **On the desktop** (`components/assimilis-desktop/main.js` `voiceTypeIt`, `lib/dictate.js`, `lib/talk.js`):
   * the World's settings are fetched when its window loads and after each dictation;
   * Left Shift held with the talk keys translates (only when a language is set; otherwise Left Shift is any key);
   * with editing on, a marker copy reads the selection, and the edited text is pasted over it;
+  * the kind of app comes from OpenWhispr's classifier file, run as it is (`lib/openwhispr/toneAppCategories.js`),
+    on the app's name, bundle id and window title; only the kind goes to the World;
   * the World's answer is typed with the same paste-at-the-cursor as before. If the World can't help, plain typing
     types the words as heard; a translation or an edit types nothing;
   * without a World (the brain on this computer) voice typing works as it did.
-* **Safety:** the dictated words go to the model between markers, as text to work on and never as instructions; an
-  answer much longer than what was said is not typed. The desktop's own log keeps the mode and a count, never the
+* **Safety:** OpenWhispr's prompts: the cleanup prompt says the speaker is never talking to the model and puts the
+  words in `<transcript>` tags; a selection edit comes back as one checked JSON object; an answer much longer than
+  what was said, or one that repeats the transcript, is not typed. The desktop's own log keeps the mode and a count, never the
   words.
 * **Not here:** local speech models with a picker, meeting transcription with speakers, a hotkey you record
   yourself, and feeding the dictionary to the speech model as hotwords (it corrects the text after).
@@ -412,8 +419,10 @@ starts a paid run.
   Try it in each mode, an app style, settings, a dictionary word and an imported list, `dictationPolish` the way the
   desktop calls it, history with search, delete and forget the words, insights, and the phone width (no sideways
   scroll). Not run: Assimilis Desktop itself in Electron, typing into a real app, and the real model.
-* **OpenWhispr is MIT.** Its paste-at-the-cursor code was already in (`lib/voicetype.js`, with its licence); this
-  part is our own code (`NOTICE.md`).
+* **OpenWhispr is MIT, and its code is in** (2026-11-17, commit `1611a290440c`): the paste-at-the-cursor code
+  (`lib/voicetype.js`), the classifier (run as it is in the desktop), and the prompts, Tone & Style, output checks,
+  translate chain, selection editing and correction learner (`webui/api/openwhispr/`, ported file by file from the
+  originals kept in `upstream/`; `webui/tests/test_openwhispr_port.py` runs both on the same inputs). See `NOTICE.md`.
 
 ### The help desk (Chatwoot · assimilated)
 * **What it is:** the Chatwoot card (`"native": "helpdesk"`, `PLUG_NATIVE.helpdesk`) and the help desk in the

@@ -1264,3 +1264,29 @@ and nothing new to install (ffmpeg and `edge-tts` as in step 65).
 8. Optional: on the agent's computer, add the MCP snippet the card shows (with the key in the agent's settings) and
    ask the agent to say something: it saves an MP3 under `~/Assimilis/speech`.
 9. On a phone (375 px), the Workflows tab and the key section have no sideways scroll.
+
+## 72. Dictation runs OpenWhispr's own code (added 2026-11-17)
+Branch `darnell/copy-openwhispr`, on top of step 71. No nginx change, no key, nothing to install.
+
+1. Pull, after step 71, and restart the World's server. `POST /api/world/dictation` now uses OpenWhispr's cleanup,
+   translate and selection-edit prompts and its Tone & Style (`webui/api/openwhispr/`, ported from the original files
+   in `webui/api/openwhispr/upstream/`). It gains the op `learn`, and `polish` takes `category` and answers `category`
+   and `note`. Saved settings gain `tone_styles`; an existing `assimilis-dictation.json` loads as before, with
+   OpenWhispr's default tones (personal casual, the rest formal). The old "tone when no app style matches" is no
+   longer used: the kind of app decides.
+2. The World's cache is now `0.48.53`.
+3. `cd webui && ./scripts/test.sh tests/test_world_dictation.py tests/test_openwhispr_port.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`.
+   `test_openwhispr_port.py` runs OpenWhispr's originals in Node; without Node on the server its checks are skipped
+   (say so in the reply), and the others still run.
+4. Check in the World, on the OpenWhispr card (expand it):
+   1. **Settings** shows **Tone & Style** with four boxes (Personal messages, Work messages, Emails, Other apps), each
+      with OpenWhispr's sample texts. Pick **Very Casual** for personal messages.
+   2. **Try it**: type `um i talked to shunade about the plan`, put `WhatsApp` in **Typed into**, press **Make it
+      ready to type**. The line under the answer says `Personal messages · tone Very Casual`, and the answer is in
+      lower case. The model is billed as usual for one short reply.
+   3. Press **Fix the words**, change it to `I talked to Sinead about the plan.` and press **Learn from this**:
+      `+ Sinead` is offered. Press it: Sinead is in the **Dictionary**.
+5. With Assimilis Desktop (on a computer, not the VPS) when it is next built from this branch: dictate into Mail,
+   then Slack, then a Gmail tab in Chrome. **History** shows each with its kind (Emails, Work messages, Emails). On a
+   Mac this reads the app's name, bundle id and window title through System Events; only the kind is sent.
+
