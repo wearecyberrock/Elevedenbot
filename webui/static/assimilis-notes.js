@@ -1941,6 +1941,7 @@
     if (s.startsWith('data:') || s.startsWith('blob:') || s.startsWith('http://') || s.startsWith('https://')) {
       return s;
     }
+    if (/^api\/media\?path=/.test(s)) return apiRoot() + s;         // a file on this server (the studio's results)
     let clean = s;
     if (clean.startsWith('/assimilis/static/')) return clean;
     if (clean.startsWith('/static/')) return '/assimilis' + clean;
@@ -3463,7 +3464,7 @@
           obj.src = obj.imageUrl;
           updateImageDom(obj);
         } else {
-          generateImageOnNode(obj.id);
+          generateImageOnNode(obj.id, { sketchOnly: true });   // the agent makes real images with its own tool
         }
         description = `Updated Image Generator on "${obj.title}"`;
         break;
@@ -7803,7 +7804,7 @@
   const PLUG_STATE = { ok: 'Running', down: 'Down', off: 'Not checked', unknown: 'Not checked yet' };
   function loadPlugins() {
     if (!plugCatReady) {
-      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=1').then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
+      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=2').then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
         .then((d) => { plugCat = d && Array.isArray(d.plugins) ? d : { plugins: [] }; return plugCat; })
         .catch(() => { plugCat = { plugins: [] }; return plugCat; });
     }
@@ -7887,13 +7888,19 @@
   }
   function pluginMount(obj) {
     Promise.all([loadPlugins(), loadPluginListing(), loadPluginAccess()])
-      .then(() => { refreshObjectBody(obj.id); if (pluginAllowed(obj.pluginId)) pluginRefresh(obj); });
+      .then(() => {
+        refreshObjectBody(obj.id);
+        if (!pluginAllowed(obj.pluginId)) return;
+        const native = plugNative(plugSpec(obj.pluginId));
+        if (native) native.mount(obj); else pluginRefresh(obj);
+      });
   }
   async function pluginRun(obj) {
     const spec = plugSpec(obj.pluginId);
     obj.plugError = '';
     try {
       if (!spec || !pluginAllowed(spec.id)) throw new Error('Your role does not allow this plugin');
+      if (plugNative(spec)) return;          // the Assimilis version makes things only when its own button is pressed
       if (spec.connect.protocol !== 'assimilis') { obj.plugOutput = ''; await pluginRefresh(obj, true); return; }
       const input = String(getPortInputData(obj.id, 'in') || '').slice(0, 20000);
       const r = await assimilisApi('/api/world/plugins', { op: 'run', id: spec.id, port: 'in', input });
@@ -7909,6 +7916,8 @@
   function pluginReport(obj) {
     const spec = plugSpec(obj.pluginId);
     if (!spec) return obj.title || '';
+    const native = plugNative(spec);
+    if (native) return native.report(obj);
     if (obj.plugOutput) return obj.plugOutput;
     const h = obj.plugHealth || {};
     return `${spec.name} (${spec.tagline}): ${PLUG_STATE[h.state] || PLUG_STATE.unknown}${h.why ? '. ' + h.why : ''}`;
@@ -7936,12 +7945,121 @@
     } catch (e) { toast(e.message || String(e)); }
     refreshObjectBody(objId);
   }
+  // ---- Assimilis versions: a plugin card that works with nothing else running ---------------------------------
+  // A catalog entry may name its Assimilis version ("native"). Until the owner says where their own copy of the
+  // original runs, the card IS the Assimilis version; once there's an address, it's the original again and Full view
+  // opens the original's GUI. Each version is one entry here, so adding or removing one is one entry and one catalog
+  // field: html(obj, spec, full), report(obj), mount(obj).
+  const PLUG_NATIVE = {};
+  function plugNative(spec) {
+    return spec && spec.native && PLUG_NATIVE[spec.native] && !plugAddress(spec.id) ? PLUG_NATIVE[spec.native] : null;
+  }
+
+  // The studio (Open Higgsfield · assimilated): images and videos through this server's own generation backends, the
+  // ones the agent's image and video tools use (/api/world/studio). One prompt bar, each kind's settings, one gallery.
+  let studioState = null, studioReady = null, studioRuns = [];
+  const studioBusy = new Set();          // in this page only: never saved with the canvas
+  const STUDIO_ASPECTS = { image: ['1:1', '16:9', '9:16', '4:5'], video: ['16:9', '9:16', '1:1'] };
+  const STUDIO_STYLE = { photorealistic: 'photorealistic commercial photo', spiderverse: 'comic halftone illustration',
+    cyberpunk: 'neon noir cyberpunk look', cinematic: 'cinematic studio lighting', minimalist: 'minimalist matte tech look' };
+  function studioLoad(force) {
+    if (!studioReady || force) {
+      studioReady = Promise.all([
+        assimilisApi('/api/world/studio', { op: 'status' }).catch((e) => ({ image: false, video: false, why: e.message || String(e) })),
+        assimilisApi('/api/world/studio', { op: 'gallery', limit: 60 }).catch(() => ({ runs: [] }))
+      ]).then(([st, g]) => { studioState = st || { image: false, video: false }; studioRuns = (g && g.runs) || []; return studioState; });
+    }
+    return studioReady;
+  }
+  function studioRunHtml(obj, r) {
+    const src = resolveMediaUrl(r.url);
+    const media = r.kind === 'video'
+      ? `<video src="${escHtml(src)}" muted playsinline preload="metadata" controls></video>`
+      : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}" loading="lazy">`;
+    const when = r.at ? new Date(r.at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    return `<figure class="studio-run">${media}<figcaption title="${escHtml(r.prompt)}">${escHtml(r.prompt)}</figcaption>
+      <div class="studio-run-meta o-muted">${escHtml([r.aspect, r.model, when].filter(Boolean).join(' · '))}</div>
+      <div class="studio-run-acts"><button class="o-btn" onclick="AssimilisWorld.studioPlace('${jsStr(obj.id)}','${jsStr(r.id)}')">Place on canvas</button>
+      <button class="o-btn" onclick="AssimilisWorld.studioForget('${jsStr(obj.id)}','${jsStr(r.id)}')" aria-label="Take out of the gallery">×</button></div></figure>`;
+  }
+  function studioHtml(obj, spec, full) {
+    const kind = obj.studioKind === 'video' ? 'video' : 'image';
+    const st = studioState;
+    const can = st ? !!st[kind] : null;
+    const aspects = STUDIO_ASPECTS[kind];
+    const aspect = aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0];
+    const busy = studioBusy.has(obj.id);
+    const runs = studioRuns.filter((r) => r.kind === kind).slice(0, full ? 60 : 6);
+    const note = can === null ? 'Checking what this server can make…'
+      : can ? `Uses this server's ${kind} model, the one the agent uses. Each ${kind} costs what that model charges.`
+        : (kind === 'video' ? 'No video model is set up on this server. Set one up for the agent, and the studio uses it too.' : (st.why || 'No image model is set up on this server.'));
+    const owner = !businessCtx || businessCtx.owner;
+    return `<div class="studio${full ? ' studio-full' : ''}">
+      <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to make">${['image', 'video'].map((k) =>
+        `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.studioKind('${jsStr(obj.id)}','${jsStr(k)}')">${k === 'image' ? 'Image' : 'Video'}</button>`).join('')}</span>
+        <select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select></div>
+      <textarea class="o-input studio-prompt" id="studio-prompt-${obj.id}" rows="${full ? 4 : 3}" maxlength="2000" placeholder="Describe the ${kind} to make" oninput="AssimilisWorld.studioPrompt('${jsStr(obj.id)}',this.value)">${escHtml(obj.studioPrompt || '')}</textarea>
+      <div class="studio-go"><button class="o-btn go" ${busy || !can ? 'disabled' : ''} onclick="AssimilisWorld.studioMake('${jsStr(obj.id)}')">${busy ? 'Making…' : `Make the ${kind}`}</button>
+        <span class="o-muted studio-note">${escHtml(note)}</span></div>
+      ${obj.studioError ? `<div class="plug-err">${escHtml(obj.studioError)}</div>` : ''}
+      <div class="studio-grid">${runs.length ? runs.map((r) => studioRunHtml(obj, r)).join('') : `<div class="o-muted">Nothing made yet. Every ${kind} you make stays here.</div>`}</div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function studioMake(objId) {
+    const obj = getObject(objId);
+    if (!obj || studioBusy.has(obj.id)) return;
+    const kind = obj.studioKind === 'video' ? 'video' : 'image';
+    const prompt = String(obj.studioPrompt || getPortInputData(obj.id, 'in') || '').trim();
+    if (!prompt) { toast(`Describe the ${kind} first`); return; }
+    const aspects = STUDIO_ASPECTS[kind];
+    studioBusy.add(obj.id);
+    obj.studioError = '';
+    refreshObjectBody(obj.id);
+    try {
+      const r = await assimilisApi('/api/world/studio', { op: kind, prompt, aspect: aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0] });
+      studioRuns.unshift(r.run);
+      obj.plugOutput = r.run.url;
+      toast(`Made the ${kind} (${Math.round((r.run.ms || 0) / 1000)} s)`);
+    } catch (e) {
+      obj.studioError = e.message || String(e);
+    } finally {
+      studioBusy.delete(obj.id);
+      refreshObjectBody(obj.id);
+      saveWorld();
+    }
+  }
+  function studioPlace(objId, runId) {
+    const obj = getObject(objId), r = studioRuns.find((x) => x.id === runId);
+    if (!obj || !r) return null;
+    const x = obj.x + (obj.w || 420) + 40, y = obj.y;
+    return r.kind === 'video'
+      ? AssimilisWorld.spawnObject('video', x, y, { videoUrl: r.url, title: r.prompt.slice(0, 60) })
+      : AssimilisWorld.spawnObject('image', x, y, { imageUrl: r.url, src: r.url, prompt: r.prompt, aspect: r.aspect || '1:1', title: r.prompt.slice(0, 60) });
+  }
+  async function studioForget(objId, runId) {
+    try {
+      await assimilisApi('/api/world/studio', { op: 'forget', id: runId });
+      studioRuns = studioRuns.filter((r) => r.id !== runId);
+    } catch (e) { toast(e.message || String(e)); }
+    refreshObjectBody(objId);
+  }
+  PLUG_NATIVE.studio = {
+    html: studioHtml,
+    report: (obj) => obj.plugOutput || ((studioRuns[0] && studioRuns[0].url) || ''),
+    mount: (obj) => studioLoad().then(() => refreshObjectBody(obj.id))
+  };
+
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
     const spec = plugSpec(obj.pluginId);
     if (!spec) return `<div class="o-pad">${plugCat ? 'This plugin is not in the catalog.' : 'Loading the plugin…'}</div>`;
     if (!pluginAllowed(spec.id)) return `<div class="o-pad">Your role does not allow ${escHtml(spec.name)}. Ask the owner of ${escHtml(businessCtx ? businessCtx.business : 'this business')}.</div>`;
+    const native = plugNative(spec);
+    if (native) return `<div class="plug-native">${obj.id === maximizedObjId ? '' : `<div class="plug-native-head">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span></div>`}${native.html(obj, spec, obj.id === maximizedObjId)}</div>`;
     const gui = plugGuiUrl(spec);
     if (obj.id === maximizedObjId && gui) {
       // Full view: the plugin's own GUI. It loads only while open, never on the canvas. Through the gate it shares this
@@ -14094,7 +14212,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     for (let i = 0; i < mediaNodes.length; i++) {
       const node = mediaNodes[i];
       if (node.type === 'image') {
-        generateImageOnNode(node.id);
+        await generateImageOnNode(node.id);          // one at a time: each is a paid run when a model is set up
       } else if (node.type === 'audio') {
         drawAudioWaveform(node);
       } else if (node.type === 'doc') {
@@ -14139,7 +14257,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             <option value="cinematic" ${obj.style === 'cinematic' ? 'selected' : ''}>Cinematic Studio Lighting</option>
             <option value="minimalist" ${obj.style === 'minimalist' ? 'selected' : ''}>Minimalist Tech Matte</option>
           </select>
-          <button class="fanout-btn primary" onclick="AssimilisWorld.generateImageOnNode('${jsStr(obj.id)}')">Generate</button>
+          <button class="fanout-btn primary" id="img-gen-${obj.id}" ${imageGenBusy.has(obj.id) ? 'disabled' : ''} onclick="AssimilisWorld.generateImageOnNode('${jsStr(obj.id)}')">${imageGenBusy.has(obj.id) ? 'Making…' : 'Generate'}</button>
           <button class="fanout-btn" onclick="AssimilisWorld.downloadImageNode('${jsStr(obj.id)}')" title="Download PNG" aria-label="Download PNG">${svgIcon('down', 14)}</button>
         </div>
 
@@ -14257,9 +14375,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     saveWorld();
   }
 
-  function generateImageOnNode(objId) {
-    const obj = getObject(objId);
-    if (!obj) return;
+  // Generate makes a real image through the studio (the agent's own image backend, /api/world/studio). With no image
+  // model set up on this server it draws a sketch instead, and says so. Agent edits only ever get the sketch: the
+  // agent makes real images with its own tool.
+  function sketchImageOnNode(obj) {
     obj.seed = Math.floor(Math.random() * 999999);
     obj.imageUrl = '';
     obj.src = '';
@@ -14267,7 +14386,40 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (imgEl) imgEl.style.display = 'none';
     updateImageDom(obj);
     saveWorld();
-    toast(`Generated ${obj.aspect} (${obj.style}) Image Asset`);
+  }
+  const imageGenBusy = new Set();        // in this page only: never saved with the canvas
+  async function generateImageOnNode(objId, opts) {
+    const obj = getObject(objId);
+    if (!obj || imageGenBusy.has(obj.id)) return;
+    if (opts && opts.sketchOnly) { sketchImageOnNode(obj); return; }
+    const prompt = String(getPortInputData(obj.id, 'prompt') || obj.prompt || '').trim();
+    await studioLoad();
+    if (!studioState || !studioState.image || !prompt) {
+      sketchImageOnNode(obj);
+      toast(!prompt ? 'A sketch: write what to make, then Generate' : 'A sketch: no image model is set up on this server (Open Higgsfield · assimilated says how)');
+      return;
+    }
+    imageGenBusy.add(obj.id);
+    imageBusy(obj, true);
+    try {
+      const style = obj.style && STUDIO_STYLE[obj.style] ? ', ' + STUDIO_STYLE[obj.style] : '';
+      const r = await assimilisApi('/api/world/studio', { op: 'image', prompt: prompt + style, aspect: obj.aspect || '1:1' });
+      obj.imageUrl = r.run.url;
+      obj.src = obj.imageUrl;
+      studioRuns.unshift(r.run);
+      toast(`Made the image (${Math.round((r.run.ms || 0) / 1000)} s)`);
+    } catch (e) {
+      toast(e.message || String(e));
+    } finally {
+      imageGenBusy.delete(obj.id);
+      imageBusy(obj, false);
+      updateImageDom(obj);
+      saveWorld();
+    }
+  }
+  // Generate shows it's working without a redraw of the object (what's typed in it stays).
+  function imageBusy(obj, on) {
+    document.querySelectorAll(`[id="img-gen-${obj.id}"]`).forEach((b) => { b.disabled = !!on; b.textContent = on ? 'Making…' : 'Generate'; });
   }
 
   function downloadImageNode(objId) {
@@ -18526,6 +18678,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     spawnPlugin(id) { return spawnPlugin(id); },
     pluginCheck(objId) { const o = getObject(objId); if (o) pluginRefresh(o, true); },
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
+    // The studio (Open Higgsfield · assimilated)
+    studioKind(objId, k) { const o = getObject(objId); if (!o || !['image', 'video'].includes(k)) return; o.studioKind = k; o.studioError = ''; refreshObjectBody(objId); saveWorld(); },
+    studioAspect(objId, a) { const o = getObject(objId); if (!o || !Object.values(STUDIO_ASPECTS).some((l) => l.includes(a))) return; o.studioAspect = a; saveWorld(); },
+    studioPrompt(objId, v) { const o = getObject(objId); if (!o) return; o.studioPrompt = String(v || '').slice(0, 2000); saveWorld(); },
+    studioMake(objId) { return studioMake(objId); },
+    studioPlace(objId, runId) { return studioPlace(objId, runId); },
+    studioForget(objId, runId) { return studioForget(objId, runId); },
     pluginAllow(objId, tier, on) { return pluginAllow(objId, tier, on); },
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
     depth(name) { return depthGo(String(name || '')); },

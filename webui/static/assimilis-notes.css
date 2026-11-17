@@ -2944,6 +2944,28 @@ label.aw-cmd-icon { cursor: pointer; }
 .plug-full-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 0.85em; }
 /* The Assimilis icon on every plugin object (DAOP 8.4): a badge on the tile's corner, and before the name in full view. */
 .plug-card .app-tile { position: relative; }
+/* Assimilis versions of plugin tools (a card that works with nothing else running), and the studio
+   (Open Higgsfield · assimilated). Tokens only; no motion of their own. */
+.plug-native { display: flex; flex-direction: column; gap: 8px; padding: 12px; height: 100%; min-height: 0; overflow: auto; }
+.plug-native-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.9em; }
+.plug-native-head .plug-mark { width: 18px; height: 18px; }
+.studio { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.studio-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.studio-kinds { display: inline-flex; gap: 4px; }
+.studio-kinds .o-btn.on { border-color: var(--accent); color: var(--text); }
+.studio-prompt { width: 100%; resize: vertical; min-height: 64px; }
+.studio-go { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.studio-note { font-size: 0.78em; flex: 1; min-width: 180px; }
+.studio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.studio-full .studio-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.studio-run { margin: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); background: var(--panel2); min-width: 0; }
+.studio-run img, .studio-run video { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 6px; background: var(--panel); display: block; }
+.studio-run figcaption { font-size: 0.78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-run-meta { font-size: 0.7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-run-acts { display: flex; gap: 4px; }
+.studio-run-acts .o-btn { font-size: 0.75em; padding: 2px 8px; }
+.studio-own summary { cursor: pointer; font-size: 0.8em; color: var(--muted); }
+.studio-own { display: flex; flex-direction: column; gap: 6px; }
 .plug-card .app-tile .plug-mark { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px;
   border-radius: 6px; box-shadow: 0 0 0 2px var(--panel); }
 .plug-full-bar .plug-mark { width: 18px; height: 18px; flex: none; border-radius: 5px; }

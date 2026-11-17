@@ -24,7 +24,7 @@ guessed." This is that table. It is the starting count; each change that moves a
 | Tool | Replaces | Licence (LICENSE file, today) | Comes in as | Done | Partial | Missing | Total | Score | Points to 90% |
 |---|---|---|---|---|---|---|---|---|---|
 | Roamies (our fork) | the desktop companion | AGPL-3.0 | clean rewrite (the desktop app) | 17 | 7 | 1 | 25 | **82%** | 2 |
-| Open Higgsfield | Higgsfield | none | code in | 1 | 9 | 9 | 19 | **28%** | 11.6 |
+| Open Higgsfield | Higgsfield | none | code in | 4 | 8 | 7 | 19 | **42%** | 9.1 |
 | VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 3 | 6 | 14 | 23 | **26%** | 14.7 |
 | openseo | Semrush | MIT | code in | 0 | 1 | 21 | 22 | **2%** | 19.3 |
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite, or plugin | 2 | 14 | 8 | 24 | **37%** | 12.6 |
@@ -33,13 +33,13 @@ guessed." This is that table. It is the starting count; each change that moves a
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 0 | 2 | 21 | 23 | **4%** | 19.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite, or plugin | 0 | 3 | 19 | 22 | **6%** | 18.3 |
-| **All ten** | | | | **36** | **69** | **125** | **230** | **30%** | |
+| **All ten** | | | | **39** | **68** | **123** | **230** | **31%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** openseo (2%), Cal.com (4%), Cap (6%), OpenProject and VoiceStudio (26%), Open Higgsfield (28%),
-AppFlowy (37%), OpenWhispr (40%), Chatwoot (44%), Roamies (82%).
+**Worst gap first:** openseo (2%), Cal.com (4%), Cap (6%), OpenProject and VoiceStudio (26%), AppFlowy (37%),
+OpenWhispr (40%), Open Higgsfield (42%), Chatwoot (44%), Roamies (82%).
 
 ## What the count corrected
 * **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
@@ -63,6 +63,10 @@ AppFlowy (37%), OpenWhispr (40%), Chatwoot (44%), Roamies (82%).
 * **The Image object doesn't generate.** Its Generate button redraws a procedural canvas
   (`webui/static/assimilis-notes.js`, the image object); real image and video generation exists only as the agent's
   `image_gen` tool. The Video object is a preview or a file player.
+* **Fixed so far (2026-11-17):**
+  * The Open Higgsfield card is now the Assimilis studio until the owner runs their own copy (`docs/PLUGIN-OBJECTS.md`,
+    "Assimilis versions").
+  * The Image object's Generate makes a real image through the same route, or says plainly that it drew a sketch.
 * **Speech out is cloud only.** `/api/tts` offers Edge, ElevenLabs and OpenAI. No voice model runs on the owner's
   machine, and there's no cloning or dubbing yet.
 
@@ -145,9 +149,9 @@ Not counted, and not in Roamies: Assimilis also has a wake word (`D/main.js:1586
 
 | # | Function | Status | In Assimilis (file:line) / what's missing |
 |---|---|---|---|
-| 1 | One prompt bar drives both image and video (the chosen model decides which) | partial | The World's prompt bar and AI Brain chat can ask the agent for media; the agent's toolset list includes `image_gen` (`webui/api/config.py:1251`) and the chat labels the tool "Made an image" (`webui/static/assimilis-notes.js:5934`). Missing: one composer where a model picker decides image or video; the Image object has its own prompt box (`assimilis-notes.js:14146`) but no model choice. |
-| 2 | Generate images from a prompt with real models (8 image models) | partial | Through the agent only: its `image_gen` tool (`config.py:1251`), and the result shows in the chat (`assimilis-notes.js:5651`) and can be dropped on the canvas as an Image object (`assimilis-notes.js:19836`). The Image object's own **Generate** button (`assimilis-notes.js:14260`) only re-draws a procedural canvas (`renderProceduralImage`, `assimilis-notes.js:14300`); it calls no model. |
-| 3 | Generate video from a prompt, start frame or references with real models (30 video models) | missing | The Video object is a canvas "motion preview" (`assimilis-notes.js:14595`) or a player for a file that already exists (`videoUrl`, `assimilis-notes.js:14595`). Nothing in this repo calls a video model. |
+| 1 | One prompt bar drives both image and video (the chosen model decides which) | done | The studio on the Open Higgsfield card: one prompt bar, Image or Video (`webui/static/assimilis-notes.js` `studioHtml`, `studioMake`; `webui/api/world_studio.py`). Built 2026-11-17 |
+| 2 | Generate images from a prompt with real models (8 image models) | done | The studio and the Image object's Generate make real images through the server's own image model, the one the agent's `image_generate` tool uses (`webui/api/world_studio.py` `make_image`). Which model is the server's setting; choosing per run is row 4. Checked with a stand-in model, not a paid one |
+| 3 | Generate video from a prompt, start frame or references with real models (30 video models) | partial | Text to video through the agent's video tool (`webui/api/world_studio.py` `make_video`). Missing: start frame and references. Not run against a real video model |
 | 4 | Catalog of 38 models with a searchable picker | missing | No model catalog for media. The only picker near it is the chat's text-model picker. |
 | 5 | Per-model settings (aspect ratio, resolution, duration, format, audio, batch, enhance prompt) | partial | Aspect ratio (1:1, 9:16, 16:9, 4:5, `assimilis-notes.js:14231`) and a five-value style list (`assimilis-notes.js:14245`) on the Image object, both only for the procedural canvas. Missing: resolution, duration, format, audio, batch size, prompt enhancement, and a list that follows the model. |
 | 6 | Media inputs by role (start frame, end frame, references, video, audio) with per-role caps | missing | The chat can attach files (`assimilis-notes.js:15704`, `stageAiFiles`) but not by role, and no model reads them as frames or references. |
@@ -161,11 +165,11 @@ Not counted, and not in Roamies: Assimilis also has a wake word (`D/main.js:1586
 | 14 | Download a result | done | `downloadImageNode` (`assimilis-notes.js:14273`) saves the image as PNG; chat media have Open and download buttons (`assimilis-notes.js:5650, 5660`). |
 | 15 | Selection mode: select tiles, shift-click range, bulk download, bulk favorite, bulk delete | missing | The canvas can select several objects, but there is no media selection mode or bulk download. |
 | 16 | Undo a delete for 6 seconds | partial | The canvas has undo and redo with snapshots (`assimilis-notes.js:6100`, `undoCanvas`). Not the timed bar, and I did not confirm every delete is in the history. |
-| 17 | History persists in this browser (60 records); result URLs may expire | partial | Image and Video objects, with their prompts and file URLs, are saved with the World (`saveWorld`, `assimilis-notes.js:1892`), and chat media are frozen per message (`webui/api/media_snapshots.py:1`). Missing: a run history of its own with a cap and favorites. |
+| 17 | History persists in this browser (60 records); result URLs may expire | done | The gallery is kept on the server (`<STATE_DIR>/assimilis-studio.json`, 200 runs), so it survives a reload and shows on every device (`world_studio.gallery`) |
 | 18 | Failed, NSFW and canceled runs recorded as tiles with the reason and a retry | missing | An Image object cannot fail (it is local); no failed-run tile or retry for media. |
-| 19 | Your own generation key, entered once, kept server side, with a prompt when missing | missing | I found no media-generation key flow. (The speech engines read their keys from the server's environment, `webui/api/routes.py:24412`; nothing equivalent for image or video models.) |
+| 19 | Your own generation key, entered once, kept server side, with a prompt when missing | partial | The key stays on the server (the agent's own image backend); when none is set up, the studio says how (`world_studio.status`). Missing: entering the key from the studio |
 
-**Count:** done 1 · partial 9 · missing 9 · total 19 · **score 28%**
+**Count:** done 4 · partial 8 · missing 7 · total 19 · **score 42%** ((4 + 4) / 19 = 42.1%). It was 28% before the studio (2026-11-17).
 
 **Biggest gaps** (in order): (1) video generation with real models (row 3); (2) a catalog and picker of media models with per-model settings (rows 4, 5); (3) media inputs by role and the asset picker (rows 6, 7); (4) live run progress and failed-run tiles with retry (rows 9, 18); (5) a real gallery with favorites and bulk actions (rows 10, 11, 15).
 

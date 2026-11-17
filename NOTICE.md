@@ -28,6 +28,7 @@ keep their own licence files, which must stay with any copy.
 | Aaron Marketing Skills (120 marketing skills suite) | `components/aaron-marketing/` | Aaron He Zhu | Apache-2.0 |
 | OpenWhispr (voice typing: paste at the cursor) | `components/assimilis-desktop/lib/voicetype.js` | OpenWhispr Team | MIT (`components/assimilis-desktop/lib/OPENWHISPR-LICENSE`) |
 | all-agents-in-one, Shakir's fork of Bot HQ (the Main Object's Agents view: its layout and status wording; written fresh, none of its artwork or look) | `webui/static/assimilis-notes.js` (Main Object, Agents view) | Nick Vasilescu | MIT (`webui/static/third_party/ALL-AGENTS-IN-ONE-LICENSE`) |
+| Open Higgsfield (the idea of the World's studio: one prompt bar, each kind's settings, one gallery; written fresh, none of its code copied) | `webui/api/world_studio.py`, the studio in `webui/static/assimilis-notes.js` | wide-trace | No licence file (the authors keep all rights); no code taken, so nothing of theirs is shipped |
 
 Ideas credited (no code copied): the TPU's instruction pruning and failure-loop nudges follow TokenEconomizer
 (Aaron J. Li et al., UC Berkeley and Microsoft Research, Apache-2.0). Assimilis Desktop's abilities are a

@@ -19,12 +19,12 @@
     },
     {
       "id": "open-higgsfield", "software": "Open Higgsfield", "name": "Open Higgsfield · assimilated", "repo": "https://github.com/wide-trace/open-higgsfield",
-      "licence": "none", "comes_in": "code", "replaces": "Higgsfield", "runs": "either",
+      "licence": "none", "comes_in": "code", "replaces": "Higgsfield", "runs": "either", "native": "studio",
       "tagline": "AI video and image studio: one prompt bar, each model's settings, one gallery",
-      "does": ["Image and video generation", "Each model's own settings", "Every run in one gallery"],
+      "does": ["Image and video generation, through this server's own models", "Each kind's own settings: shape, and image or video", "Every run in one gallery, placed on the canvas in one click"],
       "glyph": "film", "color": "#c48b7c",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
-      "licence_note": "No licence file: by default the authors keep all rights. Shakir's rule is to code it in; ask the authors to add a licence first."
+      "licence_note": "No licence file: by default the authors keep all rights. The Assimilis studio follows its idea in our own code; none of its code is copied (NOTICE.md)."
     },
     {
       "id": "voicestudio", "software": "VoiceStudio", "name": "VoiceStudio · assimilated", "repo": "https://github.com/debpalash/VoiceStudio",
