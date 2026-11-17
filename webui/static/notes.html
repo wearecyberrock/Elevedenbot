@@ -12,8 +12,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.24">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.24">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.25">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.25">
   <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -21,7 +21,8 @@
   <meta name="apple-mobile-web-app-title" content="Assimilis World">
   <link rel="apple-touch-icon" sizes="512x512" href="assimilis-app-512.png">
   <link rel="stylesheet" href="vendor/katex/0.16.22/katex.min.css">
-  <script src="vendor/katex/0.16.22/katex.min.js"></script>
+  <!-- Deferred: it no longer holds up the first paint. The World boots on DOMContentLoaded, after it has run. -->
+  <script defer src="vendor/katex/0.16.22/katex.min.js"></script>
   <script>
     (function(){
       try {
@@ -37,8 +38,8 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.48.24">
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.48.24">
+  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.48.25">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.48.25">
 </head>
 <body>
   <div class="aw-boot" id="awBoot" role="status" aria-label="Loading Assimilis World"><img src="brand/assimilis-eye-loading.svg" width="56" height="56" alt=""><span>Loading Assimilis World…</span></div>
@@ -214,8 +215,8 @@
       });
     }
   </script>
-  <script src="brand/assimilis-logo-live.js?v=0.48.24"></script>
-  <script src="brand/assimilis-eye.js?v=0.48.24"></script>
-  <script src="assimilis-notes.js?v=0.48.24"></script>
+  <script src="brand/assimilis-logo-live.js?v=0.48.25"></script>
+  <script src="brand/assimilis-eye.js?v=0.48.25"></script>
+  <script src="assimilis-notes.js?v=0.48.25"></script>
 </body>
 </html>

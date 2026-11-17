@@ -728,3 +728,15 @@ catalog line.
    keys and say a sentence. It should be typed there, and the clipboard should come back. Linux needs `xdotool`
    (X11) or `wtype` (Wayland). Please say in the PR whether it worked.
 
+## 40. Productivity pass: compressed static files, KaTeX deferred (added 2026-11-16)
+Branch `darnell/daop-productivity-pass`, stacked on step 39's. Details: `docs/PRODUCTIVITY-PASS.md`.
+
+1. **nginx change:** copy `webui/deployment/nginx-site.conf` to the site file the way you usually do. Then run
+   `sudo nginx -t`, and only if it says the syntax is ok, `sudo systemctl reload nginx`. The only change is `gzip`
+   lines inside `location ^~ /assimilis/static/`.
+2. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.25`).
+3. Check compression: `curl -s -o /dev/null -w '%{size_download}\n' -H 'Accept-Encoding: gzip' https://<your host>/assimilis/static/assimilis-notes.js?v=0.48.25`
+   should print about 300000, not about 1100000.
+4. Open the World and add a Maths object: the formula should be typeset (KaTeX), not plain text.
+5. Nothing is installed.
+

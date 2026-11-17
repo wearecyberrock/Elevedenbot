@@ -16950,8 +16950,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
     },
     async removeDevice(id) {
-      if (!confirm('Unlink this device? It links itself again the next time it signs in.')) return;
-      try { await assimilisApi('/api/device-link', { op: 'remove', device: id }); } catch (e) { toast(e.message || String(e)); }
+      // No "are you sure": unlinking undoes itself (the device links again the next time it signs in). Productivity pass.
+      try { await assimilisApi('/api/device-link', { op: 'remove', device: id }); toast('Unlinked. It links itself again the next time it signs in.'); } catch (e) { toast(e.message || String(e)); }
       await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
     },
     async createDeviceToken(form) {
