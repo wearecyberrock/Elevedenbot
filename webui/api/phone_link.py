@@ -433,12 +433,18 @@ OWNER_OPS = {"offer": offer, "list": list_phones, "act": act, "result_get": get_
              "revoke": revoke, "kill": kill}
 
 
-def handle(body, bearer: str = "", owner: bool = False) -> tuple[dict, int]:
-    """One entry point: a phone with its own token, a phone pairing with an offer's bearer, or the signed-in owner on
-    the core. A bearer always speaks for a phone, never for the owner."""
+def handle(body, bearer: str = "", owner: bool = False, device: dict | None = None) -> tuple[dict, int]:
+    """One entry point: a phone with its own token, a phone pairing with an offer's bearer, a linked desktop's device
+    token (it may only stop phones: the tray's kill switch), or the signed-in owner on the core. A bearer never
+    speaks for the owner."""
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = str(body.get("op") or "")
+    if device is not None:
+        if op != "kill":
+            return {"error": "a desktop's device token can only stop phones here"}, 403
+        name = str(device.get("name") or device.get("device") or "a desktop")[:60]
+        return kill(body, actor=f"desktop ({name})")
     if bearer.startswith("aphp_"):
         if op != "pair_complete":
             return {"error": "a pairing offer can only complete a pairing"}, 403

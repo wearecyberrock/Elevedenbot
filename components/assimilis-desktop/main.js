@@ -1520,6 +1520,15 @@ function tourPayload() {
   };
 }
 
+// The phone kill switch (DAOP 6.4): one click stops the agent on every paired phone; only the phone undoes it.
+async function stopPhones() {
+  const req = link.phoneStopRequest(core.normaliseOrigin(settings.origin), keys().deviceToken);
+  if (!req) { notify('Link this computer first: add a Device Token in Settings, then Tray > Link this PC now.'); return; }
+  let status = 0, json = null;
+  try { const res = await net.fetch(req.url, req.init); status = res.status; json = await res.json().catch(() => null); } catch (_) {}
+  notify(link.phoneStopMessage(status, json));
+}
+
 // ---------- Tray ----------
 function refreshTray() {
   if (!tray) return;
@@ -1541,6 +1550,7 @@ function refreshTray() {
     { label: 'Welcome guide…', click: showWelcome },
     { label: 'Ask about an area of the screen…', accelerator: keys.area, click: pickArea },
     { label: 'Stop what Assimilis is doing', accelerator: keys.stop, click: stopHands },
+    { label: 'Stop the agent on my phones', click: () => stopPhones().catch(() => {}) },
     { label: 'Doing things: ask before each round', type: 'radio', checked: settings.handsMode === 'ask', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode !== 'ask', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },

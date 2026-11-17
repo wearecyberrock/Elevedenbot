@@ -1271,6 +1271,11 @@ def check_auth(handler, parsed) -> bool:
         if raw_bearer and phone_link.bearer_ok(raw_bearer):
             handler._phone_link_bearer = raw_bearer
             return True
+        if raw_bearer.startswith('adlk_'):                      # a linked desktop: the kill switch only
+            token_info = device_link.verify_token(raw_bearer)
+            if token_info:
+                handler._device_link_token = token_info
+                return True
     # Not authorized
     if parsed.path.startswith('/api/'):
         body = b'{"error":"Authentication required"}'

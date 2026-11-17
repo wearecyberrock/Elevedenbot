@@ -56,4 +56,28 @@ function describe(msg, value) {
   return who + ' wants to ' + what;
 }
 
-module.exports = { KINDS, RISKY, deviceIdFor, platformName, needsApproval, check, describe };
+// The tray's kill switch for phones (DAOP 6.4): stop the agent on every paired phone with this computer's device
+// token. On the phone link a device token can do nothing else, and only the phone turns access back on. The call
+// goes to the public bearer route (nginx's /assimilis-link/), or straight to /api on this machine for development.
+function phoneStopRequest(origin, token) {
+  if (!origin || !/^adlk_[A-Za-z0-9_-]{16,}$/.test(String(token || ''))) return null;
+  let local = false;
+  try { local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname); } catch (_) { return null; }
+  return {
+    url: origin + (local ? '' : '/assimilis-link') + '/api/phone-link',
+    init: { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ op: 'kill', phone: 'all' }), cache: 'no-store' }
+  };
+}
+
+function phoneStopMessage(status, json) {
+  if (status === 200) {
+    const n = ((json && json.killed) || []).length;
+    return 'Stopped the agent on ' + (n === 1 ? 'your phone' : n + ' phones') + '. Only the phone can turn it back on.';
+  }
+  if (status === 404) return 'No phone is paired, so there was nothing to stop.';
+  if (status === 401 || status === 403) return 'Could not stop the phones: this computer is not linked (Tray > Link this PC now).';
+  return 'Could not reach the server to stop the phones' + (status ? ' (HTTP ' + status + ')' : '') + '. Stop them in the World or on the phone.';
+}
+
+module.exports = { KINDS, RISKY, deviceIdFor, platformName, needsApproval, check, describe, phoneStopRequest, phoneStopMessage };

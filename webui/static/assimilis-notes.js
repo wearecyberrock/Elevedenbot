@@ -16187,6 +16187,59 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     catch (_) { settingsDevices = { devices: [], recent: [], tokens: [] }; }
   }
 
+  // ---- Phones (DAOP 6.4): pair your own phone, see what it allows, stop the agent in one tap ----
+  // Every rule lives in the core (api/phone_link.py). The World can switch a capability off but never on, and can stop
+  // the agent but never turn it back on: both are done on the phone. docs/PHONE-LINK.md.
+  let settingsPhones = null, phoneOffer = null, phoneTimer = 0;
+  const PHONE_CAPS = { notifications: 'Notifications', sms: 'Text messages', calls: 'Calls', calendar: 'Calendar', contacts: 'Contacts', apps: 'Open apps', tap_type: 'Tap and type', location: 'Location', files: 'Files', photos: 'Photos' };
+  const livePhones = () => ((settingsPhones && settingsPhones.phones) || []).filter((ph) => !ph.revoked);
+  const phonesWithAccess = () => livePhones().filter((ph) => !ph.killed);
+  function pairCode(o) {
+    const server = location.origin + '/assimilis-link';
+    return 'assimilis-pair:?' + new URLSearchParams({ v: '1', offer: o.offer, secret: o.secret, key: o.core_key, server });
+  }
+  function phonesHtml() {
+    if (!settingsPhones) return loadingHtml('Loading…', 'p', 'o-muted');
+    const phones = livePhones(), access = phonesWithAccess();
+    const stop = phones.length ? `<div class="aw-set-row aw-phone-stop"><span>${access.length
+        ? `<b>The agent can use ${access.length === 1 ? 'a phone' : access.length + ' phones'}.</b> Each action needs a switch the owner turned on, on the phone.`
+        : 'Stopped on every phone. Only the phone can turn it back on.'}</span>
+        <button type="button" class="aw-btn danger" onclick="AssimilisWorld.stopPhones()"${access.length ? '' : ' disabled'}>Stop the agent on every phone</button></div>` : '';
+    const rows = phones.map((ph) => {
+      const on = Object.keys(ph.caps || {}).filter((c) => ph.caps[c]);
+      const caps = on.length
+        ? on.map((c) => `<button type="button" class="aw-btn" onclick="AssimilisWorld.phoneCapOff('${escHtml(ph.id)}','${escHtml(c)}')" title="Switch off. Only the phone can switch it back on." aria-label="Switch off ${escHtml(PHONE_CAPS[c] || c)}">${escHtml(PHONE_CAPS[c] || c)} ${svgIcon('close', 10)}</button>`).join('')
+        : '<span class="o-muted">Nothing is switched on. The owner switches each capability on in the phone\'s own settings.</span>';
+      return `<div class="aw-phone"><div class="aw-set-row"><span><i class="aw-dot${ph.killed ? '' : ' on'}"></i>${escHtml(ph.label || 'Phone')} <small class="o-muted">${ph.platform === 'ios' ? 'iPhone' : 'Android'} · check code <b>${escHtml(ph.check_code || '')}</b>${ph.killed ? ' · stopped' : ''}</small></span>
+          <div class="aw-theme-row">${ph.killed ? '' : `<button type="button" class="aw-btn" onclick="AssimilisWorld.stopPhone('${escHtml(ph.id)}')">Stop</button>`}<button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.revokePhone('${escHtml(ph.id)}')">Unpair</button></div></div>
+        <div class="aw-theme-row aw-phone-caps">${caps}</div></div>`;
+    }).join('');
+    const code = phoneOffer ? pairCode(phoneOffer) : '';
+    const offer = phoneOffer ? `<div class="aw-phone-offer"><span><b>Pairing code</b> for ${escHtml(phoneOffer.label)}. It works once, for 10 minutes. Keep it private, like a password.</span>
+        <div class="aw-theme-row"><code id="awPairCode">${escHtml(code)}</code><button type="button" class="aw-btn primary" onclick="AssimilisWorld.copyPairCode()">Copy</button></div>
+        <span class="o-muted">Open it in the Assimilis app on your own phone and approve it there. Both screens then show the same check code; if they don't, unpair the phone.</span></div>` : '';
+    return `${stop}${rows || '<p class="o-muted">No phone is paired.</p>'}${offer}
+      <form class="aw-set-row" onsubmit="event.preventDefault();AssimilisWorld.pairPhone(this)">
+        <span>Pair your own phone</span>
+        <div class="aw-theme-row"><input name="label" class="aw-input" maxlength="40" placeholder="e.g. My Android"><button type="submit" class="aw-btn primary">Make a pairing code</button></div>
+      </form>
+      <p class="o-muted">Only for your own phone. Pairing, each capability and turning the agent back on are done on the phone, which always shows that the agent has access. Sending, calling, paying, deleting and posting wait for your yes on the phone, even in Full Auto. The phone app isn't out yet: until it is, nothing can act on a phone.</p>`;
+  }
+  async function loadPhones() {
+    try { settingsPhones = (await assimilisApi('/api/phone-link', { op: 'list' })) || { phones: [] }; }
+    catch (_) { settingsPhones = { phones: [] }; }
+    renderMeter();
+  }
+  function paintPhones() { const box = document.getElementById('awPhones'); if (box) box.innerHTML = phonesHtml(); }
+  function watchPhones() {                                   // the stop chip stays true while the World is open
+    if (phoneTimer) return;
+    loadPhones().catch(() => {});
+    phoneTimer = setInterval(() => { if (!document.hidden) loadPhones().catch(() => {}); }, 60000);
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(watchPhones, 1500));
+  }
+
   // ---- Usage and Full Auto (owner, 2026-11-15): a meter above the prompt bar, a Usage page, one Full Auto switch ----
   let usageState = null, fullAutoState = null, usageLevelShown = 'ok';
   const fmtTokens = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'k' : String(n || 0));
@@ -16205,7 +16258,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const u = usageState;
     const fa = fullAutoState && fullAutoState.enabled ? '<button type="button" class="fullauto" title="Full Auto is on: everything runs without asking. Click for Settings." onclick="AssimilisWorld.openSettings(\'usage\')">FULL AUTO</button>' : '';
     const meter = u ? `<button type="button" class="${u.level === 'ok' ? '' : u.level}" title="${escHtml(((u.notes || []).join('. ') || 'Today: ' + (u.today.in || 0) + ' in, ' + (u.today.out || 0) + ' out, ' + u.today.calls + ' turns') + '. This month: ' + fmtTokens(u.month.tokens) + ' tokens, ' + fmtUsd(u.month.cost) + '. Click for Usage.')}" onclick="AssimilisWorld.openSettings('usage')">Today ${fmtTokens(u.today.tokens)} tokens · ${fmtUsd(u.today.cost)}${u.last_model ? ' · ' + escHtml(u.last_model) : ''}</button>` : '';
-    el.innerHTML = fa + meter;
+    const phone = phonesWithAccess().length ? '<button type="button" class="phonelink" title="The agent can use your phone. Click to stop it on every phone at once; only the phone can turn it back on." onclick="AssimilisWorld.stopPhones()">PHONE · STOP</button>' : '';
+    el.innerHTML = phone + fa + meter;
   }
   function usageHtml() {
     const u = usageState;
@@ -16271,6 +16325,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
           <label class="aw-set-check"><input type="checkbox" ${autoBuildPreferred() ? 'checked' : ''} onchange="AssimilisWorld.setAutoBuild(this.checked)"> Build systems without asking (no plan card; the agent builds, checks and fixes on its own)</label></section>
         <section><h3>Devices (VPS, desktop, phone) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshDevices()" title="Refresh">${svgIcon('redo', 12)}</button></h3><div id="awDevices">${devicesHtml()}</div></section>
+        <section id="set-phones"><h3>Phones <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshPhones()" title="Refresh" aria-label="Refresh phones">${svgIcon('redo', 12)}</button></h3><div id="awPhones">${phonesHtml()}</div></section>
         <section id="set-providers"><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
         <section><h3>Notifications</h3>${notifyHtml(settingsPrefs)}</section>
@@ -16412,6 +16467,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; }
     }
     await loadDevices();                                    // always fresh: a device may have linked since
+    await loadPhones();                                     // and a phone may have paired
     if (force || !settingsFallback) {
       try { settingsFallback = (await assimilisApi('/api/fallback-chain')) || { chain: [] }; } catch (_) { settingsFallback = { chain: [] }; }
     }
@@ -16825,6 +16881,43 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
         toast('Token revoked');
       } catch (e) { toast('Could not revoke token: ' + (e.message || String(e))); }
+    },
+    async refreshPhones() { await loadPhones(); paintPhones(); },
+    async pairPhone(form) {
+      const label = (form && form.label ? form.label.value.trim() : '') || 'My phone';
+      try {
+        const res = await assimilisApi('/api/phone-link', { op: 'offer', label });
+        phoneOffer = Object.assign({ label }, res);
+        if (form && form.label) form.label.value = '';
+        setTimeout(() => { phoneOffer = null; AssimilisWorld.refreshPhones(); }, Math.max(1, (res.expires_in || 600)) * 1000);
+        await loadPhones(); paintPhones();
+      } catch (e) { toast('Could not make a pairing code: ' + (e.message || String(e))); }
+    },
+    async copyPairCode() {
+      if (!phoneOffer) return;
+      try { await navigator.clipboard.writeText(pairCode(phoneOffer)); toast('Pairing code copied'); }
+      catch (_) { toast('Select and copy the code above'); }
+    },
+    async stopPhones() {
+      try { await assimilisApi('/api/phone-link', { op: 'kill', phone: 'all' }); toast('Stopped on every phone. Only the phone can turn it back on.'); }
+      catch (e) { toast('Could not stop: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
+    },
+    async stopPhone(id) {
+      try { await assimilisApi('/api/phone-link', { op: 'kill', phone: id }); toast('Stopped on that phone.'); }
+      catch (e) { toast('Could not stop: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
+    },
+    async revokePhone(id) {
+      if (!confirm('Unpair this phone? Its token stops working at once, and it has to pair again with a new code.')) return;
+      try { await assimilisApi('/api/phone-link', { op: 'revoke', phone: id }); toast('Phone unpaired'); }
+      catch (e) { toast('Could not unpair: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
+    },
+    async phoneCapOff(id, cap) {
+      try { await assimilisApi('/api/phone-link', { op: 'cap_off', phone: id, capability: cap }); toast((PHONE_CAPS[cap] || cap) + ' switched off. Only the phone can switch it back on.'); }
+      catch (e) { toast('Could not switch off: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
     },
     async copyDeviceToken() {
       if (!newDeviceToken) return;

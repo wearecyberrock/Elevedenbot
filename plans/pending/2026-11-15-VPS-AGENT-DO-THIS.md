@@ -639,3 +639,17 @@ this step.
    should print `401`, because it has no bearer.
 6. The state lives in `<STATE_DIR>/phone_link/`, with files at 0600. Nothing is installed: `cryptography` is already in
    `webui/requirements.txt`.
+
+## 33. DAOP 6.4: the phone panel and the kill switches (added 2026-11-16)
+Branch `darnell/daop-6-4-phone-ui`, stacked on step 32's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.19`).
+2. `cd webui && ./scripts/test.sh tests/test_phone_link.py tests/test_world_phones.py -q`
+3. If step 32's nginx block is already live, update its bearer check to `"^Bearer (aph[np]|adlk)_"` (a linked
+   desktop may stop phones), then run `sudo nginx -t && sudo systemctl reload nginx`.
+4. In the World, open Settings > Phones.
+   * **Make a pairing code** should show a code that lasts 10 minutes.
+   * No phone can pair yet, because the phone app isn't out.
+5. The desktop tray gets **Stop the agent on my phones** with its next build. With no phone paired, it says there
+   was nothing to stop.
+6. Nothing is installed.

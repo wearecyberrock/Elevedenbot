@@ -41,3 +41,20 @@ test('the desktop polls /api/device-link over HTTPS with a device token, handles
   assert.match(main, /buttons: \['Allow', 'Decline'\], defaultId: 1, cancelId: 1/);   // Decline is the default
   assert.match(main, /exec\(value, \{ timeout: 60000/);
 });
+
+test('the tray stops every phone with the device token, and says what happened', () => {
+  const token = 'adlk_' + 'x'.repeat(40);
+  const req = link.phoneStopRequest('https://assimilis.example.com', token);
+  assert.equal(req.url, 'https://assimilis.example.com/assimilis-link/api/phone-link');        // nginx's bearer route
+  assert.deepEqual(JSON.parse(req.init.body), { op: 'kill', phone: 'all' });                 // stop, nothing else
+  assert.equal(req.init.headers.authorization, 'Bearer ' + token);
+  assert.equal(link.phoneStopRequest('http://localhost:8790', token).url, 'http://localhost:8790/api/phone-link');
+  assert.equal(link.phoneStopRequest('https://assimilis.example.com', ''), null);
+  assert.equal(link.phoneStopRequest('https://assimilis.example.com', 'aphn_' + 'x'.repeat(40)), null);
+  assert.equal(link.phoneStopRequest('', token), null);
+  assert.match(link.phoneStopMessage(200, { killed: ['ph-1', 'ph-2'] }), /2 phones\. Only the phone can turn it back on/);
+  assert.match(link.phoneStopMessage(404, null), /No phone is paired/);
+  assert.match(link.phoneStopMessage(0, null), /Stop them in the World or on the phone/);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.ok(main.includes("{ label: 'Stop the agent on my phones', click: () => stopPhones().catch(() => {}) }"));
+});

@@ -18332,6 +18332,10 @@ def handle_post(handler, parsed) -> bool:
 
         bearer = getattr(handler, "_phone_link_bearer", "") or device_link.bearer_token_from_headers(
             getattr(handler, "headers", None))
+        desktop = getattr(handler, "_device_link_token", None)
+        if bearer.startswith("adlk_") and desktop:                     # a linked desktop's tray: stop phones only
+            payload, status = phone_link.handle(body, device=desktop)
+            return j(handler, payload, status=status)
         if bearer and not bearer.startswith(("aphn_", "aphp_")):
             return j(handler, {"error": "Not a phone token"}, status=401)
         payload, status = phone_link.handle(body, bearer=bearer, owner=not bearer)

@@ -20,6 +20,23 @@ It was written fresh for Assimilis. No code came from Roamies, private-agent or 
 
 The World can't pair a phone by itself. A pairing always needs the QR secret and the phone's approval.
 
+**The pairing code.** Until the phone app has a scanner, the World shows the offer as a code to copy:
+`assimilis-pair:?v=1&offer=…&secret=…&key=…&server=…`. The same string goes into the QR code later. It's
+shown once and works once, for 10 minutes. Treat it like a password: whoever uses it first pairs.
+
+## In the World and on the desktop
+* **Settings > Phones** shows each paired phone with:
+  * its check code;
+  * the capabilities its owner switched on, each with a button to switch it off;
+  * Stop and Unpair buttons;
+  * a field to make a pairing code.
+
+  There is no button to switch a capability on or to turn the agent back on. Both are done on the phone.
+* **The stop chip.** While any phone gives the agent access, a **PHONE · STOP** chip sits above the prompt bar.
+  One tap stops the agent on every phone. The World checks every minute while it's open.
+* **The desktop tray** has **Stop the agent on my phones**. It uses the computer's own device token (`adlk_`),
+  which may do nothing else on the phone link. It calls nginx's bearer route, `/assimilis-link/api/phone-link`.
+
 ## The guardrails
 | Required (Darnell's task, 2026-11-16) | How the core enforces it | Test |
 |---|---|---|
@@ -30,7 +47,7 @@ The World can't pair a phone by itself. A pairing always needs the QR secret and
 | Each capability off by default | All ten start off. Only the phone switches one on, from its own settings. The World can switch one off, never on | `test_every_capability_is_off…` |
 | Confirm every send, call, payment, delete and post | An action whose name contains a high-risk word (send, call, reply, share, post, pay, buy, delete, remove, uninstall and the rest in `HIGH_RISK`) is marked `confirm: true`. The phone shows the action and waits. A "done" without the owner's yes is refused with 409. Full Auto and Auto mode never change this | `test_high_risk_actions_always_wait…` |
 | Audit log | Every offer, pairing, action, refusal, result, capability change, kill and resume goes to `audit.jsonl` as a summary. Tokens, secrets and message text are never written | `test_every_step_is_audited_without_secrets` |
-| One-tap kill switch on the phone and the desktop | `kill` (one phone or all) cuts access at once, drops waiting actions and marks them "stopped". **Only the phone turns access back on** | `test_the_kill_switch_cuts_access…` |
+| One-tap kill switch on the phone and the desktop | `kill` (one phone or all) cuts access at once, drops waiting actions and marks them "stopped". **Only the phone turns access back on.** The World's chip and the desktop tray stop every phone in one tap | `test_the_kill_switch_cuts_access…`, `test_a_linked_desktop_can_stop_phones…`, `test_world_phones.py`, the desktop's `link.test.js` |
 | No plaintext passwords or payment details | The core never asks for them. The phone app must never type a password or card number for the agent (see below) | — (phone app) |
 
 **Capabilities:** notifications, sms, calls, calendar, contacts, apps, tap_type, location, files, photos.
@@ -52,8 +69,7 @@ The core can only check what the phone tells it. These rules belong to the phone
   * There is no remote install and no silent mode.
 
 ## What isn't built yet
-* **The World's pairing panel:** the QR code, the check code, the phone list, revoke, and a kill switch button.
-* **The desktop:** a kill switch in the tray menu.
+* **The QR code:** the World shows a pairing code to copy (above). A QR encoder comes with the phone app's scanner.
 * **The Android companion app:**
   * Accessibility Service for tapping and typing;
   * Notification Listener;
@@ -79,6 +95,7 @@ The core can only check what the phone tells it. These rules belong to the phone
 `POST /api/phone-link` with `{"op": …}`. Through nginx, phones use `/assimilis-link/api/phone-link`, which takes
 `aphn_`/`aphp_` bearers only.
 * **Owner, signed in on the core:** `offer`, `list`, `act`, `result_get`, `cap_off`, `revoke`, `kill`, `audit`.
+* **A linked desktop (`adlk_` device token):** `kill` only.
 * **Phone (`aphn_` token):** `poll`, `result`, `confirm`, `caps`, `kill`, `resume`.
 * **Pairing (`aphp_` bearer):** `pair_complete` only.
 

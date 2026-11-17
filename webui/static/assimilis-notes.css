@@ -3474,6 +3474,18 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-cmd-meter .warn { color: #ffcc66; border-color: #b58a2c; }
 .aw-cmd-meter .over { color: #ff8fb8; border-color: #e61478; }
 .aw-cmd-meter .fullauto { color: #fff; background: #b3124f; border-color: #e61478; font-weight: 600; letter-spacing: .03em; }
+/* Phones (DAOP 6.4): the one-tap stop chip and the Settings panel, all from the tokens */
+.aw-cmd-meter .phonelink { color: var(--as-danger); border-color: var(--as-danger); font-weight: 600; letter-spacing: .03em; }
+.aw-cmd-meter .phonelink:hover, .aw-cmd-meter .phonelink:focus-visible { color: var(--as-text); border-color: var(--as-danger); background: color-mix(in srgb, var(--as-danger) 22%, transparent); }
+.aw-btn.danger { color: var(--as-danger); border-color: var(--as-danger); }
+.aw-btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--as-danger) 16%, transparent); }
+.aw-btn.danger:disabled { opacity: .5; cursor: default; }
+.aw-phone { border-top: var(--as-hairline) solid var(--line2); padding: var(--as-space-3) 0; }
+.aw-phone-caps { flex-wrap: wrap; justify-content: flex-start; gap: var(--as-space-2); margin-top: var(--as-space-2); }
+.aw-phone-offer { display: flex; flex-direction: column; gap: var(--as-space-3); padding: var(--as-space-3) var(--as-space-4); margin: var(--as-space-3) 0; border: var(--as-hairline) solid var(--as-accent-text); border-radius: var(--as-radius-md); }
+.aw-phone-offer code { flex: 1; word-break: break-all; font-family: var(--as-font-mono); font-size: 11px; }
+.aw-phone-offer .aw-theme-row { align-items: flex-start; }
+.aw-phone-caps .aw-btn, .aw-phone-offer .aw-btn { flex: 0 0 auto; }
 .aw-usage-bars { display: flex; align-items: flex-end; gap: 3px; height: 80px; margin: 8px 0; }
 .aw-usage-bars i { flex: 1; background: var(--accent); opacity: .75; border-radius: 3px 3px 0 0; min-height: 2px; }
 .aw-usage-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }

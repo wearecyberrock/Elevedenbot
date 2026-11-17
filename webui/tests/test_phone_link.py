@@ -165,6 +165,17 @@ class PhoneLinkTests(unittest.TestCase):
         phone.call('kill')                                                       # the phone's own switch
         self.assertEqual(owner('act', phone=phone.id, capability='location', action='where_am_i')[1], 423)
 
+    def test_a_linked_desktop_can_stop_phones_and_nothing_else(self):
+        phone = self.paired()
+        phone.call('caps', caps={'location': True})
+        desk = {'name': 'Home PC', 'device': 'pc-home'}
+        for op in ('act', 'list', 'offer', 'revoke', 'cap_off', 'audit', 'resume', 'poll'):
+            self.assertEqual(pl.handle({'op': op, 'phone': phone.id, 'capability': 'location', 'action': 'where_am_i'},
+                                       device=desk)[1], 403, op)
+        self.assertEqual(pl.handle({'op': 'kill', 'phone': 'all'}, device=desk)[0], {'killed': [phone.id]})
+        self.assertEqual(owner('act', phone=phone.id, capability='location', action='where_am_i')[1], 423)
+        self.assertIn('desktop (Home PC)', (self.dir / 'audit.jsonl').read_text())
+
     def test_revoking_a_token_ends_the_pairing(self):
         phone = self.paired()
         owner('revoke', phone=phone.id)
@@ -196,6 +207,14 @@ class PhoneLinkTests(unittest.TestCase):
         route = routes[routes.index('if parsed.path == "/api/phone-link":'):routes.index('if parsed.path == "/api/episode-pilot":')]
         self.assertIn('owner=not bearer', route)                                 # a bearer never speaks for the owner
         self.assertIn('startswith(("aphn_", "aphp_"))', route)
+        self.assertIn('phone_link.handle(body, device=desktop)', route)                # a desktop: stop only
+        self.assertIn("device_link.verify_token(raw_bearer)", block)
+        nginx = (ROOT / 'deployment' / 'nginx-site.conf').read_text(encoding='utf-8')
+        loc = nginx[nginx.index('location = /assimilis-link/api/phone-link {'):]
+        loc = loc[:loc.index('\n    }\n')]
+        for want in ('limit_except POST', '^Bearer (aph[np]|adlk)_', 'limit_req zone=assimilis_device_link',
+                     'proxy_set_header X-Assimilis-Owner "";', 'proxy_set_header Cookie "";'):
+            self.assertIn(want, loc)
 
 
 if __name__ == '__main__':
