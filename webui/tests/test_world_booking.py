@@ -189,3 +189,89 @@ def test_the_card():
     assert "escHtml(" in card and "location.origin + '/book/'" in JS
     block = CSS[CSS.index("/* Booking pages"):CSS.index("/* end of the booking pages */")]
     assert "#" not in block and "animation" not in block and "transition" not in block
+
+
+# --- Pass 2 (2026-11-17): repeats, a video room per booking, time off, trips and embedding ----------------------
+
+def test_repeats_book_all_or_nothing_and_cancel_the_rest(wb):
+    t = make(wb, repeat_max=4, repeat_weeks=1, window=7)
+    slot = "2026-11-17T10:00:00Z"                                        # Tuesday 10:00 London
+    st, body, _ = post(wb, t, slot=slot, len=30, name="Ana", email="ana@example.com", repeat=3, tz="Europe/London")
+    assert st == 200 and "Repeats: 1 of 3" in body
+    mine = sorted((b for b in wb._load()["bookings"]), key=lambda b: b["start"])
+    assert [b["start"] for b in mine] == ["2026-11-17T10:00:00Z", "2026-11-24T10:00:00Z", "2026-12-01T10:00:00Z"]
+    assert len({b["series"] for b in mine}) == 1 and [b["occurrence"] for b in mine] == [1, 2, 3]   # past the 7-day window
+    # One busy week books nothing at all.
+    wb.handle({"op": "save_away", "away": [{"from": "2026-12-08", "to": "2026-12-08", "note": "Dentist"}]}, NOW)
+    st, body, _ = wb.public_post(t["token"], urlencode({"slot": "2026-11-17T11:00:00Z", "len": 30, "name": "Bo",
+                                                        "email": "bo@example.com", "repeat": 4}).encode(), NOW)
+    assert st == 400 and "nothing was booked" in body and len(wb._load()["bookings"]) == 3
+    # Cancelling the second cancels it and the third, not the first.
+    second = mine[1]
+    wb.manage(second["secret"], "cancel_series", {}, NOW)
+    assert [b["status"] for b in sorted(wb._load()["bookings"], key=lambda b: b["start"])] == ["confirmed", "cancelled", "cancelled"]
+    # The calendar file has every time of the series.
+    st, cal, h = wb.public_get(t["token"], {"ics": [mine[0]["secret"]]}, NOW)
+    assert cal.count("BEGIN:VEVENT") == 3 and cal.count("STATUS:CANCELLED") == 2
+    # The picker shows only when more than one time may be booked.
+    q = {"slot": ["2026-11-18T12:00:00Z"], "len": ["30"], "tz": ["Europe/London"]}
+    assert 'name="repeat"' in wb.public_get(t["token"], q, NOW)[1]
+    once = make(wb, repeat_max=1)
+    st, page, _ = wb.public_get(once["token"], q, NOW)
+    assert st == 200 and 'name="email"' in page and 'name="repeat"' not in page
+
+
+def test_monthly_repeats_keep_the_date(wb):
+    t = make(wb, repeat_max=3, repeat_weeks=1, repeat_unit="month", window=7)
+    q = {"slot": ["2026-11-18T10:00:00Z"], "len": ["30"], "tz": ["Europe/London"]}
+    assert "3 times, every month" in wb.public_get(t["token"], q, NOW)[1]
+    st, body, _ = post(wb, t, slot="2026-11-18T10:00:00Z", len=30, name="Ana", email="ana@example.com", repeat=3, tz="Europe/London")
+    assert st == 200 and "Repeats: 1 of 3" in body
+    starts = sorted(b["start"] for b in wb._load()["bookings"])
+    assert starts == ["2026-11-18T10:00:00Z", "2026-12-18T10:00:00Z", "2027-01-18T10:00:00Z"]   # Wed, Fri, Mon
+    # The 31st falls back to a shorter month's last day.
+    assert wb._add_months(datetime(2027, 1, 31, 9, 0), 1) == datetime(2027, 2, 28, 9, 0)
+    assert wb._add_months(datetime(2026, 12, 15, 9, 0), 2) == datetime(2027, 2, 15, 9, 0)
+
+
+def test_a_video_room_for_each_booking(wb):
+    t = make(wb, video="jitsi", location="Online")
+    post(wb, t, slot="2026-11-17T10:00:00Z", len=30, name="Ana", email="ana@example.com")
+    st, body, _ = post(wb, t, slot="2026-11-17T11:00:00Z", len=30, name="Bo", email="bo@example.com")
+    rooms = [b["meet"] for b in wb._load()["bookings"]]
+    assert len(set(rooms)) == 2 and all(re.match(r"^https://meet\.jit\.si/Assimilis-[0-9a-f]{24}$", r) for r in rooms)
+    assert rooms[1] in body                                             # shown on the booker's page
+    assert make(wb, title="No video")["video"] == ""
+
+
+def test_time_off_and_trips_cover_every_event_type(wb):
+    t = make(wb)
+    out, code = wb.handle({"op": "save_away", "away": [{"from": "2026-11-18", "to": "2026-11-19", "note": "Holiday"}]}, NOW)
+    assert code == 200 and out["away"][0]["note"] == "Holiday"
+    assert slots_on(wb, t, date(2026, 11, 18)) == [] and slots_on(wb, t, date(2026, 11, 19)) == []
+    assert slots_on(wb, t, date(2026, 11, 20))[0] == "09:00"
+    wb.handle({"op": "save_travel", "travel": [{"from": "2026-11-20", "to": "2026-11-20", "tz": "America/New_York"}]}, NOW)
+    assert slots_on(wb, t, date(2026, 11, 20))[0] == "14:00"           # 09:00 in New York, shown in London time
+    assert wb.handle({"op": "state"}, NOW)[0]["travel"][0]["tz"] == "America/New_York"
+    for bad in ([{"from": "2026-11-20", "to": "2026-11-19"}], [{"from": "soon"}]):
+        assert wb.handle({"op": "save_away", "away": bad}, NOW)[1] == 400
+    assert wb.handle({"op": "save_travel", "travel": [{"from": "2026-11-20", "tz": "Mars/Base"}]}, NOW)[1] == 400
+
+
+def test_embedding_only_on_the_sites_the_owner_lists(wb):
+    t = make(wb, embed="https://shop.example.com, https://example.org/")
+    assert t["embed"] == ["https://shop.example.com", "https://example.org"]
+    st, body, h = wb.public_get(t["token"], {"tz": ["Europe/London"], "embed": ["1"]}, NOW)
+    assert "frame-ancestors 'self' https://shop.example.com https://example.org" in h["Content-Security-Policy"]
+    assert "embed=1" in body                                             # links keep it framed
+    st, body, h = wb.public_get(t["token"], {"tz": ["Europe/London"]}, NOW)
+    assert h["Content-Security-Policy"].endswith("frame-ancestors 'self'")
+    plain = make(wb, title="Not embeddable")
+    st, body, h = wb.public_get(plain["token"], {"tz": ["Europe/London"], "embed": ["1"]}, NOW)
+    assert h["Content-Security-Policy"].endswith("frame-ancestors 'self'")
+    st, _, h = wb.public_post(t["token"], urlencode({"slot": "2026-11-17T10:00:00Z", "len": 30, "name": "Ana",
+                                                     "email": "ana@example.com", "embed": "1"}).encode(), NOW)
+    assert st == 303 and "embed=1" in h["Location"] and "https://shop.example.com" in h["Content-Security-Policy"]
+    for bad in ("http://shop.example.com", "https://x.example.com/path", "javascript:alert(1)"):
+        out, code = wb.handle({"op": "new_type", "type": {"title": "x", "embed": [bad]}}, NOW)
+        assert code == 400, bad

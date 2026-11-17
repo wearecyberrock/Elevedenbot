@@ -121,7 +121,25 @@ starts a paid run.
   * a title, one or more lengths, a description, and where it happens;
   * weekly hours in its own time zone, and days off or other hours, one date a line;
   * gaps before and after, minimum notice, how far ahead, the slot step, the most a day and a week, and the most minutes a day;
-  * seats per time, "I confirm each booking first", and up to 10 questions.
+  * seats per time, "I confirm each booking first", and up to 10 questions;
+  * repeats: the most times in a row a booker may book (up to 12), every 1 to 4 weeks or months;
+  * video: the place above, or a new Jitsi room for each booking (no account needed);
+  * the websites that may show the page inside theirs (https only, up to 10).
+* **Repeats.** The booker picks "3 times, every week" (or month) under the form.
+  * Every time keeps the same clock time in the owner's zone, also across a clock change. A monthly repeat keeps the
+    date; the 31st becomes a shorter month's last day.
+  * It's all or nothing: if one of the times isn't free, nothing is booked and the page says which time.
+  * Each booking gets its own link. The booker's page lists the whole series, can cancel "this one and the later
+    ones", and the calendar file has every time (a cancelled one says so).
+* **Time off and trips** (on the card, for every event type):
+  * time off is a list of dates, one range a line (`2026-12-24 2026-12-31 Holidays`); those days show no times;
+  * a trip is a date range and a time zone (`2026-12-01 2026-12-05 America/New_York`); on those days the owner's
+    hours are read in the trip's zone.
+* **Embedding.** When an event type is on and lists websites, the card shows two snippets to paste: the page inside
+  theirs (an iframe), and a button that opens it on top of their page (a dialog with the iframe).
+  * The page's CSP says `frame-ancestors 'self'` plus that type's websites, only while `embed=1` is asked for. Every
+    other page keeps `frame-ancestors 'self'`.
+  * Embed mode carries through the links and forms, so the booker stays inside the frame.
 * **The link.** Each event type has a secret link, `https://<server>/book/<token>`.
   * "New link" replaces it, and the old one stops at once.
   * Switching the type off makes its link show nothing.
@@ -142,13 +160,24 @@ starts a paid run.
   * a cap of 200 new bookings a day and 500 open ones;
   * every value is escaped;
   * the owner's list never shows a booker's secret.
-* **Not here:** calendar sign-ins (Google, Outlook), team scheduling, payments, reminders, webhooks and embedding.
+* **Not here:** calendar sign-ins (Google, Outlook), team scheduling, payments, reminders, webhooks, an API, holiday
+  calendars, and Zoom, Meet or Teams rooms (each needs a sign-in).
 * **Checked:** the tests (DST, overrides, buffers, limits, seats, the booking flow, escaping), then in the built-in
   browser on a scratch server running the real module:
   * the owner made an event type;
   * the booker's page picked the browser's zone under the CSP;
   * two sample bookings went through and redirected to their own links;
   * both showed on the owner's card.
+* **Checked, second pass (2026-11-17):** the tests (repeats all or nothing, monthly dates, cancelling the rest, the
+  series calendar file, a room per booking, time off and trips, embedding only on listed sites), then in the built-in
+  browser on a scratch server running the real module:
+  * the new fields saved; a bad time-off line showed its error beside the box and kept what was typed;
+  * the booker's page left out the day off and showed the trip days at 04:00 New York, which is 09:00 London;
+  * a sample booking "3 times, every week" made three bookings, each with its own Jitsi room, all listed on the
+    booker's page, the calendar file (three events) and the owner's card ("repeats: 2 of 3");
+  * curl showed `frame-ancestors 'self' https://example.com https://shop.example.com` with `embed=1` and
+    `frame-ancestors 'self'` without it; the page was not framed from a real https site here;
+  * the card and the booking page fit 375 px with no sideways scroll.
 * **Cal.com is MIT, but none of its code is copied** (`NOTICE.md`).
 
 ### The recorder (Cap · assimilated)

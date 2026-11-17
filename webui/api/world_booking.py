@@ -23,6 +23,8 @@ Cal.com (calcom/cal.com, now Cal.diy, MIT) gave the idea. None of its code is co
 
 from __future__ import annotations
 
+import calendar
+import contextvars
 import html
 import json
 import os
@@ -43,6 +45,9 @@ MAX_NEW_PER_DAY = 200
 ACTIVE = ("confirmed", "pending")
 EMAIL = re.compile(r"^[^@\s<>\"']{1,64}@[^@\s<>\"']{1,190}\.[A-Za-z]{2,24}$")
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
+ORIGIN = re.compile(r"^https://[a-z0-9.-]{1,190}(:[0-9]{1,5})?$")
+# In embed mode, the sites the event type lets frame its page (None: not embedded). Set per request.
+_EMBED: contextvars.ContextVar = contextvars.ContextVar("booking_embed", default=None)
 
 _lock = threading.Lock()
 
@@ -66,10 +71,12 @@ def _load() -> dict:
         data = json.loads(_file().read_text(encoding="utf-8"))
         if isinstance(data, dict):
             return {"types": [t for t in data.get("types", []) if isinstance(t, dict)],
-                    "bookings": [b for b in data.get("bookings", []) if isinstance(b, dict)]}
+                    "bookings": [b for b in data.get("bookings", []) if isinstance(b, dict)],
+                    "away": [a for a in data.get("away", []) if isinstance(a, dict)],
+                    "travel": [a for a in data.get("travel", []) if isinstance(a, dict)]}
     except (OSError, ValueError):
         pass
-    return {"types": [], "bookings": []}
+    return {"types": [], "bookings": [], "away": [], "travel": []}
 
 
 def _save(data: dict) -> None:
@@ -185,8 +192,54 @@ def clean_type(raw: dict, old: dict | None = None) -> dict:
         "minutes_day": _int(raw.get("minutes_day", t.get("minutes_day")), 0, 1440, 0),
         "seats": _int(raw.get("seats", t.get("seats")), 1, 500, 1), "confirm": bool(raw.get("confirm", t.get("confirm", False))),
         "questions": questions,
+        # Repeats: the booker may book up to repeat_max times, every repeat_weeks weeks or months (0: no repeats).
+        "repeat_max": _int(raw.get("repeat_max", t.get("repeat_max")), 0, 12, 0),
+        "repeat_weeks": _int(raw.get("repeat_weeks", t.get("repeat_weeks")), 1, 4, 1),
+        "repeat_unit": "month" if raw.get("repeat_unit", t.get("repeat_unit")) == "month" else "week",
+        "video": "jitsi" if raw.get("video", t.get("video")) == "jitsi" else "",
+        "embed": _origins(raw.get("embed", t.get("embed"))),
     })
     return t
+
+
+def _origins(raw) -> list:
+    """The websites that may show this event type's page inside theirs (https only, up to 10)."""
+    if isinstance(raw, str):
+        raw = re.split(r"[\s,]+", raw)
+    out = []
+    for x in (raw or [])[:10]:
+        o = str(x or "").strip().lower().rstrip("/")
+        if not o:
+            continue
+        if not ORIGIN.match(o):
+            raise BookingError(f"{o[:80]!r} isn't a site like https://example.com")
+        if o not in out:
+            out.append(o)
+    return out
+
+
+def _spans(raw, trips: bool) -> list:
+    """Time off (from, to, note) or trips (from, to, tz): whole days, inclusive, up to a year each."""
+    out = []
+    for x in (raw or [])[:50]:
+        if not isinstance(x, dict):
+            raise BookingError("Each line needs a from and a to date")
+        try:
+            a = date.fromisoformat(str(x.get("from") or ""))
+            b = date.fromisoformat(str(x.get("to") or x.get("from") or ""))
+        except ValueError:
+            raise BookingError("Write dates like 2026-12-24")
+        if b < a or (b - a).days > 366:
+            raise BookingError("Each span ends after it starts, and lasts a year at most")
+        item = {"from": a.isoformat(), "to": b.isoformat()}
+        if trips:
+            item["tz"] = _zone(x.get("tz"), "")
+            if not item["tz"]:
+                raise BookingError("Pick the time zone for each trip")
+        else:
+            item["note"] = _text(x.get("note"), 200)
+        out.append(item)
+    return out
 
 
 # --- Free times --------------------------------------------------------------------------------------------------
@@ -209,11 +262,16 @@ def free_slots(t: dict, data: dict, length: int, start_day: date | None = None, 
     mine = [b for b in active if b.get("type_id") == t["id"]]
     pad_b, pad_a = timedelta(minutes=t["before"]), timedelta(minutes=t["after"])
     busy = [(_parse_iso(b["start"]), _parse_iso(b["end"]), b) for b in active]
+    away, travel = data.get("away") or [], data.get("travel") or []
     out = []
     for i in range(span):
         d = d0 + timedelta(days=i)
         if datetime.combine(d, datetime.min.time(), zone) > last:
             break
+        iso = d.isoformat()
+        if any(a["from"] <= iso <= a["to"] for a in away):
+            continue                                          # time off: no times that day, on any event type
+        hz = next((ZoneInfo(x["tz"]) for x in travel if x["from"] <= iso <= x["to"]), zone)   # away on a trip: hours there
         ranges = t["overrides"].get(d.isoformat(), t["hours"].get(DAYS[d.weekday()], []))
         if not ranges:
             continue
@@ -229,7 +287,7 @@ def free_slots(t: dict, data: dict, length: int, start_day: date | None = None, 
         for a, b in ranges:
             m, end_m = _hhmm(a), _hhmm(b)
             while m + length <= end_m:
-                local = datetime.combine(d, datetime.min.time(), zone) + timedelta(minutes=m)
+                local = datetime.combine(d, datetime.min.time(), hz) + timedelta(minutes=m)
                 s = datetime.fromtimestamp(local.timestamp(), timezone.utc)
                 e = s + timedelta(minutes=length)
                 m += step
@@ -264,6 +322,13 @@ def _booking_by_secret(data, secret):
     return next((b for b in data["bookings"] if secrets.compare_digest(str(b.get("secret", "")), s)), None)
 
 
+def _add_months(d: datetime, n: int) -> datetime:
+    """The same day n months on; the 31st becomes the month's last day when that month is shorter."""
+    y, m = divmod(d.month - 1 + n, 12)
+    y, m = d.year + y, m + 1
+    return d.replace(year=y, month=m, day=min(d.day, calendar.monthrange(y, m)[1]))
+
+
 def book(token, form: dict, now: datetime | None = None) -> dict:
     now = now or _now()
     if form.get("website"):
@@ -289,19 +354,37 @@ def book(token, form: dict, now: datetime | None = None) -> dict:
                 raise BookingError(f"Answer: {q['label']}")
             if a:
                 answers[q["id"]] = a
-        day = start.astimezone(ZoneInfo(t["tz"])).date()
-        if start not in free_slots(t, data, length, day, 1, now):
-            raise BookingError("That time was just taken or isn't open. Pick another.")
+        count = _int(form.get("repeat"), 1, t["repeat_max"], 1) if t.get("repeat_max") else 1
         today = [b for b in data["bookings"] if b.get("created", 0) > now.timestamp() - 86400]
-        if len(today) >= MAX_NEW_PER_DAY or len(_active(data)) >= MAX_ACTIVE:
+        if len(today) + count > MAX_NEW_PER_DAY or len(_active(data)) + count > MAX_ACTIVE:
             raise BookingError("This calendar can't take more bookings right now")
-        b = {"id": "bk-" + uuid.uuid4().hex[:12], "secret": secrets.token_urlsafe(24), "type_id": t["id"],
-             "title": t["title"], "start": _iso(start), "end": _iso(start + timedelta(minutes=length)), "length": length,
-             "name": name, "email": email, "answers": answers, "tz": _zone(form.get("tz"), t["tz"]),
-             "status": "pending" if t["confirm"] else "confirmed", "created": int(now.timestamp())}
-        data["bookings"].append(b)
+        zone, tz = ZoneInfo(t["tz"]), _zone(form.get("tz"), t["tz"])
+        wall = start.astimezone(zone).replace(tzinfo=None)
+        series = "sr-" + uuid.uuid4().hex[:10] if count > 1 else ""
+        made = []
+        for k in range(count):
+            # Each repeat keeps the same wall-clock time in the host's zone, also across a clock change.
+            n = k * t.get("repeat_weeks", 1)
+            local = (_add_months(wall, n) if t.get("repeat_unit") == "month" else wall + timedelta(weeks=n)).replace(tzinfo=zone)
+            sk = datetime.fromtimestamp(local.timestamp(), timezone.utc)
+            tk = t if k == 0 else dict(t, window=max(t["window"], (sk - now).days + 1))   # repeats may run past the window
+            if sk not in free_slots(tk, data, length, local.date(), 1, now):
+                data["bookings"] = [x for x in data["bookings"] if all(x is not m for m in made)]   # all or nothing
+                if k == 0:
+                    raise BookingError("That time was just taken or isn't open. Pick another.")
+                raise BookingError(f"{_when(sk, tz)} isn't free, so nothing was booked. Repeat fewer times, or pick another time.")
+            b = {"id": "bk-" + uuid.uuid4().hex[:12], "secret": secrets.token_urlsafe(24), "type_id": t["id"],
+                 "title": t["title"], "start": _iso(sk), "end": _iso(sk + timedelta(minutes=length)), "length": length,
+                 "name": name, "email": email, "answers": answers, "tz": tz,
+                 "status": "pending" if t["confirm"] else "confirmed", "created": int(now.timestamp())}
+            if series:
+                b.update(series=series, occurrence=k + 1, of=count)
+            if t.get("video") == "jitsi":                  # a new room for each booking: no account, nothing to set up
+                b["meet"] = "https://meet.jit.si/Assimilis-" + secrets.token_hex(12)
+            data["bookings"].append(b)
+            made.append(b)
         _save(data)
-    return b
+    return made[0]
 
 
 def manage(secret, op, form: dict | None = None, now: datetime | None = None) -> dict:
@@ -314,6 +397,10 @@ def manage(secret, op, form: dict | None = None, now: datetime | None = None) ->
         if op == "cancel":
             if b["status"] in ACTIVE:
                 b["status"], b["cancelled_by"] = "cancelled", "booker"
+        elif op == "cancel_series":                     # this one and the later ones of the same series
+            for x in _series(data, b):
+                if x["status"] in ACTIVE and x["start"] >= b["start"]:
+                    x["status"], x["cancelled_by"] = "cancelled", "booker"
         elif op == "move":
             t = next((x for x in data["types"] if x.get("id") == b["type_id"] and x.get("on")), None)
             if not t or b["status"] not in ACTIVE:
@@ -335,18 +422,27 @@ def manage(secret, op, form: dict | None = None, now: datetime | None = None) ->
     return b
 
 
-def ics(b: dict, t: dict | None) -> str:
+def _series(data, b) -> list:
+    if not b.get("series"):
+        return [b]
+    return sorted((x for x in data["bookings"] if x.get("series") == b["series"]), key=lambda x: x["start"])
+
+
+def ics(b: dict, t: dict | None, more: list | None = None) -> str:
     def esc(s):
         return str(s).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
     stamp = lambda s: s.replace("-", "").replace(":", "")
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Assimilis//Booking//EN", "METHOD:PUBLISH", "BEGIN:VEVENT",
-             f"UID:{b['id']}@assimilis", f"DTSTAMP:{stamp(_iso(_now()))}", f"DTSTART:{stamp(b['start'])}",
-             f"DTEND:{stamp(b['end'])}", f"SUMMARY:{esc(b['title'])}"]
-    if t and t.get("location"):
-        lines.append(f"LOCATION:{esc(t['location'])}")
-    if b["status"] == "cancelled":
-        lines.append("STATUS:CANCELLED")
-    lines += ["END:VEVENT", "END:VCALENDAR"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Assimilis//Booking//EN", "METHOD:PUBLISH"]
+    for x in more or [b]:                              # a series is one file with an event for each time
+        lines += ["BEGIN:VEVENT", f"UID:{x['id']}@assimilis", f"DTSTAMP:{stamp(_iso(_now()))}", f"DTSTART:{stamp(x['start'])}",
+                  f"DTEND:{stamp(x['end'])}", f"SUMMARY:{esc(x['title'])}"]
+        where = x.get("meet") or (t or {}).get("location")
+        if where:
+            lines.append(f"LOCATION:{esc(where)}")
+        if x["status"] in ("cancelled", "declined"):
+            lines.append("STATUS:CANCELLED")
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
     return "\r\n".join(lines) + "\r\n"
 
 
@@ -380,6 +476,8 @@ def _when(dt: datetime, zone: str, with_day=True) -> str:
 
 
 def _q(**kw) -> str:
+    if _EMBED.get() is not None:
+        kw.setdefault("embed", "1")
     return "?" + urlencode({k: v for k, v in kw.items() if v not in (None, "")})
 
 
@@ -390,8 +488,18 @@ def _tz_select(tz: str) -> str:
 
 def csp(nonce: str = "") -> str:
     script = f"'nonce-{nonce}'" if nonce else "'none'"
+    frame = " ".join(("'self'", *(_EMBED.get() or ())))   # embedded: the sites the owner listed may frame it
     return (f"default-src 'none'; style-src 'unsafe-inline'; script-src {script}; form-action 'self'; base-uri 'none'; "
-            "img-src data:; frame-ancestors 'self'")
+            f"img-src data:; frame-ancestors {frame}")
+
+
+def _embed_for(t, asked) -> None:
+    _EMBED.set(tuple(t["embed"]) if asked and t and t.get("embed") else None)
+
+
+def _keep() -> str:
+    """Forms carry embed mode on, so the page after a post is framed the same way."""
+    return '<input type="hidden" name="embed" value="1">' if _EMBED.get() is not None else ""
 
 
 def public_get(token: str, query: dict, now: datetime | None = None) -> tuple[int, str, dict]:
@@ -401,18 +509,23 @@ def public_get(token: str, query: dict, now: datetime | None = None) -> tuple[in
     headers = {"Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp()}
     q = {k: (v[0] if isinstance(v, list) else v) for k, v in query.items()}
     data = _load()
+    _EMBED.set(None)
     if q.get("manage") or q.get("ics"):
         b = _booking_by_secret(data, q.get("manage") or q.get("ics"))
         if not b:
             return 404, _page("Not found", '<h1>That booking link isn\'t valid</h1>'), headers
         t = next((x for x in data["types"] if x.get("id") == b["type_id"]), None)
+        _embed_for(t, q.get("embed"))
+        headers["Content-Security-Policy"] = csp()
         if q.get("ics"):
-            return 200, ics(b, t), {"Content-Type": "text/calendar; charset=utf-8",
+            return 200, ics(b, t, _series(data, b)), {"Content-Type": "text/calendar; charset=utf-8",
                                     "Content-Disposition": 'attachment; filename="booking.ics"', "Content-Security-Policy": csp()}
         return 200, _manage_page(token, b, t, q, now), headers
     t = _type_by_token(data, token)
     if not t:
         return 404, _page("Not open", "<h1>This booking link isn't open</h1><p class=\"muted\">Ask the person who sent it for a new one.</p>"), headers
+    _embed_for(t, q.get("embed"))
+    headers["Content-Security-Policy"] = csp()
     tz = _zone(q.get("tz"), "")
     if not tz:   # pick the browser's zone, then come back; without scripts the host's zone is used
         script = ("var z;try{z=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){}"
@@ -472,10 +585,21 @@ def _form(t, q, length, tz, error) -> str:
             f' <a href="{E(_q(len=length, tz=tz))}">Change</a></p>'
             + (f'<p class="err">{E(error)}</p>' if error else "")
             + f'<input type="hidden" name="slot" value="{E(slot)}"><input type="hidden" name="len" value="{E(length)}">'
-            f'<input type="hidden" name="tz" value="{E(tz)}"><label class="hp">Leave empty <input name="website" tabindex="-1" autocomplete="off"></label>'
+            f'<input type="hidden" name="tz" value="{E(tz)}">{_keep()}<label class="hp">Leave empty <input name="website" tabindex="-1" autocomplete="off"></label>'
             f'<label for="name">Your name</label><input id="name" name="name" required maxlength="100" autocomplete="name" value="{E(q.get("name", ""))}">'
             f'<label for="email">Your email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{E(q.get("email", ""))}">'
-            f'{fields}<p><button class="go" type="submit">{"Ask to book" if t["confirm"] else "Book"}</button></p></form>')
+            f'{fields}{_repeat_field(t, q)}<p><button class="go" type="submit">{"Ask to book" if t["confirm"] else "Book"}</button></p></form>')
+
+
+def _repeat_field(t, q) -> str:
+    if t.get("repeat_max", 0) < 2:   # 1 means once, the same as no repeats
+        return ""
+    w, unit = t.get("repeat_weeks", 1), t.get("repeat_unit", "week")
+    every = f"every {unit}" if w == 1 else f"every {w} {unit}s"
+    pick = _int(q.get("repeat"), 1, t["repeat_max"], 1)
+    opts = "".join(f'<option value="{n}"{" selected" if n == pick else ""}>{"Just this once" if n == 1 else f"{n} times, {every}"}</option>'
+                   for n in range(1, t["repeat_max"] + 1))
+    return f'<label for="repeat">Repeat</label><select id="repeat" name="repeat">{opts}</select>'
 
 
 def _manage_page(token, b, t, q, now, note="") -> str:
@@ -483,7 +607,7 @@ def _manage_page(token, b, t, q, now, note="") -> str:
     start = _parse_iso(b["start"])
     state = {"confirmed": "Booked", "pending": "Asked: the host confirms it", "declined": "The host said no",
              "cancelled": "Cancelled"}.get(b["status"], b["status"])
-    loc = (t or {}).get("location", "")
+    loc = b.get("meet") or (t or {}).get("location", "")
     loc_html = ""
     if loc and b["status"] in ACTIVE:
         loc_html = (f'<p>Where: <a href="{E(loc)}" rel="noopener noreferrer">{E(loc)}</a></p>' if re.match(r"^https://", loc)
@@ -493,11 +617,19 @@ def _manage_page(token, b, t, q, now, note="") -> str:
            f'<p class="muted">For {E(b["name"])} &lt;{E(b["email"])}&gt;</p></div>')
     if note:
         out += f'<p class="err">{E(note)}</p>'
+    if b.get("series"):
+        rows = "".join(f'<li><a href="{E(_q(manage=x["secret"], tz=tz))}"{" aria-current=true" if x is b or x["id"] == b["id"] else ""}>'
+                       f'{E(_when(_parse_iso(x["start"]), tz))}</a> <span class="muted">{E({"cancelled": "cancelled", "declined": "declined", "pending": "waiting"}.get(x["status"], ""))}</span></li>'
+                       for x in _series(_load(), b))
+        out += f'<div class="card"><p><b>Repeats: {E(b.get("occurrence"))} of {E(b.get("of"))}</b></p><ul>{rows}</ul></div>'
     if b["status"] in ACTIVE:
         out += (f'<p class="card"><b>Keep this page\'s address.</b> No email is sent: this link is how you cancel or move '
                 f'the booking.</p><p class="row"><a class="btn" href="{E(_q(ics=b["secret"]))}">Add to my calendar</a></p>'
                 f'<form class="card" method="post"><input type="hidden" name="manage" value="{E(b["secret"])}">'
-                f'<input type="hidden" name="op" value="cancel"><button type="submit">Cancel the booking</button></form>')
+                f'<input type="hidden" name="op" value="cancel">{_keep()}<button type="submit">Cancel the booking</button></form>')
+        if b.get("series") and b.get("occurrence", 1) < b.get("of", 1):
+            out += (f'<form class="card" method="post"><input type="hidden" name="manage" value="{E(b["secret"])}">'
+                    f'<input type="hidden" name="op" value="cancel_series">{_keep()}<button type="submit">Cancel this one and the later ones</button></form>')
         if t and t.get("on") and _parse_iso(b["start"]) > now:
             data = _load()
             b_status, b["status"] = b["status"], "moving"
@@ -509,7 +641,7 @@ def _manage_page(token, b, t, q, now, note="") -> str:
             if slots:
                 out += ('<div class="card"><p><b>Move it to</b></p><div class="slots">' + "".join(
                     f'<form method="post" style="display:inline"><input type="hidden" name="manage" value="{E(b["secret"])}">'
-                    f'<input type="hidden" name="op" value="move"><input type="hidden" name="slot" value="{E(_iso(s))}">'
+                    f'<input type="hidden" name="op" value="move"><input type="hidden" name="slot" value="{E(_iso(s))}">{_keep()}'
                     f'<button type="submit">{E(_when(s, tz))}</button></form>' for s in slots) + "</div></div>")
     return _page(state, out)
 
@@ -519,6 +651,12 @@ def public_post(token: str, raw: bytes, now: datetime | None = None) -> tuple[in
     if len(raw) > 16384:
         return 413, _page("Too large", "<h1>That was too much to send</h1>"), headers
     form = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", errors="replace"), keep_blank_values=True).items()}
+    _EMBED.set(None)
+    if form.get("embed"):
+        data = _load()
+        bk = _booking_by_secret(data, form.get("manage")) if form.get("manage") else None
+        _embed_for(next((x for x in data["types"] if x.get("id") == bk["type_id"]), None) if bk else _type_by_token(data, token), True)
+        headers["Content-Security-Policy"] = csp()
     if form.get("manage"):
         try:
             b = manage(form["manage"], form.get("op"), form, now)
@@ -566,7 +704,8 @@ def state(now: datetime | None = None) -> dict:
     soon = sorted((b for b in data["bookings"] if _parse_iso(b["end"]) > now - timedelta(days=1)), key=lambda b: b["start"])
     past = sorted((b for b in data["bookings"] if _parse_iso(b["end"]) <= now - timedelta(days=1)), key=lambda b: b["start"], reverse=True)
     return {"types": [_public_type(t) for t in data["types"]], "upcoming": [_owner_booking(b) for b in soon[:200]],
-            "past": [_owner_booking(b) for b in past[:50]], "zones": sorted(_zones())}
+            "past": [_owner_booking(b) for b in past[:50]], "zones": sorted(_zones()),
+            "away": data["away"], "travel": data["travel"]}
 
 
 def handle(body, now: datetime | None = None) -> tuple[dict, int]:
@@ -597,6 +736,13 @@ def handle(body, now: datetime | None = None) -> tuple[dict, int]:
                         data["types"] = [x for x in data["types"] if x is not t]
                 _save(data)
             return ({"ok": True} if op == "delete_type" else {"ok": True, "type": _public_type(t)}), 200
+        if op in ("save_away", "save_travel"):            # time off and trips cover every event type
+            key = op[5:]
+            with _lock:
+                data = _load()
+                data[key] = _spans(body.get(key), key == "travel")
+                _save(data)
+            return {"ok": True, key: data[key]}, 200
         if op == "set_booking":
             want = body.get("status")
             if want not in ("confirmed", "declined", "cancelled"):

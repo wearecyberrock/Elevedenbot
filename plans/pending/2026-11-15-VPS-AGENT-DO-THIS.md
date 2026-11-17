@@ -1188,3 +1188,29 @@ Branch `darnell/helpdesk`, on top of step 68. No nginx change, no key, nothing t
 5. As that staff member, on the Wha Gwan page: open the bot and the conversation, **Refresh team access**. **Notes
    for you** lists the note; add one back and tell the owner. The owner's **@ n** goes up.
 6. On a phone (375 px), the card and the inbox have no sideways scroll.
+
+## 70. The booking pages, pass 2: Cal.com · assimilated (added 2026-11-17)
+Branch `darnell/booking2`, on top of step 69. No nginx change, no key, nothing to install.
+
+1. Pull, after step 69, and restart the World's server. `POST /api/world/booking` gains the ops `save_away` and
+   `save_travel`; the booker's page gains `repeat`, `embed=1` and the `cancel_series` op. Existing event types and
+   bookings load as before (no repeats, no video room, no embedding until the owner sets them).
+2. The World's cache is now `0.48.51`.
+3. `cd webui && ./scripts/test.sh tests/test_world_booking.py tests/test_world_plugins.py tests/test_world_handler_strings.py tests/test_plugin_objects.py -q`
+4. Check that nginx's `/book/` location still adds no `X-Frame-Options` (the page's own CSP decides who may frame
+   it): `curl -sI "https://<server>/book/<token>?embed=1"` shows `frame-ancestors 'self'` plus only the sites the
+   owner listed on that event type, and no `X-Frame-Options`.
+5. Check in the World, on the Cal.com card (expand it):
+   1. Open an event type. Set **Most times in a row** to 4, **Every how many** 1, **Weeks**, Video **A new Jitsi room
+      for each booking**, and list `https://example.com` under websites. **Save**, and switch the type on: the two
+      embed snippets show.
+   2. Under **Time off and trips**, add a time-off line for a weekday next week and a trip with another time zone.
+      A bad line (`not-a-date`) shows its error beside the box and keeps what you typed.
+   3. Open the link in a private window: the day off has no times; the trip days are shifted by the zone difference.
+      Book a time **3 times, every week** with your own email: the page lists the three times, each with its own
+      `meet.jit.si` room, and **Add to my calendar** gives three events.
+   4. On the card, the three bookings say "repeats: 1 of 3" and so on. On the booker's page for the second one,
+      **Cancel this one and the later ones** cancels the second and third only.
+   5. Paste the inline snippet into a page on one of the listed https sites (if the owner has one): the booking page
+      shows inside it. From any other site the browser refuses to frame it.
+6. On a phone (375 px), the card and the booking page have no sideways scroll.
