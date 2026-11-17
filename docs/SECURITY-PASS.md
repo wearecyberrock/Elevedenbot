@@ -37,8 +37,10 @@ from ending the string. `encodeURIComponent()` leaves the quote alone too.
 ### 2. In Auto, the desktop opened files and apps without asking (high)
 In Auto, only `shell` asked. But `open_path` hands the path to the system, and opening an `.app`, a `.command` or an
 `.exe` runs it.
-* **The fix:** `open_path` is now in `RISKY` (`components/assimilis-desktop/lib/link.js`), so it always asks. The
-  wording in the dialog and in the World's Devices settings changed to match.
+* **The fix:** `open_path` is now in `RISKY` (`components/assimilis-desktop/lib/link.js`), so it asks, even in Auto.
+  The wording in the dialog and in the World's Devices settings changed to match.
+* **Since 2026-11-17:** FULL AUTO runs it without asking, as it always did for commands. Darnell's final answers say
+  no prompt may break Full Auto. The rule now lives in `link.needsApproval` itself (mode `full`).
 * **Test:** `test/link.test.js`.
 
 ### 3. Older device tokens could act as any device (high)

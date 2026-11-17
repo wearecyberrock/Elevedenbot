@@ -1815,10 +1815,10 @@ async function linkHandle(msg, mode) {
     if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) notify('from VPS: ' + c.value);
     return report('done', 'Received.');
   }
-  if (mode !== 'full' && link.needsApproval(msg.kind, mode)) {
+  if (link.needsApproval(msg.kind, mode)) {                            // FULL AUTO ('full') never asks
     const r = await dialog.showMessageBox({
       type: msg.kind === 'shell' ? 'warning' : 'question', title: 'Assimilis', noLink: true,
-      message: link.describe(msg, c.value), detail: mode === 'auto' ? 'Opening files and apps and running commands always ask, even in Auto.' : 'Ask mode: nothing runs without your OK.',
+      message: link.describe(msg, c.value), detail: mode === 'auto' ? 'Opening files and apps and running commands ask in Auto. FULL AUTO runs them without asking.' : 'Ask mode: nothing runs without your OK.',
       buttons: ['Allow', 'Decline'], defaultId: 1, cancelId: 1
     });
     if (r.response !== 0) return report('declined', 'Declined on ' + os.hostname() + '.');

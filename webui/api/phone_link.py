@@ -12,8 +12,12 @@ iPhone Shortcuts) is the other half; it is not in this change.
   not paired, revoked or unknown is refused.
 * **Each capability is off by default.** The phone reports what its owner switched on in its own settings; the World
   can switch one off but never on.
-* **High-risk actions always wait for the owner.** Every send, call, payment, delete or post is marked
-  `confirm: true`, so the phone shows the exact action and waits. Full Auto and Auto mode never change this.
+* **High-risk actions wait for the owner, unless the phone's own Full Auto is on.** Every send, call, payment,
+  delete or post is marked `confirm: true`, so the phone shows the exact action and waits. Full Auto on the phone
+  (Darnell's final answers, 2026-11-17) is off until the owner switches it on at the phone itself, and the phone must
+  be showing that the agent has access when it does. Once on, those actions run without the phone's yes; each is
+  still marked high-risk in the command and in the audit log. The World, the kill switch and unpairing can switch it
+  off, never on. Full Auto in the World or on a desktop never reaches a phone.
 * **Everything is audited.** Each pairing, action, result, change and stop is appended to `audit.jsonl`.
 * **Kill switch.** One call from the World, the desktop or the phone cuts the agent's access at once and drops
   waiting commands; only the phone can turn it back on.
@@ -53,7 +57,7 @@ MAX_ARGS = 8_000
 MAX_RESULT = 20_000
 AUDIT_KEEP = 5_000
 INFO = b"assimilis-phone-link v1"
-PHONE_OPS = {"poll", "result", "caps", "kill", "resume", "confirm"}
+PHONE_OPS = {"poll", "result", "caps", "kill", "resume", "confirm", "full_auto"}
 _LOCK = threading.RLock()
 
 
@@ -200,8 +204,8 @@ def offer(body: dict) -> tuple[dict, int]:
 
 def list_phones(_body=None) -> tuple[dict, int]:
     phones = _read("phones.json", {})
-    view = [{k: p.get(k) for k in ("id", "label", "platform", "paired_at", "revoked", "killed", "caps", "seen",
-                                    "check_code")} for p in phones.values()]
+    keep = ("id", "label", "platform", "paired_at", "revoked", "killed", "full_auto", "caps", "seen", "check_code")
+    view = [{k: p.get(k) for k in keep} for p in phones.values()]
     return {"phones": sorted(view, key=lambda p: p.get("paired_at") or 0), "capabilities": list(CAPABILITIES),
             "high_risk": sorted(HIGH_RISK)}, 200
 
@@ -232,17 +236,25 @@ def act(body: dict, actor: str = "agent") -> tuple[dict, int]:
         waiting = _read("waiting.json", [])
         if len([m for m in waiting if m.get("phone") == pid]) >= MAX_WAITING:
             return {"error": "too many waiting actions"}, 429
-        confirm = needs_confirm(action)
+        # Only the phone's own Full Auto lowers the yes; nothing the caller sends can (a "confirm" or "mode" in the
+        # body is ignored).
+        high_risk = needs_confirm(action)
+        full_auto = bool(phone.get("full_auto"))
+        confirm = high_risk and not full_auto
         summary = str(body.get("summary") or f"{action.replace('_', ' ')} ({cap})")[:200]
         mid = "pm-" + secrets.token_hex(8)
-        payload = {"capability": cap, "action": action, "args": args, "confirm": confirm, "summary": summary}
+        payload = {"capability": cap, "action": action, "args": args, "confirm": confirm, "high_risk": high_risk,
+                   "full_auto": full_auto, "summary": summary}
         waiting.append({"id": mid, "phone": pid, "at": _now(), "box": seal(_key_for(phone), pid, mid, payload)})
         _write("waiting.json", waiting)
         results = _read("results.json", {})
-        results[mid] = {"phone": pid, "state": "waiting", "confirm": confirm, "summary": summary, "at": _now()}
+        results[mid] = {"phone": pid, "state": "waiting", "confirm": confirm, "high_risk": high_risk,
+                        "full_auto": full_auto, "summary": summary, "at": _now()}
         _write("results.json", results)
-    audit("act", pid, actor, f"{summary}{' [needs the owner on the phone]' if confirm else ''}")
-    return {"id": mid, "confirm": confirm, "state": "waiting"}, 200
+    tag = (" [needs the owner on the phone]" if confirm
+           else " [high-risk, run by the phone's Full Auto]" if high_risk else "")
+    audit("act", pid, actor, f"{summary}{tag}")
+    return {"id": mid, "confirm": confirm, "high_risk": high_risk, "full_auto": full_auto, "state": "waiting"}, 200
 
 
 def get_result(body: dict) -> tuple[dict, int]:
@@ -274,13 +286,28 @@ def set_cap_off(body: dict) -> tuple[dict, int]:
     return {"phone": pid, "caps": phones[pid]["caps"]}, 200
 
 
+def set_full_auto_off(body: dict) -> tuple[dict, int]:
+    """The World may switch a phone's Full Auto off, never on (that is done on the phone)."""
+    pid = str(body.get("phone") or "")
+    with _LOCK:
+        phones = _read("phones.json", {})
+        if pid not in phones:
+            return {"error": "no such phone"}, 404
+        was = bool(phones[pid].get("full_auto"))
+        phones[pid]["full_auto"] = False
+        _write("phones.json", phones)
+    if was:
+        audit("full_auto.off", pid, "owner", "high-risk actions wait for the owner's yes on the phone again")
+    return {"phone": pid, "full_auto": False}, 200
+
+
 def revoke(body: dict) -> tuple[dict, int]:
     pid = str(body.get("phone") or "")
     with _LOCK:
         phones = _read("phones.json", {})
         if pid not in phones:
             return {"error": "no such phone"}, 404
-        phones[pid].update({"revoked": True, "token": "", "killed": True})
+        phones[pid].update({"revoked": True, "token": "", "killed": True, "full_auto": False})
         _write("phones.json", phones)
         _write("waiting.json", [m for m in _read("waiting.json", []) if m.get("phone") != pid])
     audit("revoke", pid, "owner", "token revoked; the phone must pair again")
@@ -297,6 +324,7 @@ def kill(body: dict, actor: str = "owner", own_phone: str = "") -> tuple[dict, i
             return {"error": "no such phone"}, 404
         for pid in hit:
             phones[pid]["killed"] = True
+            phones[pid]["full_auto"] = False                          # turning back on never brings Full Auto back
         _write("phones.json", phones)
         _write("waiting.json", [m for m in _read("waiting.json", []) if m.get("phone") not in hit])
         results = _read("results.json", {})
@@ -348,7 +376,7 @@ def pair_complete(body: dict, oid: str, secret: str) -> tuple[dict, int]:
         phones = _read("phones.json", {})
         phones[pid] = {"id": pid, "label": o.get("label") or "My phone", "offer": oid, "public_key": _b64(phone_public),
                        "token": _hash(token), "platform": platform if platform in ("android", "ios") else "android",
-                       "paired_at": _now(), "revoked": False, "killed": False,
+                       "paired_at": _now(), "revoked": False, "killed": False, "full_auto": False,
                        "caps": {c: False for c in CAPABILITIES}, "check_code": check_code(core_public, phone_public)}
         _write("phones.json", phones)
     audit("pair", pid, "phone", f"paired {phones[pid]['label']} ({phones[pid]['platform']}); every capability off")
@@ -369,6 +397,8 @@ def _phone_handle(op: str, body: dict, phone: dict) -> tuple[dict, int]:
     pid = phone["id"]
     if op == "kill":
         return kill(body, actor="phone", own_phone=pid)
+    if op == "full_auto":
+        return _phone_full_auto(pid, body)
     with _LOCK:
         phones = _read("phones.json", {})
         me = phones.get(pid) or {}
@@ -389,13 +419,37 @@ def _phone_handle(op: str, body: dict, phone: dict) -> tuple[dict, int]:
         return {"caps": me["caps"]}, 200
     if op == "poll":
         if me.get("killed"):
-            return {"killed": True, "messages": []}, 200
+            return {"killed": True, "full_auto": False, "messages": []}, 200
         mine = [m for m in _read("waiting.json", []) if m.get("phone") == pid]
-        return {"killed": False, "messages": [{"id": m["id"], "box": m["box"]} for m in mine]}, 200
+        # While the agent has access the phone must show it, in every mode.
+        return {"killed": False, "full_auto": bool(me.get("full_auto")), "show_access_notice": True,
+                "messages": [{"id": m["id"], "box": m["box"]} for m in mine]}, 200
     if op in ("result", "confirm"):
         with _LOCK:
             return _phone_result(pid, me, body)
     return {"error": "Unknown op"}, 400
+
+
+def _phone_full_auto(pid: str, body: dict) -> tuple[dict, int]:
+    """The phone switches its own Full Auto on or off. On needs a live phone that says its access notice is showing."""
+    on = body.get("on") is True
+    with _LOCK:
+        phones = _read("phones.json", {})
+        me = phones.get(pid) or {}
+        if on and me.get("killed"):
+            return {"error": "the kill switch is on; turn the agent back on first"}, 423
+        if on and body.get("notice") is not True:
+            return {"error": "the phone must show that the agent has access before Full Auto goes on"}, 409
+        was = bool(me.get("full_auto"))
+        me["full_auto"] = on
+        me["seen"] = _now()
+        phones[pid] = me
+        _write("phones.json", phones)
+    if on != was:
+        audit("full_auto.on" if on else "full_auto.off", pid, "owner on the phone",
+              "sends, calls, payments, deletes and posts run without asking" if on
+              else "high-risk actions wait for the owner's yes again")
+    return {"full_auto": on}, 200
 
 
 def _phone_result(pid: str, me: dict, body: dict) -> tuple[dict, int]:
@@ -430,7 +484,7 @@ def _phone_result(pid: str, me: dict, body: dict) -> tuple[dict, int]:
 
 
 OWNER_OPS = {"offer": offer, "list": list_phones, "act": act, "result_get": get_result, "cap_off": set_cap_off,
-             "revoke": revoke, "kill": kill}
+             "full_auto_off": set_full_auto_off, "revoke": revoke, "kill": kill}
 
 
 def handle(body, bearer: str = "", owner: bool = False, device: dict | None = None) -> tuple[dict, int]:

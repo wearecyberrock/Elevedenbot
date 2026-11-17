@@ -13,6 +13,14 @@ test('Ask mode asks for everything; Auto still asks before running a program', (
   assert.equal(link.needsApproval('status', undefined), true);          // unknown mode = Ask
 });
 
+test('FULL AUTO asks for nothing, opening files and apps included (the final answers, 2026-11-17)', () => {
+  for (const k of link.KINDS) assert.equal(link.needsApproval(k, 'full'), false, k);
+  assert.equal(link.needsApproval('open_path', 'full'), false);
+  assert.equal(link.needsApproval('open_path', 'auto'), true);          // Auto alone still asks
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /linkHandle\(msg, fullAuto\(\) \? 'full' : res\.mode\)/);  // this computer's or the World's
+});
+
 test('only web and mail links open; empty or odd commands are refused', () => {
   assert.deepEqual(link.check({ kind: 'open_url', payload: { url: 'https://youtube.com' } }), { ok: true, value: 'https://youtube.com/' });
   for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'ms-settings:', 'not a url']) {
@@ -38,7 +46,7 @@ test('the desktop polls /api/device-link over HTTPS with a device token, handles
   assert.match(main, /authorization: 'Bearer ' \+ token/);
   assert.match(main, /role: 'vps-in', label: 'from VPS'/);
   assert.match(main, /role: 'vps-out', label: 'to VPS'/);
-  assert.match(main, /if \(mode !== 'full' && link\.needsApproval\(msg\.kind, mode\)\) \{\s*const r = await dialog\.showMessageBox/);   // Full Auto skips the dialog
+  assert.match(main, /if \(link\.needsApproval\(msg\.kind, mode\)\) \{[^\n]*\n\s*const r = await dialog\.showMessageBox/);   // Full Auto skips the dialog
   assert.match(main, /buttons: \['Allow', 'Decline'\], defaultId: 1, cancelId: 1/);   // Decline is the default
   assert.match(main, /exec\(value, \{ timeout: 60000/);
 });

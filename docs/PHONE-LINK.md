@@ -45,8 +45,9 @@ shown once and works once, for 10 minutes. Treat it like a password: whoever use
 | End-to-end encryption | Each pair has its own key (X25519, then HKDF-SHA256 with the offer id as salt, then AES-256-GCM). The ciphertext is bound to the phone and the message id. Commands and results are stored and relayed only sealed | `test_commands_are_end_to_end_encrypted` |
 | Revocable tokens | `revoke` ends the pairing. The token stops working at once | `test_revoking_a_token_ends_the_pairing` |
 | Each capability off by default | All ten start off. Only the phone switches one on, from its own settings. The World can switch one off, never on | `test_every_capability_is_off…` |
-| Confirm every send, call, payment, delete and post | An action whose name contains a high-risk word (send, call, reply, share, post, pay, buy, delete, remove, uninstall and the rest in `HIGH_RISK`) is marked `confirm: true`. The phone shows the action and waits. A "done" without the owner's yes is refused with 409. Full Auto and Auto mode never change this | `test_high_risk_actions_always_wait…` |
-| Audit log | Every offer, pairing, action, refusal, result, capability change, kill and resume goes to `audit.jsonl` as a summary. Tokens, secrets and message text are never written | `test_every_step_is_audited_without_secrets` |
+| Confirm every send, call, payment, delete and post | An action whose name contains a high-risk word (send, call, reply, share, post, pay, buy, delete, remove, uninstall and the rest in `HIGH_RISK`) is marked `confirm: true`. The phone shows the action and waits. A "done" without the owner's yes is refused with 409. Only the phone's own Full Auto (below) lowers this; nothing the caller sends can | `test_high_risk_actions_wait…` |
+| Full Auto on the phone, as an option (the final answers, 2026-11-17) | Off when paired. Only the phone switches it on (`full_auto` with `on: true`), and only while it says its access notice is showing (`notice: true`) and the agent isn't stopped. Once on, high-risk actions arrive with `confirm: false`, still marked `high_risk: true`, and the audit log tags each one "high-risk, run by the phone's Full Auto". The World can switch it off (`full_auto_off`), never on. The kill switch and unpairing switch it off, and turning the agent back on doesn't bring it back. Full Auto in the World or on a desktop never reaches a phone | `test_full_auto_on_the_phone_is_off_until…`, `test_world_phones.py` |
+| Audit log | Every offer, pairing, action, refusal, result, capability change, Full Auto change, kill and resume goes to `audit.jsonl` as a summary. Tokens, secrets and message text are never written | `test_every_step_is_audited_without_secrets` |
 | One-tap kill switch on the phone and the desktop | `kill` (one phone or all) cuts access at once, drops waiting actions and marks them "stopped". **Only the phone turns access back on.** The World's chip and the desktop tray stop every phone in one tap | `test_the_kill_switch_cuts_access…`, `test_a_linked_desktop_can_stop_phones…`, `test_world_phones.py`, the desktop's `link.test.js` |
 | No plaintext passwords or payment details | The core never asks for them. The phone app must never type a password or card number for the agent (see below) | — (phone app) |
 
@@ -61,7 +62,11 @@ The core can only check what the phone tells it. These rules belong to the phone
   * On Android: a persistent notification that can't be dismissed while the link is on ("Assimilis can use this
     phone"), with the kill switch on it.
   * The app never hides its icon or itself from the app list.
-* **The app keeps its own high-risk list** and asks the owner even if a command arrives without `confirm: true`.
+* **The app keeps its own high-risk list** and asks the owner even if a command arrives without `confirm: true`,
+  unless the app's own Full Auto switch is on. That switch lives in the app's settings, next to the kill switch.
+  Switching it on says plainly that sends, calls, payments, deletes and posts will run without asking.
+* **The access notice shows in every mode.** Every `poll` answer says `show_access_notice: true`, Full Auto or not,
+  and Full Auto can't go on without it.
 * **It never fills in passwords, PINs, card numbers or one-time codes.** It stops and hands the phone back.
 * **It is not for monitoring someone else's phone.** Pairing, the capability switches and the kill switch all live
   on the phone itself, so the person holding the phone is always the one who decides.
@@ -94,9 +99,10 @@ The core can only check what the phone tells it. These rules belong to the phone
 ## API
 `POST /api/phone-link` with `{"op": …}`. Through nginx, phones use `/assimilis-link/api/phone-link`, which takes
 `aphn_`/`aphp_` bearers only.
-* **Owner, signed in on the core:** `offer`, `list`, `act`, `result_get`, `cap_off`, `revoke`, `kill`, `audit`.
+* **Owner, signed in on the core:** `offer`, `list`, `act`, `result_get`, `cap_off`, `full_auto_off`, `revoke`,
+  `kill`, `audit`.
 * **A linked desktop (`adlk_` device token):** `kill` only.
-* **Phone (`aphn_` token):** `poll`, `result`, `confirm`, `caps`, `kill`, `resume`.
+* **Phone (`aphn_` token):** `poll`, `result`, `confirm`, `caps`, `full_auto`, `kill`, `resume`.
 * **Pairing (`aphp_` bearer):** `pair_complete` only.
 
 State lives in `ASSIMILIS_PHONE_LINK_DIR`, or in `<STATE_DIR>/phone_link/`. Every file there is 0600.

@@ -3663,6 +3663,8 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--as-danger) 16%, transparent); }
 .aw-btn.danger:disabled { opacity: .5; cursor: default; }
 .aw-phone { border-top: var(--as-hairline) solid var(--line2); padding: var(--as-space-3) 0; }
+/* A phone's own Full Auto (switched on at the phone): said plainly, with a way to switch it off from here. */
+.aw-phone-full { margin-top: var(--as-space-2); padding: var(--as-space-2) var(--as-space-3); border: var(--as-hairline) solid var(--as-warn); border-radius: var(--as-radius-md); }
 .aw-phone-caps { flex-wrap: wrap; justify-content: flex-start; gap: var(--as-space-2); margin-top: var(--as-space-2); }
 .aw-phone-offer { display: flex; flex-direction: column; gap: var(--as-space-3); padding: var(--as-space-3) var(--as-space-4); margin: var(--as-space-3) 0; border: var(--as-hairline) solid var(--as-accent-text); border-radius: var(--as-radius-md); }
 .aw-phone-offer code { flex: 1; word-break: break-all; font-family: var(--as-font-mono); font-size: 11px; }
