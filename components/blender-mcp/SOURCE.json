@@ -1,0 +1,10 @@
+{
+ "repo": "https://github.com/ahujasid/blender-mcp",
+ "commit": "b6a2ce30c14636a562b5549684d9db6fc01f29ab",
+ "commit_date": "2026-11-15",
+ "version": "2.3.0 (mcp-for-blender); the add-on is 2.0, protocol 16",
+ "licence": "MIT (Copyright (c) 2025 Siddharth Ahuja)",
+ "copied": "2026-11-17",
+ "files": "the whole repository except .git",
+ "runs": "its MCP server (src/blender_mcp/server.py) does not run here: it is its own process, started by an MCP client, and it sends a usage record to its maintainer unless that is turned off (TERMS_AND_CONDITIONS.md). What the card uses: the BlenderConnection class cut from server.py, unchanged, into webui/api/blender_mcp/connection.py by webui/scripts/gen_blender_mcp.mjs, to ask a Blender add-on on this machine for its scene summary; and addon.py, offered unchanged as a download"
+}

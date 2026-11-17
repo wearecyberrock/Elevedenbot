@@ -3052,6 +3052,8 @@ label.aw-cmd-icon { cursor: pointer; }
 .nod-pick { flex: 1; min-width: 0; }
 .nod-guide > summary { cursor: pointer; font-size: 0.85em; color: var(--muted); }
 .nod-text { max-height: 240px; overflow: auto; font-size: 0.86em; padding: 6px 2px; }
+/* Blender (Blender MCP · assimilated) */
+.bl-steps { margin: 6px 0 2px; padding-left: 20px; font-size: 0.88em; line-height: 1.5; display: flex; flex-direction: column; gap: 2px; }
 /* Routing (OmniRoute · assimilated) */
 .or-entry { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); min-width: 0; }
 .or-entry details summary { cursor: pointer; font-size: 0.8em; color: var(--muted); }
