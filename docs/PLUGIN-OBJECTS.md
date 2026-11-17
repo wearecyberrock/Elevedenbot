@@ -197,6 +197,39 @@ starts a paid run.
   * the password page.
 * **Cap is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
 
+### Projects (OpenProject · assimilated)
+* **What it is:** the planning layer, in the OpenProject card (`webui/api/world_projects.py`, `POST /api/world/projects`,
+  and `PLUG_NATIVE.projects`). It is separate from the agents' kanban (`webui/api/kanban_bridge.py`), which stays the
+  agents' own task queue and has no dates or links.
+* **Projects and sub-projects**, each with its working weekdays, days off (holidays), an hour budget, an hourly rate
+  and a currency.
+* **Work packages:** task, feature, bug or milestone, with status, priority, who, start, length in working days, an
+  estimate in hours, a version, a sprint, a parent, and notes.
+* **Links and scheduling:**
+  * "Starts after" links one package to another, with a lag in working days. A link that would make a loop is
+    refused.
+  * Every change and every link reschedules at once: a package that would start before what it follows has
+    finished moves to the first working day it can start. Nothing moves earlier, and "Keep my dates" pins a package.
+  * The critical path is worked out by the critical path method; each package's slack is in the state.
+* **Views:**
+  * **List**, with the critical path marked;
+  * **Gantt**: bars by day, days off shaded, milestones as diamonds, link arrows and a today line;
+  * **Team**: the planner, a band per person with their open work;
+  * **Calendar**: a month;
+  * **Board**: columns by status, for every package or one sprint;
+  * **Sprints**: the backlog, "Add to sprint", and the burndown with its ideal line;
+  * **Roadmap**: versions with their progress;
+  * **Time**: log hours, a weekly timesheet per person, and hours and cost against the budget;
+  * **All projects**: progress, late work, the next milestone, dates and hours for each project.
+* **Export CSV** of a project's packages. A cell that looks like a formula is made text, so a spreadsheet won't run it.
+* **For the agents:** the card's report lists the project's packages, their dates and which are critical.
+* **Not here:** meetings, wikis and forums per project; attachments; notifications; members and roles per project;
+  "blocks", "relates to" and "duplicates" links; cost types; PDF export; GitHub and GitLab links.
+* **Checked:** the tests (14), then in the built-in browser on a scratch server running the real module with example
+  data: every view, an edit that rescheduled two followers, a time entry in the timesheet, and the phone width (no
+  sideways scroll; the Gantt scrolls inside its box).
+* **OpenProject is GPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in

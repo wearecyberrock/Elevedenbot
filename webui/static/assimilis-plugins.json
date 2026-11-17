@@ -63,9 +63,10 @@
       "id": "openproject", "software": "OpenProject", "name": "OpenProject · assimilated", "repo": "https://github.com/opf/openproject",
       "licence": "GPL-3.0", "comes_in": "plugin", "replaces": "Asana", "runs": "either",
       "tagline": "Tasks, projects, boards, Gantt charts and time tracking",
-      "does": ["Tasks and boards", "Gantt charts", "Time and costs"],
-      "glyph": "board", "color": "#e0a43a",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8080" }
+      "does": ["Gantt charts with links and the critical path", "Sprints, backlog and burndown", "Time against a budget"],
+      "glyph": "board", "color": "#e0a43a", "native": "projects",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8080" },
+      "licence_note": "OpenProject is GPL-3.0, so none of its code is in Assimilis. Its Assimilis version (work packages, Gantt with links and the critical path, sprints, roadmap, time and budget) is our own code; boards across projects, reports, wikis, forums and its own sign-in are in the original."
     },
     {
       "id": "calcom", "software": "Cal.com", "name": "Cal.com · assimilated", "repo": "https://github.com/calcom/cal.com",

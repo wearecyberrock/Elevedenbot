@@ -29,17 +29,17 @@ guessed." This is that table. It is the starting count; each change that moves a
 | openseo | Semrush | MIT | code in | 1 | 5 | 16 | 22 | **16%** | 16.3 |
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite, or plugin | 2 | 14 | 8 | 24 | **37%** | 12.6 |
 | OpenWhispr | Wispr Flow | MIT | code in | 5 | 7 | 9 | 21 | **40%** | 10.4 |
-| OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 2 | 10 | 14 | 26 | **26%** | 16.4 |
+| OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 10 | 11 | 5 | 26 | **59%** | 7.9 |
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
-| **All ten** | | | | **60** | **79** | **91** | **230** | **43%** | |
+| **All ten** | | | | **68** | **80** | **82** | **230** | **46%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
-**Worst gap first:** openseo (16%), OpenProject and VoiceStudio (26%), AppFlowy (37%), OpenWhispr (40%),
-Open Higgsfield (42%), Chatwoot (44%), Cal.com (47%), Cap (68%), Roamies (82%).
+**Worst gap first:** openseo (16%), VoiceStudio (26%), AppFlowy (37%), OpenWhispr (40%), Open Higgsfield (42%),
+Chatwoot (44%), Cal.com (47%), OpenProject (59%), Cap (68%), Roamies (82%).
 
 ## What the count corrected
 * **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
@@ -345,36 +345,38 @@ Where Assimilis does this today: the agent task board is `webui/api/kanban_bridg
 
 | # | Function | Status | In Assimilis (file:line) / what's missing |
 |---|---|---|---|
-| 1 | Work packages: create and edit tasks, bugs, features with status, priority, assignee, description | partial | `webui/api/kanban_bridge.py:347` (create: title, body, assignee, tenant, priority, parents), `:380` (patch). Missing: types (bug, feature, milestone), start and due dates, estimates, percent done, version. |
-| 2 | Parent/child and task relations (blocks, follows, precedes) | partial | `kanban_bridge.py:506` (`_link_tasks_payload`, parent-child links), `:182` link counts. Missing: relation types, lags, relation display on the World board. |
+| 1 | Work packages: create and edit tasks, bugs, features with status, priority, assignee, description | done | `webui/api/world_projects.py:444` (`package_save`: task, feature, bug or milestone; status, priority, assignee, start, working days, estimate, version, sprint, parent, notes), edited in the projects card (`assimilis-notes.js:9203`, `projPkgEditor`). |
+| 2 | Parent/child and task relations (blocks, follows, precedes) | partial | `world_projects.py:506` (`link`: follows and precedes with a lag in working days; loops refused, `:250`), parent and child (`:444`); drawn on the Gantt (`assimilis-notes.js:9028`). Missing: "blocks", "relates to" and "duplicates". |
 | 3 | Comments and activity history on a work package | partial | `kanban_bridge.py:490` (comment), `:533` (detail with comments, events, runs), `:550` events, `:1084` live SSE. The World `board` card (`assimilis-notes.js:7149-7153`) shows no comments. |
 | 4 | Agile boards (Kanban) with status columns and moving cards | partial | `assimilis-notes.js:7088-7098` and `:7149`: six fixed columns (`BOARD_COLUMNS` `:7034`), move by drop-down; server columns `kanban_bridge.py:32`. Missing: drag and drop, assignee/version/subproject boards, custom columns. |
 | 5 | Several boards, create/rename/delete/switch | done | `kanban_bridge.py:830` (list), `:868` (create), `:911` (update), `:947` (delete), `:985` (switch); `assimilis-notes.js:7089` (`boardId`). |
-| 6 | Gantt chart with bars, dependencies and critical path | missing | Nothing (grep gantt/milestone/sprint over `webui/api`, `assimilis-notes.js`, `controlplane`, `components`: no code). |
-| 7 | Scheduling: automatic rescheduling, milestones, working days | missing | No dates on tasks (`kanban_bridge.py:347-373` has no date fields). |
-| 8 | Projects, sub-projects and portfolios | missing | No project entity. Canvases and sub-canvases (`assimilis-notes.js:13200`) are layouts, not projects. |
-| 9 | Time tracking (log hours on a work package, timesheets) | missing | No time entries in the repo. |
-| 10 | Cost reporting and budgets | missing | Not tied to tasks. (Records objects can sum money fields: `assimilis-notes.js:7203-7215`, general business records only.) |
-| 11 | Product roadmap, versions and release planning | missing | None. |
-| 12 | Scrum: backlog, sprints, task board per sprint, burndown | missing | None. |
+| 6 | Gantt chart with bars, dependencies and critical path | done | `assimilis-notes.js:9028` (`projGanttHtml`: bars by day, days off shaded, milestones, link arrows, today line); critical path by the critical path method, `world_projects.py:288`. |
+| 7 | Scheduling: automatic rescheduling, milestones, working days | done | `world_projects.py:265` (`schedule`: followers move after what they follow, never earlier; runs after every change and link, `:604`); "Keep my dates" (manual) packages stay put; working weekdays and days off per project (`:147`). |
+| 8 | Projects, sub-projects and portfolios | done | `world_projects.py:395` (`project_save`, parent projects, loops refused); the "All projects" view (`assimilis-notes.js:9190`): progress, late work, next milestone, dates and hours per project, from `derived` (`world_projects.py:349`). |
+| 9 | Time tracking (log hours on a work package, timesheets) | done | `world_projects.py:558` (`time_log`: package, day, hours, who, note); the Time view logs and lists them, with a weekly timesheet per person (`assimilis-notes.js:9158`, `:9176`). |
+| 10 | Cost reporting and budgets | partial | An hour budget and an hourly rate per project: hours logged, estimated, % of budget used and the cost (`world_projects.py:349`, shown at `assimilis-notes.js:9158`). Missing: cost types, material costs and cost reports. |
+| 11 | Product roadmap, versions and release planning | done | Versions with a due date and status (`world_projects.py:525`); the Roadmap view shows each version's progress and its work packages (`assimilis-notes.js:9144`). |
+| 12 | Scrum: backlog, sprints, task board per sprint, burndown | done | Sprints (`world_projects.py:525`), burndown by day with the ideal line (`:333`); the Sprints view has the backlog, "Add to sprint" and the burndown chart (`assimilis-notes.js:9126`, `:9112`); the Board shows one sprint's packages by status (`:9100`). |
 | 13 | Wiki pages per project | partial | Note object with books, sections, pages: `assimilis-notes.js:15821`. Missing: wiki tree, page history, per-project scope. |
 | 14 | Forums and news | missing | None. |
 | 15 | Meeting agendas and minutes | missing | None. |
 | 16 | Filter, sort, group and save work package views | partial | `kanban_bridge.py:206-264` (filter by tenant, assignee, include archived), `:660` assignee list. Missing: saved queries, sort, group-by, field filters. |
 | 17 | Custom fields on work packages | partial | Custom schema exists for records objects (`assimilis-notes.js:7191-7193`), not for kanban tasks. |
 | 18 | Roles, permissions and members per project | partial | Roles admin/client/staff `controlplane/accounts_cli.py:22`; positions with access per collection `assimilis-notes.js:8549`. Not per project or per board. |
-| 19 | Calendar and team planner views | missing | None. |
+| 19 | Calendar and team planner views | done | Month calendar (`assimilis-notes.js:9079`); the Team view is the planner: a band per person with their open work on the days it runs (`:9028`, `team`). |
 | 20 | Bulk edit of work packages | partial | `kanban_bridge.py:700` (`_bulk_tasks_payload`: status, assignee, priority, archive on many ids). The World board has no multi-select (`assimilis-notes.js:7149`). |
 | 21 | REST API for work packages | done | `kanban_bridge.py:1183-1342` (GET/POST/PATCH/DELETE under `/api/kanban/*`, tasks, links, comments, boards, bulk, stats `:641`, events). |
 | 22 | Integrations: GitHub, GitLab, Nextcloud/file storage | missing | No GitHub or GitLab link to tasks (only env-token handling in `webui/api/config.py:2281`). |
-| 23 | Export work package lists (Excel, CSV, PDF) | missing | Generic Excel op exists (`assimilis-notes.js:19261`), not wired to tasks. |
+| 23 | Export work package lists (Excel, CSV, PDF) | partial | CSV that opens in Excel, with formula-looking cells made text (`world_projects.py:581`, "Export CSV" `assimilis-notes.js:9307`). Missing: PDF, and a real .xlsx. |
 | 24 | Attachments on work packages | missing | No attachments on kanban tasks. |
 | 25 | Project overview with dashboards and widgets | partial | `kanban_bridge.py:641` (`_stats_payload`: counts by status and assignee); Main Object deck `webui/api/main_object.py:20-32`. Missing: configurable widgets per project, charts of work package data. |
 | 26 | Notifications and reminders on work package changes | missing | Task events stream to the page (`kanban_bridge.py:1084`) but nothing notifies a person; Automation object (`assimilis-notes.js:12444`) is not tied to tasks. |
 
-**Count:** done 2 · partial 10 · missing 14 · total 26 · **score 26%** ((2 + 5) / 26 = 26.9%, rounded down)
+**Count:** done 10 · partial 11 · missing 5 · total 26 · **score 59%** ((10 + 5.5) / 26 = 59.6%, rounded down). It was 26% before the projects card (2026-11-17).
 
-**Biggest gaps** (most missed first): (1) Gantt, scheduling and dates on tasks (rows 6, 7); (2) time tracking and costs (9, 10); (3) projects and sub-projects, with members per project (8, 18); (4) saved filters, sort and group of work packages (16); (5) sprints, backlog and roadmap (11, 12).
+**The projects card** (OpenProject · assimilated, our own code, `webui/api/world_projects.py` and `PLUG_NATIVE.projects`) is separate from the agents' kanban (`kanban_bridge.py`), which stays the agents' task queue with no dates or links. Rows 3, 4, 5, 16, 17, 18, 20, 21 and 25 still count the kanban, as before.
+
+**Biggest gaps** (most missed first): (1) meetings, forums and wikis per project (rows 13, 14, 15); (2) attachments, notifications and the GitHub/GitLab links (24, 26, 22); (3) members and roles per project (18); (4) saved filters, sort and group (16); (5) cost types and PDF export (10, 23).
 **Plugin card:** `webui/static/assimilis-plugins.json` id `openproject` ("OpenProject · assimilated", plugin, GPL-3.0) opens OpenProject's own web page when the owner types the address of an instance they run (hint: Docker, usually http://localhost:8080). Nothing was run here, so it is not counted.
 
 ### Cal.com (calcom/cal.com)

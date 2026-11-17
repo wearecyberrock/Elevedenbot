@@ -1065,3 +1065,15 @@ Branch `darnell/seo-ai-answers`, on top of step 62. No nginx change, no new pack
    3. It reads "Asking 1 of 2…", then shows the scores and the answers. The model is billed as usual for two short
       answers.
 
+## 64. Projects: OpenProject · assimilated (added 2026-11-17)
+Branch `darnell/projects`, on top of step 63. No nginx change, no new package, no key.
+
+1. Pull, after step 63, and restart the World's server. It adds `POST /api/world/projects`, behind sign-in and the
+   CSRF check like the other World routes. Its data is `assimilis-projects.json` in the state folder.
+2. The World's cache is now `0.48.45`.
+3. `cd webui && ./scripts/test.sh tests/test_world_projects.py tests/test_world_plugins.py -q`
+4. Check:
+   1. Add the OpenProject card. Press **+ Project**, name it and save.
+   2. Add two work packages with start dates. Open the second, pick the first under **Starts after**, and press
+      **Add**. The second moves after the first, and a message says so.
+   3. Open **Gantt**: both bars, the link arrow, and the critical path in the warning colour.
