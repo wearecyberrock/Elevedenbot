@@ -1264,6 +1264,13 @@ def check_auth(handler, parsed) -> bool:
             if token_info:
                 handler._device_link_token = token_info
                 return True
+    if parsed.path == '/api/phone-link':
+        # A paired phone's own token, or the one-time pairing bearer from a live offer (DAOP 6.4). Never the owner.
+        from api import device_link, phone_link
+        raw_bearer = device_link.bearer_token_from_headers(getattr(handler, 'headers', None))
+        if raw_bearer and phone_link.bearer_ok(raw_bearer):
+            handler._phone_link_bearer = raw_bearer
+            return True
     # Not authorized
     if parsed.path.startswith('/api/'):
         body = b'{"error":"Authentication required"}'
