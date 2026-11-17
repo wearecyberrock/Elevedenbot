@@ -70,6 +70,18 @@ def test_the_running_files_are_open_notebook_s_own_and_unchanged():
     assert "Copyright (c) 2024 Luis Novo" in (up / "LICENSE").read_text()
 
 
+def test_the_card_s_files_load_with_only_the_standard_library():
+    """-S leaves out every installed package, so what loads here is Open Notebook's files and the copies under them."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from api import open_notebook as on; "
+            "print(len(on.chunk_text('Tides rise and fall. ' * 300)), len(on.default_transformations()), "
+            "'cognitive study' in on.render('chat/system', notebook=None, context='x'))")
+    done = subprocess.run([sys.executable, "-S", "-c", code, str(Path(__file__).resolve().parents[1])],
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-2000:]
+    chunks, transformations, rendered = done.stdout.split()
+    assert int(chunks) >= 1 and transformations == "6" and rendered == "True"
+
+
 def test_open_notebook_s_own_chunking_tests_pass_against_the_copy():
     env = dict(os.environ, PYTHONPATH=str(WEBUI))
     r = subprocess.run([sys.executable, "-m", "pytest", "api/open_notebook/upstream/test_chunking.py", "-p",

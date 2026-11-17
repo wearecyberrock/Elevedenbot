@@ -12,9 +12,10 @@ The whole repository is in `components/open-notebook/`. The files the notebook c
   * its default transformations and podcast profiles (`database/migrations/5.surrealql`, `7.surrealql`), read from
     the migration files themselves.
 
-What they need comes in as source too (`vendor/`, each with its licence): Jinja2 3.1.6 and MarkupSafe 3.0.2 (BSD-3)
-and langchain-text-splitters (MIT, commit 4a188759dd52). Where a library is installed already, the installed one is
-used. Three small stand-ins are ours (`shims/`): loguru's `logger`, and the four names the splitters take from
+What they need comes in as source too (`vendor/`, each with its licence): Jinja2 3.1.6 and MarkupSafe 3.0.2 (BSD-3),
+langchain-text-splitters (MIT, commit 4a188759dd52) and typing_extensions 4.16.0 (PSF-2.0, for the splitters'
+`override`), so they load with nothing but Python's standard library. Where a library is installed already, the
+installed one is used. Three small stand-ins are ours (`shims/`): loguru's `logger`, and the four names the splitters take from
 langchain_core. Open Notebook's `config.py` makes `./data` folders where it starts, so a stand-in gives its one
 setting the splitters need (the tiktoken cache folder) without making any.
 
