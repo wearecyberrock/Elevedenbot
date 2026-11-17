@@ -71,10 +71,10 @@
       "id": "calcom", "software": "Cal.com", "name": "Cal.com · assimilated", "repo": "https://github.com/calcom/cal.com",
       "licence": "MIT", "comes_in": "code", "replaces": "Calendly", "runs": "either",
       "tagline": "Booking pages and scheduling",
-      "does": ["Booking pages", "Calendar sync", "Team scheduling"],
-      "glyph": "history", "color": "#d4b483",
+      "does": ["Booking pages with your own hours", "Limits, buffers and group events", "Bookers cancel or move from their link"],
+      "glyph": "history", "color": "#d4b483", "native": "booking",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:3000" },
-      "licence_note": "calcom/cal.com and calcom/cal.diy are the same repo. Ask Shakir before using any folder with its own licence."
+      "licence_note": "calcom/cal.com and calcom/cal.diy are the same repo. Ask Shakir before using any folder with its own licence. Its Assimilis version (booking pages) is our own code; calendar sync, team scheduling and payments are in the original."
     },
     {
       "id": "chatwoot", "software": "Chatwoot", "name": "Chatwoot · assimilated", "repo": "https://github.com/chatwoot/chatwoot",

@@ -16206,7 +16206,25 @@ def _handle_session_get(handler, parsed) -> bool:
         return j(handler, {"session": public_session_projection(sess)})
 
 
+def _booking_reply(handler, status: int, body: str, headers: dict) -> bool:
+    data = body.encode("utf-8")
+    handler.send_response(status)
+    for k, v in headers.items():
+        handler.send_header(k, v)
+    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("Referrer-Policy", "no-referrer")
+    handler.end_headers()
+    handler.wfile.write(data)
+    return True
+
+
 def handle_get(handler, parsed) -> bool:
+    # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
+    if parsed.path.startswith("/api/public/book/"):
+        from api import world_booking
+        return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
     # Hosted landing pages (/p/<name> through nginx): rendered from fields, no scripts, sandboxed.
     if parsed.path.startswith("/api/public/page/"):
         from api import world_canvas
@@ -18139,6 +18157,18 @@ def handle_post(handler, parsed) -> bool:
         finally:
             if diag:
                 diag.finish()
+    # Someone books a time, or cancels or moves their booking (public, token only, rate limited by nginx).
+    if parsed.path.startswith("/api/public/book/"):
+        from api import world_booking
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 16384:
+            handler.close_connection = True
+            return j(handler, {"error": "Too large"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        return _booking_reply(handler, *world_booking.public_post(parsed.path.rsplit("/", 1)[-1], raw))
     # A business's website or app sends events to an automation's webhook (public, token only, rate limited by nginx).
     if parsed.path.startswith("/api/public/hook/"):
         from api import world_canvas
@@ -18291,6 +18321,12 @@ def handle_post(handler, parsed) -> bool:
         from api import world_manager
 
         payload, status = world_manager.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/booking":
+        # Booking pages (Cal.com · assimilated): the owner's event types, hours and bookings.
+        from api import world_booking
+        payload, status = world_booking.handle(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/seo":

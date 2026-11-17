@@ -81,6 +81,41 @@ starts a paid run.
   * One live Lighthouse call reached Google and was refused for quota.
 * **Neither Open SEO is copied.** Both are MIT, but this is our own code, following their idea (`NOTICE.md`).
 
+### The booking pages (Cal.com · assimilated)
+* **Event types.** On the card the owner makes event types, each with:
+  * a title, one or more lengths, a description, and where it happens;
+  * weekly hours in its own time zone, and days off or other hours, one date a line;
+  * gaps before and after, minimum notice, how far ahead, the slot step, the most a day and a week, and the most minutes a day;
+  * seats per time, "I confirm each booking first", and up to 10 questions.
+* **The link.** Each event type has a secret link, `https://<server>/book/<token>`.
+  * "New link" replaces it, and the old one stops at once.
+  * Switching the type off makes its link show nothing.
+* **The page people book on** is served by the server, with no sign-in (`webui/api/world_booking.py`, `public_get` and
+  `public_post`).
+  * It shows the free times in the booker's time zone. A tiny script picks the zone, under a nonce CSP; everything
+    else is plain HTML and forms.
+  * After booking, the page redirects to the booker's own link, where they can cancel, move it, or get a calendar
+    file.
+* **Nothing is emailed.** This server has no mail set up for it, and the page tells the booker to keep their link.
+* **Free times:** a time is free when it's inside the hours, clear of every other booking the owner has (with the
+  gaps), and within the limits. A booking that waits for the owner's confirmation holds its time too.
+* **Safety:**
+  * nginx rate limits the page (30 a minute per address), allows GET and POST only, takes bodies up to 16 KB, and
+    forwards no cookies or owner header;
+  * the page sends a strict CSP, `no-referrer` and `no-store`;
+  * there's a hidden field that only bots fill in;
+  * a cap of 200 new bookings a day and 500 open ones;
+  * every value is escaped;
+  * the owner's list never shows a booker's secret.
+* **Not here:** calendar sign-ins (Google, Outlook), team scheduling, payments, reminders, webhooks and embedding.
+* **Checked:** the tests (DST, overrides, buffers, limits, seats, the booking flow, escaping), then in the built-in
+  browser on a scratch server running the real module:
+  * the owner made an event type;
+  * the booker's page picked the browser's zone under the CSP;
+  * two sample bookings went through and redirected to their own links;
+  * both showed on the owner's card.
+* **Cal.com is MIT, but none of its code is copied** (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in

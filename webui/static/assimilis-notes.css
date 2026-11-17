@@ -3001,6 +3001,27 @@ label.aw-cmd-icon { cursor: pointer; }
 .seo-past .o-btn { font-size: 0.85em; padding: 2px 6px; }
 .seo-past.on .o-btn:first-child { border-color: var(--accent); }
 /* end of the SEO checks */
+/* Booking pages (Cal.com · assimilated): event types, the editor, bookings. Tokens only; no motion of their own. */
+.book { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.book-types { display: flex; flex-direction: column; gap: 6px; }
+.book-type { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 8px); background: var(--panel2); font-size: 0.85em; }
+.book-type.on { border-color: var(--accent); }
+.book-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.book-check { display: inline-flex; align-items: center; gap: 6px; }
+.book-edit { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); font-size: 0.85em; }
+.book-edit label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.book-edit .book-check { flex-direction: row; }
+.book-edit .book-row > label { flex: 1; min-width: 120px; }
+.book-hours { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 8px; margin: 0; }
+.book-hours legend { font-size: 0.9em; color: var(--muted); }
+.book-num input { width: 100%; }
+.book-list { display: flex; flex-direction: column; gap: 6px; font-size: 0.85em; }
+.book-booking { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); overflow-wrap: anywhere; }
+.book-status { font-size: 0.8em; color: var(--muted); margin-left: 6px; }
+.book-pending .book-status { color: var(--warn); }
+/* end of the booking pages */
 .plug-card .app-tile .plug-mark { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px;
   border-radius: 6px; box-shadow: 0 0 0 2px var(--panel); }
 .plug-full-bar .plug-mark { width: 18px; height: 18px; flex: none; border-radius: 5px; }
