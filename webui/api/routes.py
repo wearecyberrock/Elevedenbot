@@ -18534,6 +18534,12 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_dictation.handle(body, llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/omniroute":
+        # Routing (OmniRoute · assimilated): its gateway, routing engine, price table and Caveman compression.
+        from api import world_omniroute
+        payload, status = world_omniroute.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/notebook":
         # Notebooks (Open Notebook · assimilated): sources, notes, transformations, chat, ask and podcast transcripts.
         from api import world_notebook

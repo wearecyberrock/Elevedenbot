@@ -1,0 +1,9 @@
+{
+ "repo": "https://github.com/nodeca/js-yaml",
+ "tag": "5.4.2",
+ "commit": "494400bd45cad078123cfc057e674a9a0a8d9983",
+ "licence": "MIT",
+ "copied": "2026-11-17",
+ "files": "src/ (the TypeScript source), LICENSE, README.md, CHANGELOG.md, package.json",
+ "why": "OmniRoute's self-hosted gateway reads its provider and strategy settings as YAML with js-yaml (it pins ^5.4.2). webui/scripts/gen_omniroute.mjs erases the types of src/ into webui/api/omniroute/vendor/js-yaml/."
+}

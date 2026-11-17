@@ -1460,3 +1460,28 @@ Jinja2, MarkupSafe and LangChain's text splitters come with it, and are used onl
       then shows the speakers' lines.
    6. Try a source at `http://127.0.0.1:8787/`: it is refused ("isn't a public address").
 4. Report the model the server uses and anything that failed, with the error the card showed.
+
+## 80. OmniRoute's own code: the routing card (added 2026-11-17)
+Branch `darnell/copy-omniroute`, on top of step 79. A new server module (`webui/api/world_omniroute.py`) and
+OmniRoute's own gateway, routing engine, price table and Caveman compression under `webui/api/omniroute/`, run by a
+Node worker the server starts on first use. So the World's server needs a restart, and the server needs Node: OmniRoute
+asks for 22.22.2 or later (it was tested here on 26.13.1). Nothing to install from npm: js-yaml comes with it.
+
+1. `node --version` on the server. If Node is missing or older than 22.22, say so and stop at this step (only the
+   routing card needs it).
+2. Pull and restart the World's server. The World's cache is now `0.48.60`.
+3. `cd webui && ./scripts/test.sh tests/test_world_omniroute.py tests/test_world_plugins.py -q`. One test runs
+   OmniRoute's own 175 tests against the build; one checks the build matches the copied source
+   (`node scripts/gen_omniroute.mjs --check`).
+4. Check in the World:
+   1. Add object > Plugins > OmniRoute. Send a message with nothing set up: the server's own model answers, and
+      "OmniRoute's decision" explains the pick.
+   2. Providers > Add a provider: name `dead`, kind Local, address `http://127.0.0.1:9/v1`, model `gpt-4o`, price from
+      `openai`. It shows $2.50 in and $10.00 out per million tokens. Move it to the top and send: the trail shows
+      `dead ×` then `assimilis ✓`. Send twice more: the third decision says "dead excluded: cooldown".
+   3. Rules: tick "Never use" for `dead` and send: the decision says "blacklist". Then remove `dead`.
+   4. Compress: paste a wordy paragraph and Shorten. It shows the tokens before and after and the rules used.
+   5. A provider at `https://10.0.0.5/v1` with kind OpenAI-compatible is refused ("That's a private address").
+5. If a provider is to be used for real, its key goes in a server setting (for example `OPENROUTER_API_KEY` in the
+   World's environment), and the card is given only that setting's name. Don't put a key in the card or in git.
+6. Report the Node version, the test result and anything that failed, with the error the card showed.
