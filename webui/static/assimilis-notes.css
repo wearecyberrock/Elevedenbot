@@ -3255,6 +3255,23 @@ a.o-btn { text-decoration: none; color: var(--text); }
   .mdash-add { flex-wrap: nowrap; padding: 4px; }
   .mdash-side { border-top: 1px solid var(--line); border-left: 0; }
 }
+/* Two moods and the phone (the UI brief, slice 5). The moods are the token file's light and dark themes, so nothing
+   here is a colour. On a phone the room is a bottom sheet with a handle (swipe up for the deck, down for the canvas),
+   and the eye on the rail is a larger home button. The sheet has no motion of its own: going to the room already zooms
+   (a view transition, or a cross-fade with reduced motion), and the full view is redrawn often, which would replay it. */
+.aw-sheet-handle { display: none; }
+@media (max-width: 600px) {
+  .aw-hud .aw-depths #depthHome { min-width: 44px; min-height: 44px; }
+  .aw-hud .aw-depths #depthHome .aw-orb { width: 36px; height: 36px; }
+  #worldDepths { touch-action: none; }
+  /* The full view's own phone rules fill the screen with !important, so the sheet's need it too. */
+  :root[data-depth-now="room"] .aw-maximized-stage { align-items: flex-end; padding: 10vh 0 0 !important; }
+  :root[data-depth-now="room"] .aw-maximized-stage .obj.maximized { max-height: 90vh !important; border-radius: 16px 16px 0 0 !important; }
+  :root[data-depth-now="room"] .aw-maximized-stage .obj.maximized .obj-head { border-radius: 16px 16px 0 0 !important; padding-top: 14px; }
+  :root[data-depth-now="room"] body:has(#maximizedHost:not(.hidden)) .aw-sheet-handle { position: fixed; top: 10vh; left: 50%; z-index: 4002; display: flex; justify-content: center; width: 96px; height: 22px; margin-left: -48px; padding: 6px 0 0; border: 0; background: none; touch-action: none; cursor: grab; }
+  .aw-sheet-handle span { width: 40px; height: 5px; border-radius: 3px; background: var(--line2); }
+  .aw-sheet-handle:focus-visible { outline: 2px solid var(--as-helper); outline-offset: 2px; border-radius: 6px; }
+}
 /* The Main Object's command deck (the UI brief of 2026-11-17): the goal across the top, then vitals, the eye with
    one arc per agent at work, and one-click jobs. The violet (the helper role) marks the deck; green is working and
    the eye's magenta is "needs you". Readouts are small mono capitals with tabular numbers. Arcs ease their length

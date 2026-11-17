@@ -98,7 +98,6 @@ the page. Below 760 px it is now one column that scrolls:
 * **Clicking an arc on the deck** to open that agent's room.
 * **Automations that post somewhere else.** A room's automation posts in the room; the server can still deliver it
   elsewhere, as the job says.
-* **The two moods** (a light theme for rooms, the dark one for the deck and the brain) are the next slice.
 
 ## Checked
 In the built-in browser, on a scratch server with sample jobs:
