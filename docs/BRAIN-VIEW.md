@@ -37,6 +37,16 @@ The setup:
 | 2,000 | 7.87 | **4.46** (quadtree) |
 | 5,000 | 49.43 | **13.17** (quadtree) |
 
+VPS run (Linux x86_64, node 24.21.0, 2026-11-17, `tests/test_brain_layout.py -q -s`):
+
+| Dots | Every pair (ms) | The galaxy now (ms) |
+|---:|---:|---:|
+| 240 | 0.19 | 0.21 (every pair) |
+| 500 | 0.84 | 0.92 (every pair) |
+| 1,000 | 3.32 | 3.74 (every pair) |
+| 2,000 | 12.94 | **9.90** (quadtree) |
+| 5,000 | 81.31 | **31.95** (quadtree) |
+
 * **The 1,000 switch-over is measured.** Below about 1,000 dots, the quadtree's set-up costs more than it saves.
 * **Accuracy at 2,000 dots:** the quadtree's forces differ from the exact ones by **1.7% of the average force**.
   * Per dot, the median difference is 2.1% and the 95th percentile 11%.
