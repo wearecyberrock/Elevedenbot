@@ -1541,6 +1541,29 @@
     });
     return base;
   }
+  // When each object and group was last edited on any device: `root.edits[list][id] = { t: time, h: fingerprint }`.
+  // Called at every save. An item whose fingerprint moved since its last stamp was edited now. A canvas saved before
+  // edit times existed has no stamps: its items take the time of its last save, since nothing newer is known.
+  function stampEdits(root, now) {
+    const had = root.edits && typeof root.edits === 'object' ? root.edits : null;
+    const edits = {};
+    SYNC_FIELD_KEYS.forEach((k) => {
+      const old = (had && had[k]) || {};
+      edits[k] = {};
+      (root[k] || []).forEach((it) => {
+        const key = itemKey(it), h = itemHash(it), e = old[key];
+        edits[k][key] = e && e.h === h && typeof e.t === 'number' ? e : { t: had ? now : (root.savedAt || now), h };
+      });
+    });
+    root.edits = edits;
+    return root;
+  }
+  // An item's edit time, when its stamp still matches it. Otherwise (an older World saved it, or it has no stamp)
+  // the time its canvas was saved: the old rule.
+  const editTime = (stamps, key, hash, savedAt) => {
+    const e = stamps && stamps[key];
+    return e && e.h === hash && typeof e.t === 'number' ? e.t : (savedAt || 0);
+  };
   // Both devices changed one item. Each field comes from the side that changed it. A content field both changed takes
   // the newer save's value, and the other side's whole version is returned as `lost`, to be kept as a copy.
   function mergeFields(l, r, bf, remoteNewer) {
@@ -1563,32 +1586,45 @@
   // Three-way merge of one list against the last agreed copy (baseH: fingerprints; baseF: field fingerprints).
   // With no base (this device's first sync) it is a union, and an item both have in different versions comes from the
   // newer save. An edit beats a delete, on either side: someone still wanted that item.
-  function mergeList(localList, remoteList, baseH, remoteNewer, baseF, conflicts) {
+  // `times` (lists with edit times): { l, r: each side's stamps, lAt, rAt: each side's save time, out: the merged
+  // list's stamps }. With it, "newer" is judged for each item by when that item was edited, not by which device saved
+  // last; two items edited at the same moment fall back to the newer save.
+  function mergeList(localList, remoteList, baseH, remoteNewer, baseF, conflicts, times) {
     const L = new Map((localList || []).map((it) => [itemKey(it), it]));
     const R = new Map((remoteList || []).map((it) => [itemKey(it), it]));
     const out = [];
     const seen = new Set();
+    const keepL = (k, l, lh) => { out.push(l); if (times) times.out[k] = { t: editTime(times.l, k, lh, times.lAt), h: lh }; };
+    const keepR = (k, r, rh) => { out.push(r); if (times) times.out[k] = { t: editTime(times.r, k, rh, times.rAt), h: rh }; };
     const pick = (k) => {
       if (seen.has(k)) return;
       seen.add(k);
       const l = L.get(k), r = R.get(k), b = baseH ? baseH[k] : undefined;
       if (l && r) {
-        if (!baseH) { out.push(remoteNewer ? r : l); return; }
         const lh = itemHash(l), rh = itemHash(r);
-        if (lh === rh || rh === b) { out.push(l); return; }          // same, or only this device changed it
-        if (lh === b) { out.push(r); return; }                       // only the other device changed it
-        const bf = baseF && baseF[k];
-        if (bf && typeof l === 'object' && typeof r === 'object') {
-          const m = mergeFields(l, r, bf, remoteNewer);
-          out.push(m.item);
-          if (m.lost && conflicts) conflicts.push({ key: k, kept: m.item, other: m.lost });
+        if (lh === rh) {                                             // the same: the server's stamp is the shared one
+          out.push(l);
+          if (times) times.out[k] = { t: editTime(times.r, k, rh, editTime(times.l, k, lh, times.rAt)), h: rh };
           return;
         }
-        out.push(remoteNewer ? r : l);
+        const lt = times ? editTime(times.l, k, lh, times.lAt) : 0, rt = times ? editTime(times.r, k, rh, times.rAt) : 0;
+        const newer = lt === rt ? remoteNewer : rt > lt;             // is the other device's version the newer one?
+        if (!baseH) { if (newer) keepR(k, r, rh); else keepL(k, l, lh); return; }
+        if (rh === b) { keepL(k, l, lh); return; }                   // only this device changed it
+        if (lh === b) { keepR(k, r, rh); return; }                   // only the other device changed it
+        const bf = baseF && baseF[k];
+        if (bf && typeof l === 'object' && typeof r === 'object') {
+          const m = mergeFields(l, r, bf, newer);
+          out.push(m.item);
+          if (times) times.out[k] = { t: Math.max(lt, rt), h: itemHash(m.item) };
+          if (m.lost && conflicts) conflicts.push({ key: k, kept: m.item, other: m.lost, at: newer ? lt : rt });
+          return;
+        }
+        if (newer) keepR(k, r, rh); else keepL(k, l, lh);
         return;
       }
-      if (l) { if (baseH && b !== undefined && itemHash(l) === b) return; out.push(l); return; }   // deleted there
-      if (r) { if (baseH && b !== undefined && itemHash(r) === b) return; out.push(r); }            // deleted here
+      if (l) { const lh = itemHash(l); if (baseH && b !== undefined && lh === b) return; keepL(k, l, lh); return; }   // deleted there
+      if (r) { const rh = itemHash(r); if (baseH && b !== undefined && rh === b) return; keepR(k, r, rh); }            // deleted here
     };
     // Keep this device's order, then add what is new from the other side.
     L.forEach((_, k) => pick(k));
@@ -1609,13 +1645,23 @@
     const merged = Object.assign({}, local);
     const remoteNewer = (remoteSavedAt || 0) > (local.savedAt || 0);
     const conflicts = [];
+    const edits = {};
     SYNC_KEYS.forEach((k) => {
       const found = k === 'objects' ? conflicts : null;
+      const times = SYNC_FIELD_KEYS.includes(k) ? { l: (local.edits || {})[k], r: (remote.edits || {})[k],
+        lAt: local.savedAt || 0, rAt: remoteSavedAt || 0, out: (edits[k] = {}) } : null;
       merged[k] = mergeList(local[k], remote[k], base && base.h ? (base.h[k] || {}) : null, remoteNewer,
-        base && base.f ? base.f[k] : null, found);
+        base && base.f ? base.f[k] : null, found, times);
     });
     const have = new Set(merged.objects.map((o) => itemKey(o)));
-    conflicts.forEach((c) => { const copy = conflictCopy(c); if (!have.has(copy.id)) { merged.objects.push(copy); have.add(copy.id); } });
+    conflicts.forEach((c) => {
+      const copy = conflictCopy(c);
+      if (have.has(copy.id)) return;
+      merged.objects.push(copy);
+      have.add(copy.id);
+      edits.objects[copy.id] = { t: c.at, h: itemHash(copy) };      // the copy is as old as the version it holds
+    });
+    merged.edits = edits;
     if (remote.worldName && remoteNewer) merged.worldName = remote.worldName;
     // Wires to objects that no longer exist go.
     const ids = new Set(merged.objects.map((o) => o.id));
@@ -1639,7 +1685,8 @@
   // One reconcile with the server's copy: what the World does after it fetches it. Returns the merged canvas, the new
   // agreed copy, whether the server still lacks something (then this device saves the merged canvas), and the clashes.
   function reconcileCanvas(local, remote, base, remoteAt, now) {
-    const { merged, conflicts } = mergeCanvas(local, remote, base, remoteAt);
+    // Changes not saved yet were made just now.
+    const { merged, conflicts } = mergeCanvas(stampEdits(Object.assign({}, local), now), remote, base, remoteAt);
     const push = !sameLists(merged, remote);
     merged.savedAt = push ? Math.max(now, remoteAt + 1) : remoteAt;
     return { merged, conflicts, changedHere: !sameLists(merged, local), push, base: syncBaseOf(remote, remoteAt) };
@@ -1753,13 +1800,14 @@
       if (!remote || !Array.isArray(remote.objects)) return false;
       const local = rootState();
       // The merge rule (docs/SYNC.md): field by field against the last agreed copy; an edit beats a delete; when both
-      // devices changed the same content, the newer save stays in place and the other version is kept as a copy.
+      // devices changed the same content, the version edited later stays in place and the other is kept as a copy.
       const r = reconcileCanvas(local, remote, base, remoteAt, Date.now());
       if (r.changedHere) {
         SYNC_KEYS.forEach((k) => { local[k] = r.merged[k]; });              // in place: open references stay valid
         if (r.merged.worldName) local.worldName = r.merged.worldName;
         normalizeStateObjects(local);
       }
+      local.edits = r.merged.edits;                                         // each item's edit time, from whichever device made it
       try { localStorage.setItem(syncBaseKey(canvasId), JSON.stringify(r.base)); } catch (_) {}
       local.savedAt = r.merged.savedAt;
       const raw = JSON.stringify(local);
@@ -1894,7 +1942,9 @@
     const run = () => {
       try {
         const root = rootState();          // inside a sub-canvas, the whole canvas (it holds the sub-canvas) is saved
-        root.savedAt = Date.now();
+        const now = Date.now();
+        stampEdits(root, now);             // which objects changed since the last save (docs/SYNC.md)
+        root.savedAt = now;
         const raw = JSON.stringify(root);
         scheduleServerSync(activeCanvasId, raw, root.savedAt, root.worldName);
         const storeKey = getCanvasStorageKey(activeCanvasId);
