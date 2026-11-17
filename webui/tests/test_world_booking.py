@@ -1,10 +1,15 @@
 """Booking pages (Cal.com · assimilated): event types, free times and public booking (2026-11-17).
 
-Everything runs on a fixed clock so the times are the same every run.
+Everything runs on a fixed clock so the times are the same every run. The free times come from Cal.com's own slot code
+(webui/api/calcom) when Node is installed, as on this Mac, so the tests above the Cal.com section check that code
+through the World's booking pages. Cal.com's own 93 tests for it run here too, and the World's own slot code (used
+without Node) is checked against it.
 """
 import json
 import re
-from datetime import date, datetime, timezone
+import shutil
+import subprocess
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode, unquote
 
@@ -180,7 +185,7 @@ def test_the_route_auth_nginx_catalog_and_notice():
     spec = next(p for p in CATALOG["plugins"] if p["id"] == "calcom")
     assert spec["native"] == "booking" and spec["licence"] == "MIT"
     notice = (ROOT.parent / "NOTICE.md").read_text(encoding="utf-8")
-    assert "Cal.com (the idea of the World's booking pages" in notice
+    assert "Cal.com (calcom/cal.diy" in notice and "dayjs 1.11.2" in notice
 
 
 def test_the_card():
@@ -275,3 +280,103 @@ def test_embedding_only_on_the_sites_the_owner_lists(wb):
     for bad in ("http://shop.example.com", "https://x.example.com/path", "javascript:alert(1)"):
         out, code = wb.handle({"op": "new_type", "type": {"title": "x", "embed": [bad]}}, NOW)
         assert code == 400, bad
+
+
+# --- Cal.com's own slot code (copy-first, 2026-11-17) ---
+
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(not NODE, reason="Node isn't installed: Cal.com's slot code runs in Node")
+CALCOM = ROOT / "api" / "calcom"
+
+
+@needs_node
+def test_calcoms_own_slot_tests_pass(tmp_path):
+    """Cal.com's tests for date-ranges.ts and slots.ts, against the copy here, in UTC as Cal.com runs them."""
+    gen = subprocess.run([NODE, str(ROOT / "scripts" / "gen_calcom.mjs"), "--tests", str(tmp_path)],
+                         capture_output=True, text=True, timeout=60)
+    if gen.returncode and "stripTypeScriptTypes" in gen.stderr:
+        pytest.skip("This Node can't erase TypeScript types (it needs 22.13 or later)")
+    assert gen.returncode == 0, gen.stderr
+    run = lambda: subprocess.run([NODE, "--test", str(tmp_path)], capture_output=True, text=True, timeout=240,
+                                 env={"PATH": "", "TZ": "UTC"})
+    done = run()
+    # One of Cal.com's tests times itself ("handles hundreds of date ranges efficiently", under 3 s; 0.4 to 1.1 s on this
+    # Mac). On a machine busy with other work it can go over, so when that is the only failure the suite runs once more.
+    if done.returncode and "ℹ fail 1\n" in done.stdout and "✖ handles hundreds of date ranges efficiently" in done.stdout:
+        done = run()
+    assert done.returncode == 0, done.stdout[-3000:]
+    assert "ℹ pass 93" in done.stdout and "ℹ fail 0" in done.stdout and "ℹ skipped 2" in done.stdout   # 2 skipped by Cal.com
+
+
+@needs_node
+def test_the_slot_code_is_what_the_originals_give():
+    made = json.loads((CALCOM / "GENERATED.json").read_text(encoding="utf-8"))
+    major = subprocess.run([NODE, "-p", "process.versions.node.split('.')[0]"], capture_output=True, text=True).stdout.strip()
+    if major != made["node"] or not (ROOT.parent / "components" / "calcom" / "packages").is_dir():
+        pytest.skip(f"Made with Node {made['node']} from components/calcom; this is Node {major}")
+    done = subprocess.run([NODE, str(ROOT / "scripts" / "gen_calcom.mjs"), "--check"], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stdout
+    cal = json.loads((ROOT.parent / "components" / "calcom" / "SOURCE.json").read_text(encoding="utf-8"))
+    dj = json.loads((ROOT.parent / "components" / "dayjs" / "SOURCE.json").read_text(encoding="utf-8"))
+    assert made["source"]["commit"] == cal["commit"] and made["dayjs"]["commit"] == dj["commit"]
+    assert cal["licence"] == dj["licence"] == "MIT" and dj["tag"] == "v1.11.2"
+    pinned = json.loads((ROOT.parent / "components" / "calcom" / "packages" / "dayjs" / "package.json").read_text(encoding="utf-8"))
+    assert pinned["dependencies"]["dayjs"] == "1.11.2"                        # the dayjs Cal.com pins
+
+
+@needs_node
+def test_calcom_lines_the_times_up_and_ours_follows_without_node(wb, monkeypatch):
+    """Hours from 09:05: Cal.com starts 60-minute times on the hour (slots.ts); the World's own code started at 09:05."""
+    t = make(wb, lengths=[60], hours={"tue": [["09:05", "12:00"]]})
+    assert slots_on(wb, t, date(2026, 11, 17)) == ["10:00", "11:00"]
+    monkeypatch.setattr(wb.calcom, "node_path", lambda: None)
+    assert slots_on(wb, t, date(2026, 11, 17)) == ["09:05", "10:05"]
+
+
+@needs_node
+def test_without_node_the_worlds_own_code_gives_the_same_plain_week(wb, monkeypatch):
+    t = make(wb, before=10, after=5, overrides={"2026-11-18": [], "2026-11-19": [["13:00", "15:00"]]})
+    post(wb, t, slot="2026-11-17T10:00:00Z", len=30, name="Ada", email="ada@example.com", tz="Europe/London")
+    data = wb._load()
+    t = data["types"][0]
+    calcom_times = wb.free_slots(t, data, 30, date(2026, 11, 16), 7, NOW)
+    monkeypatch.setattr(wb.calcom, "node_path", lambda: None)
+    assert wb.free_slots(t, data, 30, date(2026, 11, 16), 7, NOW) == calcom_times and len(calcom_times) > 40
+
+
+@needs_node
+def test_a_failed_run_falls_back_and_says_so(wb, monkeypatch, caplog):
+    t = make(wb)
+    monkeypatch.setattr(wb.calcom, "RUN", CALCOM / "missing.mjs")
+    with caplog.at_level("WARNING"):
+        assert slots_on(wb, t, date(2026, 11, 16))[0] == "09:00"
+    assert "Cal.com's slot code failed" in caplog.text
+
+
+def test_busy_times_follow_calcoms_rule():
+    """packages/features/busyTimes/services/getBusyTimes.ts: both event types' buffers, and seats."""
+    from api import calcom
+    at = lambda h, m=0: datetime(2026, 12, 1, h, m, tzinfo=timezone.utc)
+    types = {"a": {"id": "a", "before": 10, "after": 20, "seats": 1}, "g": {"id": "g", "before": 0, "after": 15, "seats": 3}}
+    of = lambda b: types.get(b.get("type"))
+    one = [{"start": at(10), "end": at(11), "type": "a"}]
+    # booking type a for a type with 5 before and 7 after: 10 + 7 before it, 20 + 5 after it
+    assert calcom.busy_times(one, "x", 5, 7, of) == [(at(9, 43), at(11, 25))]
+    assert calcom.busy_times([{"start": at(10), "end": at(11), "type": "gone"}], "x", 5, 7, of) == [(at(9, 53), at(11, 5))]
+    seats = [{"start": at(14), "end": at(15), "type": "g"} for _ in range(3)]
+    # the same group event: the first two seats don't block, only the buffer after; the third fills it
+    assert calcom.busy_times(seats, "g", 0, 0, of) == [(at(15), at(15, 15)), (at(15), at(15, 15)), (at(14), at(15, 15))]
+    # another event type: a seated booking blocks at once
+    assert calcom.busy_times(seats[:1], "a", 0, 0, of) == [(at(14), at(15, 15))]
+
+
+@needs_node
+def test_the_stand_ins_say_when_they_are_not_enough():
+    done = subprocess.run([NODE, "--input-type=module", "-e",
+                           "import { z } from './shims/zod.mjs'; import { withReporting } from './shims/sentryWrapper.mjs';"
+                           "const out = [z.string().transform((s) => s.length).parse('abc'), withReporting(() => 7, 'f')()];"
+                           "for (const f of [() => z.number(), () => withReporting(() => 1, ' ')]) { try { f(); out.push('no error'); } catch (e) { out.push(e.message); } }"
+                           "console.log(JSON.stringify(out));"], capture_output=True, text=True, timeout=60, cwd=str(CALCOM))
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [3, 7, "zod stand-in: z.number isn't covered (webui/api/calcom/shims/zod.mjs)",
+                                       "withReporting requires a non-empty name parameter"]

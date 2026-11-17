@@ -162,6 +162,16 @@ starts a paid run.
 * **Nothing is emailed.** This server has no mail set up for it, and the page tells the booker to keep their link.
 * **Free times:** a time is free when it's inside the hours, clear of every other booking the owner has (with the
   gaps), and within the limits. A booking that waits for the owner's confirmation holds its time too.
+  * **They come from Cal.com's own code** (copy-first, 2026-11-17): its `buildDateRanges`, `subtract` and `getSlots`
+    (`components/calcom/packages/features/schedules/lib/`) run in Node as they are, made runnable by
+    `webui/scripts/gen_calcom.mjs` (types erased, imports pointed here) over dayjs 1.11.2, the version Cal.com pins.
+    Its busy-time rule (both event types' buffers; a seat doesn't block until the time is full) is ported line for line
+    in `webui/api/calcom/__init__.py`. The limits per day, per week and minutes a day, and how far ahead, are still
+    applied by `world_booking.py` afterwards.
+  * Cal.com lines the times up from the start of the hour, so hours from 09:05 offer 10:00 and 11:00 for an hour's
+    call, where the World's own code offered 09:05 and 10:05.
+  * Without Node on the server, or if Cal.com's code fails (it's logged), the World's own slot code gives the times.
+    For plain hours they are the same.
 * **Safety:**
   * nginx rate limits the page (30 a minute per address), allows GET and POST only, takes bodies up to 16 KB, and
     forwards no cookies or owner header;
@@ -188,7 +198,13 @@ starts a paid run.
   * curl showed `frame-ancestors 'self' https://example.com https://shop.example.com` with `embed=1` and
     `frame-ancestors 'self'` without it; the page was not framed from a real https site here;
   * the card and the booking page fit 375 px with no sideways scroll.
-* **Cal.com is MIT, but none of its code is copied** (`NOTICE.md`).
+* **Checked, Cal.com's code (2026-11-17):** Cal.com's own 93 tests for `date-ranges.ts` and `slots.ts` pass against the
+  copy, in UTC as Cal.com runs them (2 more are skipped by Cal.com itself), and the World's booking tests pass on it.
+  The real booking page, rendered by the module for a sample event type with hours 09:05 to 12:00, listed 10:00 and
+  11:00 (136 ms on this Mac, most of it starting Node), and 09:05 and 10:05 with Node switched off. Not run on the
+  server.
+* **Cal.com is MIT**; its files are in `components/calcom/` and dayjs's in `components/dayjs/`, with their licences
+  (`NOTICE.md`).
 
 ### The recorder (Cap · assimilated)
 * **Recording** happens in the owner's browser: the screen, a window or a tab, the camera, or both, with the

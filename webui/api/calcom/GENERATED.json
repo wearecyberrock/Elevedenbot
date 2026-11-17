@@ -1,0 +1,34 @@
+{
+ "source": {
+  "repo": "https://github.com/calcom/cal.diy",
+  "commit": "ae027bb70e694e2d2c44569f398d6cbcee0389b1"
+ },
+ "dayjs": {
+  "repo": "https://github.com/iamkun/dayjs",
+  "tag": "v1.11.2",
+  "commit": "12ab114d8a6a1cf4cedded674b700606d88a39b6"
+ },
+ "node": "26",
+ "files": [
+  "cal/business-days-plugin.mjs",
+  "cal/calcom-dayjs.mjs",
+  "cal/date-ranges.mjs",
+  "cal/lib-dayjs.mjs",
+  "cal/slots.mjs",
+  "dayjs/constant.mjs",
+  "dayjs/index.mjs",
+  "dayjs/locale/en.mjs",
+  "dayjs/plugin/customParseFormat/index.mjs",
+  "dayjs/plugin/duration/index.mjs",
+  "dayjs/plugin/isBetween/index.mjs",
+  "dayjs/plugin/isToday/index.mjs",
+  "dayjs/plugin/localizedFormat/index.mjs",
+  "dayjs/plugin/localizedFormat/utils.mjs",
+  "dayjs/plugin/minMax/index.mjs",
+  "dayjs/plugin/relativeTime/index.mjs",
+  "dayjs/plugin/timezone/index.mjs",
+  "dayjs/plugin/toArray/index.mjs",
+  "dayjs/plugin/utc/index.mjs",
+  "dayjs/utils.mjs"
+ ]
+}

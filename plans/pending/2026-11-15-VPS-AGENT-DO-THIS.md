@@ -1364,3 +1364,26 @@ Branch `darnell/core`, on top of step 72. No nginx change, no key, nothing to in
    2. **One page** on an address that redirects (for example `http://` of a site that moves to `https://`). The first
       finding is the redirect, with the hops.
    3. Report how long the 10-page audit took, and the two scores.
+
+## 76. The booking pages run Cal.com's own slot code (added 2026-11-17)
+
+1. Pull. This adds:
+   * `components/calcom/`: Cal.com's slot and availability folders, unchanged (MIT; `NOTICE.md`), and
+     `components/dayjs/`: dayjs 1.11.2, the version Cal.com pins (MIT). Nothing in them is built, installed or run as
+     it is: no `yarn`, no Prisma, no Docker.
+   * `webui/api/calcom/`: Cal.com's slot code and dayjs made runnable in Node (plain `.mjs` files, already generated;
+     nothing to build), a port of its busy-time rule, and two small stand-ins. No npm install is needed.
+   The booking pages' free times now come from Cal.com's `buildDateRanges` and `getSlots`. One visible change: times
+   line up from the start of the hour, so hours from 09:05 offer 10:00 for an hour's call where they offered 09:05.
+2. **Node is used if it's there.** Run `node --version` as the user the World runs as, and say in the reply what it
+   printed. Cal.com's code has only been run on Node 26 here. Without Node, or if Cal.com's code fails, the booking
+   pages use the World's own slot code, as before, and the World's log says `booking: Cal.com's slot code failed`.
+   Don't install or upgrade Node without Shakir's OK. The time zone is handled: the World starts Node with `TZ=UTC`.
+3. Nothing in the World's cache changed for this step.
+4. `cd webui && ./scripts/test.sh tests/test_world_booking.py -q`. This also runs Cal.com's own 93 slot tests against
+   the copy. Without Node, the Node checks are skipped (say so in the reply). `test_the_slot_code_is_what_the_originals_give`
+   is skipped unless the server's Node major version is 26. If `test_calcoms_own_slot_tests_pass` fails only on
+   "handles hundreds of date ranges efficiently", send its output: that test of Cal.com's times itself (under 3 s).
+5. Check in the World, on the booking card: open an event type's link. Report how long the page took to show its
+   times, and whether the times match the hours set on the card.
+

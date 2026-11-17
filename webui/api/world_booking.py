@@ -18,7 +18,12 @@ Public side, /api/public/book/<token> (nginx: /book/<token>, rate limited, no co
 * A time is free when it's inside the hours, outside every other booking of the owner (with the buffers), and
   within the limits. A link that is switched off, or replaced, shows nothing.
 
-Cal.com (calcom/cal.com, now Cal.diy, MIT) gave the idea. None of its code is copied (NOTICE.md).
+The free times come from Cal.com's own code (calcom/cal.diy, MIT; copy-first, 2026-11-17; webui/api/calcom): its
+buildDateRanges, subtract and getSlots run in Node over the weekly hours, date overrides, trips, time off and busy
+times, and its busy-time rule (both event types' buffers, seats) is ported line for line. The limits per day, per week
+and minutes a day, and how far ahead, are applied here afterwards. Without Node on the server, the World's own slot code
+below gives the times instead. The rest of this file (storage, the pages, booking, moving, repeats) is our own code
+(NOTICE.md).
 """
 
 from __future__ import annotations
@@ -27,6 +32,7 @@ import calendar
 import contextvars
 import html
 import json
+import logging
 import os
 import re
 import secrets
@@ -37,6 +43,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 from zoneinfo import ZoneInfo, available_timezones
+
+from api import calcom
+
+log = logging.getLogger(__name__)
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MAX_TYPES = 50
@@ -249,8 +259,84 @@ def _active(data, now=None):
 
 
 def free_slots(t: dict, data: dict, length: int, start_day: date | None = None, days: int | None = None, now: datetime | None = None) -> list:
-    """Free start times (UTC datetimes) for one event type and length, from start_day (in the type's zone)."""
+    """Free start times (UTC datetimes) for one event type and length, from start_day (in the type's zone).
+
+    Cal.com's slot code gives them when Node is here; otherwise, or if it fails, the World's own code does."""
     now = now or _now()
+    if calcom.node_path():
+        try:
+            return _free_slots_calcom(t, data, length, start_day, days, now)
+        except calcom.CalcomError as e:
+            log.warning("booking: Cal.com's slot code failed, using the World's own: %s", e)
+    return _free_slots_here(t, data, length, start_day, days, now)
+
+
+def _calcom_end(hhmm: str) -> str:
+    return "23:59" if hhmm == "24:00" else hhmm   # Cal.com's hours end at 23:59 at most, and it reads that as midnight
+
+
+def _calcom_ask(t: dict, data: dict, length: int, start: datetime, end: datetime, now: datetime) -> dict:
+    """What run.mjs takes: the type's hours and overrides as Cal.com's Availability rows, and the busy times."""
+    zone = ZoneInfo(t["tz"])
+    availability = []
+    for i, day in enumerate(DAYS):                                   # Cal.com counts days from Sunday (0)
+        for a, b in t["hours"].get(day, []):
+            availability.append({"days": [(i + 1) % 7], "start": a, "end": _calcom_end(b)})
+    for d, ranges in t["overrides"].items():
+        if ranges:
+            availability += [{"date": d, "start": a, "end": _calcom_end(b)} for a, b in ranges]
+        else:                                                        # a day off: Cal.com's 0-length override
+            availability.append({"date": d, "start": "00:00", "end": "00:00"})
+    lo, hi = (start - timedelta(days=2)).date(), (end + timedelta(days=2)).date()
+    away = set()
+    for a in data.get("away") or []:
+        d, last = max(date.fromisoformat(a["from"]), lo), min(date.fromisoformat(a["to"]), hi)
+        while d <= last:
+            away.add(d.isoformat())
+            d += timedelta(days=1)
+    travel = [{"start": calcom.iso(datetime.combine(date.fromisoformat(x["from"]), datetime.min.time(), zone)),
+               "end": calcom.iso(datetime.combine(date.fromisoformat(x["to"]), datetime.max.time().replace(microsecond=0), zone)),
+               "tz": x["tz"]} for x in data.get("travel") or []]              # whole days in the host's zone
+    types = {x.get("id"): x for x in data.get("types") or []}
+    near = [dict(b, start=_parse_iso(b["start"]), end=_parse_iso(b["end"])) for b in _active(data)]
+    near = [b for b in near if b["end"] > start - timedelta(days=1) and b["start"] < end + timedelta(days=1)]
+    busy = calcom.busy_times(near, t["id"], t["before"], t["after"], lambda b: types.get(b.get("type_id")))
+    return {"tz": t["tz"], "availability": availability, "travel": travel, "away": sorted(away),
+            "busy": [[calcom.iso(a), calcom.iso(b)] for a, b in busy], "from": calcom.iso(start), "to": calcom.iso(end),
+            "length": length, "frequency": t["interval"] or length, "notice": t["notice"], "now": int(now.timestamp() * 1000)}
+
+
+def _free_slots_calcom(t: dict, data: dict, length: int, start_day: date | None, days: int | None, now: datetime) -> list:
+    zone = ZoneInfo(t["tz"])
+    last = now + timedelta(days=t["window"])
+    today = now.astimezone(zone).date()
+    d0 = max(start_day or today, today)
+    span = days if days is not None else t["window"] + 1
+    start = datetime.combine(d0, datetime.min.time(), zone)
+    end = min(datetime.combine(d0 + timedelta(days=span), datetime.min.time(), zone), last)
+    if end <= start:
+        return []
+    found = [_parse_iso(x) for x in calcom.slots(_calcom_ask(t, data, length, start, end, now))]
+    mine = [b for b in _active(data) if b.get("type_id") == t["id"]]
+    out = []
+    for s in found:                                    # the limits Cal.com keeps elsewhere: per day, per week, minutes
+        d = s.astimezone(zone).date()
+        if s > last:
+            continue
+        if t["per_day"] and sum(1 for b in mine if _parse_iso(b["start"]).astimezone(zone).date() == d) >= t["per_day"]:
+            continue
+        if t["per_week"]:
+            wk = d.isocalendar()[:2]
+            if sum(1 for b in mine if _parse_iso(b["start"]).astimezone(zone).date().isocalendar()[:2] == wk) >= t["per_week"]:
+                continue
+        if t.get("minutes_day") and sum(x["length"] for x in mine if _parse_iso(x["start"]).astimezone(zone).date() == d) + length > t["minutes_day"]:
+            continue
+        out.append(s)
+    return out
+
+
+def _free_slots_here(t: dict, data: dict, length: int, start_day: date | None, days: int | None, now: datetime) -> list:
+    """The World's own slot code, for a server without Node."""
     zone = ZoneInfo(t["tz"])
     first = now + timedelta(minutes=t["notice"])
     last = now + timedelta(days=t["window"])
