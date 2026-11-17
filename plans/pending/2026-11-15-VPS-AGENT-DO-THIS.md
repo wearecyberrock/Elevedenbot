@@ -961,3 +961,15 @@ Branch `darnell/swaps-table`, on top of step 56. Details: `docs/SWAPS-TABLE.md`.
    and shipped as its own installer) and the docs, not the server or the World.
 3. Optional check, where Node is installed: `cd components/assimilis-desktop && node --test test/`
 4. No nginx change. Nothing is installed.
+
+## 58. The studio (Open Higgsfield · assimilated) and a real Generate on the Image object (added 2026-11-17)
+Branch `darnell/studio`, on top of step 57. Details: `docs/PLUGIN-OBJECTS.md`, "Assimilis versions".
+
+1. Pull, after step 57.
+2. Restart the World's server (the new route `POST /api/world/studio`, `webui/api/world_studio.py`).
+3. The World's cache is now `0.48.40` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_studio.py tests/test_world_plugins.py tests/test_plugin_objects.py -q`
+5. Check: add **Open Higgsfield · assimilated** from the + menu. If the agent can make images on this server (a FAL
+   key, or an image provider plugin), describe an image and press **Make the image**; it shows in the gallery. If not,
+   the card says how to set one up. Each image is paid for by that backend, like the agent's own.
+6. No nginx change. Nothing is installed. The gallery is kept in `<STATE_DIR>/assimilis-studio.json`.

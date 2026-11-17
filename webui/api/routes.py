@@ -18293,6 +18293,13 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_manager.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/studio":
+        # The studio (Open Higgsfield · assimilated): images and videos through the agent's own generation backends.
+        from api import world_studio
+
+        payload, status = world_studio.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/plugins":
         # Plugin objects (DAOP phase 5): where each plugin runs, its health check, and runs for protocol plugins.
         from api import plugin_objects

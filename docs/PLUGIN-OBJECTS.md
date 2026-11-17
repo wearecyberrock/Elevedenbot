@@ -27,6 +27,36 @@ DAOP phase 5. A plugin object is software Assimilis runs as a World object. Each
 The health checks run on the World's own server because it sits next to the plugins: on the desktop, or on the VPS for
 hosted ones. The accounts service has no network of its own.
 
+## Assimilis versions: a card that works with nothing else running
+A card used to show nothing until the owner ran the original somewhere and typed its address. A catalog entry may now
+name its Assimilis version (`"native"`):
+* **Until the owner says where their own copy runs,** the card is that Assimilis version.
+* **With an address,** it's the original again, and Full view opens the original's GUI.
+* **Clearing the address** brings the Assimilis version back.
+
+Each version is one entry in `PLUG_NATIVE` (in `assimilis-notes.js`) plus that catalog field, so adding or removing one
+touches nothing else. An Assimilis version makes things only when its own button is pressed: a flow's Run never
+starts a paid run.
+
+### The studio (Open Higgsfield · assimilated)
+* **What it is.** One prompt bar, Image or Video, the shape, and one gallery. Each result can be placed on the canvas
+  as an Image or Video object, or taken out of the gallery.
+* **How it makes things.** `POST /api/world/studio` (`webui/api/world_studio.py`) calls the agent's own image and video
+  tools, so it uses whatever backend the owner set up for the agent (FAL, or a provider plugin). The key never
+  reaches the browser.
+* **What it costs.** Each run costs what that backend charges, and the card says so. At most two runs go at once.
+* **The gallery** is kept on the server (`<STATE_DIR>/assimilis-studio.json`, 200 runs). A file made on this server
+  is shown through `/api/media`.
+* **With no image model set up,** the card says how to set one up and its button is off.
+* **The Image object's Generate** uses the same route. With no model, or no prompt, it draws a sketch and says it's a
+  sketch. When the agent edits an Image object, it only gets the sketch: the agent makes real images with its own
+  tool.
+* **Checked:** in the built-in browser, on a scratch server running the real module with stand-in tools. An image was
+  made, shown and kept in the gallery, then placed on the canvas. The Video tab said no video model was set up, and
+  the Image object showed "Making…" and then the image. **Not checked:** a paid image or video model.
+* **Open Higgsfield has no licence file,** so none of its code is used; the studio follows its idea in our own code
+  (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in
