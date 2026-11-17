@@ -1542,3 +1542,18 @@ no server restart is needed beyond the pull, and nothing is sent to any provider
    2. Voice: type a sentence. The price rises as the text gets longer.
    3. Open "The request Parallax would send": it shows the provider's request body.
 4. Don't add a Treg token. Running models through Parallax is the owner's decision (a paid gateway).
+
+## 85. nod's own skills: the errands card (added 2026-11-17)
+Branch `darnell/copy-nod`, on top of step 84. Nod comes in under `components/nod/` (without its one GPL file), and a
+new server module (`webui/api/world_nod.py`) drafts a plan from one of Nod's skills with the server's own model. So
+the World's server needs a restart. Nothing to install.
+
+1. Pull and restart the World's server. The World's cache is now `0.48.64`.
+2. `cd webui && ./scripts/test.sh tests/test_world_nod.py tests/test_world_plugins.py -q`.
+3. Check in the World: Add object > Plugins > nod.
+   1. Choose "Subscriptions and bills". Its description shows; "Nod's guide for this" opens Nod's own text.
+   2. Type an errand, for example "Cancel the sample streaming trial before it renews on the 30th", and press
+      "Draft the plan". A plan appears with what to check, the steps (the cancelling step marked as needing a yes)
+      and a draft message. This is the first run with a real model: say whether the plan follows that shape.
+   3. Nothing is sent or cancelled by the card. There is no button that acts.
+4. Report the model the server used and anything that failed.

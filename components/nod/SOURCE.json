@@ -1,0 +1,15 @@
+{
+ "repo": "https://github.com/wearecyberrock/nod",
+ "upstream": "https://github.com/n8n-io/nod",
+ "commit": "3aa448e72f64528a48c28d6cc3d69d04e9343a4c",
+ "commit_date": "2026-11-14",
+ "licence": "Apache-2.0 (LICENSE and NOTICE: Copyright 2026 n8n GmbH)",
+ "copied": "2026-11-17",
+ "files": "the whole repository except .git and what left_out lists",
+ "left_out": {
+  "src/providers/local-speech/phonemizer-worker.ts": "GPL-3.0-or-later, as Nod's own NOTICE says (it uses Spellophone and eSpeak NG). Copyleft code is not copied into Assimilis; the rest of that folder is Apache-2.0 and is here, so local speech would not work from this copy",
+  "docs/src/assets/": "43 MB of demo videos and pictures for the docs site and the README",
+  ".env.example": "this repo's .gitignore keeps every .env file out"
+ },
+ "runs": "its errand skills (src/runtime/skills/*/SKILL.md and their reference files) are copied unchanged into webui/api/nod/skills/ by webui/scripts/gen_nod.mjs, and the card drafts a plan from one with the server's own model. Nothing else is built or run"
+}

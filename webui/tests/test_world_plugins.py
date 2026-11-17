@@ -142,8 +142,10 @@ def test_protocol_plugins_run_with_the_in_ports_text_and_others_get_checked():
     out = run_node("""
     (async () => {
       await loadPlugins();
-      // A page plugin with no card of its own, whichever that is as the cards come in.
-      const bare = plugCat.plugins.find((p) => p.connect && p.connect.protocol === 'page' && !p.native && p.id !== 'roamies');
+      // A page plugin that isn't showing a card of its own. Every page plugin has a card now, so this is one whose
+      // own copy has an address: the card then steps aside for the original.
+      plugListing = Object.assign(plugListing || {}, { calcom: { id: 'calcom', url: 'http://cal.local' } });
+      const bare = plugCat.plugins.find((p) => p.connect && p.connect.protocol === 'page' && !plugNative(p) && p.id !== 'roamies');
       const r = spawnPlugin('roamies'), a = spawnPlugin(bare.id);
       await pluginRun(r); const ran = pluginReport(r);
       runFails = true; await pluginRun(r);
@@ -193,4 +195,4 @@ def test_the_plugin_object_is_wired_in():
         assert "." + cls in CSS, cls
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.48.63" in text and "0.48.32" not in text, name
+        assert "0.48.64" in text and "0.48.32" not in text, name

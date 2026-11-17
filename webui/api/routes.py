@@ -18534,6 +18534,11 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_dictation.handle(body, llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/nod":
+        # Errands (nod · assimilated): Nod's own errand skills, and a plan drafted from one. Nothing is acted on.
+        from api import world_nod
+        payload, status = world_nod.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
     if parsed.path == "/api/world/omniroute":
         # Routing (OmniRoute · assimilated): its gateway, routing engine, price table and Caveman compression.
         from api import world_omniroute

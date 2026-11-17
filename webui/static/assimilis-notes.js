@@ -11586,6 +11586,93 @@
     mount: (obj) => pxLoad().then(() => refreshObjectBody(obj.id))
   };
 
+  // Errands (nod · assimilated): Nod's own errand skills (/api/world/nod; its SKILL.md files, copied unchanged), and a
+  // plan drafted from one with the server's own model. The plan says what to check, the steps, which of them need
+  // your yes, and any message as a draft. Nothing is sent, booked, paid or cancelled: Nod itself, an agent with its
+  // own computer and browser, is in components/nod/ and does not run here.
+  let nodSkills = null, nodReady = null, nodError = '';
+  const nodBusy = new Set();             // in this page only
+  const nodTexts = new Map();            // skill id -> its text, once read
+  function nodLoad() {
+    if (!nodReady) {
+      nodReady = assimilisApi('/api/world/nod', { op: 'skills' })
+        .then((r) => { nodSkills = (r && r.skills) || []; nodError = ''; })
+        .catch((e) => { nodError = e.message || String(e); nodReady = null; });
+    }
+    return nodReady;
+  }
+  function nodSkill(obj) {
+    const errands = (nodSkills || []).filter((s) => s.kind === 'errand');
+    return errands.find((s) => s.id === obj.nodSkill) || null;
+  }
+  function nodHtml(obj, spec, full) {
+    if (nodError) return `<div class="plug-err">${escHtml(nodError)}</div>`;
+    if (!nodSkills) return '<div class="o-muted">Loading Nod’s skills…</div>';
+    const id = jsStr(obj.id), errands = nodSkills.filter((s) => s.kind === 'errand'), s = nodSkill(obj);
+    const busy = nodBusy.has(obj.id), text = s ? nodTexts.get(s.id) : null;
+    const task = String(obj.nodTask || getPortInputData(obj.id, 'in') || '');
+    return `<div class="nb nod${full ? ' nb-full' : ''}">
+      <div class="studio-bar"><select class="ppu-select nod-pick" aria-label="Kind of errand" onchange="AssimilisWorld.nod('${id}','skill',this.value)">
+          <option value=""${s ? '' : ' selected'}>Choose the kind of errand…</option>${errands.map((x) => `<option value="${escHtml(x.id)}"${s && x.id === s.id ? ' selected' : ''}>${escHtml(x.title)}</option>`).join('')}</select>
+        <span class="o-muted">${errands.length} skills</span></div>
+      ${s ? `<div class="o-muted">${escHtml(s.description)}</div>
+        <details class="nod-guide"${obj.nodOpen ? ' open' : ''} ontoggle="AssimilisWorld.nod('${id}','guide',this.open)"><summary>Nod’s guide for this${s.references.length ? ` (and ${s.references.length} reference ${s.references.length === 1 ? 'file' : 'files'})` : ''}</summary>
+          ${text ? `<div class="nb-md nod-text">${renderSimpleMarkdown(text.text.replace(/^#\s+.*\n+/, ''))}</div>${text.reference_texts.map((r) => `<details><summary>${escHtml(r.file)}</summary><div class="nb-md nod-text">${renderSimpleMarkdown(r.text)}</div></details>`).join('')}`
+            : '<div class="o-muted">Loading…</div>'}</details>` : `<div class="o-muted">Nod is an agent that chases invoices, preps calls and cancels trials, and asks before it acts. Here its skills guide a plan; nothing is acted on.</div>`}
+      <textarea class="o-input studio-prompt" rows="${full ? 5 : 3}" maxlength="4000" placeholder="The errand, with the facts you have. For example: cancel the sample streaming trial before it renews on the 30th." aria-label="The errand"
+        oninput="AssimilisWorld.nod('${id}','task',this.value)">${escHtml(obj.nodTask || '')}</textarea>
+      <div class="studio-go"><button class="o-btn go" ${busy || !s || !task.trim() ? 'disabled' : ''} onclick="AssimilisWorld.nod('${id}','draft')">${busy ? 'Drafting…' : 'Draft the plan'}</button>
+        <span class="o-muted studio-note">Written by this server’s own model, guided by Nod’s skill. Nothing is sent, booked, paid or cancelled from here.</span></div>
+      ${obj.nodErr ? `<div class="plug-err">${escHtml(obj.nodErr)}</div>` : ''}
+      ${obj.nodPlan ? `<div class="or-entry"><div class="book-row"><b class="ws-grow">Plan: ${escHtml(obj.nodPlanTitle || '')}</b><button class="o-btn" onclick="AssimilisWorld.nod('${id}','copy')">Copy</button>
+          <button class="o-btn" aria-label="Clear the plan" onclick="AssimilisWorld.nod('${id}','clear')">×</button></div><div class="nb-md">${renderSimpleMarkdown(obj.nodPlan)}</div></div>` : ''}
+      <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
+      ${!businessCtx || businessCtx.owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${id}',this.value)"></label></details>` : ''}
+    </div>`;
+  }
+  function nodRead(obj, sid) {
+    if (!sid || nodTexts.has(sid)) return Promise.resolve();
+    return assimilisApi('/api/world/nod', { op: 'skill', id: sid })
+      .then((r) => { nodTexts.set(sid, { text: r.text || '', reference_texts: r.reference_texts || [] }); refreshObjectBody(obj.id); })
+      .catch((e) => { obj.nodErr = e.message || String(e); refreshObjectBody(obj.id); });
+  }
+  async function nodAct(objId, act, a) {
+    const obj = getObject(objId);
+    if (!obj || !nodSkills) return;
+    if (act === 'task') {                                // typing keeps its caret: only the button's state changes
+      obj.nodTask = String(a || '').slice(0, 4000); saveWorld();
+      const node = document.querySelector(`#body-${CSS.escape(objId)} .nod .studio-go .o-btn.go`);
+      if (node) node.disabled = nodBusy.has(objId) || !nodSkill(obj) || !obj.nodTask.trim();
+      return;
+    }
+    if (act === 'skill') {
+      if (a && !nodSkills.some((s) => s.id === a && s.kind === 'errand')) return;
+      obj.nodSkill = a || ''; obj.nodErr = '';
+      saveWorld(); refreshObjectBody(objId);
+      if (obj.nodOpen) nodRead(obj, obj.nodSkill);
+      return;
+    }
+    if (act === 'guide') { obj.nodOpen = !!a; if (a) nodRead(obj, obj.nodSkill); return; }
+    if (act === 'copy') { try { await navigator.clipboard.writeText(obj.nodPlan || ''); toast('Copied the plan'); } catch (_) { toast('Copying was blocked by the browser'); } return; }
+    if (act === 'clear') { obj.nodPlan = ''; obj.nodPlanTitle = ''; obj.plugOutput = ''; saveWorld(); refreshObjectBody(objId); return; }
+    if (act === 'draft') {
+      const s = nodSkill(obj), task = String(obj.nodTask || getPortInputData(obj.id, 'in') || '').trim();
+      if (!s || !task || nodBusy.has(objId)) return;
+      nodBusy.add(objId); obj.nodErr = ''; refreshObjectBody(objId);
+      try {
+        const r = await assimilisApi('/api/world/nod', { op: 'draft', id: s.id, task });
+        obj.nodPlan = String(r.plan || ''); obj.nodPlanTitle = r.title || s.title; obj.plugOutput = obj.nodPlan;
+      } catch (e) { obj.nodErr = e.message || String(e); }
+      nodBusy.delete(objId); saveWorld(); refreshObjectBody(objId);
+    }
+  }
+  PLUG_NATIVE.nod = {
+    html: nodHtml,
+    report: (obj) => obj.nodPlan || (nodSkills ? `Nod's errand skills: ${nodSkills.filter((s) => s.kind === 'errand').length}. Choose one and describe the errand to get a plan.` : ''),
+    mount: (obj) => nodLoad().then(() => { refreshObjectBody(obj.id); if (obj.nodOpen) nodRead(obj, obj.nodSkill); })
+  };
+
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
@@ -22878,6 +22965,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     or(objId, act, a, b, c) { return orAct(objId, act, a, b, c); },
     ax(objId, act, a) { return axAct(objId, act, a); },
     px(objId, act, a, b) { return pxAct(objId, act, a, b); },
+    nod(objId, act, a) { return nodAct(objId, act, a); },
     seoForget(objId, runId) { return seoForget(objId, runId); },
     bookPick(objId, typeId) { const o = getObject(objId); if (!o) return; o.bookTypeId = o.bookTypeId === typeId ? '' : typeId; o.bookError = ''; refreshObjectBody(objId); saveWorld(); },
     async bookType(objId, op, typeId) {
