@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from design/tokens.json by design/build_tokens.mjs. Do not edit by hand. -->
+<resources>
+    <color name="as_bg">#121820</color>
+    <color name="as_panel">#181d29</color>
+    <color name="as_panel2">#1c2230</color>
+    <color name="as_hover">#242b3b</color>
+    <color name="as_paper">#fbf8f3</color>
+    <color name="as_paper_ink">#1d1a17</color>
+    <color name="as_line">#2a3140</color>
+    <color name="as_line2">#343c4f</color>
+    <color name="as_text">#e8eaee</color>
+    <color name="as_muted">#9aa3b2</color>
+    <color name="as_dim">#687183</color>
+    <color name="as_accent">#3d8c6e</color>
+    <color name="as_accent2">#5fb08f</color>
+    <color name="as_accent_text">#5fb08f</color>
+    <color name="as_accent_fill">#2f7357</color>
+    <color name="as_on_accent">#ffffff</color>
+    <color name="as_cyan">#8a9bb5</color>
+    <color name="as_ok">#5fb08f</color>
+    <color name="as_warn">#e0a43a</color>
+    <color name="as_danger">#e5534b</color>
+    <color name="as_wire">#5b6678</color>
+    <color name="as_grid">#0dffffff</color>
+    <color name="as_glass">#b8181d29</color>
+    <color name="as_hairline_color">#14ffffff</color>
+    <color name="as_glow">#593d8c6e</color>
+</resources>
