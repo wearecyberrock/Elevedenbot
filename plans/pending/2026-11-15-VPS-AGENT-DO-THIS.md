@@ -914,3 +914,15 @@ Branch `darnell/full-auto-phone`, on top of step 52. Details: `docs/PHONE-LINK.m
 6. The desktop app's change (`lib/link.js`) reaches desktops with their next update. No nginx change. Nothing is
    installed.
 
+
+## 54. The UI brief, slice 3: members, the agent page and hiring (added 2026-11-17)
+Branch `darnell/ui-3-members`, on top of step 53. Details: `docs/MEMBERS.md`.
+
+1. Pull, after step 53.
+2. No restart: only the World's front end changed (`notes.html`, `assimilis-notes.js`, `assimilis-notes.css`).
+3. The World's cache is now `0.48.37` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_members.py tests/test_world_main_dashboard.py tests/test_world_plugins.py -q`
+5. Check: open the Main Object, choose **Agents**. The list has All, People and Agents tabs. **New agent** asks for a
+   name, a specialty and how it runs. A Claude plan is never offered there, even with Claude signed in on this server.
+   Choose an agent: its page has Profile (three fields), Runs on, Access and Skills.
+6. No nginx change. Nothing is installed.
