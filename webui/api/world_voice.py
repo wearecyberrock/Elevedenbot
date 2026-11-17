@@ -17,6 +17,11 @@ POST /api/world/voice {op: ...}
 * dub {id, language, profile}: translates a transcript with the model and speaks it at the original's times; a video
   gets the new sound track.
 * export {id, format: mp3|wav16|wav24|wav32, master}: through ffmpeg, loudness-normalised when master is set.
+* workflow_save {workflow}, workflow_delete {id}: saved steps (clean, normalize, convert, transcribe, translate,
+  speak). workflow_run {id, inputs: [library ids], texts}: runs them over many sounds or many pieces of words, one
+  after another, as a "batch" in the library. upload_start {keep: true} stores a file without transcribing it.
+* key_new {name}, key_delete {id}: speech keys for other tools (webui/api/world_speech_api.py). The key is shown once
+  and only its SHA-256 is kept.
 Every file made here carries the tag "AI-generated speech (Assimilis)".
 
 State: <STATE_DIR>/assimilis-voice.json and <STATE_DIR>/assimilis-voice/ (ASSIMILIS_VOICE_DIR overrides both).
@@ -25,6 +30,8 @@ State: <STATE_DIR>/assimilis-voice.json and <STATE_DIR>/assimilis-voice/ (ASSIMI
 from __future__ import annotations
 
 import hashlib
+import hmac
+import secrets
 import json
 import os
 import re
@@ -37,6 +44,16 @@ import uuid
 from pathlib import Path
 
 MAX_PROJECTS = 300
+MAX_WORKFLOWS = 50
+MAX_STEPS = 8
+MAX_BATCH = 50                       # inputs in one workflow run
+MAX_KEYS = 20
+# What each step takes and gives: sound ("audio") or words ("words").
+STEPS = {"clean": ("audio", "audio"), "normalize": ("audio", "audio"), "convert": ("audio", "audio"),
+         "transcribe": ("audio", "words"), "translate": ("words", "words"), "speak": ("words", "audio")}
+# A clean-up pass for speech: rumble and hiss cut, steady background noise lowered. It is not a separation model:
+# music and other voices stay.
+CLEAN_FILTER = "highpass=f=80,lowpass=f=8000,afftdn=nf=-25,dynaudnorm=f=150:g=15"
 MAX_PROFILES = 100
 MAX_SCRIPT = 200_000
 MAX_PIECES = 3000
@@ -55,6 +72,7 @@ MIME = {"mp3": "audio/mpeg", "wav": "audio/wav", "mp4": "video/mp4", "srt": "app
         "mov": "video/quicktime", "mkv": "video/x-matroska", "flac": "audio/flac"}
 _VOICE = re.compile(r"^[a-z]{2,3}-[A-Za-z0-9]{2,8}(-[A-Za-z0-9]+)?-[A-Za-z]+Neural$")
 _PID = re.compile(r"^v-[0-9a-f]{10}$")
+_WID = re.compile(r"^wf-[0-9a-f]{10}$")
 _FNAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}\.[a-z0-9]{2,4}$")
 _SPEAKER = re.compile(r"^([A-Z][\w'. -]{0,39}):\s+(.+)$")
 _TAG = re.compile(r"\[([a-z][a-z ]{0,20}?)(?:\s+(\d+(?:\.\d+)?)\s*s?)?\]", re.I)
@@ -96,7 +114,9 @@ def _load() -> dict:
         data = {}
     return {"profiles": [x for x in data.get("profiles", []) if isinstance(x, dict)],
             "favourites": [x for x in data.get("favourites", []) if isinstance(x, str)],
-            "projects": [x for x in data.get("projects", []) if isinstance(x, dict) and _PID.match(str(x.get("id")))]}
+            "projects": [x for x in data.get("projects", []) if isinstance(x, dict) and _PID.match(str(x.get("id")))],
+            "workflows": [x for x in data.get("workflows", []) if isinstance(x, dict) and _WID.match(str(x.get("id")))],
+            "keys": [x for x in data.get("keys", []) if isinstance(x, dict) and isinstance(x.get("hash"), str)]}
 
 
 def _save(db: dict) -> None:
@@ -439,12 +459,24 @@ def _write_transcript(p: dict) -> None:
 
 
 def _render_transcript(p: dict) -> None:
+    src = _dir(p["id"]) / p["source"]
+    total = _duration(src)
+    segs = _transcribe_file(src, p["id"])
+    if segs is None:
+        return
+    p = {**p, "segments": segs}
+    _write_transcript(p)
+    _update(p["id"], status="done", error="", segments=segs, duration=total, video=_has_video(src),
+            outputs=[{"file": "transcript.srt", "title": "Captions (SRT)"}, {"file": "transcript.txt", "title": "Text"}])
+
+
+def _transcribe_file(src: Path, pid: str, report=True) -> list | None:
+    """The words of a sound file in 15-second pieces with their times; None when the job was cancelled."""
     stt = _hooks.get("stt")
     if not stt:
         raise VoiceError("No speech to text on this server")
     if not has_ffmpeg():
         raise VoiceError("Transcribing a file needs ffmpeg on the server")
-    src = _dir(p["id"]) / p["source"]
     total = _duration(src)
     with tempfile.TemporaryDirectory(prefix="assimilis-voice-") as tmp:
         r = _run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000",
@@ -454,8 +486,8 @@ def _render_transcript(p: dict) -> None:
             raise VoiceError("This file has no sound to transcribe")
         segs = []
         for i, piece in enumerate(pieces):
-            if (_get(p["id"]) or {}).get("status") != "working":
-                return
+            if (_get(pid) or {}).get("status") != "working":
+                return None
             res = stt(str(piece))
             if isinstance(res, dict):
                 if not res.get("success", True):
@@ -463,11 +495,9 @@ def _render_transcript(p: dict) -> None:
                 res = res.get("transcript")
             start = i * SEGMENT
             segs.append({"start": float(start), "end": float(min(total or start + SEGMENT, start + SEGMENT)), "text": " ".join(str(res or "").split())})
-            _update(p["id"], progress={"done": i + 1, "total": len(pieces)})
-    p = {**p, "segments": segs}
-    _write_transcript(p)
-    _update(p["id"], status="done", error="", segments=segs, duration=total, video=_has_video(src),
-            outputs=[{"file": "transcript.srt", "title": "Captions (SRT)"}, {"file": "transcript.txt", "title": "Text"}])
+            if report:
+                _update(pid, progress={"done": i + 1, "total": len(pieces)})
+    return segs
 
 
 def translate(segments: list, language: str, llm) -> list:
@@ -550,6 +580,236 @@ def _render_dub(p: dict) -> None:
     _update(p["id"], status="done", error="", outputs=outputs)
 
 
+def _ffmpeg_audio(src: Path, out: Path, filters: str | None, codec: list) -> Path:
+    args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-vn"]
+    if filters:
+        args += ["-af", filters]
+    r = _run(args + codec + ["-metadata", f"comment={AI_TAG}", str(out)], 1800)
+    if r.returncode != 0 or not out.is_file():
+        raise VoiceError("ffmpeg couldn't work on this sound")
+    return out
+
+
+def clean_workflow(db: dict, raw: dict) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    name = " ".join(str(raw.get("name") or "").split())[:80]
+    if not name:
+        raise VoiceError("Name the workflow")
+    steps_in = raw.get("steps") if isinstance(raw.get("steps"), list) else []
+    if not steps_in:
+        raise VoiceError("Add a step")
+    if len(steps_in) > MAX_STEPS:
+        raise VoiceError(f"{MAX_STEPS} steps at most")
+    ids = {x["id"] for x in db["profiles"]}
+    steps = []
+    for n, st in enumerate(steps_in, 1):
+        st = st if isinstance(st, dict) else {}
+        do = st.get("do")
+        if do not in STEPS:
+            raise VoiceError(f"Step {n} isn't a step this studio has")
+        one = {"do": do}
+        if do == "translate":
+            one["language"] = " ".join(str(st.get("language") or "").split())[:40]
+            if not one["language"]:
+                raise VoiceError(f"Step {n}: say which language")
+        elif do == "speak":
+            if st.get("profile") not in ids:
+                raise VoiceError(f"Step {n}: pick a voice")
+            one["profile"] = st["profile"]
+        elif do == "convert":
+            if st.get("format") not in FORMATS:
+                raise VoiceError(f"Step {n}: pick MP3 or WAV")
+            one["format"] = st["format"]
+        steps.append(one)
+    for n in range(1, len(steps)):                                  # each step must take what the one before gives
+        if STEPS[steps[n - 1]["do"]][1] != STEPS[steps[n]["do"]][0]:
+            raise VoiceError(f"Step {n + 1} ({steps[n]['do']}) needs {STEPS[steps[n]['do']][0] == 'audio' and 'sound' or 'words'}, "
+                             f"but step {n} gives {STEPS[steps[n - 1]['do']][1] == 'audio' and 'sound' or 'words'}")
+    if raw.get("id"):
+        wf = _find(db["workflows"], raw.get("id"), "workflow")
+    else:
+        if len(db["workflows"]) >= MAX_WORKFLOWS:
+            raise VoiceError(f"{MAX_WORKFLOWS} workflows at most")
+        wf = {"id": "wf-" + uuid.uuid4().hex[:10], "created": int(time.time())}
+        db["workflows"].insert(0, wf)
+    wf.update(name=name, steps=steps, takes=STEPS[steps[0]["do"]][0])
+    return wf
+
+
+def _audio_of(p: dict) -> list:
+    """The sound a library item has, as [(file, title)]: an upload's own file, the first sound a story or dub made,
+    or every sound a workflow run made (so one run's results can go through another workflow, each on its own)."""
+    if p.get("kind") in ("transcript", "file") and p.get("source") and p.get("status") not in ("uploading",):
+        return [(p["source"], p.get("title") or "Untitled")]
+    sounds = [(o["file"], o.get("title") or p.get("title") or "Untitled") for o in p.get("outputs") or []
+              if re.search(r"\.(mp3|wav)$", o["file"])]
+    return sounds if p.get("kind") == "batch" else sounds[:1]
+
+
+def workflow_run(db: dict, body: dict) -> dict:
+    wf = _find(db["workflows"], body.get("id"), "workflow")
+    inputs = []
+    wanted = body.get("inputs") if isinstance(body.get("inputs"), list) else []
+    for pid in wanted[:MAX_BATCH + 1]:
+        src = _find(db["projects"], pid, "library item")
+        sounds = _audio_of(src)
+        if not sounds:
+            raise VoiceError(f"{src.get('title') or 'That item'} has no sound yet")
+        inputs += [{"kind": "audio", "project": src["id"], "file": f, "title": title} for f, title in sounds]
+    texts = [" ".join(t.split()) for t in str(body.get("texts") or "").split("\n")]
+    for t in [t for t in texts if t]:
+        if len(t) > 5000:
+            raise VoiceError("Each piece of words is 5,000 characters at most")
+        inputs.append({"kind": "words", "text": t, "title": t[:50]})
+    if not inputs:
+        raise VoiceError("Pick something to run it on")
+    if len(inputs) > MAX_BATCH:
+        raise VoiceError(f"{MAX_BATCH} at a time at most")
+    takes = STEPS[wf["steps"][0]["do"]][0]
+    if any(i["kind"] != takes for i in inputs):
+        raise VoiceError(f"“{wf['name']}” starts with {wf['steps'][0]['do']}, which needs "
+                         + ("sound: pick items from the library" if takes == "audio" else "words: type them, one piece a line"))
+    p = _new_project(db, "batch", f"{wf['name']} × {len(inputs)}")
+    p.update(workflow={"id": wf["id"], "name": wf["name"], "steps": wf["steps"]}, inputs=inputs, status="queued",
+             queued_at=time.time())
+    return p
+
+
+def _run_steps(p: dict, n: int, item: dict, prof_of) -> list:
+    """One input through the workflow's steps; returns its outputs."""
+    pdir = _dir(p["id"])
+    if item["kind"] == "audio":
+        cur, kind = _dir(item["project"]) / item["file"], "audio"
+        if not cur.is_file():
+            raise VoiceError("Its sound file is gone")
+    else:
+        cur, kind = [{"start": 0.0, "end": 0.0, "text": item["text"]}], "words"
+    timed = False
+    for k, st in enumerate(p["workflow"]["steps"], 1):
+        if (_get(p["id"]) or {}).get("status") != "working":
+            raise _Stopped()
+        do, base = st["do"], pdir / f"in{n:02d}-step{k}"
+        if do in ("clean", "normalize", "convert") and not has_ffmpeg():
+            raise VoiceError("This step needs ffmpeg on the server")
+        if do == "clean":
+            cur = _ffmpeg_audio(cur, base.with_suffix(".mp3"), CLEAN_FILTER, FORMATS["mp3"][1])
+        elif do == "normalize":
+            cur = _ffmpeg_audio(cur, base.with_suffix(".mp3"), "loudnorm=I=-16:TP=-1.5:LRA=11", ["-ar", "48000"] + FORMATS["mp3"][1])
+        elif do == "convert":
+            ext, codec = FORMATS[st["format"]]
+            cur = _ffmpeg_audio(cur, base.with_suffix("." + ext), None, codec)
+        elif do == "transcribe":
+            got = _transcribe_file(cur, p["id"], report=False)
+            if got is None:
+                raise _Stopped()
+            cur, timed = got, True
+        elif do == "translate":
+            cur = translate(cur, st["language"], _hooks.get("llm"))
+        elif do == "speak":
+            speak, prof = _hooks.get("speak"), prof_of(st["profile"])
+            if not speak:
+                raise VoiceError("No speech engine on this server")
+            if not prof:
+                raise VoiceError("The voice for this step was deleted")
+            text = " ".join(" ".join(str(x.get("text") or "").split()) for x in cur).strip()
+            if not text:
+                raise VoiceError("There are no words to say")
+            items = []
+            for i, piece in enumerate(_split(text)):
+                f = pdir / f"piece-{_key(prof['voice'], prof['rate'], prof['pitch'], piece)}.mp3"
+                if not f.exists():
+                    audio = speak(piece, prof["voice"], _rate(prof["rate"]), _pitch(prof["pitch"]))
+                    if not audio:
+                        raise VoiceError("The speech engine gave no sound")
+                    f.write_bytes(audio)
+                items.append((f, 0.25))
+            cur = base.with_suffix(".mp3")
+            _join(pdir, items, cur)
+            timed = False
+        kind = STEPS[do][1]
+    name = f"out-{n:02d}"
+    if kind == "audio":
+        final = pdir / f"{name}{cur.suffix}"
+        if cur != final:
+            shutil.copyfile(cur, final)
+        return [{"file": final.name, "title": f"{item['title']}"}]
+    (pdir / f"{name}.txt").write_text("\n".join(x["text"] for x in cur if x.get("text")) + "\n", encoding="utf-8")
+    outs = [{"file": f"{name}.txt", "title": f"{item['title']} (words)"}]
+    if timed:
+        (pdir / f"{name}.srt").write_text(srt(cur), encoding="utf-8")
+        outs.append({"file": f"{name}.srt", "title": f"{item['title']} (captions)"})
+    return outs
+
+
+class _Stopped(Exception):
+    pass
+
+
+def _render_batch(p: dict) -> None:
+    pdir = _dir(p["id"])
+    pdir.mkdir(parents=True, exist_ok=True)
+    with _lock:
+        profiles = {x["id"]: x for x in _load()["profiles"]}
+    outputs, failed = [], []
+    total = len(p["inputs"])
+    for n, item in enumerate(p["inputs"], 1):
+        try:
+            outputs += _run_steps(p, n, item, profiles.get)
+        except _Stopped:
+            return
+        except VoiceError as e:
+            failed.append(f"{item['title']}: {e}")
+        except Exception as e:                                   # one bad input never stops the rest
+            failed.append(f"{item['title']}: it stopped ({str(e)[:120]})")
+        _update(p["id"], progress={"done": n, "total": total}, outputs=outputs)
+    for pattern in ("in*-step*", "piece-*", "silence-*"):          # keep only what each input ended as
+        for f in pdir.glob(pattern):
+            f.unlink(missing_ok=True)
+    if not outputs:
+        raise VoiceError("Nothing came out. " + "; ".join(failed)[:300])
+    _update(p["id"], status="done", outputs=outputs, failed=failed[:MAX_BATCH],
+            error=(f"{len(failed)} of {total} stopped: " + "; ".join(failed))[:400] if failed else "")
+
+
+# --- speech keys for other tools -------------------------------------------------------------------------------
+
+def _hash_key(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def key_new(db: dict, name) -> tuple[dict, str]:
+    name = " ".join(str(name or "").split())[:60]
+    if not name:
+        raise VoiceError("Name the key after the tool that will use it")
+    if len(db["keys"]) >= MAX_KEYS:
+        raise VoiceError(f"{MAX_KEYS} keys at most: delete one first")
+    raw = "aspk_" + secrets.token_urlsafe(32)
+    rec = {"id": "key-" + uuid.uuid4().hex[:10], "name": name, "hash": _hash_key(raw), "prefix": raw[:9],
+           "created": int(time.time()), "last_used": 0}
+    db["keys"].append(rec)
+    return rec, raw
+
+
+def public_key(k: dict) -> dict:
+    return {x: k.get(x) for x in ("id", "name", "prefix", "created", "last_used")}
+
+
+def verify_key(raw) -> dict | None:
+    """The key record for a bearer value, or None. Compares hashes in constant time."""
+    if not isinstance(raw, str) or not raw.startswith("aspk_") or len(raw) > 100:
+        return None
+    want = _hash_key(raw)
+    with _lock:
+        db = _load()
+        for k in db["keys"]:
+            if hmac.compare_digest(k["hash"], want):
+                if time.time() - (k.get("last_used") or 0) > 60:
+                    k["last_used"] = int(time.time())
+                    _save(db)
+                return public_key(k)
+    return None
+
+
 def work_once() -> bool:
     """Run the oldest queued job. True if there was one."""
     with _lock:
@@ -561,7 +821,7 @@ def work_once() -> bool:
         p.update(status="working", error="", progress={"done": 0, "total": 0})
         _save(db)
     try:
-        {"narration": _render_narration, "transcript": _render_transcript, "dub": _render_dub}[p["kind"]](p)
+        {"narration": _render_narration, "transcript": _render_transcript, "dub": _render_dub, "batch": _render_batch}[p["kind"]](p)
     except VoiceError as e:
         _update(p["id"], status="error", error=str(e))
     except Exception as e:                                       # an engine or ffmpeg failure: say so, keep going
@@ -630,7 +890,8 @@ def project_delete(db: dict, pid) -> None:
 
 def summary(p: dict) -> dict:
     keep = ("id", "kind", "title", "status", "created", "updated", "outputs", "error", "progress", "speakers", "cast",
-            "profile", "unsupported", "language", "source_project", "source_name", "duration", "video", "exports")
+            "profile", "unsupported", "language", "source_project", "source_name", "duration", "video", "exports",
+            "workflow", "inputs", "failed")
     return {k: p[k] for k in keep if k in p}
 
 
@@ -638,6 +899,7 @@ def state() -> dict:
     with _lock:
         db = _load()
     return {"profiles": db["profiles"], "favourites": db["favourites"], "projects": [summary(p) for p in db["projects"]],
+            "workflows": db["workflows"], "keys": [public_key(k) for k in db["keys"]], "steps": sorted(STEPS),
             "ffmpeg": has_ffmpeg(), "speech": bool(_hooks.get("speak")), "stt": bool(_hooks.get("stt")),
             "moods": sorted(MOODS), "pauses": sorted(TAG_PAUSE)}
 
@@ -746,7 +1008,7 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                 if ext not in ("mp3", "wav", "m4a", "ogg", "flac", "mp4", "webm", "mov", "mkv"):
                     raise VoiceError("Send an audio or video file (MP3, WAV, M4A, OGG, FLAC, MP4, WebM, MOV or MKV)")
                 size = _int(body.get("size"), 1, _max_bytes(), "The file's size")
-                p = _new_project(db, "transcript", name.rsplit(".", 1)[0][:120])
+                p = _new_project(db, "file" if body.get("keep") else "transcript", name.rsplit(".", 1)[0][:120])
                 p.update(status="uploading", source=f"source.{ext}", source_name=name, size=size, received=0)
                 _dir(p["id"]).mkdir(parents=True, exist_ok=True)
                 extra["project"] = summary(p)
@@ -756,7 +1018,10 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                     raise VoiceError("That upload has finished")
                 if not (_dir(p["id"]) / p["source"]).is_file():
                     raise VoiceError("Nothing arrived")
-                p.update(status="queued", queued_at=time.time())
+                if p["kind"] == "file":                               # kept for workflows: nothing to make
+                    p.update(status="done", outputs=[{"file": p["source"], "title": p.get("source_name") or "The file"}])
+                else:
+                    p.update(status="queued", queued_at=time.time())
             elif op == "segments_save":
                 p = _find(db["projects"], body.get("id"), "project")
                 if p["kind"] not in ("transcript", "dub") or p.get("status") in ("queued", "working"):
@@ -782,6 +1047,19 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                 p = _new_project(db, "dub", f"{src['title']} ({language})")
                 p.update(source_project=src["id"], language=language, profile=prof["id"], status="queued", queued_at=time.time())
                 extra["project"] = summary(p)
+            elif op == "workflow_save":
+                extra["workflow"] = clean_workflow(db, body.get("workflow"))
+            elif op == "workflow_delete":
+                wf = _find(db["workflows"], body.get("id"), "workflow")
+                db["workflows"] = [x for x in db["workflows"] if x["id"] != wf["id"]]
+            elif op == "workflow_run":
+                extra["project"] = summary(workflow_run(db, body))
+            elif op == "key_new":
+                rec, raw = key_new(db, body.get("name"))
+                extra.update(key=public_key(rec), secret=raw)
+            elif op == "key_delete":
+                k = _find(db["keys"], body.get("id"), "key")
+                db["keys"] = [x for x in db["keys"] if x["id"] != k["id"]]
             elif op == "export":
                 p = _find(db["projects"], body.get("id"), "project")
                 fmt = body.get("format")
@@ -805,7 +1083,7 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
             else:
                 return {"error": "Unknown op"}, 400
             _save(db)
-        if op in ("render", "upload_done", "dub"):
+        if op in ("render", "upload_done", "dub", "workflow_run"):
             _kick()
         return {"ok": True, **extra, "state": state()}, 200
     except VoiceError as e:
