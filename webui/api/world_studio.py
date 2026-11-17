@@ -18,8 +18,14 @@ POST /api/world/studio {op: status | image | video | gallery | forget}
 At most two runs go at once, so a double click never pays twice. A local result is shown through /api/media, which
 only serves files under the agent's own folders.
 
-Open Higgsfield (wide-trace/open-higgsfield) has no licence file. The studio follows its idea (one prompt bar, each
-model's settings, one gallery) in our own code; none of its code is copied (NOTICE.md).
+* A run can name a model from Open Higgsfield's catalog: {model, settings}. The settings are checked by its own
+  parser (api/open_higgsfield, ported from parse-settings.ts), and the model runs through the agent's FAL backend when
+  FAL has the same model and version (open_higgsfield.HERE); status lists those as catalog.here. Without a model, a
+  run uses the server's one configured model, as before.
+
+Open Higgsfield (wide-trace/open-higgsfield) has no licence file. Its source is copied whole into
+components/open-higgsfield/, and its catalog, settings parser and labels run here and in the card (NOTICE.md). The
+rest of this file is our own code.
 """
 
 from __future__ import annotations
@@ -32,6 +38,8 @@ import time
 import uuid
 from pathlib import Path
 from urllib.parse import quote
+
+from api import open_higgsfield as ohf
 
 MAX_PROMPT = 2000
 MAX_GALLERY = 200
@@ -128,7 +136,41 @@ def status() -> dict:
             out["why"] = str(images._build_no_backend_setup_message())[:600]
         except Exception:
             out["why"] = "No image model is set up on this server. Set one up for the agent (FAL, or a provider plugin)."
+    video_backend = _video_provider_name(videos) if out["video"] else ""
+    out["catalog"] = {
+        "source": ohf.SOURCE["repo"], "commit": ohf.SOURCE["commit"], "models": len(ohf.MODELS),
+        "video_backend": video_backend,
+        # A catalog model can run here when the agent's FAL backend has it: images through the image tool's FAL
+        # path, videos when the active video backend is FAL.
+        "here": [mid for mid, (kind, _) in ohf.HERE.items()
+                 if (kind == "image" and out["image"]) or (kind == "video" and video_backend == "fal")],
+    }
     return out
+
+
+def _video_provider_name(videos) -> str:
+    try:
+        provider = videos._resolve_active_provider() if videos else None
+        return str(getattr(provider, "name", "") or "") if provider else ""
+    except Exception:
+        return ""
+
+
+def _catalog_pick(body: dict, kind: str):
+    """The catalog model a run names, its checked settings and the agent's backend for it; None without a model."""
+    if not body.get("model"):
+        return None
+    try:
+        model = ohf.get_model(body.get("model"))
+        settings = ohf.parse_settings(model, body.get("settings"))
+    except ohf.CatalogError as e:
+        raise StudioError(str(e)) from None
+    if model["surface"] != kind:
+        raise StudioError(f"{model['label']} makes {model['surface']}s")
+    here = ohf.runs_here(model["id"])
+    if not here:
+        raise StudioError(f"{model['label']} isn't on this server. Open Higgsfield runs it on Higgsfield's own platform.")
+    return model, settings, here[1]
 
 
 def _record(run: dict) -> dict:
@@ -168,6 +210,17 @@ def _run(kind: str, fn, prompt: str, extra: dict, wait: float = 0) -> dict:
 
 def _image_call(body: dict):
     prompt = _clean_prompt(body.get("prompt"))
+    pick = _catalog_pick(body, "image")
+    if pick:
+        model, settings, fal_model = pick
+        aspect = str(settings.get("aspectRatio") or "1:1")
+        aspect = "1:1" if aspect == "auto" else aspect           # the image tool takes a shape, so "auto" is square
+        seed = body.get("seed")
+        seed = int(seed) if isinstance(seed, (int, float)) and 0 <= int(seed) < 2 ** 31 else None
+        images, _ = _tools()
+        shape = IMAGE_SHAPE.get(aspect, "square")
+        return ((lambda: images.image_generate_tool(prompt=prompt, aspect_ratio=shape, seed=seed, fal_model=fal_model)),
+                prompt, {"aspect": aspect, "ohf": model["id"], "label": model["label"], "settings": settings})
     aspect = str(body.get("aspect") or "1:1").strip().lower()
     shape = IMAGE_SHAPE.get(aspect)
     if not shape:
@@ -185,6 +238,27 @@ def make_image(body: dict) -> dict:
 
 def _video_call(body: dict):
     prompt = _clean_prompt(body.get("prompt"))
+    pick = _catalog_pick(body, "video")
+    if pick:
+        model, settings, family = pick
+        _, videos = _tools()
+        provider = videos._resolve_active_provider() if videos else None
+        name = str(getattr(provider, "name", "") or "") if provider else ""
+        if name != "fal":
+            raise StudioError(f"{model['label']} runs through FAL here, and this server's video backend is "
+                              f"{name or 'not set up'}")
+        aspect = str(settings.get("aspectRatio") or "16:9")
+        args = {"model": family, "aspect_ratio": aspect}
+        if settings.get("resolution"):
+            args["resolution"] = settings["resolution"]
+        if isinstance(settings.get("duration"), (int, float)):
+            args["duration"] = int(settings["duration"])
+        audio = settings.get("generateAudio", settings.get("sound"))
+        if isinstance(audio, bool):
+            args["audio"] = audio
+        return ((lambda: provider.generate(prompt=prompt, **args)), prompt,
+                {"aspect": aspect, "resolution": args.get("resolution", ""), "duration": args.get("duration", 0),
+                 "ohf": model["id"], "label": model["label"], "settings": settings})
     aspect = str(body.get("aspect") or "16:9").strip()
     if aspect not in VIDEO_RATIOS:
         raise StudioError("Choose 16:9, 9:16, 1:1, 4:3, 3:4 or 21:9")
@@ -252,6 +326,11 @@ def _work(job_id: str, kind: str, fn, prompt: str, extra: dict) -> None:
 
 def start(body: dict) -> dict:
     kind = body.get("kind") if body.get("kind") in ("image", "video") else "image"
+    if body.get("model"):                              # a catalog model decides image or video, as in Open Higgsfield
+        try:
+            kind = ohf.get_model(body.get("model"))["surface"]
+        except ohf.CatalogError as e:
+            raise StudioError(str(e)) from None
     try:
         count = max(1, min(4, int(body.get("count") or 1)))
     except (TypeError, ValueError):

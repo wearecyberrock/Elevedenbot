@@ -8094,6 +8094,63 @@
   let studioPollTimer = null, studioUndo = null;
   const STUDIO_SCOPES = [['all', 'All'], ['image', 'Images'], ['video', 'Videos'], ['fav', 'Favorites'], ['failed', 'Failed']];
   const STUDIO_RES = ['480p', '720p', '1080p'], STUDIO_DUR = [5, 8, 10];
+  // Open Higgsfield's own catalog, settings parser and labels (vendor/open-higgsfield/open-higgsfield.js, made from its
+  // source by webui/scripts/gen_open_higgsfield.mjs): the model picker is a port of its model-picker.tsx, and the
+  // settings follow the chosen model as in its settings.tsx. Without a model the studio uses the server's one model.
+  function studioOhf() { return (typeof window !== 'undefined' && window.OpenHiggsfield) || null; }
+  function studioModel(obj, kind) {
+    const O = studioOhf();
+    const m = O && obj.studioModel ? O.MODELS.find((x) => x.id === obj.studioModel) : null;
+    return m && (!kind || m.surface === kind) ? m : null;
+  }
+  function studioHere(id) { return !!(studioState && studioState.catalog && (studioState.catalog.here || []).includes(id)); }
+  function studioValues(obj, model) {
+    const O = studioOhf(), saved = (obj.studioSettings && obj.studioSettings[model.id]) || {};
+    try { return O.parseSettings(model, saved); } catch (_) { return O.parseSettings(model, {}); }
+  }
+  function studioPickerRows(obj, kind) {
+    const O = studioOhf(); if (!O) return '';
+    const ui = studioUi(obj), q = String(ui.pickq || '').trim().toLowerCase();
+    const catalog = O.MODELS.filter((m) => m.surface === kind);
+    // The description is searchable too: "references", "4K" and "audio" find a model whose name you forgot.
+    const models = catalog.filter((m) => !q || `${m.label} ${m.id} ${O.describeModel(m)}`.toLowerCase().includes(q));
+    const noun = O.SURFACE_LABELS[kind];
+    const head = q ? `${models.length} of ${catalog.length} ${noun.toLowerCase()} models` : `${noun} models`;
+    const row = (mid, label, desc, here) => `<button class="studio-model-row" role="option" aria-selected="${mid === (obj.studioModel || '')}"
+      onclick="AssimilisWorld.studioPick('${jsStr(obj.id)}','${jsStr(mid)}')"><span class="studio-model-text"><span class="studio-model-name">${escHtml(label)}</span>
+      <span class="studio-model-desc">${escHtml(desc)}</span></span>${here ? '' : '<span class="studio-model-away">Not on this server</span>'}${mid === (obj.studioModel || '') ? '<span aria-hidden="true">✓</span>' : ''}</button>`;
+    const own = q ? '' : row('', "This server's model", `The ${kind} model the agent uses`, true);
+    const empty = models.length ? '' : `<div class="studio-picker-empty"><b>No model matches “${escHtml(String(ui.pickq || '').trim())}”</b>
+      <span>The ${escHtml(noun.toLowerCase())} catalog holds ${catalog.length} models.</span>
+      <button class="o-btn" onclick="AssimilisWorld.studioPickSearch('${jsStr(obj.id)}','',true)">Clear search</button></div>`;
+    return `<div class="studio-picker-group">${escHtml(head)}</div>${empty}${own}${models.map((m) => row(m.id, m.label, O.describeModel(m), studioHere(m.id))).join('')}`;
+  }
+  function studioPickerHtml(obj, kind) {
+    const ui = studioUi(obj);
+    if (!ui.picker || !studioOhf()) return '';
+    return `<div class="studio-picker" role="dialog" aria-label="Models">
+      <div class="studio-picker-head"><input class="o-input" id="studio-pickq-${escHtml(obj.id)}" value="${escHtml(ui.pickq || '')}" placeholder="Search models" aria-label="Search models"
+        oninput="AssimilisWorld.studioPickSearch('${jsStr(obj.id)}',this.value)" onkeydown="if(event.key==='Escape'){event.stopPropagation();AssimilisWorld.studioPicker('${jsStr(obj.id)}',false)}">
+        <button class="o-btn" aria-label="Close" title="Close" onclick="AssimilisWorld.studioPicker('${jsStr(obj.id)}',false)">×</button></div>
+      <div class="studio-picker-list" role="listbox" aria-label="Models" id="studio-picklist-${escHtml(obj.id)}">${studioPickerRows(obj, kind)}</div></div>`;
+  }
+  // One control per setting the model declares (its count keys are the studio's own ×1–×4).
+  function studioSettingsHtml(obj, model) {
+    const O = studioOhf(), v = studioValues(obj, model);
+    return Object.entries(model.settings).filter(([k]) => !O.COUNT_KEYS.includes(k)).map(([k, f]) => {
+      const label = O.settingLabel(k);
+      if (f.type === 'boolean') {
+        return `<button class="o-btn${v[k] ? ' on' : ''}" aria-pressed="${!!v[k]}" aria-label="${escHtml(label)} — ${v[k] ? 'on' : 'off'}" title="${escHtml(label)}"
+          onclick="AssimilisWorld.studioSetting('${jsStr(obj.id)}','${jsStr(k)}',${v[k] ? 'false' : 'true'})">${escHtml(O.settingPillLabel(k))}</button>`;
+      }
+      if (f.type === 'enum') {
+        return `<select class="ppu-select" aria-label="${escHtml(label)}" title="${escHtml(label)}" onchange="AssimilisWorld.studioSetting('${jsStr(obj.id)}','${jsStr(k)}',this.value)">${f.values.map((x) =>
+          `<option value="${escHtml(x)}"${x === v[k] ? ' selected' : ''}>${escHtml(O.settingValueLabel(k, x))}</option>`).join('')}</select>`;
+      }
+      return `<label class="studio-range" title="${escHtml(label)}">${escHtml(label)} <input type="range" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v[k]}" aria-label="${escHtml(label)}"
+        oninput="this.nextElementSibling.textContent=AssimilisWorld.studioSettingLabel('${jsStr(k)}',Number(this.value))" onchange="AssimilisWorld.studioSetting('${jsStr(obj.id)}','${jsStr(k)}',Number(this.value))"><output>${escHtml(O.settingValueLabel(k, v[k]))}</output></label>`;
+    }).join('');
+  }
   function studioUi(obj) {
     if (!studioUis.has(obj.id)) studioUis.set(obj.id, { scope: 'all', selecting: false, sel: new Set(), last: '', view: '' });
     return studioUis.get(obj.id);
@@ -8136,7 +8193,7 @@
     const src = r.url ? resolveMediaUrl(r.url) : '';
     const media = !r.url ? `<div class="studio-fail"><b>Failed</b><span>${escHtml(r.error || '')}</span></div>`
       : r.kind === 'video' ? `<video src="${escHtml(src)}" controls playsinline></video>` : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}">`;
-    const facts = [['Model', r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
+    const facts = [['Model', r.label ? `${r.label}${r.model ? ' (' + r.model + ')' : ''}` : r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
       ['Made', r.at ? new Date(r.at * 1000).toLocaleString() : ''], ['Took', r.ms ? Math.round(r.ms / 1000) + ' s' : '']].filter(([, v]) => v);
     return `<div class="studio-view" role="dialog" aria-label="The run" tabindex="-1" id="studio-view-${escHtml(obj.id)}" onkeydown="if(event.key==='Escape'){event.stopPropagation();AssimilisWorld.studioView('${jsStr(obj.id)}','')}">
       <div class="studio-view-media">${media}</div>
@@ -8153,13 +8210,16 @@
   function studioHtml(obj, spec, full) {
     const kind = obj.studioKind === 'video' ? 'video' : 'image';
     const st = studioState;
-    const can = st ? !!st[kind] : null;
+    const model = studioModel(obj, kind), O = studioOhf();
+    const can = !st ? null : model ? studioHere(model.id) : !!st[kind];
     const aspects = STUDIO_ASPECTS[kind];
     const aspect = aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0];
     const busy = studioBusy.has(obj.id);
     const ui = studioUi(obj);
     const shown = studioShown(obj), runs = shown.slice(0, full ? 700 : 6);
     const note = can === null ? 'Checking what this server can make…'
+      : model ? (can ? `${model.label}, through this server's FAL backend. Each ${kind} costs what FAL charges for it.`
+        : `${model.label} runs on Higgsfield's own platform in Open Higgsfield, not on this server. Pick a model without "Not on this server".`)
       : can ? `Uses this server's ${kind} model, the one the agent uses. Each ${kind} costs what that model charges.`
         : (kind === 'video' ? 'No video model is set up on this server. Set one up for the agent, and the studio uses it too.' : (st.why || 'No image model is set up on this server.'));
     const owner = !businessCtx || businessCtx.owner;
@@ -8167,11 +8227,13 @@
     return `<div class="studio${full ? ' studio-full' : ''}">
       <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to make">${['image', 'video'].map((k) =>
         `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.studioKind('${jsStr(obj.id)}','${jsStr(k)}')">${k === 'image' ? 'Image' : 'Video'}</button>`).join('')}</span>
-        <select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select>
-        ${kind === 'video' ? `<select class="ppu-select" aria-label="Resolution" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioRes',this.value)">${opt(STUDIO_RES, obj.studioRes || '720p')}</select>
+        ${O ? `<button class="o-btn studio-model-btn" aria-haspopup="dialog" aria-expanded="${!!ui.picker}" title="Model" onclick="AssimilisWorld.studioPicker('${jsStr(obj.id)}')">${escHtml(model ? model.label : "This server's model")} ▾</button>` : ''}
+        ${model ? studioSettingsHtml(obj, model) : `<select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select>`}
+        ${kind === 'video' && !model ? `<select class="ppu-select" aria-label="Resolution" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioRes',this.value)">${opt(STUDIO_RES, obj.studioRes || '720p')}</select>
           <select class="ppu-select" aria-label="Seconds" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioDur',this.value)">${STUDIO_DUR.map((d) => `<option value="${d}"${d === (obj.studioDur || 5) ? ' selected' : ''}>${d} s</option>`).join('')}</select>` : ''}
         <select class="ppu-select" aria-label="How many" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioCount',this.value)">${[1, 2, 3, 4].map((n) => `<option value="${n}"${n === (obj.studioCount || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select></div>
-      <textarea class="o-input studio-prompt" id="studio-prompt-${obj.id}" rows="${full ? 4 : 3}" maxlength="2000" placeholder="Describe the ${kind} to make" oninput="AssimilisWorld.studioPrompt('${jsStr(obj.id)}',this.value)">${escHtml(obj.studioPrompt || '')}</textarea>
+      ${studioPickerHtml(obj, kind)}
+      <textarea class="o-input studio-prompt" id="studio-prompt-${obj.id}" rows="${full ? 4 : 3}" maxlength="2000" placeholder="${escHtml(O ? O.PROMPT_PLACEHOLDERS[kind] : `Describe the ${kind} to make`)}" oninput="AssimilisWorld.studioPrompt('${jsStr(obj.id)}',this.value)">${escHtml(obj.studioPrompt || '')}</textarea>
       <div class="studio-go"><button class="o-btn go" ${busy || !can ? 'disabled' : ''} onclick="AssimilisWorld.studioMake('${jsStr(obj.id)}')">${busy ? 'Starting…' : `Make the ${kind}`}</button>
         <span class="o-muted studio-note">${escHtml(note)}</span></div>
       ${obj.studioError ? `<div class="plug-err">${escHtml(obj.studioError)}</div>` : ''}
@@ -8232,9 +8294,10 @@
     const kind = obj.studioKind === 'video' ? 'video' : 'image';
     const prompt = String(obj.studioPrompt || getPortInputData(obj.id, 'in') || '').trim();
     if (!prompt) { toast(`Describe the ${kind} first`); return; }
-    const aspects = STUDIO_ASPECTS[kind];
-    const body = { kind, prompt, aspect: aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0], count: obj.studioCount || 1 };
-    if (kind === 'video') Object.assign(body, { resolution: obj.studioRes || '720p', duration: obj.studioDur || 5 });
+    const aspects = STUDIO_ASPECTS[kind], model = studioModel(obj, kind);
+    const body = model ? { kind, prompt, model: model.id, settings: studioValues(obj, model), count: obj.studioCount || 1 }
+      : { kind, prompt, aspect: aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0], count: obj.studioCount || 1 };
+    if (kind === 'video' && !model) Object.assign(body, { resolution: obj.studioRes || '720p', duration: obj.studioDur || 5 });
     if (await studioStart(obj, body)) saveWorld();
   }
   function studioPlace(objId, runId) {
@@ -21816,7 +21879,45 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     pluginCheck(objId) { const o = getObject(objId); if (o) pluginRefresh(o, true); },
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
     // The studio (Open Higgsfield · assimilated)
-    studioKind(objId, k) { const o = getObject(objId); if (!o || !['image', 'video'].includes(k)) return; o.studioKind = k; o.studioError = ''; refreshObjectBody(objId); saveWorld(); },
+    studioKind(objId, k) {
+      const o = getObject(objId); if (!o || !['image', 'video'].includes(k)) return;
+      o.studioKind = k; o.studioError = '';
+      if (o.studioModel && !studioModel(o, k)) o.studioModel = '';      // a model makes one kind (Open Higgsfield)
+      refreshObjectBody(objId); saveWorld();
+    },
+    studioPicker(objId, open) {
+      const o = getObject(objId); if (!o) return;
+      const ui = studioUi(o); ui.picker = open === undefined ? !ui.picker : !!open;
+      if (!ui.picker) ui.pickq = '';
+      refreshObjectBody(objId);
+      if (ui.picker) { const q = document.getElementById('studio-pickq-' + objId); if (q) q.focus(); }
+    },
+    studioPickSearch(objId, q, focus) {
+      const o = getObject(objId); if (!o) return;
+      const ui = studioUi(o); ui.pickq = String(q || '').slice(0, 80);
+      const list = document.getElementById('studio-picklist-' + objId);
+      if (list) { list.innerHTML = studioPickerRows(o, o.studioKind === 'video' ? 'video' : 'image'); list.scrollTop = 0; }
+      if (focus) { const box = document.getElementById('studio-pickq-' + objId); if (box) { box.value = ui.pickq; box.focus(); } }
+    },
+    studioPick(objId, modelId) {
+      const o = getObject(objId), O = studioOhf(); if (!o) return;
+      const m = modelId && O ? O.MODELS.find((x) => x.id === modelId) : null;
+      if (modelId && !m) return;
+      o.studioModel = m ? m.id : '';
+      if (m) o.studioKind = m.surface;
+      o.studioError = '';
+      const ui = studioUi(o); ui.picker = false; ui.pickq = '';
+      refreshObjectBody(objId); saveWorld();
+    },
+    studioSetting(objId, key, value) {
+      const o = getObject(objId), m = o && studioModel(o); if (!m || !m.settings[key]) return;
+      o.studioSettings = o.studioSettings || {};
+      const next = { ...(o.studioSettings[m.id] || {}), [key]: value };
+      try { studioOhf().parseSettings(m, next); } catch (e) { toast(e.message || String(e)); return; }
+      o.studioSettings[m.id] = next;
+      refreshObjectBody(objId); saveWorld();
+    },
+    studioSettingLabel(key, value) { const O = studioOhf(); return O ? O.settingValueLabel(key, value) : String(value); },
     studioAspect(objId, a) { const o = getObject(objId); if (!o || !Object.values(STUDIO_ASPECTS).some((l) => l.includes(a))) return; o.studioAspect = a; saveWorld(); },
     studioPrompt(objId, v) { const o = getObject(objId); if (!o) return; o.studioPrompt = String(v || '').slice(0, 2000); saveWorld(); },
     studioMake(objId) { return studioMake(objId); },
@@ -21889,6 +21990,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       o.studioKind = r.kind === 'video' ? 'video' : 'image';
       o.studioPrompt = r.prompt;
       o.studioAspect = r.aspect;
+      o.studioModel = r.ohf || '';                      // the run's catalog model and settings, as Open Higgsfield's Reuse
+      if (r.ohf && r.settings) o.studioSettings = { ...(o.studioSettings || {}), [r.ohf]: r.settings };
       if (r.kind === 'video') { if (STUDIO_RES.includes(r.resolution)) o.studioRes = r.resolution; if (STUDIO_DUR.includes(r.duration)) o.studioDur = r.duration; }
       studioUi(o).view = '';
       saveWorld(); refreshObjectBody(objId);
@@ -21898,8 +22001,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     async studioRetry(objId, runId) {
       const o = getObject(objId), r = studioRuns.find((x) => x.id === runId);
       if (!o || !r) return;
-      const body = { kind: r.kind === 'video' ? 'video' : 'image', prompt: r.prompt, aspect: r.aspect, count: 1 };
-      if (r.kind === 'video') Object.assign(body, { resolution: r.resolution || '720p', duration: r.duration || 5 });
+      const body = r.ohf ? { kind: r.kind === 'video' ? 'video' : 'image', prompt: r.prompt, model: r.ohf, settings: r.settings || {}, count: 1 }
+        : { kind: r.kind === 'video' ? 'video' : 'image', prompt: r.prompt, aspect: r.aspect, count: 1 };
+      if (r.kind === 'video' && !r.ohf) Object.assign(body, { resolution: r.resolution || '720p', duration: r.duration || 5 });
       if (await studioStart(o, body)) {
         try { await assimilisApi('/api/world/studio', { op: 'forget', id: r.id }); studioRuns = studioRuns.filter((x) => x.id !== r.id); } catch (_) { /* the old tile stays */ }
         studioRedraw();

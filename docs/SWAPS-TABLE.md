@@ -24,7 +24,7 @@ guessed." This is that table. It is the starting count; each change that moves a
 | Tool | Replaces | Licence (LICENSE file, today) | Comes in as | Done | Partial | Missing | Total | Score | Points to 90% |
 |---|---|---|---|---|---|---|---|---|---|
 | Roamies (our fork) | the desktop companion | AGPL-3.0 | clean rewrite (the desktop app) | 17 | 7 | 1 | 25 | **82%** | 2 |
-| Open Higgsfield | Higgsfield | none | code in | 12 | 4 | 3 | 19 | **73%** | 3.1 |
+| Open Higgsfield | Higgsfield | none | code in (its catalog, settings parser and labels run; the rest is ours) | 13 | 4 | 2 | 19 | **78%** | 2.1 |
 | VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 10 | 9 | 4 | 23 | **63%** | 6.2 |
 | openseo | Semrush | MIT | code in | 1 | 5 | 16 | 22 | **16%** | 16.3 |
 | AppFlowy | Notion | AGPL-3.0 | clean rewrite (the workspace) | 20 | 3 | 1 | 24 | **89%** | 0.1 |
@@ -33,13 +33,13 @@ guessed." This is that table. It is the starting count; each change that moves a
 | Cal.com (= cal.diy) | Calendly | MIT | code in | 12 | 4 | 7 | 23 | **60%** | 6.7 |
 | Chatwoot | Intercom | MIT, except `enterprise/` | code in (the help desk is our own code) | 11 | 9 | 5 | 25 | **62%** | 7 |
 | Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
-| **All ten** | | | | **116** | **65** | **49** | **230** | **64%** | |
+| **All ten** | | | | **117** | **65** | **48** | **230** | **65%** | |
 
 "Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
 becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
 
 **Worst gap first:** openseo (16%), OpenProject (59%), Cal.com (60%), Chatwoot (62%), VoiceStudio (63%),
-Cap (68%), OpenWhispr (69%), Open Higgsfield (73%), Roamies (82%), AppFlowy (89%).
+Cap (68%), OpenWhispr (69%), Open Higgsfield (78%), Roamies (82%), AppFlowy (89%).
 
 ## What the count corrected
 * **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
@@ -169,16 +169,16 @@ Not counted, and not in Roamies: Assimilis also has a wake word (`D/main.js:1596
 |---|---|---|---|
 | 1 | One prompt bar drives both image and video (the chosen model decides which) | done | The studio on the Open Higgsfield card: one prompt bar, Image or Video (`webui/static/assimilis-notes.js` `studioHtml`, `studioMake`; `webui/api/world_studio.py`). Built 2026-11-17 |
 | 2 | Generate images from a prompt with real models (8 image models) | done | The studio and the Image object's Generate make real images through the server's own image model, the one the agent's `image_generate` tool uses (`webui/api/world_studio.py` `make_image`). Which model is the server's setting; choosing per run is row 4. Checked with a stand-in model, not a paid one |
-| 3 | Generate video from a prompt, start frame or references with real models (30 video models) | partial | Text to video through the agent's video tool (`webui/api/world_studio.py` `make_video`). Missing: start frame and references. Not run against a real video model |
-| 4 | Catalog of 38 models with a searchable picker | missing | No model catalog for media. The only picker near it is the chat's text-model picker. |
-| 5 | Per-model settings (aspect ratio, resolution, duration, format, audio, batch, enhance prompt) | partial | The studio's bar: the shape for images and video, and resolution (480p, 720p, 1080p) and length (5, 8 or 10 s) for video, plus how many per press (`studioHtml`, `assimilis-notes.js:8038`). Missing: format, audio, prompt enhancement, and a list that follows the model (row 4). |
+| 3 | Generate video from a prompt, start frame or references with real models (30 video models) | partial | Text to video through the agent's video tool, or with a catalog model through the agent's FAL backend: 15 of the 30 video models are the same model and version there (`webui/api/open_higgsfield/__init__.py` `HERE`; `webui/api/world_studio.py` `_video_call`). Missing: start frame and references, and the 15 that only Higgsfield's platform runs. Not run against a real video model (no FAL key on this Mac) |
+| 4 | Catalog of 38 models with a searchable picker | done | Open Higgsfield's own catalog, all 38, made from its files (`webui/static/vendor/open-higgsfield/open-higgsfield.js`, `webui/scripts/gen_open_higgsfield.mjs`). The picker on the studio's bar is a port of its `model-picker.tsx`: search over name and description, the count while searching, the empty state (`studioPickerRows`, `assimilis-notes.js`). The 20 that this server can't run are marked "Not on this server". Seen working in the World, 2026-11-17 (an example server) |
+| 5 | Per-model settings (aspect ratio, resolution, duration, format, audio, batch, enhance prompt) | partial | With a catalog model the bar shows exactly that model's settings, from its own allow-lists, checked by its own `parseSettings` in the browser and by the Python port on the server (`studioSettingsHtml`; `webui/api/open_higgsfield/__init__.py`). Aspect ratio, video resolution, duration and audio reach the backend. Missing: image resolution and Seedance 2.5's output format are shown but not passed on (the agent's FAL calls don't take them); batch size and prompt enhancement belong to Soul, which runs only on Higgsfield's platform |
 | 6 | Media inputs by role (start frame, end frame, references, video, audio) with per-role caps | missing | The chat can attach files (`assimilis-notes.js:15776`, `stageAiFiles`) but not by role, and no model reads them as frames or references. |
 | 7 | Asset picker: attach from your uploads or from any finished run | missing | Nothing lists past runs to pick from as an input. |
 | 8 | Batch: up to 4 results per press | done | How many per press, ×1 to ×4, on the studio's bar. Each image gets its own seed, so the four differ (`start`, `webui/api/world_studio.py:250`). Built 2026-11-17 (the gallery pass) |
 | 9 | Live run lifecycle: skeleton tiles, polling every 4 s, a 10-minute deadline | done | Runs go in the background (`start`, `jobs`, `webui/api/world_studio.py:250, 278`). The card shows a skeleton tile in the run's true shape with a seconds count, asks every 4 s (`studioPoll`, `assimilis-notes.js:8078`), and gives up after 10 minutes (`DEADLINE_S`, `webui/api/world_studio.py:40`). A server restart loses waiting runs, and the card then says they were lost |
 | 10 | Gallery with scopes (Image, Video, Assets, Favorites), masonry grid at true aspect ratio | partial | The studio's gallery: scopes All, Images, Videos, Favorites and Failed, in a masonry grid at each run's true shape (`STUDIO_SCOPES`, `studioShown`, `assimilis-notes.js:7980, 7987`), the same on every room and device because it is kept on the server. Missing: the Assets scope, which needs uploads (row 7) |
 | 11 | Favorite a run (kept past the history cap) | done | ★ on a tile, in the viewer or on a selection (`favorite`, `webui/api/world_studio.py:299`). Favorites are kept past the 200-run cap, up to 500 (`_write_gallery`, `webui/api/world_studio.py:74`) |
-| 12 | Recreate: reuse a run's model, settings and prompt | done | Recreate in the viewer puts the run's prompt, kind, shape, resolution and length back on the bar (`studioRecreate`, `assimilis-notes.js:21101`). The model is the server's one model, so there is nothing to restore; choosing a model is row 4 |
+| 12 | Recreate: reuse a run's model, settings and prompt | done | Recreate in the viewer puts the run's prompt, kind, shape, resolution and length back on the bar, and a catalog run's model and settings too (`studioRecreate`, `assimilis-notes.js`); Retry sends the same model and settings |
 | 13 | Full-size viewer with prompt (copy), model, settings, timestamp, download, favorite, Recreate | done | The viewer opens over the gallery (`studioViewHtml`, `assimilis-notes.js:8018`): the full image or video, the prompt with Copy, the model, shape, resolution, length, when it was made and how long it took, Download, Favorite, Recreate, Place on canvas and Delete. Escape closes only the viewer |
 | 14 | Download a result | done | `downloadImageNode` (`assimilis-notes.js:14345`) saves the image as PNG; chat media have Open and download buttons (`assimilis-notes.js:5650, 5660`). |
 | 15 | Selection mode: select tiles, shift-click range, bulk download, bulk favorite, bulk delete | done | Select in the gallery: click tiles or shift-click a range (`studioTile`, `assimilis-notes.js:21050`), then download, favorite or delete them all (`studioBulk`, `assimilis-notes.js:21082`; `forget` with ids, `webui/api/world_studio.py:325`) |
@@ -187,9 +187,9 @@ Not counted, and not in Roamies: Assimilis also has a wake word (`D/main.js:1596
 | 18 | Failed, NSFW and canceled runs recorded as tiles with the reason and a retry | done | A failed, refused (safety) or canceled run is kept as a tile with its reason (`_work`, `cancel`, `webui/api/world_studio.py:222, 285`) and a Retry button (`studioRetry`, `assimilis-notes.js:21113`). Cancel can't stop the model, so a result that still arrives is kept and marked "came after Cancel" |
 | 19 | Your own generation key, entered once, kept server side, with a prompt when missing | partial | The key stays on the server (the agent's own image backend); when none is set up, the studio says how (`world_studio.status`). Missing: entering the key from the studio |
 
-**Count:** done 12 · partial 4 · missing 3 · total 19 · **score 73%** ((12 + 2) / 19 = 73.7%). It was 42% after the studio's first pass and 28% before the studio (2026-11-17).
+**Count:** done 13 · partial 4 · missing 2 · total 19 · **score 78%** ((13 + 2) / 19 = 78.9%). It was 73% before Open Higgsfield's own catalog came in (2026-11-17). It was 42% after the studio's first pass and 28% before the studio (2026-11-17).
 
-**Biggest gaps** (in order): (1) video with real models, from a start frame or references (row 3); (2) a catalog and picker of media models (row 4), with settings that follow the model (row 5); (3) media inputs by role and the asset picker, with the Assets scope (rows 6, 7, 10); (4) entering the generation key from the studio (row 19).
+**Biggest gaps** (in order): (1) video from a start frame or references (row 3), with media inputs by role and the asset picker, and the Assets scope (rows 6, 7, 10), from Open Higgsfield's `media-tray.tsx`, `asset-picker.tsx` and `uploads.ts`; (2) the two settings not passed on (row 5); (3) entering the generation key from the studio (row 19).
 
 **Plugin card:** `open-higgsfield` in `webui/static/assimilis-plugins.json:21` opens the original's own page when the owner runs it somewhere and types its address; nothing was run here, so it is not counted. (The catalog has a second card, `open-generative-ai`, MIT, `assimilis-plugins.json:123`, which is a separate repo and not part of this count.)
 

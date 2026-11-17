@@ -1314,3 +1314,27 @@ Branch `darnell/core`, on top of step 72. No nginx change, no key, nothing to in
    5. Pick the amber or cyan dot at the top: the Core changes colour; the eye stays magenta.
 5. On a phone (pairing as usual): the Core fits the screen with the readouts in a row at the top. Report the phone and
    whether the motion looked smooth; the frame rate on a real phone has not been measured yet.
+
+## 74. The studio runs Open Higgsfield's own model catalog (added 2026-11-17)
+
+1. Pull. This adds:
+   * `components/open-higgsfield/`: Open Higgsfield's whole source, unchanged (no licence file; `NOTICE.md`). Nothing
+     in it is built or run on the server.
+   * `webui/api/open_higgsfield/`: its catalog of 38 models and its settings parser.
+   * `webui/static/vendor/open-higgsfield/open-higgsfield.js`: the same in the browser.
+   `POST /api/world/studio` takes `model` and `settings` on `image`, `video` and `start`, and `status` gains `catalog`
+   (`here` lists the models this server can run). Without a `model`, everything works as before.
+2. The World's cache is now `0.48.55`; the page loads one new script, `vendor/open-higgsfield/open-higgsfield.js`.
+3. `cd webui && ./scripts/test.sh tests/test_world_studio.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`.
+   Two of the studio checks run the original's code in Node; without Node on the server they are skipped (say so in
+   the reply).
+4. Check in the World, on the Open Higgsfield card:
+   1. Press the model button (**This server's model ▾**). The picker lists the image models; type `4k` and it says
+      **6 of 8 image models**. Models that need Higgsfield's own platform say **Not on this server**.
+   2. Pick **Video**, then **Kling 3.0 Pro**. The bar shows its own settings: aspect ratio, duration, Sound, CFG,
+      Multi-shot.
+   3. Only with Shakir's OK, since it costs money: if FAL is the agent's video backend here, set the duration to 5 s
+      and make one video with a short prompt. It costs what FAL charges for one Kling 3.0 Pro clip. Report whether it finished, how long it took, and what the viewer
+      says under **Model**. This is the first real run of a catalog model; none has been run anywhere yet.
+   4. With the same OK, do the same with an image model marked as on this server (**Flux 2**). Report the same.
+
