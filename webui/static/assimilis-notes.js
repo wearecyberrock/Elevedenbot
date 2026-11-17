@@ -2249,15 +2249,15 @@
     if (!exprStr || typeof exprStr !== 'string') return NaN;
     let s = exprStr.trim();
     if (!s) return NaN;
-    // Strip leading "y =" or "f(x) ="
-    s = s.replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, '');
-    // Replace ^ with **
-    s = s.replace(/\^/g, '**');
-    // Implicit multiplication: 2x -> 2*x, 3(x) -> 3*(x), (x)(x) -> (x)*(x), x sin(x) -> x*sin(x)
-    s = s.replace(/(\d|\))(?=\s*[a-zA-Z(])/g, '$1*');
-    s = s.replace(/(\bx\b)(?=\s*\()/g, '$1*');
-    const scope = {
-      x: Number(xVal),
+    // Strip leading "y =", "f(x) =", "f(n) =", "g(n) =", etc.
+    s = s.replace(/^(?:y|[fgh]\s*\(\s*[xnt]\s*\))\s*=\s*/i, '').trim();
+    if (!s) return NaN;
+
+    const val = Number(xVal);
+    const scope = (xVal && typeof xVal === 'object') ? xVal : {
+      x: val, X: val,
+      n: val, N: val,
+      t: val, T: val,
       sin: Math.sin, cos: Math.cos, tan: Math.tan,
       asin: Math.asin, acos: Math.acos, atan: Math.atan,
       sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
@@ -2267,48 +2267,218 @@
       pi: Math.PI, PI: Math.PI, e: Math.E, E: Math.E,
       max: Math.max, min: Math.min, pow: Math.pow
     };
-    if (unsafeExpression(s, new Set(Object.keys(scope)))) return NaN;
+
+    const tokens = [];
+    let i = 0;
+    const len = s.length;
+
+    while (i < len) {
+      const ch = s[i];
+      if (/\s/.test(ch)) { i++; continue; }
+      if (/\d/.test(ch) || (ch === '.' && i + 1 < len && /\d/.test(s[i + 1]))) {
+        let numStr = '';
+        while (i < len && (/\d/.test(s[i]) || s[i] === '.')) numStr += s[i++];
+        if (i < len && (s[i] === 'e' || s[i] === 'E')) {
+          let eStr = s[i++];
+          if (i < len && (s[i] === '+' || s[i] === '-')) eStr += s[i++];
+          while (i < len && /\d/.test(s[i])) eStr += s[i++];
+          numStr += eStr;
+        }
+        tokens.push({ type: 'num', val: parseFloat(numStr) });
+        continue;
+      }
+      if (/[a-zA-Z_$]/.test(ch)) {
+        let id = '';
+        while (i < len && /[a-zA-Z0-9_$]/.test(s[i])) id += s[i++];
+        tokens.push({ type: 'id', val: id });
+        continue;
+      }
+      if (ch === '*' && i + 1 < len && s[i + 1] === '*') {
+        tokens.push({ type: 'op', val: '^' });
+        i += 2;
+        continue;
+      }
+      if ('+-*/%^(),'.includes(ch)) {
+        tokens.push({ type: ch === '(' || ch === ')' || ch === ',' ? ch : 'op', val: ch });
+        i++;
+        continue;
+      }
+      return NaN;
+    }
+
+    const fullTokens = [];
+    for (let j = 0; j < tokens.length; j++) {
+      const curr = tokens[j];
+      fullTokens.push(curr);
+      if (j + 1 < tokens.length) {
+        const next = tokens[j + 1];
+        const currCanEnd = curr.type === 'num' || curr.type === 'id' || curr.type === ')';
+        const nextCanStart = next.type === 'num' || next.type === 'id' || next.type === '(';
+        if (currCanEnd && nextCanStart) {
+          const isFunc = curr.type === 'id' && next.type === '(' &&
+            ['sin','cos','tan','asin','acos','atan','sinh','cosh','tanh','sqrt','cbrt','abs','ln','log','exp','floor','ceil','round','max','min','pow'].includes(curr.val.toLowerCase());
+          if (!isFunc) {
+            fullTokens.push({ type: 'op', val: '*' });
+          }
+        }
+      }
+    }
+
+    let pos = 0;
+    function peek() { return fullTokens[pos] || null; }
+    function consume() { return fullTokens[pos++] || null; }
+
+    function parseExpr() { return parseAddSub(); }
+    function parseAddSub() {
+      let left = parseMulDiv();
+      while (true) {
+        const tok = peek();
+        if (tok && tok.type === 'op' && (tok.val === '+' || tok.val === '-')) {
+          consume();
+          const right = parseMulDiv();
+          left = tok.val === '+' ? left + right : left - right;
+        } else break;
+      }
+      return left;
+    }
+    function parseMulDiv() {
+      let left = parseUnary();
+      while (true) {
+        const tok = peek();
+        if (tok && tok.type === 'op' && (tok.val === '*' || tok.val === '/' || tok.val === '%')) {
+          consume();
+          const right = parseUnary();
+          if (tok.val === '*') left = left * right;
+          else if (tok.val === '/') left = left / right;
+          else left = left % right;
+        } else break;
+      }
+      return left;
+    }
+    function parseUnary() {
+      const tok = peek();
+      if (tok && tok.type === 'op' && (tok.val === '+' || tok.val === '-')) {
+        consume();
+        const val = parseUnary();
+        return tok.val === '-' ? -val : val;
+      }
+      return parsePower();
+    }
+    function parsePower() {
+      let left = parsePrimary();
+      const tok = peek();
+      if (tok && tok.type === 'op' && tok.val === '^') {
+        consume();
+        const right = parseUnary();
+        return Math.pow(left, right);
+      }
+      return left;
+    }
+    function parsePrimary() {
+      const tok = peek();
+      if (!tok) return NaN;
+      if (tok.type === 'num') { consume(); return tok.val; }
+      if (tok.type === '(') {
+        consume();
+        const val = parseExpr();
+        if (peek() && peek().type === ')') consume();
+        return val;
+      }
+      if (tok.type === 'id') {
+        consume();
+        const id = tok.val;
+        if (peek() && peek().type === '(') {
+          const args = [];
+          if (peek() && peek().type !== ')') {
+            args.push(parseExpr());
+            while (peek() && peek().type === ',') { consume(); args.push(parseExpr()); }
+          }
+          if (peek() && peek().type === ')') consume();
+          const fn = scope[id] || Math[id];
+          if (typeof fn === 'function') return fn.apply(Math, args);
+          if (id === 'ln') return Math.log(args[0]);
+          if (id === 'log') return Math.log10(args[0]);
+          return NaN;
+        }
+        if (id in scope) return Number(scope[id]);
+        const lower = id.toLowerCase();
+        if (lower === 'pi') return Math.PI;
+        if (lower === 'e') return Math.E;
+        if (id in Math && typeof Math[id] === 'number') return Math[id];
+        return NaN;
+      }
+      return NaN;
+    }
+
     try {
-      const fn = new Function('scope', 'with (scope) { return (' + s + '); }');
-      const v = Number(fn(scope));
-      return Number.isFinite(v) ? v : NaN;
+      const result = parseExpr();
+      return Number.isFinite(result) ? result : NaN;
     } catch (_) {
       return NaN;
     }
   }
 
+  function formatGraphNum(n) {
+    if (!Number.isFinite(n)) return '';
+    const abs = Math.abs(n);
+    if (abs >= 1e9) return (n / 1e9).toFixed(2).replace(/\.0+$/, '') + 'B';
+    if (abs >= 1e6) return (n / 1e6).toFixed(2).replace(/\.0+$/, '') + 'M';
+    if (abs >= 1e4) return (n / 1e3).toFixed(1).replace(/\.0+$/, '') + 'k';
+    if (abs >= 1e3) return (n / 1e3).toFixed(2).replace(/\.0+$/, '') + 'k';
+    if (Number.isInteger(n)) return String(n);
+    return Number(n.toFixed(2)).toString();
+  }
+
+  function niceStep(range, targetTicks) {
+    if (range <= 0 || !Number.isFinite(range)) return 1;
+    const rough = range / targetTicks;
+    const exp = Math.floor(Math.log10(rough));
+    const frac = rough / Math.pow(10, exp);
+    let niceFrac = 1;
+    if (frac >= 7) niceFrac = 10;
+    else if (frac >= 3.5) niceFrac = 5;
+    else if (frac >= 1.5) niceFrac = 2;
+    return Math.max(1e-9, niceFrac * Math.pow(10, exp));
+  }
+
   function findRootsInRange(exprStr, xMin, xMax) {
     const roots = [];
-    const steps = 240;
+    const steps = 300;
     const dx = (xMax - xMin) / steps;
+    if (dx <= 0 || !Number.isFinite(dx)) return roots;
     let prevX = xMin;
     let prevY = evalMathExpr(exprStr, prevX);
     for (let i = 1; i <= steps; i++) {
       const curX = xMin + i * dx;
       const curY = evalMathExpr(exprStr, curX);
       if (Number.isFinite(prevY) && Number.isFinite(curY)) {
-        if (Math.abs(curY) < 1e-7) {
-          if (!roots.length || Math.abs(roots[roots.length - 1] - curX) > dx * 1.5) roots.push(curX);
+        if (Math.abs(curY) < 1e-9) {
+          if (!roots.length || Math.abs(roots[roots.length - 1] - curX) > dx * 0.8) roots.push(curX);
         } else if (prevY * curY < 0) {
           // Bisection refinement
           let a = prevX, b = curX, fa = prevY;
-          for (let k = 0; k < 16; k++) {
+          for (let k = 0; k < 24; k++) {
             const m = 0.5 * (a + b);
             const fm = evalMathExpr(exprStr, m);
             if (!Number.isFinite(fm)) break;
             if (fa * fm <= 0) { b = m; } else { a = m; fa = fm; }
           }
           const r = 0.5 * (a + b);
-          if (Math.abs(evalMathExpr(exprStr, r)) < 0.25) {
-            if (!roots.length || Math.abs(roots[roots.length - 1] - r) > dx * 1.5) roots.push(r);
-          }
+          if (!roots.length || Math.abs(roots[roots.length - 1] - r) > dx * 0.8) roots.push(r);
         }
       }
       prevX = curX;
       prevY = curY;
-      if (roots.length >= 8) break;
+      if (roots.length >= 12) break;
     }
     return roots;
+  }
+
+  function findIntersectionsInRange(expr1, expr2, xMin, xMax) {
+    if (!expr1 || !expr2 || typeof expr1 !== 'string' || typeof expr2 !== 'string') return [];
+    const diff = `(${expr1}) - (${expr2})`;
+    const xVals = findRootsInRange(diff, xMin, xMax);
+    return xVals.map((x) => ({ x, y: evalMathExpr(expr1, x) })).filter((pt) => Number.isFinite(pt.y));
   }
 
   // ==========================================================================
@@ -20254,13 +20424,22 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   // ---- 8.3 Algebraic Graph Plotter Object ----
   function buildGraphBodyHtml(obj) {
     const { pipedCurves } = collectPipedGraphData(obj);
+    const xMinVal = Number(obj.xMin ?? -8);
+    const xMaxVal = Number(obj.xMax ?? 8);
+    const yMinVal = Number(obj.yMin ?? -6);
+    const yMaxVal = Number(obj.yMax ?? 6);
     return `
-      <div class="o-toolbar">
+      <div class="o-toolbar" style="flex-wrap:wrap;gap:4px">
         <button class="o-btn go" onclick="AssimilisWorld.addGraphExpr('${jsStr(obj.id)}')">＋ f(x)</button>
-        <span class="o-muted">Domain:</span>
-        <input type="number" style="width:54px" value="${obj.xMin}" onchange="AssimilisWorld.setGraphRange('${jsStr(obj.id)}','xMin',this.value)" title="x min">
-        <span>to</span>
-        <input type="number" style="width:54px" value="${obj.xMax}" onchange="AssimilisWorld.setGraphRange('${jsStr(obj.id)}','xMax',this.value)" title="x max">
+        <span class="o-muted" style="font-size:0.82em">X:</span>
+        <input type="number" id="graph-xmin-${obj.id}" style="width:52px" value="${xMinVal}" onchange="AssimilisWorld.setGraphRange('${jsStr(obj.id)}','xMin',this.value)" title="x min">
+        <span style="font-size:0.82em;color:var(--muted)">..</span>
+        <input type="number" id="graph-xmax-${obj.id}" style="width:52px" value="${xMaxVal}" onchange="AssimilisWorld.setGraphRange('${jsStr(obj.id)}','xMax',this.value)" title="x max">
+        <span class="o-muted" style="font-size:0.82em;margin-left:2px">Y:</span>
+        <input type="number" id="graph-ymin-${obj.id}" style="width:62px" value="${yMinVal}" onchange="AssimilisWorld.setGraphRange('${jsStr(obj.id)}','yMin',this.value)" title="y min">
+        <span style="font-size:0.82em;color:var(--muted)">..</span>
+        <input type="number" id="graph-ymax-${obj.id}" style="width:62px" value="${yMaxVal}" onchange="AssimilisWorld.setGraphRange('${jsStr(obj.id)}','yMax',this.value)" title="y max">
+        <button class="o-btn" onclick="AssimilisWorld.autoFitGraph('${jsStr(obj.id)}')" title="Auto-scale axes to fit curves">Fit</button>
         <button class="o-btn" onclick="AssimilisWorld.resetGraphRange('${jsStr(obj.id)}')" title="Reset Axes">Reset</button>
       </div>
       <div class="graph-exprs" id="graph-exprs-${obj.id}">
@@ -20268,7 +20447,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="graph-expr">
             <span class="sw" style="background:${escHtml(fn.color || CURVE_COLORS[idx % CURVE_COLORS.length])}"></span>
             <span style="font-family:var(--mono);font-size:0.85em;color:var(--muted)">f${idx + 1}(x)=</span>
-            <input type="text" value="${escHtml(fn.expr)}" placeholder="e.g. x^3 - 3*x, sin(x)*2"
+            <input type="text" value="${escHtml(fn.expr)}" placeholder="e.g. 3n^3, 3000n, sin(x)*2"
               oninput="AssimilisWorld.updateGraphExpr('${jsStr(obj.id)}','${jsStr(fn.id)}',this.value)">
             <button class="o-btn" onclick="AssimilisWorld.removeGraphExpr('${jsStr(obj.id)}','${jsStr(fn.id)}')" title="Remove curve">✕</button>
           </div>
@@ -20283,7 +20462,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       </div>
       <div class="graph-wrap">
         <canvas id="graph-canvas-${obj.id}"></canvas>
-        <div class="graph-readout" id="graph-readout-${obj.id}">Hover to inspect (x, y)</div>
+        <div class="graph-readout" id="graph-readout-${obj.id}">Drag to pan · Scroll/pinch to zoom</div>
       </div>
       <div class="o-foot" id="graph-roots-${obj.id}"></div>
     `;
@@ -20311,30 +20490,57 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     ctx.clearRect(0, 0, w, h);
 
+    // Nice grid steps and ticks
+    const xSpan = Math.max(1e-9, xMax - xMin);
+    const ySpan = Math.max(1e-9, yMax - yMin);
+    const xStep = niceStep(xSpan, Math.max(4, Math.floor(w / 75)));
+    const yStep = niceStep(ySpan, Math.max(3, Math.floor(h / 55)));
+
     // Grid lines
-    ctx.strokeStyle = 'rgba(150, 150, 175, 0.14)';
+    ctx.strokeStyle = 'rgba(150, 150, 175, 0.12)';
     ctx.lineWidth = 1;
-    const xStep = Math.max(1, Math.round((xMax - xMin) / 8));
-    const yStep = Math.max(1, Math.round((yMax - yMin) / 6));
-    for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx += xStep) {
+    const firstGx = Math.floor(xMin / xStep) * xStep;
+    for (let gx = firstGx; gx <= xMax + xStep * 0.5; gx += xStep) {
+      if (gx < xMin - 1e-9) continue;
       const px = toPxX(gx);
       ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
     }
-    for (let gy = Math.ceil(yMin); gy <= Math.floor(yMax); gy += yStep) {
+    const firstGy = Math.floor(yMin / yStep) * yStep;
+    for (let gy = firstGy; gy <= yMax + yStep * 0.5; gy += yStep) {
+      if (gy < yMin - 1e-9) continue;
       const py = toPxY(gy);
       ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
     }
 
     // Axes
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
     ctx.lineWidth = 1.4;
-    if (xMin <= 0 && xMax >= 0) {
-      const x0 = toPxX(0);
+    const x0 = toPxX(0);
+    const y0 = toPxY(0);
+    const hasYAxis = xMin <= 0 && xMax >= 0;
+    const hasXAxis = yMin <= 0 && yMax >= 0;
+
+    if (hasYAxis) {
       ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0, h); ctx.stroke();
     }
-    if (yMin <= 0 && yMax >= 0) {
-      const y0 = toPxY(0);
+    if (hasXAxis) {
       ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(w, y0); ctx.stroke();
+    }
+
+    // Tick labels (Numbers)
+    ctx.fillStyle = 'rgba(190, 205, 230, 0.65)';
+    ctx.font = '10px var(--mono, monospace)';
+    const labelY = hasXAxis ? Math.min(h - 4, Math.max(14, y0 + 12)) : h - 4;
+    for (let gx = firstGx; gx <= xMax + xStep * 0.5; gx += xStep) {
+      if (gx < xMin - 1e-9 || (Math.abs(gx) < 1e-9 && hasYAxis)) continue;
+      const px = toPxX(gx);
+      ctx.fillText(formatGraphNum(gx), px + 2, labelY);
+    }
+    const labelX = hasYAxis ? Math.min(w - 36, Math.max(4, x0 + 4)) : 4;
+    for (let gy = firstGy; gy <= yMax + yStep * 0.5; gy += yStep) {
+      if (gy < yMin - 1e-9 || (Math.abs(gy) < 1e-9 && hasXAxis)) continue;
+      const py = toPxY(gy);
+      ctx.fillText(formatGraphNum(gy), labelX, py - 3);
     }
 
     const { pipedCurves, scatterPoints } = collectPipedGraphData(obj);
@@ -20366,7 +20572,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       // Plot roots (y=0)
       const roots = findRootsInRange(c.expr, xMin, xMax);
       if (roots.length) {
-        rootSummaries.push(`${c.expr}: x ≈ ${roots.map((r) => r.toFixed(2)).join(', ')}`);
+        rootSummaries.push(`${c.expr}: x ≈ ${roots.map((r) => formatGraphNum(r)).join(', ')}`);
         roots.forEach((r) => {
           const rx = toPxX(r);
           const ry = toPxY(0);
@@ -20376,6 +20582,39 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           ctx.fill();
         });
       }
+    });
+
+    // Detect and plot intersections between all pairs of curves
+    const intersections = [];
+    for (let c1 = 0; c1 < allCurves.length; c1++) {
+      for (let c2 = c1 + 1; c2 < allCurves.length; c2++) {
+        const pts = findIntersectionsInRange(allCurves[c1].expr, allCurves[c2].expr, xMin, xMax);
+        pts.forEach((pt) => {
+          if (pt.y >= yMin && pt.y <= yMax) {
+            intersections.push(pt);
+          }
+        });
+      }
+    }
+
+    intersections.forEach((pt) => {
+      const px = toPxX(pt.x);
+      const py = toPxY(pt.y);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff0055';
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px var(--mono, monospace)';
+      const label = `(${formatGraphNum(pt.x)}, ${formatGraphNum(pt.y)})`;
+      ctx.fillText(label, Math.min(w - 75, px + 8), Math.max(16, py - 6));
     });
 
     // Plot piped table scatter points
@@ -20390,20 +20629,178 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     const rootsEl = document.getElementById('graph-roots-' + obj.id);
     if (rootsEl) {
-      rootsEl.textContent = rootSummaries.length
-        ? 'Roots (y=0): ' + rootSummaries.join('  |  ')
-        : 'Roots (y=0): none in current domain';
+      const parts = [];
+      if (intersections.length) {
+        parts.push('⚡ Crossover: ' + intersections.map((pt) => `(${formatGraphNum(pt.x)}, ${formatGraphNum(pt.y)})`).join(' '));
+      }
+      if (rootSummaries.length) {
+        parts.push('Roots: ' + rootSummaries.join('  |  '));
+      }
+      rootsEl.textContent = parts.length ? parts.join('  —  ') : 'No roots or crossovers in visible view';
     }
 
-    // Hover readout binding
-    if (!canvas.dataset.bound) {
-      canvas.dataset.bound = '1';
+    // Interactive canvas binding (pan, zoom, pinch, readout)
+    if (!canvas.dataset.interactiveBound) {
+      canvas.dataset.interactiveBound = '1';
+      canvas.style.cursor = 'grab';
+
+      const activePointers = new Map();
+      let isDragging = false;
+      let startX = 0, startY = 0;
+      let initXMin = 0, initXMax = 0, initYMin = 0, initYMax = 0;
+      let pinchStartDist = 0;
+      let pinchStartSpanX = 0, pinchStartSpanY = 0;
+      let pinchCenterWorld = { x: 0, y: 0 };
+      let saveTimer = null;
+
+      function syncInputsUI() {
+        const xMinEl = document.getElementById('graph-xmin-' + obj.id);
+        const xMaxEl = document.getElementById('graph-xmax-' + obj.id);
+        const yMinEl = document.getElementById('graph-ymin-' + obj.id);
+        const yMaxEl = document.getElementById('graph-ymax-' + obj.id);
+        if (xMinEl) xMinEl.value = Math.round(obj.xMin * 100) / 100;
+        if (xMaxEl) xMaxEl.value = Math.round(obj.xMax * 100) / 100;
+        if (yMinEl) yMinEl.value = Math.round(obj.yMin * 100) / 100;
+        if (yMaxEl) yMaxEl.value = Math.round(obj.yMax * 100) / 100;
+      }
+
+      function queueSave() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveWorld, 600);
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 1) {
+          isDragging = true;
+          startX = e.clientX;
+          startY = e.clientY;
+          initXMin = Number(obj.xMin ?? -8);
+          initXMax = Number(obj.xMax ?? 8);
+          initYMin = Number(obj.yMin ?? -6);
+          initYMax = Number(obj.yMax ?? 6);
+          canvas.style.cursor = 'grabbing';
+        } else if (activePointers.size === 2) {
+          isDragging = false;
+          const [p1, p2] = Array.from(activePointers.values());
+          pinchStartDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          pinchStartSpanX = (obj.xMax ?? 8) - (obj.xMin ?? -8);
+          pinchStartSpanY = (obj.yMax ?? 6) - (obj.yMin ?? -6);
+          const r = canvas.getBoundingClientRect();
+          const midX = (p1.x + p2.x) / 2;
+          const midY = (p1.y + p2.y) / 2;
+          pinchCenterWorld.x = (obj.xMin ?? -8) + ((midX - r.left) / r.width) * pinchStartSpanX;
+          pinchCenterWorld.y = (obj.yMax ?? 6) - ((midY - r.top) / r.height) * pinchStartSpanY;
+        }
+      });
+
       canvas.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
         const r = canvas.getBoundingClientRect();
-        const x = obj.xMin + ((e.clientX - r.left) / r.width) * (obj.xMax - obj.xMin);
-        const y = obj.yMax - ((e.clientY - r.top) / r.height) * (obj.yMax - obj.yMin);
+
+        if (isDragging && activePointers.size === 1) {
+          const dxPx = e.clientX - startX;
+          const dyPx = e.clientY - startY;
+          const spanX = initXMax - initXMin;
+          const spanY = initYMax - initYMin;
+          const dx = (dxPx / r.width) * spanX;
+          const dy = (dyPx / r.height) * spanY;
+          obj.xMin = initXMin - dx;
+          obj.xMax = initXMax - dx;
+          obj.yMin = initYMin + dy;
+          obj.yMax = initYMax + dy;
+          syncInputsUI();
+          drawGraphCanvas(obj);
+        } else if (activePointers.size === 2) {
+          const [p1, p2] = Array.from(activePointers.values());
+          const curDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          if (curDist > 10 && pinchStartDist > 10) {
+            const factor = pinchStartDist / curDist;
+            const newSpanX = pinchStartSpanX * factor;
+            const newSpanY = pinchStartSpanY * factor;
+            const midX = (p1.x + p2.x) / 2;
+            const midY = (p1.y + p2.y) / 2;
+            const fracX = Math.max(0, Math.min(1, (midX - r.left) / r.width));
+            const fracY = Math.max(0, Math.min(1, (midY - r.top) / r.height));
+            obj.xMin = pinchCenterWorld.x - fracX * newSpanX;
+            obj.xMax = pinchCenterWorld.x + (1 - fracX) * newSpanX;
+            obj.yMin = pinchCenterWorld.y - (1 - fracY) * newSpanY;
+            obj.yMax = pinchCenterWorld.y + fracY * newSpanY;
+            syncInputsUI();
+            drawGraphCanvas(obj);
+          }
+        }
+
+        const curX = (obj.xMin ?? -8) + ((e.clientX - r.left) / r.width) * ((obj.xMax ?? 8) - (obj.xMin ?? -8));
+        const curY = (obj.yMax ?? 6) - ((e.clientY - r.top) / r.height) * ((obj.yMax ?? 6) - (obj.yMin ?? -6));
         const ro = document.getElementById('graph-readout-' + obj.id);
-        if (ro) ro.textContent = `x = ${x.toFixed(2)}, y = ${y.toFixed(2)}`;
+        if (ro) {
+          const curves = [
+            ...(obj.expressions || []),
+            ...collectPipedGraphData(obj).pipedCurves
+          ].filter((c) => c && c.expr && c.expr.trim());
+          const vals = curves.map((c, idx) => {
+            const yVal = evalMathExpr(c.expr, curX);
+            return Number.isFinite(yVal) ? `f${idx + 1}=${formatGraphNum(yVal)}` : null;
+          }).filter(Boolean);
+
+          ro.textContent = `x=${formatGraphNum(curX)}, y=${formatGraphNum(curY)}` +
+            (vals.length ? ` (${vals.join(', ')})` : '');
+        }
+      });
+
+      const onPointerEnd = (e) => {
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        activePointers.delete(e.pointerId);
+        if (activePointers.size === 0) {
+          if (isDragging) {
+            isDragging = false;
+            canvas.style.cursor = 'grab';
+            queueSave();
+          }
+        } else if (activePointers.size === 1) {
+          const remaining = Array.from(activePointers.values())[0];
+          isDragging = true;
+          startX = remaining.x;
+          startY = remaining.y;
+          initXMin = obj.xMin;
+          initXMax = obj.xMax;
+          initYMin = obj.yMin;
+          initYMax = obj.yMax;
+        }
+      };
+
+      canvas.addEventListener('pointerup', onPointerEnd);
+      canvas.addEventListener('pointercancel', onPointerEnd);
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const r = canvas.getBoundingClientRect();
+        const curXMin = Number(obj.xMin ?? -8);
+        const curXMax = Number(obj.xMax ?? 8);
+        const curYMin = Number(obj.yMin ?? -6);
+        const curYMax = Number(obj.yMax ?? 6);
+        const mx = curXMin + ((e.clientX - r.left) / r.width) * (curXMax - curXMin);
+        const my = curYMax - ((e.clientY - r.top) / r.height) * (curYMax - curYMin);
+        const factor = e.deltaY > 0 ? 1.15 : 0.8695;
+        obj.xMin = mx + (curXMin - mx) * factor;
+        obj.xMax = mx + (curXMax - mx) * factor;
+        obj.yMin = my + (curYMin - my) * factor;
+        obj.yMax = my + (curYMax - my) * factor;
+        syncInputsUI();
+        drawGraphCanvas(obj);
+        queueSave();
+      }, { passive: false });
+
+      canvas.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        AssimilisWorld.autoFitGraph(obj.id);
       });
     }
   }
@@ -25812,6 +26209,40 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (Number.isFinite(n)) {
         obj[key] = n;
         drawGraphCanvas(obj);
+        saveWorld();
+      }
+    },
+    autoFitGraph(objId) {
+      const obj = getObject(objId);
+      if (!obj) return;
+      const xMin = Number(obj.xMin ?? -8);
+      const xMax = Number(obj.xMax ?? 8);
+      if (xMax <= xMin) return;
+      const { pipedCurves } = collectPipedGraphData(obj);
+      const allCurves = [
+        ...(obj.expressions || []).map((e) => e.expr),
+        ...pipedCurves.map((p) => p.expr)
+      ].filter((x) => x && typeof x === 'string' && x.trim());
+      if (!allCurves.length) return;
+      let minY = Infinity, maxY = -Infinity;
+      const samples = 120;
+      const step = (xMax - xMin) / samples;
+      for (let i = 0; i <= samples; i++) {
+        const x = xMin + i * step;
+        allCurves.forEach((expr) => {
+          const y = evalMathExpr(expr, x);
+          if (Number.isFinite(y)) {
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        });
+      }
+      if (Number.isFinite(minY) && Number.isFinite(maxY)) {
+        if (minY === maxY) { minY -= 5; maxY += 5; }
+        const pad = (maxY - minY) * 0.12;
+        obj.yMin = Math.round((minY - pad) * 100) / 100;
+        obj.yMax = Math.round((maxY + pad) * 100) / 100;
+        refreshObjectBody(objId);
         saveWorld();
       }
     },
