@@ -1,7 +1,7 @@
 // Assimilis Desktop's own brain: when there is no Assimilis server (or it cannot be reached), the desktop talks to a
 // model directly, so the laptop still answers, explains, and works the computer like an agent.
 // Claude goes through the official Anthropic SDK; everything else through the common OpenAI-style HTTP API (OpenAI,
-// OpenRouter, Groq, and local models in Ollama or LM Studio). Keys stay in the main process and go only to the
+// OpenRouter, Groq, Gemini, Grok, Kimi, and local models in Ollama or LM Studio). Keys stay in the main process and go only to the
 // provider the owner chose.
 
 const PROVIDERS = Object.freeze({
@@ -9,6 +9,10 @@ const PROVIDERS = Object.freeze({
   openai: { label: 'OpenAI', kind: 'openai', base: 'https://api.openai.com/v1', model: 'gpt-4.1', key: true, ears: 'whisper-1', voice: true },
   openrouter: { label: 'OpenRouter (many models)', kind: 'openai', base: 'https://openrouter.ai/api/v1', model: 'openrouter/auto', key: true },
   groq: { label: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', model: 'meta-llama/llama-4-scout-17b-16e-instruct', key: true, ears: 'whisper-large-v3-turbo' },
+  // Each of these three has an OpenAI-compatible endpoint of its own. The model is a starting point the owner can change.
+  gemini: { label: 'Gemini (Google)', kind: 'openai', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', key: true },
+  xai: { label: 'Grok (xAI)', kind: 'openai', base: 'https://api.x.ai/v1', model: 'grok-4', key: true },
+  moonshot: { label: 'Kimi (Moonshot)', kind: 'openai', base: 'https://api.moonshot.ai/v1', model: 'kimi-k2-0905-preview', key: true },
   ollama: { label: 'Ollama (on this computer)', kind: 'openai', base: 'http://localhost:11434/v1', model: 'qwen2.5vl:7b', key: false },
   lmstudio: { label: 'LM Studio (on this computer)', kind: 'openai', base: 'http://localhost:1234/v1', model: '', key: false },
   custom: { label: 'Other (OpenAI-compatible)', kind: 'openai', base: '', model: '', key: false }
@@ -16,8 +20,8 @@ const PROVIDERS = Object.freeze({
 
 // The voice personas: the server's neural voice names, and the closest voice a model API offers.
 const PERSONAS = Object.freeze({
-  'jarvis-uk': { label: 'Jarvis UK (calm British male)', neural: 'en-GB-RyanNeural', rate: '-6%', pitch: '-3Hz', pc: { lang: 'en-GB', names: /ryan|george|thomas|daniel|arthur|oliver/i }, openai: 'fable', eleven: 'JBFqnCBsd6RMkjVDRZzb', style: 'Speak like a calm, crisp, warm British AI butler. Unhurried, precise, a little dry wit.' },
-  'jarvis-us': { label: 'Jarvis US (confident American male)', neural: 'en-US-ChristopherNeural', rate: '-3%', pitch: '-2Hz', pc: { lang: 'en-US', names: /christopher|guy|mark|david|alex|aaron/i }, openai: 'onyx', eleven: 'pNInz6obpgDQGcFmaJgB', style: 'Speak like a confident, natural American AI assistant. Clear and friendly.' },
+  'jarvis-uk': { label: 'Assimilis UK (calm British male)', neural: 'en-GB-RyanNeural', rate: '-6%', pitch: '-3Hz', pc: { lang: 'en-GB', names: /ryan|george|thomas|daniel|arthur|oliver/i }, openai: 'fable', eleven: 'JBFqnCBsd6RMkjVDRZzb', style: 'Speak like a calm, crisp, warm British AI butler. Unhurried, precise, a little dry wit.' },
+  'jarvis-us': { label: 'Assimilis US (confident American male)', neural: 'en-US-ChristopherNeural', rate: '-3%', pitch: '-2Hz', pc: { lang: 'en-US', names: /christopher|guy|mark|david|alex|aaron/i }, openai: 'onyx', eleven: 'pNInz6obpgDQGcFmaJgB', style: 'Speak like a confident, natural American AI assistant. Clear and friendly.' },
   neutral: { label: 'Studio (neutral male)', neural: 'en-US-GuyNeural', pc: { lang: 'en-US', names: /guy|mark|david|alex/i }, openai: 'ash', eleven: 'TxGEqnHWrfWFTfGW9XjX', style: 'Speak clearly and naturally, like a studio narrator.' },
   ava: { label: 'Ava (warm American female)', neural: 'en-US-AvaNeural', pc: { lang: 'en-US', names: /ava|aria|jenny|zira|samantha/i }, openai: 'nova', eleven: 'EXAVITQu4vr4xnSDxMaL', style: 'Speak warmly and naturally.' },
   sonia: { label: 'Sonia (British female)', neural: 'en-GB-SoniaNeural', pc: { lang: 'en-GB', names: /sonia|libby|hazel|susan|kate|serena/i }, openai: 'shimmer', eleven: 'XB0fDUnXU5powFXDhCwa', style: 'Speak like a bright, clear British assistant.' }
@@ -47,7 +51,7 @@ const needsKey = (local) => !!PROVIDERS[cleanLocal(local).provider].key;
 
 const SYSTEM = [
   'You are Assimilis, a personal AI that lives on the owner\'s computer: a little tentacled character beside their cursor.',
-  'Your manner is like a capable, calm assistant (think Jarvis): warm, brief, precise, a touch of dry wit, never servile.',
+  'Your manner is like a capable, calm assistant: warm, brief, precise, a touch of dry wit, never servile.',
   'You can see their screen when an image is attached, explain things with visual cards on the screen, and use the',
   'computer for them (mouse and keyboard) when they ask. Follow the <desktop_hint> instructions in their message exactly.',
   'Keep spoken answers short and in plain words. Never invent facts; say when you are unsure.'

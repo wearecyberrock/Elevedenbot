@@ -49,14 +49,23 @@ const SHORTCUTS = Object.freeze({
   stop: 'CommandOrControl+Shift+Alt+X',     // stop what Assimilis is doing on this computer, at once
   area: 'CommandOrControl+Shift+Alt+E',     // drag a box around something on the screen and ask about it
   list: 'CommandOrControl+Shift+Alt+L',     // your reminders
-  panel: 'CommandOrControl+Shift+Alt+S',    // Settings (brain, Jarvis, memory, shortcuts)
+  panel: 'CommandOrControl+Shift+Alt+S',    // Settings (brain, voice, memory, shortcuts)
   help: 'CommandOrControl+Shift+Alt+K'      // this list of shortcuts (K for keys), on the screen
 });
 // What each shortcut does, in plain words (tray, Settings, the welcome guide, the cheat sheet).
 const SHORTCUT_LABELS = Object.freeze({
-  ask: 'Ask (type)', talk: 'Talk (the box opens listening)', area: 'Ask about part of the screen', stop: 'Stop what Jarvis is doing',
-  buddy: 'Show or hide Jarvis', list: 'Show my reminders', panel: 'Settings', world: 'Open the World', help: 'Show these shortcuts'
+  ask: 'Ask (type)', talk: 'Talk (the box opens listening)', area: 'Ask about part of the screen', stop: 'Stop what Assimilis is doing',
+  buddy: 'Show or hide Assimilis', list: 'Show my reminders', panel: 'Settings', world: 'Open the World', help: 'Show these shortcuts'
 });
+
+// Command-line flags, for desktops where an app can't take global keys (Linux on Wayland): bind a key in the
+// desktop's own settings to the app's command plus the flag, e.g. `~/Applications/Assimilis-<version>.AppImage --talk`.
+// A second start passes its flags to the running app.
+const CLI_FLAGS = Object.freeze({ '--talk': 'talk', '--summon': 'buddy', '--ask': 'ask', '--list': 'list', '--panel': 'panel', '--world': 'world', '--stop': 'stop' });
+function cliAction(argv) {
+  for (const a of Array.isArray(argv) ? argv : []) if (Object.prototype.hasOwnProperty.call(CLI_FLAGS, a)) return CLI_FLAGS[a];
+  return '';
+}
 
 // A global shortcut Electron accepts: one or more modifiers, then exactly one key.
 const MODIFIERS = ['CommandOrControl', 'CmdOrCtrl', 'Command', 'Cmd', 'Control', 'Ctrl', 'Alt', 'Option', 'AltGr', 'Shift', 'Super', 'Meta'];
@@ -219,7 +228,7 @@ function cleanQuestion(text) {
 }
 
 module.exports = {
-  SIZES, DEFAULTS, SHORTCUTS, SHORTCUT_LABELS, isShortcut, effectiveShortcuts, quickBoxPlace,
+  SIZES, DEFAULTS, SHORTCUTS, SHORTCUT_LABELS, CLI_FLAGS, cliAction, isShortcut, effectiveShortcuts, quickBoxPlace,
   normaliseOrigin, worldUrl, isSameOrigin, isExternalLink, sizeOf,
   followStep, clampToArea, quickBoxPosition, cleanSettings, friendlyError, loadSettings, saveSettings, cleanQuestion
 };

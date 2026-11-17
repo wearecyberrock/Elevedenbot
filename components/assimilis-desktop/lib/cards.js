@@ -2,6 +2,7 @@
 // The agent may add ONE <desktop_cards>{...}</desktop_cards> block to an answer; this turns it into safe cards for
 // the overlay: a timeline, a real photo, a short note or analogy, a list, or a pointer at a spot on the screen.
 // Everything is checked here: types, lengths, https-only images, coordinates on the screen.
+const { cleanRepeat } = require('./helper');
 
 const HINT = [
   '<desktop_hint>You are answering through Assimilis Desktop, on the person\'s screen.',
@@ -13,7 +14,7 @@ const HINT = [
   '{"type":"list","title":"…","items":["…"]},',
   '{"type":"sources","title":"sources","items":[{"title":"…","url":"https://…"}]} (where facts came from, 1-6),',
   'To remember something about the person for later (a preference, a fact they told you): {"type":"remember","text":"…"} (short, third person).',
-  'To set a reminder ON THIS COMPUTER (it pops up here on time): {"type":"remind","text":"…","in":"in 20 minutes" or "at 5pm" or an ISO time,"repeat":"daily|weekdays|weekly|monthly|yearly"} (repeat optional).',
+  'To set a reminder ON THIS COMPUTER (it pops up here on time): {"type":"remind","text":"…","in":"in 20 minutes" or "at 5pm" or an ISO time,"repeat":"daily|weekdays|weekly|monthly|yearly|every 2 hours|every 30 minutes|every 3 days"} (repeat optional; an interval is every 5 minutes at the most often).',
   '{"type":"buttons","title":"…","text":"a question, optional","items":[{"label":"Yes","ask":"what to say for them"},{"label":"Open it","open":"https://…"},{"label":"Copy","copy":"text"}]} (1-4 buttons: yes/no questions, next steps, follow-ups),',
   '{"type":"table","title":"…","columns":["…"],"rows":[["…"]]} (at most 5 columns, 8 rows),',
   '{"type":"bars","title":"…","unit":"…","items":[{"label":"…","value":12}]} (2-8 bars, numbers),',
@@ -87,7 +88,7 @@ function cleanCard(c) {
   if (c.type === 'remind') {
     const text = clip(c.text, 160);
     const when = clip(c.in || c.at, 40);
-    return text && when ? { type: 'remind', text, when, repeat: ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'].includes(c.repeat) ? c.repeat : '' } : null;
+    return text && when ? { type: 'remind', text, when, repeat: cleanRepeat(c.repeat) } : null;
   }
   if (c.type === 'sources') {
     const items = (Array.isArray(c.items) ? c.items : []).slice(0, 6).map((i) => ({ title: clip(i && i.title, LIMITS.note), url: safeImage(i && i.url) })).filter((i) => i.title && i.url);

@@ -952,3 +952,12 @@ Branch `darnell/ui-5-moods`, on top of step 55. Details: `docs/MOODS-AND-PHONE.m
    turns light (calm). Alt+Up back to the canvas: it is in your own theme again. On a phone, open the room: it is a
    sheet from the bottom with a handle; swipe up on the handle for the deck.
 6. No nginx change. Nothing is installed.
+
+## 57. The swaps table, and Roamies to 82% in the desktop app (added 2026-11-17)
+Branch `darnell/swaps-table`, on top of step 56. Details: `docs/SWAPS-TABLE.md`.
+
+1. Pull, after step 56.
+2. Nothing to restart and no cache change: this step changes the desktop app (`components/assimilis-desktop`, built
+   and shipped as its own installer) and the docs, not the server or the World.
+3. Optional check, where Node is installed: `cd components/assimilis-desktop && node --test test/`
+4. No nginx change. Nothing is installed.

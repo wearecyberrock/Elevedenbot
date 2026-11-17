@@ -50,3 +50,22 @@ test('snooze and monthly or yearly repeats', () => {
   assert.equal(new Date(h.nextRepeat(new Date(2026, 4, 2).getTime(), 'yearly')).getFullYear(), 2027);
   assert.equal(h.cleanReminder({ text: 'rent', in: 'in 2 hours', repeat: 'monthly' }, Date.now()).repeat, 'monthly');
 });
+
+test('interval reminders: every N minutes, hours or days, within limits', () => {
+  assert.deepStrictEqual(['every 2 hours', 'every 30 min', 'EVERY 3 DAYS', 'every hour', 'hourly', 'weekly'].map(h.cleanRepeat),
+    ['every 2 hours', 'every 30 minutes', 'every 3 days', 'every 1 hour', 'every 1 hour', 'weekly']);
+  // too often, too rare, zero, or not a repeat at all
+  assert.deepStrictEqual(['every 2 minutes', 'every 100 hours', 'every 0 days', 'every', 'sometimes', '__proto__'].map(h.cleanRepeat), ['', '', '', '', '', '']);
+  assert.strictEqual(h.nextRepeat(NOW, 'every 2 hours') - NOW, 2 * 36e5);
+  assert.strictEqual(h.nextRepeat(NOW, 'every 45 minutes') - NOW, 45 * 6e4);
+});
+
+test('an interval reminder fires once after a long sleep and moves on to its next slot', () => {
+  const r = h.cleanReminder({ text: 'drink water', at: NOW, repeat: 'every 2 hours' }, NOW);
+  assert.strictEqual(r.repeat, 'every 2 hours');
+  const later = NOW + 7 * 36e5 + 60000;                    // 7 hours and a minute later
+  const { due, list } = h.takeDue([r], later);
+  assert.strictEqual(due.length, 1);
+  assert.strictEqual(list[0].at, NOW + 8 * 36e5);         // the next even slot, not a burst of missed ones
+  assert.strictEqual(list[0].done, false);
+});
