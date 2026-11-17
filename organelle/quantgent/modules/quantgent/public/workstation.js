@@ -103,6 +103,7 @@
     if (!["eden", "trade", "research", "journal", "connections"].includes(next))
       return;
     view = next;
+    if (next === "research") loadPatternEvidence();
     document
       .querySelectorAll(".view")
       .forEach((e) => (e.hidden = e.id !== "view-" + next));
@@ -1699,7 +1700,8 @@
       researchEvidence(report);
       text(
         "researchNotes",
-        report.notes.join(" ") +
+        selectionNote(report.selection) +
+          report.notes.join(" ") +
           " Samples below 100 trades are weak evidence. Inspect exported reports for uncertainty intervals.",
       );
       $("exportReport").disabled = false;
@@ -1709,6 +1711,125 @@
       $("compareGo").disabled = false;
     }
   };
+  // Pattern evidence: the recorded walk-forward study (patternEvidence.js), drawn from data with DOM nodes only.
+  let patternData = null,
+    patternLoading = false;
+  async function loadPatternEvidence() {
+    if (patternData || patternLoading) return;
+    patternLoading = true;
+    try {
+      patternData = await api("research/patterns");
+    } catch (e) {
+      text("patternSummary", "Pattern evidence unavailable: " + e.message);
+      return;
+    } finally {
+      patternLoading = false;
+    }
+    const sets = Object.entries(patternData.sets || {});
+    if (!sets.length) {
+      text("patternSummary", "No recorded pattern study yet: run node tools/pattern-evidence.js.");
+      return;
+    }
+    $("patternSet").replaceChildren(
+      ...sets.map(([key, s]) => {
+        const o = document.createElement("option");
+        o.value = key;
+        o.textContent = s.label;
+        return o;
+      }),
+    );
+    $("patternSet").onchange = () => {
+      patternHorizons();
+      drawPatternForest();
+    };
+    $("patternHorizon").onchange = drawPatternForest;
+    patternHorizons();
+    drawPatternForest();
+  }
+  function patternHorizons() {
+    const s = patternData.sets[$("patternSet").value];
+    $("patternHorizon").replaceChildren(
+      ...s.horizons.map((h) => {
+        const o = document.createElement("option");
+        o.value = String(h);
+        o.textContent = h + " bar" + (h === 1 ? "" : "s");
+        return o;
+      }),
+    );
+    $("patternHorizon").value = String(s.plotHorizon || s.horizons[0]);
+  }
+  function drawPatternForest() {
+    const s = patternData.sets[$("patternSet").value],
+      h = $("patternHorizon").value,
+      rows = (s.forest && s.forest[h]) || [],
+      total = (s.forestTotal && s.forestTotal[h]) || rows.length,
+      u = s.summary;
+    text(
+      "patternSummary",
+      s.bars + " bars · " + u.events + " confirmations · " + u.tested + " pattern-and-horizon tests. " +
+        (u.heldOut ? u.heldOut + " held out of sample." : "None survived the false-discovery correction and the hold-out.") +
+        (s.hasVolume ? "" : " The data has no volume, so volume patterns (pale) ran on zeros.") +
+        (rows.length < total ? " Showing the " + rows.length / 2 + " best and worst of " + total + "." : ""),
+    );
+    const target = $("patternForest");
+    target.replaceChildren();
+    if (!rows.length) {
+      const p = document.createElement("p");
+      p.className = "small muted";
+      p.textContent = "No pattern had 10 or more separate events here.";
+      target.append(p);
+      return;
+    }
+    const ns = "http://www.w3.org/2000/svg",
+      W = 900,
+      left = 290,
+      rowH = 18,
+      top = 10,
+      gap = rows.length < total ? 1 : 0,
+      H = top + (rows.length + gap) * rowH + 28,
+      span = Math.max(0.25, ...rows.map((r) => Math.max(Math.abs(r.low), Math.abs(r.high)))),
+      x = (v) => (left + ((v + span) / (2 * span)) * (W - left - 30)).toFixed(1),
+      svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Average move after each pattern with 95% intervals, " + s.label + ", " + h + " bars ahead");
+    const el = (parent, tag, attrs, words) => {
+      const e = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      if (words !== undefined) e.textContent = words;
+      parent.append(e);
+      return e;
+    };
+    el(svg, "line", { x1: x(0), y1: 0, x2: x(0), y2: H - 22, class: "pf-zero" });
+    rows.forEach((r, i) => {
+      const y = top + (i + (gap && i >= rows.length / 2 ? 1 : 0)) * rowH + rowH / 2,
+        cls = r.verdict === "held_out_of_sample" ? "pf-held" : /^found/.test(r.verdict) ? "pf-found" : "pf-none";
+      el(svg, "text", { x: left - 46, y: y + 4, "text-anchor": "end", class: "pf-label" },
+        (r.name.length > 34 ? r.name.slice(0, 33) + "…" : r.name) + (r.direction === "bullish" ? " ▲" : " ▼"));
+      el(svg, "text", { x: left - 8, y: y + 4, "text-anchor": "end", class: "pf-n" }, String(r.n));
+      el(svg, "line", { x1: x(r.low), y1: y, x2: x(r.high), y2: y, class: cls });
+      const dot = el(svg, "circle", { cx: x(r.mean), cy: y, r: 4, class: cls + (r.flags && r.flags.length ? " pf-pale" : "") });
+      el(dot, "title", {}, r.name + " · " + r.n + " events · " + r.mean.toFixed(3) + " ATR (" + r.low.toFixed(3) + " to " + r.high.toFixed(3) + ")");
+    });
+    if (gap)
+      el(svg, "text", { x: left - 46, y: top + (rows.length / 2) * rowH + rowH / 2 + 4, "text-anchor": "end", class: "pf-n" },
+        "… " + (total - rows.length) + " more in between");
+    for (const v of [-span, 0, span])
+      el(svg, "text", { x: x(v), y: H - 6, "text-anchor": "middle", class: "pf-n" }, v.toFixed(2) + " ATR");
+    target.append(svg);
+  }
+  // The winner of a comparison, deflated for how many strategies were tried (robustStats.js on the server).
+  function selectionNote(sel) {
+    if (!sel || !sel.best || !sel.overfitting) return "";
+    const pct = (x) => (x === null || x === undefined ? "·" : Math.round(x * 100) + "%");
+    const name = (report.results.find((r) => r.id === sel.best.id) || {}).name || sel.best.id;
+    return (
+      "Best of " + sel.compared + " by Sharpe: " + name + ". Chance its edge is real, allowing for the " +
+      sel.compared + " tries: " + pct(sel.deflatedSharpe && sel.deflatedSharpe.probability) +
+      " (" + pct(sel.probabilisticSharpe) + " on its own). Chance the in-sample winner is overfitted: " +
+      pct(sel.overfitting.probability) + ". "
+    );
+  }
   function notes() {
     const target = $("notes");
     target.replaceChildren();

@@ -350,6 +350,14 @@ function registerWorkstation(app, ctx) {
       });
     }),
   );
+  // The recorded pattern study (research/reports/pattern_evidence.json, made offline by tools/pattern-evidence.js).
+  app.get(
+    "/api/quant/research/patterns",
+    wrap((req, res) => {
+      need(req);
+      res.json(require("./researchGates").readJson("pattern_evidence.json") || { sets: {} });
+    }),
+  );
   app.post(
     "/api/quant/research/compare",
     json,

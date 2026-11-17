@@ -1037,3 +1037,17 @@ Branch `darnell/recorder`, on top of step 60. Details: `docs/PLUGIN-OBJECTS.md`,
 8. Recordings are kept in `<STATE_DIR>/assimilis-recorder/` (limits: `ASSIMILIS_RECORDER_MAX_MB`, default 2048 per
    recording; `ASSIMILIS_RECORDER_TOTAL_MB`, default 20480 in all). No mail is sent.
 
+
+## 62. Quantgent pass 2: the maths and the pattern evidence (added 2026-11-17)
+Branch `darnell/quantgent-maths`, on top of step 61. Details: `docs/QUANTGENT-PASS.md`, "pass 2".
+
+1. Pull, after step 61. No nginx change, no new package, no credential.
+2. Restart the Quantgent service the way step 42 does.
+3. Run its offline tests, which can run there because express and ws are installed:
+   `cd organelle/quantgent && node --test tests/robust-stats.test.js tests/pattern-evidence.test.js tests/test_quantgent_workstation.js tests/test_quantgent_imports_and_context.js`
+4. **Live readiness:** the code version changed, so the readiness check asks for a new strategy comparison report.
+   * Demo runtime and settled trades are kept.
+   * Shakir runs one comparison in the Desk's Strategy lab when he wants the check to read ready again.
+   * Nothing is promoted automatically.
+5. Check that the Desk's Strategy lab shows **Pattern evidence · recorded gold**, with Gold H1 and H4. It comes from
+   `GET /api/quant/research/patterns`, owner only.

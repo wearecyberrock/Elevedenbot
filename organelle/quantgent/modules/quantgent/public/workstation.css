@@ -67,3 +67,4 @@ html,body{height:auto;min-height:100%;overflow:visible}
 .market-browser .mb-item { display: block; width: 100%; text-align: left; font-size: 12.5px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
 .market-browser .mb-item:hover, .market-browser .mb-item.selected { background: rgba(61, 217, 164, .12); }
 .market-browser .mb-item.off { opacity: .45; }
+.pattern-forest svg{display:block;width:100%;height:auto;margin:14px 0}.pf-zero{stroke:var(--line)}.pf-label{fill:var(--text);font:11px var(--sans)}.pf-n{fill:var(--muted);font:10px var(--mono)}line.pf-held,line.pf-found,line.pf-none{stroke-width:2}.pf-held{stroke:var(--good);fill:var(--good)}.pf-found{stroke:var(--accent);fill:var(--accent)}.pf-none{stroke:var(--muted);fill:var(--muted)}.pf-pale{fill-opacity:.4}
