@@ -36,12 +36,12 @@ The VPS steps are in `plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`.
 | Area (8.8) | Result |
 |---|---|
 | Unit and integration: the core service (`webui/`) | **Ran,** the whole suite: 21,472 passed. The 328 failures and 110 errors are older than this series, except one test that fails only in the full run; it passes on its own, and the series didn't touch its code. |
-| Unit: the desktop app and its helper | **Ran.** 89 of 90 passed; the 1 failure needs a package that isn't installed. |
+| Unit: the desktop app and its helper | **Ran.** 90 of 90 passed, after the app's packages were installed (2026-11-17). |
 | Unit: Quantgent's offline tests | **Ran** for the three that need no packages: all passed. The rest need packages that aren't installed. |
 | The design tokens | **Ran.** Every generated file matches `design/tokens.json`. |
 | The World in a real browser | **Ran,** in the desktop app's browser pane, with each slice. |
 | End to end: Docker on a clean Linux VPS | **Untested.** There's no Docker on this Mac, no clean VPS, and no SSH. |
-| End to end: the macOS app | **Untested.** Its packages aren't installed, so Electron didn't run. |
+| End to end: the macOS app | **Partly ran** (2026-11-17): the smoke test, start-up time, the tray's Updates menu and the eye's states, on this Mac. **Untested:** voice typing and `npm run e2e` (see below). |
 | End to end: the Windows app | **Untested.** There's no Windows PC. |
 | End to end: the phone (simulator or emulator) | **Untested.** There's no Android SDK or full Xcode, and the phone apps aren't written yet. |
 | Phone control | **Ran in the core's unit tests** (permissions, confirmations, kill switch, audit). **Untested** on a phone. |
@@ -97,9 +97,8 @@ slice's new file:
 | #46 | 4 desktop update tests and `test_world_update_notice.py` (4 tests) |
 
 **The desktop app** (`components/assimilis-desktop`, `node --test test/*.test.js`):
-* **Result:** 89 of 90 passed.
-* **The failure:** `brain.test.js`'s "Claude path" test needs `@anthropic-ai/sdk`. The app's packages aren't
-  installed on this Mac, and no `npm install` was run without Darnell's yes.
+* **Result:** 90 of 90 passed (2026-11-17), after `npm ci` with Darnell's yes. The test that failed before,
+  `brain.test.js`'s "Claude path", talks to a local stand-in server with a dummy key, not to Anthropic.
 
 **Quantgent** (`organelle/quantgent`):
 * **Passed:** `deriv-modern.test.js` (9), `live-readiness.test.js` (4) and `test_quant_engine.js`.
@@ -115,7 +114,7 @@ slice's new file:
 | Target | Status | Why |
 |---|---|---|
 | Docker on a clean Linux VPS | Untested | There's no Docker on this Mac, no clean VPS, and no SSH. The existing `deploy/docker/Dockerfile` and `dist/vps/install.sh` weren't changed or run in this series. |
-| The macOS app | Untested | Electron isn't installed. `npm run e2e` also needs Xvfb (Linux). AppleScript for voice typing was compiled with `osacompile`, not run. |
+| The macOS app | **Partly ran** (2026-11-17) | Electron 45.3.2 from the lockfile, with a throwaway settings folder, no sign-in, no key and no link to the VPS. Results in "The macOS app, run" below. Voice typing and `npm run e2e` are untested. |
 | The Windows app | Untested | There's no Windows PC. The signed installer also needs a certificate and CI. |
 | Android, on an emulator | Untested | There's no Android SDK or emulator. The companion app isn't written. |
 | iPhone, on a simulator | Untested | There's no full Xcode. The App Intents aren't written. |
@@ -135,6 +134,24 @@ slice's new file:
 ### Sync
 **Untested.** Offline editing on the phone and reconciling with the desktop (6.2) isn't built yet.
 
+### The macOS app, run (2026-11-17)
+`npm ci` in `components/assimilis-desktop` (295 packages from the lockfile, 413 MB with Electron's binary; Darnell's
+yes). Run with a throwaway `--user-data-dir`, so nothing was saved in `~/Library/Application Support`. No account
+sign-in, no API key, no device token, so the app never contacted the VPS.
+
+| Check | Result |
+|---|---|
+| Smoke test (`electron . --smoke-test`) | **Passed:** `{"smoke":"ok","buddy":true,"mode":"eye","tray":true,"setup":true}` |
+| Start-up, launch to the windows loaded | **1.3–1.9 s** over three runs (time to the smoke line, less its fixed 4 s wait). Quitting then took about 10 s, which is worth a look. |
+| The tray's Updates menu | **Works.** The submenu reads "Version 0.1.0", "Check for updates now", then the three modes with Install automatically ticked. Choosing "Ask me before updating" and then "Only when I check" saved each mode and moved the tick. "Check for updates now" wasn't clicked: with no server set it has nothing to ask. |
+| The eye's states | **Work.** Driven through the app's own channels: calm, thinking, listening and speaking each set the right state and look different (window captures checked by eye). |
+| The eye when calm | **Draws all the time:** 179 frames in 3 s (about 60 a second) with the cursor still. That's by design (the calm eye is a slow orbit; only the World's orb draws once and stops), but it costs CPU and battery. A lower frame rate when calm is worth a decision. |
+| Voice typing | **Untested.** It needs macOS Microphone, Input Monitoring and Accessibility permissions for the app, which only Darnell can grant. With those, test it into a window the tester opened, not one Darnell is using. |
+| `npm run e2e` | **Untested.** It needs Playwright, which isn't one of the app's packages and wasn't approved, and Xvfb, which is Linux only. It also captures the screen, which needs the Screen Recording permission. |
+
+The checks ran from a small preload outside the repo (`electron -r <preload> .`), which read the tray menu and sent
+the eye its states.
+
 ### Visual
 * **Checked:** each slice's World screens in the browser pane, at desktop width and at 375 px:
   * the orb;
@@ -143,8 +160,8 @@ slice's new file:
   * the Main Object's Agents view;
   * the Quantgent card;
   * the update notice.
-* **Not done:** screenshots of every screen on every platform. The desktop app and the phone weren't run, and no
-  screenshot set was saved.
+* **Saved (8.8):** the screenshot set in `docs/screenshots/` (`docs/DESIGN-SYSTEM.md`, Screenshots). Not in it: the
+  phone apps, the desktop app's own windows, and a World with data.
 * **Off-brand or not on the tokens yet** (`python3 design/colour_report.py`):
   * the World's styles: 128 hard-coded colours. Most are the Settings skins and the code editor's syntax colours.
   * the World's script: 85;
@@ -173,7 +190,7 @@ slice's new file:
 | The brain's layout | 5,000 dots: 49.4 → 13.2 ms per step | `docs/BRAIN-VIEW.md` |
 | The brain's drawing | 1,000 leaves: 2.2 ms per frame (p95 3.3 ms), settled in 0.5 s | `docs/BRAIN-VIEW.md` |
 | Quantgent's card | about 140 KB → under 2 KB per 4-second poll, none while hidden | `docs/QUANTGENT-PASS.md` |
-| Cold start of the desktop app | Not measured: Electron didn't run | — |
+| Start-up of the desktop app | 1.3–1.9 s from launch to the windows loaded (three warm runs, this Mac) | This report, "The macOS app, run" |
 | Idle CPU and RAM on the VPS | Not measured: no SSH | — |
 | Battery on the phone | Not measured: no phone app | — |
 
@@ -182,7 +199,6 @@ slice's new file:
 * **94 test files can't load,** and about 170 more tests fail, because they read the classic web UI retired in `eca43c06`.
   They fail the same way on `main` before this series.
 * **`test_bugfix_sweep.py`**'s boot-storage check fails without these changes too (seen in #43).
-* **The desktop's `brain.test.js`** Claude SDK test needs `@anthropic-ai/sdk`, which isn't installed.
 
 ## Deliverable 5: what couldn't be done, and what's needed
 
@@ -209,7 +225,7 @@ day.
 
 | Install | About | Unblocks |
 |---|---|---|
-| The desktop app's packages (`npm install` in `components/assimilis-desktop`: Electron, electron-builder, the Claude SDK) | 300–400 MB | Running the desktop app here, its smoke test, its start-up time, the tray's Updates menu, and the 1 failing unit test |
+| ~~The desktop app's packages~~ | Installed 2026-11-17 with Darnell's yes (413 MB) | Done: see "The macOS app, run" |
 | Quantgent's packages (`npm install` in `organelle/quantgent`: express, ws, puppeteer with its Chromium) | 300–500 MB | Quantgent's service and browser tests here. They can run on the VPS instead (step 42). |
 | Docker Desktop, or Colima with the Docker CLI | 0.6 GB download, 2+ GB on disk | Building and running the Docker image and install script on this Mac (still not a clean VPS) |
 | Android Studio with the SDK and one emulator image | 1.3 GB download, 8–10 GB on disk | Building the Android companion and testing it on an emulator |

@@ -867,3 +867,12 @@ Branch `darnell/daop-8-8-screenshots`, stacked on step 49's. Details: `docs/DESI
    (`design/screenshots.py`, run on a Mac with Chrome, never on the VPS) and a test.
 2. `cd webui && ./scripts/test.sh tests/test_design_screenshots.py -q`
 3. No restart, no nginx change, no cache change. Nothing is installed.
+
+## Landing on main (2026-11-17): steps 33-50 arrive together
+Darnell confirmed on 2026-11-17 that changes go to `main` directly. PRs #36-#54 (steps 33-50) landed on `main` in
+their order, in one merge with Shakir's rollout notes above. Nothing was force-pushed.
+
+1. Pull `main`, then work through steps 33 to 50 in order. Each says whether it needs a restart, an nginx change or
+   neither.
+2. After the last of them, the World's cache is `0.48.33` (`notes.html`, `service_worker.js`, `sw.js`).
+3. Record the rollout under this heading, the way steps 30-32 were recorded.
