@@ -973,3 +973,16 @@ Branch `darnell/studio`, on top of step 57. Details: `docs/PLUGIN-OBJECTS.md`, "
    key, or an image provider plugin), describe an image and press **Make the image**; it shows in the gallery. If not,
    the card says how to set one up. Each image is paid for by that backend, like the agent's own.
 6. No nginx change. Nothing is installed. The gallery is kept in `<STATE_DIR>/assimilis-studio.json`.
+
+## 59. The SEO checks (Open SEO · assimilated) (added 2026-11-17)
+Branch `darnell/seo`, on top of step 58. Details: `docs/PLUGIN-OBJECTS.md`, "The SEO checks".
+
+1. Pull, after step 58.
+2. Restart the World's server (the new route `POST /api/world/seo`, `webui/api/world_seo.py`).
+3. The World's cache is now `0.48.41` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_seo.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`
+5. Check: add **Open SEO · assimilated** from the + menu, type the owner's site and press **Check the site**. The
+   audit fetches only public addresses, from this server.
+6. Optional: for the Speed tab, the owner can create a free PageSpeed Insights key in Google Cloud and put it in the
+   server's environment as `PAGESPEED_API_KEY`. Without it, Google's shared quota is often used up. Never commit it.
+7. No nginx change: an audit stops at 40 seconds, inside nginx's default 60. Nothing is installed.

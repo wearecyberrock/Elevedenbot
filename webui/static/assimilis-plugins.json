@@ -37,11 +37,11 @@
     {
       "id": "open-seo", "software": "Open SEO", "name": "Open SEO · assimilated", "repo": "https://github.com/every-app/open-seo",
       "licence": "MIT", "comes_in": "code", "replaces": "Semrush", "runs": "either",
-      "tagline": "Rank tracking, backlinks and site audits",
-      "does": ["Rank tracking", "Backlinks", "Site audits"],
-      "glyph": "search", "color": "#7fa3c4",
+      "tagline": "Site audits, page checks and Lighthouse; rank tracking and backlinks in the original",
+      "does": ["Site audit with a health score", "One-page checks", "Lighthouse speed checks"],
+      "glyph": "search", "color": "#7fa3c4", "native": "seo",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
-      "licence_note": "Chosen over duckduckdeploy/openseo (also MIT): far more used and still maintained."
+      "licence_note": "Chosen over duckduckdeploy/openseo (also MIT): far more used and still maintained. Its Assimilis version (site audit, page checks, Lighthouse) is our own code; keyword, backlink and rank data need the paid data source the original asks for."
     },
     {
       "id": "appflowy", "software": "AppFlowy", "name": "AppFlowy · assimilated", "repo": "https://github.com/AppFlowy-IO/AppFlowy",
