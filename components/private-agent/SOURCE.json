@@ -1,0 +1,11 @@
+{
+ "repo": "https://github.com/wearecyberrock/private-agent",
+ "commit": "ce84a4710ffecea0ab1b3d9a1c16ae5d7794b199",
+ "commit_date": "2026-07-17",
+ "licence": "none: no LICENSE file at the top. The README says \"This project is open-source and available for modification.\" local_plugins/agent_native/LICENSE holds only \"TODO: Add your license here.\"; local_plugins/flutter_overlay_window/ is a bundled plugin with its own MIT licence (Copyright (c) 2022 Iheb Briki)",
+ "origin_note": "The README's download link points at github.com/orailnoor/private-agent, so this looks like a fork of that project, not code written by wearecyberrock. Not checked further",
+ "copied": "2026-11-17",
+ "files": "the whole repository except .git (160 files)",
+ "runs": "nothing: files only",
+ "why_files_only": "PrivateAgent is a Flutter app for Android that drives the phone through Android's accessibility service and sends each screen's layout to a model provider. It needs Flutter and the Android SDK to build, and Android builds stay untested until a cloud environment is running. Assimilis's own rules for a phone (the phone always shows that the agent has access; pairing on the phone, the audit log and the kill switch stay) would have to be met before any of it is wired in: that is Shakir's and Darnell's decision."
+}

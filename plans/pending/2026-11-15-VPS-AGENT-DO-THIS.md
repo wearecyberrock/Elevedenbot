@@ -1557,3 +1557,13 @@ the World's server needs a restart. Nothing to install.
       and a draft message. This is the first run with a real model: say whether the plan follows that shape.
    3. Nothing is sent or cancelled by the card. There is no button that acts.
 4. Report the model the server used and anything that failed.
+
+## 86. PrivateAgent's files (added 2026-11-17)
+Branch `darnell/copy-privateagent`, on top of step 85. PrivateAgent (an Android app, no licence file) comes in as
+files only, under `components/private-agent/`, recorded in `NOTICE.md`. Nothing in Assimilis builds or runs it, and
+nothing on the server changes: no restart, no cache change.
+
+1. Pull. `cd webui && ./scripts/test.sh tests/test_copy_files_only.py tests/test_plugin_objects.py -q`.
+2. Don't build or install it. Two things are the owner's to settle first: its licence (there is none, and it looks
+   to be a fork of `orailnoor/private-agent`), and whether its accessibility service may work a phone under
+   Assimilis's phone rules.
