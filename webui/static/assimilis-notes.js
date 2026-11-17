@@ -1501,6 +1501,8 @@
       updateCanvasSwitcherUi();
     }
   }
+  // ---- Sync merge (DAOP 6.2; docs/SYNC.md). Pure: no storage, no network, no DOM, so the two-device test runs this
+  // exact code in Node (tests/test_world_sync_devices.py). Keep it between these two markers.
   // Same content, same fingerprint, whatever order the fields were written in.
   function stableJson(v) {
     if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
@@ -1514,17 +1516,54 @@
     return (h >>> 0).toString(36) + str.length.toString(36);
   }
   const itemKey = (it) => (it && typeof it === 'object' && it.id) ? String(it.id) : '#' + itemHash(it);
-  function readSyncBase(cid) {
-    try { const b = JSON.parse(localStorage.getItem(syncBaseKey(cid)) || 'null'); return b && typeof b === 'object' ? b : null; } catch (_) { return null; }
+  // Lists merged field by field (an object moved on one device and renamed on the other keeps both changes).
+  const SYNC_FIELD_KEYS = ['objects', 'groups'];
+  // Where an object sits and how big it is. When both devices change one of these, the newer save's value is used and
+  // no copy is kept: only content is worth keeping twice.
+  const SYNC_LAYOUT_FIELDS = new Set(['x', 'y', 'w', 'h', 'z']);
+  function fieldHashes(it) {
+    const out = {};
+    Object.keys(it).forEach((f) => { if (it[f] !== undefined && typeof it[f] !== 'function') out[f] = itemHash(it[f]); });
+    return out;
   }
-  function writeSyncBase(cid, root, savedAt) {
-    const base = { savedAt: savedAt || 0, h: {} };
-    SYNC_KEYS.forEach((k) => { base.h[k] = {}; (root[k] || []).forEach((it) => { base.h[k][itemKey(it)] = itemHash(it); }); });
-    try { localStorage.setItem(syncBaseKey(cid), JSON.stringify(base)); } catch (_) {}
+  // The last copy this device and the server agreed on, as fingerprints: one per item, and one per field of each object
+  // and group (so a later merge can tell which side changed which field).
+  function syncBaseOf(root, savedAt) {
+    const base = { savedAt: savedAt || 0, h: {}, f: {} };
+    SYNC_KEYS.forEach((k) => {
+      base.h[k] = {};
+      if (SYNC_FIELD_KEYS.includes(k)) base.f[k] = {};
+      (root[k] || []).forEach((it) => {
+        const key = itemKey(it);
+        base.h[k][key] = itemHash(it);
+        if (base.f[k] && it && typeof it === 'object') base.f[k][key] = fieldHashes(it);
+      });
+    });
+    return base;
   }
-  // Three-way merge of one list. With no base (first sync on this device) it is a union, and an item both sides
-  // have in different versions comes from the newer copy.
-  function mergeList(localList, remoteList, baseH, remoteNewer) {
+  // Both devices changed one item. Each field comes from the side that changed it. A content field both changed takes
+  // the newer save's value, and the other side's whole version is returned as `lost`, to be kept as a copy.
+  function mergeFields(l, r, bf, remoteNewer) {
+    const item = {};
+    let clash = false;
+    new Set([...Object.keys(l), ...Object.keys(r)]).forEach((f) => {
+      const lv = l[f], rv = r[f];
+      const lh = lv === undefined ? undefined : itemHash(lv);
+      const rh = rv === undefined ? undefined : itemHash(rv);
+      const bh = bf[f];
+      let v;
+      if (lh === rh) v = lv;
+      else if (lh === bh) v = rv;                          // only the other device changed it
+      else if (rh === bh) v = lv;                          // only this device changed it
+      else { v = remoteNewer ? rv : lv; if (!SYNC_LAYOUT_FIELDS.has(f)) clash = true; }
+      if (v !== undefined) item[f] = v;
+    });
+    return { item, lost: clash ? (remoteNewer ? l : r) : null };
+  }
+  // Three-way merge of one list against the last agreed copy (baseH: fingerprints; baseF: field fingerprints).
+  // With no base (this device's first sync) it is a union, and an item both have in different versions comes from the
+  // newer save. An edit beats a delete, on either side: someone still wanted that item.
+  function mergeList(localList, remoteList, baseH, remoteNewer, baseF, conflicts) {
     const L = new Map((localList || []).map((it) => [itemKey(it), it]));
     const R = new Map((remoteList || []).map((it) => [itemKey(it), it]));
     const out = [];
@@ -1536,36 +1575,89 @@
       if (l && r) {
         if (!baseH) { out.push(remoteNewer ? r : l); return; }
         const lh = itemHash(l), rh = itemHash(r);
-        out.push(lh === b ? r : (rh === b ? l : l));
+        if (lh === rh || rh === b) { out.push(l); return; }          // same, or only this device changed it
+        if (lh === b) { out.push(r); return; }                       // only the other device changed it
+        const bf = baseF && baseF[k];
+        if (bf && typeof l === 'object' && typeof r === 'object') {
+          const m = mergeFields(l, r, bf, remoteNewer);
+          out.push(m.item);
+          if (m.lost && conflicts) conflicts.push({ key: k, kept: m.item, other: m.lost });
+          return;
+        }
+        out.push(remoteNewer ? r : l);
         return;
       }
       if (l) { if (baseH && b !== undefined && itemHash(l) === b) return; out.push(l); return; }   // deleted there
-      if (r) { if (baseH && b !== undefined) return; out.push(r); }                                // deleted here
+      if (r) { if (baseH && b !== undefined && itemHash(r) === b) return; out.push(r); }            // deleted here
     };
     // Keep this device's order, then add what is new from the other side.
     L.forEach((_, k) => pick(k));
     R.forEach((_, k) => pick(k));
     return out;
   }
+  // A copy of the version that lost, next to the one kept. Its id comes from that version, so two devices that settle
+  // the same clash make the same copy, never two.
+  function conflictCopy(c) {
+    const o = c.other;
+    const copy = Object.assign({}, o, { id: `${c.key}~${itemHash(o)}`, conflictOf: c.key,
+      title: `${o.title || 'Object'} (other version)` });
+    if (typeof o.x === 'number') copy.x = o.x + 40;
+    if (typeof o.y === 'number') copy.y = o.y + 40;
+    return copy;
+  }
   function mergeCanvas(local, remote, base, remoteSavedAt) {
     const merged = Object.assign({}, local);
     const remoteNewer = (remoteSavedAt || 0) > (local.savedAt || 0);
-    SYNC_KEYS.forEach((k) => { merged[k] = mergeList(local[k], remote[k], base && base.h ? (base.h[k] || {}) : null, remoteNewer); });
+    const conflicts = [];
+    SYNC_KEYS.forEach((k) => {
+      const found = k === 'objects' ? conflicts : null;
+      merged[k] = mergeList(local[k], remote[k], base && base.h ? (base.h[k] || {}) : null, remoteNewer,
+        base && base.f ? base.f[k] : null, found);
+    });
+    const have = new Set(merged.objects.map((o) => itemKey(o)));
+    conflicts.forEach((c) => { const copy = conflictCopy(c); if (!have.has(copy.id)) { merged.objects.push(copy); have.add(copy.id); } });
     if (remote.worldName && remoteNewer) merged.worldName = remote.worldName;
     // Wires to objects that no longer exist go.
     const ids = new Set(merged.objects.map((o) => o.id));
     merged.wires = merged.wires.filter((w) => ids.has(w.from) && ids.has(w.to));
-    return merged;
+    return { merged, conflicts };
   }
   // Same items (in any order) on both sides.
   function sameLists(a, b) {
     const sig = (list) => (list || []).map((it) => itemKey(it) + '=' + itemHash(it)).sort().join('|');
     return SYNC_KEYS.every((k) => sig(a[k]) === sig(b[k]));
   }
+  // Does this canvas hold changes the agreed copy lacks (made offline, perhaps before a reload)?
+  function differsFromBase(root, base) {
+    if (!base || !base.h) return true;
+    return SYNC_KEYS.some((k) => {
+      const h = base.h[k] || {};
+      const list = root[k] || [];
+      return list.length !== Object.keys(h).length || list.some((it) => h[itemKey(it)] !== itemHash(it));
+    });
+  }
+  // One reconcile with the server's copy: what the World does after it fetches it. Returns the merged canvas, the new
+  // agreed copy, whether the server still lacks something (then this device saves the merged canvas), and the clashes.
+  function reconcileCanvas(local, remote, base, remoteAt, now) {
+    const { merged, conflicts } = mergeCanvas(local, remote, base, remoteAt);
+    const push = !sameLists(merged, remote);
+    merged.savedAt = push ? Math.max(now, remoteAt + 1) : remoteAt;
+    return { merged, conflicts, changedHere: !sameLists(merged, local), push, base: syncBaseOf(remote, remoteAt) };
+  }
+  // ---- Sync merge: end.
+  function readSyncBase(cid) {
+    try { const b = JSON.parse(localStorage.getItem(syncBaseKey(cid)) || 'null'); return b && typeof b === 'object' ? b : null; } catch (_) { return null; }
+  }
+  function writeSyncBase(cid, root, savedAt) {
+    try { localStorage.setItem(syncBaseKey(cid), JSON.stringify(syncBaseOf(root, savedAt))); } catch (_) {}
+  }
 
   function scheduleServerSync(canvasId, raw, savedAt, name) {
     syncPending = { id: canvasId, data: raw, saved_at: savedAt, name: name || '' };
-    if (syncTimer || syncFailures > 5) return;
+    if (syncTimer) return;
+    // Offline or the server is down: the latest canvas stays queued, and each try waits longer (up to a minute).
+    // Coming back online tries at once (the 'online' listener below).
+    const wait = syncFailures ? Math.min(60000, 3000 * 2 ** syncFailures) : 3000;
     syncTimer = setTimeout(async () => {
       syncTimer = null;
       const job = syncPending; syncPending = null;
@@ -1583,11 +1675,18 @@
       } catch (e) {
         if (e && e.status === 409) await pullServerCanvas(job.id, rerenderAfterSync);
         else if (e && (e.status === 410 || (e.data && e.data.deleted))) applyRemoteDeletion(job.id, e.data && e.data.deleted_at);
-        else syncFailures += 1;
+        else { syncFailures += 1; if (!syncPending) syncPending = job; }
       }
       if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
-    }, 3000);
+    }, wait);
   }
+  function syncNowAfterOffline() {
+    syncFailures = 0;
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
+    else pullServerCanvas(activeCanvasId, () => { rerenderAfterSync(); toast('Updated with changes from another device'); });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', () => { try { syncNowAfterOffline(); } catch (_) {} });
 
   // Save this canvas to the server now (merging first if another device saved since), e.g. before a server run.
   async function pushCanvasNow(retried) {
@@ -1642,31 +1741,37 @@
       if (canvasId !== activeCanvasId || navStack.length) return false;     // never swap the canvas under a sub-canvas
       const base = readSyncBase(canvasId);
       const remoteAt = res.saved_at || 0;
-      if (base && remoteAt <= base.savedAt) return false;                    // nobody else has saved since
+      if (base && remoteAt <= base.savedAt) {                               // nobody else has saved since
+        // Changes this device made offline, perhaps before a reload, that never went up: send them now.
+        if (!syncPending && !syncTimer && differsFromBase(rootState(), base)) {
+          const root = rootState();
+          scheduleServerSync(canvasId, JSON.stringify(root), root.savedAt || Date.now(), root.worldName);
+        }
+        return false;
+      }
       const remote = JSON.parse(res.data);
       if (!remote || !Array.isArray(remote.objects)) return false;
       const local = rootState();
-      const merged = mergeCanvas(local, remote, base, remoteAt);
-      const changedHere = !sameLists(merged, local);
-      const remoteMissing = !sameLists(merged, remote);
-      if (changedHere) {
-        SYNC_KEYS.forEach((k) => { local[k] = merged[k]; });                // in place: open references stay valid
-        if (merged.worldName) local.worldName = merged.worldName;
+      // The merge rule (docs/SYNC.md): field by field against the last agreed copy; an edit beats a delete; when both
+      // devices changed the same content, the newer save stays in place and the other version is kept as a copy.
+      const r = reconcileCanvas(local, remote, base, remoteAt, Date.now());
+      if (r.changedHere) {
+        SYNC_KEYS.forEach((k) => { local[k] = r.merged[k]; });              // in place: open references stay valid
+        if (r.merged.worldName) local.worldName = r.merged.worldName;
         normalizeStateObjects(local);
       }
-      writeSyncBase(canvasId, remote, remoteAt);
-      if (remoteMissing) {
-        // This device has changes the server copy lacks: save the merged canvas (newer than the server's).
-        local.savedAt = Math.max(Date.now(), remoteAt + 1);
-        const raw = JSON.stringify(local);
-        try { localStorage.setItem(getCanvasStorageKey(canvasId), raw); } catch (_) {}
-        scheduleServerSync(canvasId, raw, local.savedAt, local.worldName);
-      } else {
-        local.savedAt = remoteAt;
-        try { localStorage.setItem(getCanvasStorageKey(canvasId), JSON.stringify(local)); } catch (_) {}
+      try { localStorage.setItem(syncBaseKey(canvasId), JSON.stringify(r.base)); } catch (_) {}
+      local.savedAt = r.merged.savedAt;
+      const raw = JSON.stringify(local);
+      try { localStorage.setItem(getCanvasStorageKey(canvasId), raw); } catch (_) {}
+      // This device has changes the server copy lacks: save the merged canvas (newer than the server's).
+      if (r.push) scheduleServerSync(canvasId, raw, local.savedAt, local.worldName);
+      if (r.conflicts.length) {
+        const names = r.conflicts.map((c) => c.kept.title || 'an object').slice(0, 3).join(', ');
+        toast(`Changed on two devices: ${names}. Both versions are kept; the other is beside it.`);
       }
-      if (changedHere && onNewer) onNewer();
-      return changedHere;
+      if (r.changedHere && onNewer) onNewer();
+      return r.changedHere;
     } catch (_) { return false; }
     finally { syncBusy = false; }
   }

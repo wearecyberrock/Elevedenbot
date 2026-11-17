@@ -840,3 +840,15 @@ Branch `darnell/daop-8-4-branding`, stacked on step 47's. Details: `docs/BRANDIN
 5. On an Android phone, remove and re-install the web app. Its icon should show all seven arms whole, in any
    launcher shape.
 6. No nginx change. Nothing is installed.
+
+## 49. DAOP 6.2, sync's first slice: offline edits reconcile (added 2026-11-17)
+Branch `darnell/daop-6-2-sync`, stacked on step 48's. Details: `docs/SYNC.md`.
+
+1. No restart is needed for the static files. The World's cache goes to `0.48.33`.
+2. `cd webui && ./scripts/test.sh tests/test_world_sync_devices.py tests/test_world_sync.py tests/test_world_builder.py -q`
+   (the two-device tests need `node`).
+3. Open the World in two browsers. In one, turn the network off, edit a note's text, and turn it back on. Within a
+   few seconds the other browser shows the edit.
+4. Edit the same note's text in both, with one offline. When it's back, the newer text stays, and the other is
+   beside it as "… (other version)", with a message saying so.
+5. No nginx change. Nothing is installed.
