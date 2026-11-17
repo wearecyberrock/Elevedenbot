@@ -4196,7 +4196,7 @@
   // The mic button carries the Assimilis eye (brand/assimilis-eye.js, the same file as the desktop's character) with
   // its HUD rings. It listens while the mic is on, speaks while a reply is read aloud and thinks while any AI Brain
   // works. Idle, it is still and schedules no frames. Without the eye script the plain mic icon stays.
-  var helperOrb = null, orbSpeaking = false;
+  var helperOrb = null, depthOrb = null, orbSpeaking = false;
   function orbStateNow() {
     if (voiceInput.active) return 'listening';
     if (orbSpeaking) return 'speaking';
@@ -4217,9 +4217,21 @@
         if (btn) btn.classList.add('aw-orb-on');
       }
     }
-    if (helperOrb) {
-      helperOrb.setThinking(now === 'thinking');
-      helperOrb.setMood(now === 'listening' || now === 'speaking' ? now : '');
+    // The same eye on the depth rail's Deck (home) button: it stays in one spot through all four depths.
+    if (!depthOrb && typeof window !== 'undefined' && window.AssimilisEye) {
+      const host = document.getElementById('depthEye');
+      if (host) {
+        depthOrb = window.AssimilisEye.mount(host, { look: 'orb', idleStill: true });
+        const svg = host.querySelector && host.querySelector('svg');
+        if (svg) svg.setAttribute('aria-hidden', 'true');
+        const home = document.getElementById('depthHome');
+        if (home) home.classList.add('aw-orb-on');
+      }
+    }
+    for (const orb of [helperOrb, depthOrb]) {
+      if (!orb) continue;
+      orb.setThinking(now === 'thinking');
+      orb.setMood(now === 'listening' || now === 'speaking' ? now : '');
     }
     try { smOrbsSync(); } catch (_) { /* the brain's code is not ready yet */ }
     return now;
@@ -9120,6 +9132,84 @@ Combine it into one answer for the owner: what the team found, the one decision 
     });
   }
 
+  // ---- The four depths (the UI brief, slice 2): room, deck, canvas and brain, one place joined by zoom ------------
+  // Room is the Main Object's Agents view for now (rooms of their own come later), deck its Deck view, canvas the
+  // World, brain the system view; room and deck open the Main Object full screen, brain the system view. Moving
+  // between them zooms: in toward the room, out toward the brain, with the rail (and the eye on its Deck button, the
+  // home) held still as the anchor. With reduced motion the zoom is a cross-fade. The rail at the end of the zoom
+  // controls, Alt+Up and Alt+Down, and zooming out past the canvas's smallest zoom all move between depths. A depth
+  // that has no object yet gets one.
+  const DEPTHS = ['room', 'deck', 'canvas', 'brain'];
+  const DEPTH_PULL_TICKS = 4, DEPTH_PULL_MS = 700;
+  let depthPull = 0, depthPullAt = 0;
+  function depthNow() {
+    const o = maximizedObjId ? getObject(maximizedObjId) : null;
+    if (o && o.type === 'main') return o.mainView === 'agents' ? 'room' : 'deck';
+    if (o && o.type === 'sysmap') return 'brain';
+    return 'canvas';
+  }
+  function depthSync() {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return;
+    const now = depthNow();
+    document.querySelectorAll('#worldDepths [data-depth]').forEach((b) => {
+      const on = b.getAttribute('data-depth') === now;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
+    });
+  }
+  function depthTarget(name) {
+    if (name === 'room' || name === 'deck') return state.objects.find((o) => o.type === 'main') || AssimilisWorld.spawnObject('main');
+    if (name === 'brain') return state.objects.find((o) => o.type === 'sysmap') || AssimilisWorld.spawnObject('sysmap');
+    return null;
+  }
+  function depthReduced() {
+    try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+  }
+  function depthGo(name) {
+    if (!DEPTHS.includes(name)) return false;
+    const from = depthNow();
+    if (from === name) { depthSync(); return true; }
+    const apply = () => {
+      if (maximizedObjId) syncActiveInputToState(maximizedObjId);
+      const t = depthTarget(name);
+      if (t && t.type === 'main') t.mainView = name === 'room' ? 'agents' : 'deck';
+      maximizedObjId = t ? t.id : null;
+      maximizedSide = false;
+      renderAllObjects();
+      saveWorld();
+      depthSync();
+    };
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    if (!root || typeof document.startViewTransition !== 'function') { apply(); return true; }
+    root.setAttribute('data-depth-dir', DEPTHS.indexOf(name) < DEPTHS.indexOf(from) ? 'in' : 'out');
+    root.toggleAttribute('data-depth-still', depthReduced());
+    const vt = document.startViewTransition(apply);
+    vt.finished.finally(() => { root.removeAttribute('data-depth-dir'); root.removeAttribute('data-depth-still'); });
+    return true;
+  }
+  function depthStep(by) {
+    const i = DEPTHS.indexOf(depthNow()) + by;
+    return i >= 0 && i < DEPTHS.length ? depthGo(DEPTHS[i]) : false;
+  }
+  // Zooming out on the canvas when it is already at its smallest: a few more wheel turns go out to the brain.
+  function depthWheelOut(now) {
+    now = now || Date.now();
+    if (now - depthPullAt > DEPTH_PULL_MS) depthPull = 0;
+    depthPullAt = now;
+    depthPull += 1;
+    if (depthPull < DEPTH_PULL_TICKS) return false;
+    depthPull = 0;
+    return depthGo('brain');
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('keydown', (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+      if (depthStep(e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault();
+    });
+  }
+
   function mainReport(obj) {
     const d = mainData.get(obj.id) || {};
     const out = [];
@@ -11309,6 +11399,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const layer = document.getElementById('worldObjectsLayer');
     const maxHost = document.getElementById('maximizedHost');
     if (!layer) return;
+    depthSync();                                  // the depth rail follows full view however it changed
 
     if (maxHost) {
       maxHost.innerHTML = '';
@@ -16563,6 +16654,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       }
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.1 : 0.9;
+      if (factor < 1 && state.zoom <= MIN_CANVAS_ZOOM + 1e-6 && !maximizedObjId) { depthWheelOut(); return; }
       const nextZoom = Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, +(state.zoom * factor).toFixed(3)));
       const r = vp.getBoundingClientRect();
       const mx = e.clientX - r.left;
@@ -18007,10 +18099,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
     pluginAllow(objId, tier, on) { return pluginAllow(objId, tier, on); },
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
+    depth(name) { return depthGo(String(name || '')); },
+    depthNow() { return depthNow(); },
     mainView(objId, view) {
       const o = getObject(objId); if (!o || o.type !== 'main') return;
       o.mainView = view === 'agents' || view === 'deck' ? view : 'overview';
-      refreshObjectBody(objId); saveWorld();
+      refreshObjectBody(objId); saveWorld(); depthSync();
       if (o.mainView === 'agents') { const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; } }
     },
     // The deck's one-click jobs: run a scheduled job now (the server refuses a second run of one already running).
@@ -19048,6 +19142,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       maximizedObjId = maximizedObjId === objId ? null : objId;
       if (!maximizedObjId) maximizedSide = false;
       renderAllObjects();
+      depthSync();
     },
     // Open an object beside the canvas (documents, images, code, previews), still editable.
     openBeside(objId) {

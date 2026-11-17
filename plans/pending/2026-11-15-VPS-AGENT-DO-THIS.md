@@ -889,3 +889,14 @@ Branch `darnell/ui-1-command-deck`, on top of the landing branch (PR #55). Detai
    jobs. A job that has run shows "usually …" only if its output files record a duration.
 6. No nginx change. Nothing is installed.
 
+## 52. The UI brief, slice 2: the four depths (added 2026-11-17)
+Branch `darnell/ui-2-depths`, on top of slice 1 (step 51). Details: `docs/FOUR-DEPTHS.md`.
+
+1. Pull, after step 51.
+2. No restart: only the World's front end changed (`notes.html`, `assimilis-notes.js`, `assimilis-notes.css`).
+3. The World's cache is now `0.48.35` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_depths.py tests/test_world_plugins.py -q`
+5. Check: on the canvas, the zoom controls at the bottom right end in four buttons (Room, Deck, Canvas, Brain), the
+   Deck one with the eye. Click each: the Main Object opens on Agents, then Deck, the canvas comes back, then the
+   system view opens. Alt+Up and Alt+Down do the same, one step at a time.
+6. No nginx change. Nothing is installed.
