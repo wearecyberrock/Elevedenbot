@@ -20,6 +20,7 @@ CATALOG = json.loads((STATIC / "assimilis-plugins.json").read_text(encoding="utf
 SECTION = JS[JS.index("  // ---- Plugin objects (DAOP phase 5)"):JS.index("  // ---- Business agents (DAOP phase 4)")]
 STUBS = f"""
 const escHtml = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
 const svgIcon = () => '', refreshObjectBody = () => {{}}, saveWorld = () => {{}};
 const STATE_COLORS = {{ ok: 'g', down: 'r', off: 'x', unknown: 'x' }};
 const calls = {{ api: [], biz: [], toast: [] }};
@@ -141,7 +142,7 @@ def test_protocol_plugins_run_with_the_in_ports_text_and_others_get_checked():
     out = run_node("""
     (async () => {
       await loadPlugins();
-      const r = spawnPlugin('roamies'), a = spawnPlugin('appflowy');
+      const r = spawnPlugin('roamies'), a = spawnPlugin('chatwoot');   // a page plugin with no card of its own yet
       await pluginRun(r); const ran = pluginReport(r);
       runFails = true; await pluginRun(r);
       const failed = { err: r.plugError, out: r.plugOutput, html: buildPluginBodyHtml(r) };
@@ -154,7 +155,7 @@ def test_protocol_plugins_run_with_the_in_ports_text_and_others_get_checked():
     assert "plug-err" in out["failed"]["html"]
     runs = [b for b in out["ops"] if b["op"] == "run"]
     assert runs[0] == {"op": "run", "id": "roamies", "port": "in", "input": "remind me at 5"}
-    assert out["ops"][-1] == {"op": "health", "id": "appflowy", "force": True} and out["aState"] == "ok"
+    assert out["ops"][-1] == {"op": "health", "id": "chatwoot", "force": True} and out["aState"] == "ok"
 
 
 def test_the_owner_sets_the_address_and_who_may_use_it():
@@ -190,4 +191,4 @@ def test_the_plugin_object_is_wired_in():
         assert "." + cls in CSS, cls
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.48.18" in text and "0.48.17" not in text, name
+        assert "0.48.49" in text and "0.48.32" not in text, name

@@ -646,3 +646,517 @@ this step.
 - **Services:** Restarted `assimilis-webui.service` (World cache `0.48.18`). Active services verified: `nginx`, `assimilis-webui`, `assimilis-accounts`, `assimilis-wahgwan-link`, `assimilis-owner-agent`, `assimilis-parallel`.
 - **Tests:** `webui/scripts/test.sh tests/test_design_tokens.py tests/test_world_voice_orb.py tests/test_phone_link.py tests/test_world_plugins.py tests/test_object_world_prompt.py tests/test_world_sync.py -q` passed (`42 passed in 8.73s`); `node --test components/assimilis-desktop/test/core.test.js` passed (`12 passed`, `0 failed`).
 - **Live HTTP checks:** `POST https://elevedenbot.tech/assimilis-link/api/phone-link` (no bearer) returned `401`; `GET` returned `403`; `GET http://127.0.0.1:8790/static/brand/assimilis-tokens.css?v=0.48.18` and `assimilis-eye.js?v=0.48.18` returned `200`; `GET https://elevedenbot.tech/assimilis-brand/assimilis-eye.js` returned `200`.
+
+## 33. DAOP 6.4: the phone panel and the kill switches (added 2026-11-16)
+Branch `darnell/daop-6-4-phone-ui`, stacked on step 32's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.19`).
+2. `cd webui && ./scripts/test.sh tests/test_phone_link.py tests/test_world_phones.py -q`
+3. If step 32's nginx block is already live, update its bearer check to `"^Bearer (aph[np]|adlk)_"` (a linked
+   desktop may stop phones), then run `sudo nginx -t && sudo systemctl reload nginx`.
+4. In the World, open Settings > Phones.
+   * **Make a pairing code** should show a code that lasts 10 minutes.
+   * No phone can pair yet, because the phone app isn't out.
+5. The desktop tray gets **Stop the agent on my phones** with its next build. With no phone paired, it says there
+   was nothing to stop.
+6. Nothing is installed.
+
+## 34. DAOP Phase 7, slice 1: a brain layout that scales (added 2026-11-16)
+Branch `darnell/daop-7-brain-layout`, stacked on step 33's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.20`).
+2. `cd webui && ./scripts/test.sh tests/test_brain_layout.py -q -s`. It prints the step times on the VPS. Please add
+   them to `docs/BRAIN-VIEW.md` next to the MacBook Air's.
+3. The Assimilis Memory galaxy should look and move exactly as before: it stays under 1,000 dots.
+4. No nginx change. Nothing is installed.
+
+## 35. DAOP Phase 7, slice 2: drawing measured, the brain's cap raised to 1,000 (added 2026-11-16)
+Branch `darnell/daop-7-brain-cap`, stacked on step 34's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.21`).
+2. `cd webui && ./scripts/test.sh tests/test_brain_layout.py tests/test_object_world_tools.py -q`
+3. Open the Assimilis Memory object.
+   * It may now show up to 1,000 leaves instead of 240.
+   * It should settle within about a second and stay smooth.
+4. The draw benchmark (`webui/tests/brain_draw_bench.html`) runs from a checkout on a desktop browser, not on the VPS.
+   The MacBook Air's numbers are in `docs/BRAIN-VIEW.md`.
+5. No nginx change. Nothing is installed.
+
+## 36. DAOP Phase 7, slice 3: memories you can open and find (added 2026-11-16)
+Branch `darnell/daop-7-brain-memories`, stacked on step 35's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.22`).
+2. `cd webui && ./scripts/test.sh tests/test_brain_memories.py tests/test_brain_layout.py tests/test_object_world_tools.py -q`
+3. Open the Assimilis Memory object and select a memory store. Press **Show its memories**.
+   * Its memories should appear as small dots around it, and the view should zoom to it.
+   * Type a word from one memory into **Find a star…** and press Enter. The view should fly to that memory.
+   * **Hide its memories** closes it.
+4. This was checked only against a stand-in for the memory API. Please note in `docs/BRAIN-VIEW.md` whether a real
+   store opens the same way.
+5. No nginx change. Nothing is installed.
+
+## 37. DAOP 8.2, first slice: screens onto the tokens, the four contrast fixes (added 2026-11-16)
+Branch `darnell/daop-8-2-screens-tokens`, stacked on step 36's.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.23`).
+2. `cd webui && ./scripts/test.sh tests/test_hardcoded_colours.py tests/test_design_tokens.py tests/test_world_plugins.py -q`
+3. The six headless harness tests that read `/opt/assimilis/webui/static/assimilis-notes.js` can only run on the
+   VPS. Please run them too and note the result in the PR:
+   `./scripts/test.sh tests/test_object_world_multicanvas_zoom.py tests/test_object_world_bidirectional_ports_mutations.py tests/test_object_world_crisp_images.py tests/test_object_world_asci.py tests/test_object_world_v012_compositor_history_frames.py -q`
+4. Look at the World in both themes:
+   * **Add object**, the send button and other green buttons are a deeper green with white text;
+   * green text is the lighter green in the dark theme;
+   * dim text is a little brighter, and the light theme's amber warnings are darker.
+5. Open `/devices`. It should now look like the World (navy and green), not red and black.
+6. No nginx change. Nothing is installed.
+
+## 38. Security pass: five fixes in our own code (added 2026-11-16)
+Branch `darnell/daop-security-pass`, stacked on step 37's. Details: `docs/SECURITY-PASS.md`.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.24`).
+2. `cd webui && ./scripts/test.sh tests/test_world_handler_strings.py tests/test_device_link.py tests/test_episode_bridge.py tests/test_world_plugins.py -q`
+3. Please also run the five tests that can't run on the Mac and note the result in the PR:
+   `./scripts/test.sh tests/test_object_world_multicanvas_zoom.py tests/test_object_world_bidirectional_ports_mutations.py tests/test_object_world_crisp_images.py tests/test_object_world_v012_compositor_history_frames.py tests/test_world_manager.py -q`
+4. **Device tokens made before 2026-11-15** now tie themselves to the first device that registers with them. If two
+   computers or bridges share one older token, the second one gets "this device token belongs to device ..." after
+   the restart. Make it its own token (World > Settings > Devices > New token) and paste it there. Nothing else
+   changes for a token used by one device.
+5. Look at the World: buttons still work (open a plugin, hire an agent, open an image preview, switch canvas), and
+   Settings > Devices says Auto still asks before opening files or apps.
+6. No nginx change. Nothing is installed.
+
+## 39. Voice typing from OpenWhispr, in the desktop (added 2026-11-16)
+Branch `darnell/daop-voice-typing`, stacked on step 38's. Desktop only; the server just serves an updated plugin
+catalog line.
+
+1. `cd components/assimilis-desktop && npm test`. The new tests are in `test/voicetype.test.js`.
+2. Nothing to restart. `webui/static/assimilis-plugins.json` only changes the OpenWhispr card's hint.
+3. On a Windows or Linux desktop, if you have one: turn on Tray > Voice typing, click into a text box, hold the talk
+   keys and say a sentence. It should be typed there, and the clipboard should come back. Linux needs `xdotool`
+   (X11) or `wtype` (Wayland). Please say in the PR whether it worked.
+
+## 40. Productivity pass: compressed static files, KaTeX deferred (added 2026-11-16)
+Branch `darnell/daop-productivity-pass`, stacked on step 39's. Details: `docs/PRODUCTIVITY-PASS.md`.
+
+1. **nginx change:** copy `webui/deployment/nginx-site.conf` to the site file the way you usually do. Then run
+   `sudo nginx -t`, and only if it says the syntax is ok, `sudo systemctl reload nginx`. The only change is `gzip`
+   lines inside `location ^~ /assimilis/static/`.
+2. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.25`).
+3. Check compression: `curl -s -o /dev/null -w '%{size_download}\n' -H 'Accept-Encoding: gzip' https://<your host>/assimilis/static/assimilis-notes.js?v=0.48.25`
+   should print about 300000, not about 1100000.
+4. Open the World and add a Maths object: the formula should be typeset (KaTeX), not plain text.
+5. Nothing is installed.
+
+
+## 41. Main Object Agents view and spend per agent (added 2026-11-16)
+Branch `darnell/daop-8-7-dashboard`, stacked on step 40's. Details: `docs/MAIN-DASHBOARD.md`.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.26`). No nginx change, nothing installed.
+2. In the World, open the Main Object and press **Agents**: Assimilis is at the top, then every AI brain on the
+   canvas. Pick one, send it a message, and check that its reply shows both here and on its card.
+3. After that reply, **Spend** beside the chat should show tokens for that agent, and **Overview > Spend by agent
+   this month** should list it by name. Turns from before this update count under "Chats from before agent
+   tracking"; that's expected.
+4. The ledger files in `<STATE_DIR>/usage/` gain a `session` field on new lines. Older lines are read as before.
+
+## 42. Quantgent card: slim status, honest states (added 2026-11-16)
+Branch `darnell/daop-quantgent-ui`, stacked on step 41's. Details: `docs/QUANTGENT-PASS.md`. Software only: no
+strategy, stake, limit or gate changed.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.27`). Quantgent itself isn't restarted.
+2. In the World, open the Quantgent tool and look at the browser's network panel:
+   `/api/assimilis/quantgent/status?view=card` should be about 1-2 KB.
+3. On the card: the badge says what the service says (Running, Stopped, Kill switch on, ...), the mode matches the
+   account, and amounts are in the account's currency.
+4. Please run Quantgent's own tests there, where `express` and `ws` are installed:
+   `cd organelle/quantgent && node --test tests/*.test.js` and `node tests/test_quantgent_research.js`, and say in
+   the PR what passed.
+
+## 43. Updates: check, update, skip or automatic (added 2026-11-16)
+Branch `darnell/daop-update-flow`, stacked on step 42's. Details: `docs/UPDATES.md`.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.28`).
+2. Keep a World tab open on the old version while the server pulls this branch. Within 30 minutes, or on returning
+   to the tab, it should say **A new version of Assimilis is ready**. **Reload** loads the new version, and the
+   canvas is still there.
+3. The desktop app gets the Updates menu with its next release from CI. CI is blocked by billing, so that waits.
+   When a release is out, check:
+   * **Ask me before updating** offers it once;
+   * **Skip this version** stops the offers;
+   * **Check for updates now** still shows it.
+
+## 44. DAOP Phase 7, slice 4: the orb at the brain's centre (added 2026-11-17)
+Branch `darnell/daop-7-brain-orb`, stacked on the test report's branch (`darnell/daop-test-report`). Details:
+`docs/BRAIN-VIEW.md`, slice 4.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.29`).
+2. `cd webui && ./scripts/test.sh tests/test_brain_orb.py tests/test_brain_layout.py tests/test_world_voice_orb.py -q`
+3. Open the Assimilis Memory object. The centre star should be the Assimilis eye, and it should follow the centre
+   when you drag or zoom.
+4. Ask an AI Brain something about one of the objects or tools on the canvas, by name. When it finishes, that dot
+   should get a magenta ring and a beam from the centre for about 12 seconds, and the status row should say which
+   brain used it.
+5. Please note in `docs/BRAIN-VIEW.md` whether step 4 lit the right dots. It was only checked in node.
+6. No nginx change. Nothing is installed.
+
+## 45. DAOP 8.2, second slice: the skins and the code colours in the token file (added 2026-11-17)
+Branch `darnell/daop-8-2-more-screens`, stacked on step 44's. Details: `docs/DESIGN-SYSTEM.md`.
+
+1. `sudo systemctl restart assimilis-webui.service` (the World cache is `0.48.30`; the World now also loads
+   `brand/assimilis-skins.css`).
+2. `cd webui && ./scripts/test.sh tests/test_design_skins.py tests/test_design_tokens.py tests/test_hardcoded_colours.py -q`
+3. In the World, open **Appearance** and try each skin in dark and light. Each should look as before, and the menu's
+   swatches should show. Graphite and Codex now have the default cyan, where before they had none.
+4. Open a Code object: the syntax colours should be as before in both themes.
+5. No nginx change. Nothing is installed.
+
+## 46. DAOP 8.2: the shared components and their gallery (added 2026-11-17)
+Branch `darnell/daop-8-2-components`, stacked on step 45's. Details: `docs/DESIGN-SYSTEM.md`, Components.
+
+1. No restart is needed for the static files. The World's cache is unchanged (`0.48.30`).
+2. `cd webui && ./scripts/test.sh tests/test_design_components.py tests/test_hardcoded_colours.py -q`
+3. `node tests/test_assimilis_devices_ui.cjs` (it needs the server's puppeteer, so it wasn't run on the Mac).
+4. Open `/devices`. It should look as before, with the shared buttons, fields and rows. Pair, Remove and Approve
+   should work as before.
+5. Open `static/design-system.html` (under the same prefix as the World's static files), and again with
+   `?theme=light`. Every component should show.
+6. No nginx change. Nothing is installed.
+
+## 47. DAOP 8.5: the accessibility pass (added 2026-11-17)
+Branch `darnell/daop-8-5-accessibility`, stacked on step 46's. Details: `docs/DESIGN-SYSTEM.md`, Accessibility.
+
+1. No restart is needed for the static files. The World's cache goes to `0.48.31`, so open Worlds reload once.
+2. `cd webui && ./scripts/test.sh tests/test_accessibility.py tests/test_design_skins.py tests/test_design_tokens.py tests/test_hardcoded_colours.py tests/test_world_plugins.py -q`
+3. In the World, try each skin from the Appearance button (the brush) in both themes. Text, buttons and red text should
+   be easy to read. The accent colours of borders and wires should look as before.
+4. Open the brain view in the light theme. Its stage should stay dark, with light text on it.
+5. Press Tab into the sidebar. The canvas rows, object rows, a group's caret and the zoom readout should each take
+   focus with a ring, and Enter should open or toggle them.
+6. No nginx change. Nothing is installed.
+
+## 48. DAOP 8.4: the branding audit (added 2026-11-17)
+Branch `darnell/daop-8-4-branding`, stacked on step 47's. Details: `docs/BRANDING-AUDIT.md`.
+
+1. No restart is needed for the static files. The World's cache goes to `0.48.32`, and the manifest to
+   `install-v4`.
+2. `cd webui && ./scripts/test.sh tests/test_branding.py tests/test_brand_and_code.py tests/test_world_plugins.py -q`
+   (two of the branding tests need Pillow; without it they're skipped, not failed).
+3. Open `/assimilis-login` and `/assimilis-account`. The browser tab should show the green seven-armed icon.
+4. In the World, add any plugin from **Add object**, under "Plugins · assimilated". Its tile should have the Assimilis
+   icon on its corner.
+5. On an Android phone, remove and re-install the web app. Its icon should show all seven arms whole, in any
+   launcher shape.
+6. No nginx change. Nothing is installed.
+
+## 49. DAOP 6.2, sync's first slice: offline edits reconcile (added 2026-11-17)
+Branch `darnell/daop-6-2-sync`, stacked on step 48's. Details: `docs/SYNC.md`.
+
+1. No restart is needed for the static files. The World's cache goes to `0.48.33`.
+2. `cd webui && ./scripts/test.sh tests/test_world_sync_devices.py tests/test_world_sync.py tests/test_world_builder.py -q`
+   (the two-device tests need `node`).
+3. Open the World in two browsers. In one, turn the network off, edit a note's text, and turn it back on. Within a
+   few seconds the other browser shows the edit.
+4. Edit the same note's text in both, with one offline. When it's back, the newer text stays, and the other is
+   beside it as "… (other version)", with a message saying so.
+5. No nginx change. Nothing is installed.
+
+## 50. DAOP 8.8, the design system's screenshot set (added 2026-11-17)
+Branch `darnell/daop-8-8-screenshots`, stacked on step 49's. Details: `docs/DESIGN-SYSTEM.md`, Screenshots.
+
+1. Nothing to deploy: this adds pictures under `docs/screenshots/`, the script that takes them
+   (`design/screenshots.py`, run on a Mac with Chrome, never on the VPS) and a test.
+2. `cd webui && ./scripts/test.sh tests/test_design_screenshots.py -q`
+3. No restart, no nginx change, no cache change. Nothing is installed.
+
+## Landing on main (2026-11-17): steps 33-50 arrive together
+Darnell confirmed on 2026-11-17 that changes go to `main` directly. PRs #36-#54 (steps 33-50) landed on `main` in
+their order, in one merge with Shakir's rollout notes above. Nothing was force-pushed.
+
+1. Pull `main`, then work through steps 33 to 50 in order. Each says whether it needs a restart, an nginx change or
+   neither.
+2. After the last of them, the World's cache is `0.48.33` (`notes.html`, `service_worker.js`, `sw.js`).
+3. Record the rollout under this heading, the way steps 30-32 were recorded.
+
+## 51. The UI brief, slice 1: the command deck (added 2026-11-17)
+Branch `darnell/ui-1-command-deck`, on top of the landing branch (PR #55). Details: `docs/COMMAND-DECK.md`.
+
+1. Pull, after steps 33-50.
+2. Restart the WebUI service: `api/main_object.py` and `api/routes.py` changed (the Main Object's snapshot now
+   carries the deck's jobs, with their usual time and cost read from the top of each run's output file).
+3. The World's cache is now `0.48.34` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_command_deck.py tests/test_world_main_object.py tests/test_design_tokens.py -q`
+5. Check: open the Main Object, choose **Deck**. The jobs listed under Run now should be this server's scheduled
+   jobs. A job that has run shows "usually …" only if its output files record a duration.
+6. No nginx change. Nothing is installed.
+
+## 52. The UI brief, slice 2: the four depths (added 2026-11-17)
+Branch `darnell/ui-2-depths`, on top of slice 1 (step 51). Details: `docs/FOUR-DEPTHS.md`.
+
+1. Pull, after step 51.
+2. No restart: only the World's front end changed (`notes.html`, `assimilis-notes.js`, `assimilis-notes.css`).
+3. The World's cache is now `0.48.35` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_depths.py tests/test_world_plugins.py -q`
+5. Check: on the canvas, the zoom controls at the bottom right end in four buttons (Room, Deck, Canvas, Brain), the
+   Deck one with the eye. Click each: the Main Object opens on Agents, then Deck, the canvas comes back, then the
+   system view opens. Alt+Up and Alt+Down do the same, one step at a time.
+6. No nginx change. Nothing is installed.
+
+## 53. Full Auto on the phone, and the open-file prompt follows Full Auto (added 2026-11-17)
+Branch `darnell/full-auto-phone`, on top of step 52. Details: `docs/PHONE-LINK.md` (the guardrail table).
+
+1. Pull, after step 52.
+2. Restart the WebUI service: `api/phone_link.py` changed (a phone's own Full Auto, the `full_auto` and
+   `full_auto_off` operations). Paired phones keep working; each starts with Full Auto off.
+3. The World's cache is now `0.48.36` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_phone_link.py tests/test_world_phones.py tests/test_world_plugins.py -q`
+5. Check: Settings > Phones shows "Full Auto is on, on this phone" with **Switch Full Auto off** only for a phone
+   that switched it on itself. No phone app exists yet, so on the server this shows nothing new.
+6. The desktop app's change (`lib/link.js`) reaches desktops with their next update. No nginx change. Nothing is
+   installed.
+
+
+## 54. The UI brief, slice 3: members, the agent page and hiring (added 2026-11-17)
+Branch `darnell/ui-3-members`, on top of step 53. Details: `docs/MEMBERS.md`.
+
+1. Pull, after step 53.
+2. No restart: only the World's front end changed (`notes.html`, `assimilis-notes.js`, `assimilis-notes.css`).
+3. The World's cache is now `0.48.37` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_members.py tests/test_world_main_dashboard.py tests/test_world_plugins.py -q`
+5. Check: open the Main Object, choose **Agents**. The list has All, People and Agents tabs. **New agent** asks for a
+   name, a specialty and how it runs. A Claude plan is never offered there, even with Claude signed in on this server.
+   Choose an agent: its page has Profile (three fields), Runs on, Access and Skills.
+6. No nginx change. Nothing is installed.
+
+## 55. The UI brief, slice 4: rooms with Apps, Automations and Files (added 2026-11-17)
+Branch `darnell/ui-4-rooms`, on top of step 54. Details: `docs/ROOMS.md`.
+
+1. Pull, after step 54.
+2. No restart: only the World's front end changed (`notes.html`, `assimilis-notes.js`, `assimilis-notes.css`). The
+   room uses routes the server already has (`/api/world/main`, `/api/crons/create`, `/api/crons/output`,
+   `/api/file/raw`).
+3. The World's cache is now `0.48.38` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_rooms.py tests/test_world_members.py tests/test_world_plugins.py -q`
+5. Check: open the Main Object, choose **Agents**, then an agent. The bar above its thread has Apps, Automations and
+   Files. Add one of this server's jobs under Automations and press **Run now**. When it finishes, its result shows in
+   the thread within a minute.
+6. No nginx change. Nothing is installed.
+
+## 56. The UI brief, slice 5: two moods and the phone (added 2026-11-17)
+Branch `darnell/ui-5-moods`, on top of step 55. Details: `docs/MOODS-AND-PHONE.md`.
+
+1. Pull, after step 55.
+2. No restart: only the World's front end changed (`notes.html`, `assimilis-notes.js`, `assimilis-notes.css`).
+3. The World's cache is now `0.48.39` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_moods.py tests/test_world_depths.py tests/test_world_plugins.py -q`
+5. Check: open the World, press Alt+Up to go to the deck. It turns dark (command). Alt+Down twice to the room: it
+   turns light (calm). Alt+Up back to the canvas: it is in your own theme again. On a phone, open the room: it is a
+   sheet from the bottom with a handle; swipe up on the handle for the deck.
+6. No nginx change. Nothing is installed.
+
+## 57. The swaps table, and Roamies to 82% in the desktop app (added 2026-11-17)
+Branch `darnell/swaps-table`, on top of step 56. Details: `docs/SWAPS-TABLE.md`.
+
+1. Pull, after step 56.
+2. Nothing to restart and no cache change: this step changes the desktop app (`components/assimilis-desktop`, built
+   and shipped as its own installer) and the docs, not the server or the World.
+3. Optional check, where Node is installed: `cd components/assimilis-desktop && node --test test/`
+4. No nginx change. Nothing is installed.
+
+## 58. The studio (Open Higgsfield · assimilated) and a real Generate on the Image object (added 2026-11-17)
+Branch `darnell/studio`, on top of step 57. Details: `docs/PLUGIN-OBJECTS.md`, "Assimilis versions".
+
+1. Pull, after step 57.
+2. Restart the World's server (the new route `POST /api/world/studio`, `webui/api/world_studio.py`).
+3. The World's cache is now `0.48.40` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_studio.py tests/test_world_plugins.py tests/test_plugin_objects.py -q`
+5. Check: add **Open Higgsfield · assimilated** from the + menu. If the agent can make images on this server (a FAL
+   key, or an image provider plugin), describe an image and press **Make the image**; it shows in the gallery. If not,
+   the card says how to set one up. Each image is paid for by that backend, like the agent's own.
+6. No nginx change. Nothing is installed. The gallery is kept in `<STATE_DIR>/assimilis-studio.json`.
+
+## 59. The SEO checks (Open SEO · assimilated) (added 2026-11-17)
+Branch `darnell/seo`, on top of step 58. Details: `docs/PLUGIN-OBJECTS.md`, "The SEO checks".
+
+1. Pull, after step 58.
+2. Restart the World's server (the new route `POST /api/world/seo`, `webui/api/world_seo.py`).
+3. The World's cache is now `0.48.41` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+4. `cd webui && ./scripts/test.sh tests/test_world_seo.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`
+5. Check: add **Open SEO · assimilated** from the + menu, type the owner's site and press **Check the site**. The
+   audit fetches only public addresses, from this server.
+6. Optional: for the Speed tab, the owner can create a free PageSpeed Insights key in Google Cloud and put it in the
+   server's environment as `PAGESPEED_API_KEY`. Without it, Google's shared quota is often used up. Never commit it.
+7. No nginx change: an audit stops at 40 seconds, inside nginx's default 60. Nothing is installed.
+
+## 60. The booking pages (Cal.com · assimilated): an nginx change (added 2026-11-17)
+Branch `darnell/booking`, on top of step 59. Details: `docs/PLUGIN-OBJECTS.md`, "The booking pages".
+
+1. Pull, after step 59.
+2. **nginx** (the public booking page):
+   1. Back up `/etc/nginx/sites-available/eleveden`.
+   2. Add the line `limit_req_zone $binary_remote_addr zone=assimilis_book:10m rate=30r/m;` next to the
+      `assimilis_hooks` zone.
+   3. Add the `location ~ ^/book/([A-Za-z0-9_-]{20,64})$ { ... }` block from
+      `webui/deployment/assimilis-nginx-site.conf`, next to the `/assimilis-hook/` block.
+   4. Run `sudo nginx -t`, and only if it says ok, `sudo systemctl reload nginx`.
+3. Restart the World's server: new routes `POST /api/world/booking`, and `GET`/`POST /api/public/book/<token>`
+   (public, token only: `webui/api/auth.py`).
+4. The World's cache is now `0.48.42` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+5. `cd webui && ./scripts/test.sh tests/test_world_booking.py tests/test_world_plugins.py tests/test_brand_and_code.py -q`
+6. Check:
+   1. Add **Cal.com · assimilated** from the + menu, make an event type and tick it open.
+   2. Open its link in a private window: free times show in that browser's time zone.
+   3. Don't book a real time unless the owner wants one; a test booking can be cancelled from its own link.
+   4. Then `curl -sI https://elevedenbot.tech/book/aaaaaaaaaaaaaaaaaaaaaaaa` should give 404, with no sign-in redirect.
+7. Bookings are kept in `<STATE_DIR>/assimilis-booking.json`. No mail is sent. Nothing is installed.
+
+## 61. The recorder (Cap · assimilated): an nginx change, and ffmpeg (added 2026-11-17)
+Branch `darnell/recorder`, on top of step 60. Details: `docs/PLUGIN-OBJECTS.md`, "The recorder".
+
+1. Pull, after step 60.
+2. **nginx** (the public watch page):
+   1. Back up `/etc/nginx/sites-available/eleveden`.
+   2. Add the line `limit_req_zone $binary_remote_addr zone=assimilis_watch:10m rate=120r/m;` next to the
+      `assimilis_book` zone.
+   3. Add the `location ~ ^/v/([A-Za-z0-9_-]{20,64})$ { ... }` block from
+      `webui/deployment/assimilis-nginx-site.conf`, next to the `/book/` block.
+   4. Run `sudo nginx -t`, and only if it says ok, `sudo systemctl reload nginx`.
+3. **ffmpeg** (optional, but exports, captions and posters need it): check with `ffmpeg -version`. If it is
+   missing, ask the owner before installing it (`sudo apt-get install -y ffmpeg`). It runs as its own program;
+   nothing of it is shipped with Assimilis.
+4. Restart the World's server. The new routes are:
+   * `POST /api/world/recorder` and `POST /api/world/recorder/chunk`;
+   * `GET /api/world/recorder/<file|poster|vtt|mp4|gif>/<id>` (owner only);
+   * `GET`/`POST /api/public/watch/<token>` (public, token only: `webui/api/auth.py`).
+5. The World's cache is now `0.48.43` (`notes.html`, `service_worker.js`, `sw.js`); an open World offers a reload.
+6. `cd webui && ./scripts/test.sh tests/test_world_recorder.py tests/test_world_plugins.py tests/test_brand_and_code.py -q`
+   (the ffmpeg tests are skipped, not passed, without ffmpeg).
+7. Check:
+   1. Add **Cap · assimilated** from the + menu and record a few seconds of a tab.
+   2. Open its link in a private window: it plays and seeks.
+   3. Then `curl -sI https://elevedenbot.tech/v/aaaaaaaaaaaaaaaaaaaaaaaa` should give 404, with no sign-in redirect.
+8. Recordings are kept in `<STATE_DIR>/assimilis-recorder/` (limits: `ASSIMILIS_RECORDER_MAX_MB`, default 2048 per
+   recording; `ASSIMILIS_RECORDER_TOTAL_MB`, default 20480 in all). No mail is sent.
+
+
+## 62. Quantgent pass 2: the maths and the pattern evidence (added 2026-11-17)
+Branch `darnell/quantgent-maths`, on top of step 61. Details: `docs/QUANTGENT-PASS.md`, "pass 2".
+
+1. Pull, after step 61. No nginx change, no new package, no credential.
+2. Restart the Quantgent service the way step 42 does.
+3. Run its offline tests, which can run there because express and ws are installed:
+   `cd organelle/quantgent && node --test tests/robust-stats.test.js tests/pattern-evidence.test.js tests/test_quantgent_workstation.js tests/test_quantgent_imports_and_context.js`
+4. **Live readiness:** the code version changed, so the readiness check asks for a new strategy comparison report.
+   * Demo runtime and settled trades are kept.
+   * Shakir runs one comparison in the Desk's Strategy lab when he wants the check to read ready again.
+   * Nothing is promoted automatically.
+5. Check that the Desk's Strategy lab shows **Pattern evidence · recorded gold**, with Gold H1 and H4. It comes from
+   `GET /api/quant/research/patterns`, owner only.
+
+## 63. The SEO checks get AI answers (added 2026-11-17)
+Branch `darnell/seo-ai-answers`, on top of step 62. No nginx change, no new package, no key.
+
+1. Pull, after step 62, and restart the World's server. `POST /api/world/seo` gains `ask` and `visibility`, and uses the
+   World's default model, the same one the update summary uses.
+2. The World's cache is now `0.48.44`.
+3. `cd webui && ./scripts/test.sh tests/test_world_seo.py tests/test_world_plugins.py -q`
+4. Check:
+   1. Open the Open SEO card's **AI answers** tab.
+   2. Give a brand, one competitor and two questions, then press **Ask the model**.
+   3. It reads "Asking 1 of 2…", then shows the scores and the answers. The model is billed as usual for two short
+      answers.
+
+## 64. Projects: OpenProject · assimilated (added 2026-11-17)
+Branch `darnell/projects`, on top of step 63. No nginx change, no new package, no key.
+
+1. Pull, after step 63, and restart the World's server. It adds `POST /api/world/projects`, behind sign-in and the
+   CSRF check like the other World routes. Its data is `assimilis-projects.json` in the state folder.
+2. The World's cache is now `0.48.45`.
+3. `cd webui && ./scripts/test.sh tests/test_world_projects.py tests/test_world_plugins.py -q`
+4. Check:
+   1. Add the OpenProject card. Press **+ Project**, name it and save.
+   2. Add two work packages with start dates. Open the second, pick the first under **Starts after**, and press
+      **Add**. The second moves after the first, and a message says so.
+   3. Open **Gantt**: both bars, the link arrow, and the critical path in the warning colour.
+
+## 65. The voice studio: VoiceStudio · assimilated (added 2026-11-17)
+Branch `darnell/voice`, on top of step 64. No nginx change, no key.
+
+1. Pull, after step 64, and restart the World's server. It adds `POST /api/world/voice`,
+   `POST /api/world/voice/upload` (raw pieces of at most 4 MB) and `GET /api/world/voice/file`, behind sign-in and
+   the CSRF check like the other World routes. Its data is `assimilis-voice.json` and the folder `assimilis-voice/`
+   in the state folder.
+2. **edge-tts** (optional, but the voices need it): check with `python -c "import edge_tts"` in the World's Python.
+   If it is missing, ask the owner before installing it (`pip install edge-tts`, as `requirements.txt` says).
+   Without it the card says speech needs it, and transcripts still work.
+3. **ffmpeg**, as step 61: transcripts, dubs and WAV export need it.
+4. The World's cache is now `0.48.46`.
+5. `cd webui && ./scripts/test.sh tests/test_world_voice.py tests/test_world_plugins.py -q` (the ffmpeg tests are
+   skipped, not passed, without ffmpeg).
+6. Check:
+   1. Add the VoiceStudio card and expand it. The **Voices** tab lists the Edge voices. Press **▶ Hear** on one.
+   2. Press **Make a profile** on a voice, name it and save.
+   3. In **Stories**, press **+ New story**, paste a script with `# Chapter one`, a line `Ann: Hello.` and
+      `[pause 1s]`, pick voices, and press **Save and make it**. It reads "ready" with one player per chapter.
+   4. In **Transcribe & dub**, choose a short video. The words come back with times. Download the SRT.
+   5. Type a language under **Dub it**, pick a voice and press **Dub**. The model is billed as usual for one short
+      translation. Open the dub: the video plays with the new voice.
+
+## 66. The workspace: AppFlowy · assimilated (added 2026-11-17)
+Branch `darnell/workspace`, on top of step 65. No nginx change, no key, nothing to install.
+
+1. Pull, after step 65, and restart the World's server. It adds `POST /api/world/workspace`, behind sign-in and the
+   CSRF check like the other World routes. Its data is `assimilis-workspace.json` in the state folder.
+2. The World's cache is now `0.48.47`.
+3. `cd webui && ./scripts/test.sh tests/test_world_workspace.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`
+4. Check:
+   1. Add the AppFlowy card and expand it. Press **+ New**, then the **Meeting notes** template.
+   2. Click under **Notes**, type `prompt(todo)` and Enter, then a few words. Type `@Meet` and pick the page.
+   3. From **+ New**, take the **Project tracker** template. Drag a card to **Done** on the board. In **Table**, add a
+      filter in **Settings**; in **Calendar**, drag a row to another day.
+   4. Open a row with ↗, add a comment and a 👍.
+   5. Press **Summarise** on a page. The model is billed as usual for one short reply; the summary is added at the end.
+   6. Press **Markdown** to download the page; on a database, **CSV**.
+   7. Delete a page; it is in **Trash** and **Restore** brings it back.
+
+## 67. Dictation: OpenWhispr · assimilated (added 2026-11-17)
+Branch `darnell/dictation`, on top of step 66. No nginx change, no key, nothing to install.
+
+1. Pull, after step 66, and restart the World's server. It adds `POST /api/world/dictation`, behind sign-in and the
+   CSRF check like the other World routes. Its data is `assimilis-dictation.json` in the state folder.
+2. The World's cache is now `0.48.48`.
+3. `cd webui && ./scripts/test.sh tests/test_world_dictation.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`
+4. Check in the World:
+   1. Add the OpenWhispr card and expand it. In **Try it**, type `um so the the meeting is uh on friday`, put
+      `Mail` in **Typed into** and press **Make it ready to type**. The model is billed as usual for one short reply.
+   2. In **Apps**, add `Mail` with the **Email** tone; try it again: the line under the answer says `tone email`.
+   3. In **Dictionary**, add a name your speech model gets wrong with what it hears; try a sentence with it.
+   4. In **Settings**, set a language to translate into (for example `French`).
+   5. **History** and **Insights** stay empty after Try it: tries are not counted.
+5. Check with Assimilis Desktop (on a computer, not the VPS) when it is next built from this branch:
+   1. Turn on **Tray > Voice typing**. In a text box, hold the talk keys, speak with a filler word, let go: the words
+      are typed tidied, and **History** on the card counts one.
+   2. Hold **Left Shift** with the talk keys and speak: the translation is typed.
+   3. Turn on **With text selected, what I say is an instruction for it** in Settings. Select a sentence, hold the
+      talk keys, say `make it shorter`: the selection is replaced. With nothing selected it types as before.
+   4. Stop the World's server and dictate: the words are typed as heard. A translation or an edit types nothing.
+
+## 68. The studio's gallery: Open Higgsfield · assimilated, pass 2 (added 2026-11-17)
+Branch `darnell/studio-gallery`, on top of step 67. No nginx change, no key, nothing to install.
+
+1. Pull, after step 67, and restart the World's server. `POST /api/world/studio` gains the ops `start`, `jobs`,
+   `cancel` and `favorite`; the old `image` and `video` ops are unchanged. Waiting runs are kept in memory only, so
+   a restart while runs are waiting loses them (the card says so).
+2. The World's cache is now `0.48.49`.
+3. `cd webui && ./scripts/test.sh tests/test_world_studio.py tests/test_world_plugins.py tests/test_world_handler_strings.py -q`
+4. Check in the World, on the Open Higgsfield card (expand it). Each image is billed by the server's image model, so
+   a ×4 press is four images:
+   1. Pick `16:9` and `×2`, type a prompt and press **Make the image**: two skeleton tiles in a 16:9 shape count up
+      the seconds, then turn into two different images.
+   2. Click one: the viewer shows the prompt (**Copy the prompt**), the model, when it was made and how long it took.
+      Press **★ Favorite**, then **Recreate**: the prompt and shape are back on the bar. Escape closes only the viewer.
+   3. **Favorites** shows the one favorite. Press **Select**, click one tile, shift-click another, press **Delete**:
+      the tiles go and **Undo** shows for 6 seconds. Press **Undo**: they come back.
+   4. Start a run and press **Cancel** on its tile: a "Canceled" tile appears. If the model still finishes it, the
+      image arrives marked "came after Cancel".
+   5. If the model refuses a prompt, the tile says **Refused** with the model's reason and a **Retry** button.
+   6. On a phone (375 px), the gallery and the viewer have no sideways scroll.

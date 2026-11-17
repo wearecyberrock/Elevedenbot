@@ -46,12 +46,21 @@ function createTalk(initialChord) {
   let chordId = CHORDS[initialChord] ? initialChord : 'rctrl';
   let state = 'idle';                  // idle | armed | hold | free
   let armedAt = 0, startedAt = 0, spoiled = false;
+  // Voice typing's translate key (Dictation, OpenWhispr · assimilated): when it is on, Left Shift held with the chord
+  // marks this one to be translated, and does not spoil the chord. Off, Left Shift is any other key.
+  let translateKey = false, translate = false;
   const spec = () => CHORDS[chordId] || CHORDS.rctrl;
-  const onlyChord = () => !down.has(ALT_RIGHT) && spec().match(down);
+  const chordDown = () => {
+    if (!translateKey || !down.has(SHIFT_LEFT)) return down;
+    const d = new Set(down); d.delete(SHIFT_LEFT); return d;
+  };
+  const onlyChord = () => !down.has(ALT_RIGHT) && spec().match(chordDown());
 
   return {
     get state() { return state; },
     get chord() { return chordId; },
+    get translate() { return translate; },
+    setTranslateKey(on) { translateKey = !!on; if (!translateKey) translate = false; return translateKey; },
     setChord(id) {
       if (CHORDS[id] && id !== chordId) {
         chordId = id;
@@ -63,13 +72,17 @@ function createTalk(initialChord) {
     keyDown(code, t) {
       if (down.has(code)) return null;                   // key repeat
       down.add(code);
+      if (translateKey && code === SHIFT_LEFT) {
+        if (state === 'armed' || state === 'hold') translate = true;
+        return null;
+      }
       if (code === ALT_RIGHT || !spec().isKey(code)) {
         spoiled = true;                                  // AltGr or any non-chord key: never the microphone
         if (state === 'armed') { state = 'idle'; return null; }
         if (state === 'hold') { state = 'idle'; return 'cancel'; }
         return null;
       }
-      if (state === 'idle' && onlyChord() && !spoiled) { state = 'armed'; armedAt = t; }
+      if (state === 'idle' && onlyChord() && !spoiled) { state = 'armed'; armedAt = t; translate = translateKey && down.has(SHIFT_LEFT); }
       return null;
     },
     keyUp(code, t) {
@@ -92,7 +105,7 @@ function createTalk(initialChord) {
     tapWhileFree() { if (state === 'free') { state = 'idle'; return 'stop'; } return null; },
     silence() { if (state === 'free') { state = 'idle'; return 'stop'; } return null; },
     // The wake word starts hands-free listening (only when nothing else is going on).
-    startFree(t) { if (state !== 'idle') return null; state = 'free'; startedAt = t; return 'start'; },
+    startFree(t) { if (state !== 'idle') return null; state = 'free'; startedAt = t; translate = false; return 'start'; },
     reset() { state = 'idle'; down.clear(); spoiled = false; }
   };
 }

@@ -5,10 +5,16 @@ Every finished turn adds one line to <STATE_DIR>/usage/YYYY-MM.jsonl: time, sour
 ...), model, provider, input, output and cache-read tokens, and the cost when the provider reports one.
 Limits live in <STATE_DIR>/usage/limits.json: daily and monthly, in dollars and/or tokens (0 = no limit).
 Warnings: 80% of a limit is "warn", 100% is "over".
+
+Multi-agent tracking (DAOP 6.5 and 8.7, 2026-11-16): a turn also carries the chat session it ran in (every AI brain
+on a canvas has its own session) and, for turns reported by another Assimilis, an agent name. summary() adds an
+"agents" list: this month's spend per session or agent, which the World maps to its AI brains by session id.
+Turns from before this change have neither, so they count under their source.
 """
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from datetime import datetime
@@ -17,6 +23,8 @@ from pathlib import Path
 _LOCK = threading.Lock()
 SOURCES = {"chat", "desktop", "agent", "whatsapp", "automation", "phone", "other"}
 LIMIT_KEYS = ("daily_usd", "monthly_usd", "daily_tokens", "monthly_tokens")
+MAX_AGENTS = 200
+_LABEL_BAD = re.compile(r"[\x00-\x1f\x7f<>\"'`]")
 
 
 def _dir() -> Path:
@@ -32,8 +40,14 @@ def _num(v, cap=1e12) -> float:
     return n if 0 <= n <= cap else 0.0
 
 
-def record(model: str, provider: str = "", inp=0, out=0, cache_read=0, cost=None, source: str = "chat", when: float | None = None) -> None:
-    """One finished turn. Never raises (usage must not break a chat)."""
+def _label(v, n=80) -> str:
+    return _LABEL_BAD.sub("", str(v or "")).strip()[:n]
+
+
+def record(model: str, provider: str = "", inp=0, out=0, cache_read=0, cost=None, source: str = "chat", when: float | None = None,
+           session: str = "", agent: str = "") -> None:
+    """One finished turn. Never raises (usage must not break a chat). session: the chat session it ran in;
+    agent: a name, for turns another Assimilis reports."""
     try:
         i, o, c = int(_num(inp)), int(_num(out)), int(_num(cache_read))
         if not (i or o):
@@ -43,6 +57,10 @@ def record(model: str, provider: str = "", inp=0, out=0, cache_read=0, cost=None
                "provider": str(provider or "")[:60], "in": i, "out": o, "cache": c}
         if cost is not None and _num(cost, 1e6):
             row["cost"] = round(_num(cost, 1e6), 6)
+        if _label(session):
+            row["session"] = _label(session)
+        if _label(agent):
+            row["agent"] = _label(agent)
         path = _dir() / (datetime.fromtimestamp(ts).strftime("%Y-%m") + ".jsonl")
         with _LOCK:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -101,6 +119,14 @@ def _blank() -> dict:
     return {"in": 0, "out": 0, "tokens": 0, "cost": 0.0, "calls": 0}
 
 
+def _agent_key(r: dict) -> tuple[str, str]:
+    if r.get("session"):
+        return "session", _label(r.get("session"))
+    if r.get("agent"):
+        return "agent", _label(r.get("agent"))
+    return "source", str(r.get("source") or "other")
+
+
 def summary(now: float | None = None) -> dict:
     t = datetime.fromtimestamp(now or time.time())
     month, today = t.strftime("%Y-%m"), t.strftime("%Y-%m-%d")
@@ -109,6 +135,7 @@ def summary(now: float | None = None) -> dict:
     days: dict[str, dict] = {}
     models: dict[str, dict] = {}
     sources: dict[str, dict] = {}
+    agents: dict[tuple[str, str], dict] = {}
     last_model = ""
     for r in rows:
         d = datetime.fromtimestamp(float(r.get("ts") or 0)).strftime("%Y-%m-%d")
@@ -116,8 +143,16 @@ def summary(now: float | None = None) -> dict:
         _add(days.setdefault(d, _blank()), r)
         _add(models.setdefault(str(r.get("model") or "unknown"), _blank()), r)
         _add(sources.setdefault(str(r.get("source") or "other"), _blank()), r)
+        kind, key = _agent_key(r)
+        ag = agents.setdefault((kind, key), dict(_blank(), kind=kind, id=key, source=str(r.get("source") or "other"),
+                                                       model="", last=0.0, today_tokens=0, today_cost=0.0))
+        _add(ag, r)
+        ag["model"] = str(r.get("model") or ag["model"])[:120]
+        ag["last"] = max(ag["last"], float(r.get("ts") or 0))
         if d == today:
             _add(day_tot, r)
+            ag["today_tokens"] += int(r.get("in") or 0) + int(r.get("out") or 0)
+            ag["today_cost"] = round(ag["today_cost"] + float(r.get("cost") or 0), 6)
         last_model = str(r.get("model") or last_model)
     lim = limits()
     level, notes = "ok", []
@@ -139,6 +174,7 @@ def summary(now: float | None = None) -> dict:
         "days": [{"day": k, **v} for k, v in sorted(days.items())],
         "models": sorted(({"model": k, **v} for k, v in models.items()), key=lambda m: -m["tokens"]),
         "sources": sources, "limits": lim, "level": level, "notes": notes, "last_model": last_model,
+        "agents": sorted(agents.values(), key=lambda a: (-a["tokens"], -a["last"]))[:MAX_AGENTS],
     }
 
 
@@ -159,6 +195,7 @@ def handle(method: str, body: dict | None) -> tuple[dict, int]:
         for it in items[:500]:
             if isinstance(it, dict):
                 record(it.get("model"), it.get("provider"), it.get("in"), it.get("out"), it.get("cache"), it.get("cost"),
-                       it.get("source") if it.get("source") in SOURCES else "desktop", _num(it.get("ts")) or None)
+                       it.get("source") if it.get("source") in SOURCES else "desktop", _num(it.get("ts")) or None,
+                       agent=it.get("agent") or "")
         return {"ok": True}, 200
     return {"error": "op is limits or record"}, 400

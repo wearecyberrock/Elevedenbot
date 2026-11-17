@@ -59,3 +59,59 @@ test('the app verifies the download and installs silently; the server side is ow
   assert.match(wf, /npm version --no-git-tag-version --allow-same-version "0\.2\.\$\{\{ github\.run_number \}\}"/);
   assert.match(wf, /installers\/latest\.json/);
 });
+
+// DAOP deliverable 2 (2026-11-16): the owner chooses how updates come: automatically, ask first, or only by hand,
+// and can skip a version.
+test('the three update modes and skipping a version', () => {
+  const avail = { state: 'available', version: '0.2.20' };
+  assert.equal(u.decide(avail, { mode: 'auto' }), 'install');                       // as before
+  assert.equal(u.decide(avail, { mode: 'ask' }), 'offer');
+  assert.equal(u.decide(avail, { mode: 'manual' }), 'none');
+  assert.equal(u.decide(avail, { mode: 'nonsense' }), 'install');                   // an odd setting stays as before
+  assert.equal(u.decide(avail, { mode: 'auto', skipped: '0.2.20' }), 'skip');
+  assert.equal(u.decide(avail, { mode: 'ask', skipped: '0.2.20' }), 'skip');
+  assert.equal(u.decide(avail, { mode: 'auto', skipped: '0.2.19' }), 'install');    // a skip is for one version
+  for (const mode of ['auto', 'ask', 'manual']) {                                   // checking by hand always asks
+    assert.equal(u.decide(avail, { mode, byHand: true }), 'offer');
+    assert.equal(u.decide(avail, { mode, skipped: '0.2.20', byHand: true }), 'offer');
+  }
+  for (const state of ['current', 'no-file', 'unreachable']) assert.equal(u.decide({ state }, { mode: 'auto' }), 'none');
+  assert.equal(u.decide(null, {}), 'none');
+  assert.ok(!u.shouldCheck('manual', false) && u.shouldCheck('manual', true) && u.shouldCheck('ask', false) && u.shouldCheck('auto', false));
+  assert.deepEqual(u.MODES, ['auto', 'ask', 'manual']);
+  assert.equal(u.cleanVersion('0.2.20'), '0.2.20');
+  assert.equal(u.cleanVersion('../x'), '');
+});
+
+test('the tray says where updates stand', () => {
+  assert.equal(u.statusText({ state: 'available', version: '0.2.20' }, '0.2.9'), 'Version 0.2.20 is ready (you have 0.2.9)');
+  assert.equal(u.statusText({ state: 'current' }, '0.2.9'), 'Up to date (version 0.2.9)');
+  assert.equal(u.statusText({ state: 'downloading', version: '0.2.20' }, '0.2.9'), 'Downloading version 0.2.20…');
+  assert.match(u.statusText({ state: 'failed', error: 'the download did not match its checksum' }, '0.2.9'), /^The last update failed: the download/);
+  assert.equal(u.statusText({ state: 'idle' }, '0.2.9'), 'Version 0.2.9');
+  assert.equal(u.statusText(null, '0.2.9'), 'Version 0.2.9');
+});
+
+test('the choice and the skipped version are saved and cleaned', () => {
+  const core = require('../lib/core');
+  const d = core.cleanSettings(null);
+  assert.equal(d.updateMode, 'auto'); assert.equal(d.skipVersion, '');
+  const s = core.cleanSettings({ updateMode: 'ask', skipVersion: '0.2.20' });
+  assert.equal(s.updateMode, 'ask'); assert.equal(s.skipVersion, '0.2.20');
+  const bad = core.cleanSettings({ updateMode: 'always', skipVersion: '0.2.20; rm -rf' });
+  assert.equal(bad.updateMode, 'auto'); assert.equal(bad.skipVersion, '');
+});
+
+test('the app offers Update now, Skip this version or Later, and the tray has the choice', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /if \(!updater\.shouldCheck\(settings\.updateMode, byHand\)\) return updateState;/);
+  assert.match(main, /const action = updater\.decide\(found, \{ mode: settings\.updateMode, skipped: settings\.skipVersion, byHand \}\);/);
+  assert.match(main, /buttons: \['Update now', 'Skip this version', 'Later'\], defaultId: 0, cancelId: 2/);
+  assert.match(main, /checkboxLabel: 'Install future updates automatically'/);
+  assert.match(main, /if \(r\.response === 1\) \{ settings\.skipVersion = found\.version; save\(\);/);
+  assert.match(main, /if \(updateOffered !== found\.version\) \{/);                 // a background offer, once per version
+  assert.match(main, /\{ label: 'Updates \(version ' \+ app\.getVersion\(\) \+ '\)', submenu: updateMenu\(\) \}/);
+  for (const label of ['Install updates automatically', 'Ask me before updating', 'Only when I check', 'Check for updates now'])
+    assert.ok(main.includes("label: '" + label + "'"), label);
+  assert.ok(!/Check for updates \(version/.test(main));
+});

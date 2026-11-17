@@ -48,6 +48,7 @@ function page(def, inputs, values) {
 """
 STUBS = """
 const escHtml = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
 const svgIcon = () => '', ICON_PATHS = { history: 1, table: 1, chip: 1 }, CUSTOM_MAX_CODE = 60000;
 const document = { getElementById: () => null };
 let role = null, businessCtx = null;

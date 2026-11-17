@@ -49,7 +49,7 @@
     const r = desk && desk.saveDeviceToken ? await desk.saveDeviceToken(val) : { ok: false, error: 'Run this inside Assimilis Desktop.' };
     $('deviceToken').value = '';
     if (r && r.settings) fillToken(r.settings);
-    $('tmsg').textContent = r && r.ok ? 'Device token saved (encrypted).' : ((r && r.error) || 'Could not save device token.');
+    $('tmsg').textContent = r && r.ok ? (r.settings && r.settings.keysSaved === false ? 'Device token kept for this session only: this computer has no keyring to encrypt it, so it is not saved.' : 'Device token saved (encrypted).') : ((r && r.error) || 'Could not save device token.');
   });
   $('t-clear').addEventListener('click', async () => {
     const r = desk && desk.saveDeviceToken ? await desk.saveDeviceToken('') : null;
@@ -89,7 +89,7 @@
   }
   function fillJarvis(s) {
     document.querySelector('input[name=hands][value=' + (s.handsMode === 'ask' ? 'ask' : 'auto') + ']').checked = true;
-    for (const id of ['fullAuto', 'allowExplicit', 'speakAll', 'visualPanels', 'talkHold', 'wakeWord', 'hideFromCapture']) $(id).checked = !!s[id];
+    for (const id of ['fullAuto', 'allowExplicit', 'speakAll', 'visualPanels', 'talkHold', 'voiceTyping', 'wakeWord', 'hideFromCapture']) $(id).checked = !!s[id];
     const chords = s.talkChords || DEFAULT_CHORDS;
     $('talkChord').innerHTML = '';
     for (const c of chords) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; $('talkChord').append(o); }
@@ -111,7 +111,7 @@
     if (res && res.settings) fillBrain(res.settings);
     return res;
   }
-  $('brainForm').addEventListener('submit', async (e) => { e.preventDefault(); const r = await saveBrain(); bmsg.textContent = r && r.ok ? 'Saved.' : ((r && r.error) || 'Could not save.'); });
+  $('brainForm').addEventListener('submit', async (e) => { e.preventDefault(); const r = await saveBrain(); bmsg.textContent = r && r.ok ? (r.settings && r.settings.keysSaved === false ? 'Saved for this session only: this computer has no keyring to encrypt keys, so they are not written to disk.' : 'Saved.') : ((r && r.error) || 'Could not save.'); });
   $('b-test').addEventListener('click', async () => {
     bmsg.textContent = 'Asking the model…';
     const saved = await saveBrain();
@@ -120,11 +120,11 @@
     bmsg.textContent = r && r.ok ? 'Working: "' + r.answer + '"' : 'Not working: ' + ((r && r.error) || 'no answer');
   });
   $('b-clear').addEventListener('click', async () => { const r = desk && await desk.saveBrain({ clearKeys: true }); if (r && r.settings) fillBrain(r.settings); bmsg.textContent = 'Keys removed from this computer.'; });
-  // Jarvis: every change is saved at once.
+  // Assimilis & computer control: every change is saved at once.
   const jarvisPatch = () => ({
     handsMode: (document.querySelector('input[name=hands]:checked') || {}).value || 'auto',
     fullAuto: $('fullAuto').checked, allowExplicit: $('allowExplicit').checked, speakAll: $('speakAll').checked, visualPanels: $('visualPanels').checked,
-    talkChord: $('talkChord').value, talkHold: $('talkHold').checked, wakeWord: $('wakeWord').checked, hideFromCapture: $('hideFromCapture').checked, voicePersona: $('persona').value
+    talkChord: $('talkChord').value, talkHold: $('talkHold').checked, voiceTyping: $('voiceTyping').checked, wakeWord: $('wakeWord').checked, hideFromCapture: $('hideFromCapture').checked, voicePersona: $('persona').value
   });
   $('jarvisForm').addEventListener('change', async () => {
     syncChordLabels(null, $('talkChord').value);

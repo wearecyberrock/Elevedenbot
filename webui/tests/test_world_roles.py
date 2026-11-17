@@ -68,6 +68,7 @@ def test_role_gates_narrow_only_members_with_a_role():
 def test_role_editor_fields_round_trip():
     script = """
     const escHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
     """ + PEOPLE + """
     const tpl = { tier: 'manager', models: ['*'], budget: { daily_usd: 3, monthly_usd: 60, daily_requests: 60 },
       scopes: { memory: ['*'], files: ['*'], connections: ['own'] }, objects: ['*'], templates: ['retail', 'restaurant'],

@@ -6,6 +6,7 @@ const { riskDiagnostics } = require("./riskDiagnostics");
 const { createHash } = require("crypto");
 const { version } = require("../../package.json");
 const { simulate, validatePrices } = require("./backtest");
+const robust = require("./robustStats");
 // Frozen original Quantgent hypotheses for an honest before/after comparison.
 const LEGACY = {
   legacy_trend: {
@@ -97,13 +98,15 @@ function compareStrategies({
     ...(times ? { times } : {}),
   };
   const split = Math.floor(prices.length * 0.7),
-    rows = [];
+    rows = [],
+    settled = [];
   // The tick comparison covers Quantgent's own strategies. Bot-repo rules are compared in
   // research/dbot_strategies.py, and candle-only strategies (zone bounce) in research/walkforward.py.
   const tickStrategies = Object.fromEntries(Object.entries(STRATEGIES).filter(([, s]) => typeof s.signal === "function" && !s.botRule && !s.candleOnly && !s.xmlBot));
   for (const [id, s] of Object.entries({ ...LEGACY, ...tickStrategies })) {
     const result = simulate(prices, s, split, prices.length, opts),
       { tradesDetail, ...holdout } = result;
+    settled.push({ id, legacy: id.startsWith("legacy_"), trades: tradesDetail });
     const windows = [];
     for (let w = 0; w < 3; w++) {
       const start = split + Math.floor(((prices.length - split) * w) / 3),
@@ -161,6 +164,7 @@ function compareStrategies({
       clock: times ? "recorded timestamps" : "assumed tick interval",
     },
     results: rows,
+    selection: selectionEvidence(settled, split, prices.length),
     notes: [
       "Fixed strategies evaluated on exactly the same held-out ticks, payout, latency and risk rules. No automatic strategy selection.",
       "Three later chronological windows restart simulated capital independently; results are not added to the full holdout.",
@@ -168,7 +172,38 @@ function compareStrategies({
       "No annualized Sharpe or future winning probability is inferred from tick sequences.",
       "Shuffled-order drawdown uses fixed recorded P&L amounts; it does not replay strategy decisions or enforce risk limits on shuffled paths.",
       "Downside tails and losing streaks describe settled outcomes only. Payout sensitivity holds those outcomes fixed; it does not rerun strategy or risk decisions.",
+      "Picking the best of many strategies flatters it: the selection block deflates the best Sharpe ratio for the number compared and estimates the probability of backtest overfitting (CSCV). Description only; no strategy is promoted by it.",
     ],
   };
 }
-module.exports = { compareStrategies, bootstrap, LEGACY };
+// How much of the winner's lead is luck? Uses the held-out settled returns of every current strategy (the frozen
+// previous algorithms are only a reference). Read-only: no gate or strategy reads this.
+function selectionEvidence(settled, start, end) {
+  const current = settled.filter((r) => !r.legacy && r.trades.length >= 10);
+  const out = {
+    compared: current.length,
+    method:
+      "Per-trade Sharpe of return per unit staked. Deflated Sharpe: Bailey & Lopez de Prado (2014), trials = strategies compared. " +
+      "Overfitting: CSCV over 32 equal slices of the held-out ticks in 8 blocks (70 splits), Bailey et al. (2015).",
+  };
+  if (current.length < 2) return { ...out, note: "Fewer than 2 current strategies with 10+ held-out trades." };
+  const returns = current.map((r) => r.trades.map((t) => t.profit / t.stake));
+  const sharpes = returns.map(robust.sharpe);
+  const best = sharpes.indexOf(Math.max(...sharpes));
+  const deflated = robust.deflatedSharpe(returns[best], { trialSharpes: sharpes });
+  out.best = { id: current[best].id, perTradeSharpe: sharpes[best], trades: returns[best].length };
+  out.probabilisticSharpe = robust.probabilisticSharpe(returns[best])?.probability ?? null;
+  out.deflatedSharpe = deflated ? { probability: deflated.probability, luckBenchmark: deflated.luckBenchmark } : null;
+  const slices = 32, width = (end - start) / slices;
+  const matrix = Array.from({ length: slices }, () => new Array(current.length).fill(0));
+  current.forEach((r, j) => {
+    for (const t of r.trades) {
+      const k = Math.min(slices - 1, Math.max(0, Math.floor((t.exitIndex - start) / width)));
+      matrix[k][j] += t.profit / t.stake;
+    }
+  });
+  const pbo = robust.probabilityOfOverfitting(matrix, { blocks: 8, metric: "mean" });
+  out.overfitting = { probability: pbo.probability, splits: pbo.splits, outOfSampleLossRate: pbo.outOfSampleLossRate };
+  return out;
+}
+module.exports = { compareStrategies, bootstrap, LEGACY, selectionEvidence };

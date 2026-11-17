@@ -12,16 +12,17 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.18">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.18">
-  <link rel="manifest" href="manifest.json?v=install-v3" crossorigin="use-credentials">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.49">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.49">
+  <link rel="manifest" href="manifest.json?v=install-v4" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Assimilis World">
   <link rel="apple-touch-icon" sizes="512x512" href="assimilis-app-512.png">
   <link rel="stylesheet" href="vendor/katex/0.16.22/katex.min.css">
-  <script src="vendor/katex/0.16.22/katex.min.js"></script>
+  <!-- Deferred: it no longer holds up the first paint. The World boots on DOMContentLoaded, after it has run. -->
+  <script defer src="vendor/katex/0.16.22/katex.min.js"></script>
   <script>
     (function(){
       try {
@@ -37,8 +38,9 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.48.18">
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.48.18">
+  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.48.49">
+  <link rel="stylesheet" href="brand/assimilis-skins.css?v=0.48.49">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.48.49">
 </head>
 <body>
   <div class="aw-boot" id="awBoot" role="status" aria-label="Loading Assimilis World"><img src="brand/assimilis-eye-loading.svg" width="56" height="56" alt=""><span>Loading Assimilis World…</span></div>
@@ -189,13 +191,20 @@
   <!-- Zoom & Fit HUD -->
   <div class="aw-hud">
     <button onclick="AssimilisWorld.zoomBy(-0.15)" title="Zoom out" aria-label="Zoom out"><span data-ic="minus"></span></button>
-    <span id="zoomLabel" onclick="AssimilisWorld.resetView()" class="aw-zoom-label" title="Reset zoom to 100%">100%</span>
+    <span id="zoomLabel" onclick="AssimilisWorld.resetView()" class="aw-zoom-label" role="button" tabindex="0" aria-label="Zoom level; reset to 100%" title="Reset zoom to 100%">100%</span>
     <button onclick="AssimilisWorld.zoomBy(0.15)" title="Zoom in" aria-label="Zoom in"><span data-ic="plus"></span></button>
     <button onclick="AssimilisWorld.fitWorld()" title="Fit all objects in view" aria-label="Fit all objects"><span data-ic="fit"></span></button>
+    <nav class="aw-depths" id="worldDepths" aria-label="Depth: room, deck, canvas, brain (Alt+Up, Alt+Down)">
+      <button type="button" data-depth="room" onclick="AssimilisWorld.depth('room')" title="Room: people and agents in one thread (Alt+Up)" aria-label="Room"><span data-ic="chat"></span></button>
+      <button type="button" data-depth="deck" id="depthHome" onclick="AssimilisWorld.depth('deck')" title="Home, the deck: the goal, the agents at work and one-click jobs" aria-label="Deck (home)"><span class="aw-orb" id="depthEye" aria-hidden="true"></span><span data-ic="gauge"></span></button>
+      <button type="button" data-depth="canvas" onclick="AssimilisWorld.depth('canvas')" title="Canvas: the objects and wires" aria-label="Canvas"><span data-ic="grid"></span></button>
+      <button type="button" data-depth="brain" onclick="AssimilisWorld.depth('brain')" title="Brain: every memory and object around the eye (Alt+Down, or zoom out past the smallest zoom)" aria-label="Brain"><span data-ic="galaxy"></span></button>
+    </nav>
   </div>
 
   <!-- Maximized Object Fullscreen Stage (Clear View) -->
   <div id="maximizedHost" class="aw-maximized-stage hidden" aria-hidden="true"></div>
+  <button type="button" id="awSheetHandle" class="aw-sheet-handle" aria-label="Open the deck (on a phone: swipe up for the deck, down for the canvas)" onclick="AssimilisWorld.sheetHandle()"><span aria-hidden="true"></span></button>
 
   <!-- Dynamic Fixed Dropdown & Modal Host -->
   <div id="menuHost"></div>
@@ -214,8 +223,8 @@
       });
     }
   </script>
-  <script src="brand/assimilis-logo-live.js?v=0.48.18"></script>
-  <script src="brand/assimilis-eye.js?v=0.48.18"></script>
-  <script src="assimilis-notes.js?v=0.48.18"></script>
+  <script src="brand/assimilis-logo-live.js?v=0.48.49"></script>
+  <script src="brand/assimilis-eye.js?v=0.48.49"></script>
+  <script src="assimilis-notes.js?v=0.48.49"></script>
 </body>
 </html>

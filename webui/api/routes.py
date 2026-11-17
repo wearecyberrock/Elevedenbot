@@ -16206,7 +16206,87 @@ def _handle_session_get(handler, parsed) -> bool:
         return j(handler, {"session": public_session_projection(sess)})
 
 
+def _booking_reply(handler, status: int, body: str, headers: dict) -> bool:
+    data = body.encode("utf-8")
+    handler.send_response(status)
+    for k, v in headers.items():
+        handler.send_header(k, v)
+    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("Referrer-Policy", "no-referrer")
+    handler.end_headers()
+    handler.wfile.write(data)
+    return True
+
+
+def _recorder_viewer(handler) -> str:
+    """Address and browser of a watch-page viewer, only ever hashed (webui/api/world_recorder.py)."""
+    peer = (handler.client_address or ("",))[0]
+    address = (handler.headers.get("X-Real-IP") or peer) if peer in ("127.0.0.1", "::1") else peer
+    return f"{address}|{handler.headers.get('User-Agent') or ''}"
+
+
+def _recorder_stt():
+    try:
+        from tools.transcription_tools import transcribe_audio
+    except ImportError:
+        return None
+    return transcribe_audio
+
+
+def _world_voice_speak(text: str, voice: str, rate: str, pitch: str) -> bytes:
+    """The voice studio's speech: Edge voices, as /api/tts uses (webui/api/world_voice.py checks the voice)."""
+    import edge_tts
+    audio = bytearray()
+    for chunk in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).stream_sync():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            audio.extend(chunk["data"])
+    return bytes(audio)
+
+
+def _world_voice_list() -> list:
+    import asyncio
+    import edge_tts
+    return asyncio.run(edge_tts.list_voices())
+
+
+def _recorder_reply(handler, result) -> bool:
+    from api import world_recorder
+    if result[0] == "file":
+        _, path, mime, headers, download = result
+        return world_recorder.send_file(handler, path, mime, headers, download)
+    _, status, body, headers = result
+    return _booking_reply(handler, status, body, headers)
+
+
 def handle_get(handler, parsed) -> bool:
+    # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
+    # Watch pages for recordings (/v/<token> through nginx): the player, captions, comments (webui/api/world_recorder.py).
+    if parsed.path.startswith("/api/public/watch/"):
+        from api import world_recorder
+        return _recorder_reply(handler, world_recorder.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query),
+                                                                  _recorder_viewer(handler)))
+    # The voice studio's files (signed in: this path is not public).
+    if parsed.path == "/api/world/voice/file":
+        from api import world_recorder, world_voice
+        q = parse_qs(parsed.query)
+        found = world_voice.file_of((q.get("p") or [""])[0], (q.get("f") or [""])[0])
+        if not found:
+            return j(handler, {"error": "Not found"}, status=404)
+        return world_recorder.send_file(handler, found[0], found[1], None,
+                                        found[0].name if (q.get("download") or [""])[0] == "1" else None)
+    # The owner's player and downloads for the recorder (signed in: this path is not public).
+    if parsed.path.startswith("/api/world/recorder/"):
+        from api import world_recorder
+        bits = parsed.path.split("/")
+        found = world_recorder.owner_file(bits[4], bits[5]) if len(bits) == 6 else None
+        if not found:
+            return j(handler, {"error": "Not found"}, status=404)
+        return world_recorder.send_file(handler, found[0], found[1], None, found[2])
+    if parsed.path.startswith("/api/public/book/"):
+        from api import world_booking
+        return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
     # Hosted landing pages (/p/<name> through nginx): rendered from fields, no scripts, sandboxed.
     if parsed.path.startswith("/api/public/page/"):
         from api import world_canvas
@@ -17500,7 +17580,8 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/quantgent/status":
         from api import quantgent_proxy
-        return j(handler, quantgent_proxy.get_status())
+        view = parse_qs(parsed.query).get("view", [""])[0]
+        return j(handler, quantgent_proxy.get_status("card" if view == "card" else ""))
 
     if parsed.path == "/api/opencode/events":
         # Assimilis Code: OpenCode's live events (permission requests, message parts) for the World's code object.
@@ -18138,6 +18219,31 @@ def handle_post(handler, parsed) -> bool:
         finally:
             if diag:
                 diag.finish()
+    # Someone books a time, or cancels or moves their booking (public, token only, rate limited by nginx).
+    if parsed.path.startswith("/api/public/book/"):
+        from api import world_booking
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 16384:
+            handler.close_connection = True
+            return j(handler, {"error": "Too large"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        return _booking_reply(handler, *world_booking.public_post(parsed.path.rsplit("/", 1)[-1], raw))
+    # A viewer comments, reacts or types the password on a watch page (public, token only, rate limited by nginx).
+    if parsed.path.startswith("/api/public/watch/"):
+        from api import world_recorder
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 16384:
+            handler.close_connection = True
+            return j(handler, {"error": "Too large"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        return _recorder_reply(handler, world_recorder.public_post(parsed.path.rsplit("/", 1)[-1], raw,
+                                                                   _recorder_viewer(handler)))
     # A business's website or app sends events to an automation's webhook (public, token only, rate limited by nginx).
     if parsed.path.startswith("/api/public/hook/"):
         from api import world_canvas
@@ -18195,6 +18301,40 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/transcribe":
         return handle_transcribe(handler)
+
+    if parsed.path == "/api/world/voice/upload":
+        # A piece of a file to transcribe in the voice studio (raw bytes, in order; webui/api/world_voice.py).
+        from api import world_voice
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > world_voice.MAX_CHUNK:
+            handler.close_connection = True
+            return j(handler, {"error": "That piece is too big"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        q = parse_qs(parsed.query)
+        try:
+            return j(handler, world_voice.put_chunk((q.get("id") or [""])[0], (q.get("seq") or [""])[0], raw))
+        except world_voice.VoiceError as e:
+            return j(handler, {"error": str(e)}, status=400)
+
+    if parsed.path == "/api/world/recorder/chunk":
+        # A piece of a recording from the World's recorder (raw bytes, in order; webui/api/world_recorder.py).
+        from api import world_recorder
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > world_recorder.MAX_CHUNK:
+            handler.close_connection = True
+            return j(handler, {"error": "That piece is too big"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        q = parse_qs(parsed.query)
+        try:
+            return j(handler, world_recorder.put_chunk((q.get("id") or [""])[0], (q.get("seq") or [""])[0], raw))
+        except world_recorder.RecorderError as e:
+            return j(handler, {"error": str(e)}, status=400)
 
     if parsed.path == "/api/tts":
         return _handle_tts(handler, parsed)
@@ -18292,6 +18432,59 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_manager.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/recorder":
+        # The recorder (Cap · assimilated): recordings, their watch pages, edits, captions and exports.
+        from api import world_recorder
+        payload, status = world_recorder.handle(body, llm=_llm_update_summary, stt=_recorder_stt())
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/booking":
+        # Booking pages (Cal.com · assimilated): the owner's event types, hours and bookings.
+        from api import world_booking
+        payload, status = world_booking.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/voice":
+        # The voice studio (VoiceStudio · assimilated): voices, stories, transcripts and dubs.
+        from api import world_voice
+        import importlib.util
+        edge = importlib.util.find_spec("edge_tts") is not None  # optional (requirements.txt); without it, say so
+        payload, status = world_voice.handle(body, speak=_world_voice_speak if edge else None,
+                                             voices=_world_voice_list if edge else None,
+                                             stt=_recorder_stt(), llm=_llm_update_summary)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/dictation":
+        # Dictation (OpenWhispr · assimilated): the dictionary, cleanup, tone per app, translation, edits, history.
+        from api import world_dictation
+        payload, status = world_dictation.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/workspace":
+        # The workspace (AppFlowy · assimilated): pages, databases and views, comments, history, templates, AI.
+        from api import world_workspace
+        payload, status = world_workspace.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/projects":
+        # Projects (OpenProject · assimilated): work packages, Gantt, dependencies, sprints, roadmap and time logs.
+        from api import world_projects
+        payload, status = world_projects.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/seo":
+        # The SEO checks (Open SEO · assimilated): a site audit with its own crawler, one-page checks and Lighthouse.
+        from api import world_seo
+        payload, status = world_seo.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/studio":
+        # The studio (Open Higgsfield · assimilated): images and videos through the agent's own generation backends.
+        from api import world_studio
+
+        payload, status = world_studio.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/plugins":
         # Plugin objects (DAOP phase 5): where each plugin runs, its health check, and runs for protocol plugins.
         from api import plugin_objects
@@ -18308,7 +18501,7 @@ def handle_post(handler, parsed) -> bool:
             crons = _cron_jobs_cross_profile(_get_active_profile_name() or "default")[0]
         except Exception:
             crons = []                  # no agent cron package here: the Main Object shows no scheduled jobs
-        return j(handler, main_object.snapshot(crons))
+        return j(handler, main_object.snapshot(crons, job_runs=_main_deck_job_runs))
 
     if parsed.path == "/api/device-link":
         # The agent link: the owner's devices (VPS, desktop, phone) send each other commands; Ask mode by default.
@@ -18332,6 +18525,10 @@ def handle_post(handler, parsed) -> bool:
 
         bearer = getattr(handler, "_phone_link_bearer", "") or device_link.bearer_token_from_headers(
             getattr(handler, "headers", None))
+        desktop = getattr(handler, "_device_link_token", None)
+        if bearer.startswith("adlk_") and desktop:                     # a linked desktop's tray: stop phones only
+            payload, status = phone_link.handle(body, device=desktop)
+            return j(handler, payload, status=status)
         if bearer and not bearer.startswith(("aphn_", "aphp_")):
             return j(handler, {"error": "Not a phone token"}, status=401)
         payload, status = phone_link.handle(body, bearer=bearer, owner=not bearer)
@@ -26353,6 +26550,27 @@ def _handle_cron_run_detail(handler, parsed):
                            "usage": usage})
     except Exception as e:
         return j(handler, {"error": str(e)}, status=500)
+
+
+def _main_deck_job_runs(job_id: str) -> dict:
+    """The command deck's view of one job (api/main_object.py `_deck`): its last runs' time and cost, read from the
+    top of each output file, and whether it is running now. Never the prompt or the output itself."""
+    import re as _re
+
+    running, elapsed = _is_cron_running(job_id)
+    runs = []
+    if _re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}", job_id or "") and job_id not in (".", ".."):
+        try:
+            from cron.jobs import OUTPUT_DIR as CRON_OUT
+
+            out_dir = CRON_OUT / job_id
+            files = sorted(out_dir.glob("*.md"), key=lambda f: f.stat().st_mtime, reverse=True)[:8] if out_dir.is_dir() else []
+            for f in files:
+                with open(f, encoding="utf-8", errors="replace") as fh:
+                    runs.append(_cron_output_usage_metadata(fh.read(4096)))
+        except Exception:
+            runs = []
+    return {"runs": runs, "running": running, "elapsed": elapsed}
 
 
 def _cron_output_usage_metadata(text: str) -> dict:

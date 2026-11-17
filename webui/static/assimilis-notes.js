@@ -1501,6 +1501,8 @@
       updateCanvasSwitcherUi();
     }
   }
+  // ---- Sync merge (DAOP 6.2; docs/SYNC.md). Pure: no storage, no network, no DOM, so the two-device test runs this
+  // exact code in Node (tests/test_world_sync_devices.py). Keep it between these two markers.
   // Same content, same fingerprint, whatever order the fields were written in.
   function stableJson(v) {
     if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
@@ -1514,17 +1516,54 @@
     return (h >>> 0).toString(36) + str.length.toString(36);
   }
   const itemKey = (it) => (it && typeof it === 'object' && it.id) ? String(it.id) : '#' + itemHash(it);
-  function readSyncBase(cid) {
-    try { const b = JSON.parse(localStorage.getItem(syncBaseKey(cid)) || 'null'); return b && typeof b === 'object' ? b : null; } catch (_) { return null; }
+  // Lists merged field by field (an object moved on one device and renamed on the other keeps both changes).
+  const SYNC_FIELD_KEYS = ['objects', 'groups'];
+  // Where an object sits and how big it is. When both devices change one of these, the newer save's value is used and
+  // no copy is kept: only content is worth keeping twice.
+  const SYNC_LAYOUT_FIELDS = new Set(['x', 'y', 'w', 'h', 'z']);
+  function fieldHashes(it) {
+    const out = {};
+    Object.keys(it).forEach((f) => { if (it[f] !== undefined && typeof it[f] !== 'function') out[f] = itemHash(it[f]); });
+    return out;
   }
-  function writeSyncBase(cid, root, savedAt) {
-    const base = { savedAt: savedAt || 0, h: {} };
-    SYNC_KEYS.forEach((k) => { base.h[k] = {}; (root[k] || []).forEach((it) => { base.h[k][itemKey(it)] = itemHash(it); }); });
-    try { localStorage.setItem(syncBaseKey(cid), JSON.stringify(base)); } catch (_) {}
+  // The last copy this device and the server agreed on, as fingerprints: one per item, and one per field of each object
+  // and group (so a later merge can tell which side changed which field).
+  function syncBaseOf(root, savedAt) {
+    const base = { savedAt: savedAt || 0, h: {}, f: {} };
+    SYNC_KEYS.forEach((k) => {
+      base.h[k] = {};
+      if (SYNC_FIELD_KEYS.includes(k)) base.f[k] = {};
+      (root[k] || []).forEach((it) => {
+        const key = itemKey(it);
+        base.h[k][key] = itemHash(it);
+        if (base.f[k] && it && typeof it === 'object') base.f[k][key] = fieldHashes(it);
+      });
+    });
+    return base;
   }
-  // Three-way merge of one list. With no base (first sync on this device) it is a union, and an item both sides
-  // have in different versions comes from the newer copy.
-  function mergeList(localList, remoteList, baseH, remoteNewer) {
+  // Both devices changed one item. Each field comes from the side that changed it. A content field both changed takes
+  // the newer save's value, and the other side's whole version is returned as `lost`, to be kept as a copy.
+  function mergeFields(l, r, bf, remoteNewer) {
+    const item = {};
+    let clash = false;
+    new Set([...Object.keys(l), ...Object.keys(r)]).forEach((f) => {
+      const lv = l[f], rv = r[f];
+      const lh = lv === undefined ? undefined : itemHash(lv);
+      const rh = rv === undefined ? undefined : itemHash(rv);
+      const bh = bf[f];
+      let v;
+      if (lh === rh) v = lv;
+      else if (lh === bh) v = rv;                          // only the other device changed it
+      else if (rh === bh) v = lv;                          // only this device changed it
+      else { v = remoteNewer ? rv : lv; if (!SYNC_LAYOUT_FIELDS.has(f)) clash = true; }
+      if (v !== undefined) item[f] = v;
+    });
+    return { item, lost: clash ? (remoteNewer ? l : r) : null };
+  }
+  // Three-way merge of one list against the last agreed copy (baseH: fingerprints; baseF: field fingerprints).
+  // With no base (this device's first sync) it is a union, and an item both have in different versions comes from the
+  // newer save. An edit beats a delete, on either side: someone still wanted that item.
+  function mergeList(localList, remoteList, baseH, remoteNewer, baseF, conflicts) {
     const L = new Map((localList || []).map((it) => [itemKey(it), it]));
     const R = new Map((remoteList || []).map((it) => [itemKey(it), it]));
     const out = [];
@@ -1536,36 +1575,89 @@
       if (l && r) {
         if (!baseH) { out.push(remoteNewer ? r : l); return; }
         const lh = itemHash(l), rh = itemHash(r);
-        out.push(lh === b ? r : (rh === b ? l : l));
+        if (lh === rh || rh === b) { out.push(l); return; }          // same, or only this device changed it
+        if (lh === b) { out.push(r); return; }                       // only the other device changed it
+        const bf = baseF && baseF[k];
+        if (bf && typeof l === 'object' && typeof r === 'object') {
+          const m = mergeFields(l, r, bf, remoteNewer);
+          out.push(m.item);
+          if (m.lost && conflicts) conflicts.push({ key: k, kept: m.item, other: m.lost });
+          return;
+        }
+        out.push(remoteNewer ? r : l);
         return;
       }
       if (l) { if (baseH && b !== undefined && itemHash(l) === b) return; out.push(l); return; }   // deleted there
-      if (r) { if (baseH && b !== undefined) return; out.push(r); }                                // deleted here
+      if (r) { if (baseH && b !== undefined && itemHash(r) === b) return; out.push(r); }            // deleted here
     };
     // Keep this device's order, then add what is new from the other side.
     L.forEach((_, k) => pick(k));
     R.forEach((_, k) => pick(k));
     return out;
   }
+  // A copy of the version that lost, next to the one kept. Its id comes from that version, so two devices that settle
+  // the same clash make the same copy, never two.
+  function conflictCopy(c) {
+    const o = c.other;
+    const copy = Object.assign({}, o, { id: `${c.key}~${itemHash(o)}`, conflictOf: c.key,
+      title: `${o.title || 'Object'} (other version)` });
+    if (typeof o.x === 'number') copy.x = o.x + 40;
+    if (typeof o.y === 'number') copy.y = o.y + 40;
+    return copy;
+  }
   function mergeCanvas(local, remote, base, remoteSavedAt) {
     const merged = Object.assign({}, local);
     const remoteNewer = (remoteSavedAt || 0) > (local.savedAt || 0);
-    SYNC_KEYS.forEach((k) => { merged[k] = mergeList(local[k], remote[k], base && base.h ? (base.h[k] || {}) : null, remoteNewer); });
+    const conflicts = [];
+    SYNC_KEYS.forEach((k) => {
+      const found = k === 'objects' ? conflicts : null;
+      merged[k] = mergeList(local[k], remote[k], base && base.h ? (base.h[k] || {}) : null, remoteNewer,
+        base && base.f ? base.f[k] : null, found);
+    });
+    const have = new Set(merged.objects.map((o) => itemKey(o)));
+    conflicts.forEach((c) => { const copy = conflictCopy(c); if (!have.has(copy.id)) { merged.objects.push(copy); have.add(copy.id); } });
     if (remote.worldName && remoteNewer) merged.worldName = remote.worldName;
     // Wires to objects that no longer exist go.
     const ids = new Set(merged.objects.map((o) => o.id));
     merged.wires = merged.wires.filter((w) => ids.has(w.from) && ids.has(w.to));
-    return merged;
+    return { merged, conflicts };
   }
   // Same items (in any order) on both sides.
   function sameLists(a, b) {
     const sig = (list) => (list || []).map((it) => itemKey(it) + '=' + itemHash(it)).sort().join('|');
     return SYNC_KEYS.every((k) => sig(a[k]) === sig(b[k]));
   }
+  // Does this canvas hold changes the agreed copy lacks (made offline, perhaps before a reload)?
+  function differsFromBase(root, base) {
+    if (!base || !base.h) return true;
+    return SYNC_KEYS.some((k) => {
+      const h = base.h[k] || {};
+      const list = root[k] || [];
+      return list.length !== Object.keys(h).length || list.some((it) => h[itemKey(it)] !== itemHash(it));
+    });
+  }
+  // One reconcile with the server's copy: what the World does after it fetches it. Returns the merged canvas, the new
+  // agreed copy, whether the server still lacks something (then this device saves the merged canvas), and the clashes.
+  function reconcileCanvas(local, remote, base, remoteAt, now) {
+    const { merged, conflicts } = mergeCanvas(local, remote, base, remoteAt);
+    const push = !sameLists(merged, remote);
+    merged.savedAt = push ? Math.max(now, remoteAt + 1) : remoteAt;
+    return { merged, conflicts, changedHere: !sameLists(merged, local), push, base: syncBaseOf(remote, remoteAt) };
+  }
+  // ---- Sync merge: end.
+  function readSyncBase(cid) {
+    try { const b = JSON.parse(localStorage.getItem(syncBaseKey(cid)) || 'null'); return b && typeof b === 'object' ? b : null; } catch (_) { return null; }
+  }
+  function writeSyncBase(cid, root, savedAt) {
+    try { localStorage.setItem(syncBaseKey(cid), JSON.stringify(syncBaseOf(root, savedAt))); } catch (_) {}
+  }
 
   function scheduleServerSync(canvasId, raw, savedAt, name) {
     syncPending = { id: canvasId, data: raw, saved_at: savedAt, name: name || '' };
-    if (syncTimer || syncFailures > 5) return;
+    if (syncTimer) return;
+    // Offline or the server is down: the latest canvas stays queued, and each try waits longer (up to a minute).
+    // Coming back online tries at once (the 'online' listener below).
+    const wait = syncFailures ? Math.min(60000, 3000 * 2 ** syncFailures) : 3000;
     syncTimer = setTimeout(async () => {
       syncTimer = null;
       const job = syncPending; syncPending = null;
@@ -1583,11 +1675,18 @@
       } catch (e) {
         if (e && e.status === 409) await pullServerCanvas(job.id, rerenderAfterSync);
         else if (e && (e.status === 410 || (e.data && e.data.deleted))) applyRemoteDeletion(job.id, e.data && e.data.deleted_at);
-        else syncFailures += 1;
+        else { syncFailures += 1; if (!syncPending) syncPending = job; }
       }
       if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
-    }, 3000);
+    }, wait);
   }
+  function syncNowAfterOffline() {
+    syncFailures = 0;
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
+    else pullServerCanvas(activeCanvasId, () => { rerenderAfterSync(); toast('Updated with changes from another device'); });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', () => { try { syncNowAfterOffline(); } catch (_) {} });
 
   // Save this canvas to the server now (merging first if another device saved since), e.g. before a server run.
   async function pushCanvasNow(retried) {
@@ -1642,31 +1741,37 @@
       if (canvasId !== activeCanvasId || navStack.length) return false;     // never swap the canvas under a sub-canvas
       const base = readSyncBase(canvasId);
       const remoteAt = res.saved_at || 0;
-      if (base && remoteAt <= base.savedAt) return false;                    // nobody else has saved since
+      if (base && remoteAt <= base.savedAt) {                               // nobody else has saved since
+        // Changes this device made offline, perhaps before a reload, that never went up: send them now.
+        if (!syncPending && !syncTimer && differsFromBase(rootState(), base)) {
+          const root = rootState();
+          scheduleServerSync(canvasId, JSON.stringify(root), root.savedAt || Date.now(), root.worldName);
+        }
+        return false;
+      }
       const remote = JSON.parse(res.data);
       if (!remote || !Array.isArray(remote.objects)) return false;
       const local = rootState();
-      const merged = mergeCanvas(local, remote, base, remoteAt);
-      const changedHere = !sameLists(merged, local);
-      const remoteMissing = !sameLists(merged, remote);
-      if (changedHere) {
-        SYNC_KEYS.forEach((k) => { local[k] = merged[k]; });                // in place: open references stay valid
-        if (merged.worldName) local.worldName = merged.worldName;
+      // The merge rule (docs/SYNC.md): field by field against the last agreed copy; an edit beats a delete; when both
+      // devices changed the same content, the newer save stays in place and the other version is kept as a copy.
+      const r = reconcileCanvas(local, remote, base, remoteAt, Date.now());
+      if (r.changedHere) {
+        SYNC_KEYS.forEach((k) => { local[k] = r.merged[k]; });              // in place: open references stay valid
+        if (r.merged.worldName) local.worldName = r.merged.worldName;
         normalizeStateObjects(local);
       }
-      writeSyncBase(canvasId, remote, remoteAt);
-      if (remoteMissing) {
-        // This device has changes the server copy lacks: save the merged canvas (newer than the server's).
-        local.savedAt = Math.max(Date.now(), remoteAt + 1);
-        const raw = JSON.stringify(local);
-        try { localStorage.setItem(getCanvasStorageKey(canvasId), raw); } catch (_) {}
-        scheduleServerSync(canvasId, raw, local.savedAt, local.worldName);
-      } else {
-        local.savedAt = remoteAt;
-        try { localStorage.setItem(getCanvasStorageKey(canvasId), JSON.stringify(local)); } catch (_) {}
+      try { localStorage.setItem(syncBaseKey(canvasId), JSON.stringify(r.base)); } catch (_) {}
+      local.savedAt = r.merged.savedAt;
+      const raw = JSON.stringify(local);
+      try { localStorage.setItem(getCanvasStorageKey(canvasId), raw); } catch (_) {}
+      // This device has changes the server copy lacks: save the merged canvas (newer than the server's).
+      if (r.push) scheduleServerSync(canvasId, raw, local.savedAt, local.worldName);
+      if (r.conflicts.length) {
+        const names = r.conflicts.map((c) => c.kept.title || 'an object').slice(0, 3).join(', ');
+        toast(`Changed on two devices: ${names}. Both versions are kept; the other is beside it.`);
       }
-      if (changedHere && onNewer) onNewer();
-      return changedHere;
+      if (r.changedHere && onNewer) onNewer();
+      return r.changedHere;
     } catch (_) { return false; }
     finally { syncBusy = false; }
   }
@@ -1836,6 +1941,7 @@
     if (s.startsWith('data:') || s.startsWith('blob:') || s.startsWith('http://') || s.startsWith('https://')) {
       return s;
     }
+    if (/^api\/media\?path=/.test(s)) return apiRoot() + s;         // a file on this server (the studio's results)
     let clean = s;
     if (clean.startsWith('/assimilis/static/')) return clean;
     if (clean.startsWith('/static/')) return '/assimilis' + clean;
@@ -3186,15 +3292,15 @@
         <div class="aw-menu-head">
           <span>${escHtml(obj.title)} · ${pid.toUpperCase()} port</span>
         </div>
-        <button onclick="AssimilisWorld.setPortMode('${objId}','${pid}','in');AssimilisWorld.closeMenus();" class="${curMode === 'in' ? 'active' : ''}">
+        <button onclick="AssimilisWorld.setPortMode('${jsStr(objId)}','${jsStr(pid)}','in');AssimilisWorld.closeMenus();" class="${curMode === 'in' ? 'active' : ''}">
           <span class="ico">◀</span>
           <div><strong>Input Only (IN)</strong><span class="sub">Receive upstream data</span></div>
         </button>
-        <button onclick="AssimilisWorld.setPortMode('${objId}','${pid}','out');AssimilisWorld.closeMenus();" class="${curMode === 'out' ? 'active' : ''}">
+        <button onclick="AssimilisWorld.setPortMode('${jsStr(objId)}','${jsStr(pid)}','out');AssimilisWorld.closeMenus();" class="${curMode === 'out' ? 'active' : ''}">
           <span class="ico">➔</span>
           <div><strong>Output Only (OUT)</strong><span class="sub">Emit data downstream</span></div>
         </button>
-        <button onclick="AssimilisWorld.setPortMode('${objId}','${pid}','both');AssimilisWorld.closeMenus();" class="${curMode === 'both' ? 'active' : ''}">
+        <button onclick="AssimilisWorld.setPortMode('${jsStr(objId)}','${jsStr(pid)}','both');AssimilisWorld.closeMenus();" class="${curMode === 'both' ? 'active' : ''}">
           <span class="ico">⇄</span>
           <div><strong>Bidirectional (BOTH ⇄)</strong><span class="sub">Two-way data piping & wiring</span></div>
         </button>
@@ -3358,7 +3464,7 @@
           obj.src = obj.imageUrl;
           updateImageDom(obj);
         } else {
-          generateImageOnNode(obj.id);
+          generateImageOnNode(obj.id, { sketchOnly: true });   // the agent makes real images with its own tool
         }
         description = `Updated Image Generator on "${obj.title}"`;
         break;
@@ -3964,6 +4070,8 @@
     // Conversations from the prompt bar see a compact index of the canvas, so the
     // agent can take the user to objects, create them and wire them by id.
     if (aiObj.rolePrompt) contextSummaries.unshift(`[Your job here: ${aiObj.title}]: ${String(aiObj.rolePrompt).slice(0, 1500)}`);
+    const persona = personaPrompt(aiObj);                       // the agent page's three fields (UI brief, slice 3)
+    if (persona) contextSummaries.unshift(persona);
     const skillDocs = await agentSkillDocs(aiObj);      // business agents: third-party skills, once per session
     skillDocs.blocks.forEach((b) => contextSummaries.push(b));
     let recalled = [];
@@ -4091,7 +4199,7 @@
   // The mic button carries the Assimilis eye (brand/assimilis-eye.js, the same file as the desktop's character) with
   // its HUD rings. It listens while the mic is on, speaks while a reply is read aloud and thinks while any AI Brain
   // works. Idle, it is still and schedules no frames. Without the eye script the plain mic icon stays.
-  var helperOrb = null, orbSpeaking = false;
+  var helperOrb = null, depthOrb = null, orbSpeaking = false;
   function orbStateNow() {
     if (voiceInput.active) return 'listening';
     if (orbSpeaking) return 'speaking';
@@ -4112,10 +4220,23 @@
         if (btn) btn.classList.add('aw-orb-on');
       }
     }
-    if (helperOrb) {
-      helperOrb.setThinking(now === 'thinking');
-      helperOrb.setMood(now === 'listening' || now === 'speaking' ? now : '');
+    // The same eye on the depth rail's Deck (home) button: it stays in one spot through all four depths.
+    if (!depthOrb && typeof window !== 'undefined' && window.AssimilisEye) {
+      const host = document.getElementById('depthEye');
+      if (host) {
+        depthOrb = window.AssimilisEye.mount(host, { look: 'orb', idleStill: true });
+        const svg = host.querySelector && host.querySelector('svg');
+        if (svg) svg.setAttribute('aria-hidden', 'true');
+        const home = document.getElementById('depthHome');
+        if (home) home.classList.add('aw-orb-on');
+      }
     }
+    for (const orb of [helperOrb, depthOrb]) {
+      if (!orb) continue;
+      orb.setThinking(now === 'thinking');
+      orb.setMood(now === 'listening' || now === 'speaking' ? now : '');
+    }
+    try { smOrbsSync(); } catch (_) { /* the brain's code is not ready yet */ }
     return now;
   }
   function orbSpeak(on) { orbSpeaking = !!on; orbSync(); }
@@ -4296,6 +4417,7 @@
       autoTitleConversation(aiObj);
       speakReply(assistantMsg);
       announceReply(aiObj, assistantMsg);
+      try { smLightFromReply(aiObj, assistantMsg); } catch (_) { /* the brain view is optional */ }
       settled = true;
       assistantMsg.streaming = false;
       aiObj.busy = false; updateMascotMood();
@@ -4353,7 +4475,8 @@
           assistantMsg.tools = assistantMsg.tools || [];
           if (assistantMsg.tools.length < 200) {
             // "at": where the answer had got to, so the step shows between the text before and after it.
-            assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false, at: (assistantMsg.content || '').length });
+            const wrote = /^(write_file|patch|create_file|edit_file)$/.test(String(d.name)) && d.args && typeof d.args.path === 'string' && !/\.\.\.$/.test(d.args.path) ? d.args.path.slice(0, 300) : '';
+            assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false, at: (assistantMsg.content || '').length, ...(wrote ? { file: wrote } : {}) });
           }
           updateAiBrainDom(aiObj);
         }
@@ -4420,6 +4543,7 @@
           }
         }
       } catch (_) {}
+      if (assistantMsg.ts) assistantMsg.ms = Math.max(0, Date.now() - assistantMsg.ts);   // "worked for", and the deck's usual time
       processAiStreamMutations(aiObj, assistantMsg);
       finish();
     });
@@ -4500,7 +4624,7 @@
   function recordChatDecision(aiObj, decision) {
     const last = [...(aiObj.messages || [])].reverse().find((m) => m.role === 'assistant');
     if (!last) return;
-    last.decisions = (last.decisions || []).concat([Object.assign({ at: Date.now() }, decision)]).slice(-20);
+    last.decisions = (last.decisions || []).concat([Object.assign({ at: Date.now(), by: meName() }, decision)]).slice(-20);
     saveWorld();
   }
 
@@ -4525,7 +4649,7 @@
       return false;
     }
     if (aiObj.pendingClarify === c) aiObj.pendingClarify = null;
-    recordChatDecision(aiObj, { kind: 'clarify', answer: value.slice(0, 300) });
+    recordChatDecision(aiObj, { kind: 'clarify', answer: value.slice(0, 300), question: String(c.question || c.description || '').slice(0, 200) });
     updateAiBrainDom(aiObj);
     return true;
   }
@@ -5510,7 +5634,7 @@
   }
 
   function chatOutActions(key, extra) {
-    return `<span class="aw-out-actions">${extra || ''}<button type="button" class="aw-out-btn" onclick="AssimilisWorld.dropChatOutput('${key}')" title="Put this on the canvas as an object">${svgIcon('plus', 12)}On canvas</button></span>`;
+    return `<span class="aw-out-actions">${extra || ''}<button type="button" class="aw-out-btn" onclick="AssimilisWorld.dropChatOutput('${jsStr(key)}')" title="Put this on the canvas as an object">${svgIcon('plus', 12)}On canvas</button></span>`;
   }
 
   function chatMediaHtml(ref, alt, ctx) {
@@ -5550,7 +5674,7 @@
       if (MERMAID_START.test(first)) {
         const key = registerChatOutput(ctx, { kind: 'diagram', code: clean.trim() });
         const svg = mermaidSvgCache.get(mermaidKey(clean.trim()));
-        return `<div class="aw-out aw-out-diagram"><div class="aw-mermaid" data-src="${chatEsc(clean.trim())}"${svg ? ' data-rendered="1"' : ''}>${svg || `<pre class="aw-mermaid-src">${chatEsc(clean.trim())}</pre>`}</div><div class="aw-out-foot"><span class="aw-out-name">Diagram</span>${chatOutActions(key, `<button type="button" class="aw-out-btn" onclick="AssimilisWorld.copyChatOutput('${key}')">Copy</button>`)}</div></div>`;
+        return `<div class="aw-out aw-out-diagram"><div class="aw-mermaid" data-src="${chatEsc(clean.trim())}"${svg ? ' data-rendered="1"' : ''}>${svg || `<pre class="aw-mermaid-src">${chatEsc(clean.trim())}</pre>`}</div><div class="aw-out-foot"><span class="aw-out-name">Diagram</span>${chatOutActions(key, `<button type="button" class="aw-out-btn" onclick="AssimilisWorld.copyChatOutput('${jsStr(key)}')">Copy</button>`)}</div></div>`;
       }
     }
     if (lang === 'csv' && !open) {
@@ -5572,7 +5696,7 @@
     } else {
       body = chatEsc(clean);
     }
-    return `<div class="aw-out aw-out-code"><div class="aw-code-head"><span class="aw-code-lang">${chatEsc(lang || 'text')}${open ? ' · writing…' : ''}</span>${chatOutActions(key, `<button type="button" class="aw-out-btn" onclick="AssimilisWorld.copyChatOutput('${key}')">Copy</button>`)}</div><pre><code class="lang-${chatEsc(lang)}">${body}</code></pre></div>`;
+    return `<div class="aw-out aw-out-code"><div class="aw-code-head"><span class="aw-code-lang">${chatEsc(lang || 'text')}${open ? ' · writing…' : ''}</span>${chatOutActions(key, `<button type="button" class="aw-out-btn" onclick="AssimilisWorld.copyChatOutput('${jsStr(key)}')">Copy</button>`)}</div><pre><code class="lang-${chatEsc(lang)}">${body}</code></pre></div>`;
   }
 
   function chatMathHtml(src, display) {
@@ -5594,7 +5718,7 @@
         ${bp.description ? `<div class="aw-plan-desc">${chatEsc(String(bp.description).slice(0, 300))}</div>` : ''}
         <div class="aw-plan-objs">${objs.map((o) => `<span>${chatEsc(o.title || o.type || '')}</span>`).join('')}</div>
         <div class="aw-plan-actions">${done ? '<span class="pill">Built ✓</span><button class="aw-revert-btn" onclick="AssimilisWorld.undo()">Undo</button>'
-          : `<button class="o-btn go" onclick="AssimilisWorld.buildPlan('${key}')">Build it</button><span class="o-muted">Turn on "Build systems without asking" in Settings to skip this step.</span>`}</div>
+          : `<button class="o-btn go" onclick="AssimilisWorld.buildPlan('${jsStr(key)}')">Build it</button><span class="o-muted">Turn on "Build systems without asking" in Settings to skip this step.</span>`}</div>
       </div>`;
   }
 
@@ -5824,6 +5948,15 @@
     }
     return '';
   }
+  // How long a reply took, as the thread says it: "Worked for 36s", "4m 12s", "1h 5m".
+  function workedFor(ms) {
+    const s = Math.round(Number(ms) / 1000);
+    if (!Number.isFinite(s) || s < 1) return '';
+    if (s < 60) return s + 's';
+    if (s < 3600) return Math.floor(s / 60) + 'm' + (s % 60 ? ' ' + (s % 60) + 's' : '');
+    const mins = Math.floor((s % 3600) / 60);
+    return Math.floor(s / 3600) + 'h' + (mins ? ' ' + mins + 'm' : '');
+  }
   function fmtMs(ms) { return ms == null ? '' : (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s'); }
 
   function chatStepsHtml(m) {
@@ -5888,7 +6021,7 @@
   function chatObjectsHtml(m) {
     const chip = (o) => {
       const live = getObject(o.id);
-      return `<button type="button" class="ai-objchip${live ? '' : ' gone'}" ${live ? `onclick="AssimilisWorld.focusObject('${escHtml(o.id)}')" title="Go to ${escHtml(o.title)}"` : 'disabled title="No longer on this canvas"'}>${escHtml(String((live && live.title) || o.title || o.id).slice(0, 40))}</button>`;
+      return `<button type="button" class="ai-objchip${live ? '' : ' gone'}" ${live ? `onclick="AssimilisWorld.focusObject('${jsStr(o.id)}')" title="Go to ${escHtml(o.title)}"` : 'disabled title="No longer on this canvas"'}>${escHtml(String((live && live.title) || o.title || o.id).slice(0, 40))}</button>`;
     };
     const read = Array.isArray(m.objectsRead) ? m.objectsRead : [];
     const changed = Array.isArray(m.objectsChanged) ? m.objectsChanged : [];
@@ -5904,12 +6037,19 @@
     return `<details class="ai-mem"><summary>${svgIcon('memory', 12)}Used ${n} memor${n === 1 ? 'y' : 'ies'}</summary>${local.map((x) => `<div class="ai-mem-row">${escHtml(x.text)}<span>${escHtml(x.storeName || '')}</span></div>`).join('')}${agent ? `<div class="ai-mem-row">${agent} from the agent's own memory${m.agentMemory.notes ? ` and ${Number(m.agentMemory.notes)} note${Number(m.agentMemory.notes) === 1 ? '' : 's'}` : ''}<span>Assimilis memory</span></div>` : ''}</details>`;
   }
 
+  // Who made a decision: "You" for the person looking, otherwise the name of whoever made it (a shared room).
+  function meName() { try { return String(localStorage.getItem('assimilis-owner-name') || '').slice(0, 40); } catch (_) { return ''; } }
+  function whoChose(d) { const me = meName(); return d && d.by && String(d.by) !== me ? String(d.by).slice(0, 40) : 'You'; }
   function chatDecisionsHtml(m) {
     if (!Array.isArray(m.decisions) || !m.decisions.length) return '';
-    const word = { once: 'You allowed once', session: 'You allowed for this chat', always: 'You always allow', deny: 'You said no to' };
-    return m.decisions.map((d) => d.kind === 'clarify'
-      ? `<div class="ai-decision">${svgIcon('check', 12)}You answered: <strong>${escHtml(d.answer)}</strong></div>`
-      : `<div class="ai-decision${d.choice === 'deny' ? ' no' : ''}">${svgIcon(d.choice === 'deny' ? 'close' : 'check', 12)}${escHtml(word[d.choice] || d.choice)}: <code>${escHtml(String(d.what || '').slice(0, 160))}</code></div>`).join('');
+    return m.decisions.map((d) => {
+      const who = whoChose(d), you = who === 'You';
+      if (d.kind === 'clarify') {
+        return `<div class="ai-decision">${svgIcon('check', 12)}<span>${d.question ? `<span class="ai-decision-q">${escHtml(d.question)}</span>` : ''}${escHtml(who)} chose <strong>${escHtml(d.answer)}</strong></span></div>`;
+      }
+      const word = { once: 'allowed once', session: 'allowed for this chat', always: you ? 'always allow' : 'always allows', deny: 'said no to' };
+      return `<div class="ai-decision${d.choice === 'deny' ? ' no' : ''}">${svgIcon(d.choice === 'deny' ? 'close' : 'check', 12)}${escHtml(who)} ${escHtml(word[d.choice] || d.choice)}: <code>${escHtml(String(d.what || '').slice(0, 160))}</code></div>`;
+    }).join('');
   }
 
   function chatApprovalHtml(aiObj) {
@@ -5924,9 +6064,9 @@
         ${why ? `<div class="ai-approval-why">${escHtml(why)}</div>` : ''}
         <pre>${escHtml(cmd)}</pre>
         <div class="row">
-          <button class="o-btn go" onclick="AssimilisWorld.approveAi('${aiObj.id}','once')">Allow once</button>
-          <button class="o-btn" onclick="AssimilisWorld.approveAi('${aiObj.id}','session')" title="Allow commands like this for the rest of this chat">Allow for this chat</button>
-          <button class="o-btn danger" onclick="AssimilisWorld.approveAi('${aiObj.id}','deny')">Deny</button>
+          <button class="o-btn go" onclick="AssimilisWorld.approveAi('${jsStr(aiObj.id)}','once')">Allow once</button>
+          <button class="o-btn" onclick="AssimilisWorld.approveAi('${jsStr(aiObj.id)}','session')" title="Allow commands like this for the rest of this chat">Allow for this chat</button>
+          <button class="o-btn danger" onclick="AssimilisWorld.approveAi('${jsStr(aiObj.id)}','deny')">Deny</button>
         </div>
       </div>`;
   }
@@ -5939,8 +6079,8 @@
     return `
       <div class="ai-clarify" role="group" aria-label="The agent asks you">
         <strong>${svgIcon('spark', 14)}${escHtml(q || 'The agent needs an answer')}</strong>
-        ${choices.length ? `<div class="ai-clarify-choices">${choices.map((ch, i) => `<button type="button" class="ai-clarify-choice" onclick="AssimilisWorld.answerClarify('${aiObj.id}', ${i})"><span>${i + 1}</span>${escHtml(ch)}</button>`).join('')}</div>` : ''}
-        <form class="ai-clarify-other" onsubmit="event.preventDefault();AssimilisWorld.answerClarify('${aiObj.id}', this.elements[0].value)">
+        ${choices.length ? `<div class="ai-clarify-choices">${choices.map((ch, i) => `<button type="button" class="ai-clarify-choice" onclick="AssimilisWorld.answerClarify('${jsStr(aiObj.id)}', ${i})"><span>${i + 1}</span>${escHtml(ch)}</button>`).join('')}</div>` : ''}
+        <form class="ai-clarify-other" onsubmit="event.preventDefault();AssimilisWorld.answerClarify('${jsStr(aiObj.id)}', this.elements[0].value)">
           <input type="text" placeholder="${choices.length ? 'Or type another answer' : 'Type your answer'}" aria-label="Your answer">
           <button type="submit" class="o-btn go">Answer</button>
         </form>
@@ -6078,7 +6218,21 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // A value inside a quoted string in an inline handler: onclick="fn('${jsStr(x)}')". The browser decodes the
+  // attribute's HTML before it runs the JavaScript, so escHtml alone can't keep a quote in x from ending the string
+  // (security pass, 2026-11-16). This escapes for JavaScript first, then for HTML; fn receives x unchanged.
+  function jsStr(v) {
+    return escHtml(String(v ?? '')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\r/g, '\\r')
+      .replace(/\n/g, '\\n')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029'));
   }
 
   function applyWorldTransform() {
@@ -6482,7 +6636,7 @@
   function modelButtonHtml(key, picker, cls) {
     if (picker) modelPickers[key] = picker;
     const label = picker ? modelLabelFor(picker) : 'Default model';
-    return `<button type="button" class="aw-model-btn ${cls || ''}" id="mp-${escHtml(key)}" title="Model: ${escHtml(label)}" aria-haspopup="listbox" onclick="event.stopPropagation();AssimilisWorld.openModelMenu('${escHtml(key)}', this)"><span class="lbl">${escHtml(label)}</span>${svgIcon('down', 12)}</button>`;
+    return `<button type="button" class="aw-model-btn ${cls || ''}" id="mp-${escHtml(key)}" title="Model: ${escHtml(label)}" aria-haspopup="listbox" onclick="event.stopPropagation();AssimilisWorld.openModelMenu('${jsStr(key)}', this)"><span class="lbl">${escHtml(label)}</span>${svgIcon('down', 12)}</button>`;
   }
   function openModelMenu(key, anchor) {
     const picker = modelPickers[key];
@@ -6625,7 +6779,7 @@
       const thumb = filePreviewUrl(f);
       const rmBtn = `<button type="button" title="Remove" aria-label="Remove ${escHtml(f.name)}" onclick="${removeFn(i)}">${svgIcon('close', 12)}</button>`;
       if (thumb) {
-        return `<span class="cmd-file img"><img class="cmd-file-thumb" src="${escHtml(thumb)}" alt="${escHtml(f.name)}" title="Click to preview ${escHtml(f.name)}" onclick="AssimilisWorld.previewImageUrl(this.src,'${escHtml(f.name)}')">${rmBtn}<span class="cmd-file-name" title="${escHtml(f.name)}">${escHtml(f.name)}</span></span>`;
+        return `<span class="cmd-file img"><img class="cmd-file-thumb" src="${escHtml(thumb)}" alt="${escHtml(f.name)}" title="Click to preview ${escHtml(f.name)}" onclick="AssimilisWorld.previewImageUrl(this.src,'${jsStr(f.name)}')">${rmBtn}<span class="cmd-file-name" title="${escHtml(f.name)}">${escHtml(f.name)}</span></span>`;
       }
       return `<span class="cmd-file">${svgIcon('note', 12)}${escHtml(f.name)}${rmBtn}</span>`;
     }).join('');
@@ -6968,7 +7122,7 @@
     return `<div class="dash-row${spec.mono ? ' mono' : ''} st-${escHtml(r.status || 'none')}">
         <div class="dash-main"><div class="dash-title">${escHtml(r.title)}</div>${r.sub ? `<div class="dash-sub">${escHtml(r.sub)}</div>` : ''}${r.error ? `<div class="dash-err">${escHtml(r.error)}</div>` : ''}</div>
         ${r.status && !spec.mono ? `<span class="dash-chip">${escHtml(r.status)}</span>` : ''}
-        ${acts.map(([a, l]) => `<button class="o-btn${a === 'delete' ? ' danger-text' : ''}" onclick="AssimilisWorld.dashAct('${obj.id}','${encodeURIComponent(r.id)}','${a}')">${escHtml(l)}</button>`).join('')}
+        ${acts.map(([a, l]) => `<button class="o-btn${a === 'delete' ? ' danger-text' : ''}" onclick="AssimilisWorld.dashAct('${jsStr(obj.id)}','${jsStr(encodeURIComponent(r.id))}','${jsStr(a)}')">${escHtml(l)}</button>`).join('')}
       </div>`;
   }
 
@@ -6978,16 +7132,16 @@
     const rows = (obj.rows || []).filter((r) => !q || (r.title + ' ' + (r.sub || '')).toLowerCase().includes(q));
     const toolbar = `
       <div class="o-toolbar">
-        ${spec.searchable || (obj.rows || []).length > 8 ? `<span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Filter" value="${escHtml(obj.dashQuery || '')}" oninput="AssimilisWorld.dashFilter('${obj.id}', this.value)"></span>` : '<span class="aw-spacer"></span>'}
-        ${obj.type === 'logs' ? `<select onchange="AssimilisWorld.dashSet('${obj.id}','logFile',this.value)">${['agent', 'errors', 'gateway'].map((f) => `<option value="${f}" ${(obj.logFile || 'agent') === f ? 'selected' : ''}>${f}.log</option>`).join('')}</select>` : ''}
-        ${spec.form ? `<button class="o-btn" onclick="AssimilisWorld.dashSet('${obj.id}','showForm',${!obj.showForm})">${svgIcon('plus', 13)}${obj.type === 'board' ? 'Card' : 'New'}</button>` : ''}
-        <button class="o-btn" title="Refresh" onclick="AssimilisWorld.dashRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+        ${spec.searchable || (obj.rows || []).length > 8 ? `<span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Filter" value="${escHtml(obj.dashQuery || '')}" oninput="AssimilisWorld.dashFilter('${jsStr(obj.id)}', this.value)"></span>` : '<span class="aw-spacer"></span>'}
+        ${obj.type === 'logs' ? `<select onchange="AssimilisWorld.dashSet('${jsStr(obj.id)}','logFile',this.value)">${['agent', 'errors', 'gateway'].map((f) => `<option value="${f}" ${(obj.logFile || 'agent') === f ? 'selected' : ''}>${f}.log</option>`).join('')}</select>` : ''}
+        ${spec.form ? `<button class="o-btn" onclick="AssimilisWorld.dashSet('${jsStr(obj.id)}','showForm',${!obj.showForm})">${svgIcon('plus', 13)}${obj.type === 'board' ? 'Card' : 'New'}</button>` : ''}
+        <button class="o-btn" title="Refresh" onclick="AssimilisWorld.dashRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
         <a class="o-btn" href="../?panel=${spec.panel}" target="_blank" rel="noopener" title="Open the full classic view">Classic</a>
       </div>`;
     const form = spec.form && obj.showForm ? `
-      <form class="dash-form" onsubmit="event.preventDefault();AssimilisWorld.dashCreate('${obj.id}', this)">
+      <form class="dash-form" onsubmit="event.preventDefault();AssimilisWorld.dashCreate('${jsStr(obj.id)}', this)">
         ${spec.form.map(([k, l, kind]) => kind === 'textarea' ? `<textarea name="${k}" rows="3" placeholder="${escHtml(l)}" required></textarea>` : `<input class="o-input" name="${k}" placeholder="${escHtml(l)}" required>`).join('')}
-        <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.dashSet('${obj.id}','showForm',false)">Cancel</button><button class="o-btn go">Create</button></div>
+        <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.dashSet('${jsStr(obj.id)}','showForm',false)">Cancel</button><button class="o-btn go">Create</button></div>
       </form>` : '';
     let body;
     if (obj.dashStatus === 'loading' && !(obj.rows || []).length) body = loadingHtml();
@@ -6997,7 +7151,7 @@
         const cards = rows.filter((r) => (r.status || 'todo') === k);
         return `<div class="dash-col"><div class="dash-col-head">${l}<span>${cards.length}</span></div>${cards.map((r) => `
           <div class="dash-card"><div class="dash-title">${escHtml(r.title)}</div>${r.sub ? `<div class="dash-sub">${escHtml(r.sub)}</div>` : ''}
-            <select aria-label="Move ${escHtml(r.title)}" onchange="AssimilisWorld.dashMove('${obj.id}','${encodeURIComponent(r.id)}',this.value)">${BOARD_COLUMNS.map(([k2, l2]) => `<option value="${k2}" ${k2 === k ? 'selected' : ''}>${l2}</option>`).join('')}</select>
+            <select aria-label="Move ${escHtml(r.title)}" onchange="AssimilisWorld.dashMove('${jsStr(obj.id)}','${jsStr(encodeURIComponent(r.id))}',this.value)">${BOARD_COLUMNS.map(([k2, l2]) => `<option value="${k2}" ${k2 === k ? 'selected' : ''}>${l2}</option>`).join('')}</select>
           </div>`).join('')}</div>`;
       }).join('')}</div>`;
     } else body = rows.length ? rows.map((r) => dashRowHtml(obj, spec, r)).join('') : `<div class="mpu-empty">${escHtml(spec.empty)}</div>`;
@@ -7151,10 +7305,10 @@
     const sums = recordsSummary(tpl, obj.rows || []);
     const editing = obj.recEdit ? (obj.rows || []).find((r) => r.id === obj.recEdit) : null;
     const form = obj.recForm ? `
-      <form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.recordsSave('${obj.id}', this)">
+      <form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.recordsSave('${jsStr(obj.id)}', this)">
         <div class="rec-form-grid">${fields.map((f) => `<label>${escHtml(f.label)}${f.required ? ' *' : ''}${recordsInput(f, editing ? editing[f.key] : null)}</label>`).join('')}</div>
         ${obj.recFormError ? `<div class="mpu-error">${escHtml(obj.recFormError)}</div>` : ''}
-        <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.recordsSet('${obj.id}','recForm',false)">Cancel</button><button class="o-btn go">${editing ? 'Save' : 'Add'}</button></div>
+        <div class="dash-form-row"><span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.recordsSet('${jsStr(obj.id)}','recForm',false)">Cancel</button><button class="o-btn go">${editing ? 'Save' : 'Add'}</button></div>
       </form>` : '';
     const cart = obj.recCart || [];
     const till = tpl.stock && obj.recTill ? `
@@ -7163,12 +7317,12 @@
           <input class="o-input" list="rec-items-${obj.id}" id="rec-pick-${obj.id}" placeholder="Item, SKU or part no.">
           <datalist id="rec-items-${obj.id}">${(obj.rows || []).slice(0, 400).map((r) => `<option value="${escHtml(r.part_no || r.sku || r.name || '')}">${escHtml(r.name || '')}</option>`).join('')}</datalist>
           <input class="o-input rec-qty" type="number" min="0.01" step="any" value="1" id="rec-qty-${obj.id}" aria-label="Quantity">
-          <button class="o-btn" onclick="AssimilisWorld.recordsCartAdd('${obj.id}')">${svgIcon('plus', 13)}Add</button>
+          <button class="o-btn" onclick="AssimilisWorld.recordsCartAdd('${jsStr(obj.id)}')">${svgIcon('plus', 13)}Add</button>
         </div>
-        ${cart.length ? `<div class="rec-cart">${cart.map((c, i) => `<span class="o-chip">${escHtml(c.qty + ' × ' + c.ref)}<button aria-label="Remove" onclick="AssimilisWorld.recordsCartRemove('${obj.id}',${i})">×</button></span>`).join('')}</div>` : ''}
+        ${cart.length ? `<div class="rec-cart">${cart.map((c, i) => `<span class="o-chip">${escHtml(c.qty + ' × ' + c.ref)}<button aria-label="Remove" onclick="AssimilisWorld.recordsCartRemove('${jsStr(obj.id)}',${i})">×</button></span>`).join('')}</div>` : ''}
         <div class="rec-till-row">
           <input class="o-input" id="rec-cust-${obj.id}" placeholder="Customer (optional)">
-          <button class="o-btn go" ${cart.length ? '' : 'disabled'} onclick="AssimilisWorld.recordsSell('${obj.id}')">Complete sale</button>
+          <button class="o-btn go" ${cart.length ? '' : 'disabled'} onclick="AssimilisWorld.recordsSell('${jsStr(obj.id)}')">Complete sale</button>
         </div>
         ${obj.recTillMsg ? `<div class="${obj.recTillOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.recTillMsg)}</div>` : ''}${!obj.recTillOk && obj.recElsewhere ? obj.recElsewhere : ''}
       </div>` : '';
@@ -7178,16 +7332,16 @@
           ${rows.slice(-300).reverse().map((r) => {
             const low = tpl.stock && r.reorder_at != null && r.qty != null && Number(r.qty) <= Number(r.reorder_at);
             return `<tr class="${low ? 'low' : ''}">${cols.map((f) => `<td class="t-${f.type}">${escHtml(recordsCell(f, r[f.key]))}</td>`).join('')}
-              <td class="rec-acts">${tpl.stock && !(r.parts && r.parts.length) ? `<button class="obj-head-btn" title="Stock received" onclick="AssimilisWorld.recordsReceive('${obj.id}','${r.id}')">${svgIcon('plus', 12)}</button>` : ''}<button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.recordsEdit('${obj.id}','${r.id}')">${svgIcon('edit', 12)}</button><button class="obj-head-btn danger" title="Delete" onclick="AssimilisWorld.recordsDelete('${obj.id}','${r.id}')">${svgIcon('trash', 12)}</button></td></tr>`;
+              <td class="rec-acts">${tpl.stock && !(r.parts && r.parts.length) ? `<button class="obj-head-btn" title="Stock received" onclick="AssimilisWorld.recordsReceive('${jsStr(obj.id)}','${jsStr(r.id)}')">${svgIcon('plus', 12)}</button>` : ''}<button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.recordsEdit('${jsStr(obj.id)}','${jsStr(r.id)}')">${svgIcon('edit', 12)}</button><button class="obj-head-btn danger" title="Delete" onclick="AssimilisWorld.recordsDelete('${jsStr(obj.id)}','${jsStr(r.id)}')">${svgIcon('trash', 12)}</button></td></tr>`;
           }).join('')}</tbody></table>`;
     return `<div class="rec-shell">
         <div class="o-toolbar">
-          <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find" value="${escHtml(obj.recQuery || '')}" oninput="AssimilisWorld.recordsFilter('${obj.id}', this.value)"></span>
+          <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find" value="${escHtml(obj.recQuery || '')}" oninput="AssimilisWorld.recordsFilter('${jsStr(obj.id)}', this.value)"></span>
           <span class="aw-spacer"></span>
-          ${tpl.stock ? `<button class="o-btn${obj.recTill ? ' go' : ''}" onclick="AssimilisWorld.recordsSet('${obj.id}','recTill',${!obj.recTill})">Sell</button>` : ''}
-          ${['courses', 'assignments'].includes(obj.template) ? `<button class="o-btn" title="Bring in courses and deadlines from UWI (more schools can connect the same way)" onclick="AssimilisWorld.recordsImportUwi('${obj.id}')">${svgIcon('cap', 13)}From UWI</button>` : ''}
-          <button class="o-btn" onclick="AssimilisWorld.recordsNew('${obj.id}')">${svgIcon('plus', 13)}New</button>
-          <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.recordsRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+          ${tpl.stock ? `<button class="o-btn${obj.recTill ? ' go' : ''}" onclick="AssimilisWorld.recordsSet('${jsStr(obj.id)}','recTill',${!obj.recTill})">Sell</button>` : ''}
+          ${['courses', 'assignments'].includes(obj.template) ? `<button class="o-btn" title="Bring in courses and deadlines from UWI (more schools can connect the same way)" onclick="AssimilisWorld.recordsImportUwi('${jsStr(obj.id)}')">${svgIcon('cap', 13)}From UWI</button>` : ''}
+          <button class="o-btn" onclick="AssimilisWorld.recordsNew('${jsStr(obj.id)}')">${svgIcon('plus', 13)}New</button>
+          <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.recordsRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
         </div>
         ${sums.length ? `<div class="rec-sums">${sums.map((s) => `<span class="rec-sum${s.bad ? ' bad' : ''}"><b>${escHtml(s.text)}</b>${escHtml(s.label)}</span>`).join('')}</div>` : ''}
         ${till}${form}
@@ -7383,7 +7537,7 @@
       && (!q || [c.name, c.address, c.last_text].join(' ').toLowerCase().includes(q)));
     const live = (d.channels || []).filter((c) => c.status === 'live').map((c) => c.name);
     const soon = (d.channels || []).filter((c) => c.status !== 'live').map((c) => c.name);
-    const chip = (k, label, n) => `<button class="sm-chip${f === k ? ' on' : ''}" style="--c:var(--accent2)" onclick="AssimilisWorld.commSet('${obj.id}','commFilter','${k}')"><i></i>${escHtml(label)}${n != null ? ' ' + n : ''}</button>`;
+    const chip = (k, label, n) => `<button class="sm-chip${f === k ? ' on' : ''}" style="--c:var(--accent2)" onclick="AssimilisWorld.commSet('${jsStr(obj.id)}','commFilter','${jsStr(k)}')"><i></i>${escHtml(label)}${n != null ? ' ' + n : ''}</button>`;
     const all = obj.commAccount === COMM_ALL;
     const chat = d.chat && d.chat.conversation_id === obj.commConv ? d.chat : null;
     const h = commHandoff(d, chat);
@@ -7393,33 +7547,33 @@
     const conv = chat ? `
       <div class="comm-head">
         <div class="biz-main"><b>${escHtml(prof.name || chat.address || chat.conversation_id)}</b><span>${escHtml(chat.address || '')}${prof.country ? ' · ' + escHtml(prof.country) : ''}${prof.stage ? ' · ' + escHtml(prof.stage) : ''}</span></div>
-        <button class="o-btn${prof.hunt ? ' go' : ''}" title="Hunt mode: the AI follows up to win this customer" onclick="AssimilisWorld.commHunt('${obj.id}', ${!prof.hunt})">Hunt ${prof.hunt ? 'on' : 'off'}</button>
-        ${h && h.ai_paused ? `<button class="o-btn" onclick="AssimilisWorld.commHandoffAct('${obj.id}','resolve')">Give back to AI</button>` : `<button class="o-btn go" onclick="AssimilisWorld.commHandoffAct('${obj.id}','open')">Take over</button>`}
+        <button class="o-btn${prof.hunt ? ' go' : ''}" title="Hunt mode: the AI follows up to win this customer" onclick="AssimilisWorld.commHunt('${jsStr(obj.id)}', ${!prof.hunt})">Hunt ${prof.hunt ? 'on' : 'off'}</button>
+        ${h && h.ai_paused ? `<button class="o-btn" onclick="AssimilisWorld.commHandoffAct('${jsStr(obj.id)}','resolve')">Give back to AI</button>` : `<button class="o-btn go" onclick="AssimilisWorld.commHandoffAct('${jsStr(obj.id)}','open')">Take over</button>`}
       </div>
       ${h ? `<div class="comm-state">${h.ai_paused ? 'A person is handling this; the AI is paused' : 'The AI is handling this'}${h.assignee_id ? ' · assigned to ' + escHtml(h.assignee_id) : ''}${h.reason ? ' · ' + escHtml(h.reason) : ''}</div>` : ''}
       <div class="comm-msgs" id="comm-msgs-${obj.id}">${(chat.messages || []).map((m) => `<div class="comm-msg ${escHtml(m.origin || 'customer')}"><div>${escHtml(m.text || (m.unsupported_type ? '[' + m.unsupported_type + ']' : ''))}${(m.attachments || []).length ? ' 📎' : ''}</div><span>${escHtml(m.origin || '')}${m.at ? ' · ' + escHtml(new Date(m.at * 1000).toLocaleString()) : ''}${m.delivery ? ' · ' + escHtml(m.delivery) : ''}</span></div>`).join('') || '<div class="mpu-empty">No messages yet.</div>'}</div>
       ${mem.length ? `<details class="comm-mem"><summary>${svgIcon('memory', 12)}What Assimilis remembers about ${escHtml(prof.name || 'this customer')}</summary>${mem.map(([k, v]) => `<div><b>${escHtml(k)}</b> ${escHtml(typeof v === 'object' ? (v.value != null ? v.value : JSON.stringify(v)) : v)}</div>`).join('')}</details>` : ''}
       <div class="comm-reply">
         <textarea id="comm-text-${obj.id}" rows="2" maxlength="4096" placeholder="${canReply ? 'Write your reply' : 'Take over to reply yourself; the AI is answering'}" ${canReply ? '' : 'disabled'}>${escHtml(obj.commDraft || '')}</textarea>
-        <div class="dash-form-row"><button class="o-btn" onclick="AssimilisWorld.commAiDraft('${obj.id}')">${svgIcon('spark', 13)}Draft with AI</button><span class="aw-spacer"></span><button class="o-btn go" ${canReply ? '' : 'disabled'} onclick="AssimilisWorld.commReply('${obj.id}')">${svgIcon('send', 13)}Send</button></div>
+        <div class="dash-form-row"><button class="o-btn" onclick="AssimilisWorld.commAiDraft('${jsStr(obj.id)}')">${svgIcon('spark', 13)}Draft with AI</button><span class="aw-spacer"></span><button class="o-btn go" ${canReply ? '' : 'disabled'} onclick="AssimilisWorld.commReply('${jsStr(obj.id)}')">${svgIcon('send', 13)}Send</button></div>
         ${obj.commMsg ? `<div class="${obj.commMsgOk ? 'rec-ok' : 'mpu-error'}">${escHtml(obj.commMsg)}</div>` : ''}
       </div>` : `<div class="mpu-empty">${d.chatError ? escHtml(d.chatError) : 'Pick a conversation.'}</div>`;
     return `<div class="comm-shell">
       <div class="o-toolbar">
-        <select onchange="AssimilisWorld.commSet('${obj.id}','commAccount',this.value)" aria-label="Account">${d.accounts.length > 1 ? `<option value="${COMM_ALL}" ${all ? 'selected' : ''}>All channels · one queue</option>` : ''}${d.accounts.map((a) => `<option value="${escHtml(a.id)}" ${a.id === obj.commAccount ? 'selected' : ''}>${escHtml(a.label || a.name || a.id)} · ${escHtml(a.channel || '')}</option>`).join('') || '<option>No accounts yet</option>'}</select>
-        <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find a customer" value="${escHtml(obj.commQuery || '')}" onkeydown="if(event.key==='Enter')AssimilisWorld.commSet('${obj.id}','commQuery',this.value)"></span>
+        <select onchange="AssimilisWorld.commSet('${jsStr(obj.id)}','commAccount',this.value)" aria-label="Account">${d.accounts.length > 1 ? `<option value="${COMM_ALL}" ${all ? 'selected' : ''}>All channels · one queue</option>` : ''}${d.accounts.map((a) => `<option value="${escHtml(a.id)}" ${a.id === obj.commAccount ? 'selected' : ''}>${escHtml(a.label || a.name || a.id)} · ${escHtml(a.channel || '')}</option>`).join('') || '<option>No accounts yet</option>'}</select>
+        <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" placeholder="Find a customer" value="${escHtml(obj.commQuery || '')}" onkeydown="if(event.key==='Enter')AssimilisWorld.commSet('${jsStr(obj.id)}','commQuery',this.value)"></span>
         <span class="aw-spacer"></span>
-        <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.commRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+        <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.commRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
       </div>
       <div class="comm-chips">${chip('all', 'All', sum.total)}${chip('waiting', 'Needs a person', sum.waiting)}${chip('hunt', 'Hunting', sum.hunting)}${COMM_STAGES.filter((s) => sum.byStage[s]).map((s) => chip(s, s[0].toUpperCase() + s.slice(1), sum.byStage[s])).join('')}</div>
       <div class="comm-split">
-        <div class="comm-list">${all && d.queue ? `<div class="comm-queue-sum">${d.queue.total} conversations · ${d.queue.needs} need a person · ${escHtml(Object.entries(d.queue.channels).map(([k, v]) => commChannelName(d, k) + ' ' + v).join(', ') || 'no channels yet')}</div>` : ''}${chats.map((c) => `<button class="comm-row${c.conversation_id === obj.commConv && (!all || c.account_id === obj.commConvAccount) ? ' on' : ''}" onclick="AssimilisWorld.commOpen('${obj.id}','${encodeURIComponent(c.conversation_id)}','${encodeURIComponent(c.account_id || '')}')">
+        <div class="comm-list">${all && d.queue ? `<div class="comm-queue-sum">${d.queue.total} conversations · ${d.queue.needs} need a person · ${escHtml(Object.entries(d.queue.channels).map(([k, v]) => commChannelName(d, k) + ' ' + v).join(', ') || 'no channels yet')}</div>` : ''}${chats.map((c) => `<button class="comm-row${c.conversation_id === obj.commConv && (!all || c.account_id === obj.commConvAccount) ? ' on' : ''}" onclick="AssimilisWorld.commOpen('${jsStr(obj.id)}','${jsStr(encodeURIComponent(c.conversation_id))}','${jsStr(encodeURIComponent(c.account_id || ''))}')">
             <span class="biz-avatar">${escHtml(String(c.name || c.address || '?').slice(0, 1).toUpperCase())}</span>
             <span class="biz-main"><b>${escHtml(c.name || c.address || c.conversation_id)}</b><span>${escHtml(c.last_text || '')}</span></span>
             <span class="comm-badges">${all ? `<em class="comm-ch" title="${escHtml(c.account_label || '')}">${escHtml(commChannelName(d, c.channel))}</em>` : ''}${c.ai_paused ? '<i class="b-wait" title="Needs a person"></i>' : ''}${c.hunt ? '<i class="b-hunt" title="Hunting"></i>' : ''}<em>${escHtml(c.stage || '')}</em></span></button>`).join('') || '<div class="mpu-empty">No conversations here.</div>'}</div>
         <div class="comm-conv">${conv}</div>
       </div>
-      <div class="o-foot"><span>Channels live: ${escHtml(live.join(', ') || 'none yet')}${soon.length ? ' · coming: ' + escHtml(soon.join(', ')) : ''}</span><span class="aw-spacer"></span>${(d.accounts.find((a) => a.id === commAcct(obj)) || {}).channel === 'webchat' ? `<button class="o-btn" onclick="AssimilisWorld.commWidgetCode('${obj.id}')" title="Code to put the chat bubble on your website">Website code</button>` : ''}<a class="o-btn" href="/wahgwan" target="_blank" rel="noopener" title="Phones, bots, AI behaviour, policies, team and exports">Wha Gwan settings</a></div>
+      <div class="o-foot"><span>Channels live: ${escHtml(live.join(', ') || 'none yet')}${soon.length ? ' · coming: ' + escHtml(soon.join(', ')) : ''}</span><span class="aw-spacer"></span>${(d.accounts.find((a) => a.id === commAcct(obj)) || {}).channel === 'webchat' ? `<button class="o-btn" onclick="AssimilisWorld.commWidgetCode('${jsStr(obj.id)}')" title="Code to put the chat bubble on your website">Website code</button>` : ''}<a class="o-btn" href="/wahgwan" target="_blank" rel="noopener" title="Phones, bots, AI behaviour, policies, team and exports">Wha Gwan settings</a></div>
     </div>`;
   }
 
@@ -7476,11 +7630,11 @@
         <div class="quiz-q${done ? (ans[i] === q.answer ? ' right' : ' wrong') : ''}">
           <div class="quiz-text"><b>${i + 1}.</b> ${escHtml(q.q)}</div>
           ${q.choices.map((c, k) => `<label class="quiz-choice${done && k === q.answer ? ' correct' : ''}${done && ans[i] === k && k !== q.answer ? ' picked' : ''}">
-            <input type="radio" name="quiz-${obj.id}-${i}" ${ans[i] === k ? 'checked' : ''} ${done ? 'disabled' : ''} onchange="AssimilisWorld.quizPick('${obj.id}',${i},${k})">${escHtml(c)}</label>`).join('')}
+            <input type="radio" name="quiz-${obj.id}-${i}" ${ans[i] === k ? 'checked' : ''} ${done ? 'disabled' : ''} onchange="AssimilisWorld.quizPick('${jsStr(obj.id)}',${i},${k})">${escHtml(c)}</label>`).join('')}
           ${done && q.explain ? `<div class="quiz-explain">${escHtml(q.explain)}</div>` : ''}
         </div>`).join('')}</div>
-      <div class="o-foot">${done ? `<button class="o-btn go" onclick="AssimilisWorld.quizReset('${obj.id}')">Try again</button><button class="o-btn" onclick="AssimilisWorld.quizMore('${obj.id}')">${svgIcon('spark', 13)}New questions on my mistakes</button>`
-        : `<button class="o-btn go" onclick="AssimilisWorld.quizSubmit('${obj.id}')">Check my answers</button><span class="o-muted">${Object.keys(ans).length} of ${qs.length} answered</span>`}</div>
+      <div class="o-foot">${done ? `<button class="o-btn go" onclick="AssimilisWorld.quizReset('${jsStr(obj.id)}')">Try again</button><button class="o-btn" onclick="AssimilisWorld.quizMore('${jsStr(obj.id)}')">${svgIcon('spark', 13)}New questions on my mistakes</button>`
+        : `<button class="o-btn go" onclick="AssimilisWorld.quizSubmit('${jsStr(obj.id)}')">Check my answers</button><span class="o-muted">${Object.keys(ans).length} of ${qs.length} answered</span>`}</div>
     </div>`;
   }
 
@@ -7603,7 +7757,7 @@
   function internalAllowed(def) { return !def || !def.builtin || roleAllows('objects', 'custom') || roleAllows('objects', 'internal/' + def.id); }
   function internalMenuHtml() {
     const list = (internalCat || []).filter(internalAllowed);
-    return list.map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${escHtml(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description)}</span></div></button>`).join('')
+    return list.map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${jsStr(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description)}</span></div></button>`).join('')
       || '<div class="o-muted" style="padding:6px 10px">None for your role.</div>';
   }
   // The health check: the frame says "ready" when it starts and "error" when its code throws. Not ready within
@@ -7650,7 +7804,7 @@
   const PLUG_STATE = { ok: 'Running', down: 'Down', off: 'Not checked', unknown: 'Not checked yet' };
   function loadPlugins() {
     if (!plugCatReady) {
-      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=1').then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
+      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=2').then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
         .then((d) => { plugCat = d && Array.isArray(d.plugins) ? d : { plugins: [] }; return plugCat; })
         .catch(() => { plugCat = { plugins: [] }; return plugCat; });
     }
@@ -7719,7 +7873,7 @@
   function pluginMenuHtml() {
     const list = ((plugCat && plugCat.plugins) || []).filter((p) => pluginAllowed(p.id));
     if (!plugCat) return '<div class="o-muted aw-menu-note">Loading the plugins…</div>';
-    return list.map((p) => `<button onclick="AssimilisWorld.spawnPlugin('${escHtml(p.id)}')"><span class="ico">${svgIcon(p.glyph, 16)}</span><div><strong>${escHtml(p.name)}</strong><span class="sub">${escHtml(p.tagline)}${p.replaces ? ' · replaces ' + escHtml(p.replaces) : ''}</span></div></button>`).join('')
+    return list.map((p) => `<button onclick="AssimilisWorld.spawnPlugin('${jsStr(p.id)}')"><span class="ico">${svgIcon(p.glyph, 16)}</span><div><strong>${escHtml(p.name)}</strong><span class="sub">${escHtml(p.tagline)}${p.replaces ? ' · replaces ' + escHtml(p.replaces) : ''}</span></div></button>`).join('')
       || '<div class="o-muted aw-menu-note">Your role has no plugins yet. Ask the owner.</div>';
   }
   async function pluginRefresh(obj, force) {
@@ -7734,13 +7888,19 @@
   }
   function pluginMount(obj) {
     Promise.all([loadPlugins(), loadPluginListing(), loadPluginAccess()])
-      .then(() => { refreshObjectBody(obj.id); if (pluginAllowed(obj.pluginId)) pluginRefresh(obj); });
+      .then(() => {
+        refreshObjectBody(obj.id);
+        if (!pluginAllowed(obj.pluginId)) return;
+        const native = plugNative(plugSpec(obj.pluginId));
+        if (native) native.mount(obj); else pluginRefresh(obj);
+      });
   }
   async function pluginRun(obj) {
     const spec = plugSpec(obj.pluginId);
     obj.plugError = '';
     try {
       if (!spec || !pluginAllowed(spec.id)) throw new Error('Your role does not allow this plugin');
+      if (plugNative(spec)) return;          // the Assimilis version makes things only when its own button is pressed
       if (spec.connect.protocol !== 'assimilis') { obj.plugOutput = ''; await pluginRefresh(obj, true); return; }
       const input = String(getPortInputData(obj.id, 'in') || '').slice(0, 20000);
       const r = await assimilisApi('/api/world/plugins', { op: 'run', id: spec.id, port: 'in', input });
@@ -7756,6 +7916,8 @@
   function pluginReport(obj) {
     const spec = plugSpec(obj.pluginId);
     if (!spec) return obj.title || '';
+    const native = plugNative(spec);
+    if (native) return native.report(obj);
     if (obj.plugOutput) return obj.plugOutput;
     const h = obj.plugHealth || {};
     return `${spec.name} (${spec.tagline}): ${PLUG_STATE[h.state] || PLUG_STATE.unknown}${h.why ? '. ' + h.why : ''}`;
@@ -7783,16 +7945,2407 @@
     } catch (e) { toast(e.message || String(e)); }
     refreshObjectBody(objId);
   }
+  // ---- Assimilis versions: a plugin card that works with nothing else running ---------------------------------
+  // A catalog entry may name its Assimilis version ("native"). Until the owner says where their own copy of the
+  // original runs, the card IS the Assimilis version; once there's an address, it's the original again and Full view
+  // opens the original's GUI. Each version is one entry here, so adding or removing one is one entry and one catalog
+  // field: html(obj, spec, full), report(obj), mount(obj).
+  const PLUG_NATIVE = {};
+  function plugNative(spec) {
+    return spec && spec.native && PLUG_NATIVE[spec.native] && !plugAddress(spec.id) ? PLUG_NATIVE[spec.native] : null;
+  }
+
+  // The studio (Open Higgsfield · assimilated): images and videos through this server's own generation backends, the
+  // ones the agent's image and video tools use (/api/world/studio). One prompt bar, each kind's settings, one gallery.
+  let studioState = null, studioReady = null, studioRuns = [];
+  const studioBusy = new Set();          // in this page only: never saved with the canvas
+  const STUDIO_ASPECTS = { image: ['1:1', '16:9', '9:16', '4:5'], video: ['16:9', '9:16', '1:1'] };
+  const STUDIO_STYLE = { photorealistic: 'photorealistic commercial photo', spiderverse: 'comic halftone illustration',
+    cyberpunk: 'neon noir cyberpunk look', cinematic: 'cinematic studio lighting', minimalist: 'minimalist matte tech look' };
+  function studioLoad(force) {
+    if (!studioReady || force) {
+      studioReady = Promise.all([
+        assimilisApi('/api/world/studio', { op: 'status' }).catch((e) => ({ image: false, video: false, why: e.message || String(e) })),
+        assimilisApi('/api/world/studio', { op: 'gallery', limit: 700 }).catch(() => ({ runs: [] }))
+      ]).then(([st, g]) => { studioState = st || { image: false, video: false }; studioRuns = (g && g.runs) || []; return studioState; });
+    }
+    return studioReady;
+  }
+  // Runs go in the background (/api/world/studio start), and the card asks how they are doing every 4 s. Selection,
+  // the open viewer and the undo bar live in this page only: never saved with the canvas.
+  const studioJobs = new Map();          // job id -> { objId, job }
+  const studioUis = new Map();           // object id -> { scope, selecting, sel, last, view }
+  const studioHidden = new Set();        // deleted, waiting out the 6 s undo
+  let studioPollTimer = null, studioUndo = null;
+  const STUDIO_SCOPES = [['all', 'All'], ['image', 'Images'], ['video', 'Videos'], ['fav', 'Favorites'], ['failed', 'Failed']];
+  const STUDIO_RES = ['480p', '720p', '1080p'], STUDIO_DUR = [5, 8, 10];
+  function studioUi(obj) {
+    if (!studioUis.has(obj.id)) studioUis.set(obj.id, { scope: 'all', selecting: false, sel: new Set(), last: '', view: '' });
+    return studioUis.get(obj.id);
+  }
+  function studioRatio(a) { const m = /^(\d{1,2}):(\d{1,2})$/.exec(String(a || '')); return m ? `${m[1]} / ${m[2]}` : '1 / 1'; }
+  function studioShown(obj) {
+    const scope = studioUi(obj).scope;
+    return studioRuns.filter((r) => !studioHidden.has(r.id) && (scope === 'all' || (scope === 'fav' ? r.fav : scope === 'failed' ? !r.url : r.kind === scope && r.url)));
+  }
+  function studioRedraw() { state.objects.filter((o) => o.pluginId === 'open-higgsfield').forEach((o) => refreshObjectBody(o.id)); }
+  function studioRunHtml(obj, r) {
+    const ui = studioUi(obj), ratio = studioRatio(r.aspect);
+    const src = r.url ? resolveMediaUrl(r.url) : '';
+    const media = !r.url
+      ? `<div class="studio-fail" style="aspect-ratio:${ratio}"><b>${r.status === 'refused' ? 'Refused' : r.status === 'canceled' ? 'Canceled' : 'Failed'}</b><span>${escHtml(r.error || 'No reason was given')}</span></div>`
+      : r.kind === 'video'
+        ? `<video src="${escHtml(src)}" muted playsinline preload="metadata" style="aspect-ratio:${ratio}"></video>`
+        : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}" loading="lazy" style="aspect-ratio:${ratio}">`;
+    const when = r.at ? new Date(r.at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    return `<figure class="studio-run${ui.sel.has(r.id) ? ' studio-sel' : ''}">
+      <button class="studio-open" aria-label="${ui.selecting ? 'Select' : 'Open'}: ${escHtml(r.prompt.slice(0, 80))}" aria-pressed="${ui.selecting ? ui.sel.has(r.id) : 'false'}" onclick="AssimilisWorld.studioTile('${jsStr(obj.id)}','${jsStr(r.id)}',event.shiftKey)">${media}</button>
+      <figcaption title="${escHtml(r.prompt)}">${escHtml(r.prompt)}</figcaption>
+      <div class="studio-run-meta o-muted">${escHtml([r.aspect, r.late ? 'came after Cancel' : '', when].filter(Boolean).join(' · '))}</div>
+      <div class="studio-run-acts">${r.url ? `<button class="o-btn" onclick="AssimilisWorld.studioPlace('${jsStr(obj.id)}','${jsStr(r.id)}')">Place on canvas</button>
+        <button class="o-btn${r.fav ? ' on' : ''}" aria-pressed="${!!r.fav}" aria-label="Favorite" onclick="AssimilisWorld.studioFav('${jsStr(obj.id)}','${jsStr(r.id)}')">★</button>`
+        : `<button class="o-btn go" onclick="AssimilisWorld.studioRetry('${jsStr(obj.id)}','${jsStr(r.id)}')">Retry</button>`}
+      <button class="o-btn" onclick="AssimilisWorld.studioDelete('${jsStr(obj.id)}','${jsStr(r.id)}')" aria-label="Take out of the gallery">×</button></div></figure>`;
+  }
+  function studioPendingHtml(obj) {
+    return [...studioJobs.values()].filter((x) => x.objId === obj.id).map(({ job }) => {
+      const secs = Math.max(0, Math.round(Date.now() / 1000 - job.started));
+      return `<figure class="studio-run studio-pending"><div class="studio-skel" style="aspect-ratio:${studioRatio(job.aspect)}"><span>${job.status === 'queued' ? 'Waiting…' : 'Making…'} ${secs} s</span></div>
+        <figcaption title="${escHtml(job.prompt)}">${escHtml(job.prompt)}</figcaption>
+        <div class="studio-run-acts"><button class="o-btn" onclick="AssimilisWorld.studioCancel('${jsStr(obj.id)}','${jsStr(job.id)}')">Cancel</button></div></figure>`;
+    }).join('');
+  }
+  function studioViewHtml(obj) {
+    const ui = studioUi(obj), r = studioRuns.find((x) => x.id === ui.view);
+    if (!r) return '';
+    const src = r.url ? resolveMediaUrl(r.url) : '';
+    const media = !r.url ? `<div class="studio-fail"><b>Failed</b><span>${escHtml(r.error || '')}</span></div>`
+      : r.kind === 'video' ? `<video src="${escHtml(src)}" controls playsinline></video>` : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}">`;
+    const facts = [['Model', r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
+      ['Made', r.at ? new Date(r.at * 1000).toLocaleString() : ''], ['Took', r.ms ? Math.round(r.ms / 1000) + ' s' : '']].filter(([, v]) => v);
+    return `<div class="studio-view" role="dialog" aria-label="The run" tabindex="-1" id="studio-view-${escHtml(obj.id)}" onkeydown="if(event.key==='Escape'){event.stopPropagation();AssimilisWorld.studioView('${jsStr(obj.id)}','')}">
+      <div class="studio-view-media">${media}</div>
+      <div class="studio-view-side"><div class="book-row"><b class="ws-grow">${r.kind === 'video' ? 'Video' : 'Image'}</b><button class="o-btn" aria-label="Close" onclick="AssimilisWorld.studioView('${jsStr(obj.id)}','')">×</button></div>
+        <div class="studio-view-prompt">${escHtml(r.prompt)}</div>
+        <button class="o-btn" onclick="AssimilisWorld.studioCopy('${jsStr(obj.id)}','${jsStr(r.id)}')">Copy the prompt</button>
+        <dl class="studio-facts">${facts.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(String(v))}</dd>`).join('')}</dl>
+        <div class="book-row">${r.url ? `<button class="o-btn" onclick="AssimilisWorld.studioDownload('${jsStr(obj.id)}','${jsStr(r.id)}')">⬇ Download</button>
+          <button class="o-btn${r.fav ? ' on' : ''}" aria-pressed="${!!r.fav}" onclick="AssimilisWorld.studioFav('${jsStr(obj.id)}','${jsStr(r.id)}')">★ Favorite</button>` : ''}
+          <button class="o-btn go" onclick="AssimilisWorld.studioRecreate('${jsStr(obj.id)}','${jsStr(r.id)}')">Recreate</button>
+          ${r.url ? `<button class="o-btn" onclick="AssimilisWorld.studioPlace('${jsStr(obj.id)}','${jsStr(r.id)}')">Place on canvas</button>` : ''}
+          <button class="o-btn" onclick="AssimilisWorld.studioDelete('${jsStr(obj.id)}','${jsStr(r.id)}')">Delete</button></div></div></div>`;
+  }
+  function studioHtml(obj, spec, full) {
+    const kind = obj.studioKind === 'video' ? 'video' : 'image';
+    const st = studioState;
+    const can = st ? !!st[kind] : null;
+    const aspects = STUDIO_ASPECTS[kind];
+    const aspect = aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0];
+    const busy = studioBusy.has(obj.id);
+    const ui = studioUi(obj);
+    const shown = studioShown(obj), runs = shown.slice(0, full ? 700 : 6);
+    const note = can === null ? 'Checking what this server can make…'
+      : can ? `Uses this server's ${kind} model, the one the agent uses. Each ${kind} costs what that model charges.`
+        : (kind === 'video' ? 'No video model is set up on this server. Set one up for the agent, and the studio uses it too.' : (st.why || 'No image model is set up on this server.'));
+    const owner = !businessCtx || businessCtx.owner;
+    const opt = (list, sel) => list.map((v) => `<option value="${escHtml(String(v))}"${String(v) === String(sel) ? ' selected' : ''}>${escHtml(String(v))}</option>`).join('');
+    return `<div class="studio${full ? ' studio-full' : ''}">
+      <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to make">${['image', 'video'].map((k) =>
+        `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.studioKind('${jsStr(obj.id)}','${jsStr(k)}')">${k === 'image' ? 'Image' : 'Video'}</button>`).join('')}</span>
+        <select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select>
+        ${kind === 'video' ? `<select class="ppu-select" aria-label="Resolution" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioRes',this.value)">${opt(STUDIO_RES, obj.studioRes || '720p')}</select>
+          <select class="ppu-select" aria-label="Seconds" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioDur',this.value)">${STUDIO_DUR.map((d) => `<option value="${d}"${d === (obj.studioDur || 5) ? ' selected' : ''}>${d} s</option>`).join('')}</select>` : ''}
+        <select class="ppu-select" aria-label="How many" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioCount',this.value)">${[1, 2, 3, 4].map((n) => `<option value="${n}"${n === (obj.studioCount || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select></div>
+      <textarea class="o-input studio-prompt" id="studio-prompt-${obj.id}" rows="${full ? 4 : 3}" maxlength="2000" placeholder="Describe the ${kind} to make" oninput="AssimilisWorld.studioPrompt('${jsStr(obj.id)}',this.value)">${escHtml(obj.studioPrompt || '')}</textarea>
+      <div class="studio-go"><button class="o-btn go" ${busy || !can ? 'disabled' : ''} onclick="AssimilisWorld.studioMake('${jsStr(obj.id)}')">${busy ? 'Starting…' : `Make the ${kind}`}</button>
+        <span class="o-muted studio-note">${escHtml(note)}</span></div>
+      ${obj.studioError ? `<div class="plug-err">${escHtml(obj.studioError)}</div>` : ''}
+      <div class="book-row studio-scopes"><span class="proj-views" role="tablist" aria-label="Gallery">${STUDIO_SCOPES.map(([k, l]) => `<button class="o-btn${k === ui.scope ? ' on' : ''}" role="tab" aria-selected="${k === ui.scope}" onclick="AssimilisWorld.studioScope('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(l)}</button>`).join('')}</span>
+        <button class="o-btn${ui.selecting ? ' on' : ''}" aria-pressed="${ui.selecting}" onclick="AssimilisWorld.studioSelecting('${jsStr(obj.id)}')">${ui.selecting ? 'Done' : 'Select'}</button></div>
+      ${ui.selecting ? `<div class="book-row studio-selbar"><span class="o-muted">${ui.sel.size} selected · Shift-click picks a range</span>
+        <button class="o-btn" ${ui.sel.size ? '' : 'disabled'} onclick="AssimilisWorld.studioBulk('${jsStr(obj.id)}','download')">⬇ Download</button>
+        <button class="o-btn" ${ui.sel.size ? '' : 'disabled'} onclick="AssimilisWorld.studioBulk('${jsStr(obj.id)}','fav')">★ Favorite</button>
+        <button class="o-btn" ${ui.sel.size ? '' : 'disabled'} onclick="AssimilisWorld.studioBulk('${jsStr(obj.id)}','delete')">Delete</button></div>` : ''}
+      ${studioUndo ? `<div class="book-row studio-undo" role="status"><span>Took ${studioUndo.ids.length} out of the gallery.</span><button class="o-btn" onclick="AssimilisWorld.studioUndoDelete('${jsStr(obj.id)}')">Undo</button></div>` : ''}
+      <div class="studio-masonry">${studioPendingHtml(obj)}${runs.map((r) => studioRunHtml(obj, r)).join('') || (studioPendingHtml(obj) ? '' : `<div class="o-muted">Nothing here yet. Every ${kind} you make stays here.</div>`)}</div>
+      ${!full && shown.length > runs.length ? `<div class="o-muted">${shown.length - runs.length} more in full view.</div>` : ''}
+      ${studioViewHtml(obj)}
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  function studioPoll() {
+    clearTimeout(studioPollTimer);
+    if (!studioJobs.size) return;
+    studioPollTimer = setTimeout(async () => {
+      let r = null;
+      try { r = await assimilisApi('/api/world/studio', { op: 'jobs', ids: [...studioJobs.keys()] }); } catch (_) { r = null; }
+      let finished = false;
+      for (const j of (r && r.jobs) || []) {
+        const x = studioJobs.get(j.id); if (!x) continue;
+        if (['queued', 'running'].includes(j.status) && Date.now() / 1000 - x.job.started < 600) { x.job = { ...x.job, ...j }; continue; }
+        studioJobs.delete(j.id); finished = true;
+        if (j.status === 'done') { const o = getObject(x.objId); if (o && j.run) { o.plugOutput = j.run.url; saveWorld(); } }
+        else if (['timeout', 'lost'].includes(j.status)) toast(j.error || 'That run took too long');
+      }
+      if (finished) await studioLoad(true);
+      studioRedraw();
+      studioPoll();
+    }, 4000);
+  }
+  async function studioStart(obj, body) {
+    studioBusy.add(obj.id);
+    obj.studioError = '';
+    refreshObjectBody(obj.id);
+    try {
+      const r = await assimilisApi('/api/world/studio', { op: 'start', ...body });
+      for (const job of r.jobs || []) studioJobs.set(job.id, { objId: obj.id, job });
+      studioPoll();
+      return true;
+    } catch (e) {
+      obj.studioError = e.message || String(e);
+      return false;
+    } finally {
+      studioBusy.delete(obj.id);
+      refreshObjectBody(obj.id);
+    }
+  }
+  async function studioMake(objId) {
+    const obj = getObject(objId);
+    if (!obj || studioBusy.has(obj.id)) return;
+    const kind = obj.studioKind === 'video' ? 'video' : 'image';
+    const prompt = String(obj.studioPrompt || getPortInputData(obj.id, 'in') || '').trim();
+    if (!prompt) { toast(`Describe the ${kind} first`); return; }
+    const aspects = STUDIO_ASPECTS[kind];
+    const body = { kind, prompt, aspect: aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0], count: obj.studioCount || 1 };
+    if (kind === 'video') Object.assign(body, { resolution: obj.studioRes || '720p', duration: obj.studioDur || 5 });
+    if (await studioStart(obj, body)) saveWorld();
+  }
+  function studioPlace(objId, runId) {
+    const obj = getObject(objId), r = studioRuns.find((x) => x.id === runId);
+    if (!obj || !r || !r.url) return null;
+    const x = obj.x + (obj.w || 420) + 40, y = obj.y;
+    return r.kind === 'video'
+      ? AssimilisWorld.spawnObject('video', x, y, { videoUrl: r.url, title: r.prompt.slice(0, 60) })
+      : AssimilisWorld.spawnObject('image', x, y, { imageUrl: r.url, src: r.url, prompt: r.prompt, aspect: r.aspect || '1:1', title: r.prompt.slice(0, 60) });
+  }
+  async function studioCommitDelete() {
+    const u = studioUndo; if (!u) return;
+    clearTimeout(u.timer); studioUndo = null;
+    try {
+      await assimilisApi('/api/world/studio', { op: 'forget', ids: u.ids });
+      studioRuns = studioRuns.filter((r) => !u.ids.includes(r.id));
+    } catch (e) { toast(e.message || String(e)); }
+    u.ids.forEach((i) => studioHidden.delete(i));
+    studioRedraw();
+  }
+  async function studioForget(objId, runId) {
+    if (studioUndo) await studioCommitDelete();         // one undo at a time: the earlier delete goes through now
+    const ids = Array.isArray(runId) ? runId : [runId];
+    ids.forEach((i) => studioHidden.add(i));
+    studioUis.forEach((ui) => { ids.forEach((i) => ui.sel.delete(i)); if (ids.includes(ui.view)) ui.view = ''; });
+    studioUndo = { ids, timer: setTimeout(studioCommitDelete, 6000) };
+    studioRedraw();
+  }
+  PLUG_NATIVE.studio = {
+    html: studioHtml,
+    report: (obj) => obj.plugOutput || ((studioRuns.find((r) => r.url) || {}).url || ''),
+    mount: (obj) => studioLoad().then(() => refreshObjectBody(obj.id))
+  };
+
+
+  // The SEO checks (Open SEO · assimilated): a site audit with its own crawler, one-page checks, and Lighthouse through
+  // Google's free PageSpeed Insights (/api/world/seo). Keyword, backlink and rank data need a paid source; not here.
+  let seoRuns = [], seoReady = null;
+  const seoBusy = new Set();             // in this page only: never saved with the canvas
+  const SEO_KINDS = [['audit', 'Site audit'], ['page', 'One page'], ['speed', 'Speed'], ['visibility', 'AI answers']];
+  const seoProgress = new Map();         // in this page only: 'Asking 2 of 5…'
+  const SEO_LEVEL = { error: 'Error', warning: 'Warning', notice: 'Notice', high: 'High', medium: 'Medium', low: 'Low' };
+  const SEO_SCORE = { performance: 'Performance', accessibility: 'Accessibility', 'best-practices': 'Best practices', seo: 'SEO' };
+  function seoLoad(force) {
+    if (!seoReady || force) {
+      seoReady = assimilisApi('/api/world/seo', { op: 'history' })
+        .then((h) => { seoRuns = (h && h.runs) || []; }).catch(() => { seoRuns = []; });
+    }
+    return seoReady;
+  }
+  function seoKind(obj) { return SEO_KINDS.some(([k]) => k === obj.seoKind) ? obj.seoKind : 'audit'; }
+  function seoShown(obj) {
+    const kind = seoKind(obj);
+    return seoRuns.find((r) => r.id === obj.seoRunId && r.kind === kind) || seoRuns.find((r) => r.kind === kind) || null;
+  }
+  function seoHost(u) { try { return new URL(u).host; } catch (e) { return String(u || ''); } }
+  function seoLink(u) {
+    const s = String(u || '');
+    return /^https?:\/\//i.test(s) ? `<a href="${escHtml(s)}" target="_blank" rel="noopener noreferrer">${escHtml(s)}</a>` : escHtml(s);
+  }
+  function seoChip(level) {
+    const tone = { high: 'error', medium: 'warning', low: 'notice' }[level] || level;
+    return `<span class="seo-chip seo-l-${['error', 'warning', 'notice'].includes(tone) ? tone : 'notice'}">${escHtml(SEO_LEVEL[level] || String(level))}</span>`;
+  }
+  function seoTone(n, good, fair) { return n >= good ? 'good' : n >= fair ? 'fair' : 'poor'; }
+  function seoAuditHtml(r, full) {
+    const stop = r.stopped === 'time' ? ' Stopped at 40 seconds.' : r.stopped === 'pages' ? ' Stopped at the page limit.' : '';
+    return `<div class="seo-sum"><div class="seo-health seo-${seoTone(Number(r.health), 80, 50)}"><b>${escHtml(String(r.health))}</b><small>health</small></div>
+      <div class="seo-counts"><span class="seo-l-error">${escHtml(String(r.errors))} errors</span> · <span class="seo-l-warning">${escHtml(String(r.warnings))} warnings</span> · <span class="seo-l-notice">${escHtml(String(r.notices))} notices</span>
+      <div class="o-muted">${escHtml(String(r.pages))} pages of ${seoLink(r.url)} in ${escHtml(String(Math.round((r.ms || 0) / 1000)))} s.${escHtml(stop)}</div></div></div>
+      <div class="seo-list">${(r.findings || []).slice(0, full ? 60 : 8).map((f) => `<details class="seo-item"><summary>${seoChip(f.level)} ${escHtml(f.label)} <span class="o-muted">${escHtml(String(f.count))}</span></summary>
+        <div class="o-muted">${escHtml(f.fix)}</div><ul>${(f.pages || []).slice(0, full ? 50 : 10).map((u) => `<li>${seoLink(u)}</li>`).join('')}</ul></details>`).join('')}</div>`;
+  }
+  function seoPageHtml(r, full) {
+    const issues = r.issues || [];
+    const rows = [['Status', r.status], ['Title', r.title], ['Description', r.description], ['H1', (r.h1 || []).join(' · ')],
+      ['Words', r.words], ['Links', r.links ? `${r.links.internal} on this site, ${r.links.external} elsewhere` : ''],
+      ['Images without alt', r.images_no_alt], ['Canonical', r.canonical], ['Language', r.lang]]
+      .filter(([, v]) => v !== undefined && v !== null && v !== '');
+    return `<div class="seo-counts">${seoLink(r.url)}<div class="o-muted">${escHtml(String(issues.length))} things to fix · ${escHtml(String(r.ms))} ms</div></div>
+      <table class="seo-table">${rows.map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(String(v))}</td></tr>`).join('')}</table>
+      <div class="seo-list">${issues.map((f) => `<div class="seo-item">${seoChip(f.level)} ${escHtml(f.label)} <span class="o-muted">${escHtml(f.fix)}</span></div>`).join('')}</div>
+      ${(r.top_words || []).length ? `<div class="seo-words"><b>Words it uses most</b> ${r.top_words.slice(0, full ? 15 : 8).map((w) => `<span class="seo-word">${escHtml(w.word)} <small>${escHtml(String(w.count))}</small></span>`).join('')}</div>` : ''}
+      ${full && (r.top_phrases || []).length ? `<div class="seo-words"><b>Phrases</b> ${r.top_phrases.map((w) => `<span class="seo-word">${escHtml(w.phrase)} <small>${escHtml(String(w.count))}</small></span>`).join('')}</div>` : ''}
+      ${full && (r.h2 || []).length ? `<div class="seo-words"><b>H2 headings</b> ${r.h2.map((h) => `<span class="seo-word">${escHtml(h)}</span>`).join('')}</div>` : ''}`;
+  }
+  function seoSpeedHtml(r, full) {
+    const field = r.field ? ` · real visitors: ${String(r.field).toLowerCase()}` : '';
+    return `<div class="seo-scores">${Object.entries(r.scores || {}).map(([k, v]) => `<div class="seo-health seo-${seoTone(Number(v), 90, 50)}"><b>${escHtml(String(v))}</b><small>${escHtml(SEO_SCORE[k] || k)}</small></div>`).join('')}</div>
+      <div class="o-muted">${seoLink(r.url)} · ${escHtml((r.strategy === 'desktop' ? 'Computer' : 'Phone') + ' · Lighthouse ' + (r.lighthouse || '') + field)}</div>
+      <table class="seo-table">${(r.metrics || []).map((m) => `<tr><th>${escHtml(m.title)}</th><td>${escHtml(m.value)}</td></tr>`).join('')}</table>
+      <div class="seo-list">${(r.failed || []).slice(0, full ? 40 : 8).map((a) => `<details class="seo-item"><summary>${seoChip(a.severity)} ${escHtml(a.title)} <span class="o-muted">${escHtml(a.value || '')}</span></summary><div class="o-muted">${escHtml(a.how || '')}</div></details>`).join('')}</div>`;
+  }
+  function seoList(raw) { return String(raw || '').split(/\n/).map((x) => x.trim()).filter(Boolean); }
+  // AI visibility: how often the World's own model names the brand, against its competitors, and which sites it cites.
+  function seoVisHtml(r, full) {
+    const pc = (v) => (v === null || v === undefined ? '·' : escHtml(String(v)) + '%');
+    const tile = (v, label, good, fair) => `<div class="seo-health seo-${v === null || v === undefined ? 'fair' : seoTone(Number(v), good, fair)}"><b>${pc(v)}</b><small>${escHtml(label)}</small></div>`;
+    const trend = seoRuns.filter((x) => x.kind === 'visibility' && String(x.brand || '').toLowerCase() === String(r.brand || '').toLowerCase()).slice(0, 8).reverse();
+    return `<div class="seo-scores">${tile(r.visibility, 'named in answers', 60, 30)}${tile(r.share, 'share of voice', 40, 20)}
+        <div class="seo-health"><b>${r.avg_position === null || r.avg_position === undefined ? '·' : escHtml(String(r.avg_position))}</b><small>average position</small></div>
+        ${r.cited === null || r.cited === undefined ? '' : tile(r.cited, 'cite your site', 40, 10)}</div>
+      <div class="o-muted">${escHtml(r.brand || '')}${r.domain ? ' · ' + escHtml(r.domain) : ''} · ${escHtml(String(r.asked))} questions · ${escHtml(r.model || "the World's model")}</div>
+      <table class="seo-table"><tr><th>Name</th><th>Named in</th><th>Share</th></tr>${(r.table || []).map((t) => `<tr${t.you ? ' class="seo-you"' : ''}><td>${escHtml(t.name)}</td><td>${pc(t.visibility)}</td><td>${pc(t.share)}</td></tr>`).join('')}</table>
+      ${trend.length > 1 ? `<div class="seo-words"><b>Over time</b> ${trend.map((x) => `<span class="seo-word">${escHtml(new Date((x.at || 0) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }))} <small>${pc(x.visibility)} · ${pc(x.share)}</small></span>`).join('')}</div>` : ''}
+      <div class="seo-list">${(r.answers || []).slice(0, full ? 8 : 4).map((a) => `<details class="seo-item"><summary>${a.mentioned ? `<span class="seo-chip seo-l-notice">#${escHtml(String(a.position))}</span>` : '<span class="seo-chip seo-l-error">Not named</span>'} ${escHtml(a.prompt)}</summary>
+        <div class="o-muted seo-answer">${escHtml(a.excerpt || '')}</div>${(a.cites || []).length ? `<div class="o-muted">Cites ${a.cites.map((c) => escHtml(c)).join(', ')}</div>` : ''}</details>`).join('')}</div>`;
+  }
+  function seoText(r) {
+    if (!r) return '';
+    if (r.kind === 'visibility') {
+      return [`AI visibility of ${r.brand} (${r.model || "the World's model"}): named in ${r.visibility}% of ${r.asked} answers, share of voice ${r.share}%` +
+        (r.avg_position ? `, average position ${r.avg_position}` : '') + (r.cited !== null && r.cited !== undefined ? `, cites ${r.domain} in ${r.cited}%` : '') + '.']
+        .concat((r.table || []).map((t) => `- ${t.name}: named in ${t.visibility}%, share ${t.share}%`)).join('\n');
+    }
+    if (r.kind === 'audit') {
+      return [`Site audit of ${r.url}: health ${r.health}, ${r.pages} pages, ${r.errors} errors, ${r.warnings} warnings, ${r.notices} notices.`]
+        .concat((r.findings || []).slice(0, 20).map((f) => `- ${f.level}: ${f.label} (${f.count}). ${f.fix}`)).join('\n');
+    }
+    if (r.kind === 'page') return [`Page check of ${r.url}: ${(r.issues || []).length} things to fix.`].concat((r.issues || []).map((f) => `- ${f.level}: ${f.label}. ${f.fix}`)).join('\n');
+    return [`Lighthouse (${r.strategy}) for ${r.url}: ` + Object.entries(r.scores || {}).map(([k, v]) => `${k} ${v}`).join(', ')]
+      .concat((r.failed || []).slice(0, 15).map((a) => `- ${a.severity}: ${a.title} ${a.value || ''}`.trim())).join('\n');
+  }
+  function seoHtml(obj, spec, full) {
+    const kind = seoKind(obj), busy = seoBusy.has(obj.id), r = seoShown(obj);
+    const owner = !businessCtx || businessCtx.owner;
+    const earlier = seoRuns.filter((x) => x.kind === kind).slice(0, full ? 20 : 5);
+    const what = { audit: 'Check the site', page: 'Check the page', speed: 'Run Lighthouse', visibility: 'Ask the model' }[kind];
+    const note = { audit: 'Crawls this one site up to the page limit, follows robots.txt and stops at 40 seconds. Nothing is paid for.',
+      page: 'Checks one page: its title, description, headings, links, images and the words it uses most.',
+      speed: "Google's Lighthouse, through the free PageSpeed Insights. The address is sent to Google. Without the owner's free Google key, a shared daily quota can run out.",
+      visibility: "Asks the World's own model the questions a buyer would ask (8 at most), then counts where your name and your competitors' come up and which sites it cites. One model at a time; ask again later to see the trend." }[kind];
+    const pages = String(obj.seoPages || 30), strategy = obj.seoStrategy === 'desktop' ? 'desktop' : 'mobile';
+    const body = r ? (r.kind === 'audit' ? seoAuditHtml(r, full) : r.kind === 'page' ? seoPageHtml(r, full) : r.kind === 'visibility' ? seoVisHtml(r, full) : seoSpeedHtml(r, full)) : '<div class="o-muted">Nothing checked yet.</div>';
+    const label = busy ? (seoProgress.get(obj.id) || 'Checking…') : what;
+    return `<div class="seo${full ? ' seo-full' : ''}">
+      <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to check">${SEO_KINDS.map(([k, label]) =>
+        `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.seoKind('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(label)}</button>`).join('')}</span>
+        ${kind === 'audit' ? `<select class="ppu-select" aria-label="How many pages" onchange="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoPages',this.value)">${['10', '30', '100'].map((n) => `<option value="${n}"${pages === n ? ' selected' : ''}>${n} pages</option>`).join('')}</select>` : ''}
+        ${kind === 'speed' ? `<select class="ppu-select" aria-label="Phone or computer" onchange="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoStrategy',this.value)">${[['mobile', 'Phone'], ['desktop', 'Computer']].map(([v, l]) => `<option value="${v}"${strategy === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
+      ${kind === 'visibility' ? `<div class="seo-vis-in">
+        <input class="o-input" aria-label="Brand or product to look for" placeholder="Your brand or product" value="${escHtml(obj.seoBrand || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoBrand',this.value)">
+        <textarea class="o-input" rows="2" aria-label="Competitors, one per line" placeholder="Competitors, one per line (8 at most)" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoRivals',this.value)">${escHtml(obj.seoRivals || '')}</textarea>
+        <textarea class="o-input" rows="3" aria-label="Questions a buyer would ask, one per line" placeholder="Questions a buyer would ask, one per line" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoPrompts',this.value)">${escHtml(obj.seoPrompts || '')}</textarea></div>` : ''}
+      <div class="seo-go"><input class="o-input" type="url" inputmode="url" aria-label="${kind === 'visibility' ? 'Your site (optional)' : 'Address to check'}" placeholder="${kind === 'visibility' ? 'Your site (optional), example.com' : 'example.com'}" value="${escHtml(obj.seoUrl || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoUrl',this.value)">
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.seoRun('${jsStr(obj.id)}')">${escHtml(label)}</button></div>
+      <div class="o-muted studio-note">${escHtml(note)}</div>
+      ${obj.seoError ? `<div class="plug-err">${escHtml(obj.seoError)}</div>` : ''}
+      <div class="seo-result">${body}</div>
+      ${earlier.length > 1 ? `<div class="seo-earlier"><b>Earlier</b> ${earlier.map((x) => `<span class="seo-past${r && x.id === r.id ? ' on' : ''}"><button class="o-btn" onclick="AssimilisWorld.seoShow('${jsStr(obj.id)}','${jsStr(x.id)}')">${escHtml(seoHost(x.url))} · ${escHtml(new Date((x.at || 0) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</button><button class="o-btn" aria-label="Take out of the list" onclick="AssimilisWorld.seoForget('${jsStr(obj.id)}','${jsStr(x.id)}')">×</button></span>`).join('')}</div>` : ''}
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">Keyword volumes, backlinks and rank tracking need a paid SEO data source, which the original asks for. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function seoRun(objId) {
+    const obj = getObject(objId);
+    if (!obj || seoBusy.has(obj.id)) return;
+    const kind = seoKind(obj);
+    if (kind === 'visibility') return seoVisibility(obj);
+    const url = String(obj.seoUrl || getPortInputData(obj.id, 'in') || '').trim();
+    if (!url) { toast('Give an address to check first'); return; }
+    const body = { op: kind, url };
+    if (kind === 'audit') body.max_pages = Number(obj.seoPages) || 30;
+    if (kind === 'speed') body.strategy = obj.seoStrategy === 'desktop' ? 'desktop' : 'mobile';
+    seoBusy.add(obj.id);
+    obj.seoError = '';
+    refreshObjectBody(obj.id);
+    try {
+      const r = await assimilisApi('/api/world/seo', body);
+      seoRuns.unshift(r.run);
+      obj.seoRunId = r.run.id;
+      obj.plugOutput = seoText(r.run);
+      toast(kind === 'audit' ? `Checked ${r.run.pages} pages: health ${r.run.health}` : kind === 'page' ? `Checked the page: ${r.run.issues.length} things to fix` : 'Lighthouse finished');
+    } catch (e) {
+      obj.seoError = e.message || String(e);
+    } finally {
+      seoBusy.delete(obj.id);
+      refreshObjectBody(obj.id);
+      saveWorld();
+    }
+  }
+  // One question per request, so a long run never waits on one connection; the server scores them all again.
+  async function seoVisibility(obj) {
+    const prompts = seoList(obj.seoPrompts).slice(0, 8);
+    if (!String(obj.seoBrand || '').trim()) { toast('Give the brand or product name to look for'); return; }
+    if (!prompts.length) { toast('Write at least one question a buyer would ask'); return; }
+    const base = { brand: obj.seoBrand, domain: obj.seoUrl || '', competitors: seoList(String(obj.seoRivals || '').replace(/,/g, '\n')) };
+    seoBusy.add(obj.id);
+    obj.seoError = '';
+    const answers = [];
+    try {
+      for (let i = 0; i < prompts.length; i++) {
+        seoProgress.set(obj.id, `Asking ${i + 1} of ${prompts.length}…`);
+        refreshObjectBody(obj.id);
+        const r = await assimilisApi('/api/world/seo', { op: 'ask', ...base, prompt: prompts[i] });
+        answers.push({ prompt: r.answer.prompt, text: r.answer.text });
+      }
+      const r = await assimilisApi('/api/world/seo', { op: 'visibility', ...base, answers });
+      seoRuns.unshift(r.run);
+      obj.seoRunId = r.run.id;
+      obj.plugOutput = seoText(r.run);
+      toast(`Named in ${r.run.visibility}% of the answers`);
+    } catch (e) {
+      obj.seoError = e.message || String(e);
+    } finally {
+      seoBusy.delete(obj.id);
+      seoProgress.delete(obj.id);
+      refreshObjectBody(obj.id);
+      saveWorld();
+    }
+  }
+  async function seoForget(objId, runId) {
+    try {
+      await assimilisApi('/api/world/seo', { op: 'forget', id: runId });
+      seoRuns = seoRuns.filter((r) => r.id !== runId);
+    } catch (e) { toast(e.message || String(e)); }
+    refreshObjectBody(objId);
+  }
+  PLUG_NATIVE.seo = {
+    html: seoHtml,
+    report: (obj) => obj.plugOutput || seoText(seoShown(obj)),
+    mount: (obj) => seoLoad().then(() => refreshObjectBody(obj.id))
+  };
+
+  // Booking pages (Cal.com · assimilated): event types with their own hours and limits, a secret link each where people
+  // book without signing in (/book/<token>, served by the server), and the bookings (/api/world/booking).
+  let bookState = null, bookReady = null;
+  const bookBusy = new Set();            // in this page only: never saved with the canvas
+  const BOOK_DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+  function bookLoad(force) {
+    if (!bookReady || force) {
+      bookReady = assimilisApi('/api/world/booking', { op: 'state' })
+        .then((st) => { bookState = st; }).catch((e) => { bookState = { types: [], upcoming: [], past: [], zones: [], error: e.message || String(e) }; });
+    }
+    return bookReady;
+  }
+  function bookLink(t) { return location.origin + '/book/' + t.token; }
+  function bookRanges(list) { return (list || []).map(([a, b]) => `${a}-${b}`).join(', '); }
+  function bookParseRanges(text) {
+    const s = String(text || '').trim().toLowerCase();
+    if (!s || s === 'off') return [];
+    return s.split(',').map((x) => x.trim()).filter(Boolean).map((x) => x.split('-').map((y) => y.trim()));
+  }
+  function bookWhen(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? String(iso) : d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  function bookEditorHtml(obj, t) {
+    const id = (f) => `book-${f}-${obj.id}`;
+    const num = (f, label, v, max) => `<label class="book-num">${escHtml(label)} <input class="o-input" id="${id(f)}" type="number" min="0" max="${max}" value="${escHtml(String(v))}"></label>`;
+    const zones = (bookState.zones || []).length ? bookState.zones : [t.tz];
+    const over = Object.entries(t.overrides || {}).map(([d, r]) => `${d} ${r.length ? bookRanges(r) : 'off'}`).join('\n');
+    const qs = (t.questions || []).map((q) => q.label + (q.required ? ' *' : '')).join('\n');
+    return `<div class="book-edit">
+      <label>Title <input class="o-input" id="${id('title')}" maxlength="100" value="${escHtml(t.title)}"></label>
+      <label>What it's for <textarea class="o-input" id="${id('description')}" rows="2" maxlength="2000">${escHtml(t.description || '')}</textarea></label>
+      <label>Where (a place, a phone number, or a meeting link shown after booking) <input class="o-input" id="${id('location')}" maxlength="500" value="${escHtml(t.location || '')}"></label>
+      <div class="book-row"><label>Lengths in minutes <input class="o-input" id="${id('lengths')}" value="${escHtml((t.lengths || [30]).join(', '))}"></label>
+        <label>Time zone <select class="ppu-select" id="${id('tz')}">${zones.map((z) => `<option value="${escHtml(z)}"${z === t.tz ? ' selected' : ''}>${escHtml(z)}</option>`).join('')}</select></label></div>
+      <fieldset class="book-hours"><legend>Weekly hours (like 09:00-12:00, 13:00-17:00; empty is a day off)</legend>
+        ${BOOK_DAYS.map(([d, label]) => `<label>${label} <input class="o-input" id="${id('h-' + d)}" value="${escHtml(bookRanges((t.hours || {})[d]))}"></label>`).join('')}</fieldset>
+      <label>Days off and other hours (one a line: 2026-12-25 off, or 2026-12-24 09:00-12:00) <textarea class="o-input" id="${id('overrides')}" rows="2">${escHtml(over)}</textarea></label>
+      <div class="book-row">${num('notice', 'Notice (min)', t.notice, 43200)}${num('window', 'Days ahead', t.window, 365)}${num('interval', 'Step (min, 0 = length)', t.interval, 480)}
+        ${num('before', 'Gap before', t.before, 240)}${num('after', 'Gap after', t.after, 240)}${num('per_day', 'Most a day (0 = any)', t.per_day, 100)}
+        ${num('per_week', 'Most a week', t.per_week, 500)}${num('minutes_day', 'Most minutes a day', t.minutes_day || 0, 1440)}${num('seats', 'Seats per time', t.seats, 500)}</div>
+      <label class="book-check"><input type="checkbox" id="${id('confirm')}"${t.confirm ? ' checked' : ''}> I confirm each booking first</label>
+      <label>Questions to ask (one a line; end with * if it must be answered) <textarea class="o-input" id="${id('questions')}" rows="2">${escHtml(qs)}</textarea></label>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.bookSave('${jsStr(obj.id)}')">Save</button>
+        <button class="o-btn" onclick="AssimilisWorld.bookType('${jsStr(obj.id)}','new_link','${jsStr(t.id)}')">New link (the old one stops)</button>
+        <button class="o-btn" onclick="AssimilisWorld.bookType('${jsStr(obj.id)}','delete_type','${jsStr(t.id)}')">Delete</button></div>
+    </div>`;
+  }
+  function bookRowHtml(obj, b) {
+    const acts = b.status === 'pending'
+      ? `<button class="o-btn go" onclick="AssimilisWorld.bookSet('${jsStr(obj.id)}','${jsStr(b.id)}','confirmed')">Confirm</button><button class="o-btn" onclick="AssimilisWorld.bookSet('${jsStr(obj.id)}','${jsStr(b.id)}','declined')">Decline</button>`
+      : b.status === 'confirmed' ? `<button class="o-btn" onclick="AssimilisWorld.bookSet('${jsStr(obj.id)}','${jsStr(b.id)}','cancelled')">Cancel</button>` : '';
+    const answers = Object.values(b.answers || {}).filter(Boolean);
+    return `<div class="book-booking book-${escHtml(b.status)}"><div><b>${escHtml(bookWhen(b.start))}</b> · ${escHtml(b.title)} · ${escHtml(String(b.length))} min
+      <span class="book-status">${escHtml({ confirmed: 'booked', pending: 'waits for you', declined: 'declined', cancelled: 'cancelled' }[b.status] || b.status)}</span></div>
+      <div class="o-muted">${escHtml(b.name)} · ${escHtml(b.email)}${answers.length ? ' · ' + escHtml(answers.join(' · ')) : ''}</div>
+      ${acts ? `<div class="book-row">${acts}</div>` : ''}</div>`;
+  }
+  function bookHtml(obj, spec, full) {
+    if (!bookState) return '<div class="o-muted">Loading the booking pages…</div>';
+    const owner = !businessCtx || businessCtx.owner;
+    const types = bookState.types || [];
+    const sel = types.find((t) => t.id === obj.bookTypeId) || null;
+    const busy = bookBusy.has(obj.id);
+    const upcoming = (bookState.upcoming || []).filter((b) => b.status !== 'cancelled' && b.status !== 'declined');
+    return `<div class="book${full ? ' book-full' : ''}">
+      ${bookState.error ? `<div class="plug-err">${escHtml(bookState.error)}</div>` : ''}
+      ${obj.bookError ? `<div class="plug-err">${escHtml(obj.bookError)}</div>` : ''}
+      <div class="book-types">${types.map((t) => `<div class="book-type${sel && sel.id === t.id ? ' on' : ''}">
+        <label class="book-check"><input type="checkbox"${t.on ? ' checked' : ''} aria-label="Open for booking" onchange="AssimilisWorld.bookOn('${jsStr(obj.id)}','${jsStr(t.id)}',this.checked)"> <b>${escHtml(t.title)}</b></label>
+        <span class="o-muted">${escHtml((t.lengths || []).join(', '))} min · ${escHtml(t.tz)}</span>
+        <span class="book-row">${t.on ? `<button class="o-btn" onclick="AssimilisWorld.bookCopy('${jsStr(obj.id)}','${jsStr(t.id)}')">Copy link</button><a class="o-btn" href="${escHtml(bookLink(t))}" target="_blank" rel="noopener noreferrer">Open</a>` : '<span class="o-muted">off: the link shows nothing</span>'}
+        <button class="o-btn" onclick="AssimilisWorld.bookPick('${jsStr(obj.id)}','${jsStr(t.id)}')">${sel && sel.id === t.id ? 'Close' : 'Edit'}</button></span></div>`).join('')}
+        <button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.bookType('${jsStr(obj.id)}','new_type','')">+ New event type</button></div>
+      ${sel ? bookEditorHtml(obj, sel) : ''}
+      <div class="book-list"><b>Coming up</b>${upcoming.length ? upcoming.slice(0, full ? 100 : 8).map((b) => bookRowHtml(obj, b)).join('') : '<div class="o-muted">No bookings yet. Share a link, and bookings show here.</div>'}</div>
+      <div class="o-muted studio-note">No email is sent: each booker gets their own link to cancel or move the booking, and a calendar file.</div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function bookCall(obj, body, okMsg) {
+    bookBusy.add(obj.id);
+    obj.bookError = '';
+    try {
+      const r = await assimilisApi('/api/world/booking', body);
+      await bookLoad(true);
+      if (okMsg) toast(okMsg);
+      return r;
+    } catch (e) {
+      obj.bookError = e.message || String(e);
+      return null;
+    } finally {
+      bookBusy.delete(obj.id);
+      refreshObjectBody(obj.id);
+    }
+  }
+  async function bookSave(objId) {
+    const obj = getObject(objId);
+    const t = obj && bookState && (bookState.types || []).find((x) => x.id === obj.bookTypeId);
+    if (!t) return;
+    const v = (f) => { const el = document.getElementById(`book-${f}-${obj.id}`); return el ? el.value : ''; };
+    const overrides = {};
+    for (const line of v('overrides').split('\n').map((x) => x.trim()).filter(Boolean)) {
+      const [d, ...rest] = line.split(/\s+/);
+      overrides[d] = bookParseRanges(rest.join(' '));
+    }
+    const hours = {};
+    for (const [d] of BOOK_DAYS) hours[d] = bookParseRanges(v('h-' + d));
+    const type = {
+      title: v('title'), description: v('description'), location: v('location'), tz: v('tz'), hours, overrides,
+      lengths: v('lengths').split(/[,\s]+/).map(Number).filter((n) => n > 0),
+      notice: Number(v('notice')), window: Number(v('window')), interval: Number(v('interval')), before: Number(v('before')),
+      after: Number(v('after')), per_day: Number(v('per_day')), per_week: Number(v('per_week')), minutes_day: Number(v('minutes_day')), seats: Number(v('seats')),
+      confirm: !!(document.getElementById(`book-confirm-${obj.id}`) || {}).checked,
+      questions: v('questions').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => ({ label: x.replace(/\s*\*$/, ''), required: /\*$/.test(x) }))
+    };
+    await bookCall(obj, { op: 'save_type', id: t.id, type }, 'Saved');
+  }
+  async function bookCopy(objId, typeId) {
+    const t = bookState && (bookState.types || []).find((x) => x.id === typeId);
+    if (!t) return;
+    try { await navigator.clipboard.writeText(bookLink(t)); toast('Link copied'); } catch (e) { toast(bookLink(t)); }
+  }
+  PLUG_NATIVE.booking = {
+    html: bookHtml,
+    report: () => ((bookState && bookState.upcoming) || []).filter((b) => b.status === 'confirmed' || b.status === 'pending')
+      .slice(0, 20).map((b) => `${b.start} ${b.title} (${b.length} min) with ${b.name}, ${b.status}`).join('\n'),
+    mount: (obj) => bookLoad().then(() => refreshObjectBody(obj.id))
+  };
+  // The recorder (Cap · assimilated, our own code): this browser records the screen, the camera or both, and sends the
+  // pieces to webui/api/world_recorder.py. Instant mode sends a piece every 2 s, so the watch link works the moment
+  // recording stops; Studio mode keeps the recording here until it is saved. While recording, the controls sit in a
+  // small dock at the bottom right of the window (outside the card, so redrawing the World never stops a recording).
+  let recState = null;
+  let recReady = null;
+  let recPollTimer = null;
+  const recBusy = new Set();
+  const recLive = { objId: '', rec: null, streams: [], ctx: null, mode: 'instant', vid: '', token: '', seq: 0, queue: Promise.resolve(),
+    chunks: [], started: 0, pausedFor: 0, pausedAt: 0, mime: '', failed: '', dock: null, prompter: null, timer: null };
+  const recShots = new Map();
+  const REC_PIECE = 4 * 1024 * 1024;
+  function recLoad(force) {
+    if (!recReady || force) {
+      recReady = assimilisApi('/api/world/recorder', { op: 'state' })
+        .then((st) => { recState = st; recPoll(); })
+        .catch((e) => { recState = { videos: [], folders: [], error: e.message || String(e) }; });
+    }
+    return recReady;
+  }
+  // While the server is fixing up, captioning or exporting, look again every 3 s and redraw only when something changed.
+  function recPoll() {
+    clearTimeout(recPollTimer);
+    const busy = (recState && recState.videos || []).some((v) => v.state === 'processing' || Object.values(v.jobs || {}).includes('working'));
+    if (!busy) return;
+    recPollTimer = setTimeout(async () => {
+      const before = JSON.stringify(recState.videos);
+      await recLoad(true);
+      if (JSON.stringify(recState.videos) !== before) state.objects.filter((o) => o.pluginId === 'cap').forEach((o) => refreshObjectBody(o.id));
+    }, 3000);
+  }
+  function recUrl(kind, id) { return apiRoot() + 'api/world/recorder/' + kind + '/' + encodeURIComponent(id); }
+  function recLink(v) { return location.origin + '/v/' + v.token; }
+  function recTime(s) {
+    s = Math.max(0, Math.round(Number(s) || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+  }
+  function recCount(n, word) { n = Number(n) || 0; return `${n} ${word}${n === 1 ? '' : 's'}`; }
+  function recSize(b) { b = Number(b) || 0; return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; }
+  function recMime() {
+    if (!window.MediaRecorder) return '';
+    return ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+      .find((m) => MediaRecorder.isTypeSupported(m)) || '';
+  }
+  function recVideo(objId) { const o = getObject(objId); return o && recState ? (recState.videos || []).find((v) => v.id === o.recId) : null; }
+  function recJob(v, name) {
+    const s = (v.jobs || {})[name] || '';
+    return s === 'working' ? '<span class="rec-job">working…</span>' : s.startsWith('error') ? `<span class="rec-job rec-bad">${escHtml(s)}</span>` : '';
+  }
+  function recOptsHtml(obj) {
+    const o = obj.recOpts || {};
+    const id = (f) => `rec-${f}-${obj.id}`;
+    const sel = (f, list, v) => `<select class="o-input" id="${id(f)}">${list.map(([k, label]) => `<option value="${escHtml(k)}"${v === k ? ' selected' : ''}>${escHtml(label)}</option>`).join('')}</select>`;
+    const supported = !!(navigator.mediaDevices && window.MediaRecorder);
+    return `<div class="rec-start">
+      <div class="rec-row">
+        <label>Record ${sel('source', [['screen', 'Screen'], ['both', 'Screen and camera'], ['camera', 'Camera only']], o.source || 'both')}</label>
+        <label>Mode ${sel('mode', [['instant', 'Instant: link ready when you stop'], ['studio', 'Studio: check it before saving']], o.mode || 'instant')}</label>
+      </div>
+      <div class="rec-row">
+        <label class="rec-check"><input type="checkbox" id="${id('mic')}"${o.mic === false ? '' : ' checked'}> Microphone</label>
+        <label class="rec-check"><input type="checkbox" id="${id('sys')}"${o.sys ? ' checked' : ''}> Sound from the screen</label>
+      </div>
+      <details class="rec-prompt"${o.prompt ? ' open' : ''}><summary>Teleprompter</summary>
+        <textarea class="o-input" id="${id('prompt')}" rows="3" placeholder="What you want to say. It scrolls in its own small window while you record.">${escHtml(o.prompt || '')}</textarea></details>
+      <div class="rec-row">
+        <button class="o-btn rec-go" ${supported && !recLive.rec ? '' : 'disabled'} onclick="AssimilisWorld.recStart('${jsStr(obj.id)}')">${svgIcon('video', 13)}Start recording</button>
+        <button class="o-btn" ${supported && !recLive.rec ? '' : 'disabled'} onclick="AssimilisWorld.recShot('${jsStr(obj.id)}')">Screenshot</button>
+        <label class="o-btn rec-file">Add a video or picture<input type="file" accept="video/mp4,video/webm,image/png,image/jpeg" onchange="AssimilisWorld.recImport('${jsStr(obj.id)}',this)"></label>
+      </div>
+      ${supported ? '' : '<div class="o-muted">This browser can\'t record. Chrome, Edge, Firefox and Safari can.</div>'}
+    </div>`;
+  }
+  function recDraftHtml(obj) {
+    const d = obj.recDraft;
+    return `<div class="rec-draft"><b>Your recording (${escHtml(recTime(d.duration))}, ${escHtml(recSize(d.blob.size))}): not saved yet</b>
+      <video class="rec-player" src="${escHtml(d.url)}" controls playsinline></video>
+      <div class="rec-row"><button class="o-btn rec-go" ${recBusy.has(obj.id) ? 'disabled' : ''} onclick="AssimilisWorld.recDraft('${jsStr(obj.id)}','save')">Save to the library</button>
+      <button class="o-btn" onclick="AssimilisWorld.recDraft('${jsStr(obj.id)}','discard')">Throw it away</button></div>
+      <div class="o-muted">Saved recordings can be trimmed, cut, cropped and zoomed afterwards; the original is kept.</div></div>`;
+  }
+  function recShotHtml(obj) {
+    const s = recShots.get(obj.id);
+    const tool = (k, label) => `<button class="o-btn${s.tool === k ? ' on' : ''}" onclick="AssimilisWorld.recShotTool('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(label)}</button>`;
+    setTimeout(() => recShotDraw(obj.id), 0);
+    return `<div class="rec-shot"><div class="rec-row">${tool('box', 'Box')}${tool('arrow', 'Arrow')}${tool('pen', 'Pen')}${tool('text', 'Text')}${tool('crop', 'Crop')}
+      <button class="o-btn" onclick="AssimilisWorld.recShotUndo('${jsStr(obj.id)}')">Undo</button></div>
+      <canvas id="rec-shot-${escHtml(obj.id)}" class="rec-canvas" width="${s.base.width}" height="${s.base.height}"
+        onpointerdown="AssimilisWorld.recShotPointer(event,'${jsStr(obj.id)}','down')" onpointermove="AssimilisWorld.recShotPointer(event,'${jsStr(obj.id)}','move')"
+        onpointerup="AssimilisWorld.recShotPointer(event,'${jsStr(obj.id)}','up')"></canvas>
+      <div class="rec-row"><button class="o-btn rec-go" ${recBusy.has(obj.id) ? 'disabled' : ''} onclick="AssimilisWorld.recShotSave('${jsStr(obj.id)}')">Save to the library</button>
+      <button class="o-btn" onclick="AssimilisWorld.recShotCancel('${jsStr(obj.id)}')">Throw it away</button></div></div>`;
+  }
+  function recRowHtml(obj, v) {
+    const on = obj.recId === v.id;
+    const st = v.stats || {};
+    const thumb = v.kind === 'shot' ? recUrl('file', v.id) : v.has_poster ? recUrl('poster', v.id) : '';
+    return `<button class="rec-item${on ? ' on' : ''}" onclick="AssimilisWorld.recPick('${jsStr(obj.id)}','${jsStr(v.id)}')">
+      ${thumb ? `<img src="${escHtml(thumb)}" alt="" loading="lazy">` : `<span class="rec-thumb">${svgIcon('video', 18)}</span>`}
+      <span class="rec-item-text"><b>${escHtml(v.title)}</b><span class="o-muted">${v.kind === 'shot' ? 'Screenshot' : escHtml(recTime(v.duration))}
+        · ${recCount(st.views, 'view')} · ${recCount((v.comments || []).length, 'comment')}${v.public ? '' : ' · private'}${v.state === 'processing' ? ' · getting it ready…' : ''}</span></span></button>`;
+  }
+  function recEditorHtml(obj, v) {
+    const e = v.edits || {};
+    const id = (f) => `rec-${f}-${obj.id}`;
+    const num = (f, label, val, step, title) => `<label>${escHtml(label)} <input class="o-input" id="${id(f)}" type="number" step="${step}" min="0" value="${escHtml(val === undefined || val === null ? '' : String(val))}"${title ? ` title="${escHtml(title)}"` : ''}></label>`;
+    const now = (f) => `<button class="o-btn" title="Use the player's time" onclick="AssimilisWorld.recNow('${jsStr(obj.id)}','${jsStr(f)}')">Now</button>`;
+    const crop = e.crop || [0, 0, 1, 1];
+    const bg = e.bg || {};
+    const pct = (x) => Math.round(Number(x) * 100);
+    return `<details class="rec-edit"${obj.recEditOpen ? ' open' : ''} ontoggle="AssimilisWorld.recEditOpen('${jsStr(obj.id)}',this.open)"><summary>Edit: trim, cut, crop, background, zoom</summary>
+      <div class="rec-row">${num('t0', 'Start at (s)', e.trim ? e.trim[0] : '', '0.1')}${now('t0')}${num('t1', 'End at (s)', e.trim ? e.trim[1] : '', '0.1')}${now('t1')}</div>
+      <label>Cut out (one per line: from-to in seconds)<textarea class="o-input" id="${id('cuts')}" rows="2" placeholder="12.5-18">${escHtml((e.cuts || []).map(([a, b]) => `${a}-${b}`).join('\n'))}</textarea></label>
+      <div class="rec-row"><button class="o-btn" id="${id('markbtn')}" onclick="AssimilisWorld.recMark('${jsStr(obj.id)}')">Mark a cut from here</button></div>
+      <div class="rec-row">${num('cx', 'Crop left %', pct(crop[0]), '1')}${num('cy', 'top %', pct(crop[1]), '1')}${num('cw', 'width %', pct(crop[2]), '1')}${num('ch', 'height %', pct(crop[3]), '1')}</div>
+      <div class="rec-row"><label>Background <select class="o-input" id="${id('bg')}"><option value="">None</option>${(recState.backgrounds || []).map((b) => `<option value="${escHtml(b)}"${bg.colour === b ? ' selected' : ''}>${escHtml(b)}</option>`).join('')}</select></label>
+        ${num('pad', 'Padding %', bg.pad ? pct(bg.pad) : 8, '1')}</div>
+      <label>Zooms (one per line: from-to factor x% y%)<textarea class="o-input" id="${id('zooms')}" rows="2" placeholder="5-9 2 50 50">${escHtml((e.zooms || []).map((z) => `${z.at[0]}-${z.at[1]} ${z.z} ${pct(z.x)} ${pct(z.y)}`).join('\n'))}</textarea></label>
+      <div class="rec-row"><button class="o-btn" onclick="AssimilisWorld.recZoomHere('${jsStr(obj.id)}')">Zoom in here for 3 s</button>
+        <button class="o-btn rec-go" ${recBusy.has(obj.id) ? 'disabled' : ''} onclick="AssimilisWorld.recSaveEdits('${jsStr(obj.id)}')">Save the edits</button></div>
+      <div class="o-muted">Trim and cuts apply at once, here and on the watch page. Crop, background and zoom show in an MP4 export, which the watch page then plays.</div>
+    </details>`;
+  }
+  function recDetailHtml(obj, v) {
+    const id = (f) => `rec-${f}-${obj.id}`;
+    const ff = recState.ffmpeg;
+    const st = v.stats || {};
+    const ex = v.exports || {};
+    const exp = (fmt, label) => {
+      const e = ex[fmt];
+      const job = recJob(v, 'export_' + fmt);
+      return `<span class="rec-exp"><button class="o-btn" ${ff && v.state === 'ready' && !(v.jobs || {})['export_' + fmt]?.startsWith('working') ? '' : 'disabled'} onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','export','${jsStr(fmt)}')">${e ? 'Export ' + label + ' again' : 'Export ' + label}</button>
+        ${e ? `<a class="o-btn" href="${escHtml(recUrl(fmt, v.id))}" download>Download ${escHtml(label)} (${escHtml(recSize(e.bytes))})</a>${e.current ? '' : '<span class="o-muted">older than the edits</span>'}
+        <button class="o-btn" onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','forget_export','${jsStr(fmt)}')">Remove</button>` : ''}${job}</span>`;
+    };
+    const crop = (v.edits || {}).crop;
+    const media = v.kind === 'shot' ? `<img class="rec-player" src="${escHtml(recUrl('file', v.id))}" alt="${escHtml(v.title)}">`
+      : `<div class="rec-stage"><video class="rec-player" id="${id('player')}" src="${escHtml(recUrl('file', v.id))}" controls playsinline preload="metadata"
+          ${v.has_poster ? `poster="${escHtml(recUrl('poster', v.id))}"` : ''} ontimeupdate="AssimilisWorld.recTick('${jsStr(obj.id)}')">
+          ${(v.transcript || []).length ? `<track kind="captions" srclang="en" label="Captions" src="${escHtml(recUrl('vtt', v.id))}" default>` : ''}</video>
+          ${crop ? `<span class="rec-crop" style="left:${crop[0] * 100}%;top:${crop[1] * 100}%;width:${crop[2] * 100}%;height:${crop[3] * 100}%" title="The crop"></span>` : ''}</div>`;
+    const ai = v.ai || {};
+    const embed = `<iframe src="${recLink(v)}?embed=1" width="640" height="360" style="border:0" allowfullscreen></iframe>`;
+    return `<div class="rec-detail">
+      ${media}
+      <div class="rec-row"><input class="o-input rec-title" id="${id('title')}" value="${escHtml(v.title)}" aria-label="Title">
+        <select class="o-input" id="${id('folder')}" aria-label="Folder"><option value="">No folder</option>${(recState.folders || []).map((f) => `<option${v.folder === f ? ' selected' : ''}>${escHtml(f)}</option>`).join('')}</select>
+        <button class="o-btn" onclick="AssimilisWorld.recSaveInfo('${jsStr(obj.id)}')">Save</button></div>
+      <textarea class="o-input" id="${id('desc')}" rows="2" placeholder="A description for the watch page">${escHtml(v.description || '')}</textarea>
+      <div class="rec-share">
+        <label class="rec-check"><input type="checkbox"${v.public ? ' checked' : ''} onchange="AssimilisWorld.recSet('${jsStr(obj.id)}','public',this.checked)"> Anyone with the link can watch</label>
+        ${v.public ? `<div class="rec-row"><code class="rec-link">${escHtml(recLink(v))}</code>
+          <button class="o-btn" onclick="AssimilisWorld.recCopy('${jsStr(recLink(v))}','Link copied')">Copy link</button>
+          <a class="o-btn" href="${escHtml(recLink(v))}" target="_blank" rel="noopener noreferrer">Open</a>
+          <button class="o-btn" onclick="AssimilisWorld.recCopy('${jsStr(embed)}','Embed code copied')">Copy embed code</button>
+          <button class="o-btn" onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','new_link','')">New link</button></div>` : '<div class="o-muted">Private: the link shows nothing.</div>'}
+        <div class="rec-row"><label class="rec-check"><input type="checkbox"${v.comments_on ? ' checked' : ''} onchange="AssimilisWorld.recSet('${jsStr(obj.id)}','comments_on',this.checked)"> Comments</label>
+          <label class="rec-check"><input type="checkbox"${v.downloads ? ' checked' : ''} onchange="AssimilisWorld.recSet('${jsStr(obj.id)}','downloads',this.checked)"> Viewers can download the MP4</label></div>
+        <div class="rec-row"><input class="o-input" id="${id('pw')}" type="password" autocomplete="new-password" placeholder="${v.has_password ? 'A password is set' : 'Password (optional)'}" aria-label="Password">
+          <button class="o-btn" onclick="AssimilisWorld.recPassword('${jsStr(obj.id)}',true)">Set password</button>
+          ${v.has_password ? `<button class="o-btn" onclick="AssimilisWorld.recPassword('${jsStr(obj.id)}',false)">Remove it</button>` : ''}</div>
+      </div>
+      ${v.kind === 'video' ? recEditorHtml(obj, v) : ''}
+      ${v.kind === 'video' ? `<div class="rec-row rec-exports">${exp('mp4', 'MP4')}${exp('gif', 'GIF')}</div>
+      <div class="rec-row"><button class="o-btn" ${ff && v.state === 'ready' ? '' : 'disabled'} onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','transcribe','')">${(v.transcript || []).length ? 'Make the captions again' : 'Make captions'}</button>${recJob(v, 'transcribe')}
+        <button class="o-btn" ${(v.transcript || []).length ? '' : 'disabled'} onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','ai','')">Write a title, summary and chapters</button>${recJob(v, 'ai')}</div>
+      ${ff ? '' : '<div class="o-muted">Exports, captions and fixing the length of browser recordings need ffmpeg on the server.</div>'}` : ''}
+      ${ai.title || ai.summary ? `<div class="rec-ai">${ai.title ? `<div><b>${escHtml(ai.title)}</b> <button class="o-btn" onclick="AssimilisWorld.recUseTitle('${jsStr(obj.id)}')">Use this title</button></div>` : ''}
+        ${ai.summary ? `<p>${escHtml(ai.summary)}</p>` : ''}${(ai.chapters || []).map((c) => `<button class="o-btn" onclick="AssimilisWorld.recSeek('${jsStr(obj.id)}',${Number(c.at) || 0})">${escHtml(recTime(c.at))} ${escHtml(c.title)}</button>`).join('')}</div>` : ''}
+      <div class="o-muted">${recCount(st.views, 'view')} · ${recCount(st.viewers, 'viewer')}${st.watched_pct === null || st.watched_pct === undefined ? '' : ` · watched ${Number(st.watched_pct)}% on average`}
+        ${Object.entries(v.reactions || {}).map(([r, n]) => ` · ${escHtml(r)} ${Number(n) || 0}`).join('')} · ${escHtml(recSize(v.bytes))}</div>
+      <div class="rec-comments"><b>Comments</b>${(v.comments || []).length ? v.comments.slice().reverse().map((c) => `<div class="rec-comment"><b>${escHtml(c.name)}</b>
+        ${c.at === null || c.at === undefined ? '' : `<button class="o-btn" onclick="AssimilisWorld.recSeek('${jsStr(obj.id)}',${Number(c.at) || 0})">${escHtml(recTime(c.at))}</button>`}
+        <span>${escHtml(c.text)}</span><button class="o-btn" aria-label="Delete this comment" onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','delete_comment','${jsStr(c.id)}')">Delete</button></div>`).join('') : '<div class="o-muted">None yet.</div>'}</div>
+      <div class="rec-row"><button class="o-btn" onclick="AssimilisWorld.recAct('${jsStr(obj.id)}','delete','')">Delete this recording</button></div>
+    </div>`;
+  }
+  function recHtml(obj, spec, full) {
+    if (!recState) return '<div class="o-muted">Loading the recorder…</div>';
+    const owner = !businessCtx || businessCtx.owner;
+    const vids = (recState.videos || []).filter((v) => !obj.recFolder || v.folder === obj.recFolder);
+    const v = recVideo(obj.id);
+    const live = recLive.rec && recLive.objId === obj.id;
+    return `<div class="rec${full ? ' rec-full' : ''}">
+      ${recState.error ? `<div class="plug-err">${escHtml(recState.error)}</div>` : ''}
+      ${obj.recError ? `<div class="plug-err">${escHtml(obj.recError)}</div>` : ''}
+      ${live ? `<div class="rec-live-note"><b>Recording.</b> The controls are at the bottom right of this window.${recLive.mode === 'instant' && recLive.token ? ` The link will be <code>${escHtml(location.origin + '/v/' + recLive.token)}</code>.` : ''}</div>`
+        : recShots.has(obj.id) ? recShotHtml(obj) : obj.recDraft ? recDraftHtml(obj) : recOptsHtml(obj)}
+      <div class="rec-lib">
+        <div class="rec-row"><b>Library</b><select class="o-input" aria-label="Show a folder" onchange="AssimilisWorld.recFolder('${jsStr(obj.id)}',this.value)"><option value="">Everything (${(recState.videos || []).length})</option>
+          ${(recState.folders || []).map((f) => `<option${obj.recFolder === f ? ' selected' : ''}>${escHtml(f)}</option>`).join('')}</select>
+          <button class="o-btn" onclick="AssimilisWorld.recFolders('${jsStr(obj.id)}')">Folders…</button></div>
+        <div class="rec-list">${vids.length ? vids.slice(0, full ? 500 : 30).map((x) => recRowHtml(obj, x)).join('') : '<div class="o-muted">No recordings yet. Record one, and its watch link shows here.</div>'}</div>
+      </div>
+      ${v ? recDetailHtml(obj, v) : ''}
+      <div class="o-muted studio-note">${escHtml(recSize(recState.used))} of ${escHtml(recSize(recState.max_total))} used. Recordings stay on this server.</div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function recCall(obj, body, okMsg) {
+    recBusy.add(obj.id);
+    obj.recError = '';
+    try {
+      const r = await assimilisApi('/api/world/recorder', body);
+      await recLoad(true);
+      if (okMsg) toast(okMsg);
+      return r;
+    } catch (e) {
+      obj.recError = e.message || String(e);
+      return null;
+    } finally {
+      recBusy.delete(obj.id);
+      refreshObjectBody(obj.id);
+    }
+  }
+  // One piece to the server, tried three times. Pieces go one after another, in order.
+  async function recPut(vid, seq, blob) {
+    let last = null;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const csrf = await ensureCsrfToken(false);
+        const res = await fetch(apiRoot() + 'api/world/recorder/chunk?id=' + encodeURIComponent(vid) + '&seq=' + seq, {
+          method: 'POST', credentials: 'include', body: blob,
+          headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, csrf ? { 'X-Hermes-CSRF-Token': csrf } : {})
+        });
+        const r = await res.json().catch(() => ({}));
+        if (res.ok) return r;
+        last = new Error(r.error || ('HTTP ' + res.status));
+        if (res.status === 400 || res.status === 413) break;
+      } catch (e) { last = e; }
+      await new Promise((ok) => setTimeout(ok, 800 * (i + 1)));
+    }
+    throw last || new Error('The upload failed');
+  }
+  async function recUpload(blob, mime, title, duration, poster) {
+    const r = await assimilisApi('/api/world/recorder', { op: 'new', mime, title });
+    const vid = r.video.id;
+    for (let i = 0, seq = 0; i < blob.size; i += REC_PIECE, seq++) await recPut(vid, seq, blob.slice(i, i + REC_PIECE));
+    const f = await assimilisApi('/api/world/recorder', { op: 'finish', id: vid, duration, poster });
+    return f.video;
+  }
+  function recPoster(el) {
+    try {
+      if (!el || !el.videoWidth) return '';
+      const c = document.createElement('canvas');
+      const scale = Math.min(1, 640 / el.videoWidth);
+      c.width = Math.round(el.videoWidth * scale); c.height = Math.round(el.videoHeight * scale);
+      c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.8);
+    } catch (e) { return ''; }
+  }
+  function recElapsed() {
+    if (!recLive.started) return 0;
+    const paused = recLive.pausedFor + (recLive.pausedAt ? Date.now() - recLive.pausedAt : 0);
+    return Math.max(0, (Date.now() - recLive.started - paused) / 1000);
+  }
+  function recStopStreams() {
+    recLive.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+    recLive.streams = [];
+    if (recLive.ctx) { try { recLive.ctx.close(); } catch (e) { /* already closed */ } recLive.ctx = null; }
+    if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+    if (recLive.prompter) { try { recLive.prompter.close(); } catch (e) { /* closed by the user */ } recLive.prompter = null; }
+    clearInterval(recLive.timer);
+    if (recLive.dock) { recLive.dock.remove(); recLive.dock = null; }
+  }
+  // The dock: timer, pause, stop, the camera bubble and the teleprompter. It lives on the page, not in the card.
+  function recDock(live, cam, prompt) {
+    const dock = document.createElement('div');
+    dock.className = 'rec-dock';
+    dock.setAttribute('role', 'region');
+    dock.setAttribute('aria-label', 'Recording');
+    dock.innerHTML = `<div class="rec-dock-row"><span class="rec-dot" aria-hidden="true"></span><b class="rec-dock-time" aria-live="off">0:00</b><span class="rec-dock-state">Recording</span></div>
+      <video class="rec-dock-view" muted playsinline autoplay aria-label="What is being recorded"></video>
+      ${cam ? '<video class="rec-dock-cam" muted playsinline autoplay aria-label="Your camera"></video>' : ''}
+      <div class="rec-dock-row"><button class="o-btn" data-a="pause">Pause</button><button class="o-btn rec-go" data-a="stop">Stop</button><button class="o-btn" data-a="cancel">Cancel</button></div>
+      <div class="rec-dock-row">${cam && document.pictureInPictureEnabled ? '<button class="o-btn" data-a="float">Float the camera</button>' : ''}${prompt ? '<button class="o-btn" data-a="prompt">Teleprompter</button>' : ''}</div>`;
+    dock.querySelector('.rec-dock-view').srcObject = live;
+    if (cam) dock.querySelector('.rec-dock-cam').srcObject = cam;
+    dock.addEventListener('click', (e) => {
+      const a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+      if (a === 'pause') recPause();
+      else if (a === 'stop') recStop(false);
+      else if (a === 'cancel') recStop(true);
+      else if (a === 'float') dock.querySelector('.rec-dock-cam').requestPictureInPicture().catch((err) => toast('The camera can\'t float: ' + (err.message || err)));
+      else if (a === 'prompt') recPrompter(prompt);
+    });
+    document.body.appendChild(dock);
+    return dock;
+  }
+  // The teleprompter scrolls in a small window of its own (Document Picture-in-Picture), or in the dock without it.
+  // A full-screen recording shows that window too; record a window or a tab to keep it out.
+  async function recPrompter(text) {
+    const make = (doc) => {
+      const box = doc.createElement('div');
+      box.style.cssText = 'height:100%;overflow:auto;padding:16px;font:22px/1.5 system-ui,sans-serif;white-space:pre-wrap';
+      box.textContent = text;
+      doc.body.style.margin = '0';
+      doc.body.appendChild(box);
+      let speed = 1;
+      const tick = setInterval(() => { box.scrollTop += speed; }, 60);
+      box.addEventListener('click', () => { speed = speed ? 0 : 1; });
+      return tick;
+    };
+    if (window.documentPictureInPicture) {
+      try {
+        const w = await window.documentPictureInPicture.requestWindow({ width: 420, height: 260 });
+        recLive.prompter = w;
+        make(w.document);
+        return;
+      } catch (e) { /* fall back to the dock */ }
+    }
+    if (recLive.dock && !recLive.dock.querySelector('.rec-prompter')) {
+      const holder = document.createElement('div');
+      holder.className = 'rec-prompter';
+      recLive.dock.appendChild(holder);
+      make({ createElement: (t) => document.createElement(t), body: holder });
+    }
+  }
+  function recPause() {
+    const r = recLive.rec; if (!r || !recLive.dock) return;
+    const btn = recLive.dock.querySelector('[data-a=pause]');
+    if (r.state === 'recording') { r.pause(); recLive.pausedAt = Date.now(); btn.textContent = 'Resume'; recLive.dock.querySelector('.rec-dock-state').textContent = 'Paused'; }
+    else if (r.state === 'paused') { r.resume(); recLive.pausedFor += Date.now() - recLive.pausedAt; recLive.pausedAt = 0; btn.textContent = 'Pause'; recLive.dock.querySelector('.rec-dock-state').textContent = 'Recording'; }
+  }
+  function recStop(cancel) {
+    const r = recLive.rec; if (!r) return;
+    recLive.cancel = !!cancel;
+    recLive.poster = recPoster(recLive.dock && recLive.dock.querySelector('.rec-dock-view'));
+    if (recLive.pausedAt) { recLive.pausedFor += Date.now() - recLive.pausedAt; recLive.pausedAt = 0; }
+    recLive.duration = recElapsed();
+    if (r.state !== 'inactive') r.stop();
+  }
+  async function recStopped() {
+    const obj = getObject(recLive.objId);
+    const { mode, vid, chunks, duration, poster, cancel } = recLive;
+    recStopStreams();
+    recLive.rec = null;
+    if (!obj) return;
+    try {
+      if (mode === 'instant') {
+        await recLive.queue;
+        if (recLive.failed) throw new Error(recLive.failed);
+        if (cancel) { await assimilisApi('/api/world/recorder', { op: 'delete', id: vid }); toast('Recording thrown away'); }
+        else {
+          const f = await assimilisApi('/api/world/recorder', { op: 'finish', id: vid, duration, poster });
+          obj.recId = f.video.id;
+          try { await navigator.clipboard.writeText(recLink(f.video)); toast('Done: the link is copied'); } catch (e) { toast('Done: the link is ready'); }
+        }
+      } else if (!cancel) {
+        const blob = new Blob(chunks, { type: (recLive.mime || 'video/webm').split(';')[0] });
+        obj.recDraft = { blob, url: URL.createObjectURL(blob), duration, poster, mime: blob.type };
+      }
+    } catch (e) {
+      obj.recError = 'The recording could not be saved: ' + (e.message || String(e));
+    }
+    recLive.chunks = [];
+    await recLoad(true);
+    refreshObjectBody(obj.id);
+    saveWorld();
+  }
+  async function recStart(objId) {
+    const obj = getObject(objId);
+    if (!obj || recLive.rec) return;
+    const el = (f) => document.getElementById(`rec-${f}-${objId}`);
+    const opts = { source: el('source').value, mode: el('mode').value, mic: el('mic').checked, sys: el('sys').checked, prompt: el('prompt').value.slice(0, 20000) };
+    obj.recOpts = opts; obj.recError = ''; saveWorld();
+    const md = navigator.mediaDevices;
+    const mime = recMime();
+    if (!md || !mime) { obj.recError = 'This browser can\'t record video.'; refreshObjectBody(objId); return; }
+    const streams = [];
+    try {
+      let screen = null, cam = null, mic = null;
+      if (opts.source !== 'camera') { screen = await md.getDisplayMedia({ video: { frameRate: 30 }, audio: opts.sys }); streams.push(screen); }
+      if (opts.source !== 'screen') { cam = await md.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); streams.push(cam); }
+      if (opts.mic) { mic = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); streams.push(mic); }
+      const video = (screen || cam).getVideoTracks()[0];
+      const sounds = [...(screen ? screen.getAudioTracks() : []), ...(mic ? mic.getAudioTracks() : [])];
+      let audio = sounds;
+      if (sounds.length > 1) {
+        const ctx = new AudioContext();
+        const dest = ctx.createMediaStreamDestination();
+        sounds.forEach((t) => ctx.createMediaStreamSource(new MediaStream([t])).connect(dest));
+        recLive.ctx = ctx;
+        audio = dest.stream.getAudioTracks();
+      }
+      const live = new MediaStream([video, ...audio]);
+      const rec = new MediaRecorder(live, { mimeType: mime, videoBitsPerSecond: 2500000 });
+      Object.assign(recLive, { objId, rec, streams, mode: opts.mode, vid: '', token: '', seq: 0, queue: Promise.resolve(), chunks: [], failed: '',
+        started: 0, pausedFor: 0, pausedAt: 0, mime: rec.mimeType || mime, cancel: false });
+      if (opts.mode === 'instant') {
+        const r = await assimilisApi('/api/world/recorder', { op: 'new', mime: recLive.mime });
+        recLive.vid = r.video.id; recLive.token = r.video.token;
+      }
+      rec.ondataavailable = (e) => {
+        if (!e.data || !e.data.size) return;
+        if (recLive.mode !== 'instant') { recLive.chunks.push(e.data); return; }
+        const seq = recLive.seq++;
+        recLive.queue = recLive.queue.then(() => recLive.failed ? null : recPut(recLive.vid, seq, e.data)).catch((err) => { recLive.failed = err.message || String(err); });
+      };
+      rec.onstop = () => recStopped();
+      video.addEventListener('ended', () => recStop(false));   // the browser's own "Stop sharing"
+      recLive.dock = recDock(live, screen && cam ? cam : null, opts.prompt.trim());
+      recLive.started = Date.now();
+      rec.start(2000);
+      recLive.timer = setInterval(() => {
+        const t = recLive.dock && recLive.dock.querySelector('.rec-dock-time');
+        if (t) t.textContent = recTime(recElapsed());
+        if (recLive.failed && recLive.dock) recLive.dock.querySelector('.rec-dock-state').textContent = 'Upload problem: ' + recLive.failed;
+      }, 500);
+    } catch (e) {
+      streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+      recStopStreams();
+      recLive.rec = null;
+      obj.recError = e && e.name === 'NotAllowedError' ? 'Recording was not allowed: the browser or you said no.' : 'Recording did not start: ' + (e.message || String(e));
+    }
+    refreshObjectBody(objId);
+  }
+  // Screenshots: one frame of the screen, then boxes, arrows, a pen, text and a crop, saved as a PNG.
+  async function recShot(objId) {
+    const obj = getObject(objId);
+    if (!obj || !navigator.mediaDevices) return;
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.srcObject = stream;
+      await v.play();
+      await new Promise((ok) => (v.videoWidth ? ok() : v.addEventListener('loadeddata', ok, { once: true })));
+      const base = document.createElement('canvas');
+      base.width = v.videoWidth; base.height = v.videoHeight;
+      base.getContext('2d').drawImage(v, 0, 0);
+      recShots.set(objId, { base, ops: [], tool: 'box', drag: null, crop: null });
+    } catch (e) {
+      obj.recError = e && e.name === 'NotAllowedError' ? 'The screenshot was not allowed.' : 'The screenshot did not work: ' + (e.message || String(e));
+    } finally {
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+    }
+    refreshObjectBody(objId);
+  }
+  function recInk() {
+    return getComputedStyle(document.documentElement).getPropertyValue('--as-brand-magenta').trim() || 'magenta';
+  }
+  function recShotDraw(objId) {
+    const s = recShots.get(objId);
+    const c = document.getElementById('rec-shot-' + objId);
+    if (!s || !c) return;
+    const g = c.getContext('2d');
+    g.drawImage(s.base, 0, 0);
+    const ink = recInk();
+    const lw = Math.max(3, Math.round(s.base.width / 400));
+    g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round';
+    const ops = s.drag && s.drag.op ? [...s.ops, s.drag.op] : s.ops;
+    ops.forEach((o) => {
+      const [a, b] = [o.pts[0], o.pts[o.pts.length - 1]];
+      if (o.t === 'box') g.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+      else if (o.t === 'pen') { g.beginPath(); o.pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke(); }
+      else if (o.t === 'arrow') {
+        const ang = Math.atan2(b.y - a.y, b.x - a.x), head = lw * 5;
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y);
+        g.lineTo(b.x - head * Math.cos(ang - 0.45), b.y - head * Math.sin(ang - 0.45));
+        g.moveTo(b.x, b.y); g.lineTo(b.x - head * Math.cos(ang + 0.45), b.y - head * Math.sin(ang + 0.45)); g.stroke();
+      } else if (o.t === 'text') { g.font = `bold ${lw * 8}px system-ui, sans-serif`; g.fillText(o.text, a.x, a.y); }
+    });
+    const cr = s.drag && s.drag.crop ? s.drag.crop : s.crop;
+    if (cr) { g.setLineDash([lw * 3, lw * 2]); g.strokeRect(cr.x, cr.y, cr.w, cr.h); g.setLineDash([]); }
+  }
+  function recShotPoint(e, c) {
+    const r = c.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height };
+  }
+  function recShotPointer(e, objId, kind) {
+    const s = recShots.get(objId);
+    const c = e.currentTarget;
+    if (!s || !c) return;
+    e.preventDefault();
+    const p = recShotPoint(e, c);
+    if (kind === 'down') {
+      c.setPointerCapture(e.pointerId);
+      if (s.tool === 'text') {
+        const text = (window.prompt('Text to add') || '').slice(0, 200);
+        if (text) s.ops.push({ t: 'text', pts: [p], text });
+        recShotDraw(objId);
+        return;
+      }
+      s.drag = s.tool === 'crop' ? { start: p, crop: { x: p.x, y: p.y, w: 0, h: 0 } } : { op: { t: s.tool, pts: [p, p] } };
+    } else if (kind === 'move' && s.drag) {
+      if (s.drag.crop) s.drag.crop = { x: Math.min(p.x, s.drag.start.x), y: Math.min(p.y, s.drag.start.y), w: Math.abs(p.x - s.drag.start.x), h: Math.abs(p.y - s.drag.start.y) };
+      else if (s.drag.op.t === 'pen') s.drag.op.pts.push(p);
+      else s.drag.op.pts[1] = p;
+    } else if (kind === 'up' && s.drag) {
+      if (s.drag.crop) { if (s.drag.crop.w > 8 && s.drag.crop.h > 8) s.crop = s.drag.crop; }
+      else s.ops.push(s.drag.op);
+      s.drag = null;
+    }
+    recShotDraw(objId);
+  }
+  async function recShotSave(objId) {
+    const obj = getObject(objId);
+    const s = recShots.get(objId);
+    const c = document.getElementById('rec-shot-' + objId);
+    if (!obj || !s || !c) return;
+    const saved = s.crop; s.crop = null; recShotDraw(objId); s.crop = saved;
+    let out = c;
+    if (s.crop) {
+      out = document.createElement('canvas');
+      out.width = Math.round(s.crop.w); out.height = Math.round(s.crop.h);
+      out.getContext('2d').drawImage(c, s.crop.x, s.crop.y, s.crop.w, s.crop.h, 0, 0, out.width, out.height);
+    }
+    recBusy.add(objId); refreshObjectBody(objId);
+    try {
+      const blob = await new Promise((ok) => out.toBlob(ok, 'image/png'));
+      const v = await recUpload(blob, 'image/png', '', 0, '');
+      recShots.delete(objId);
+      obj.recId = v.id;
+      toast('Screenshot saved');
+    } catch (e) { obj.recError = 'The screenshot could not be saved: ' + (e.message || String(e)); }
+    recBusy.delete(objId);
+    await recLoad(true);
+    refreshObjectBody(objId); saveWorld();
+  }
+  async function recImport(objId, input) {
+    const obj = getObject(objId);
+    const file = input && input.files && input.files[0];
+    if (!obj || !file) return;
+    if (file.size > ((recState && recState.max_video) || 2147483648)) { obj.recError = 'That file is bigger than the limit for one recording.'; refreshObjectBody(objId); return; }
+    recBusy.add(objId); obj.recError = ''; refreshObjectBody(objId);
+    try {
+      const v = await recUpload(file, file.type, file.name.replace(/\.[^.]+$/, '').slice(0, 120), 0, '');
+      obj.recId = v.id;
+      toast('Added to the library');
+    } catch (e) { obj.recError = 'That file could not be added: ' + (e.message || String(e)); }
+    recBusy.delete(objId);
+    await recLoad(true);
+    refreshObjectBody(objId); saveWorld();
+  }
+  async function recDraftAct(objId, act) {
+    const obj = getObject(objId);
+    const d = obj && obj.recDraft;
+    if (!d) return;
+    if (act === 'save') {
+      recBusy.add(objId); refreshObjectBody(objId);
+      try { const v = await recUpload(d.blob, d.mime, '', d.duration, d.poster); obj.recId = v.id; toast('Saved'); }
+      catch (e) { obj.recError = 'The recording could not be saved: ' + (e.message || String(e)); recBusy.delete(objId); refreshObjectBody(objId); return; }
+      recBusy.delete(objId);
+    }
+    URL.revokeObjectURL(d.url);
+    obj.recDraft = null;
+    await recLoad(true);
+    refreshObjectBody(objId); saveWorld();
+  }
+  function recParsePairs(text) {
+    return String(text || '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).map((x) => x.split('-').map((y) => parseFloat(y)))
+      .filter((p) => p.length === 2 && p.every((n) => isFinite(n)));
+  }
+  function recReadEdits(obj) {
+    const el = (f) => document.getElementById(`rec-${f}-${obj.id}`);
+    const n = (f) => { const x = parseFloat(el(f) ? el(f).value : ''); return isFinite(x) ? x : null; };
+    const v = recVideo(obj.id);
+    const e = {};
+    const t0 = n('t0'), t1 = n('t1');
+    if (t0 !== null || t1 !== null) e.trim = [t0 || 0, t1 === null ? (Number(v && v.duration) || 0) : t1];
+    e.cuts = recParsePairs(el('cuts').value);
+    const cr = ['cx', 'cy', 'cw', 'ch'].map((f) => (n(f) === null ? null : n(f) / 100));
+    if (cr.every((x) => x !== null)) e.crop = cr;
+    if (el('bg').value) e.bg = { colour: el('bg').value, pad: (n('pad') || 0) / 100 };
+    e.zooms = String(el('zooms').value || '').split('\n').map((l) => l.trim().split(/\s+/)).filter((p) => p.length >= 2).map((p) => {
+      const at = p[0].split('-').map(parseFloat);
+      return { at, z: parseFloat(p[1]) || 2, x: (parseFloat(p[2]) || 50) / 100, y: (parseFloat(p[3]) || 50) / 100 };
+    }).filter((z) => z.at.length === 2 && z.at.every((x) => isFinite(x)));
+    return e;
+  }
+  // The card's player follows the trim and the cuts the same way the watch page does.
+  function recTick(objId) {
+    const v = recVideo(objId);
+    const p = document.getElementById('rec-player-' + objId);
+    if (!v || !p || !v.duration) return;
+    const e = v.edits || {};
+    if (!e.trim && !(e.cuts || []).length) return;
+    const [a, b] = e.trim || [0, v.duration];
+    const t = p.currentTime;
+    if (t < a - 0.05) { p.currentTime = a; return; }
+    if (t >= b) { if (!p.paused) p.pause(); return; }
+    const cut = (e.cuts || []).find(([x, y]) => t >= x && t < y);
+    if (cut) p.currentTime = cut[1];
+  }
+  function recCopy(text, msg) {
+    navigator.clipboard.writeText(text).then(() => toast(msg), () => window.prompt('Copy this:', text));
+  }
+  function recPlayerTime(objId) { const p = document.getElementById('rec-player-' + objId); return p ? Math.round(p.currentTime * 10) / 10 : 0; }
+  PLUG_NATIVE.recorder = {
+    html: recHtml,
+    report: () => ((recState && recState.videos) || []).slice(0, 20).map((v) => `${v.title} (${v.kind === 'shot' ? 'screenshot' : recTime(v.duration)}), ${(v.stats || {}).views || 0} views, ${(v.comments || []).length} comments${v.public ? ', ' + recLink(v) : ', private'}`).join('\n'),
+    mount: (obj) => recLoad().then(() => refreshObjectBody(obj.id))
+  };
+  // Projects (OpenProject · assimilated, our own code): projects and sub-projects, work packages with dates and
+  // finish-to-start links, the critical path, sprints with a burndown, versions on a roadmap, time against a budget, and
+  // a CSV export (webui/api/world_projects.py). Separate from the agents' kanban, which has no dates or links.
+  let projState = null, projReady = null;
+  const projBusy = new Set();            // in this page only: never saved with the canvas
+  const PROJ_VIEWS = [['list', 'List'], ['gantt', 'Gantt'], ['team', 'Team'], ['calendar', 'Calendar'], ['board', 'Board'], ['sprint', 'Sprints'], ['roadmap', 'Roadmap'], ['time', 'Time'], ['portfolio', 'All projects']];
+  const PROJ_STATUS = { new: 'New', in_progress: 'In progress', on_hold: 'On hold', done: 'Done', rejected: 'Rejected' };
+  const PROJ_TYPES = { task: 'Task', feature: 'Feature', bug: 'Bug', milestone: 'Milestone' };
+  const PROJ_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  const PROJ_DAY = 86400000;
+  function projLoad(force) {
+    if (!projReady || force) {
+      projReady = assimilisApi('/api/world/projects', { op: 'state' })
+        .then((st) => { projState = st; })
+        .catch((e) => { projState = { projects: [], packages: [], versions: [], sprints: [], times: [], derived: {}, error: e.message || String(e) }; });
+    }
+    return projReady;
+  }
+  function projMs(iso) { const [y, m, d] = String(iso || '').split('-').map(Number); return y ? Date.UTC(y, m - 1, d) : NaN; }
+  function projIso(ms) { return new Date(ms).toISOString().slice(0, 10); }
+  function projToday() { const d = new Date(); return projIso(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); }
+  function projShort(iso) { const ms = projMs(iso); return isNaN(ms) ? '' : new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+  function projWork(p) {
+    const w = (p && p.working_days) || PROJ_DAYS.slice(0, 5), off = new Set((p && p.days_off) || []);
+    return (ms) => w.includes(PROJ_DAYS[(new Date(ms).getUTCDay() + 6) % 7]) && !off.has(projIso(ms));
+  }
+  function projCurrent(obj) {
+    const list = (projState && projState.projects) || [];
+    return list.find((p) => p.id === obj.projId) || list[0] || null;
+  }
+  function projPkgs(p) { return p ? (projState.packages || []).filter((x) => x.project === p.id) : []; }
+  function projFinish(pkg) { return ((projState.derived || {}).finish || {})[pkg.id] || pkg.start || ''; }
+  function projCrit(p) { return new Set((((projState.derived || {}).critical || {})[p.id] || {}).ids || []); }
+  function projName(p) {
+    const chain = [];
+    for (let cur = p, n = 0; cur && n < 8; n++) { chain.unshift(cur.name); cur = (projState.projects || []).find((x) => x.id === cur.parent); }
+    return chain.join(' › ');
+  }
+  function projHours(n) { n = Number(n) || 0; return (Math.round(n * 100) / 100) + ' h'; }
+  function projOptions(list, sel, blank) {
+    return (blank ? `<option value="">${escHtml(blank)}</option>` : '') + list.map(([v, l]) => `<option value="${escHtml(v)}"${v === sel ? ' selected' : ''}>${escHtml(l)}</option>`).join('');
+  }
+  function projListHtml(obj, p, full) {
+    const pkgs = projPkgs(p).slice().sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || a.title.localeCompare(b.title));
+    const crit = projCrit(p), logged = (projState.derived || {}).logged || {};
+    if (!pkgs.length) return '<div class="o-muted">No work packages yet. Add one, give it a start and a length, and link the ones that follow.</div>';
+    return `<div class="proj-scroll"><table class="proj-table"><thead><tr><th>Work package</th><th>Status</th>${full ? '<th>Who</th>' : ''}<th>Start</th><th>Finish</th>${full ? '<th>Estimate</th><th>Logged</th>' : ''}</tr></thead><tbody>
+      ${pkgs.map((x) => `<tr class="${crit.has(x.id) ? 'proj-crit' : ''}"><td><button class="proj-link" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')">${x.type === 'milestone' ? '◆ ' : ''}${escHtml(x.title)}</button>${crit.has(x.id) ? ' <span class="proj-tag">critical</span>' : ''}${x.parent ? ' <span class="o-muted">sub</span>' : ''}</td>
+        <td>${escHtml(PROJ_STATUS[x.status] || x.status)}</td>${full ? `<td>${escHtml(x.assignee || '')}</td>` : ''}<td>${escHtml(projShort(x.start))}</td><td>${escHtml(projShort(projFinish(x)))}</td>
+        ${full ? `<td>${x.estimate != null ? escHtml(projHours(x.estimate)) : ''}</td><td>${logged[x.id] ? escHtml(projHours(logged[x.id])) : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+  }
+  // The Gantt chart: one row per dated package, bars by calendar day with days off shaded, the critical path marked,
+  // milestones as diamonds and each link drawn from the end of one bar to the start of the next. Click a row to edit it.
+  // The team planner is the same chart with a band for each person and their work under it (no link lines).
+  function projGanttHtml(obj, p, full, team) {
+    let pkgs = projPkgs(p).filter((x) => x.start && (!team || (x.status !== 'done' && x.status !== 'rejected')))
+      .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+    if (!pkgs.length) return `<div class="o-muted">${team ? 'Nothing open with a start date: give work packages a start and someone to do them.' : 'Give work packages a start date to see them here.'}</div>`;
+    const heads = [];
+    if (team) {
+      const who = (x) => x.assignee || '';
+      pkgs.sort((a, b) => (who(a) ? 0 : 1) - (who(b) ? 0 : 1) || who(a).localeCompare(who(b)) || a.start.localeCompare(b.start));
+      const out = [];
+      for (const x of pkgs) { if (!out.length || who(out[out.length - 1]) !== who(x)) { heads.push([out.length + heads.length, who(x) || 'Nobody yet']); } out.push(x); }
+      pkgs = out;
+    }
+    const crit = projCrit(p), work = projWork(p), today = projMs(projToday());
+    let lo = Math.min(...pkgs.map((x) => projMs(x.start))), hi = Math.max(...pkgs.map((x) => projMs(projFinish(x))));
+    lo -= PROJ_DAY; hi += 2 * PROJ_DAY;
+    const days = Math.min(730, Math.round((hi - lo) / PROJ_DAY) + 1);
+    const dw = days > 150 ? 5 : days > 60 ? 10 : full ? 24 : 16, lw = full ? 200 : 140, rh = 24, top = 30;
+    const W = lw + days * dw, H = top + (pkgs.length + heads.length) * rh + 6;
+    const x0 = (iso) => lw + Math.round((projMs(iso) - lo) / PROJ_DAY) * dw;
+    const row = new Map();
+    { let h = 0; pkgs.forEach((x, i) => { while (h < heads.length && heads[h][0] <= i + h) h++; row.set(x.id, i + h); }); }
+    const parts = [];
+    for (let i = 0; i < days; i++) {
+      const ms = lo + i * PROJ_DAY, d = new Date(ms), x = lw + i * dw;
+      if (!work(ms)) parts.push(`<rect class="pg-off" x="${x}" y="${top}" width="${dw}" height="${H - top}"/>`);
+      if (d.getUTCDate() === 1 || i === 0) parts.push(`<text class="pg-month" x="${x + 2}" y="12">${escHtml(d.toLocaleDateString([], { month: 'short', year: 'numeric', timeZone: 'UTC' }))}</text>`);
+      if (dw >= 16 || (dw >= 10 && d.getUTCDay() === 1)) parts.push(`<text class="pg-day" x="${x + 2}" y="25">${d.getUTCDate()}</text>`);
+    }
+    if (today >= lo && today <= hi) parts.push(`<line class="pg-today" x1="${x0(projIso(today)) + dw / 2}" x2="${x0(projIso(today)) + dw / 2}" y1="${top - 4}" y2="${H}"/>`);
+    for (const [r, name] of heads) parts.push(`<rect class="pg-band" x="0" y="${top + r * rh}" width="${W}" height="${rh}"/><text class="pg-who" x="4" y="${top + r * rh + 16}">${escHtml(name)}</text>`);
+    pkgs.forEach((x) => {
+      const y = top + row.get(x.id) * rh, sx = x0(x.start), ex = x0(projFinish(x)) + dw, cls = crit.has(x.id) ? ' pg-crit' : '';
+      const tip = `${x.title}: ${projShort(x.start)} to ${projShort(projFinish(x))}${crit.has(x.id) ? ' (critical)' : ''}`;
+      parts.push(`<g class="pg-row" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')"><title>${escHtml(tip)}</title>
+        <text class="pg-label" x="4" y="${y + 16}">${escHtml(x.title.length > (full ? 30 : 20) ? x.title.slice(0, full ? 29 : 19) + '…' : x.title)}</text>
+        ${x.type === 'milestone' ? `<polygon class="pg-ms${cls}" points="${sx + dw / 2},${y + 4} ${sx + dw / 2 + 8},${y + 12} ${sx + dw / 2},${y + 20} ${sx + dw / 2 - 8},${y + 12}"/>`
+          : `<rect class="pg-bar${cls}${x.status === 'done' ? ' pg-done' : ''}" x="${sx + 1}" y="${y + 5}" width="${Math.max(3, ex - sx - 2)}" height="${rh - 10}" rx="3"/>`}</g>`);
+    });
+    for (const x of team ? [] : pkgs) {
+      for (const l of x.predecessors || []) {
+        const q = pkgs.find((z) => z.id === l.id);
+        if (!q) continue;
+        const ax = q.type === 'milestone' ? x0(q.start) + dw / 2 + 8 : x0(projFinish(q)) + dw - 1, ay = top + row.get(q.id) * rh + 12;
+        const bx = x.type === 'milestone' ? x0(x.start) + dw / 2 - 8 : x0(x.start) + 1, by = top + row.get(x.id) * rh + 12, mx = Math.max(ax + 6, bx - 6);
+        parts.push(`<path class="pg-dep${crit.has(x.id) && crit.has(q.id) ? ' pg-crit' : ''}" d="M${ax} ${ay} H${mx} V${by} H${bx}"/><polygon class="pg-head" points="${bx},${by} ${bx - 5},${by - 3} ${bx - 5},${by + 3}"/>`);
+      }
+    }
+    const label = team ? `Team planner: open work for ${heads.length} ${heads.length === 1 ? 'person' : 'people'}, ${pkgs.length} work packages. The board view has the same packages as text.` : `Gantt chart of ${pkgs.length} work packages from ${projShort(projIso(lo + PROJ_DAY))} to ${projShort(projIso(hi - 2 * PROJ_DAY))}; ${crit.size} on the critical path. The list view has the same packages as text.`;
+    return `<div class="proj-gantt"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${escHtml(label)}">${parts.join('')}</svg></div>
+      <div class="o-muted proj-key"><span class="proj-sw pg-k-bar"></span> work <span class="proj-sw pg-k-crit"></span> critical path (no slack) ◆ milestone; shaded days are days off.</div>`;
+  }
+  function projCalendarHtml(obj, p) {
+    const month = /^\d{4}-\d{2}$/.test(obj.projMonth || '') ? obj.projMonth : projToday().slice(0, 7);
+    const first = projMs(month + '-01'), work = projWork(p);
+    const start = first - ((new Date(first).getUTCDay() + 6) % 7) * PROJ_DAY;
+    const pkgs = projPkgs(p).filter((x) => x.start);
+    const step = (n) => { const d = new Date(first); d.setUTCMonth(d.getUTCMonth() + n); return projIso(d.getTime()).slice(0, 7); };
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const ms = start + i * PROJ_DAY, iso = projIso(ms), on = pkgs.filter((x) => x.start <= iso && iso <= projFinish(x) && (work(ms) || x.type === 'milestone'));
+      cells.push(`<div class="proj-cell${iso.slice(0, 7) !== month ? ' proj-out' : ''}${work(ms) ? '' : ' proj-offday'}${iso === projToday() ? ' proj-now' : ''}"><span class="proj-date">${new Date(ms).getUTCDate()}</span>
+        ${on.slice(0, 3).map((x) => `<button class="proj-chip" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')">${x.type === 'milestone' ? '◆ ' : ''}${escHtml(x.title)}</button>`).join('')}${on.length > 3 ? `<span class="o-muted">+${on.length - 3} more</span>` : ''}</div>`);
+    }
+    return `<div class="book-row"><button class="o-btn" aria-label="Month before" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projMonth','${jsStr(step(-1))}')">‹</button>
+      <b>${escHtml(new Date(first).toLocaleDateString([], { month: 'long', year: 'numeric', timeZone: 'UTC' }))}</b>
+      <button class="o-btn" aria-label="Month after" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projMonth','${jsStr(step(1))}')">›</button>
+      <button class="o-btn" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projMonth','')">This month</button></div>
+      <div class="proj-cal"><div class="proj-head">Mon</div><div class="proj-head">Tue</div><div class="proj-head">Wed</div><div class="proj-head">Thu</div><div class="proj-head">Fri</div><div class="proj-head">Sat</div><div class="proj-head">Sun</div>${cells.join('')}</div>`;
+  }
+  function projStatusSelect(obj, x) {
+    return `<select class="ppu-select" aria-label="Status of ${escHtml(x.title)}" onchange="AssimilisWorld.projStatus('${jsStr(obj.id)}','${jsStr(x.id)}',this.value)">${projOptions(Object.entries(PROJ_STATUS), x.status)}</select>`;
+  }
+  function projBoardHtml(obj, p, full) {
+    const sprints = (projState.sprints || []).filter((s) => s.project === p.id);
+    const only = sprints.find((s) => s.id === obj.projBoardSprint);
+    const pkgs = projPkgs(p).filter((x) => !only || x.sprint === only.id), cols = Object.keys(PROJ_STATUS).filter((s) => full || s !== 'rejected');
+    return `${sprints.length ? `<div class="book-row"><label class="book-check">Show <select class="ppu-select" onchange="AssimilisWorld.projSet('${jsStr(obj.id)}','projBoardSprint',this.value)">${projOptions(sprints.map((s) => [s.id, s.name]), only && only.id, 'Every work package')}</select></label></div>` : ''}
+      <div class="proj-board">${cols.map((s) => {
+      const here = pkgs.filter((x) => x.status === s);
+      return `<div class="proj-col"><b>${escHtml(PROJ_STATUS[s])} <span class="o-muted">${here.length}</span></b>
+        ${here.map((x) => `<div class="proj-card"><button class="proj-link" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')">${escHtml(x.title)}</button>
+          <span class="o-muted">${escHtml([PROJ_TYPES[x.type], x.assignee, x.start ? projShort(x.start) : ''].filter(Boolean).join(' · '))}</span>${projStatusSelect(obj, x)}</div>`).join('')}</div>`;
+    }).join('')}</div>`;
+  }
+  function projBurnSvg(points) {
+    if (!points || points.length < 2) return '';
+    const W = 420, H = 150, l = 34, b = 22, max = Math.max(1, ...points.map((x) => Math.max(x.remaining, x.ideal)));
+    const px = (i) => l + (i * (W - l - 8)) / (points.length - 1), py = (v) => 8 + (1 - v / max) * (H - b - 8);
+    const line = (k) => points.map((x, i) => `${px(i).toFixed(1)},${py(x[k]).toFixed(1)}`).join(' ');
+    const today = projToday(), ti = points.findIndex((x) => x.day === today);
+    return `<svg class="proj-burn" viewBox="0 0 ${W} ${H}" role="img" aria-label="Burndown: ${escHtml(String(points[0].remaining))} hours at the start, ${escHtml(String(points[points.length - 1].remaining))} left at the end">
+      <line class="pb-axis" x1="${l}" y1="${H - b}" x2="${W - 8}" y2="${H - b}"/><line class="pb-axis" x1="${l}" y1="8" x2="${l}" y2="${H - b}"/>
+      <text class="pb-text" x="${l - 4}" y="12" text-anchor="end">${escHtml(String(Math.round(max)))}h</text><text class="pb-text" x="${l - 4}" y="${H - b}" text-anchor="end">0</text>
+      <text class="pb-text" x="${l}" y="${H - 6}">${escHtml(projShort(points[0].day))}</text><text class="pb-text" x="${W - 8}" y="${H - 6}" text-anchor="end">${escHtml(projShort(points[points.length - 1].day))}</text>
+      ${ti >= 0 ? `<line class="pg-today" x1="${px(ti)}" x2="${px(ti)}" y1="8" y2="${H - b}"/>` : ''}
+      <polyline class="pb-ideal" points="${line('ideal')}"/><polyline class="pb-left" points="${line('remaining')}"/></svg>
+      <div class="o-muted proj-key"><span class="proj-sw pb-k-left"></span> hours left <span class="proj-sw pb-k-ideal"></span> ideal line</div>`;
+  }
+  function projSprintHtml(obj, p) {
+    const sprints = (projState.sprints || []).filter((s) => s.project === p.id).sort((a, b) => a.start.localeCompare(b.start));
+    const sel = sprints.find((s) => s.id === obj.projSprintId) || sprints.find((s) => s.start <= projToday() && projToday() <= s.end) || sprints[sprints.length - 1];
+    const pkgs = projPkgs(p), id = (f) => `proj-s${f}-${obj.id}`;
+    const inSprint = sel ? pkgs.filter((x) => x.sprint === sel.id) : [];
+    const backlog = pkgs.filter((x) => !x.sprint && x.status !== 'done' && x.status !== 'rejected');
+    return `${sprints.length ? `<div class="book-row"><select class="ppu-select" aria-label="Sprint" onchange="AssimilisWorld.projSet('${jsStr(obj.id)}','projSprintId',this.value)">${projOptions(sprints.map((s) => [s.id, `${s.name} (${projShort(s.start)} to ${projShort(s.end)})`]), sel && sel.id)}</select>
+        ${sel ? `<button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','sprint_delete','${jsStr(sel.id)}')">Delete sprint</button>` : ''}</div>` : '<div class="o-muted">No sprints yet.</div>'}
+      ${sel ? projBurnSvg(((projState.derived || {}).burndown || {})[sel.id]) : ''}
+      ${sel ? `<div class="book-list"><b>In this sprint</b>${inSprint.length ? inSprint.map((x) => `<div class="proj-card"><button class="proj-link" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','${jsStr(x.id)}')">${escHtml(x.title)}</button>
+        <span class="o-muted">${x.estimate != null ? escHtml(projHours(x.estimate)) : 'no estimate'}</span>${projStatusSelect(obj, x)}
+        <button class="o-btn" onclick="AssimilisWorld.projSprintMove('${jsStr(obj.id)}','${jsStr(x.id)}','')">Back to backlog</button></div>`).join('') : '<div class="o-muted">Nothing yet: add from the backlog.</div>'}</div>` : ''}
+      <div class="book-list"><b>Backlog</b>${backlog.length ? backlog.map((x) => `<div class="proj-card"><span>${escHtml(x.title)}</span><span class="o-muted">${x.estimate != null ? escHtml(projHours(x.estimate)) : 'no estimate'}</span>
+        ${sel ? `<button class="o-btn" onclick="AssimilisWorld.projSprintMove('${jsStr(obj.id)}','${jsStr(x.id)}','${jsStr(sel.id)}')">Add to ${escHtml(sel.name)}</button>` : ''}</div>`).join('') : '<div class="o-muted">The backlog is empty.</div>'}</div>
+      <details class="proj-new"><summary>New sprint</summary><div class="book-row"><label>Name <input class="o-input" id="${id('name')}" maxlength="120" placeholder="Sprint ${sprints.length + 1}"></label>
+        <label>Start <input class="o-input" type="date" id="${id('start')}" value="${escHtml(projToday())}"></label><label>End <input class="o-input" type="date" id="${id('end')}"></label>
+        <button class="o-btn go" onclick="AssimilisWorld.projNewSprint('${jsStr(obj.id)}')">Add sprint</button></div></details>`;
+  }
+  function projRoadmapHtml(obj, p) {
+    const vers = (projState.versions || []).filter((v) => v.project === p.id).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+    const road = new Map((((projState.derived || {}).roadmap) || []).map((r) => [r.id, r])), id = (f) => `proj-v${f}-${obj.id}`;
+    return `<div class="book-list">${vers.length ? vers.map((v) => {
+      const r = road.get(v.id) || { packages: 0, closed: 0, progress: 0 };
+      const pkgs = projPkgs(p).filter((x) => x.version === v.id);
+      return `<div class="proj-version"><div class="book-row"><b>${escHtml(v.name)}</b><span class="o-muted">${v.due ? 'due ' + escHtml(projShort(v.due)) : 'no due date'} · ${escHtml(v.status)}</span>
+        <button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','version_delete','${jsStr(v.id)}')">Delete</button></div>
+        <div class="proj-bar" role="img" aria-label="${r.closed} of ${r.packages} closed"><span style="width:${Number(r.progress) || 0}%"></span></div>
+        <div class="o-muted">${r.closed} of ${r.packages} closed (${Number(r.progress) || 0}%)${pkgs.length ? ': ' + pkgs.map((x) => escHtml(x.title) + (x.status === 'done' ? ' ✓' : '')).join(', ') : ''}</div></div>`;
+    }).join('') : '<div class="o-muted">No versions yet. A version is a release: give work packages a version to see its progress here.</div>'}</div>
+      <details class="proj-new"><summary>New version</summary><div class="book-row"><label>Name <input class="o-input" id="${id('name')}" maxlength="120" placeholder="1.0"></label>
+        <label>Due <input class="o-input" type="date" id="${id('due')}"></label><button class="o-btn go" onclick="AssimilisWorld.projNewVersion('${jsStr(obj.id)}')">Add version</button></div></details>`;
+  }
+  function projTimeHtml(obj, p) {
+    const pkgs = projPkgs(p), b = ((projState.derived || {}).budgets || {})[p.id] || {}, id = (f) => `proj-t${f}-${obj.id}`;
+    const times = (projState.times || []).filter((t) => t.project === p.id).sort((a, c) => c.date.localeCompare(a.date)).slice(0, 60);
+    const title = new Map(pkgs.map((x) => [x.id, x.title]));
+    const money = (n) => (p.currency ? p.currency + ' ' : '') + (Math.round(n * 100) / 100).toLocaleString();
+    return `<div class="proj-budget"><b>${escHtml(projHours(b.logged))} logged</b> of ${escHtml(projHours(b.estimate))} estimated${p.budget ? ` · budget ${escHtml(projHours(p.budget))} (${Number(b.used) || 0}% used)` : ''}${b.cost != null ? ` · cost ${escHtml(money(b.cost))}` : ''}
+        ${p.budget ? `<div class="proj-bar${(b.used || 0) > 100 ? ' proj-over' : ''}" role="img" aria-label="${Number(b.used) || 0}% of the hour budget used"><span style="width:${Math.min(100, Number(b.used) || 0)}%"></span></div>` : ''}</div>
+      ${pkgs.length ? `<div class="book-row"><select class="ppu-select" id="${id('pkg')}" aria-label="Work package">${projOptions(pkgs.map((x) => [x.id, x.title]), obj.projPkgId)}</select>
+        <input class="o-input proj-narrow" type="date" id="${id('date')}" aria-label="Day" value="${escHtml(projToday())}">
+        <input class="o-input proj-narrow" type="number" id="${id('hours')}" aria-label="Hours" min="0.25" max="24" step="0.25" placeholder="Hours">
+        <input class="o-input proj-narrow" id="${id('who')}" aria-label="Who" maxlength="80" placeholder="Who" value="${escHtml(obj.projWho || '')}">
+        <input class="o-input" id="${id('note')}" aria-label="What was done" maxlength="300" placeholder="What was done">
+        <button class="o-btn go" onclick="AssimilisWorld.projLogTime('${jsStr(obj.id)}')">Log time</button></div>` : '<div class="o-muted">Add a work package to log time on it.</div>'}
+      ${projSheetHtml(obj, p)}
+      <div class="book-list">${times.length ? times.map((t) => `<div class="proj-card"><span>${escHtml(projShort(t.date))} · <b>${escHtml(projHours(t.hours))}</b> · ${escHtml(title.get(t.package) || '')}${t.who ? ' · ' + escHtml(t.who) : ''}${t.note ? ' · ' + escHtml(t.note) : ''}</span>
+        <button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','time_delete','${jsStr(t.id)}')">Delete</button></div>`).join('') : '<div class="o-muted">No time logged yet.</div>'}</div>`;
+  }
+  // The timesheet: hours per person per day for one week (Monday first), from the time entries.
+  function projSheetHtml(obj, p) {
+    const today = projMs(projToday()), monday = /^\d{4}-\d{2}-\d{2}$/.test(obj.projWeek || '') ? projMs(obj.projWeek) : today - ((new Date(today).getUTCDay() + 6) % 7) * PROJ_DAY;
+    const days = [...Array(7)].map((_, i) => projIso(monday + i * PROJ_DAY)), end = days[6];
+    const times = (projState.times || []).filter((t) => t.project === p.id && t.date >= days[0] && t.date <= end);
+    const people = [...new Set(times.map((t) => t.who || 'Not named'))].sort();
+    const sum = (who, d) => times.filter((t) => (t.who || 'Not named') === who && (!d || t.date === d)).reduce((n, t) => n + Number(t.hours || 0), 0);
+    const cell = (n) => (n ? escHtml(String(Math.round(n * 100) / 100)) : '');
+    return `<div class="proj-sheet"><div class="book-row"><b>Timesheet</b>
+        <button class="o-btn" aria-label="Week before" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projWeek','${jsStr(projIso(monday - 7 * PROJ_DAY))}')">‹</button>
+        <span>${escHtml(projShort(days[0]))} to ${escHtml(projShort(end))}</span>
+        <button class="o-btn" aria-label="Week after" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projWeek','${jsStr(projIso(monday + 7 * PROJ_DAY))}')">›</button></div>
+      ${people.length ? `<div class="proj-scroll"><table class="proj-table"><thead><tr><th>Who</th>${days.map((d) => `<th>${escHtml(new Date(projMs(d)).toLocaleDateString([], { weekday: 'short', timeZone: 'UTC' }))} ${new Date(projMs(d)).getUTCDate()}</th>`).join('')}<th>Week</th></tr></thead>
+        <tbody>${people.map((w) => `<tr><td>${escHtml(w)}</td>${days.map((d) => `<td>${cell(sum(w, d))}</td>`).join('')}<td><b>${cell(sum(w))}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="o-muted">No time logged this week.</div>'}</div>`;
+  }
+  function projPortfolioHtml(obj) {
+    const port = (projState.derived || {}).portfolio || {}, bud = (projState.derived || {}).budgets || {};
+    const list = (projState.projects || []).slice().sort((a, b) => projName(a).localeCompare(projName(b)));
+    return `<div class="proj-scroll"><table class="proj-table"><thead><tr><th>Project</th><th>Done</th><th>Late</th><th>Next milestone</th><th>Dates</th><th>Hours</th></tr></thead><tbody>
+      ${list.map((z) => { const r = port[z.id] || {}, b = bud[z.id] || {};
+        return `<tr><td><button class="proj-link" onclick="AssimilisWorld.projOpen('${jsStr(obj.id)}','${jsStr(z.id)}')">${escHtml(projName(z))}</button></td>
+        <td><div class="proj-bar" role="img" aria-label="${Number(r.progress) || 0}% done"><span style="width:${Number(r.progress) || 0}%"></span></div><span class="o-muted">${Number(r.closed) || 0} of ${Number(r.packages) || 0}</span></td>
+        <td>${r.late ? `<span class="proj-late">${Number(r.late)}</span>` : '0'}</td>
+        <td>${r.next_milestone ? `${escHtml(r.next_milestone.title)}, ${escHtml(projShort(r.next_milestone.date))}` : ''}</td>
+        <td>${r.start ? `${escHtml(projShort(r.start))} to ${escHtml(projShort(r.finish))}` : ''}</td>
+        <td>${escHtml(projHours(b.logged))}${z.budget ? ` of ${escHtml(projHours(z.budget))}` : ''}</td></tr>`; }).join('')}</tbody></table></div>
+      <div class="o-muted">Late means not done and its finish date has passed.</div>`;
+  }
+  function projPkgEditor(obj, p, x) {
+    const id = (f) => `proj-p${f}-${obj.id}`, pkgs = projPkgs(p);
+    const others = pkgs.filter((z) => z.id !== x.id);
+    const vers = (projState.versions || []).filter((v) => v.project === p.id), sprints = (projState.sprints || []).filter((s) => s.project === p.id);
+    const follows = (x.predecessors || []).map((l) => [l, pkgs.find((z) => z.id === l.id)]).filter(([, q]) => q);
+    return `<div class="book-edit proj-edit"><label>Title <input class="o-input" id="${id('title')}" maxlength="200" value="${escHtml(x.title)}"></label>
+      <div class="book-row"><label>Type <select class="ppu-select" id="${id('type')}">${projOptions(Object.entries(PROJ_TYPES), x.type)}</select></label>
+        <label>Status <select class="ppu-select" id="${id('status')}">${projOptions(Object.entries(PROJ_STATUS), x.status)}</select></label>
+        <label>Priority <select class="ppu-select" id="${id('priority')}">${projOptions([['low', 'Low'], ['normal', 'Normal'], ['high', 'High'], ['immediate', 'Immediate']], x.priority)}</select></label>
+        <label>Who <input class="o-input" id="${id('assignee')}" maxlength="80" value="${escHtml(x.assignee || '')}"></label></div>
+      <div class="book-row"><label>Start <input class="o-input" type="date" id="${id('start')}" value="${escHtml(x.start || '')}"></label>
+        <label>Working days <input class="o-input" type="number" min="1" max="1000" id="${id('duration')}" value="${escHtml(String(x.duration || 1))}"${x.type === 'milestone' ? ' disabled' : ''}></label>
+        <label>Estimate (hours) <input class="o-input" type="number" min="0" step="0.25" id="${id('estimate')}" value="${x.estimate != null ? escHtml(String(x.estimate)) : ''}"></label>
+        <span class="o-muted">finishes ${escHtml(projShort(projFinish(x)) || '·')}</span>
+        <label class="book-check"><input type="checkbox" id="${id('manual')}"${x.manual ? ' checked' : ''}> Keep my dates (never moved by what it follows)</label></div>
+      <div class="book-row"><label>Version <select class="ppu-select" id="${id('version')}">${projOptions(vers.map((v) => [v.id, v.name]), x.version, 'None')}</select></label>
+        <label>Sprint <select class="ppu-select" id="${id('sprint')}">${projOptions(sprints.map((s) => [s.id, s.name]), x.sprint, 'Backlog')}</select></label>
+        <label>Part of <select class="ppu-select" id="${id('parent')}">${projOptions(others.map((z) => [z.id, z.title]), x.parent, 'Nothing')}</select></label></div>
+      <label>Notes <textarea class="o-input" id="${id('description')}" rows="3" maxlength="8000">${escHtml(x.description || '')}</textarea></label>
+      <div class="proj-follows"><b>Starts after</b>${follows.length ? follows.map(([l, q]) => `<span class="proj-chip">${escHtml(q.title)}${l.lag ? ` + ${escHtml(String(l.lag))} d` : ''}
+          <button class="o-btn" aria-label="Stop following ${escHtml(q.title)}" onclick="AssimilisWorld.projUnlink('${jsStr(obj.id)}','${jsStr(q.id)}','${jsStr(x.id)}')">×</button></span>`).join('') : ' <span class="o-muted">nothing</span>'}
+        ${others.length ? `<div class="book-row"><select class="ppu-select" id="${id('after')}" aria-label="Starts after">${projOptions(others.map((z) => [z.id, z.title]), '')}</select>
+          <input class="o-input proj-narrow" type="number" min="0" max="365" id="${id('lag')}" aria-label="Days of lag" placeholder="Lag (days)">
+          <button class="o-btn" onclick="AssimilisWorld.projLink('${jsStr(obj.id)}','${jsStr(x.id)}')">Add</button></div>` : ''}</div>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.projSavePkg('${jsStr(obj.id)}')">Save</button>
+        <button class="o-btn" onclick="AssimilisWorld.projPick('${jsStr(obj.id)}','')">Close</button>
+        <button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','package_delete','${jsStr(x.id)}')">Delete</button></div></div>`;
+  }
+  function projProjectEditor(obj, p) {
+    const id = (f) => `proj-j${f}-${obj.id}`, list = (projState.projects || []).filter((z) => !p || z.id !== p.id);
+    const days = (p && p.working_days) || PROJ_DAYS.slice(0, 5);
+    return `<div class="book-edit proj-edit"><label>Project name <input class="o-input" id="${id('name')}" maxlength="120" value="${escHtml(p ? p.name : '')}"></label>
+      <div class="book-row"><label>Part of <select class="ppu-select" id="${id('parent')}">${projOptions(list.map((z) => [z.id, projName(z)]), p && p.parent, 'No parent')}</select></label>
+        <label>Hour budget <input class="o-input" type="number" min="0" id="${id('budget')}" value="${p && p.budget != null ? escHtml(String(p.budget)) : ''}"></label>
+        <label>Rate per hour <input class="o-input" type="number" min="0" step="0.01" id="${id('rate')}" value="${p && p.rate != null ? escHtml(String(p.rate)) : ''}"></label>
+        <label>Currency <input class="o-input proj-narrow" id="${id('currency')}" maxlength="8" value="${escHtml((p && p.currency) || '')}" placeholder="GBP"></label></div>
+      <fieldset class="book-hours"><legend>Working days</legend>${PROJ_DAYS.map((d) => `<label class="book-check"><input type="checkbox" id="${id('d-' + d)}"${days.includes(d) ? ' checked' : ''}> ${d[0].toUpperCase() + d.slice(1)}</label>`).join('')}</fieldset>
+      <label>Days off: holidays, one date a line (2026-12-25) <textarea class="o-input" id="${id('off')}" rows="2">${escHtml(((p && p.days_off) || []).join('\n'))}</textarea></label>
+      <label>About <textarea class="o-input" id="${id('description')}" rows="2" maxlength="4000">${escHtml((p && p.description) || '')}</textarea></label>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.projSaveProject('${jsStr(obj.id)}','${jsStr(p ? p.id : '')}')">Save</button>
+        <button class="o-btn" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projEditing','')">Close</button>
+        ${p ? `<button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','project_delete','${jsStr(p.id)}')">Delete project</button>` : ''}</div></div>`;
+  }
+  function projHtml(obj, spec, full) {
+    if (!projState) return '<div class="o-muted">Loading the projects…</div>';
+    const owner = !businessCtx || businessCtx.owner;
+    const p = projCurrent(obj), view = PROJ_VIEWS.some(([v]) => v === obj.projView) ? obj.projView : 'list';
+    const pkg = p && projPkgs(p).find((x) => x.id === obj.projPkgId);
+    const busy = projBusy.has(obj.id);
+    const body = !p ? '' : view === 'portfolio' ? projPortfolioHtml(obj) : view === 'gantt' ? projGanttHtml(obj, p, full) : view === 'team' ? projGanttHtml(obj, p, full, true) : view === 'calendar' ? projCalendarHtml(obj, p) : view === 'board' ? projBoardHtml(obj, p, full)
+      : view === 'sprint' ? projSprintHtml(obj, p) : view === 'roadmap' ? projRoadmapHtml(obj, p) : view === 'time' ? projTimeHtml(obj, p) : projListHtml(obj, p, full);
+    return `<div class="proj${full ? ' proj-full' : ''}">
+      ${projState.error ? `<div class="plug-err">${escHtml(projState.error)}</div>` : ''}
+      ${obj.projError ? `<div class="plug-err">${escHtml(obj.projError)}</div>` : ''}
+      <div class="book-row">${(projState.projects || []).length ? `<select class="ppu-select" aria-label="Project" onchange="AssimilisWorld.projSet('${jsStr(obj.id)}','projId',this.value)">${projOptions((projState.projects || []).map((z) => [z.id, projName(z)]), p && p.id)}</select>
+        <button class="o-btn" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projEditing','project')">Edit project</button>` : '<span class="o-muted">No projects yet.</span>'}
+        <button class="o-btn" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projEditing','new')">+ Project</button></div>
+      ${obj.projEditing === 'new' ? projProjectEditor(obj, null) : obj.projEditing === 'project' && p ? projProjectEditor(obj, p) : ''}
+      ${p ? `<div class="proj-views" role="tablist" aria-label="View">${PROJ_VIEWS.map(([v, l]) => `<button class="o-btn${v === view ? ' on' : ''}" role="tab" aria-selected="${v === view}" onclick="AssimilisWorld.projSet('${jsStr(obj.id)}','projView','${jsStr(v)}')">${l}</button>`).join('')}</div>
+      <div class="book-row"><button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.projNewPkg('${jsStr(obj.id)}')">+ Work package</button>
+        <button class="o-btn" ${busy ? 'disabled' : ''} title="Move every package that starts before what it follows has finished" onclick="AssimilisWorld.projSchedule('${jsStr(obj.id)}')">Reschedule</button>
+        <button class="o-btn" onclick="AssimilisWorld.projExport('${jsStr(obj.id)}')">Export CSV</button></div>
+      ${pkg ? projPkgEditor(obj, p, pkg) : ''}${body}` : ''}
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8080')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function projCall(obj, body, okMsg) {
+    projBusy.add(obj.id);
+    obj.projError = '';
+    try {
+      const r = await assimilisApi('/api/world/projects', body);
+      if (r && r.state) { projState = r.state; projReady = Promise.resolve(); } else await projLoad(true);
+      const moved = body.op !== 'schedule' && r && r.moved && r.moved.length ? `Moved ${r.moved.length} work package${r.moved.length === 1 ? '' : 's'} after what ${r.moved.length === 1 ? 'it follows' : 'they follow'}` : '';
+      const msg = okMsg ? (typeof okMsg === 'function' ? okMsg(r) : okMsg) : '';
+      if (msg || moved) toast([msg, moved].filter(Boolean).join('. '));
+      return r;
+    } catch (e) {
+      obj.projError = e.message || String(e);
+      return null;
+    } finally {
+      projBusy.delete(obj.id);
+      state.objects.filter((o) => o.pluginId === 'openproject').forEach((o) => refreshObjectBody(o.id));
+    }
+  }
+  function projVal(obj, f) { const el = document.getElementById(`proj-${f}-${obj.id}`); return el ? el.value : ''; }
+  async function projSavePkg(objId) {
+    const obj = getObject(objId), p = obj && projCurrent(obj);
+    const x = p && projPkgs(p).find((z) => z.id === obj.projPkgId);
+    if (!x) return;
+    const v = (f) => projVal(obj, 'p' + f);
+    await projCall(obj, { op: 'package_save', package: { id: x.id, title: v('title'), type: v('type'), status: v('status'), priority: v('priority'),
+      assignee: v('assignee'), start: v('start'), duration: v('duration'), estimate: v('estimate'), version: v('version'), sprint: v('sprint'),
+      parent: v('parent'), description: v('description'), manual: !!(document.getElementById(`proj-pmanual-${obj.id}`) || {}).checked } }, 'Saved');
+  }
+  async function projSaveProject(objId, projectId) {
+    const obj = getObject(objId); if (!obj) return;
+    const v = (f) => projVal(obj, 'j' + f);
+    const r = await projCall(obj, { op: 'project_save', project: { id: projectId || undefined, name: v('name'), parent: v('parent'), budget: v('budget'),
+      rate: v('rate'), currency: v('currency'), description: v('description'), days_off: v('off'),
+      working_days: PROJ_DAYS.filter((d) => (document.getElementById(`proj-jd-${d}-${obj.id}`) || {}).checked) } }, 'Saved');
+    if (r && r.project) { obj.projId = r.project.id; obj.projEditing = ''; refreshObjectBody(objId); saveWorld(); }
+  }
+  async function projExport(objId) {
+    const obj = getObject(objId), p = obj && projCurrent(obj); if (!p) return;
+    const r = await projCall(obj, { op: 'export', project: p.id });
+    if (!r || typeof r.csv !== 'string') return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv' }));
+    a.download = (p.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'project') + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  PLUG_NATIVE.projects = {
+    html: projHtml,
+    report: (obj) => {
+      const p = projState && projCurrent(obj); if (!p) return '';
+      const crit = projCrit(p);
+      return [`Project ${projName(p)}`].concat(projPkgs(p).slice(0, 60).map((x) => `${x.title} (${PROJ_STATUS[x.status] || x.status}${x.start ? `, ${x.start} to ${projFinish(x)}` : ''}${crit.has(x.id) ? ', critical' : ''}${x.assignee ? ', ' + x.assignee : ''})`)).join('\n');
+    },
+    mount: (obj) => projLoad().then(() => refreshObjectBody(obj.id))
+  };
+  // The voice studio (VoiceStudio · assimilated, our own code): a gallery of the server's voices with favourites and
+  // named profiles, multi-voice stories with chapters (rendered in the background, resumed where they stopped),
+  // transcripts of uploaded files with SRT, dubs into another language, exports, and a library (/api/world/voice).
+  let vsState = null, vsReady = null, vsVoices = null, vsPollTimer = null;
+  const vsBusy = new Set();              // in this page only: never saved with the canvas
+  const vsFull = new Map();              // open projects' full records (scripts, segments)
+  const VS_TABS = [['voices', 'Voices'], ['stories', 'Stories'], ['transcribe', 'Transcribe & dub'], ['library', 'Library']];
+  const VS_KIND = { narration: 'Story', transcript: 'Transcript', dub: 'Dub' };
+  const VS_STATUS = { draft: 'not made yet', queued: 'waiting its turn', working: 'making it…', done: 'ready', error: 'stopped', uploading: 'uploading…' };
+  function vsLoad(force) {
+    if (!vsReady || force) {
+      vsReady = assimilisApi('/api/world/voice', { op: 'state' })
+        .then((st) => { vsState = st; vsPoll(); })
+        .catch((e) => { vsState = { profiles: [], favourites: [], projects: [], error: e.message || String(e) }; });
+    }
+    return vsReady;
+  }
+  function vsRedraw() { state.objects.filter((o) => o.pluginId === 'voicestudio').forEach((o) => refreshObjectBody(o.id)); }
+  // While something is being made, look again every 3 s and redraw only when it changed.
+  function vsPoll() {
+    clearTimeout(vsPollTimer);
+    if (!((vsState && vsState.projects) || []).some((p) => p.status === 'queued' || p.status === 'working')) return;
+    vsPollTimer = setTimeout(async () => {
+      const before = JSON.stringify(vsState.projects);
+      await vsLoad(true);
+      if (JSON.stringify(vsState.projects) !== before) {
+        for (const p of vsState.projects) if (vsFull.has(p.id) && p.status === 'done') await vsOpenFull(p.id);
+        vsRedraw();
+      }
+    }, 3000);
+  }
+  async function vsOpenFull(pid) {
+    try { const r = await assimilisApi('/api/world/voice', { op: 'project', id: pid }); vsFull.set(pid, r.project); } catch (e) { vsFull.delete(pid); }
+  }
+  function vsUrl(pid, f, download) { return apiRoot() + 'api/world/voice/file?p=' + encodeURIComponent(pid) + '&f=' + encodeURIComponent(f) + (download ? '&download=1' : ''); }
+  function vsProfiles() { return (vsState && vsState.profiles) || []; }
+  function vsProfileSelect(obj, id, sel, blank) {
+    return `<select class="ppu-select" id="${id}" aria-label="Voice">${projOptions(vsProfiles().map((p) => [p.id, p.name]), sel, blank)}</select>`;
+  }
+  function vsSigned(n, unit) { n = Number(n) || 0; return (n > 0 ? '+' : '') + n + unit; }
+  function vsTime(s) { s = Math.max(0, Math.round(Number(s) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  function vsVoicesHtml(obj) {
+    const f = obj.vsFilter || {}, favs = new Set((vsState.favourites) || []);
+    if (!vsVoices) return '<div class="o-muted">Loading the voices…</div>';
+    const langs = [...new Set(vsVoices.map((v) => v.language).filter(Boolean))].sort();
+    const q = String(f.q || '').toLowerCase();
+    const list = vsVoices.filter((v) => (!f.lang || v.language === f.lang) && (!f.gender || v.gender === f.gender) && (!f.fav || favs.has(v.name))
+      && (!q || (v.label + ' ' + v.language + ' ' + v.personalities.join(' ') + ' ' + v.categories.join(' ')).toLowerCase().includes(q)));
+    const edit = vsProfiles().find((p) => p.id === obj.vsProfile) || (obj.vsProfile === 'new' ? { id: '', name: '', voice: obj.vsVoicePick || '', rate: 0, pitch: 0 } : null);
+    const id = (x) => `vs-${x}-${obj.id}`;
+    return `<div class="book-list"><b>Your voices</b>${vsProfiles().length ? vsProfiles().map((p) => `<div class="proj-card"><span><b>${escHtml(p.name)}</b> <span class="o-muted">${escHtml(p.voice)} · speed ${escHtml(vsSigned(p.rate, '%'))} · pitch ${escHtml(vsSigned(p.pitch, ' Hz'))}</span></span>
+        <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsPreview('${jsStr(obj.id)}','','${jsStr(p.id)}')">▶ Hear</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsProfile','${jsStr(p.id)}')">Edit</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsDelete('${jsStr(obj.id)}','profile_delete','${jsStr(p.id)}')">Delete</button></span></div>`).join('') : '<div class="o-muted">No voices yet: pick one below and make it yours.</div>'}
+      <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsProfile','new')">+ Voice profile</button></div>
+      ${edit ? `<div class="book-edit"><div class="book-row"><label>Name <input class="o-input" id="${id('pname')}" maxlength="60" value="${escHtml(edit.name)}" placeholder="Narrator"></label>
+        <label>Voice <select class="ppu-select" id="${id('pvoice')}">${projOptions(vsVoices.map((v) => [v.name, `${favs.has(v.name) ? '★ ' : ''}${v.label}, ${v.language} (${v.gender})`]).sort((a, b) => (b[1].startsWith('★') - a[1].startsWith('★'))), edit.voice)}</select></label></div>
+        <div class="book-row"><label>Speed <input type="range" id="${id('prate')}" min="-50" max="100" step="5" value="${Number(edit.rate) || 0}"></label>
+        <label>Pitch <input type="range" id="${id('ppitch')}" min="-50" max="50" step="1" value="${Number(edit.pitch) || 0}"></label></div>
+        <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.vsSaveProfile('${jsStr(obj.id)}','${jsStr(edit.id)}')">Save</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsPreviewForm('${jsStr(obj.id)}')">▶ Hear it</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsProfile','')">Close</button></div></div>` : ''}
+      <div class="book-row"><input class="o-input" aria-label="Search voices" placeholder="Search: name, language, friendly, news…" value="${escHtml(f.q || '')}" onchange="AssimilisWorld.vsFilter('${jsStr(obj.id)}','q',this.value)">
+        <select class="ppu-select" aria-label="Language" onchange="AssimilisWorld.vsFilter('${jsStr(obj.id)}','lang',this.value)">${projOptions(langs.map((l) => [l, l]), f.lang, 'Every language')}</select>
+        <select class="ppu-select" aria-label="Voice" onchange="AssimilisWorld.vsFilter('${jsStr(obj.id)}','gender',this.value)">${projOptions([['Female', 'Female'], ['Male', 'Male']], f.gender, 'Any voice')}</select>
+        <label class="book-check"><input type="checkbox"${f.fav ? ' checked' : ''} onchange="AssimilisWorld.vsFilter('${jsStr(obj.id)}','fav',this.checked)"> Favourites</label></div>
+      <div class="o-muted">${list.length} of ${vsVoices.length} voices${list.length > 60 ? ': the first 60 shown, search to narrow' : ''}.</div>
+      <div class="vs-voices">${list.slice(0, 60).map((v) => `<div class="proj-card"><span><b>${escHtml(v.label)}</b> <span class="o-muted">${escHtml(v.language)} · ${escHtml(v.gender)}${v.personalities.length ? ' · ' + escHtml(v.personalities.join(', ')) : ''}</span></span>
+        <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsPreview('${jsStr(obj.id)}','${jsStr(v.name)}','')">▶ Hear</button>
+        <button class="o-btn" aria-pressed="${favs.has(v.name)}" aria-label="${favs.has(v.name) ? 'Remove from favourites' : 'Add to favourites'}" onclick="AssimilisWorld.vsFav('${jsStr(obj.id)}','${jsStr(v.name)}',${favs.has(v.name) ? 'false' : 'true'})">${favs.has(v.name) ? '★' : '☆'}</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsUseVoice('${jsStr(obj.id)}','${jsStr(v.name)}')">Make a profile</button></span></div>`).join('')}</div>`;
+  }
+  function vsOutputsHtml(p) {
+    const outs = p.outputs || [], exports = p.exports || [];
+    if (!outs.length) return '';
+    return `<div class="book-list">${outs.map((o) => `<div class="proj-card vs-out"><b>${escHtml(o.title)}</b>
+        ${/\.(mp3|wav)$/.test(o.file) ? `<audio controls preload="none" src="${escHtml(vsUrl(p.id, o.file))}"></audio>` : /\.mp4$/.test(o.file) ? `<video controls preload="none" class="vs-video" src="${escHtml(vsUrl(p.id, o.file))}"></video>` : ''}
+        <a class="o-btn" href="${escHtml(vsUrl(p.id, o.file, true))}">Download</a></div>`).join('')}
+      ${exports.length ? `<div class="book-row">${exports.map((f) => `<a class="o-btn" href="${escHtml(vsUrl(p.id, f, true))}">${escHtml(f)}</a>`).join('')}</div>` : ''}</div>`;
+  }
+  function vsExportHtml(obj, p) {
+    if (!(p.outputs || []).some((o) => o.file.endsWith('.mp3'))) return '';
+    return `<div class="book-row"><select class="ppu-select" id="vs-fmt-${obj.id}" aria-label="Format">${projOptions([['mp3', 'MP3'], ['wav16', 'WAV 16-bit'], ['wav24', 'WAV 24-bit'], ['wav32', 'WAV 32-bit']], 'wav16')}</select>
+      <label class="book-check"><input type="checkbox" id="vs-master-${obj.id}"> Even out the loudness</label>
+      <button class="o-btn" ${vsState.ffmpeg ? '' : 'disabled title="Needs ffmpeg on the server"'} onclick="AssimilisWorld.vsExport('${jsStr(obj.id)}','${jsStr(p.id)}')">Export</button></div>`;
+  }
+  function vsStatusHtml(obj, p) {
+    const prog = p.progress && p.progress.total ? ` ${p.progress.done} of ${p.progress.total}` : '';
+    return `<div class="book-row"><span class="vs-status vs-${escHtml(p.status)}">${escHtml(VS_STATUS[p.status] || p.status)}${p.status === 'working' ? escHtml(prog) : ''}</span>
+      ${p.status === 'queued' || p.status === 'working' ? `<button class="o-btn" onclick="AssimilisWorld.vsAct('${jsStr(obj.id)}','cancel','${jsStr(p.id)}')">Cancel</button>` : ''}
+      ${p.error && p.status !== 'done' ? `<span class="plug-err">${escHtml(p.error)}</span>` : ''}</div>`;
+  }
+  function vsStoryHtml(obj, p) {
+    const full = vsFull.get(p.id);
+    if (!full) return '<div class="o-muted">Opening…</div>';
+    const id = (x) => `vs-${x}-${obj.id}`, busy = p.status === 'queued' || p.status === 'working';
+    return `<div class="book-edit"><label>Title <input class="o-input" id="${id('title')}" maxlength="120" value="${escHtml(full.title || '')}"></label>
+      <label>Script <textarea class="o-input vs-script" id="${id('script')}" rows="${obj.vsBig ? 18 : 9}" maxlength="200000" placeholder="# Chapter one&#10;Ann: (excited) We made it! [pause 1s]&#10;The room went quiet.">${escHtml(full.script || '')}</textarea></label>
+      <div class="o-muted">"# Title" starts a chapter. "Name: words" is a speaker. Moods at the start of a line: ${escHtml(((vsState.moods) || []).map((m) => '(' + m + ')').join(' '))}. Pauses: [pause], [pause 2s], [long pause], [breath].${(p.unsupported || []).length ? ` Skipped tags the voice can't do: ${escHtml(p.unsupported.map((t) => '[' + t + ']').join(' '))}.` : ''}</div>
+      <div class="book-row"><label>Narrator ${vsProfileSelect(obj, id('narrator'), full.profile, 'Pick a voice')}</label>
+        ${(full.speakers || []).map((s, i) => `<label>${escHtml(s)} <select class="ppu-select" id="${id('cast' + i)}" data-speaker="${escHtml(s)}">${projOptions(vsProfiles().map((x) => [x.id, x.name]), (full.cast || {})[s], 'The narrator')}</select></label>`).join('')}</div>
+      <div class="book-row"><button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.vsSaveStory('${jsStr(obj.id)}','${jsStr(p.id)}',false)">Save</button>
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.vsSaveStory('${jsStr(obj.id)}','${jsStr(p.id)}',true)">Save and make it</button>
+        <button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsOpen','')">Close</button></div>
+      ${vsStatusHtml(obj, p)}${vsOutputsHtml(p)}${vsExportHtml(obj, p)}</div>`;
+  }
+  function vsSegmentsHtml(obj, p) {
+    const full = vsFull.get(p.id);
+    if (!full) return '<div class="o-muted">Opening…</div>';
+    const segs = full.segments || [], id = (x) => `vs-${x}-${obj.id}`;
+    const dubs = (vsState.projects || []).filter((x) => x.kind === 'dub' && x.source_project === p.id);
+    return `<div class="book-edit">${vsStatusHtml(obj, p)}
+      ${segs.length ? `<div class="vs-segs">${segs.map((s, i) => `<label class="vs-seg"><span class="o-muted">${vsTime(s.start)}–${vsTime(s.end)}${s.source_text ? ' · ' + escHtml(s.source_text) : ''}</span>
+        <textarea class="o-input" rows="2" id="${id('seg' + i)}" maxlength="2000">${escHtml(s.text)}</textarea></label>`).join('')}</div>
+        <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsSaveSegments('${jsStr(obj.id)}','${jsStr(p.id)}')">Save the words</button>
+        ${p.kind === 'dub' ? `<button class="o-btn go" onclick="AssimilisWorld.vsAct('${jsStr(obj.id)}','render','${jsStr(p.id)}')">Make the dub again</button>` : ''}</div>` : ''}
+      ${vsOutputsHtml(p)}${p.kind === 'dub' ? vsExportHtml(obj, p) : ''}
+      ${p.kind === 'transcript' && segs.length ? `<div class="book-row"><b>Dub it</b><input class="o-input proj-narrow" id="${id('lang')}" maxlength="40" placeholder="French" aria-label="Language">
+        ${vsProfileSelect(obj, id('dubvoice'), '', 'Pick a voice')}<button class="o-btn go" onclick="AssimilisWorld.vsDub('${jsStr(obj.id)}','${jsStr(p.id)}')">Dub</button></div>
+        <div class="o-muted">The model translates the words, then the voice says each piece at its time.</div>${dubs.length ? `<div class="o-muted">Dubs made from this: ${dubs.map((d) => escHtml(d.title)).join(', ')}</div>` : ''}` : ''}
+      <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsOpen','')">Close</button></div></div>`;
+  }
+  function vsListHtml(obj, kinds, empty) {
+    const list = ((vsState.projects) || []).filter((p) => kinds.includes(p.kind));
+    if (!list.length) return `<div class="o-muted">${escHtml(empty)}</div>`;
+    return `<div class="book-list">${list.map((p) => `<div class="proj-card${obj.vsOpen === p.id ? ' vs-on' : ''}"><span><b>${escHtml(p.title || 'Untitled')}</b> <span class="o-muted">${escHtml(VS_KIND[p.kind] || p.kind)} · ${escHtml(VS_STATUS[p.status] || p.status)}${p.duration ? ' · ' + vsTime(p.duration) : ''}</span></span>
+      <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsOpen('${jsStr(obj.id)}','${jsStr(p.id)}')">${obj.vsOpen === p.id ? 'Close' : 'Open'}</button>
+      <button class="o-btn" onclick="AssimilisWorld.vsDelete('${jsStr(obj.id)}','project_delete','${jsStr(p.id)}')">Delete</button></span></div>`).join('')}</div>`;
+  }
+  function vsHtml(obj, spec, full) {
+    if (!vsState) return '<div class="o-muted">Loading the voice studio…</div>';
+    const owner = !businessCtx || businessCtx.owner;
+    const tab = VS_TABS.some(([t]) => t === obj.vsTab) ? obj.vsTab : 'voices';
+    obj.vsBig = !!full;
+    const open = ((vsState.projects) || []).find((p) => p.id === obj.vsOpen);
+    let body = '';
+    if (tab === 'voices') body = vsVoicesHtml(obj);
+    else if (tab === 'stories') body = `<div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.vsNewStory('${jsStr(obj.id)}')">+ New story</button></div>
+      ${open && open.kind === 'narration' ? vsStoryHtml(obj, open) : ''}${vsListHtml(obj, ['narration'], 'No stories yet. A story can be one paragraph or a whole book, with a voice for each speaker.')}`;
+    else if (tab === 'transcribe') body = `<div class="book-row"><label class="o-btn rec-file">Choose an audio or video file<input type="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.webm,.mov,.mkv" onchange="AssimilisWorld.vsUpload('${jsStr(obj.id)}',this)"></label>
+        ${obj.vsUploading ? `<span class="o-muted">${escHtml(obj.vsUploading)}</span>` : ''}</div>
+      ${vsState.ffmpeg ? '' : '<div class="o-muted">Transcribing and dubbing need ffmpeg on the server.</div>'}
+      ${open && (open.kind === 'transcript' || open.kind === 'dub') ? vsSegmentsHtml(obj, open) : ''}${vsListHtml(obj, ['transcript', 'dub'], 'Nothing transcribed yet. Choose a file: the words come back with their times, ready for captions or a dub.')}`;
+    else body = `${open ? (open.kind === 'narration' ? vsStoryHtml(obj, open) : vsSegmentsHtml(obj, open)) : ''}${vsListHtml(obj, ['narration', 'transcript', 'dub'], 'Nothing made yet.')}`;
+    return `<div class="proj vs${full ? ' proj-full' : ''}">
+      ${vsState.error ? `<div class="plug-err">${escHtml(vsState.error)}</div>` : ''}${obj.vsError ? `<div class="plug-err">${escHtml(obj.vsError)}</div>` : ''}
+      ${vsState.speech === false ? '<div class="o-muted">Speech needs the edge-tts package on the server (pip install edge-tts). Transcripts still work.</div>' : ''}
+      <div class="proj-views" role="tablist" aria-label="Part">${VS_TABS.map(([t, l]) => `<button class="o-btn${t === tab ? ' on' : ''}" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsTab','${jsStr(t)}')">${l}</button>`).join('')}</div>
+      ${body}
+      <div class="o-muted studio-note">Everything made here is tagged as AI-generated speech. No voice is copied from a recording.</div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+  async function vsCall(obj, body, okMsg) {
+    vsBusy.add(obj.id);
+    obj.vsError = '';
+    try {
+      const r = await assimilisApi('/api/world/voice', body);
+      if (r && r.state) { vsState = r.state; vsReady = Promise.resolve(); vsPoll(); }
+      if (okMsg) toast(okMsg);
+      return r;
+    } catch (e) {
+      obj.vsError = e.message || String(e);
+      return null;
+    } finally {
+      vsBusy.delete(obj.id);
+      vsRedraw();
+    }
+  }
+  async function vsVoicesLoad(obj) {
+    if (vsVoices) return;
+    try { vsVoices = (await assimilisApi('/api/world/voice', { op: 'voices' })).voices || []; } catch (e) { vsVoices = []; obj.vsError = e.message || String(e); }
+    vsRedraw();
+  }
+  let vsAudio = null;
+  async function vsPlay(file) {
+    try { if (vsAudio) vsAudio.pause(); vsAudio = new Audio(vsUrl('previews', file)); await vsAudio.play(); } catch (e) { toast('Press play again: the browser stopped the sound'); }
+  }
+  async function vsUpload(objId, input) {
+    const obj = getObject(objId), file = input && input.files && input.files[0];
+    if (!obj || !file) return;
+    input.value = '';
+    const r = await vsCall(obj, { op: 'upload_start', name: file.name, size: file.size });
+    if (!r || !r.project) return;
+    const pid = r.project.id, piece = 4 * 1024 * 1024;
+    try {
+      for (let seq = 0, at = 0; at < file.size; seq++, at += piece) {
+        obj.vsUploading = `Uploading ${Math.min(100, Math.round((at / file.size) * 100))}%`; refreshObjectBody(objId);
+        const csrf = await ensureCsrfToken(false);
+        const res = await fetch(apiRoot() + 'api/world/voice/upload?id=' + encodeURIComponent(pid) + '&seq=' + seq, {
+          method: 'POST', credentials: 'include', body: file.slice(at, at + piece),
+          headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, csrf ? { 'X-Hermes-CSRF-Token': csrf } : {})
+        });
+        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))).error) || 'HTTP ' + res.status);
+      }
+      obj.vsUploading = '';
+      obj.vsOpen = pid;
+      await vsCall(obj, { op: 'upload_done', id: pid }, 'Uploaded: the words come back in a moment');
+      await vsOpenFull(pid);
+      saveWorld();
+    } catch (e) {
+      obj.vsUploading = '';
+      obj.vsError = 'The upload stopped: ' + (e.message || String(e));
+      vsRedraw();
+    }
+  }
+  PLUG_NATIVE.voice = {
+    html: vsHtml,
+    report: () => ((vsState && vsState.projects) || []).slice(0, 20).map((p) => `${VS_KIND[p.kind] || p.kind}: ${p.title || 'Untitled'}, ${VS_STATUS[p.status] || p.status}`).join('\n'),
+    mount: (obj) => vsLoad().then(async () => { if ((obj.vsTab || 'voices') === 'voices') await vsVoicesLoad(obj); if (obj.vsOpen) await vsOpenFull(obj.vsOpen); refreshObjectBody(obj.id); })
+  };
+  // The workspace (AppFlowy · assimilated, our own code): pages of blocks with sub-pages, mentions and backlinks;
+  // databases with grid, board, calendar and list views, filters, sorts, groups and calculations; comments, history,
+  // trash, templates, Markdown and CSV, and the World's model. Commands in a block are prompt(...), as AGENTS.md asks.
+  let wsState = null, wsReady = null;
+  const wsPages = new Map();             // page id -> the last full read (page, path, rows, result, comments, history…)
+  const wsUis = new Map();               // object id -> what this card is doing (editing, menus, search, month, drag)
+  const wsTimers = new Map();            // page id -> a pending save of its blocks
+  const WS_TYPES = [['p', 'Text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['bullet', 'Bulleted list'],
+    ['number', 'Numbered list'], ['todo', 'To-do'], ['quote', 'Quote'], ['callout', 'Callout'], ['toggle', 'Toggle'],
+    ['code', 'Code'], ['math', 'Maths'], ['divider', 'Divider'], ['image', 'Image'], ['page', 'Sub-page'], ['db', 'Database']];
+  const WS_PROMPTS = { text: 'p', p: 'p', h1: 'h1', h2: 'h2', h3: 'h3', heading: 'h1', bullet: 'bullet', list: 'bullet',
+    number: 'number', numbered: 'number', todo: 'todo', check: 'todo', quote: 'quote', callout: 'callout', toggle: 'toggle',
+    code: 'code', math: 'math', divider: 'divider', image: 'image', page: 'page', db: 'db', table: 'db', database: 'db' };
+  const WS_PROP_TYPES = [['text', 'Text'], ['number', 'Number'], ['date', 'Date'], ['select', 'Select'], ['multi', 'Multi-select'],
+    ['checkbox', 'Checkbox'], ['url', 'Link'], ['checklist', 'Checklist'], ['relation', 'Relation'], ['created', 'Created time'], ['edited', 'Edited time']];
+  const WS_LAYOUTS = [['grid', 'Grid'], ['board', 'Board'], ['calendar', 'Calendar'], ['list', 'List']];
+  const WS_OPS = { contains: 'contains', not_contains: "doesn't contain", is: 'is', is_not: 'is not', starts: 'starts with',
+    empty: 'is empty', not_empty: 'is not empty', eq: '=', ne: '≠', gt: '>', lt: '<', ge: '≥', le: '≤', before: 'is before',
+    after: 'is after', on_or_before: 'on or before', on_or_after: 'on or after', has: 'has', has_not: "doesn't have",
+    checked: 'is checked', unchecked: 'is not checked', all_done: 'all done', not_done: 'not all done' };
+  const WS_FILTER_OPS = { text: ['contains', 'not_contains', 'is', 'is_not', 'starts', 'empty', 'not_empty'],
+    number: ['eq', 'ne', 'gt', 'lt', 'ge', 'le', 'empty', 'not_empty'], date: ['is', 'before', 'after', 'on_or_before', 'on_or_after', 'empty', 'not_empty'],
+    select: ['is', 'is_not', 'empty', 'not_empty'], multi: ['has', 'has_not', 'empty', 'not_empty'], checkbox: ['checked', 'unchecked'],
+    checklist: ['all_done', 'not_done', 'empty', 'not_empty'], relation: ['has', 'empty', 'not_empty'] };
+  WS_FILTER_OPS.url = WS_FILTER_OPS.title = WS_FILTER_OPS.text;
+  WS_FILTER_OPS.created = WS_FILTER_OPS.edited = WS_FILTER_OPS.date;
+  const WS_CALCS = [['', 'None'], ['count', 'Count'], ['empty', 'Empty'], ['filled', 'Filled'], ['unique', 'Unique'], ['sum', 'Sum'],
+    ['avg', 'Average'], ['min', 'Min'], ['max', 'Max'], ['checked', 'Checked'], ['pct_checked', '% checked']];
+  const WS_CALC_FOR = { sum: ['number'], avg: ['number'], min: ['number', 'date', 'created', 'edited'], max: ['number', 'date', 'created', 'edited'],
+    checked: ['checkbox'], pct_checked: ['checkbox'] };
+  const WS_AI = [['improve', 'Improve'], ['shorter', 'Shorter'], ['longer', 'Longer'], ['fix', 'Fix spelling'], ['continue', 'Continue']];
+  const WS_REACT = ['👍', '❤️', '🎉', '😄', '👀', '✅'];
+  const WS_ICONS = ['📄', '📝', '📚', '📋', '🗓️', '✅', '💡', '🚀', '🎯', '📈', '🧪', '🏠', '💼', '🎨', '🔖', '⭐'];
+  const WS_COLOURS = ['grey', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'];
+  const WS_MENTION = /@\[([^\]\n]{0,200})\]\((page-[0-9a-f]{10})\)/g;
+
+  function wsUi(obj) {
+    if (!wsUis.has(obj.id)) wsUis.set(obj.id, { editing: '', caret: null, menu: '', panel: '', q: '', hits: null, month: '', collapsed: new Set(), side: false });
+    return wsUis.get(obj.id);
+  }
+  function wsNewId(prefix) {
+    const a = new Uint8Array(5); crypto.getRandomValues(a);
+    return prefix + '-' + Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  function wsLoad(force) {
+    if (!wsReady || force) {
+      wsReady = assimilisApi('/api/world/workspace', { op: 'state' })
+        .then((st) => { wsState = st; })
+        .catch((e) => { wsState = { pages: [], trash: [], templates: [], error: e.message || String(e) }; });
+    }
+    return wsReady;
+  }
+  function wsRedraw() { state.objects.filter((o) => o.pluginId === 'appflowy').forEach((o) => refreshObjectBody(o.id)); }
+  function wsKeep(open) {
+    // A save's answer must not undo typing that happened while it was on its way: keep the local blocks and title.
+    const id = open.page.id, mine = wsPages.get(id);
+    if (mine && (mine.dirty || wsTimers.has(id))) { open.page.blocks = mine.page.blocks; open.page.title = mine.page.title; open.dirty = mine.dirty; }
+    wsPages.set(id, open);
+  }
+  async function wsCall(obj, body, okMsg) {
+    obj.wsError = '';
+    try {
+      const r = await assimilisApi('/api/world/workspace', body);
+      if (r && r.state) wsState = Object.assign({}, wsState, r.state);
+      if (r && r.open) wsKeep(r.open);
+      if (okMsg) toast(okMsg);
+      return r;
+    } catch (e) {
+      obj.wsError = e.message || String(e);
+      wsRedraw();
+      return null;
+    }
+  }
+  function wsViewOf(obj, dbid) { return (obj.wsViews || {})[dbid] || ''; }
+  async function wsOpenFull(obj, id) {
+    if (!id) return;
+    const pg = wsPages.get(id);
+    const body = { op: 'page', id };
+    if (pg && pg.page.kind === 'database' || wsViewOf(obj, id)) body.view = wsViewOf(obj, id);
+    try { wsKeep(await assimilisApi('/api/world/workspace', body)); } catch (e) { obj.wsError = e.message || String(e); if (obj.wsOpen === id) obj.wsOpen = ''; }
+  }
+  function wsTitleOf(id) {
+    const p = ((wsState && wsState.pages) || []).find((x) => x.id === id);
+    return p ? (p.title || 'Untitled') : '';
+  }
+  function wsIconOf(p) { return p.icon || (p.kind === 'database' ? '📊' : '📄'); }
+
+  // --- text: escaped, then **bold**, *italic*, __underline__, ~~strike~~, `code`, [links](https://…) and @mentions
+  function wsInline(text, objId, titles) {
+    const codes = [];
+    let s = escHtml(text || '').replace(/`([^`\n]+)`/g, (m, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+    s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
+    s = s.replace(WS_MENTION, (m, label, id) => {
+      const known = (titles && titles[id] && titles[id].title) || wsTitleOf(id);
+      const t = known ? escHtml(known) : label;            // the label is already escaped; a title from the server is not
+      return objId ? `<button type="button" class="ws-mention" onclick="event.stopPropagation();AssimilisWorld.wsOpen('${jsStr(objId)}','${jsStr(id)}')">@${t}</button>` : `<span class="ws-mention">@${t}</span>`;
+    });
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/__([^_\n]+)__/g, '<u>$1</u>').replace(/~~([^~\n]+)~~/g, '<s>$1</s>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>').replace(/\n/g, '<br>');
+    return s.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${codes[Number(i)]}</code>`);
+  }
+  function wsMath(tex) {
+    try { if (window.katex && window.katex.renderToString) return window.katex.renderToString(String(tex || ''), { displayMode: true, throwOnError: false, output: 'html' }); } catch (_) {}
+    return `<pre class="ws-code">${escHtml(tex || '')}</pre>`;
+  }
+
+  // --- the sidebar: search, the page tree, new pages, the trash
+  function wsTreeHtml(obj, parent, depth) {
+    const ui = wsUi(obj), kids = ((wsState && wsState.pages) || []).filter((p) => (p.parent || '') === parent);
+    return kids.map((p) => {
+      const has = wsState.pages.some((x) => x.parent === p.id), shut = ui.collapsed.has(p.id);
+      return `<div class="ws-tree-item${obj.wsOpen === p.id ? ' on' : ''}" style="padding-left:${4 + depth * 12}px" draggable="true"
+        ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','page','${jsStr(p.id)}','')" ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','page','${jsStr(p.id)}')">
+        <button class="ws-caret" aria-label="${shut ? 'Open' : 'Close'}" ${has ? '' : 'disabled'} onclick="AssimilisWorld.wsFold('${jsStr(obj.id)}','${jsStr(p.id)}')">${has ? (shut ? '▸' : '▾') : '·'}</button>
+        <button class="ws-tree-name" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(p.id)}')">${escHtml(wsIconOf(p))} ${escHtml(p.title || 'Untitled')}</button>
+        ${p.kind === 'doc' ? `<button class="ws-mini" title="Add a page inside" aria-label="Add a page inside" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','doc','${jsStr(p.id)}')">+</button>` : ''}
+      </div>${has && !shut ? wsTreeHtml(obj, p.id, depth + 1) : ''}`;
+    }).join('');
+  }
+  function wsSideHtml(obj) {
+    const ui = wsUi(obj), owner = !businessCtx || businessCtx.owner;
+    const search = `<input class="o-input" id="ws-q-${escHtml(obj.id)}" type="search" placeholder="Search everything" aria-label="Search the workspace" value="${escHtml(ui.q)}" oninput="AssimilisWorld.wsSearch('${jsStr(obj.id)}',this.value)">`;
+    const hits = ui.hits ? (ui.hits.length ? ui.hits.map((h) => {
+      let t = '', at = 0;
+      for (const [a, b] of h.marks) { t += escHtml(h.text.slice(at, a)) + '<mark>' + escHtml(h.text.slice(a, b)) + '</mark>'; at = b; }
+      t += escHtml(h.text.slice(at));
+      return `<button class="ws-hit" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(h.page)}','${jsStr(h.block || '')}')"><b>${escHtml(h.title)}</b>${h.in ? ` <span class="o-muted">in ${escHtml(h.in)}</span>` : ''}<span class="o-muted"> · ${escHtml(h.where)}</span><br>${t}</button>`;
+    }).join('') : '<div class="o-muted">Nothing found.</div>') : '';
+    const tpls = ((wsState && wsState.templates) || []);
+    const menu = ui.menu === 'new' ? `<div class="ws-pop">
+      <button class="o-btn" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','doc','')">📄 Page</button>
+      <button class="o-btn" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','database','')">📊 Database</button>
+      <label class="o-btn rec-file">⬆ Markdown<input type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onchange="AssimilisWorld.wsImport('${jsStr(obj.id)}',this,'md')"></label>
+      <label class="o-btn rec-file">⬆ CSV<input type="file" accept=".csv,text/csv" onchange="AssimilisWorld.wsImport('${jsStr(obj.id)}',this,'csv')"></label>
+      <div class="o-muted">Templates</div>
+      ${tpls.map((t) => `<div class="book-row"><button class="o-btn" onclick="AssimilisWorld.wsTemplate('${jsStr(obj.id)}','${jsStr(t.id)}')">${t.kind === 'database' ? '📊' : '📄'} ${escHtml(t.name)}</button>${!t.builtin && owner ? `<button class="ws-mini" aria-label="Delete this template" onclick="AssimilisWorld.wsTemplateDel('${jsStr(obj.id)}','${jsStr(t.id)}')">×</button>` : ''}</div>`).join('')}
+    </div>` : '';
+    const trash = ((wsState && wsState.trash) || []);
+    return `<aside class="ws-side${ui.side ? ' open' : ''}">
+      <div class="book-row">${search}</div>
+      ${ui.hits ? `<div class="ws-hits">${hits}</div>` : ''}
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','${jsStr(ui.menu === 'new' ? '' : 'new')}')">+ New</button></div>
+      ${menu}
+      <div class="ws-tree" ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','root','')">${wsTreeHtml(obj, '', 0) || '<div class="o-muted">No pages yet.</div>'}</div>
+      <details class="ws-trash"${ui.trash ? ' open' : ''} ontoggle="AssimilisWorld.wsSet('${jsStr(obj.id)}','trash',this.open,true)"><summary>Trash (${trash.length})</summary>
+        ${trash.length ? trash.map((t) => `<div class="book-row"><span class="ws-grow">${escHtml(wsIconOf(t))} ${escHtml(t.title || 'Untitled')}</span>
+          <button class="ws-mini" onclick="AssimilisWorld.wsRestore('${jsStr(obj.id)}','${jsStr(t.id)}')">Restore</button>
+          ${owner ? `<button class="ws-mini" onclick="AssimilisWorld.wsPurge('${jsStr(obj.id)}','${jsStr(t.id)}')">Delete</button>` : ''}</div>`).join('') : '<div class="o-muted">Empty. Pages stay here for 30 days.</div>'}
+      </details>
+    </aside>`;
+  }
+
+  // --- a page of blocks (a doc, or a row's body)
+  function wsBlockView(obj, pg, b, n, print) {
+    const id = obj ? obj.id : null, titles = pg.titles || {};
+    const text = wsInline(b.text, print ? null : id, titles);
+    switch (b.type) {
+      case 'h1': return `<h2 class="ws-h1">${text || '<span class="ws-ph">Heading 1</span>'}</h2>`;
+      case 'h2': return `<h3 class="ws-h2">${text || '<span class="ws-ph">Heading 2</span>'}</h3>`;
+      case 'h3': return `<h4 class="ws-h3">${text || '<span class="ws-ph">Heading 3</span>'}</h4>`;
+      case 'bullet': return `<div class="ws-li"><span class="ws-dot">•</span><div>${text || '&nbsp;'}</div></div>`;
+      case 'number': return `<div class="ws-li"><span class="ws-dot">${n}.</span><div>${text || '&nbsp;'}</div></div>`;
+      case 'todo': return `<div class="ws-li${b.checked ? ' ws-done' : ''}"><input type="checkbox" aria-label="Done" ${b.checked ? 'checked' : ''} ${print ? 'disabled' : `onclick="event.stopPropagation()" onchange="AssimilisWorld.wsCheck('${jsStr(id)}','${jsStr(b.id)}',this.checked)"`}><div>${text || '<span class="ws-ph">To-do</span>'}</div></div>`;
+      case 'quote': return `<blockquote class="ws-quote">${text || '&nbsp;'}</blockquote>`;
+      case 'callout': return `<div class="ws-callout"><span>${escHtml(b.icon || '💡')}</span><div>${text || '&nbsp;'}</div></div>`;
+      case 'toggle': return `<div class="ws-toggle"><button class="ws-caret" aria-label="${b.open ? 'Close' : 'Open'}" ${print ? '' : `onclick="event.stopPropagation();AssimilisWorld.wsFoldBlock('${jsStr(id)}','${jsStr(b.id)}')"`}>${b.open ? '▾' : '▸'}</button><div>${text || '<span class="ws-ph">Toggle</span>'}${b.open || print ? `<div class="ws-toggle-body">${wsInline(b.body, print ? null : id, titles)}</div>` : ''}</div></div>`;
+      case 'code': {
+        // A code block in the "mermaid" language draws as a diagram, with the chat's own renderer (strict mode, cached).
+        const src = String(b.text || '').trim();
+        if (!print && String(b.lang || '').toLowerCase() === 'mermaid' && src) {
+          const svg = mermaidSvgCache.get(mermaidKey(src));
+          return `<div class="ws-diagram aw-mermaid" data-src="${escHtml(src)}"${svg ? ' data-rendered="1"' : ''}>${svg || `<pre class="ws-code">${escHtml(src)}</pre>`}</div>`;
+        }
+        return `<pre class="ws-code"${b.lang ? ` data-lang="${escHtml(b.lang)}"` : ''}><code>${escHtml(b.text || '')}</code></pre>`;
+      }
+      case 'math': return `<div class="ws-math">${b.text ? wsMath(b.text) : '<span class="ws-ph">Maths (TeX)</span>'}</div>`;
+      case 'divider': return '<hr class="ws-hr">';
+      case 'image': return b.url ? `<figure class="ws-fig"><img src="${escHtml(b.url)}" alt="${escHtml(b.text || '')}" loading="lazy" referrerpolicy="no-referrer">${b.text ? `<figcaption>${escHtml(b.text)}</figcaption>` : ''}</figure>` : '<span class="ws-ph">Image: click to give its web address</span>';
+      case 'page': {
+        const t = titles[b.ref] || (wsTitleOf(b.ref) ? { title: wsTitleOf(b.ref) } : null);
+        return t ? (print ? `<div>📄 ${escHtml(t.title)}</div>` : `<button class="ws-link" onclick="event.stopPropagation();AssimilisWorld.wsOpen('${jsStr(id)}','${jsStr(b.ref)}')">📄 ${escHtml(t.title)}</button>`) : '<span class="ws-ph">A page that was deleted</span>';
+      }
+      case 'db': return wsInlineDbHtml(obj, pg, b, print);
+      default: return `<div class="ws-p">${text || (print ? '' : '<span class="ws-ph">Write, or type prompt(todo), prompt(h2), prompt(table)… and Enter</span>')}</div>`;
+    }
+  }
+  function wsInlineDbHtml(obj, pg, b, print) {
+    const d = (pg.inline || {})[b.ref];
+    if (!d) return '<span class="ws-ph">A database that was deleted</span>';
+    const view = (d.views || []).find((v) => v.id === d.result.view) || { order: [], hidden: [] };
+    const props = (view.order || []).map((k) => d.props.find((p) => p.id === k)).filter((p) => p && !(view.hidden || []).includes(p.id)).slice(0, 5);
+    return `<div class="ws-inline-db"><div class="book-row"><b>📊 ${escHtml(d.title || 'Untitled')}</b><span class="o-muted">${d.total} rows</span>
+      ${print ? '' : `<button class="ws-mini" onclick="event.stopPropagation();AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(b.ref)}')">Open</button>`}</div>
+      <div class="ws-scroll"><table class="ws-grid"><thead><tr><th>Name</th>${props.map((p) => `<th>${escHtml(p.name)}</th>`).join('')}</tr></thead>
+      <tbody>${d.rows.map((r) => `<tr><td>${escHtml(r.title || 'Untitled')}</td>${props.map((p) => `<td>${escHtml(wsShow(d, p, r))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  }
+  function wsNumbered(blocks) {
+    const out = []; let n = 0;
+    for (const b of blocks) { n = b.type === 'number' ? n + 1 : 0; out.push(n); }
+    return out;
+  }
+  function wsEditorHtml(obj, pg, b) {
+    const ui = wsUi(obj);
+    const area = (field, ph, cls) => `<textarea class="o-input ws-ed${cls ? ' ' + cls : ''}" id="ws-ed-${escHtml(obj.id)}${field === 'text' ? '' : '-' + field}" rows="1" placeholder="${escHtml(ph)}"
+      oninput="AssimilisWorld.wsInput(event,'${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(field)}')" onkeydown="AssimilisWorld.wsKey(event,'${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(field)}')" onblur="AssimilisWorld.wsBlur('${jsStr(obj.id)}','${jsStr(b.id)}')">${escHtml(b[field] || '')}</textarea>`;
+    let extra = '';
+    if (b.type === 'code') extra = `<input class="o-input proj-narrow" placeholder="Language" aria-label="Language" value="${escHtml(b.lang || '')}" onblur="AssimilisWorld.wsBlur('${jsStr(obj.id)}','${jsStr(b.id)}')" onchange="AssimilisWorld.wsField('${jsStr(obj.id)}','${jsStr(b.id)}','lang',this.value)">`;
+    if (b.type === 'image') extra = `<input class="o-input" placeholder="https://… the picture's web address" aria-label="Picture address" value="${escHtml(b.url || '')}" onblur="AssimilisWorld.wsBlur('${jsStr(obj.id)}','${jsStr(b.id)}')" onchange="AssimilisWorld.wsField('${jsStr(obj.id)}','${jsStr(b.id)}','url',this.value)">`;
+    if (b.type === 'callout') extra = `<input class="o-input proj-narrow" aria-label="Callout icon" maxlength="4" value="${escHtml(b.icon || '💡')}" onblur="AssimilisWorld.wsBlur('${jsStr(obj.id)}','${jsStr(b.id)}')" onchange="AssimilisWorld.wsField('${jsStr(obj.id)}','${jsStr(b.id)}','icon',this.value)">`;
+    const ph = { code: 'Code', math: 'TeX, like e = mc^2', image: 'Caption', toggle: 'Toggle title' }[b.type] || 'Write, or type prompt(todo), prompt(h2), prompt(table)… and Enter. @ links a page.';
+    const mention = ui.mention ? wsMentionHtml(obj) : '';
+    return `<div class="ws-editing ws-t-${escHtml(b.type)}">${extra}${area('text', ph, b.type === 'code' || b.type === 'math' ? 'ws-mono' : '')}
+      ${b.type === 'toggle' ? area('body', 'What shows when it is open', '') : ''}<div class="ws-mentions" id="ws-mn-${escHtml(obj.id)}">${mention}</div></div>`;
+  }
+  function wsMentionHtml(obj) {
+    const ui = wsUi(obj), q = (ui.mention && ui.mention.q || '').toLowerCase();
+    const list = ((wsState && wsState.pages) || []).filter((p) => (p.title || 'Untitled').toLowerCase().includes(q)).slice(0, 6);
+    ui.mentionList = list;
+    return list.length ? list.map((p) => `<button type="button" class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.wsMentionPick('${jsStr(obj.id)}','${jsStr(p.id)}')">${escHtml(wsIconOf(p))} ${escHtml(p.title || 'Untitled')}</button>`).join('') : '';
+  }
+  function wsBlockMenuHtml(obj, pg, b) {
+    const ai = wsState && wsState.ai;
+    return `<div class="ws-pop ws-block-menu" onclick="event.stopPropagation()">
+      <div class="o-muted">Turn into</div><div class="book-row">${WS_TYPES.filter(([t]) => !['page', 'db'].includes(t)).map(([t, l]) => `<button class="ws-mini${t === b.type ? ' on' : ''}" onclick="AssimilisWorld.wsTurn('${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(t)}')">${escHtml(l)}</button>`).join('')}</div>
+      <div class="book-row"><button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','up')">Move up</button><button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','down')">Move down</button>
+        <button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','copy')">Duplicate</button><button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','comment')">Comment</button>
+        <button class="ws-mini" onclick="AssimilisWorld.wsBlockAct('${jsStr(obj.id)}','${jsStr(b.id)}','delete')">Delete</button></div>
+      ${ai ? `<div class="o-muted">The model</div><div class="book-row">${WS_AI.map(([a, l]) => `<button class="ws-mini" onclick="AssimilisWorld.wsAi('${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(a)}')">${escHtml(l)}</button>`).join('')}
+        <input class="o-input proj-narrow" id="ws-lang-${escHtml(obj.id)}" placeholder="French" aria-label="Translate into"><button class="ws-mini" onclick="AssimilisWorld.wsAi('${jsStr(obj.id)}','${jsStr(b.id)}','translate')">Translate</button></div>` : ''}
+    </div>`;
+  }
+  function wsInsertMenuHtml(obj, b) {
+    return `<div class="ws-pop" onclick="event.stopPropagation()"><div class="o-muted">Add below</div><div class="book-row">${WS_TYPES.map(([t, l]) => `<button class="ws-mini" onclick="AssimilisWorld.wsInsert('${jsStr(obj.id)}','${jsStr(b.id)}','${jsStr(t)}')">${escHtml(l)}</button>`).join('')}</div>
+      <div class="o-muted">Or type prompt(${WS_TYPES.slice(1, 4).map(([t]) => t).join('), prompt(')}), prompt(table)… in a block and press Enter.</div></div>`;
+  }
+  function wsBlocksHtml(obj, pg) {
+    const ui = wsUi(obj), blocks = pg.page.blocks || [], nums = wsNumbered(blocks);
+    const counts = {};
+    for (const c of pg.comments || []) if (c.block) counts[c.block] = (counts[c.block] || 0) + 1;
+    const rows = blocks.map((b, i) => `<div class="ws-block${ui.flash === b.id ? ' ws-flash' : ''}" id="ws-b-${escHtml(obj.id)}-${escHtml(b.id)}" ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','block','${jsStr(b.id)}')">
+        <div class="ws-gutter"><button class="ws-mini" aria-label="Add a block below" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','${jsStr(ui.menu === 'add:' + b.id ? '' : 'add:' + b.id)}')">+</button>
+          <button class="ws-mini ws-grip" draggable="true" aria-label="Block menu, or drag to move" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','block','${jsStr(b.id)}','')" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','${jsStr(ui.menu === 'blk:' + b.id ? '' : 'blk:' + b.id)}')">⋮⋮</button></div>
+        <div class="ws-content" onclick="AssimilisWorld.wsEdit('${jsStr(obj.id)}','${jsStr(b.id)}',event)">${ui.editing === b.id ? wsEditorHtml(obj, pg, b) : wsBlockView(obj, pg, b, nums[i], false)}</div>
+        ${counts[b.id] ? `<button class="ws-mini ws-cnote" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','comments')">💬 ${counts[b.id]}</button>` : ''}
+        ${ui.menu === 'blk:' + b.id ? wsBlockMenuHtml(obj, pg, b) : ''}${ui.menu === 'add:' + b.id ? wsInsertMenuHtml(obj, b) : ''}
+      </div>`).join('');
+    return `<div class="ws-blocks">${rows}<button class="ws-tail" onclick="AssimilisWorld.wsInsert('${jsStr(obj.id)}','','p')">${blocks.length ? '+ Add a block' : 'Click here to start writing'}</button></div>`;
+  }
+  function wsPanelHtml(obj, pg) {
+    const ui = wsUi(obj);
+    if (ui.panel === 'history') {
+      return `<div class="ws-panel"><div class="book-row"><b>Earlier versions</b><button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','')">Close</button></div>
+        ${(pg.history || []).length ? pg.history.map((h) => `<div class="book-row"><span class="ws-grow">${escHtml(new Date(h.at * 1000).toLocaleString())} · ${escHtml(h.title || 'Untitled')}</span>
+          <button class="ws-mini" onclick="AssimilisWorld.wsVersion('${jsStr(obj.id)}','${jsStr(String(h.at))}')">Restore</button></div>`).join('') : '<div class="o-muted">No earlier versions yet. One is kept each time you come back to edit after two minutes.</div>'}</div>`;
+    }
+    if (ui.panel !== 'comments') return '';
+    const blockText = (bid) => { const b = (pg.page.blocks || []).find((x) => x.id === bid); return b ? (b.text || b.type).slice(0, 80) : ''; };
+    const me = (businessCtx && (businessCtx.position || businessCtx.role)) || 'Owner';
+    return `<div class="ws-panel"><div class="book-row"><b>Comments</b><button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','')">Close</button></div>
+      ${(pg.comments || []).map((c) => `<div class="ws-comment">${c.block ? `<div class="o-muted ws-cq">On: ${escHtml(blockText(c.block))}</div>` : ''}
+        <div><b>${escHtml(c.by)}</b> <span class="o-muted">${escHtml(new Date(c.at * 1000).toLocaleString())}</span></div><div>${wsInline(c.text, obj.id, pg.titles)}</div>
+        <div class="book-row">${WS_REACT.map((e) => { const who = (c.reactions || {})[e] || []; return `<button class="ws-mini${who.includes(me) ? ' on' : ''}" title="${escHtml(who.join(', '))}" onclick="AssimilisWorld.wsReact('${jsStr(obj.id)}','${jsStr(c.id)}','${jsStr(e)}')">${e}${who.length ? ' ' + who.length : ''}</button>`; }).join('')}
+          <button class="ws-mini" onclick="AssimilisWorld.wsCommentDel('${jsStr(obj.id)}','${jsStr(c.id)}')">Delete</button></div></div>`).join('') || '<div class="o-muted">No comments yet.</div>'}
+      ${ui.cblock ? `<div class="o-muted">On: ${escHtml(blockText(ui.cblock))} <button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','cblock','')">×</button></div>` : ''}
+      <textarea class="o-input" id="ws-cm-${escHtml(obj.id)}" rows="2" placeholder="Add a comment"></textarea>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.wsComment('${jsStr(obj.id)}')">Comment</button></div></div>`;
+  }
+  function wsHeadHtml(obj, pg) {
+    const p = pg.page, ui = wsUi(obj), owner = !businessCtx || businessCtx.owner;
+    const crumbs = (pg.path || []).map((x) => `<button class="ws-crumb" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(x.id)}')">${escHtml(x.title)}</button>`).join(' / ');
+    const icons = ui.menu === 'icon' ? `<div class="ws-pop"><div class="book-row">${WS_ICONS.map((e) => `<button class="ws-mini" onclick="AssimilisWorld.wsIcon('${jsStr(obj.id)}','${jsStr(e)}')">${e}</button>`).join('')}
+      <button class="ws-mini" onclick="AssimilisWorld.wsIcon('${jsStr(obj.id)}','')">None</button></div></div>` : '';
+    const n = (pg.comments || []).length;
+    const tools = [
+      `<button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','${jsStr(ui.panel === 'comments' ? '' : 'comments')}')">💬 ${n || ''} Comments</button>`,
+      p.kind !== 'database' ? `<button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','${jsStr(ui.panel === 'history' ? '' : 'history')}')">History</button>` : '',
+      p.kind !== 'database' && wsState.ai ? `<button class="ws-mini" onclick="AssimilisWorld.wsAi('${jsStr(obj.id)}','','summarise')">Summarise</button>` : '',
+      `<button class="ws-mini" onclick="AssimilisWorld.wsExport('${jsStr(obj.id)}','md')">Markdown</button>`,
+      p.kind === 'database' ? `<button class="ws-mini" onclick="AssimilisWorld.wsExport('${jsStr(obj.id)}','csv')">CSV</button>` : `<button class="ws-mini" onclick="AssimilisWorld.wsPrint('${jsStr(obj.id)}')">Print / PDF</button>`,
+      p.kind !== 'row' && owner ? `<button class="ws-mini" onclick="AssimilisWorld.wsTemplateSave('${jsStr(obj.id)}')">Save as template</button>` : '',
+      p.kind !== 'row' ? `<button class="ws-mini" onclick="AssimilisWorld.wsMove('${jsStr(obj.id)}','up')">↑</button><button class="ws-mini" onclick="AssimilisWorld.wsMove('${jsStr(obj.id)}','down')">↓</button>${p.parent ? `<button class="ws-mini" onclick="AssimilisWorld.wsMove('${jsStr(obj.id)}','top')">To the top level</button>` : ''}` : '',
+      `<button class="ws-mini" onclick="AssimilisWorld.wsTrash('${jsStr(obj.id)}')">Delete</button>`].join('');
+    return `<div class="ws-crumbs">${p.kind === 'row' && pg.db ? `<button class="ws-crumb" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(pg.db.id)}')">📊 ${escHtml(pg.db.title || 'Untitled')}</button>` : crumbs}</div>
+      <div class="ws-title-row"><button class="ws-icon" aria-label="Change the icon" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','${jsStr(ui.menu === 'icon' ? '' : 'icon')}')">${escHtml(p.icon || (p.kind === 'database' ? '📊' : '📄'))}</button>
+        <input class="ws-title" aria-label="Title" placeholder="Untitled" maxlength="200" value="${escHtml(p.title || '')}" onchange="AssimilisWorld.wsTitle('${jsStr(obj.id)}',this.value)"></div>
+      ${icons}<div class="book-row ws-tools">${tools}</div>`;
+  }
+  function wsFootHtml(obj, pg) {
+        const kids = (pg.children || []).length ? `<div class="ws-foot"><div class="o-muted">Pages inside</div>${pg.children.map((c) => `<button class="ws-link" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(c.id)}')">${escHtml(wsIconOf(c))} ${escHtml(c.title || 'Untitled')}</button>`).join('')}</div>` : '';
+    const back = (pg.backlinks || []).length ? `<div class="ws-foot"><div class="o-muted">Linked from</div>${pg.backlinks.map((c) => `<button class="ws-link" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(c.id)}')">${c.kind === 'row' ? '▫' : c.kind === 'database' ? '📊' : '📄'} ${escHtml(c.title)}</button>`).join('')}</div>` : '';
+    return kids + back;
+  }
+
+  // --- databases
+  function wsShow(d, p, r) {
+    const v = (r.values || {})[p.id];
+    if (p.type === 'created') return new Date(r.created * 1000).toLocaleString();
+    if (p.type === 'edited') return new Date(r.edited * 1000).toLocaleString();
+    if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return '';
+    if (p.type === 'select') return ((p.options || []).find((o) => o.id === v) || {}).name || '';
+    if (p.type === 'multi') return (p.options || []).filter((o) => v.includes(o.id)).map((o) => o.name).join(', ');
+    if (p.type === 'checkbox') return v ? '✓' : '';
+    if (p.type === 'checklist') return `${v.filter((i) => i.done).length}/${v.length}`;
+    if (p.type === 'relation') { const rel = ((d.related || {})[p.relation] || {}).rows || []; return v.map((x) => (rel.find((y) => y.id === x) || {}).title || '…').join(', '); }
+    return String(v);
+  }
+  function wsChip(o) { return o ? `<span class="ws-chip ws-c-${escHtml(o.colour || 'grey')}">${escHtml(o.name)}</span>` : ''; }
+  function wsCellHtml(obj, pg, p, r) {
+    const v = (r.values || {})[p.id];
+    const set = (expr) => `AssimilisWorld.wsCell('${jsStr(obj.id)}','${jsStr(r.id)}','${jsStr(p.id)}',${expr})`;
+    switch (p.type) {
+      case 'text': return `<input class="ws-cell" aria-label="${escHtml(p.name)}" value="${escHtml(v || '')}" onchange="${set('this.value')}">`;
+      case 'number': return `<input class="ws-cell ws-num" type="number" step="any" aria-label="${escHtml(p.name)}" value="${escHtml(v ?? '')}" onchange="${set('this.value')}">`;
+      case 'date': return `<input class="ws-cell" type="date" aria-label="${escHtml(p.name)}" value="${escHtml(v || '')}" onchange="${set('this.value')}">`;
+      case 'url': return `<span class="ws-urlcell"><input class="ws-cell" type="url" aria-label="${escHtml(p.name)}" value="${escHtml(v || '')}" onchange="${set('this.value')}">${v ? `<a href="${escHtml(v)}" target="_blank" rel="noopener noreferrer" aria-label="Open the link">↗</a>` : ''}</span>`;
+      case 'checkbox': return `<input type="checkbox" aria-label="${escHtml(p.name)}" ${v ? 'checked' : ''} onchange="${set('this.checked')}">`;
+      case 'select': return `<select class="ws-cell ws-sel ws-c-${escHtml(((p.options || []).find((o) => o.id === v) || {}).colour || 'none')}" aria-label="${escHtml(p.name)}" onchange="${set('this.value')}">${projOptions((p.options || []).map((o) => [o.id, o.name]), v || '', ' ')}</select>`;
+      case 'multi': {
+        const on = (p.options || []).filter((o) => (v || []).includes(o.id)), off = (p.options || []).filter((o) => !(v || []).includes(o.id));
+        return `<span class="ws-chips">${on.map((o) => `<button class="ws-chip ws-c-${escHtml(o.colour)}" title="Remove" onclick="AssimilisWorld.wsMulti('${jsStr(obj.id)}','${jsStr(r.id)}','${jsStr(p.id)}','${jsStr(o.id)}',false)">${escHtml(o.name)} ×</button>`).join('')}
+          ${off.length ? `<select class="ws-cell ws-add" aria-label="Add to ${escHtml(p.name)}" onchange="AssimilisWorld.wsMulti('${jsStr(obj.id)}','${jsStr(r.id)}','${jsStr(p.id)}',this.value,true)">${projOptions(off.map((o) => [o.id, o.name]), '', '+')}</select>` : ''}</span>`;
+      }
+      default: return `<button class="ws-mini" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">${escHtml(wsShow(pg, p, r) || (p.type === 'created' || p.type === 'edited' ? '' : 'Open'))}</button>`;
+    }
+  }
+  function wsCols(pg, view) {
+    const props = pg.page.props || [];
+    return (view.order || props.map((p) => p.id)).map((k) => props.find((p) => p.id === k)).filter((p) => p && !(view.hidden || []).includes(p.id));
+  }
+  function wsGridHtml(obj, pg, view, rows) {
+    const cols = wsCols(pg, view), res = pg.result || {}, sorted = (view.sorts || []).length > 0;
+    const calc = (k) => {
+      const t = k === 'title' ? 'title' : (pg.page.props.find((p) => p.id === k) || {}).type;
+      const fns = WS_CALCS.filter(([f]) => !f || !WS_CALC_FOR[f] || WS_CALC_FOR[f].includes(t));
+      const val = (res.calcs || {})[k];
+      return `<select class="ws-cell ws-calc" aria-label="Calculation" onchange="AssimilisWorld.wsCalc('${jsStr(obj.id)}','${jsStr(k)}',this.value)">${projOptions(fns, (view.calcs || {})[k] || '')}</select>${val !== undefined && val !== null ? ` <b>${escHtml(String(val))}</b>` : ''}`;
+    };
+    const w = (k) => ({ s: ' class="ws-w-s"', l: ' class="ws-w-l"' })[(view.width || {})[k]] || '';
+    return `<div class="ws-scroll"><table class="ws-grid"><thead><tr><th class="ws-grip-col"></th><th${w('title')}>Name</th>${cols.map((p) => `<th${w(p.id)}><button class="ws-th" onclick="AssimilisWorld.wsProp('${jsStr(obj.id)}','${jsStr(p.id)}')">${escHtml(p.name)}</button></th>`).join('')}
+        <th><button class="ws-th" aria-label="Add a property" onclick="AssimilisWorld.wsProp('${jsStr(obj.id)}','new')">+</button></th></tr></thead>
+      <tbody>${rows.map((r) => `<tr ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}')">
+        <td class="ws-grip-col">${sorted ? '' : `<span class="ws-grip" draggable="true" title="Drag to move" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}','')">⋮⋮</span>`}</td>
+        <td><span class="ws-namecell"><input class="ws-cell ws-name" aria-label="Name" value="${escHtml(r.title || '')}" placeholder="Untitled" onchange="AssimilisWorld.wsRowTitle('${jsStr(obj.id)}','${jsStr(r.id)}',this.value)"><button class="ws-mini" aria-label="Open as a page" title="Open as a page" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">↗</button></span></td>
+        ${cols.map((p) => `<td>${wsCellHtml(obj, pg, p, r)}</td>`).join('')}<td></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td></td><td>${calc('title')}</td>${cols.map((p) => `<td>${calc(p.id)}</td>`).join('')}<td></td></tr></tfoot></table></div>
+      <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.wsRowNew('${jsStr(obj.id)}','','')">+ New row</button>${sorted ? '<span class="o-muted">Rows are sorted, so dragging is off.</span>' : ''}</div>`;
+  }
+  function wsBoardHtml(obj, pg, view, byId) {
+    const cols = wsCols(pg, view).filter((p) => p.id !== view.group).slice(0, 3);
+    const groups = (pg.result || {}).groups || [];
+    if (!view.group) return '<div class="o-muted">A board groups the rows by a select, multi-select or checkbox property. Add one, then pick it in the view settings.</div>';
+    return `<div class="ws-board">${groups.map((g) => {
+      const key = JSON.stringify(g.key);
+      return `<div class="ws-col" ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','col','${jsStr(key)}')">
+        <div class="ws-col-head"><span class="ws-chip ws-c-${escHtml(g.colour || 'grey')}">${escHtml(g.label)}</span><span class="o-muted">${g.rows.length}</span></div>
+        ${g.rows.map((id) => byId[id]).filter(Boolean).map((r) => `<div class="ws-card" draggable="true" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}','${jsStr(key)}')" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">
+          <b>${escHtml(r.icon ? r.icon + ' ' : '')}${escHtml(r.title || 'Untitled')}</b>${cols.map((p) => { const s = wsShow(pg, p, r); return s ? `<div class="o-muted">${escHtml(p.name)}: ${escHtml(s)}</div>` : ''; }).join('')}</div>`).join('')}
+        <button class="ws-mini" onclick="AssimilisWorld.wsRowNew('${jsStr(obj.id)}','${jsStr(view.group)}','${jsStr(key)}')">+ New</button></div>`;
+    }).join('')}</div>`;
+  }
+  function wsCalHtml(obj, pg, view, rows) {
+    const ui = wsUi(obj), prop = (pg.page.props || []).find((p) => p.id === view.date);
+    if (!prop) return '<div class="o-muted">A calendar places the rows by a date property. Add one, then pick it in the view settings.</div>';
+    const month = ui.month || new Date().toISOString().slice(0, 7);
+    const [y, m] = month.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), start = new Date(first);
+    start.setUTCDate(1 - ((first.getUTCDay() + 6) % 7));
+    const dayOf = (r) => prop.type === 'date' ? (r.values || {})[prop.id] : new Date((prop.type === 'created' ? r.created : r.edited) * 1000).toISOString().slice(0, 10);
+    const by = {};
+    for (const r of rows) { const d = dayOf(r); if (d) (by[d] = by[d] || []).push(r); }
+    const today = new Date().toISOString().slice(0, 10), movable = prop.type === 'date';
+    let cells = '';
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start); d.setUTCDate(start.getUTCDate() + i);
+      const iso = d.toISOString().slice(0, 10), inMonth = d.getUTCMonth() === m - 1;
+      cells += `<div class="ws-day${inMonth ? '' : ' ws-out'}${iso === today ? ' ws-today' : ''}" ${movable ? `ondragover="AssimilisWorld.wsDragOver(event)" ondrop="AssimilisWorld.wsDrop(event,'${jsStr(obj.id)}','day','${jsStr(iso)}')"` : ''}>
+        <div class="ws-day-head"><span>${d.getUTCDate()}</span>${movable ? `<button class="ws-mini" aria-label="New row on ${escHtml(iso)}" onclick="AssimilisWorld.wsRowNew('${jsStr(obj.id)}','${jsStr(prop.id)}','${jsStr(JSON.stringify(iso))}')">+</button>` : ''}</div>
+        ${(by[iso] || []).map((r) => `<button class="ws-event" ${movable ? `draggable="true" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}','')"` : ''} onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">${escHtml(r.title || 'Untitled')}</button>`).join('')}</div>`;
+    }
+    const undated = rows.filter((r) => !dayOf(r));
+    const label = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const heads = [1, 2, 3, 4, 5, 6, 7].map((i) => new Date(Date.UTC(2024, 0, i)).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }));
+    return `<div class="book-row"><button class="ws-mini" aria-label="Last month" onclick="AssimilisWorld.wsMonth('${jsStr(obj.id)}',-1)">‹</button><b>${escHtml(label)}</b>
+        <button class="ws-mini" aria-label="Next month" onclick="AssimilisWorld.wsMonth('${jsStr(obj.id)}',1)">›</button><button class="ws-mini" onclick="AssimilisWorld.wsMonth('${jsStr(obj.id)}',0)">Today</button></div>
+      <div class="ws-scroll"><div class="ws-cal">${heads.map((h) => `<div class="ws-dow">${escHtml(h)}</div>`).join('')}${cells}</div></div>
+      ${undated.length ? `<div class="o-muted">No date: ${undated.map((r) => `<button class="ws-event" ${movable ? `draggable="true" ondragstart="AssimilisWorld.wsDrag(event,'${jsStr(obj.id)}','row','${jsStr(r.id)}','')"` : ''} onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')">${escHtml(r.title || 'Untitled')}</button>`).join(' ')}</div>` : ''}`;
+  }
+  function wsListHtml(obj, pg, view, rows) {
+    const cols = wsCols(pg, view).slice(0, 4);
+    return `<div class="ws-list">${rows.map((r) => `<button class="ws-card ws-row" onclick="AssimilisWorld.wsOpen('${jsStr(obj.id)}','${jsStr(r.id)}')"><b>${escHtml(r.title || 'Untitled')}</b>
+      ${cols.map((p) => { const s = wsShow(pg, p, r); if (!s) return ''; const o = p.type === 'select' ? (p.options || []).find((x) => x.id === r.values[p.id]) : null; return o ? wsChip(o) : `<span class="o-muted">${escHtml(s)}</span>`; }).join('')}</button>`).join('') || '<div class="o-muted">No rows in this view.</div>'}</div>
+      <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.wsRowNew('${jsStr(obj.id)}','','')">+ New row</button></div>`;
+  }
+  function wsPropPanelHtml(obj, pg) {
+    const ui = wsUi(obj), isNew = ui.prop === 'new';
+    const p = isNew ? { id: '', name: '', type: 'text', options: [] } : (pg.page.props || []).find((x) => x.id === ui.prop);
+    if (!p) return '';
+    const draft = ui.propDraft || (ui.propDraft = { type: p.type, options: (p.options || []).map((o) => Object.assign({}, o)) });
+    const dbs = ((wsState && wsState.pages) || []).filter((x) => x.kind === 'database');
+    const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view) || {};
+    return `<div class="ws-panel"><div class="book-row"><b>${isNew ? 'New property' : 'Property'}</b><button class="ws-mini" onclick="AssimilisWorld.wsProp('${jsStr(obj.id)}','')">Close</button></div>
+      <label>Name <input class="o-input" id="ws-pn-${escHtml(obj.id)}" maxlength="60" value="${escHtml(draft.name !== undefined ? draft.name : p.name)}"></label>
+      <label>Type <select class="ppu-select" aria-label="Type" onchange="AssimilisWorld.wsPropDraft('${jsStr(obj.id)}','type',this.value)">${projOptions(WS_PROP_TYPES, draft.type)}</select></label>
+      ${draft.type === 'select' || draft.type === 'multi' ? `<div class="o-muted">Options</div>${draft.options.map((o, i) => `<div class="book-row"><input class="o-input proj-narrow" aria-label="Option name" value="${escHtml(o.name)}" onchange="AssimilisWorld.wsPropOpt('${jsStr(obj.id)}',${i},'name',this.value)">
+        <select class="ppu-select" aria-label="Colour" onchange="AssimilisWorld.wsPropOpt('${jsStr(obj.id)}',${i},'colour',this.value)">${projOptions(WS_COLOURS.map((c) => [c, c]), o.colour)}</select>${wsChip(o)}
+        <button class="ws-mini" aria-label="Remove this option" onclick="AssimilisWorld.wsPropOpt('${jsStr(obj.id)}',${i},'remove','')">×</button></div>`).join('')}
+        <div class="book-row"><input class="o-input proj-narrow" id="ws-po-${escHtml(obj.id)}" placeholder="New option" aria-label="New option"><button class="ws-mini" onclick="AssimilisWorld.wsPropOpt('${jsStr(obj.id)}',-1,'add','')">Add</button></div>` : ''}
+      ${draft.type === 'relation' ? `<label>Rows of <select class="ppu-select" id="ws-pr-${escHtml(obj.id)}" aria-label="Related database">${projOptions(dbs.map((d) => [d.id, d.title || 'Untitled']), p.relation || '')}</select></label>` : ''}
+      ${!isNew ? `<div class="book-row"><span class="o-muted">In this view:</span><button class="ws-mini" onclick="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}','left')">← Move</button><button class="ws-mini" onclick="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}','right')">Move →</button>
+        <button class="ws-mini" onclick="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}','hide')">Hide</button><select class="ppu-select" aria-label="Width" onchange="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}',this.value)">${projOptions([['m', 'Normal width'], ['s', 'Narrow'], ['l', 'Wide']], (view.width || {})[p.id] || 'm')}</select></div>` : ''}
+      ${!isNew && wsState.ai && ['text', 'number', 'select', 'multi', 'url'].includes(p.type) ? `<div class="book-row"><input class="o-input" id="ws-af-${escHtml(obj.id)}" placeholder="Fill the empty cells with… (the model, 20 rows a press)" aria-label="What the model should fill in"><button class="ws-mini" onclick="AssimilisWorld.wsAiFill('${jsStr(obj.id)}','${jsStr(p.id)}')">Fill with AI</button></div>` : ''}
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.wsPropSave('${jsStr(obj.id)}')">Save</button>${!isNew ? `<button class="o-btn" onclick="AssimilisWorld.wsPropDel('${jsStr(obj.id)}','${jsStr(p.id)}')">Delete property</button>` : ''}</div></div>`;
+  }
+  function wsViewPanelHtml(obj, pg, view) {
+    const props = pg.page.props || [];
+    const all = [['title', 'Name']].concat(props.map((p) => [p.id, p.name]));
+    const typeOf = (k) => k === 'title' ? 'title' : (props.find((p) => p.id === k) || {}).type || 'text';
+    const valueBox = (f, i) => {
+      const t = typeOf(f.prop), p = props.find((x) => x.id === f.prop);
+      if (['empty', 'not_empty', 'checked', 'unchecked', 'all_done', 'not_done'].includes(f.op)) return '';
+      const ch = `onchange="AssimilisWorld.wsFilter('${jsStr(obj.id)}',${i},'value',this.value)"`;
+      if (t === 'select' || t === 'multi') return `<select class="ppu-select" aria-label="Value" ${ch}>${projOptions((p.options || []).map((o) => [o.id, o.name]), f.value, ' ')}</select>`;
+      if (t === 'relation') return `<select class="ppu-select" aria-label="Value" ${ch}>${projOptions((((pg.related || {})[p.relation] || {}).rows || []).map((r) => [r.id, r.title]), f.value, ' ')}</select>`;
+      return `<input class="o-input proj-narrow" aria-label="Value" type="${['date', 'created', 'edited'].includes(t) ? 'date' : t === 'number' ? 'number' : 'text'}" value="${escHtml(f.value || '')}" ${ch}>`;
+    };
+    return `<div class="ws-panel"><div class="book-row"><b>View settings</b><button class="ws-mini" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','')">Close</button></div>
+      <div class="book-row"><label>Name <input class="o-input proj-narrow" maxlength="60" value="${escHtml(view.name)}" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','name',this.value)"></label>
+        <label>Layout <select class="ppu-select" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','layout',this.value)">${projOptions(WS_LAYOUTS, view.layout)}</select></label>
+        ${view.layout === 'board' ? `<label>Group by <select class="ppu-select" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','group',this.value)">${projOptions(props.filter((p) => ['select', 'multi', 'checkbox'].includes(p.type)).map((p) => [p.id, p.name]), view.group, ' ')}</select></label>` : ''}
+        ${view.layout === 'calendar' ? `<label>Date <select class="ppu-select" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','date',this.value)">${projOptions(props.filter((p) => ['date', 'created', 'edited'].includes(p.type)).map((p) => [p.id, p.name]), view.date, ' ')}</select></label>` : ''}</div>
+      <div class="o-muted">Filters ${(view.filters || []).length > 1 ? `<select class="ppu-select" aria-label="Match" onchange="AssimilisWorld.wsViewSet('${jsStr(obj.id)}','match',this.value)">${projOptions([['all', 'all of them'], ['any', 'any of them']], view.match)}</select>` : ''}</div>
+      ${(view.filters || []).map((f, i) => `<div class="book-row"><select class="ppu-select" aria-label="Property" onchange="AssimilisWorld.wsFilter('${jsStr(obj.id)}',${i},'prop',this.value)">${projOptions(all, f.prop)}</select>
+        <select class="ppu-select" aria-label="Test" onchange="AssimilisWorld.wsFilter('${jsStr(obj.id)}',${i},'op',this.value)">${projOptions((WS_FILTER_OPS[typeOf(f.prop)] || []).map((o) => [o, WS_OPS[o]]), f.op)}</select>${valueBox(f, i)}
+        <button class="ws-mini" aria-label="Remove this filter" onclick="AssimilisWorld.wsFilter('${jsStr(obj.id)}',${i},'remove','')">×</button></div>`).join('')}
+      <div class="book-row"><button class="ws-mini" onclick="AssimilisWorld.wsFilter('${jsStr(obj.id)}',-1,'add','')">+ Filter</button></div>
+      <div class="o-muted">Sorts</div>
+      ${(view.sorts || []).map((s, i) => `<div class="book-row"><select class="ppu-select" aria-label="Sort by" onchange="AssimilisWorld.wsSort('${jsStr(obj.id)}',${i},'prop',this.value)">${projOptions(all, s.prop)}</select>
+        <select class="ppu-select" aria-label="Direction" onchange="AssimilisWorld.wsSort('${jsStr(obj.id)}',${i},'dir',this.value)">${projOptions([['asc', 'A → Z, low → high'], ['desc', 'Z → A, high → low']], s.dir)}</select>
+        <button class="ws-mini" aria-label="Remove this sort" onclick="AssimilisWorld.wsSort('${jsStr(obj.id)}',${i},'remove','')">×</button></div>`).join('')}
+      <div class="book-row"><button class="ws-mini" onclick="AssimilisWorld.wsSort('${jsStr(obj.id)}',-1,'add','')">+ Sort</button></div>
+      <div class="o-muted">Properties shown</div><div class="book-row">${props.map((p) => `<label class="ws-check"><input type="checkbox" ${(view.hidden || []).includes(p.id) ? '' : 'checked'} onchange="AssimilisWorld.wsCol('${jsStr(obj.id)}','${jsStr(p.id)}',this.checked ? 'show' : 'hide')">${escHtml(p.name)}</label>`).join('')}</div>
+      <div class="book-row">${(pg.page.views || []).length > 1 ? `<button class="o-btn" onclick="AssimilisWorld.wsViewDel('${jsStr(obj.id)}')">Delete this view</button>` : ''}</div></div>`;
+  }
+  function wsDbHtml(obj, pg) {
+    const ui = wsUi(obj), views = pg.page.views || [], res = pg.result || { rows: [] };
+    const view = views.find((v) => v.id === res.view) || views[0] || { layout: 'grid', order: [], hidden: [] };
+    const byId = {}; for (const r of pg.rows || []) byId[r.id] = r;
+    const rows = (res.rows || []).map((id) => byId[id]).filter(Boolean);
+    const tabs = views.map((v) => `<button class="o-btn${v.id === view.id ? ' on' : ''}" role="tab" aria-selected="${v.id === view.id}" onclick="AssimilisWorld.wsView('${jsStr(obj.id)}','${jsStr(v.id)}')">${({ grid: '▦', board: '▥', calendar: '🗓', list: '☰' })[v.layout] || ''} ${escHtml(v.name)}</button>`).join('');
+    const filtered = (view.filters || []).length, sortedN = (view.sorts || []).length;
+    const layout = view.layout === 'board' ? wsBoardHtml(obj, pg, view, byId) : view.layout === 'calendar' ? wsCalHtml(obj, pg, view, rows) : view.layout === 'list' ? wsListHtml(obj, pg, view, rows) : wsGridHtml(obj, pg, view, rows);
+    return `<div class="proj-views" role="tablist" aria-label="Views">${tabs}<button class="o-btn" onclick="AssimilisWorld.wsViewNew('${jsStr(obj.id)}')">+ View</button>
+        <button class="o-btn${ui.panel === 'view' ? ' on' : ''}" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','panel','${jsStr(ui.panel === 'view' ? '' : 'view')}')">Settings${filtered ? ` · ${filtered} filter${filtered > 1 ? 's' : ''}` : ''}${sortedN ? ` · ${sortedN} sort${sortedN > 1 ? 's' : ''}` : ''}</button>
+        ${view.layout !== 'grid' ? `<button class="o-btn" onclick="AssimilisWorld.wsProp('${jsStr(obj.id)}','new')">+ Property</button>` : ''}</div>
+      ${ui.panel === 'view' ? wsViewPanelHtml(obj, pg, view) : ''}${ui.prop ? wsPropPanelHtml(obj, pg) : ''}
+      <div class="o-muted">${rows.length} of ${(pg.rows || []).length} rows</div>${layout}`;
+  }
+  function wsRowPropsHtml(obj, pg) {
+    const r = Object.assign({}, pg.page), d = Object.assign({}, pg, { page: Object.assign({}, pg.page, { props: pg.db.props }) });
+    return `<div class="ws-props">${(pg.db.props || []).map((p) => {
+      const v = (r.values || {})[p.id];
+      let edit;
+      if (p.type === 'checklist') {
+        const items = v || [];
+        edit = `<div class="ws-checklist">${items.map((it, i) => `<div class="book-row"><input type="checkbox" aria-label="Done" ${it.done ? 'checked' : ''} onchange="AssimilisWorld.wsList('${jsStr(obj.id)}','${jsStr(p.id)}',${i},'done',this.checked)">
+            <input class="o-input" aria-label="Item" value="${escHtml(it.text)}" onchange="AssimilisWorld.wsList('${jsStr(obj.id)}','${jsStr(p.id)}',${i},'text',this.value)"><button class="ws-mini" aria-label="Remove" onclick="AssimilisWorld.wsList('${jsStr(obj.id)}','${jsStr(p.id)}',${i},'remove','')">×</button></div>`).join('')}
+          <input class="o-input" placeholder="Add an item and press Enter" aria-label="New item" onkeydown="if(event.key==='Enter'){AssimilisWorld.wsList('${jsStr(obj.id)}','${jsStr(p.id)}',-1,'add',this.value)}"></div>`;
+      } else if (p.type === 'relation') {
+        const rel = ((pg.related || {})[p.relation] || {}).rows || [];
+        edit = `<div class="ws-rel">${rel.length ? rel.map((x) => `<label class="ws-check"><input type="checkbox" ${(v || []).includes(x.id) ? 'checked' : ''} onchange="AssimilisWorld.wsRelate('${jsStr(obj.id)}','${jsStr(p.id)}','${jsStr(x.id)}',this.checked)">${escHtml(x.title)}</label>`).join('') : '<span class="o-muted">That database has no rows yet.</span>'}</div>`;
+      } else if (p.type === 'created' || p.type === 'edited') {
+        edit = `<span class="o-muted">${escHtml(wsShow(d, p, r))}</span>`;
+      } else edit = wsCellHtml(obj, d, p, r);
+      return `<div class="ws-prop"><span class="o-muted">${escHtml(p.name)}</span><div>${edit}</div></div>`;
+    }).join('')}</div>`;
+  }
+  function wsMainHtml(obj, full) {
+    const ui = wsUi(obj), pg = wsPages.get(obj.wsOpen);
+    if (!obj.wsOpen) return `<div class="ws-empty"><div class="o-muted">Pick a page, or start one.</div><div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','doc','')">📄 New page</button>
+      <button class="o-btn" onclick="AssimilisWorld.wsNew('${jsStr(obj.id)}','database','')">📊 New database</button><button class="o-btn" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','menu','new')">Templates</button></div></div>`;
+    if (!pg) return '<div class="o-muted">Opening…</div>';
+    const p = pg.page;
+    return `${wsHeadHtml(obj, pg)}${wsPanelHtml(obj, pg)}
+      ${p.kind === 'database' ? wsDbHtml(obj, pg) : `${p.kind === 'row' && pg.db ? wsRowPropsHtml(obj, pg) : ''}${wsBlocksHtml(obj, pg)}`}
+      ${wsFootHtml(obj, pg)}`;
+  }
+  function wsHtml(obj, spec, full) {
+    if (!wsState) return '<div class="o-muted">Loading the workspace…</div>';
+    const ui = wsUi(obj), owner = !businessCtx || businessCtx.owner;
+    if (typeof document !== 'undefined') setTimeout(() => { const el = document.getElementById('body-' + obj.id); if (el) renderChatDiagrams(el); }, 0);
+    return `<div class="proj ws${full ? ' proj-full ws-full' : ''}">
+      ${wsState.error ? `<div class="plug-err">${escHtml(wsState.error)}</div>` : ''}${obj.wsError ? `<div class="plug-err">${escHtml(obj.wsError)}</div>` : ''}
+      <div class="book-row ws-bar"><button class="o-btn ws-side-btn" aria-expanded="${!!ui.side}" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','side',${ui.side ? 'false' : 'true'})">☰ Pages</button>
+        ${obj.wsOpen && wsPages.get(obj.wsOpen) && wsPages.get(obj.wsOpen).dirty ? '<span class="o-muted">Saving…</span>' : ''}</div>
+      <div class="ws-body">${wsSideHtml(obj)}<div class="ws-main">${wsMainHtml(obj, full)}</div></div>
+      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
+        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+    </div>`;
+  }
+
+  // --- editing: blocks live in the open page's copy and are saved shortly after the last change
+  function wsBlocksOf(obj) { const pg = wsPages.get(obj.wsOpen); return pg && pg.page.kind !== 'database' ? pg : null; }
+  function wsQueue(obj, pid, now) {
+    const pg = wsPages.get(pid); if (!pg) return;
+    pg.dirty = true;
+    clearTimeout(wsTimers.get(pid));
+    const go = async () => {
+      wsTimers.delete(pid);
+      const cur = wsPages.get(pid); if (!cur) return;
+      const sent = JSON.stringify(cur.page.blocks);
+      const r = await wsCall(obj, { op: 'page_save', id: pid, blocks: cur.page.blocks });
+      const after = wsPages.get(pid);
+      if (after && JSON.stringify(after.page.blocks) === sent && !wsTimers.has(pid)) after.dirty = false;
+      if (!r && after) after.dirty = false;
+      if (!wsUi(obj).editing) wsRedraw();
+    };
+    if (now) return go();
+    wsTimers.set(pid, setTimeout(go, 700));
+  }
+  async function wsFlush(obj) {
+    for (const [pid, t] of Array.from(wsTimers)) { clearTimeout(t); wsTimers.delete(pid); const pg = wsPages.get(pid); if (pg) { pg.dirty = true; await wsQueue(obj, pid, true); } }
+  }
+  function wsFocus(obj, field, caret) {
+    // Focus at once, in the same turn as the redraw, so keys typed straight after Enter land in the new block.
+    const el = document.getElementById(`ws-ed-${obj.id}${field && field !== 'text' ? '-' + field : ''}`);
+    if (!el) return;
+    el.focus();
+    const at = caret === 'start' ? 0 : typeof caret === 'number' ? caret : el.value.length;
+    try { el.setSelectionRange(at, at); } catch (_) {}
+    el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px';
+  }
+  function wsEditBlock(obj, bid, caret) {
+    const ui = wsUi(obj);
+    ui.editing = bid; ui.menu = ''; ui.mention = null;
+    refreshObjectBody(obj.id);
+    wsFocus(obj, 'text', caret);
+  }
+  function wsMakeBlock(type) {
+    const b = { id: wsNewId('blk'), type, text: '' };
+    if (type === 'todo') b.checked = false;
+    if (type === 'callout') b.icon = '💡';
+    if (type === 'toggle') { b.body = ''; b.open = true; }
+    if (type === 'code') b.lang = '';
+    if (type === 'image') b.url = '';
+    return b;
+  }
+  async function wsSpecialBlock(obj, pg, b, type) {
+    // A sub-page or an inline database is made first, then the block points at it.
+    const parent = pg.page.kind === 'doc' ? pg.page.id : '';
+    const r = await wsCall(obj, { op: 'page_new', kind: type === 'db' ? 'database' : 'doc', parent });
+    if (!r || !r.id) return false;
+    Object.keys(b).forEach((k) => { if (k !== 'id') delete b[k]; });
+    b.type = type; b.ref = r.id;
+    (pg.titles = pg.titles || {})[r.id] = { title: '', kind: type === 'db' ? 'database' : 'doc' };
+    if (type === 'db') { await wsQueue(obj, pg.page.id, true); await wsOpenFull(obj, pg.page.id); }
+    return true;
+  }
+  PLUG_NATIVE.workspace = {
+    html: wsHtml,
+    report: () => {
+      const pages = (wsState && wsState.pages) || [];
+      const depth = (p) => { let d = 0, cur = p; while (cur && cur.parent && d < 8) { cur = pages.find((x) => x.id === cur.parent); d++; } return d; };
+      return pages.slice(0, 60).map((p) => `${'  '.repeat(depth(p))}${p.kind === 'database' ? 'Database' : 'Page'}: ${p.title || 'Untitled'}`).join('\n');
+    },
+    mount: (obj) => wsLoad().then(async () => {
+      if (!obj.wsOpen) { const first = ((wsState && wsState.pages) || []).find((p) => !p.parent); if (first) obj.wsOpen = first.id; }
+      if (obj.wsOpen) await wsOpenFull(obj, obj.wsOpen);
+      refreshObjectBody(obj.id);
+    })
+  };
+  // ---- Dictation (OpenWhispr · assimilated): the dictionary, the cleanup and tone per app, translation, editing a
+  // selection, history and insights. Assimilis Desktop's voice typing sends what it heard through
+  // AssimilisWorld.dictationPolish; this card is where the owner sets it up and looks back.
+  let dzState = null, dzReady = null;
+  const DZ_TABS = [['try', 'Try it'], ['settings', 'Settings'], ['words', 'Dictionary'], ['apps', 'Apps'], ['history', 'History'], ['insights', 'Insights']];
+  const DZ_MODES = [['type', 'Type it'], ['translate', 'Translate it'], ['edit', 'Edit a selection']];
+  function dzLoad(force) {
+    if (!dzReady || force) {
+      dzReady = assimilisApi('/api/world/dictation', { op: 'state' })
+        .then((st) => { dzState = st; })
+        .catch((e) => { dzState = { error: e.message || String(e), settings: {}, words: [], styles: [], log: [], insights: {}, tones: [] }; });
+    }
+    return dzReady;
+  }
+  function dzRedraw() { state.objects.filter((o) => o.pluginId === 'openwhispr').forEach((o) => refreshObjectBody(o.id)); }
+  async function dzCall(obj, body, okMsg) {
+    obj.dzError = '';
+    try {
+      const r = await assimilisApi('/api/world/dictation', body);
+      if (r && r.state) dzState = r.state;
+      if (okMsg) toast(okMsg);
+      dzRedraw();
+      return r;
+    } catch (e) {
+      obj.dzError = e.message || String(e);
+      dzRedraw();
+      return null;
+    }
+  }
+  // The Try-it box's fields live in the page; keep what was typed before the card is drawn again.
+  function dzKeepTry(obj) {
+    if (typeof document === 'undefined') return;
+    const v = (k) => { const el = document.getElementById(`dz-${k}-${obj.id}`); return el ? el.value : null; };
+    const t = v('try'), a = v('app'), s = v('sel');
+    if (t !== null) obj.dzTry = t.slice(0, 8000);
+    if (a !== null) obj.dzApp = a.slice(0, 80);
+    if (s !== null) obj.dzSel = s.slice(0, 20000);
+  }
+  const dzN = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
+  function dzToneOptions(sel) { return projOptions((dzState.tones || []).map(([k, l]) => [k, l]), sel); }
+  function dzTryHtml(obj) {
+    const st = dzState.settings || {}, mode = obj.dzMode || 'type', out = obj.dzOut;
+    return `<div class="o-muted">In Assimilis Desktop turn on <b>Tray › Voice typing</b>, hold the talk keys and speak: the words come here first, then are typed where your cursor is.
+        ${st.translate_to ? `Hold <b>Left Shift</b> with the talk keys to translate into ${escHtml(st.translate_to)}.` : 'Choose a language in Settings to translate by holding <b>Left Shift</b> with the talk keys.'}
+        ${st.edit_selection ? 'With text selected, what you say is an instruction for it.' : ''}</div>
+      <label>What was said <textarea class="o-input" id="dz-try-${escHtml(obj.id)}" rows="3" placeholder="um so the the meeting is uh on friday">${escHtml(obj.dzTry || '')}</textarea></label>
+      <div class="book-row"><label>Typed into <input class="o-input proj-narrow" id="dz-app-${escHtml(obj.id)}" placeholder="Mail" value="${escHtml(obj.dzApp || '')}"></label>
+        <label>Mode <select class="ppu-select" onchange="AssimilisWorld.dzMode('${jsStr(obj.id)}',this.value)">${projOptions(DZ_MODES, mode)}</select></label></div>
+      ${mode === 'edit' ? `<label>The selected text <textarea class="o-input" id="dz-sel-${escHtml(obj.id)}" rows="3">${escHtml(obj.dzSel || '')}</textarea></label>` : ''}
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.dzTry('${jsStr(obj.id)}')">Make it ready to type</button>${dzState.ai ? '' : '<span class="o-muted">No model on this World: the dictionary and the plain cleanup only.</span>'}</div>
+      ${out ? `<div class="dz-out"><div class="o-muted">${escHtml(({ type: 'Typed', translate: 'Translated', edit: 'Edited' })[out.mode] || 'Typed')} · tone ${escHtml(out.tone)} · ${escHtml((out.steps || []).join(', ') || 'as said')}</div><div class="dz-text">${escHtml(out.text)}</div></div>` : ''}`;
+  }
+  function dzSettingsHtml(obj) {
+    const st = dzState.settings || {};
+    const box = (k, label) => `<label class="ws-check"><input type="checkbox" ${st[k] ? 'checked' : ''} onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','${jsStr(k)}',this.checked)">${escHtml(label)}</label>`;
+    return `${box('cleanup', 'Clean up what I say: filler words, repeats, punctuation and capitals')}
+      <label>Tone when no app style matches <select class="ppu-select" onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','tone',this.value)">${dzToneOptions(st.tone || 'plain')}</select></label>
+      <label>Left Shift with the talk keys translates into <input class="o-input proj-narrow" placeholder="French" maxlength="40" value="${escHtml(st.translate_to || '')}" onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','translate_to',this.value)"></label>
+      ${box('edit_selection', 'With text selected, what I say is an instruction for it')}
+      ${box('keep_words', 'Keep what I dictate in the history (counts are always kept, never the words unless this is on)')}`;
+  }
+  function dzWordsHtml(obj) {
+    const words = dzState.words || [];
+    return `<div class="o-muted">Names and terms the speech model gets wrong, with what it hears instead. Everyone on this World shares the list.</div>
+      <div class="book-row"><input class="o-input proj-narrow" id="dz-w-${escHtml(obj.id)}" placeholder="Assimilis" maxlength="60" aria-label="The word">
+        <input class="o-input" id="dz-h-${escHtml(obj.id)}" placeholder="Sounds like: assimilate us, a similis" aria-label="What it sounds like">
+        <button class="o-btn go" onclick="AssimilisWorld.dzWordAdd('${jsStr(obj.id)}')">Add</button></div>
+      <div class="book-row"><label class="o-btn rec-file">⬆ Import a list<input type="file" accept=".txt,.csv,text/plain,text/csv" onchange="AssimilisWorld.dzImport('${jsStr(obj.id)}',this)"></label>
+        <button class="o-btn" onclick="AssimilisWorld.dzExport('${jsStr(obj.id)}')">⬇ Export</button><span class="o-muted">${dzN(words.length, 'word')}</span></div>
+      <div class="dz-list">${words.map((w) => `<div class="book-row"><b class="dz-word">${escHtml(w.word)}</b>
+        <input class="o-input" placeholder="What it sounds like" aria-label="What ${escHtml(w.word)} sounds like" value="${escHtml((w.heard || []).join(', '))}" onchange="AssimilisWorld.dzWordHeard('${jsStr(obj.id)}','${jsStr(w.id)}','${jsStr(w.word)}',this.value)">
+        <button class="ws-mini" aria-label="Remove ${escHtml(w.word)}" onclick="AssimilisWorld.dzWordDel('${jsStr(obj.id)}','${jsStr(w.id)}')">×</button></div>`).join('') || '<div class="o-muted">No words yet.</div>'}</div>`;
+  }
+  function dzAppsHtml(obj) {
+    const styles = dzState.styles || [];
+    return `<div class="o-muted">A tone for each app you dictate into. The first one whose name is in the app's name wins; the rest use the tone in Settings.</div>
+      ${styles.map((s) => `<div class="book-row"><input class="o-input proj-narrow" aria-label="App name" value="${escHtml(s.app)}" onchange="AssimilisWorld.dzStyleSet('${jsStr(obj.id)}','${jsStr(s.id)}','app',this.value)">
+        <select class="ppu-select" aria-label="Tone" onchange="AssimilisWorld.dzStyleSet('${jsStr(obj.id)}','${jsStr(s.id)}','tone',this.value)">${dzToneOptions(s.tone)}</select>
+        <button class="ws-mini" aria-label="Remove this app" onclick="AssimilisWorld.dzStyleDel('${jsStr(obj.id)}','${jsStr(s.id)}')">×</button></div>`).join('') || '<div class="o-muted">No app styles yet.</div>'}
+      <div class="book-row"><input class="o-input proj-narrow" id="dz-sa-${escHtml(obj.id)}" placeholder="Mail" maxlength="60" aria-label="New app name">
+        <select class="ppu-select" id="dz-st-${escHtml(obj.id)}" aria-label="Its tone">${dzToneOptions('email')}</select>
+        <button class="o-btn go" onclick="AssimilisWorld.dzStyleAdd('${jsStr(obj.id)}')">Add</button></div>`;
+  }
+  function dzHistoryHtml(obj) {
+    const q = String(obj.dzQ || '').toLowerCase(), st = dzState.settings || {};
+    const log = (dzState.log || []).filter((e) => !q || [e.app, e.text, e.mode].join(' ').toLowerCase().includes(q));
+    return `<div class="book-row"><input class="o-input" type="search" placeholder="Search the history" aria-label="Search the history" value="${escHtml(obj.dzQ || '')}" onchange="AssimilisWorld.dzQ('${jsStr(obj.id)}',this.value)">
+        ${st.keep_words ? `<button class="o-btn" onclick="AssimilisWorld.dzForget('${jsStr(obj.id)}')">Forget the words</button>` : ''}
+        <button class="o-btn" onclick="AssimilisWorld.dzClear('${jsStr(obj.id)}')">Clear all</button></div>
+      ${st.keep_words ? '' : '<div class="o-muted">Only counts are kept. Turn on "Keep what I dictate" in Settings to see the words here.</div>'}
+      <div class="dz-list">${log.slice(0, 200).map((e) => `<div class="proj-card"><div class="book-row"><span class="o-muted ws-grow">${escHtml(new Date(e.at * 1000).toLocaleString())} · ${escHtml(e.app || 'Unknown app')} · ${escHtml(({ type: 'typed', translate: 'translated', edit: 'edited' })[e.mode] || e.mode)} · ${dzN(e.words, 'word')}${e.secs ? ` · ${e.secs} s` : ''}</span>
+        ${e.text ? `<button class="ws-mini" onclick="AssimilisWorld.dzCopy('${jsStr(obj.id)}','${jsStr(e.id)}')">Copy</button>` : ''}<button class="ws-mini" aria-label="Delete this one" onclick="AssimilisWorld.dzLogDel('${jsStr(obj.id)}','${jsStr(e.id)}')">×</button></div>
+        ${e.text ? `<div class="dz-text">${escHtml(e.text)}</div>` : ''}</div>`).join('') || '<div class="o-muted">Nothing dictated yet.</div>'}</div>`;
+  }
+  function dzInsightsHtml() {
+    const i = dzState.insights || {}, apps = i.apps || [], days = i.days || [];
+    const top = Math.max(1, ...apps.map((a) => a[1])), peak = Math.max(1, ...days.map((d) => d[1]));
+    const tile = (n, label) => `<div class="dz-tile"><b>${escHtml(String(n))}</b><span class="o-muted">${escHtml(label)}</span></div>`;
+    return `<div class="dz-tiles">${tile(i.dictations || 0, 'dictations')}${tile(i.words || 0, 'words')}${tile(i.minutes || 0, 'minutes spoken')}${tile(i.wpm || 0, 'words a minute')}${tile(i.saved_minutes || 0, 'minutes saved')}</div>
+      <div class="o-muted">"Minutes saved" compares speaking with typing at 40 words a minute.</div>
+      <div class="o-muted">By app</div>${apps.map(([a, n]) => `<div class="dz-bar-row"><span class="dz-bar-label">${escHtml(a)}</span><span class="dz-bar"><span style="width:${Math.round(n / top * 100)}%"></span></span><span class="o-muted">${n}</span></div>`).join('') || '<div class="o-muted">Nothing yet.</div>'}
+      <div class="o-muted">The last 14 days</div>${days.map(([d, n]) => `<div class="dz-bar-row"><span class="dz-bar-label">${escHtml(d)}</span><span class="dz-bar"><span style="width:${Math.round(n / peak * 100)}%"></span></span><span class="o-muted">${n}</span></div>`).join('') || '<div class="o-muted">Nothing yet.</div>'}
+      <div class="o-muted">Typed ${(i.modes || {}).type || 0} · translated ${(i.modes || {}).translate || 0} · edited ${(i.modes || {}).edit || 0}</div>`;
+  }
+  function dzHtml(obj, spec, full) {
+    if (!dzState) return '<div class="o-muted">Loading dictation…</div>';
+    const tab = obj.dzTab || 'try', owner = !businessCtx || businessCtx.owner;
+    const body = { try: dzTryHtml, settings: dzSettingsHtml, words: dzWordsHtml, apps: dzAppsHtml, history: dzHistoryHtml, insights: dzInsightsHtml }[tab] || dzTryHtml;
+    return `<div class="proj dz${full ? ' proj-full' : ''}">
+      ${dzState.error ? `<div class="plug-err">${escHtml(dzState.error)}</div>` : ''}${obj.dzError ? `<div class="plug-err">${escHtml(obj.dzError)}</div>` : ''}
+      <div class="proj-views" role="tablist" aria-label="Dictation">${DZ_TABS.filter(([t]) => owner || ['try', 'history', 'insights'].includes(t)).map(([t, l]) => `<button class="o-btn${t === tab ? ' on' : ''}" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.dzTab('${jsStr(obj.id)}','${jsStr(t)}')">${escHtml(l)}</button>`).join('')}</div>
+      <div class="dz-body">${body(obj)}</div>
+      <details class="studio-own"><summary>About ${escHtml(spec.name)}</summary>
+        <div class="o-muted">${escHtml(plugLicenceLine(spec))}${spec.licence_note ? ' ' + escHtml(spec.licence_note) : ''} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>
+    </div>`;
+  }
+  PLUG_NATIVE.dictation = {
+    html: dzHtml,
+    report: () => {
+      const i = (dzState && dzState.insights) || {};
+      return `Dictation: ${i.dictations || 0} dictations, ${i.words || 0} words, ${(dzState && dzState.words || []).length} dictionary words, ${(dzState && dzState.styles || []).length} app styles.`;
+    },
+    mount: (obj) => dzLoad().then(() => refreshObjectBody(obj.id))
+  };
+  // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
+  const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   function buildPluginBodyHtml(obj) {
     const spec = plugSpec(obj.pluginId);
     if (!spec) return `<div class="o-pad">${plugCat ? 'This plugin is not in the catalog.' : 'Loading the plugin…'}</div>`;
     if (!pluginAllowed(spec.id)) return `<div class="o-pad">Your role does not allow ${escHtml(spec.name)}. Ask the owner of ${escHtml(businessCtx ? businessCtx.business : 'this business')}.</div>`;
+    const native = plugNative(spec);
+    if (native) return `<div class="plug-native">${obj.id === maximizedObjId ? '' : `<div class="plug-native-head">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span></div>`}${native.html(obj, spec, obj.id === maximizedObjId)}</div>`;
     const gui = plugGuiUrl(spec);
     if (obj.id === maximizedObjId && gui) {
       // Full view: the plugin's own GUI. It loads only while open, never on the canvas. Through the gate it shares this
       // site's address, so it never gets allow-same-origin (the gate also sends a sandbox header of its own).
       const sandbox = 'allow-scripts ' + (gui.startsWith(PLUG_GATE) ? '' : 'allow-same-origin ') + 'allow-forms allow-popups allow-downloads allow-modals';
-      return `<div class="plug-full"><div class="plug-full-bar"><b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
+      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
         <iframe class="app-frame" src="${escHtml(gui)}" title="${escHtml(spec.name)}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen; microphone; camera" sandbox="${sandbox}"></iframe>
         <div class="o-muted plug-frame-note">Blank? The plugin does not allow being shown inside another page: use Own window.</div></div>`;
     }
@@ -7803,19 +10356,19 @@
     const checkable = spec.connect.protocol === 'assimilis' || spec.connect.protocol === 'page';
     const note = spec.licence_note ? ' ' + escHtml(spec.licence_note) : '';
     return `<div class="app-card plug-card" style="--app:${escHtml(spec.color)}">
-      <div class="app-hero"><span class="app-tile">${svgIcon(spec.glyph, 28)}</span>
+      <div class="app-hero"><span class="app-tile">${svgIcon(spec.glyph, 28)}${PLUG_MARK}</span>
         <div class="app-names"><div class="app-name">${escHtml(spec.name)}</div><div class="app-tag">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</div></div>
         <span class="app-state" style="--st:${STATE_COLORS[h.state] || STATE_COLORS.unknown}"><i></i>${escHtml(PLUG_STATE[h.state] || h.state)}</span></div>
       <div class="app-doing">${escHtml(h.why || '')}${h.state === 'ok' && h.ms != null ? ` · ${escHtml(h.ms)} ms` : ''}${ago != null ? ` · checked ${ago < 60 ? ago + ' s' : Math.round(ago / 60) + ' min'} ago` : ''}</div>
       ${obj.plugError ? `<div class="plug-err">${escHtml(obj.plugError)}</div>` : ''}
       <ul class="app-does">${spec.does.map((d) => `<li>${escHtml(d)}</li>`).join('')}</ul>
       <div class="plug-lic">${escHtml(plugLicenceLine(spec))}${note} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
-      ${owner && checkable ? `<label class="plug-addr">Where it runs <input class="o-input" id="plug-url-${obj.id}" value="${escHtml(plugAddress(spec.id))}" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8080')}" onchange="AssimilisWorld.pluginSetUrl('${obj.id}',this.value)"></label>` : `<div class="o-muted">${escHtml(spec.connect.hint || '')}</div>`}
+      ${owner && checkable ? `<label class="plug-addr">Where it runs <input class="o-input" id="plug-url-${obj.id}" value="${escHtml(plugAddress(spec.id))}" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8080')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>` : `<div class="o-muted">${escHtml(spec.connect.hint || '')}</div>`}
       ${owner && allow ? (spec.owner_only ? '<div class="plug-who">Who may use it: only you, and only against systems you run.</div>'
-        : `<div class="plug-who">Who may use it: ${PLUG_TIERS.map((t) => `<label><input type="checkbox" ${allow.includes(t) ? 'checked' : ''} onchange="AssimilisWorld.pluginAllow('${obj.id}','${t}',this.checked)">${t}</label>`).join('')}</div>`) : ''}
+        : `<div class="plug-who">Who may use it: ${PLUG_TIERS.map((t) => `<label><input type="checkbox" ${allow.includes(t) ? 'checked' : ''} onchange="AssimilisWorld.pluginAllow('${jsStr(obj.id)}','${jsStr(t)}',this.checked)">${t}</label>`).join('')}</div>`) : ''}
       <div class="app-actions">
-        ${gui ? `<button class="o-btn go" onclick="AssimilisWorld.toggleMaximize('${obj.id}')">${svgIcon('expand', 13)}Full view</button><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a>` : ''}
-        ${checkable ? `<button class="o-btn" onclick="AssimilisWorld.pluginCheck('${obj.id}')">${svgIcon('redo', 13)}Check now</button>` : ''}
+        ${gui ? `<button class="o-btn go" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Full view</button><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a>` : ''}
+        ${checkable ? `<button class="o-btn" onclick="AssimilisWorld.pluginCheck('${jsStr(obj.id)}')">${svgIcon('redo', 13)}Check now</button>` : ''}
       </div></div>`;
   }
   if (typeof fetch === 'function' && typeof document !== 'undefined' && document.querySelector) loadPlugins().catch(() => {});
@@ -8072,7 +10625,7 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
       const kpis = agentKpis(a, state.objects, snap, bm);
       return `<div class="crew-card${brain ? ' hired' : ''}">
         <div class="crew-head"><b>${escHtml(a.name)}</b>${brain ? `<span class="crew-state">${brain.busy ? 'working' : 'hired'}</span>` : ''}<span class="aw-spacer"></span>
-          <button class="o-btn${brain ? '' : ' go'}" onclick="AssimilisWorld.hireAgent('${escHtml(a.id)}','${obj.id}')">${brain ? 'Open' : 'Hire'}</button></div>
+          <button class="o-btn${brain ? '' : ' go'}" onclick="AssimilisWorld.hireAgent('${jsStr(a.id)}','${jsStr(obj.id)}')">${brain ? 'Open' : 'Hire'}</button></div>
         <div class="crew-soul">${escHtml(a.soul)}</div>
         <div class="crew-kpis">${kpis.map((k) => `<span class="crew-kpi${k.bad ? ' bad' : ''}${k.none || k.goal ? ' dim' : ''}">${escHtml(k.label)}${k.goal ? '' : ` <b>${escHtml(k.text)}</b>`}</span>`).join('')}</div>
         <div class="crew-skills">Skills: ${escHtml((a.skills || []).map((k) => String(k).replace(/_/g, ' ')).concat((a.third_party_skills || []).map((id) => tpSkill(id)).filter(Boolean).map((t) => `${t.name} (${t.licence})`)).join(', '))}</div>
@@ -8083,10 +10636,10 @@ Cover, in this order: leads and the pipeline; pricing; costs; AI token spend; th
     const last = r ? `Last ${r.period === 'week' ? 'weekly' : 'daily'} money report: ${escHtml(mainWhen(new Date(r.at).toISOString()))}` : 'Money reports are read-only: figures and ideas, never payments.';
     return `<div class="rec-shell crew-shell"><div class="o-scroll crew-list">${teamJobsHtml(obj)}${cards}</div>
       <div class="o-foot"><span class="o-muted">${last}</span><span class="aw-spacer"></span>
-        <label class="main-doit" title="Adds the I Have ADHD skill (MIT, Ayoub Ghriss) to every business agent: the next action first, numbered steps, no preamble"><input type="checkbox" ${actionFirstOn() ? 'checked' : ''} onchange="AssimilisWorld.crewActionFirst('${obj.id}',this.checked)">Action-first answers</label>
-        <button class="obj-head-btn" title="Refresh the figures" onclick="AssimilisWorld.crewRefresh('${obj.id}')">${svgIcon('history', 12)}</button>
-        <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${obj.id}','day')">Daily money report</button>
-        <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${obj.id}','week')">Weekly</button></div></div>`;
+        <label class="main-doit" title="Adds the I Have ADHD skill (MIT, Ayoub Ghriss) to every business agent: the next action first, numbered steps, no preamble"><input type="checkbox" ${actionFirstOn() ? 'checked' : ''} onchange="AssimilisWorld.crewActionFirst('${jsStr(obj.id)}',this.checked)">Action-first answers</label>
+        <button class="obj-head-btn" title="Refresh the figures" onclick="AssimilisWorld.crewRefresh('${jsStr(obj.id)}')">${svgIcon('history', 12)}</button>
+        <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${jsStr(obj.id)}','day')">Daily money report</button>
+        <button class="o-btn" onclick="AssimilisWorld.crewMoneyReport('${jsStr(obj.id)}','week')">Weekly</button></div></div>`;
   }
   // Team jobs (DAOP phase 4): several agents work on one goal in turn. Each sees the goal and the work so far, adds its
   // part, and the Project Manager (or the first agent) writes the answer for the owner. A team turn never changes the
@@ -8207,20 +10760,20 @@ Combine it into one answer for the owner: what the team found, the one decision 
     teamJobsSettle(obj);
     const team = teamOrder(obj.crewTeam || []);
     const busy = (obj.jobs || []).some((j) => j.status === 'working');
-    const picks = ((bizAgents && bizAgents.agents) || []).map((a) => `<label><input type="checkbox" ${team.includes(a.id) ? 'checked' : ''} ${!team.includes(a.id) && team.length >= TEAM_MAX ? 'disabled' : ''} onchange="AssimilisWorld.crewTeam('${obj.id}','${escHtml(a.id)}',this.checked)">${escHtml(a.name)}</label>`).join('');
+    const picks = ((bizAgents && bizAgents.agents) || []).map((a) => `<label><input type="checkbox" ${team.includes(a.id) ? 'checked' : ''} ${!team.includes(a.id) && team.length >= TEAM_MAX ? 'disabled' : ''} onchange="AssimilisWorld.crewTeam('${jsStr(obj.id)}','${jsStr(a.id)}',this.checked)">${escHtml(a.name)}</label>`).join('');
     const jobs = (obj.jobs || []).slice().reverse().slice(0, 3).map((j) => `<div class="crew-job ${escHtml(j.status)}">
       <div class="crew-head"><b>${escHtml(j.goal.slice(0, 140))}</b><span class="crew-state">${escHtml(TEAM_STATUS[j.status] || j.status)}</span><span class="aw-spacer"></span>
-        ${j.status === 'working' ? `<button class="o-btn" onclick="AssimilisWorld.crewStopJob('${obj.id}','${escHtml(j.id)}')">Stop</button>` : ''}
-        ${(j.status === 'stopped' || j.status === 'failed') && !busy ? `<button class="o-btn" onclick="AssimilisWorld.crewResumeJob('${obj.id}','${escHtml(j.id)}')">Resume</button>` : ''}</div>
+        ${j.status === 'working' ? `<button class="o-btn" onclick="AssimilisWorld.crewStopJob('${jsStr(obj.id)}','${jsStr(j.id)}')">Stop</button>` : ''}
+        ${(j.status === 'stopped' || j.status === 'failed') && !busy ? `<button class="o-btn" onclick="AssimilisWorld.crewResumeJob('${jsStr(obj.id)}','${jsStr(j.id)}')">Resume</button>` : ''}</div>
       ${j.steps.map((s) => `<div class="crew-step ${escHtml(s.status)}"><b>${escHtml(teamName(s.agent))}</b> ${s.status === 'done' ? escHtml(String(s.text).slice(0, 260)) + (String(s.text).length > 260 ? '…' : '') : s.status === 'working' ? 'working…' : s.status === 'failed' ? escHtml(s.text) : 'waiting'}</div>`).join('')}
       ${j.summarizing ? `<div class="crew-step working"><b>${escHtml(teamName(teamLead(j)))}</b> writing the answer…</div>` : ''}
       ${j.final ? `<div class="crew-final">${escHtml(j.final)}</div>` : ''}
       ${j.error && j.status !== 'done' ? `<div class="o-muted">${escHtml(j.error)}</div>` : ''}
     </div>`).join('');
     return `<div class="crew-jobs"><div class="biz-sec">Team job</div>
-      <textarea id="crew-goal-${obj.id}" class="o-input" rows="2" maxlength="600" placeholder="A job for several agents, such as: plan a lunch promotion for next week" onchange="AssimilisWorld.crewGoal('${obj.id}',this.value)">${escHtml(obj.crewGoal || '')}</textarea>
+      <textarea id="crew-goal-${obj.id}" class="o-input" rows="2" maxlength="600" placeholder="A job for several agents, such as: plan a lunch promotion for next week" onchange="AssimilisWorld.crewGoal('${jsStr(obj.id)}',this.value)">${escHtml(obj.crewGoal || '')}</textarea>
       <div class="crew-team">${picks}</div>
-      <div class="crew-job-go"><span class="o-muted">Up to ${TEAM_MAX} agents, in this order. They answer in their chats; nothing on the canvas changes.</span><span class="aw-spacer"></span><button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.crewStartJob('${obj.id}')">Start the job</button></div>
+      <div class="crew-job-go"><span class="o-muted">Up to ${TEAM_MAX} agents, in this order. They answer in their chats; nothing on the canvas changes.</span><span class="aw-spacer"></span><button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.crewStartJob('${jsStr(obj.id)}')">Start the job</button></div>
       ${jobs}</div>`;
   }
 
@@ -8273,8 +10826,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!a.startedAt) a.startedAt = Date.now();
     if (!bizKits) loadBizKits().then(() => refreshObjectBody(obj.id)).catch(() => {});
     const kits = bizKits && bizKits.kits ? Object.entries(bizKits.kits) : [];
-    const set = (key) => `onchange="AssimilisWorld.setupSet('${obj.id}','${key}',this.value)"`;
-    const choice = (key, list) => `<div class="setup-choices">${list.map(([k, l, d]) => `<label><input type="radio" name="${key}-${obj.id}" ${a[key] === k ? 'checked' : ''} onchange="AssimilisWorld.setupSet('${obj.id}','${key}','${k}')"><span><b>${escHtml(l)}</b>${d ? `<small>${escHtml(d)}</small>` : ''}</span></label>`).join('')}</div>`;
+    const set = (key) => `onchange="AssimilisWorld.setupSet('${jsStr(obj.id)}','${jsStr(key)}',this.value)"`;
+    const choice = (key, list) => `<div class="setup-choices">${list.map(([k, l, d]) => `<label><input type="radio" name="${key}-${obj.id}" ${a[key] === k ? 'checked' : ''} onchange="AssimilisWorld.setupSet('${jsStr(obj.id)}','${jsStr(key)}','${jsStr(k)}')"><span><b>${escHtml(l)}</b>${d ? `<small>${escHtml(d)}</small>` : ''}</span></label>`).join('')}</div>`;
     const r = obj.setupResult;
     return `<div class="rec-shell setup-shell"><div class="o-scroll setup-form">
       <div class="biz-sec">1 · Your business</div>
@@ -8286,8 +10839,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <label>Currency<input class="o-input" value="${escHtml(a.currency)}" maxlength="8" placeholder="JMD, USD…" ${set('currency')}></label>
       </div>
       <label class="setup-goals">Goals<textarea class="o-input" rows="2" maxlength="600" placeholder="What should the business do better in the next 3 months?" ${set('goals')}>${escHtml(a.goals)}</textarea></label>
-      <div class="biz-sec">2 · Your people <button class="o-btn" onclick="AssimilisWorld.setupPerson('${obj.id}',-1,'add')">${svgIcon('plus', 12)}Add</button></div>
-      ${(a.people || []).map((p, i) => `<div class="rec-till-row"><input class="o-input" value="${escHtml(p.name)}" maxlength="40" placeholder="Position, such as Cashier" aria-label="Position ${i + 1}" onchange="AssimilisWorld.setupPerson('${obj.id}',${i},'name',this.value)"><select aria-label="Tier of position ${i + 1}" onchange="AssimilisWorld.setupPerson('${obj.id}',${i},'tier',this.value)">${Object.keys(SETUP_TIER_ACCESS).map((t) => `<option ${p.tier === t ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="obj-head-btn" title="Remove" onclick="AssimilisWorld.setupPerson('${obj.id}',${i},'remove')">${svgIcon('close', 12)}</button></div>`).join('') || '<div class="mpu-empty">Just you. Add positions when you hire.</div>'}
+      <div class="biz-sec">2 · Your people <button class="o-btn" onclick="AssimilisWorld.setupPerson('${jsStr(obj.id)}',-1,'add')">${svgIcon('plus', 12)}Add</button></div>
+      ${(a.people || []).map((p, i) => `<div class="rec-till-row"><input class="o-input" value="${escHtml(p.name)}" maxlength="40" placeholder="Position, such as Cashier" aria-label="Position ${i + 1}" onchange="AssimilisWorld.setupPerson('${jsStr(obj.id)}',${i},'name',this.value)"><select aria-label="Tier of position ${i + 1}" onchange="AssimilisWorld.setupPerson('${jsStr(obj.id)}',${i},'tier',this.value)">${Object.keys(SETUP_TIER_ACCESS).map((t) => `<option ${p.tier === t ? 'selected' : ''}>${t}</option>`).join('')}</select><button class="obj-head-btn" title="Remove" onclick="AssimilisWorld.setupPerson('${jsStr(obj.id)}',${i},'remove')">${svgIcon('close', 12)}</button></div>`).join('') || '<div class="mpu-empty">Just you. Add positions when you hire.</div>'}
       <div class="biz-sec">3 · AI models</div>
       <div class="setup-links"><button class="o-btn" onclick="AssimilisWorld.openSettings('providers')">Subscriptions and API keys</button><button class="o-btn" onclick="AssimilisWorld.openSettings('local')">Local models</button></div>
       <div class="o-muted">Sign in with Google, ChatGPT or Claude where the provider allows it, or add a key (DeepSeek and others) in Settings. Keys stay there, never on a canvas.</div>
@@ -8300,7 +10853,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       ${choice('level', SETUP_LEVELS)}
       ${r ? `<div class="biz-sec">Done in ${r.minutes} minute${r.minutes === 1 ? '' : 's'}</div><div class="setup-result">${r.done.map((x) => `<div class="main-line"><span>✓ ${escHtml(x)}</span></div>`).join('')}${r.todo.map((x) => `<div class="main-line"><span class="bad">• ${escHtml(x)}</span></div>`).join('')}</div>` : ''}
     </div>
-    <div class="o-foot"><span class="o-muted">Under 10 minutes from start to a working business.</span><span class="aw-spacer"></span><button class="o-btn go" ${obj.setupBusy ? 'disabled' : ''} onclick="AssimilisWorld.setupGenerate('${obj.id}')">${svgIcon('layers', 13)}${obj.setupBusy ? 'Building…' : r ? 'Generate again' : 'Generate my canvas'}</button></div>
+    <div class="o-foot"><span class="o-muted">Under 10 minutes from start to a working business.</span><span class="aw-spacer"></span><button class="o-btn go" ${obj.setupBusy ? 'disabled' : ''} onclick="AssimilisWorld.setupGenerate('${jsStr(obj.id)}')">${svgIcon('layers', 13)}${obj.setupBusy ? 'Building…' : r ? 'Generate again' : 'Generate my canvas'}</button></div>
     </div>`;
   }
   function setupReport(obj) {
@@ -8366,7 +10919,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const field = (label, name, value, hint) => `<label>${label}<input class="o-input" name="${name}" value="${value}" placeholder="${hint}"></label>`;
     const money = (label, name, value, step) => `<label>${label}<input class="o-input" type="number" min="0" max="${name === 'r_daily_requests' ? 1000 : 10000}" step="${step}" name="${name}" value="${escHtml(String(value || 0))}"></label>`;
     return `<div class="biz-sec">Role</div>
-      <label>Tier<select name="tier" onchange="AssimilisWorld.peopleTier('${obj.id}', this.form)"><option value="" ${role ? '' : 'selected'}>No role (today's limits)</option>${(roles.tiers || []).map((t) => `<option value="${t}" ${role && role.tier === t ? 'selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></label>
+      <label>Tier<select name="tier" onchange="AssimilisWorld.peopleTier('${jsStr(obj.id)}', this.form)"><option value="" ${role ? '' : 'selected'}>No role (today's limits)</option>${(roles.tiers || []).map((t) => `<option value="${t}" ${role && role.tier === t ? 'selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></label>
       <fieldset class="biz-role" ${role ? '' : 'disabled'}><div class="rec-form-grid">
         ${field('AI models', 'r_models', list(r.models), '* for all, or openai/*')}
         ${money('AI $ a day', 'r_daily_usd', b.daily_usd, '0.01')}${money('AI $ a month', 'r_monthly_usd', b.monthly_usd, '0.01')}${money('Subscription requests a day', 'r_daily_requests', b.daily_requests, '1')}
@@ -8407,28 +10960,28 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <div class="o-scroll biz-people">
         <div class="biz-sec">Team of ${escHtml(p.business)}</div>
         ${(p.people || []).map((u) => `<div class="biz-row"><span class="biz-avatar">${escHtml((u.name || u.username).slice(0, 1).toUpperCase())}</span><div class="biz-main"><b>${escHtml(u.name)}</b><span>${escHtml(u.username)}${u.enabled ? '' : ' · disabled'}</span></div>
-          ${tierChip(u.tier)}${u.role === 'client' ? '<span class="o-chip">Owner</span>' : ro ? `<span class="o-chip">${escHtml(u.position || 'No position')}</span>` : posSelect(u.position, `onchange="AssimilisWorld.peopleAssign('${obj.id}','${escHtml(u.id)}',this.value)" aria-label="Position of ${escHtml(u.name)}"`)}</div>`).join('') || '<div class="mpu-empty">Only you so far.</div>'}
+          ${tierChip(u.tier)}${u.role === 'client' ? '<span class="o-chip">Owner</span>' : ro ? `<span class="o-chip">${escHtml(u.position || 'No position')}</span>` : posSelect(u.position, `onchange="AssimilisWorld.peopleAssign('${jsStr(obj.id)}','${jsStr(u.id)}',this.value)" aria-label="Position of ${escHtml(u.name)}"`)}</div>`).join('') || '<div class="mpu-empty">Only you so far.</div>'}
         ${ro ? '' : `<div class="biz-sec">Invite someone</div>
-        <div class="rec-till-row">${posSelect('', `id="ppl-inv-pos-${obj.id}" aria-label="Position for the invite"`)}<button class="o-btn go" onclick="AssimilisWorld.peopleInvite('${obj.id}')">${svgIcon('plus', 13)}Make invite link</button></div>
+        <div class="rec-till-row">${posSelect('', `id="ppl-inv-pos-${obj.id}" aria-label="Position for the invite"`)}<button class="o-btn go" onclick="AssimilisWorld.peopleInvite('${jsStr(obj.id)}')">${svgIcon('plus', 13)}Make invite link</button></div>
         ${obj.pplInvite ? `<div class="biz-invite">Send this link once; it works for one person and expires in a day:<input class="o-input" readonly value="${escHtml(obj.pplInvite)}" onclick="this.select()"></div>` : ''}
         ${(p.invites || []).filter((i) => i.status === 'pending').map((i) => `<div class="biz-row small"><div class="biz-main"><b>Invite ${escHtml(i.position || 'with no position')}</b><span>expires ${escHtml(new Date(i.expires_at * 1000).toLocaleString())}</span></div></div>`).join('')}`}
-        <div class="biz-sec">Positions ${ro ? '' : `<button class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}','')">${svgIcon('plus', 12)}New</button>`}</div>
+        <div class="biz-sec">Positions ${ro ? '' : `<button class="o-btn" onclick="AssimilisWorld.peopleEditPos('${jsStr(obj.id)}','')">${svgIcon('plus', 12)}New</button>`}</div>
         ${positions.map((n) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(n)}${tierChip((p.positions[n].role || {}).tier)}</b><span>${escHtml(Object.entries(p.positions[n].access || {}).map(([k, v]) => `${k === '*' ? 'everything else' : ((cols.find((c) => c.collection === k) || {}).name || k.replace(/^kind:/, ''))}: ${(ACCESS_WORDS.find(([w]) => w === v) || [0, v])[1]}`).join(', ') || 'no access')}</span>${p.positions[n].role ? `<span>${escHtml(roleSummary(p.positions[n].role))}</span>` : ''}</div>
-          ${ro ? '' : `<button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.peopleEditPos('${obj.id}','${escHtml(n)}')">${svgIcon('edit', 12)}</button>`}</div>`).join('') || '<div class="mpu-empty">No positions yet. Make one, such as Cashier or Chef.</div>'}
-        ${editing && !ro ? `<form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.peopleSavePos('${obj.id}', this)">
+          ${ro ? '' : `<button class="obj-head-btn" title="Edit" onclick="AssimilisWorld.peopleEditPos('${jsStr(obj.id)}','${jsStr(n)}')">${svgIcon('edit', 12)}</button>`}</div>`).join('') || '<div class="mpu-empty">No positions yet. Make one, such as Cashier or Chef.</div>'}
+        ${editing && !ro ? `<form class="rec-form" onsubmit="event.preventDefault();AssimilisWorld.peopleSavePos('${jsStr(obj.id)}', this)">
           <label>Position name<input class="o-input" name="pname" value="${escHtml(obj.pplEditPos)}" required maxlength="40" ${obj.pplEditPos ? 'readonly' : ''}></label>
           <div class="rec-form-grid">${[{ collection: '*', name: 'Everything else' }].concat(cols).map((c) => `<label>${escHtml(c.name || c.collection)}<select name="acc:${escHtml(c.collection)}">${ACCESS_WORDS.map(([w, l]) => `<option value="${w}" ${(editing.access[c.collection] || 'none') === w ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
           ${roleFormHtml(obj, editing)}
-          <div class="dash-form-row">${obj.pplEditPos ? `<button type="button" class="o-btn danger-text" onclick="AssimilisWorld.peopleDeletePos('${obj.id}')">Delete</button>` : ''}<span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.peopleEditPos('${obj.id}',null)">Cancel</button><button class="o-btn go">Save</button></div>
+          <div class="dash-form-row">${obj.pplEditPos ? `<button type="button" class="o-btn danger-text" onclick="AssimilisWorld.peopleDeletePos('${jsStr(obj.id)}')">Delete</button>` : ''}<span class="aw-spacer"></span><button type="button" class="o-btn" onclick="AssimilisWorld.peopleEditPos('${jsStr(obj.id)}',null)">Cancel</button><button class="o-btn go">Save</button></div>
         </form>` : ''}
         <div class="biz-sec">Activity</div>
         <div class="biz-activity">${(obj.pplAudit || []).slice(0, 40).map((e) => `<div class="biz-row small"><div class="biz-main"><b>${escHtml(e.username || 'someone')}</b><span>${escHtml(eventWords(e.event))}${e.target ? ': ' + escHtml(e.target) : ''}</span></div>${/^agent\./.test(e.event || '') ? '<span class="o-chip">agent</span>' : ''}<span class="biz-when">${escHtml(new Date(e.at * 1000).toLocaleString())}</span></div>`).join('') || '<div class="mpu-empty">Nothing yet. Changes by people and their agents show here.</div>'}</div>
         ${ro ? '' : `<div class="biz-sec">Business directory</div>
         <label class="mpu-recall"><input type="checkbox" ${p.directory && p.directory.listed ? 'checked' : ''} id="ppl-dir-${obj.id}"> List my stock so other Assimilis businesses can send customers to me (item, price and in stock only)</label>
         <div class="rec-till-row"><input class="o-input" id="ppl-dir-name-${obj.id}" placeholder="Business name" value="${escHtml((p.directory && p.directory.name) || '')}"><input class="o-input" id="ppl-dir-area-${obj.id}" placeholder="Area, e.g. Half Way Tree" value="${escHtml((p.directory && p.directory.area) || '')}"><input class="o-input" id="ppl-dir-phone-${obj.id}" placeholder="Phone" value="${escHtml((p.directory && p.directory.phone) || '')}"></div>
-        <button class="o-btn" onclick="AssimilisWorld.peopleDirectory('${obj.id}')">Save listing</button>`}
+        <button class="o-btn" onclick="AssimilisWorld.peopleDirectory('${jsStr(obj.id)}')">Save listing</button>`}
       </div>
-      ${ro ? '' : `<div class="o-foot"><a class="o-btn" href="${bizUrl('export')}" download="assimilis-business.json">Export business</a><label class="o-btn">Import<input type="file" accept="application/json,.json" hidden onchange="AssimilisWorld.peopleImport('${obj.id}', this.files[0])"></label><span class="o-muted">Move a business between the server and a PC.</span></div>`}
+      ${ro ? '' : `<div class="o-foot"><a class="o-btn" href="${bizUrl('export')}" download="assimilis-business.json">Export business</a><label class="o-btn">Import<input type="file" accept="application/json,.json" hidden onchange="AssimilisWorld.peopleImport('${jsStr(obj.id)}', this.files[0])"></label><span class="o-muted">Move a business between the server and a PC.</span></div>`}
     </div>`;
   }
 
@@ -8443,7 +10996,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const recs = state.objects.filter((o) => o.type === 'records');
     const cards = recs.map((o) => {
       const sums = recordsSummary(recordsTemplate(o), o.rows || []);
-      return `<button class="biz-card" onclick="AssimilisWorld.flyTo('${o.id}')"><span class="biz-card-title">${objIcon(o, 14)}${escHtml(o.title)}</span>${sums.map((s) => `<span class="${s.bad ? 'bad' : ''}"><b>${escHtml(s.text)}</b> ${escHtml(s.label)}</span>`).join('')}</button>`;
+      return `<button class="biz-card" onclick="AssimilisWorld.flyTo('${jsStr(o.id)}')"><span class="biz-card-title">${objIcon(o, 14)}${escHtml(o.title)}</span>${sums.map((s) => `<span class="${s.bad ? 'bad' : ''}"><b>${escHtml(s.text)}</b> ${escHtml(s.label)}</span>`).join('')}</button>`;
     }).join('');
     const who = businessCtx ? `${escHtml(businessCtx.business)} · ${escHtml(businessCtx.position || 'no position yet')}` : 'This workspace (not signed in to a business)';
     const alerts = recs.flatMap((o) => recordsSummary(recordsTemplate(o), o.rows || []).filter((s) => s.bad).map((s) => `${s.text} ${s.label} in ${o.title}`));
@@ -8466,6 +11019,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     try { mainData.set(obj.id, Object.assign(await assimilisApi('/api/world/main', { op: 'snapshot' }), { _at: Date.now() })); }
     catch (e) { mainData.set(obj.id, { _error: e.message || String(e), _at: Date.now() }); }
     refreshObjectBody(obj.id);
+    if (obj.mainView === 'agents') { roomsCatchUp(obj); roomPoll(); }
   }
   function mainUsd(v) { const n = Number(v) || 0, a = Math.abs(n); return (n < 0 ? '-$' : '$') + (a >= 100 ? Math.round(a) : a.toFixed(2)); }
   function mainWhen(iso) { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''; }
@@ -8517,7 +11071,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const working = brains.filter((o) => o.busy);
     const live = `<div class="main-line"><span>AI brains on this canvas</span><b class="${working.length ? 'on' : ''}">${brains.filter((o) => !o.isConversation).length} · ${working.length} working now</b></div>
       ${working.slice(0, 4).map((o) => o.isConversation ? `<div class="main-line small"><span>${escHtml(o.title || 'Chat')}</span><b class="on">answering</b></div>`
-        : `<button class="main-line small main-link" onclick="AssimilisWorld.flyTo('${o.id}')"><span>${escHtml(o.title || 'AI brain')}</span><b class="on">working</b></button>`).join('')}`;
+        : `<button class="main-line small main-link" onclick="AssimilisWorld.flyTo('${jsStr(o.id)}')"><span>${escHtml(o.title || 'AI brain')}</span><b class="on">working</b></button>`).join('')}`;
     const security = !ready ? wait : mainOff(sec) ? na : !sec.available ? '<div class="main-na">No security check has run on this machine yet</div>'
       : `<div class="main-line"><span>Last check</span><b class="${sec.found_count ? 'bad' : 'on'}">${sec.found_count ? sec.found_count + ' found' : 'All clear'}</b></div>
       ${(sec.found || []).slice(0, 3).map((f) => `<div class="main-line small"><span>${escHtml(f)}</span></div>`).join('')}
@@ -8526,7 +11080,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const recs = state.objects.filter((o) => o.type === 'records');
     const figures = recs.slice(0, 6).map((o) => {
       const sums = recordsSummary(recordsTemplate(o), o.rows || []).slice(0, 2);
-      return `<button class="main-fig" onclick="AssimilisWorld.flyTo('${o.id}')"><span>${escHtml(o.title)}</span>${sums.map((x) => `<b class="${x.bad ? 'bad' : ''}">${escHtml(x.text)} <small>${escHtml(x.label)}</small></b>`).join('')}</button>`;
+      return `<button class="main-fig" onclick="AssimilisWorld.flyTo('${jsStr(o.id)}')"><span>${escHtml(o.title)}</span>${sums.map((x) => `<b class="${x.bad ? 'bad' : ''}">${escHtml(x.text)} <small>${escHtml(x.label)}</small></b>`).join('')}</button>`;
     }).join('') || '<div class="main-na">No business records on this canvas yet. Ask for one below, such as "set up a shop".</div>';
     const agents = live + (!ready ? wait : mainOff(a) ? na : `<div class="main-line"><span>Full Auto</span><b class="${a.full_auto ? 'on' : ''}">${a.full_auto ? 'On' : 'Off'}</b></div>
       <div class="main-line"><span>Scheduled jobs</span><b>${a.jobs_on} on · ${a.jobs} in all</b></div>
@@ -8540,24 +11094,920 @@ Combine it into one answer for the owner: what the team found, the one decision 
       ${(h.services_failed || []).length ? `<div class="main-line small"><span>Stopped by an error</span><b class="bad">${escHtml(h.services_failed.join(', '))}</b></div>` : ''}
       <div class="main-line"><span>Memory · disk</span><b>${h.memory_pct == null ? '·' : h.memory_pct + '%'} · ${h.disk_pct == null ? '·' : h.disk_pct + '%'}</b></div>
       <div class="main-chips">${devices}</div>`;
-    const shortcuts = RECIPES.slice(0, 6).map((r) => `<button class="o-btn" title="${escHtml(r.description)}" onclick="AssimilisWorld.buildRecipe('${r.id}')">${svgIcon('layers', 12)}${escHtml(r.name)}</button>`).join('');
+    const shortcuts = RECIPES.slice(0, 6).map((r) => `<button class="o-btn" title="${escHtml(r.description)}" onclick="AssimilisWorld.buildRecipe('${jsStr(r.id)}')">${svgIcon('layers', 12)}${escHtml(r.name)}</button>`).join('');
     const who = businessCtx ? `${escHtml(businessCtx.business)} · ${escHtml(businessCtx.position || 'no position yet')}` : 'Your canvas';
     return `<div class="rec-shell main-shell">
       <div class="biz-hq-head"><img src="brand/assimilis-icon-64.png" alt="" width="36" height="36"><div><b>${escHtml(obj.title)}</b><span>${who}${d && d._error ? ' · could not load: ' + escHtml(d._error) : ''}</span></div><span class="aw-spacer"></span>
-        <button class="o-btn" title="Refresh" aria-label="Refresh the Main Object" onclick="AssimilisWorld.mainRefresh('${obj.id}')">${svgIcon('history', 13)}</button></div>
+        ${mainViewSwitchHtml(obj)}
+        <button class="o-btn" title="Refresh" aria-label="Refresh the Main Object" onclick="AssimilisWorld.mainRefresh('${jsStr(obj.id)}')">${svgIcon('history', 13)}</button></div>
       ${alerts ? `<div class="main-alerts" role="status">${alerts}</div>` : ''}
-      <form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
+      ${obj.mainView === 'agents' ? mainDashHtml(obj, d) + '</div>' : obj.mainView === 'deck' ? mainDeckHtml(obj, d) + '</div>' : ''}${obj.mainView === 'agents' || obj.mainView === 'deck' ? '' : `<form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
       <div class="o-scroll main-grid">
         ${mainCard('Money', 'trend', money)}
         ${mainCard('Agents and tasks', 'nodes', agents)}
         ${mainCard("Today's plan", 'history', plan)}
         ${mainCard('Connections', 'plug', health)}
         ${mainCard('Security', 'shield', security)}
+        ${mainCard('Spend by agent this month', 'gauge', mainSpendCardHtml(obj, d), true)}
         ${mainCard('Business figures', 'chart', `<div class="main-figs">${figures}</div>`, true)}
         ${mainCard('Start from a template', 'layers', `<div class="main-actions wrap">${shortcuts}</div>`, true)}
       </div>
+    </div>`}`;
+  }
+
+  // ---- The Main Object's Agents view (DAOP 8.7): a dashboard for people who come from ordinary agent apps -------
+  // Agents down the side, each with a live status (working, needs you) and its last line; the chosen agent's chat
+  // in the middle; its engine, spend and inputs beside it. Assimilis (the prompt bar's conversation) is pinned at the
+  // top. The layout and the status wording follow all-agents-in-one, Shakir's fork of bot-hq (MIT, Copyright (c)
+  // 2026 Nick Vasilescu; licence in webui/static/third_party/ALL-AGENTS-IN-ONE-LICENSE). That app is React, so this
+  // is written fresh for the World; none of its artwork or look is used.
+  // Spend per agent comes from the usage ledger, which now records each turn's chat session (DAOP 6.5): every AI
+  // brain has its own session, so its tokens are its own.
+  const MAIN_SOURCE_WORDS = { chat: 'Chats from before agent tracking', desktop: 'Desktop', agent: 'Agents', whatsapp: 'WhatsApp',
+    automation: 'Automations', phone: 'Phone', other: 'Other' };
+  function mainViewSwitchHtml(obj) {
+    const v = obj.mainView === 'agents' || obj.mainView === 'deck' ? obj.mainView : 'overview';
+    const b = (key, label, icon) => `<button type="button" class="${v === key ? 'on' : ''}" aria-pressed="${v === key}" onclick="AssimilisWorld.mainView('${jsStr(obj.id)}','${jsStr(key)}')">${svgIcon(icon, 12)}${label}</button>`;
+    return `<div class="main-views" role="group" aria-label="Main Object view">${b('overview', 'Overview', 'grid')}${b('deck', 'Deck', 'gauge')}${b('agents', 'Agents', 'crew')}</div>`;
+  }
+  function mainLastTs(o) { const m = (o.messages || [])[(o.messages || []).length - 1]; return (m && m.ts) || 0; }
+  function mainAgentBrains() {
+    return state.objects.filter((o) => o.type === 'ai' && !o.isConversation).sort((a, b) => mainLastTs(b) - mainLastTs(a));
+  }
+  function mainAgentStatus(o) {
+    if (o && (o.pendingApproval || o.pendingClarify)) return { key: 'needs', word: 'Needs you' };
+    if (o && o.busy) return { key: 'working', word: 'Working' };
+    return { key: 'idle', word: 'Idle' };
+  }
+  function mainAgentPreview(o) {
+    if (o && o.pendingApproval) return 'Waiting for you: approve or decline';
+    if (o && o.pendingClarify) return 'Waiting for your answer';
+    const msgs = (o && o.messages) || [];
+    const last = msgs[msgs.length - 1];
+    if (o && o.busy && !(last && last.role === 'assistant' && last.content)) return 'Working…';
+    if (!last) return 'No messages yet';
+    return (last.role === 'user' ? 'You: ' : last.role === 'automation' ? (last.job || 'Automation') + ': ' : '') + String(last.content || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  }
+  // The agent the Agents view shows: an AI brain on this canvas, or Assimilis (the current conversation).
+  function mainDashAgent(obj) {
+    const id = obj.mainAgent || 'assimilis';
+    if (id !== 'assimilis') {
+      const o = getObject(id);
+      if (o && o.type === 'ai' && !o.isConversation) return { id, obj: o, pinned: false, name: o.title || 'AI brain' };
+    }
+    return { id: 'assimilis', obj: activeConversation(false), pinned: true, name: 'Assimilis' };
+  }
+  function mainSpendList(d) { return (d && d.money && !d.money.unavailable && Array.isArray(d.money.agents)) ? d.money.agents : []; }
+  function mainAgentSpend(d, o) {
+    if (!o || !o.sessionId) return null;
+    return mainSpendList(d).find((a) => a.kind === 'session' && a.id === o.sessionId) || { tokens: 0, cost: 0, calls: 0, today_tokens: 0, today_cost: 0 };
+  }
+  // This month's spend per agent, named from the canvas: a session that belongs to no AI brain here is summed into
+  // one row, and turns from before tracking (or from other Assimilis copies) keep their source's name.
+  function mainSpendRows(d) {
+    const bySession = new Map();
+    rootState().objects.concat(state.objects).forEach((o) => { if (o.type === 'ai' && o.sessionId) bySession.set(o.sessionId, o); });
+    const keys = ['tokens', 'cost', 'calls', 'today_tokens', 'today_cost'];
+    const rows = [];
+    const other = { name: 'Chats on other canvases or closed', model: '', tokens: 0, cost: 0, calls: 0, today_tokens: 0, today_cost: 0 };
+    mainSpendList(d).forEach((a) => {
+      if (a.kind === 'session') {
+        const o = bySession.get(a.id);
+        if (o) rows.push(Object.assign({}, a, { name: o.isConversation ? 'Assimilis · ' + (o.title || 'Conversation') : (o.title || 'AI brain'), agentId: o.isConversation ? 'assimilis' : o.id }));
+        else keys.forEach((k) => { other[k] += Number(a[k]) || 0; });
+      } else {
+        rows.push(Object.assign({}, a, { name: a.kind === 'agent' ? `${a.id} · ${MAIN_SOURCE_WORDS[a.source] || a.source}` : (MAIN_SOURCE_WORDS[a.id] || a.id) }));
+      }
+    });
+    if (other.tokens) rows.push(other);
+    return rows.sort((x, y) => (Number(y.tokens) || 0) - (Number(x.tokens) || 0));
+  }
+  function mainSpendCardHtml(obj, d) {
+    if (!(d && !d._error && d.at)) return '<div class="main-na">Loading…</div>';
+    if (mainOff(d.money)) return '<div class="main-na">Not available on this machine</div>';
+    const rows = mainSpendRows(d);
+    if (!rows.length) return '<div class="main-na">No AI use recorded this month yet</div>';
+    const name = (r) => r.agentId
+      ? `<button type="button" class="main-link" onclick="AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(r.agentId)}')">${escHtml(r.name)}</button>`
+      : escHtml(r.name);
+    return `<div class="main-spend-wrap"><table class="main-spend"><thead><tr><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Today</th><th scope="col">This month</th><th scope="col">Calls</th></tr></thead>
+      <tbody>${rows.slice(0, 12).map((r) => `<tr><th scope="row">${name(r)}</th><td>${escHtml(r.model ? formatModelName(r.model) : '·')}</td>
+        <td>${mainCount(r.today_tokens)} · ${mainUsd(r.today_cost)}</td><td>${mainCount(r.tokens)} · ${mainUsd(r.cost)}</td><td>${Number(r.calls) || 0}</td></tr>`).join('')}</tbody></table></div>
+      ${rows.length > 12 ? `<div class="main-line small"><span>and ${rows.length - 12} more</span></div>` : ''}`;
+  }
+  // ---- Members, the agent page and hiring (the UI brief, slice 3) --------------------------------------------------
+  // One members list with All, People and Agents tabs. People are the business account's team (the People object);
+  // agents are Assimilis and the AI brains on this canvas. An agent's avatar carries a ring for its state (green
+  // working; the eye's magenta "needs you", which pulses once and then holds) and a small badge for its engine. Its
+  // page has three plain fields the owner writes (who it is, how it thinks, its voice), sent with each of its turns,
+  // beside its model, access, skills and spend. Hiring asks where the agent runs: this server's default model, a
+  // provider with an API key, or the owner's own plan where the provider's terms allow a plan to power another tool.
+  const MEMBER_TABS = [['all', 'All'], ['people', 'People'], ['agents', 'Agents']];
+  // Checked 2026-11-17: OpenAI lets a ChatGPT plan power other tools through Sign in with ChatGPT. Anthropic's terms
+  // forbid using a Claude Free, Pro or Max sign-in in any other product, so a Claude plan is never offered here. Other
+  // sign-ins are left out until someone checks their terms.
+  const PLAN_OK = new Set(['openai-codex']);
+  const PERSONA_FIELDS = [['who', 'Who it is', 'A sales lead for a small bakery. Finds and follows up wholesale customers.'],
+    ['think', 'How it thinks', 'Checks the records before it answers. Asks one question when something is unclear.'],
+    ['voice', 'Voice', 'Warm and short. Plain words, no jargon, never pushy.']];
+  let mainPeople = null, mainPeopleAt = 0, mainHireRuns = null;
+  function engineOf(o) {
+    const label = o && o.modelLabel && !/default/i.test(o.modelLabel) ? o.modelLabel : '';   // 'Assimilis Default Agent'
+    const m = String((o && o.modelOverride) || label || '').toLowerCase();
+    if (!m) return { key: 'default', word: 'Default' };
+    if (/claude|anthropic/.test(m)) return { key: 'claude', word: 'Claude' };
+    if (/gpt|openai|codex|(^|\/)o\d/.test(m)) return { key: 'openai', word: 'GPT' };
+    if (/gemini|google/.test(m)) return { key: 'gemini', word: 'Gemini' };
+    if (/deepseek/.test(m)) return { key: 'deepseek', word: 'DeepSeek' };
+    if (/llama|qwen|mistral|grok/.test(m)) return { key: 'open', word: (m.match(/llama|qwen|mistral|grok/) || [''])[0].replace(/^./, (c) => c.toUpperCase()) };
+    return { key: 'other', word: String(formatModelName(o.modelOverride || label) || 'Model').split(/[\s/:]/)[0].slice(0, 10) };
+  }
+  function personaPrompt(o) {
+    const p = (o && o.persona) || {};
+    const lines = PERSONA_FIELDS.map(([k, label]) => (String(p[k] || '').trim() ? `${label}: ${String(p[k]).trim().slice(0, 600)}` : '')).filter(Boolean);
+    if (o && o.agentRole) lines.unshift('Specialty: ' + String(o.agentRole).slice(0, 80));
+    return lines.length ? `[Who you are, how you think and your voice, set by the owner]: ${lines.join('\n')}` : '';
+  }
+  function mainPeopleLoad(force) {
+    if (!force && mainPeople && Date.now() - mainPeopleAt < 60000) return;
+    mainPeopleAt = Date.now();
+    if (!businessCtx) { mainPeople = { local: true, people: [] }; return; }
+    if (!businessCtx.owner) { mainPeople = { staff: true, people: [] }; return; }
+    bizFetch('people').then((d) => { mainPeople = { people: (d && d.people) || [], business: d && d.business }; mainDashTouch(true); })
+      .catch(() => { mainPeople = { error: true, people: [] }; mainDashTouch(true); });
+  }
+  function memberPeopleHtml() {
+    mainPeopleLoad();
+    const me = businessCtx && !businessCtx.owner
+      ? `<div class="mdash-row person"><span class="mdash-av">${svgIcon('user', 14)}</span><span class="mdash-txt"><b>You</b><span>${escHtml(businessCtx.position || 'Staff')} · ${escHtml(businessCtx.business || '')}</span></span></div>`
+      : '';
+    const rows = ((mainPeople && mainPeople.people) || []).map((u) => `<div class="mdash-row person"><span class="mdash-av">${escHtml(String(u.name || u.username || '?').slice(0, 1).toUpperCase())}</span>
+      <span class="mdash-txt"><b>${escHtml(u.name || u.username || 'Someone')}${u.role === 'client' ? '<small class="mdash-st">Owner</small>' : ''}</b><span>${escHtml(u.role === 'client' ? 'Owner' : (u.position || 'No position yet'))}${u.enabled === false ? ' · disabled' : ''}</span></span></div>`).join('');
+    const note = !mainPeople ? '<div class="mdash-empty">Loading…</div>'
+      : mainPeople.local ? '<div class="mdash-empty">Just you. People join through a business account: open People to invite them.</div>'
+      : mainPeople.error ? '<div class="mdash-empty">The team could not load.</div>'
+      : mainPeople.staff ? '' : rows ? '' : '<div class="mdash-empty">No one else yet. Open People to invite your team.</div>';
+    return me + rows + note;
+  }
+  function memberAgentRow(obj, sel, id, name, o, pinned) {
+    const st = mainAgentStatus(o), eng = engineOf(o);
+    const role = pinned ? 'Head of your agents' : (o && o.agentRole) || '';
+    return `<button type="button" class="mdash-row${sel === id ? ' sel' : ''}" aria-current="${sel === id}" onclick="AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(id)}')">
+        <span class="mdash-av ring-${st.key}${pinned ? ' pin' : ''}">${pinned ? '<img src="brand/assimilis-icon-64.png" alt="" width="26" height="26">' : typeIcon('ai', 15)}<i class="mdash-dot ${st.key}"></i></span>
+        <span class="mdash-txt"><b>${escHtml(name)}<small class="mdash-st ${st.key}">${st.word}</small></b><span>${role ? escHtml(role) + ' · ' : ''}${escHtml(mainAgentPreview(o))}</span></span>
+        <small class="mdash-eng eng-${eng.key}" title="Engine: ${escHtml(o ? formatModelName(o.modelOverride || o.modelLabel || '') || 'the default model' : 'the default model')}">${escHtml(eng.word)}</small></button>`;
+  }
+  // Where an agent can run, from this server's own provider list: the default model, providers with an API key, and
+  // the owner's own plan only where PLAN_OK says the provider's terms allow it.
+  async function mainHireLoad() {
+    let providers = [], groups = [];
+    try { providers = ((await assimilisApi('/api/providers')) || {}).providers || []; } catch (_) {}
+    try { groups = ((await assimilisApi('/api/models')) || {}).groups || []; } catch (_) {}
+    mainHireRuns = hireRunOptions(providers, groups);
+    // Fill the open form's choice in place, so a name being typed is kept.
+    document.querySelectorAll('.mdash-hire select[name="run"]').forEach((sel) => { sel.innerHTML = hireOptionsHtml(mainHireRuns); sel.disabled = false; });
+  }
+  function hireRunOptions(providers, groups) {
+    const out = [{ value: '', label: "This server's default model", how: 'default' }];
+    (providers || []).forEach((p) => {
+      if (!p || !p.has_key) return;
+      const plan = !!p.is_oauth;
+      if (plan && !PLAN_OK.has(p.id)) return;
+      const how = plan ? 'plan' : 'key';
+      const models = [];
+      (groups || []).filter((g) => (g.provider_id || g.provider) === p.id).forEach((g) => (g.models || []).forEach((m) => { if (m && m.id) models.push({ id: String(m.id), label: String(m.label || m.name || m.id) }); }));
+      const who = plan ? 'your own plan, signed in on this server' : p.key_source === 'env' ? "the server's API key, paid per use" : 'your API key, paid per use';
+      models.slice(0, 30).forEach((m) => out.push({ value: m.id, label: `${m.label}`, group: `${p.display_name || p.id}: ${who}`, how, provider: p.id }));
+    });
+    return out;
+  }
+  function hireOptionsHtml(runs) {
+    const groups = {};
+    (runs || []).slice(1).forEach((r) => { (groups[r.group] = groups[r.group] || []).push(r); });
+    return `<option value="">This server's default model</option>${Object.keys(groups).map((g) => `<optgroup label="${escHtml(g)}">${groups[g].map((r) => `<option value="${escHtml(r.value)}">${escHtml(r.label)}</option>`).join('')}</optgroup>`).join('')}`;
+  }
+  function memberHireHtml(obj) {
+    const runs = mainHireRuns;
+    const options = hireOptionsHtml(runs);
+    return `<form class="mdash-hire" onsubmit="event.preventDefault();AssimilisWorld.mainHire(this,'${jsStr(obj.id)}')" aria-label="New agent">
+      <label>Name<input class="o-input" name="name" required maxlength="40" placeholder="e.g. Sales lead"></label>
+      <label>Specialty<input class="o-input" name="role" maxlength="80" placeholder="e.g. Wholesale customers"></label>
+      <label>How it runs<select class="o-input" name="run" ${runs ? '' : 'disabled'}>${runs ? options : '<option>Loading…</option>'}</select></label>
+      <span class="o-muted small">A Claude plan isn't offered: Anthropic's terms keep it to its own apps. Use an API key for Claude.</span>
+      <div class="mdash-add"><button class="o-btn go" type="submit">Hire</button><button class="o-btn" type="button" onclick="AssimilisWorld.mainHireCancel('${jsStr(obj.id)}')">Cancel</button></div>
+    </form>`;
+  }
+  function memberSideExtraHtml(o) {
+    if (!o) return '';
+    const p = o.persona || {};
+    const access = [o.readOnly ? 'Read-only: it never changes the canvas' : 'Can change the canvas (big changes follow your approval setting)',
+      Array.isArray(o.toolsets) ? `Narrow toolset (${o.toolsets.length} tools): no terminal, files, code or schedules` : 'The full toolset'];
+    const skills = (o.skillDocs || []).filter(Boolean);
+    const runs = o.runsOn ? o.runsOn.label : (o.modelOverride ? 'A chosen model on this server' : "This server's default model");
+    return `<h5>Profile</h5>
+      <form class="mdash-persona" onsubmit="event.preventDefault();AssimilisWorld.mainPersona(this,'${jsStr(o.id)}')">
+        ${PERSONA_FIELDS.map(([k, label, eg]) => `<label>${label}<textarea class="o-input" name="${k}" rows="2" maxlength="600" placeholder="${escHtml(eg)}">${escHtml(p[k] || '')}</textarea></label>`).join('')}
+        <div class="mdash-add"><button class="o-btn" type="submit">Save profile</button></div>
+      </form>
+      <h5>Runs on</h5><div class="main-line small"><span>${escHtml(runs)}</span></div>
+      <h5>Access</h5>${access.map((a) => `<div class="main-line small"><span>${escHtml(a)}</span></div>`).join('')}
+      <h5>Skills</h5>${skills.length ? `<div class="main-chips">${skills.map((x) => `<span class="o-chip">${escHtml(x)}</span>`).join('')}</div>` : '<div class="main-na">No extra skills</div>'}`;
+  }
+  function mainDashListHtml(obj) {
+    const sel = mainDashAgent(obj).id;
+    const tab = MEMBER_TABS.some(([k]) => k === obj.memberTab) ? obj.memberTab : 'all';
+    const tabs = `<div class="mdash-tabs" role="tablist" aria-label="Members">${MEMBER_TABS.map(([k, label]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" onclick="AssimilisWorld.mainMembers('${jsStr(obj.id)}','${jsStr(k)}')">${label}</button>`).join('')}</div>`;
+    const brains = mainAgentBrains();
+    const agents = memberAgentRow(obj, sel, 'assimilis', 'Assimilis', activeConversation(false), true)
+      + (brains.map((o) => memberAgentRow(obj, sel, o.id, o.title || 'AI brain', o, false)).join('') || '<div class="mdash-empty">No other agents on this canvas yet.</div>');
+    const people = tab === 'agents' ? '' : `${tab === 'all' ? '<div class="mdash-sec">People</div>' : ''}${memberPeopleHtml()}`;
+    const add = obj.mainHiring ? memberHireHtml(obj)
+      : `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.mainNewAgent('${jsStr(obj.id)}')">${svgIcon('plus', 12)}New agent</button><button type="button" class="o-btn" onclick="AssimilisWorld.spawnObject('crew')">${svgIcon('crew', 12)}Hire a business agent</button>${tab === 'agents' ? '' : `<button type="button" class="o-btn" onclick="AssimilisWorld.mainOpenPeople()">${svgIcon('user', 12)}People</button>`}</div>`;
+    return tabs + (tab === 'people' ? people : `${tab === 'all' ? '<div class="mdash-sec">Agents</div>' : ''}${agents}${people}`) + (tab === 'people' ? `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.mainOpenPeople()">${svgIcon('user', 12)}People</button></div>` : add);
+  }
+  function mainDashLogHtml(obj) {
+    const a = mainDashAgent(obj);
+    if (!a.obj || !(a.obj.messages || []).length) {
+      return a.pinned ? '<div class="mdash-empty">Ask Assimilis anything below, or say what to build, such as "set up a restaurant".</div>'
+        : '<div class="mdash-empty">No messages yet. Give this agent a job below.</div>';
+    }
+    return aiLogHtml(a.obj, false);
+  }
+  function mainDashSideHtml(obj, d) {
+    const a = mainDashAgent(obj), o = a.obj;
+    const st = mainAgentStatus(o);
+    const spend = mainAgentSpend(d, o);
+    const model = o ? formatModelName(o.modelOverride || o.modelLabel || '') : '';
+    const upstream = o ? getUpstreamObjects(o.id) : [];
+    const last = o ? (o.messages || []).slice().reverse().find((m) => m.role === 'assistant' && !m.streaming) : null;
+    const steps = last ? (last.tools || []).length : 0;
+    return `<div class="main-line"><span>Status</span><b class="mdash-st ${st.key}">${st.word}</b></div>
+      <div class="main-line"><span>Engine</span><b title="${escHtml(model)}">${escHtml(model || 'Default model')}</b></div>
+      ${last ? `<div class="main-line small"><span>Last reply</span><b>${steps} step${steps === 1 ? '' : 's'}</b></div>` : ''}
+      <h5>Spend</h5>
+      ${spend ? `<div class="main-line"><span>Today</span><b>${mainCount(spend.today_tokens)} · ${mainUsd(spend.today_cost)}</b></div>
+        <div class="main-line"><span>This month</span><b>${mainCount(spend.tokens)} · ${mainUsd(spend.cost)}</b></div>
+        <div class="main-line small"><span>Calls this month</span><b>${Number(spend.calls) || 0}</b></div>`
+        : `<div class="main-na">${d && d.at ? 'Shows after its first reply' : d && d._error ? 'Spend could not load' : 'Loading…'}</div>`}
+      <h5>Reads from</h5>
+      ${upstream.length ? `<div class="main-chips">${upstream.slice(0, 8).map((u) => `<span class="o-chip">${escHtml(u.title || u.type)}</span>`).join('')}</div>`
+        : `<div class="main-na">Nothing wired in. On the canvas, wire an object's OUT port to this agent's IN port.</div>`}
+      ${a.pinned ? '' : memberSideExtraHtml(o)}
+      ${o ? `<div class="main-actions wrap"><button type="button" class="o-btn" onclick="AssimilisWorld.mainShowAgent('${jsStr(o.id)}')">${svgIcon('fit', 12)}Show on canvas</button></div>` : ''}`;
+  }
+  // ---- Rooms (the UI brief of 2026-11-17, slice 4) ----------------------------------------------------------------
+  // Every agent's thread is a room: Assimilis's and each AI brain's. A room has a drawer of Apps, Automations and Files.
+  //   Apps: live tiles of objects on this canvas (a brain's wired inputs, and any the owner adds). A tile opens its object.
+  //   Automations: the server's scheduled jobs, each with its schedule, last run and next run. Each new run posts its
+  //     result in the room (read from the run's own output file); a run from before the job joined the room doesn't.
+  //   Files: the files attached in the thread and the files the agent wrote, newest first.
+  // A room's lists are kept on the Main Object (obj.rooms), by the agent's id ('assimilis' for Assimilis).
+  const ROOM_TABS = [['apps', 'Apps'], ['autos', 'Automations'], ['files', 'Files']];
+  const ROOM_WHEN = [['0 17 * * 1-5', 'Every weekday at 17:00'], ['0 9 * * *', 'Every day at 9:00'],
+    ['0 9 * * 1', 'Every Monday at 9:00'], ['0 * * * *', 'Every hour']];
+  const ROOM_APP_SKIP = new Set(['ai', 'main', 'sysmap']);
+  const ROOM_POLL_MS = 60000;
+  function roomKeyOk(key) {
+    const k = String(key || '');
+    if (k === 'assimilis') return true;
+    const o = /^[\w-]{1,80}$/.test(k) && k !== '__proto__' ? getObject(k) : null;
+    return Boolean(o && o.type === 'ai' && !o.isConversation);
+  }
+  function roomGet(obj, key) {
+    const all = obj && obj.rooms && typeof obj.rooms === 'object' && !Array.isArray(obj.rooms) ? obj.rooms : {};
+    const r = Object.prototype.hasOwnProperty.call(all, key) && all[key] && typeof all[key] === 'object' ? all[key] : {};
+    return { apps: Array.isArray(r.apps) ? r.apps.map(String) : [], autos: Array.isArray(r.autos) ? r.autos.map(String) : [],
+      seen: r.seen && typeof r.seen === 'object' && !Array.isArray(r.seen) ? r.seen : {} };
+  }
+  function roomEdit(obj, key) {
+    const r = roomGet(obj, key);
+    obj.rooms = obj.rooms && typeof obj.rooms === 'object' && !Array.isArray(obj.rooms) ? obj.rooms : {};
+    obj.rooms[key] = r;
+    return r;
+  }
+  function roomAgentObj(key) { return key === 'assimilis' ? activeConversation(false) : getObject(key); }
+  function roomWhen(sec) {
+    const t = Number(sec) * 1000;
+    return Number.isFinite(t) && t > 0 ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  }
+  function roomSchedule(sched) {
+    const s = String(sched || '').trim();
+    const preset = ROOM_WHEN.find(([v]) => v === s);
+    return preset ? preset[1] : (s || 'No schedule');
+  }
+  function roomTileLine(o) {
+    try {
+      if (o.type === 'records') {
+        const s = recordsSummary(recordsTemplate(o), o.rows || [])[0];
+        return s ? `${s.text} ${s.label}` : `${(o.rows || []).length} records`;
+      }
+      if (o.type === 'table') { const n = (o.rows || []).length; return `${n} row${n === 1 ? '' : 's'}`; }
+      return String(summarizeObjectForAi(o) || '').replace(/^\[[^\]]*\]:?\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    } catch (_) { return ''; }
+  }
+  function roomApps(obj, key, agentObj) {
+    const wired = agentObj && key !== 'assimilis' ? getUpstreamObjects(agentObj.id).filter((u) => u && !ROOM_APP_SKIP.has(u.type)) : [];
+    const pinned = roomGet(obj, key).apps.map(getObject).filter((o) => o && !ROOM_APP_SKIP.has(o.type) && !wired.includes(o));
+    return { wired, pinned };
+  }
+  function roomFiles(agentObj) {
+    const out = [];
+    ((agentObj && agentObj.messages) || []).forEach((m) => {
+      if (m.role === 'user') (Array.isArray(m.attachments) ? m.attachments : []).forEach((f) => { if (f && f.name) out.push({ name: String(f.name), image: Boolean(f.is_image), by: 'you', at: m.ts }); });
+      else if (m.role === 'assistant') (Array.isArray(m.tools) ? m.tools : []).forEach((t) => { if (t && t.file && t.done && !t.error) out.push({ name: String(t.file), by: 'agent', at: m.ts }); });
+    });
+    const seen = new Set();
+    return out.reverse().filter((f) => !seen.has(f.name) && seen.add(f.name)).slice(0, 60);
+  }
+  function roomCounts(obj, a) {
+    const apps = roomApps(obj, a.id, a.obj);
+    return { apps: apps.wired.length + apps.pinned.length, autos: roomGet(obj, a.id).autos.length, files: roomFiles(a.obj).length };
+  }
+  function roomBarHtml(obj) {
+    const a = mainDashAgent(obj), n = roomCounts(obj, a);
+    return `<span class="mdash-room-name" title="${escHtml(a.name)}'s room">${escHtml(a.name)}</span><span class="aw-spacer"></span>${ROOM_TABS.map(([k, label]) => `<button type="button" class="${obj.roomDrawer === k ? 'on' : ''}" aria-pressed="${obj.roomDrawer === k}" onclick="AssimilisWorld.roomTab('${jsStr(obj.id)}','${jsStr(k)}')">${label}${n[k] ? `<small>${n[k]}</small>` : ''}</button>`).join('')}`;
+  }
+  function roomAppsHtml(obj, key, agentObj) {
+    const { wired, pinned } = roomApps(obj, key, agentObj);
+    const tile = (o, isWired) => `<div class="mdash-tile"><button type="button" class="mdash-tile-open" title="Open ${escHtml(o.title || o.type)}" onclick="AssimilisWorld.toggleMaximize('${jsStr(o.id)}')">${typeIcon(o.type, 14)}<b>${escHtml(o.title || o.type)}</b><span>${escHtml(roomTileLine(o))}</span></button>${isWired ? '<small>Wired in</small>' : `<button type="button" class="mdash-x" aria-label="Take ${escHtml(o.title || o.type)} out of this room" onclick="AssimilisWorld.roomApp('${jsStr(obj.id)}','${jsStr(key)}','${jsStr(o.id)}',false)">${svgIcon('close', 11)}</button>`}</div>`;
+    const have = new Set([...wired, ...pinned].map((o) => o.id));
+    const more = state.objects.filter((o) => o && !ROOM_APP_SKIP.has(o.type) && !have.has(o.id)).slice(0, 80);
+    const tiles = wired.map((o) => tile(o, true)).concat(pinned.map((o) => tile(o, false))).join('');
+    return `${tiles ? `<div class="mdash-tiles">${tiles}</div>` : '<div class="mdash-empty">No apps in this room yet. Add an object from this canvas as a live tile.</div>'}
+      ${more.length ? `<form class="mdash-room-add" onsubmit="event.preventDefault();AssimilisWorld.roomApp('${jsStr(obj.id)}','${jsStr(key)}',this.elements.app.value,true)"><select class="o-input" name="app" aria-label="An object to add as an app">${more.map((o) => `<option value="${escHtml(o.id)}">${escHtml(o.title || o.type)}</option>`).join('')}</select><button type="submit" class="o-btn">${svgIcon('plus', 12)}Add</button></form>` : ''}`;
+  }
+  function roomAutosHtml(obj, key) {
+    const d = mainData.get(obj.id) || {};
+    const jobs = Array.isArray(d.deck) ? d.deck : null;
+    if (!jobs) return `<div class="mdash-empty">${d._error ? 'The scheduled jobs could not load.' : 'Loading…'}</div>`;
+    const room = roomGet(obj, key);
+    const mine = room.autos.map((id) => jobs.find((j) => j.id === id)).filter(Boolean);
+    const missing = room.autos.length - mine.length;
+    const rows = mine.map((j) => `<div class="mdash-auto"><b>${escHtml(j.name)}</b>
+      <span>${escHtml(roomSchedule(j.schedule))}${j.enabled ? (j.next_run ? ' · next ' + escHtml(roomWhen(j.next_run)) : '') : ' · paused'}</span>
+      <span>${j.running ? 'Running now' : j.last_run ? `Last ran ${escHtml(roomWhen(j.last_run))}${j.last_status ? ' · ' + escHtml(j.last_status) : ''}` : "Hasn't run yet"}</span>
+      <div class="row"><button type="button" class="o-btn" onclick="AssimilisWorld.mainRunJob('${jsStr(obj.id)}','${jsStr(j.id)}')">${svgIcon('play', 12)}Run now</button><button type="button" class="o-btn" onclick="AssimilisWorld.roomAuto('${jsStr(obj.id)}','${jsStr(key)}','${jsStr(j.id)}',false)">Take out</button></div></div>`).join('');
+    const more = jobs.filter((j) => !room.autos.includes(j.id));
+    const form = obj.roomNewAuto ? `<form class="mdash-room-new" onsubmit="event.preventDefault();AssimilisWorld.roomNewAuto(this,'${jsStr(obj.id)}','${jsStr(key)}')">
+        <label>Name<input class="o-input" name="name" required maxlength="80" autocomplete="off" placeholder="Evening wrap-up"></label>
+        <label>When<select class="o-input" name="when">${ROOM_WHEN.map(([v, label]) => `<option value="${escHtml(v)}">${escHtml(label)}</option>`).join('')}</select></label>
+        <label>What it does<textarea class="o-input" name="prompt" rows="3" maxlength="2000" required placeholder="Sum up today's sales and anything that needs me."></textarea></label>
+        <div class="mdash-add"><button class="o-btn go" type="submit">Add automation</button><button class="o-btn" type="button" onclick="AssimilisWorld.roomNewAutoOpen('${jsStr(obj.id)}',false)">Cancel</button></div>
+      </form>` : `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.roomNewAutoOpen('${jsStr(obj.id)}',true)">${svgIcon('plus', 12)}New automation</button></div>`;
+    return `${rows || '<div class="mdash-empty">No automations in this room yet. Each run of one posts its result here.</div>'}
+      ${missing > 0 ? `<div class="mdash-empty">${missing} isn't listed: it was deleted, or it isn't among the ${jobs.length} jobs this view reads.</div>` : ''}
+      ${more.length ? `<form class="mdash-room-add" onsubmit="event.preventDefault();AssimilisWorld.roomAuto('${jsStr(obj.id)}','${jsStr(key)}',this.elements.job.value,true)"><select class="o-input" name="job" aria-label="A scheduled job to add">${more.map((j) => `<option value="${escHtml(j.id)}">${escHtml(j.name)}</option>`).join('')}</select><button type="submit" class="o-btn">${svgIcon('plus', 12)}Add</button></form>` : ''}
+      ${form}`;
+  }
+  function roomFilesHtml(agentObj) {
+    const files = roomFiles(agentObj), sid = (agentObj && agentObj.sessionId) || '';
+    if (!files.length) return '<div class="mdash-empty">No files in this room yet. Files attached in the chat, and files the agent writes, show here.</div>';
+    return files.map((f) => {
+      const href = sid ? apiRoot() + 'api/file/raw?session_id=' + encodeURIComponent(sid) + '&path=' + encodeURIComponent(f.name) : '';
+      const name = f.name.split('/').pop() || f.name;
+      return `<div class="mdash-file">${svgIcon(f.image ? 'image' : 'note', 12)}<span title="${escHtml(f.name)}">${escHtml(name)}</span><small>${f.by === 'you' ? 'Attached' : 'Written'}</small>${href ? `<a class="o-btn" href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">Open</a>` : ''}</div>`;
+    }).join('');
+  }
+  function roomDrawerHtml(obj) {
+    const tab = ROOM_TABS.find(([k]) => k === obj.roomDrawer);
+    if (!tab) return '';
+    const a = mainDashAgent(obj);
+    const body = tab[0] === 'apps' ? roomAppsHtml(obj, a.id, a.obj) : tab[0] === 'autos' ? roomAutosHtml(obj, a.id) : roomFilesHtml(a.obj);
+    return `<div class="mdash-drawer-head"><b>${tab[1]}</b><span>${escHtml(a.name)}'s room</span><button type="button" class="mdash-x" aria-label="Close ${tab[1]}" onclick="AssimilisWorld.roomTab('${jsStr(obj.id)}','${jsStr(tab[0])}')">${svgIcon('close', 12)}</button></div>${body}`;
+  }
+  // The room's bar and drawer are drawn in place (never the whole object, so what's being typed stays), in every copy
+  // of the Main Object on the page, and not while the person is using them.
+  function roomDrawSync(obj, keepFocus) {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll(`[id="mdash-room-${obj.id}"]`).forEach((el) => {
+      if (!keepFocus || !el.contains(document.activeElement)) el.innerHTML = roomBarHtml(obj);
+    });
+    document.querySelectorAll(`[id="mdash-drawer-${obj.id}"]`).forEach((el) => {
+      el.hidden = !obj.roomDrawer;
+      if (!keepFocus || !el.contains(document.activeElement)) el.innerHTML = roomDrawerHtml(obj);
+    });
+  }
+  // A run's result, from its output file: the Response section when there is one.
+  function roomRunText(raw) {
+    const s = String(raw || '');
+    const m = s.match(/(^|\n)#{1,2} Response[^\n]*\n/);
+    const body = (m ? s.slice(m.index + m[0].length) : s).trim();
+    return body.length > 1500 ? body.slice(0, 1500).trimEnd() + '…' : body;
+  }
+  const roomPosting = new Set();
+  async function roomsCatchUp(obj) {
+    const d = mainData.get(obj.id);
+    if (!d || !Array.isArray(d.deck) || !obj.rooms || typeof obj.rooms !== 'object') return 0;
+    let posted = 0;
+    for (const key of Object.keys(obj.rooms)) {
+      if (!roomKeyOk(key)) continue;
+      const room = roomGet(obj, key);
+      for (const id of room.autos) {
+        const job = d.deck.find((j) => j.id === id);
+        const at = job ? Number(job.last_run) || 0 : 0;
+        if (!at || job.running || at <= (Number(room.seen[id]) || 0) || roomPosting.has(key + '\n' + id)) continue;
+        roomPosting.add(key + '\n' + id);
+        roomEdit(obj, key).seen[id] = at;          // marked first, so a slow fetch never posts the same run twice
+        let text = '';
+        try {
+          const r = await assimilisApi('/api/crons/output?job_id=' + encodeURIComponent(id) + '&limit=1');
+          text = roomRunText(r && Array.isArray(r.outputs) && r.outputs[0] ? r.outputs[0].content : '');
+        } catch (_) {}
+        roomPosting.delete(key + '\n' + id);
+        const agent = roomAgentObj(key);
+        if (!agent) continue;
+        agent.messages = (agent.messages || []).concat([{ role: 'automation', job: String(job.name || 'Automation').slice(0, 80), jobId: id,
+          status: String(job.last_status || '').slice(0, 20), at: at * 1000, ts: Date.now(), content: text }]);
+        posted += 1;
+        if (typeof updateAiBrainDom === 'function') updateAiBrainDom(agent);
+      }
+    }
+    if (posted) { saveWorld(); mainDashTouch(true); }
+    return posted;
+  }
+  // While a room with automations is open, its jobs are read again once a minute, quietly (no redraw of the object);
+  // a hidden tab waits. Nothing is scheduled once no open room has automations.
+  let roomTimer = 0;
+  function roomsOpen() {
+    return state.objects.filter((m) => m && m.type === 'main' && m.mainView === 'agents' && m.rooms && typeof m.rooms === 'object'
+      && Object.keys(m.rooms).some((k) => roomGet(m, k).autos.length));
+  }
+  function roomPoll() {
+    if (roomTimer || typeof setTimeout !== 'function') return;
+    roomTimer = setTimeout(async () => {
+      roomTimer = 0;
+      const open = roomsOpen();
+      if (!open.length) return;
+      if (!(typeof document !== 'undefined' && document.hidden)) {
+        for (const m of open) {
+          const prev = mainData.get(m.id) || {};
+          if (prev._loading) continue;
+          try {
+            mainData.set(m.id, Object.assign(await assimilisApi('/api/world/main', { op: 'snapshot' }), { _at: Date.now() }));
+            await roomsCatchUp(m);
+            roomDrawSync(m, true);
+          } catch (_) {}
+        }
+      }
+      roomPoll();
+    }, ROOM_POLL_MS);
+  }
+
+  function mainDashHtml(obj, d) {
+    const a = mainDashAgent(obj);
+    const doit = a.pinned ? `<label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label>` : '';
+    return `<div class="mdash">
+      <nav class="mdash-list" id="mdash-list-${escHtml(obj.id)}" aria-label="Agents">${mainDashListHtml(obj)}</nav>
+      <section class="mdash-chat" aria-label="${escHtml(a.name)}">
+        <div class="mdash-room" id="mdash-room-${escHtml(obj.id)}" role="toolbar" aria-label="This room">${roomBarHtml(obj)}</div>
+        <div class="mdash-thread">
+          <div class="mdash-log" id="mdash-log-${escHtml(obj.id)}" aria-live="polite">${mainDashLogHtml(obj)}</div>
+          <div class="mdash-drawer" id="mdash-drawer-${escHtml(obj.id)}" role="region" aria-label="Apps, Automations and Files"${obj.roomDrawer ? '' : ' hidden'}>${roomDrawerHtml(obj)}</div>
+        </div>
+        <form class="mdash-compose" onsubmit="event.preventDefault();AssimilisWorld.mainDashSend(this,'${jsStr(obj.id)}')">
+          <textarea class="o-input" name="q" rows="2" maxlength="4000" autocomplete="off" aria-label="Message ${escHtml(a.name)}" placeholder="${a.pinned ? 'Ask Assimilis, or say what to build' : 'Message ' + escHtml(a.name)}" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();this.form.requestSubmit();}"></textarea>
+          <div class="mdash-compose-row">${doit}<span class="aw-spacer"></span><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></div>
+        </form>
+      </section>
+      <aside class="mdash-side" id="mdash-side-${escHtml(obj.id)}" aria-label="About this agent">${mainDashSideHtml(obj, d)}</aside>
     </div>`;
   }
+  // A brain's chat changes on every streamed token, so the Agents view catches up at most four times a second, and
+  // only its three panes: what the person is typing in the box is never redrawn.
+  let mainDashTimer = 0;
+  function mainDashTouch(force) {
+    if (force && mainDashTimer) { clearTimeout(mainDashTimer); mainDashTimer = 0; }
+    if (mainDashTimer || !state.objects.some((m) => m.type === 'main' && (m.mainView === 'agents' || m.mainView === 'deck'))) return;
+    mainDashTimer = setTimeout(() => {
+      mainDashTimer = 0;
+      state.objects.forEach((m) => {
+        if (m.type === 'main' && m.mainView === 'deck') { deckUpdate(m); return; }
+        if (m.type !== 'main' || m.mainView !== 'agents') return;
+        const list = document.getElementById('mdash-list-' + m.id);
+        if (!list) return;
+        if (!list.contains(document.activeElement) || !list.querySelector('.mdash-hire')) list.innerHTML = mainDashListHtml(m);
+        const log = document.getElementById('mdash-log-' + m.id);
+        if (log) {
+          const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+          log.innerHTML = mainDashLogHtml(m);
+          renderChatDiagrams(log);
+          if (atEnd) log.scrollTop = log.scrollHeight;
+        }
+        const side = document.getElementById('mdash-side-' + m.id);
+        if (side && !side.contains(document.activeElement)) side.innerHTML = mainDashSideHtml(m, mainData.get(m.id));
+        roomDrawSync(m, true);
+      });
+    }, 250);
+  }
+  // ---- The command deck (the UI brief of 2026-11-17): the Main Object as the place to run things from -------------
+  // The owner's goal across the top; vitals on the left; the eye in the middle with one arc for each agent at work;
+  // the scheduled jobs on the right as one-click buttons (Alt+1 to Alt+5). Every number is a real one, and a value
+  // that isn't known isn't shown. An arc's length is the time it has worked against its own usual time (from its
+  // past replies or runs); with no past to go by, a short arc turns instead. The arcs are SVG and move by CSS
+  // transitions, and the deck ticks once a second only while something works, so an idle deck schedules nothing.
+  // Colours: the violet (helper role) marks the deck; green is working, the eye's magenta is "needs you".
+  const DECK_SLOTS = 5, DECK_MAX_ARCS = 7, DECK_STOPPED_MS = 10 * 60000, DECK_JOB_POLL_MS = 15000;
+  const DECK_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(String(navigator.platform || navigator.userAgent || ''));
+  const DECK_STATE_WORDS = { working: 'Working', needs: 'Needs you', stopped: 'Stopped' };
+  function deckMedian(list) {
+    const xs = list.filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+    if (!xs.length) return null;
+    const mid = Math.floor(xs.length / 2);
+    return xs.length % 2 ? xs[mid] : (xs[mid - 1] + xs[mid]) / 2;
+  }
+  function deckDur(ms) {
+    const s = Math.round((Number(ms) || 0) / 1000);
+    if (s < 60) return s + ' s';
+    const m = Math.round(s / 60);
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  }
+  function deckKey(slot) { return (DECK_MAC ? '⌥' : 'Alt+') + slot; }
+  // A brain's usual time: the median of its last eight finished replies (each reply records how long it worked).
+  function deckBrainUsual(o) {
+    return deckMedian((o.messages || []).filter((m) => m.role === 'assistant' && !m.streaming && !m.error).slice(-8).map((m) => Number(m.ms)));
+  }
+  function deckJobs(d) {
+    const list = d && Array.isArray(d.deck) ? d.deck.slice() : [];
+    // Enabled first, then by name, so a job keeps its hotkey while the schedule moves on.
+    return list.sort((a, b) => (b.enabled - a.enabled) || String(a.name).localeCompare(String(b.name)));
+  }
+  function deckJobElapsed(j, d, now) {
+    if (j._started) return Math.max(0, now - j._started);
+    return Math.max(0, (Number(j.elapsed) || 0) * 1000 + (d && d._at ? now - d._at : 0));
+  }
+  // Everyone at work now: AI brains working or waiting for the owner, brains stopped by an error in the last ten
+  // minutes, and scheduled jobs running on the server (or stopped by an error in their last run within the hour).
+  function deckWorkers(obj, d, now) {
+    now = now || Date.now();
+    const out = [];
+    const conv = activeConversation(false);
+    state.objects.filter((o) => o.type === 'ai').forEach((o) => {
+      const msgs = o.messages || [];
+      const last = msgs[msgs.length - 1];
+      let st = mainAgentStatus(o).key;
+      if (st === 'idle') {
+        if (!(last && last.role === 'assistant' && last.error && now - (Number(last.ts) || 0) < DECK_STOPPED_MS)) return;
+        st = 'stopped';
+      }
+      const mine = o.isConversation ? (o === conv) : true;
+      if (o.isConversation && !mine) return;
+      const run = st === 'working' ? msgs.slice().reverse().find((m) => m.role === 'assistant' && m.streaming) : null;
+      const elapsed = run && run.ts ? Math.max(0, now - run.ts) : null;
+      const usual = st === 'working' ? deckBrainUsual(o) : null;
+      out.push({ key: 'brain:' + o.id, kind: 'brain', id: o.isConversation ? 'assimilis' : o.id,
+        name: o.isConversation ? 'Assimilis' : (o.title || 'AI brain'), state: st, elapsed, usual,
+        progress: usual && elapsed != null ? Math.min(0.95, elapsed / usual) : null });
+    });
+    deckJobs(d).forEach((j) => {
+      const failed = !j.running && !j._started && /^(error|failed)$/.test(String(j.last_status || '')) && j.last_run && now / 1000 - j.last_run < 3600;
+      if (!j.running && !j._started && !failed) return;
+      const elapsed = failed ? null : deckJobElapsed(j, d, now);
+      const usual = j.usual_s ? j.usual_s * 1000 : null;
+      out.push({ key: 'job:' + j.id, kind: 'job', id: j.id, name: j.name, state: failed ? 'stopped' : 'working', elapsed, usual,
+        progress: usual && elapsed != null ? Math.min(0.95, elapsed / usual) : null });
+    });
+    const rank = { needs: 0, working: 1, stopped: 2 };
+    return out.sort((a, b) => rank[a.state] - rank[b.state]).slice(0, DECK_MAX_ARCS);
+  }
+  function deckArcLen(w) { return w.state !== 'working' ? 100 : w.progress == null ? 14 : Math.max(4, Math.round(w.progress * 100)); }
+  function deckArcsSvg(obj, workers) {
+    const rings = workers.map((w, i) => {
+      const r = 76 + i * 9, len = deckArcLen(w);
+      const spin = w.state === 'working' && w.progress == null;
+      const open = w.kind === 'job' ? `AssimilisWorld.mainOpen('tasks')` : `AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(w.id)}')`;
+      return `<g class="mdeck-ring" data-k="${escHtml(w.key)}"><circle class="mdeck-track" cx="150" cy="150" r="${r}" pathLength="100"></circle>
+        <g class="mdeck-turn${spin ? ' spin' : ''}"><circle class="mdeck-arc st-${w.state}" cx="150" cy="150" r="${r}" pathLength="100" stroke-dasharray="${len} ${100 - len}" transform="rotate(${-90 + i * 41} 150 150)" onclick="${open}"><title>${escHtml(w.name)} · ${DECK_STATE_WORDS[w.state]}</title></circle></g></g>`;
+    }).join('');
+    return `<svg class="mdeck-arcs" viewBox="0 0 300 300" aria-hidden="true" focusable="false">${rings}</svg>`;
+  }
+  function deckWorkerWords(w) {
+    if (w.state !== 'working') return DECK_STATE_WORDS[w.state];
+    const t = w.elapsed != null ? deckDur(w.elapsed) : '';
+    return 'Working' + (t ? ' · ' + t : '') + (w.usual ? ' of usually ' + deckDur(w.usual) : ' · no usual time yet');
+  }
+  function deckWorkersHtml(obj, workers) {
+    if (!workers.length) return '<li class="mdeck-quiet">Nothing is working right now.</li>';
+    return workers.map((w) => {
+      const open = w.kind === 'job' ? `AssimilisWorld.mainOpen('tasks')` : `AssimilisWorld.mainPick('${jsStr(obj.id)}','${jsStr(w.id)}')`;
+      return `<li><button type="button" class="mdeck-worker" onclick="${open}"><i class="mdeck-swatch st-${w.state}"></i><b>${escHtml(w.name)}</b><small>${escHtml(deckWorkerWords(w))}</small></button></li>`;
+    }).join('');
+  }
+  // The readout under the eye: memory in use on this machine, how many are running and today's AI spend.
+  function deckReadoutHtml(d, workers) {
+    const ready = d && !d._error && d.at;
+    const parts = [];
+    const h = ready ? d.health : null, m = ready ? d.money : null;
+    if (h && !mainOff(h) && h.memory_pct != null) parts.push(['Memory', Math.round(Number(h.memory_pct)) + '%']);
+    parts.push(['Running', String(workers.filter((w) => w.state === 'working').length)]);
+    const needs = workers.filter((w) => w.state === 'needs').length;
+    if (needs) parts.push(['Needs you', String(needs)]);
+    if (m && !mainOff(m)) parts.push(['Spend today', mainUsd(m.today.cost)]);
+    return parts.map(([k, v]) => `<span><small>${escHtml(k)}</small><b>${escHtml(v)}</b></span>`).join('');
+  }
+  function deckVitalsHtml(d) {
+    if (!d || (!d.at && !d._error)) return '<div class="main-na">Loading…</div>';
+    if (d._error) return `<div class="main-na">Could not load: ${escHtml(d._error)}</div>`;
+    const out = [];
+    const m = d.money, a = d.agents, h = d.health, sec = d.security;
+    if (!mainOff(m)) out.push(['AI this month', mainUsd(m.month.cost), mainCount(m.month.tokens) + ' tokens', m.level === 'over']);
+    if (!mainOff(a)) out.push(['Jobs on', `${a.jobs_on} of ${a.jobs}`, 'Full Auto ' + (a.full_auto ? 'on' : 'off'), false]);
+    if (!mainOff(h)) {
+      const failed = (h.services_failed || []).length;
+      out.push(['Services', `${h.services_up} of ${h.services}`, failed ? failed + ' stopped by an error' : 'running', failed > 0]);
+      if (h.disk_pct != null) out.push(['Disk', Math.round(Number(h.disk_pct)) + '%', 'in use on this machine', Number(h.disk_pct) >= 90]);
+    }
+    if (sec && !mainOff(sec) && sec.available) out.push(['Security', sec.found_count ? String(sec.found_count) : 'Clear', sec.found_count ? 'found in the last check' : 'last check', sec.found_count > 0]);
+    if (!out.length) return '<div class="main-na">No figures on this machine yet</div>';
+    return out.map(([k, v, sub, bad]) => `<div class="mdeck-vital"><small>${escHtml(k)}</small><b class="${bad ? 'bad' : ''}">${escHtml(v)}</b><span>${escHtml(sub)}</span></div>`).join('');
+  }
+  function deckJobsHtml(obj, d) {
+    if (!d || (!d.at && !d._error)) return '<div class="main-na">Loading…</div>';
+    if (d._error) return '<div class="main-na">The jobs could not load</div>';
+    if (mainOff(d.deck)) return '<div class="main-na">Scheduled jobs aren’t available on this machine</div>';
+    const jobs = deckJobs(d);
+    if (!jobs.length) return `<div class="main-na">No scheduled jobs yet.</div><div class="main-actions"><button type="button" class="o-btn" onclick="AssimilisWorld.mainOpen('tasks')">${svgIcon('plus', 12)}Make one in Jobs</button></div>`;
+    const now = Date.now();
+    const rows = jobs.slice(0, DECK_SLOTS).map((j, i) => {
+      const running = j.running || j._started;
+      const usual = j.usual_s ? 'usually ' + deckDur(j.usual_s * 1000) : 'not timed yet';
+      const cost = j.usual_cost != null ? ' · ' + mainUsd(j.usual_cost) : '';
+      const st = running ? 'Running · ' + deckDur(deckJobElapsed(j, d, now))
+        : /^(error|failed)$/.test(String(j.last_status || '')) ? 'Last run failed'
+        : !j.enabled ? 'Paused' : j.next_run ? 'Next ' + mainClock(j.next_run) : '';
+      return `<button type="button" class="mdeck-job${running ? ' running' : ''}" data-slot="${i + 1}" aria-keyshortcuts="Alt+${i + 1}" ${running ? 'aria-busy="true"' : ''}
+        title="Run ${escHtml(j.name)} now (${escHtml(deckKey(i + 1))})" onclick="AssimilisWorld.mainRunJob('${jsStr(obj.id)}','${jsStr(j.id)}')">
+        <kbd>${escHtml(deckKey(i + 1))}</kbd><span class="mdeck-job-txt"><b>${escHtml(j.name)}</b><small>${escHtml(usual + cost)}</small></span>
+        <span class="mdeck-job-st${/failed/.test(st) ? ' bad' : ''}">${escHtml(st)}</span></button>`;
+    }).join('');
+    const more = jobs.length > DECK_SLOTS ? `<button type="button" class="main-line small main-link" onclick="AssimilisWorld.mainOpen('tasks')"><span>and ${jobs.length - DECK_SLOTS} more in Jobs</span></button>` : '';
+    return rows + more;
+  }
+  // The owner's goal: a target and where its number comes from (this canvas's takings, or a number they update).
+  const DECK_GOAL_SOURCES = { takings_month: 'Takings this month, from this canvas’s records', manual: 'A number I update myself' };
+  function deckGoalValue(g) {
+    if (!g) return null;
+    if (g.source === 'takings_month') { const bm = mainBizMoney(); return bm.sources ? bm.month : null; }
+    return Number.isFinite(Number(g.value)) && g.value !== '' && g.value != null ? Number(g.value) : null;
+  }
+  function deckGoalNum(g, v) {
+    return g.source === 'takings_month' ? mainUsd(v) : Number(v).toLocaleString();
+  }
+  function deckGoalHtml(obj) {
+    const g = obj.goal && Number(obj.goal.target) > 0 ? obj.goal : null;
+    if (obj.goalEditing || !g) {
+      if (!obj.goalEditing) return `<div class="mdeck-goal empty"><small>Goal</small><span>No goal set.</span><button type="button" class="o-btn" onclick="AssimilisWorld.mainGoalEdit('${jsStr(obj.id)}',true)">${svgIcon('plus', 12)}Set a goal</button></div>`;
+      const src = (g && g.source) || 'takings_month';
+      return `<form class="mdeck-goal-form${src === 'manual' ? ' manual' : ''}" onsubmit="event.preventDefault();AssimilisWorld.mainSetGoal(this,'${jsStr(obj.id)}')">
+        <label>Goal<input class="o-input" name="label" maxlength="60" required value="${escHtml((g && g.label) || '')}" placeholder="Road to $10,000 a month"></label>
+        <label>Target<input class="o-input" name="target" type="number" min="1" step="any" required value="${g ? escHtml(String(g.target)) : ''}"></label>
+        <label>Measured by<select class="o-input" name="source" onchange="this.form.classList.toggle('manual', this.value === 'manual')">${Object.entries(DECK_GOAL_SOURCES).map(([k, w]) => `<option value="${k}"${k === src ? ' selected' : ''}>${escHtml(w)}</option>`).join('')}</select></label>
+        <label class="mdeck-goal-now">Where it stands now<input class="o-input" name="value" type="number" min="0" step="any" value="${g && g.source === 'manual' && g.value != null ? escHtml(String(g.value)) : ''}"></label>
+        <div class="main-actions"><button type="submit" class="o-btn go">Save goal</button><button type="button" class="o-btn" onclick="AssimilisWorld.mainGoalEdit('${jsStr(obj.id)}',false)">Cancel</button>${g ? `<button type="button" class="o-btn" onclick="AssimilisWorld.mainSetGoal(null,'${jsStr(obj.id)}')">Remove goal</button>` : ''}</div></form>`;
+    }
+    const v = deckGoalValue(g);
+    const pct = v == null ? null : Math.max(0, Math.round((v / Number(g.target)) * 1000) / 10);
+    const nums = v == null
+      ? (g.source === 'takings_month' ? 'Not measured yet: add Sales or Invoices records' : 'Not measured yet')
+      : `${deckGoalNum(g, v)} of ${deckGoalNum(g, g.target)} · ${pct}%`;
+    return `<div class="mdeck-goal"><div class="mdeck-goal-head"><small>Goal</small><b>${escHtml(g.label || 'Goal')}</b><span class="aw-spacer"></span>
+      <span class="mdeck-goal-num">${escHtml(nums)}</span><button type="button" class="o-btn" aria-label="Change the goal" onclick="AssimilisWorld.mainGoalEdit('${jsStr(obj.id)}',true)">${svgIcon('edit', 12)}</button></div>
+      <div class="mdeck-goal-bar"${pct == null ? '' : ` role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}" aria-label="${escHtml(g.label || 'Goal')}"`}><i style="width:${pct == null ? 0 : Math.min(100, pct)}%"></i></div></div>`;
+  }
+  function mainDeckHtml(obj, d) {
+    const workers = deckWorkers(obj, d);
+    const id = escHtml(obj.id);
+    if (typeof setTimeout === 'function') setTimeout(() => deckMount(obj), 0);
+    return `<div class="mdeck">
+      ${deckGoalHtml(obj)}
+      <div class="mdeck-grid">
+        <section class="mdeck-vitals" aria-label="Vitals">${deckVitalsHtml(d)}</section>
+        <section class="mdeck-core" aria-label="Agents at work">
+          <div class="mdeck-stage" id="mdeck-stage-${id}"><div class="mdeck-arcs-host" id="mdeck-arcs-${id}">${deckArcsSvg(obj, workers)}</div>
+            <div class="mdeck-eye" id="mdeck-eye-${id}"></div></div>
+          <div class="mdeck-readout" id="mdeck-readout-${id}" aria-live="polite">${deckReadoutHtml(d, workers)}</div>
+          <ul class="mdeck-workers" id="mdeck-workers-${id}">${deckWorkersHtml(obj, workers)}</ul>
+        </section>
+        <section class="mdeck-jobs" aria-label="Command deck"><h5>Run now</h5>${deckJobsHtml(obj, d)}</section>
+      </div>
+    </div>`;
+  }
+  // The eye in the middle is the helper's orb, still when nothing works. It is mounted after each render.
+  const deckOrbs = new Map();
+  function deckMount(obj) {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const host = document.getElementById('mdeck-eye-' + obj.id);
+    if (!host) return;
+    let rec = deckOrbs.get(obj.id);
+    if (!rec || rec.host !== host) {
+      if (typeof window === 'undefined' || !window.AssimilisEye) return;
+      host.textContent = '';
+      rec = { host, orb: window.AssimilisEye.mount(host, { look: 'orb', hud: true, idleStill: true }) };
+      const svg = host.querySelector && host.querySelector('svg');
+      if (svg) svg.setAttribute('aria-hidden', 'true');
+      deckOrbs.set(obj.id, rec);
+    }
+    deckUpdate(obj);
+  }
+  // Brings a shown deck up to date without rebuilding it: arcs keep their element, so their length eases.
+  function deckUpdate(obj) {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const host = document.getElementById('mdeck-arcs-' + obj.id);
+    if (!host) return;
+    const d = mainData.get(obj.id);
+    const workers = deckWorkers(obj, d);
+    const rings = host.querySelectorAll('.mdeck-ring');
+    const same = rings.length === workers.length && workers.every((w, i) => rings[i].getAttribute('data-k') === w.key);
+    if (!same) host.innerHTML = deckArcsSvg(obj, workers);
+    else workers.forEach((w, i) => {
+      const arc = rings[i].querySelector('.mdeck-arc'), turn = rings[i].querySelector('.mdeck-turn');
+      const len = deckArcLen(w);
+      arc.setAttribute('stroke-dasharray', len + ' ' + (100 - len));
+      arc.setAttribute('class', 'mdeck-arc st-' + w.state);
+      turn.classList.toggle('spin', w.state === 'working' && w.progress == null);
+    });
+    const ro = document.getElementById('mdeck-readout-' + obj.id); if (ro) ro.innerHTML = deckReadoutHtml(d, workers);
+    const wl = document.getElementById('mdeck-workers-' + obj.id); if (wl) wl.innerHTML = deckWorkersHtml(obj, workers);
+    const rec = deckOrbs.get(obj.id);
+    if (rec && rec.orb) rec.orb.setThinking(workers.some((w) => w.state === 'working'));
+    deckKick();
+  }
+  let deckTimer = 0;
+  function deckShown() {
+    if (typeof document === 'undefined' || !document.getElementById) return [];
+    return state.objects.filter((m) => m.type === 'main' && m.mainView === 'deck' && document.getElementById('mdeck-stage-' + m.id));
+  }
+  function deckKick() {
+    if (deckTimer || (typeof document !== 'undefined' && document.hidden)) return;
+    const decks = deckShown();
+    const busy = decks.some((m) => deckWorkers(m, mainData.get(m.id)).some((w) => w.state === 'working'));
+    if (!busy) return;
+    deckTimer = setTimeout(() => {
+      deckTimer = 0;
+      deckShown().forEach((m) => {
+        const d = mainData.get(m.id);
+        const jobRunning = d && Array.isArray(d.deck) && d.deck.some((j) => j.running || j._started);
+        if (jobRunning && !d._loading && Date.now() - (d._at || 0) > DECK_JOB_POLL_MS) mainRefresh(m);
+        else deckUpdate(m);
+      });
+      deckKick();
+    }, 1000);
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) deckKick(); });
+    // Alt+1 to Alt+5 run the deck's jobs while a deck is on screen and nothing is being typed.
+    document.addEventListener('keydown', (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^Digit[1-5]$/.test(e.code || '')) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+      const deck = deckShown().find((m) => {
+        const el = document.getElementById('mdeck-stage-' + m.id);
+        const r = el && el.getBoundingClientRect();
+        return r && r.width && r.bottom > 0 && r.top < (window.innerHeight || 0) && r.right > 0 && r.left < (window.innerWidth || 0);
+      });
+      if (!deck) return;
+      const job = deckJobs(mainData.get(deck.id))[Number(e.code.slice(5)) - 1];
+      if (!job) return;
+      e.preventDefault();
+      AssimilisWorld.mainRunJob(deck.id, job.id);
+    });
+  }
+
+  // ---- The four depths (the UI brief, slice 2): room, deck, canvas and brain, one place joined by zoom ------------
+  // Room is the Main Object's Agents view for now (rooms of their own come later), deck its Deck view, canvas the
+  // World, brain the system view; room and deck open the Main Object full screen, brain the system view. Moving
+  // between them zooms: in toward the room, out toward the brain, with the rail (and the eye on its Deck button, the
+  // home) held still as the anchor. With reduced motion the zoom is a cross-fade. The rail at the end of the zoom
+  // controls, Alt+Up and Alt+Down, and zooming out past the canvas's smallest zoom all move between depths. A depth
+  // that has no object yet gets one.
+  const DEPTHS = ['room', 'deck', 'canvas', 'brain'];
+  const DEPTH_PULL_TICKS = 4, DEPTH_PULL_MS = 700;
+  let depthPull = 0, depthPullAt = 0;
+  function depthNow() {
+    const o = maximizedObjId ? getObject(maximizedObjId) : null;
+    if (o && o.type === 'main') return o.mainView === 'agents' ? 'room' : 'deck';
+    if (o && o.type === 'sysmap') return 'brain';
+    return 'canvas';
+  }
+  // ---- Two moods and the phone (the UI brief of 2026-11-17, slice 5) -----------------------------------------------
+  // Two moods from the one token file: calm (the light theme) in rooms, where people read and write, and command (the
+  // dark theme) on the deck and in the brain. The canvas always keeps the owner's own theme. The owner can pin calm or
+  // command for all three, or turn moods off (Appearance). The pin is kept on this device.
+  const MOODS = [['auto', 'Auto'], ['calm', 'Calm'], ['command', 'Command'], ['theme', 'Off']];
+  function moodPref() {
+    try { const m = String(localStorage.getItem('assimilis-mood') || ''); return MOODS.some(([k]) => k === m) ? m : 'auto'; }
+    catch (_) { return 'auto'; }
+  }
+  function moodFor(depth, pref) {
+    if (pref === 'theme' || !['room', 'deck', 'brain'].includes(depth)) return null;
+    if (pref === 'calm') return 'light';
+    if (pref === 'command') return 'dark';
+    return depth === 'room' ? 'light' : 'dark';
+  }
+  function moodSync(depth) {
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    if (!root || !root.dataset) return null;
+    root.dataset.depthNow = depth;
+    const want = moodFor(depth, moodPref());
+    if (want) {
+      root.dataset.mood = want === 'light' ? 'calm' : 'command';
+      if (root.dataset.theme !== want) { root.dataset.theme = want; root.classList.toggle('dark', want === 'dark'); }
+    } else if (root.dataset.mood) {
+      delete root.dataset.mood;
+      applyThemeAndSkin();                       // back to the owner's own theme
+    }
+    return want;
+  }
+  // The phone: the room is a bottom sheet with a handle. A swipe up on the handle, or on the eye (home), opens the
+  // deck; a swipe down on the handle goes back to the canvas. Tapping the handle opens the deck too, so a keyboard or a
+  // screen reader has the same way in. Only touch and pen swipes count; a mouse drag never does.
+  const SWIPE_PX = 56, SWIPE_MS = 700;
+  function swipeDir(dx, dy, ms) {
+    if (!(ms <= SWIPE_MS) || Math.abs(dy) < SWIPE_PX || Math.abs(dy) < 1.5 * Math.abs(dx)) return 0;
+    return dy < 0 ? 1 : -1;
+  }
+  let swipeStart = null, swipeWired = false;
+  function swipeWire() {
+    if (swipeWired || typeof document === 'undefined' || !document.addEventListener) return;
+    swipeWired = true;
+    document.addEventListener('pointerdown', (e) => {
+      swipeStart = null;
+      if (e.pointerType === 'mouse' || !e.target || !e.target.closest) return;
+      const from = e.target.closest('#awSheetHandle') ? 'sheet' : e.target.closest('#worldDepths') ? 'eye' : '';
+      if (from) swipeStart = { x: e.clientX, y: e.clientY, at: Date.now(), from };
+    }, { passive: true });
+    document.addEventListener('pointercancel', () => { swipeStart = null; }, { passive: true });
+    document.addEventListener('pointerup', (e) => {
+      const st = swipeStart; swipeStart = null;
+      if (!st) return;
+      const dir = swipeDir(e.clientX - st.x, e.clientY - st.y, Date.now() - st.at);
+      if (dir === 1) { swipeWire.last = Date.now(); depthGo('deck'); }
+      else if (dir === -1 && st.from === 'sheet') { swipeWire.last = Date.now(); depthGo('canvas'); }
+    }, { passive: true });
+  }
+  function depthSync() {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return;
+    const now = depthNow();
+    document.querySelectorAll('#worldDepths [data-depth]').forEach((b) => {
+      const on = b.getAttribute('data-depth') === now;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
+    });
+    moodSync(now);
+    swipeWire();
+  }
+  function depthTarget(name) {
+    if (name === 'room' || name === 'deck') return state.objects.find((o) => o.type === 'main') || AssimilisWorld.spawnObject('main');
+    if (name === 'brain') return state.objects.find((o) => o.type === 'sysmap') || AssimilisWorld.spawnObject('sysmap');
+    return null;
+  }
+  function depthReduced() {
+    try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+  }
+  function depthGo(name) {
+    if (!DEPTHS.includes(name)) return false;
+    const from = depthNow();
+    if (from === name) { depthSync(); return true; }
+    const apply = () => {
+      if (maximizedObjId) syncActiveInputToState(maximizedObjId);
+      const t = depthTarget(name);
+      if (t && t.type === 'main') t.mainView = name === 'room' ? 'agents' : 'deck';
+      maximizedObjId = t ? t.id : null;
+      maximizedSide = false;
+      renderAllObjects();
+      saveWorld();
+      depthSync();
+    };
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    if (!root || typeof document.startViewTransition !== 'function') { apply(); return true; }
+    root.setAttribute('data-depth-dir', DEPTHS.indexOf(name) < DEPTHS.indexOf(from) ? 'in' : 'out');
+    root.toggleAttribute('data-depth-still', depthReduced());
+    const vt = document.startViewTransition(apply);
+    vt.finished.finally(() => { root.removeAttribute('data-depth-dir'); root.removeAttribute('data-depth-still'); });
+    return true;
+  }
+  function depthStep(by) {
+    const i = DEPTHS.indexOf(depthNow()) + by;
+    return i >= 0 && i < DEPTHS.length ? depthGo(DEPTHS[i]) : false;
+  }
+  // Zooming out on the canvas when it is already at its smallest: a few more wheel turns go out to the brain.
+  function depthWheelOut(now) {
+    now = now || Date.now();
+    if (now - depthPullAt > DEPTH_PULL_MS) depthPull = 0;
+    depthPullAt = now;
+    depthPull += 1;
+    if (depthPull < DEPTH_PULL_TICKS) return false;
+    depthPull = 0;
+    return depthGo('brain');
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('keydown', (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+      if (depthStep(e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault();
+    });
+  }
+
   function mainReport(obj) {
     const d = mainData.get(obj.id) || {};
     const out = [];
@@ -8651,7 +12101,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     let doing = '';
     try {
       if (spec.probe === 'quantgent') {
-        const d = await assimilisApi('/api/assimilis/quantgent/status');
+        const d = await assimilisApi('/api/assimilis/quantgent/status?view=card');
         status = d && d.available ? 'ok' : 'off';
         doing = d && d.available ? 'The trading service is answering.' : String((d && d.error) || 'Not running.');
       } else {
@@ -8691,9 +12141,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ${obj.appDoing ? `<div class="app-doing">${escHtml(obj.appDoing)}</div>` : ''}
         <ul class="app-does">${spec.does.map((d) => `<li>${escHtml(d)}</li>`).join('')}</ul>
         <div class="app-actions">
-          ${spec.embed ? `<button class="o-btn go" onclick="AssimilisWorld.openApp('${obj.id}')">${svgIcon('expand', 13)}Open here</button>` : ''}
+          ${spec.embed ? `<button class="o-btn go" onclick="AssimilisWorld.openApp('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Open here</button>` : ''}
           <a class="o-btn${spec.embed ? '' : ' go'}" href="${escHtml(spec.url)}" target="_blank" rel="noopener">${svgIcon('right', 13)}${spec.embed ? 'New tab' : 'Open'}</a>
-          ${spec.live || spec.probe ? `<button class="o-btn" title="Check status" aria-label="Check status" onclick="AssimilisWorld.appRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>` : ''}
+          ${spec.live || spec.probe ? `<button class="o-btn" title="Check status" aria-label="Check status" onclick="AssimilisWorld.appRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>` : ''}
         </div>
         ${spec.embed ? '' : '<div class="app-note">Opens in its own tab: this tool does not allow being shown inside another page.</div>'}
       </div>`;
@@ -8764,9 +12214,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <strong>${svgIcon('shield', 14)}${escHtml(rt.perm.title || 'Allow this?')}</strong>
         ${rt.perm.pattern ? `<pre>${escHtml([].concat(rt.perm.pattern).join('\n'))}</pre>` : ''}
         <div class="row">
-          <button class="o-btn go" onclick="AssimilisWorld.ocPermission('${obj.id}','once')">Allow once</button>
-          <button class="o-btn" onclick="AssimilisWorld.ocPermission('${obj.id}','always')">Always for this</button>
-          <button class="o-btn danger" onclick="AssimilisWorld.ocPermission('${obj.id}','reject')">Deny</button>
+          <button class="o-btn go" onclick="AssimilisWorld.ocPermission('${jsStr(obj.id)}','once')">Allow once</button>
+          <button class="o-btn" onclick="AssimilisWorld.ocPermission('${jsStr(obj.id)}','always')">Always for this</button>
+          <button class="o-btn danger" onclick="AssimilisWorld.ocPermission('${jsStr(obj.id)}','reject')">Deny</button>
         </div></div>` : '';
     return (html || '<div class="cmd-empty"><span>Ask something to begin.</span></div>') + perm;
   }
@@ -8789,36 +12239,36 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const modelsPanel = rt.showModels ? `<div class="oc-models">
         <div><strong>Models for OpenCode</strong><span class="o-muted"> · assimilated: it can use the providers and model Assimilis uses.</span></div>
         <div class="oc-models-row">
-          <button class="o-btn" onclick="AssimilisWorld.ocShareKeys('${obj.id}')" title="Give OpenCode the provider keys already saved in Assimilis (server to server; keys never reach the browser)">${svgIcon('lock', 13)}Use my Assimilis keys</button>
-          <button class="o-btn" ${obj.ocModel && obj.ocModel !== '@assimilis' ? '' : 'disabled'} onclick="AssimilisWorld.ocMakeDefault('${obj.id}')" title="Save the chosen model as OpenCode's default (also in the full OpenCode app)">${svgIcon('check', 13)}Make the chosen model my default</button>
+          <button class="o-btn" onclick="AssimilisWorld.ocShareKeys('${jsStr(obj.id)}')" title="Give OpenCode the provider keys already saved in Assimilis (server to server; keys never reach the browser)">${svgIcon('lock', 13)}Use my Assimilis keys</button>
+          <button class="o-btn" ${obj.ocModel && obj.ocModel !== '@assimilis' ? '' : 'disabled'} onclick="AssimilisWorld.ocMakeDefault('${jsStr(obj.id)}')" title="Save the chosen model as OpenCode's default (also in the full OpenCode app)">${svgIcon('check', 13)}Make the chosen model my default</button>
         </div>
         ${rt.modelsNote ? `<div class="o-muted">${escHtml(rt.modelsNote)}</div>` : ''}
       </div>` : '';
     return `<div class="oc-shell">
         <div class="o-toolbar oc-bar">
-          <select aria-label="Coding session" onchange="AssimilisWorld.ocOpenSession('${obj.id}', this.value)">
+          <select aria-label="Coding session" onchange="AssimilisWorld.ocOpenSession('${jsStr(obj.id)}', this.value)">
             <option value="">${sessions.length ? 'Choose a session…' : 'No sessions yet'}</option>
             ${sessions.slice(0, 60).map((x) => `<option value="${escHtml(x.id)}"${x.id === obj.ocSession ? ' selected' : ''}>${escHtml(x.title || x.id)}</option>`).join('')}
           </select>
-          <button class="o-btn" onclick="AssimilisWorld.ocNewSession('${obj.id}')">${svgIcon('plus', 13)}New</button>
+          <button class="o-btn" onclick="AssimilisWorld.ocNewSession('${jsStr(obj.id)}')">${svgIcon('plus', 13)}New</button>
           ${models.length ? modelButtonHtml('oc-' + obj.id, picker, 'oc-model') : ''}
-          <button class="o-btn${rt.showModels ? ' on' : ''}" onclick="AssimilisWorld.ocToggleModels('${obj.id}')" title="Assimilis keys, default model">Models</button>
+          <button class="o-btn${rt.showModels ? ' on' : ''}" onclick="AssimilisWorld.ocToggleModels('${jsStr(obj.id)}')" title="Assimilis keys, default model">Models</button>
           <span class="aw-spacer"></span>
           <button class="o-btn" onclick="AssimilisWorld.ocOpenFull()" title="Open OpenCode's full app (sessions, terminal, everything) in a new tab, owner only">Full OpenCode ↗</button>
-          <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.ocRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+          <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.ocRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
         </div>
         ${modelsPanel}
-        ${noModel ? `<form class="oc-connect" onsubmit="event.preventDefault();AssimilisWorld.ocConnect('${obj.id}', this)">
+        ${noModel ? `<form class="oc-connect" onsubmit="event.preventDefault();AssimilisWorld.ocConnect('${jsStr(obj.id)}', this)">
             <span>Connect a model for OpenCode (the key is kept by OpenCode on this server), or use the keys Assimilis already has:</span>
             <select name="provider">${['anthropic', 'openai', 'google', 'openrouter', 'deepseek', 'groq'].map((p) => `<option value="${p}">${p}</option>`).join('')}</select>
             <input name="key" type="password" autocomplete="off" placeholder="API key" required minlength="8">
             <button class="o-btn go" type="submit">Connect</button>
-            <button class="o-btn" type="button" onclick="AssimilisWorld.ocShareKeys('${obj.id}')">Use my Assimilis keys</button></form>` : ''}
+            <button class="o-btn" type="button" onclick="AssimilisWorld.ocShareKeys('${jsStr(obj.id)}')">Use my Assimilis keys</button></form>` : ''}
         <div class="ai-log oc-log" id="oc-log-${obj.id}">${ocLogHtml(obj)}</div>
-        <form class="ai-compose" onsubmit="event.preventDefault();AssimilisWorld.ocSend('${obj.id}')">
+        <form class="ai-compose" onsubmit="event.preventDefault();AssimilisWorld.ocSend('${jsStr(obj.id)}')">
           <textarea id="oc-input-${obj.id}" rows="2" placeholder="Ask OpenCode to read, fix or build something…"
-            onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();AssimilisWorld.ocSend('${obj.id}');}"></textarea>
-          ${rt.busy ? `<button type="button" class="stop" onclick="AssimilisWorld.ocStop('${obj.id}')" title="Stop">⏹</button>` : `<button type="submit" title="Send (Ctrl+Enter)">Send</button>`}
+            onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();AssimilisWorld.ocSend('${jsStr(obj.id)}');}"></textarea>
+          ${rt.busy ? `<button type="button" class="stop" onclick="AssimilisWorld.ocStop('${jsStr(obj.id)}')" title="Stop">⏹</button>` : `<button type="submit" title="Send (Ctrl+Enter)">Send</button>`}
         </form>
       </div>`;
   }
@@ -8899,15 +12349,23 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!qgRuntime.has(obj.id)) qgRuntime.set(obj.id, { loaded: false, busy: false, data: null, error: '', timer: null });
     return qgRuntime.get(obj.id);
   }
+  // Redraw only when something changed, so a button under the pointer or keyboard keeps its focus between polls.
   function qgRender(obj) {
     const body = document.getElementById('body-' + obj.id);
-    if (body) body.innerHTML = buildQuantgentHtml(obj);
+    if (!body) return;
+    const html = buildQuantgentHtml(obj), rt = qgRt(obj);
+    if (rt.html === html && body.innerHTML) return;
+    rt.html = html;
+    body.innerHTML = html;
   }
+  // The card asks for the slim status (?view=card: about 1 KB instead of about 140 KB of strategy and market lists)
+  // every 4 seconds, and not at all while the tab is hidden; it catches up as soon as the tab is shown again.
   async function qgRefresh(obj) {
     const rt = qgRt(obj);
     rt.loaded = true;
+    rt.paused = false;
     try {
-      const data = await assimilisApi('/api/assimilis/quantgent/status');
+      const data = await assimilisApi('/api/assimilis/quantgent/status?view=card');
       rt.data = data || null;
       rt.error = (data && data.available === false && data.error) ? String(data.error) : '';
       const trading = (data && data.trading) || {};
@@ -8925,11 +12383,27 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (document.getElementById('body-' + obj.id)) {
       rt.timer = setTimeout(() => {
         const live = getObject(obj.id);
-        if (live && document.getElementById('body-' + live.id)) qgRefresh(live);
+        if (!live || !document.getElementById('body-' + live.id)) return;
+        if (document.hidden) { rt.paused = true; return; }
+        qgRefresh(live);
       }, 4000);
       if (rt.timer && rt.timer.unref) rt.timer.unref();
     }
   }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      qgRuntime.forEach((rt, id) => {
+        if (!rt.paused) return;
+        rt.paused = false;
+        const o = getObject(id);
+        if (o && document.getElementById('body-' + id)) qgRefresh(o);
+      });
+    });
+  }
+  // What the card's Start runs. Other bots, markets and stakes are chosen in the Desk; the service applies every
+  // limit and gate itself. The server's slim status names this strategy (api/quantgent_proxy.py CARD_STRATEGY).
+  const QG_QUICK = { strategyId: 'trend_follow', symbol: 'R_100', executionMode: 'auto' };
   async function qgAction(objId, action) {
     const obj = getObject(objId);
     if (!obj) return;
@@ -8938,7 +12412,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     rt.busy = true;
     qgRender(obj);
     try {
-      const body = action === 'start' ? { strategyId: 'trend_follow', symbol: 'R_100', executionMode: 'auto' } : {};
+      const body = action === 'start' ? Object.assign({}, QG_QUICK) : {};
       await assimilisApi('/api/assimilis/quantgent/control/' + encodeURIComponent(action), body, 'POST');
       toast(action === 'kill' ? 'Quantgent kill switch activated' : (action === 'start' ? 'Quantgent trading started' : 'Quantgent paused'));
       await qgRefresh(obj);
@@ -8950,6 +12424,29 @@ Combine it into one answer for the owner: what the team found, the one decision 
       qgRender(obj);
     }
   }
+  // Money in the account's own currency: Deriv accounts are USD, EUR, GBP, AUD or a crypto code.
+  function qgMoney(v, currency, signed) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '·';
+    const cur = String(currency || 'USD');
+    let text = Math.abs(n).toFixed(2) + ' ' + cur;
+    if (/^[A-Z]{3}$/.test(cur)) {
+      try { text = new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(n)); } catch (_) {}
+    }
+    return (signed ? (n >= 0 ? '+' : '−') : (n < 0 ? '−' : '')) + text;
+  }
+  // One honest word for the card's badge: a service it can't reach is never shown as merely stopped.
+  function qgState(rt) {
+    const d = rt.data || {};
+    const t = d.trading || {}, risk = t.risk || {};
+    if (!rt.data && !rt.error) return { key: 'off', word: 'Checking…' };
+    if (rt.error || d.available === false) return { key: 'off', word: 'Not connected' };
+    if (risk.killSwitch || risk.stateLabel === 'KILL SWITCH') return { key: 'killed', word: 'Kill switch on' };
+    if (t.pendingReconciliation) return { key: 'pending', word: 'Needs reconciling' };
+    if (t.inTrade) return { key: 'in-trade', word: 'In trade' };
+    if (t.running) return { key: 'running', word: 'Running' };
+    return { key: 'stopped', word: 'Stopped' };
+  }
   function buildQuantgentHtml(obj) {
     const rt = qgRt(obj);
     if (!rt.loaded) { rt.loaded = true; setTimeout(() => qgRefresh(obj), 0); }
@@ -8957,46 +12454,59 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const trading = d.trading || {};
     const stats = trading.stats || {};
     const account = trading.account || {};
+    const risk = trading.risk || {};
+    const st = qgState(rt);
+    const live = st.key !== 'off';
     const running = !!trading.running;
-    const inTrade = !!trading.inTrade;
-    const symbol = trading.symbol || 'R_100';
-    const strat = (trading.strategy && trading.strategy.name) || 'Trend Follow';
-    const isVirtual = account.isVirtual !== false;
     const currency = account.currency || 'USD';
-    const netProfit = Number(stats.netProfit || 0);
-    const balance = Number(account.balance != null ? account.balance : (stats.balance || 0)).toFixed(2);
-    const trades = Number(stats.trades || 0);
-    const wins = Number(stats.wins || 0);
-    const losses = Number(stats.losses || 0);
-    const winRate = Number(stats.winRatePct || 0).toFixed(1);
-    const stClass = inTrade ? 'in-trade' : (running ? 'running' : 'stopped');
-    const stLabel = inTrade ? '● IN TRADE' : (running ? '● RUNNING' : '○ STOPPED');
+    // The account the broker verified, or else the saved environment: a real account is never labelled Demo.
+    const mode = account.isVirtual === true ? 'demo' : account.isVirtual === false ? 'real' : (d.mode === 'real' || d.mode === 'demo' ? d.mode : '');
+    const modeWord = mode === 'real' ? 'Real money' : mode === 'demo' ? 'Demo' : '';
+    const trades = Number(stats.trades) || 0, wins = Number(stats.wins) || 0, losses = Number(stats.losses) || 0;
+    const hasStats = live && !!trading.stats;
+    const balance = account.balance != null ? account.balance : stats.balance;
     const recent = (trading.recentTrades && trading.recentTrades[0]) || null;
-    const lastTradeLine = inTrade
-      ? `Active ${escHtml((trading.pendingTrade && trading.pendingTrade.type) || 'CONTRACT')} · Stake $${Number((trading.pendingTrade && trading.pendingTrade.stake) || (d.defaults && d.defaults.stake) || 0.35).toFixed(2)} ${escHtml(currency)}`
-      : (recent
-        ? `Last order: ${Number(recent.profit || 0) >= 0 ? 'WON +' : 'LOST '}$${Math.abs(Number(recent.profit || 0)).toFixed(2)} (${escHtml(recent.type || 'TRADE')})`
-        : `Strategy: ${escHtml(strat)} · ${isVirtual ? 'Demo' : 'Real'} account`);
+    const quick = d.quick || {};
+    const quickName = quick.name || 'Trend Follow';
+    const startBlock = !live ? "Quantgent isn't answering"
+      : st.key === 'killed' ? 'The kill switch is on: clear it in the Desk first'
+      : st.key === 'pending' ? 'An order needs reconciling in the Desk first'
+      : quick.retired ? quickName + ' was retired; choose a bot in the Desk' : '';
+    const pulse = !live ? (st.word === 'Checking…' ? 'Checking the Quantgent service…' : "Can't reach the Quantgent service. Its own limits and kill switch still apply on the server.")
+      : st.key === 'killed' ? 'The kill switch is on: no new entries. Contracts already placed still settle. Clear it in the Desk when you are ready.'
+      : st.key === 'pending' ? 'An order is waiting to be reconciled with the broker. Open the Desk to finish it before anything else.'
+      : trading.inTrade ? `A ${escHtml(trading.contract === 'multiplier' ? 'Multiplier' : 'Rise/Fall')} contract is open on ${escHtml(trading.symbol || '')}.`
+      : recent ? `Last trade: ${Number(recent.profit || 0) >= 0 ? 'won' : 'lost'} ${escHtml(qgMoney(recent.profit, currency, true))}${recent.type ? ` (${escHtml(recent.type)})` : ''}`
+      : running ? `${escHtml((trading.strategy && trading.strategy.name) || 'A bot')} is watching ${escHtml(trading.symbol || '')}.`
+      : `Start runs ${escHtml(quickName)} on ${escHtml(QG_QUICK.symbol)}, automatically${modeWord ? ', on the ' + escHtml(modeWord.toLowerCase()) + ' account' : ''}. Other bots and markets are in the Desk.`;
+    const riskLine = live && risk.stateLabel
+      ? `<div class="qg-risk"><span>Risk</span><b class="${risk.stateLabel === 'ACTIVE' ? '' : 'warn'}">${escHtml(risk.stateLabel)}</b>${risk.remainingLossBudget != null ? `<span>${escHtml(qgMoney(risk.remainingLossBudget, currency))} loss budget left today</span>` : ''}${risk.tradesToday != null ? `<span>${Number(risk.tradesToday) || 0}${risk.maxTradesPerDay ? ' of ' + Number(risk.maxTradesPerDay) : ''} trades today</span>` : ''}</div>`
+      : '';
     return `<div class="qg-shell">
       <div class="o-toolbar qg-bar">
-        <span class="qg-badge ${stClass}">${stLabel}</span>
-        <span class="o-muted">${escHtml(symbol)} · ${isVirtual ? 'Demo' : 'Real'}</span>
+        <span class="qg-badge ${st.key}" role="status"><i class="qg-dot" aria-hidden="true"></i>${escHtml(st.word)}</span>
+        ${modeWord ? `<span class="qg-mode ${mode}">${escHtml(modeWord)}</span>` : ''}
+        ${trading.symbol ? `<span class="o-muted">${escHtml(trading.symbol)}</span>` : ''}
         <span class="aw-spacer"></span>
-        <button class="o-btn" title="Refresh status" aria-label="Refresh Quantgent" onclick="AssimilisWorld.qgRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+        <button class="o-btn" title="Refresh status" aria-label="Refresh Quantgent" onclick="AssimilisWorld.qgRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
         <a class="o-btn" href="/assimilis/quantgent/" target="_blank" rel="noopener">${svgIcon('right', 13)}Desk</a>
       </div>
       ${rt.error ? `<div class="oc-err qg-err">${escHtml(rt.error)}</div>` : ''}
-      <div class="qg-pulse">${lastTradeLine}</div>
+      <div class="qg-pulse">${pulse}</div>
+      ${riskLine}
       <div class="qg-stats">
-        <div class="qg-stat"><span>Trades</span><strong>${trades}</strong></div>
-        <div class="qg-stat"><span>Win rate</span><strong>${winRate}% <small>(${wins}W/${losses}L)</small></strong></div>
-        <div class="qg-stat"><span>Net P&amp;L</span><strong class="${netProfit >= 0 ? 'ok' : 'bad'}">${netProfit >= 0 ? '+' : '-'}$${Math.abs(netProfit).toFixed(2)}</strong></div>
-        <div class="qg-stat"><span>Balance</span><strong>$${balance}</strong></div>
+        <div class="qg-stat"><span>Trades</span><strong>${hasStats ? trades : '·'}</strong></div>
+        <div class="qg-stat"><span>Win rate</span><strong>${hasStats && trades ? `${Number(stats.winRatePct || 0).toFixed(1)}% <small>(${wins}W/${losses}L)</small>` : '·'}</strong></div>
+        <div class="qg-stat"><span>Net P&amp;L</span><strong class="${!hasStats ? '' : Number(stats.netProfit || 0) >= 0 ? 'ok' : 'bad'}">${hasStats ? escHtml(qgMoney(stats.netProfit || 0, currency, true)) : '·'}</strong></div>
+        <div class="qg-stat"><span>Balance</span><strong>${live && balance != null ? escHtml(qgMoney(balance, currency)) : '·'}</strong></div>
       </div>
       <div class="qg-actions">
-        <button class="o-btn ${running ? '' : 'go'}" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${obj.id}','${running ? 'stop' : 'start'}')">${running ? 'Pause' : 'Start Trading'}</button>
-        <button class="o-btn danger" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${obj.id}','kill')">Kill</button>
+        ${running
+          ? `<button class="o-btn" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${jsStr(obj.id)}','stop')">Pause</button>`
+          : `<button class="o-btn go" ${rt.busy || startBlock ? 'disabled' : ''} ${startBlock ? `title="${escHtml(startBlock)}"` : ''} onclick="AssimilisWorld.qgAction('${jsStr(obj.id)}','start')">Start trading</button>`}
+        <button class="o-btn danger" ${rt.busy || !live ? 'disabled' : ''} onclick="AssimilisWorld.qgAction('${jsStr(obj.id)}','kill')">Kill</button>
       </div>
+      ${startBlock && live && !running ? `<div class="qg-note">${escHtml(startBlock)}.</div>` : ''}
     </div>`;
   }
 
@@ -9110,7 +12620,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function buildAgentReachHtml(obj) {
     const rt = arRt(obj);
     if (!rt.loaded) { rt.loaded = true; setTimeout(() => arLoadOverview(obj), 0); }
-    const tabBtn = (id, label) => `<button type="button" class="o-btn${rt.tab === id ? ' go' : ''}" onclick="AssimilisWorld.arSetTab('${obj.id}','${id}')">${label}</button>`;
+    const tabBtn = (id, label) => `<button type="button" class="o-btn${rt.tab === id ? ' go' : ''}" onclick="AssimilisWorld.arSetTab('${jsStr(obj.id)}','${jsStr(id)}')">${label}</button>`;
     let content = '';
     if (rt.tab === 'omni') {
       const actions = rt.mode === '__auto_read__' ? [] : arChannelActions(rt, rt.mode);
@@ -9127,21 +12637,21 @@ Combine it into one answer for the owner: what the team found, the one decision 
           ${it.text ? `<div class="ar-text">${escHtml(String(it.text).slice(0, 600))}</div>` : ''}
         </div>`).join('') || '<div class="o-muted">Query executed cleanly, 0 items returned.</div>';
         resHtml = `<div class="ar-res-bar"><span>${items.length} items${data.backend ? ' · ' + escHtml(data.backend) : ''}</span>
-          <button type="button" class="o-btn" onclick="AssimilisWorld.arToggleRaw('${obj.id}')">${rt.showRaw ? 'Hide JSON' : 'JSON'}</button></div>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.arToggleRaw('${jsStr(obj.id)}')">${rt.showRaw ? 'Hide JSON' : 'JSON'}</button></div>
           ${cards}${rt.showRaw ? `<pre class="ar-raw">${escHtml(JSON.stringify(data, null, 2).slice(0, 8000))}</pre>` : ''}`;
       }
-      content = `<form class="ar-form" onsubmit="event.preventDefault();AssimilisWorld.arRunQuery('${obj.id}')">
-          <select aria-label="Platform" onchange="AssimilisWorld.arSelectMode('${obj.id}', this.value)">
+      content = `<form class="ar-form" onsubmit="event.preventDefault();AssimilisWorld.arRunQuery('${jsStr(obj.id)}')">
+          <select aria-label="Platform" onchange="AssimilisWorld.arSelectMode('${jsStr(obj.id)}', this.value)">
             <option value="__auto_read__"${rt.mode === '__auto_read__' ? ' selected' : ''}>Auto URL Reader</option>
             ${Object.entries(AR_CHANNELS).map(([k, m]) => `<option value="${k}"${rt.mode === k ? ' selected' : ''}>${escHtml(m.icon + ' ' + m.name)}</option>`).join('')}
           </select>
-          ${rt.mode !== '__auto_read__' ? `<select aria-label="Action" onchange="AssimilisWorld.arSelectAction('${obj.id}', this.value)">
+          ${rt.mode !== '__auto_read__' ? `<select aria-label="Action" onchange="AssimilisWorld.arSelectAction('${jsStr(obj.id)}', this.value)">
             ${actions.map((a) => `<option value="${escHtml(a)}"${rt.action === a ? ' selected' : ''}>${escHtml(a.toUpperCase())}</option>`).join('')}
           </select>` : ''}
-          <input id="ar-q-${obj.id}" type="text" value="${escHtml(rt.query)}" placeholder="${rt.mode === '__auto_read__' ? 'Paste any URL…' : 'Query or identifier…'}" oninput="AssimilisWorld.arSetQuery('${obj.id}', this.value)">
+          <input id="ar-q-${obj.id}" type="text" value="${escHtml(rt.query)}" placeholder="${rt.mode === '__auto_read__' ? 'Paste any URL…' : 'Query or identifier…'}" oninput="AssimilisWorld.arSetQuery('${jsStr(obj.id)}', this.value)">
           <button type="submit" class="o-btn go" ${rt.busy ? 'disabled' : ''}>${rt.busy ? busyLabel('') : 'Execute'}</button>
         </form>
-        <div class="ar-pills">${AR_EXAMPLES.map((ex, i) => `<button type="button" class="o-btn" onclick="AssimilisWorld.arQuickExample('${obj.id}', ${i})">${escHtml(ex.label)}</button>`).join('')}</div>
+        <div class="ar-pills">${AR_EXAMPLES.map((ex, i) => `<button type="button" class="o-btn" onclick="AssimilisWorld.arQuickExample('${jsStr(obj.id)}', ${i})">${escHtml(ex.label)}</button>`).join('')}</div>
         <div class="ar-results">${resHtml}</div>`;
     } else if (rt.tab === 'channels') {
       const doctorChans = (rt.overview && rt.overview.doctor && rt.overview.doctor.result && rt.overview.doctor.result.channels) || [];
@@ -9151,12 +12661,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
         return `<div class="ar-ch">
           <div class="ar-ch-head"><b>${escHtml(m.icon)}</b><strong>${escHtml(m.name)}</strong><span class="o-muted">${escHtml(st)}</span></div>
           <p>${escHtml(m.desc)}</p>
-          <button type="button" class="o-btn" onclick="AssimilisWorld.arTestChannel('${obj.id}','${k}')">Test</button>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.arTestChannel('${jsStr(obj.id)}','${jsStr(k)}')">Test</button>
         </div>`;
       }).join('')}</div>`;
     } else {
       content = `<div class="ar-diag">
-        <button type="button" class="o-btn go" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.arRunCheck('${obj.id}')">${rt.busy ? busyLabel('Checking…') : 'Run Full Doctor Check'}</button>
+        <button type="button" class="o-btn go" ${rt.busy ? 'disabled' : ''} onclick="AssimilisWorld.arRunCheck('${jsStr(obj.id)}')">${rt.busy ? busyLabel('Checking…') : 'Run Full Doctor Check'}</button>
         ${rt.diag ? `<pre class="ar-raw">${escHtml(JSON.stringify(rt.diag, null, 2).slice(0, 8000))}</pre>` : '<p class="o-muted">Verify cookies, CLI binaries and upstream reachability across 14 channels.</p>'}
       </div>`;
     }
@@ -9164,7 +12674,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <div class="o-toolbar ar-bar">
         ${tabBtn('omni', 'Omni Reader')}${tabBtn('channels', '14 Channels')}${tabBtn('doctor', 'Diagnostics')}
         <span class="aw-spacer"></span>
-        <button type="button" class="o-btn" title="Refresh" aria-label="Refresh Agent Reach" onclick="AssimilisWorld.appRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
+        <button type="button" class="o-btn" title="Refresh" aria-label="Refresh Agent Reach" onclick="AssimilisWorld.appRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
       </div>
       ${rt.error ? `<div class="oc-err">${escHtml(rt.error)}</div>` : ''}
       <div class="ar-body">${content}</div>
@@ -9302,7 +12812,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           <span class="app-state" style="--st:${STATE_COLORS.ok}"><i></i>Ready</span>
         </div>
         <ul class="app-does"><li>Scene editing</li><li>Design Library images</li><li>Proof sheets</li><li>MP4 export</li></ul>
-        <div class="app-actions"><button class="o-btn go" onclick="AssimilisWorld.openApp('${obj.id}')">${svgIcon('expand', 13)}Open studio</button></div>
+        <div class="app-actions"><button class="o-btn go" onclick="AssimilisWorld.openApp('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Open studio</button></div>
       </div>`;
     }
     if (!sid || !carmicLease || carmicLease.sid !== sid || carmicLease.objId !== obj.id) {
@@ -9315,7 +12825,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return `<div class="carmic-shell">
       <div class="o-toolbar carmic-bar">
         <select id="carmic-lib-${obj.id}" aria-label="Approved published image">${rt.items.length ? rt.items.map((it) => `<option value="${escHtml(it.id)}">${escHtml(it.title || it.filename || it.id)}</option>`).join('') : '<option value="">Loading Library…</option>'}</select>
-        <button type="button" class="o-btn" onclick="AssimilisWorld.carmicImportSelected('${obj.id}')">Import Library image</button>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.carmicImportSelected('${jsStr(obj.id)}')">Import Library image</button>
         <span class="o-muted" id="carmic-note-${obj.id}">${escHtml(rt.note || 'Workspace session bound')}</span>
       </div>
       <div class="app-frame-wrap"><iframe class="app-frame" id="carmic-frame-${obj.id}" src="${escHtml(src)}" title="Carmic editor" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>
@@ -9496,7 +13006,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // Coulomb repulsion k/(d^2+100), polar seeding around hubs, capsule labels
   // that never overlap, drag to pan, wheel to zoom (0.3x to 3x), reset.
   const SM_K = 30000;
-  const SM_MAX_LEAVES = 240;
+  const SM_MAX_LEAVES = 1000;     // measured: settles in 0.5 s, then 1.6 ms physics + 2.2 ms drawing a frame (docs/BRAIN-VIEW.md)
   const SM_GROUP_COLORS = { core: '#5fb08f', server: '#7fa3c4', world: '#b5a283', tools: '#9d8ec7', memory: '#a3b8d6', convos: '#c48b7c' };
   const smRuntime = new Map();     // objId -> layout and view (not saved)
   let memStoresCache = [];         // every memory store on the server (op: list)
@@ -9518,6 +13028,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
   function smWorldSig() {
     return state.objects.length + ':' + state.wires.length + ':' + state.objects.map((o) => o.id + (o.appStatus || '') + o.title.length).join('').length;
+  }
+
+  const smExcerpt = (t) => { const w = String(t || '').replace(/\s+/g, ' ').trim(); return w.length > 40 ? w.slice(0, 39) + '…' : w || 'Memory'; };
+  // Search: the best match by label (starts with, then contains), for "search to fly to it".
+  function smFind(rt, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return null;
+    // A label that starts with it beats one that contains it, which beats a match in the dot's text (a memory's words).
+    const score = (n) => { const l = String(n.label || '').toLowerCase(); return l.startsWith(q) ? 3 : l.includes(q) ? 2 : String(n.info || '').toLowerCase().includes(q) ? 1 : 0; };
+    let best = null, top = 0;
+    rt.nodes.forEach((n) => { const s = score(n); if (s > top || (s && s === top && String(n.label).length < String(best.label).length)) { best = n; top = s; } });
+    return best;
+  }
+  function smFlyTo(rt, n, zoom) {
+    rt.zoom = Math.min(3, Math.max(rt.zoom, zoom || 1.2));
+    rt.panX = -n.x * rt.zoom;
+    rt.panY = -n.y * rt.zoom;
+    rt.userMoved = true;
   }
 
   function sysmapBuildGraph(obj) {
@@ -9570,7 +13098,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const memHub = seen.has('srv:memory') ? 'srv:memory' : 'mem';
       if (memHub === 'mem') add({ id: 'mem', label: 'Memory', kind: 'hub', group: 'memory', parent: 'core', info: 'Memory stores on this canvas.' });
       state.objects.filter((o) => o.type === 'mpu').forEach((o) => {
-        const n = add({ id: 'obj:' + o.id, label: o.title, kind: 'leaf', group: 'memory', parent: memHub, objId: o.id,
+        const n = add({ id: 'obj:' + o.id, label: o.title, kind: 'leaf', group: 'memory', parent: memHub, objId: o.id, storeId: o.storeId,
                         info: `Memory store${o.stats ? ', ' + o.stats.count + ' memories' : ''}. Wire it to an object to give that object access.` });
         if (n) wireable.add(o.id);
       });
@@ -9579,6 +13107,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
       memStoresCache.filter((m) => !onCanvas.has(m.store)).slice(0, 60).forEach((m) => add({
         id: 'store:' + m.store, label: m.name || m.store, kind: 'leaf', group: 'memory', parent: memHub, storeId: m.store,
         info: `${m.count} memories${m.recall ? ', used in chats' : ''}. Not on this canvas yet.` }));
+      // Phase 7: an entered store shows each of its memories as its own dot (sysmapEnter).
+      if (rt.entered) {
+        const home = N.find((x) => x.storeId === rt.entered.store);
+        if (home) rt.entered.entries.forEach((e) => add({ id: 'mem:' + rt.entered.store + ':' + e.id, label: smExcerpt(e.text), kind: 'leaf',
+          group: 'memory', parent: home.id, memStore: rt.entered.store, memId: e.id, small: true,
+          info: (e.kind ? e.kind + ': ' : '') + String(e.text || '').slice(0, 400) }));
+      }
     }
     if (show.world) {
       const objs = state.objects.filter((o) => !o.isConversation && !['mpu', 'app', 'sysmap', 'frame'].includes(o.type));
@@ -9651,24 +13186,69 @@ Combine it into one answer for the owner: what the team found, the one decision 
     rt.sig = smWorldSig();
   }
 
+  // Repulsion between the dots: Coulomb, k / (d^2 + 100) (AGENTS.md section 4). Up to SM_EXACT dots every pair is
+  // computed. Above that, a Barnes-Hut quadtree treats a far group of dots as one (theta 0.7), with the same force
+  // law, so a brain of thousands of memory dots stays smooth (DAOP Phase 7; frame times in docs/BRAIN-VIEW.md).
+  const SM_EXACT = 1000, SM_THETA2 = 0.49;             // measured: below ~1000 dots every pair is faster. theta^2 < 0.5:
+                                                        // a cell is never grouped for a dot inside it
+  function smPush(p, x, y, m, k) {
+    let dx = p.x - x, dy = p.y - y, d2 = dx * dx + dy * dy;
+    if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 0.5; }
+    const d = Math.sqrt(d2), f = (k * m) / (d2 + 100);
+    p.vx += (dx / d) * f; p.vy += (dy / d) * f;
+  }
+  function smCell(x0, y0, s) { return { x0, y0, s, m: 0, sx: 0, sy: 0, kids: null, items: [] }; }
+  function smInsert(c, n, depth) {
+    c.m += 1; c.sx += n.x; c.sy += n.y;
+    if (!c.kids) {
+      if (!c.items.length || depth > 24) { c.items.push(n); return; }
+      const h = c.s / 2, old = c.items;
+      c.kids = [smCell(c.x0, c.y0, h), smCell(c.x0 + h, c.y0, h), smCell(c.x0, c.y0 + h, h), smCell(c.x0 + h, c.y0 + h, h)];
+      c.items = [];
+      old.forEach((o) => smInsertKid(c, o, depth));
+    }
+    smInsertKid(c, n, depth);
+  }
+  function smInsertKid(c, n, depth) {
+    const h = c.s / 2;
+    smInsert(c.kids[(n.x >= c.x0 + h ? 1 : 0) + (n.y >= c.y0 + h ? 2 : 0)], n, depth + 1);
+  }
+  function smForce(c, p, k) {
+    if (!c.kids) { for (const o of c.items) if (o !== p) smPush(p, o.x, o.y, 1, k); return; }
+    const cx = c.sx / c.m, cy = c.sy / c.m, dx = p.x - cx, dy = p.y - cy;
+    if (c.s * c.s < SM_THETA2 * (dx * dx + dy * dy)) { smPush(p, cx, cy, c.m, k); return; }
+    for (const kid of c.kids) if (kid.m) smForce(kid, p, k);
+  }
+  function smRepel(N, k) {
+    if (N.length <= SM_EXACT) {
+      for (let i = 0; i < N.length; i += 1) {
+        const p = N[i];
+        for (let j = i + 1; j < N.length; j += 1) {
+          const q = N[j];
+          let dx = p.x - q.x;
+          let dy = p.y - q.y;
+          let d2 = dx * dx + dy * dy;
+          if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 0.5; }
+          const d = Math.sqrt(d2);
+          const f = k / (d2 + 100);                     // Coulomb: k / (d^2 + 100)
+          const fx = (dx / d) * f;
+          const fy = (dy / d) * f;
+          p.vx += fx; p.vy += fy; q.vx -= fx; q.vy -= fy;
+        }
+      }
+      return;
+    }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of N) { if (n.x < x0) x0 = n.x; if (n.y < y0) y0 = n.y; if (n.x > x1) x1 = n.x; if (n.y > y1) y1 = n.y; }
+    const root = smCell(x0, y0, Math.max(x1 - x0, y1 - y0) + 1);
+    for (const n of N) smInsert(root, n, 0);
+    for (const n of N) smForce(root, n, k);
+  }
+
   function sysmapStep(rt) {
     const N = rt.nodes;
     const a = rt.alpha;
-    for (let i = 0; i < N.length; i += 1) {
-      const p = N[i];
-      for (let j = i + 1; j < N.length; j += 1) {
-        const q = N[j];
-        let dx = p.x - q.x;
-        let dy = p.y - q.y;
-        let d2 = dx * dx + dy * dy;
-        if (d2 < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 0.5; }
-        const d = Math.sqrt(d2);
-        const f = (SM_K / (d2 + 100)) * a;          // Coulomb: k / (d^2 + 100)
-        const fx = (dx / d) * f;
-        const fy = (dy / d) * f;
-        p.vx += fx; p.vy += fy; q.vx -= fx; q.vy -= fy;
-      }
-    }
+    smRepel(N, SM_K * a);
     rt.links.forEach((l) => {
       const p = rt.byId.get(l.a);
       const q = rt.byId.get(l.b);
@@ -9696,8 +13276,108 @@ Combine it into one answer for the owner: what the team found, the one decision 
     rt.alpha *= 0.985;
   }
 
+  // A group's colour comes from the saved World, so only a real colour is used (it also lands in a style attribute).
+  const SM_SAFE_COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%]+\))$/i;
   function smColor(n) {
-    return n.color || SM_GROUP_COLORS[n.group] || '#7fa3c4';
+    return (typeof n.color === 'string' && SM_SAFE_COLOR.test(n.color) ? n.color : '') || SM_GROUP_COLORS[n.group] || '#7fa3c4';
+  }
+
+  // ---- The helper at the brain's centre (DAOP Phase 7, slice 4) ----
+  // The core star is the helper's voice orb: the same Assimilis eye as the prompt bar's mic, listening, thinking and
+  // speaking with it. When a reply finishes, the stars it used (the objects, stores, tools and chats it named, or whose
+  // ids its tool steps carried) light up in the eye's magenta, with a beam from the orb, for a few seconds.
+  const SM_LIT_MS = 12000, SM_LIT_MAX = 24;
+  const SM_STRUCTURE = new Set(['core', 'tools', 'world', 'convos', 'mem', 'srv:none']);
+  const SM_GENERIC = new Set(['note', 'notes', 'chat', 'chats', 'text', 'task', 'tasks', 'memory', 'canvas', 'image', 'table',
+    'code', 'graph', 'assimilis', 'object', 'objects', 'tools', 'server', 'agent', 'agents', 'world', 'brain', 'store',
+    'new chat', 'ai brain', 'this canvas', 'untitled', 'conversation', 'conversations']);
+  let smEyeColour = '';
+  function smEye() {
+    if (!smEyeColour) {
+      try { smEyeColour = getComputedStyle(document.documentElement).getPropertyValue('--as-brand-magenta').trim(); } catch (_) {}
+      if (!smEyeColour) smEyeColour = 'rgb(230,20,120)';
+    }
+    return smEyeColour;
+  }
+  function smReduced() {
+    try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+  }
+  function smOrbState(rt) {
+    if (!rt.orb) return;
+    const now = orbStateNow();
+    rt.orb.setThinking(now === 'thinking');
+    rt.orb.setMood(now === 'listening' || now === 'speaking' ? now : '');
+  }
+  function smOrbsSync() { smRuntime.forEach((rt) => smOrbState(rt)); }
+  function smOrbMount(obj, rt) {
+    if (typeof window === 'undefined' || !window.AssimilisEye || typeof document === 'undefined') return null;
+    const host = document.getElementById('sm-orb-' + obj.id);
+    if (!host) return null;
+    if (rt.orb && rt.orbHost === host) return rt.orb;
+    host.textContent = '';
+    rt.orb = window.AssimilisEye.mount(host, { look: 'orb', hud: true, idleStill: true });
+    rt.orbHost = host;
+    rt.orbBox = '';
+    const svg = host.querySelector && host.querySelector('svg');
+    if (svg) svg.setAttribute('aria-hidden', 'true');
+    smOrbState(rt);
+    return rt.orb;
+  }
+  // Keeps the orb over the core star as the view pans and zooms (only touching the style when it moved).
+  function smOrbPlace(rt, x, y, r) {
+    const size = Math.round(Math.max(40, Math.min(140, r * 3.4)));
+    const left = Math.round(x - size / 2), top = Math.round(y - size / 2);
+    const box = left + ',' + top + ',' + size;
+    if (box === rt.orbBox || !rt.orbHost) return;
+    rt.orbBox = box;
+    const st = rt.orbHost.style;
+    st.width = size + 'px';
+    st.height = size + 'px';
+    st.transform = 'translate(' + left + 'px,' + top + 'px)';
+  }
+  function smEscRe(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  // The stars a reply used: its own brain or conversation, then every star whose id or name is in the reply or in
+  // its tool steps. Names shorter than 4 letters, and words like "Note" or "Chat", don't count.
+  function smUsedIds(rt, text, aiObj) {
+    const out = [];
+    const push = (id) => { if (id && rt.byId.has(id) && !out.includes(id) && out.length < SM_LIT_MAX) out.push(id); };
+    if (aiObj) push((aiObj.isConversation ? 'conv:' : 'obj:') + aiObj.id);
+    for (const n of rt.nodes) {
+      if (out.length >= SM_LIT_MAX) break;
+      if (SM_STRUCTURE.has(n.id)) continue;
+      const keys = [n.objId, n.convId, n.storeId, n.appId].filter((k) => typeof k === 'string' && k.length >= 4);
+      let hit = keys.some((k) => new RegExp('(^|[^\\w-])' + smEscRe(k) + '($|[^\\w-])').test(text));
+      if (!hit) {
+        const label = String(n.label || '').trim();
+        if (label.length >= 4 && !SM_GENERIC.has(label.toLowerCase()) && !/^\d+$/.test(label)) {
+          hit = new RegExp('(^|[^\\p{L}\\p{N}])' + smEscRe(label) + '($|[^\\p{L}\\p{N}])', 'iu').test(text);
+        }
+      }
+      if (hit) push(n.id);
+    }
+    return out;
+  }
+  // A reply finished: light the stars it used in every brain view.
+  function smLightFromReply(aiObj, msg) {
+    if (!msg || msg.error) return 0;
+    const text = String(msg.content || '').replace(/<think>[\s\S]*?<\/think>/gi, ' ') + '\n' +
+      (Array.isArray(msg.tools) ? msg.tools : []).map((t) => String((t && t.name) || '') + ' ' + String((t && t.arg) || '')).join('\n');
+    let total = 0;
+    smRuntime.forEach((rt, objId) => {
+      if (!rt.nodes.length) return;
+      const ids = smUsedIds(rt, text, aiObj);
+      if (!ids.length) return;
+      rt.lit = { ids: new Set(ids), until: Date.now() + SM_LIT_MS, by: String((aiObj && aiObj.title) || 'Assimilis') };
+      total += ids.length;
+      const live = getObject(objId);
+      if (live) { updateSysmapChrome(live); sysmapKick(live); }
+    });
+    return total;
+  }
+  function smLitIds(rt) {
+    if (!rt.lit) return null;
+    if (Date.now() > rt.lit.until) { rt.lit = null; return null; }
+    return rt.lit.ids;
   }
 
   let smLogo = null;
@@ -9732,6 +13412,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const focus = rt.hover || rt.selected;
     const near = new Set();
     if (focus) { near.add(focus); rt.links.forEach((l) => { if (l.a === focus) near.add(l.b); if (l.b === focus) near.add(l.a); }); }
+    if (rt.lit && Date.now() > rt.lit.until) { rt.lit = null; updateSysmapChrome(obj); }
+    const litIds = smLitIds(rt);
+    const litFade = litIds ? Math.max(0, Math.min(1, (rt.lit.until - Date.now()) / 2000)) : 0;
+    const still = smReduced();
+    // the stars the last reply used: a beam from the orb to each
+    if (litIds) {
+      const core = rt.byId.get('core');
+      const [cx, cy] = core ? S(core) : [ox, oy];
+      ctx.save();
+      ctx.strokeStyle = smEye(); ctx.lineWidth = 1.4; ctx.globalAlpha = 0.5 * litFade;
+      litIds.forEach((id) => {
+        const n = rt.byId.get(id);
+        if (!n || n.id === 'core') return;
+        const [x, y] = S(n);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+      });
+      ctx.restore();
+    }
     // links
     rt.links.forEach((l) => {
       const p = rt.byId.get(l.a);
@@ -9782,6 +13480,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         const glow = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.6);
         glow.addColorStop(0, 'rgba(95,176,143,0.45)'); glow.addColorStop(1, 'rgba(95,176,143,0)');
         ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fill();
+        if (smOrbMount(obj, rt)) { ctx.restore(); return; }      // the helper's orb sits here (placed below)
         const img = smLogoImage();
         ctx.fillStyle = '#121820'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
         if (img && img.complete && img.naturalWidth) {
@@ -9797,18 +13496,28 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ctx.stroke();
       }
       if (n.id === rt.selected) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.stroke(); }
+      if (litIds && litIds.has(n.id)) {
+        const pr = r + 5 + (still ? 1.5 : 3 * (0.5 + 0.5 * Math.sin(t * 3)));
+        ctx.globalAlpha = litFade; ctx.strokeStyle = smEye(); ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
     });
+    // the orb follows the core star, wherever the view is
+    if (rt.orbHost) {
+      const core = rt.byId.get('core');
+      if (core) { const [x, y] = S(core); smOrbPlace(rt, x, y, core.r * Math.max(0.6, Math.min(1.6, z))); }
+    }
     // labels: dark capsules with the group's colour, never on top of each other
     const placed = [];
     const order = rt.nodes.slice().sort((p, q) => {
-      const rank = (n) => (n.id === rt.selected || n.id === rt.hover ? 0 : n.kind === 'core' ? 1 : n.kind === 'hub' ? 2 : near.has(n.id) ? 3 : 4);
+      const rank = (n) => (n.id === rt.selected || n.id === rt.hover ? 0 : n.kind === 'core' ? 1 : n.kind === 'hub' ? 2 : near.has(n.id) || (litIds && litIds.has(n.id)) ? 3 : 4);
       return rank(p) - rank(q);
     });
     ctx.font = '600 11px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     order.forEach((n) => {
-      const important = n.kind !== 'leaf' || n.group === 'tools' || n.id === rt.selected || n.id === rt.hover || (focus && near.has(n.id));
+      const important = n.kind !== 'leaf' || n.group === 'tools' || n.id === rt.selected || n.id === rt.hover || (focus && near.has(n.id)) || (litIds && litIds.has(n.id));
       if (!important && z < 0.55) return;
       const [x, y] = S(n);
       const text = n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label;
@@ -9848,7 +13557,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   }
 
   function sysmapNeedsMotion(rt) {
-    return rt.alpha > 0.01 || rt.dragNode || rt.links.some((l) => l.kind === 'wire' || l.state === 'active') ||
+    return rt.alpha > 0.01 || rt.dragNode || !!rt.lit || rt.links.some((l) => l.kind === 'wire' || l.state === 'active') ||
       rt.nodes.some((n) => n.state === 'active' || n.state === 'down' || n.state === 'warning');
   }
 
@@ -9996,12 +13705,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!n) return sysmapRecentHtml() + '<div class="sm-hint">Click a star to see what it is. Double-click to go there. Drag to move around, scroll to zoom.</div>';
     const groupWord = { core: 'Assimilis', server: 'On this server', world: 'On this canvas', tools: 'Tool', memory: 'Memory', convos: 'Conversation' }[n.group] || '';
     let act = '';
-    if (n.objId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('right', 13)}Go to it</button>`;
-    else if (n.appId || n.storeId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('plus', 13)}Put on canvas</button>`;
-    else if (n.convId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${obj.id}','${encodeURIComponent(n.id)}')">${svgIcon('chat', 13)}Open chat</button>`;
+    if (n.objId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${jsStr(obj.id)}','${jsStr(encodeURIComponent(n.id))}')">${svgIcon('right', 13)}Go to it</button>`;
+    else if (n.appId || n.storeId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${jsStr(obj.id)}','${jsStr(encodeURIComponent(n.id))}')">${svgIcon('plus', 13)}Put on canvas</button>`;
+    else if (n.convId) act = `<button class="o-btn go" onclick="AssimilisWorld.sysmapAct('${jsStr(obj.id)}','${jsStr(encodeURIComponent(n.id))}')">${svgIcon('chat', 13)}Open chat</button>`;
     else if (n.href && /^\/[A-Za-z0-9/_-]*$/.test(n.href)) act = `<a class="o-btn" href="${escHtml(n.href)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open page</a>`;
+    if (n.storeId) {
+      const inside = rt.entered && rt.entered.store === n.storeId;
+      act += `<button class="o-btn" onclick="AssimilisWorld.sysmapEnter('${jsStr(obj.id)}','${jsStr(encodeURIComponent(n.id))}')">${svgIcon('memory', 13)}${inside ? 'Hide its memories' : 'Show its memories'}</button>`;
+    }
     return `<div class="sm-detail">
-        <span class="sm-dot" style="background:${smColor(n)}"></span>
+        <span class="sm-dot" style="background:${escHtml(smColor(n))}"></span>
         <div class="sm-detail-main">
           <div class="sm-detail-title">${escHtml(n.label)}<span class="sm-detail-kind">${escHtml(groupWord)}</span>
             ${n.state ? `<span class="app-state" style="--st:${STATE_COLORS[n.state] || STATE_COLORS.unknown}"><i></i>${escHtml(STATE_WORDS[n.state] || n.state)}</span>` : ''}</div>
@@ -10031,21 +13744,31 @@ Combine it into one answer for the owner: what the team found, the one decision 
       ${hud.chats ? `<span class="sm-stat">${Number(hud.chats)} chat${Number(hud.chats) === 1 ? '' : 's'} now</span>` : ''}
       ${c.working ? `<span class="sm-stat ok">${c.working} working now</span>` : ''}
       ${c.attention.length ? `<span class="sm-stat bad" title="${escHtml(c.attention.map((n) => n.label).join(', '))}">${c.attention.length} need a look</span>` : (err ? '' : '<span class="sm-stat ok">all healthy</span>')}
-      <span class="sm-stat">${c.objects} objects · ${c.wires} wires</span>`;
+      <span class="sm-stat">${c.objects} objects · ${c.wires} wires</span>${smLitStatHtml(obj)}`;
+  }
+  function smLitStatHtml(obj) {
+    const rt = smRuntime.get(obj.id);
+    const ids = rt && smLitIds(rt);
+    if (!ids || !ids.size) return '';
+    const names = Array.from(ids).map((id) => rt.byId.get(id)).filter(Boolean).map((n) => String(n.label || ''));
+    const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
+    return `<span class="sm-stat eye" role="status" title="${escHtml(names.join(', '))}">${escHtml(rt.lit.by)} used: ${escHtml(shown)}</span>`;
   }
 
   function buildSysmapBodyHtml(obj) {
     const show = smShow(obj);
-    const chip = (k, label) => `<button class="sm-chip${show[k] ? ' on' : ''}" data-k="${k}" style="--c:${SM_GROUP_COLORS[k === 'world' ? 'world' : k]}" onclick="AssimilisWorld.sysmapToggle('${obj.id}','${k}')"><i></i>${label}</button>`;
+    const chip = (k, label) => `<button class="sm-chip${show[k] ? ' on' : ''}" data-k="${k}" style="--c:${SM_GROUP_COLORS[k === 'world' ? 'world' : k]}" onclick="AssimilisWorld.sysmapToggle('${jsStr(obj.id)}','${jsStr(k)}')"><i></i>${label}</button>`;
     return `<div class="sm-shell">
         <div class="o-toolbar sm-bar">
           ${chip('server', 'Server')}${chip('world', 'Canvas')}${chip('tools', 'Tools')}${chip('memory', 'Memory')}
           <span class="aw-spacer"></span>
-          <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.sysmapRefresh('${obj.id}')">${svgIcon('redo', 13)}</button>
-          <button class="o-btn" title="Reset the view" onclick="AssimilisWorld.sysmapReset('${obj.id}')">${svgIcon('fit', 13)}Reset</button>
+          <input class="sm-search" type="search" placeholder="Find a star…" aria-label="Find a star and fly to it" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.sysmapFind('${jsStr(obj.id)}',this.value)}" onpointerdown="event.stopPropagation()">
+          <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.sysmapRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
+          <button class="o-btn" title="Reset the view" onclick="AssimilisWorld.sysmapReset('${jsStr(obj.id)}')">${svgIcon('fit', 13)}Reset</button>
           <button class="o-btn" onclick="AssimilisWorld.openVaultModal()" title="Notes, recall and kept facts">${svgIcon('memory', 13)}Vault &amp; Notes</button>
         </div>
         <div class="sm-stage"><canvas class="sm-canvas" id="sm-canvas-${obj.id}" aria-label="System view of Assimilis"></canvas>
+          <div class="sm-orb" id="sm-orb-${obj.id}" aria-hidden="true"></div>
           <div class="sm-stats" id="sm-stats-${obj.id}">${sysmapStatsHtml(obj)}</div>
           <div class="sm-legend">${['active', 'ok', 'warning', 'down', 'off'].map((s) => `<span><i style="background:${STATE_COLORS[s]}"></i>${STATE_WORDS[s]}</span>`).join('')}</div>
         </div>
@@ -10290,7 +14013,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     container.innerHTML = canvases.map((c) => {
       const isActive = c.id === activeCanvasId;
       return `
-        <div class="aw-canvas-item ${isActive ? 'active' : ''}" onclick="AssimilisWorld.switchCanvas('${c.id}')" title="Switch to ${escHtml(c.name)}">
+        <div class="aw-canvas-item ${isActive ? 'active' : ''}" role="button" tabindex="0"${isActive ? ' aria-current="true"' : ''} onclick="AssimilisWorld.switchCanvas('${jsStr(c.id)}')" title="Switch to ${escHtml(c.name)}">
           <span class="aw-obj-ico">${svgIcon('layers', 14)}</span>
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${escHtml(c.name)}</span>
           <span class="aw-canvas-count">${c.objectCount || 0}</span>
@@ -10328,20 +14051,20 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const objs = state.objects.filter((o) => o.groupId === g.id);
       return `
         <div class="aw-group">
-          <div class="aw-group-head" onclick="AssimilisWorld.toggleGroup('${g.id}')">
-            <span class="aw-group-caret">${svgIcon(g.open ? 'down' : 'right', 12)}</span>
+          <div class="aw-group-head" onclick="AssimilisWorld.toggleGroup('${jsStr(g.id)}')">
+            <button type="button" class="aw-group-caret" aria-expanded="${g.open ? 'true' : 'false'}" aria-label="${g.open ? 'Collapse' : 'Expand'} ${escHtml(g.name)}" onclick="event.stopPropagation();AssimilisWorld.toggleGroup('${jsStr(g.id)}')">${svgIcon(g.open ? 'down' : 'right', 12)}</button>
             <span class="aw-group-dot" style="background:${escHtml(g.color)}"></span>
             <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(g.name)}</span>
             <span class="aw-group-count">${objs.length}</span>
-            <button class="aw-layer-btn ls-${layerStateOf(g.id)}" onclick="event.stopPropagation();AssimilisWorld.cycleGroupLayer('${g.id}')" title="Layer: ${layerStateOf(g.id)} (click: shown → dimmed → hidden)" aria-label="Layer ${escHtml(g.name)}: ${layerStateOf(g.id)}">${svgIcon({ shown: 'eye', dim: 'eyeDim', hidden: 'eyeOff' }[layerStateOf(g.id)], 14)}</button>
+            <button class="aw-layer-btn ls-${layerStateOf(g.id)}" onclick="event.stopPropagation();AssimilisWorld.cycleGroupLayer('${jsStr(g.id)}')" title="Layer: ${layerStateOf(g.id)} (click: shown → dimmed → hidden)" aria-label="Layer ${escHtml(g.name)}: ${layerStateOf(g.id)}">${svgIcon({ shown: 'eye', dim: 'eyeDim', hidden: 'eyeOff' }[layerStateOf(g.id)], 14)}</button>
             <span class="aw-group-actions" onclick="event.stopPropagation()">
-              <button title="Rename group" aria-label="Rename group" onclick="AssimilisWorld.renameGroup('${g.id}')">${svgIcon('edit', 13)}</button>
+              <button title="Rename group" aria-label="Rename group" onclick="AssimilisWorld.renameGroup('${jsStr(g.id)}')">${svgIcon('edit', 13)}</button>
             </span>
           </div>
           ${g.open ? objs.map((o) => {
             const meta = TYPE_META[o.type] || TYPE_META.note;
             return `
-              <div class="aw-obj-item ${o.id === selectedObjId ? 'selected' : ''}" onclick="AssimilisWorld.${o.isConversation && !o.pinned ? 'openConversation' : 'focusObject'}('${o.id}')">
+              <div class="aw-obj-item ${o.id === selectedObjId ? 'selected' : ''}" role="button" tabindex="0" onclick="AssimilisWorld.${o.isConversation && !o.pinned ? 'openConversation' : 'focusObject'}('${jsStr(o.id)}')">
                 <span class="aw-obj-ico">${objIcon(o, 14)}</span>
                 <span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${escHtml(o.title)}</span>
                 <span style="font-size:0.78em;color:var(--dim)">${o.collapsed ? '▸' : ''}</span>
@@ -10354,7 +14077,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <div class="aw-wire-layers">
         <div class="aw-wire-layers-head">Wires</div>
         ${[['data', 'Data wires'], ['signal', 'Trigger wires']].map(([k, label]) => `
-          <button class="aw-wire-layer ${wireLayerVisible(k) ? 'on' : ''}" onclick="AssimilisWorld.toggleWireLayer('${k}')" aria-pressed="${wireLayerVisible(k)}">
+          <button class="aw-wire-layer ${wireLayerVisible(k) ? 'on' : ''}" onclick="AssimilisWorld.toggleWireLayer('${jsStr(k)}')" aria-pressed="${wireLayerVisible(k)}">
             <span class="aw-wire-swatch ${k}"></span><span>${label}</span>${svgIcon(wireLayerVisible(k) ? 'eye' : 'eyeOff', 14)}
           </button>`).join('')}
       </div>`;
@@ -10408,7 +14131,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const cls = ['aw-wire', bidi ? 'bidi' : '', sig ? 'signal' : '', errWire ? 'on-error' : '', dimEnd ? 'dimmed' : '', flowingWires.has(w.id) ? 'flowing' : ''].filter(Boolean).join(' ');
       const kind = sig ? (errWire ? 'runs it when this fails' : 'runs it when this finishes') : (bidi ? 'two-way data' : 'data');
       parts.push(`
-        <g onclick="AssimilisWorld.deleteWire('${w.id}')" data-wire="${w.id}">
+        <g onclick="AssimilisWorld.deleteWire('${jsStr(w.id)}')" data-wire="${w.id}">
           <path class="aw-wire-hit" d="${d}"></path>
           <path class="${cls}" d="${d}">
             <title>${escHtml(fromObj.title)} ${bidi ? '⇄' : '➔'} ${escHtml(toObj.title)} (${kind}). Click to disconnect.</title>
@@ -10474,6 +14197,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const layer = document.getElementById('worldObjectsLayer');
     const maxHost = document.getElementById('maximizedHost');
     if (!layer) return;
+    depthSync();                                  // the depth rail follows full view however it changed
 
     if (maxHost) {
       maxHost.innerHTML = '';
@@ -10575,12 +14299,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
       portsHtml += `
         <div class="obj-port ${sideClass} mode-${mode}${sigClass} ${portEntries.length > 2 ? 'multi-pin' : ''}" data-port="${portId}" data-type="${dataType}" data-obj="${obj.id}" data-mode="${mode}" style="top:${topOffset}px" title="${escHtml(title)}"><span class="port-mode-glyph"></span></div>
-        <button class="port-badge ${badgeSideClass} mode-${mode}${sigClass}" style="top:${badgeTopOffset}px" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${obj.id}', '${portId}')" title="${escHtml(title)}">${escHtml(label)}<span class="pt">${escHtml(typeTag)}</span></button>
+        <button class="port-badge ${badgeSideClass} mode-${mode}${sigClass}" style="top:${badgeTopOffset}px" onclick="event.stopPropagation(); AssimilisWorld.cyclePortMode('${jsStr(obj.id)}', '${jsStr(portId)}')" title="${escHtml(title)}">${escHtml(label)}<span class="pt">${escHtml(typeTag)}</span></button>
       `;
     });
 
     const headBtn = (ic, title, call, extraClass) =>
-      `<button class="obj-head-btn${extraClass ? ' ' + extraClass : ''}" title="${escHtml(title)}" aria-label="${escHtml(title)}" onclick="event.stopPropagation();AssimilisWorld.${call}('${obj.id}')">${svgIcon(ic, 15)}</button>`;
+      `<button class="obj-head-btn${extraClass ? ' ' + extraClass : ''}" title="${escHtml(title)}" aria-label="${escHtml(title)}" onclick="event.stopPropagation();AssimilisWorld.${call}('${jsStr(obj.id)}')">${svgIcon(ic, 15)}</button>`;
 
     let headActions;
     if (isMax) {
@@ -10614,7 +14338,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
     el.innerHTML = `
       ${portsHtml}
-      <header class="obj-head" data-drag="${obj.id}" ondblclick="AssimilisWorld.onHeaderDblClick('${obj.id}')">
+      <header class="obj-head" data-drag="${obj.id}" ondblclick="AssimilisWorld.onHeaderDblClick('${jsStr(obj.id)}')">
         <span class="obj-type-ico" style="--grp:${escHtml(obj.color || grp.color)}" title="${escHtml(meta.label)} · ${escHtml(grp.name)}">${objIcon(obj, 15)}</span>
         <span class="obj-title" title="${isMax ? 'Double-click to restore size' : 'Double-click to collapse or expand'}">${escHtml(obj.title)}</span>
         <span class="obj-run-slot">${runPillHtml(obj.id)}</span>
@@ -10623,7 +14347,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <div class="obj-body" id="body-${obj.id}">
         ${buildObjectBodyHtml(obj)}
       </div>
-      <div class="obj-summary" aria-hidden="true" ondblclick="AssimilisWorld.flyTo('${obj.id}')">${currentLod && currentLod !== 'object' ? summaryHtml(obj) : ''}</div>
+      <div class="obj-summary" aria-hidden="true" ondblclick="AssimilisWorld.flyTo('${jsStr(obj.id)}')">${currentLod && currentLod !== 'object' ? summaryHtml(obj) : ''}</div>
       <div class="obj-edge-r" data-resize="e" data-obj="${obj.id}"></div>
       <div class="obj-edge-b" data-resize="s" data-obj="${obj.id}"></div>
       <div class="obj-resize" data-resize="se" data-obj="${obj.id}" title="Drag to resize"></div>
@@ -10974,8 +14698,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const items = ['pen', 'pencil', 'marker', 'highlighter', 'brush', 'line', 'arrow', 'rect', 'ellipse'];
     host.dataset.anchor = 'inkToolBtn';
     host.innerHTML = `<div class="aw-menu aw-ink-tools" style="left:${Math.max(8, r.left)}px;bottom:${Math.round(window.innerHeight - r.top + 6)}px" onclick="event.stopPropagation()">
-      <div class="aw-menu-label">Draw</div>${items.slice(0, 5).map((t) => `<button class="${t === inkTool ? 'on' : ''}" onclick="AssimilisWorld.setInkTool('${t}');AssimilisWorld.closeMenus()"><span class="ico">${svgIcon(INK_TOOLS[t].icon, 16)}</span><div><strong>${INK_TOOLS[t].label}</strong></div><kbd>${INK_TOOLS[t].key.toUpperCase()}</kbd></button>`).join('')}
-      <hr><div class="aw-menu-label">Shapes (Shift keeps them straight)</div>${items.slice(5).map((t) => `<button class="${t === inkTool ? 'on' : ''}" onclick="AssimilisWorld.setInkTool('${t}');AssimilisWorld.closeMenus()"><span class="ico">${svgIcon(INK_TOOLS[t].icon, 16)}</span><div><strong>${INK_TOOLS[t].label}</strong></div><kbd>${INK_TOOLS[t].key.toUpperCase()}</kbd></button>`).join('')}
+      <div class="aw-menu-label">Draw</div>${items.slice(0, 5).map((t) => `<button class="${t === inkTool ? 'on' : ''}" onclick="AssimilisWorld.setInkTool('${jsStr(t)}');AssimilisWorld.closeMenus()"><span class="ico">${svgIcon(INK_TOOLS[t].icon, 16)}</span><div><strong>${INK_TOOLS[t].label}</strong></div><kbd>${INK_TOOLS[t].key.toUpperCase()}</kbd></button>`).join('')}
+      <hr><div class="aw-menu-label">Shapes (Shift keeps them straight)</div>${items.slice(5).map((t) => `<button class="${t === inkTool ? 'on' : ''}" onclick="AssimilisWorld.setInkTool('${jsStr(t)}');AssimilisWorld.closeMenus()"><span class="ico">${svgIcon(INK_TOOLS[t].icon, 16)}</span><div><strong>${INK_TOOLS[t].label}</strong></div><kbd>${INK_TOOLS[t].key.toUpperCase()}</kbd></button>`).join('')}
     </div>`;
   }
 
@@ -11119,15 +14843,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const run = obj.serverRun || {};
     const when = run.at ? new Date(run.at).toLocaleString() : 'not yet';
     return `<div class="auto-shell">
-        <label class="o-muted">What to do<textarea rows="3" onchange="AssimilisWorld.setAutomation('${obj.id}', 'prompt', this.value)" placeholder="For example: every morning, list today's bookings and who to remind">${escHtml(obj.prompt || '')}</textarea></label>
+        <label class="o-muted">What to do<textarea rows="3" onchange="AssimilisWorld.setAutomation('${jsStr(obj.id)}', 'prompt', this.value)" placeholder="For example: every morning, list today's bookings and who to remind">${escHtml(obj.prompt || '')}</textarea></label>
         <div class="auto-row">
-          <label class="o-muted">When<select onchange="AssimilisWorld.setAutomation('${obj.id}', 'trigger', this.value)">
+          <label class="o-muted">When<select onchange="AssimilisWorld.setAutomation('${jsStr(obj.id)}', 'trigger', this.value)">
             ${[['schedule', 'On a schedule'], ['webhook', 'When my website or app sends an event'], ['manual', 'Only when I press Run']].map(([v, n]) => `<option value="${v}"${obj.trigger === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-          ${obj.trigger === 'schedule' ? `<label class="o-muted">Schedule<input value="${escHtml(obj.schedule || '')}" placeholder="daily 08:00 · every 15m · hourly · weekly mon 09:00" onchange="AssimilisWorld.setAutomation('${obj.id}', 'schedule', this.value)"></label>` : ''}
-          <label class="o-muted">Then<select onchange="AssimilisWorld.setAutomation('${obj.id}', 'action', this.value)">${AUTOMATION_ACTIONS.map(([v, n]) => `<option value="${v}"${(obj.action || 'none') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          ${obj.trigger === 'schedule' ? `<label class="o-muted">Schedule<input value="${escHtml(obj.schedule || '')}" placeholder="daily 08:00 · every 15m · hourly · weekly mon 09:00" onchange="AssimilisWorld.setAutomation('${jsStr(obj.id)}', 'schedule', this.value)"></label>` : ''}
+          <label class="o-muted">Then<select onchange="AssimilisWorld.setAutomation('${jsStr(obj.id)}', 'action', this.value)">${AUTOMATION_ACTIONS.map(([v, n]) => `<option value="${v}"${(obj.action || 'none') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
         </div>
-        ${obj.trigger === 'webhook' ? `<div class="auto-hook"><span class="o-muted">Send events (POST JSON) to:</span><code>${escHtml(hookUrl(obj))}</code><button class="o-btn" onclick="navigator.clipboard&&navigator.clipboard.writeText('${escHtml(hookUrl(obj))}');AssimilisWorld.toast('Copied')">Copy</button></div>` : ''}
-        <div class="auto-row"><button class="o-btn go" onclick="AssimilisWorld.runAutomation('${obj.id}')">${svgIcon('play', 12)}Run now</button><span class="o-muted">Runs on the server, also when this page is closed. Last run: ${escHtml(when)}${run.ok === false && run.error ? ' · ' + escHtml(run.error) : ''}</span></div>
+        ${obj.trigger === 'webhook' ? `<div class="auto-hook"><span class="o-muted">Send events (POST JSON) to:</span><code>${escHtml(hookUrl(obj))}</code><button class="o-btn" onclick="navigator.clipboard&&navigator.clipboard.writeText('${jsStr(hookUrl(obj))}');AssimilisWorld.toast('Copied')">Copy</button></div>` : ''}
+        <div class="auto-row"><button class="o-btn go" onclick="AssimilisWorld.runAutomation('${jsStr(obj.id)}')">${svgIcon('play', 12)}Run now</button><span class="o-muted">Runs on the server, also when this page is closed. Last run: ${escHtml(when)}${run.ok === false && run.error ? ' · ' + escHtml(run.error) : ''}</span></div>
         ${run.output ? `<div class="auto-out">${renderChatMarkdown(String(run.output).slice(0, 6000), { objId: obj.id, msgIdx: 0, sessionId: '' })}</div>` : ''}
       </div>`;
   }
@@ -11137,24 +14861,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const run = obj.serverRun || {};
     const when = run.at ? new Date(run.at).toLocaleString() : 'not yet';
     const f = (key, label, ph, rows) => `<label class="o-muted">${label}${rows
-      ? `<textarea rows="${rows}" placeholder="${escHtml(ph)}" onchange="AssimilisWorld.setReport('${obj.id}', '${key}', this.value)">${escHtml(obj[key] || '')}</textarea>`
-      : `<input value="${escHtml(obj[key] || '')}" placeholder="${escHtml(ph)}" onchange="AssimilisWorld.setReport('${obj.id}', '${key}', this.value)">`}</label>`;
+      ? `<textarea rows="${rows}" placeholder="${escHtml(ph)}" onchange="AssimilisWorld.setReport('${jsStr(obj.id)}', '${jsStr(key)}', this.value)">${escHtml(obj[key] || '')}</textarea>`
+      : `<input value="${escHtml(obj[key] || '')}" placeholder="${escHtml(ph)}" onchange="AssimilisWorld.setReport('${jsStr(obj.id)}', '${jsStr(key)}', this.value)">`}</label>`;
     const sent = (run.sent || []).map((r) => `<span class="rep-to ${r.ok ? 'ok' : 'bad'}" title="${escHtml(r.error || 'Sent')}">${r.ok ? '✓' : '✗'} ${escHtml(r.to)}</span>`).join('');
     return `<div class="auto-shell rep-shell">
         <div class="auto-row">${f('title', 'Title', 'Monthly report')}${f('org', 'Business name', 'Your business')}</div>
         <div class="auto-row">${f('preparedFor', 'Prepared for', 'Owner and partners')}
-          <label class="o-muted rep-colour">Colour<input type="color" value="${escHtml(obj.accent || '#1b3b6f')}" onchange="AssimilisWorld.setReport('${obj.id}', 'accent', this.value)"></label></div>
+          <label class="o-muted rep-colour">Colour<input type="color" value="${escHtml(obj.accent || '#1b3b6f')}" onchange="AssimilisWorld.setReport('${jsStr(obj.id)}', 'accent', this.value)"></label></div>
         ${f('brief', 'What the report covers', 'For example: sales, costs, profit, stock and what to do next', 2)}
         ${f('sections', 'Sections (one per line)', 'Highlights', 4)}
         <div class="auto-row">
-          <label class="o-muted">Covers<select onchange="AssimilisWorld.setReport('${obj.id}', 'period', this.value)">${[['last month', 'Last month'], ['this month', 'This month so far']].map(([v, n]) => `<option value="${v}"${(obj.period || 'last month') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-          <label class="o-muted">Send<select onchange="AssimilisWorld.setReport('${obj.id}', 'trigger', this.value)">${[['schedule', 'On a schedule'], ['manual', 'Only when I press Send']].map(([v, n]) => `<option value="${v}"${(obj.trigger || 'schedule') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="o-muted">Covers<select onchange="AssimilisWorld.setReport('${jsStr(obj.id)}', 'period', this.value)">${[['last month', 'Last month'], ['this month', 'This month so far']].map(([v, n]) => `<option value="${v}"${(obj.period || 'last month') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="o-muted">Send<select onchange="AssimilisWorld.setReport('${jsStr(obj.id)}', 'trigger', this.value)">${[['schedule', 'On a schedule'], ['manual', 'Only when I press Send']].map(([v, n]) => `<option value="${v}"${(obj.trigger || 'schedule') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
           ${(obj.trigger || 'schedule') === 'schedule' ? f('schedule', 'Schedule', 'monthly 1 08:00 · monthly last 17:00') : ''}</div>
         ${f('emails', 'Email to (one per line; "me" is your account email)', 'me', 2)}
         <div class="auto-row">${f('whatsapp', 'WhatsApp to ("me" or +number)', 'me', 2)}${f('groups', 'WhatsApp groups (name)', 'Group name', 2)}</div>
-        <div class="auto-row"><button class="o-btn" onclick="AssimilisWorld.reportPreview('${obj.id}')">${svgIcon('book', 12)}Preview PDF</button>
-          <button class="o-btn go" onclick="AssimilisWorld.runAutomation('${obj.id}')">${svgIcon('send', 12)}Send now</button>
-          ${run.file ? `<button class="o-btn" onclick="AssimilisWorld.reportDownload('${obj.id}')">${svgIcon('down', 12)}Last PDF</button>` : ''}</div>
+        <div class="auto-row"><button class="o-btn" onclick="AssimilisWorld.reportPreview('${jsStr(obj.id)}')">${svgIcon('book', 12)}Preview PDF</button>
+          <button class="o-btn go" onclick="AssimilisWorld.runAutomation('${jsStr(obj.id)}')">${svgIcon('send', 12)}Send now</button>
+          ${run.file ? `<button class="o-btn" onclick="AssimilisWorld.reportDownload('${jsStr(obj.id)}')">${svgIcon('down', 12)}Last PDF</button>` : ''}</div>
         <span class="o-muted">Wire your numbers in (records, AI brains, notes, tables). Made on the server, also when this page is closed. Last: ${escHtml(when)}${run.sending ? ' · sending…' : ''}${run.ok === false && run.error ? ' · ' + escHtml(run.error) : ''}</span>
         ${sent ? `<div class="rep-sent">${sent}</div>` : ''}
       </div>`;
@@ -11209,7 +14933,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!inboxProposals.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
     const p = inboxProposals[0];
     bar.innerHTML = `<span class="ico">${svgIcon('spark', 15)}</span><div class="txt"><strong>${escHtml(p.title)}</strong><span class="o-muted">${escHtml(p.reason || 'Proposed by ' + (p.by || 'Assimilis'))}${inboxProposals.length > 1 ? ' · ' + (inboxProposals.length - 1) + ' more' : ''}</span></div>
-      <button class="o-btn go" onclick="AssimilisWorld.applyProposal('${escHtml(p.id)}')">Apply</button><button class="o-btn" onclick="AssimilisWorld.dismissProposal('${escHtml(p.id)}')">Dismiss</button>`;
+      <button class="o-btn go" onclick="AssimilisWorld.applyProposal('${jsStr(p.id)}')">Apply</button><button class="o-btn" onclick="AssimilisWorld.dismissProposal('${jsStr(p.id)}')">Dismiss</button>`;
     bar.classList.remove('hidden');
   }
 
@@ -11252,13 +14976,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const done = HUB_STEPS.filter((s) => hubStepState(s) === 'live').length;
     return `<div class="hub-shell">
         <div class="hub-head"><strong>${done} of ${HUB_STEPS.length} connected</strong><span class="o-muted">Wha Gwan is the hub: lines, bots, payments and channels live there.</span>
-          <button class="o-btn" onclick="AssimilisWorld.refreshHub('${obj.id}')">${svgIcon('redo', 12)}Check again</button></div>
+          <button class="o-btn" onclick="AssimilisWorld.refreshHub('${jsStr(obj.id)}')">${svgIcon('redo', 12)}Check again</button></div>
         ${hubStates && hubStates._error ? `<div class="o-muted">Could not check connections: ${escHtml(hubStates._error)}</div>` : ''}
         <ol class="hub-steps">${HUB_STEPS.map((s) => {
           const st = hubStepState(s);
           return `<li class="hub-step ${st}"><span class="hub-dot" title="${st}">${st === 'live' ? svgIcon('check', 13) : ''}</span>
             <div><strong>${escHtml(s.name)}</strong><span class="o-muted">${escHtml(s.how)}</span></div>
-            ${s.spawn ? `<button class="o-btn${st === 'live' ? '' : ' go'}" onclick="AssimilisWorld.spawnObject('${s.spawn}')">Add</button>` : `<a class="o-btn${st === 'live' ? '' : ' go'}" href="${s.open}" target="_blank" rel="noopener">${st === 'live' ? 'Manage' : 'Set up'}</a>`}</li>`;
+            ${s.spawn ? `<button class="o-btn${st === 'live' ? '' : ' go'}" onclick="AssimilisWorld.spawnObject('${jsStr(s.spawn)}')">Add</button>` : `<a class="o-btn${st === 'live' ? '' : ' go'}" href="${s.open}" target="_blank" rel="noopener">${st === 'live' ? 'Manage' : 'Set up'}</a>`}</li>`;
         }).join('')}</ol>
       </div>`;
   }
@@ -11279,7 +15003,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function buildManagerBodyHtml(obj) {
     const d = managerData.get(obj.id);
     if (!d) { setTimeout(() => loadManager(obj), 0); return loadingHtml('Checking this machine…', 'p', 'o-muted'); }
-    if (d._error) return `<p class="o-muted">Could not check the machine: ${escHtml(d._error)}</p><button class="o-btn" onclick="AssimilisWorld.refreshManager('${obj.id}')">Try again</button>`;
+    if (d._error) return `<p class="o-muted">Could not check the machine: ${escHtml(d._error)}</p><button class="o-btn" onclick="AssimilisWorld.refreshManager('${jsStr(obj.id)}')">Try again</button>`;
     const m = d.machine || {}; const mem = m.memory || {}; const disk = m.disk || {};
     const bar = (pct, label) => `<div class="mgr-bar"><span>${label}</span><div><i style="width:${Math.min(100, pct || 0)}%" class="${(pct || 0) >= ((d.settings || {}).memory_budget_pct || 85) ? 'hot' : ''}"></i></div><b>${pct == null ? '·' : pct + '%'}</b></div>`;
     const alerts = (d.alerts || []).map((a) => `<div class="mgr-alert">${escHtml(a.text)}${a.suggest && a.suggest.length ? ` <span class="o-muted">Put to sleep first: ${a.suggest.map(escHtml).join(', ')}</span>` : ''}</div>`).join('');
@@ -11288,13 +15012,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const on = s.active === 'active';
       const name = s.unit.replace(/^assimilis-/, '').replace(/\.service$/, '');
       const btn = s.critical ? '<span class="o-muted" title="Keeps Assimilis running">core</span>'
-        : `<button class="o-btn${on ? '' : ' go'}" onclick="AssimilisWorld.managerControl('${obj.id}','${escHtml(s.unit)}','${on ? 'stop' : 'start'}')">${on ? 'Sleep' : 'Wake'}</button>`;
+        : `<button class="o-btn${on ? '' : ' go'}" onclick="AssimilisWorld.managerControl('${jsStr(obj.id)}','${jsStr(s.unit)}','${jsStr(on ? 'stop' : 'start')}')">${on ? 'Sleep' : 'Wake'}</button>`;
       return `<tr><td><i class="aw-dot${on ? ' on' : ''}"></i>${escHtml(name)}</td><td class="o-muted">${escHtml(s.sub || s.active)}</td><td>${fmtBytes(s.memory)}</td><td>${s.cpu_seconds == null ? '·' : s.cpu_seconds + ' s'}</td><td>${btn}</td></tr>`;
     };
     const devs = (d.devices || []).filter((x) => x.id !== 'server');
     return `<div class="mgr-shell">
         <div class="mgr-head"><strong>This machine</strong><span class="o-muted">${m.cpus || '?'} CPU · load ${(m.load || []).join(' / ')} · ${fmtBytes(mem.total)} memory</span>
-          <button class="o-btn" onclick="AssimilisWorld.refreshManager('${obj.id}')">${svgIcon('redo', 12)}Check again</button></div>
+          <button class="o-btn" onclick="AssimilisWorld.refreshManager('${jsStr(obj.id)}')">${svgIcon('redo', 12)}Check again</button></div>
         ${bar(mem.used_pct, 'Memory')}${bar(disk.used_pct, 'Disk')}
         ${alerts}
         ${svcs.length ? `<table class="mgr-table"><thead><tr><th>Service</th><th>State</th><th>Memory</th><th>CPU</th><th></th></tr></thead><tbody>${svcs.map(row).join('')}</tbody></table>`
@@ -11309,7 +15033,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const waLink = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(obj.waMessage || 'Hi, I saw your website')}` : '';
     const button = waLink ? `<a href="${waLink}" target="_blank" rel="noopener" style="position:fixed;right:18px;bottom:18px;background:#25d366;color:#fff;padding:12px 18px;border-radius:999px;font:600 15px system-ui;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:9999">WhatsApp us</a>` : '';
     const slug = obj.pageSlug || slugId(obj.businessName || obj.title || 'my-business').slice(0, 40);
-    const f = (key, label, ph) => `<label class="o-muted">${label}<input value="${escHtml(obj[key] || '')}" placeholder="${escHtml(ph || '')}" onchange="AssimilisWorld.setWebsite('${obj.id}', '${key}', this.value)"></label>`;
+    const f = (key, label, ph) => `<label class="o-muted">${label}<input value="${escHtml(obj[key] || '')}" placeholder="${escHtml(ph || '')}" onchange="AssimilisWorld.setWebsite('${jsStr(obj.id)}', '${jsStr(key)}', this.value)"></label>`;
     return `<div class="web-shell">
         <div class="web-grid">${f('url', 'Your website', 'https://…')}${f('whatsapp', 'WhatsApp number', '+1 876 …')}${f('businessName', 'Business name', '')}</div>
         <details open><summary><strong>Chat and WhatsApp on your site</strong></summary>
@@ -11317,15 +15041,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
           ${button ? `<textarea readonly rows="3" onclick="this.select()">${escHtml(button)}</textarea>` : '<p class="o-muted">Add the WhatsApp number above.</p>'}</details>
         <details><summary><strong>Events from your site</strong></summary>
           <p class="o-muted">New order, form filled, booking made: your site sends it to an automation, which runs on the server.</p>
-          <button class="o-btn go" onclick="AssimilisWorld.websiteHook('${obj.id}')">${svgIcon('plug', 12)}Add an automation for my site's events</button></details>
+          <button class="o-btn go" onclick="AssimilisWorld.websiteHook('${jsStr(obj.id)}')">${svgIcon('plug', 12)}Add an automation for my site's events</button></details>
         <details><summary><strong>Watch the site</strong></summary>
           <p class="o-muted">Every morning the server checks the site is up and tells you what changed or broke.</p>
-          <button class="o-btn go" onclick="AssimilisWorld.websiteWatch('${obj.id}')">${svgIcon('history', 12)}Add a daily site check</button></details>
+          <button class="o-btn go" onclick="AssimilisWorld.websiteWatch('${jsStr(obj.id)}')">${svgIcon('history', 12)}Add a daily site check</button></details>
         <details><summary><strong>A landing page Assimilis hosts</strong></summary>
           <div class="web-grid">${f('tagline', 'Tagline', 'What you do in one line')}${f('hours', 'Opening hours', 'Mon–Sat 9–6')}${f('location', 'Where', 'Half Way Tree, Kingston')}</div>
-          <label class="o-muted">About and offer<textarea rows="3" onchange="AssimilisWorld.setWebsite('${obj.id}', 'about', this.value)">${escHtml(obj.about || '')}</textarea></label>
-          <div class="auto-row"><label class="o-muted">Page address<input value="${escHtml(slug)}" onchange="AssimilisWorld.setWebsite('${obj.id}', 'pageSlug', this.value)"></label>
-            <button class="o-btn go" onclick="AssimilisWorld.publishPage('${obj.id}')">Publish</button>
+          <label class="o-muted">About and offer<textarea rows="3" onchange="AssimilisWorld.setWebsite('${jsStr(obj.id)}', 'about', this.value)">${escHtml(obj.about || '')}</textarea></label>
+          <div class="auto-row"><label class="o-muted">Page address<input value="${escHtml(slug)}" onchange="AssimilisWorld.setWebsite('${jsStr(obj.id)}', 'pageSlug', this.value)"></label>
+            <button class="o-btn go" onclick="AssimilisWorld.publishPage('${jsStr(obj.id)}')">Publish</button>
             ${obj.pageUrl ? `<a class="o-btn" href="${escHtml(obj.pageUrl)}" target="_blank" rel="noopener">Open ${escHtml(obj.pageUrl)}</a>` : ''}</div>
           <p class="o-muted">Want better words? Ask Assimilis: "write my landing page copy" and paste it in.</p></details>
       </div>`;
@@ -11338,11 +15062,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const cur = sheets[obj.officeSheet || 0];
     const table = cur ? `<div class="office-table"><table>${cur.rows.slice(0, 60).map((r, i) => `<tr>${r.map((c) => i === 0 ? `<th>${escHtml(c)}</th>` : `<td>${escHtml(c)}</td>`).join('')}</tr>`).join('')}</table></div>` : '';
     return `<div class="office-shell">
-        <div class="auto-row"><label class="o-btn go office-pick">${svgIcon('clip', 12)}Open Excel, Word or Access file<input type="file" accept=".xlsx,.xlsm,.docx,.accdb,.mdb" hidden onchange="AssimilisWorld.officeOpen('${obj.id}', this.files[0])"></label>
+        <div class="auto-row"><label class="o-btn go office-pick">${svgIcon('clip', 12)}Open Excel, Word or Access file<input type="file" accept=".xlsx,.xlsm,.docx,.accdb,.mdb" hidden onchange="AssimilisWorld.officeOpen('${jsStr(obj.id)}', this.files[0])"></label>
           ${f ? `<span class="o-muted">${escHtml(f.fileName || '')}${obj.officeBusy ? ' · reading…' : ''}</span>` : '<span class="o-muted">No sign-in needed. Outlook and OneDrive online: connect ClawLink or Composio in Connect your business.</span>'}</div>
         ${obj.officeError ? `<div class="mpu-error">${escHtml(obj.officeError)}</div>` : ''}
-        ${sheets.length > 1 ? `<div class="auto-row">${sheets.map((s, i) => `<button class="o-btn${i === (obj.officeSheet || 0) ? ' on' : ''}" onclick="AssimilisWorld.officeSheet('${obj.id}', ${i})">${escHtml(s.name)}</button>`).join('')}</div>` : ''}
-        ${cur ? `<div class="auto-row"><button class="o-btn" onclick="AssimilisWorld.officeToRecords('${obj.id}')">${svgIcon('table', 12)}Make records from this ${f.kind === 'access' ? 'table' : 'sheet'}</button><button class="o-btn" onclick="AssimilisWorld.officeExport('${obj.id}')">${svgIcon('down', 12)}Download as Excel</button></div>${table}` : ''}
+        ${sheets.length > 1 ? `<div class="auto-row">${sheets.map((s, i) => `<button class="o-btn${i === (obj.officeSheet || 0) ? ' on' : ''}" onclick="AssimilisWorld.officeSheet('${jsStr(obj.id)}', ${i})">${escHtml(s.name)}</button>`).join('')}</div>` : ''}
+        ${cur ? `<div class="auto-row"><button class="o-btn" onclick="AssimilisWorld.officeToRecords('${jsStr(obj.id)}')">${svgIcon('table', 12)}Make records from this ${f.kind === 'access' ? 'table' : 'sheet'}</button><button class="o-btn" onclick="AssimilisWorld.officeExport('${jsStr(obj.id)}')">${svgIcon('down', 12)}Download as Excel</button></div>${table}` : ''}
         ${f && f.kind === 'word' ? `<div class="office-text">${escHtml(String(f.text || '').slice(0, 4000))}</div>` : ''}
       </div>`;
   }
@@ -11360,7 +15084,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return `<div class="office-shell">
         <p class="o-muted">Assimilate a GitHub repository, a package (npm:name, pypi:name) or a website. It is checked (licence, risks), taken apart and planned; nothing foreign runs and nothing goes live without you. Strong copyleft code (AGPL, GPL) is never copied in: it gets a clean-room plan instead.</p>
         <div class="auto-row"><label class="o-muted" style="flex:1">What to assimilate<input id="eng-${obj.id}" value="${escHtml(obj.engineTarget || '')}" placeholder="https://github.com/owner/repo"></label>
-          <button class="o-btn go" ${obj.engineBusy ? 'disabled' : ''} onclick="AssimilisWorld.engineRun('${obj.id}')">${obj.engineBusy ? busyLabel('Working…') : 'Assimilate'}</button></div>
+          <button class="o-btn go" ${obj.engineBusy ? 'disabled' : ''} onclick="AssimilisWorld.engineRun('${jsStr(obj.id)}')">${obj.engineBusy ? busyLabel('Working…') : 'Assimilate'}</button></div>
         ${obj.engineError ? `<div class="mpu-error">${escHtml(obj.engineError)}</div>` : ''}
         ${r ? `<div class="eng-verdict ${escHtml(r.verdict || '')}"><strong>${escHtml(r.stage || r.kind || '')}</strong>${r.licence ? ` · licence ${escHtml(r.licence)}: <b>${escHtml(r.verdict || '')}</b>` : ''}${r.risk ? ` · risk ${escHtml(r.risk)}` : ''}</div>
           ${r.why ? `<div class="o-muted">${escHtml(r.why)}</div>` : ''}<div class="auto-out">${renderChatMarkdown(String(r.report || r.log || '').slice(0, 12000), { objId: obj.id, msgIdx: 0, sessionId: '' })}</div>` : ''}
@@ -11494,7 +15218,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <iframe class="cust-frame" id="cw-${obj.id}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${escHtml(def.name)}" srcdoc="${escHtml(customSrcdoc(obj))}"></iframe>
         <div class="cust-bar"><span class="o-muted">${escHtml(def.name)} · v${def.version || 1} · ${def.builtin ? 'built in' : 'made by ' + (def.author === 'you' ? 'you' : 'Assimilis')}</span>
           <span id="cust-health-${obj.id}">${customHealthChip(obj)}</span>
-          <button class="o-btn" onclick="AssimilisWorld.openObjectMaker('${escHtml(def.id)}', '${obj.id}')">${svgIcon('edit', 12)}Edit</button></div>
+          <button class="o-btn" onclick="AssimilisWorld.openObjectMaker('${jsStr(def.id)}', '${jsStr(obj.id)}')">${svgIcon('edit', 12)}Edit</button></div>
       </div>`;
   }
 
@@ -11594,7 +15318,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <label>HTML<textarea id="omHtml" rows="5" spellcheck="false">${v('html', '<div id="view">Hello</div>')}</textarea></label>
           <label>CSS<textarea id="omCss" rows="3" spellcheck="false">${v('css', '')}</textarea></label>
           <label>JavaScript <span class="o-muted">(assimilis.onInput(fn), assimilis.output(name, value), assimilis.save(data))</span><textarea id="omJs" rows="8" spellcheck="false">${v('js', "assimilis.onInput(function (inputs) {\n  document.getElementById('view').textContent = inputs.in || 'Waiting for input';\n  assimilis.output('out', (inputs.in || '').toUpperCase());\n});")}</textarea></label>
-          <div class="om-row"><button class="o-btn go" onclick="AssimilisWorld.saveObjectMaker(${objId ? `'${objId}'` : 'null'})">Save${objId ? '' : ' and add to the canvas'}</button></div>
+          <div class="om-row"><button class="o-btn go" onclick="AssimilisWorld.saveObjectMaker(${objId ? `'${jsStr(objId)}'` : 'null'})">Save${objId ? '' : ' and add to the canvas'}</button></div>
         </details>
       </div></div></div>`;
     setTimeout(() => { const d = document.getElementById('omDesc'); if (d && !def) d.focus(); }, 0);
@@ -11993,11 +15717,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const count = inner.objects.filter((o) => !o.isConversation).length;
     const out = subcanvasOutput(obj, 'out');
     return `<div class="sub-shell">
-        <div class="sub-preview" title="Double-click to open" ondblclick="event.stopPropagation();AssimilisWorld.enterSubcanvas('${obj.id}')">${subcanvasPreviewSvg(obj)}</div>
+        <div class="sub-preview" title="Double-click to open" ondblclick="event.stopPropagation();AssimilisWorld.enterSubcanvas('${jsStr(obj.id)}')">${subcanvasPreviewSvg(obj)}</div>
         <div class="sub-meta"><span>${count} object${count === 1 ? '' : 's'}</span><span>${ins} input${ins === 1 ? '' : 's'}</span><span>${outs} output${outs === 1 ? '' : 's'}</span></div>
         ${out ? `<div class="sub-out"><span class="o-muted">Output</span><div class="sub-out-text">${escHtml(out.slice(0, 400))}</div></div>` : ''}
-        <div class="o-toolbar"><button class="o-btn go" onclick="AssimilisWorld.enterSubcanvas('${obj.id}')">${svgIcon('expand', 13)}Open</button>
-          <button class="o-btn" onclick="AssimilisWorld.runSubcanvas('${obj.id}')" title="Go in and run the steps that start from its inputs (AI, code, web requests); automations inside it run on the server by themselves">${svgIcon('play', 12)}Run inside</button>
+        <div class="o-toolbar"><button class="o-btn go" onclick="AssimilisWorld.enterSubcanvas('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Open</button>
+          <button class="o-btn" onclick="AssimilisWorld.runSubcanvas('${jsStr(obj.id)}')" title="Go in and run the steps that start from its inputs (AI, code, web requests); automations inside it run on the server by themselves">${svgIcon('play', 12)}Run inside</button>
           <span class="o-muted">${obj.blueprint ? 'Built from a blueprint · ' : ''}a canvas inside this canvas</span></div>
       </div>`;
   }
@@ -12008,10 +15732,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const inside = !!parentOf.get(state);
     return `<div class="port-shell ${isIn ? 'in' : 'out'}">
         <label class="o-muted">Port name<input class="port-name" value="${escHtml(obj.portName || (isIn ? 'in' : 'out'))}" maxlength="24"
-          onchange="AssimilisWorld.setPortName('${obj.id}', this.value)"></label>
+          onchange="AssimilisWorld.setPortName('${jsStr(obj.id)}', this.value)"></label>
         <div class="o-muted">${isIn ? (inside ? 'Receives from outside:' : 'Sample input (used when this canvas runs on its own):') : 'Sends out of the sub-canvas:'}</div>
         ${isIn && !inside
-          ? `<textarea class="port-sample" rows="3" onchange="AssimilisWorld.setPortSample('${obj.id}', this.value)">${escHtml(obj.sample || '')}</textarea>`
+          ? `<textarea class="port-sample" rows="3" onchange="AssimilisWorld.setPortSample('${jsStr(obj.id)}', this.value)">${escHtml(obj.sample || '')}</textarea>`
           : `<div class="port-value">${value ? escHtml(String(value).slice(0, 600)) : '<span class="o-muted">(nothing yet)</span>'}</div>`}
       </div>`;
   }
@@ -12138,9 +15862,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="frame-info">
           <span class="frame-tag" style="background:${escHtml(obj.color || '#8a9bb5')}">Frame</span>
           <span class="frame-count">${members.length} object${members.length === 1 ? '' : 's'}</span>
-          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.autoFitFrame('${obj.id}')" title="Fit frame tightly to contained objects">⛶ Auto-Fit</button>
-          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.pickFrameColor('${obj.id}')" title="Change frame colour">${svgIcon('palette', 13)}</button>
-          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${obj.id}')" title="Remove frame outline (preserves all cards)" style="color:var(--accent,#ff1f3d)">✕ Unframe</button>
+          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.autoFitFrame('${jsStr(obj.id)}')" title="Fit frame tightly to contained objects">⛶ Auto-Fit</button>
+          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.pickFrameColor('${jsStr(obj.id)}')" title="Change frame colour">${svgIcon('palette', 13)}</button>
+          <button class="o-btn xs" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${jsStr(obj.id)}')" title="Remove frame outline (preserves all cards)" style="color:var(--accent,#ff1f3d)">✕ Unframe</button>
         </div>
       </div>
     `;
@@ -12154,7 +15878,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <div class="ppu-shell" id="ppu-shell-${obj.id}">
         <div class="ppu-bar">
           <span class="ppu-label">PPU ALU</span>
-          <select class="ppu-select" onchange="AssimilisWorld.setPpuOpcode('${obj.id}', this.value)" title="PPU Micro-Opcode">
+          <select class="ppu-select" onchange="AssimilisWorld.setPpuOpcode('${jsStr(obj.id)}', this.value)" title="PPU Micro-Opcode">
             <option value="TRANSFORM" ${obj.opcode === 'TRANSFORM' ? 'selected' : ''}>OP: TRANSFORM (Regex / Reformat)</option>
             <option value="EXTRACT" ${obj.opcode === 'EXTRACT' ? 'selected' : ''}>OP: EXTRACT (JSON / Filter)</option>
             <option value="BRANCH_IF" ${obj.opcode === 'BRANCH_IF' ? 'selected' : ''}>OP: BRANCH_IF (Conditional Logic Gate)</option>
@@ -12163,10 +15887,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             <option value="ROUTE" ${obj.opcode === 'ROUTE' ? 'selected' : ''}>OP: ROUTE (Send to one of several outputs)</option>
           </select>
           <div class="ppu-mode-toggle">
-            <button class="ppu-mode-btn ${isGate ? 'active' : ''}" onclick="AssimilisWorld.setPpuAluMode('${obj.id}','gate')" title="Fast Deterministic Gate ALU (0 Tokens, 0ms)">Gate ALU (0-tok)</button>
-            <button class="ppu-mode-btn ${isNeural ? 'active' : ''}" onclick="AssimilisWorld.setPpuAluMode('${obj.id}','neural')" title="Neural LLM Inference Core">Neural Core</button>
+            <button class="ppu-mode-btn ${isGate ? 'active' : ''}" onclick="AssimilisWorld.setPpuAluMode('${jsStr(obj.id)}','gate')" title="Fast Deterministic Gate ALU (0 Tokens, 0ms)">Gate ALU (0-tok)</button>
+            <button class="ppu-mode-btn ${isNeural ? 'active' : ''}" onclick="AssimilisWorld.setPpuAluMode('${jsStr(obj.id)}','neural')" title="Neural LLM Inference Core">Neural Core</button>
           </div>
-          <button class="ppu-clock-btn" onclick="AssimilisWorld.executePpu('${obj.id}')" title="Trigger Clock Pulse (Step ALU Cycle)">
+          <button class="ppu-clock-btn" onclick="AssimilisWorld.executePpu('${jsStr(obj.id)}')" title="Trigger Clock Pulse (Step ALU Cycle)">
             <span>${obj.busy ? '⏳' : '▶'}</span><span>CLK / STEP</span>
           </button>
         </div>
@@ -12174,19 +15898,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="ppu-registers-grid">
           <div class="ppu-reg-card">
             <div class="ppu-reg-head"><span class="ppu-reg-tag">R0: CONTEXT</span><span class="ppu-reg-hint">Primary In</span></div>
-            <textarea class="ppu-reg-input" id="ppu-r0-${obj.id}" onchange="AssimilisWorld.setPpuRegister('${obj.id}','r0',this.value)">${escHtml(obj.registers?.r0 || '')}</textarea>
+            <textarea class="ppu-reg-input" id="ppu-r0-${obj.id}" onchange="AssimilisWorld.setPpuRegister('${jsStr(obj.id)}','r0',this.value)">${escHtml(obj.registers?.r0 || '')}</textarea>
           </div>
           <div class="ppu-reg-card">
             <div class="ppu-reg-head"><span class="ppu-reg-tag">R1: TARGET</span><span class="ppu-reg-hint">Format/Key</span></div>
-            <textarea class="ppu-reg-input" id="ppu-r1-${obj.id}" onchange="AssimilisWorld.setPpuRegister('${obj.id}','r1',this.value)">${escHtml(obj.registers?.r1 || '')}</textarea>
+            <textarea class="ppu-reg-input" id="ppu-r1-${obj.id}" onchange="AssimilisWorld.setPpuRegister('${jsStr(obj.id)}','r1',this.value)">${escHtml(obj.registers?.r1 || '')}</textarea>
           </div>
           <div class="ppu-reg-card">
             <div class="ppu-reg-head"><span class="ppu-reg-tag">R2: PARAMS</span><span class="ppu-reg-hint">Rules/Regex</span></div>
-            <textarea class="ppu-reg-input" id="ppu-r2-${obj.id}" onchange="AssimilisWorld.setPpuRegister('${obj.id}','r2',this.value)">${escHtml(obj.registers?.r2 || '')}</textarea>
+            <textarea class="ppu-reg-input" id="ppu-r2-${obj.id}" onchange="AssimilisWorld.setPpuRegister('${jsStr(obj.id)}','r2',this.value)">${escHtml(obj.registers?.r2 || '')}</textarea>
           </div>
           <div class="ppu-reg-card">
             <div class="ppu-reg-head"><span class="ppu-reg-tag">R3: AUX/MEM</span><span class="ppu-reg-hint">Memory</span></div>
-            <textarea class="ppu-reg-input" id="ppu-r3-${obj.id}" onchange="AssimilisWorld.setPpuRegister('${obj.id}','r3',this.value)">${escHtml(obj.registers?.r3 || '')}</textarea>
+            <textarea class="ppu-reg-input" id="ppu-r3-${obj.id}" onchange="AssimilisWorld.setPpuRegister('${jsStr(obj.id)}','r3',this.value)">${escHtml(obj.registers?.r3 || '')}</textarea>
           </div>
         </div>
 
@@ -12195,19 +15919,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="ppu-routes-head"><span>Routes</span><span class="o-muted">${isGate ? 'words that must appear (comma = or), or /regex/' : 'the model picks one; rules are hints'}</span></div>
           ${(obj.routes || []).map((r) => `
             <div class="ppu-route${obj.activeRoute === r.id ? ' taken' : ''}">
-              <input class="o-input ppu-route-name" value="${escHtml(r.name)}" onchange="AssimilisWorld.setPpuRoute('${obj.id}','${r.id}','name',this.value)" aria-label="Route name">
-              <input class="o-input ppu-route-rule" value="${escHtml(r.rule)}" placeholder="refund, return, broken" onchange="AssimilisWorld.setPpuRoute('${obj.id}','${r.id}','rule',this.value)" aria-label="Rule for ${escHtml(r.name)}">
-              <button class="obj-head-btn danger" title="Remove route" onclick="AssimilisWorld.setPpuRoute('${obj.id}','${r.id}','remove')">${svgIcon('close', 13)}</button>
+              <input class="o-input ppu-route-name" value="${escHtml(r.name)}" onchange="AssimilisWorld.setPpuRoute('${jsStr(obj.id)}','${jsStr(r.id)}','name',this.value)" aria-label="Route name">
+              <input class="o-input ppu-route-rule" value="${escHtml(r.rule)}" placeholder="refund, return, broken" onchange="AssimilisWorld.setPpuRoute('${jsStr(obj.id)}','${jsStr(r.id)}','rule',this.value)" aria-label="Rule for ${escHtml(r.name)}">
+              <button class="obj-head-btn danger" title="Remove route" onclick="AssimilisWorld.setPpuRoute('${jsStr(obj.id)}','${jsStr(r.id)}','remove')">${svgIcon('close', 13)}</button>
             </div>`).join('')}
           <div class="ppu-route other${obj.activeRoute === 'route_other' ? ' taken' : ''}"><span class="ppu-route-name">Other</span><span class="o-muted">when nothing matches</span></div>
-          <button class="o-btn" onclick="AssimilisWorld.setPpuRoute('${obj.id}',null,'add')">${svgIcon('plus', 13)}Add route</button>
+          <button class="o-btn" onclick="AssimilisWorld.setPpuRoute('${jsStr(obj.id)}',null,'add')">${svgIcon('plus', 13)}Add route</button>
         </div>` : ''}
         <div class="ppu-ir-shell">
           <div class="ppu-ir-head">
             <span>INSTRUCTION REGISTER (IR)</span>
             <span style="font-size:9px;color:var(--dim)">Wires to IR override template</span>
           </div>
-          <textarea class="ppu-ir-textarea" id="ppu-ir-${obj.id}" onchange="AssimilisWorld.setPpuIr('${obj.id}',this.value)" placeholder="Enter directive or conditional check...">${escHtml(obj.ir || '')}</textarea>
+          <textarea class="ppu-ir-textarea" id="ppu-ir-${obj.id}" onchange="AssimilisWorld.setPpuIr('${jsStr(obj.id)}',this.value)" placeholder="Enter directive or conditional check...">${escHtml(obj.ir || '')}</textarea>
         </div>
 
         <div class="ppu-alu-shell">
@@ -12575,7 +16299,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return `
       <div class="fanout-shell" id="fanout-shell-${obj.id}">
         <div class="fanout-hud">
-          <select class="ppu-select" onchange="AssimilisWorld.setFanoutStrategy('${obj.id}', this.value)" title="Distribution Strategy">
+          <select class="ppu-select" onchange="AssimilisWorld.setFanoutStrategy('${jsStr(obj.id)}', this.value)" title="Distribution Strategy">
             <option value="angles" ${obj.strategy === 'angles' ? 'selected' : ''}>Strategy: 30 Creative Angles</option>
             <option value="aspects" ${obj.strategy === 'aspects' ? 'selected' : ''}>Strategy: Multi-Aspect (1:1, 9:16, 16:9)</option>
             <option value="personas" ${obj.strategy === 'personas' ? 'selected' : ''}>Strategy: Multi-Persona Rewrite</option>
@@ -12583,19 +16307,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           </select>
           <div class="fanout-slider-wrap">
             <span>N:</span>
-            <input class="fanout-slider" type="range" min="2" max="30" value="${obj.n || 6}" oninput="AssimilisWorld.setFanoutN('${obj.id}', this.value)" onchange="AssimilisWorld.setFanoutN('${obj.id}', this.value)">
+            <input class="fanout-slider" type="range" min="2" max="30" value="${obj.n || 6}" oninput="AssimilisWorld.setFanoutN('${jsStr(obj.id)}', this.value)" onchange="AssimilisWorld.setFanoutN('${jsStr(obj.id)}', this.value)">
             <span id="fanout-n-val-${obj.id}" style="color:#e11d48;font-weight:900">${obj.n || 6}</span>
           </div>
           <div class="fanout-actions">
-            <button class="fanout-btn" onclick="AssimilisWorld.generateFanoutVariations('${obj.id}')" title="Generate angle variations">Variations</button>
-            <button class="fanout-btn primary" onclick="AssimilisWorld.spawnDownstreamMediaGrid('${obj.id}')" title="Spawn N connected Media cards in grid">Spawn Grid</button>
-            <button class="fanout-btn" onclick="AssimilisWorld.batchRunFanout('${obj.id}')" title="Batch execute all variations">▶ Run All</button>
+            <button class="fanout-btn" onclick="AssimilisWorld.generateFanoutVariations('${jsStr(obj.id)}')" title="Generate angle variations">Variations</button>
+            <button class="fanout-btn primary" onclick="AssimilisWorld.spawnDownstreamMediaGrid('${jsStr(obj.id)}')" title="Spawn N connected Media cards in grid">Spawn Grid</button>
+            <button class="fanout-btn" onclick="AssimilisWorld.batchRunFanout('${jsStr(obj.id)}')" title="Batch execute all variations">▶ Run All</button>
           </div>
         </div>
 
         <div style="background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:3px">
           <div style="font-size:9.5px;font-weight:800;color:var(--dim);text-transform:uppercase">Master Brief / Input:</div>
-          <textarea class="ppu-reg-input" style="min-height:36px" onchange="AssimilisWorld.setFanoutMasterInput('${obj.id}', this.value)">${escHtml(obj.masterInput || '')}</textarea>
+          <textarea class="ppu-reg-input" style="min-height:36px" onchange="AssimilisWorld.setFanoutMasterInput('${jsStr(obj.id)}', this.value)">${escHtml(obj.masterInput || '')}</textarea>
         </div>
 
         <div class="fanout-list" id="fanout-list-${obj.id}">
@@ -12603,7 +16327,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             <div class="fanout-item">
               <span class="fanout-item-badge">${escHtml(v.label || ('Variation ' + (i + 1)))}</span>
               <span class="fanout-item-txt" title="${escHtml(v.prompt)}">${escHtml(v.prompt)}</span>
-              <span style="font-size:9px;color:${v.status === 'done' ? '#2ecc71' : (v.status === 'running' ? '#19d3f2' : 'var(--dim)')}">${v.status || 'idle'}</span>
+              <span style="font-size:9px;color:${v.status === 'done' ? 'var(--ok)' : (v.status === 'running' ? 'var(--accent-text)' : 'var(--dim)')}">${v.status || 'idle'}</span>
             </div>
           `).join('')}
         </div>
@@ -12768,7 +16492,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     for (let i = 0; i < mediaNodes.length; i++) {
       const node = mediaNodes[i];
       if (node.type === 'image') {
-        generateImageOnNode(node.id);
+        await generateImageOnNode(node.id);          // one at a time: each is a paid run when a model is set up
       } else if (node.type === 'audio') {
         drawAudioWaveform(node);
       } else if (node.type === 'doc') {
@@ -12789,35 +16513,35 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return `
       <div class="media-img-shell" id="img-shell-${obj.id}">
         <div class="media-aspect-bar">
-          <button class="media-aspect-btn ${curAspect === '1:1' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${obj.id}','1:1')">1:1 Square</button>
-          <button class="media-aspect-btn ${curAspect === '9:16' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${obj.id}','9:16')">9:16 Story</button>
-          <button class="media-aspect-btn ${curAspect === '16:9' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${obj.id}','16:9')">16:9 Banner</button>
-          <button class="media-aspect-btn ${curAspect === '4:5' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${obj.id}','4:5')">4:5 Feed</button>
+          <button class="media-aspect-btn ${curAspect === '1:1' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${jsStr(obj.id)}','1:1')">1:1 Square</button>
+          <button class="media-aspect-btn ${curAspect === '9:16' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${jsStr(obj.id)}','9:16')">9:16 Story</button>
+          <button class="media-aspect-btn ${curAspect === '16:9' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${jsStr(obj.id)}','16:9')">16:9 Banner</button>
+          <button class="media-aspect-btn ${curAspect === '4:5' ? 'active' : ''}" onclick="AssimilisWorld.setImageAspect('${jsStr(obj.id)}','4:5')">4:5 Feed</button>
         </div>
 
-        <div class="media-preview-container" id="img-container-${obj.id}" onclick="AssimilisWorld.openImageLightbox('${obj.id}')" title="Click to view full-resolution ad asset">
+        <div class="media-preview-container" id="img-container-${obj.id}" onclick="AssimilisWorld.openImageLightbox('${jsStr(obj.id)}')" title="Click to view full-resolution ad asset">
           <img class="media-preview-img" id="img-el-${obj.id}" 
                src="${escHtml(resolvedUrl)}" 
                alt="${escHtml(obj.title)}" 
                loading="eager"
                style="${hasImage ? 'display:block;' : 'display:none;'}"
-               onerror="AssimilisWorld.onImagePreviewError('${obj.id}')">
+               onerror="AssimilisWorld.onImagePreviewError('${jsStr(obj.id)}')">
           <canvas class="media-preview-canvas" id="img-cv-${obj.id}" style="${hasImage ? 'display:none;' : 'display:block;'}"></canvas>
         </div>
 
         <div style="display:flex;gap:6px;align-items:center">
-          <select class="ppu-select" style="flex:1" onchange="AssimilisWorld.setImageStyle('${obj.id}', this.value)">
+          <select class="ppu-select" style="flex:1" onchange="AssimilisWorld.setImageStyle('${jsStr(obj.id)}', this.value)">
             <option value="photorealistic" ${obj.style === 'photorealistic' ? 'selected' : ''}>Photorealistic Commercial</option>
             <option value="spiderverse" ${obj.style === 'spiderverse' ? 'selected' : ''}>Spider-Verse Comic Halftone</option>
             <option value="cyberpunk" ${obj.style === 'cyberpunk' ? 'selected' : ''}>Cyberpunk Neon Noir</option>
             <option value="cinematic" ${obj.style === 'cinematic' ? 'selected' : ''}>Cinematic Studio Lighting</option>
             <option value="minimalist" ${obj.style === 'minimalist' ? 'selected' : ''}>Minimalist Tech Matte</option>
           </select>
-          <button class="fanout-btn primary" onclick="AssimilisWorld.generateImageOnNode('${obj.id}')">Generate</button>
-          <button class="fanout-btn" onclick="AssimilisWorld.downloadImageNode('${obj.id}')" title="Download PNG" aria-label="Download PNG">${svgIcon('down', 14)}</button>
+          <button class="fanout-btn primary" id="img-gen-${obj.id}" ${imageGenBusy.has(obj.id) ? 'disabled' : ''} onclick="AssimilisWorld.generateImageOnNode('${jsStr(obj.id)}')">${imageGenBusy.has(obj.id) ? 'Making…' : 'Generate'}</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.downloadImageNode('${jsStr(obj.id)}')" title="Download PNG" aria-label="Download PNG">${svgIcon('down', 14)}</button>
         </div>
 
-        <textarea class="ppu-reg-input" style="min-height:44px" placeholder="Enter image prompt or pipe from Fan-Out / PPU..." onchange="AssimilisWorld.setImagePrompt('${obj.id}', this.value)">${escHtml(obj.prompt || '')}</textarea>
+        <textarea class="ppu-reg-input" style="min-height:44px" placeholder="Enter image prompt or pipe from Fan-Out / PPU..." onchange="AssimilisWorld.setImagePrompt('${jsStr(obj.id)}', this.value)">${escHtml(obj.prompt || '')}</textarea>
       </div>
     `;
   }
@@ -12931,9 +16655,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     saveWorld();
   }
 
-  function generateImageOnNode(objId) {
-    const obj = getObject(objId);
-    if (!obj) return;
+  // Generate makes a real image through the studio (the agent's own image backend, /api/world/studio). With no image
+  // model set up on this server it draws a sketch instead, and says so. Agent edits only ever get the sketch: the
+  // agent makes real images with its own tool.
+  function sketchImageOnNode(obj) {
     obj.seed = Math.floor(Math.random() * 999999);
     obj.imageUrl = '';
     obj.src = '';
@@ -12941,7 +16666,40 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (imgEl) imgEl.style.display = 'none';
     updateImageDom(obj);
     saveWorld();
-    toast(`Generated ${obj.aspect} (${obj.style}) Image Asset`);
+  }
+  const imageGenBusy = new Set();        // in this page only: never saved with the canvas
+  async function generateImageOnNode(objId, opts) {
+    const obj = getObject(objId);
+    if (!obj || imageGenBusy.has(obj.id)) return;
+    if (opts && opts.sketchOnly) { sketchImageOnNode(obj); return; }
+    const prompt = String(getPortInputData(obj.id, 'prompt') || obj.prompt || '').trim();
+    await studioLoad();
+    if (!studioState || !studioState.image || !prompt) {
+      sketchImageOnNode(obj);
+      toast(!prompt ? 'A sketch: write what to make, then Generate' : 'A sketch: no image model is set up on this server (Open Higgsfield · assimilated says how)');
+      return;
+    }
+    imageGenBusy.add(obj.id);
+    imageBusy(obj, true);
+    try {
+      const style = obj.style && STUDIO_STYLE[obj.style] ? ', ' + STUDIO_STYLE[obj.style] : '';
+      const r = await assimilisApi('/api/world/studio', { op: 'image', prompt: prompt + style, aspect: obj.aspect || '1:1' });
+      obj.imageUrl = r.run.url;
+      obj.src = obj.imageUrl;
+      studioRuns.unshift(r.run);
+      toast(`Made the image (${Math.round((r.run.ms || 0) / 1000)} s)`);
+    } catch (e) {
+      toast(e.message || String(e));
+    } finally {
+      imageGenBusy.delete(obj.id);
+      imageBusy(obj, false);
+      updateImageDom(obj);
+      saveWorld();
+    }
+  }
+  // Generate shows it's working without a redraw of the object (what's typed in it stays).
+  function imageBusy(obj, on) {
+    document.querySelectorAll(`[id="img-gen-${obj.id}"]`).forEach((b) => { b.disabled = !!on; b.textContent = on ? 'Making…' : 'Generate'; });
   }
 
   function downloadImageNode(objId) {
@@ -13121,23 +16879,23 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <canvas class="audio-waveform-canvas" id="audio-cv-${obj.id}"></canvas>
 
         <div class="audio-controls-row">
-          <button class="audio-play-btn" id="audio-btn-${obj.id}" onclick="AssimilisWorld.toggleAudioPlayback('${obj.id}')" title="Play/Stop Audio Synthesis">
+          <button class="audio-play-btn" id="audio-btn-${obj.id}" onclick="AssimilisWorld.toggleAudioPlayback('${jsStr(obj.id)}')" title="Play/Stop Audio Synthesis">
             ${obj.isPlaying ? '⏹' : '▶'}
           </button>
           <div style="display:flex;flex-direction:column;gap:2px;flex:1">
             <span style="font-size:11px;font-weight:800;color:var(--text)">${escHtml(obj.genre?.toUpperCase() || 'SYNTHWAVE')} AUDIO SYNTH</span>
             <span style="font-size:9.5px;color:var(--muted)">${obj.bpm || 84} BPM · Web Audio Polyphonic Harmonics</span>
           </div>
-          <select class="ppu-select" onchange="AssimilisWorld.setAudioGenre('${obj.id}', this.value)">
+          <select class="ppu-select" onchange="AssimilisWorld.setAudioGenre('${jsStr(obj.id)}', this.value)">
             <option value="synthwave" ${obj.genre === 'synthwave' ? 'selected' : ''}>Synthwave</option>
             <option value="lofi" ${obj.genre === 'lofi' ? 'selected' : ''}>Lo-Fi Chill</option>
             <option value="ambient" ${obj.genre === 'ambient' ? 'selected' : ''}>Ambient Drone</option>
             <option value="reggae" ${obj.genre === 'reggae' ? 'selected' : ''}>Dub Reggae</option>
           </select>
-          <button class="fanout-btn" onclick="AssimilisWorld.exportAudioPrompt('${obj.id}')" title="Export Suno / AI Audio Brief">Suno ↗</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.exportAudioPrompt('${jsStr(obj.id)}')" title="Export Suno / AI Audio Brief">Suno ↗</button>
         </div>
 
-        <textarea class="ppu-reg-input" style="min-height:36px" placeholder="Lyrics, speech, or audio cue..." onchange="AssimilisWorld.setAudioPrompt('${obj.id}', this.value)">${escHtml(obj.prompt || '')}</textarea>
+        <textarea class="ppu-reg-input" style="min-height:36px" placeholder="Lyrics, speech, or audio cue..." onchange="AssimilisWorld.setAudioPrompt('${jsStr(obj.id)}', this.value)">${escHtml(obj.prompt || '')}</textarea>
       </div>
     `;
   }
@@ -13272,21 +17030,21 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <canvas class="video-canvas-stage" id="video-cv-${obj.id}"></canvas>
 
         <div class="audio-controls-row">
-          <button class="audio-play-btn" id="video-btn-${obj.id}" onclick="AssimilisWorld.toggleVideoPlayback('${obj.id}')" title="Play/Pause Motion Preview">
+          <button class="audio-play-btn" id="video-btn-${obj.id}" onclick="AssimilisWorld.toggleVideoPlayback('${jsStr(obj.id)}')" title="Play/Pause Motion Preview">
             ${obj.isPlaying ? '⏸' : '▶'}
           </button>
           <div style="display:flex;flex-direction:column;gap:2px;flex:1">
             <span style="font-size:11px;font-weight:800;color:var(--text)">60FPS MOTION COMPOSITOR</span>
             <span style="font-size:9.5px;color:var(--muted)">HTML5 Canvas Hardware Accelerated Pipeline</span>
           </div>
-          <select class="ppu-select" onchange="AssimilisWorld.setVideoFps('${obj.id}', this.value)">
+          <select class="ppu-select" onchange="AssimilisWorld.setVideoFps('${jsStr(obj.id)}', this.value)">
             <option value="60" ${obj.fps == 60 ? 'selected' : ''}>60 FPS</option>
             <option value="30" ${obj.fps == 30 ? 'selected' : ''}>30 FPS</option>
             <option value="24" ${obj.fps == 24 ? 'selected' : ''}>24 FPS</option>
           </select>
         </div>
 
-        <textarea class="ppu-reg-input" style="min-height:36px" placeholder="Motion prompt (camera pan, orbit, speed)..." onchange="AssimilisWorld.setVideoPrompt('${obj.id}', this.value)">${escHtml(obj.motionPrompt || '')}</textarea>
+        <textarea class="ppu-reg-input" style="min-height:36px" placeholder="Motion prompt (camera pan, orbit, speed)..." onchange="AssimilisWorld.setVideoPrompt('${jsStr(obj.id)}', this.value)">${escHtml(obj.motionPrompt || '')}</textarea>
       </div>
     `;
   }
@@ -13365,18 +17123,18 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return `
       <div class="media-doc-shell" id="doc-shell-${obj.id}">
         <div class="media-aspect-bar">
-          <select class="ppu-select" style="flex:1" onchange="AssimilisWorld.setDocType('${obj.id}', this.value)">
+          <select class="ppu-select" style="flex:1" onchange="AssimilisWorld.setDocType('${jsStr(obj.id)}', this.value)">
             <option value="pitch-deck" ${obj.docType === 'pitch-deck' ? 'selected' : ''}>Pitch Deck Slide Deck (DeckCraft)</option>
             <option value="whitepaper" ${obj.docType === 'whitepaper' ? 'selected' : ''}>Technical Whitepaper (WordCraft)</option>
             <option value="exec-brief" ${obj.docType === 'exec-brief' ? 'selected' : ''}>Executive Brief</option>
             <option value="datasheet" ${obj.docType === 'datasheet' ? 'selected' : ''}>Financial Datasheet (GridCraft)</option>
           </select>
-          <button class="fanout-btn primary" onclick="AssimilisWorld.compileDocContent('${obj.id}')">Compile</button>
-          <button class="fanout-btn" onclick="AssimilisWorld.exportDocMarkdown('${obj.id}')">Copy MD</button>
+          <button class="fanout-btn primary" onclick="AssimilisWorld.compileDocContent('${jsStr(obj.id)}')">Compile</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.exportDocMarkdown('${jsStr(obj.id)}')">Copy MD</button>
         </div>
 
         <div style="display:flex;gap:6px;flex:1;min-height:120px">
-          <textarea class="ppu-reg-input" style="flex:1;min-height:120px;font-family:monospace" placeholder="Outline / sections..." onchange="AssimilisWorld.setDocOutline('${obj.id}', this.value)">${escHtml(obj.outline || '')}</textarea>
+          <textarea class="ppu-reg-input" style="flex:1;min-height:120px;font-family:monospace" placeholder="Outline / sections..." onchange="AssimilisWorld.setDocOutline('${jsStr(obj.id)}', this.value)">${escHtml(obj.outline || '')}</textarea>
           <div class="ppu-result-box" style="flex:1;min-height:120px;max-height:none" id="doc-preview-${obj.id}">${escHtml(obj.markdownOutput || '(Click Compile to synthesize outline and wired data tables)')}</div>
         </div>
       </div>
@@ -13452,11 +17210,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     return `
       <div class="eden-graph-shell" id="eden-shell-${obj.id}">
-        <input class="eden-search-input" type="text" placeholder="Search Eden Skills, Memory & Provenance..." value="${escHtml(obj.searchQuery || '')}" oninput="AssimilisWorld.filterEdenNodes('${obj.id}', this.value)">
+        <input class="eden-search-input" type="text" placeholder="Search Eden Skills, Memory & Provenance..." value="${escHtml(obj.searchQuery || '')}" oninput="AssimilisWorld.filterEdenNodes('${jsStr(obj.id)}', this.value)">
 
         <div class="eden-nodes-grid" id="eden-grid-${obj.id}">
           ${filtered.map((s) => `
-            <div class="eden-node-card" onclick="AssimilisWorld.spawnEdenSkillToCanvas('${obj.id}', '${s.key}')" title="Click to spawn ${escHtml(s.title)} as an active canvas Note">
+            <div class="eden-node-card" onclick="AssimilisWorld.spawnEdenSkillToCanvas('${jsStr(obj.id)}', '${jsStr(s.key)}')" title="Click to spawn ${escHtml(s.title)} as an active canvas Note">
               <div class="eden-node-card-head">
                 <span class="eden-node-title">${escHtml(s.title)}</span>
                 <span class="eden-node-badge">${escHtml(s.badge)}</span>
@@ -13521,7 +17279,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <div class="proc-bus-shell" id="proc-shell-${obj.id}">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <span style="font-size:11px;font-weight:800;color:var(--text);text-transform:uppercase">Server health (live)</span>
-          <button class="fanout-btn" onclick="AssimilisWorld.refreshProcessBus('${obj.id}')">Refresh</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.refreshProcessBus('${jsStr(obj.id)}')">Refresh</button>
         </div>
         ${rows}
       </div>
@@ -13575,7 +17333,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <div class="vault-shell" id="vault-shell-${obj.id}">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <span style="font-size:11px;font-weight:800;color:var(--warn);text-transform:uppercase">Tenant isolation: ${escHtml(obj.auditStatus || 'NOT CHECKED')}</span>
-          <button class="fanout-btn" onclick="AssimilisWorld.auditVaultBoundaries('${obj.id}')">Run Audit</button>
+          <button class="fanout-btn" onclick="AssimilisWorld.auditVaultBoundaries('${jsStr(obj.id)}')">Run Audit</button>
         </div>
 
         <div class="vault-scope-card">
@@ -13626,22 +17384,22 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="mcp-head-row">
           <div class="mcp-status-pill ${statusClass}">${statusText}</div>
           <div class="aw-spacer"></div>
-          <button class="o-btn xs" onclick="AssimilisWorld.discoverMcpServers('${obj.id}')" title="Query Hermes MCP runtime for active servers and tools">Discover</button>
-          <button class="o-btn xs" onclick="AssimilisWorld.copyMcpResult('${obj.id}')" title="Copy result to clipboard">Copy</button>
-          <button class="o-btn xs go" onclick="AssimilisWorld.executeMcp('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Run Tool</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.discoverMcpServers('${jsStr(obj.id)}')" title="Query Hermes MCP runtime for active servers and tools">Discover</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.copyMcpResult('${jsStr(obj.id)}')" title="Copy result to clipboard">Copy</button>
+          <button class="o-btn xs go" onclick="AssimilisWorld.executeMcp('${jsStr(obj.id)}')" ${isRunning ? 'disabled' : ''}>▶ Run Tool</button>
         </div>
 
         <div class="mcp-fields-grid">
           <div class="mcp-field">
             <label class="mcp-label">MCP Server</label>
-            <input type="text" class="mcp-input" value="${escHtml(obj.server || '')}" placeholder="e.g. github, filesystem" oninput="AssimilisWorld.setMcpServer('${obj.id}', this.value)" list="mcp-servers-${obj.id}">
+            <input type="text" class="mcp-input" value="${escHtml(obj.server || '')}" placeholder="e.g. github, filesystem" oninput="AssimilisWorld.setMcpServer('${jsStr(obj.id)}', this.value)" list="mcp-servers-${obj.id}">
             <datalist id="mcp-servers-${obj.id}">
               ${servers.map((s) => `<option value="${escHtml(s)}">`).join('')}
             </datalist>
           </div>
           <div class="mcp-field">
             <label class="mcp-label">Tool Name</label>
-            <input type="text" class="mcp-input" value="${escHtml(obj.tool || '')}" placeholder="e.g. list_issues" oninput="AssimilisWorld.setMcpTool('${obj.id}', this.value)" list="mcp-tools-${obj.id}">
+            <input type="text" class="mcp-input" value="${escHtml(obj.tool || '')}" placeholder="e.g. list_issues" oninput="AssimilisWorld.setMcpTool('${jsStr(obj.id)}', this.value)" list="mcp-tools-${obj.id}">
             <datalist id="mcp-tools-${obj.id}">
               ${tools.map((t) => `<option value="${escHtml(t)}">`).join('')}
             </datalist>
@@ -13650,7 +17408,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
         <div class="mcp-args-box">
           <div class="mcp-section-hdr">Arguments (JSON Payload)</div>
-          <textarea class="mcp-textarea" rows="4" placeholder='{\\n  "owner": "shakirrussell",\\n  "repo": "assimilis"\\n}' oninput="AssimilisWorld.setMcpArgs('${obj.id}', this.value)">${escHtml(obj.arguments || '')}</textarea>
+          <textarea class="mcp-textarea" rows="4" placeholder='{\\n  "owner": "shakirrussell",\\n  "repo": "assimilis"\\n}' oninput="AssimilisWorld.setMcpArgs('${jsStr(obj.id)}', this.value)">${escHtml(obj.arguments || '')}</textarea>
         </div>
 
         <div class="mcp-result-box">
@@ -13859,22 +17617,22 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return `
       <div class="arci-shell">
         <div class="o-toolbar">
-          <select onchange="AssimilisWorld.arciSet('${obj.id}','language',this.value)" title="Language">${langOpts}</select>
+          <select onchange="AssimilisWorld.arciSet('${jsStr(obj.id)}','language',this.value)" title="Language">${langOpts}</select>
           <span class="arci-status s-${obj.busy ? 'running' : (lr ? lr.status : 'idle')}">${escHtml(statusText)}</span>
           <span class="aw-spacer"></span>
-          <button class="o-btn go" ${obj.busy ? 'disabled' : ''} onclick="AssimilisWorld.runFromHere('${obj.id}')">${svgIcon('play', 13)}Run</button>
+          <button class="o-btn go" ${obj.busy ? 'disabled' : ''} onclick="AssimilisWorld.runFromHere('${jsStr(obj.id)}')">${svgIcon('play', 13)}Run</button>
         </div>
         <div class="arci-params">
           <div class="o-label">Parameters <span class="o-muted">(each is an input port; the program reads them as JSON)</span></div>
           ${(obj.params || []).map((p, i) => `
             <div class="arci-param">
-              <input class="o-input" value="${escHtml(p.name)}" placeholder="name" onchange="AssimilisWorld.arciParam('${obj.id}',${i},'name',this.value)" aria-label="Parameter name">
-              <input class="o-input" value="${escHtml(p.value)}" placeholder="value when nothing is wired" onchange="AssimilisWorld.arciParam('${obj.id}',${i},'value',this.value)" aria-label="Value for ${escHtml(p.name)}">
-              <button class="obj-head-btn danger" title="Remove parameter" onclick="AssimilisWorld.arciParam('${obj.id}',${i},'remove')">${svgIcon('close', 13)}</button>
+              <input class="o-input" value="${escHtml(p.name)}" placeholder="name" onchange="AssimilisWorld.arciParam('${jsStr(obj.id)}',${i},'name',this.value)" aria-label="Parameter name">
+              <input class="o-input" value="${escHtml(p.value)}" placeholder="value when nothing is wired" onchange="AssimilisWorld.arciParam('${jsStr(obj.id)}',${i},'value',this.value)" aria-label="Value for ${escHtml(p.name)}">
+              <button class="obj-head-btn danger" title="Remove parameter" onclick="AssimilisWorld.arciParam('${jsStr(obj.id)}',${i},'remove')">${svgIcon('close', 13)}</button>
             </div>`).join('')}
-          <button class="o-btn" onclick="AssimilisWorld.arciParam('${obj.id}',-1,'add')">${svgIcon('plus', 13)}Add parameter</button>
+          <button class="o-btn" onclick="AssimilisWorld.arciParam('${jsStr(obj.id)}',-1,'add')">${svgIcon('plus', 13)}Add parameter</button>
         </div>
-        <textarea class="arci-code" spellcheck="false" onchange="AssimilisWorld.arciSet('${obj.id}','code',this.value)" onkeydown="if(event.key==='Tab'){event.preventDefault();const t=this,s=t.selectionStart;t.value=t.value.slice(0,s)+'  '+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+2;}" aria-label="Program code">${escHtml(obj.code || '')}</textarea>
+        <textarea class="arci-code" spellcheck="false" onchange="AssimilisWorld.arciSet('${jsStr(obj.id)}','code',this.value)" onkeydown="if(event.key==='Tab'){event.preventDefault();const t=this,s=t.selectionStart;t.value=t.value.slice(0,s)+'  '+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+2;}" aria-label="Program code">${escHtml(obj.code || '')}</textarea>
         <div class="arci-out">
           ${lr && lr.error ? `<div class="arci-err">${escHtml(lr.error)}</div>` : ''}
           ${lr && lr.stdout ? `<pre class="arci-stdout">${escHtml(lr.stdout)}</pre>` : ''}
@@ -13884,8 +17642,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="arci-wf">
           <input class="o-input" id="arci-wfname-${obj.id}" value="${escHtml(obj.workflowName || '')}" placeholder="Workflow name" aria-label="Workflow name">
           <select id="arci-wfmem-${obj.id}" title="Memory to save into">${mpus.length ? mpus.map((m) => `<option value="${m.id}">${escHtml(m.title)}</option>`).join('') : '<option value="">Add an MPU to save workflows</option>'}</select>
-          <button class="o-btn" ${mpus.length ? '' : 'disabled'} onclick="AssimilisWorld.arciSaveWorkflow('${obj.id}')">Save as workflow</button>
-          <button class="o-btn" ${mpus.length ? '' : 'disabled'} onclick="AssimilisWorld.arciLoadMenu('${obj.id}', event)">Load…</button>
+          <button class="o-btn" ${mpus.length ? '' : 'disabled'} onclick="AssimilisWorld.arciSaveWorkflow('${jsStr(obj.id)}')">Save as workflow</button>
+          <button class="o-btn" ${mpus.length ? '' : 'disabled'} onclick="AssimilisWorld.arciLoadMenu('${jsStr(obj.id)}', event)">Load…</button>
         </div>
       </div>`;
   }
@@ -13934,7 +17692,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     window.__arciWorkflows = found;
     const btn = ev && ev.target ? ev.target.closest('button') : document.getElementById('dom-' + objId);
     openFixedMenu(btn, found.length
-      ? `<div class="aw-menu-label">Saved workflows</div>` + found.map((f, i) => `<button onclick="AssimilisWorld.arciLoad('${objId}', ${i})"><span class="ico">${svgIcon('terminal', 16)}</span><div><strong>${escHtml(f.wf.workflow)}</strong><span class="sub">${escHtml(f.wf.language)} · ${(f.wf.params || []).map((p) => escHtml(p.name)).join(', ') || 'no parameters'} · in ${escHtml(f.from)}</span></div></button>`).join('')
+      ? `<div class="aw-menu-label">Saved workflows</div>` + found.map((f, i) => `<button onclick="AssimilisWorld.arciLoad('${jsStr(objId)}', ${i})"><span class="ico">${svgIcon('terminal', 16)}</span><div><strong>${escHtml(f.wf.workflow)}</strong><span class="sub">${escHtml(f.wf.language)} · ${(f.wf.params || []).map((p) => escHtml(p.name)).join(', ') || 'no parameters'} · in ${escHtml(f.from)}</span></div></button>`).join('')
       : `<div class="aw-menu-label">No saved workflows yet</div><div class="o-muted" style="padding:6px 10px">Write a program that works, then Save as workflow.</div>`);
   }
 
@@ -14062,10 +17820,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           : `<div class="o-muted">No calls yet. Wire memory, notes or data into CONTEXT and this TPU into an AI Brain; each message then sends only what is relevant.</div>`}
         </div>
         <div class="tpu-grid">
-          <label>Budget<span class="tpu-budget"><input type="range" min="200" max="8000" step="100" value="${obj.budget}" oninput="this.nextElementSibling.textContent=this.value" onchange="AssimilisWorld.tpuSet('${obj.id}','budget',this.value)"><output>${obj.budget}</output><span class="o-muted">tokens</span></span></label>
-          <label>Keep<select onchange="AssimilisWorld.tpuSet('${obj.id}','strategy',this.value)">${stratOpts}</select></label>
-          <label>Model for the AI it feeds<input class="o-input" type="text" value="${escHtml(obj.model || '')}" placeholder="default model" onchange="AssimilisWorld.tpuSet('${obj.id}','model',this.value)"></label>
-          <label>Question for flows<input class="o-input" type="text" value="${escHtml(obj.query || '')}" placeholder="used when nothing is wired into QUERY" onchange="AssimilisWorld.tpuSet('${obj.id}','query',this.value)"></label>
+          <label>Budget<span class="tpu-budget"><input type="range" min="200" max="8000" step="100" value="${obj.budget}" oninput="this.nextElementSibling.textContent=this.value" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','budget',this.value)"><output>${obj.budget}</output><span class="o-muted">tokens</span></span></label>
+          <label>Keep<select onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','strategy',this.value)">${stratOpts}</select></label>
+          <label>Model for the AI it feeds<input class="o-input" type="text" value="${escHtml(obj.model || '')}" placeholder="default model" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','model',this.value)"></label>
+          <label>Question for flows<input class="o-input" type="text" value="${escHtml(obj.query || '')}" placeholder="used when nothing is wired into QUERY" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','query',this.value)"></label>
         </div>
         <div class="tpu-sources">${sources.length ? sources.map((s2) => `<span class="o-chip">${typeIcon(s2.type, 12)}${escHtml(s2.title)}</span>`).join('') : '<span class="o-muted">Nothing wired into CONTEXT yet.</span>'}</div>
         ${obj.output ? `<details class="tpu-preview"><summary>What was sent last time (${estTokens(obj.output).toLocaleString()} tokens)</summary><pre>${escHtml(obj.output)}</pre></details>` : ''}
@@ -14111,17 +17869,17 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           ${(e.tags || []).map((t) => `<span class="mpu-tag">${escHtml(t)}</span>`).join('')}
           <span class="o-muted">${escHtml(timeAgo(e.created))}${e.source ? ' · ' + escHtml(e.source) : ''}</span>
           <span class="aw-spacer"></span>
-          <button class="obj-head-btn${e.pinned ? ' on' : ''}" title="${e.pinned ? 'Unpin' : 'Pin: always ranked first'}" onclick="AssimilisWorld.mpuPin('${obj.id}','${e.id}',${!e.pinned})">${svgIcon('pin', 13)}</button>
-          <button class="obj-head-btn danger" title="Forget" onclick="AssimilisWorld.mpuForget('${obj.id}','${e.id}')">${svgIcon('trash', 13)}</button>
+          <button class="obj-head-btn${e.pinned ? ' on' : ''}" title="${e.pinned ? 'Unpin' : 'Pin: always ranked first'}" onclick="AssimilisWorld.mpuPin('${jsStr(obj.id)}','${jsStr(e.id)}',${!e.pinned})">${svgIcon('pin', 13)}</button>
+          <button class="obj-head-btn danger" title="Forget" onclick="AssimilisWorld.mpuForget('${jsStr(obj.id)}','${jsStr(e.id)}')">${svgIcon('trash', 13)}</button>
         </div>
       </div>`).join('');
     return `
       <div class="mpu-shell">
         <div class="o-toolbar">
           <span class="mpu-search">${svgIcon('search', 14)}<input class="o-input" type="text" placeholder="Search memory" value="${escHtml(obj.query || '')}"
-            onkeydown="if(event.key==='Enter'){AssimilisWorld.mpuSearch('${obj.id}', this.value)}"></span>
-          <select onchange="AssimilisWorld.mpuSetFilter('${obj.id}', this.value)" title="Kind of memory">${kindOpts}</select>
-          <label class="mpu-recall" title="When on, every conversation in the prompt bar can recall from this memory"><input type="checkbox" ${obj.recall ? 'checked' : ''} onchange="AssimilisWorld.mpuSetRecall('${obj.id}', this.checked)">Use in chats</label>
+            onkeydown="if(event.key==='Enter'){AssimilisWorld.mpuSearch('${jsStr(obj.id)}', this.value)}"></span>
+          <select onchange="AssimilisWorld.mpuSetFilter('${jsStr(obj.id)}', this.value)" title="Kind of memory">${kindOpts}</select>
+          <label class="mpu-recall" title="When on, every conversation in the prompt bar can recall from this memory"><input type="checkbox" ${obj.recall ? 'checked' : ''} onchange="AssimilisWorld.mpuSetRecall('${jsStr(obj.id)}', this.checked)">Use in chats</label>
         </div>
         <div class="o-scroll mpu-list">${obj.error ? `<div class="mpu-error">${escHtml(obj.error)}</div>` : ''}${rows || (obj.status === 'loading' ? loadingHtml() : '') || `<div class="mpu-empty">${(obj.query ? 'Nothing matches.' : 'No memories yet. Add one below, or wire text into WRITE and trigger.')}</div>`}</div>
         <div class="mpu-add">
@@ -14129,7 +17887,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="mpu-add-row">
             <select id="mpu-kind-${obj.id}" title="Kind of memory">${writeOpts}</select>
             <span class="aw-spacer"></span>
-            <button class="o-btn go" onclick="AssimilisWorld.mpuAdd('${obj.id}')">Remember</button>
+            <button class="o-btn go" onclick="AssimilisWorld.mpuAdd('${jsStr(obj.id)}')">Remember</button>
           </div>
         </div>
         <div class="o-foot">${st.count != null ? `${st.count} memories · about ${Math.ceil((st.chars || 0) / 4).toLocaleString()} tokens if all were sent` : 'Memory on this Assimilis server'}</div>
@@ -14210,26 +17968,26 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return `
       <div class="api-shell" id="api-shell-${obj.id}">
         <div class="api-head-row">
-          <select class="api-method-select" onchange="AssimilisWorld.setApiMethod('${obj.id}', this.value)">
+          <select class="api-method-select" onchange="AssimilisWorld.setApiMethod('${jsStr(obj.id)}', this.value)">
             ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].map((m) => `<option value="${m}" ${obj.method === m ? 'selected' : ''}>${m}</option>`).join('')}
           </select>
-          <input type="text" class="api-url-input" value="${escHtml(obj.endpoint || '')}" placeholder="https://api.example.com/data" oninput="AssimilisWorld.setApiEndpoint('${obj.id}', this.value)">
-          <button class="o-btn xs go" onclick="AssimilisWorld.executeApi('${obj.id}')" ${isRunning ? 'disabled' : ''}>▶ Send</button>
+          <input type="text" class="api-url-input" value="${escHtml(obj.endpoint || '')}" placeholder="https://api.example.com/data" oninput="AssimilisWorld.setApiEndpoint('${jsStr(obj.id)}', this.value)">
+          <button class="o-btn xs go" onclick="AssimilisWorld.executeApi('${jsStr(obj.id)}')" ${isRunning ? 'disabled' : ''}>▶ Send</button>
         </div>
 
         <div class="api-status-bar">
           <span class="api-status-pill ${statusClass}">${statusText}</span>
           <div class="aw-spacer"></div>
-          <button class="o-btn xs" onclick="AssimilisWorld.toggleApiDetails('${obj.id}')">${obj.showDetails ? 'Hide Options' : 'Headers &amp; Body'}</button>
-          <button class="o-btn xs" onclick="AssimilisWorld.copyApiResponse('${obj.id}')" title="Copy response data to clipboard">Copy</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.toggleApiDetails('${jsStr(obj.id)}')">${obj.showDetails ? 'Hide Options' : 'Headers &amp; Body'}</button>
+          <button class="o-btn xs" onclick="AssimilisWorld.copyApiResponse('${jsStr(obj.id)}')" title="Copy response data to clipboard">Copy</button>
         </div>
 
         <div class="api-details-panel ${obj.showDetails ? 'open' : ''}" id="api-details-${obj.id}">
           <div class="api-section-hdr">Request Headers (JSON)</div>
-          <textarea class="api-textarea" rows="2" placeholder='{\\n  "Accept": "application/json"\\n}' oninput="AssimilisWorld.setApiHeaders('${obj.id}', this.value)">${escHtml(obj.headers || '')}</textarea>
+          <textarea class="api-textarea" rows="2" placeholder='{\\n  "Accept": "application/json"\\n}' oninput="AssimilisWorld.setApiHeaders('${jsStr(obj.id)}', this.value)">${escHtml(obj.headers || '')}</textarea>
           ${['POST', 'PUT', 'PATCH', 'DELETE'].includes(obj.method) ? `
             <div class="api-section-hdr" style="margin-top:6px;">Request Body (JSON / Text)</div>
-            <textarea class="api-textarea" rows="3" placeholder='{"query": "data"}' oninput="AssimilisWorld.setApiBody('${obj.id}', this.value)">${escHtml(obj.reqBody || '')}</textarea>
+            <textarea class="api-textarea" rows="3" placeholder='{"query": "data"}' oninput="AssimilisWorld.setApiBody('${jsStr(obj.id)}', this.value)">${escHtml(obj.reqBody || '')}</textarea>
           ` : ''}
         </div>
 
@@ -14368,21 +18126,21 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <span class="o-chip" id="ai-sess-${obj.id}" title="Session ID">${obj.sessionId ? '<span class="o-live"></span>' + escHtml(obj.sessionId.slice(0, 14)) : 'Assimilis Agent'}</span>
         ${modelTag ? `<span class="o-chip" id="ai-model-${obj.id}" title="Active model">${escHtml(modelTag)}</span>` : `<span class="o-chip" id="ai-model-${obj.id}" style="display:none"></span>`}
         <div class="aw-spacer"></div>
-        <button class="o-btn" onclick="AssimilisWorld.newAiSession('${obj.id}')" title="Start Fresh Assimilis Chat Session">＋ New Chat</button>
-        <button class="o-btn" onclick="AssimilisWorld.openInMainChat('${obj.id}')" title="Open this conversation in main Assimilis Chat">↗ Main Chat</button>
+        <button class="o-btn" onclick="AssimilisWorld.newAiSession('${jsStr(obj.id)}')" title="Start Fresh Assimilis Chat Session">＋ New Chat</button>
+        <button class="o-btn" onclick="AssimilisWorld.openInMainChat('${jsStr(obj.id)}')" title="Open this conversation in main Assimilis Chat">↗ Main Chat</button>
       </div>
       <div class="ai-ctx" id="ai-ctx-${obj.id}">${chips}</div>
       <div class="ai-log" id="ai-log-${obj.id}"></div>
       <div class="aw-cmd-files ai-cmd-files hidden" id="ai-files-${obj.id}"></div>
       <div class="ai-compose">
-        <label class="ai-attach-btn" title="Attach image or file" aria-label="Attach image or file">${svgIcon('clip', 14)}<input type="file" multiple hidden onchange="AssimilisWorld.stageAiFiles('${obj.id}', this)"></label>
+        <label class="ai-attach-btn" title="Attach image or file" aria-label="Attach image or file">${svgIcon('clip', 14)}<input type="file" multiple hidden onchange="AssimilisWorld.stageAiFiles('${jsStr(obj.id)}', this)"></label>
         <textarea id="ai-input-${obj.id}" rows="1" placeholder="Talk naturally to Assimilis (wired objects are attached automatically)…"
-          oninput="AssimilisWorld.onAiDraft('${obj.id}', this)"
-          onpaste="AssimilisWorld.onAiPaste('${obj.id}', event)"
-          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();AssimilisWorld.sendAi('${obj.id}');}"></textarea>
+          oninput="AssimilisWorld.onAiDraft('${jsStr(obj.id)}', this)"
+          onpaste="AssimilisWorld.onAiPaste('${jsStr(obj.id)}', event)"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();AssimilisWorld.sendAi('${jsStr(obj.id)}');}"></textarea>
         ${obj.busy
-          ? `<button class="stop" onclick="AssimilisWorld.stopAi('${obj.id}')" title="Stop Generation">⏹</button>`
-          : `<button onclick="AssimilisWorld.sendAi('${obj.id}')" title="Send Message">Send ↵</button>`}
+          ? `<button class="stop" onclick="AssimilisWorld.stopAi('${jsStr(obj.id)}')" title="Stop Generation">⏹</button>`
+          : `<button onclick="AssimilisWorld.sendAi('${jsStr(obj.id)}')" title="Send Message">Send ↵</button>`}
       </div>
     `;
   }
@@ -14405,12 +18163,15 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           const attsHtml = atts.length ? `<div class="ai-msg-atts">${atts.map((a) => {
             if (a && a.is_image && sid && a.name) {
               const src = apiRoot() + 'api/file/raw?session_id=' + encodeURIComponent(sid) + '&path=' + encodeURIComponent(a.name);
-              return `<button type="button" class="ai-msg-img-btn" title="Click to preview ${escHtml(a.name)}" onclick="AssimilisWorld.previewImageUrl('${escHtml(src)}','${escHtml(a.name)}')"><img class="ai-msg-img" src="${escHtml(src)}" alt="${escHtml(a.name)}" loading="lazy"></button>`;
+              return `<button type="button" class="ai-msg-img-btn" title="Click to preview ${escHtml(a.name)}" onclick="AssimilisWorld.previewImageUrl('${jsStr(src)}','${jsStr(a.name)}')"><img class="ai-msg-img" src="${escHtml(src)}" alt="${escHtml(a.name)}" loading="lazy"></button>`;
             }
             return `<span class="ai-msg-file">${svgIcon('note', 12)}${escHtml((a && a.name) || 'file')}</span>`;
           }).join('')}</div>` : '';
           const txt = (atts.length && m.content === 'Here are some files.') ? '' : escHtml(m.content);
           html.push(`<div class="ai-msg user${m.steer ? ' steer' : ''}${m.clarify ? ' clarify' : ''}">${txt}${attsHtml}</div>`);
+        } else if (m.role === 'automation') {
+          const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: '', n: 0 };
+          html.push(`<div class="ai-msg automation" role="note"><div class="ai-auto-head">${svgIcon('history', 12)}<b>${escHtml(m.job || 'Automation')}</b><span>ran ${escHtml(roomWhen((Number(m.at) || 0) / 1000))}${m.status ? ' · ' + escHtml(m.status) : ''}</span></div>${m.content ? renderChatMarkdown(m.content, ctx) : '<span class="o-muted">No output was saved for this run.</span>'}</div>`);
         } else {
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
@@ -14425,8 +18186,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
               ${chatDecisionsHtml(m)}
               ${!m.streaming && m.content ? `
                 <div class="meta">
-                  <button onclick="AssimilisWorld.copyChatMessage('${aiObj.id}', ${idx})" title="Copy this reply">Copy</button>
-                  <button onclick="AssimilisWorld.spawnNoteFromAi('${aiObj.id}', ${idx})" title="Put this reply on the canvas as a Note">On canvas as a note</button>
+                  ${workedFor(m.ms) ? `<span class="ai-worked">Worked for ${workedFor(m.ms)}</span>` : ''}
+                  <button onclick="AssimilisWorld.copyChatMessage('${jsStr(aiObj.id)}', ${idx})" title="Copy this reply">Copy</button>
+                  <button onclick="AssimilisWorld.spawnNoteFromAi('${jsStr(aiObj.id)}', ${idx})" title="Put this reply on the canvas as a Note">On canvas as a note</button>
                 </div>
               ` : ''}
             </div>
@@ -14462,6 +18224,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         : `<span class="o-muted">Wire any object's ● OUT port to ● IN to auto-attach live context</span>`;
     }
     if (aiObj.isConversation) renderCommandPanel();
+    mainDashTouch();
     const logEl = document.getElementById('ai-log-' + aiObj.id);
     if (!logEl) return;
     logEl.innerHTML = aiLogHtml(aiObj, false);
@@ -14511,19 +18274,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     return `
       <div class="o-toolbar">
-        <select title="Book (Notebook)" onchange="AssimilisWorld.selectNoteBook('${obj.id}', this.value)">
+        <select title="Book (Notebook)" onchange="AssimilisWorld.selectNoteBook('${jsStr(obj.id)}', this.value)">
           ${obj.books.map((b) => `<option value="${b.id}" ${b.id === book.id ? 'selected' : ''}>${escHtml(b.title)}</option>`).join('')}
         </select>
-        <button class="o-btn" title="New Book" onclick="AssimilisWorld.addNoteBook('${obj.id}')">＋Book</button>
-        <select title="Section" onchange="AssimilisWorld.selectNoteSection('${obj.id}', this.value)">
+        <button class="o-btn" title="New Book" onclick="AssimilisWorld.addNoteBook('${jsStr(obj.id)}')">＋Book</button>
+        <select title="Section" onchange="AssimilisWorld.selectNoteSection('${jsStr(obj.id)}', this.value)">
           ${(book.sections || []).map((s) => `<option value="${s.id}" ${s.id === section.id ? 'selected' : ''}>${escHtml(s.title)}</option>`).join('')}
         </select>
-        <button class="o-btn" title="New Section" onclick="AssimilisWorld.addNoteSection('${obj.id}')">＋Sec</button>
-        <select title="Page" onchange="AssimilisWorld.selectNotePage('${obj.id}', this.value)">
+        <button class="o-btn" title="New Section" onclick="AssimilisWorld.addNoteSection('${jsStr(obj.id)}')">＋Sec</button>
+        <select title="Page" onchange="AssimilisWorld.selectNotePage('${jsStr(obj.id)}', this.value)">
           ${(section.pages || []).map((p) => `<option value="${p.id}" ${p.id === page.id ? 'selected' : ''}>${escHtml(p.title)}</option>`).join('')}
         </select>
-        <button class="o-btn" title="New Page" onclick="AssimilisWorld.addNotePage('${obj.id}')">＋Page</button>
-        <button class="o-btn" title="Rename Current Page" onclick="AssimilisWorld.renameNotePage('${obj.id}')">✎</button>
+        <button class="o-btn" title="New Page" onclick="AssimilisWorld.addNotePage('${jsStr(obj.id)}')">＋Page</button>
+        <button class="o-btn" title="Rename Current Page" onclick="AssimilisWorld.renameNotePage('${jsStr(obj.id)}')">✎</button>
         <div class="o-sep"></div>
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('formatBlock','H1')" title="Heading 1">H1</button>
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('formatBlock','H2')" title="Heading 2">H2</button>
@@ -14531,21 +18294,21 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('italic')" title="Italic"><i>I</i></button>
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('underline')" title="Underline"><u>U</u></button>
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('insertUnorderedList')" title="Bullet List">• List</button>
-        <button class="o-btn ${obj.showSetup ? 'on' : ''}" onclick="AssimilisWorld.toggleNoteSetup('${obj.id}')" title="Page size and surface">${escHtml(setup.size.toUpperCase())}</button>
+        <button class="o-btn ${obj.showSetup ? 'on' : ''}" onclick="AssimilisWorld.toggleNoteSetup('${jsStr(obj.id)}')" title="Page size and surface">${escHtml(setup.size.toUpperCase())}</button>
       </div>
       ${obj.showSetup ? `
         <div class="note-setup">
           <label>Paper Size</label>
-          <select onchange="AssimilisWorld.updateNoteSetup('${obj.id}','size',this.value)">
+          <select onchange="AssimilisWorld.updateNoteSetup('${jsStr(obj.id)}','size',this.value)">
             ${Object.entries(PAPER_SIZES).map(([k, v]) => `<option value="${k}" ${setup.size === k ? 'selected' : ''}>${escHtml(v.label)}</option>`).join('')}
           </select>
           <label>Orientation</label>
-          <select onchange="AssimilisWorld.updateNoteSetup('${obj.id}','orientation',this.value)">
+          <select onchange="AssimilisWorld.updateNoteSetup('${jsStr(obj.id)}','orientation',this.value)">
             <option value="portrait" ${setup.orientation === 'portrait' ? 'selected' : ''}>Portrait</option>
             <option value="landscape" ${setup.orientation === 'landscape' ? 'selected' : ''}>Landscape</option>
           </select>
           <label>Surface</label>
-          <select onchange="AssimilisWorld.updateNoteSetup('${obj.id}','surface',this.value)">
+          <select onchange="AssimilisWorld.updateNoteSetup('${jsStr(obj.id)}','surface',this.value)">
             ${['plain', 'ruled', 'grid', 'dots', 'blueprint', 'cartridge'].map((s) => `<option value="${s}" ${setup.surface === s ? 'selected' : ''}>${s}</option>`).join('')}
           </select>
         </div>
@@ -14555,7 +18318,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="note-paper surface-${escHtml(setup.surface)}"
                style="width:${rawW}px;min-height:${rawH}px;padding:${Number(setup.margin) || 36}px;transform:${paperTransform};">
             <div class="note-editor" contenteditable="true" data-placeholder="Start writing on ${escHtml(spec.label)}…"
-                 oninput="AssimilisWorld.onNoteInput('${obj.id}', this)">${page.content || ''}</div>
+                 oninput="AssimilisWorld.onNoteInput('${jsStr(obj.id)}', this)">${page.content || ''}</div>
           </div>
         </div>
       </div>
@@ -14567,12 +18330,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const { pipedCurves } = collectPipedGraphData(obj);
     return `
       <div class="o-toolbar">
-        <button class="o-btn go" onclick="AssimilisWorld.addGraphExpr('${obj.id}')">＋ f(x)</button>
+        <button class="o-btn go" onclick="AssimilisWorld.addGraphExpr('${jsStr(obj.id)}')">＋ f(x)</button>
         <span class="o-muted">Domain:</span>
-        <input type="number" style="width:54px" value="${obj.xMin}" onchange="AssimilisWorld.setGraphRange('${obj.id}','xMin',this.value)" title="x min">
+        <input type="number" style="width:54px" value="${obj.xMin}" onchange="AssimilisWorld.setGraphRange('${jsStr(obj.id)}','xMin',this.value)" title="x min">
         <span>to</span>
-        <input type="number" style="width:54px" value="${obj.xMax}" onchange="AssimilisWorld.setGraphRange('${obj.id}','xMax',this.value)" title="x max">
-        <button class="o-btn" onclick="AssimilisWorld.resetGraphRange('${obj.id}')" title="Reset Axes">Reset</button>
+        <input type="number" style="width:54px" value="${obj.xMax}" onchange="AssimilisWorld.setGraphRange('${jsStr(obj.id)}','xMax',this.value)" title="x max">
+        <button class="o-btn" onclick="AssimilisWorld.resetGraphRange('${jsStr(obj.id)}')" title="Reset Axes">Reset</button>
       </div>
       <div class="graph-exprs" id="graph-exprs-${obj.id}">
         ${(obj.expressions || []).map((fn, idx) => `
@@ -14580,8 +18343,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             <span class="sw" style="background:${escHtml(fn.color || CURVE_COLORS[idx % CURVE_COLORS.length])}"></span>
             <span style="font-family:var(--mono);font-size:0.85em;color:var(--muted)">f${idx + 1}(x)=</span>
             <input type="text" value="${escHtml(fn.expr)}" placeholder="e.g. x^3 - 3*x, sin(x)*2"
-              oninput="AssimilisWorld.updateGraphExpr('${obj.id}','${fn.id}',this.value)">
-            <button class="o-btn" onclick="AssimilisWorld.removeGraphExpr('${obj.id}','${fn.id}')" title="Remove curve">✕</button>
+              oninput="AssimilisWorld.updateGraphExpr('${jsStr(obj.id)}','${jsStr(fn.id)}',this.value)">
+            <button class="o-btn" onclick="AssimilisWorld.removeGraphExpr('${jsStr(obj.id)}','${jsStr(fn.id)}')" title="Remove curve">✕</button>
           </div>
         `).join('')}
         ${pipedCurves.map((p) => `
@@ -14728,11 +18491,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     ];
     return `
       <div class="o-toolbar">
-        <button class="o-btn" onclick="AssimilisWorld.addCircuitInput('${obj.id}')">＋ Input</button>
-        <button class="o-btn go" onclick="AssimilisWorld.addCircuitGate('${obj.id}')">＋ Gate</button>
-        <button class="o-btn" onclick="AssimilisWorld.addCircuitProbe('${obj.id}')">＋ Probe</button>
+        <button class="o-btn" onclick="AssimilisWorld.addCircuitInput('${jsStr(obj.id)}')">＋ Input</button>
+        <button class="o-btn go" onclick="AssimilisWorld.addCircuitGate('${jsStr(obj.id)}')">＋ Gate</button>
+        <button class="o-btn" onclick="AssimilisWorld.addCircuitProbe('${jsStr(obj.id)}')">＋ Probe</button>
         <div class="aw-spacer"></div>
-        <button class="o-btn ${obj.showTruthTable ? 'on' : ''}" onclick="AssimilisWorld.toggleTruthTable('${obj.id}')">Truth Table</button>
+        <button class="o-btn ${obj.showTruthTable ? 'on' : ''}" onclick="AssimilisWorld.toggleTruthTable('${jsStr(obj.id)}')">Truth Table</button>
       </div>
       <div class="o-scroll circ">
         <div class="o-label">Input Switches (Click 0/1 to toggle &amp; propagate)</div>
@@ -14740,8 +18503,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           ${(obj.inputs || []).map((inp) => `
             <div class="circ-switch">
               <span>${escHtml(inp.label)}</span>
-              <button class="bit ${inp.val ? 'on' : ''}" onclick="AssimilisWorld.toggleCircuitInput('${obj.id}','${inp.id}')">${inp.val ? 1 : 0}</button>
-              <button class="circ-x" onclick="AssimilisWorld.removeCircuitItem('${obj.id}','inputs','${inp.id}')" title="Remove Input">✕</button>
+              <button class="bit ${inp.val ? 'on' : ''}" onclick="AssimilisWorld.toggleCircuitInput('${jsStr(obj.id)}','${jsStr(inp.id)}')">${inp.val ? 1 : 0}</button>
+              <button class="circ-x" onclick="AssimilisWorld.removeCircuitItem('${jsStr(obj.id)}','inputs','${jsStr(inp.id)}')" title="Remove Input">✕</button>
             </div>
           `).join('')}
         </div>
@@ -14751,19 +18514,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           ${(obj.gates || []).map((g) => `
             <div class="circ-gate">
               <span class="gname">${escHtml(g.id)}</span>
-              <select onchange="AssimilisWorld.updateCircuitGate('${obj.id}','${g.id}','op',this.value)">
+              <select onchange="AssimilisWorld.updateCircuitGate('${jsStr(obj.id)}','${jsStr(g.id)}','op',this.value)">
                 ${['AND', 'OR', 'XOR', 'NAND', 'NOR', 'NOT'].map((op) => `<option value="${op}" ${g.op === op ? 'selected' : ''}>${op}</option>`).join('')}
               </select>
-              <select title="Input A source" onchange="AssimilisWorld.updateCircuitGate('${obj.id}','${g.id}','inA',this.value)">
+              <select title="Input A source" onchange="AssimilisWorld.updateCircuitGate('${jsStr(obj.id)}','${jsStr(g.id)}','inA',this.value)">
                 ${sources.filter((s) => s.id !== g.id).map((s) => `<option value="${s.id}" ${g.inA === s.id ? 'selected' : ''}>A←${escHtml(s.id)}</option>`).join('')}
               </select>
               ${g.op !== 'NOT' ? `
-                <select title="Input B source" onchange="AssimilisWorld.updateCircuitGate('${obj.id}','${g.id}','inB',this.value)">
+                <select title="Input B source" onchange="AssimilisWorld.updateCircuitGate('${jsStr(obj.id)}','${jsStr(g.id)}','inB',this.value)">
                   ${sources.filter((s) => s.id !== g.id).map((s) => `<option value="${s.id}" ${g.inB === s.id ? 'selected' : ''}>B←${escHtml(s.id)}</option>`).join('')}
                 </select>
               ` : ''}
               <span class="o-chip gout ${g.out ? 'bit on' : ''}" style="min-width:28px;justify-content:center;font-family:var(--mono);font-weight:700;">${g.out ? 1 : 0}</span>
-              <button class="circ-x" onclick="AssimilisWorld.removeCircuitItem('${obj.id}','gates','${g.id}')" title="Remove Gate">✕</button>
+              <button class="circ-x" onclick="AssimilisWorld.removeCircuitItem('${jsStr(obj.id)}','gates','${jsStr(g.id)}')" title="Remove Gate">✕</button>
             </div>
           `).join('')}
         </div>
@@ -14773,11 +18536,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           ${(obj.probes || []).map((p) => `
             <div class="circ-probe">
               <strong>${escHtml(p.label)}</strong>
-              <select onchange="AssimilisWorld.updateCircuitProbe('${obj.id}','${p.id}',this.value)">
+              <select onchange="AssimilisWorld.updateCircuitProbe('${jsStr(obj.id)}','${jsStr(p.id)}',this.value)">
                 ${sources.map((s) => `<option value="${s.id}" ${p.src === s.id ? 'selected' : ''}>←${escHtml(s.id)}</option>`).join('')}
               </select>
               <span class="bit ${p.val ? 'on' : ''}" style="display:grid;place-items:center;">${p.val ? 1 : 0}</span>
-              <button class="circ-x" onclick="AssimilisWorld.removeCircuitItem('${obj.id}','probes','${p.id}')" title="Remove Probe">✕</button>
+              <button class="circ-x" onclick="AssimilisWorld.removeCircuitItem('${jsStr(obj.id)}','probes','${jsStr(p.id)}')" title="Remove Probe">✕</button>
             </div>
           `).join('')}
         </div>
@@ -14841,11 +18604,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return `
       <div class="o-toolbar">
         <span style="font-family:var(--mono);color:var(--muted)">f(x) =</span>
-        <input type="text" style="flex:1;font-family:var(--mono)" value="${escHtml(obj.expr)}"
-          oninput="AssimilisWorld.updateMath('${obj.id}',this.value,null)">
+        <input type="text" style="flex:1;font-family:var(--mono)" value="${escHtml(obj.expr)}" aria-label="Function f(x)"
+          oninput="AssimilisWorld.updateMath('${jsStr(obj.id)}',this.value,null)">
         <span style="font-family:var(--mono);color:var(--muted)">x =</span>
-        <input type="number" style="width:62px;font-family:var(--mono)" value="${x}" step="0.5"
-          oninput="AssimilisWorld.updateMath('${obj.id}',null,this.value)">
+        <input type="number" style="width:62px;font-family:var(--mono)" value="${x}" step="0.5" aria-label="Value of x"
+          oninput="AssimilisWorld.updateMath('${jsStr(obj.id)}',null,this.value)">
       </div>
       <div class="math-render" id="math-katex-${obj.id}"></div>
       <div class="math-grid" id="math-vals-${obj.id}">
@@ -14905,7 +18668,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="asci-max-meta">
             <span class="asci-max-tag">ASCI FULLSCREEN IDE</span>
             <select id="asci-lang-${obj.id}" title="Select Target Programming Language"
-              onchange="AssimilisWorld.setAsciLanguage('${obj.id}', this.value)">
+              onchange="AssimilisWorld.setAsciLanguage('${jsStr(obj.id)}', this.value)">
               ${Object.entries(ASCI_LANGUAGES).map(([k, spec]) =>
                 `<option value="${k}" ${curLang === k ? 'selected' : ''}>${spec.icon} ${escHtml(spec.label)}</option>`
               ).join('')}
@@ -14913,18 +18676,18 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             ${curLang === 'custom' ? `
               <input type="text" id="asci-custom-lang-${obj.id}" value="${escHtml(obj.customLanguage || '')}"
                 placeholder="Custom language…"
-                oninput="AssimilisWorld.setAsciCustomLanguage('${obj.id}', this.value)" style="width:140px;height:28px;">
+                oninput="AssimilisWorld.setAsciCustomLanguage('${jsStr(obj.id)}', this.value)" style="width:140px;height:28px;">
             ` : ''}
           </div>
 
           <div class="asci-max-controls">
-            <button class="o-btn" title="Load Starter Code Template" onclick="AssimilisWorld.loadAsciTemplate('${obj.id}')">↺ Starter Template</button>
-            <button class="o-btn ${obj.showStdin ? 'on' : ''}" title="Toggle Program stdin" onclick="AssimilisWorld.toggleAsciStdin('${obj.id}')">⌨ Stdin</button>
-            <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle Engine" onclick="AssimilisWorld.toggleAsciEngine('${obj.id}')">${engineMode === 'native' ? 'Host Native' : 'AI Simulated Engine'}</button>
+            <button class="o-btn" title="Load Starter Code Template" onclick="AssimilisWorld.loadAsciTemplate('${jsStr(obj.id)}')">↺ Starter Template</button>
+            <button class="o-btn ${obj.showStdin ? 'on' : ''}" title="Toggle Program stdin" onclick="AssimilisWorld.toggleAsciStdin('${jsStr(obj.id)}')">⌨ Stdin</button>
+            <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle Engine" onclick="AssimilisWorld.toggleAsciEngine('${jsStr(obj.id)}')">${engineMode === 'native' ? 'Host Native' : 'AI Simulated Engine'}</button>
             <span class="asci-status ${badge.cls}" id="asci-status-${obj.id}">${escHtml(badge.text)}</span>
             ${obj.busy
-              ? `<button class="o-btn stop" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.stopAsci('${obj.id}')">⏹ Stop</button>`
-              : `<button class="o-btn go" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.runCode('${obj.id}')">▶ Compile &amp; Run (Ctrl+Enter)</button>`}
+              ? `<button class="o-btn stop" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.stopAsci('${jsStr(obj.id)}')">⏹ Stop</button>`
+              : `<button class="o-btn go" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.runCode('${jsStr(obj.id)}')">▶ Compile &amp; Run (Ctrl+Enter)</button>`}
           </div>
         </div>
 
@@ -14933,7 +18696,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             <span class="o-muted">⌨ stdin input:</span>
             <input type="text" id="asci-stdin-${obj.id}" value="${escHtml(obj.stdin || '')}"
               placeholder="Program input lines or CLI args passed to compiler runtime…"
-              oninput="AssimilisWorld.setAsciStdin('${obj.id}', this.value)">
+              oninput="AssimilisWorld.setAsciStdin('${jsStr(obj.id)}', this.value)">
           </div>
         ` : ''}
 
@@ -14952,11 +18715,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
                 <pre class="asci-hl-layer" id="asci-hl-${obj.id}" aria-hidden="true"><code>${highlightCodeWithGuides(obj.code, curLang)}</code></pre>
                 <textarea class="code-area" id="code-area-${obj.id}" spellcheck="false"
                   placeholder="Write ${escHtml(langLabel)} code here… Press Ctrl+Enter or click ▶ Compile &amp; Run."
-                  oninput="AssimilisWorld.onCodeEdit('${obj.id}',this.value)"
-                  onscroll="AssimilisWorld.onAsciScroll('${obj.id}',this)"
-                  onkeydown="AssimilisWorld.onAsciKeydown(event,'${obj.id}',this)"
-                  onclick="AssimilisWorld.updateAsciCursor('${obj.id}',this)"
-                  onkeyup="AssimilisWorld.updateAsciCursor('${obj.id}',this)">${escHtml(obj.code)}</textarea>
+                  oninput="AssimilisWorld.onCodeEdit('${jsStr(obj.id)}',this.value)"
+                  onscroll="AssimilisWorld.onAsciScroll('${jsStr(obj.id)}',this)"
+                  onkeydown="AssimilisWorld.onAsciKeydown(event,'${jsStr(obj.id)}',this)"
+                  onclick="AssimilisWorld.updateAsciCursor('${jsStr(obj.id)}',this)"
+                  onkeyup="AssimilisWorld.updateAsciCursor('${jsStr(obj.id)}',this)">${escHtml(obj.code)}</textarea>
               </div>
             </div>
           </div>
@@ -14982,26 +18745,26 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return `
       <div class="o-toolbar">
         <select id="asci-lang-${obj.id}" title="Select Target Programming Language (or Any Custom Language)"
-          onchange="AssimilisWorld.setAsciLanguage('${obj.id}', this.value)">
+          onchange="AssimilisWorld.setAsciLanguage('${jsStr(obj.id)}', this.value)">
           ${Object.entries(ASCI_LANGUAGES).map(([k, spec]) =>
             `<option value="${k}" ${curLang === k ? 'selected' : ''}>${spec.icon} ${escHtml(spec.label)}</option>`
           ).join('')}
         </select>
-        <button class="o-btn" title="Load Starter Code Template for Selected Language" onclick="AssimilisWorld.loadAsciTemplate('${obj.id}')">↺ Tpl</button>
-        <button class="o-btn ${obj.showStdin ? 'on' : ''}" title="Toggle Program Standard Input (stdin)" onclick="AssimilisWorld.toggleAsciStdin('${obj.id}')">⌨ Stdin</button>
-        <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle AI Simulated Compiler (with Explanations) vs Host Native Binary Runner" onclick="AssimilisWorld.toggleAsciEngine('${obj.id}')">${engineMode === 'native' ? 'Native' : 'AI Engine'}</button>
+        <button class="o-btn" title="Load Starter Code Template for Selected Language" onclick="AssimilisWorld.loadAsciTemplate('${jsStr(obj.id)}')">↺ Tpl</button>
+        <button class="o-btn ${obj.showStdin ? 'on' : ''}" title="Toggle Program Standard Input (stdin)" onclick="AssimilisWorld.toggleAsciStdin('${jsStr(obj.id)}')">⌨ Stdin</button>
+        <button class="o-btn ${engineMode === 'ai' ? 'on' : ''}" title="Toggle AI Simulated Compiler (with Explanations) vs Host Native Binary Runner" onclick="AssimilisWorld.toggleAsciEngine('${jsStr(obj.id)}')">${engineMode === 'native' ? 'Native' : 'AI Engine'}</button>
         <span class="asci-status ${badge.cls}" id="asci-status-${obj.id}">${escHtml(badge.text)}</span>
         <div class="aw-spacer"></div>
         ${obj.busy
-          ? `<button class="o-btn" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.stopAsci('${obj.id}')" title="Stop Compilation / Execution">⏹ Stop</button>`
-          : `<button class="o-btn go" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.runCode('${obj.id}')" title="Compile &amp; Run with AI Simulated Compiler &amp; Interpreter (Ctrl+Enter)">▶ Compile &amp; Run</button>`}
+          ? `<button class="o-btn" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.stopAsci('${jsStr(obj.id)}')" title="Stop Compilation / Execution">⏹ Stop</button>`
+          : `<button class="o-btn go" id="asci-run-btn-${obj.id}" onclick="AssimilisWorld.runCode('${jsStr(obj.id)}')" title="Compile &amp; Run with AI Simulated Compiler &amp; Interpreter (Ctrl+Enter)">▶ Compile &amp; Run</button>`}
       </div>
       ${curLang === 'custom' ? `
         <div class="asci-subbar">
           <span class="o-muted">Language:</span>
           <input type="text" id="asci-custom-lang-${obj.id}" value="${escHtml(obj.customLanguage || '')}"
             placeholder="Type any language (e.g. Zig, Elixir, Julia, Fortran, COBOL, Prolog, Solidity)…"
-            oninput="AssimilisWorld.setAsciCustomLanguage('${obj.id}', this.value)">
+            oninput="AssimilisWorld.setAsciCustomLanguage('${jsStr(obj.id)}', this.value)">
         </div>
       ` : ''}
       ${obj.showStdin ? `
@@ -15009,7 +18772,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <span class="o-muted">⌨ stdin:</span>
           <input type="text" id="asci-stdin-${obj.id}" value="${escHtml(obj.stdin || '')}"
             placeholder="Program input lines or CLI args passed to compiler runtime…"
-            oninput="AssimilisWorld.setAsciStdin('${obj.id}', this.value)">
+            oninput="AssimilisWorld.setAsciStdin('${jsStr(obj.id)}', this.value)">
         </div>
       ` : ''}
       <div class="asci-editor-shell">
@@ -15020,11 +18783,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <pre class="asci-hl-layer" id="asci-hl-${obj.id}" aria-hidden="true"><code>${highlightCodeWithGuides(obj.code, curLang)}</code></pre>
           <textarea class="code-area" id="code-area-${obj.id}" spellcheck="false"
             placeholder="Write ${escHtml(langLabel)} code here… Press Ctrl+Enter or click ▶ Compile &amp; Run."
-            oninput="AssimilisWorld.onCodeEdit('${obj.id}',this.value)"
-            onscroll="AssimilisWorld.onAsciScroll('${obj.id}',this)"
-            onkeydown="AssimilisWorld.onAsciKeydown(event,'${obj.id}',this)"
-            onclick="AssimilisWorld.updateAsciCursor('${obj.id}',this)"
-            onkeyup="AssimilisWorld.updateAsciCursor('${obj.id}',this)">${escHtml(obj.code)}</textarea>
+            oninput="AssimilisWorld.onCodeEdit('${jsStr(obj.id)}',this.value)"
+            onscroll="AssimilisWorld.onAsciScroll('${jsStr(obj.id)}',this)"
+            onkeydown="AssimilisWorld.onAsciKeydown(event,'${jsStr(obj.id)}',this)"
+            onclick="AssimilisWorld.updateAsciCursor('${jsStr(obj.id)}',this)"
+            onkeyup="AssimilisWorld.updateAsciCursor('${jsStr(obj.id)}',this)">${escHtml(obj.code)}</textarea>
         </div>
       </div>
       <div class="code-out" id="code-out-${obj.id}">${formatAsciOutputHtml(obj.output || '')}</div>
@@ -15087,8 +18850,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const rows = obj.rows || [];
     return `
       <div class="o-toolbar">
-        <button class="o-btn" onclick="AssimilisWorld.addTableRow('${obj.id}')">＋ Row</button>
-        <button class="o-btn" onclick="AssimilisWorld.addTableCol('${obj.id}')">＋ Col</button>
+        <button class="o-btn" onclick="AssimilisWorld.addTableRow('${jsStr(obj.id)}')">＋ Row</button>
+        <button class="o-btn" onclick="AssimilisWorld.addTableCol('${jsStr(obj.id)}')">＋ Col</button>
         <span class="o-muted">Cols 1–2 (x, y) plot on wired Graph</span>
       </div>
       <div class="o-scroll">
@@ -15097,7 +18860,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             <tr>
               <th class="rowh">#</th>
               ${headers.map((h, ci) => `
-                <th><input type="text" value="${escHtml(h)}" oninput="AssimilisWorld.editTableHeader('${obj.id}',${ci},this.value)"></th>
+                <th><input type="text" value="${escHtml(h)}" oninput="AssimilisWorld.editTableHeader('${jsStr(obj.id)}',${ci},this.value)"></th>
               `).join('')}
             </tr>
           </thead>
@@ -15106,7 +18869,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
               <tr>
                 <td class="rowh">${ri + 1}</td>
                 ${headers.map((_, ci) => `
-                  <td><input type="text" value="${escHtml(r[ci] ?? '')}" oninput="AssimilisWorld.editTableCell('${obj.id}',${ri},${ci},this.value)"></td>
+                  <td><input type="text" value="${escHtml(r[ci] ?? '')}" oninput="AssimilisWorld.editTableCell('${jsStr(obj.id)}',${ri},${ci},this.value)"></td>
                 `).join('')}
               </tr>
             `).join('')}
@@ -15727,6 +19490,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       }
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.1 : 0.9;
+      if (factor < 1 && state.zoom <= MIN_CANVAS_ZOOM + 1e-6 && !maximizedObjId) { depthWheelOut(); return; }
       const nextZoom = Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, +(state.zoom * factor).toFixed(3)));
       const r = vp.getBoundingClientRect();
       const mx = e.clientX - r.left;
@@ -16104,13 +19868,24 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       document.documentElement.classList.toggle('dark', effT === 'dark');
       if (s && s !== 'default') document.documentElement.dataset.skin = s;
       else delete document.documentElement.dataset.skin;
+      if (document.documentElement.dataset.depthNow) moodSync(document.documentElement.dataset.depthNow);
     } catch (_) {}
   }
 
+  // Keyboard (DAOP 8.4): Enter or Space on a control that isn't a real button (role="button", such as the sidebar's
+  // rows and the zoom label) does what a click does.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target;
+    if (!el || !el.getAttribute || el.getAttribute('role') !== 'button' || /^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    e.preventDefault();
+    el.click();
+  });
+
   // ---- Settings: one panel in the World (appearance, model, memory, connections, account) ----
-  const WORLD_SKINS = [['default', 'Assimilis', '#3d8c6e', '#121820'], ['charcoal', 'Charcoal', '#8ab4f8', '#262624'], ['graphite', 'Graphite', '#6366f1', '#1a1d23'],
-    ['poseidon', 'Poseidon', '#0ea5e9', '#0c2136'], ['catppuccin', 'Catppuccin', '#cba6f7', '#1e1e2e'], ['codex', 'Codex', '#34d399', '#0e261c'],
-    ['terracotta', 'Terracotta', '#e05d34', '#26160e'], ['neon', 'Neon', '#f43f5e', '#100726']];
+  // The skins' colours and swatches are in design/tokens.json (brand/assimilis-skins.css); only their names are here.
+  const WORLD_SKINS = [['default', 'Assimilis'], ['charcoal', 'Charcoal'], ['graphite', 'Graphite'], ['poseidon', 'Poseidon'],
+    ['catppuccin', 'Catppuccin'], ['codex', 'Codex'], ['terracotta', 'Terracotta'], ['neon', 'Neon']];
 
   // ---- The model layer (owner, 2026-11-14): backups tried in order when a model fails, and local models ----
   let settingsFallback = null;
@@ -16155,14 +19930,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const icon = (p) => ({ windows: 'Windows', mac: 'Mac', linux: 'Linux', android: 'Android', ios: 'iPhone', server: 'Server', web: 'Browser' }[p] || p);
     const rows = devs.map((d) => `<div class="aw-set-row"><span><i class="aw-dot${d.online ? ' on' : ''}" title="${d.online ? 'online' : 'offline'}"></i>${escHtml(d.name)} <small class="o-muted">${escHtml(icon(d.platform))}</small></span>
         ${d.id === 'server' ? '<span class="o-muted">always here</span>' : `<div class="aw-theme-row">
-          <button type="button" class="aw-btn${d.mode !== 'auto' ? ' on' : ''}" onclick="AssimilisWorld.setDeviceMode('${escHtml(d.id)}','ask')" title="Every command waits for OK on that device">Ask</button>
-          <button type="button" class="aw-btn${d.mode === 'auto' ? ' on' : ''}" onclick="AssimilisWorld.setDeviceMode('${escHtml(d.id)}','auto')" title="Safe commands run at once; running programs still asks">Auto</button>
-          <button type="button" class="aw-btn" onclick="AssimilisWorld.removeDevice('${escHtml(d.id)}')" title="Unlink">${svgIcon('close', 12)}</button></div>`}</div>`).join('');
+          <button type="button" class="aw-btn${d.mode !== 'auto' ? ' on' : ''}" onclick="AssimilisWorld.setDeviceMode('${jsStr(d.id)}','ask')" title="Every command waits for OK on that device">Ask</button>
+          <button type="button" class="aw-btn${d.mode === 'auto' ? ' on' : ''}" onclick="AssimilisWorld.setDeviceMode('${jsStr(d.id)}','auto')" title="Links and messages run at once; opening files or apps and running commands still ask">Auto</button>
+          <button type="button" class="aw-btn" onclick="AssimilisWorld.removeDevice('${jsStr(d.id)}')" title="Unlink">${svgIcon('close', 12)}</button></div>`}</div>`).join('');
     const recent = (settingsDevices.recent || []).slice(0, 8).map((m) => {
       const txt = m.payload && m.payload.text ? ': ' + String(m.payload.text).slice(0, 140) : '';
       return `<li><b>${escHtml(m.kind)}</b> ${escHtml(m.from || '')} → ${escHtml(m.to)} · <span class="aw-link-state ${escHtml(m.state)}">${escHtml(m.state)}</span>${txt ? ` <span>${escHtml(txt)}</span>` : ''}${m.output ? `<pre>${escHtml(String(m.output).slice(0, 600))}</pre>` : ''}</li>`;
     }).join('');
-    const tokenRows = tokens.map((t) => `<div class="aw-set-row"><span>${escHtml(t.name)} <code class="o-muted">${escHtml(t.prefix)}…</code></span><button type="button" class="aw-btn" onclick="AssimilisWorld.revokeDeviceToken('${escHtml(t.id)}')">Revoke</button></div>`).join('');
+    const tokenRows = tokens.map((t) => `<div class="aw-set-row"><span>${escHtml(t.name)} <code class="o-muted">${escHtml(t.prefix)}…</code></span><button type="button" class="aw-btn" onclick="AssimilisWorld.revokeDeviceToken('${jsStr(t.id)}')">Revoke</button></div>`).join('');
     const createdBanner = newDeviceToken ? `<div class="aw-set-row" style="flex-direction:column;align-items:stretch;gap:6px;padding:8px 10px;border:1px solid var(--accent,#52b58f);border-radius:8px;margin:8px 0"><span><b>Copy this device token now</b> (shown once):</span><div class="aw-theme-row"><code id="awNewDeviceToken" style="word-break:break-all;flex:1">${escHtml(newDeviceToken)}</code><button type="button" class="aw-btn primary" onclick="AssimilisWorld.copyDeviceToken()">Copy</button></div></div>` : '';
     return `${rows || '<p class="o-muted">No devices yet. Create a token below and paste it into Assimilis Desktop Settings to link without a browser window.</p>'}
       <form class="aw-set-agent" onsubmit="event.preventDefault();AssimilisWorld.sendDeviceCommand(this)">
@@ -16180,11 +19955,67 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         ${tokenRows || '<p class="o-muted">No device tokens yet.</p>'}
       </div>
       ${recent ? `<ul class="aw-link-recent">${recent}</ul>` : ''}
-      <p class="o-muted">Commands from another device wait for your OK on the device that runs them (Ask). In Auto, links, files and messages run at once, but running a program still asks. Text messages appear directly in the floating chat.</p>`;
+      <p class="o-muted">Commands from another device wait for your OK on the device that runs them (Ask). In Auto, links and messages run at once; opening a file or app and running a command still ask. Text messages appear directly in the floating chat.</p>`;
   }
   async function loadDevices() {
     try { settingsDevices = (await assimilisApi('/api/device-link', { op: 'list' })) || { devices: [], tokens: [] }; }
     catch (_) { settingsDevices = { devices: [], recent: [], tokens: [] }; }
+  }
+
+  // ---- Phones (DAOP 6.4): pair your own phone, see what it allows, stop the agent in one tap ----
+  // Every rule lives in the core (api/phone_link.py). The World can switch a capability off but never on, and can stop
+  // the agent but never turn it back on: both are done on the phone. docs/PHONE-LINK.md.
+  let settingsPhones = null, phoneOffer = null, phoneTimer = 0;
+  const PHONE_CAPS = { notifications: 'Notifications', sms: 'Text messages', calls: 'Calls', calendar: 'Calendar', contacts: 'Contacts', apps: 'Open apps', tap_type: 'Tap and type', location: 'Location', files: 'Files', photos: 'Photos' };
+  const livePhones = () => ((settingsPhones && settingsPhones.phones) || []).filter((ph) => !ph.revoked);
+  const phonesWithAccess = () => livePhones().filter((ph) => !ph.killed);
+  function pairCode(o) {
+    const server = location.origin + '/assimilis-link';
+    return 'assimilis-pair:?' + new URLSearchParams({ v: '1', offer: o.offer, secret: o.secret, key: o.core_key, server });
+  }
+  function phonesHtml() {
+    if (!settingsPhones) return loadingHtml('Loading…', 'p', 'o-muted');
+    const phones = livePhones(), access = phonesWithAccess();
+    const stop = phones.length ? `<div class="aw-set-row aw-phone-stop"><span>${access.length
+        ? `<b>The agent can use ${access.length === 1 ? 'a phone' : access.length + ' phones'}.</b> Each action needs a switch the owner turned on, on the phone.`
+        : 'Stopped on every phone. Only the phone can turn it back on.'}</span>
+        <button type="button" class="aw-btn danger" onclick="AssimilisWorld.stopPhones()"${access.length ? '' : ' disabled'}>Stop the agent on every phone</button></div>` : '';
+    const rows = phones.map((ph) => {
+      const on = Object.keys(ph.caps || {}).filter((c) => ph.caps[c]);
+      const caps = on.length
+        ? on.map((c) => `<button type="button" class="aw-btn" onclick="AssimilisWorld.phoneCapOff('${jsStr(ph.id)}','${jsStr(c)}')" title="Switch off. Only the phone can switch it back on." aria-label="Switch off ${escHtml(PHONE_CAPS[c] || c)}">${escHtml(PHONE_CAPS[c] || c)} ${svgIcon('close', 10)}</button>`).join('')
+        : '<span class="o-muted">Nothing is switched on. The owner switches each capability on in the phone\'s own settings.</span>';
+      // Full Auto on the phone: switched on only at the phone; the World can switch it off.
+      const full = ph.full_auto && !ph.killed ? `<div class="aw-set-row aw-phone-full"><span><b>Full Auto is on, on this phone.</b> Sending, calling, paying, deleting and posting run without asking. The phone still shows that the agent has access, and every action is logged.</span>
+          <button type="button" class="aw-btn" onclick="AssimilisWorld.phoneFullAutoOff('${jsStr(ph.id)}')" title="Only the phone can switch it back on.">Switch Full Auto off</button></div>` : '';
+      return `<div class="aw-phone"><div class="aw-set-row"><span><i class="aw-dot${ph.killed ? '' : ' on'}"></i>${escHtml(ph.label || 'Phone')} <small class="o-muted">${ph.platform === 'ios' ? 'iPhone' : 'Android'} · check code <b>${escHtml(ph.check_code || '')}</b>${ph.killed ? ' · stopped' : ph.full_auto ? ' · Full Auto' : ''}</small></span>
+          <div class="aw-theme-row">${ph.killed ? '' : `<button type="button" class="aw-btn" onclick="AssimilisWorld.stopPhone('${jsStr(ph.id)}')">Stop</button>`}<button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.revokePhone('${jsStr(ph.id)}')">Unpair</button></div></div>
+        ${full}<div class="aw-theme-row aw-phone-caps">${caps}</div></div>`;
+    }).join('');
+    const code = phoneOffer ? pairCode(phoneOffer) : '';
+    const offer = phoneOffer ? `<div class="aw-phone-offer"><span><b>Pairing code</b> for ${escHtml(phoneOffer.label)}. It works once, for 10 minutes. Keep it private, like a password.</span>
+        <div class="aw-theme-row"><code id="awPairCode">${escHtml(code)}</code><button type="button" class="aw-btn primary" onclick="AssimilisWorld.copyPairCode()">Copy</button></div>
+        <span class="o-muted">Open it in the Assimilis app on your own phone and approve it there. Both screens then show the same check code; if they don't, unpair the phone.</span></div>` : '';
+    return `${stop}${rows || '<p class="o-muted">No phone is paired.</p>'}${offer}
+      <form class="aw-set-row" onsubmit="event.preventDefault();AssimilisWorld.pairPhone(this)">
+        <span>Pair your own phone</span>
+        <div class="aw-theme-row"><input name="label" class="aw-input" maxlength="40" placeholder="e.g. My Android"><button type="submit" class="aw-btn primary">Make a pairing code</button></div>
+      </form>
+      <p class="o-muted">Only for your own phone. Pairing, each capability and turning the agent back on are done on the phone, which always shows that the agent has access. Sending, calling, paying, deleting and posting wait for your yes on the phone, unless you switch Full Auto on at the phone itself; Full Auto here or on a desktop never reaches a phone, and stopping a phone switches its Full Auto off. The phone app isn't out yet: until it is, nothing can act on a phone.</p>`;
+  }
+  async function loadPhones() {
+    try { settingsPhones = (await assimilisApi('/api/phone-link', { op: 'list' })) || { phones: [] }; }
+    catch (_) { settingsPhones = { phones: [] }; }
+    renderMeter();
+  }
+  function paintPhones() { const box = document.getElementById('awPhones'); if (box) box.innerHTML = phonesHtml(); }
+  function watchPhones() {                                   // the stop chip stays true while the World is open
+    if (phoneTimer) return;
+    loadPhones().catch(() => {});
+    phoneTimer = setInterval(() => { if (!document.hidden) loadPhones().catch(() => {}); }, 60000);
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(watchPhones, 1500));
   }
 
   // ---- Usage and Full Auto (owner, 2026-11-15): a meter above the prompt bar, a Usage page, one Full Auto switch ----
@@ -16205,7 +20036,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const u = usageState;
     const fa = fullAutoState && fullAutoState.enabled ? '<button type="button" class="fullauto" title="Full Auto is on: everything runs without asking. Click for Settings." onclick="AssimilisWorld.openSettings(\'usage\')">FULL AUTO</button>' : '';
     const meter = u ? `<button type="button" class="${u.level === 'ok' ? '' : u.level}" title="${escHtml(((u.notes || []).join('. ') || 'Today: ' + (u.today.in || 0) + ' in, ' + (u.today.out || 0) + ' out, ' + u.today.calls + ' turns') + '. This month: ' + fmtTokens(u.month.tokens) + ' tokens, ' + fmtUsd(u.month.cost) + '. Click for Usage.')}" onclick="AssimilisWorld.openSettings('usage')">Today ${fmtTokens(u.today.tokens)} tokens · ${fmtUsd(u.today.cost)}${u.last_model ? ' · ' + escHtml(u.last_model) : ''}</button>` : '';
-    el.innerHTML = fa + meter;
+    const phone = phonesWithAccess().length ? '<button type="button" class="phonelink" title="The agent can use your phone. Click to stop it on every phone at once; only the phone can turn it back on." onclick="AssimilisWorld.stopPhones()">PHONE · STOP</button>' : '';
+    el.innerHTML = phone + fa + meter;
   }
   function usageHtml() {
     const u = usageState;
@@ -16257,8 +20089,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <section id="set-usage"><h3>Usage</h3><div id="awUsage">${usageHtml()}</div></section>
         <section><h3>Appearance</h3>
           <div class="aw-set-row"><span>Mode</span><div class="aw-theme-row">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([t, n]) => choice(t === theme, n, `AssimilisWorld.settingsAppearance('${t}', null)`)).join('')}</div></div>
-          <div class="aw-set-row top"><span>Theme</span><div class="aw-theme-swatches">${WORLD_SKINS.map(([id, n, a, b]) =>
-            `<button type="button" class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.settingsAppearance(null, '${id}')"><i style="background:linear-gradient(135deg, ${b} 50%, ${a} 50%)"></i>${n}</button>`).join('')}</div></div>
+          <div class="aw-set-row top"><span>Theme</span><div class="aw-theme-swatches">${WORLD_SKINS.map(([id, n]) =>
+            `<button type="button" class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.settingsAppearance(null, '${jsStr(id)}')"><i class="as-skin-swatch" data-swatch="${escHtml(id)}"></i>${n}</button>`).join('')}</div></div>
           <div class="aw-set-row"><span>Text size</span><div class="aw-theme-row">${[['small', 'Small'], ['default', 'Normal'], ['large', 'Large']].map(([v, n]) => choice(v === size, n, `AssimilisWorld.settingsFontSize('${v}')`)).join('')}</div></div>
           <p class="o-muted">Saved for this browser, and shared with the sign-in pages.</p>
         </section>
@@ -16271,6 +20103,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
           <label class="aw-set-check"><input type="checkbox" ${autoBuildPreferred() ? 'checked' : ''} onchange="AssimilisWorld.setAutoBuild(this.checked)"> Build systems without asking (no plan card; the agent builds, checks and fixes on its own)</label></section>
         <section><h3>Devices (VPS, desktop, phone) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshDevices()" title="Refresh">${svgIcon('redo', 12)}</button></h3><div id="awDevices">${devicesHtml()}</div></section>
+        <section id="set-phones"><h3>Phones <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshPhones()" title="Refresh" aria-label="Refresh phones">${svgIcon('redo', 12)}</button></h3><div id="awPhones">${phonesHtml()}</div></section>
         <section id="set-providers"><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
         <section><h3>Notifications</h3>${notifyHtml(settingsPrefs)}</section>
@@ -16324,10 +20157,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const removable = p.has_key && p.configurable && p.key_source !== 'env' && !p.is_oauth;
       return `<div class="aw-set-provider${p.has_key ? ' on' : ''}">
           <div class="aw-set-provider-name"><strong>${name}</strong><span>${escHtml(status)}${p.models_total ? ' · ' + escHtml(String(p.models_total)) + ' models' : ''}</span></div>
-          ${p.configurable && p.key_source !== 'env' ? `<form class="aw-set-key" onsubmit="event.preventDefault();AssimilisWorld.saveProviderKey('${id}', this)">
+          ${p.configurable && p.key_source !== 'env' ? `<form class="aw-set-key" onsubmit="event.preventDefault();AssimilisWorld.saveProviderKey('${jsStr(id)}', this)">
             <input type="password" autocomplete="new-password" spellcheck="false" placeholder="${p.has_key ? 'Replace key' : 'Paste API key'}" aria-label="API key for ${name}">
             <button type="submit" class="aw-btn">Save</button>
-            ${removable ? `<button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.removeProviderKey('${id}')">Remove</button>` : ''}
+            ${removable ? `<button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.removeProviderKey('${jsStr(id)}')">Remove</button>` : ''}
           </form>` : ''}
         </div>`;
     }).join('')}</div>`;
@@ -16412,6 +20245,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; }
     }
     await loadDevices();                                    // always fresh: a device may have linked since
+    await loadPhones();                                     // and a phone may have paired
     if (force || !settingsFallback) {
       try { settingsFallback = (await assimilisApi('/api/fallback-chain')) || { chain: [] }; } catch (_) { settingsFallback = { chain: [] }; }
     }
@@ -16571,7 +20405,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <button onclick="AssimilisWorld.spawnObject('quiz')"><span class="ico">${typeIcon('quiz', 16)}</span><div><strong>Quiz</strong><span class="sub">Practice questions with scores and explanations</span></div></button>
         <hr>
         <div class="aw-menu-label">Business kits</div>
-        ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${id}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
+        ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${jsStr(id)}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
         <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('setup')"><span class="ico">${typeIcon('setup', 16)}</span><div><strong>Easy Setup</strong><span class="sub">One questionnaire that builds your company canvas: business, people, models, connections, permissions</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('crew')"><span class="ico">${typeIcon('crew', 16)}</span><div><strong>Business agents</strong><span class="sub">Hire a Salesperson, Accountant, Money agent and more, each with a personality, skills, KPIs and guardrails</span></div></button>
@@ -16582,20 +20416,20 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <hr>
         <div class="aw-menu-label">Tools of Assimilis</div>
         <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">System view: the server, this canvas, tools and memory as one live galaxy</span></div></button>
-        ${APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${id}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
+        ${APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.spawnAllTools()"><span class="ico">${svgIcon('grid', 16)}</span><div><strong>All tools</strong><span class="sub">Every tool, laid out in one frame</span></div></button>
         <hr>
         <div class="aw-menu-label">Plugins · assimilated</div>
         ${pluginMenuHtml()}
         <hr>
         <div class="aw-menu-label">Ready-made systems</div>
-        ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${r.id}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
+        ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${jsStr(r.id)}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
         <hr>
         <div class="aw-menu-label">Internal objects · built in</div>
         ${internalMenuHtml()}
         <hr>
         <div class="aw-menu-label">Your objects</div>
-        ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${escHtml(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
+        ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${jsStr(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
         <hr>
         <div class="aw-menu-label">Your business online</div>
@@ -16681,18 +20515,32 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (ev) ev.stopPropagation();
       const theme = (localStorage.getItem('hermes-theme') || 'dark').toLowerCase();
       const skin = document.documentElement.dataset.skin || 'default';
-      const skins = [['default', 'Assimilis', '#3d8c6e', '#121820'], ['charcoal', 'Charcoal', '#8ab4f8', '#262624'], ['graphite', 'Graphite', '#6366f1', '#1a1d23'],
-        ['poseidon', 'Poseidon', '#0ea5e9', '#0c2136'], ['catppuccin', 'Catppuccin', '#cba6f7', '#1e1e2e'], ['codex', 'Codex', '#34d399', '#0e261c'],
-        ['terracotta', 'Terracotta', '#e05d34', '#26160e'], ['neon', 'Neon', '#f43f5e', '#100726']];
+      const skins = WORLD_SKINS;
       openFixedMenu(document.getElementById('appearanceBtn') || document.getElementById('worldMenuBtn'), `
         <div class="aw-menu-label">Mode</div>
         <div class="aw-theme-row">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([t, n]) =>
-          `<button class="aw-btn${t === theme ? ' on' : ''}" onclick="AssimilisWorld.setAppearance('${t}', null)">${n}</button>`).join('')}</div>
+          `<button class="aw-btn${t === theme ? ' on' : ''}" onclick="AssimilisWorld.setAppearance('${jsStr(t)}', null)">${n}</button>`).join('')}</div>
         <div class="aw-menu-label">Theme</div>
-        <div class="aw-theme-swatches">${skins.map(([id, n, a, b]) =>
-          `<button class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.setAppearance(null, '${id}')"><i style="background:linear-gradient(135deg, ${b} 50%, ${a} 50%)"></i>${n}</button>`).join('')}</div>
+        <div class="aw-theme-swatches">${skins.map(([id, n]) =>
+          `<button class="aw-theme-swatch${id === skin ? ' on' : ''}" onclick="AssimilisWorld.setAppearance(null, '${jsStr(id)}')"><i class="as-skin-swatch" data-swatch="${escHtml(id)}"></i>${n}</button>`).join('')}</div>
+        <div class="aw-menu-label">Moods</div>
+        <div class="aw-theme-row" role="group" aria-label="Moods">${MOODS.map(([m, n]) =>
+          `<button class="aw-btn${m === moodPref() ? ' on' : ''}" aria-pressed="${m === moodPref()}" onclick="AssimilisWorld.setMood('${jsStr(m)}')">${n}</button>`).join('')}</div>
+        <div class="aw-menu-label" style="text-transform:none;font-weight:400">${escHtml(moodPref() === 'auto' ? 'Calm (light) in rooms, command (dark) on the deck and in the brain. The canvas keeps your mode.'
+          : moodPref() === 'theme' ? 'Rooms, the deck and the brain use your mode.' : `${moodPref() === 'calm' ? 'Calm (light)' : 'Command (dark)'} in rooms, on the deck and in the brain. The canvas keeps your mode.`)}</div>
         <div class="aw-menu-label" style="text-transform:none;font-weight:400">Saved for the main chat too.</div>
       `);
+    },
+    setMood(m) {
+      if (!MOODS.some(([k]) => k === m)) return false;
+      try { localStorage.setItem('assimilis-mood', m); } catch (_) {}
+      depthSync();
+      AssimilisWorld.openAppearanceMenu();
+      return true;
+    },
+    sheetHandle() {
+      if (Date.now() - (swipeWire.last || 0) < 400) return false;   // the swipe already moved
+      return depthGo('deck');
     },
 
     openSettings(section) {
@@ -16803,8 +20651,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
     },
     async removeDevice(id) {
-      if (!confirm('Unlink this device? It links itself again the next time it signs in.')) return;
-      try { await assimilisApi('/api/device-link', { op: 'remove', device: id }); } catch (e) { toast(e.message || String(e)); }
+      // No "are you sure": unlinking undoes itself (the device links again the next time it signs in). Productivity pass.
+      try { await assimilisApi('/api/device-link', { op: 'remove', device: id }); toast('Unlinked. It links itself again the next time it signs in.'); } catch (e) { toast(e.message || String(e)); }
       await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
     },
     async createDeviceToken(form) {
@@ -16825,6 +20673,48 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         await loadDevices(); const box = document.getElementById('awDevices'); if (box) box.innerHTML = devicesHtml();
         toast('Token revoked');
       } catch (e) { toast('Could not revoke token: ' + (e.message || String(e))); }
+    },
+    async refreshPhones() { await loadPhones(); paintPhones(); },
+    async pairPhone(form) {
+      const label = (form && form.label ? form.label.value.trim() : '') || 'My phone';
+      try {
+        const res = await assimilisApi('/api/phone-link', { op: 'offer', label });
+        phoneOffer = Object.assign({ label }, res);
+        if (form && form.label) form.label.value = '';
+        setTimeout(() => { phoneOffer = null; AssimilisWorld.refreshPhones(); }, Math.max(1, (res.expires_in || 600)) * 1000);
+        await loadPhones(); paintPhones();
+      } catch (e) { toast('Could not make a pairing code: ' + (e.message || String(e))); }
+    },
+    async copyPairCode() {
+      if (!phoneOffer) return;
+      try { await navigator.clipboard.writeText(pairCode(phoneOffer)); toast('Pairing code copied'); }
+      catch (_) { toast('Select and copy the code above'); }
+    },
+    async stopPhones() {
+      try { await assimilisApi('/api/phone-link', { op: 'kill', phone: 'all' }); toast('Stopped on every phone. Only the phone can turn it back on.'); }
+      catch (e) { toast('Could not stop: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
+    },
+    async stopPhone(id) {
+      try { await assimilisApi('/api/phone-link', { op: 'kill', phone: id }); toast('Stopped on that phone.'); }
+      catch (e) { toast('Could not stop: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
+    },
+    async revokePhone(id) {
+      if (!confirm('Unpair this phone? Its token stops working at once, and it has to pair again with a new code.')) return;
+      try { await assimilisApi('/api/phone-link', { op: 'revoke', phone: id }); toast('Phone unpaired'); }
+      catch (e) { toast('Could not unpair: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
+    },
+    async phoneFullAutoOff(id) {
+      try { await assimilisApi('/api/phone-link', { op: 'full_auto_off', phone: id }); toast('Full Auto is off on that phone. Sending, calling, paying, deleting and posting wait for a yes on the phone again.'); }
+      catch (e) { toast('Could not switch Full Auto off: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
+    },
+    async phoneCapOff(id, cap) {
+      try { await assimilisApi('/api/phone-link', { op: 'cap_off', phone: id, capability: cap }); toast((PHONE_CAPS[cap] || cap) + ' switched off. Only the phone can switch it back on.'); }
+      catch (e) { toast('Could not switch off: ' + (e.message || String(e))); }
+      await loadPhones(); paintPhones();
     },
     async copyDeviceToken() {
       if (!newDeviceToken) return;
@@ -17068,8 +20958,1188 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     spawnPlugin(id) { return spawnPlugin(id); },
     pluginCheck(objId) { const o = getObject(objId); if (o) pluginRefresh(o, true); },
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
+    // The studio (Open Higgsfield · assimilated)
+    studioKind(objId, k) { const o = getObject(objId); if (!o || !['image', 'video'].includes(k)) return; o.studioKind = k; o.studioError = ''; refreshObjectBody(objId); saveWorld(); },
+    studioAspect(objId, a) { const o = getObject(objId); if (!o || !Object.values(STUDIO_ASPECTS).some((l) => l.includes(a))) return; o.studioAspect = a; saveWorld(); },
+    studioPrompt(objId, v) { const o = getObject(objId); if (!o) return; o.studioPrompt = String(v || '').slice(0, 2000); saveWorld(); },
+    studioMake(objId) { return studioMake(objId); },
+    studioPlace(objId, runId) { return studioPlace(objId, runId); },
+    studioForget(objId, runId) { return studioForget(objId, runId); },
+    studioSet(objId, key, v) {
+      const o = getObject(objId); if (!o) return;
+      if (key === 'studioCount') o.studioCount = Math.max(1, Math.min(4, parseInt(v, 10) || 1));
+      else if (key === 'studioRes' && STUDIO_RES.includes(v)) o.studioRes = v;
+      else if (key === 'studioDur' && STUDIO_DUR.includes(parseInt(v, 10))) o.studioDur = parseInt(v, 10);
+      else return;
+      saveWorld();
+    },
+    studioScope(objId, k) { const o = getObject(objId); if (!o || !STUDIO_SCOPES.some(([s]) => s === k)) return; studioUi(o).scope = k; refreshObjectBody(objId); },
+    studioSelecting(objId) { const o = getObject(objId); if (!o) return; const ui = studioUi(o); ui.selecting = !ui.selecting; ui.sel.clear(); ui.last = ''; refreshObjectBody(objId); },
+    studioTile(objId, runId, shift) {
+      const o = getObject(objId); if (!o) return;
+      const ui = studioUi(o);
+      if (!ui.selecting) { ui.view = runId; refreshObjectBody(objId); const v = document.getElementById('studio-view-' + objId); if (v) v.focus(); return; }
+      const list = studioShown(o).map((r) => r.id);
+      if (shift && ui.last && list.includes(ui.last)) {
+        const [a, b] = [list.indexOf(ui.last), list.indexOf(runId)].sort((x, y) => x - y);
+        list.slice(a, b + 1).forEach((i) => ui.sel.add(i));
+      } else if (ui.sel.has(runId)) ui.sel.delete(runId); else ui.sel.add(runId);
+      ui.last = runId;
+      refreshObjectBody(objId);
+    },
+    studioView(objId, runId) { const o = getObject(objId); if (!o) return; studioUi(o).view = runId || ''; refreshObjectBody(objId); },
+    async studioFav(objId, runId, on) {
+      const ids = Array.isArray(runId) ? runId : [runId];
+      const want = on === undefined ? !(studioRuns.find((r) => r.id === ids[0]) || {}).fav : !!on;
+      try {
+        await assimilisApi('/api/world/studio', { op: 'favorite', ids, on: want });
+        studioRuns.forEach((r) => { if (ids.includes(r.id)) { if (want) r.fav = true; else delete r.fav; } });
+      } catch (e) { toast(e.message || String(e)); }
+      studioRedraw();
+    },
+    studioDownload(objId, runId) {
+      const ids = Array.isArray(runId) ? runId : [runId];
+      studioRuns.filter((r) => ids.includes(r.id) && r.url).forEach((r, i) => setTimeout(() => {
+        const a = document.createElement('a');
+        a.href = resolveMediaUrl(r.url);
+        a.download = (r.prompt.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'studio') + (r.kind === 'video' ? '.mp4' : '.png');
+        a.rel = 'noopener'; a.target = '_blank';
+        document.body.appendChild(a); a.click(); a.remove();
+      }, i * 400));
+    },
+    async studioBulk(objId, what) {
+      const o = getObject(objId); if (!o) return;
+      const ui = studioUi(o), ids = studioShown(o).map((r) => r.id).filter((i) => ui.sel.has(i));
+      if (!ids.length) return;
+      if (what === 'download') AssimilisWorld.studioDownload(objId, ids);
+      else if (what === 'fav') await AssimilisWorld.studioFav(objId, ids, true);
+      else if (what === 'delete') { ui.selecting = false; await studioForget(objId, ids); }
+    },
+    studioDelete(objId, runId) { return studioForget(objId, runId); },
+    studioUndoDelete() {
+      const u = studioUndo; if (!u) return;
+      clearTimeout(u.timer); studioUndo = null;
+      u.ids.forEach((i) => studioHidden.delete(i));
+      studioRedraw();
+    },
+    async studioCopy(objId, runId) {
+      const r = studioRuns.find((x) => x.id === runId); if (!r) return;
+      try { await navigator.clipboard.writeText(r.prompt); toast('Copied the prompt'); } catch (_) { toast('Copying was blocked by the browser'); }
+    },
+    studioRecreate(objId, runId) {
+      const o = getObject(objId), r = studioRuns.find((x) => x.id === runId);
+      if (!o || !r) return;
+      o.studioKind = r.kind === 'video' ? 'video' : 'image';
+      o.studioPrompt = r.prompt;
+      o.studioAspect = r.aspect;
+      if (r.kind === 'video') { if (STUDIO_RES.includes(r.resolution)) o.studioRes = r.resolution; if (STUDIO_DUR.includes(r.duration)) o.studioDur = r.duration; }
+      studioUi(o).view = '';
+      saveWorld(); refreshObjectBody(objId);
+      const t = document.getElementById('studio-prompt-' + objId); if (t) t.focus();
+      toast('Ready to make again: press Make');
+    },
+    async studioRetry(objId, runId) {
+      const o = getObject(objId), r = studioRuns.find((x) => x.id === runId);
+      if (!o || !r) return;
+      const body = { kind: r.kind === 'video' ? 'video' : 'image', prompt: r.prompt, aspect: r.aspect, count: 1 };
+      if (r.kind === 'video') Object.assign(body, { resolution: r.resolution || '720p', duration: r.duration || 5 });
+      if (await studioStart(o, body)) {
+        try { await assimilisApi('/api/world/studio', { op: 'forget', id: r.id }); studioRuns = studioRuns.filter((x) => x.id !== r.id); } catch (_) { /* the old tile stays */ }
+        studioRedraw();
+      }
+    },
+    async studioCancel(objId, jobId) {
+      try { await assimilisApi('/api/world/studio', { op: 'cancel', id: jobId }); } catch (e) { toast(e.message || String(e)); }
+      studioJobs.delete(jobId);
+      toast('Canceled. If the model still finishes it, it goes into the gallery.');
+      await studioLoad(true);
+      studioRedraw();
+    },
+    seoKind(objId, k) { const o = getObject(objId); if (!o || !SEO_KINDS.some(([x]) => x === k)) return; o.seoKind = k; o.seoError = ''; refreshObjectBody(objId); saveWorld(); },
+    seoSet(objId, field, v) {
+      const o = getObject(objId); if (!o) return;
+      if (field === 'seoUrl') { o.seoUrl = String(v || '').trim().slice(0, 2000); saveWorld(); return; }
+      if (['seoBrand', 'seoRivals', 'seoPrompts'].includes(field)) { o[field] = String(v || '').slice(0, field === 'seoBrand' ? 80 : 2700); saveWorld(); return; }
+      if (field === 'seoPages' && ['10', '30', '100'].includes(String(v))) o.seoPages = Number(v);
+      else if (field === 'seoStrategy' && ['mobile', 'desktop'].includes(v)) o.seoStrategy = v;
+      else return;
+      refreshObjectBody(objId); saveWorld();
+    },
+    seoShow(objId, runId) { const o = getObject(objId); if (!o) return; o.seoRunId = runId; refreshObjectBody(objId); },
+    seoRun(objId) { return seoRun(objId); },
+    seoForget(objId, runId) { return seoForget(objId, runId); },
+    bookPick(objId, typeId) { const o = getObject(objId); if (!o) return; o.bookTypeId = o.bookTypeId === typeId ? '' : typeId; o.bookError = ''; refreshObjectBody(objId); saveWorld(); },
+    async bookType(objId, op, typeId) {
+      const o = getObject(objId); if (!o || !['new_type', 'new_link', 'delete_type'].includes(op)) return;
+      if (op === 'delete_type' && !confirm('Delete this event type? Its link stops working.')) return;
+      let tz = 'UTC'; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { /* keep UTC */ }
+      const r = await bookCall(o, op === 'new_type' ? { op, tz } : { op, id: typeId }, { new_type: 'Made an event type', new_link: 'New link made: the old one stopped', delete_type: 'Deleted' }[op]);
+      if (r && op === 'new_type' && r.type) { o.bookTypeId = r.type.id; refreshObjectBody(objId); saveWorld(); }
+    },
+    bookOn(objId, typeId, on) { const o = getObject(objId); if (o) bookCall(o, { op: 'save_type', id: typeId, type: { on: !!on } }, on ? 'Open for booking' : 'Closed: the link shows nothing'); },
+    bookSave(objId) { return bookSave(objId); },
+    bookSet(objId, bookingId, status) { const o = getObject(objId); if (o && ['confirmed', 'declined', 'cancelled'].includes(status)) bookCall(o, { op: 'set_booking', id: bookingId, status }, { confirmed: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }[status]); },
+    bookCopy(objId, typeId) { return bookCopy(objId, typeId); },
+    // The workspace (AppFlowy · assimilated)
+    wsSet(objId, key, value, quiet) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o);
+      ui[key] = value;
+      if (key === 'panel' && value !== 'comments') ui.cblock = '';
+      if (key === 'menu' && value) ui.editing = '';
+      if (!quiet) refreshObjectBody(objId);
+    },
+    wsFold(objId, id) {
+      const o = getObject(objId); if (!o) return;
+      const c = wsUi(o).collapsed;
+      if (c.has(id)) c.delete(id); else c.add(id);
+      refreshObjectBody(objId);
+    },
+    async wsOpen(objId, id, block) {
+      const o = getObject(objId); if (!o || !id) return;
+      await wsFlush(o);
+      const ui = wsUi(o);
+      Object.assign(ui, { editing: '', menu: '', prop: '', propDraft: null, mention: null, side: false, flash: block || '' });
+      if (ui.panel === 'view' || ui.panel === 'history') ui.panel = '';
+      o.wsOpen = id;
+      refreshObjectBody(objId);
+      await wsOpenFull(o, id);
+      refreshObjectBody(objId); saveWorld();
+      if (block) requestAnimationFrame(() => {
+        const el = document.getElementById(`ws-b-${o.id}-${block}`);
+        if (el) el.scrollIntoView({ block: 'center' });
+        setTimeout(() => { if (ui.flash === block) { ui.flash = ''; refreshObjectBody(objId); } }, 2500);
+      });
+    },
+    async wsNew(objId, kind, parent) {
+      const o = getObject(objId); if (!o) return;
+      await wsFlush(o);
+      const r = await wsCall(o, { op: 'page_new', kind, parent: parent || '' });
+      if (!r || !r.id) return;
+      if (parent) wsUi(o).collapsed.delete(parent);
+      wsUi(o).menu = '';
+      await AssimilisWorld.wsOpen(objId, r.id);
+      requestAnimationFrame(() => { const t = document.querySelector(`#body-${CSS.escape(objId)} .ws-title`); if (t) t.focus(); });
+    },
+    async wsTemplate(objId, tpl) {
+      const o = getObject(objId); if (!o) return;
+      const r = await wsCall(o, { op: 'page_new', template: tpl }, 'Made from the template');
+      if (r && r.id) { wsUi(o).menu = ''; await AssimilisWorld.wsOpen(objId, r.id); }
+    },
+    async wsTemplateDel(objId, tpl) {
+      const o = getObject(objId); if (!o) return;
+      if (await wsCall(o, { op: 'template_delete', id: tpl }, 'Template deleted')) refreshObjectBody(objId);
+    },
+    async wsImport(objId, input, kind) {
+      const o = getObject(objId), file = input && input.files && input.files[0];
+      if (!o || !file) return;
+      input.value = '';
+      if (file.size > 5 * 1024 * 1024) { o.wsError = 'That file is over 5 MB.'; wsRedraw(); return; }
+      const text = await file.text(), title = file.name.replace(/\.[^.]+$/, '');
+      const r = await wsCall(o, kind === 'csv' ? { op: 'import_csv', csv: text, title } : { op: 'import_md', markdown: text, title }, 'Imported');
+      if (r && r.id) { wsUi(o).menu = ''; await AssimilisWorld.wsOpen(objId, r.id); }
+    },
+    wsSearch(objId, q) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o);
+      ui.q = q;
+      clearTimeout(ui.qTimer);
+      ui.qTimer = setTimeout(async () => {
+        if (String(q).trim().length < 2) ui.hits = null;
+        else {
+          try { ui.hits = (await assimilisApi('/api/world/workspace', { op: 'search', q })).hits || []; } catch (e) { o.wsError = e.message || String(e); }
+        }
+        if (ui.q !== q) return;
+        const had = document.activeElement && document.activeElement.id === `ws-q-${o.id}`;
+        refreshObjectBody(objId);
+        if (had) { const el = document.getElementById(`ws-q-${o.id}`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+      }, 250);
+    },
+    async wsTitle(objId, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      pg.page.title = value;
+      const r = await wsCall(o, pg.page.kind === 'row' ? { op: 'row_save', id: pg.page.id, title: value } : { op: 'page_save', id: pg.page.id, title: value });
+      if (r) refreshObjectBody(objId);
+    },
+    async wsIcon(objId, icon) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      wsUi(o).menu = '';
+      pg.page.icon = icon;
+      await wsCall(o, { op: 'page_save', id: pg.page.id, icon });
+      refreshObjectBody(objId);
+    },
+    wsEdit(objId, bid, event) {
+      const o = getObject(objId); if (!o) return;
+      if (event && event.target && event.target.closest && event.target.closest('a,button,input,select,textarea')) return;
+      const ui = wsUi(o), pg = wsBlocksOf(o);
+      if (!pg || ui.editing === bid) return;
+      const b = (pg.page.blocks || []).find((x) => x.id === bid);
+      if (!b || ['divider', 'page', 'db'].includes(b.type)) { ui.menu = ''; refreshObjectBody(objId); return; }
+      wsEditBlock(o, bid);
+    },
+    wsInput(event, objId, bid, field) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const ui = wsUi(o), b = pg.page.blocks.find((x) => x.id === bid), el = event.target;
+      if (!b) return;
+      b[field] = el.value;
+      el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px';
+      if (field === 'text' && b.type === 'p') {
+        const rules = [[/^### /, 'h3'], [/^## /, 'h2'], [/^# /, 'h1'], [/^[-*] /, 'bullet'], [/^1[.)] /, 'number'], [/^\[ ?\] /, 'todo'], [/^> /, 'quote']];
+        const hit = rules.find(([re]) => re.test(el.value));
+        if (hit) {
+          Object.assign(b, wsMakeBlock(hit[1]), { id: b.id, text: el.value.replace(hit[0], '') });
+          wsQueue(o, pg.page.id);
+          wsEditBlock(o, bid);
+          return;
+        }
+      }
+      const caret = el.selectionStart || 0, m = /(^|\s)@([^\s@\]\[()]{0,30})$/.exec(el.value.slice(0, caret));
+      const box = document.getElementById(`ws-mn-${o.id}`);
+      if (m) { ui.mention = { q: m[2], at: caret - m[2].length - 1, field }; if (box) box.innerHTML = wsMentionHtml(o); }
+      else if (ui.mention) { ui.mention = null; if (box) box.innerHTML = ''; }
+      wsQueue(o, pg.page.id);
+    },
+    async wsKey(event, objId, bid, field) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const ui = wsUi(o), blocks = pg.page.blocks, i = blocks.findIndex((x) => x.id === bid), b = blocks[i], el = event.target;
+      if (!b) return;
+      if (ui.mention && (ui.mentionList || []).length && (event.key === 'Enter' || event.key === 'Tab')) {
+        event.preventDefault(); AssimilisWorld.wsMentionPick(objId, ui.mentionList[0].id); return;
+      }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); ui.mention = null; ui.editing = ''; wsQueue(o, pg.page.id, true); refreshObjectBody(objId); return; }
+      const textual = (x) => x && !['divider', 'image', 'page', 'db'].includes(x.type);
+      const at0 = el.selectionStart === 0 && el.selectionEnd === 0, atEnd = el.selectionStart === el.value.length;
+      if (field === 'text' && event.key === 'ArrowUp' && at0) { const prev = blocks.slice(0, i).reverse().find(textual); if (prev) { event.preventDefault(); wsEditBlock(o, prev.id); } return; }
+      if (field === 'text' && event.key === 'ArrowDown' && atEnd) { const next = blocks.slice(i + 1).find(textual); if (next) { event.preventDefault(); wsEditBlock(o, next.id, 'start'); } return; }
+      if (field !== 'text') return;
+      if (event.key === 'Backspace' && at0) {
+        if (!['p', 'code', 'math'].includes(b.type)) { event.preventDefault(); Object.assign(b, { type: 'p' }); wsQueue(o, pg.page.id); wsEditBlock(o, bid, 'start'); return; }
+        const prev = blocks[i - 1];
+        if (!prev) return;
+        event.preventDefault();
+        if (textual(prev) && !['code', 'math'].includes(prev.type)) {
+          const join = (prev.text || '').length;
+          prev.text = (prev.text || '') + (b.text || '');
+          blocks.splice(i, 1);
+          wsQueue(o, pg.page.id);
+          wsEditBlock(o, prev.id, join);
+        } else if (!b.text) {
+          blocks.splice(i, 1); ui.editing = ''; wsQueue(o, pg.page.id); refreshObjectBody(objId);
+        }
+        return;
+      }
+      if (event.key !== 'Enter' || event.shiftKey) return;
+      if (['code', 'math'].includes(b.type) && !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      const raw = el.value.trim();
+      const cmd = /^prompt\(\s*["']?([a-z0-9]+)["']?\s*\)$/i.exec(raw);
+      if (cmd || ['```', '---', '$$'].includes(raw)) {
+        const type = cmd ? WS_PROMPTS[cmd[1].toLowerCase()] : { '```': 'code', '---': 'divider', '$$': 'math' }[raw];
+        if (!type) { toast(`prompt(${cmd[1]}) isn't a block here. Try prompt(todo), prompt(h2), prompt(code) or prompt(table).`); return; }
+        if (type === 'page' || type === 'db') {
+          b.text = '';
+          if (await wsSpecialBlock(o, pg, b, type)) { ui.editing = ''; wsQueue(o, pg.page.id, true); refreshObjectBody(objId); }
+          return;
+        }
+        Object.assign(b, wsMakeBlock(type), { id: b.id });
+        if (type === 'divider') { const nb = wsMakeBlock('p'); blocks.splice(i + 1, 0, nb); wsQueue(o, pg.page.id); wsEditBlock(o, nb.id); return; }
+        wsQueue(o, pg.page.id);
+        wsEditBlock(o, bid);
+        return;
+      }
+      if (['bullet', 'number', 'todo', 'quote'].includes(b.type) && !raw) {
+        Object.assign(b, { type: 'p' }); delete b.checked; wsQueue(o, pg.page.id); wsEditBlock(o, bid); return;
+      }
+      const caret = el.selectionStart, before = el.value.slice(0, caret), after = el.value.slice(el.selectionEnd);
+      if (b.type !== 'code' && b.type !== 'math') b.text = before;
+      const nb = wsMakeBlock(['bullet', 'number', 'todo'].includes(b.type) ? b.type : 'p');
+      nb.text = b.type === 'code' || b.type === 'math' ? '' : after;
+      blocks.splice(i + 1, 0, nb);
+      wsQueue(o, pg.page.id);
+      wsEditBlock(o, nb.id, 'start');
+    },
+    wsBlur(objId, bid) {
+      const o = getObject(objId); if (!o) return;
+      setTimeout(() => {
+        const ui = wsUi(o);
+        if (ui.editing !== bid) return;
+        const box = document.getElementById(`ws-b-${o.id}-${bid}`), a = document.activeElement;
+        if (box && a && box.contains(a)) return;
+        ui.editing = ''; ui.mention = null;
+        if (o.wsOpen) wsQueue(o, o.wsOpen, true);
+        refreshObjectBody(objId);
+      }, 150);
+    },
+    wsField(objId, bid, field, value) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const b = pg.page.blocks.find((x) => x.id === bid); if (!b) return;
+      b[field] = field === 'url' ? (/^https?:\/\//i.test(String(value).trim()) ? String(value).trim() : '') : value;
+      wsQueue(o, pg.page.id);
+    },
+    wsCheck(objId, bid, checked) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const b = pg.page.blocks.find((x) => x.id === bid); if (!b) return;
+      b.checked = !!checked;
+      wsQueue(o, pg.page.id, true);
+      refreshObjectBody(objId);
+    },
+    wsFoldBlock(objId, bid) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const b = pg.page.blocks.find((x) => x.id === bid); if (!b) return;
+      b.open = !b.open;
+      wsQueue(o, pg.page.id);
+      refreshObjectBody(objId);
+    },
+    wsTurn(objId, bid, type) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const i = pg.page.blocks.findIndex((x) => x.id === bid); if (i < 0) return;
+      const old = pg.page.blocks[i];
+      pg.page.blocks[i] = Object.assign(wsMakeBlock(type), { id: old.id, text: old.text || '' }, type === 'toggle' && old.body ? { body: old.body } : {});
+      wsUi(o).menu = '';
+      wsQueue(o, pg.page.id);
+      if (['divider'].includes(type)) refreshObjectBody(objId); else wsEditBlock(o, bid);
+    },
+    wsBlockAct(objId, bid, act) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const ui = wsUi(o), blocks = pg.page.blocks, i = blocks.findIndex((x) => x.id === bid); if (i < 0) return;
+      ui.menu = '';
+      if (act === 'up' && i > 0) [blocks[i - 1], blocks[i]] = [blocks[i], blocks[i - 1]];
+      else if (act === 'down' && i < blocks.length - 1) [blocks[i + 1], blocks[i]] = [blocks[i], blocks[i + 1]];
+      else if (act === 'copy') blocks.splice(i + 1, 0, Object.assign(JSON.parse(JSON.stringify(blocks[i])), { id: wsNewId('blk') }));
+      else if (act === 'delete') blocks.splice(i, 1);
+      else if (act === 'comment') { ui.panel = 'comments'; ui.cblock = bid; refreshObjectBody(objId); requestAnimationFrame(() => { const t = document.getElementById(`ws-cm-${o.id}`); if (t) t.focus(); }); return; }
+      wsQueue(o, pg.page.id, true);
+      refreshObjectBody(objId);
+    },
+    async wsInsert(objId, after, type) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const blocks = pg.page.blocks, i = after ? blocks.findIndex((x) => x.id === after) : blocks.length - 1;
+      const nb = wsMakeBlock(type === 'page' || type === 'db' ? 'p' : type);
+      blocks.splice(i + 1, 0, nb);
+      wsUi(o).menu = '';
+      if (type === 'page' || type === 'db') {
+        if (!(await wsSpecialBlock(o, pg, nb, type))) blocks.splice(blocks.indexOf(nb), 1);
+        wsQueue(o, pg.page.id, true); refreshObjectBody(objId); return;
+      }
+      wsQueue(o, pg.page.id);
+      if (type === 'divider') { refreshObjectBody(objId); return; }
+      wsEditBlock(o, nb.id);
+    },
+    wsMentionPick(objId, pageId) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const ui = wsUi(o), m = ui.mention; if (!m) return;
+      const b = pg.page.blocks.find((x) => x.id === ui.editing); if (!b) return;
+      const el = document.getElementById(`ws-ed-${o.id}${m.field === 'text' ? '' : '-' + m.field}`); if (!el) return;
+      const caret = el.selectionStart, label = (wsTitleOf(pageId) || 'Untitled').replace(/[[\]\n]/g, '');
+      const ins = `@[${label}](${pageId}) `;
+      el.value = el.value.slice(0, m.at) + ins + el.value.slice(caret);
+      b[m.field] = el.value;
+      ui.mention = null;
+      const box = document.getElementById(`ws-mn-${o.id}`); if (box) box.innerHTML = '';
+      el.focus(); el.setSelectionRange(m.at + ins.length, m.at + ins.length);
+      wsQueue(o, pg.page.id);
+    },
+    async wsAi(objId, bid, action) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      const lang = (document.getElementById(`ws-lang-${o.id}`) || {}).value || '';
+      if (action === 'translate' && !lang.trim()) { toast('Type the language to translate into first.'); return; }
+      await wsFlush(o);
+      const blocks = pg.page.blocks, block = bid || (blocks.length ? blocks[blocks.length - 1].id : '');
+      wsUi(o).menu = ''; wsUi(o).editing = '';
+      toast('Asking the model…');
+      const r = await wsCall(o, { op: 'ai', id: pg.page.id, block, action, language: lang }, 'The model wrote in the page. History has the version before.');
+      if (r) refreshObjectBody(objId);
+    },
+    async wsComment(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const ui = wsUi(o), el = document.getElementById(`ws-cm-${o.id}`), text = el ? el.value : '';
+      const by = (businessCtx && (businessCtx.position || businessCtx.role)) || 'Owner';
+      const r = await wsCall(o, { op: 'comment_add', page: pg.page.id, block: ui.cblock || '', text, by });
+      if (r) { ui.cblock = ''; refreshObjectBody(objId); }
+    },
+    async wsReact(objId, cid, emoji) {
+      const o = getObject(objId); if (!o) return;
+      const by = (businessCtx && (businessCtx.position || businessCtx.role)) || 'Owner';
+      if (await wsCall(o, { op: 'react', id: cid, emoji, by })) refreshObjectBody(objId);
+    },
+    async wsCommentDel(objId, cid) {
+      const o = getObject(objId); if (!o) return;
+      if (await wsCall(o, { op: 'comment_delete', id: cid })) refreshObjectBody(objId);
+    },
+    async wsVersion(objId, at) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      await wsFlush(o);
+      if (await wsCall(o, { op: 'history_restore', id: pg.page.id, at: Number(at) }, 'Restored. The version it replaced is in History too.')) refreshObjectBody(objId);
+    },
+    async wsExport(objId, kind) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      await wsFlush(o);
+      const r = await wsCall(o, kind === 'csv' ? { op: 'export_csv', db: pg.page.id, view: wsViewOf(o, pg.page.id) } : { op: 'export_md', id: pg.page.id });
+      const text = r && (kind === 'csv' ? r.csv : r.markdown);
+      if (typeof text !== 'string') return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: kind === 'csv' ? 'text/csv' : 'text/markdown' }));
+      a.download = ((pg.page.title || 'page').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'page') + (kind === 'csv' ? '.csv' : '.md');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+    async wsPrint(objId) {
+      const o = getObject(objId), pg = o && wsBlocksOf(o); if (!pg) return;
+      await wsFlush(o);
+      const nums = wsNumbered(pg.page.blocks || []);
+      const body = (pg.page.blocks || []).map((b, i) => wsBlockView(null, pg, b, nums[i], true)).join('\n');
+      const f = document.createElement('iframe');
+      f.className = 'ws-print-frame'; f.setAttribute('aria-hidden', 'true');
+      f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${escHtml(pg.page.title || 'Page')}</title><style>body{font:15px/1.55 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}pre{white-space:pre-wrap;background:rgba(0,0,0,.05);padding:.6rem;border-radius:6px}blockquote{border-left:3px solid currentColor;margin:0;padding-left:.8rem;opacity:.85}.ws-li,.ws-callout,.ws-toggle{display:flex;gap:.5rem}.ws-callout{padding:.6rem;border:1px solid rgba(0,0,0,.2);border-radius:6px}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid rgba(0,0,0,.25);padding:.2rem .4rem}.ws-ph{display:none}</style></head><body><h1>${escHtml((pg.page.icon ? pg.page.icon + ' ' : '') + (pg.page.title || 'Untitled'))}</h1>${body}</body></html>`;
+      f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) {} setTimeout(() => f.remove(), 60000); };
+      document.body.appendChild(f);
+    },
+    async wsTemplateSave(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      await wsFlush(o);
+      if (await wsCall(o, { op: 'template_save', id: pg.page.id, name: pg.page.title || 'Template' }, 'Saved as a template: it is under + New')) refreshObjectBody(objId);
+    },
+    async wsMove(objId, dir) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const me = wsState.pages.find((p) => p.id === pg.page.id); if (!me) return;
+      const sibs = wsState.pages.filter((p) => (p.parent || '') === (me.parent || '')), i = sibs.findIndex((p) => p.id === me.id);
+      let body;
+      if (dir === 'top') body = { parent: '', before: '' };
+      else if (dir === 'up') { if (i <= 0) return; body = { parent: me.parent || '', before: sibs[i - 1].id }; }
+      else { if (i >= sibs.length - 1) return; body = { parent: me.parent || '', before: (sibs[i + 2] || {}).id || '' }; }
+      if (await wsCall(o, Object.assign({ op: 'page_move', id: me.id }, body))) { await wsOpenFull(o, me.id); refreshObjectBody(objId); }
+    },
+    async wsTrash(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      await wsFlush(o);
+      const r = await wsCall(o, { op: 'page_trash', id: pg.page.id }, 'Moved to the trash. It stays there for 30 days.');
+      if (!r) return;
+      wsPages.delete(pg.page.id);
+      const back = pg.page.kind === 'row' ? pg.page.parent : ((pg.path || []).slice(-1)[0] || {}).id;
+      o.wsOpen = '';
+      if (back) await AssimilisWorld.wsOpen(objId, back); else { refreshObjectBody(objId); saveWorld(); }
+    },
+    async wsRestore(objId, id) {
+      const o = getObject(objId); if (!o) return;
+      const r = await wsCall(o, { op: 'page_restore', id }, 'Restored');
+      if (r) await AssimilisWorld.wsOpen(objId, r.id || id);
+    },
+    async wsPurge(objId, id) {
+      const o = getObject(objId); if (!o) return;
+      if (!confirm('Delete this page and everything in it for good? This cannot be undone.')) return;
+      if (await wsCall(o, { op: 'page_purge', id }, 'Deleted for good')) refreshObjectBody(objId);
+    },
+    wsDrag(event, objId, kind, id, from) {
+      const o = getObject(objId); if (!o) return;
+      event.stopPropagation();
+      try { event.dataTransfer.setData('text/plain', id); event.dataTransfer.effectAllowed = 'move'; } catch (_) {}
+      wsUi(o).drag = { kind, id, from };
+    },
+    wsDragOver(event) { event.preventDefault(); },
+    async wsDrop(event, objId, kind, target) {
+      const o = getObject(objId); if (!o) return;
+      event.preventDefault(); event.stopPropagation();
+      const ui = wsUi(o), drag = ui.drag; ui.drag = null;
+      if (!drag || drag.id === target) return;
+      const rect = event.currentTarget.getBoundingClientRect(), upper = event.clientY < rect.top + rect.height * (kind === 'page' ? 0.35 : 0.5);
+      if (drag.kind === 'page' && (kind === 'page' || kind === 'root')) {
+        const t = kind === 'page' ? wsState.pages.find((p) => p.id === target) : null;
+        let body;
+        if (!t) body = { parent: '', before: '' };
+        else if (!upper && t.kind === 'doc') { body = { parent: t.id, before: '' }; ui.collapsed.delete(t.id); }
+        else {
+          const sibs = wsState.pages.filter((p) => (p.parent || '') === (t.parent || '') && p.id !== drag.id), i = sibs.findIndex((p) => p.id === t.id);
+          body = { parent: t.parent || '', before: upper ? t.id : ((sibs[i + 1] || {}).id || '') };
+        }
+        if (await wsCall(o, Object.assign({ op: 'page_move', id: drag.id }, body))) refreshObjectBody(objId);
+        return;
+      }
+      const pg = wsPages.get(o.wsOpen); if (!pg) return;
+      if (drag.kind === 'block' && kind === 'block') {
+        const blocks = pg.page.blocks, from = blocks.findIndex((b) => b.id === drag.id); if (from < 0) return;
+        const [b] = blocks.splice(from, 1);
+        const to = blocks.findIndex((x) => x.id === target);
+        blocks.splice(upper ? to : to + 1, 0, b);
+        wsQueue(o, pg.page.id, true); refreshObjectBody(objId); return;
+      }
+      if (drag.kind !== 'row') return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view) || {};
+      if (kind === 'row') {
+        const order = (pg.result || {}).rows || [], ids = order.filter((x) => x !== drag.id), i = ids.indexOf(target);
+        const r = await wsCall(o, { op: 'row_move', id: drag.id, before: upper ? target : (ids[i + 1] || ''), view: wsViewOf(o, pg.page.id) });
+        if (r) refreshObjectBody(objId);
+      } else if (kind === 'col') {
+        const prop = (pg.page.props || []).find((p) => p.id === view.group); if (!prop) return;
+        const key = JSON.parse(target), from = drag.from ? JSON.parse(drag.from) : null;
+        const row = (pg.rows || []).find((r) => r.id === drag.id); if (!row) return;
+        let value = key;
+        if (prop.type === 'multi') value = ((row.values || {})[prop.id] || []).filter((x) => x !== from).concat(key && !((row.values || {})[prop.id] || []).includes(key) ? [key] : []);
+        else if (prop.type === 'select') value = key || '';
+        await AssimilisWorld.wsCell(objId, drag.id, prop.id, value);
+      } else if (kind === 'day') {
+        await AssimilisWorld.wsCell(objId, drag.id, view.date, target);
+      }
+    },
+    async wsView(objId, viewId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      o.wsViews = Object.assign({}, o.wsViews, { [pg.page.id]: viewId });
+      wsUi(o).prop = '';
+      await wsOpenFull(o, pg.page.id);
+      refreshObjectBody(objId); saveWorld();
+    },
+    async wsViewNew(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const r = await wsCall(o, { op: 'view_save', db: pg.page.id, view: { name: `View ${(pg.page.views || []).length + 1}`, layout: 'grid' } });
+      if (r && r.view) { o.wsViews = Object.assign({}, o.wsViews, { [pg.page.id]: r.view.id }); wsUi(o).panel = 'view'; refreshObjectBody(objId); saveWorld(); }
+    },
+    async wsViewPatch(objId, patch) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return null;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return null;
+      const r = await wsCall(o, { op: 'view_save', db: pg.page.id, view: Object.assign({ id: view.id }, patch) });
+      if (r) refreshObjectBody(objId);
+      return r;
+    },
+    wsViewSet(objId, field, value) { return AssimilisWorld.wsViewPatch(objId, { [field]: value }); },
+    wsFilter(objId, i, field, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return;
+      const list = JSON.parse(JSON.stringify(view.filters || []));
+      const typeOf = (k) => k === 'title' ? 'title' : ((pg.page.props || []).find((p) => p.id === k) || {}).type || 'text';
+      if (field === 'add') list.push({ prop: 'title', op: 'contains', value: '' });
+      else if (field === 'remove') list.splice(i, 1);
+      else if (list[i]) {
+        list[i][field] = value;
+        if (field === 'prop') { list[i].op = (WS_FILTER_OPS[typeOf(value)] || ['contains'])[0]; list[i].value = ''; }
+      }
+      return AssimilisWorld.wsViewPatch(objId, { filters: list });
+    },
+    wsSort(objId, i, field, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return;
+      const list = JSON.parse(JSON.stringify(view.sorts || []));
+      if (field === 'add') list.push({ prop: 'title', dir: 'asc' });
+      else if (field === 'remove') list.splice(i, 1);
+      else if (list[i]) list[i][field] = value;
+      return AssimilisWorld.wsViewPatch(objId, { sorts: list });
+    },
+    wsCol(objId, propId, act) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return;
+      const order = (view.order || []).slice(), hidden = new Set(view.hidden || []), width = Object.assign({}, view.width);
+      const i = order.indexOf(propId);
+      if (act === 'left' && i > 0) [order[i - 1], order[i]] = [order[i], order[i - 1]];
+      else if (act === 'right' && i >= 0 && i < order.length - 1) [order[i + 1], order[i]] = [order[i], order[i + 1]];
+      else if (act === 'hide') { hidden.add(propId); wsUi(o).prop = ''; }
+      else if (act === 'show') hidden.delete(propId);
+      else if (['s', 'm', 'l'].includes(act)) { if (act === 'm') delete width[propId]; else width[propId] = act; }
+      return AssimilisWorld.wsViewPatch(objId, { order, hidden: Array.from(hidden), width });
+    },
+    wsCalc(objId, key, fn) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const view = (pg.page.views || []).find((v) => v.id === (pg.result || {}).view); if (!view) return;
+      const calcs = Object.assign({}, view.calcs);
+      if (fn) calcs[key] = fn; else delete calcs[key];
+      return AssimilisWorld.wsViewPatch(objId, { calcs });
+    },
+    async wsViewDel(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const r = await wsCall(o, { op: 'view_delete', db: pg.page.id, id: (pg.result || {}).view });
+      if (r) { o.wsViews = Object.assign({}, o.wsViews, { [pg.page.id]: '' }); wsUi(o).panel = ''; await wsOpenFull(o, pg.page.id); refreshObjectBody(objId); saveWorld(); }
+    },
+    wsProp(objId, propId) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o);
+      ui.prop = ui.prop === propId ? '' : propId; ui.propDraft = null; ui.panel = '';
+      refreshObjectBody(objId);
+    },
+    wsPropKeepName(o) {
+      const ui = wsUi(o), el = document.getElementById(`ws-pn-${o.id}`);
+      if (el && ui.propDraft) ui.propDraft.name = el.value;
+    },
+    wsPropDraft(objId, field, value) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o); if (!ui.propDraft) return;
+      AssimilisWorld.wsPropKeepName(o);
+      ui.propDraft[field] = value;
+      refreshObjectBody(objId);
+    },
+    wsPropOpt(objId, i, field, value) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o), d = ui.propDraft; if (!d) return;
+      AssimilisWorld.wsPropKeepName(o);
+      if (field === 'add') {
+        const el = document.getElementById(`ws-po-${o.id}`), name = el ? el.value.trim() : '';
+        if (!name) return;
+        d.options.push({ name, colour: WS_COLOURS[d.options.length % WS_COLOURS.length] });
+      } else if (field === 'remove') d.options.splice(i, 1);
+      else if (d.options[i]) d.options[i][field] = value;
+      refreshObjectBody(objId);
+    },
+    async wsPropSave(objId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const ui = wsUi(o), d = ui.propDraft || {};
+      AssimilisWorld.wsPropKeepName(o);
+      const prop = { name: d.name || '', type: d.type || 'text', options: d.options || [] };
+      if (ui.prop !== 'new') prop.id = ui.prop;
+      if (prop.type === 'relation') prop.relation = (document.getElementById(`ws-pr-${o.id}`) || {}).value || '';
+      const r = await wsCall(o, { op: 'prop_save', db: pg.page.id, prop, view: wsViewOf(o, pg.page.id) });
+      if (r) { ui.prop = ''; ui.propDraft = null; refreshObjectBody(objId); }
+    },
+    async wsPropDel(objId, propId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      if (!confirm('Delete this property and its values in every row?')) return;
+      const r = await wsCall(o, { op: 'prop_delete', db: pg.page.id, id: propId, view: wsViewOf(o, pg.page.id) });
+      if (r) { wsUi(o).prop = ''; refreshObjectBody(objId); }
+    },
+    async wsAiFill(objId, propId) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const instruction = (document.getElementById(`ws-af-${o.id}`) || {}).value || '';
+      if (!instruction.trim()) { toast('Say what the model should fill in first.'); return; }
+      toast('The model is filling the empty cells…');
+      const r = await wsCall(o, { op: 'ai_fill', db: pg.page.id, prop: propId, instruction, view: wsViewOf(o, pg.page.id) });
+      if (r) { toast(`Filled ${r.filled} cell${r.filled === 1 ? '' : 's'}`); wsUi(o).prop = ''; refreshObjectBody(objId); }
+    },
+    async wsRowNew(objId, propId, keyJson) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg || pg.page.kind !== 'database') return;
+      const values = {};
+      if (propId) {
+        const prop = (pg.page.props || []).find((p) => p.id === propId), key = JSON.parse(keyJson);
+        if (prop && key !== null) values[propId] = prop.type === 'multi' ? [key] : key;
+      }
+      if (await wsCall(o, { op: 'row_new', db: pg.page.id, values, view: wsViewOf(o, pg.page.id) })) refreshObjectBody(objId);
+    },
+    async wsRowTitle(objId, rowId, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      if (await wsCall(o, { op: 'row_save', id: rowId, title: value, open: pg.page.id, view: wsViewOf(o, pg.page.id) })) refreshObjectBody(objId);
+    },
+    async wsCell(objId, rowId, propId, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg) return;
+      const open = pg.page.id;                    // the database's grid, or the row's own page
+      if (await wsCall(o, { op: 'row_save', id: rowId, values: { [propId]: value }, open, view: wsViewOf(o, open) })) refreshObjectBody(objId);
+    },
+    wsRowValues(o, rowId) {
+      const pg = wsPages.get(o.wsOpen); if (!pg) return {};
+      if (pg.page.kind === 'row' && pg.page.id === rowId) return pg.page.values || {};
+      return ((pg.rows || []).find((r) => r.id === rowId) || {}).values || {};
+    },
+    wsMulti(objId, rowId, propId, optId, on) {
+      const o = getObject(objId); if (!o || !optId) return;
+      const cur = (AssimilisWorld.wsRowValues(o, rowId)[propId] || []).filter((x) => x !== optId);
+      return AssimilisWorld.wsCell(objId, rowId, propId, on ? cur.concat([optId]) : cur);
+    },
+    wsList(objId, propId, i, act, value) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg || pg.page.kind !== 'row') return;
+      const items = JSON.parse(JSON.stringify((pg.page.values || {})[propId] || []));
+      if (act === 'add') { if (!String(value).trim()) return; items.push({ text: String(value).trim(), done: false }); }
+      else if (act === 'remove') items.splice(i, 1);
+      else if (items[i]) items[i][act] = value;
+      return AssimilisWorld.wsCell(objId, pg.page.id, propId, items);
+    },
+    wsRelate(objId, propId, target, on) {
+      const o = getObject(objId), pg = o && wsPages.get(o.wsOpen); if (!pg || pg.page.kind !== 'row') return;
+      const cur = ((pg.page.values || {})[propId] || []).filter((x) => x !== target);
+      return AssimilisWorld.wsCell(objId, pg.page.id, propId, on ? cur.concat([target]) : cur);
+    },
+    wsMonth(objId, step) {
+      const o = getObject(objId); if (!o) return;
+      const ui = wsUi(o);
+      if (!step) ui.month = '';
+      else {
+        const [y, m] = (ui.month || new Date().toISOString().slice(0, 7)).split('-').map(Number);
+        const d = new Date(Date.UTC(y, m - 1 + step, 1));
+        ui.month = d.toISOString().slice(0, 7);
+      }
+      refreshObjectBody(objId);
+    },
+    // Dictation (OpenWhispr · assimilated)
+    dzTab(objId, tab) { const o = getObject(objId); if (!o || !DZ_TABS.some(([t]) => t === tab)) return; dzKeepTry(o); o.dzTab = tab; refreshObjectBody(objId); },
+    dzMode(objId, mode) {
+      const o = getObject(objId); if (!o || !DZ_MODES.some(([m]) => m === mode)) return;
+      dzKeepTry(o); o.dzMode = mode; o.dzOut = null; refreshObjectBody(objId);
+    },
+    async dzTry(objId) {
+      const o = getObject(objId); if (!o) return;
+      dzKeepTry(o);
+      const mode = o.dzMode || 'type';
+      const r = await dzCall(o, { op: 'polish', trial: true, mode, text: o.dzTry || '', app: o.dzApp || '', selection: mode === 'edit' ? (o.dzSel || '') : '' });
+      if (r && typeof r.text === 'string') { o.dzOut = r; refreshObjectBody(objId); }
+    },
+    async dzSet(objId, key, value) {
+      const o = getObject(objId); if (!o || !dzState) return;
+      if (key === 'keep_words' && !value && (dzState.log || []).some((e) => e.text) && !confirm('Turning this off forgets the words already kept. Go on?')) { refreshObjectBody(objId); return; }
+      await dzCall(o, { op: 'settings_save', settings: { ...(dzState.settings || {}), [key]: value } }, 'Saved');
+    },
+    async dzWordAdd(objId) {
+      const o = getObject(objId); if (!o) return;
+      const w = document.getElementById('dz-w-' + objId), h = document.getElementById('dz-h-' + objId);
+      const r = await dzCall(o, { op: 'word_save', word: { word: w ? w.value : '', heard: h ? h.value : '' } }, 'Added');
+      if (r) { const nw = document.getElementById('dz-w-' + objId); if (nw) nw.focus(); }
+    },
+    async dzWordHeard(objId, wordId, word, heard) {
+      const o = getObject(objId); if (!o) return;
+      await dzCall(o, { op: 'word_save', word: { id: wordId, word, heard } }, 'Saved');
+    },
+    async dzWordDel(objId, wordId) { const o = getObject(objId); if (o) await dzCall(o, { op: 'word_delete', id: wordId }); },
+    async dzImport(objId, input) {
+      const o = getObject(objId), file = input && input.files && input.files[0];
+      if (!o || !file) return;
+      input.value = '';
+      if (file.size > 1024 * 1024) { o.dzError = 'That list is over 1 MB.'; dzRedraw(); return; }
+      const r = await dzCall(o, { op: 'words_import', text: await file.text() });
+      if (r) toast(`Imported ${r.added} words`);
+    },
+    async dzExport(objId) {
+      const o = getObject(objId); if (!o) return;
+      const r = await dzCall(o, { op: 'export' });
+      if (!r || typeof r.text !== 'string') return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/plain' }));
+      a.download = 'assimilis-dictionary.txt';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+    async dzStyleAdd(objId) {
+      const o = getObject(objId); if (!o) return;
+      const a = document.getElementById('dz-sa-' + objId), t = document.getElementById('dz-st-' + objId);
+      await dzCall(o, { op: 'style_save', style: { app: a ? a.value : '', tone: t ? t.value : 'plain' } }, 'Added');
+    },
+    async dzStyleSet(objId, styleId, key, value) {
+      const o = getObject(objId), cur = o && dzState && (dzState.styles || []).find((s) => s.id === styleId);
+      if (!cur) return;
+      await dzCall(o, { op: 'style_save', style: { ...cur, [key]: value } }, 'Saved');
+    },
+    async dzStyleDel(objId, styleId) { const o = getObject(objId); if (o) await dzCall(o, { op: 'style_delete', id: styleId }); },
+    dzQ(objId, q) { const o = getObject(objId); if (!o) return; o.dzQ = String(q || '').slice(0, 100); refreshObjectBody(objId); },
+    async dzCopy(objId, entryId) {
+      const e = dzState && (dzState.log || []).find((x) => x.id === entryId);
+      if (!e || !e.text) return;
+      try { await navigator.clipboard.writeText(e.text); toast('Copied'); } catch (_) { toast('Copying was blocked by the browser'); }
+    },
+    async dzLogDel(objId, entryId) { const o = getObject(objId); if (o) await dzCall(o, { op: 'log_delete', id: entryId }); },
+    async dzClear(objId) {
+      const o = getObject(objId); if (!o || !confirm('Clear the whole dictation history, counts included?')) return;
+      await dzCall(o, { op: 'log_clear' }, 'Cleared');
+    },
+    async dzForget(objId) {
+      const o = getObject(objId); if (!o || !confirm('Forget every kept word? The counts stay.')) return;
+      await dzCall(o, { op: 'forget_words' }, 'Forgotten');
+    },
+    // Assimilis Desktop's voice typing asks what the settings say (it caches the answer) and sends what it heard to
+    // be polished. Both run here, where the signed-in session is, the same way transcribeAudio does.
+    async dictationSettings() {
+      await dzLoad(true);
+      const st = (dzState && dzState.settings) || {};
+      return { ok: !(dzState && dzState.error), translate_to: st.translate_to || '', edit_selection: !!st.edit_selection, cleanup: !!st.cleanup, ai: !!(dzState && dzState.ai) };
+    },
+    async dictationPolish(body) {
+      const b = body && typeof body === 'object' ? body : {};
+      const r = await assimilisApi('/api/world/dictation', {
+        op: 'polish', mode: ['type', 'translate', 'edit'].includes(b.mode) ? b.mode : 'type',
+        text: String(b.text || '').slice(0, 8000), app: String(b.app || '').slice(0, 80),
+        selection: String(b.selection || '').slice(0, 20000), secs: Number(b.secs) || 0
+      });
+      if (dzState) dzLoad(true).then(dzRedraw);
+      return { text: String((r && r.text) || ''), mode: r && r.mode, tone: r && r.tone, steps: (r && r.steps) || [] };
+    },
+    // The voice studio (VoiceStudio · assimilated)
+    vsSet(objId, field, v) {
+      const o = getObject(objId); if (!o) return;
+      v = String(v || '');
+      if (field === 'vsTab' && VS_TABS.some(([t]) => t === v)) { o.vsTab = v; if (v === 'voices') vsVoicesLoad(o); }
+      else if (field === 'vsProfile') { o.vsProfile = v; if (v !== 'new') o.vsVoicePick = ''; vsVoicesLoad(o); }
+      else if (field === 'vsOpen') o.vsOpen = v;
+      else return;
+      o.vsError = ''; refreshObjectBody(objId); saveWorld();
+    },
+    vsFilter(objId, key, v) {
+      const o = getObject(objId); if (!o || !['q', 'lang', 'gender', 'fav'].includes(key)) return;
+      o.vsFilter = Object.assign({}, o.vsFilter, { [key]: key === 'fav' ? !!v : String(v || '').slice(0, 80) });
+      refreshObjectBody(objId); saveWorld();
+    },
+    async vsPreview(objId, voice, profile) {
+      const o = getObject(objId); if (!o) return;
+      const r = await vsCall(o, profile ? { op: 'preview', profile } : { op: 'preview', voice });
+      if (r && r.file) vsPlay(r.file);
+    },
+    async vsPreviewForm(objId) {
+      const o = getObject(objId); if (!o) return;
+      const v = (f) => { const el = document.getElementById(`vs-${f}-${objId}`); return el ? el.value : ''; };
+      const r = await vsCall(o, { op: 'preview', voice: v('pvoice'), rate: v('prate'), pitch: v('ppitch') });
+      if (r && r.file) vsPlay(r.file);
+    },
+    vsFav(objId, voice, on) { const o = getObject(objId); if (o) vsCall(o, { op: 'favourite', voice, on: !!on }); },
+    vsUseVoice(objId, voice) { const o = getObject(objId); if (!o) return; o.vsProfile = 'new'; o.vsVoicePick = String(voice || ''); refreshObjectBody(objId); },
+    async vsSaveProfile(objId, id) {
+      const o = getObject(objId); if (!o) return;
+      const v = (f) => { const el = document.getElementById(`vs-${f}-${objId}`); return el ? el.value : ''; };
+      const r = await vsCall(o, { op: 'profile_save', profile: { id: id || undefined, name: v('pname'), voice: v('pvoice'), rate: v('prate'), pitch: v('ppitch') } }, 'Voice saved');
+      if (r) { o.vsProfile = ''; refreshObjectBody(objId); saveWorld(); }
+    },
+    async vsDelete(objId, op, id) {
+      const o = getObject(objId); if (!o) return;
+      const ask = { profile_delete: 'Delete this voice profile? Stories that use it need another voice.', project_delete: 'Delete this, with every file it made?' }[op];
+      if (!ask || !confirm(ask)) return;
+      const r = await vsCall(o, { op, id }, 'Deleted');
+      if (r && o.vsOpen === id) { o.vsOpen = ''; vsFull.delete(id); refreshObjectBody(objId); saveWorld(); }
+    },
+    async vsNewStory(objId) {
+      const o = getObject(objId); if (!o) return;
+      const r = await vsCall(o, { op: 'project_save', project: { title: 'New story', script: '', profile: (vsProfiles()[0] || {}).id } });
+      if (r && r.project) { o.vsOpen = r.project.id; await vsOpenFull(r.project.id); refreshObjectBody(objId); saveWorld(); }
+    },
+    async vsOpen(objId, pid) {
+      const o = getObject(objId); if (!o) return;
+      o.vsOpen = o.vsOpen === pid ? '' : String(pid || '');
+      if (o.vsOpen) await vsOpenFull(o.vsOpen);
+      refreshObjectBody(objId); saveWorld();
+    },
+    async vsSaveStory(objId, pid, make) {
+      const o = getObject(objId); if (!o) return;
+      const el = (f) => document.getElementById(`vs-${f}-${objId}`);
+      const cast = {};
+      document.querySelectorAll(`[id^="vs-cast"][id$="-${objId}"]`).forEach((s) => { if (s.value) cast[s.dataset.speaker] = s.value; });
+      const r = await vsCall(o, { op: 'project_save', project: { id: pid, title: el('title') ? el('title').value : '', script: el('script') ? el('script').value : '',
+        profile: el('narrator') ? el('narrator').value : '', cast } }, make ? '' : 'Saved');
+      if (!r) return;
+      await vsOpenFull(pid);
+      if (make) await vsCall(o, { op: 'render', id: pid }, 'Making it: pieces already made are kept');
+      vsRedraw();
+    },
+    async vsAct(objId, op, pid) {
+      const o = getObject(objId); if (!o || !['render', 'cancel'].includes(op)) return;
+      await vsCall(o, { op, id: pid }, op === 'render' ? 'Making it again' : 'Cancelled: what was made so far is kept');
+    },
+    async vsSaveSegments(objId, pid) {
+      const o = getObject(objId), full = vsFull.get(pid); if (!o || !full) return;
+      const segments = (full.segments || []).map((s, i) => ({ text: (document.getElementById(`vs-seg${i}-${objId}`) || {}).value ?? s.text }));
+      const r = await vsCall(o, { op: 'segments_save', id: pid, segments }, 'Saved');
+      if (r) { await vsOpenFull(pid); vsRedraw(); }
+    },
+    async vsDub(objId, pid) {
+      const o = getObject(objId); if (!o) return;
+      const v = (f) => { const el = document.getElementById(`vs-${f}-${objId}`); return el ? el.value : ''; };
+      await vsCall(o, { op: 'dub', id: pid, language: v('lang'), profile: v('dubvoice') }, 'Dubbing: it shows in the list when it is ready');
+    },
+    async vsExport(objId, pid) {
+      const o = getObject(objId); if (!o) return;
+      const fmt = (document.getElementById(`vs-fmt-${objId}`) || {}).value || 'wav16', master = !!(document.getElementById(`vs-master-${objId}`) || {}).checked;
+      await vsCall(o, { op: 'export', id: pid, format: fmt, master }, 'Exported: the file is under the players');
+    },
+    vsUpload(objId, input) { return vsUpload(objId, input); },
+    // Projects (OpenProject · assimilated)
+    projSet(objId, field, v) {
+      const o = getObject(objId); if (!o) return;
+      v = String(v || '');
+      if (field === 'projId') { o.projId = v; o.projPkgId = ''; o.projEditing = ''; o.projSprintId = ''; }
+      else if (field === 'projView' && PROJ_VIEWS.some(([x]) => x === v)) o.projView = v;
+      else if (field === 'projMonth' && (v === '' || /^\d{4}-\d{2}$/.test(v))) o.projMonth = v;
+      else if (field === 'projSprintId') o.projSprintId = v;
+      else if (field === 'projBoardSprint') o.projBoardSprint = v;
+      else if (field === 'projWeek' && (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v))) o.projWeek = v;
+      else if (field === 'projEditing' && ['', 'new', 'project'].includes(v)) o.projEditing = v;
+      else return;
+      o.projError = ''; refreshObjectBody(objId); saveWorld();
+    },
+    projOpen(objId, projectId) { const o = getObject(objId); if (!o) return; o.projId = String(projectId || ''); o.projView = 'list'; o.projPkgId = ''; o.projEditing = ''; refreshObjectBody(objId); saveWorld(); },
+    projPick(objId, pkgId) { const o = getObject(objId); if (!o) return; o.projPkgId = o.projPkgId === pkgId ? '' : String(pkgId || ''); o.projError = ''; refreshObjectBody(objId); saveWorld(); },
+    async projNewPkg(objId) {
+      const o = getObject(objId), p = o && projCurrent(o); if (!p) return;
+      const r = await projCall(o, { op: 'package_save', package: { project: p.id, title: 'New work package', start: projToday(), duration: 1 } }, 'Added: give it a title and dates');
+      if (r && r.package) { o.projPkgId = r.package.id; refreshObjectBody(objId); saveWorld(); }
+    },
+    projSavePkg(objId) { return projSavePkg(objId); },
+    projSaveProject(objId, projectId) { return projSaveProject(objId, projectId); },
+    projStatus(objId, pkgId, status) { const o = getObject(objId); if (o && PROJ_STATUS[status]) projCall(o, { op: 'package_save', package: { id: pkgId, status } }); },
+    projSprintMove(objId, pkgId, sprintId) { const o = getObject(objId); if (o) projCall(o, { op: 'package_save', package: { id: pkgId, sprint: sprintId || null } }, sprintId ? 'Added to the sprint' : 'Back in the backlog'); },
+    projLink(objId, pkgId) {
+      const o = getObject(objId); if (!o) return;
+      const from = projVal(o, 'pafter'); if (!from) return;
+      projCall(o, { op: 'link', from, to: pkgId, lag: projVal(o, 'plag') || 0 }, 'Linked');
+    },
+    projUnlink(objId, from, to) { const o = getObject(objId); if (o) projCall(o, { op: 'unlink', from, to }); },
+    projSchedule(objId) {
+      const o = getObject(objId), p = o && projCurrent(o); if (!p) return;
+      projCall(o, { op: 'schedule', project: p.id }, (r) => (r && r.moved && r.moved.length) ? `Moved ${r.moved.length} work package${r.moved.length === 1 ? '' : 's'} after what they follow` : 'Nothing needed moving');
+    },
+    projNewSprint(objId) {
+      const o = getObject(objId), p = o && projCurrent(o); if (!p) return;
+      const n = (projState.sprints || []).filter((s) => s.project === p.id).length + 1;
+      projCall(o, { op: 'sprint_save', sprint: { project: p.id, name: projVal(o, 'sname') || `Sprint ${n}`, start: projVal(o, 'sstart'), end: projVal(o, 'send') } }, 'Sprint added')
+        .then((r) => { if (r && r.sprint) { o.projSprintId = r.sprint.id; refreshObjectBody(objId); saveWorld(); } });
+    },
+    projNewVersion(objId) {
+      const o = getObject(objId), p = o && projCurrent(o); if (!p) return;
+      projCall(o, { op: 'version_save', version: { project: p.id, name: projVal(o, 'vname'), due: projVal(o, 'vdue') } }, 'Version added');
+    },
+    projLogTime(objId) {
+      const o = getObject(objId); if (!o) return;
+      o.projWho = projVal(o, 'twho').slice(0, 80);
+      projCall(o, { op: 'time_log', time: { package: projVal(o, 'tpkg'), date: projVal(o, 'tdate'), hours: projVal(o, 'thours'), who: o.projWho, note: projVal(o, 'tnote') } }, 'Time logged');
+      saveWorld();
+    },
+    async projDelete(objId, op, id) {
+      const o = getObject(objId); if (!o) return;
+      const ask = { package_delete: 'Delete this work package and its time entries?', project_delete: 'Delete this project, with its work packages, sprints, versions and time?',
+        sprint_delete: 'Delete this sprint? Its work packages go back to the backlog.', version_delete: 'Delete this version? Its work packages keep going without one.', time_delete: 'Delete this time entry?' }[op];
+      if (!ask || !confirm(ask)) return;
+      const r = await projCall(o, { op, id }, 'Deleted');
+      if (r && op === 'package_delete') o.projPkgId = '';
+      if (r && op === 'project_delete') { o.projId = ''; o.projEditing = ''; }
+      if (r) { refreshObjectBody(objId); saveWorld(); }
+    },
+    projExport(objId) { return projExport(objId); },
+    recPick(objId, vid) { const o = getObject(objId); if (!o) return; o.recId = o.recId === vid ? '' : vid; o.recMark = null; o.recError = ''; refreshObjectBody(objId); saveWorld(); },
+    recStart(objId) { return recStart(objId); },
+    recShot(objId) { return recShot(objId); },
+    recShotTool(objId, tool) { const s = recShots.get(objId); if (s && ['box', 'arrow', 'pen', 'text', 'crop'].includes(tool)) { s.tool = tool; refreshObjectBody(objId); } },
+    recShotUndo(objId) { const s = recShots.get(objId); if (!s) return; if (s.ops.length) s.ops.pop(); else s.crop = null; recShotDraw(objId); },
+    recShotPointer(e, objId, kind) { return recShotPointer(e, objId, kind); },
+    recShotSave(objId) { return recShotSave(objId); },
+    recShotCancel(objId) { recShots.delete(objId); refreshObjectBody(objId); },
+    recImport(objId, input) { return recImport(objId, input); },
+    recDraft(objId, act) { return recDraftAct(objId, act === 'save' ? 'save' : 'discard'); },
+    recFolder(objId, f) { const o = getObject(objId); if (o) { o.recFolder = f || ''; refreshObjectBody(objId); saveWorld(); } },
+    recFolders(objId) {
+      const o = getObject(objId); if (!o || !recState) return;
+      const t = window.prompt('Folders, separated by commas', (recState.folders || []).join(', '));
+      if (t !== null) recCall(o, { op: 'folders', folders: t.split(',').map((x) => x.trim()).filter(Boolean) }, 'Folders saved');
+    },
+    recSet(objId, field, on) { const o = getObject(objId), v = recVideo(objId); if (o && v && ['public', 'comments_on', 'downloads'].includes(field)) recCall(o, { op: 'update', id: v.id, fields: { [field]: !!on } }); },
+    recSaveInfo(objId) {
+      const o = getObject(objId), v = recVideo(objId); if (!o || !v) return;
+      const el = (f) => document.getElementById(`rec-${f}-${objId}`);
+      recCall(o, { op: 'update', id: v.id, fields: { title: el('title').value, folder: el('folder').value, description: el('desc').value } }, 'Saved');
+    },
+    recPassword(objId, set) {
+      const o = getObject(objId), v = recVideo(objId); if (!o || !v) return;
+      const el = document.getElementById(`rec-pw-${objId}`);
+      const pw = set ? String(el ? el.value : '') : '';
+      if (set && pw.length < 4) { toast('A password is at least 4 characters'); return; }
+      recCall(o, { op: 'update', id: v.id, fields: { password: pw } }, set ? 'Password set: viewers type it first' : 'Password removed');
+    },
+    recSaveEdits(objId) { const o = getObject(objId), v = recVideo(objId); if (o && v) recCall(o, { op: 'update', id: v.id, fields: { edits: recReadEdits(o) } }, 'Edits saved'); },
+    recNow(objId, f) { const el = document.getElementById(`rec-${f}-${objId}`); if (el && (f === 't0' || f === 't1')) el.value = String(recPlayerTime(objId)); },
+    recMark(objId) {
+      const o = getObject(objId); if (!o) return;
+      const t = recPlayerTime(objId);
+      const btn = document.getElementById(`rec-markbtn-${objId}`);
+      if (o.recMark === undefined || o.recMark === null) { o.recMark = t; if (btn) btn.textContent = `Cut from ${recTime(t)} to here`; return; }
+      const a = Math.min(o.recMark, t), b = Math.max(o.recMark, t);
+      const el = document.getElementById(`rec-cuts-${objId}`);
+      if (el && b - a >= 0.1) el.value = (el.value.trim() ? el.value.trim() + '\n' : '') + `${a}-${b}`;
+      o.recMark = null; if (btn) btn.textContent = 'Mark a cut from here';
+    },
+    recZoomHere(objId) {
+      const el = document.getElementById(`rec-zooms-${objId}`); if (!el) return;
+      const t = recPlayerTime(objId);
+      el.value = (el.value.trim() ? el.value.trim() + '\n' : '') + `${t}-${Math.round((t + 3) * 10) / 10} 2 50 50`;
+    },
+    recTick(objId) { return recTick(objId); },
+    recSeek(objId, t) { const p = document.getElementById('rec-player-' + objId); if (p) { p.currentTime = Number(t) || 0; p.play().catch(() => {}); } },
+    recUseTitle(objId) { const o = getObject(objId), v = recVideo(objId); if (o && v && v.ai && v.ai.title) recCall(o, { op: 'update', id: v.id, fields: { title: v.ai.title } }, 'Title changed'); },
+    recEditOpen(objId, open) { const o = getObject(objId); if (o) { o.recEditOpen = !!open; saveWorld(); } },
+    recCopy(text, msg) { recCopy(String(text), String(msg)); },
+    async recAct(objId, op, arg) {
+      const o = getObject(objId), v = recVideo(objId); if (!o || !v) return;
+      if (!['export', 'forget_export', 'transcribe', 'ai', 'new_link', 'delete', 'delete_comment'].includes(op)) return;
+      if (op === 'delete' && !confirm('Delete this recording? Its link stops working, and its files are removed.')) return;
+      if (op === 'new_link' && !confirm('Make a new link? The old link stops working.')) return;
+      const body = { op, id: v.id };
+      if (op === 'export' || op === 'forget_export') body.format = arg === 'gif' ? 'gif' : 'mp4';
+      if (op === 'delete_comment') body.comment = arg;
+      const r = await recCall(o, body, { export: 'Exporting: it shows here when done', transcribe: 'Making captions', ai: 'Writing the title, summary and chapters',
+        new_link: 'New link made: the old one stopped', delete: 'Deleted', delete_comment: 'Comment deleted', forget_export: 'Removed' }[op]);
+      if (r && op === 'delete') { o.recId = ''; refreshObjectBody(objId); saveWorld(); }
+    },
     pluginAllow(objId, tier, on) { return pluginAllow(objId, tier, on); },
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
+    depth(name) { return depthGo(String(name || '')); },
+    depthNow() { return depthNow(); },
+    mainView(objId, view) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.mainView = view === 'agents' || view === 'deck' ? view : 'overview';
+      refreshObjectBody(objId); saveWorld(); depthSync();
+      if (o.mainView === 'agents') { const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; } }
+    },
+    // The deck's one-click jobs: run a scheduled job now (the server refuses a second run of one already running).
+    async mainRunJob(objId, jobId) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return false;
+      const d = mainData.get(objId);
+      const job = d && Array.isArray(d.deck) ? d.deck.find((j) => j.id === jobId) : null;
+      if (!job) return false;
+      if (job.running || job._started) { toast(job.name + ' is already running'); return false; }
+      job._started = Date.now();
+      deckUpdate(o);
+      try {
+        const r = await assimilisApi('/api/crons/run', { job_id: jobId });
+        if (r && r.status === 'already_running') toast(job.name + ' is already running');
+        else toast('Started ' + job.name);
+      } catch (e) {
+        job._started = 0;
+        toast('Could not start ' + job.name + ': ' + (e.message || e));
+      }
+      refreshObjectBody(objId);
+      setTimeout(() => mainRefresh(o), 1500);
+      return true;
+    },
+    mainGoalEdit(objId, on) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.goalEditing = Boolean(on);
+      refreshObjectBody(objId);
+      if (on) { const f = document.querySelector('#dom-' + CSS.escape(objId) + ' .mdeck-goal-form input'); if (f) f.focus({ preventScroll: true }); }
+    },
+    // Saves the deck's goal from its form, or removes it (no form).
+    mainSetGoal(form, objId) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return null;
+      o.goalEditing = false;
+      if (!form) { o.goal = null; refreshObjectBody(objId); saveWorld(); return null; }
+      const f = new FormData(form);
+      const target = Number(f.get('target'));
+      if (!Number.isFinite(target) || target <= 0) { toast('The target must be a number above 0'); o.goalEditing = true; return null; }
+      const source = f.get('source') === 'manual' ? 'manual' : 'takings_month';
+      const raw = String(f.get('value') || '').trim();
+      const value = source === 'manual' && raw !== '' && Number.isFinite(Number(raw)) ? Math.max(0, Number(raw)) : null;
+      o.goal = { label: String(f.get('label') || '').trim().slice(0, 60) || 'Goal', target, source, value, at: Date.now() };
+      refreshObjectBody(objId); saveWorld();
+      return o.goal;
+    },
+    mainPick(objId, agentId) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.mainView = 'agents';
+      o.mainAgent = String(agentId || 'assimilis').slice(0, 80);
+      refreshObjectBody(objId); saveWorld();
+      const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; }
+      const box = document.querySelector('#mdash-log-' + CSS.escape(objId) + ' ~ .mdash-compose textarea'); if (box) box.focus({ preventScroll: true });
+    },
+    mainNewAgent(objId) {                          // hiring asks where the agent runs first (UI brief, slice 3)
+      const o = getObject(objId); if (!o || o.type !== 'main') return null;
+      o.mainHiring = true;
+      if (!mainHireRuns) mainHireLoad();
+      refreshObjectBody(objId);
+      setTimeout(() => { const f = document.querySelector('.mdash-hire input[name="name"]'); if (f) f.focus(); }, 0);
+      return true;
+    },
+    mainHireCancel(objId) { const o = getObject(objId); if (o) { o.mainHiring = false; refreshObjectBody(objId); } },
+    mainHire(form, objId) {
+      const o = getObject(objId); if (!o || o.type !== 'main' || !form) return null;
+      const name = String((form.name && form.name.value) || '').trim().slice(0, 40);
+      if (!name) return null;
+      const role = String((form.role && form.role.value) || '').trim().slice(0, 80);
+      const runValue = String((form.run && form.run.value) || '');
+      const run = (mainHireRuns || []).find((r) => r.value === runValue) || { value: '', label: "This server's default model", how: 'default' };
+      const n = state.objects.filter((x) => x.type === 'ai' && !x.isConversation).length + 1;
+      const extra = { title: name, agentRole: role,
+        runsOn: { how: run.how, provider: run.provider || '', label: run.how === 'default' ? run.label : `${run.label} (${run.group})` } };
+      if (run.value) extra.modelOverride = run.value;
+      const b = this.spawnObject('ai', (o.x || 0) + (o.w || 600) + 48, (o.y || 0) + (n - 1) * 36, extra);
+      o.mainHiring = false;
+      if (b) this.mainPick(objId, b.id); else refreshObjectBody(objId);
+      return b;
+    },
+    roomTab(objId, tab) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return false;
+      o.roomDrawer = o.roomDrawer === tab || !ROOM_TABS.some(([k]) => k === tab) ? null : tab;
+      o.roomNewAuto = false;
+      saveWorld();
+      roomDrawSync(o);
+      if (o.roomDrawer === 'autos' && !mainData.get(objId)) mainRefresh(o);
+      return true;
+    },
+    roomApp(objId, key, appId, add) {
+      const o = getObject(objId), app = getObject(String(appId || ''));
+      if (!o || o.type !== 'main' || !roomKeyOk(key) || (add && (!app || ROOM_APP_SKIP.has(app.type)))) return false;
+      const room = roomEdit(o, String(key));
+      room.apps = room.apps.filter((id) => id !== String(appId));
+      if (add) room.apps.push(String(appId));
+      room.apps = room.apps.slice(-24);
+      saveWorld();
+      roomDrawSync(o);
+      return true;
+    },
+    roomAuto(objId, key, jobId, add) {
+      const o = getObject(objId); if (!o || o.type !== 'main' || !roomKeyOk(key)) return false;
+      const d = mainData.get(objId), id = String(jobId || '');
+      const job = d && Array.isArray(d.deck) ? d.deck.find((j) => j.id === id) : null;
+      if (add && !job) return false;
+      const room = roomEdit(o, String(key));
+      room.autos = room.autos.filter((x) => x !== id);
+      if (add) { room.autos.push(id); room.seen[id] = Number(job.last_run) || 0; }   // only runs from now on post here
+      else delete room.seen[id];
+      room.autos = room.autos.slice(-12);
+      saveWorld();
+      roomDrawSync(o);
+      if (add) roomPoll();
+      return true;
+    },
+    roomNewAutoOpen(objId, on) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return false;
+      o.roomNewAuto = Boolean(on);
+      roomDrawSync(o);
+      if (on && typeof document !== 'undefined') {
+        const f = document.querySelector(`[id="mdash-drawer-${objId}"] .mdash-room-new input[name="name"]`);
+        if (f) f.focus();
+      }
+      return true;
+    },
+    async roomNewAuto(form, objId, key) {
+      const o = getObject(objId); if (!o || o.type !== 'main' || !roomKeyOk(key) || !form) return false;
+      const name = String(form.elements.name.value || '').trim().slice(0, 80);
+      const prompt = String(form.elements.prompt.value || '').trim().slice(0, 2000);
+      const when = ROOM_WHEN.find(([v]) => v === form.elements.when.value);
+      if (!name || !prompt || !when) return false;
+      try {
+        const r = await assimilisApi('/api/crons/create', { name, schedule: when[0], prompt });
+        const id = r && r.job && r.job.id ? String(r.job.id) : '';
+        if (!id) throw new Error('the server sent no job back');
+        const room = roomEdit(o, String(key));
+        room.autos = room.autos.filter((x) => x !== id).concat([id]).slice(-12);
+        room.seen[id] = 0;                     // its first run posts here
+        o.roomNewAuto = false;
+        saveWorld();
+        toast(`${name} runs ${when[1].toLowerCase()} and posts here.`);
+        await mainRefresh(o);
+        roomDrawSync(o);
+        roomPoll();
+        return true;
+      } catch (e) {
+        toast('Could not add the automation: ' + (e.message || e));
+        return false;
+      }
+    },
+    mainMembers(objId, tab) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.memberTab = MEMBER_TABS.some(([k]) => k === tab) ? tab : 'all';
+      if (o.memberTab !== 'agents') mainPeopleLoad(true);
+      saveWorld(); refreshObjectBody(objId);
+    },
+    mainPersona(form, agentId) {
+      const b = getObject(agentId); if (!b || b.type !== 'ai' || !form) return;
+      const p = {};
+      PERSONA_FIELDS.forEach(([k]) => { const v = String((form[k] && form[k].value) || '').trim().slice(0, 600); if (v) p[k] = v; });
+      b.persona = p;
+      saveWorld();
+      if (document.activeElement && form.contains(document.activeElement)) document.activeElement.blur();
+      toast('Profile saved. It goes with each of ' + (b.title || 'this agent') + "'s turns.");
+      mainDashTouch(true);
+    },
+    mainOpenPeople() {
+      const p = state.objects.find((x) => x.type === 'people');
+      if (maximizedObjId) { syncActiveInputToState(maximizedObjId); maximizedObjId = null; renderAllObjects(); }
+      return p ? flyToObject(p.id) : this.spawnObject('people');
+    },
+    mainShowAgent(agentId) {
+      if (maximizedObjId) { syncActiveInputToState(maximizedObjId); maximizedObjId = null; renderAllObjects(); }
+      return flyToObject(agentId);
+    },
+    mainDashSend(form, objId) {
+      const o = getObject(objId); if (!o || !form || !form.q) return;
+      const q = String(form.q.value || '').trim(); if (!q) return;
+      form.q.value = '';
+      const a = mainDashAgent(o);
+      if (a.pinned) submitCommand(q, { doItForMe: Boolean(form.doit ? form.doit.checked : mainDoIt()) });
+      else sendAiBrainMessage(a.id, q);
+      mainDashTouch();
+    },
     mainAsk(form) {
       const q = form && form.q ? String(form.q.value || '').trim() : ''; if (!q) return;
       form.q.value = '';
@@ -17458,6 +22528,30 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const b = document.querySelector('#body-' + id + ' .sm-chip[data-k="' + key + '"]');
       if (b) b.classList.toggle('on', o.smShow[key]);
       sysmapBuildGraph(o); updateSysmapChrome(o); sysmapKick(o); saveWorld();
+    },
+    async sysmapEnter(id, nodeId) {                         // Phase 7: a memory store opens into its memories
+      const o = getObject(id); if (!o) return;
+      const rt = smRt(o);
+      const n = rt.byId.get(decodeURIComponent(nodeId)); if (!n || !n.storeId) return;
+      if (rt.entered && rt.entered.store === n.storeId) { rt.entered = null; sysmapBuildGraph(o); sysmapSelect(o, n.id); sysmapKick(o); return; }
+      try {
+        const r = await assimilisApi('/api/world/memory', { op: 'search', store: n.storeId, query: '', limit: 200 });
+        rt.entered = { store: n.storeId, entries: (r && r.entries) || [] };
+      } catch (e) { toast('Could not open that memory: ' + (e.message || String(e))); return; }
+      sysmapBuildGraph(o);
+      smFlyTo(rt, n, 1.4);
+      sysmapSelect(o, n.id);
+      sysmapKick(o);
+      if (!rt.entered.entries.length) toast('This memory store is empty.');
+    },
+    sysmapFind(id, query) {
+      const o = getObject(id); if (!o) return;
+      const rt = smRt(o);
+      const n = smFind(rt, query);
+      if (!n) { toast('No star matches "' + String(query || '').slice(0, 40) + '"'); return; }
+      smFlyTo(rt, n, 1.2);
+      sysmapSelect(o, n.id);
+      sysmapKick(o);
     },
     sysmapAct(id, nodeId) {
       const o = getObject(id); if (!o) return;
@@ -18011,6 +23105,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       maximizedObjId = maximizedObjId === objId ? null : objId;
       if (!maximizedObjId) maximizedSide = false;
       renderAllObjects();
+      depthSync();
     },
     // Open an object beside the canvas (documents, images, code, previews), still editable.
     openBeside(objId) {
@@ -18922,23 +24017,23 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         </div>
         ${canvases.map((c) => `
           <div class="aw-canvas-row">
-          <button onclick="AssimilisWorld.switchCanvas('${c.id}')" class="${c.id === activeCanvasId ? 'active' : ''}">
+          <button onclick="AssimilisWorld.switchCanvas('${jsStr(c.id)}')" class="${c.id === activeCanvasId ? 'active' : ''}">
             <span class="ico">${c.id === activeCanvasId ? '✓' : svgIcon('layers', 16)}</span>
             <div style="flex:1;text-align:left">
               <strong>${escHtml(c.name)}</strong>
               <span class="sub">${c.objectCount || 0} objects · ${c.id === activeCanvasId ? 'Active Canvas' : 'Click to Switch'}</span>
             </div>
           </button>
-          ${allCanvases.length > 1 ? `<button class="aw-canvas-del" title="Delete this canvas" aria-label="Delete canvas ${escHtml(c.name)}" onclick="event.stopPropagation();AssimilisWorld.deleteCanvasConfirm('${c.id}')">${svgIcon('trash', 14)}</button>` : ''}
+          ${allCanvases.length > 1 ? `<button class="aw-canvas-del" title="Delete this canvas" aria-label="Delete canvas ${escHtml(c.name)}" onclick="event.stopPropagation();AssimilisWorld.deleteCanvasConfirm('${jsStr(c.id)}')">${svgIcon('trash', 14)}</button>` : ''}
           </div>
         `).join('')}
         ${archivedCanvases.length ? `<div class="aw-menu-label">Archived (${archivedCanvases.length})</div>` + archivedCanvases.map((c) => `
           <div class="aw-canvas-row">
-          <button onclick="AssimilisWorld.switchCanvas('${c.id}')">
+          <button onclick="AssimilisWorld.switchCanvas('${jsStr(c.id)}')">
             <span class="ico">${svgIcon('history', 16)}</span>
             <div><strong>${escHtml(c.name)}</strong><span class="sub">${c.objectCount || 0} objects · archived, open any time</span></div>
           </button>
-          <button class="aw-canvas-del" title="Delete this canvas" aria-label="Delete canvas ${escHtml(c.name)}" onclick="event.stopPropagation();AssimilisWorld.deleteCanvasConfirm('${c.id}')">${svgIcon('trash', 14)}</button>
+          <button class="aw-canvas-del" title="Delete this canvas" aria-label="Delete canvas ${escHtml(c.name)}" onclick="event.stopPropagation();AssimilisWorld.deleteCanvasConfirm('${jsStr(c.id)}')">${svgIcon('trash', 14)}</button>
           </div>`).join('') : ''}
         <hr>
         <button onclick="AssimilisWorld.createCanvasPrompt()">
@@ -18968,7 +24063,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         </button>
         ${allCanvases.length > 1 ? `
         <hr>
-        <button onclick="AssimilisWorld.deleteCanvasConfirm('${activeCanvasId}')">
+        <button onclick="AssimilisWorld.deleteCanvasConfirm('${jsStr(activeCanvasId)}')">
           <span class="ico">🗑️</span>
           <div><strong style="color:var(--accent2)">Delete Canvas "${escHtml(curName)}"</strong><span class="sub">Permanently delete current canvas</span></div>
         </button>` : ''}
@@ -19565,8 +24660,54 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   // ==========================================================================
   // 12. Boot Sequence
   // ==========================================================================
+  // ---------- A new version of the World (DAOP deliverable 2) ----------
+  // When git updates the server, the service worker takes the new files at once, but an open page keeps running the
+  // old script until it reloads. Like other web apps, the World looks for a new version now and then (and when the
+  // tab comes back) and offers a reload. It never reloads by itself: that could lose what someone is typing.
+  const WORLD_UPDATE_EVERY = 30 * 60 * 1000, WORLD_UPDATE_GAP = 5 * 60 * 1000;
+  let worldUpdateShown = false, worldUpdateLast = 0;
+  function worldUpdateReady() {
+    if (worldUpdateShown || typeof document === 'undefined' || !document.body) return;
+    worldUpdateShown = true;
+    const el = document.createElement('div');
+    el.className = 'aw-update';
+    el.setAttribute('role', 'status');
+    el.innerHTML = '<span>A new version of Assimilis is ready.</span>' +
+      '<button type="button" class="o-btn go" data-act="reload">Reload</button>' +
+      '<button type="button" class="o-btn" data-act="later">Later</button>';
+    el.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+      if (!btn) return;
+      if (btn.dataset.act === 'reload') {
+        try { saveWorld(true); } catch (_) {}
+        setTimeout(() => location.reload(), 150);
+      } else {
+        el.remove();
+        worldUpdateShown = false;                  // the next new version is offered again
+      }
+    });
+    document.body.appendChild(el);
+  }
+  function worldUpdateCheck(force) {
+    const sw = typeof navigator !== 'undefined' && navigator.serviceWorker;
+    if (!sw || typeof sw.getRegistration !== 'function') return;
+    const now = Date.now();
+    if (!force && now - worldUpdateLast < WORLD_UPDATE_GAP) return;
+    worldUpdateLast = now;
+    sw.getRegistration().then((reg) => (reg && typeof reg.update === 'function' ? reg.update() : null)).catch(() => {});
+  }
+  function watchWorldUpdates() {
+    const sw = typeof navigator !== 'undefined' && navigator.serviceWorker;
+    if (!sw || typeof sw.addEventListener !== 'function') return;
+    let had = !!sw.controller;                     // the first install also changes the controller: that isn't an update
+    sw.addEventListener('controllerchange', () => { if (had) worldUpdateReady(); had = true; });
+    setInterval(() => { if (!document.hidden) worldUpdateCheck(true); }, WORLD_UPDATE_EVERY);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) worldUpdateCheck(false); });
+  }
+
   function boot() {
     hydrateIcons();
+    watchWorldUpdates();
     setTimeout(() => loadUsage().catch(() => {}), 1500);
     setInterval(() => { if (!document.hidden) loadUsage().catch(() => {}); }, 60000);
     // Phones: a placeholder that fits on one line of the prompt bar.

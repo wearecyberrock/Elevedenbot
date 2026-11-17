@@ -24,6 +24,7 @@ SECTION = JS[JS.index("// ---- Business agents (DAOP phase 4)"):JS.index("// ---
 SUMMARY = JS[JS.index("  function recordsSummary(tpl, rows) {"):JS.index("  function recordsCell(f, v) {")]
 STUBS = """
 const escHtml = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
 const svgIcon = () => '', refreshObjectBody = () => {}, loadBizKits = () => Promise.resolve(), saveWorld = () => {};
 const fmtMoney = (n) => (Number(n) || 0).toFixed(2);
 function mainUsd(v) { const n = Number(v) || 0, a = Math.abs(n); return (n < 0 ? '-$' : '$') + (a >= 100 ? Math.round(a) : a.toFixed(2)); }

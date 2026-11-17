@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:">
 <title>Welcome to Assimilis</title>
+<link rel="stylesheet" href="brand/assimilis-tokens.css">
 <link rel="stylesheet" href="quick.css">
 <style>
-  html, body { background: #121820; overflow: auto; }
+  html, body { background: var(--well); overflow: auto; }
   main { max-width: 440px; margin: 0 auto; padding: 22px 22px 26px; }
   #logo { width: 150px; height: 150px; margin: 0 auto 6px; filter: drop-shadow(0 0 14px rgba(82,181,143,.45)); }
   #logo svg { width: 100%; height: 100%; display: block; }
@@ -20,15 +21,15 @@
   .choice input { margin-top: 3px; }
   .choice b { display: block; margin-bottom: 2px; } .choice span { color: var(--dim); font-size: 13px; }
   .choice:has(input:checked) { border-color: var(--green-hi); }
-  .meter { height: 10px; border-radius: 6px; background: #1b2230; overflow: hidden; margin: 10px 0 6px; }
+  .meter { height: 10px; border-radius: 6px; background: var(--raise); overflow: hidden; margin: 10px 0 6px; }
   .meter i { display: block; height: 100%; width: 0; background: var(--green-hi); transition: width .08s linear; }
   .status { font-size: 13px; min-height: 18px; color: var(--dim); }
-  .ok { color: #7fe3a8; } .bad { color: #ff8fb8; }
+  .ok { color: var(--green-hi); } .bad { color: var(--danger); }
   .perm { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 0; font-size: 14px; }
   .nav { display: flex; justify-content: space-between; margin-top: 18px; gap: 8px; }
   .nav button { padding: 9px 14px; } #next { background: var(--green); border-color: var(--green); font-weight: 600; }
   ul.keys { list-style: none; padding: 0; margin: 0 0 8px; } ul.keys li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
-  kbd { background: #222a38; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font: 12px ui-monospace, monospace; white-space: nowrap; }
+  kbd { background: var(--raise); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font: 12px ui-monospace, monospace; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
 </style>
 </head>
@@ -69,7 +70,7 @@
     <h1>Doing things on this computer</h1>
     <p>When you say "open YouTube and play lo-fi" I look at the screen and click and type for you.</p>
     <label class="choice"><input type="radio" name="hands" value="ask"><div><b>Ask me first</b><span>You approve each round of steps.</span></div></label>
-    <label class="choice"><input type="radio" name="hands" value="auto"><div><b>Just do it (Jarvis)</b><span>Steps run straight away. Paying, buying, deleting and installing still ask. (Recommended)</span></div></label>
+    <label class="choice"><input type="radio" name="hands" value="auto"><div><b>Just do it</b><span>Steps run straight away. Paying, buying, deleting and installing still ask. (Recommended)</span></div></label>
     <p class="status">Banking, password and security apps are never touched. Press <kbd>Esc</kbd> or <kbd id="stopKey"></kbd> to stop me at once.</p>
   </section>
 

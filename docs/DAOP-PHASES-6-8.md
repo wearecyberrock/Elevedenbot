@@ -99,7 +99,9 @@ To be confirmed when the iPhone slice is built and run; nothing here is tested y
 3. **"Jarvis":** keep the name in the product, or give the voice a name of our own? A trademark check is advisable
    before it ships in a paid product.
 4. **Skins:** keep the 11 Settings skins as themes generated from the tokens, or remove them?
-5. **Full Auto:** confirm that Full Auto never covers the phone's sends, calls, payments, deletes and posts.
+5. **Full Auto:** answered 2026-11-17 (Darnell's final answers): Full Auto on the phone is an option, off until it is
+   switched on at the phone itself, and then it covers sends, calls, payments, deletes and posts. The access notice,
+   pairing on the phone, the audit log and the kill switch stay in every mode. Built: `docs/PHONE-LINK.md`.
 6. **The brain view:** may AGENTS.md section 4 change for it (a faster layout for thousands of dots, labels only
    when zoomed in)? Should the Eden Knowledge Graph merge into it?
 7. **Android distribution** (with Darnell): Google Play restricts apps that use the Accessibility Service for
@@ -115,6 +117,9 @@ To be confirmed when the iPhone slice is built and run; nothing here is tested y
     authors to add a licence?
 
 ## What Darnell would need to provide (deliverable 5, first draft)
+The final list, with what was and wasn't done and Shakir's decisions, is in `docs/DAOP-TEST-REPORT.md`
+(deliverables 4 and 5, 2026-11-16). This first draft is kept for the record.
+
 Nothing below has been installed, bought or signed up for. Sizes are approximate; check each download page on the
 day. This Mac has about 57 GB free, so all three installs together would take about half of it.
 

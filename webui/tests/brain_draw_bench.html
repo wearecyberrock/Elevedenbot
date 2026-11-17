@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brain draw bench</title>
+<style>
+  body { margin: 0; background: #0c1118; color: #c9d4df; font: 13px/1.5 system-ui, sans-serif; }
+  canvas { display: block; width: 1200px; height: 800px; max-width: 100%; }
+  pre { margin: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<!--
+  DAOP Phase 7: times the World's own galaxy code (sysmap in static/assimilis-notes.js) on a real canvas.
+  Serve webui/ (python3 -m http.server --directory webui) and open /tests/brain_draw_bench.html.
+  For 240, 1,000 and 2,000 leaves it settles the layout with sysmapStep, then times sysmapDraw for 120 frames,
+  zoomed out (fitted) and at 1x. The numbers are the draw call's CPU time; the GPU's raster work is not in them.
+  Results go in docs/BRAIN-VIEW.md.
+-->
+<canvas id="sm-canvas-bench"></canvas>
+<pre id="out">Running…</pre>
+<script>
+(async () => {
+  const src = await (await fetch('../static/assimilis-notes.js', { cache: 'no-store' })).text();
+  const start = src.indexOf('  // ---- Assimilis Memory: the System view');
+  const end = src.indexOf('  function sysmapNeedsMotion(rt) {', start);
+  const STATE_COLORS = { active: '#5fb08f', ok: '#3d8c6e', idle: '#7fa3c4', warning: '#e0a43a', down: '#e5534b', off: '#5b6473', unknown: '#5b6473' };
+  const sm = new Function('state', 'maximizedObjId', 'STATE_COLORS',
+    src.slice(start, end) + '\nreturn { sysmapStep, sysmapDraw, sysmapFit, SM_MAX_LEAVES };')({ zoom: 1 }, 'bench', STATE_COLORS);
+  const obj = { id: 'bench' };
+  const groups = ['server', 'world', 'tools', 'memory', 'convos'];
+  let seed = 11;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+  function graph(leaves) {
+    const nodes = [{ id: 'core', kind: 'core', group: 'core', label: 'Assimilis', r: 18, x: 0, y: 0, vx: 0, vy: 0 }];
+    const links = [];
+    groups.forEach((g, i) => {
+      const t = (i / groups.length) * Math.PI * 2;
+      nodes.push({ id: 'hub-' + g, kind: 'hub', group: g, label: g, r: 12, x: Math.cos(t) * 230, y: Math.sin(t) * 230, vx: 0, vy: 0 });
+      links.push({ a: 'core', b: 'hub-' + g, kind: 'contains' });
+    });
+    for (let i = 0; i < leaves; i += 1) {
+      const g = groups[i % groups.length], hub = nodes[1 + (i % groups.length)];
+      const t = rand() * Math.PI * 2, d = 60 + rand() * 80;       // polar seeding around the hub
+      nodes.push({ id: 'leaf-' + i, kind: 'leaf', group: g, label: g + ' item ' + i, r: 6, x: hub.x + Math.cos(t) * d, y: hub.y + Math.sin(t) * d,
+        vx: 0, vy: 0, state: i % 97 === 0 ? 'active' : undefined });
+      links.push({ a: hub.id, b: 'leaf-' + i, kind: 'contains' });
+    }
+    for (let i = 0; i < 12; i += 1) links.push({ a: 'leaf-' + (i * 7), b: 'leaf-' + (i * 13 + 3), kind: 'wire', signal: i % 3 === 0 });
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    return { nodes, links, byId, pos: new Map(), alpha: 1, t0: Date.now(), panX: 0, panY: 0, zoom: 1,
+      stars: Array.from({ length: 80 }, () => [rand(), rand(), rand() < 0.8 ? 1 : 2]), hover: null, selected: null };
+  }
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  const pct = (a, p) => a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))];
+  async function timeDraw(rt, frames) {
+    const draw = [], gap = [];
+    let last = 0;
+    for (let i = 0; i < frames; i += 1) {
+      const now = await frame();
+      if (last) gap.push(now - last);
+      last = now;
+      const s = performance.now();
+      sm.sysmapDraw(obj, rt);
+      draw.push(performance.now() - s);
+    }
+    return { draw_median: +pct(draw, 0.5).toFixed(2), draw_p95: +pct(draw, 0.95).toFixed(2), frame_median: +pct(gap, 0.5).toFixed(1) };
+  }
+  const out = { dpr: window.devicePixelRatio, canvas: '1200x800 css px', cap_today: sm.SM_MAX_LEAVES, runs: {} };
+  for (const leaves of [240, 1000, 2000]) {
+    const rt = graph(leaves);
+    let steps = 0;
+    const s = performance.now();
+    while (rt.alpha > 0.01) { sm.sysmapStep(rt); steps += 1; }
+    const settle = performance.now() - s;
+    sm.sysmapFit(obj, rt);
+    const fitted = await timeDraw(rt, 120);
+    const fitZoom = +rt.zoom.toFixed(2);
+    rt.zoom = 1;
+    const oneX = await timeDraw(rt, 120);
+    const radius = Math.round(Math.max(...rt.nodes.map((n) => Math.hypot(n.x, n.y))));
+    const fits = +Math.min(1200 / (2 * radius), 800 / (2 * radius)).toFixed(2);    // the zoom that shows it all
+    out.runs[leaves] = { nodes: rt.nodes.length, radius, zoom_to_see_all: fits, settle_ms: +settle.toFixed(0), settle_steps: steps, step_ms: +(settle / steps).toFixed(2),
+      fitted_zoom: fitZoom, fitted, at_1x: oneX };
+    document.getElementById('out').textContent = JSON.stringify(out, null, 1);
+  }
+  out.done = true;
+  document.getElementById('out').textContent = JSON.stringify(out, null, 1);
+})().catch((e) => { document.getElementById('out').textContent = 'ERROR ' + (e && e.stack || e); });
+</script>
+</body>
+</html>

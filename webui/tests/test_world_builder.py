@@ -26,7 +26,7 @@ def test_blueprints_build_lay_out_check_and_report():
     assert "pushHistorySnapshot('Build ' + title);" in JS                                       # one undo step
     assert "const BLUEPRINT_MAX = 40;" in JS
     assert "if ((act === 'build' || act === 'blueprint') && (approval === 'ask' || !autoBuildPreferred()))" in JS   # plan card first
-    assert "function planCardHtml(jsonStr, mut)" in JS and "AssimilisWorld.buildPlan('${key}')" in JS
+    assert "function planCardHtml(jsonStr, mut)" in JS and "AssimilisWorld.buildPlan('${jsStr(key)}')" in JS
     assert "Build systems without asking" in JS
     assert "!conv._autoFixed" in JS                                                             # one automatic fix round
 
@@ -201,4 +201,4 @@ def test_closed_subcanvases_still_compute_custom_objects_and_can_run_inside():
     assert "setTimeout(() => runHeadlessCustoms(obj), 0)" in JS
     assert "hidden = [...headless.values()].find(" in JS
     # "Run inside" goes in and runs the steps its inputs feed.
-    assert "async runSubcanvas(id) {" in JS and "AssimilisWorld.runSubcanvas('${obj.id}')" in JS
+    assert "async runSubcanvas(id) {" in JS and "AssimilisWorld.runSubcanvas('${jsStr(obj.id)}')" in JS

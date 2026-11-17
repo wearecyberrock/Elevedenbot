@@ -25,7 +25,7 @@ const toolsLib = require('./lib/tools');
 const usageLib = require('./lib/usage');
 const localServer = require('./lib/localserver');
 const duck = require('./lib/duck');
-// Mute other sound while Jarvis listens (optional); unmute only what we muted.
+// Mute other sound while Assimilis listens (optional); unmute only what we muted.
 let weMuted = false;
 async function muteForListening(on) {
   if (!settings.muteWhileTalking) return;
@@ -41,6 +41,8 @@ const hands = require('./lib/hands');
 const uia = require('./lib/uia');
 const ocr = require('./lib/ocr');
 const { createTalk, CHORDS } = require('./lib/talk');
+const voicetype = require('./lib/voicetype');      // voice typing, OpenWhispr's approach (MIT, lib/OPENWHISPR-LICENSE)
+const dictateLib = require('./lib/dictate');       // what voice typing does before it types (Dictation, OpenWhispr · assimilated)
 
 const SMOKE = process.argv.includes('--smoke-test');
 const APP_DIR = path.join(__dirname, 'app');
@@ -128,7 +130,7 @@ function setLook(name) {
   save();
   buddySay('buddy:style', settings.look); refreshTray();
   mood('happy', 1500);
-  speakOut(settings.look === 'orb' ? 'Hello, this is my orb voice.' : settings.look === 'pixel' ? 'Pixel mode, ready when you are.' : 'Jarvis here. All systems ready.').catch(() => {});
+  speakOut(settings.look === 'orb' ? 'Hello, this is my orb voice.' : settings.look === 'pixel' ? 'Pixel mode, ready when you are.' : 'Assimilis here. All systems ready.').catch(() => {});
 }
 
 function setBuddyVisible(on) {
@@ -152,7 +154,7 @@ function setFollow(on) {
 function buddySay(channel, value) { if (buddyWin && !buddyWin.isDestroyed()) buddyWin.webContents.send(channel, value); }
 // The character's mood: happy, surprised, concerned, determined, listening, speaking, sleepy (ms = how long).
 let moodNow = '', thinkingNow = false;
-// Hide when idle (optional): Jarvis fades after a minute with nothing to do and comes back when it is needed.
+// Hide when idle (optional): Assimilis fades after a minute with nothing to do and comes back when it is needed.
 let lastJarvisAt = Date.now();
 function jarvisActive() {
   lastJarvisAt = Date.now();
@@ -247,6 +249,13 @@ function createWorld() {
     if (!core.isSameOrigin(url, worldOrigin())) { e.preventDefault(); if (core.isExternalLink(url)) shell.openExternal(url); }
   });
   wc.on('will-redirect', (e, url) => { if (!core.isSameOrigin(url, worldOrigin())) e.preventDefault(); });
+  // Voice typing's settings (the translate key) are wanted before the first dictation, not after it.
+  wc.on('did-finish-load', () => {
+    if (!settings.voiceTyping) return;
+    let tries = 0;
+    const go = () => dictationCfg(true).then((c) => { if (!c && ++tries < 6) setTimeout(go, 3000); }).catch(() => {});
+    setTimeout(go, 1500);
+  });
   worldWin.on('close', (e) => { if (!quitting) { e.preventDefault(); worldWin.hide(); } });
   worldWin.on('closed', () => { worldWin = null; });
   worldWin.loadURL(brainIsHere() ? hereOrigin + '/' : core.worldUrl(settings.origin));
@@ -334,23 +343,34 @@ function clearFloatingChat() {
 const keysFile = () => path.join(app.getPath('userData'), 'keys.bin');
 let keysCache = null;
 const KEY_NAMES = ['main', 'openai', 'elevenlabs', 'fish', 'deviceToken'];
-// Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain); they never reach a web page.
+// Keys are encrypted with the system's own store (Windows DPAPI, the Mac keychain, the Linux keyring); they never
+// reach a web page. With no such store (a Linux desktop with no keyring), keys are kept for this session only and are
+// never written in plain text (security pass, 2026-11-16). A plain file left by an older version is encrypted the
+// first time it's read on a computer that can.
+const keysEncrypted = () => { try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; } };
 function keys() {
   if (keysCache) return keysCache;
   const out = { main: '', openai: '', elevenlabs: '', fish: '', deviceToken: '' };
+  let plain = false;
   try {
     const raw = fs.readFileSync(keysFile());
-    const json = raw[0] === 0x7b ? raw.toString('utf8') : safeStorage.decryptString(raw);
-    const o = JSON.parse(json);
+    plain = raw[0] === 0x7b;
+    const o = JSON.parse(plain ? raw.toString('utf8') : safeStorage.decryptString(raw));
     for (const k of KEY_NAMES) if (typeof o[k] === 'string') out[k] = o[k].trim().slice(0, 400);
   } catch (_) {}
-  return (keysCache = out);
+  keysCache = out;
+  if (plain && keysEncrypted()) saveKeys(out);
+  return keysCache;
 }
+// True when the keys are saved (encrypted) on this computer; false when they're kept for this session only.
 function saveKeys(next) {
   keysCache = Object.assign({ main: '', openai: '', elevenlabs: '', fish: '', deviceToken: '' }, next);
-  const json = JSON.stringify(keysCache);
-  const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json);
-  fs.writeFileSync(keysFile(), data, { mode: 0o600 });
+  if (!keysEncrypted()) {
+    try { fs.rmSync(keysFile(), { force: true }); } catch (_) {}       // never leave an older plain copy behind
+    return false;
+  }
+  fs.writeFileSync(keysFile(), safeStorage.encryptString(JSON.stringify(keysCache)), { mode: 0o600 });
+  return true;
 }
 const localCfg = () => brainLib.cleanLocal(settings.local);
 const localUsable = () => !brainLib.needsKey(settings.local) || !!keys().main;
@@ -934,9 +954,11 @@ async function inkToArea() {
   pendingArea = await cropScreen(rect);
   if (pendingArea) pendingNote = '\n(The person circled this part of their screen while speaking.)';
 }
+let talkStartedAt = 0, talkSecs = 0, talkTranslate = false;   // for voice typing: how long, and Left Shift held
 function talkAction(act) {
   if (!act) return;
-  if (act === 'start') { ink = []; lastDictation = ''; dictate('start'); muteForListening(true); }
+  if (act === 'start') { ink = []; lastDictation = ''; talkStartedAt = Date.now(); dictate('start'); muteForListening(true); }
+  if (act === 'stop') { talkSecs = talkStartedAt ? (Date.now() - talkStartedAt) / 1000 : 0; talkTranslate = talk.translate; }
   if (act === 'stop' || act === 'cancel') { dictate('stop'); muteForListening(false); }
   if (act === 'stop') inkToArea().catch(() => {});
   if (act === 'cancel') { ink = []; overlaySend('voice:ink', []); }
@@ -993,6 +1015,11 @@ async function heard(b64, mime) {
   if (!res || !res.ok) { showOnScreen({ cards: [], caption: (res && res.error) || 'Could not hear that.', text: '' }, false); return; }
   const said = String(res.text || '').trim();
   if (!said) { showOnScreen({ cards: [], caption: 'I did not catch any words.', text: '' }, false); return; }
+  if (settings.voiceTyping) {                                   // voice typing: type it where the cursor is, ask nothing
+    pendingArea = null; pendingNote = '';
+    await voiceTypeIt(said, rough);
+    return;
+  }
   showOnScreen({ cards: [], caption: '“' + said.slice(0, 200) + '”' + (rough ? ' (offline guess)' : ''), text: '' }, false);
   if (rough) { await ask(said, { voice: true }); return; }      // an offline guess never drives the mouse
   const localV = localAnswer(said);
@@ -1002,6 +1029,55 @@ async function heard(b64, mime) {
   if (out && out.ok && job) showOnScreen({ cards: [], caption: out.answer, text: out.answer }, true);
   else if (out && out.ok && out.answer && !out.cards && out.cards !== 0) showOnScreen({ cards: [], caption: out.answer, text: out.answer }, true);   // a finished task, said aloud
   if (out && !out.ok) showOnScreen({ cards: [], caption: out.error, text: '' }, false);
+}
+
+// Voice typing through the World (Dictation, OpenWhispr · assimilated): the World's dictionary and cleanup in the
+// tone of the app in front; Left Shift held with the talk keys translates; with "edit a selection" on, words said
+// over selected text are an instruction for it. Without a World (the brain on this computer) the words are typed as
+// heard, as before.
+let dictCfg = null, dictCfgAt = 0;
+async function dictationCfg(force) {
+  if (brainIsLocal() || !worldWin || worldWin.isDestroyed()) { dictCfg = null; talk.setTranslateKey(false); return null; }
+  if (!force && dictCfg && Date.now() - dictCfgAt < 60000) return dictCfg;
+  try {
+    const c = await worldWin.webContents.executeJavaScript('window.AssimilisWorld && window.AssimilisWorld.dictationSettings ? window.AssimilisWorld.dictationSettings() : null', true);
+    dictCfg = c && c.ok ? c : null;
+  } catch (_) { dictCfg = null; }
+  dictCfgAt = Date.now();
+  talk.setTranslateKey(!!(settings.voiceTyping && dictCfg && dictCfg.translate_to));
+  return dictCfg;
+}
+async function voiceTypeIt(said, rough) {
+  const deps = { clipboard, run: (file, args) => runFile(file, args), wait: sleep, platform: process.platform };
+  const translate = talkTranslate, secs = Math.round(talkSecs * 10) / 10;
+  talkTranslate = false;
+  let mode = 'type', text = said, note = '';
+  const cfg = rough ? null : await dictationCfg(false);        // an offline guess is typed as heard
+  if (cfg) {
+    const selection = dictateLib.wantsSelection({ translate, cfg }) ? await dictateLib.grabSelection(deps) : '';
+    mode = dictateLib.modeFor({ translate, selection, cfg });
+    const app = await frontApp();
+    try {
+      const out = await worldWin.webContents.executeJavaScript(
+        `window.AssimilisWorld.dictationPolish(${JSON.stringify({ text: said, mode, app, selection: mode === 'edit' ? selection : '', secs })})`, true);
+      text = String((out && out.text) || '');
+      if (!text) throw new Error('Nothing came back');
+    } catch (e) {
+      ({ text, note } = dictateLib.fallback(mode, said, (e && e.message) || String(e)));
+    }
+  } else if (translate) {
+    ({ text, note } = dictateLib.fallback('translate', said, 'The World is not reachable'));
+    mode = 'translate';
+  }
+  if (!text) {
+    showOnScreen({ cards: [], caption: note, text: '' }, false);
+    logAction({ voiceTyping: 'failed', mode, chars: said.length });
+    return;
+  }
+  const r = await voicetype.typeAtCursor(text, deps);
+  showOnScreen({ cards: [], caption: r.ok ? dictateLib.caption(mode, r.typed) + (rough ? ' (offline guess)' : '') + (note ? ' · ' + note : '') : r.error, text: '' }, false);
+  logAction({ voiceTyping: r.ok ? 'typed' : 'failed', mode, chars: said.length });     // the words themselves are not logged
+  if (cfg) dictationCfg(true).catch(() => {});                 // a changed setting counts from the next one
 }
 
 // ---------- Background agents ("send an agent to…"): up to 3, each in its own conversation on your server ----------
@@ -1361,10 +1437,10 @@ async function transcribe(b64, mime) {
   return { ok: false, error: core.friendlyError(lastErr || 'No speech-to-text: set your server, or add an OpenAI or Groq key in Settings.', 'voice (speech to text)') };
 }
 
-function notify(text) {
+function notify(text, onClick) {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title: 'Assimilis', body: text.replace(/\s+/g, ' ').slice(0, 240), icon: iconPath(), silent: false });
-  n.on('click', () => showQuick(false));
+  n.on('click', () => (typeof onClick === 'function' ? onClick() : showQuick(false)));
   n.show();
 }
 
@@ -1520,6 +1596,15 @@ function tourPayload() {
   };
 }
 
+// The phone kill switch (DAOP 6.4): one click stops the agent on every paired phone; only the phone undoes it.
+async function stopPhones() {
+  const req = link.phoneStopRequest(core.normaliseOrigin(settings.origin), keys().deviceToken);
+  if (!req) { notify('Link this computer first: add a Device Token in Settings, then Tray > Link this PC now.'); return; }
+  let status = 0, json = null;
+  try { const res = await net.fetch(req.url, req.init); status = res.status; json = await res.json().catch(() => null); } catch (_) {}
+  notify(link.phoneStopMessage(status, json));
+}
+
 // ---------- Tray ----------
 function refreshTray() {
   if (!tray) return;
@@ -1535,12 +1620,13 @@ function refreshTray() {
     { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: keys.buddy, click: (i) => setBuddyVisible(i.checked) },
     { label: 'Follow the cursor', type: 'checkbox', checked: settings.follow, click: (i) => setFollow(i.checked) },
     { label: 'Size', submenu: sizes },
-    { label: 'Look (and voice)', submenu: [['classic', 'Classic eye · Jarvis UK'], ['orb', 'Glowing orb · Sonia'], ['pixel', 'Pixel eye · Jarvis US']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
+    { label: 'Look (and voice)', submenu: [['classic', 'Classic eye · Assimilis UK'], ['orb', 'Glowing orb · Sonia'], ['pixel', 'Pixel eye · Assimilis US']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
     { type: 'separator' },
-    { label: 'Settings (brain, Jarvis, shortcuts)…', click: showSetup },
+    { label: 'Settings (brain, voice, shortcuts)…', click: showSetup },
     { label: 'Welcome guide…', click: showWelcome },
     { label: 'Ask about an area of the screen…', accelerator: keys.area, click: pickArea },
     { label: 'Stop what Assimilis is doing', accelerator: keys.stop, click: stopHands },
+    { label: 'Stop the agent on my phones', click: () => stopPhones().catch(() => {}) },
     { label: 'Doing things: ask before each round', type: 'radio', checked: settings.handsMode === 'ask', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
     { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode !== 'ask', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
     { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
@@ -1553,6 +1639,7 @@ function refreshTray() {
     { label: 'Clear the screen (cards and caption)', click: clearScreen },
     { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
     { label: 'Hold ' + talkChordLabel() + ' to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
+    { label: 'Voice typing: what you say is typed where your cursor is', type: 'checkbox', checked: !!settings.voiceTyping, click: (i) => { settings.voiceTyping = i.checked; save(); refreshTray(); dictationCfg(true).catch(() => {}); } },
     { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Offline speech-to-text when the server cannot hear (41 MB once)', type: 'checkbox', checked: !!settings.offlineSpeech, click: (i) => { settings.offlineSpeech = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
     { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
@@ -1561,11 +1648,11 @@ function refreshTray() {
     { label: 'Link this PC now', click: () => { linkRegistered = false; linkTick().catch(() => {}); } },
     { label: 'Open at login', type: 'checkbox', checked: settings.openAtLogin !== false, click: (i) => { settings.openAtLogin = i.checked; save(); applyLogin(); } },
     ...(process.platform === 'win32' || process.platform === 'darwin' ? [{ label: 'Mute other sound while I talk', type: 'checkbox', checked: !!settings.muteWhileTalking, click: (i) => { settings.muteWhileTalking = i.checked; save(); } }] : []),
-    { label: 'Hide Jarvis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } },
+    { label: 'Hide Assimilis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } },
     { label: 'Listen again after a question', type: 'checkbox', checked: !!settings.autoListen, click: (i) => { settings.autoListen = i.checked; save(); } },
     { label: 'Check my setup', click: () => checkSetup().catch(() => {}) },
     { label: 'Save diagnostics…', click: () => saveDiagnostics().catch(() => {}) },
-    { label: 'Check for updates (version ' + app.getVersion() + ')', click: () => checkForUpdates(true).catch(() => {}) },
+    { label: 'Updates (version ' + app.getVersion() + ')', submenu: updateMenu() },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
   ]));
 }
@@ -1577,12 +1664,12 @@ function createTray() {
   refreshTray();
 }
 
-// ---------- Updates from the owner's server ----------
-// The server copies each new build (webui/deployment/desktop-updates). The app checks a minute after start and
-// every 6 hours with the signed-in session, checks the SHA-512, and on Windows installs silently and restarts.
-let updateState = { state: 'idle' }, updateTimer = null;
-async function checkForUpdates(byHand) {
-  if (updateState.state === 'downloading' || updateState.state === 'installing') return updateState;
+// ---------- Updates: GitHub releases first, the owner's server as backup ----------
+// The owner chooses how (the tray's Updates menu, lib/update.js): install automatically (as before), ask first
+// (Update now, Skip this version, or Later), or only when checking by hand. Every download's SHA-512 is checked
+// before it runs; on Windows it installs silently and the app restarts itself, never in the middle of an answer.
+let updateState = { state: 'idle' }, updateTimer = null, updateOffered = '', updateDialog = false;
+function updateFetch() {
   const ses = session.fromPartition(PARTITION);
   // GitHub needs nothing; the server mirror uses the signed-in session.
   const get = (url, via) => (via === 'server' ? ses.fetch(url, { cache: 'no-store' }) : net.fetch(url, { cache: 'no-store' }));
@@ -1592,11 +1679,63 @@ async function checkForUpdates(byHand) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
   };
+  return { get, fetchJson };
+}
+function setUpdateState(st) { updateState = st; refreshTray(); }
+async function checkForUpdates(byHand) {
+  if (updateState.state === 'downloading' || updateState.state === 'installing') {
+    if (byHand) notify(updater.statusText(updateState, app.getVersion()) + '.');
+    return updateState;
+  }
+  if (!updater.shouldCheck(settings.updateMode, byHand)) return updateState;   // "Only when I check"
+  const { fetchJson } = updateFetch();
   const found = await updater.check({ origin: settings.origin, current: app.getVersion(), platform: process.platform, arch: process.arch, fetchJson });
-  updateState = found;
-  if (found.state !== 'available') { if (byHand) notify(found.state === 'current' ? 'Assimilis is up to date (' + app.getVersion() + ').' : 'Could not check for updates now.'); return found; }
+  setUpdateState(found);
+  const action = updater.decide(found, { mode: settings.updateMode, skipped: settings.skipVersion, byHand });
+  if (action === 'install') return downloadUpdate(found, byHand);
+  if (action === 'offer') {
+    if (byHand) return offerUpdate(found);
+    if (updateOffered !== found.version) {                                     // once per version, not every 6 hours
+      updateOffered = found.version;
+      notify('Assimilis ' + found.version + ' is ready. Click to update or skip it, or use Updates in the tray menu.', () => offerUpdate(found).catch(() => {}));
+    }
+    return found;
+  }
+  if (byHand) {
+    notify(found.state === 'current' ? 'Assimilis is up to date (' + app.getVersion() + ').'
+      : found.state === 'no-file' ? 'Assimilis ' + found.version + ' is out, but there is no installer for this computer yet.'
+        : 'Could not check for updates now.');
+  }
+  return found;
+}
+// Update now, Skip this version, or Later. The box also sets whether future updates install by themselves.
+async function offerUpdate(found) {
+  if (updateDialog || !found || found.state !== 'available') return updateState;
+  if (updateState.state === 'downloading' || updateState.state === 'installing') return updateState;
+  updateDialog = true;
+  let r;
   try {
-    updateState = { state: 'downloading', version: found.version };
+    r = await dialog.showMessageBox({
+      type: 'info', title: 'Assimilis', noLink: true,
+      message: 'Assimilis ' + found.version + ' is ready',
+      detail: 'You have version ' + app.getVersion() + '. ' + (process.platform === 'win32'
+        ? 'Updating installs it and restarts Assimilis by itself, after any answer in progress.'
+        : 'Updating downloads it and opens the installer.'),
+      buttons: ['Update now', 'Skip this version', 'Later'], defaultId: 0, cancelId: 2,
+      checkboxLabel: 'Install future updates automatically', checkboxChecked: settings.updateMode === 'auto'
+    });
+  } finally { updateDialog = false; }
+  if (r.checkboxChecked) settings.updateMode = 'auto';
+  else if (settings.updateMode === 'auto') settings.updateMode = 'ask';
+  if (r.response === 0) { settings.skipVersion = ''; save(); return downloadUpdate(found, true); }
+  if (r.response === 1) { settings.skipVersion = found.version; save(); refreshTray(); notify('Version ' + found.version + ' is skipped. Assimilis offers the next one.'); return updateState; }
+  save(); refreshTray();
+  return updateState;
+}
+async function downloadUpdate(found, byHand) {
+  const { get } = updateFetch();
+  try {
+    setUpdateState({ state: 'downloading', version: found.version });
     const res = await get(found.url, found.via);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const buf = Buffer.from(await res.arrayBuffer());
@@ -1608,14 +1747,14 @@ async function checkForUpdates(byHand) {
     logAction({ update: found.version, via: found.via });
     installUpdate(file, found.version);
   } catch (e) {
-    updateState = { state: 'failed', error: String((e && e.message) || e) };
+    setUpdateState({ state: 'failed', error: String((e && e.message) || e) });
     if (byHand) notify('The update could not be downloaded: ' + updateState.error);
   }
   return updateState;
 }
 function installUpdate(file, version) {
   if (asking) { setTimeout(() => installUpdate(file, version), 30000); return; }   // never in the middle of an answer
-  updateState = { state: 'installing', version };
+  setUpdateState({ state: 'installing', version });
   if (process.platform === 'win32') {
     notify('Assimilis is updating to ' + version + '. It restarts by itself in a moment.');
     spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();   // silent install, then start again
@@ -1625,8 +1764,32 @@ function installUpdate(file, version) {
     shell.openPath(file);
   }
 }
+function setUpdateMode(mode) {
+  settings.updateMode = updater.cleanMode(mode); save(); refreshTray();
+  if (settings.updateMode !== 'manual') checkForUpdates(false).catch(() => {});
+}
+// The tray's Updates submenu.
+function updateMenu() {
+  const st = updateState, busy = st.state === 'downloading' || st.state === 'installing';
+  const items = [{ label: updater.statusText(st, app.getVersion()), enabled: false }];
+  if (st.state === 'available' && !busy) {
+    items.push({ label: 'Update to ' + st.version + ' now', click: () => { settings.skipVersion = ''; save(); downloadUpdate(st, true).catch(() => {}); } });
+    if (settings.skipVersion !== st.version) items.push({ label: 'Skip version ' + st.version, click: () => { settings.skipVersion = st.version; save(); refreshTray(); } });
+  }
+  items.push({ label: 'Check for updates now', enabled: !busy, click: () => checkForUpdates(true).catch(() => {}) });
+  items.push({ type: 'separator' });
+  items.push({ label: 'Install updates automatically', type: 'radio', checked: settings.updateMode === 'auto', click: () => setUpdateMode('auto') });
+  items.push({ label: 'Ask me before updating', type: 'radio', checked: settings.updateMode === 'ask', click: () => setUpdateMode('ask') });
+  items.push({ label: 'Only when I check', type: 'radio', checked: settings.updateMode === 'manual', click: () => setUpdateMode('manual') });
+  if (settings.skipVersion) {
+    items.push({ type: 'separator' });
+    items.push({ label: 'Offer version ' + settings.skipVersion + ' again', click: () => { settings.skipVersion = ''; save(); refreshTray(); checkForUpdates(true).catch(() => {}); } });
+  }
+  return items;
+}
 function startUpdateChecks() {
   if (updateTimer || SMOKE) return;
+  // The timers always run; checkForUpdates itself skips background checks when the owner chose "Only when I check".
   setTimeout(() => checkForUpdates(false).catch(() => {}), 60 * 1000);
   updateTimer = setInterval(() => checkForUpdates(false).catch(() => {}), 6 * 60 * 60 * 1000);
 }
@@ -1709,10 +1872,10 @@ async function linkHandle(msg, mode) {
     if (!quickWin || quickWin.isDestroyed() || !quickWin.isVisible()) notify('from VPS: ' + c.value);
     return report('done', 'Received.');
   }
-  if (mode !== 'full' && link.needsApproval(msg.kind, mode)) {
+  if (link.needsApproval(msg.kind, mode)) {                            // FULL AUTO ('full') never asks
     const r = await dialog.showMessageBox({
       type: msg.kind === 'shell' ? 'warning' : 'question', title: 'Assimilis', noLink: true,
-      message: link.describe(msg, c.value), detail: mode === 'auto' ? 'Running programs always asks, even in Auto.' : 'Ask mode: nothing runs without your OK.',
+      message: link.describe(msg, c.value), detail: mode === 'auto' ? 'Opening files and apps and running commands ask in Auto. FULL AUTO runs them without asking.' : 'Ask mode: nothing runs without your OK.',
       buttons: ['Allow', 'Decline'], defaultId: 1, cancelId: 1
     });
     if (r.response !== 0) return report('declined', 'Declined on ' + os.hostname() + '.');
@@ -1836,7 +1999,7 @@ function shortcutRows() {
   return rows;
 }
 function showShortcuts() {
-  showOnScreen({ cards: [{ type: 'table', title: 'shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(0, 8) }, { type: 'table', title: 'more shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(8) }], caption: 'Your Jarvis shortcuts (change them in Settings).', text: '' }, false);
+  showOnScreen({ cards: [{ type: 'table', title: 'shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(0, 8) }, { type: 'table', title: 'more shortcuts', columns: ['what', 'keys'], rows: shortcutRows().slice(8) }], caption: 'Your Assimilis shortcuts (change them in Settings).', text: '' }, false);
 }
 function registerShortcuts() {
   globalShortcut.unregisterAll(); escOn = false;
@@ -1923,9 +2086,9 @@ function settingsView() {
   return {
     origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS,
     brain: brainIsHere() ? 'here' : brainIsLocal() ? 'local' : 'server', hereAvailable: hereAvailable(), hereState, local: localCfg(), providers: brainLib.PROVIDERS,
-    keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken }, fishVoice: settings.fishVoice || '',
+    keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken }, keysSaved: keysEncrypted(), fishVoice: settings.fishVoice || '',
     fullAuto: fullAuto(), handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
-    talkHold: settings.talkHold !== false, talkChord: settings.talkChord || 'rctrl',
+    talkHold: settings.talkHold !== false, talkChord: settings.talkChord || 'rctrl', voiceTyping: !!settings.voiceTyping,
     talkChords: Object.entries(CHORDS).map(([id, c]) => ({ id, label: c.label })),
     hideFromCapture: !!settings.hideFromCapture,
     wakeWord: !!settings.wakeWord, voicePersona: settings.voicePersona, personas: brainLib.PERSONAS
@@ -1975,6 +2138,7 @@ ipcMain.handle('assimilis:save-jarvis', (e, v) => {
   const hold = typeof v.talkHold === 'boolean' && v.talkHold !== (settings.talkHold !== false);
   if (typeof v.wakeWord === 'boolean') settings.wakeWord = v.wakeWord;
   if (typeof v.talkHold === 'boolean') settings.talkHold = v.talkHold;
+  if (typeof v.voiceTyping === 'boolean') { settings.voiceTyping = v.voiceTyping; dictationCfg(true).catch(() => {}); }
   if (typeof v.talkChord === 'string' && CHORDS[v.talkChord]) {
     settings.talkChord = v.talkChord;
     talk.setChord(settings.talkChord);
@@ -2101,7 +2265,20 @@ ipcMain.on('assimilis:drag-end', (e) => { if (fromLocal(e)) save(); });
 
 // ---------- Start ----------
 if (!SMOKE && !app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => showQuick(false));
+// A second start brings the app forward. With a flag (`--talk`, `--summon`, `--ask`, `--list`, `--panel`, `--world`,
+// `--stop`) it does that instead, so a desktop that can't give an app global keys (Linux on Wayland) can bind them.
+function runCliFlag(argv) {
+  const act = core.cliAction(argv);
+  if (!act) return false;
+  if (act === 'talk') {
+    if (talk.state === 'free') talkAction(talk.tapWhileFree());           // pressed again: send
+    else if (!asking && !handsRunning) talkAction(talk.startFree(Date.now()));
+    return true;
+  }
+  if (SHORTCUT_ACTIONS[act]) SHORTCUT_ACTIONS[act]();
+  return true;
+}
+app.on('second-instance', (e, argv) => { if (!runCliFlag(argv)) showQuick(false); });
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
 
 app.whenReady().then(() => {
@@ -2146,6 +2323,8 @@ app.whenReady().then(() => {
   if (brainIsHere()) startHere().then(() => { if (hereOrigin) createWorld(); });
   if (!settings.origin && !localUsable() && !brainIsHere()) showSetup();
   else { if (!brainIsLocal()) createWorld(); if (!settings.welcomed && !SMOKE) showWelcome(); }
+  // Started with a flag (`Assimilis-<version>.AppImage --talk`): do it once the windows are up.
+  if (!SMOKE && core.cliAction(process.argv)) setTimeout(() => runCliFlag(process.argv), 800);
 
   if (SMOKE) {   // `npm run smoke`: start, show the character, prove the windows load, then quit.
     setTimeout(async () => {

@@ -55,7 +55,7 @@ test('settings survive a restart and bad values fall back to safe defaults', () 
   assert.deepEqual(core.loadSettings(file), core.DEFAULTS);
   core.saveSettings(file, { origin: 'a.example', size: 'large', follow: false, position: { x: 10.4, y: 20 }, extra: 'dropped' });
   const back = core.loadSettings(file);
-  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, look: 'classic', fishVoice: '', position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: true, voiceV: 2, fullAuto: false, handsMode: 'auto', handsV: 2, allowExplicit: true, visualPanels: true, voicePersona: 'jarvis-uk', brain: '', local: null, talkHold: true, talkChord: 'rctrl', hideFromCapture: false, wakeWord: false, welcomed: false, muteWhileTalking: false, autoHide: false, openAtLogin: true, autoListen: false, lastBriefing: '', offlineSpeech: false, allowApps: [] });
+  assert.deepEqual(back, { origin: 'https://a.example', size: 'large', follow: false, visible: true, look: 'classic', fishVoice: '', position: { x: 10, y: 20 }, quickAnchor: null, shortcuts: null, deviceId: '', speakAll: true, voiceV: 2, fullAuto: false, updateMode: 'auto', skipVersion: '', handsMode: 'auto', handsV: 2, allowExplicit: true, visualPanels: true, voicePersona: 'jarvis-uk', brain: '', local: null, talkHold: true, talkChord: 'rctrl', hideFromCapture: false, wakeWord: false, welcomed: false, muteWhileTalking: false, autoHide: false, openAtLogin: true, autoListen: false, lastBriefing: '', offlineSpeech: false, allowApps: [] });
   // Older settings had typed answers silent: they become spoken once; a choice made since is kept.
   assert.equal(core.cleanSettings({ speakAll: false }).speakAll, true);
   assert.equal(core.cleanSettings({ speakAll: false, voiceV: 2 }).speakAll, false);
@@ -147,4 +147,31 @@ test('the quick box has a close button, a drag bar, and the answer above the inp
 test('"always allow in this app" is remembered, but never for protected apps', () => {
   const s = core.cleanSettings({ allowApps: ['Chrome', 'cmd', 'EXCEL', 'Bitwarden', 42] });
   assert.deepEqual(s.allowApps, ['chrome', 'excel']);
+});
+
+test('command-line flags map to the same actions as the shortcuts (for Linux on Wayland)', () => {
+  const core = require('../lib/core');
+  assert.strictEqual(core.cliAction(['/usr/bin/assimilis-desktop', '--talk']), 'talk');
+  assert.strictEqual(core.cliAction(['x', '--summon']), 'buddy');
+  assert.strictEqual(core.cliAction(['x', '--ask']), 'ask');
+  assert.strictEqual(core.cliAction(['x', '--list']), 'list');
+  assert.strictEqual(core.cliAction(['x', '--panel']), 'panel');
+  assert.strictEqual(core.cliAction(['x', '--nope']), '');
+  assert.strictEqual(core.cliAction(['x', '__proto__', 'toString']), '');
+  assert.strictEqual(core.cliAction(null), '');
+  for (const act of Object.values(core.CLI_FLAGS)) assert.ok(core.SHORTCUTS[act], act + ' is a shortcut action too');
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(src, /app\.on\('second-instance', \(e, argv\) => \{ if \(!runCliFlag\(argv\)\) showQuick\(false\); \}\);/);
+  assert.match(src, /if \(talk\.state === 'free'\) talkAction\(talk\.tapWhileFree\(\)\);/);   // --talk again sends
+});
+
+test('the helper is called Assimilis, never Jarvis, wherever a person can see it', () => {
+  const core = require('../lib/core');
+  const brain = require('../lib/brain');
+  assert.ok(!/jarvis/i.test(Object.values(core.SHORTCUT_LABELS).join(' ')));
+  assert.ok(!/jarvis/i.test(Object.values(brain.PERSONAS).map((p) => p.label).join(' ')));
+  assert.ok(!/jarvis/i.test(brain.SYSTEM || ''));
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  for (const m of src.matchAll(/(?:label|caption): '([^']*)'/g)) assert.ok(!/jarvis/i.test(m[1]), m[1]);
+  assert.ok(!/'Jarvis here/.test(src));
 });

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { createTalk, CHORDS, CTRL_LEFT, CTRL_RIGHT, ALT_LEFT, ALT_RIGHT, WIN_LEFT, SHIFT_RIGHT, MAX_MS } = require('../lib/talk');
+const { createTalk, CHORDS, CTRL_LEFT, CTRL_RIGHT, ALT_LEFT, ALT_RIGHT, WIN_LEFT, SHIFT_LEFT, SHIFT_RIGHT, MAX_MS } = require('../lib/talk');
 const SPACE = 57, A = 30;
 
 test('default hold Right Ctrl: listening starts after a moment, stops on release', () => {
@@ -126,4 +126,35 @@ test('the character has moods and hops beside the spot it works on', () => {
   assert.match(main, /if \(hopping\) return;/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'buddy.html'), 'utf8');
   assert.match(html, /#buddy\[class\*="mood-"\] \{ animation: none !important; \}/);
+});
+
+test('voice typing translate key: Left Shift with the chord marks it, and never spoils the chord', () => {
+  const k = createTalk();
+  // Off (no language set): Left Shift is any other key, so the chord is spoiled as before.
+  k.keyDown(SHIFT_LEFT, 0); k.keyDown(CTRL_RIGHT, 5);
+  assert.equal(k.tick(400), null); assert.equal(k.state, 'idle'); assert.equal(k.translate, false);
+  k.keyUp(CTRL_RIGHT, 500); k.keyUp(SHIFT_LEFT, 510);
+  // On: Left Shift first, then the chord: it listens, marked to translate.
+  k.setTranslateKey(true);
+  k.keyDown(SHIFT_LEFT, 1000); k.keyDown(CTRL_RIGHT, 1010);
+  assert.equal(k.tick(1300), 'start'); assert.equal(k.translate, true);
+  assert.equal(k.keyUp(SHIFT_LEFT, 1500), null);
+  assert.equal(k.keyUp(CTRL_RIGHT, 2000), 'stop'); assert.equal(k.translate, true);   // read after the stop
+  // Shift pressed while already holding the chord counts too.
+  k.keyDown(CTRL_RIGHT, 3000); assert.equal(k.tick(3300), 'start'); assert.equal(k.translate, false);
+  k.keyDown(SHIFT_LEFT, 3400); assert.equal(k.translate, true);
+  k.keyUp(SHIFT_LEFT, 3500); assert.equal(k.keyUp(CTRL_RIGHT, 3600), 'stop');
+  // A plain hold after that is not a translation; Shift plus a letter (typing a capital) is never the mic.
+  k.keyDown(CTRL_RIGHT, 4000); k.tick(4300); assert.equal(k.translate, false); k.keyUp(CTRL_RIGHT, 4400);
+  k.keyDown(SHIFT_LEFT, 5000); k.keyDown(A, 5010); k.keyDown(CTRL_RIGHT, 5020);
+  assert.equal(k.tick(5400), null); assert.equal(k.state, 'idle');
+  k.keyUp(A, 5500); k.keyUp(CTRL_RIGHT, 5510); k.keyUp(SHIFT_LEFT, 5520);
+  // The Right Shift chord works with Left Shift held, and hands-free from the wake word is never a translation.
+  const r = createTalk('rshift'); r.setTranslateKey(true);
+  r.keyDown(SHIFT_LEFT, 0); r.keyDown(SHIFT_RIGHT, 5);
+  assert.equal(r.tick(300), 'start'); assert.equal(r.translate, true);
+  r.keyUp(SHIFT_RIGHT, 400); r.keyUp(SHIFT_LEFT, 410);
+  assert.equal(r.startFree(500), 'start'); assert.equal(r.translate, false);
+  // Turning it off clears the mark.
+  r.reset(); r.setTranslateKey(false); assert.equal(r.translate, false);
 });

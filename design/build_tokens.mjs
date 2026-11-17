@@ -19,6 +19,15 @@ export function theme(t, name) {
   return name === 'light' ? { ...t.color.dark, ...t.color.light } : { ...t.color.dark };
 }
 
+// Entries of a token block, without its 'about' note.
+const entries = (o) => Object.entries(o || {}).filter(([k]) => k !== 'about');
+
+// The code editor's syntax colours for one theme, named code-<role>.
+export function code(t, name) {
+  const c = name === 'light' ? { ...t.code.dark, ...t.code.light } : { ...t.code.dark };
+  return Object.fromEntries(entries(c).map(([k, v]) => [`code-${k}`, v]));
+}
+
 const px = (n) => `${n}px`;
 const ms = (n) => `${n}ms`;
 const bezier = (a) => `cubic-bezier(${a.join(', ')})`;
@@ -28,6 +37,11 @@ export function css(t) {
   const add = (k, v, note) => lines.push(`  --as-${k}: ${v};${note ? ` /* ${note} */` : ''}`);
   for (const [k, v] of Object.entries(t.brand)) add(`brand-${k}`, v, t.proposed && t.proposed[k] ? 'proposed: waits for Shakir' : '');
   for (const [k, v] of Object.entries(t.color.dark)) add(k, v);
+  for (const [k, v] of Object.entries(code(t, 'dark'))) add(k, v);
+  // Dark stages keep the dark roles in the light theme too, so these are written once, here, and never overridden.
+  add('stage-bg', t.stage.bg);
+  add('stage-glass', t.stage.glass);
+  for (const k of t.stage.roles) add(`stage-${k}`, t.color.dark[k]);
   for (const [k, v] of Object.entries(t.shadow.dark)) add(`shadow-${k}`, v);
   for (const [k, v] of Object.entries(t.font)) add(`font-${k}`, v);
   for (const [k, v] of Object.entries(t.size)) add(`size-${k}`, px(v));
@@ -43,10 +57,29 @@ export function css(t) {
   for (const [k, v] of Object.entries(t.layer)) add(`z-${k}`, v);
   lines.push('}', '', ':root[data-theme="light"] {');
   for (const [k, v] of Object.entries(t.color.light)) add(k, v);
+  for (const [k, v] of Object.entries(code(t, 'light'))) add(k, v);
   for (const [k, v] of Object.entries(t.shadow.light)) add(`shadow-${k}`, v);
   lines.push('}', '', '@media (prefers-reduced-motion: reduce) {', '  :root {');
   for (const k of Object.keys(t.motion.duration)) lines.push(`    --as-dur-${k}: 0ms;`);
   lines.push('  }', '}', '');
+  return lines.join('\n');
+}
+
+// The World's skins (Settings > Theme). They set the World's own variables (--bg, --accent, ...), so this file is
+// loaded by the World only, after the tokens. A skin's 'all' values apply in both themes; 'dark' and 'light' in one.
+export function skinsCss(t) {
+  const lines = [`/* ${HEADER}`, "   The World's skins and their menu swatches (docs/DESIGN-SYSTEM.md). */"];
+  const decls = (o) => entries(o).map(([k, v]) => `--${k}: ${v};`).join(' ');
+  for (const [id, s] of entries(t.skins)) {
+    if (s.note) lines.push(`/* ${s.label}: ${s.note} */`);
+    if (s.all) lines.push(`:root[data-skin="${id}"] { ${decls(s.all)} }`);
+    for (const th of ['dark', 'light']) if (s[th]) lines.push(`:root[data-theme="${th}"][data-skin="${id}"] { ${decls(s[th])} }`);
+  }
+  lines.push('', '/* The swatch beside each skin in the menu: its background and its accent. */');
+  for (const [id, s] of entries(t.skins)) {
+    lines.push(`.as-skin-swatch[data-swatch="${id}"] { background: linear-gradient(135deg, ${s.swatch[1]} 50%, ${s.swatch[0]} 50%); }`);
+  }
+  lines.push('');
   return lines.join('\n');
 }
 
@@ -60,7 +93,7 @@ function androidColor(v) {
 }
 
 export function android(t, night) {
-  const c = theme(t, night ? 'dark' : 'light');
+  const c = { ...theme(t, night ? 'dark' : 'light'), ...code(t, night ? 'dark' : 'light') };
   const out = ['<?xml version="1.0" encoding="utf-8"?>', `<!-- ${HEADER} -->`, '<resources>'];
   if (!night) for (const [k, v] of Object.entries(t.brand)) out.push(`    <color name="as_brand_${androidName(k)}">${androidColor(v)}</color>`);
   for (const [k, v] of Object.entries(c)) out.push(`    <color name="as_${androidName(k)}">${androidColor(v)}</color>`);
@@ -94,8 +127,8 @@ export function swift(t) {
     out.push('    }');
   };
   block('Brand', Object.entries(t.brand), swiftColor);
-  block('Dark', Object.entries(theme(t, 'dark')), swiftColor);
-  block('Light', Object.entries(theme(t, 'light')), swiftColor);
+  block('Dark', Object.entries({ ...theme(t, 'dark'), ...code(t, 'dark') }), swiftColor);
+  block('Light', Object.entries({ ...theme(t, 'light'), ...code(t, 'light') }), swiftColor);
   block('Size', Object.entries(t.size), (v) => `${v}.0`);
   block('Space', Object.entries(t.space), (v) => `${v}.0`);
   block('Radius', Object.entries(t.radius), (v) => `${v}.0`);
@@ -107,6 +140,7 @@ export function swift(t) {
 export function outputs(t) {
   return {
     'webui/static/brand/assimilis-tokens.css': css(t),
+    'webui/static/brand/assimilis-skins.css': skinsCss(t),
     'design/generated/android/res/values/assimilis_tokens.xml': android(t, false),
     'design/generated/android/res/values-night/assimilis_tokens.xml': android(t, true),
     'design/generated/ios/AssimilisTokens.swift': swift(t),

@@ -1220,6 +1220,8 @@ def check_auth(handler, parsed) -> bool:
         or parsed.path.startswith('/share/')
         or parsed.path.startswith('/api/public/hook/')   # website/app events to automations (token only, rate limited)
         or parsed.path.startswith('/api/public/page/')   # hosted landing pages (rendered from fields, no scripts)
+        or parsed.path.startswith('/api/public/book/')   # booking pages (token only, rate limited, webui/api/world_booking.py)
+        or parsed.path.startswith('/api/public/watch/')  # recording watch pages (token only, rate limited, webui/api/world_recorder.py)
         or (
             parsed.path.startswith('/api/share/')
             and parsed.path not in {'/api/share/create', '/api/share/revoke'}
@@ -1271,6 +1273,11 @@ def check_auth(handler, parsed) -> bool:
         if raw_bearer and phone_link.bearer_ok(raw_bearer):
             handler._phone_link_bearer = raw_bearer
             return True
+        if raw_bearer.startswith('adlk_'):                      # a linked desktop: the kill switch only
+            token_info = device_link.verify_token(raw_bearer)
+            if token_info:
+                handler._device_link_token = token_info
+                return True
     # Not authorized
     if parsed.path.startswith('/api/'):
         body = b'{"error":"Authentication required"}'

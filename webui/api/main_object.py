@@ -1,13 +1,15 @@
 """The Main Object (DAOP phase 2): one snapshot for the dashboard every canvas starts from.
 
 `snapshot(crons)` gathers what the Main Object shows, from sources the World already has:
-  - money: AI spend and tokens today and this month, against the owner's limits (usage_ledger);
+  - money: AI spend and tokens today and this month, against the owner's limits, and this month per agent (usage_ledger);
   - agents: Full Auto, the scheduled jobs and the latest object runs (full_auto, the agent's cron jobs, world_runs);
   - plan: today's scheduled runs, in order;
   - alerts: limits passed, services stopped by an error, memory or disk running out, security findings, failed jobs
     and runs;
   - health: services, linked devices, and this machine's memory and disk (world_manager);
-  - security: the security agent Sekki's last server check and the next one (chappa; a file read, no commands run).
+  - security: the security agent Sekki's last server check and the next one (chappa; a file read, no commands run);
+  - deck: the command deck's jobs (the UI brief of 2026-11-17): every scheduled job, with its usual time and cost as
+    the median of its own recent runs (when they recorded them), and whether it is running now.
 The business figures (takings, costs, stock) come from the canvas's own records in the browser, as Business HQ does.
 
 Each section is built on its own: one source that fails shows as unavailable and never breaks the rest. Nothing
@@ -22,6 +24,9 @@ MAX_JOBS = 50
 MAX_RUNS = 8
 MAX_PLAN = 10
 MAX_FINDINGS = 5
+MAX_AGENTS_SPEND = 60
+MAX_DECK = 12
+MAX_DECK_RUNS = 8
 DAY = 86400
 
 
@@ -52,7 +57,10 @@ def _money(now):
             "month_name": s.get("month_name", ""), "level": s.get("level", "ok"), "notes": s.get("notes", [])[:4],
             "limits": s.get("limits", {}), "last_model": s.get("last_model", ""),
             "top_models": [{"model": m["model"], "cost": m.get("cost", 0), "tokens": m.get("tokens", 0)}
-                           for m in s.get("models", [])[:3]]}
+                           for m in s.get("models", [])[:3]],
+            # Multi-agent tracking: this month per chat session (the World matches its AI brains) or reported agent.
+            "agents": [{k: a.get(k) for k in ("kind", "id", "source", "model", "last", "tokens", "cost", "calls", "today_tokens", "today_cost")}
+                       for a in s.get("agents", [])[:MAX_AGENTS_SPEND]]}
 
 
 def _jobs(crons):
@@ -74,6 +82,32 @@ def _agents(jobs):
              "result": str(r.get("result") or r.get("outcome") or "")[:20]} for r in world_runs.recent(MAX_RUNS)]
     return {"full_auto": bool(full_auto.is_on()), "jobs": len(jobs), "jobs_on": sum(1 for j in jobs if j["enabled"]),
             "runs": runs}
+
+
+def _median(values):
+    nums = sorted(float(v) for v in values if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0)
+    if not nums:
+        return None
+    mid = len(nums) // 2
+    return nums[mid] if len(nums) % 2 else (nums[mid - 1] + nums[mid]) / 2
+
+
+def _deck(jobs, job_runs):
+    """The command deck: each job's usual time and cost come from its own runs. A job whose runs recorded neither
+    shows neither: the deck never guesses a number. `job_runs(id)` gives {"runs": [usage], "running", "elapsed"}."""
+    out = []
+    for job in jobs[:MAX_DECK]:
+        info = (job_runs(job["id"]) if job_runs and job["id"] else None) or {}
+        runs = [r for r in (info.get("runs") or []) if isinstance(r, dict)][:MAX_DECK_RUNS]
+        secs = [r.get("duration_seconds") for r in runs]
+        costs = [r.get("estimated_cost_usd") for r in runs]
+        running = bool(info.get("running"))
+        out.append({"id": job["id"], "name": job["name"], "schedule": job["schedule"], "enabled": job["enabled"],
+                    "last_status": job["last_status"], "last_run": job["last_run"], "next_run": job["next_run"],
+                    "usual_s": _median(secs), "usual_cost": _median(costs),
+                    "timed_runs": sum(1 for v in secs if isinstance(v, (int, float)) and not isinstance(v, bool)),
+                    "running": running, "elapsed": round(float(info.get("elapsed") or 0), 1) if running else None})
+    return out
 
 
 def _plan(jobs, now):
@@ -126,7 +160,7 @@ def _alerts(money, agents, jobs, health, now, security=None):
     return out[:8]
 
 
-def snapshot(crons=None, now: float | None = None) -> dict:
+def snapshot(crons=None, now: float | None = None, job_runs=None) -> dict:
     now = float(now or time.time())
     jobs = _safe(lambda: _jobs(crons))
     jobs = jobs if isinstance(jobs, list) else []
@@ -135,4 +169,5 @@ def snapshot(crons=None, now: float | None = None) -> dict:
     health = _safe(_health)
     security = _safe(_security)
     return {"at": now, "money": money, "agents": agents, "plan": _safe(lambda: _plan(jobs, now)),
-            "alerts": _alerts(money, agents, jobs, health, now, security), "health": health, "security": security}
+            "alerts": _alerts(money, agents, jobs, health, now, security), "health": health, "security": security,
+            "deck": _safe(lambda: _deck(jobs, job_runs))}

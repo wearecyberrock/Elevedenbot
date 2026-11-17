@@ -2,7 +2,7 @@
 
 design/tokens.json -> design/build_tokens.mjs -> the World's CSS (brand/assimilis-tokens.css), the desktop's copy
 (sync-brand), Android resources and Swift constants. The World's colours come only from it, its colour pairs meet
-WCAG AA, motion is 150-400 ms with no overshoot, and the proposed violet stays unused until Shakir says yes.
+WCAG AA, motion is 150-400 ms with no overshoot, and the violet is the helper's accent, used through its roles.
 """
 import json
 import re
@@ -93,13 +93,18 @@ class DesignTokenTests(unittest.TestCase):
         sync = (ROOT / 'components' / 'assimilis-desktop' / 'scripts' / 'sync-brand.js').read_text(encoding='utf-8')
         self.assertIn("'assimilis-tokens.css'", sync)
 
-    def test_the_proposed_violet_waits_for_shakir(self):
-        for key in TOKENS['proposed']:
-            self.assertIn(key, TOKENS['brand'])
-            self.assertIn(f'--as-brand-{key}: {TOKENS["brand"][key]}; /* proposed: waits for Shakir */', TOKENS_CSS)
+    def test_the_violet_is_the_helpers_accent(self):
+        # Decided 2026-11-17 (tokens.json "helper"): the violet marks the helper, the command deck and the brain.
+        self.assertNotIn('proposed', TOKENS)
+        self.assertEqual(TOKENS['brand']['violet'], '#9051e1')
+        self.assertEqual(TOKENS['color']['dark']['helper-fill'], TOKENS['brand']['violet'])
+        self.assertIn('--as-helper: #bb94f4;', TOKENS_CSS)
+        self.assertIn('--as-stage-helper: #bb94f4;', TOKENS_CSS)                     # the brain stays dark in both themes
+        # The World uses the roles, never the raw brand violet, so one token file changes it everywhere.
         world_js = (STATIC / 'assimilis-notes.js').read_text(encoding='utf-8')
         for text in (WORLD_CSS, world_js):
-            self.assertNotIn('as-brand-violet', text)                                 # unused until Shakir's OK
+            self.assertNotIn('as-brand-violet', text)
+        self.assertIn('var(--as-helper)', WORLD_CSS)
 
     def test_android_and_swift_files_carry_the_same_values(self):
         res = ROOT / 'design' / 'generated' / 'android' / 'res'

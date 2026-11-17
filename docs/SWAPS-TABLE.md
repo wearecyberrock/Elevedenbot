@@ -1,0 +1,505 @@
+# The swaps table: Roamies and the 9 free swaps (counted 2026-11-17)
+
+The owner's rule (final answers, 2026-11-17): "Roamies and all 9 swaps go in and work, each at 90% or more of the
+original's functions. Keep a table of each repo's functions marked done, partial or missing, so 90% is counted, not
+guessed." This is that table. It is the starting count; each change that moves a row updates it.
+
+## How it was counted
+* **The function list** is each original's own user-facing functions, from its README and docs: 19 to 26 per repo,
+  230 in all. Each list says where it came from.
+* **Status** is what Assimilis does today, in this repo's own code:
+  * **done**: Assimilis does it itself, with the file and line that does it;
+  * **partial**: part of it is there, and the row says which part is missing;
+  * **missing**: nothing here does it.
+* **Score** = (done + ½ × partial) ÷ total, rounded down.
+* **The plugin card isn't counted.** Each tool has a card in `webui/static/assimilis-plugins.json` that opens the
+  original's own GUI, once the owner runs the original and types its address. Nothing was run here, so it adds
+  nothing to the count.
+* **How the lists were read.** The originals were read with `gh api` (README, docs, file tree, LICENSE). Nothing was
+  cloned, installed or run. Four research agents wrote the first count, and their file and line references were
+  spot-checked against the code.
+
+## Where each one stands
+
+| Tool | Replaces | Licence (LICENSE file, today) | Comes in as | Done | Partial | Missing | Total | Score | Points to 90% |
+|---|---|---|---|---|---|---|---|---|---|
+| Roamies (our fork) | the desktop companion | AGPL-3.0 | clean rewrite (the desktop app) | 17 | 7 | 1 | 25 | **82%** | 2 |
+| Open Higgsfield | Higgsfield | none | code in | 12 | 4 | 3 | 19 | **73%** | 3.1 |
+| VoiceStudio | ElevenLabs | AGPL-3.0 | clean rewrite, or plugin | 7 | 9 | 7 | 23 | **50%** | 9.2 |
+| openseo | Semrush | MIT | code in | 1 | 5 | 16 | 22 | **16%** | 16.3 |
+| AppFlowy | Notion | AGPL-3.0 | clean rewrite (the workspace) | 20 | 3 | 1 | 24 | **89%** | 0.1 |
+| OpenWhispr | Wispr Flow | MIT | code in (dictation is our own code) | 11 | 7 | 3 | 21 | **69%** | 4.4 |
+| OpenProject | Asana | GPL-3.0 | clean rewrite, or plugin | 10 | 11 | 5 | 26 | **59%** | 7.9 |
+| Cal.com (= cal.diy) | Calendly | MIT | code in | 8 | 6 | 9 | 23 | **47%** | 9.7 |
+| Chatwoot | Intercom | MIT, except `enterprise/` | code in | 6 | 10 | 9 | 25 | **44%** | 11.5 |
+| Cap | Loom | AGPL-3.0 (two crate families MIT) | clean rewrite (the recorder) | 12 | 6 | 4 | 22 | **68%** | 4.8 |
+| **All ten** | | | | **104** | **68** | **58** | **230** | **60%** | |
+
+"Points to 90%" is how many points are still needed: a missing row that becomes done is 1, and a partial row that
+becomes done is ½. Roamies was 74% before this count; three rows were built the same day (below).
+
+**Worst gap first:** openseo (16%), Chatwoot (44%), Cal.com (47%), VoiceStudio (50%), OpenProject (59%),
+Cap (68%), OpenWhispr (69%), Open Higgsfield (73%), Roamies (82%), AppFlowy (89%).
+
+## What the count corrected
+* **Cap is AGPL-3.0, not MIT.** The DAOP table said MIT, but Cap's LICENSE file says AGPL-3.0, except the
+  `cap-camera*` and `scap-*` crates (MIT). The catalog had it right. Cap comes in as a clean rewrite or a plugin,
+  never as code. The DAOP table is corrected.
+* **Roamies is AGPL-3.0.** Its LICENSE file was MIT from 2026-11-12 to 2026-11-14 (commits `a9bf8714`, `1bd9beb8`), when
+  the first triage read it (`digestion/reports/assimilation-roamies.md`). That report is out of date. The DAOP table
+  and the catalog are right.
+* **Cal.com and cal.diy are the same repository now.** `calcom/cal.com` resolves to `calcom/cal.diy`, the community
+  edition, with the enterprise code removed. The `ee/` folders DAOP warned about are gone; the few folders with
+  their own LICENSE file are MIT.
+* **Two Open SEOs.** DAOP names `duckduckdeploy/openseo`; the catalog's card uses `every-app/open-seo` (MIT too, and far
+  more used). They aren't forks of each other, and every one of every-app's six workflows is also in
+  duckduckdeploy's list, so this table counts duckduckdeploy's.
+
+## Why the objects "don't work"
+* **Every swap card needs the original running.** Each card is a plugin card: it checks an address and opens the
+  original's GUI there. On a fresh World nothing runs at any address, so the card says "Not set up yet: say where it
+  runs" and does nothing. The fix is an Assimilis version of each tool that works with nothing else running. The
+  card keeps its address field for owners who do run the original.
+* **The Image object doesn't generate.** Its Generate button redraws a procedural canvas
+  (`webui/static/assimilis-notes.js`, the image object); real image and video generation exists only as the agent's
+  `image_gen` tool. The Video object is a preview or a file player.
+* **Fixed so far (2026-11-17):**
+  * The Open Higgsfield card is now the Assimilis studio until the owner runs their own copy (`docs/PLUGIN-OBJECTS.md`,
+    "Assimilis versions").
+    Its gallery pass (runs in the background, up to four a press, favorites, the viewer, selection, failed tiles)
+    took Open Higgsfield from 42% to 73%.
+  * The Image object's Generate makes a real image through the same route, or says plainly that it drew a sketch.
+  * The Open SEO card is now the Assimilis SEO checks: a site audit with its own crawler, one-page checks and
+    Lighthouse (`docs/PLUGIN-OBJECTS.md`). openseo went from 2% to 13%, and AI answers (row 15) took it to 16%. The rest of its rows need a paid SEO data source.
+  * The Cal.com card is now the Assimilis booking pages (`docs/PLUGIN-OBJECTS.md`). Cal.com went from 4% to 47%.
+    What's still missing needs mail, a payment provider, team members or calendar sign-ins.
+  * The Cap card is now the Assimilis recorder (`docs/PLUGIN-OBJECTS.md`): screen and camera recording in the browser,
+    a watch link the moment recording stops, edits, MP4 and GIF exports, captions, comments and screenshots. Cap went
+    from 6% to 68%. Exports and captions need ffmpeg on the server.
+* **Speech out is cloud only.** `/api/tts` offers Edge, ElevenLabs and OpenAI. No voice model runs on the owner's
+  machine, and there's no cloning or dubbing yet.
+
+## Built on 2026-11-17 (Roamies, 74% → 82%)
+* **Repeating reminders at an interval** (row 6): "every 2 hours", "every 30 minutes", "every 3 days", "hourly".
+  * At most every 5 minutes, at least every 90 days.
+  * After a long sleep, a reminder fires once and moves to its next slot.
+* **Gemini, Grok and Kimi** as brains with the owner's own key (row 13), through their OpenAI-compatible endpoints.
+  The models are starting points the owner can change. None of the three was called: there are no keys on this Mac.
+* **Command-line flags for Linux on Wayland** (row 25): `--talk` (again to send), `--summon`, `--ask`, `--list`,
+  `--panel`, plus `--world` and `--stop`. A second start passes its flag to the running app. Not run on a Linux
+  desktop.
+* **The name.** The desktop helper still called itself Jarvis in places, against the rule that the name is Assimilis:
+  * the tray menu, the shortcut labels and the two voice personas' labels ("Assimilis UK", "Assimilis US");
+  * its greeting ("Assimilis here");
+  * its system prompt ("think Jarvis").
+
+  The saved settings keys stay as they were, so existing settings still load. A test now keeps "Jarvis" out of
+  everything a person sees.
+* **Tests:** `components/assimilis-desktop`, `node --test test/`: 96 passed, 0 failed (5 new).
+
+## Each tool's table
+
+### Roamies (wearecyberrock/Roamies, fork of KenKaiii/Roamies)
+- Replaces: no paid tool (the owner's Roamies task; the desktop companion).
+- Licence: **AGPL-3.0**, read today (2026-11-17) from `gh api repos/wearecyberrock/Roamies/contents/LICENSE` (starts "GNU AFFERO GENERAL PUBLIC LICENSE Version 3", 378 lines). The upstream KenKaiii/Roamies is AGPL-3.0 too and its README badge says AGPL-3.0. GitHub's licence API says NOASSERTION for the fork only because the file is not matched by its detector; the text is AGPL v3.
+  The LICENSE file did change. History from `gh api .../commits?path=LICENSE`:
+  - 3329a825, 2026-10-29: "License under AGPL-3.0"
+  - a9bf8714, 2026-11-12: "Add LICENSE file" (this version reads "MIT License, Copyright (c) 2026 wearecyberrock")
+  - 1bd9beb8, 2026-11-14: "Switch repository license from MIT to GNU AGPL v3" (current)
+  So the earlier triage (digestion/reports/assimilation-roamies.md line 10, "MIT (from LICENSE)") was right on the day it read the file (inside the 11-12 to 11-14 MIT window) and is out of date now. The DAOP plan and the catalog (`webui/static/assimilis-plugins.json:13`, "AGPL-3.0") are right today. Treat Roamies as AGPL: plugin boundary rules apply. Note: THIRD_PARTY_NOTICES.md exists in the repo; the voice model (Parakeet) is CC BY 4.0; fonts under OFL. Not read in full.
+- Function list from: upstream README (`gh api repos/KenKaiii/Roamies/readme`: "Why Roamies", "JARVIS shows you how", "JARVIS explains anything", "Also included", the platform table, "Local models", "Linux (beta)"), AGENTS.md, and the file tree (showcase/roamies, showcase/tauri/sidecar, src-tauri hands and voice helpers). No source was read beyond README and AGENTS.md.
+
+Assimilis side: `components/assimilis-desktop/` (Electron; README says clean-room, no Roamies code). All paths below are relative to the repo root; `D/` = `components/assimilis-desktop/`.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | Hold a key to talk, let go to send | done | `D/lib/core.js:45-46` shortcuts; key hook `D/main.js:907,964` (uiohook, Ctrl+Alt); `D/lib/talk.js:32` |
+| 2 | Tap a key to type a question in a small box by the cursor | done | `D/lib/core.js:45` (Ctrl+Shift+Space quick box); `D/main.js:4` |
+| 3 | Circle something with the cursor while talking, it sees what you mean | done | `D/main.js:927,947` (loop snaps shut, circled area goes with the words) |
+| 4 | Spoken replies in its own voice (Fish Audio, or a Gemini voice with your own key) | partial | Fish Audio and ElevenLabs premium voice: `D/lib/brain.js:150-155`, key slots `D/main.js:337`. No Gemini voice anywhere in `D/`. No per-character voices |
+| 5 | Remembers what matters to you, list and forget | done | `D/main.js:379-386` (remember), `D/main.js:1250-1253` (list, "forget everything") |
+| 6 | Reminders, once or repeating ("every weekday at 9", "every 2 hours") | done | Once, snooze, daily, weekdays, weekly, monthly, yearly (`D/lib/helper.js:31-38`), and now intervals "every 2 hours", "every 30 minutes", "every 3 days" (`D/lib/helper.js` `cleanRepeat`, `everyMs`; the agent's remind cards take them, `D/lib/cards.js:90`). Tests: `D/test/helper.test.js`, `D/test/cards.test.js` |
+| 7 | Walkthrough: rings the exact button, says the step, waits for your click | done | `D/lib/hands.js:146-148`, `D/main.js:772,820` |
+| 8 | Draws answer cards beside what you read: timeline, list, table, bar and line chart, flow diagram, quiz, maths, photo | partial | `D/lib/cards.js:47-145` (timeline, photo, note, list, table, bars, line, flow, quiz, maths, point), render `D/app/overlay.js:28-42`. Missing: 3D turning models, molecules, maps, geometry figures, photos with named parts, models whose parts move, "change any one part" edits |
+| 9 | Sketches/underlines/rings things on the screen in glowing ink; clear all | done | `D/app/overlay.js:174,196` (ink marks, circle), `D/app/overlay.js:436` (clearAll); cards `type: 'mark'` `D/lib/cards.js:137` |
+| 10 | Does the clicking: opens apps/sites/files, clicks and types in other apps (Mac, Windows) | done | `D/lib/hands.js:168-200` (PowerShell, osascript, xdotool), README "Does things on your computer" |
+| 11 | Safe by default: risky steps ask, some apps never touched, file/command tools ask | done | `D/lib/hands.js:228-229` (never apps), `D/lib/hands.js:13` (step cap), `D/lib/tools.js:14,57` (files only in home, never secrets); actions log `D/main.js:747-750` |
+| 12 | Sign in with a Claude or ChatGPT subscription | missing | Only API keys: providers listed `D/lib/brain.js:8-13`. No subscription sign-in in `D/` |
+| 13 | Use an API key for other providers (Gemini, Grok, Kimi Code and more) | done | Anthropic, OpenAI, OpenRouter, Groq, and now Gemini, Grok (xAI) and Kimi (Moonshot) through their OpenAI-compatible endpoints, plus any OpenAI-compatible address: `D/lib/brain.js:7-17`. Test: `D/test/brain.test.js`. Not run against the real services (no keys on this Mac) |
+| 14 | Run on local models (Ollama, LM Studio, any OpenAI-compatible server) | partial | Connect both and a custom address: `D/lib/brain.js:12-13`. Missing: filter of models that see images and call tools, 32k-context warning, "its models can see images" toggle, pointing-precision guidance |
+| 15 | Pick your Roamie (6 characters, 3 sizes incl. a Cursor size) | partial | One character (the Assimilis eye) in 3 looks `D/main.js:125`, sizes cursor/small/medium/large `D/lib/core.js:6`. No other characters. (Brand rule is one mascot, so this is by design) |
+| 16 | Ask about an area of the screen (drag a box) | done | `D/lib/core.js:50` (Ctrl+Shift+Alt+E) |
+| 17 | Show/hide shortcut; Esc stops a reply | done | `D/lib/core.js:47`, `D/main.js:1563`, `D/main.js:1914` |
+| 18 | The panel: what it is doing, what it remembers, every setting | partial | Settings window shortcut `D/lib/core.js:51`, tray menu `D/main.js:1558`, action log `D/main.js:1493`. No single panel showing live activity and memory together |
+| 19 | Speech runs on your own PC (Parakeet), no cloud for hearing | partial | Server or cloud transcription by default; small offline Vosk model as a rough backup only: `D/main.js:1001,1587,1868`, `D/lib/core.js:40`. Not the full local model; guess never moves the mouse |
+| 20 | API keys kept in the OS keystore | done | `D/main.js:337-359` (Electron safeStorage: DPAPI, Mac keychain) |
+| 21 | Signature-checked self-updates | done | `D/lib/update.js:2,24` (SHA-512 per installer; not a Tauri signature, same purpose) |
+| 22 | Quick setup: permissions, sign-in, a short chat | done | `D/main.js:1509` (welcome guide), `D/main.js:1520` (permissions check) |
+| 23 | Shows its work: every tool plays its own animation | partial | Live step checklist `D/app/overlay.js:247-250`; no per-tool animations seen |
+| 24 | Reads other apps' windows and points at the exact control | done | Windows UI Automation `D/lib/uia.js:1`; Mac via Accessibility `D/main.js:1520`, `D/lib/hands.js:182` |
+| 25 | Linux: bind `roamies --talk / --summon / --ask / --list / --panel` to keys on Wayland | done | The app's command plus `--talk` (again to send; on Linux the AppImage file, e.g. `Assimilis-<version>.AppImage --talk`), `--summon`, `--ask`, `--list`, `--panel`, plus `--world` and `--stop`: `D/lib/core.js` `cliAction`, wired to the running app's second start and to the first start in `D/main.js` (`runCliFlag`). Test: `D/test/core.test.js`. Not run on a Linux desktop |
+
+**Count:** done 17 · partial 7 · missing 1 · total 25 · **score 82%** ((17 + 3.5) / 25 = 82.0%). It was 74% before the three rows above were built on 2026-11-17.
+
+Not counted, and not in Roamies: Assimilis also has a wake word (`D/main.js:1586`), background agents (`D/main.js:1026`), focus mode (`D/main.js:1207`), voice typing (`D/lib/voicetype.js`), and the full World on the computer. The World's own helper orb/buddy (`webui/tests/test_desktop_buddy.py`, `webui/tests/test_world_voice_orb.py`) and phone/device links (`webui/api/phone_link.py`, `webui/api/device_link.py`) were not opened for this count; they are extra surfaces, not Roamies functions. Nothing was run, so every status is from reading code, not from testing.
+
+**Biggest gaps** (in order):
+1. Sign in with a Claude or ChatGPT subscription (#12). A Claude plan is never offered to power Assimilis (the provider's terms; `docs/MEMBERS.md`), so only the ChatGPT half can be built.
+2. 3D, molecule, map, geometry and "labelled photo" cards, plus editing one part of a card (#8).
+3. Spoken replies in a Gemini voice, and fully local speech on the PC (#4, #19).
+4. Local-model checks: image/tool support filter and context warning (#14).
+
+**Plugin card:** `webui/static/assimilis-plugins.json:12-18` ("Roamies · assimilated", repo wearecyberrock/Roamies, AGPL-3.0, plugin, connects to `http://127.0.0.1:47811` and opens `/assimilis/panel`) only opens the fork's GUI when the owner runs it and types its address. It is not counted.
+
+### Open Higgsfield (wide-trace/open-higgsfield)
+- Replaces: Higgsfield (AI video and image)
+- Licence: none. `gh api repos/wide-trace/open-higgsfield/license` returns 404, and the file tree (HEAD, read 2026-11-17) has no LICENSE, LICENCE or COPYING file; `package.json` names no licence either. By default the authors keep all rights. No folder has its own licence. This matches the catalog (`webui/static/assimilis-plugins.json:22` "licence": "none") and the DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md:44`, "No licence file"). No mismatch.
+- Function list from: https://github.com/wide-trace/open-higgsfield (README "Features": Generate, Gallery, State and errors; "Architecture"). The README is the only doc; there is no docs folder. Repo last pushed 2026-09-17.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | One prompt bar drives both image and video (the chosen model decides which) | done | The studio on the Open Higgsfield card: one prompt bar, Image or Video (`webui/static/assimilis-notes.js` `studioHtml`, `studioMake`; `webui/api/world_studio.py`). Built 2026-11-17 |
+| 2 | Generate images from a prompt with real models (8 image models) | done | The studio and the Image object's Generate make real images through the server's own image model, the one the agent's `image_generate` tool uses (`webui/api/world_studio.py` `make_image`). Which model is the server's setting; choosing per run is row 4. Checked with a stand-in model, not a paid one |
+| 3 | Generate video from a prompt, start frame or references with real models (30 video models) | partial | Text to video through the agent's video tool (`webui/api/world_studio.py` `make_video`). Missing: start frame and references. Not run against a real video model |
+| 4 | Catalog of 38 models with a searchable picker | missing | No model catalog for media. The only picker near it is the chat's text-model picker. |
+| 5 | Per-model settings (aspect ratio, resolution, duration, format, audio, batch, enhance prompt) | partial | The studio's bar: the shape for images and video, and resolution (480p, 720p, 1080p) and length (5, 8 or 10 s) for video, plus how many per press (`studioHtml`, `assimilis-notes.js:8038`). Missing: format, audio, prompt enhancement, and a list that follows the model (row 4). |
+| 6 | Media inputs by role (start frame, end frame, references, video, audio) with per-role caps | missing | The chat can attach files (`assimilis-notes.js:15704`, `stageAiFiles`) but not by role, and no model reads them as frames or references. |
+| 7 | Asset picker: attach from your uploads or from any finished run | missing | Nothing lists past runs to pick from as an input. |
+| 8 | Batch: up to 4 results per press | done | How many per press, ×1 to ×4, on the studio's bar. Each image gets its own seed, so the four differ (`start`, `webui/api/world_studio.py:250`). Built 2026-11-17 (the gallery pass) |
+| 9 | Live run lifecycle: skeleton tiles, polling every 4 s, a 10-minute deadline | done | Runs go in the background (`start`, `jobs`, `webui/api/world_studio.py:250, 278`). The card shows a skeleton tile in the run's true shape with a seconds count, asks every 4 s (`studioPoll`, `assimilis-notes.js:8078`), and gives up after 10 minutes (`DEADLINE_S`, `webui/api/world_studio.py:40`). A server restart loses waiting runs, and the card then says they were lost |
+| 10 | Gallery with scopes (Image, Video, Assets, Favorites), masonry grid at true aspect ratio | partial | The studio's gallery: scopes All, Images, Videos, Favorites and Failed, in a masonry grid at each run's true shape (`STUDIO_SCOPES`, `studioShown`, `assimilis-notes.js:7980, 7987`), the same on every room and device because it is kept on the server. Missing: the Assets scope, which needs uploads (row 7) |
+| 11 | Favorite a run (kept past the history cap) | done | ★ on a tile, in the viewer or on a selection (`favorite`, `webui/api/world_studio.py:299`). Favorites are kept past the 200-run cap, up to 500 (`_write_gallery`, `webui/api/world_studio.py:74`) |
+| 12 | Recreate: reuse a run's model, settings and prompt | done | Recreate in the viewer puts the run's prompt, kind, shape, resolution and length back on the bar (`studioRecreate`, `assimilis-notes.js:21029`). The model is the server's one model, so there is nothing to restore; choosing a model is row 4 |
+| 13 | Full-size viewer with prompt (copy), model, settings, timestamp, download, favorite, Recreate | done | The viewer opens over the gallery (`studioViewHtml`, `assimilis-notes.js:8018`): the full image or video, the prompt with Copy, the model, shape, resolution, length, when it was made and how long it took, Download, Favorite, Recreate, Place on canvas and Delete. Escape closes only the viewer |
+| 14 | Download a result | done | `downloadImageNode` (`assimilis-notes.js:14273`) saves the image as PNG; chat media have Open and download buttons (`assimilis-notes.js:5650, 5660`). |
+| 15 | Selection mode: select tiles, shift-click range, bulk download, bulk favorite, bulk delete | done | Select in the gallery: click tiles or shift-click a range (`studioTile`, `assimilis-notes.js:20978`), then download, favorite or delete them all (`studioBulk`, `assimilis-notes.js:21010`; `forget` with ids, `webui/api/world_studio.py:325`) |
+| 16 | Undo a delete for 6 seconds | done | A delete hides the tiles and shows Undo for 6 s before it reaches the server (`studioForget`, `assimilis-notes.js:8143`; `studioUndoDelete`, `assimilis-notes.js:21019`) |
+| 17 | History persists in this browser (60 records); result URLs may expire | done | The gallery is kept on the server (`<STATE_DIR>/assimilis-studio.json`, 200 runs), so it survives a reload and shows on every device (`world_studio.gallery`) |
+| 18 | Failed, NSFW and canceled runs recorded as tiles with the reason and a retry | done | A failed, refused (safety) or canceled run is kept as a tile with its reason (`_work`, `cancel`, `webui/api/world_studio.py:222, 285`) and a Retry button (`studioRetry`, `assimilis-notes.js:21041`). Cancel can't stop the model, so a result that still arrives is kept and marked "came after Cancel" |
+| 19 | Your own generation key, entered once, kept server side, with a prompt when missing | partial | The key stays on the server (the agent's own image backend); when none is set up, the studio says how (`world_studio.status`). Missing: entering the key from the studio |
+
+**Count:** done 12 · partial 4 · missing 3 · total 19 · **score 73%** ((12 + 2) / 19 = 73.7%). It was 42% after the studio's first pass and 28% before the studio (2026-11-17).
+
+**Biggest gaps** (in order): (1) video with real models, from a start frame or references (row 3); (2) a catalog and picker of media models (row 4), with settings that follow the model (row 5); (3) media inputs by role and the asset picker, with the Assets scope (rows 6, 7, 10); (4) entering the generation key from the studio (row 19).
+
+**Plugin card:** `open-higgsfield` in `webui/static/assimilis-plugins.json:21` opens the original's own page when the owner runs it somewhere and types its address; nothing was run here, so it is not counted. (The catalog has a second card, `open-generative-ai`, MIT, `assimilis-plugins.json:123`, which is a separate repo and not part of this count.)
+
+### VoiceStudio (debpalash/VoiceStudio)
+- Replaces: ElevenLabs (local AI voice: TTS, cloning, dubbing)
+- Licence: AGPL-3.0, read from `gh api repos/debpalash/VoiceStudio/license` (SPDX AGPL-3.0, file `LICENSE`) and `LICENSE-NOTICE.md` ("AGPL-3.0-only"). Folders with their own licence text: `electron/src/main/fixtures/LICENSE`, `docs/assets/platforms/LICENSE-CC0.md`, `mobile/android/app/src/main/assets/licenses/*` (third-party notices). Model weights keep their own terms (the notice says so). Contributors assign rights to the maintaining company under a CLA, and a closed "Pro" build and a paid commercial licence exist. This matches the catalog (`webui/static/assimilis-plugins.json:32` "licence": "AGPL-3.0", `comes_in: plugin`) and the DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md:45`). No mismatch.
+- Function list from: README "What you can do" and the line "Clone, design, dub, dictate, transcribe and narrate"; https://github.com/debpalash/VoiceStudio/blob/main/docs/feature-catalog.md (Features, Speech generation, Transcription); docs/electron-dubbing.md, electron-voice-design.md, electron-gallery.md, electron-batch.md, electron-longform.md, electron-transcriptions.md, electron-workflows.md, electron-projects.md, audio-quality.md, expressive-speech.md, agentic-voice.md.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | Clone a voice from a clean reference recording and speak new text in it | missing | No cloning in this repo. The desktop can use a Fish Audio voice id the owner pastes in (`components/assimilis-desktop/lib/brain.js:149-156`), but that is a voice the owner made elsewhere. |
+| 2 | Design a voice by describing it in words (traits, seed) | missing | Nothing builds a voice from a description. |
+| 3 | Generate speech from text with a chosen voice | done | `/api/tts` makes audio from text with Edge, ElevenLabs or OpenAI voices (`webui/api/routes.py:24268`, engines at `routes.py:24289`); the World reads replies aloud (`webui/static/assimilis-notes.js:4350-4373`) and hands audio to the desktop (`assimilis-notes.js:19431`). |
+| 4 | Run speech models on your own computer, offline (about 20 local engines) | missing | All three server engines are online services (Edge, ElevenLabs, OpenAI at `routes.py:24289`). The browser voice (`assimilis-notes.js:4367`) is the system's own and has no model choice. No local TTS model ships. |
+| 5 | Pick the engine and download only the models you want (Model Manager) | partial | Settings stores one engine of three (`webui/api/config.py:13402`, `tts_engine`). Missing: a model manager, downloads, the other engines. |
+| 6 | Many languages (README: 646) | partial | Edge neural voices are chosen by locale (`assimilis-notes.js:19436-19442`, names like `en-GB-RyanNeural`); desktop personas are English only (`brain.js:18-23`). Speech-to-text takes a language hint in the agent's STT config (`ElevEden Platform/eden-agent/tools/transcription_tools.py:102-106`). Far short of the engines' range. |
+| 7 | Speed and pitch controls for generated speech | done | Rate and pitch are accepted and checked by `/api/tts` (`routes.py:24299-24300`, `_normalize_tts_prosody` at `routes.py:24034`); Settings has a speed slider (`assimilis-notes.js:17740`, `tts_rate` at `config.py:13404`). |
+| 8 | Audio quality and export controls (16/24/32-bit WAV, mastering, sampling steps) | partial | The voice studio exports MP3 or 16-, 24- or 32-bit WAV, with an optional loudness pass (`loudnorm`, 48 kHz) (`webui/api/world_voice.py:51-52`, export at `webui/api/world_voice.py:785-800`; picker at `webui/static/assimilis-notes.js:9406`). Missing: sampling steps and other model settings (no local model). |
+| 9 | Expressive tags in the script: pauses, laughter, sighs, breaths, per-line emotion | partial | Scripts take pauses and breaths (`[pause]`, `[pause 2s]`, `[long pause]`, `[breath]`, `webui/api/world_voice.py:50`) and a mood per line, which sets speed and pitch (`webui/api/world_voice.py:48-49`, parsed in `parse_script` at `webui/api/world_voice.py:268`). Missing: laughter, sighs and real emotion, which need an expressive model. |
+| 10 | Saved voice profiles you pick and reuse | done | Named voice profiles with their own voice, speed and pitch, saved, edited and deleted in the voice studio (`profile_save` at `webui/api/world_voice.py:227`, card at `webui/static/assimilis-notes.js:9367`); stories pick a profile per speaker. |
+| 11 | Voice gallery: browse by age, gender, accent and language, preview, star favorites | partial | The voice studio's gallery lists every Edge voice by language and gender, with search, a preview and starred favourites (`webui/static/assimilis-notes.js:9367`, `voice_list` at `webui/api/world_voice.py:191`, favourites at `webui/api/world_voice.py:725-727`). Missing: browsing by age, which the voice list doesn't give. |
+| 12 | Video dubbing: translate and re-speak a video, timed to the original, with an editable transcript | partial | Upload a video or audio file, edit the timed transcript, then dub it: the model translates each piece, the voice says it at its time, and a video comes back with the new sound (`translate` at `webui/api/world_voice.py:473`, `_render_dub` at `webui/api/world_voice.py:496`; card at `webui/static/assimilis-notes.js:9432`). Missing: matching each original speaker's voice, and lip timing finer than the pieces. |
+| 13 | Dictation widget: speak into any app | done | Hold-to-talk with the words typed at the cursor in any app (`components/assimilis-desktop/main.js:1008-1010`, `lib/voicetype.js:38-60`, chord in `lib/talk.js:27-48`); the overlay shows what it heard (`main.js:1011`). |
+| 14 | Transcribe an audio file, with timings and SRT or text export | done | Upload any audio or video file (in 4 MB pieces, `webui/static/assimilis-notes.js:9506`); it is cut into 15-second pieces and transcribed with times (`_render_transcript` at `webui/api/world_voice.py:441`), edited on screen, and downloaded as SRT or text (`srt` at `webui/api/world_voice.py:426`). Every transcript stays in the library. |
+| 15 | Speaker diarization (who said what) | missing | No speaker labels anywhere in the STT path (`upload.py:540-552` returns one string). |
+| 16 | Vocal isolation (separate voice from background) | missing | Nothing in this repo. |
+| 17 | Stories and audiobooks: multi-voice scripts, chapters, long-form render, resume | done | Stories: `# Chapter` headings, `Name:` lines for each speaker, long scripts split into pieces, one file per chapter plus the whole, and a render that keeps pieces already made when it resumes (`parse_script` at `webui/api/world_voice.py:268`, `_render_narration` at `webui/api/world_voice.py:371`; card at `webui/static/assimilis-notes.js:9418`). |
+| 18 | Batch queue and watch folders for dubbing and narration | partial | Stories, transcripts and dubs wait in one queue that a single worker runs in order, with cancel (`work_once` at `webui/api/world_voice.py:553`, `_kick` at `webui/api/world_voice.py:580`). Missing: watch folders. |
+| 19 | Reusable workflows over many inputs (Speak, Convert, Transcribe, Translate, Normalize steps) | missing | The World canvas has an Audio object (`assimilis-notes.js:14443`, `buildAudioBodyHtml`) and wires, but no speech steps to chain. |
+| 20 | Local speech API other tools can use (OpenAI-compatible `/v1/audio/speech`, streaming) | partial | `/api/tts` and `/api/transcribe` exist with login and a 2 s rate limit (`routes.py:24403-24405`), but they are the World's own routes, not the OpenAI shape, and not streamed. |
+| 21 | MCP server so agents can call speech | missing | `webui/api/mcp_runtime.py` is a view of the agent's MCP client side; Assimilis does not offer speech as an MCP tool. |
+| 22 | Projects library: save and reopen dubs, stories, voices, transcripts | done | The voice studio's library keeps every story, transcript and dub with its files, to reopen, make again or delete (`webui/static/assimilis-notes.js:9448`, `state` at `webui/api/world_voice.py:637`). |
+| 23 | AI watermark on generated audio | partial | Every file the voice studio makes carries an "AI-generated speech (Assimilis)" tag in its metadata (`webui/api/world_voice.py:47`, written at `webui/api/world_voice.py:365`, `webui/api/world_voice.py:544` and `webui/api/world_voice.py:800`). Missing: a watermark you can hear or detect after re-encoding. |
+
+**Count:** done 7 · partial 9 · missing 7 · total 23 · **score 50%** (26% before the voice studio, 2026-11-17)
+
+**Biggest gaps** (in order): (1) voice cloning and voice design (rows 1, 2); (2) speech models that run on the owner's own machine (row 4), which rows 1, 2, 8 and 9 also wait on; (3) diarization and vocal isolation (rows 15, 16); (4) speech steps for the World's workflows and an MCP speech tool (rows 19, 21). Each of these needs a local model installed, which this Mac may not do.
+
+**Plugin card:** `voicestudio` in `webui/static/assimilis-plugins.json:30` (`comes_in: plugin`, `"native": "voice"`) now opens the voice studio, written fresh in Assimilis (`webui/api/world_voice.py`, card `PLUG_NATIVE.voice` in `webui/static/assimilis-notes.js:9534`); the owner can still type the address of their own VoiceStudio under "Run your own VoiceStudio instead". No VoiceStudio code was copied: it is AGPL-3.0.
+
+### OpenSEO (duckduckdeploy/openseo)
+- Replaces: Semrush
+- Licence: MIT, read from `gh api repos/duckduckdeploy/openseo/license` (root `LICENSE`) on 2026-11-17. Two folders have their own licence note: `apps/app/public/ai-icons/LICENSE.md` and `apps/web/public/brands/LICENSE.md` (brand and AI logos). `every-app/open-seo` is MIT too.
+  Matches the DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md:46`, MIT, "Code in or plugin"). The catalog card (`webui/static/assimilis-plugins.json`, id `open-seo`) does not point at this repo: its "repo" is `https://github.com/every-app/open-seo` (MIT), and its `licence_note` says it was "Chosen over duckduckdeploy/openseo (also MIT): far more used and still maintained." So the licence agrees, the repo does not. DAOP line 61 says the two overlap, "keep the better one".
+- Which repo, and fork or not: the catalog uses `every-app/open-seo` (28,001 stars, last push 2026-11-13). `gh api repos/duckduckdeploy/openseo --jq '.parent.full_name, .fork'` returned `null` and `false`: **duckduckdeploy/openseo is not a fork** of every-app/open-seo (52 stars, last push 2026-10-31). Different stacks too: duckduckdeploy is Next.js + Fastify + Postgres with data from YepAPI, 76 MCP tools, 14 listed workflows; every-app is Cloudflare-or-Docker with a DataForSEO key, six listed workflows (keyword research, rank tracking, competitor insights, backlinks, site audits, AI visibility) and an MCP server with skills. Everything every-app lists is also in duckduckdeploy, which adds the audit, local rank, Search Console, SERP, page analyser, free checkers and spend caps. `webui/static/third_party/skills.json:52-63` leaves both out of the skills list for the same reason (small project, overlap).
+- Function list from: the README of duckduckdeploy/openseo (https://github.com/duckduckdeploy/openseo, the "Workflows" table, "Try it free" table, "Why OpenSEO", MCP and skills sections) and its API routes folder `apps/api/src/routes` (audit, keywords, rank, lookups, local, google, ai, indexing, public-tools). Read with `gh api`; nothing run. The every-app README was read for the overlap note only.
+
+In this repo, grep for seo, keyword, backlink, rank tracking, audit, crawl, sitemap, SERP over `webui/api`, `webui/static/*.js`, `components/`, `controlplane/`, `runtime/` and `docs/` found no SEO code (the hits were unrelated: Python keyword arguments, the chat's "keyword" slash-command search, the Cesium library, and the Markdown vault's "backlinks" doc). The Marketer business agent (`webui/static/assimilis-business-agents.json:38`) drafts text and has no SEO data tool.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | Full SEO audit of any domain on one page (findings by importance, traffic, authority, keyword and backlink gaps) | partial | The site audit gives findings by importance and a health score on one card (`webui/api/world_seo.py`, `run_audit`). Traffic, authority, and keyword or backlink gaps need a paid SEO data source. |
+| 2 | Keyword overview: difficulty, volume, traffic potential, by country, down to a city | missing | No code. |
+| 3 | Keyword ideas: matching terms, questions, volume, CPC, intent, saved lists with tags | missing | No code. |
+| 4 | Keyword difficulty checker for a batch of keywords | missing | No code. |
+| 5 | SERP checker: live top 10 to 20, desktop and mobile, with each result's authority | missing | No code. |
+| 6 | Rank tracking on a schedule: by country, city or coordinates, desktop and mobile, history | missing | No code. A scheduled Automation object exists (`webui/static/assimilis-notes.js:12444`) but no rank data source. |
+| 7 | Google Search Console and Analytics dashboard (queries near page one, opportunity scores) | missing | No Search Console or Analytics code. |
+| 8 | Domain overview: estimated traffic, ranking distribution, top keywords and pages | missing | No code. |
+| 9 | Page analyser: one page's authority, links, on-page checks, keywords | partial | One page: the on-page checks, headings, links in and out, and the words and phrases it uses most (`world_seo.py`, `run_page`). Authority needs a paid data source. |
+| 10 | Backlink checker: summary, monthly history, referring domains, anchors, top pages, link intersect | missing | No code. |
+| 11 | Competitor analysis and keyword gap | missing | No code. |
+| 12 | Backlink gap with competitors | missing | No code. |
+| 13 | Technical site audit with its own crawler (59 checks, health score) | done | Its own crawler (`world_seo.py`, `_audit_site`) stays on the host and follows robots.txt and the sitemap, up to 100 pages or 40 seconds. It runs 53 checks (`CHECKS`; theirs: 59) and gives findings by importance and a health score. Tested against a sample site served on this machine. |
+| 14 | Lighthouse audits with failed audits rated by severity | partial | Lighthouse runs through Google's free PageSpeed Insights, with failed audits by severity (`world_seo.py`, `run_speed`). It's tested with a stand-in report. The one live call (2026-11-17) was refused because Google's shared keyless quota was used up. It needs the owner's free Google key (`PAGESPEED_API_KEY`). |
+| 15 | AI visibility tracker (mentions, citations, share of voice across chat models) | partial | The card's AI answers tab asks the World's own model a buyer's questions and scores each answer: whether the brand is named, its position among the competitors tracked, its share of voice, and which sites are cited, with the trend over runs (`world_seo.py`, `ask` and `run_visibility`). One model at a time (the owner's), not several chat models side by side. |
+| 16 | Local rank tracker: business lookup, reviews, geo-grid rank maps | missing | No code. |
+| 17 | Website traffic checker (several sites at once) | missing | No code. |
+| 18 | Website authority checker (domain rating, referring domains, backlinks) | missing | No code. |
+| 19 | AI Overview checker (does Google show one, which sites it cites) | missing | No code. |
+| 20 | Agent access: MCP server with 76 tools, REST API, ready-made SEO skills | partial | Only the pipe exists: an MCP Tool Runner object (`assimilis-notes.js:34`) and MCP runtime (`webui/api/mcp_runtime.py:36`) can call any MCP server the owner adds. No OpenSEO server is configured and none of its tools or skills are in this repo. |
+| 21 | Spending caps on paid lookups (`dry_run`, `max_cost_usd`, monthly limit, per-call prices listed) | missing | No SEO lookups to cap. (AI model spend is metered elsewhere: `webui/api/metering.py`; not SEO data.) |
+| 22 | Accounts for a team on one install (first user is admin, invite links, OAuth sign-in for MCP clients) | missing | Not an SEO feature in this repo; Assimilis has its own accounts (`controlplane/api.py:203`) but nothing for OpenSEO. |
+
+**Count:** done 1 · partial 4 · missing 17 · total 22 · **score 13%** ((1 + 2) / 22 = 13.6%, rounded down). Was 2% before the SEO checks (2026-11-17).
+
+**Overlap with every-app/open-seo:** its six workflows are rows 2-3 (keyword research), 6 (rank tracking), 11 (competitors), 10 (backlinks), 13 (site audit) and 15 (AI visibility), plus row 20 (MCP and skills). That is 8 of the 22 rows; the other 14 exist only in duckduckdeploy/openseo. On every-app's own list the score would be the same shape: 0 done, 1 partial.
+
+**Biggest gaps** (most missed first): (1) rank tracking (6); (2) keyword research: overview, ideas, difficulty (2, 3, 4); (3) backlink checker (10); (4) site audit crawler (13); (5) the SEO audit of any domain (1). All of them need a paid search-data provider key (YepAPI for duckduckdeploy, DataForSEO for every-app), so none can be done natively without that dependency; this is the strongest case in the licence rules for wiring OpenSEO in as a separate plugin (it is MIT, so code could also go in directly).
+**Plugin card:** `webui/static/assimilis-plugins.json` id `open-seo` ("Open SEO · assimilated", MIT, repo every-app/open-seo, "comes_in": "code") opens Open SEO's own web page when the owner types the address of an instance they run. Nothing was run here, so it is not counted.
+
+### AppFlowy (AppFlowy-IO/AppFlowy)
+- Replaces: Notion
+- Licence: AGPL-3.0, read from `gh api repos/AppFlowy-IO/AppFlowy/license` (root `LICENSE`) on 2026-11-17. Some Flutter sub-packages (`frontend/appflowy_flutter/packages/appflowy_ui/LICENSE`, `appflowy_backend/LICENSE`, and others under `packages/`) contain only the placeholder "TODO: Add your license here."; the root AGPL-3.0 is the licence that applies. Bundled fonts carry their own licences (e.g. Roboto Mono).
+  Matches the catalog (`webui/static/assimilis-plugins.json`, "AGPL-3.0") and the DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md:47`, AGPL-3.0, "Plugin object"). No mismatch.
+- Function list from: the README (https://github.com/AppFlowy-IO/AppFlowy, "AI workspace", Kanban board, databases, docs, team wikis with ask-AI, mobile apps, comments on row pages), plus the upstream source tree under `frontend/appflowy_flutter/lib/plugins/` (document, database with grid/board/calendar, ai_chat, trash, emoji, inline_actions) and `lib/mobile/`. Read with `gh api` only; nothing run.
+
+Re-counted 2026-11-17 after the workspace (AppFlowy · assimilated, `"native": "workspace"`) went in. It is a clean
+rewrite: no AppFlowy code was copied. The rows are judged against the workspace card (`webui/static/assimilis-notes.js`, the `ws…` functions) and its
+server (`webui/api/world_workspace.py`). Block commands are `prompt(...)` (AGENTS.md), never slash commands.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | Rich-text pages: headings, bold/italic/underline, bullet lists | done | `webui/static/assimilis-notes.js:9692` (`wsBlockView`: H1–H3, paragraph, bullet, numbered, to-do, quote, callout, toggle, code, maths, divider, image) and `:9627` (`wsInline`: bold, italic, underline, strike, inline code, links). No text colour or alignment. |
+| 2 | Slash / block menu to insert blocks into a page | done | `webui/static/assimilis-notes.js:9770` (`wsInsertMenuHtml`, the + beside each block), `:9759` (turn into, move, duplicate, delete), `:20886` (`wsKey`: `prompt(todo)`, `prompt(h2)`, `prompt(table)`… and ```` ``` ````, `---`, `$$`) and `:20864` (`wsInput`: `#`, `-`, `1.`, `[]`, `>` shortcuts). |
+| 3 | Page tree: sidebar of pages with nested sub-pages and spaces | done | `webui/static/assimilis-notes.js:9646` (`wsTreeHtml`: nested, fold, + a page inside), `:21123` (`wsDrop`: drag to nest or reorder), `webui/api/world_workspace.py:370` (`page_move`). One space: the top-level pages play that part. |
+| 4 | Embed maths, diagrams, code and images in a page | done | `webui/static/assimilis-notes.js:9692`: maths with KaTeX (`wsMath`), a code block in the `mermaid` language drawn with the chat's Mermaid renderer, code with its language, images by address with a caption. |
+| 5 | Database grid view (spreadsheet of rows) | done | `webui/static/assimilis-notes.js:9868` (`wsGridHtml`: typed cells, column order, hide and width, row drag) and `:9846` (`wsCellHtml`). |
+| 6 | Typed properties: text, number, date, single/multi select, checkbox, URL, checklist, relation | done | `webui/api/world_workspace.py:65` (`PROP_TYPES`, plus created and edited time), `:553` (`prop_save`, converting values when the type changes); `webui/static/assimilis-notes.js:9931` (`wsPropPanelHtml`, options with colours). No file/media property. |
+| 7 | Board view (kanban) grouped by a select property | done | `webui/static/assimilis-notes.js:9886` (`wsBoardHtml`: group by any select, multi-select or checkbox; drag cards between columns; + New per column); `webui/api/world_workspace.py:702` (`row_move`). |
+| 8 | Calendar view of a database by date property | done | `webui/static/assimilis-notes.js:9899` (`wsCalHtml`: month grid, today, drag a row to a day, + New on a day, the undated rows listed). |
+| 9 | Filters, sorts and groups on a database view | done | `webui/api/world_workspace.py:811` (`run_view`: filters with all/any, stable sorts with empties last, groups) and `:603` (`_view_clean`); `webui/static/assimilis-notes.js:9951` (`wsViewPanelHtml`). |
+| 10 | Several saved views on one database (grid, board, calendar side by side) | done | `webui/api/world_workspace.py:648` (`view_save`: grid, board, calendar, list); `webui/static/assimilis-notes.js:9981` (`wsDbHtml`: view tabs, + View). |
+| 11 | Open a row as its own page with fields and a body | done | `webui/static/assimilis-notes.js:9995` (`wsRowPropsHtml`: every property, checklist and relation editors) above the row's own blocks; comments work on rows too. |
+| 12 | Calculations in a grid (sum, count, average) | done | `webui/api/world_workspace.py:70` (`CALCS`: count, empty, filled, unique, sum, average, median, min, max, range, percent checked) shown in the grid's footer (`webui/static/assimilis-notes.js:9868`). |
+| 13 | Comments and reactions on pages and rows | done | `webui/api/world_workspace.py:865` (`comment_add`, on a page or one block) and `:879` (`react`); `webui/static/assimilis-notes.js:9787` (`wsPanelHtml`). |
+| 14 | Link pages together: @-mention a page, backlinks | done | `webui/static/assimilis-notes.js:20864` (`@` opens the page picker), `:9627` (mentions render as links), `:9826` (`wsFootHtml`: Linked from); `webui/api/world_workspace.py:860` (`backlinks`). |
+| 15 | Search across all pages and databases | done | `webui/api/world_workspace.py:911` (`search`: titles, blocks and row cells, with where and in which database); `webui/static/assimilis-notes.js:9658` (hits with the match marked; opening one scrolls to the block). |
+| 16 | Chat with an AI on your own or local models (Ollama) | done | AI Brain object (`webui/static/assimilis-notes.js:33`); local-model settings with Ollama. |
+| 17 | AI writes and edits inside a page (summarise, continue, improve) | done | `webui/api/world_workspace.py:1303` (`ai`: summarise, continue, improve, shorter, longer, fix, translate) and `:1338` (`ai_fill`: fill a column's empty cells, matching existing options only); `webui/static/assimilis-notes.js:9759` and `:21278`. Checked with a stub model only. |
+| 18 | Templates for pages and databases | done | `webui/api/world_workspace.py:1177` (`_builtin`: meeting notes, to-do list, project tracker with three views, reading list) and `:1282` (`template_save`: save any page or database as one). |
+| 19 | Import and export (Markdown, CSV, PDF) | done | `webui/api/world_workspace.py:952` (`export_md`), `:1085` (`import_md`), `:1094` (`export_csv`, formula cells escaped), `:1128` (`import_csv`, types guessed); `webui/static/assimilis-notes.js:21070` (`wsPrint`: Print / PDF). |
+| 20 | Team workspace: members, roles, shared editing | partial | Comments carry the member's position or role; members and roles as before (`controlplane/accounts_cli.py:22`). Missing: live co-editing of one page, per-page permissions. |
+| 21 | Publish a page to the web / share a read-only link | missing | Needs a public route and an nginx change; not done here. |
+| 22 | Local-first: works offline, data on your own machine | partial | The World is local-first (`webui/static/assimilis-notes.js:10-13`, IndexedDB). The workspace's pages are kept on the Assimilis server (the owner's own, `webui/api/world_workspace.py`), so they need it: there is no offline copy yet. |
+| 23 | Trash and page history (restore deleted pages, earlier versions) | done | `webui/api/world_workspace.py:378` (`page_trash`), `:386` (`page_restore`), 30 days in the trash; `:419` (`history_restore`: a snapshot when you come back after 2 minutes, 30 kept). |
+| 24 | Mobile app (iOS and Android) | partial | The card has a phone layout (`webui/static/assimilis-notes.css:3320`: the page tree folds behind ☰ Pages). Missing: native apps with offline sync. |
+
+**Count:** done 20 · partial 3 · missing 1 · total 24 · **score 89%** ((20 + 1.5) / 24 = 89.6%, rounded down)
+
+**Biggest gaps** (most missed first): (1) publish a page to the web (21); (2) an offline copy of the workspace (22);
+(3) live co-editing and per-page permissions (20); (4) native mobile apps (24).
+**Plugin card:** `webui/static/assimilis-plugins.json` id `appflowy` ("AppFlowy · assimilated", `"native": "workspace"`) now opens the workspace above. "Run your own AppFlowy instead" still takes the address of an AppFlowy Cloud the owner runs; nothing of that was run here, so it is not counted.
+
+### OpenWhispr (OpenWhispr/openwhispr)
+- Replaces: Wispr Flow (voice typing, dictation)
+- Licence: MIT, read from `gh api repos/OpenWhispr/openwhispr/license` (SPDX MIT, file `LICENSE`, "Copyright (c) 2024 OpenWhispr Team"). Folders with their own licence: `openwhispr-mobile/LICENSE` (MIT, Gizmo Labs Inc., 2026) and `resources/mediaremote-adapter/LICENSE` (BSD-3-Clause, Jonas van den Berg and contributors). This matches the catalog (`webui/static/assimilis-plugins.json:57` "licence": "MIT", `comes_in: code`) and the DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md:48`). No mismatch. Assimilis already carries the MIT text for the part it borrowed (`components/assimilis-desktop/lib/OPENWHISPR-LICENSE`; `NOTICE.md:29`). The README also sells a hosted "OpenWhispr Cloud", which is not part of the MIT repo's code.
+- Function list from: README "Features" (https://github.com/OpenWhispr/openwhispr) and its CHANGELOG.md (Dictionary, Tone & Style, Dictation, Notes, Meetings, Sync sections); the docs site (docs.openwhispr.com) was not fetched. Repo file names (`DictionaryView.tsx`, `HistoryView.tsx`, `InsightsView.tsx`, `LocalWhisperPicker.tsx`, `cleanup.js`) were used to confirm each row exists.
+
+Re-counted 2026-11-17 after Dictation (OpenWhispr · assimilated, `"native": "dictation"`) went in. MIT allows its
+code, but this part is our own code: the World does the work (`webui/api/world_dictation.py`, route
+`/api/world/dictation`) with its model, and Assimilis Desktop sends what it heard there before typing it
+(`components/assimilis-desktop/main.js:1039-1086`, `lib/dictate.js`, the translate key in `lib/talk.js:51-63`). The
+card (`webui/static/assimilis-notes.js:10149-10230`) has Try it, Settings, Dictionary, Apps, History and Insights.
+Rows 5, 8, 9, 10, 11 and 19 moved to done. The desktop half ran in node tests only, not in Electron on a real app.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | Dictate into any app: press a hotkey, speak, the words are pasted at the cursor, and your clipboard comes back | done | `components/assimilis-desktop/main.js:1017-1021` and `voiceTypeIt` at `:1050` (Voice typing option, line 1642) call `typeAtCursor` (`components/assimilis-desktop/lib/voicetype.js:38-60`): clipboard, paste keys for macOS, Windows and Linux (X11 and Wayland), then the old clipboard returns. Adapted from OpenWhispr (`voicetype.js:1-9`). |
+| 2 | Choose the hotkey; hold to talk or tap for hands-free | partial | Hold-to-talk and tap-to-start-hands-free (`components/assimilis-desktop/lib/talk.js:80-95`) with four chords to choose from: Right Ctrl, Ctrl+Win, Ctrl+Alt, Right Shift (`talk.js:27-48`). Missing: any key or combination you record yourself. |
+| 3 | Local, private transcription with Whisper, Parakeet or Cohere models; GPU speed-up; pick the model | partial | The agent's STT can run `faster-whisper` on the server (`ElevEden Platform/eden-agent/tools/transcription_tools.py:4`, `:174`), reached from `webui/api/upload.py:513-552`. The desktop has a 41 MB offline model as a fallback "rough guess" (`main.js:1001`, tray option `main.js:1587`). Missing: a model picker with downloads, Parakeet, Cohere, GPU packs. |
+| 4 | Cloud transcription with your own keys | done | Providers `groq`, `openai`, `mistral`, `xai`, `elevenlabs`, `deepinfra`, plus command and plugin providers (`transcription_tools.py:4-9`); the World uses them through `/api/transcribe` (`webui/api/routes.py:18197`, `upload.py:513`) and reports which is active (`upload.py:684`). |
+| 5 | Dictation translation: a second hotkey dictates in one language and pastes another | done | Hold Left Shift with the talk keys (`lib/talk.js:51-63`, only when a language is set) and the words are translated by the World's model into the language chosen on the card (`world_dictation.py` `polish`, mode `translate`; `main.js:1050`). If the World can't translate, nothing is typed (`lib/dictate.js` `fallback`). |
+| 6 | Voice assistant hotkey: what you say goes to the AI as a command, with no wake word | done | With Voice typing off, the same hold-to-talk sends the words to the agent (`main.js:1021-1028`, `route(said, { voice: true })`) and speaks the answer. |
+| 7 | AI agent you talk to by name, with your choice of models (GPT, Claude, Gemini, local, and so on) | done | Wake word "Hey Assimilis" (`main.js:1586`), a model provider list (`components/assimilis-desktop/lib/brain.js:7`, exported at `brain.js:188`), and the World's AI Brain objects. |
+| 8 | Edit highlighted text in place by voice | done | With "edit a selection" on (Settings, off by default), the desktop reads the selection with a marker copy (`lib/dictate.js:25` `grabSelection`), the World's model edits it as told (`polish`, mode `edit`, refused if the answer is too long) and the result is pasted over the selection. If it fails, the selection is left as it was. Editors that copy the whole line when nothing is selected (VS Code) will hand that line over. |
+| 9 | AI cleanup of dictation (filler words, punctuation, repeats) | done | The World's model tidies fillers, false starts, repeats, punctuation and capitals (`world_dictation.py:261` `polish`); without a model, or when its answer fails or runs long, plain rules do it (`rule_cleanup` `:230`). The words are never lost: on any failure they are typed as heard. |
+| 10 | Tone and style for each kind of app (personal, work, email) | done | Six tones (as said, personal, work, email, chat, notes; `world_dictation.py:40`) and a style per app, matched against the name of the app in front (`tone_for` `:207`; the card's Apps tab). |
+| 11 | Custom dictionary of names and terms (import, shared team list) | done | Words with what the speech model hears instead, applied before and after the cleanup and given to the model (`apply_dictionary` `:218`); import a text or CSV list and export it (`:167`, `:186`). Kept on the World, so everyone on it shares the list. It corrects the text after transcription; it is not fed to the speech model as hotwords. |
+| 12 | Send a screenshot or a circled part of the screen as context with what you say | done | Circling while the talk keys are held, the circled area goes with the words (`main.js:925-930`, `pendingArea` at `main.js:565`). OpenWhispr's is an opt-in full screenshot; this is the same idea. |
+| 13 | Meeting transcription: auto-detect Zoom, Teams, FaceTime and record live | missing | No meeting detection or call recording. |
+| 14 | Local speaker diarization and voice fingerprints | missing | No speaker labels (`upload.py:540-552` returns one text string). |
+| 15 | Calendar links (Google, Microsoft, Apple) for meeting notes | missing | No calendar integration in the World or the desktop. |
+| 16 | Notes: create, organize in folders, search, AI actions on a note | partial | The World's Notes object has Books, sections and pages (`webui/static/assimilis-notes.js:15845`, `addNoteBook` `:19945`) and the agent can work on them. Missing: semantic search over notes, the one-click AI actions and templates, a voice-first note. |
+| 17 | Team spaces and sharing notes on the web (link, domain, invite only) | partial | Public read-only share links for a conversation (`webui/api/shares.py:1-8`, `/api/share/create` `webui/api/routes.py:18487`, revoke `:18534`). Missing: notes sharing, team spaces with roles, domain or invite-only visibility. |
+| 18 | Import audio or video files, or paste a YouTube URL, and transcribe, with optional speakers | partial | `/api/transcribe` accepts an uploaded file of any audio type and returns text (`upload.py:513-552`, 25 MB cap in the World's helper `assimilis-notes.js:19487`). Missing: a drop-in screen, batch upload, URL import, speakers, timings. |
+| 19 | Dictation history and insights (what you dictated, usage) | done | History on the card with search, copy, delete and clear; counts are always kept, the words only when "Keep what I dictate" is on (default off). Insights: dictations, words, minutes spoken, words a minute, minutes saved against typing, by app and by day (`insights` `:333`). |
+| 20 | Public API and MCP to manage notes and transcriptions | partial | The World has its own authed HTTP API (for example `/api/transcribe` `routes.py:18197`) and an MCP client view (`webui/api/mcp_runtime.py`). I did not find an MCP server for notes or transcripts. |
+| 21 | Enterprise controls: organization policy, company SSO and SCIM, managed cloud access | partial | OIDC sign-in exists (`webui/api/auth_oidc.py`). Missing: policy, SCIM, centrally managed provider access. |
+
+**Count:** done 11 · partial 7 · missing 3 · total 21 · **score 69%** ((11 + 3.5) / 21 = 69.0%). It was 40% before Dictation (2026-11-17).
+
+**Biggest gaps** (in order): (1) meeting transcription with speakers (rows 13, 14); (2) a model picker for local speech models with GPU (row 3); (3) a hotkey you record yourself (row 2); (4) calendar links for meeting notes (row 15).
+
+**Plugin card:** `openwhispr` in `webui/static/assimilis-plugins.json` ("OpenWhispr · assimilated", `"native": "dictation"`) opens the Dictation card. Voice typing itself is still switched on in Assimilis Desktop (Tray > Voice typing).
+
+### OpenProject (opf/openproject)
+- Replaces: Asana
+- Licence: GPL-3.0, read from `gh api repos/opf/openproject/license` (root `LICENSE`) and the README ("licensed under the terms of the GNU General Public License version 3", with a `COPYRIGHT` file) on 2026-11-17. Folders with their own licence text: `lib_static/plugins/acts_as_journalized/LICENSE` (parts under different copyright terms, derived from Redmine/vestal_versions), `modules/gitlab_integration/LICENSE`, `modules/openid_connect/.../LICENSE.md` (images), fonts under `public/fonts/*` (OFL), and the OpenProject icon font (CC BY 3.0).
+  Matches the catalog (`webui/static/assimilis-plugins.json`, "GPL-3.0") and the DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md:49`, GPL-3.0, "Plugin object"). No mismatch.
+- Function list from: the README key-features list (https://github.com/opf/openproject), and the upstream `modules/` folder (backlogs, boards, budgets, calendar, costs, documents, gantt, github_integration, gitlab_integration, meeting, team_planner, wikis, webhooks, storages, xls_export, overviews, reporting, llm, and others), read with `gh api`; nothing run.
+
+Where Assimilis does this today: the agent task board is `webui/api/kanban_bridge.py` (a bridge to the Hermes kanban DB, routes `/api/kanban/*`, `handle_kanban_get` `:1183`, post `:1247`, patch `:1301`, delete `:1342`) and the World `board` object (`webui/static/assimilis-notes.js:7087`). Those are agent task cards, not a project-management system. `webui/api/goals.py` is the persistent chat-session goal for the agent (`goal_command_payload` `:525`, `evaluate_goal_after_turn` `:656`), not project goals, so no row counts it.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | Work packages: create and edit tasks, bugs, features with status, priority, assignee, description | done | `webui/api/world_projects.py:444` (`package_save`: task, feature, bug or milestone; status, priority, assignee, start, working days, estimate, version, sprint, parent, notes), edited in the projects card (`assimilis-notes.js:9203`, `projPkgEditor`). |
+| 2 | Parent/child and task relations (blocks, follows, precedes) | partial | `world_projects.py:506` (`link`: follows and precedes with a lag in working days; loops refused, `:250`), parent and child (`:444`); drawn on the Gantt (`assimilis-notes.js:9028`). Missing: "blocks", "relates to" and "duplicates". |
+| 3 | Comments and activity history on a work package | partial | `kanban_bridge.py:490` (comment), `:533` (detail with comments, events, runs), `:550` events, `:1084` live SSE. The World `board` card (`assimilis-notes.js:7149-7153`) shows no comments. |
+| 4 | Agile boards (Kanban) with status columns and moving cards | partial | `assimilis-notes.js:7088-7098` and `:7149`: six fixed columns (`BOARD_COLUMNS` `:7034`), move by drop-down; server columns `kanban_bridge.py:32`. Missing: drag and drop, assignee/version/subproject boards, custom columns. |
+| 5 | Several boards, create/rename/delete/switch | done | `kanban_bridge.py:830` (list), `:868` (create), `:911` (update), `:947` (delete), `:985` (switch); `assimilis-notes.js:7089` (`boardId`). |
+| 6 | Gantt chart with bars, dependencies and critical path | done | `assimilis-notes.js:9028` (`projGanttHtml`: bars by day, days off shaded, milestones, link arrows, today line); critical path by the critical path method, `world_projects.py:288`. |
+| 7 | Scheduling: automatic rescheduling, milestones, working days | done | `world_projects.py:265` (`schedule`: followers move after what they follow, never earlier; runs after every change and link, `:604`); "Keep my dates" (manual) packages stay put; working weekdays and days off per project (`:147`). |
+| 8 | Projects, sub-projects and portfolios | done | `world_projects.py:395` (`project_save`, parent projects, loops refused); the "All projects" view (`assimilis-notes.js:9190`): progress, late work, next milestone, dates and hours per project, from `derived` (`world_projects.py:349`). |
+| 9 | Time tracking (log hours on a work package, timesheets) | done | `world_projects.py:558` (`time_log`: package, day, hours, who, note); the Time view logs and lists them, with a weekly timesheet per person (`assimilis-notes.js:9158`, `:9176`). |
+| 10 | Cost reporting and budgets | partial | An hour budget and an hourly rate per project: hours logged, estimated, % of budget used and the cost (`world_projects.py:349`, shown at `assimilis-notes.js:9158`). Missing: cost types, material costs and cost reports. |
+| 11 | Product roadmap, versions and release planning | done | Versions with a due date and status (`world_projects.py:525`); the Roadmap view shows each version's progress and its work packages (`assimilis-notes.js:9144`). |
+| 12 | Scrum: backlog, sprints, task board per sprint, burndown | done | Sprints (`world_projects.py:525`), burndown by day with the ideal line (`:333`); the Sprints view has the backlog, "Add to sprint" and the burndown chart (`assimilis-notes.js:9126`, `:9112`); the Board shows one sprint's packages by status (`:9100`). |
+| 13 | Wiki pages per project | partial | Note object with books, sections, pages: `assimilis-notes.js:15821`. Missing: wiki tree, page history, per-project scope. |
+| 14 | Forums and news | missing | None. |
+| 15 | Meeting agendas and minutes | missing | None. |
+| 16 | Filter, sort, group and save work package views | partial | `kanban_bridge.py:206-264` (filter by tenant, assignee, include archived), `:660` assignee list. Missing: saved queries, sort, group-by, field filters. |
+| 17 | Custom fields on work packages | partial | Custom schema exists for records objects (`assimilis-notes.js:7191-7193`), not for kanban tasks. |
+| 18 | Roles, permissions and members per project | partial | Roles admin/client/staff `controlplane/accounts_cli.py:22`; positions with access per collection `assimilis-notes.js:8549`. Not per project or per board. |
+| 19 | Calendar and team planner views | done | Month calendar (`assimilis-notes.js:9079`); the Team view is the planner: a band per person with their open work on the days it runs (`:9028`, `team`). |
+| 20 | Bulk edit of work packages | partial | `kanban_bridge.py:700` (`_bulk_tasks_payload`: status, assignee, priority, archive on many ids). The World board has no multi-select (`assimilis-notes.js:7149`). |
+| 21 | REST API for work packages | done | `kanban_bridge.py:1183-1342` (GET/POST/PATCH/DELETE under `/api/kanban/*`, tasks, links, comments, boards, bulk, stats `:641`, events). |
+| 22 | Integrations: GitHub, GitLab, Nextcloud/file storage | missing | No GitHub or GitLab link to tasks (only env-token handling in `webui/api/config.py:2281`). |
+| 23 | Export work package lists (Excel, CSV, PDF) | partial | CSV that opens in Excel, with formula-looking cells made text (`world_projects.py:581`, "Export CSV" `assimilis-notes.js:9307`). Missing: PDF, and a real .xlsx. |
+| 24 | Attachments on work packages | missing | No attachments on kanban tasks. |
+| 25 | Project overview with dashboards and widgets | partial | `kanban_bridge.py:641` (`_stats_payload`: counts by status and assignee); Main Object deck `webui/api/main_object.py:20-32`. Missing: configurable widgets per project, charts of work package data. |
+| 26 | Notifications and reminders on work package changes | missing | Task events stream to the page (`kanban_bridge.py:1084`) but nothing notifies a person; Automation object (`assimilis-notes.js:12444`) is not tied to tasks. |
+
+**Count:** done 10 · partial 11 · missing 5 · total 26 · **score 59%** ((10 + 5.5) / 26 = 59.6%, rounded down). It was 26% before the projects card (2026-11-17).
+
+**The projects card** (OpenProject · assimilated, our own code, `webui/api/world_projects.py` and `PLUG_NATIVE.projects`) is separate from the agents' kanban (`kanban_bridge.py`), which stays the agents' task queue with no dates or links. Rows 3, 4, 5, 16, 17, 18, 20, 21 and 25 still count the kanban, as before.
+
+**Biggest gaps** (most missed first): (1) meetings, forums and wikis per project (rows 13, 14, 15); (2) attachments, notifications and the GitHub/GitLab links (24, 26, 22); (3) members and roles per project (18); (4) saved filters, sort and group (16); (5) cost types and PDF export (10, 23).
+**Plugin card:** `webui/static/assimilis-plugins.json` id `openproject` ("OpenProject · assimilated", plugin, GPL-3.0) opens OpenProject's own web page when the owner types the address of an instance they run (hint: Docker, usually http://localhost:8080). Nothing was run here, so it is not counted.
+
+### Cal.com (calcom/cal.com)
+- Replaces: Calendly
+- Licence: MIT, read today (2026-11-17) from `gh api repos/calcom/cal.com/license` and the raw `LICENSE` file ("Copyright (c) 2020-present Cal.com, Inc."). **No folder has a non-MIT licence any more.** The tree has no `ee/` folder at all (0 paths match `/ee/`), so `packages/features/ee` and an "ee" part of `apps/api/v2` do not exist today. The only extra `LICENSE` files are `apps/api/v2/src/platform/LICENSE`, `packages/app-store/hitpay/LICENSE`, `packages/app-store/stripepayment/LICENSE` and `packages/embeds/embed-{core,react,snippet}/LICENSE`; I read the top of each and all are the same MIT text. DAOP's "ask Shakir before using any folder with its own licence" has nothing to apply to right now (the folders above are MIT; ask anyway if a future pull brings back an `ee/` folder).
+- **Important finding: `calcom/cal.com` and `calcom/cal.diy` are now the same repository.** `gh api repos/calcom/cal.com` returns `full_name: calcom/cal.diy`, id 350360184, homepage `https://cal.diy`, README titled "Cal.diy". Cal.diy is Cal.com's open source community edition, a fork with all enterprise/commercial code removed (README: "No enterprise features — Teams, Organizations, Insights, Workflows, SSO/SAML, and other EE-only features have been removed"), self-host only, "strictly recommended for personal, non-production use". The README says commercial use should go to the hosted Cal.com. So "the original" for this table is what is in the repo today; hosted Cal.com's EE features (Workflows, Insights, Organizations, SSO) are not in the code.
+- Licence mismatch with catalog / DAOP: **no mismatch on the SPDX id** (catalog `"licence": "MIT"` at `webui/static/assimilis-plugins.json:72`; DAOP table line 50 says MIT). Both should say "the repo is now Cal.diy, no `ee/` folder exists". The catalog note at `webui/static/assimilis-plugins.json:77` already says the two are the same repo.
+- Function list from: the repo README (`gh api repos/calcom/cal.com/readme`, which is the Cal.diy README), the Prisma schema `packages/prisma/schema.prisma` (models `EventType`, `Schedule`, `Availability`, `Host`, `BookingSeat`, `HashedLink`, `Webhook`, `ApiKey`, `OutOfOfficeEntry`, `TravelSchedule`, `InstantMeetingToken`, `Payment`; enum `SchedulingType` = ROUND_ROBIN / COLLECTIVE / MANAGED; EventType columns such as `seatsPerTimeSlot`, `recurringEvent`, `requiresConfirmation`, `minimumBookingNotice`, `beforeEventBuffer`, `bookingLimits`, `durationLimits`, `bookingFields`, `successRedirectUrl`), the tRPC router folders under `packages/trpc/server/routers/viewer/`, `packages/features/*`, `packages/app-store/*` (154 entries) and `packages/embeds/*`. The docs site files in the repo (`apps/docs/content/`) cover only install, deploy and a few app set-ups, so they are not a feature list.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | Public booking page with a shareable link per event type | done | The booking page at `/book/<token>` (nginx), served by `webui/api/world_booking.py` (`public_get`, `public_post`). Each event type has its own secret link. |
+| 2 | Event types (title, length, several lengths, description, location) | done | Event types with a title, one or more lengths, a description and a location (`clean_type`). They're made in the World's booking card. |
+| 3 | Availability schedules: weekly hours and date overrides, several schedules | done | Weekly hours in the event type's own time zone, plus date overrides for a day off or other hours (`hours`, `overrides`, `free_slots`). Each event type is its own schedule. |
+| 4 | Time zones: booker's zone detected, host travel schedule | partial | The booker's time zone is picked from the browser by a tiny script under a nonce CSP, and can be changed. The host's zone is set per event type. There's no travel schedule. |
+| 5 | Check connected calendars for conflicts (Google, Outlook, Apple, CalDAV, ICS feed) | partial | Reads Google Calendar events only: `ElevEden Platform/eden-agent/skills/productivity/google-workspace/scripts/google_api.py:526` (`calendar_list`). No Outlook/Apple/CalDAV/ICS, and no free/busy check against slots. World lists Google Calendar as a connection: `webui/static/assimilis-notes.js:12556`. |
+| 6 | Write each booking to a destination calendar | partial | Can create and delete a Google event with attendees: `google_api.py:580` (`calendar_create`, attendees at 590), `google_api.py:618` (`calendar_delete`). Not tied to any booking record. |
+| 7 | Video link on the booking (Cal Video, Zoom, Meet, Teams, etc.) | partial | A fixed meeting link per event type is shown only after booking, and goes in the calendar file. Nothing makes a new link for each booking. |
+| 8 | Booker confirms, reschedules and cancels from email links | partial | The booker's own link (`?manage=<secret>`) cancels or moves the booking, and gives a calendar file. Nothing is emailed. |
+| 9 | Buffers, minimum notice, booking window, slot interval, daily/weekly booking and duration limits | done | Buffers before and after, minimum notice, days ahead, slot step, the most a day and a week, and the most minutes a day (`free_slots`). All the owner's bookings block each other. |
+| 10 | Opt-in bookings: host must confirm | done | "I confirm each booking first": a booking waits until the owner confirms or declines it on the card. It holds its time meanwhile. |
+| 11 | Round-robin team scheduling | missing | None (Cal.diy keeps `SchedulingType.ROUND_ROBIN` and `Host`). |
+| 12 | Collective team scheduling (everyone must be free) | missing | None. |
+| 13 | Recurring bookings | missing | None. |
+| 14 | Seated / group events (many attendees in one slot) | done | Seats per time: several people book the same time until it's full (`seats`). |
+| 15 | Custom booking questions | done | Up to 10 questions per event type, each optional or needed (`questions`). |
+| 16 | Take payment when booking (Stripe, PayPal, others) | missing | No booking payments in `webui/api` or `controlplane/`. |
+| 17 | Email/SMS/WhatsApp reminders to attendees | missing | HES reminders are for the owner's own tasks (`organelle/hes/store.py:489`), not attendees. |
+| 18 | Webhooks on booking created, rescheduled, cancelled | missing | Hermes has an inbound webhook platform (`ElevEden Platform/eden-agent/gateway/platforms/webhook.py`), which is the opposite direction. |
+| 19 | Public REST API and API keys | missing | None for bookings. |
+| 20 | Embed the booker in a website (inline, popup, React) | missing | None. |
+| 21 | Out-of-office and public-holiday blocks | partial | Days off are date overrides, one a line. There are no date ranges or holiday calendars. |
+| 22 | Private one-time or hashed links for an event type | done | Every event type's link is a secret token. "New link" replaces it (the old one stops at once), and switching the type off makes its link show nothing. |
+| 23 | Instant meetings (book "now") | missing | None. |
+
+**Count:** done 8 · partial 6 · missing 9 · total 23 · **score 47%** ((8 + 3) / 23 = 47.8%, rounded down). Was 4% before the booking pages (2026-11-17).
+
+**Biggest gaps** (in order): 1 public booking page, 3 availability schedules, 2 event types, 8 confirm/reschedule/cancel emails, 9 buffers and notice rules.
+**Plugin card:** `webui/static/assimilis-plugins.json:71-77` ("Cal.com · assimilated", `comes_in: code`, `runs: either`) opens Cal.com's own GUI when the owner runs it and types its address (hint `http://localhost:3000`); nothing was run here, so it is not counted. Optional extra not counted: Hermes ships a Calendly MCP entry (`ElevEden Platform/eden-agent/optional-mcps/calendly/manifest.yaml`), which is the paid tool, not this swap.
+
+### Chatwoot (chatwoot/chatwoot)
+- Replaces: Intercom
+- Licence: `gh api repos/chatwoot/chatwoot/license` reports `NOASSERTION` (GitHub cannot name it because of the split), and the raw `LICENSE` (read 2026-11-17) says: everything outside `enterprise/` is MIT Expat ("Copyright (c) 2017-2026 Chatwoot Inc."); everything under `enterprise/` is under `enterprise/LICENSE` (the Chatwoot Enterprise licence: usable in production only with a Chatwoot subscription / agreement and a valid licence for the number of seats); third-party components keep their own licences. The `enterprise/` folder exists and is large: Captain (AI agent: assistants, documents, custom tools, MCP), SLAs, agent capacity policies, SAML, Twilio voice and calls, custom domains, campaign recipients. Those are marked "(enterprise)" below. DAOP says to ask Shakir before using `enterprise/`.
+- Licence mismatch: none. Catalog `webui/static/assimilis-plugins.json:81` says `MIT` with the note "MIT, except enterprise/" (line 86) and DAOP table line 51 says the same. Accurate, with the caveat that the SPDX field alone reads "MIT" while a large part of the product's AI and SLA features is not MIT.
+- Function list from: the Chatwoot README (`gh api repos/chatwoot/chatwoot/readme`: "Omnichannel Support Desk", "Help center portal", "Collaboration & Productivity", "Customer Data & Segmentation", "Integrations", "Reports & Insights", "Captain"), plus the repo tree (`app/models/channel/*.rb`: api, email, facebook_page, instagram, line, sms, telegram, tiktok, twilio_sms, twitter_profile, web_widget, whatsapp; `app/javascript/dashboard/routes/dashboard/*`: campaigns, contacts, conversation, customviews, helpcenter, inbox, captain, settings, shopify; `enterprise/app/models/*`). Pre-chat forms are folded into the widget row.
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | One inbox across channels, one queue | done | Communication object ("All channels · one queue", filter chips, per-conversation list): `webui/static/assimilis-notes.js:7531` (`buildCommBodyHtml`), queue banner at 7569; the object type at 70; server `organelle/channels/wahgwan/hub/linked.py:701` (`queue`), route `controlplane/api.py:403`. Test: `webui/tests/test_object_world_comms.py:15`. |
+| 2 | Live chat widget on a website (visitor id, poll, origin allow-list, embed code); pre-chat form | done | Widget only: `organelle/channels/wahgwan/hub/webchat.py:24` (`WebchatMethods`, post 46, poll 91), `controlplane/api.py:285`, `controlplane/webchat_widget.js`, "Website code" button `webui/static/assimilis-notes.js:18870`. No pre-chat form (only an optional `name`, `webchat.py:46`). |
+| 3 | Email channel in the inbox | partial | Hub lets an owner add `email`/`gmail` account records (`organelle/channels/wahgwan/hub/__init__.py:181`) and Hermes has an email adapter for the agent (`ElevEden Platform/eden-agent/plugins/platforms/email/adapter.py:449`). Missing: no email ingest into the hub inbox (the only ingest functions are `ingress.py:60` WhatsApp and the web chat). |
+| 4 | WhatsApp channel | done | Verified WhatsApp ingress `organelle/channels/wahgwan/hub/ingress.py:60` (`ingest_whatsapp`), linked-phone chats and profiles `hub/linked.py:1`, send queue `hub/dispatch.py:69`; Hermes Cloud adapter `ElevEden Platform/eden-agent/gateway/platforms/whatsapp_cloud.py`. Note: `organelle/channels/wahgwan/README.md` calls the deployed state a disconnected preview (no phone paired); the code is here, a live connection was not checked. |
+| 5 | Telegram channel | partial | Account type accepted by the hub (`hub/__init__.py:181`); Hermes Telegram adapter `ElevEden Platform/eden-agent/plugins/platforms/telegram/adapter.py:514`. Not ingested into the hub inbox. |
+| 6 | Facebook, Instagram, X (Twitter) and TikTok channels | missing | Not in the hub channel list (`hub/__init__.py:181`) and no Hermes adapter for them. |
+| 7 | SMS and LINE channels | partial | Hermes adapters exist (`ElevEden Platform/eden-agent/plugins/platforms/sms/adapter.py:85`, `.../line/adapter.py:378`) but they are not in the hub channel list (`hub/__init__.py:181`). |
+| 8 | Assign a conversation to an agent (open, claim, assign, resolve) | done | `organelle/channels/wahgwan/hub/team.py:187` (`change_handoff`, actions open/claim/assign/resolve, version check, "Already assigned" guard); buttons "Take over" / "Give back to AI" `webui/static/assimilis-notes.js:18883`. |
+| 9 | Teams and agent roles | partial | Per-bot staff grants and owner/staff roles: `hub/team.py:155` (`set_staff_grant`). Missing: named teams, team inboxes. |
+| 10 | Auto-assignment by availability and agent capacity (capacity policy is enterprise) | missing | Assignment is manual only (`team.py:187`). |
+| 11 | Private notes and @mentions between agents | missing | A per-customer notes field exists (`hub/customers.py:109`) but nothing on a conversation and no mentions. |
+| 12 | Labels to categorise conversations | partial | Fixed pipeline stages new/interested/quoted/won/repeat/lost: `webui/static/assimilis-notes.js:7444`, validated at `hub/customers.py:115`. Missing: free-form labels. |
+| 13 | Canned responses | missing | No saved replies. ("Draft with AI" at `assimilis-notes.js:18912` is a different thing.) |
+| 14 | Search, filters, saved views | partial | Customer search and filter chips (stage, needs a person, hunting): `assimilis-notes.js:7539-7547`, search box 7563. Missing: saved views, multi-field filters. |
+| 15 | Contacts: profile, history, corrections, export, delete | done | `organelle/channels/wahgwan/hub/customers.py:89` (directory), 108 (`correct_customer`), 149 (`customers_csv`), 164 (`delete_customer`); profile and remembered facts panel `assimilis-notes.js:7544`. |
+| 16 | Custom attributes and contact segments | partial | Fixed auto-filled facts only (`hub/linked.py:15` `AUTO_FIELDS`: country, budget tier, interest, etc.). Missing: owner-defined attributes, segments. |
+| 17 | Business hours and auto-responders | partial | Holding message while a customer waits for staff, once per interval, `hub/holding.py:26`, settings `hub/config.py:18` (`hold_enabled`, `hold_minutes`). Missing: business-hours schedule, out-of-hours reply. |
+| 18 | Automation rules and macros | missing | None. |
+| 19 | Campaigns: proactive messages (campaign recipients are enterprise) | partial | Quiet-lead follow-up and "Hunt" mode: `hub/config.py:26` (`follow_up_minutes`), button `assimilis-notes.js:18906`. Missing: broadcast campaigns, widget triggers. |
+| 20 | Live view of ongoing conversations | partial | Manual refresh plus counts by stage and "need a person": `assimilis-notes.js:7519` (`commSummary`), 7565 (refresh), `commReport` 7593. No live push, no agent activity view. |
+| 21 | Reports (conversation, agent, inbox, label, team), CSAT, downloadable | missing | Only the tally above and a customer CSV (`hub/customers.py:149`). `webui/api/world_report.py` makes a monthly PDF from wired inputs, not inbox metrics. No response times, no CSAT. |
+| 22 | AI agent / bots answer customers, with handoff to a person (Captain is enterprise; Dialogflow) | done | Engine stages `organelle/channels/wahgwan/engine/pipeline.py:125` (`bot_stage`), auto-reply setting `hub/config.py:20`, handoff pause `hub/team.py:187`, AI draft from conversation and memory `assimilis-notes.js:18912`. Native code, not Captain's. |
+| 23 | Help Center portal (articles, FAQs) | missing | None. |
+| 24 | Integrations: Slack, Shopify, Linear, Dashboard Apps, Google Translate | missing | Slack/Discord appear only as channel account types (`hub/__init__.py:181`); no Shopify, Linear, dashboard apps or translation. |
+| 25 | Public API and webhooks | missing | The hub HTTP API (`controlplane/api.py:403`) is session-scoped for the owner's browser, not a third-party API; no outgoing webhooks. |
+
+**Count:** done 6 · partial 10 · missing 9 · total 25 · **score 44%** (counting `enterprise/` features as part of the original, as the README sells them: 3 of the 25 rows are mostly enterprise, rows 10, 19 and 22).
+
+**Biggest gaps** (in order): 21 reports and CSAT, 13 canned responses, 11 private notes and mentions, 18 automation rules, 6 social channels (Facebook, Instagram, X, TikTok).
+**Plugin card:** `webui/static/assimilis-plugins.json:80-87` ("Chatwoot · assimilated", `comes_in: code`) opens Chatwoot's own GUI when the owner runs it and types its address (hint `http://localhost:3000`); nothing was run here, so it is not counted. Note `webui/api/gateway_chat.py` is the browser-to-Hermes chat bridge for the owner's own agent chat, not a customer inbox, so it is not counted.
+
+### Cap (CapSoftware/Cap)
+- Replaces: Loom
+- Licence: **AGPL-3.0 for everything except the `cap-camera*` and `scap-*` crate families, which are MIT.** Read 2026-11-17 from the raw `LICENSE` file (`gh api repos/CapSoftware/Cap/license`; GitHub shows `NOASSERTION` because of the split) and the README "License" section. The LICENSE says: "All code residing in the `cap-camera*` and `scap-*` families of crates is licensed under the MIT License (see licenses/LICENSE-MIT)... All other content not mentioned above is available under the AGPLv3 license". `licenses/LICENSE-MIT` exists in the tree. Third-party code (for example `vendor/wgpu-hal`, `crates/rnnoise/vendor`) keeps its own licence. No separate "enterprise" folder.
+- **Licence mismatch: DAOP is wrong, the catalog is right.** The DAOP table (`plans/pending/2026-11-16-DAOP-PLAN.md`, the Cap row near line 52) says MIT and "Code in or plugin". The LICENSE file says AGPL-3.0 (MIT only for the camera and screen-capture crates). The catalog card `webui/static/assimilis-plugins.json:90` already says `AGPL-3.0`, `comes_in: plugin`, with a licence note (line 95). So Cap must be a separate plugin under the AGPL rules in `AGENTS.md` section 7; only the MIT crates (`cap-camera*`, `scap-*`) could be copied into base code.
+- Function list from: README "Why Cap", "Recording Modes" and "Data Ownership" (`gh api repos/CapSoftware/Cap/readme`), the web app's server actions under `apps/web/actions/` (caps/share, collections, folders, organization/*: members, spaces, sso, slack, storage, domains; developers/*: apps, webhooks; loom.ts), `apps/web/app/embed`, and the desktop app `apps/desktop-gpui/src/` (editor_*, screenshot_*, transcription.rs, teleprompter_window.rs).
+
+| # | Function | Status | In Assimilis (file:line) / what's missing |
+|---|---|---|---|
+| 1 | Record the screen (full screen, window, region) as video | done | The recorder card asks the browser for the screen, a window or a tab (`getDisplayMedia`) and records it with `MediaRecorder`: `webui/static/assimilis-notes.js:8682` (`recStart`). A region is a crop afterwards (row 7). Checked 2026-11-17 in the built-in browser with a drawn test stream standing in for the screen picker, which needs a person. |
+| 2 | Record webcam and microphone with the screen | partial | The microphone and the screen's own sound are mixed into the recording (`webui/static/assimilis-notes.js:8682`). The camera shows as a round bubble in the recording dock (`webui/static/assimilis-notes.js:8588`), and "Float the camera" puts it on top of everything, so a whole-screen recording captures it. Missing: the camera drawn into the file itself when a single window is recorded. |
+| 3 | Instant Mode: upload while recording, link ready at stop | done | A piece goes to the server every 2 seconds (`webui/static/assimilis-notes.js:8682`, `rec.start(2000)`; `webui/api/world_recorder.py:615` `put_chunk`, in order, resent pieces ignored); the link is shown while recording and works the moment it stops. |
+| 4 | Studio Mode: record locally, then edit | done | Studio keeps the recording in the browser, plays it back, and saves or throws it away (`webui/static/assimilis-notes.js:8857`); every saved recording can then be edited (row 7). |
+| 5 | Instant share link to a watch page, private or public, revocable | done | `/v/<token>` watch page (`webui/api/world_recorder.py:1010`), nginx location in both site configs; "Anyone with the link" on or off, and "New link" replaces it (the old one shows nothing). |
+| 6 | Password, private access and custom domain for share pages | partial | Password (PBKDF2, then a key that lasts 6 hours: `webui/api/world_recorder.py:976`) and private done. Missing: a custom domain per recording. |
+| 7 | Editor: trim, cut, zoom, backgrounds, crop, cursor effects | partial | Trim and cuts apply while playing, in the card and on the watch page (`webui/static/assimilis-notes.js:8894`, the page's own script); crop, a background with padding and zooms go into the MP4 export (`webui/api/world_recorder.py:249` `export_filters`). Missing: cursor effects (the browser gives no cursor positions). |
+| 8 | Export video (MP4, GIF) | done | MP4 (H.264/AAC, fast start) and GIF (first 30 s, own palette) through ffmpeg on the server (`webui/api/world_recorder.py:249`); the watch page plays the MP4 while it matches the edits, and viewers may download it if the owner allows. Needs ffmpeg on the server. |
+| 9 | Captions and transcripts | partial | The audio goes to the server's speech to text in 15-second pieces and becomes WebVTT captions on both players (`webui/api/world_recorder.py:425`). Missing: word-level timing and a readable transcript on the page. |
+| 10 | AI title, summary and chapters for a video (Cap AI) | done | The server's own model writes them from the captions (`webui/api/world_recorder.py:487`); chapters are buttons on the watch page, and "Use this title" applies the title. Checked with a stub model only. |
+| 11 | Comments and reactions on a video | done | Comments at the moment of the video, six reactions, a hidden field for bots, a daily cap (`webui/api/world_recorder.py:1130`); the owner deletes comments from the card. |
+| 12 | Viewer analytics (who watched, how much) | partial | Views, different viewers (a salted hash; no address kept: `webui/api/world_recorder.py:1067`) and how much they watched on average (`webui/api/world_recorder.py:560`). Missing: who watched by name (viewers don't sign in). |
+| 13 | Team workspaces: organisations, spaces, member roles, invites | missing | The recorder is the owner's alone. |
+| 14 | Library with folders and collections | done | Folders, a folder filter and a thumbnail list in the card (`webui/api/world_recorder.py:779`). |
+| 15 | Own storage: S3-compatible bucket (S3, R2, B2, MinIO) | missing | Recordings live on the server's disk (`<STATE_DIR>/assimilis-recorder/`), with a size limit per recording and in all. |
+| 16 | Import existing Loom videos | partial | "Add a video or picture" takes any MP4, WebM, PNG or JPEG file (`webui/static/assimilis-notes.js:8842`). Missing: importing from Loom itself. |
+| 17 | Embed a recording in another page | done | `?embed=1` is a bare player that other sites may frame; "Copy embed code" in the card. |
+| 18 | Screenshots with crop and annotations | done | "Screenshot" grabs one frame of the screen; box, arrow, pen, text, crop and undo, saved as a PNG with its own watch link (`webui/static/assimilis-notes.js:8740`). |
+| 19 | Developer API, SDKs and webhooks for recordings | missing | Only the owner's own calls (`POST /api/world/recorder`). |
+| 20 | Notifications and chat integrations on new views and comments (Slack, Discord) | missing | Comments and views show in the card only. |
+| 21 | Teleprompter while recording | done | The text scrolls in a small window of its own (Document Picture-in-Picture) or in the dock (`webui/static/assimilis-notes.js:8613`); click to pause it. A whole-screen recording shows that window too, which the card says. |
+| 22 | Full self-hosting of the sharing platform (web, database, storage) | done | Recording, storage, the watch page and the exports all run on the owner's own server. |
+
+**Count:** done 12 · partial 6 · missing 4 · total 22 · **score 68%** (was 6%)
+
+**Biggest gaps** (in order): 2 the camera drawn into the file, 9 a readable transcript, 15 own storage, 20 notifications, 13 teams.
+**Plugin card:** `webui/static/assimilis-plugins.json` ("Cap · assimilated", `native: "recorder"`). Until the owner types the address of their own Cap, the card is the Assimilis recorder (our own code; Cap is AGPL, so none of its code is in it).

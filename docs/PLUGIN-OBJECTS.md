@@ -27,6 +27,329 @@ DAOP phase 5. A plugin object is software Assimilis runs as a World object. Each
 The health checks run on the World's own server because it sits next to the plugins: on the desktop, or on the VPS for
 hosted ones. The accounts service has no network of its own.
 
+## Assimilis versions: a card that works with nothing else running
+A card used to show nothing until the owner ran the original somewhere and typed its address. A catalog entry may now
+name its Assimilis version (`"native"`):
+* **Until the owner says where their own copy runs,** the card is that Assimilis version.
+* **With an address,** it's the original again, and Full view opens the original's GUI.
+* **Clearing the address** brings the Assimilis version back.
+
+Each version is one entry in `PLUG_NATIVE` (in `assimilis-notes.js`) plus that catalog field, so adding or removing one
+touches nothing else. An Assimilis version makes things only when its own button is pressed: a flow's Run never
+starts a paid run.
+
+### The studio (Open Higgsfield · assimilated)
+* **What it is.** One prompt bar, Image or Video, the shape (and for video the resolution and length), how many to
+  make (1 to 4), and one gallery. Each result can be placed on the canvas as an Image or Video object, or taken out
+  of the gallery.
+* **How it makes things.** `POST /api/world/studio` (`webui/api/world_studio.py`) calls the agent's own image and video
+  tools, so it uses whatever backend the owner set up for the agent (FAL, or a provider plugin). The key never
+  reaches the browser.
+* **What it costs.** Each run costs what that backend charges, and the card says so. A press of ×4 is four runs.
+  At most two runs go at once, and up to eight can wait.
+* **Runs go in the background** (ops `start`, `jobs`, `cancel`). The card shows a skeleton tile in the run's shape,
+  asks every 4 s, and gives up after 10 minutes. Waiting runs are kept in memory only: after a server restart the card
+  says they were lost. Cancel can't stop the model, so a result that still arrives is kept and marked "came after
+  Cancel". The old one-call ops (`image`, `video`) stay for the Image object's Generate.
+* **The gallery** is kept on the server (`<STATE_DIR>/assimilis-studio.json`: the newest 200 runs, plus up to 500
+  favorites past that). A file made on this server is shown through `/api/media`.
+  * Scopes: All, Images, Videos, Favorites and Failed, in a masonry grid at each run's shape.
+  * A failed, refused or canceled run stays as a tile with its reason and Retry.
+  * The viewer: the full image or video, the prompt with Copy, the model and settings, when it was made, Download,
+    Favorite, Recreate (puts the prompt and settings back on the bar), Place on canvas and Delete. Escape closes only
+    the viewer.
+  * Select: click tiles or shift-click a range, then download, favorite or delete them. A delete can be undone for
+    6 seconds before it reaches the server.
+  * Selection, the open viewer and the undo bar live in the page only; they are never saved with the canvas.
+* **With no image model set up,** the card says how to set one up and its button is off.
+* **The Image object's Generate** uses the same route. With no model, or no prompt, it draws a sketch and says it's a
+  sketch. When the agent edits an Image object, it only gets the sketch: the agent makes real images with its own
+  tool.
+* **Checked:** in the built-in browser, on a scratch server running the real module with stand-in tools. An image was
+  made, shown and kept in the gallery, then placed on the canvas. The Video tab said no video model was set up, and
+  the Image object showed "Making…" and then the image. The gallery pass was checked the same way: a batch of four
+  16:9 images with skeleton tiles, a refused run with its reason and Retry, the viewer, Favorites and Failed, Recreate,
+  a shift-click selection with bulk favorite, delete and Undo, Cancel with the late result, and 375 px with no
+  sideways scroll. **Not checked:** a paid image or video model, and a server restart with runs waiting.
+* **Open Higgsfield has no licence file,** so none of its code is used; the studio follows its idea in our own code
+  (`NOTICE.md`).
+
+### The SEO checks (Open SEO · assimilated)
+* **Site audit.** It crawls one site from the address given and runs 53 checks on every page and on the site. It
+  stays on that host and follows robots.txt, starts from the links and then the sitemap, and stops at the page
+  limit (10, 30 or 100) or at 40 seconds. Findings come by importance (errors, warnings, notices), each with how to
+  fix it and the pages it's on, plus a health score:
+  * a page scores 100 − 15 per error − 5 per warning − 1 per notice;
+  * the site's score is the pages' average, less 10 for a site error and 3 for a site warning.
+* **One page.** The same checks on one page, with its headings, links, and the words and phrases it uses most.
+* **Speed.** Google's Lighthouse, through the free PageSpeed Insights API. The address goes to Google. Without a key,
+  every keyless caller shares one daily quota, and on 2026-11-17 it was used up. A free key from Google in
+  `PAGESPEED_API_KEY` gives the server its own quota. The key stays on the server.
+* **AI answers** (AI visibility):
+  * **What it asks:** the owner writes up to 8 questions a buyer would ask, the brand, up to 8 competitors and,
+    optionally, the site.
+  * **How it asks:** the World's own model (the owner's chosen model, no extra key) answers each question, one per
+    request, so a long run never waits on one connection. The system prompt never names the brand.
+  * **What it measures:**
+    * how often the brand is named;
+    * its share of all the tracked names;
+    * its average position among them;
+    * how often its own site is cited.
+  * **How it counts:** names are counted as whole words outside addresses. An address counts as a citation. The
+    server scores every answer again before keeping the run.
+  * **Trend:** earlier runs for the same brand show the trend.
+  * **Limit:** one model at a time, not several chat models side by side.
+* **Only public addresses are fetched.** `POST /api/world/seo` (`webui/api/world_seo.py`) resolves each host and
+  refuses it if any of its addresses is private, loopback, link-local, multicast or reserved. It then connects to
+  the address it checked, and checks every redirect the same way. One audit runs at a time, and three page or speed
+  checks.
+* **Past checks** are kept on the server (`<STATE_DIR>/assimilis-seo.json`, 20 at most) under Earlier. The card's
+  output port carries the last result as plain text.
+* **Not here:** keyword volumes, backlinks, rank tracking, traffic and authority. They need a paid SEO data source,
+  which the original asks for.
+* **Checked:** in the built-in browser, on a scratch server running the real module.
+  * The site audit and the one-page check ran against a sample site on this machine.
+  * One live Lighthouse call reached Google and was refused for quota.
+  * AI answers ran twice with a stub model giving canned answers: the progress, the scores, the competitor table, the
+    answers and the trend.
+
+    A real model wasn't asked.
+* **Neither Open SEO is copied.** Both are MIT, but this is our own code, following their idea (`NOTICE.md`).
+
+### The booking pages (Cal.com · assimilated)
+* **Event types.** On the card the owner makes event types, each with:
+  * a title, one or more lengths, a description, and where it happens;
+  * weekly hours in its own time zone, and days off or other hours, one date a line;
+  * gaps before and after, minimum notice, how far ahead, the slot step, the most a day and a week, and the most minutes a day;
+  * seats per time, "I confirm each booking first", and up to 10 questions.
+* **The link.** Each event type has a secret link, `https://<server>/book/<token>`.
+  * "New link" replaces it, and the old one stops at once.
+  * Switching the type off makes its link show nothing.
+* **The page people book on** is served by the server, with no sign-in (`webui/api/world_booking.py`, `public_get` and
+  `public_post`).
+  * It shows the free times in the booker's time zone. A tiny script picks the zone, under a nonce CSP; everything
+    else is plain HTML and forms.
+  * After booking, the page redirects to the booker's own link, where they can cancel, move it, or get a calendar
+    file.
+* **Nothing is emailed.** This server has no mail set up for it, and the page tells the booker to keep their link.
+* **Free times:** a time is free when it's inside the hours, clear of every other booking the owner has (with the
+  gaps), and within the limits. A booking that waits for the owner's confirmation holds its time too.
+* **Safety:**
+  * nginx rate limits the page (30 a minute per address), allows GET and POST only, takes bodies up to 16 KB, and
+    forwards no cookies or owner header;
+  * the page sends a strict CSP, `no-referrer` and `no-store`;
+  * there's a hidden field that only bots fill in;
+  * a cap of 200 new bookings a day and 500 open ones;
+  * every value is escaped;
+  * the owner's list never shows a booker's secret.
+* **Not here:** calendar sign-ins (Google, Outlook), team scheduling, payments, reminders, webhooks and embedding.
+* **Checked:** the tests (DST, overrides, buffers, limits, seats, the booking flow, escaping), then in the built-in
+  browser on a scratch server running the real module:
+  * the owner made an event type;
+  * the booker's page picked the browser's zone under the CSP;
+  * two sample bookings went through and redirected to their own links;
+  * both showed on the owner's card.
+* **Cal.com is MIT, but none of its code is copied** (`NOTICE.md`).
+
+### The recorder (Cap · assimilated)
+* **Recording** happens in the owner's browser: the screen, a window or a tab, the camera, or both, with the
+  microphone and the screen's own sound mixed in (`webui/static/assimilis-notes.js`, `recStart`).
+  * While recording, a small dock at the bottom right of the window shows the time and the preview. It has Pause,
+    Stop and Cancel, the camera bubble ("Float the camera" puts it on top of everything) and the teleprompter.
+  * The dock lives on the page, not in the card, so redrawing the World never stops a recording.
+  * The browser's own "Stop sharing" stops it too.
+* **Two modes:**
+  * **Instant:** a piece goes to the server every 2 seconds. The link is shown while recording and works the moment
+    recording stops.
+  * **Studio:** the recording stays in the browser until the owner saves it or throws it away.
+* **The watch page** is `https://<server>/v/<token>`, served without sign-in (`webui/api/world_recorder.py`). It
+  has:
+  * the player, with seeking (Range requests) and captions;
+  * the summary and the chapters;
+  * six reactions, and comments pinned to a moment of the video;
+  * `?embed=1`, a bare player that other sites may frame.
+* **Owner settings:** "Anyone with the link" on or off, "New link" (the old link stops), a password (viewers type it
+  once; the key lasts six hours), comments on or off, and downloads on or off.
+* **Edits** keep the original:
+  * Trim and cuts apply at once, in the card's player and on the watch page.
+  * Crop, a background with padding, and zooms apply to an MP4 export (ffmpeg on the server).
+  * While the export matches the edits, the watch page plays the export.
+* **Exports:** MP4, and GIF (the first 30 seconds).
+* **Captions:** the audio goes to the server's speech to text in 15-second pieces. A model then writes a title, a
+  summary and chapters from the captions.
+* **Library:** folders, thumbnails, views, different viewers and how much they watched on average. Viewers are told
+  apart by a salted hash; no address is kept.
+* **Screenshots:** one frame of the screen, with box, arrow, pen, text, crop and undo, saved as a PNG with its own link.
+* **Add a video or picture** takes an MP4, WebM, PNG or JPEG file.
+* **Without ffmpeg on the server:** recordings still record, share and play. Exports, captions, posters and the fixed
+  length of browser recordings need ffmpeg, and the card says so.
+* **Safety:**
+  * nginx rate limits the watch page (120 a minute per address, for the player's range requests), allows GET and
+    POST only, takes bodies up to 16 KB, forwards no cookies or owner header, and streams video without buffering it
+    to disk;
+  * the page sends a strict CSP with a nonce, `no-referrer` and `no-store`;
+  * comments have a hidden field for bots, and comments and reactions together are capped at 1,000 a day;
+  * every value is escaped;
+  * uploads are the owner's only, behind sign-in and the CSRF check, in order, with a size limit per recording and
+    in all (`ASSIMILIS_RECORDER_MAX_MB`, default 2048; `ASSIMILIS_RECORDER_TOTAL_MB`, default 20480).
+* **Not here:**
+  * the camera drawn into the file when only one window is recorded;
+  * cursor effects;
+  * a readable transcript;
+  * own S3 storage;
+  * teams;
+  * notifications;
+  * a developer API;
+  * importing from Loom.
+* **Checked:** the tests (11), then in the built-in browser on a scratch server running the real module, with a
+  drawn test stream standing in for the screen picker, which needs a person. Speech to text and the model were
+  stubs. What ran:
+  * an Instant recording with Pause and Resume; it was fixed up by ffmpeg and played and seeked on its watch page;
+  * a reaction and a comment through the page's forms;
+  * trim and a cut in the card's player;
+  * an MP4 export with crop, padding and a zoom, which the watch page then played at the cut length;
+  * captions, and a title, summary and chapters;
+  * a Studio draft, saved;
+  * an annotated screenshot;
+  * the password page.
+* **Cap is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
+
+### Projects (OpenProject · assimilated)
+* **What it is:** the planning layer, in the OpenProject card (`webui/api/world_projects.py`, `POST /api/world/projects`,
+  and `PLUG_NATIVE.projects`). It is separate from the agents' kanban (`webui/api/kanban_bridge.py`), which stays the
+  agents' own task queue and has no dates or links.
+* **Projects and sub-projects**, each with its working weekdays, days off (holidays), an hour budget, an hourly rate
+  and a currency.
+* **Work packages:** task, feature, bug or milestone, with status, priority, who, start, length in working days, an
+  estimate in hours, a version, a sprint, a parent, and notes.
+* **Links and scheduling:**
+  * "Starts after" links one package to another, with a lag in working days. A link that would make a loop is
+    refused.
+  * Every change and every link reschedules at once: a package that would start before what it follows has
+    finished moves to the first working day it can start. Nothing moves earlier, and "Keep my dates" pins a package.
+  * The critical path is worked out by the critical path method; each package's slack is in the state.
+* **Views:**
+  * **List**, with the critical path marked;
+  * **Gantt**: bars by day, days off shaded, milestones as diamonds, link arrows and a today line;
+  * **Team**: the planner, a band per person with their open work;
+  * **Calendar**: a month;
+  * **Board**: columns by status, for every package or one sprint;
+  * **Sprints**: the backlog, "Add to sprint", and the burndown with its ideal line;
+  * **Roadmap**: versions with their progress;
+  * **Time**: log hours, a weekly timesheet per person, and hours and cost against the budget;
+  * **All projects**: progress, late work, the next milestone, dates and hours for each project.
+* **Export CSV** of a project's packages. A cell that looks like a formula is made text, so a spreadsheet won't run it.
+* **For the agents:** the card's report lists the project's packages, their dates and which are critical.
+* **Not here:** meetings, wikis and forums per project; attachments; notifications; members and roles per project;
+  "blocks", "relates to" and "duplicates" links; cost types; PDF export; GitHub and GitLab links.
+* **Checked:** the tests (14), then in the built-in browser on a scratch server running the real module with example
+  data: every view, an edit that rescheduled two followers, a time entry in the timesheet, and the phone width (no
+  sideways scroll; the Gantt scrolls inside its box).
+* **OpenProject is GPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
+
+### Voice studio (VoiceStudio · assimilated)
+* **What it is:** speech in the VoiceStudio card (`webui/api/world_voice.py`, `POST /api/world/voice`, raw upload
+  pieces at `POST /api/world/voice/upload`, files at `GET /api/world/voice/file`, and `PLUG_NATIVE.voice`). It speaks
+  with the server's Edge voices, the same engine as `/api/tts`, and transcribes with the recorder's speech-to-text.
+* **Voices:** the gallery lists every Edge voice by language and gender, with search, a preview and starred
+  favourites. **Voice profiles** keep a name, a voice, a speed and a pitch.
+* **Stories:**
+  * a script with `# Chapter` headings, `Name:` lines for each speaker, a mood at the start of a line
+    (`(happy)`, `(whisper)`, …, which set speed and pitch) and pauses (`[pause]`, `[pause 2s]`, `[long pause]`,
+    `[breath]`);
+  * a profile for the narrator and one per speaker;
+  * "Save and make it" renders it in the background: one file per chapter and the whole, and a render that resumes
+    keeps the pieces already made (each piece is named by a hash of its voice, speed, pitch and words).
+* **Transcribe & dub:**
+  * upload an audio or video file in 4 MB pieces; it is cut into 15-second pieces with ffmpeg and transcribed, with
+    the times;
+  * edit the words, then download SRT or text;
+  * **Dub it:** give a language and a voice. The model translates the numbered pieces (a reply that doesn't line up
+    is refused rather than misplaced), the voice says each piece at its time, and a video comes back with the new
+    sound, plus its SRT.
+* **Export:** MP3 or 16-, 24- or 32-bit WAV, with "Even out the loudness" (ffmpeg `loudnorm`).
+* **Library:** every story, transcript and dub, to reopen, make again or delete. One worker runs them in order;
+  Cancel keeps what was made.
+* **Labelled:** every file it makes has "AI-generated speech (Assimilis)" in its metadata. No voice is copied from a
+  recording.
+* **Needs:** `edge-tts` for speech (optional in `requirements.txt`; without it the card says so and transcripts
+  still work) and ffmpeg for transcripts, dubs and WAV export (as the recorder does).
+* **Not here:** voice cloning and voice design, local speech models, diarization, vocal isolation, laughter and
+  sighs, watch folders, speech steps for workflows, an MCP speech tool. They need a local model.
+* **Checked:** the tests (9), then in the built-in browser on a scratch server running the real module, with
+  ffmpeg tones in place of Edge (edge-tts isn't installed on this Mac): profiles and favourites, a two-chapter story
+  with two voices (three players and a 24-bit WAV export), a video upload, its transcript and SRT, a French dub
+  with the dubbed video playing, the library, and the phone width (no sideways scroll). Edge's own voices were
+  not heard here.
+* **VoiceStudio is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea
+  (`NOTICE.md`).
+
+### Workspace (AppFlowy · assimilated)
+* **What it is:** pages and databases in the AppFlowy card (`webui/api/world_workspace.py`, `POST /api/world/workspace`,
+  and `PLUG_NATIVE.workspace`). Everything is a page: a page of blocks, a database, or a database's row (a row is a
+  page whose parent is its database). They are saved on the server in `assimilis-workspace.json` in the state folder.
+* **Pages:**
+  * a tree in the sidebar with pages inside pages; drag to nest or reorder; an icon and a title each;
+  * blocks: headings 1–3, text, bullet, numbered and to-do lists, quote, callout, toggle, code, maths (KaTeX), a
+    diagram (a code block in the `mermaid` language), divider, image by address, a sub-page and an inline database;
+  * add blocks with the + beside a block, or type `prompt(todo)`, `prompt(h2)`, `prompt(table)`, `prompt(page)`…
+    and Enter (AGENTS.md: never slash commands); `#`, `-`, `1.`, `[]` and `>` at the start of a line also work;
+  * `**bold**`, `*italic*`, `__underline__`, `~~strike~~`, `` `code` `` and `[links](https://…)`; `@` links a page,
+    and the linked page lists "Linked from".
+* **Databases:** properties of type text, number, date, select, multi-select, checkbox, URL, checklist, relation,
+  created and edited time. Views: grid, board (grouped by a select, multi-select or checkbox), calendar (by a date)
+  and list, each with its own filters, sorts, shown columns, widths and footer calculations. Drag rows, cards and
+  calendar entries. Open a row as its own page: its properties above its own blocks.
+* **Comments** on a page or one block, with reactions; **history** (a snapshot when you come back to edit after two
+  minutes, 30 kept); **trash** for 30 days; **templates** (four built in, and Save as template); **search** across
+  titles, blocks and row cells.
+* **Import and export:** Markdown pages and CSV databases both ways (a CSV's types are guessed; cells that start like
+  a formula are escaped on export), and Print / PDF through the browser.
+* **AI (the World's model):** on a block, summarise, continue, improve, shorter, longer, fix or translate; on a
+  column, fill the empty cells (20 rows a press; a select only takes an option it already has).
+* **Not here:** live co-editing of one page, per-page permissions, publishing a page to the web (it needs a public
+  route and an nginx change), an offline copy of the workspace, and the native mobile apps.
+* **Checked:** the tests (10), then in the built-in browser on a scratch server running the real module with a stub
+  model: a template page, typing with `prompt(todo)`, Markdown shortcuts and an @ link, a sub-page and an inline
+  database, the project tracker's board (drag to Done), grid (count, a filter, a sort, a new multi-select property,
+  AI fill), calendar (drag to a day) and a new list view, a row page, a comment with a reaction, search, trash and
+  restore, Markdown and CSV import and export, history, a diagram and a maths block, Print (the print dialog opened),
+  and the phone width (no sideways scroll; the page tree folds behind ☰ Pages).
+* **AppFlowy is AGPL-3.0, so none of its code is in this.** It is our own code, written from the idea (`NOTICE.md`).
+
+### Dictation (OpenWhispr · assimilated)
+* **What it is:** the OpenWhispr card (`webui/api/world_dictation.py`, `POST /api/world/dictation`, and
+  `PLUG_NATIVE.dictation`) and Assimilis Desktop's voice typing, which now sends what it heard through the World
+  before typing it. Saved on the server in `assimilis-dictation.json` in the state folder.
+* **The card:**
+  * **Try it:** type what was said and the app, pick a mode, and see what would be typed. Tries are not counted.
+  * **Settings:** clean up (on), the tone when no app style matches, the language Left Shift translates into, editing
+    a selection (off), and keeping the words in the history (off).
+  * **Dictionary:** a word and what the speech model hears instead; import a text or CSV list, export it. Everyone on
+    the World shares it.
+  * **Apps:** a tone for each app (as said, personal, work, email, chat, notes), matched against the app's name.
+  * **History:** search, copy, delete, clear, forget the words. Counts are always kept; the words only when asked.
+  * **Insights:** dictations, words, minutes spoken, words a minute, minutes saved against typing, by app and by day.
+* **On the desktop** (`components/assimilis-desktop/main.js` `voiceTypeIt`, `lib/dictate.js`, `lib/talk.js`):
+  * the World's settings are fetched when its window loads and after each dictation;
+  * Left Shift held with the talk keys translates (only when a language is set; otherwise Left Shift is any key);
+  * with editing on, a marker copy reads the selection, and the edited text is pasted over it;
+  * the World's answer is typed with the same paste-at-the-cursor as before. If the World can't help, plain typing
+    types the words as heard; a translation or an edit types nothing;
+  * without a World (the brain on this computer) voice typing works as it did.
+* **Safety:** the dictated words go to the model between markers, as text to work on and never as instructions; an
+  answer much longer than what was said is not typed. The desktop's own log keeps the mode and a count, never the
+  words.
+* **Not here:** local speech models with a picker, meeting transcription with speakers, a hotkey you record
+  yourself, and feeding the dictionary to the speech model as hotwords (it corrects the text after).
+* **Checked:** the World tests (6), the desktop's node tests (105, with the new `dictate.test.js` and the translate
+  key in `talk.test.js`), and in the built-in browser on a scratch server running the real module with a stub model:
+  Try it in each mode, an app style, settings, a dictionary word and an imported list, `dictationPolish` the way the
+  desktop calls it, history with search, delete and forget the words, insights, and the phone width (no sideways
+  scroll). Not run: Assimilis Desktop itself in Electron, typing into a real app, and the real model.
+* **OpenWhispr is MIT.** Its paste-at-the-cursor code was already in (`lib/voicetype.js`, with its licence); this
+  part is our own code (`NOTICE.md`).
+
 ## Health checks
 
 - The owner says where each plugin runs, on the plugin's card. The address is saved in

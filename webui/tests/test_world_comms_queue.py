@@ -17,6 +17,7 @@ CSS = (STATIC / "assimilis-notes.css").read_text(encoding="utf-8")
 SECTION = JS[JS.index("  // C: the Communication object."):JS.index("  // Education: the Quiz object.")]
 STUBS = """
 const escHtml = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
 const svgIcon = () => '', propagateDownstreamFrom = () => {}, refreshSummary = () => {};
 let currentLod = null, oneAccount = false;
 const document = { getElementById: () => null, activeElement: null };

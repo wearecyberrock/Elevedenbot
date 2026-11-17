@@ -11,7 +11,7 @@
     <color name="as_line2">#343c4f</color>
     <color name="as_text">#e8eaee</color>
     <color name="as_muted">#9aa3b2</color>
-    <color name="as_dim">#687183</color>
+    <color name="as_dim">#808a9c</color>
     <color name="as_accent">#3d8c6e</color>
     <color name="as_accent2">#5fb08f</color>
     <color name="as_accent_text">#5fb08f</color>
@@ -20,10 +20,24 @@
     <color name="as_cyan">#8a9bb5</color>
     <color name="as_ok">#5fb08f</color>
     <color name="as_warn">#e0a43a</color>
-    <color name="as_danger">#e5534b</color>
+    <color name="as_danger">#e55f58</color>
     <color name="as_wire">#5b6678</color>
     <color name="as_grid">#0dffffff</color>
     <color name="as_glass">#b8181d29</color>
     <color name="as_hairline_color">#14ffffff</color>
     <color name="as_glow">#593d8c6e</color>
+    <color name="as_helper">#bb94f4</color>
+    <color name="as_helper_fill">#9051e1</color>
+    <color name="as_helper_line">#52bb94f4</color>
+    <color name="as_helper_glow">#479051e1</color>
+    <color name="as_code_kw">#ff7b72</color>
+    <color name="as_code_type">#79c0ff</color>
+    <color name="as_code_fn">#d2a8ff</color>
+    <color name="as_code_string">#a5d6ff</color>
+    <color name="as_code_num">#ffa657</color>
+    <color name="as_code_comment">#8b949e</color>
+    <color name="as_code_directive">#ff7b72</color>
+    <color name="as_code_bracket_0">#ffd700</color>
+    <color name="as_code_bracket_1">#da70d6</color>
+    <color name="as_code_bracket_2">#00e5ff</color>
 </resources>

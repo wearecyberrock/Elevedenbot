@@ -19,6 +19,7 @@ CSS = (REPO / "static" / "assimilis-notes.css").read_text(encoding="utf-8")
 SECTION = JS[JS.index("// ---- Easy Setup (DAOP phase 3)"):JS.index("// ---- People: positions, invites, staff, directory listing, export")]
 STUBS = """
 const escHtml = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const jsStr = (x) => escHtml(x);   // quoted handler values; the real one: test_world_handler_strings.py
 const svgIcon = () => '', refreshObjectBody = () => {}, loadBizKits = () => Promise.resolve();
 const bizKits = { kits: { retail: { name: 'Shop / retail' }, restaurant: { name: 'Restaurant / food' } } };
 """

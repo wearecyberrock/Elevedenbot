@@ -19,62 +19,66 @@
     },
     {
       "id": "open-higgsfield", "software": "Open Higgsfield", "name": "Open Higgsfield · assimilated", "repo": "https://github.com/wide-trace/open-higgsfield",
-      "licence": "none", "comes_in": "code", "replaces": "Higgsfield", "runs": "either",
+      "licence": "none", "comes_in": "code", "replaces": "Higgsfield", "runs": "either", "native": "studio",
       "tagline": "AI video and image studio: one prompt bar, each model's settings, one gallery",
-      "does": ["Image and video generation", "Each model's own settings", "Every run in one gallery"],
+      "does": ["Image and video generation, through this server's own models", "Each kind's own settings: shape, and image or video", "Every run in one gallery, placed on the canvas in one click"],
       "glyph": "film", "color": "#c48b7c",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
-      "licence_note": "No licence file: by default the authors keep all rights. Shakir's rule is to code it in; ask the authors to add a licence first."
+      "licence_note": "No licence file: by default the authors keep all rights. The Assimilis studio follows its idea in our own code; none of its code is copied (NOTICE.md)."
     },
     {
       "id": "voicestudio", "software": "VoiceStudio", "name": "VoiceStudio · assimilated", "repo": "https://github.com/debpalash/VoiceStudio",
       "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "ElevenLabs", "runs": "either",
       "tagline": "Local AI voice: cloning, voice design, dubbing, transcription and audiobooks",
-      "does": ["Voice cloning and design", "Video dubbing", "Transcription", "Audiobooks"],
-      "glyph": "mic", "color": "#9d8ec7",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" }
+      "does": ["Voice gallery and profiles", "Stories and audiobooks with many voices", "Transcripts, captions and dubs"],
+      "glyph": "mic", "color": "#9d8ec7", "native": "voice",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
+      "licence_note": "VoiceStudio is AGPL-3.0, so none of its code is in Assimilis. Its Assimilis version (the voice gallery, profiles, multi-voice stories, transcripts with SRT, dubs and exports) is our own code using the server's speech engine; voice cloning, voice design and offline models are in the original."
     },
     {
       "id": "open-seo", "software": "Open SEO", "name": "Open SEO · assimilated", "repo": "https://github.com/every-app/open-seo",
       "licence": "MIT", "comes_in": "code", "replaces": "Semrush", "runs": "either",
-      "tagline": "Rank tracking, backlinks and site audits",
-      "does": ["Rank tracking", "Backlinks", "Site audits"],
-      "glyph": "search", "color": "#7fa3c4",
+      "tagline": "Site audits, page checks and Lighthouse; rank tracking and backlinks in the original",
+      "does": ["Site audit with a health score", "One-page checks", "Lighthouse speed checks", "How often AI answers name you"],
+      "glyph": "search", "color": "#7fa3c4", "native": "seo",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
-      "licence_note": "Chosen over duckduckdeploy/openseo (also MIT): far more used and still maintained."
+      "licence_note": "Chosen over duckduckdeploy/openseo (also MIT): far more used and still maintained. Its Assimilis version (site audit, page checks, Lighthouse, AI answers) is our own code; keyword, backlink and rank data need the paid data source the original asks for."
     },
     {
       "id": "appflowy", "software": "AppFlowy", "name": "AppFlowy · assimilated", "repo": "https://github.com/AppFlowy-IO/AppFlowy",
       "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "Notion", "runs": "either",
       "tagline": "Docs, wikis and projects in one workspace, with local AI",
-      "does": ["Docs and wikis", "Boards and grids", "Local AI"],
-      "glyph": "note", "color": "#8fb3d9",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your AppFlowy Cloud web address" }
+      "does": ["Pages of blocks with sub-pages, links and backlinks", "Databases with grid, board and calendar views", "Comments, history, trash, templates and AI"],
+      "glyph": "note", "color": "#8fb3d9", "native": "workspace",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your AppFlowy Cloud web address" },
+      "licence_note": "AppFlowy is AGPL-3.0, so none of its code is in Assimilis. Its Assimilis version (pages of blocks, databases with views, comments, history, trash, templates, Markdown and CSV, and the World's model) is our own code; live co-editing, publishing to the web and the mobile apps are in the original."
     },
     {
       "id": "openwhispr", "software": "OpenWhispr", "name": "OpenWhispr · assimilated", "repo": "https://github.com/OpenWhispr/openwhispr",
       "licence": "MIT", "comes_in": "code", "replaces": "Wispr Flow", "runs": "computer",
       "tagline": "Voice typing in any app, with local or cloud speech models",
-      "does": ["Dictation anywhere", "Local Whisper and Parakeet", "Your own keys for cloud models"],
-      "glyph": "mic", "color": "#5fb08f",
-      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A desktop app with no address to check" }
+      "does": ["Voice typing in any app, cleaned up in each app's tone", "A dictionary for names the speech model gets wrong", "Translate or edit the selected text by voice", "History and insights"],
+      "glyph": "mic", "color": "#5fb08f", "native": "dictation",
+      "licence_note": "OpenWhispr is MIT. Its Assimilis version (the dictionary, the cleanup and tone per app, translating, editing a selection, history and insights) is our own code: the World's model does the cleanup and Assimilis Desktop types the result. Local Whisper and Parakeet models are in the original.",
+      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "Built into Assimilis Desktop as voice typing: Tray > Voice typing, or Settings > Voice typing" }
     },
     {
       "id": "openproject", "software": "OpenProject", "name": "OpenProject · assimilated", "repo": "https://github.com/opf/openproject",
       "licence": "GPL-3.0", "comes_in": "plugin", "replaces": "Asana", "runs": "either",
       "tagline": "Tasks, projects, boards, Gantt charts and time tracking",
-      "does": ["Tasks and boards", "Gantt charts", "Time and costs"],
-      "glyph": "board", "color": "#e0a43a",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8080" }
+      "does": ["Gantt charts with links and the critical path", "Sprints, backlog and burndown", "Time against a budget"],
+      "glyph": "board", "color": "#e0a43a", "native": "projects",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8080" },
+      "licence_note": "OpenProject is GPL-3.0, so none of its code is in Assimilis. Its Assimilis version (work packages, Gantt with links and the critical path, sprints, roadmap, time and budget) is our own code; boards across projects, reports, wikis, forums and its own sign-in are in the original."
     },
     {
       "id": "calcom", "software": "Cal.com", "name": "Cal.com · assimilated", "repo": "https://github.com/calcom/cal.com",
       "licence": "MIT", "comes_in": "code", "replaces": "Calendly", "runs": "either",
       "tagline": "Booking pages and scheduling",
-      "does": ["Booking pages", "Calendar sync", "Team scheduling"],
-      "glyph": "history", "color": "#d4b483",
+      "does": ["Booking pages with your own hours", "Limits, buffers and group events", "Bookers cancel or move from their link"],
+      "glyph": "history", "color": "#d4b483", "native": "booking",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:3000" },
-      "licence_note": "calcom/cal.com and calcom/cal.diy are the same repo. Ask Shakir before using any folder with its own licence."
+      "licence_note": "calcom/cal.com and calcom/cal.diy are the same repo. Ask Shakir before using any folder with its own licence. Its Assimilis version (booking pages) is our own code; calendar sync, team scheduling and payments are in the original."
     },
     {
       "id": "chatwoot", "software": "Chatwoot", "name": "Chatwoot · assimilated", "repo": "https://github.com/chatwoot/chatwoot",
@@ -89,10 +93,10 @@
       "id": "cap", "software": "Cap", "name": "Cap · assimilated", "repo": "https://github.com/CapSoftware/Cap",
       "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "Loom", "runs": "either",
       "tagline": "Screen and webcam recording with shareable links",
-      "does": ["Screen and webcam recording", "Shareable links", "Self-hosted sharing"],
-      "glyph": "video", "color": "#e5534b",
+      "does": ["Record the screen, the camera, or both", "A watch link the moment you stop", "Trim, cut, crop, zoom and export"],
+      "glyph": "video", "color": "#e5534b", "native": "recorder",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your self-hosted Cap web address" },
-      "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). So it comes in as a plugin, not as code."
+      "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). So Cap's own code never comes in. Until you type the address of your own Cap, the card is the Assimilis recorder: our own code, written fresh from the idea."
     },
     {
       "id": "open-notebook", "software": "Open Notebook", "name": "Open Notebook · assimilated", "repo": "https://github.com/lfnovo/open-notebook",
