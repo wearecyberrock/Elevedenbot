@@ -85,8 +85,8 @@ Shakir can reverse it there.
 * **The beam when a job runs.** The brief has the dots a job reads light up in the brain. Job prompts never reach
   the browser, so which dots a job reads isn't known there yet. It needs the server to name a job's sources.
 * **Choosing which five jobs get hotkeys.** Today it is the first five in the steady order above.
-* **Deck as the default view.** Overview still opens first, because it has the chat box. The four-depth zoom is
-  where the deck becomes a place you zoom to.
+* **Deck as the default view.** Overview still opens first, because it has the chat box. The deck is also a depth
+  you reach from anywhere: the rail's Deck button (the eye, home), Alt+Up and Alt+Down (`docs/FOUR-DEPTHS.md`).
 * **Result cards with the change against the last period.** The snapshot has today and this month, but no history
   per period yet.
 * **The desktop app's ⌘1–⌘5.** Only the browser's Alt keys are wired.
