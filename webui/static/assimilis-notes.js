@@ -4229,6 +4229,10 @@
     const userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
     if (!userText || aiObj.busy) return;
     if (inputEl) inputEl.value = '';
+    if (!aiObj.readOnly && !teamTurns.has(aiObj.id) && !aiStaged.length && (!opts || !opts.attachments) && typeof maybeHandleCompanionCommand === 'function') {
+      const compHandled = maybeHandleCompanionCommand(userText);
+      if (compHandled) { flashCommandHint(compHandled); return; }
+    }
     aiObj.draft = '';
     aiObj._doItForMe = Boolean(opts && opts.doItForMe);   // this turn's builds run without the plan card
     if (aiObj.readOnly) aiObj._doItForMe = false;           // read-only business agents never build
@@ -4469,7 +4473,12 @@
   function addSpokenText(text) {
     const input = document.getElementById('cmdInput');
     const said = String(text || '').trim();
-    if (!input || !said) return;
+    if (!said) return;
+    if ((!input || !input.value.trim()) && typeof maybeHandleCompanionCommand === 'function') {
+      const compHandled = maybeHandleCompanionCommand(said);
+      if (compHandled) { flashCommandHint(compHandled); return; }
+    }
+    if (!input) return;
     input.value = (input.value.trim() ? input.value.trim() + ' ' : '') + said;
     autosizeCommand();
     input.focus();
@@ -15829,7 +15838,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <button type="button" class="core-pill on" id="awCoreVoiceBtn" title="Toggle JARVIS voice narration" onclick="AssimilisWorld.vsJarvisAutoToggle('')">${svgIcon('volume', 13)}<span>JARVIS Voice: On</span></button>
         <button type="button" class="core-pill" title="Show System telemetry inside the Core" onclick="AssimilisWorld.coreCard('__system__')">System</button>
         <button type="button" class="core-pill" title="Show Account & spend inside the Core" onclick="AssimilisWorld.coreCard('__account__')">Account</button>
-        <button type="button" class="core-pill" title="Shrink to floating Companion (Roamies form)" onclick="AssimilisWorld.companionMode(true)">Companion</button>
+        <button type="button" class="core-pill" title="Shrink to floating Companion (Ctrl+H)" onclick="AssimilisWorld.companionMode(true)">Companion</button>
         <span class="core-themes" role="group" aria-label="Core colour">${CORE_THEMES.map(([k, l]) =>
           `<button type="button" data-theme="${k}" title="${l}" aria-label="${l}" onclick="AssimilisWorld.coreTheme('${jsStr(k)}')"><i></i></button>`).join('')}</span>
         <button type="button" class="core-exit" title="Back to the canvas (Esc)" aria-label="Back to the canvas" onclick="AssimilisWorld.depth('canvas')">${svgIcon('grid', 14)}<span>Canvas</span></button>
@@ -16386,6 +16395,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function coreSay(text) {
     if (!coreView || !coreWanted()) return '';
     const raw = String(text || '').trim();
+    if (/^(?:\/+\s*)?(?:(?:open|show|start|launch|turn(?:\s+on)?|activate|enable)\s+(?:the\s+|my\s+)?)?(?:(?:assimilis|jarvis|floating)\s+)?(?:companion|roamies)(?:\s+mode)?[.!?]*$/i.test(raw)) return '';
     if (/^(?:show(?: me)?\s+)?(?:the\s+|my\s+)?(?:system(?:\s+status|\s+info|\s+telemetry|\s+health)?|ram|memory usage|storage|disk(?:\s+space)?|cpu|hardware)[.!?]*$/i.test(raw)) {
       if (typeof coreOpenSpecial === 'function') return coreOpenSpecial('system');
     }
@@ -16766,18 +16776,22 @@ Combine it into one answer for the owner: what the team found, the one decision 
   }
 
   function maybeHandleCompanionCommand(raw) {
-    const t = String(raw || '').trim();
+    const t = String(raw || '').trim().replace(/^\/+\s*/, '');
     if (!t) return '';
     if (/^(?:expand(?:\s+to)?\s+core|back\s+to\s+(?:the\s+)?core|open(?:\s+the)?\s+core|full\s+core)[.!?]*$/i.test(t)) {
       companionMode(false);
       depthGo('brain');
       return 'Expanded to JARVIS Core';
     }
-    if (/^(?:close|hide|exit|stop)\s+(?:companion|roamies(?:\s+mode)?)[.!?]*$/i.test(t)) {
+    if (/^(?:close|hide|exit|stop|dismiss|disable|turn\s+off)\s+(?:the\s+)?(?:(?:assimilis|jarvis|floating)\s+)?(?:companion|roamies(?:\s+mode)?)(?:\s+mode)?[.!?]*$/i.test(t)) {
       companionMode(false);
       return 'Companion closed';
     }
-    const m = /^(?:control(?:\s+my|\s+the)?\s+screen|use(?:\s+the)?\s+computer|take\s+over(?:\s+the)?\s+screen|shrink(?:\s+to)?\s+(?:companion|roamies)|(?:enter|open|start|activate)\s+(?:companion|roamies)(?:\s+mode)?|companion(?:\s+mode)?|roamies(?:\s+mode)?)(?:\s*(?:to|and|:|-|,)\s*(.+))?[.!?]*$/i.exec(t);
+    if (/^(?:toggle|switch)\s+(?:the\s+)?(?:(?:assimilis|jarvis|floating)\s+)?(?:companion|roamies)(?:\s+mode)?[.!?]*$/i.test(t)) {
+      const next = companionMode();
+      return next ? 'Switched to Companion mode (background active)' : 'Companion closed';
+    }
+    const m = /^(?:(?:control(?:\s+my|\s+the)?\s+screen|use(?:\s+the)?\s+computer|take\s+over(?:\s+the)?\s+screen|shrink(?:\s+to)?\s+(?:the\s+)?(?:(?:assimilis|jarvis|floating)\s+)?(?:companion|roamies))|(?:(?:hey|ok|okay)\s+)?(?:(?:enter|open|start|activate|show|launch|enable|turn(?:\s+on)?)\s+(?:the\s+)?)?(?:(?:assimilis|jarvis|floating)\s+)?(?:companion|roamies)(?:\s+mode)?)(?:\s*(?:to|and|:|-|,)\s*(.+))?[.!?]*$/i.exec(t);
     if (m) {
       const task = m[1] ? m[1].trim() : '';
       companionMode(true, task);
@@ -28628,6 +28642,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           if (isMod && (e.key === 'k' || e.key === 'K')) {
             e.preventDefault();
             openSearch();
+            return;
+          }
+          if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'h' || e.key === 'H')) {
+            e.preventDefault();
+            const compOn = companionMode();
+            flashCommandHint(compOn ? 'Floating Companion ON (Ctrl+H)' : 'Floating Companion OFF');
             return;
           }
           if (!isMod && !typing && e.key === '/') {

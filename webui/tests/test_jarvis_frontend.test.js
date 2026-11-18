@@ -51,21 +51,21 @@ test('assimilis-core preserves geometry exports and audio-reactive ripples', () 
   assert.match(coreJs, /reduced\(\)/);
 });
 
-test('notes.html, service_worker.js, and sw.js load assimilis-core -> assimilis-jarvis -> assimilis-notes at 0.48.73', () => {
+test('notes.html, service_worker.js, and sw.js load assimilis-core -> assimilis-jarvis -> assimilis-notes at 0.48.74', () => {
   const html = read('notes.html');
   const sw1 = read('service_worker.js');
   const sw2 = read('sw.js');
 
-  assert.match(html, /assimilis-core\.js\?v=0\.48\.73/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.48\.73/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.48\.73/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.48.73') < html.indexOf('assimilis-jarvis.js?v=0.48.73'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.48.73') < html.indexOf('assimilis-notes.js?v=0.48.73'));
+  assert.match(html, /assimilis-core\.js\?v=0\.48\.74/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.48\.74/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.48\.74/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.48.74') < html.indexOf('assimilis-jarvis.js?v=0.48.74'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.48.74') < html.indexOf('assimilis-notes.js?v=0.48.74'));
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.48\.73/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.48\.73/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.48\.73/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.48\.73/);
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.48\.74/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.48\.74/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.48\.74/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.48\.74/);
 });
 
 test('coreSay handles system/account in Core without colliding with Memory node, and submitCommand keeps ordering', () => {
@@ -80,6 +80,7 @@ test('coreSay handles system/account in Core without colliding with Memory node,
       nodes: () => [
         { id: 'store:default', label: 'Memory' },
         { id: 'obj:note-1', label: 'Project Notes' },
+        { id: 'obj:comp-1', label: 'Assimilis Companion' },
       ],
       pull: (id, cb) => { calls.push(['pull', id]); if (cb) cb(); },
     },
@@ -98,6 +99,10 @@ test('coreSay handles system/account in Core without colliding with Memory node,
   assert.equal(ctx.coreSay('Show me Memory.'), 'There: Memory');
   assert.deepEqual(calls.pop(), ['pick', 'store:default']);
 
+  // Companion commands inside Core MUST NOT be hijacked by coreSay node lookup!
+  assert.equal(ctx.coreSay('assimilis companion'), '');
+  assert.equal(ctx.coreSay('open assimilis companion'), '');
+
   assert.equal(ctx.coreSay('show system'), 'Showing system');
   assert.deepEqual(calls.pop(), ['special', 'system']);
 
@@ -110,6 +115,58 @@ test('coreSay handles system/account in Core without colliding with Memory node,
   assert.ok(sub.indexOf('runLocalCommand(') > sub.indexOf('maybeHandleCompanionCommand('));
   assert.ok(sub.includes('promisesScan('));
   assert.ok(js.includes('coreView.beat(0.7)'));
+});
+
+test('Ctrl+H and saying/texting "assimilis companion" control the floating companion', () => {
+  const js = read('assimilis-notes.js');
+  const fnStart = js.indexOf('  function maybeHandleCompanionCommand(');
+  const fnEnd = js.indexOf('\n  // Every few seconds:', fnStart);
+  const fnSlice = js.slice(fnStart, fnEnd);
+
+  const events = [];
+  let active = false;
+  const ctx = {
+    companionMode(on, task) {
+      active = on == null ? !active : Boolean(on);
+      events.push([active, task || '']);
+      return active;
+    },
+    depthGo(d) { events.push(['depth', d]); },
+  };
+  vm.runInNewContext(fnSlice, ctx);
+
+  assert.match(ctx.maybeHandleCompanionCommand('assimilis companion'), /Companion mode/);
+  assert.deepEqual(events.pop(), [true, '']);
+
+  assert.match(ctx.maybeHandleCompanionCommand('/assimilis companion'), /Companion mode/);
+  assert.deepEqual(events.pop(), [true, '']);
+
+  assert.match(ctx.maybeHandleCompanionCommand('hey assimilis companion'), /Companion mode/);
+  assert.deepEqual(events.pop(), [true, '']);
+
+  assert.match(ctx.maybeHandleCompanionCommand('floating companion'), /Companion mode/);
+  assert.deepEqual(events.pop(), [true, '']);
+
+  assert.match(ctx.maybeHandleCompanionCommand('turn on assimilis companion'), /Companion mode/);
+  assert.deepEqual(events.pop(), [true, '']);
+
+  assert.match(ctx.maybeHandleCompanionCommand('assimilis companion, check my email'), /check my email/);
+  assert.deepEqual(events.pop(), [true, 'check my email']);
+
+  assert.equal(ctx.maybeHandleCompanionCommand('turn off assimilis companion'), 'Companion closed');
+  assert.deepEqual(events.pop(), [false, '']);
+
+  assert.match(ctx.maybeHandleCompanionCommand('toggle assimilis companion'), /Companion mode/);
+  assert.deepEqual(events.pop(), [true, '']);
+
+  assert.equal(ctx.maybeHandleCompanionCommand('How do I build an assimilis companion app?'), '');
+
+  // Verify Ctrl+H shortcut, spoken voice activation, and chat-card texting integration
+  assert.match(js, /e\.ctrlKey && !e\.metaKey && !e\.altKey && !e\.shiftKey && \(e\.key === 'h' \|\| e\.key === 'H'\)/);
+  const spokenSlice = js.slice(js.indexOf('  function addSpokenText('), js.indexOf('  function addSpokenText(') + 500);
+  assert.match(spokenSlice, /maybeHandleCompanionCommand\(said\)/);
+  const aiSendSlice = js.slice(js.indexOf('  async function sendAiBrainMessage('), js.indexOf('  async function sendAiBrainMessage(') + 800);
+  assert.match(aiSendSlice, /maybeHandleCompanionCommand\(userText\)/);
 });
 
 test('CSS preserves VoiceStudio & core-card invariants and adds high-contrast HUD + companion styles', () => {
