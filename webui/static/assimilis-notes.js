@@ -159,7 +159,8 @@
     radar:    '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/>',
     brush:    '<path d="M14.5 4.5l5 5-7.8 7.8-5-5z"/><path d="M6.7 12.3c-2.4.4-3.2 2.3-3.2 4.2 0 1.2-.5 2-1 2.5 3.5.6 6.6-.6 7.2-3.7"/>',
     memory:   '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
-    mic:      '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>'
+    mic:      '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+    users:    '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M15 19.5h5.5a4.5 4.5 0 0 0-5.2-4.4"/>'
   };
 
   // Object type -> icon. Emoji stay in TYPE_META for text-only places (exports).
@@ -3530,7 +3531,104 @@
 
   const executedMutationKeys = new Set();
 
-  function applyCanvasMutation(rawMut) {
+  function describeCanvasTopology(aiObj) {
+    if (!aiObj) return '';
+    const lines = [];
+    const upstream = getUpstreamObjects(aiObj.id);
+    const downstream = getDownstreamObjects(aiObj.id);
+    const wiredIds = new Set([...upstream.map((o) => o.id), ...downstream.map((o) => o.id)]);
+    if (downstream.length) {
+      lines.push('[Wired downstream objects (you feed into or can delegate to these)]:');
+      downstream.forEach((d) => {
+        const kind = d.type === 'app' ? `app:${d.appId}` : d.type;
+        const extra = d.type === 'app' && APP_SPECS[d.appId] ? ` — ${APP_SPECS[d.appId].tagline}` : '';
+        lines.push(`• ${d.id} | ${kind} | "${String(d.title || d.type).slice(0, 60)}"${extra}`);
+      });
+    }
+    const visibleWires = (state.wires || []).filter((w) => {
+      const a = getObject(w.from), b = getObject(w.to);
+      if (!a || !b) return false;
+      if (aiObj.isConversation) return true;
+      return w.from === aiObj.id || w.to === aiObj.id || wiredIds.has(w.from) || wiredIds.has(w.to);
+    }).slice(0, 48);
+    if (visibleWires.length) {
+      lines.push('[Canvas wire connections (infer data flow and delegation targets from these wires)]:');
+      visibleWires.forEach((w) => {
+        const a = getObject(w.from), b = getObject(w.to);
+        if (!a || !b) return;
+        const arrow = isWireBidirectional(w) ? '⇄' : '→';
+        const ak = a.type === 'app' ? `app:${a.appId}` : a.type;
+        const bk = b.type === 'app' ? `app:${b.appId}` : b.type;
+        lines.push(`• "${String(a.title || ak).slice(0, 40)}" (${a.id}, ${ak}) ${arrow} "${String(b.title || bk).slice(0, 40)}" (${b.id}, ${bk})`);
+      });
+    }
+    const specialists = (state.objects || []).filter((o) =>
+      o.id !== aiObj.id && !o.isConversation && (
+        (o.type === 'app' && ['opencode', 'all-agents-in-one', 'opendesign'].includes(o.appId)) ||
+        o.type === 'ai' || o.type === 'crew'
+      )
+    ).slice(0, 24);
+    if (specialists.length) {
+      lines.push('[Specialist agents & teams on this canvas]:');
+      specialists.forEach((s) => {
+        const kind = s.type === 'app' ? `app:${s.appId}` : s.type;
+        const rel = downstream.some((d) => d.id === s.id)
+          ? 'wired downstream'
+          : (upstream.some((u) => u.id === s.id) ? 'wired upstream' : 'on canvas');
+        lines.push(`• ${s.id} | ${kind} | "${String(s.title || kind).slice(0, 50)}" [${rel}]`);
+      });
+    }
+    return lines.join('\n');
+  }
+
+  function resolveDelegationTarget(rawTarget, explicitId, sourceAiObj) {
+    if (explicitId) {
+      const exact = getObject(explicitId);
+      if (exact) return exact;
+    }
+    const t = String(rawTarget || '').toLowerCase().trim();
+    const isCode = /^(opencode|open[- ]?code|coding[- ]?agent|coder)$/.test(t);
+    const isTeam = /^(all[- ]?agents([- ]?in[- ]?one)?|bot[- ]?hq|team|agent[- ]?team|squad|multi[- ]?agent)$/.test(t);
+    const isDesign = /^(opendesign|open[- ]?design|design|designer)$/.test(t);
+    const wantedAppId = isCode ? 'opencode' : (isTeam ? 'all-agents-in-one' : (isDesign ? 'opendesign' : ''));
+    if (wantedAppId) {
+      if (sourceAiObj) {
+        const wiredDown = getDownstreamObjects(sourceAiObj.id).find((o) => o.type === 'app' && o.appId === wantedAppId);
+        if (wiredDown) return wiredDown;
+        const wiredUp = getUpstreamObjects(sourceAiObj.id).find((o) => o.type === 'app' && o.appId === wantedAppId);
+        if (wiredUp) return wiredUp;
+      }
+      const existing = state.objects.find((o) => o.type === 'app' && o.appId === wantedAppId);
+      if (existing) return existing;
+      return spawnApp(wantedAppId, { quiet: true });
+    }
+    if (t) {
+      const byId = getObject(rawTarget);
+      if (byId) return byId;
+      if (sourceAiObj) {
+        const wiredMatch = [...getDownstreamObjects(sourceAiObj.id), ...getUpstreamObjects(sourceAiObj.id)]
+          .find((o) => String(o.title || '').toLowerCase().includes(t) || o.type === t || o.appId === t);
+        if (wiredMatch) return wiredMatch;
+      }
+      const hit = searchObjects(rawTarget)[0];
+      if (hit && hit.o) return hit.o;
+    }
+    return null;
+  }
+
+  function wireDelegationIfNeeded(sourceAiObj, targetObj, rawMut) {
+    if (!sourceAiObj || !targetObj || sourceAiObj.isConversation || sourceAiObj.id === targetObj.id) return;
+    if (rawMut && rawMut.wire === false) return;
+    const exists = state.wires.some((w) =>
+      (w.from === sourceAiObj.id && w.to === targetObj.id) ||
+      (w.from === targetObj.id && w.to === sourceAiObj.id)
+    );
+    if (!exists) {
+      connectObjects(sourceAiObj.id, targetObj.id, 'out', 'in', true);
+    }
+  }
+
+  function applyCanvasMutation(rawMut, sourceAiObj) {
     if (!rawMut || typeof rawMut !== 'object') return null;
     const action = String(rawMut.action || rawMut.type || '').toLowerCase().trim();
     const targetId = rawMut.id || rawMut.objectId || rawMut.targetId;
@@ -3967,6 +4065,143 @@
         }
         break;
       }
+      case 'delegate':
+      case 'delegate_opencode':
+      case 'delegate_team':
+      case 'delegate_design':
+      case 'interact_object':
+      case 'run_object':
+      case 'trigger_object': {
+        const defaultTarget = action === 'delegate_opencode' ? 'opencode'
+          : (action === 'delegate_team' ? 'all-agents-in-one'
+            : (action === 'delegate_design' ? 'opendesign' : (rawMut.target || rawMut.agent || rawMut.app || '')));
+        const tObj = resolveDelegationTarget(defaultTarget, targetId, sourceAiObj);
+        if (!tObj) throw new Error(`Could not find delegation target "${targetId || defaultTarget || '?'}"`);
+        wireDelegationIfNeeded(sourceAiObj, tObj, rawMut);
+        const task = String(rawMut.task || rawMut.prompt || rawMut.message || rawMut.goal || rawMut.input || '').trim();
+        const delegator = sourceAiObj ? String(sourceAiObj.title || 'Assimilis') : 'Assimilis';
+
+        if (tObj.type === 'app' && tObj.appId === 'opencode') {
+          if (task) {
+            setTimeout(() => { try { API.ocSend(tObj.id, task); } catch (_) {} }, 0);
+            description = `Delegated coding task to OpenCode ("${tObj.title}")`;
+          } else {
+            ocLoad(tObj, true);
+            description = `Refreshed OpenCode ("${tObj.title}")`;
+          }
+          if (rawMut.focus !== false) flyToObject(tObj.id);
+        } else if (tObj.type === 'app' && tObj.appId === 'all-agents-in-one') {
+          const teamTask = task || getUpstreamObjects(tObj.id).map((u) => getObjectOutputData(u, 'out')).filter(Boolean).join('\n\n');
+          if (teamTask) {
+            setTimeout(() => {
+              try {
+                aaioRunTeamTask(tObj.id, teamTask, {
+                  bots: Array.isArray(rawMut.bots) ? rawMut.bots : undefined,
+                  mode: rawMut.mode || undefined,
+                  delegatedBy: delegator
+                });
+              } catch (_) {}
+            }, 0);
+            description = `Delegated task to All Agents in One team ("${tObj.title}")`;
+          } else {
+            aaioRender(tObj);
+            description = `Opened All Agents in One team ("${tObj.title}")`;
+          }
+          if (rawMut.focus !== false) flyToObject(tObj.id);
+        } else if (tObj.type === 'app' && tObj.appId === 'opendesign') {
+          if (task) {
+            tObj.designBrief = task.slice(0, 2000);
+            tObj.appStatus = 'active';
+            tObj.appDoing = 'Design brief: ' + task.slice(0, 140);
+            updateAppDom(tObj);
+            propagateDownstreamFrom(tObj.id);
+            description = `Delegated design brief to Open Design ("${tObj.title}")`;
+          } else {
+            description = `Focused Open Design ("${tObj.title}")`;
+          }
+          if (rawMut.focus !== false) flyToObject(tObj.id);
+        } else if (tObj.type === 'ai') {
+          if (task) {
+            setTimeout(() => { try { sendAiBrainMessage(tObj.id, task); } catch (_) {} }, 0);
+            description = `Delegated message to AI Brain "${tObj.title}"`;
+          } else {
+            description = `Focused AI Brain "${tObj.title}"`;
+          }
+        } else if (tObj.type === 'crew') {
+          if (task) {
+            const ids = Array.isArray(rawMut.bots) ? rawMut.bots : (Array.isArray(rawMut.team) ? rawMut.team : ['sales', 'ops', 'projects']);
+            startTeamJob(tObj.id, task, ids);
+            description = `Started business team job on "${tObj.title}"`;
+          } else {
+            description = `Focused Business agents "${tObj.title}"`;
+          }
+        } else if (tObj.type === 'note') {
+          if (task) {
+            const act = getNoteActivePage(tObj);
+            if (act) {
+              const c = /<[a-z][\s\S]*>/i.test(task) ? task : `<p>${escHtml(task).replace(/\n/g, '<br>')}</p>`;
+              act.page.content = rawMut.append ? ((act.page.content || '') + c) : c;
+              refreshObjectBody(tObj.id);
+            }
+          }
+          description = `Interacted with Note "${tObj.title}"`;
+        } else if (tObj.type === 'code' || tObj.type === 'arci') {
+          if (rawMut.code !== undefined) tObj.code = String(rawMut.code);
+          if (rawMut.language) tObj.language = String(rawMut.language).toLowerCase().trim();
+          if (rawMut.stdin !== undefined) tObj.stdin = String(rawMut.stdin);
+          if (rawMut.run !== false) {
+            if (tObj.type === 'code' && tObj.engineMode === 'native') {
+              tObj.pendingAiRun = true;
+              refreshObjectBody(tObj.id);
+              toast('The AI wants to run this code on the server. Review it, then press Run to approve.');
+              description = `Prepared "${tObj.title}" — waiting for your approval to run`;
+            } else {
+              runObject(tObj.id, { cause: 'ai' });
+              description = `Ran "${tObj.title}"`;
+            }
+          } else {
+            refreshObjectBody(tObj.id);
+            description = `Updated "${tObj.title}"`;
+          }
+        } else if (tObj.type === 'api' || tObj.type === 'mcp' || tObj.type === 'ppu' || tObj.type === 'automation') {
+          if (tObj.type === 'api' && rawMut.endpoint) tObj.endpoint = String(rawMut.endpoint);
+          if (tObj.type === 'api' && rawMut.method) tObj.method = String(rawMut.method).toUpperCase();
+          if (tObj.type === 'api' && rawMut.body !== undefined) tObj.reqBody = typeof rawMut.body === 'string' ? rawMut.body : JSON.stringify(rawMut.body);
+          if (tObj.type === 'mcp' && rawMut.tool) tObj.tool = String(rawMut.tool);
+          if (tObj.type === 'mcp' && rawMut.arguments !== undefined) tObj.arguments = typeof rawMut.arguments === 'string' ? rawMut.arguments : JSON.stringify(rawMut.arguments);
+          if (tObj.type === 'ppu' && task) tObj.ir = task;
+          if (rawMut.run !== false) runObject(tObj.id, { cause: 'ai' });
+          else refreshObjectBody(tObj.id);
+          description = `Interacted with ${tObj.type.toUpperCase()} "${tObj.title}"`;
+        } else if (tObj.type === 'doc') {
+          if (task) tObj.outline = task;
+          compileDocContent(tObj.id);
+          description = `Compiled Document "${tObj.title}"`;
+        } else if (tObj.type === 'image') {
+          if (task) tObj.prompt = task;
+          generateImageOnNode(tObj.id, { sketchOnly: true });
+          description = `Updated Image "${tObj.title}"`;
+        } else if (tObj.type === 'audio') {
+          if (task) tObj.prompt = task;
+          drawAudioWaveform(tObj);
+          description = `Updated Audio "${tObj.title}"`;
+        } else if (tObj.type === 'fanout') {
+          if (task) tObj.masterInput = task;
+          generateFanoutVariations(tObj.id);
+          description = `Generated variations on "${tObj.title}"`;
+        } else if (tObj.type === 'app') {
+          appRefresh(tObj);
+          description = `Interacted with tool "${tObj.title}"`;
+        } else if (typeof RUNNERS !== 'undefined' && RUNNERS[tObj.type]) {
+          runObject(tObj.id, { cause: 'ai' });
+          description = `Ran "${tObj.title}"`;
+        } else {
+          if (rawMut.updates && typeof rawMut.updates === 'object') Object.assign(tObj, rawMut.updates);
+          refreshObjectBody(tObj.id);
+          description = `Interacted with "${tObj.title}"`;
+        }
+        break;
+      }
       default:
         console.warn('[AssimilisWorld] Unknown mutation action:', action, rawMut);
         return null;
@@ -4046,7 +4281,7 @@
           }
           const before = new Set(state.objects.map((o) => o.id));
           lastBuildResult = null;
-          const desc = applyCanvasMutation(mut);
+          const desc = applyCanvasMutation(mut, aiObj);
           if (desc) {
             if (act === 'draw_visual' || act === 'draw_ink' || act === 'ink') assistantMsg._visualDrawn = true;
             appliedList.push(desc);
@@ -4401,6 +4636,9 @@
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
+      `• Delegate to specialist agents (OpenCode for hard coding/debugging/refactoring; All Agents in One for a multi-agent team of specialists; Open Design for UI/design briefs) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"opencode"|"all-agents-in-one"|"opendesign"|"<objId>", "task":"clear actionable prompt", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
+      `• Interact with or trigger ANY object on the canvas (AI Brains, OpenCode, All Agents in One, Open Design, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation, Crew): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
+      `• Delegation & Wire Inference Rule: Always inspect the wired connections and specialist agents listed above. If a user asks to solve a hard coding problem, debug, refactor, or build code, delegate to OpenCode ({"action":"delegate","target":"opencode","task":"..."}). If a task needs a team of agents working together (planning + coding + research + review) or the user asks for a team, delegate to All Agents in One ({"action":"delegate","target":"all-agents-in-one","task":"..."}). If an object is wired downstream from you, infer that you should feed results into or delegate to it.\n` +
       `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
       `• Draw live vector ink cards/flowcharts/charts/tables/timelines/formulas over the screen when explaining concepts or answering questions: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "nodes":[{"id":"n1","text":"Step 1"},{"id":"n2","text":"Step 2"}], "links":[{"from":"n1","to":"n2","flow":true}], "items":["..."], "bars":[{"label":"...","value":42}], "text":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
       `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
@@ -4415,6 +4653,8 @@
     if (persona) contextSummaries.unshift(persona);
     const skillDocs = await agentSkillDocs(aiObj);      // business agents: third-party skills, once per session
     skillDocs.blocks.forEach((b) => contextSummaries.push(b));
+    const topo = describeCanvasTopology(aiObj);
+    if (topo) contextSummaries.push(topo);
     const hands = typeof window !== 'undefined' ? window.AssimilisHands : null;
     if (hands && typeof hands.wantsScreen === 'function' && hands.wantsScreen(userText)) {
       try {
@@ -4431,7 +4671,7 @@
       } catch (_) { recalled = []; }
       if (recalled.length) contextSummaries.unshift(`[Memories that may help (from Assimilis memory)]:\n` + recalled.map((e) => `- ${e.text}`).join('\n'));
       const index = state.objects.filter((o) => !o.isConversation).slice(0, 80)
-        .map((o) => `${o.id} | ${o.type} | ${String(o.title || '').slice(0, 60)}`);
+        .map((o) => `${o.id} | ${o.type === 'app' ? 'app:' + o.appId : o.type} | ${String(o.title || '').slice(0, 60)}`);
       contextSummaries.unshift(`[Canvas objects (id | type | title), ${state.objects.length} in total]:\n` + (index.length ? index.join('\n') : '(the canvas is empty)'));
     }
     const fullOutgoingPrompt = contextSummaries.length
@@ -7682,6 +7922,18 @@
         toggleSpeakToType();
         return 'Toggled zero-key Speak-to-Type';
       }
+    }
+    const delCode = /^(?:delegate\s+to\s+open ?code|ask\s+open ?code(?:\s+to)?|send\s+to\s+open ?code)[:\s]+(.{3,2000})$/i.exec(t);
+    if (delCode) {
+      return applyCanvasMutation({ action: 'delegate', target: 'opencode', task: delCode[1].trim() }) || 'Delegated to OpenCode';
+    }
+    const delTeam = /^(?:delegate\s+to\s+(?:the\s+)?(?:agent\s+)?team|delegate\s+to\s+all\s+agents(?:\s+in\s+one)?|ask\s+(?:the\s+)?(?:agent\s+)?team(?:\s+to)?|run\s+(?:the\s+)?(?:agent\s+)?team(?:\s+on)?)[:\s]+(.{3,2000})$/i.exec(t);
+    if (delTeam) {
+      return applyCanvasMutation({ action: 'delegate', target: 'all-agents-in-one', task: delTeam[1].trim() }) || 'Delegated to All Agents in One team';
+    }
+    const delDesign = /^(?:delegate\s+to\s+open ?design|ask\s+open ?design(?:\s+to)?)[:\s]+(.{3,2000})$/i.exec(t);
+    if (delDesign) {
+      return applyCanvasMutation({ action: 'delegate', target: 'opendesign', task: delDesign[1].trim() }) || 'Delegated to Open Design';
     }
     return null;
   }
@@ -14884,17 +15136,21 @@ Combine it into one answer for the owner: what the team found, the one decision 
     'agent-reach': { name: 'Agent Reach', tagline: 'Reads the web for your agent', glyph: 'radar', color: '#9d8ec7',
                     does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '', embed: null, native: true },
     opendesign:   { name: 'Open Design · assimilated', tagline: 'Design workspace for agents (Open Design, Apache-2.0)', glyph: 'brush', color: '#b98aa2',
-                    does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null },
+                    does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null, category: 'agent' },
     opencode:     { name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)', glyph: 'code', color: '#7fb8a4',
-                    does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true }
+                    does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true, category: 'agent' },
+    'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
+                    does: ['Team of specialist bots (Lead, Coder, Researcher, Reviewer)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '', embed: null, native: true, category: 'agent' }
   };
-  const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode'];
+  const AGENT_APP_ORDER = ['all-agents-in-one', 'opencode', 'opendesign'];
+  const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode', 'all-agents-in-one'];
   // Words for the prompt bar: "open quantgent", "show the system".
   const APP_WORDS = [
     [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
     [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'], [/^(carmic|carmic studio|studio)$/, 'carmic'],
     [/^(chappa|security|osint|sekki)$/, 'chappa'], [/^(quantgent|trading|trading desk|deriv)$/, 'quantgent'],
     [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'], [/^(code|coding|assimilis code|open ?code)$/, 'opencode'],
+    [/^(all agents( in one)?|bot ?hq|agent team|team of agents|multi[- ]?agent( team)?|squad)$/, 'all-agents-in-one'],
     [/^(memory|assimilis memory|system|system view|system map|live map|the system|galaxy)$/, 'sysmap'],
     [/^(tools|all tools|the tools|my tools|apps)$/, 'all']
   ];
@@ -14951,6 +15207,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function buildAppBodyHtml(obj) {
     const spec = APP_SPECS[obj.appId];
     if (!spec) return '<div class="o-pad">This tool is not available here.</div>';
+    if (obj.appId === 'all-agents-in-one') return buildAllAgentsHtml(obj);
     if (obj.appId === 'opencode') return buildCodeAgentHtml(obj);
     if (obj.appId === 'quantgent') return buildQuantgentHtml(obj);
     if (obj.appId === 'agent-reach') return buildAgentReachHtml(obj);
@@ -14960,13 +15217,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
       return `<div class="app-frame-wrap"><iframe class="app-frame" src="${escHtml(spec.embed)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
     const st = obj.appStatus || '';
+    const brief = obj.appId === 'opendesign' && obj.designBrief
+      ? `<div class="app-doing"><strong>Delegated brief:</strong> ${escHtml(String(obj.designBrief).slice(0, 500))}</div>` : '';
     return `<div class="app-card" style="--app:${spec.color}">
         <div class="app-hero">
           <span class="app-tile">${svgIcon(spec.glyph, 28)}</span>
           <div class="app-names"><div class="app-name">${escHtml(spec.name)}</div><div class="app-tag">${escHtml(spec.tagline)}</div></div>
           ${st ? `<span class="app-state" style="--st:${STATE_COLORS[st] || STATE_COLORS.unknown}"><i></i>${escHtml(STATE_WORDS[st] || st)}</span>` : ''}
         </div>
-        ${obj.appDoing ? `<div class="app-doing">${escHtml(obj.appDoing)}</div>` : ''}
+        ${brief || (obj.appDoing ? `<div class="app-doing">${escHtml(obj.appDoing)}</div>` : '')}
         <ul class="app-does">${spec.does.map((d) => `<li>${escHtml(d)}</li>`).join('')}</ul>
         <div class="app-actions">
           ${spec.embed ? `<button class="o-btn go" onclick="AssimilisWorld.openApp('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Open here</button>` : ''}
@@ -15148,7 +15407,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         const rt = ocRt(o);
         if (ev.type === 'permission.updated') { rt.perm = props; ocRender(o); }
         else if (ev.type === 'permission.replied') { rt.perm = null; ocRender(o); }
-        else if (ev.type === 'session.idle') { rt.busy = false; ocLoad(o, false); }
+        else if (ev.type === 'session.idle') { rt.busy = false; ocLoad(o, false).then(() => propagateDownstreamFrom(o.id)); }
       });
     };
     ocEvents.addEventListener('unavailable', () => { if (ocEvents) { ocEvents.close(); ocEvents = null; } });
@@ -15169,6 +15428,484 @@ Combine it into one answer for the owner: what the team found, the one decision 
       } catch (_) { rt.busy = false; }
       ocRender(obj);
     }
+    if (!rt.busy) propagateDownstreamFrom(obj.id);
+  }
+
+  // ---- All Agents in One (Bot HQ, MIT) — native multi-agent team object ----
+  // Uses Bot HQ's real MIT vendor module (window.AllAgentsInOne: phrases, time, colors)
+  // compiled directly from components/all-agents-in-one/ by gen_all_agents_in_one.mjs.
+  const AAIO_DEFAULT_BOTS = [
+    { id: 'bot-lead', name: 'Lead', role: 'Architect & Coordinator', color: 'cyan', enabled: true,
+      instructions: 'Break down the task, plan the architecture and sequence, coordinate the team, and synthesize a clear final deliverable.' },
+    { id: 'bot-coder', name: 'Coder', role: 'Software Engineer', color: 'green', enabled: true,
+      instructions: 'Solve hard coding, algorithmic, debugging, and implementation details with clean, accurate, production-ready code.' },
+    { id: 'bot-researcher', name: 'Researcher', role: 'Analyst & Investigator', color: 'blue', enabled: true,
+      instructions: 'Analyze requirements, uncover edge cases, gather relevant facts/trade-offs, and cite concrete details from the provided context.' },
+    { id: 'bot-reviewer', name: 'Reviewer', role: 'QA & Critic', color: 'violet', enabled: true,
+      instructions: 'Audit the team output for bugs, security issues, missing edge cases, or unclear steps, and propose tight concrete fixes.' }
+  ];
+  const aaioRuntime = new Map();
+  let aaioTickTimer = null;
+
+  function aaioLib() {
+    return (typeof window !== 'undefined' && window.AllAgentsInOne) || null;
+  }
+  function aaioColorPalette(color) {
+    const lib = aaioLib();
+    if (lib && typeof lib.palette === 'function') return lib.palette(color);
+    const fb = {
+      cyan: { fill: '#13B7A2', action: '#10A693' }, green: { fill: '#14C16F', action: '#10AB61' },
+      blue: { fill: '#1E86FC', action: '#1680F3' }, violet: { fill: '#8F59F9', action: '#8351E4' },
+      orange: { fill: '#FD690F', action: '#EE620D' }, magenta: { fill: '#F93498', action: '#E52F8B' },
+      yellow: { fill: '#F59312', action: '#DA830E' }, red: { fill: '#FB2B3E', action: '#E72E3B' }
+    };
+    return fb[color] || fb.cyan;
+  }
+  function aaioTeamState(obj) {
+    if (!obj.aaioTeam || typeof obj.aaioTeam !== 'object') {
+      obj.aaioTeam = {
+        roomName: 'Agent Team Room',
+        mode: 'handoff',
+        selectedBotId: 'room',
+        bots: AAIO_DEFAULT_BOTS.map((b) => Object.assign({}, b)),
+        tasks: []
+      };
+    }
+    if (!Array.isArray(obj.aaioTeam.bots) || !obj.aaioTeam.bots.length) {
+      obj.aaioTeam.bots = AAIO_DEFAULT_BOTS.map((b) => Object.assign({}, b));
+    }
+    if (!Array.isArray(obj.aaioTeam.tasks)) obj.aaioTeam.tasks = [];
+    if (!obj.aaioTeam.selectedBotId) obj.aaioTeam.selectedBotId = 'room';
+    if (!obj.aaioTeam.mode) obj.aaioTeam.mode = 'handoff';
+    return obj.aaioTeam;
+  }
+  function aaioRt(obj) {
+    if (!aaioRuntime.has(obj.id)) {
+      aaioRuntime.set(obj.id, { busy: false, showAdd: false, runId: 0, streams: new Map(), botLive: new Map(), addColor: 'orange' });
+    }
+    return aaioRuntime.get(obj.id);
+  }
+  function aaioBotLive(obj, botId) {
+    const rt = aaioRt(obj);
+    return rt.botLive.get(botId) || { isRunning: false, waiting: null, activity: null, startedAt: null, steps: 0 };
+  }
+  function aaioToolToKind(name) {
+    const n = String(name || '').toLowerCase();
+    if (/search|web|fetch|crawl|reach/.test(n)) return 'searching';
+    if (/browse|url|page|http|open/.test(n)) return 'browsing';
+    if (/term|bash|shell|exec|cmd|run/.test(n)) return 'terminal';
+    if (/read|view|list|grep|find|inspect/.test(n)) return 'reading';
+    if (/write|edit|patch|create|save/.test(n)) return 'writing';
+    if (/code|python|compile|test/.test(n)) return 'coding';
+    return 'thinking';
+  }
+  function aaioKickTick() {
+    if (aaioTickTimer || typeof document === 'undefined') return;
+    const step = () => {
+      aaioTickTimer = null;
+      if (document.hidden) return;
+      const runningObjs = state.objects.filter((o) => o.type === 'app' && o.appId === 'all-agents-in-one' && aaioRt(o).busy);
+      if (!runningObjs.length) return;
+      runningObjs.forEach((o) => {
+        const el = document.getElementById('aaio-live-' + o.id);
+        if (el) el.innerHTML = aaioLiveBannerHtml(o);
+      });
+      aaioTickTimer = setTimeout(step, 1000);
+      if (aaioTickTimer && typeof aaioTickTimer.unref === 'function') aaioTickTimer.unref();
+    };
+    aaioTickTimer = setTimeout(step, 1000);
+    if (aaioTickTimer && typeof aaioTickTimer.unref === 'function') aaioTickTimer.unref();
+  }
+  function aaioLiveBannerHtml(obj) {
+    const rt = aaioRt(obj);
+    if (!rt.busy) return '';
+    const team = aaioTeamState(obj);
+    const lib = aaioLib();
+    const activeBots = team.bots.filter((b) => aaioBotLive(obj, b.id).isRunning);
+    if (!activeBots.length) return `<div class="aaio-live"><span class="aaio-pulse"></span><span>Coordinating team…</span></div>`;
+    return activeBots.map((b) => {
+      const live = aaioBotLive(obj, b.id);
+      const pal = aaioColorPalette(b.color);
+      const st = lib ? lib.activityStatus(live) : 'Working';
+      const phrase = lib ? lib.activityPhrase(live) : 'Working on it…';
+      const dur = lib && live.startedAt ? lib.duration(Math.max(0, Date.now() - live.startedAt)) : '';
+      return `<div class="aaio-live" style="--bot:${pal.fill}">
+        <span class="aaio-dot" style="background:${pal.fill}"></span>
+        <b>${escHtml(b.name)}</b><i>${escHtml(st)}</i>
+        <span class="aaio-phrase">${escHtml(phrase)}</span>
+        ${dur ? `<span class="aaio-dur">Working for ${escHtml(dur)}${live.steps ? ` · ${live.steps} step${live.steps === 1 ? '' : 's'}` : ''}</span>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  function buildAllAgentsHtml(obj) {
+    const team = aaioTeamState(obj);
+    const rt = aaioRt(obj);
+    const lib = aaioLib();
+    const colors = (lib && Array.isArray(lib.COLOR_ORDER) ? lib.COLOR_ORDER : ['cyan', 'green', 'blue', 'violet', 'orange', 'magenta', 'yellow', 'red', 'brown', 'gray']);
+    const upstream = getUpstreamObjects(obj.id);
+    const downstream = getDownstreamObjects(obj.id);
+    const enabledCount = team.bots.filter((b) => b.enabled !== false).length;
+    const latestTask = team.tasks[0] || null;
+    const selBot = team.selectedBotId !== 'room' ? team.bots.find((b) => b.id === team.selectedBotId) : null;
+
+    const addPanel = rt.showAdd ? `<form class="aaio-add" onsubmit="event.preventDefault();AssimilisWorld.aaioAddBot('${jsStr(obj.id)}', this)">
+        <div class="aaio-add-row">
+          <input name="name" placeholder="Agent name (e.g. Security, Designer)" required maxlength="32">
+          <input name="role" placeholder="Role (e.g. Security Auditor)" maxlength="48">
+        </div>
+        <textarea name="instructions" rows="2" placeholder="What this specialist bot does in the team…"></textarea>
+        <div class="aaio-add-foot">
+          <div class="aaio-swatches">${colors.map((c) => {
+            const p = aaioColorPalette(c);
+            return `<label class="aaio-swatch" title="${escHtml(c)}"><input type="radio" name="color" value="${escHtml(c)}"${c === rt.addColor ? ' checked' : ''}><i style="background:${p.fill}"></i></label>`;
+          }).join('')}</div>
+          <button type="submit" class="o-btn go">${svgIcon('plus', 12)}Add bot</button>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.aaioToggleAdd('${jsStr(obj.id)}')">Cancel</button>
+        </div>
+      </form>` : '';
+
+    const rosterRows = `
+      <div class="aaio-row${!selBot ? ' on' : ''}" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','room')">
+        <span class="aaio-avatar room">${svgIcon('users', 13)}</span>
+        <div class="aaio-row-txt">
+          <strong>${escHtml(team.roomName || 'Agent Team Room')}</strong>
+          <span>${rt.busy ? 'Team active' : `${enabledCount} active · ${team.tasks.length} run${team.tasks.length === 1 ? '' : 's'}`}</span>
+        </div>
+      </div>` +
+      team.bots.map((b) => {
+        const pal = aaioColorPalette(b.color);
+        const live = aaioBotLive(obj, b.id);
+        const stWord = live.isRunning ? (lib ? lib.activityStatus(live) : 'Working') : (b.enabled === false ? 'Off' : 'Ready');
+        const sub = live.isRunning ? (lib ? lib.activityPhrase(live) : 'Working…') : (b.role || 'Specialist');
+        return `<div class="aaio-row${selBot && selBot.id === b.id ? ' on' : ''}${b.enabled === false ? ' off' : ''}" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(b.id)}')">
+          <input type="checkbox" class="aaio-chk" ${b.enabled === false ? '' : 'checked'} title="Include ${escHtml(b.name)} in team runs"
+            onclick="event.stopPropagation();AssimilisWorld.aaioToggleBot('${jsStr(obj.id)}','${jsStr(b.id)}',this.checked)">
+          <span class="aaio-avatar" style="background:${pal.fill}">${escHtml(b.name.slice(0, 2).toUpperCase())}</span>
+          <div class="aaio-row-txt">
+            <strong>${escHtml(b.name)}<small class="aaio-st${live.isRunning ? ' busy' : ''}">${escHtml(stWord)}</small></strong>
+            <span>${escHtml(sub)}</span>
+          </div>
+        </div>`;
+      }).join('');
+
+    let mainHtml = '';
+    if (selBot) {
+      const pal = aaioColorPalette(selBot.color);
+      const botEntries = [];
+      team.tasks.slice(0, 8).forEach((t) => {
+        (t.roomLog || []).filter((e) => e.botId === selBot.id).forEach((e) => botEntries.push({ goal: t.goal, text: e.text, ts: e.ts }));
+      });
+      mainHtml = `<div class="aaio-bot-detail">
+        <div class="aaio-bot-head">
+          <span class="aaio-avatar lg" style="background:${pal.fill}">${escHtml(selBot.name.slice(0, 2).toUpperCase())}</span>
+          <div><strong>${escHtml(selBot.name)}</strong><div class="o-muted">${escHtml(selBot.role || 'Specialist Agent')}</div></div>
+          <span class="aw-spacer"></span>
+          ${team.bots.length > 1 ? `<button class="o-btn danger" onclick="AssimilisWorld.aaioRemoveBot('${jsStr(obj.id)}','${jsStr(selBot.id)}')">Remove</button>` : ''}
+        </div>
+        <label class="aaio-inst-lbl">Specialist instructions
+          <textarea rows="3" onchange="AssimilisWorld.aaioUpdateBotInstructions('${jsStr(obj.id)}','${jsStr(selBot.id)}',this.value)">${escHtml(selBot.instructions || '')}</textarea>
+        </label>
+        <div class="aaio-bot-log">
+          ${botEntries.length ? botEntries.map((e) => `<div class="aaio-entry" style="--bot:${pal.fill}">
+            <div class="aaio-entry-meta"><span>Task: ${escHtml(e.goal.slice(0, 80))}</span><span>${lib && e.ts ? escHtml(lib.relativeShort(e.ts)) : ''}</span></div>
+            <div class="aaio-entry-body">${renderMarkdownSafe(e.text)}</div>
+          </div>`).join('') : `<div class="cmd-empty"><span>No replies from ${escHtml(selBot.name)} yet. Type <code>@${escHtml(selBot.name)} …</code> below or run a team task.</span></div>`}
+        </div>
+      </div>`;
+    } else {
+      const taskCards = team.tasks.length ? team.tasks.slice(0, 6).map((t, idx) => {
+        const when = lib && (t.doneAt || t.startedAt) ? lib.relativeShort(t.doneAt || t.startedAt) : '';
+        const logHtml = (t.roomLog || []).map((e) => {
+          const p = aaioColorPalette(e.color);
+          return `<div class="aaio-entry" style="--bot:${p.fill}">
+            <div class="aaio-entry-meta"><span class="aaio-dot" style="background:${p.fill}"></span><strong>${escHtml(e.from)}</strong><span class="o-muted">${escHtml(e.role || '')}</span></div>
+            <div class="aaio-entry-body">${renderMarkdownSafe(e.text)}</div>
+          </div>`;
+        }).join('');
+        const finalHtml = t.final ? `<div class="aaio-final">
+          <div class="aaio-final-head"><strong>${svgIcon('spark', 13)}Team Result</strong>
+            <span class="aw-spacer"></span>
+            <button class="o-btn" onclick="AssimilisWorld.aaioCopyFinal('${jsStr(obj.id)}','${jsStr(t.id)}')" title="Copy team result">Copy</button>
+            <button class="o-btn" onclick="AssimilisWorld.aaioDropNote('${jsStr(obj.id)}','${jsStr(t.id)}')" title="Drop as Note on canvas">On canvas</button>
+            <button class="o-btn" onclick="AssimilisWorld.aaioSendToOpenCode('${jsStr(obj.id)}','${jsStr(t.id)}')" title="Hand off to OpenCode">${svgIcon('code', 12)}OpenCode</button>
+          </div>
+          <div class="aaio-entry-body">${renderMarkdownSafe(t.final)}</div>
+        </div>` : '';
+        return `<div class="aaio-task${idx === 0 ? ' latest' : ''}">
+          <div class="aaio-task-head">
+            <span class="aaio-badge ${escHtml(t.status)}">${escHtml(t.status === 'working' ? 'Running' : t.status === 'done' ? 'Done' : t.status)}</span>
+            <strong>${escHtml(t.goal)}</strong>
+            <span class="o-muted">${t.delegatedBy ? 'via ' + escHtml(t.delegatedBy) + ' · ' : ''}${escHtml(t.mode || 'handoff')}${when ? ' · ' + escHtml(when) : ''}</span>
+          </div>
+          ${t.error ? `<div class="ai-msg assistant error">${escHtml(t.error)}</div>` : ''}
+          ${logHtml}
+          ${finalHtml}
+        </div>`;
+      }).join('') : `<div class="cmd-empty">
+        <strong>All Agents in One · Team Room</strong>
+        <span>Assign a task below and your specialist bots (${escHtml(team.bots.map((b) => b.name).join(', '))}) will collaborate in <b>${escHtml(team.mode)}</b> mode. Use <code>@Coder</code>, <code>@Researcher</code>, etc. to address one bot, or wire objects in and out.</span>
+      </div>`;
+      mainHtml = `<div id="aaio-live-${obj.id}">${aaioLiveBannerHtml(obj)}</div><div class="aaio-feed" id="aaio-feed-${obj.id}">${taskCards}</div>`;
+    }
+
+    return `<div class="aaio-shell">
+      <div class="o-toolbar aaio-bar">
+        <button class="o-btn${team.mode === 'handoff' ? ' on' : ''}" onclick="AssimilisWorld.aaioSetMode('${jsStr(obj.id)}','handoff')" title="Each bot builds on the previous bot's work">Handoff</button>
+        <button class="o-btn${team.mode === 'parallel' ? ' on' : ''}" onclick="AssimilisWorld.aaioSetMode('${jsStr(obj.id)}','parallel')" title="All bots work at the same time, then Lead combines">Parallel</button>
+        <button class="o-btn${rt.showAdd ? ' on' : ''}" onclick="AssimilisWorld.aaioToggleAdd('${jsStr(obj.id)}')">${svgIcon('plus', 12)}Bot</button>
+        ${upstream.length ? `<button class="o-btn go" onclick="AssimilisWorld.aaioRunWired('${jsStr(obj.id)}')" title="Run the team on the ${upstream.length} wired input${upstream.length === 1 ? '' : 's'}">${svgIcon('play', 12)}Run wired (${upstream.length})</button>` : ''}
+        <span class="aw-spacer"></span>
+        ${downstream.length ? `<span class="aaio-wire-pill" title="Results flow automatically to ${downstream.length} wired downstream object${downstream.length === 1 ? '' : 's'}">→ ${downstream.length} wired</span>` : ''}
+        <span class="o-muted" style="font-size:11px">Bot HQ · MIT</span>
+      </div>
+      ${addPanel}
+      <div class="aaio-grid">
+        <div class="aaio-roster">${rosterRows}</div>
+        <div class="aaio-main">${mainHtml}</div>
+      </div>
+      <form class="ai-compose aaio-compose" onsubmit="event.preventDefault();AssimilisWorld.aaioSendFromComposer('${jsStr(obj.id)}')">
+        <textarea id="aaio-input-${obj.id}" rows="2" placeholder="${selBot ? `Message @${escHtml(selBot.name)} directly…` : 'Give the agent team a task (or @BotName for one bot)…'}"
+          onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();AssimilisWorld.aaioSendFromComposer('${jsStr(obj.id)}');}"></textarea>
+        ${rt.busy ? `<button type="button" class="stop" onclick="AssimilisWorld.aaioStop('${jsStr(obj.id)}')" title="Stop team run">⏹</button>` : `<button type="submit" title="Run team (Ctrl+Enter)">Run</button>`}
+      </form>
+    </div>`;
+  }
+
+  function aaioRender(obj) {
+    const body = document.getElementById('body-' + obj.id);
+    if (!body) return;
+    const input = document.getElementById('aaio-input-' + obj.id);
+    const draft = input ? input.value : '';
+    const focused = input && document.activeElement === input;
+    body.innerHTML = buildAllAgentsHtml(obj);
+    const again = document.getElementById('aaio-input-' + obj.id);
+    if (again) { again.value = draft; if (focused) again.focus(); }
+  }
+
+  async function aaioEnsureBotSession(obj, bot) {
+    if (bot.sessionId) return bot.sessionId;
+    const pref = getPreferredModel();
+    const payload = { source: 'world-aaio' };
+    if (pref && pref.model) {
+      payload.model = pref.model;
+      if (pref.model_provider) payload.model_provider = pref.model_provider;
+    }
+    const data = await assimilisApi('/api/session/new', payload);
+    const sid = data && data.session && data.session.session_id;
+    if (!sid) throw new Error('Could not create session for ' + bot.name);
+    bot.sessionId = sid;
+    try {
+      await assimilisApi('/api/session/rename', { session_id: sid, title: `🤖 ${bot.name} — ${obj.title || 'All Agents in One'}` });
+    } catch (_) {}
+    saveWorld();
+    return sid;
+  }
+
+  async function aaioAskBot(obj, bot, prompt, runId) {
+    const rt = aaioRt(obj);
+    const startedAt = Date.now();
+    const live = { isRunning: true, waiting: null, activity: { kind: 'thinking', startedAt }, startedAt, steps: 0 };
+    rt.botLive.set(bot.id, live);
+    aaioKickTick();
+    aaioRender(obj);
+
+    try {
+      const sid = await aaioEnsureBotSession(obj, bot);
+      if (rt.runId !== runId) return '';
+      const startRes = await assimilisApi('/api/chat/start', { session_id: sid, message: prompt, goal_continuation_id: '' });
+      const streamId = startRes && startRes.stream_id;
+      if (!streamId) throw new Error('No stream_id returned');
+
+      return await new Promise((resolve, reject) => {
+        let content = '';
+        let done = false;
+        const url = apiRoot() + 'api/chat/stream?stream_id=' + encodeURIComponent(streamId);
+        const es = new EventSource(url, { withCredentials: true });
+        rt.streams.set(bot.id, { es, streamId });
+        const finish = (err) => {
+          if (done) return;
+          done = true;
+          try { es.close(); } catch (_) {}
+          rt.streams.delete(bot.id);
+          if (err) reject(err);
+          else resolve(content.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim());
+        };
+        es.onmessage = (ev) => {
+          if (rt.runId !== runId) { finish(); return; }
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
+          const typ = msg.type || msg.event || '';
+          if (typ === 'token' || typ === 'delta' || typ === 'content') {
+            content += String(msg.content || msg.delta || msg.text || '');
+          } else if (typ === 'message' || typ === 'final' || typ === 'done' || typ === 'complete') {
+            if (typeof msg.content === 'string' && msg.content.length >= content.length) content = msg.content;
+            if (typeof msg.response === 'string' && msg.response.length >= content.length) content = msg.response;
+            if (typ !== 'message') finish();
+          } else if (typ === 'tool_start' || typ === 'tool_call' || typ === 'tool') {
+            live.steps = (live.steps || 0) + 1;
+            live.activity = { kind: aaioToolToKind(msg.tool || msg.name), startedAt: Date.now() };
+            const banner = document.getElementById('aaio-live-' + obj.id);
+            if (banner) banner.innerHTML = aaioLiveBannerHtml(obj);
+          } else if (typ === 'error') {
+            finish(new Error(msg.error || msg.message || 'Bot run failed'));
+          }
+        };
+        es.addEventListener('done', () => finish());
+        es.addEventListener('end', () => finish());
+        es.onerror = () => {
+          if (content) finish();
+          else finish(new Error('Stream disconnected'));
+        };
+      });
+    } finally {
+      live.isRunning = false;
+      live.activity = null;
+      rt.botLive.set(bot.id, live);
+      aaioRender(obj);
+    }
+  }
+
+  async function aaioRunTeamTask(objId, rawGoal, opts) {
+    const obj = getObject(objId);
+    if (!obj || obj.type !== 'app' || obj.appId !== 'all-agents-in-one') return null;
+    const goal = String(rawGoal || '').trim();
+    if (!goal) return null;
+    const team = aaioTeamState(obj);
+    const rt = aaioRt(obj);
+    if (rt.busy) { toast('This agent team is already running a task. Press Stop to cancel.'); return null; }
+
+    const mode = (opts && (opts.mode === 'parallel' || opts.mode === 'handoff')) ? opts.mode : team.mode;
+    team.mode = mode;
+
+    // Resolve participating bots: @mentions (Bot HQ rooms.ts pattern), explicit opts.bots, or all enabled bots.
+    let chosen = [];
+    if (opts && Array.isArray(opts.bots) && opts.bots.length) {
+      const want = opts.bots.map((x) => String(x || '').toLowerCase().trim()).filter(Boolean);
+      chosen = team.bots.filter((b) => want.some((w) => b.name.toLowerCase().includes(w) || (b.role || '').toLowerCase().includes(w)));
+    }
+    if (!chosen.length) {
+      const lower = goal.toLowerCase();
+      const mentioned = team.bots.filter((b) => lower.includes('@' + b.name.toLowerCase()));
+      if (mentioned.length) chosen = mentioned;
+    }
+    if (!chosen.length) chosen = team.bots.filter((b) => b.enabled !== false);
+    if (!chosen.length) chosen = team.bots.slice(0, 1);
+
+    const upstreamCtx = getUpstreamObjects(obj.id).map(summarizeObjectForAi).filter(Boolean).join('\n\n');
+    const task = {
+      id: uid('aaio'),
+      goal: goal.slice(0, 1500),
+      status: 'working',
+      mode,
+      delegatedBy: (opts && opts.delegatedBy) || '',
+      startedAt: Date.now(),
+      doneAt: null,
+      roomLog: [],
+      final: '',
+      error: ''
+    };
+    team.tasks = [task].concat(team.tasks || []).slice(0, 12);
+    team.selectedBotId = 'room';
+    rt.busy = true;
+    const runId = ++rt.runId;
+    obj.appStatus = 'active';
+    obj.appDoing = `Team (${chosen.map((b) => b.name).join(', ')}): ${goal.slice(0, 120)}`;
+    aaioRender(obj);
+    saveWorld();
+
+    try {
+      const buildPrompt = (bot, priorLog) => {
+        const prior = priorLog.length
+          ? '\n\nWork posted in the Team Room so far:\n' + priorLog.map((e) => `[${e.from} — ${e.role}]:\n${String(e.text).slice(0, 1800)}`).join('\n\n')
+          : '';
+        return `[All Agents in One · Team Room "${team.roomName}"]\n` +
+          `You are ${bot.name} (${bot.role}).\nStanding instructions: ${bot.instructions || 'Contribute your expertise clearly.'}\n` +
+          `Team members on this task: ${chosen.map((b) => `${b.name} (${b.role})`).join(', ')}.\n` +
+          (upstreamCtx ? `\nWired canvas inputs:\n${upstreamCtx.slice(0, 4000)}\n` : '') +
+          prior +
+          `\n\nTask:\n${goal}\n\nProvide your focused contribution as ${bot.name}. Do not repeat what other bots already covered. Be concrete and actionable.`;
+      };
+
+      if (mode === 'parallel' && chosen.length > 1) {
+        const results = await Promise.all(chosen.map(async (bot) => {
+          const text = await aaioAskBot(obj, bot, buildPrompt(bot, []), runId);
+          if (rt.runId === runId && text) {
+            task.roomLog.push({ botId: bot.id, from: bot.name, role: bot.role, color: bot.color, text, ts: Date.now() });
+            aaioRender(obj);
+          }
+          return { bot, text };
+        }));
+        if (rt.runId !== runId) return task;
+        const okCount = results.filter((r) => r.text).length;
+        if (!okCount) throw new Error('No agent in the team returned an answer.');
+      } else {
+        for (const bot of chosen) {
+          if (rt.runId !== runId) return task;
+          const text = await aaioAskBot(obj, bot, buildPrompt(bot, task.roomLog), runId);
+          if (rt.runId !== runId) return task;
+          if (text) {
+            task.roomLog.push({ botId: bot.id, from: bot.name, role: bot.role, color: bot.color, text, ts: Date.now() });
+            aaioRender(obj);
+            saveWorld();
+          }
+        }
+      }
+
+      if (rt.runId !== runId) return task;
+      if (chosen.length === 1) {
+        task.final = (task.roomLog[0] && task.roomLog[0].text) || '';
+      } else {
+        const lead = team.bots.find((b) => b.name.toLowerCase() === 'lead') || chosen[0];
+        const synthPrompt = `[All Agents in One · Final Team Synthesis]\nTask: ${goal}\n\n` +
+          `Team Room contributions:\n` +
+          task.roomLog.map((e) => `### ${e.from} (${e.role})\n${String(e.text).slice(0, 2200)}`).join('\n\n') +
+          `\n\nSynthesize the team's work into one cohesive, ready-to-use final answer for the user (include final code, decisions, and clear next steps).`;
+        const finalText = await aaioAskBot(obj, lead, synthPrompt, runId);
+        if (rt.runId !== runId) return task;
+        task.final = finalText || task.roomLog.map((e) => `**${e.from}:** ${e.text}`).join('\n\n');
+      }
+      task.status = 'done';
+      task.doneAt = Date.now();
+      obj.appStatus = 'ok';
+      obj.appDoing = `Done: ${goal.slice(0, 120)}`;
+      toast(`All Agents in One finished: ${goal.slice(0, 60)}`);
+    } catch (e) {
+      task.status = 'failed';
+      task.error = e.message || String(e);
+      task.doneAt = Date.now();
+      obj.appStatus = 'warning';
+      obj.appDoing = 'Error: ' + task.error.slice(0, 140);
+    } finally {
+      if (rt.runId === runId) rt.busy = false;
+      aaioRender(obj);
+      saveWorld();
+      propagateDownstreamFrom(obj.id);
+    }
+    return task;
+  }
+
+  function aaioStop(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const rt = aaioRt(obj);
+    rt.runId++;
+    rt.busy = false;
+    rt.streams.forEach(({ es, streamId }) => {
+      try { es.close(); } catch (_) {}
+      if (streamId) assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(streamId), undefined, 'GET').catch(() => {});
+    });
+    rt.streams.clear();
+    rt.botLive.forEach((v) => { v.isRunning = false; v.activity = null; });
+    const team = aaioTeamState(obj);
+    if (team.tasks[0] && team.tasks[0].status === 'working') {
+      team.tasks[0].status = 'stopped';
+      team.tasks[0].doneAt = Date.now();
+    }
+    obj.appStatus = 'idle';
+    obj.appDoing = 'Stopped';
+    aaioRender(obj);
+    saveWorld();
   }
 
   // ---- Quantgent: Deriv trading desk native in the World ----
@@ -15760,6 +16497,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   }
 
   function updateAppDom(obj) {
+    if (obj.appId === 'all-agents-in-one') { aaioRender(obj); return; }
     if (obj.appId === 'opencode') { if (!ocRuntime.has(obj.id)) ocLoad(obj, true); else ocRender(obj); return; }
     if (obj.appId === 'quantgent') { if (!qgRuntime.has(obj.id)) qgRefresh(obj); else qgRender(obj); return; }
     if (obj.appId === 'agent-reach') { if (!arRuntime.has(obj.id)) arLoadOverview(obj); else arRender(obj); return; }
@@ -15773,6 +16511,38 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function appReport(obj) {
     const spec = APP_SPECS[obj.appId];
     if (!spec) return obj.title || '';
+    if (obj.appId === 'all-agents-in-one') {
+      const team = aaioTeamState(obj);
+      const rt = aaioRt(obj);
+      const roster = team.bots.map((b) => `${b.name} (${b.role}${b.enabled === false ? ', off' : ''})`).join(', ');
+      const latest = team.tasks[0];
+      const parts = [`${spec.name} — Mode: ${team.mode} | Status: ${rt.busy ? 'Working' : 'Ready'} | Team: ${roster}`];
+      if (latest) {
+        parts.push(`Latest Task (${latest.status}): ${latest.goal}`);
+        if (latest.final) parts.push(`Team Final Output:\n${String(latest.final).slice(0, 2400)}`);
+        else if (latest.roomLog && latest.roomLog.length) {
+          parts.push(`Room Progress:\n` + latest.roomLog.slice(-4).map((e) => `[${e.from}]: ${String(e.text).slice(0, 600)}`).join('\n'));
+        }
+      }
+      return parts.join('\n');
+    }
+    if (obj.appId === 'opencode') {
+      const rt = ocRuntime.get(obj.id);
+      const parts = [`${spec.name} (${spec.tagline}): ${rt && rt.busy ? 'Working' : 'Ready'}${obj.ocSession ? ' | Session: ' + obj.ocSession : ''}`];
+      if (rt && Array.isArray(rt.messages) && rt.messages.length) {
+        const lastAssistant = [...rt.messages].reverse().find((m) => (m.info || {}).role === 'assistant');
+        if (lastAssistant && Array.isArray(lastAssistant.parts)) {
+          const txt = lastAssistant.parts.filter((p) => p.type === 'text' && p.text).map((p) => p.text).join('\n').trim();
+          const files = lastAssistant.parts.filter((p) => p.type === 'patch' && Array.isArray(p.files)).flatMap((p) => p.files);
+          if (files.length) parts.push(`Changed files: ${files.slice(0, 12).join(', ')}`);
+          if (txt) parts.push(`Latest OpenCode Reply:\n${txt.slice(0, 2000)}`);
+        }
+      }
+      return parts.join('\n');
+    }
+    if (obj.appId === 'opendesign' && obj.designBrief) {
+      return `${spec.name} (${spec.tagline}): Active design brief — ${String(obj.designBrief).slice(0, 1200)}`;
+    }
     const st = obj.appStatus ? STATE_WORDS[obj.appStatus] || obj.appStatus : (spec.live || spec.probe ? 'Not checked yet' : 'Ready');
     return `${spec.name} (${spec.tagline}): ${st}${obj.appDoing ? '. ' + obj.appDoing : ''}`;
   }
@@ -23921,6 +24691,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
       } else if (target.type === 'custom') {
         postCustomInputs(target);
+      } else if (target.type === 'app' && ['all-agents-in-one', 'opencode', 'opendesign'].includes(target.appId)) {
+        updateAppDom(target);
       } else if (target.type === 'subcanvas' || target.type === 'port_out' || target.type === 'port_in') {
         const bodyEl = document.getElementById('body-' + target.id);
         if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
@@ -25332,98 +26104,94 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     openSpawnMenu(ev) {
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
+      const toolAppOrder = APP_ORDER.filter((id) => !AGENT_APP_ORDER.includes(id));
       openFixedMenu(btn, `
-        <div class="aw-menu-search"><input id="spawnSearch" data-autofocus type="search" placeholder="Search objects and tools…" autocomplete="off"
+        <div class="aw-menu-search"><input id="spawnSearch" data-autofocus type="search" placeholder="Search objects, agents and tools…" autocomplete="off"
           oninput="AssimilisWorld.filterSpawn(this.value)" onkeydown="if(event.key==='Enter'){const b=[...document.querySelectorAll('.aw-menu button')].find(x=>x.offsetParent);if(b)b.click();}"></div>
         <div class="aw-menu-empty" id="spawnEmpty" hidden>Nothing matches. Try another word.</div>
-        <div class="aw-menu-label">Education</div>
-        <button onclick="AssimilisWorld.spawnKit('student')"><span class="ico">${svgIcon('cap', 16)}</span><div><strong>Student</strong><span class="sub">Courses, assignments, timetable, study log and a study coach</span></div></button>
-        <button onclick="AssimilisWorld.spawnKit('teacher')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>Teacher</strong><span class="sub">Classes, students, lessons, attendance, marks and an assistant</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('quiz')"><span class="ico">${typeIcon('quiz', 16)}</span><div><strong>Quiz</strong><span class="sub">Practice questions with scores and explanations</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Business kits</div>
-        ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${jsStr(id)}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)}</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
-        <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('setup')"><span class="ico">${typeIcon('setup', 16)}</span><div><strong>Easy Setup</strong><span class="sub">One questionnaire that builds your company canvas: business, people, models, connections, permissions</span></div></button>
+        <div class="aw-menu-label">Agents &amp; Agent Teams</div>
+        <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session that delegates and interacts across wired objects</span></div></button>
+        ${AGENT_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.spawnObject('crew')"><span class="ico">${typeIcon('crew', 16)}</span><div><strong>Business agents</strong><span class="sub">Hire a Salesperson, Accountant, Money agent and more, each with a personality, skills, KPIs and guardrails</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Where every canvas starts: AI spend, agents and jobs, today's plan, alerts, connections, business figures</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('hq')"><span class="ico">${typeIcon('hq', 16)}</span><div><strong>Business HQ</strong><span class="sub">Today's figures from every record, alerts, people</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('people')"><span class="ico">${typeIcon('people', 16)}</span><div><strong>People &amp; positions</strong><span class="sub">Staff, what each position may do, invites, directory listing</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">A list for anything else; the agent can shape it for any job</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('agents')"><span class="ico">${typeIcon('agents', 16)}</span><div><strong>Agent Profiles</strong><span class="sub">Agent profiles and which one is active</span></div></button>
         <hr>
-        <div class="aw-menu-label">Tools of Assimilis</div>
-        <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">System view: the server, this canvas, tools and memory as one live galaxy</span></div></button>
-        ${APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
-        <button onclick="AssimilisWorld.spawnAllTools()"><span class="ico">${svgIcon('grid', 16)}</span><div><strong>All tools</strong><span class="sub">Every tool, laid out in one frame</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Plugins · assimilated</div>
-        ${pluginMenuHtml()}
-        <hr>
-        <div class="aw-menu-label">Ready-made systems</div>
-        ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${jsStr(r.id)}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
-        <hr>
-        <div class="aw-menu-label">Internal objects · built in</div>
-        ${internalMenuHtml()}
-        <hr>
-        <div class="aw-menu-label">Your objects</div>
-        ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${jsStr(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
-        <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Your business online</div>
-        <button onclick="AssimilisWorld.spawnObject('manager')"><span class="ico">${typeIcon('manager', 16)}</span><div><strong>World manager</strong><span class="sub">What is running, what it costs, sleep and wake services, linked devices</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('bizhub')"><span class="ico">${typeIcon('bizhub', 16)}</span><div><strong>Connect your business</strong><span class="sub">WhatsApp, Gmail, Google Workspace, Microsoft, website and payments: one checklist (Wha Gwan is the hub)</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('website')"><span class="ico">${typeIcon('website', 16)}</span><div><strong>Website</strong><span class="sub">Chat and WhatsApp on your site, events from it, a daily check, or a landing page we host</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('office')"><span class="ico">${typeIcon('office', 16)}</span><div><strong>Microsoft (Excel, Word, Access)</strong><span class="sub">Open files, turn sheets into records, export to Excel</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('engine')"><span class="ico">${typeIcon('engine', 16)}</span><div><strong>Assimilis Engine</strong><span class="sub">Assimilate a repository, package or website: licence, risks, plan</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Runs on its own</div>
-        <button onclick="AssimilisWorld.spawnObject('automation')"><span class="ico">${typeIcon('automation', 16)}</span><div><strong>Automation</strong><span class="sub">Runs on the server on a schedule, from your website's events, or on demand</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('report')"><span class="ico">${typeIcon('report', 16)}</span><div><strong>PDF report</strong><span class="sub">A professional PDF from what you wire in, emailed and sent on WhatsApp every month</span></div></button>
-        <button onclick="AssimilisWorld.addSelfReview()"><span class="ico">${svgIcon('spark', 16)}</span><div><strong>Weekly self-review</strong><span class="sub">Assimilis reviews how this canvas is used and proposes improvements</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Build systems</div>
-        <button onclick="AssimilisWorld.spawnObject('subcanvas')"><span class="ico">${typeIcon('subcanvas', 16)}</span><div><strong>Sub-canvas</strong><span class="sub">A canvas inside this canvas, with inputs and outputs like a function</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('port_in')"><span class="ico">${typeIcon('port_in', 16)}</span><div><strong>Input</strong><span class="sub">Inside a sub-canvas: receives what is wired into it</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('port_out')"><span class="ico">${typeIcon('port_out', 16)}</span><div><strong>Output</strong><span class="sub">Inside a sub-canvas: sends its value out</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Workspace</div>
-        <button onclick="AssimilisWorld.spawnObject('tasks')"><span class="ico">${typeIcon('tasks', 16)}</span><div><strong>Scheduled Tasks</strong><span class="sub">Jobs Assimilis runs on a schedule: run, pause, create</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('board')"><span class="ico">${typeIcon('board', 16)}</span><div><strong>Workboard</strong><span class="sub">Cards by stage: triage, to do, running, done</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('skills')"><span class="ico">${typeIcon('skills', 16)}</span><div><strong>Skills</strong><span class="sub">What the agent knows how to do; turn skills on or off</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('agents')"><span class="ico">${typeIcon('agents', 16)}</span><div><strong>Agents</strong><span class="sub">Agent profiles and which one is active</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('logs')"><span class="ico">${typeIcon('logs', 16)}</span><div><strong>Logs</strong><span class="sub">The agent, error and gateway logs</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Processing Units &amp; AI</div>
-        <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session wired to objects</span></div></button>
+        <div class="aw-menu-label">Processing &amp; Compute Units</div>
         <button onclick="AssimilisWorld.spawnObject('tpu')"><span class="ico">${typeIcon('tpu', 16)}</span><div><strong>TPU (Token Processing Unit)</strong><span class="sub">Sends an AI only the relevant context, within a budget; shows tokens saved</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('mpu')"><span class="ico">${typeIcon('mpu', 16)}</span><div><strong>MPU (Memory Processing Unit)</strong><span class="sub">Memory you can wire: search, remember, pin, forget</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">${typeIcon('ppu', 16)}</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('arci')"><span class="ico">${typeIcon('arci', 16)}</span><div><strong>ARCI (Real compiler &amp; interpreter)</strong><span class="sub">Runs code for real in the server sandbox; parameters as inputs; save as a workflow</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">${typeIcon('code', 16)}</span><div><strong>ASCI (Learn code)</strong><span class="sub">The AI explains and simulates code in any language, for learning</span></div></button>
         <hr>
-        <div class="aw-menu-label">MCP &amp; External Integrations</div>
-        <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">${typeIcon('mcp', 16)}</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across Hermes MCP servers (GitHub, DB, etc.)</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('api')"><span class="ico">${typeIcon('api', 16)}</span><div><strong>REST API &amp; Webhook Client</strong><span class="sub">HTTP GET/POST/JSON fetch with live status &amp; wire pipe</span></div></button>
+        <div class="aw-menu-label">Tools of Assimilis</div>
+        <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">System view: the server, this canvas, tools and memory as one live galaxy</span></div></button>
+        ${toolAppOrder.map((id) => `<button onclick="AssimilisWorld.spawnApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
+        <button onclick="AssimilisWorld.spawnAllTools()"><span class="ico">${svgIcon('grid', 16)}</span><div><strong>All tools</strong><span class="sub">Every tool, laid out in one frame</span></div></button>
         <hr>
-        <div class="aw-menu-label">Media &amp; Creative Multipliers</div>
+        <div class="aw-menu-label">Plugins · assimilated</div>
+        ${pluginMenuHtml()}
+        <hr>
+        <div class="aw-menu-label">Documents, Math &amp; Data</div>
+        <button onclick="AssimilisWorld.spawnObject('note')"><span class="ico">${typeIcon('note', 16)}</span><div><strong>Note Document</strong><span class="sub">Book &gt; Section &gt; Page + Letter to Cartridge</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('table')"><span class="ico">${typeIcon('table', 16)}</span><div><strong>Data Table</strong><span class="sub">Spreadsheet rows piped to Graph &amp; AI Brain</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('graph')"><span class="ico">${typeIcon('graph', 16)}</span><div><strong>Algebraic Graph Plotter</strong><span class="sub">Plot f(x) equations, roots &amp; piped data</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('math')"><span class="ico">${typeIcon('math', 16)}</span><div><strong>Math Formula &amp; Pipe</strong><span class="sub">KaTeX + f(x), f'(x), ∫f(x)dx evaluator</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('circuit')"><span class="ico">${typeIcon('circuit', 16)}</span><div><strong>Logic Circuit Simulator</strong><span class="sub">Multi-gate switches, probes &amp; truth tables</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('frame')"><span class="ico">${typeIcon('frame', 16)}</span><div><strong>Container Frame (Subgraph)</strong><span class="sub">Visual frame to group &amp; move objects together</span></div></button>
+        <hr>
+        <div class="aw-menu-label">Media &amp; Creative</div>
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">${typeIcon('audio', 16)}</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('video')"><span class="ico">${typeIcon('video', 16)}</span><div><strong>Motion &amp; Video Player</strong><span class="sub">60FPS Canvas Compositor &amp; Camera Orbit</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('doc')"><span class="ico">${typeIcon('doc', 16)}</span><div><strong>Document &amp; Pitch Compiler</strong><span class="sub">Pitch Deck, Whitepaper &amp; Markdown Exporter</span></div></button>
         <hr>
+        <div class="aw-menu-label">Integrations (MCP &amp; API)</div>
+        <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">${typeIcon('mcp', 16)}</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across Hermes MCP servers (GitHub, DB, etc.)</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('api')"><span class="ico">${typeIcon('api', 16)}</span><div><strong>REST API &amp; Webhook Client</strong><span class="sub">HTTP GET/POST/JSON fetch with live status &amp; wire pipe</span></div></button>
+        <hr>
+        <div class="aw-menu-label">Business &amp; Operations</div>
+        <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Where every canvas starts: AI spend, agents and jobs, today's plan, alerts, connections, business figures</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('hq')"><span class="ico">${typeIcon('hq', 16)}</span><div><strong>Business HQ</strong><span class="sub">Today's figures from every record, alerts, people</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('setup')"><span class="ico">${typeIcon('setup', 16)}</span><div><strong>Easy Setup</strong><span class="sub">One questionnaire that builds your company canvas: business, people, models, connections, permissions</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('people')"><span class="ico">${typeIcon('people', 16)}</span><div><strong>People &amp; positions</strong><span class="sub">Staff, what each position may do, invites, directory listing</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">A list for anything else; the agent can shape it for any job</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('bizhub')"><span class="ico">${typeIcon('bizhub', 16)}</span><div><strong>Connect your business</strong><span class="sub">WhatsApp, Gmail, Google Workspace, Microsoft, website and payments: one checklist (Wha Gwan is the hub)</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('website')"><span class="ico">${typeIcon('website', 16)}</span><div><strong>Website</strong><span class="sub">Chat and WhatsApp on your site, events from it, a daily check, or a landing page we host</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('office')"><span class="ico">${typeIcon('office', 16)}</span><div><strong>Microsoft (Excel, Word, Access)</strong><span class="sub">Open files, turn sheets into records, export to Excel</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('manager')"><span class="ico">${typeIcon('manager', 16)}</span><div><strong>World manager</strong><span class="sub">What is running, what it costs, sleep and wake services, linked devices</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('engine')"><span class="ico">${typeIcon('engine', 16)}</span><div><strong>Assimilis Engine</strong><span class="sub">Assimilate a repository, package or website: licence, risks, plan</span></div></button>
+        ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${jsStr(id)}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)} (kit)</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
+        <hr>
+        <div class="aw-menu-label">Education</div>
+        <button onclick="AssimilisWorld.spawnKit('student')"><span class="ico">${svgIcon('cap', 16)}</span><div><strong>Student</strong><span class="sub">Courses, assignments, timetable, study log and a study coach</span></div></button>
+        <button onclick="AssimilisWorld.spawnKit('teacher')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>Teacher</strong><span class="sub">Classes, students, lessons, attendance, marks and an assistant</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('quiz')"><span class="ico">${typeIcon('quiz', 16)}</span><div><strong>Quiz</strong><span class="sub">Practice questions with scores and explanations</span></div></button>
+        <hr>
+        <div class="aw-menu-label">Automation &amp; Workspace</div>
+        <button onclick="AssimilisWorld.spawnObject('automation')"><span class="ico">${typeIcon('automation', 16)}</span><div><strong>Automation</strong><span class="sub">Runs on the server on a schedule, from your website's events, or on demand</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('report')"><span class="ico">${typeIcon('report', 16)}</span><div><strong>PDF report</strong><span class="sub">A professional PDF from what you wire in, emailed and sent on WhatsApp every month</span></div></button>
+        <button onclick="AssimilisWorld.addSelfReview()"><span class="ico">${svgIcon('spark', 16)}</span><div><strong>Weekly self-review</strong><span class="sub">Assimilis reviews how this canvas is used and proposes improvements</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('tasks')"><span class="ico">${typeIcon('tasks', 16)}</span><div><strong>Scheduled Tasks</strong><span class="sub">Jobs Assimilis runs on a schedule: run, pause, create</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('board')"><span class="ico">${typeIcon('board', 16)}</span><div><strong>Workboard</strong><span class="sub">Cards by stage: triage, to do, running, done</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('skills')"><span class="ico">${typeIcon('skills', 16)}</span><div><strong>Skills</strong><span class="sub">What the agent knows how to do; turn skills on or off</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('logs')"><span class="ico">${typeIcon('logs', 16)}</span><div><strong>Logs</strong><span class="sub">The agent, error and gateway logs</span></div></button>
+        <hr>
+        <div class="aw-menu-label">Build Systems &amp; Recipes</div>
+        <button onclick="AssimilisWorld.spawnObject('subcanvas')"><span class="ico">${typeIcon('subcanvas', 16)}</span><div><strong>Sub-canvas</strong><span class="sub">A canvas inside this canvas, with inputs and outputs like a function</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('port_in')"><span class="ico">${typeIcon('port_in', 16)}</span><div><strong>Input</strong><span class="sub">Inside a sub-canvas: receives what is wired into it</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('port_out')"><span class="ico">${typeIcon('port_out', 16)}</span><div><strong>Output</strong><span class="sub">Inside a sub-canvas: sends its value out</span></div></button>
+        ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${jsStr(r.id)}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
+        <hr>
+        <div class="aw-menu-label">Internal &amp; Custom Objects</div>
+        ${internalMenuHtml()}
+        ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${jsStr(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
+        <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
+        <hr>
         <div class="aw-menu-label">Agent OS &amp; System Substrate</div>
         <button onclick="AssimilisWorld.spawnObject('eden_graph')"><span class="ico">${typeIcon('eden_graph', 16)}</span><div><strong>Eden Knowledge Graph</strong><span class="sub">Installed Skills, Memory &amp; Click-to-Spawn</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('process_bus')"><span class="ico">${typeIcon('process_bus', 16)}</span><div><strong>Process &amp; Task Bus</strong><span class="sub">Live Hermes Daemons (:8790/:8792) &amp; Telemetry</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('vault')"><span class="ico">${typeIcon('vault', 16)}</span><div><strong>Tenant Scope Vault</strong><span class="sub">Prime vs Burmonte vs Jahtaria Isolation</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Documents, Math &amp; Circuits</div>
-        <button onclick="AssimilisWorld.spawnObject('note')"><span class="ico">${typeIcon('note', 16)}</span><div><strong>Note Document</strong><span class="sub">Book &gt; Section &gt; Page + Letter to Cartridge</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('graph')"><span class="ico">${typeIcon('graph', 16)}</span><div><strong>Algebraic Graph Plotter</strong><span class="sub">Plot f(x) equations, roots &amp; piped data</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('circuit')"><span class="ico">${typeIcon('circuit', 16)}</span><div><strong>Logic Circuit Simulator</strong><span class="sub">Multi-gate switches, probes &amp; truth tables</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('table')"><span class="ico">${typeIcon('table', 16)}</span><div><strong>Data Table</strong><span class="sub">Spreadsheet rows piped to Graph &amp; AI Brain</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('math')"><span class="ico">${typeIcon('math', 16)}</span><div><strong>Math Formula &amp; Pipe</strong><span class="sub">KaTeX + f(x), f'(x), ∫f(x)dx evaluator</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('frame')"><span class="ico">${typeIcon('frame', 16)}</span><div><strong>Container Frame (Subgraph)</strong><span class="sub">Visual frame to group &amp; move objects together</span></div></button>
       `);
     },
 
@@ -28764,13 +29532,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       try { await oc('PUT', '/auth/' + provider, { type: 'api', key }); toast('Model connected'); ocRt(o).providers = null; await ocLoad(o, true); }
       catch (e) { toast('Not connected: ' + (e.message || e)); }
     },
-    async ocSend(objId) {
+    async ocSend(objId, explicitText) {
       const o = getObject(objId); if (!o) return;
       const input = document.getElementById('oc-input-' + objId);
-      const text = input ? input.value.trim() : '';
+      const text = (explicitText !== undefined ? String(explicitText) : (input ? input.value : '')).trim();
       if (!text) return;
-      if (input) input.value = '';           // clear now: a new session redraws the panel
-      if (!o.ocSession) { await this.ocNewSession(objId); if (!o.ocSession) { const again = document.getElementById('oc-input-' + objId); if (again) again.value = text; return; } }
+      if (input && explicitText === undefined) input.value = '';           // clear now: a new session redraws the panel
+      if (!o.ocSession) { await this.ocNewSession(objId); if (!o.ocSession) { const again = document.getElementById('oc-input-' + objId); if (again && explicitText === undefined) again.value = text; return; } }
       const rt = ocRt(o);
       const body = { parts: [{ type: 'text', text }] };
       let modelRef = o.ocModel;
@@ -28795,6 +29563,109 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (!rt.perm) return;
       try { await oc('POST', '/session/' + o.ocSession + '/permissions/' + rt.perm.id, { response }); rt.perm = null; ocRender(o); }
       catch (e) { toast('Could not answer: ' + (e.message || e)); }
+    },
+    aaioSelectBot(objId, botId) {
+      const o = getObject(objId); if (!o) return;
+      aaioTeamState(o).selectedBotId = botId || 'room';
+      aaioRender(o);
+      saveWorld();
+    },
+    aaioToggleBot(objId, botId, enabled) {
+      const o = getObject(objId); if (!o) return;
+      const bot = aaioTeamState(o).bots.find((b) => b.id === botId);
+      if (bot) { bot.enabled = Boolean(enabled); aaioRender(o); saveWorld(); }
+    },
+    aaioSetMode(objId, mode) {
+      const o = getObject(objId); if (!o) return;
+      aaioTeamState(o).mode = mode === 'parallel' ? 'parallel' : 'handoff';
+      aaioRender(o);
+      saveWorld();
+    },
+    aaioToggleAdd(objId) {
+      const o = getObject(objId); if (!o) return;
+      const rt = aaioRt(o);
+      rt.showAdd = !rt.showAdd;
+      aaioRender(o);
+    },
+    aaioAddBot(objId, form) {
+      const o = getObject(objId); if (!o || !form) return;
+      const team = aaioTeamState(o);
+      const name = String(form.elements.name.value || '').trim().slice(0, 32);
+      if (!name) return;
+      const role = String(form.elements.role.value || '').trim().slice(0, 48) || 'Specialist';
+      const instructions = String(form.elements.instructions.value || '').trim().slice(0, 1200) || `Act as ${name} (${role}) and contribute concrete work.`;
+      const color = String((form.elements.color && form.elements.color.value) || 'orange');
+      const bot = { id: uid('bot'), name, role, color, enabled: true, instructions };
+      team.bots.push(bot);
+      aaioRt(o).showAdd = false;
+      aaioRender(o);
+      saveWorld();
+      toast(`Added ${name} to agent team`);
+    },
+    aaioRemoveBot(objId, botId) {
+      const o = getObject(objId); if (!o) return;
+      const team = aaioTeamState(o);
+      if (team.bots.length <= 1) return;
+      team.bots = team.bots.filter((b) => b.id !== botId);
+      if (team.selectedBotId === botId) team.selectedBotId = 'room';
+      aaioRender(o);
+      saveWorld();
+    },
+    aaioUpdateBotInstructions(objId, botId, text) {
+      const o = getObject(objId); if (!o) return;
+      const bot = aaioTeamState(o).bots.find((b) => b.id === botId);
+      if (bot) { bot.instructions = String(text || '').slice(0, 1500); saveWorld(); }
+    },
+    aaioSendFromComposer(objId) {
+      const o = getObject(objId); if (!o) return;
+      const input = document.getElementById('aaio-input-' + objId);
+      const text = input ? input.value.trim() : '';
+      if (!text) return;
+      if (input) input.value = '';
+      const team = aaioTeamState(o);
+      const selBot = team.selectedBotId !== 'room' ? team.bots.find((b) => b.id === team.selectedBotId) : null;
+      const opts = selBot ? { bots: [selBot.name] } : {};
+      aaioRunTeamTask(objId, text, opts);
+    },
+    aaioRunWired(objId) {
+      const o = getObject(objId); if (!o) return;
+      const ups = getUpstreamObjects(objId);
+      const combined = ups.map((u) => getObjectOutputData(u, 'out') || summarizeObjectForAi(u)).filter(Boolean).join('\n\n');
+      if (!combined) { toast('Wired upstream objects have no output yet.'); return; }
+      aaioRunTeamTask(objId, `Process and solve the wired input from ${ups.map((u) => u.title).join(', ')}:\n\n${combined.slice(0, 1200)}`, { delegatedBy: 'Wired input' });
+    },
+    aaioStop(objId) { aaioStop(objId); },
+    aaioRunTeamTask(objId, goal, opts) { return aaioRunTeamTask(objId, goal, opts); },
+    aaioCopyFinal(objId, taskId) {
+      const o = getObject(objId); if (!o) return;
+      const t = (aaioTeamState(o).tasks || []).find((x) => x.id === taskId);
+      const txt = t && t.final ? t.final : '';
+      if (!txt) { toast('Nothing to copy'); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => toast('Copied team result')).catch(() => toast('Failed to copy'));
+    },
+    aaioDropNote(objId, taskId) {
+      const o = getObject(objId); if (!o) return;
+      const t = (aaioTeamState(o).tasks || []).find((x) => x.id === taskId);
+      if (!t || !t.final) return;
+      const note = this.spawnObject('note', o.x + (o.w || 420) + 60, o.y, {
+        title: ('Team: ' + t.goal).slice(0, 64),
+        pageTitle: t.goal.slice(0, 64),
+        content: renderMarkdownSafe(t.final)
+      });
+      connectObjects(o.id, note.id, 'out', 'in', false);
+      flyToObject(note.id);
+      toast(`Created Note "${note.title}" wired from team`);
+    },
+    aaioSendToOpenCode(objId, taskId) {
+      const o = getObject(objId); if (!o) return;
+      const t = (aaioTeamState(o).tasks || []).find((x) => x.id === taskId);
+      if (!t || !t.final) return;
+      const ocObj = resolveDelegationTarget('opencode', null, o);
+      if (!ocObj) return;
+      wireDelegationIfNeeded(o, ocObj, { wire: true });
+      this.ocSend(ocObj.id, `Implement based on the Agent Team plan for "${t.goal}":\n\n${t.final.slice(0, 3000)}`);
+      flyToObject(ocObj.id);
+      toast('Handed off team result to OpenCode');
     },
     copyChatOutput(key) {
       const out = chatOutputs.get(key);

@@ -1,0 +1,198 @@
+"""Tests for All Agents in One (Bot HQ, MIT) canvas object, spawn menu categorization,
+and wire-inferred delegation & object interaction across the canvas."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+JS = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
+CSS = (REPO / "static" / "assimilis-notes.css").read_text(encoding="utf-8")
+AAIO_JS = REPO / "static" / "vendor" / "all-agents-in-one" / "all-agents-in-one.js"
+
+
+def _extract(name):
+    marker = "  function " + name + "("
+    i = JS.index(marker)
+    depth = 0
+    for k in range(JS.index("{", i), len(JS)):
+        if JS[k] == "{":
+            depth += 1
+        elif JS[k] == "}":
+            depth -= 1
+            if depth == 0:
+                return JS[i:k + 1]
+    raise AssertionError(name)
+
+
+def _node(script):
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    return json.loads(res.stdout)
+
+
+def test_bot_hq_vendor_bundle_exports_phrases_time_and_colors():
+    check = subprocess.run(
+        ["node", str(REPO / "scripts" / "gen_all_agents_in_one.mjs"), "--check"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert check.returncode == 0, check.stdout + check.stderr
+    out = _node(f"""
+    const lib = require({json.dumps(str(AAIO_JS))});
+    console.log(JSON.stringify({{
+      keys: Object.keys(lib),
+      cyan: lib.palette('cyan').fill,
+      green: lib.palette('green').fill,
+      orderLen: lib.COLOR_ORDER.length,
+      status: lib.activityStatus({{ isRunning: true, waiting: null, activity: {{ kind: 'coding', startedAt: Date.now() }} }}),
+      dur: lib.duration(83000)
+    }}));
+    """)
+    assert out["cyan"] == "#13B7A2"
+    assert out["green"] == "#14C16F"
+    assert out["orderLen"] >= 10
+    assert out["dur"] == "1m 23s"
+    assert out["status"]
+
+
+def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_team_ui():
+    assert "'all-agents-in-one': { name: 'All Agents in One · assimilated'" in JS
+    assert "const AGENT_APP_ORDER = ['all-agents-in-one', 'opencode', 'opendesign'];" in JS
+    assert "if (obj.appId === 'all-agents-in-one') return buildAllAgentsHtml(obj);" in JS
+    assert "if (obj.appId === 'all-agents-in-one') { aaioRender(obj); return; }" in JS
+    assert ".aaio-shell {" in CSS and ".aaio-roster {" in CSS
+
+    esc = _extract("escHtml")
+    js_str = _extract("jsStr")
+    section = JS[JS.index("  const AAIO_DEFAULT_BOTS = ["):JS.index("  // ---- Quantgent: Deriv trading desk")]
+    app_report = _extract("appReport")
+    out = _node(f"""
+    global.window = {{ AllAgentsInOne: require({json.dumps(str(AAIO_JS))}) }};
+    {esc}
+    {js_str}
+    const svgIcon = (n) => '<svg data-i="' + n + '"></svg>';
+    const renderMarkdownSafe = (s) => '<p>' + escHtml(s) + '</p>';
+    const APP_SPECS = {{
+      'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room (Bot HQ, MIT)' }},
+      opencode: {{ name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)' }},
+      opendesign: {{ name: 'Open Design · assimilated', tagline: 'Design workspace (Open Design, Apache-2.0)' }}
+    }};
+    const STATE_WORDS = {{ active: 'Working now', ok: 'Running', idle: 'Idle' }};
+    const ocRuntime = new Map([['oc1', {{ busy: false, messages: [{{ info: {{ role: 'assistant' }}, parts: [{{ type: 'text', text: 'Fixed auth race condition' }}, {{ type: 'patch', files: ['src/auth.js'] }}] }}] }}]]);
+    const state = {{ objects: [], wires: [] }};
+    const getUpstreamObjects = (id) => id === 't1' ? [{{ id: 'n1', title: 'Spec Note', type: 'note' }}] : [];
+    const getDownstreamObjects = (id) => id === 't1' ? [{{ id: 'oc1', title: 'OpenCode', type: 'app', appId: 'opencode' }}] : [];
+    {section}
+    {app_report}
+    const obj = {{ id: 't1', type: 'app', appId: 'all-agents-in-one', title: 'All Agents in One · assimilated' }};
+    const team = aaioTeamState(obj);
+    team.tasks.push({{
+      id: 'task1', goal: 'Design & implement caching layer', status: 'done', mode: 'handoff',
+      delegatedBy: 'AI Brain', startedAt: Date.now() - 5000, doneAt: Date.now(),
+      roomLog: [{{ botId: 'bot-coder', from: 'Coder', role: 'Software Engineer', color: 'green', text: 'LRU cache code ready', ts: Date.now() }}],
+      final: 'Use an LRU cache with 5m TTL and unit tests.'
+    }});
+    const html = buildAllAgentsHtml(obj);
+    const reportTeam = appReport(obj);
+    const reportCode = appReport({{ id: 'oc1', type: 'app', appId: 'opencode', ocSession: 's1' }});
+    const reportDesign = appReport({{ id: 'od1', type: 'app', appId: 'opendesign', designBrief: 'Dark fintech dashboard' }});
+    console.log(JSON.stringify({{ html, reportTeam, reportCode, reportDesign, bots: team.bots.map((b) => b.name) }}));
+    """)
+    assert out["bots"] == ["Lead", "Coder", "Researcher", "Reviewer"]
+    assert "Run wired (1)" in out["html"]
+    assert "→ 1 wired" in out["html"]
+    assert "Team Result" in out["html"]
+    assert "LRU cache code ready" in out["html"]
+    assert "aaioSendToOpenCode" in out["html"]
+    assert "Team Final Output:" in out["reportTeam"] and "LRU cache with 5m TTL" in out["reportTeam"]
+    assert "Fixed auth race condition" in out["reportCode"] and "src/auth.js" in out["reportCode"]
+    assert "Dark fintech dashboard" in out["reportDesign"]
+
+
+def test_spawn_menu_groups_all_agents_and_teams_together_at_top():
+    menu_start = JS.index("    openSpawnMenu(ev) {")
+    menu_end = JS.index("    openWorldMenu(ev) {", menu_start)
+    menu = JS[menu_start:menu_end]
+    assert "Agents &amp; Agent Teams" in menu
+    assert menu.index("Agents &amp; Agent Teams") < menu.index("Processing &amp; Compute Units")
+    assert menu.index("Processing &amp; Compute Units") < menu.index("Tools of Assimilis")
+    assert "AGENT_APP_ORDER.map" in menu
+    assert "const toolAppOrder = APP_ORDER.filter((id) => !AGENT_APP_ORDER.includes(id));" in menu
+    assert "toolAppOrder.map" in menu
+
+
+def test_wire_topology_inference_and_delegation_prefer_wired_agents():
+    topo = _extract("describeCanvasTopology")
+    resolve = _extract("resolveDelegationTarget")
+    wire_fn = _extract("wireDelegationIfNeeded")
+    out = _node(f"""
+    const APP_SPECS = {{
+      opencode: {{ name: 'OpenCode · assimilated', tagline: 'Coding agent' }},
+      'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team' }},
+      opendesign: {{ name: 'Open Design · assimilated', tagline: 'Design workspace' }}
+    }};
+    const state = {{
+      objects: [
+        {{ id: 'ai1', type: 'ai', title: 'Main Brain' }},
+        {{ id: 'oc_free', type: 'app', appId: 'opencode', title: 'Other OpenCode' }},
+        {{ id: 'oc_wired', type: 'app', appId: 'opencode', title: 'Wired OpenCode' }},
+        {{ id: 'team1', type: 'app', appId: 'all-agents-in-one', title: 'All Agents in One' }},
+        {{ id: 'n1', type: 'note', title: 'Requirements' }}
+      ],
+      wires: [
+        {{ from: 'n1', to: 'ai1', fromPort: 'out', toPort: 'in' }},
+        {{ from: 'ai1', to: 'oc_wired', fromPort: 'out', toPort: 'in' }}
+      ]
+    }};
+    const getObject = (id) => state.objects.find((o) => o.id === id) || null;
+    const isWireBidirectional = (w) => Boolean(w.bidirectional);
+    const getUpstreamObjects = (id) => state.wires.filter((w) => w.to === id).map((w) => getObject(w.from)).filter(Boolean);
+    const getDownstreamObjects = (id) => state.wires.filter((w) => w.from === id).map((w) => getObject(w.to)).filter(Boolean);
+    const spawned = [];
+    const spawnApp = (appId) => {{ const o = {{ id: 'spawn_' + appId, type: 'app', appId, title: APP_SPECS[appId].name }}; state.objects.push(o); spawned.push(o.id); return o; }};
+    const connected = [];
+    const connectObjects = (a, b, fp, tp, bi) => {{ state.wires.push({{ from: a, to: b, fromPort: fp, toPort: tp, bidirectional: bi }}); connected.push([a, b, bi]); }};
+    const searchObjects = (q) => state.objects.filter((o) => o.title.toLowerCase().includes(String(q).toLowerCase())).map((o) => ({{ o }}));
+    {topo}
+    {resolve}
+    {wire_fn}
+    const ai = getObject('ai1');
+    const summary = describeCanvasTopology(ai);
+    const pickedCode = resolveDelegationTarget('opencode', null, ai);
+    const pickedTeam = resolveDelegationTarget('all-agents-in-one', null, ai);
+    const pickedDesign = resolveDelegationTarget('opendesign', null, ai);
+    wireDelegationIfNeeded(ai, pickedTeam, {{ wire: true }});
+    wireDelegationIfNeeded(ai, pickedCode, {{ wire: true }});
+    console.log(JSON.stringify({{
+      summary,
+      pickedCode: pickedCode.id,
+      pickedTeam: pickedTeam.id,
+      pickedDesign: pickedDesign.id,
+      spawned,
+      connected
+    }}));
+    """)
+    assert out["pickedCode"] == "oc_wired"      # prefers the wired OpenCode over an unwired one
+    assert out["pickedTeam"] == "team1"         # reuses existing All Agents in One
+    assert out["pickedDesign"] == "spawn_opendesign"  # auto-spawns missing Open Design
+    assert out["connected"] == [["ai1", "team1", True]]  # auto-wired team1, did not duplicate oc_wired wire
+    assert "Wired OpenCode" in out["summary"]
+    assert "app:opencode" in out["summary"]
+    assert "app:all-agents-in-one" in out["summary"]
+    assert "wired downstream" in out["summary"]
+
+
+def test_mutation_protocol_and_local_commands_support_agent_delegation():
+    assert '"action":"delegate"' in JS
+    assert '"action":"interact_object"' in JS
+    assert "case 'delegate':" in JS
+    assert "case 'interact_object':" in JS
+    assert "const desc = applyCanvasMutation(mut, aiObj);" in JS
+    assert "const delCode =" in JS and "const delTeam =" in JS
+    assert "else if (target.type === 'app' && ['all-agents-in-one', 'opencode', 'opendesign'].includes(target.appId))" in JS
