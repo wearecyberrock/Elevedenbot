@@ -105,7 +105,7 @@ test('assimilis-core preserves geometry exports, audio-reactive ripples, and HUD
   assert.match(coreJs, /if \(a\.box && a\.box\.width > 0 && a\.box\.height > 0\)/);
 });
 
-test('notes.html, service_worker.js, sw.js load vendor/roamies before assimilis-jarvis at 0.48.75 with MIT notices', () => {
+test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.00 with MIT notices', () => {
   const html = read('notes.html');
   const sw1 = read('service_worker.js');
   const sw2 = read('sw.js');
@@ -115,26 +115,37 @@ test('notes.html, service_worker.js, sw.js load vendor/roamies before assimilis-
   assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', 'LICENSE')));
   assert.match(fs.readFileSync(path.join(root, 'NOTICE.md'), 'utf8'), /clean-r-2/);
 
-  for (const mod of ['sfx.js', 'voice-out.js', 'markdown.js', 'companion-ui.js']) {
-    assert.match(html, new RegExp(`vendor/roamies/${mod}\\?v=0\\.48\\.75`));
-    assert.match(sw1, new RegExp(`vendor/roamies/${mod}\\?v=0\\.48\\.75`));
-    assert.match(sw2, new RegExp(`vendor/roamies/${mod}\\?v=0\\.48\\.75`));
-    assert.ok(html.indexOf(`vendor/roamies/${mod}?v=0.48.75`) < html.indexOf('assimilis-jarvis.js?v=0.48.75'));
+  const roamieMods = [
+    'sfx.js', 'voice-out.js', 'markdown.js', 'core.js', 'glass.js', 'jarvis-look.js',
+    'pen.js', 'agent-tools.js', 'agent.js', '10-dither.js', 'ink3d.js', 'world.js',
+    'ink.js', 'companion-ui.js',
+  ];
+  let prevHtmlIdx = -1;
+  for (const mod of roamieMods) {
+    assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', mod)), `missing vendor/roamies/${mod}`);
+    const needle = `vendor/roamies/${mod}?v=0.49.00`;
+    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.00`));
+    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.00`));
+    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.00`));
+    const idx = html.indexOf(needle);
+    assert.ok(idx > prevHtmlIdx, `${mod} out of dependency order in notes.html`);
+    prevHtmlIdx = idx;
+    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.00'));
   }
 
-  assert.match(html, /assimilis-core\.js\?v=0\.48\.75/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.48\.75/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.48\.75/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.48.75') < html.indexOf('assimilis-jarvis.js?v=0.48.75'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.48.75') < html.indexOf('assimilis-notes.js?v=0.48.75'));
+  assert.match(html, /assimilis-core\.js\?v=0\.49\.00/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.00/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.49\.00/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.49.00') < html.indexOf('assimilis-jarvis.js?v=0.49.00'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.00') < html.indexOf('assimilis-notes.js?v=0.49.00'));
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.48\.75/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.48\.75/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.48\.75/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.48\.75/);
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.00/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.00/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.00/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.00/);
 });
 
-test('coreSay handles system/account in Core without colliding with Memory node, and submitCommand keeps ordering', () => {
+test('coreSay handles system/account and Clean GUI declutter commands without colliding with Memory node', () => {
   const js = read('assimilis-notes.js');
   const sayStart = js.indexOf('  const CORE_SAY = ');
   const sayEnd = js.indexOf('  // ---- Promises: kept on the server');
@@ -154,6 +165,7 @@ test('coreSay handles system/account in Core without colliding with Memory node,
     coreOpenSpecial: (k) => { calls.push(['special', k]); return 'Showing ' + k; },
     coreOpenGroup: (g) => { calls.push(['group', g]); return 'Showing group ' + g.label; },
     coreFindGroup: () => null,
+    coreDeclutter: (m) => { calls.push(['declutter', m]); return 'Declutter ' + m; },
     corePick: (n) => { calls.push(['pick', n.id]); },
     coreSysmap: () => ({ id: 'sm1' }),
     smRt: () => ({ byId: new Map([['obj:note-1', { objId: 'note-1' }]]) }),
@@ -168,6 +180,13 @@ test('coreSay handles system/account in Core without colliding with Memory node,
   // Companion commands inside Core MUST NOT be hijacked by coreSay node lookup!
   assert.equal(ctx.coreSay('assimilis companion'), '');
   assert.equal(ctx.coreSay('open assimilis companion'), '');
+
+  assert.equal(ctx.coreSay('clean gui'), 'Declutter tidy');
+  assert.deepEqual(calls.pop(), ['declutter', 'tidy']);
+  assert.equal(ctx.coreSay('zen mode'), 'Declutter zen');
+  assert.deepEqual(calls.pop(), ['declutter', 'zen']);
+  assert.equal(ctx.coreSay('clear ink'), 'Declutter clear_ink');
+  assert.deepEqual(calls.pop(), ['declutter', 'clear_ink']);
 
   assert.equal(ctx.coreSay('show system'), 'Showing system');
   assert.deepEqual(calls.pop(), ['special', 'system']);
@@ -235,7 +254,41 @@ test('Ctrl+H and saying/texting "assimilis companion" control the floating compa
   assert.match(aiSendSlice, /maybeHandleCompanionCommand\(userText\)/);
 });
 
-test('CSS preserves VoiceStudio & core-card invariants and adds morphable HUD + Trail styles', () => {
+test('Phase 2 integrates AssimilisHands, drawVisualSpec, OpenWhispr zero-key capture, Bare Companion, and Clean GUI', () => {
+  assert.ok(jarvis.AssimilisHands, 'AssimilisHands must be exported');
+  assert.equal(typeof jarvis.AssimilisHands.extractActions, 'function');
+  assert.equal(typeof jarvis.AssimilisHands.runSteps, 'function');
+  assert.equal(typeof jarvis.AssimilisHands.scanControls, 'function');
+  assert.equal(typeof jarvis.AssimilisHands.captureScreenSnapshot, 'function');
+  assert.equal(typeof jarvis.AssimilisHands.typeInto, 'function');
+  assert.equal(typeof jarvis.drawVisualSpec, 'function');
+
+  const extracted = jarvis.AssimilisHands.extractActions(
+    'Opening now.\n<desktop_actions>{"goal":"Open System","steps":[{"do":"click_text","text":"System"},{"do":"type","text":"hello"}],"done":true}</desktop_actions>'
+  );
+  assert.equal(extracted.steps.length, 2);
+  assert.equal(extracted.steps[0].do, 'click_text');
+  assert.equal(extracted.steps[1].text, 'hello');
+
+  const js = read('assimilis-notes.js');
+  assert.match(js, /function openWhisprEnginePref\(/);
+  assert.match(js, /function startWebSpeechCapture\(/);
+  assert.match(js, /function polishDictation\(/);
+  assert.match(js, /function toggleSpeakToType\(/);
+  assert.match(js, /dzDictateLive\(objId\)/);
+  assert.match(js, /vsOpenWhisprEngine\(objId, eng\)/);
+  assert.match(js, /function coreDeclutter\(/);
+  assert.match(js, /function corePlaceSmart\(/);
+  assert.match(js, /function companionEnsureBareStage\(/);
+  assert.match(js, /function companionSwitchForm\(/);
+  assert.match(js, /window\.Roamie\.bootDesktop\(/);
+  assert.match(js, /case 'hud_control':/);
+  assert.match(js, /case 'draw_visual':/);
+  assert.match(js, /case 'declutter':/);
+  assert.match(js, /mapRoamieTool/);
+});
+
+test('CSS preserves VoiceStudio & core-card invariants and adds morphable HUD, Bare Stage & Cursor styles', () => {
   const css = read('assimilis-notes.css');
   const vsBlock = css.slice(css.indexOf('/* The voice studio'), css.indexOf('/* end of the voice studio */'));
   assert.ok(!/#|animation|transition/i.test(vsBlock), 'Voice studio comment block must keep zero color/animation overrides');
@@ -246,8 +299,13 @@ test('CSS preserves VoiceStudio & core-card invariants and adds morphable HUD + 
   assert.match(css, /#awCoreThread\.core-thread/);
   assert.match(css, /#awCoreMsgs\.core-msgs/);
   assert.match(css, /\.core-hud-win/);
+  assert.match(css, /\.core-hud-win\.morph-stepped/);
+  assert.match(css, /\.core-hud-win\.hud-moved/);
   assert.match(css, /\.vs-jarvis-deck/);
   assert.match(css, /\.jarvis-companion/);
   assert.match(css, /\.jarvis-comp-trail/);
   assert.match(css, /\.core-layer\.shrinking-to-companion/);
+  assert.match(css, /#awRoamieStage\.aw-roamie-stage/);
+  assert.match(css, /\.aw-roamie-dock/);
+  assert.match(css, /#awHandsCursor\.jarvis-hands-cursor/);
 });

@@ -945,6 +945,33 @@
       }
     }
 
+    const localPlaying = () => (activeSources.length && ac && ac.currentTime < endAt + 0.06)
+      || (currentEl && !currentEl.paused && !currentEl.ended)
+      || (win && win.speechSynthesis && win.speechSynthesis.speaking);
+
+    if (win) {
+      const vo = (win.Roamie ??= {}).voiceOut;
+      if (vo && !vo.__assimilisSpeechBridged) {
+        const origPlaying = vo.playing ? vo.playing.bind(vo) : () => false;
+        const origLevel = vo.level ? vo.level.bind(vo) : () => 0;
+        const origCps = vo.cps ? vo.cps.bind(vo) : () => rate;
+        vo.__assimilisSpeechBridged = true;
+        vo.playing = () => origPlaying() || !!localPlaying();
+        vo.level = () => {
+          if (origPlaying()) return origLevel();
+          if (!localPlaying()) return 0;
+          if (meter && buf && ac && activeSources.length) {
+            meter.getFloatTimeDomainData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i += 1) sum += buf[i] * buf[i];
+            return clamp(Math.sqrt(sum / buf.length) * 4.2, 0, 1);
+          }
+          return clamp(0.32 + 0.28 * Math.abs(Math.sin(Date.now() * 0.013)), 0, 1);
+        };
+        vo.cps = () => Math.max(origCps(), rate);
+      }
+    }
+
     return {
       speak: speakText,
       speakStream: createStreamSpeaker,
@@ -1343,6 +1370,489 @@
     return createSpeechEngine({}).speakStream(cfg);
   }
 
+  // ---- AssimilisHands: Screen Vision, Typing & Companion Action Runner (MIT adapted from components/assimilis-desktop/lib/hands.js) ----
+  const HANDS_ACTIONS = ['click', 'double_click', 'right_click', 'click_text', 'fill', 'select', 'type', 'key', 'scroll', 'open', 'wait'];
+  const HANDS_MAX_STEPS = 12;
+  const HANDS_HINT = [
+    '<desktop_hint>You are Assimilis on the person\'s computer and screen and can use it.',
+    'If they asked you to DO something on screen, answer with ONE short sentence and ONE block',
+    '<desktop_actions>{"goal":"…","done":false,"risky":false,"steps":[…]}</desktop_actions>.',
+    'When a CONTROLS list is given (visible buttons, fields, inputs and objects with numbers), use it: {"do":"click","control":N,"why":"…"} and',
+    '{"do":"fill","control":N,"text":"…"} (types into the field). Fallback: {"do":"click"|"double_click"|"right_click","x":0-1,"y":0-1,"why":"…"},',
+    '{"do":"type","text":"…"}, {"do":"key","keys":"enter|tab|esc|ctrl+l|…"}, {"do":"scroll","dy":-5..5},',
+    '{"do":"open","target":"https://…"}, {"do":"wait","ms":500-5000},',
+    '{"do":"click_text","text":"exact visible words","near":"adjacent words (optional)"},',
+    '{"do":"select","control":N,"option":"…"}. Set "risky":true when the next steps post, send, pay, buy, delete or subscribe.',
+    'When finished set "done":true with no steps.</desktop_hint>',
+  ].join(' ');
+  const HANDS_BOTH_NOTE = 'If they only asked a question, answer it directly without <desktop_actions>. If they asked you to do, set, change, open, click, fill, write or navigate on screen, plan <desktop_actions>.';
+  const HANDS_GUIDE_NOTE = 'GUIDE MODE: the person will do the steps themselves. Give only the NEXT single step with a short "why"; set "done":true when finished.';
+
+  const handsClip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
+  const handsFrac = (v) => { const n = Number(v); return n >= 0 && n <= 1 ? n : null; };
+
+  function cleanStep(s) {
+    if (!s || typeof s !== 'object' || !HANDS_ACTIONS.includes(s.do)) return null;
+    const why = handsClip(s.why, 80);
+    if (s.do === 'click' || s.do === 'double_click' || s.do === 'right_click') {
+      const control = Number.isInteger(s.control) && s.control >= 0 && s.control < 400 ? s.control : null;
+      if (control != null) return { do: s.do, control, why };
+      const x = handsFrac(s.x), y = handsFrac(s.y);
+      return x == null || y == null ? null : { do: s.do, x, y, why };
+    }
+    if (s.do === 'click_text') {
+      const text = handsClip(s.text, 80).trim();
+      return text ? { do: 'click_text', text, near: handsClip(s.near, 80).trim(), why: why || text } : null;
+    }
+    if (s.do === 'select') {
+      const control = Number.isInteger(s.control) && s.control >= 0 && s.control < 400 ? s.control : null;
+      const option = handsClip(s.option, 120).trim();
+      return control != null && option ? { do: 'select', control, option, why } : null;
+    }
+    if (s.do === 'fill') {
+      const control = Number.isInteger(s.control) && s.control >= 0 && s.control < 400 ? s.control : null;
+      const text = handsClip(s.text, 2000);
+      return control != null && text ? { do: 'fill', control, text, why } : null;
+    }
+    if (s.do === 'type') { const text = handsClip(s.text, 2000); return text ? { do: 'type', text, why } : null; }
+    if (s.do === 'key') {
+      const keys = String(s.keys || '').toLowerCase().replace(/\s+/g, '');
+      return /^((ctrl|alt|shift|cmd|win)\+){0,3}([a-z0-9]|f([1-9]|1[0-2])|enter|tab|esc|escape|space|backspace|delete|up|down|left|right|home|end|pageup|pagedown)$/.test(keys)
+        ? { do: 'key', keys, why } : null;
+    }
+    if (s.do === 'scroll') {
+      const dy = Math.max(-10, Math.min(10, Math.round(Number(s.dy) || 0)));
+      return dy ? { do: 'scroll', dy, times: s.to_end ? 12 : 1, why } : null;
+    }
+    if (s.do === 'open') {
+      const target = handsClip(s.target, 500).trim();
+      if (!target) return null;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(target) && !/^(https?|mailto):/i.test(target)) return null;
+      return { do: 'open', target, why };
+    }
+    if (s.do === 'wait') return { do: 'wait', ms: Math.max(200, Math.min(5000, Number(s.ms) || 1000)), why };
+    return null;
+  }
+
+  const HANDS_ALWAYS_ASK = /\b(pay|buy|purchase|order|checkout|subscribe|unsubscribe|delete|remove|erase|format|uninstall|install|transfer|withdraw|sign out|log ?out|confirm)\b/i;
+  const HANDS_SOCIAL = /\b(post|publish|send|submit|comment|reply|tweet|share|message)\b/i;
+  const HANDS_MONEY = /\b(pay|buy|purchase|order|checkout|subscribe|transfer|withdraw)\b/i;
+  function isRisky(step, plan, userText, allowExplicit, fullAuto) {
+    const typed = step.do === 'type' || step.do === 'fill';
+    const words = [step.why, typed ? '' : step.text, step.target].filter(Boolean).join(' ');
+    if (fullAuto) return HANDS_MONEY.test(words) && !HANDS_MONEY.test(String(userText || ''));
+    if (HANDS_ALWAYS_ASK.test(words)) return true;
+    const asked = !!allowExplicit && HANDS_SOCIAL.test(String(userText || ''));
+    if (HANDS_SOCIAL.test(words)) return !asked;
+    if (plan && plan.risky) return !asked;
+    return false;
+  }
+
+  function extractActions(answer) {
+    const raw = String(answer || '');
+    const m = raw.match(/<desktop_actions>([\s\S]*?)<\/desktop_actions>/i);
+    const text = raw.replace(/<desktop_actions>[\s\S]*?<\/desktop_actions>/gi, '').replace(/<desktop_actions>[\s\S]*$/i, '').trim();
+    if (!m) {
+      const cut = /<desktop_actions>/i.test(raw);
+      return { text, goal: '', done: false, risky: false, steps: [], found: cut, broken: cut };
+    }
+    try {
+      const d = JSON.parse(m[1].trim().replace(/^```(?:json)?|```$/g, ''));
+      const steps = (Array.isArray(d.steps) ? d.steps : []).map(cleanStep).filter(Boolean).slice(0, HANDS_MAX_STEPS);
+      return { text, goal: handsClip(d.goal, 200), done: !!d.done, risky: !!d.risky, steps, found: true };
+    } catch (_) {
+      return { text, goal: '', done: false, risky: false, steps: [], found: true, broken: true };
+    }
+  }
+
+  function stripCall(text) {
+    return String(text || '').replace(/^\s*((hey|hi|ok|okay|all right|alright|right|so|yo|um|uh)[\s,.!]+)*((jarvis|assimilis|assimilus|assimilate|buddy|computer)[\s,.!:]+)?((all right|alright|ok|okay|so)[\s,.!]+)?/i, '').trim();
+  }
+  function looksLikeAction(text) {
+    const t = stripCall(text);
+    return /^\s*(please\s+)?(open|go to|click|type|search|play|pause|scroll|comment|reply|post|send|fill|log ?in|sign in|download|install|close|find|watch|like|subscribe|write|show me where|navigate|press|select|copy|paste|do)\b/i.test(String(t || ''))
+      || /\b(on my (screen|computer|pc|laptop)|for me on|in (chrome|brave|edge|firefox|youtube|excel|word|outlook|access))\b/i.test(String(t || ''));
+  }
+  function wantsScreen(text) {
+    const t = stripCall(text);
+    return looksLikeAction(t)
+      || /\b(this|these|those|that one|here|right here|what'?s on (my|the) screen|see (my|the) screen|on (my|the) screen|this (page|video|site|tab|window|app|file|picture|image|photo|chart|code|email|document))\b/i.test(t)
+      || /\b(can|could|would|will) you\b.{0,40}\b(open|set|scale|resize|change|make|play|find|search|click|type|fill|draft|write|reply|comment|turn|put|move|close|go|pick|choose|select|add|remove|rename|save|download|upload|start|stop|mute|unmute|zoom|crop|rotate|book|order|check)\b/i.test(t)
+      || /\b(on|in|from) (youtube|spotify|google|chrome|edge|firefox|gmail|outlook|excel|word|powerpoint|photoshop|canva|figma|notion|slack|discord|whatsapp|netflix|amazon)\b/i.test(t)
+      || /\b(i want|i need|put on|play me|find me|show me)\b.{0,60}\b(music|song|video|playlist|mix|podcast)\b/i.test(t);
+  }
+  function agentTask(text) {
+    const m = String(text || '').match(/^\s*(?:please\s+)?(?:send|start|launch|get|have)\s+(?:an?\s+|my\s+)?(?:background\s+)?agent\s+(?:to|that|for|and)\s+([\s\S]{3,})$/i);
+    return m ? m[1].trim() : '';
+  }
+  function looksLikeGuide(text) {
+    return /^\s*(please\s+)?(show me how|how do i|how can i|how to|teach me|guide me|walk me through|where do i|where is)\b/i.test(String(text || ''));
+  }
+  function describeStep(step) {
+    const where = step.why ? ' (' + step.why + ')' : '';
+    switch (step.do) {
+      case 'click_text': return 'Click "' + step.text + '"' + (step.near ? ' near "' + step.near + '"' : '');
+      case 'select': return 'Choose "' + step.option + '"' + where;
+      case 'fill': return 'Fill' + where + ' with "' + step.text.slice(0, 40) + (step.text.length > 40 ? '…' : '') + '"';
+      case 'click': return 'Click' + where;
+      case 'double_click': return 'Double-click' + where;
+      case 'right_click': return 'Right-click' + where;
+      case 'type': return 'Type "' + step.text.slice(0, 60) + (step.text.length > 60 ? '…' : '') + '"';
+      case 'key': return 'Press ' + step.keys;
+      case 'scroll': return 'Scroll ' + (step.dy > 0 ? 'down' : 'up');
+      case 'open': return 'Open ' + step.target;
+      case 'wait': return 'Wait ' + (step.ms / 1000).toFixed(1) + ' s';
+      default: return step.do;
+    }
+  }
+  const HANDS_NEVER_APPS = /^(cmd|powershell|pwsh|windowsterminal|wt|conhost|openconsole|bash|wsl|terminal|iterm2?|warp|alacritty|kitty|regedit|taskmgr|mmc|systemsettings|control|system ?settings|system ?preferences|keychain ?access|1password|bitwarden|lastpass|keepass(xc)?|dashlane|msiexec|installer|setup|script ?editor|activity ?monitor|resmon|perfmon|gpedit|secpol|diskmgmt|services)(\.exe)?$/i;
+  function isBlockedApp(name) { return HANDS_NEVER_APPS.test(String(name || '').trim()); }
+
+  function controlsText(ui) {
+    if (!ui || !Array.isArray(ui.controls) || !ui.controls.length) return '';
+    const lines = ui.controls.slice(0, 160).map((c) => `${c.i}: ${c.type}${c.name ? ' "' + String(c.name).slice(0, 60) + '"' : ''}${c.value ? ' = "' + String(c.value).slice(0, 40) + '"' : ''}`);
+    return `CONTROLS in "${String(ui.title || '').slice(0, 80)}" (${ui.app || '?'}):\n` + lines.join('\n');
+  }
+  function findByText(ui, text, near) {
+    if (!ui || !Array.isArray(ui.controls)) return null;
+    const want = String(text || '').trim().toLowerCase();
+    if (!want) return null;
+    const named = ui.controls.filter((c) => c.w > 0 && c.h > 0 && c.name);
+    let hits = named.filter((c) => c.name.trim().toLowerCase() === want);
+    if (!hits.length) hits = named.filter((c) => c.name.toLowerCase().includes(want));
+    if (!hits.length) return null;
+    if (near && hits.length > 1) {
+      const anchor = named.find((c) => c.name.toLowerCase().includes(String(near).toLowerCase()));
+      if (anchor) {
+        const ax = anchor.x + anchor.w / 2, ay = anchor.y + anchor.h / 2;
+        hits.sort((a, b) => Math.hypot(a.x + a.w / 2 - ax, a.y + a.h / 2 - ay) - Math.hypot(b.x + b.w / 2 - ax, b.y + b.h / 2 - ay));
+      }
+    }
+    return hits[0];
+  }
+  function controlPoint(ui, index) {
+    const c = ui && Array.isArray(ui.controls) ? ui.controls.find((x) => x.i === index) : null;
+    if (!c || !(c.w > 0 && c.h > 0)) return null;
+    return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
+  }
+
+  // Live Browser Screen Vision & Automation
+  let _handsCursorEl = null, _handsCursorHideTimer = 0;
+  function ensureHandsCursor() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    if (_handsCursorEl && _handsCursorEl.isConnected) return _handsCursorEl;
+    const el = document.createElement('div');
+    el.id = 'awHandsCursor';
+    el.className = 'jarvis-hands-cursor';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<div class="jhc-ring"></div><div class="jhc-dot"></div><div class="jhc-label"></div>';
+    document.body.appendChild(el);
+    _handsCursorEl = el;
+    return el;
+  }
+  function showCursor(x, y, label = '') {
+    const el = ensureHandsCursor();
+    if (!el) return;
+    if (_handsCursorHideTimer) { clearTimeout(_handsCursorHideTimer); _handsCursorHideTimer = 0; }
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(y)}px`;
+    const lbl = el.querySelector('.jhc-label');
+    if (lbl) lbl.textContent = label || '';
+    el.classList.add('on');
+    try {
+      const ag = root?.Roamie?.tiles?.find((t) => t.creature?.agent)?.creature?.agent;
+      ag?.hand?.at?.(x, y);
+    } catch (_) {}
+  }
+  function hideCursor(delayMs = 1200) {
+    if (!_handsCursorEl) return;
+    if (_handsCursorHideTimer) clearTimeout(_handsCursorHideTimer);
+    _handsCursorHideTimer = setTimeout(() => {
+      _handsCursorHideTimer = 0;
+      _handsCursorEl?.classList.remove('on', 'pulse');
+      try {
+        const ag = root?.Roamie?.tiles?.find((t) => t.creature?.agent)?.creature?.agent;
+        ag?.hand?.end?.();
+      } catch (_) {}
+    }, delayMs);
+  }
+  function pulseCursor() {
+    if (!_handsCursorEl) return;
+    _handsCursorEl.classList.remove('pulse');
+    void _handsCursorEl.offsetWidth;
+    _handsCursorEl.classList.add('pulse');
+  }
+  function scanControls(docRef) {
+    const d = docRef || (typeof document !== 'undefined' ? document : null);
+    if (!d) return { title: '', app: 'headless', controls: [] };
+    const sel = 'button, a[href], input, textarea, select, [role="button"], [tabindex]:not([tabindex="-1"]), [contenteditable="true"], .world-obj, .core-hud-win .core-hud-pill';
+    const els = Array.from(d.querySelectorAll(sel));
+    const controls = [];
+    for (const el of els) {
+      if (controls.length >= 160) break;
+      if (el.closest('.jarvis-hands-cursor')) continue;
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 4 && r.height > 4)) continue;
+      if (r.right < 0 || r.bottom < 0 || r.left > (d.defaultView?.innerWidth || 2000) || r.top > (d.defaultView?.innerHeight || 2000)) continue;
+      const cs = d.defaultView?.getComputedStyle?.(el);
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) continue;
+      const tag = (el.tagName || '').toLowerCase();
+      const role = el.getAttribute('role') || '';
+      const type = tag === 'input' ? `input[${el.type || 'text'}]` : (role || tag);
+      const name = (el.getAttribute('aria-label') || el.getAttribute('title') || el.dataset?.objName || el.getAttribute('placeholder') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      const value = ('value' in el && el.type !== 'password') ? String(el.value || '').slice(0, 60) : (el.isContentEditable ? (el.textContent || '').slice(0, 60) : '');
+      controls.push({
+        i: controls.length,
+        type,
+        name,
+        value,
+        x: Math.round(r.left),
+        y: Math.round(r.top),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        el,
+      });
+    }
+    return {
+      title: String(d.title || 'Assimilis'),
+      app: 'Assimilis Browser UI',
+      width: d.defaultView?.innerWidth || 0,
+      height: d.defaultView?.innerHeight || 0,
+      controls,
+    };
+  }
+  function captureScreenSnapshot(docRef) {
+    const ui = scanControls(docRef);
+    const d = docRef || (typeof document !== 'undefined' ? document : null);
+    let dataUrl = '';
+    if (d) {
+      try {
+        const w = d.defaultView?.innerWidth || 1280, h = d.defaultView?.innerHeight || 800;
+        const cv = d.createElement('canvas');
+        const scale = Math.min(1, 960 / Math.max(w, 1));
+        cv.width = Math.max(1, Math.round(w * scale));
+        cv.height = Math.max(1, Math.round(h * scale));
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#06040e';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        d.querySelectorAll('canvas').forEach((c) => {
+          if (!c.width || !c.height || c.closest('.jarvis-hands-cursor')) return;
+          const r = c.getBoundingClientRect();
+          if (r.width <= 1 || r.height <= 1) return;
+          try { ctx.drawImage(c, r.left * scale, r.top * scale, r.width * scale, r.height * scale); } catch (_) {}
+        });
+        ctx.strokeStyle = 'rgba(230,20,120,0.45)';
+        ctx.lineWidth = 1;
+        ctx.font = '10px monospace';
+        for (const c of ui.controls.slice(0, 60)) {
+          ctx.strokeRect(c.x * scale, c.y * scale, c.w * scale, c.h * scale);
+          if (c.name) { ctx.fillStyle = 'rgba(247,243,255,0.75)'; ctx.fillText(`${c.i}:${c.name.slice(0, 18)}`, c.x * scale + 3, c.y * scale + 11); }
+        }
+        dataUrl = cv.toDataURL('image/png');
+      } catch (_) {}
+    }
+    return { ui, controlsPrompt: controlsText(ui), dataUrl };
+  }
+  const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  function setNativeValue(el, val) {
+    const proto = el.tagName === 'TEXTAREA' ? root?.HTMLTextAreaElement?.prototype : root?.HTMLInputElement?.prototype;
+    const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && typeof desc.set === 'function') desc.set.call(el, val);
+    else el.value = val;
+  }
+  async function typeInto(el, text, opts = {}) {
+    if (!el || typeof document === 'undefined') return false;
+    const r = el.getBoundingClientRect();
+    showCursor(r.left + Math.min(r.width * 0.5, 42), r.top + r.height / 2, opts.why || 'Typing');
+    pulseCursor();
+    try { el.focus(); } catch (_) {}
+    const delay = clamp(Number(opts.delayMs) || 16, 4, 65);
+    const str = String(text ?? '');
+    if (opts.replace && 'value' in el) setNativeValue(el, '');
+    else if (opts.replace && el.isContentEditable) el.textContent = '';
+    const base = ('value' in el ? String(el.value || '') : (el.textContent || ''));
+    for (let i = 0; i < str.length; i += 1) {
+      const ch = str[i];
+      if ('value' in el) {
+        setNativeValue(el, base + str.slice(0, i + 1));
+      } else if (el.isContentEditable) {
+        el.textContent = base + str.slice(0, i + 1);
+      }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (i % 2 === 0) try { root?.Roamie?.sfx?.play?.('key'); } catch (_) {}
+      await waitMs(delay);
+    }
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+  async function clickEl(el, kind = 'click', why = '') {
+    if (!el || typeof document === 'undefined') return false;
+    try { el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    showCursor(x, y, why || el.textContent?.trim().slice(0, 24) || 'Click');
+    pulseCursor();
+    try { root?.Roamie?.sfx?.play?.('pip'); } catch (_) {}
+    await waitMs(120);
+    const evOpts = { bubbles: true, cancelable: true, clientX: x, clientY: y };
+    el.dispatchEvent(new MouseEvent('mousedown', evOpts));
+    el.dispatchEvent(new MouseEvent('mouseup', evOpts));
+    if (kind === 'double_click') {
+      el.click?.();
+      el.dispatchEvent(new MouseEvent('dblclick', evOpts));
+    } else if (kind === 'right_click') {
+      el.dispatchEvent(new MouseEvent('contextmenu', evOpts));
+    } else {
+      el.click?.();
+    }
+    return true;
+  }
+  async function runSteps(steps, opts = {}) {
+    const clean = (Array.isArray(steps) ? steps : []).map(cleanStep).filter(Boolean);
+    const out = [];
+    const ag = root?.Roamie?.tiles?.find((t) => t.creature?.agent)?.creature?.agent;
+    try { ag?.hand?.begin?.(); } catch (_) {}
+    for (const step of clean) {
+      if (isRisky(step, opts.plan, opts.userText, opts.allowExplicit, opts.fullAuto)) {
+        const ok = typeof opts.confirmRisky === 'function'
+          ? await opts.confirmRisky(step)
+          : (typeof root?.confirm === 'function' ? root.confirm(`Allow Assimilis to ${describeStep(step)}?`) : false);
+        if (!ok) {
+          out.push({ step, ok: false, skipped: 'declined' });
+          break;
+        }
+      }
+      opts.onProgress?.(step, describeStep(step));
+      const ui = scanControls(opts.doc);
+      let handled = false;
+      if (step.do === 'click' || step.do === 'double_click' || step.do === 'right_click') {
+        const ctrl = step.control != null ? ui.controls[step.control] : null;
+        if (ctrl?.el) handled = await clickEl(ctrl.el, step.do, step.why);
+        else if (step.x != null && step.y != null && typeof document !== 'undefined') {
+          const px = Math.round(step.x * (root.innerWidth || 1280)), py = Math.round(step.y * (root.innerHeight || 800));
+          showCursor(px, py, step.why || step.do);
+          pulseCursor();
+          const target = document.elementFromPoint(px, py);
+          if (target) handled = await clickEl(target, step.do, step.why);
+        }
+      } else if (step.do === 'click_text') {
+        const match = findByText(ui, step.text, step.near);
+        if (match?.el) handled = await clickEl(match.el, 'click', step.why || step.text);
+      } else if (step.do === 'fill') {
+        const ctrl = step.control != null ? ui.controls[step.control] : null;
+        if (ctrl?.el) handled = await typeInto(ctrl.el, step.text, { replace: true, why: step.why });
+      } else if (step.do === 'select') {
+        const ctrl = step.control != null ? ui.controls[step.control] : null;
+        if (ctrl?.el && ctrl.el.tagName === 'SELECT') {
+          const want = step.option.toLowerCase();
+          const opt = Array.from(ctrl.el.options || []).find((o) => o.textContent.trim().toLowerCase() === want || o.value.toLowerCase() === want || o.textContent.toLowerCase().includes(want));
+          if (opt) {
+            ctrl.el.value = opt.value;
+            ctrl.el.dispatchEvent(new Event('change', { bubbles: true }));
+            handled = true;
+          }
+        }
+      } else if (step.do === 'type') {
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const target = active && ('value' in active || active.isContentEditable) ? active : ui.controls.find((c) => /^input|textarea/.test(c.type))?.el;
+        if (target) handled = await typeInto(target, step.text, { replace: false, why: step.why });
+      } else if (step.do === 'key') {
+        const active = typeof document !== 'undefined' ? (document.activeElement || document.body) : null;
+        if (active) {
+          const k = step.keys.split('+').pop();
+          const map = { enter: 'Enter', tab: 'Tab', esc: 'Escape', escape: 'Escape', space: ' ', backspace: 'Backspace', delete: 'Delete' };
+          const keyName = map[k] || k;
+          active.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true }));
+          active.dispatchEvent(new KeyboardEvent('keyup', { key: keyName, bubbles: true, cancelable: true }));
+          if (k === 'enter' && active.form) active.form.requestSubmit?.();
+          handled = true;
+        }
+      } else if (step.do === 'scroll') {
+        const delta = step.dy * 140 * (step.times || 1);
+        const scroller = opts.scroller || (typeof document !== 'undefined' ? document.querySelector('.core-thread-msgs:hover, .world-obj:hover, main') : null);
+        if (scroller) scroller.scrollBy({ top: delta, behavior: 'smooth' });
+        else if (typeof root?.scrollBy === 'function') root.scrollBy({ top: delta, behavior: 'smooth' });
+        handled = true;
+      } else if (step.do === 'open') {
+        if (/^https?:/i.test(step.target) && typeof root?.open === 'function') {
+          root.open(step.target, '_blank', 'noopener');
+          handled = true;
+        }
+      } else if (step.do === 'wait') {
+        await waitMs(step.ms || 600);
+        handled = true;
+      }
+      if (!handled && typeof opts.onExternalHandoff === 'function') {
+        handled = await opts.onExternalHandoff(step);
+      }
+      out.push({ step, ok: handled });
+      await waitMs(120);
+    }
+    hideCursor(1200);
+    return out;
+  }
+
+  const AssimilisHands = {
+    ACTIONS: HANDS_ACTIONS,
+    MAX_STEPS: HANDS_MAX_STEPS,
+    HINT: HANDS_HINT,
+    BOTH_NOTE: HANDS_BOTH_NOTE,
+    GUIDE_NOTE: HANDS_GUIDE_NOTE,
+    ALWAYS_ASK: HANDS_ALWAYS_ASK,
+    SOCIAL: HANDS_SOCIAL,
+    cleanStep,
+    isRisky,
+    extractActions,
+    stripCall,
+    wantsScreen,
+    looksLikeAction,
+    agentTask,
+    looksLikeGuide,
+    describe: describeStep,
+    isBlockedApp,
+    controlsText,
+    findByText,
+    controlPoint,
+    scanControls,
+    captureScreenSnapshot,
+    showCursor,
+    moveCursor: showCursor,
+    hideCursor,
+    typeInto,
+    clickEl,
+    runSteps,
+  };
+
+  // ---- High-level helper to draw Roamies ink cards/charts/diagrams cleanly ----
+  function drawVisualSpec(spec) {
+    const ink = root?.Roamie?.ink;
+    if (!ink || typeof ink.play !== 'function' || !spec) return false;
+    const id = String(spec.id || `draw_${Date.now().toString(36)}`);
+    if (Array.isArray(spec.beats)) {
+      ink.play({ id, seg: spec.seg ?? 0, win: spec.win, busy: spec.busy, beats: spec.beats, last: spec.last !== false });
+      return true;
+    }
+    const kind = String(spec.kind || 'card').toLowerCase();
+    const marks = Array.isArray(spec.marks) ? spec.marks : [{
+      kind: kind === 'text' ? 'clip' : kind,
+      part: spec.part || `${id}_p1`,
+      ...spec,
+    }];
+    ink.play({
+      id,
+      seg: 0,
+      last: true,
+      win: spec.win,
+      beats: [{
+        n: 0,
+        caption: spec.caption || spec.title || '',
+        voiced: !!spec.voiced,
+        marks,
+      }],
+    });
+    return true;
+  }
+
   const AssimilisJarvis = {
     JARVIS_DEFAULTS,
     ROAMIE_DEFAULTS,
@@ -1362,8 +1872,13 @@
     mountArcReactor,
     renderSparkChart,
     renderBarChart,
+    AssimilisHands,
+    drawVisualSpec,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = AssimilisJarvis;
-  if (root) root.AssimilisJarvis = AssimilisJarvis;
+  if (root) {
+    root.AssimilisJarvis = AssimilisJarvis;
+    root.AssimilisHands = AssimilisHands;
+  }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

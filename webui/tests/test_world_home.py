@@ -137,7 +137,7 @@ def test_world_settings_providers_voice_password_and_mic():
     assert "assimilisApi('/api/providers/delete', { provider })" in JS
     assert "p.key_source !== 'env'" in JS                                            # server keys are not editable here
     assert "tts_enabled: Boolean(auto && auto.checked), tts_auto_read:" in JS
-    assert "speakReply(assistantMsg);" in JS and "new SpeechSynthesisUtterance(text)" in JS
+    assert "speakReply(assistantMsg);" in JS and "new SpeechSynthesisUtterance(" in JS and "jarvisSpeak(" in JS
     assert "_current_password: current.value, _set_password: next.value" in JS
     assert "if (!prefs.password_auth_enabled)" in JS                                 # account sign-in: no local password
     assert 'id="cmdMic"' in NOTES_HTML and "AssimilisWorld.toggleVoiceInput()" in NOTES_HTML

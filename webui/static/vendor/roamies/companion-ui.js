@@ -1,87 +1,17 @@
-// Copyright (c) 2026 wearecyberrock — MIT License (adapted from wearecyberrock/clean-r-2 showcase/roamies/glass.js, agent-cards.js & agent-panel.js)
-// Provides stepped HUD glass drawing utilities, Trail live step-checklist rendering, and streaming markdown Panel card
-// adapted to Assimilis's neon magenta / violet / cyan palette.
+// Copyright (c) 2026 wearecyberrock — MIT License (adapted from wearecyberrock/clean-r-2 showcase/roamies/glass.js & agent-panel.js)
+// Streaming Markdown renderer and movable/resizable/morphable stepped briefing panel (.rp) wired to R.glass.
 (() => {
   const R = (window.Roamie ??= {});
   window.AssimilisRoamies ??= R;
   if (typeof document === 'undefined') return;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const ACC = '#e61478', HOT = '#fff3fb', MID = '#9051e1', DEEP = '#3d1c6e', CYAN = '#5ee7ff';
-  const EDGE = 'rgba(18,10,36,0.75)', GLASS = 'rgba(9,7,20,0.94)', TEXT = '#f7f3ff', DIM = '#b9add4', CORAL = '#ff6f91', NOTE = '#ff9cb5';
-  const MONO = '"Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const rgba = (h, a) => `rgba(${hex(h).join(',')},${a})`;
+  const MONO = (R.glass && R.glass.MONO) || '"Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+  const MORPHS = ['stepped', 'chamfer', 'glass', 'minimal'];
 
-  function stepped(x, y, w, h, c = 8, tail = null) {
-    const s = c / 2, b = y + h, r = x + w;
-    const pts = [[x + c, y], [r - c, y], [r - c, y + s], [r - s, y + s], [r - s, y + c], [r, y + c], [r, b - c], [r - s, b - c], [r - s, b - s], [r - c, b - s], [r - c, b],
-      [x + c, b], [x + c, b - s], [x + s, b - s], [x + s, b - c], [x, b - c], [x, y + c], [x + s, y + c], [x + s, y + s], [x + c, y + s]];
-    if (!tail) return pts;
-    const SIDE = { top: [[x, y], [1, 0], [0, -1], 0], right: [[r, y], [0, 1], [1, 0], 5], bottom: [[r, b], [-1, 0], [0, 1], 10], left: [[x, b], [0, -1], [-1, 0], 15] }[tail.side];
-    if (!SIDE) return pts;
-    const [o, e, n, after] = SIDE, len = Math.abs(e[0]) ? w : h;
-    const w0 = tail.w ?? 12, along = clamp(Math.abs(e[0]) ? (tail.at - o[0]) * e[0] : (tail.at - o[1]) * e[1], c + w0 / 2 + 2, len - c - w0 / 2 - 2);
-    const base = [o[0] + e[0] * along, o[1] + e[1] * along];
-    const to = tail.to ?? [base[0] + n[0] * 14, base[1] + n[1] * 14];
-    const depth = clamp((to[0] - base[0]) * n[0] + (to[1] - base[1]) * n[1], 6, tail.max ?? 18), shift = (to[0] - base[0]) * e[0] + (to[1] - base[1]) * e[1];
-    const hs = depth / 3, ws = [w0, w0 * 0.66, w0 * 0.33], ds = [0, shift * 0.45, shift * 0.8];
-    const P = (a, d) => [base[0] + e[0] * a + n[0] * d, base[1] + e[1] * a + n[1] * d];
-    const t = [P(-ws[0] / 2, 0), P(-ws[0] / 2, hs), P(ds[1] - ws[1] / 2, hs), P(ds[1] - ws[1] / 2, 2 * hs), P(ds[2] - ws[2] / 2, 2 * hs), P(ds[2] - ws[2] / 2, 3 * hs),
-      P(ds[2] + ws[2] / 2, 3 * hs), P(ds[2] + ws[2] / 2, 2 * hs), P(ds[1] + ws[1] / 2, 2 * hs), P(ds[1] + ws[1] / 2, hs), P(ws[0] / 2, hs), P(ws[0] / 2, 0)];
-    pts.splice(after + 1, 0, ...t);
-    return pts;
-  }
-  const steppedPath = (x, y, w, h, c, tail) => {
-    const p = new Path2D();
-    stepped(x, y, w, h, c, tail).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
-    p.closePath();
-    return p;
-  };
-  function chrome(c, x, y, w, h, o = {}) {
-    const path = o.path || steppedPath(x, y, w, h, o.corner ?? 8, o.tail), edge = o.edge || ACC;
-    c.save();
-    c.fillStyle = GLASS; c.shadowColor = 'rgba(0,0,0,0.45)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fill(path);
-    c.shadowColor = rgba(edge, 0.7); c.shadowBlur = 8; c.shadowOffsetY = 0; c.strokeStyle = edge; c.lineWidth = 1.5; c.globalAlpha *= 0.92; c.stroke(path);
-    if (o.glint !== false && w > 24) {
-      c.globalAlpha *= 0.55; c.shadowBlur = 0; c.strokeStyle = '#ffffff'; c.lineWidth = 1;
-      c.beginPath(); c.moveTo(x + 12, y + 1.5); c.lineTo(x + Math.min(w * 0.45, 90), y + 1.5); c.stroke();
-    }
-    c.restore();
-  }
-  const meas = document.createElement('canvas').getContext('2d');
-  const textW = (s, font) => { meas.font = font; return meas.measureText(String(s ?? '')).width; };
-  function wrapRows(str, w, font, max = Infinity) {
-    meas.font = font;
-    const fits = (t) => meas.measureText(t).width <= w, rows = [];
-    for (const para of String(str ?? '').split('\n')) {
-      let row = '';
-      for (let wd of para.split(/\s+/).filter(Boolean)) {
-        const tr = row ? `${row} ${wd}` : wd;
-        if (fits(tr)) { row = tr; continue; }
-        if (row) { rows.push(row); row = ''; }
-        while (!fits(wd)) { let k = wd.length - 1; while (k > 1 && !fits(wd.slice(0, k))) k--; rows.push(wd.slice(0, k)); wd = wd.slice(k); }
-        row = wd;
-      }
-      rows.push(row);
-    }
-    if (rows.length > max) {
-      const rest = rows.splice(max), full = `${rows[max - 1]} ${rest.join(' ')}`;
-      let last = full;
-      while (last && !fits(`${last}…`)) last = last.slice(0, -1);
-      const sp = last.lastIndexOf(' ');
-      if (full[last.length] !== ' ' && sp > last.length * 0.6) last = last.slice(0, sp);
-      rows[max - 1] = `${last.trimEnd()}…`;
-    }
-    return rows;
-  }
-
-  R.glass = { ACC, HOT, MID, DEEP, CYAN, EDGE, GLASS, TEXT, DIM, CORAL, NOTE, MONO, rgba, stepped, steppedPath, chrome, textW, wrapRows };
-
-  // Safe Markdown Renderer + Floating Stepped Panel (adapted from showcase/roamies/agent-panel.js)
   const css = `
 .rp { --bg: #080614; --panel: #0b081b; --ink: #f7f3ff; --ink-2: #d6ccef; --ink-3: #a89bc7; --accent: #e61478;
-  --line-hi: #9051e1; --line-hot: #e61478; --s: 2px; --ease: cubic-bezier(.2, .8, .2, 1);
+  --line-hi: #9051e1; --line-hot: #e61478; --s: 2px; --ease: cubic-bezier(.2, .8, .2, 1); --rp-scale: 1;
   --notch: polygon(
     calc(var(--s) * 2) 0, calc(100% - var(--s) * 2) 0, calc(100% - var(--s) * 2) var(--s), calc(100% - var(--s)) var(--s),
     calc(var(--s) * -1 + 100%) calc(var(--s) * 2), 100% calc(var(--s) * 2), 100% calc(100% - var(--s) * 2),
@@ -89,23 +19,31 @@
     calc(100% - var(--s) * 2) calc(100% - var(--s)), calc(100% - var(--s) * 2) 100%, calc(var(--s) * 2) 100%,
     calc(var(--s) * 2) calc(100% - var(--s)), var(--s) calc(100% - var(--s)), var(--s) calc(100% - var(--s) * 2),
     0 calc(100% - var(--s) * 2), 0 calc(var(--s) * 2), var(--s) calc(var(--s) * 2), var(--s) var(--s), calc(var(--s) * 2) var(--s));
-  position: fixed; z-index: 956; width: min(390px, calc(100vw - 24px)); display: flex; flex-direction: column;
+  position: fixed; z-index: 956; width: min(400px, calc(100vw - 24px)); display: flex; flex-direction: column;
   background: var(--line-hot); clip-path: var(--notch); padding: 2px; box-sizing: border-box;
   font: 400 12.5px/1.6 ${MONO}; color: var(--ink);
   filter: drop-shadow(0 0 12px rgba(230, 20, 120, .24)) drop-shadow(0 10px 26px rgba(0, 0, 0, .55));
   opacity: 0; transform: translateX(-8px) scale(.98); transform-origin: top left;
   transition: opacity .16s var(--ease), transform .16s var(--ease); pointer-events: none; cursor: default; }
-.rp.on { opacity: 1; transform: none; pointer-events: auto; }
-.rp-in { background: rgba(9, 7, 20, .96); color: var(--ink); clip-path: var(--notch); display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.rp-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-bottom: 1px solid rgba(144, 81, 225, .28); cursor: grab; touch-action: none; user-select: none; }
+.rp.on { opacity: 1; transform: scale(var(--rp-scale)); pointer-events: auto; }
+.rp.rp-fullscreen { left: 14px !important; top: 54px !important; width: calc(100vw - 28px) !important; height: calc(100vh - 118px) !important; max-height: none !important; z-index: 970; transform: none !important; }
+.rp.morph-chamfer { clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+.rp.morph-glass { clip-path: none; border-radius: 14px; background: rgba(144, 81, 225, .42); padding: 1px; backdrop-filter: blur(18px); }
+.rp.morph-glass .rp-in { border-radius: 13px; background: rgba(9, 7, 20, .82); }
+.rp.morph-minimal { clip-path: none; border-radius: 8px; padding: 1px; background: rgba(230, 20, 120, .35); }
+.rp-in { background: rgba(9, 7, 20, .96); color: var(--ink); clip-path: var(--notch); display: flex; flex-direction: column; min-height: 0; flex: 1; position: relative; }
+.rp.morph-chamfer .rp-in { clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px); }
+.rp-head { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 12px; border-bottom: 1px solid rgba(144, 81, 225, .28); cursor: grab; touch-action: none; user-select: none; }
 .rp.drag .rp-head { cursor: grabbing; }
 .rp.drag { transition: none; }
 .rp-dot { width: 6px; height: 6px; background: var(--accent); box-shadow: 0 0 6px var(--accent); flex: none; }
 .rp.busy .rp-dot { animation: rp-blink .9s steps(2, jump-none) infinite; }
 .rp-status { flex: 1; font-size: 11px; line-height: 1.3; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rp-x { all: unset; width: 26px; height: 26px; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; flex: none; }
-.rp-x:hover { color: var(--ink); background: rgba(230, 20, 120, .2); }
-.rp-body { overflow-y: auto; overflow-x: hidden; overflow-wrap: anywhere; min-width: 0; padding: 12px 15px 14px; min-height: 0; overscroll-behavior: contain; }
+.rp-btn { all: unset; width: 22px; height: 22px; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; flex: none; border-radius: 4px; font-size: 12px; }
+.rp-btn:hover { color: var(--ink); background: rgba(230, 20, 120, .2); }
+.rp-body { overflow-y: auto; overflow-x: hidden; overflow-wrap: anywhere; min-width: 0; padding: 12px 15px 14px; min-height: 0; flex: 1; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(230,20,120,0.45) transparent; }
+.rp-body::-webkit-scrollbar { width: 4px; }
+.rp-body::-webkit-scrollbar-thumb { background: rgba(230,20,120,0.45); border-radius: 4px; }
 .rp-body > :first-child { margin-top: 0; }
 .rp-body p { margin: 0 0 8px; }
 .rp-body p.lead { font-weight: 600; font-size: 13px; line-height: 1.5; color: var(--ink); margin-bottom: 10px; }
@@ -123,6 +61,8 @@
 .rp-body table { border-collapse: collapse; font-size: 11.5px; width: 100%; }
 .rp-body th, .rp-body td { text-align: left; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,.1); }
 .rp-caret { display: inline-block; width: 7px; height: 1.05em; vertical-align: -0.15em; background: var(--accent); margin-left: 2px; animation: rp-blink .9s steps(2, jump-none) infinite; }
+.rp-res-se { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none; }
+.rp-res-se::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 6px; height: 6px; border-right: 1.5px solid var(--accent); border-bottom: 1.5px solid var(--accent); opacity: .75; }
 @keyframes rp-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .rp { transform: none; transition: opacity .1s linear; } .rp.busy .rp-dot, .rp-caret { animation: none; } }
 `;
@@ -183,30 +123,47 @@
     }
   }
 
-  let el = null, body = null, statusEl = null, text = '', streaming = false, raf = 0, closeTimer = 0, hovered = false, follow = true, drag = null;
+  let el = null, body = null, statusEl = null, text = '', streaming = false, raf = 0, closeTimer = 0, hovered = false, follow = true;
+  let drag = null, resize = null, scale = 1, morphIdx = 0;
+
+  const notify = () => { try { api.onRectChange?.(); } catch (_) {} };
   const moveTo = (x, y) => {
     if (!el) return;
-    const w = el.offsetWidth || 360, h = el.offsetHeight || 200;
-    el.style.left = `${Math.round(clamp(x, 10, Math.max(10, window.innerWidth - w - 10)))}px`;
-    el.style.top = `${Math.round(clamp(y, 56, Math.max(56, window.innerHeight - h - 20)))}px`;
+    const w = el.offsetWidth * scale || 360, h = el.offsetHeight * scale || 200;
+    el.style.left = `${Math.round(clamp(x, 10, Math.max(10, window.innerWidth - Math.min(w, 180) - 10)))}px`;
+    el.style.top = `${Math.round(clamp(y, 50, Math.max(50, window.innerHeight - Math.min(h, 140) - 14)))}px`;
+    notify();
   };
   const build = () => {
     el = document.createElement('section');
-    el.className = 'rp';
+    el.className = 'rp morph-stepped';
     el.setAttribute('role', 'region');
     el.setAttribute('aria-label', 'Live Research & Structured Output');
     const inner = document.createElement('div'); inner.className = 'rp-in';
-    const head = document.createElement('div'); head.className = 'rp-head';
+    const head = document.createElement('div'); head.className = 'rp-head'; head.title = 'Drag to move · Double-click to expand';
     const dot = document.createElement('span'); dot.className = 'rp-dot'; dot.setAttribute('aria-hidden', 'true');
     statusEl = document.createElement('span'); statusEl.className = 'rp-status';
-    const x = document.createElement('button'); x.className = 'rp-x'; x.type = 'button'; x.setAttribute('aria-label', 'Close');
-    x.textContent = '×';
-    x.addEventListener('click', () => api.close());
+    const smBtn = document.createElement('button'); smBtn.className = 'rp-btn'; smBtn.type = 'button'; smBtn.title = 'Scale down'; smBtn.textContent = '−';
+    smBtn.addEventListener('click', (e) => { e.stopPropagation(); api.setScale(scale - 0.1); });
+    const spBtn = document.createElement('button'); spBtn.className = 'rp-btn'; spBtn.type = 'button'; spBtn.title = 'Scale up'; spBtn.textContent = '+';
+    spBtn.addEventListener('click', (e) => { e.stopPropagation(); api.setScale(scale + 0.1); });
+    const mBtn = document.createElement('button'); mBtn.className = 'rp-btn'; mBtn.type = 'button'; mBtn.title = 'Morph shape'; mBtn.textContent = '◇';
+    mBtn.addEventListener('click', (e) => { e.stopPropagation(); api.cycleMorph(); });
+    const fBtn = document.createElement('button'); fBtn.className = 'rp-btn'; fBtn.type = 'button'; fBtn.title = 'Expand fullscreen'; fBtn.textContent = '⤢';
+    fBtn.addEventListener('click', (e) => { e.stopPropagation(); api.toggleFullscreen(); });
+    const x = document.createElement('button'); x.className = 'rp-btn rp-x'; x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.textContent = '×';
+    x.addEventListener('click', (e) => { e.stopPropagation(); api.close(); });
     body = document.createElement('div'); body.className = 'rp-body';
     body.addEventListener('scroll', () => { follow = body.scrollTop + body.clientHeight >= body.scrollHeight - 8; }, { passive: true });
-    head.append(dot, statusEl, x);
+    const res = document.createElement('span'); res.className = 'rp-res-se'; res.title = 'Resize';
+    head.append(dot, statusEl, smBtn, spBtn, mBtn, fBtn, x);
+    head.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button')) return;
+      api.toggleFullscreen();
+    });
     head.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('.rp-x')) return;
+      if (e.button !== 0 || e.target.closest('button')) return;
+      if (el.classList.contains('rp-fullscreen')) el.classList.remove('rp-fullscreen');
       const r = el.getBoundingClientRect();
       drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
       el.classList.add('drag');
@@ -214,10 +171,32 @@
       e.preventDefault();
     });
     head.addEventListener('pointermove', (e) => { if (drag) moveTo(e.clientX - drag.dx, e.clientY - drag.dy); });
-    const drop = () => { if (!drag) return; drag = null; el.classList.remove('drag'); };
+    const drop = () => { if (!drag) return; drag = null; el.classList.remove('drag'); notify(); };
     head.addEventListener('pointerup', drop);
     head.addEventListener('pointercancel', drop);
-    inner.append(head, body);
+
+    res.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation(); e.preventDefault();
+      if (el.classList.contains('rp-fullscreen')) el.classList.remove('rp-fullscreen');
+      resize = { sx: e.clientX, sy: e.clientY, w: el.offsetWidth, h: el.offsetHeight };
+      el.classList.add('drag');
+      try { res.setPointerCapture(e.pointerId); } catch {}
+    });
+    res.addEventListener('pointermove', (e) => {
+      if (!resize) return;
+      const nw = clamp(resize.w + (e.clientX - resize.sx) / scale, 240, window.innerWidth - 32);
+      const nh = clamp(resize.h + (e.clientY - resize.sy) / scale, 140, window.innerHeight - 96);
+      el.style.width = `${Math.round(nw)}px`;
+      el.style.height = `${Math.round(nh)}px`;
+      el.style.maxHeight = 'none';
+      notify();
+    });
+    const dropRes = () => { if (!resize) return; resize = null; el.classList.remove('drag'); notify(); };
+    res.addEventListener('pointerup', dropRes);
+    res.addEventListener('pointercancel', dropRes);
+
+    inner.append(head, body, res);
     el.append(inner);
     el.addEventListener('pointerenter', () => { hovered = true; });
     el.addEventListener('pointerleave', () => { hovered = false; });
@@ -228,7 +207,9 @@
     if (!el) return;
     renderMarkdownInto(body, text, streaming);
     if (follow) body.scrollTop = body.scrollHeight;
-    if (!drag && api.isOpen) moveTo(parseFloat(el.style.left) || 24, parseFloat(el.style.top) || 84);
+    if (!drag && !resize && api.isOpen && !el.classList.contains('rp-fullscreen')) {
+      moveTo(parseFloat(el.style.left) || 24, parseFloat(el.style.top) || 84);
+    }
   };
   const schedule = () => { if (!raf) raf = requestAnimationFrame(paint); };
   const armClose = () => {
@@ -238,21 +219,57 @@
   };
 
   const api = {
+    onRectChange: null,
     get isOpen() { return !!el && el.classList.contains('on'); },
+    get working() { return api.isOpen && streaming; },
+    get rect() {
+      if (!el || !api.isOpen) return null;
+      const r = el.getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height];
+    },
+    get center() {
+      if (!el || !api.isOpen) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    },
+    setScale(v) {
+      scale = clamp(Number(v) || 1, 0.72, 1.4);
+      if (el) el.style.setProperty('--rp-scale', String(scale));
+      notify();
+      return scale;
+    },
+    cycleMorph(name) {
+      if (name && MORPHS.includes(name)) morphIdx = MORPHS.indexOf(name);
+      else morphIdx = (morphIdx + 1) % MORPHS.length;
+      if (el) {
+        MORPHS.forEach((m) => el.classList.remove('morph-' + m));
+        el.classList.add('morph-' + MORPHS[morphIdx]);
+      }
+      R.sfx?.play('pop');
+      return MORPHS[morphIdx];
+    },
+    toggleFullscreen(force) {
+      if (!el) return false;
+      const on = force == null ? !el.classList.contains('rp-fullscreen') : !!force;
+      el.classList.toggle('rp-fullscreen', on);
+      R.sfx?.play(on ? 'expand' : 'pop');
+      notify();
+      return on;
+    },
     open({ status = 'Live Briefing', anchorRect } = {}) {
       clearTimeout(closeTimer);
       if (!el) build();
       const wasOpen = api.isOpen;
       text = ''; streaming = true; follow = true;
       el.classList.add('busy');
-      el.style.maxHeight = `${Math.min(window.innerHeight - 100, 440)}px`;
+      if (!el.style.height) el.style.maxHeight = `${Math.min(window.innerHeight - 100, 440)}px`;
       statusEl.textContent = status;
       paint();
       if (!wasOpen) {
         if (anchorRect) moveTo(anchorRect.left - el.offsetWidth - 14, anchorRect.top);
         else moveTo(24, 84);
       }
-      requestAnimationFrame(() => el.classList.add('on'));
+      requestAnimationFrame(() => { el.classList.add('on'); notify(); });
       return api;
     },
     status(s) { if (statusEl) statusEl.textContent = s; return api; },
@@ -275,11 +292,16 @@
     close() {
       clearTimeout(closeTimer);
       if (!el) return;
-      el.classList.remove('on');
+      el.classList.remove('on', 'rp-fullscreen');
       hovered = false;
+      notify();
     },
   };
 
   R.panel = api;
+  R.panelHit = (x, y) => {
+    const r = api.rect;
+    return !!r && x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
+  };
   R.renderMarkdown = renderMarkdownInto;
 })();

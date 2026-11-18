@@ -3855,6 +3855,118 @@
         description = 'Reverted canvas mutation to prior state';
         break;
       }
+      case 'hud_control':
+      case 'hud': {
+        const hudTarget = String(rawMut.hud || rawMut.target || '').trim();
+        const lowerHud = hudTarget.toLowerCase();
+        if (rawMut.reset) {
+          if (typeof coreHudReset === 'function') coreHudReset();
+          description = 'Reset Core HUD layout';
+          break;
+        }
+        if (lowerHud === 'companion' || lowerHud === 'roamies') {
+          if (typeof companionMode === 'function') companionMode(rawMut.open !== false, rawMut.task || '');
+          description = rawMut.open === false ? 'Closed Companion' : 'Opened Companion';
+          break;
+        }
+        if (lowerHud === 'system' || lowerHud === '__system__') {
+          if (typeof coreWanted === 'function' && !coreWanted()) depthGo('brain');
+          if (rawMut.open === false) coreCard('');
+          else if (typeof coreCard === 'function') coreCard('__system__');
+        } else if (lowerHud === 'account' || lowerHud === '__account__') {
+          if (typeof coreWanted === 'function' && !coreWanted()) depthGo('brain');
+          if (rawMut.open === false) coreCard('');
+          else if (typeof coreCard === 'function') coreCard('__account__');
+        } else if (lowerHud === 'core-card' && rawMut.open === false && typeof coreCard === 'function') {
+          coreCard('');
+        }
+        const hudMap = {
+          'core-thread': '#awCoreThread',
+          'thread': '#awCoreThread',
+          'core-card': '#awCoreCard',
+          'card': '#awCoreCard',
+          'cmd-panel': '#cmdPanel',
+          'chat': '#cmdPanel',
+          'reminders': '#awReminders',
+          'core-say': '#awCoreSay',
+          'core-live-chart': '#awCoreLiveChart',
+          'read:load': '.core-read[data-k="load"]',
+          'read:agents': '.core-read[data-k="agents"]',
+          'read:spend': '.core-read[data-k="spend"]',
+          'read:memory': '.core-read[data-k="memory"]',
+          'read:promises': '.core-read[data-k="promises"]',
+        };
+        const sel = hudMap[lowerHud] || (hudTarget.startsWith('read:') ? `.core-read[data-k="${CSS.escape(hudTarget.slice(5))}"]` : '');
+        const resolvedId = lowerHud === 'thread' ? 'core-thread' : lowerHud === 'card' ? 'core-card' : lowerHud === 'chat' ? 'cmd-panel' : (lowerHud.startsWith('read:') || hudMap[lowerHud] ? hudTarget : '');
+        const hudEl = sel && typeof document !== 'undefined' ? document.querySelector(sel) : null;
+        if (hudEl && resolvedId) {
+          const st = (coreHudState[resolvedId] = Object.assign({}, coreHudState[resolvedId]));
+          if (rawMut.left != null) st.left = Math.round(Number(rawMut.left) || 0);
+          if (rawMut.top != null) st.top = Math.round(Number(rawMut.top) || 0);
+          if (rawMut.width != null) st.width = Math.max(140, Math.round(Number(rawMut.width) || 140));
+          if (rawMut.height != null) st.height = Math.max(70, Math.round(Number(rawMut.height) || 70));
+          if (rawMut.scale != null) st.scale = Math.max(0.72, Math.min(1.45, Number(rawMut.scale) || 1));
+          if (rawMut.morph && typeof CORE_MORPHS !== 'undefined' && CORE_MORPHS.includes(String(rawMut.morph))) {
+            st.morph = String(rawMut.morph);
+          }
+          if (typeof saveCoreHud === 'function') saveCoreHud();
+          if (typeof coreHudApply === 'function') coreHudApply(hudEl, resolvedId);
+          if (rawMut.fullscreen != null && typeof coreHudToggleFull === 'function') {
+            const isFull = hudEl.classList.contains('hud-fullscreen');
+            if (Boolean(rawMut.fullscreen) !== isFull) coreHudToggleFull(hudEl, resolvedId);
+          }
+          if (typeof coreAnchors === 'function') coreAnchors();
+        } else if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel && lowerHud === 'panel') {
+          if (rawMut.open === false) window.Roamie.panel.close();
+          if (rawMut.scale != null) window.Roamie.panel.setScale?.(rawMut.scale);
+          if (rawMut.morph) window.Roamie.panel.cycleMorph?.(rawMut.morph);
+          if (rawMut.fullscreen != null) window.Roamie.panel.toggleFullscreen?.(!!rawMut.fullscreen);
+        }
+        description = `Updated HUD ${hudTarget || 'layout'}`;
+        break;
+      }
+      case 'draw_visual':
+      case 'draw':
+      case 'ink': {
+        const ink = typeof window !== 'undefined' ? window.Roamie?.ink : null;
+        if (ink && typeof coreWanted === 'function') {
+          if (coreWanted() && coreEl) ink.mount(coreEl, { zIndex: 3, capZIndex: 6, position: 'fixed' });
+          else if (document.body) ink.mount(document.body, { zIndex: 952, capZIndex: 953, position: 'fixed' });
+          ink.onChange = () => { if (typeof coreAnchors === 'function') coreAnchors(); };
+        }
+        const drawn = typeof window !== 'undefined' && window.AssimilisJarvis?.drawVisualSpec?.(rawMut);
+        if (drawn && typeof coreAnchors === 'function') setTimeout(() => coreAnchors(), 120);
+        description = drawn ? `Drew visual: ${rawMut.title || rawMut.kind || 'diagram'}` : 'Visual ink unavailable';
+        break;
+      }
+      case 'clear_visuals':
+      case 'clear_ink': {
+        const ink = typeof window !== 'undefined' ? window.Roamie?.ink : null;
+        if (ink && typeof ink.clear === 'function') {
+          ink.clear({ all: rawMut.all !== false, screen: !!rawMut.screen, stop: true });
+        }
+        if (typeof coreAnchors === 'function') coreAnchors();
+        description = 'Cleared live visuals';
+        break;
+      }
+      case 'declutter':
+      case 'clean_gui': {
+        if (typeof coreDeclutter === 'function') coreDeclutter(rawMut.mode || 'tidy');
+        description = `Decluttered GUI (${rawMut.mode || 'tidy'})`;
+        break;
+      }
+      case 'screen_action':
+      case 'desktop_actions': {
+        const hands = typeof window !== 'undefined' ? window.AssimilisHands : null;
+        const steps = Array.isArray(rawMut.steps) ? rawMut.steps : (rawMut.do ? [rawMut] : []);
+        if (hands && steps.length) {
+          hands.runSteps(steps, { allowExplicit: Boolean(rawMut.explicit) }).catch(() => {});
+          description = `Executed ${steps.length} screen action${steps.length === 1 ? '' : 's'}`;
+        } else {
+          description = 'No screen actions to run';
+        }
+        break;
+      }
       default:
         console.warn('[AssimilisWorld] Unknown mutation action:', action, rawMut);
         return null;
@@ -4288,6 +4400,10 @@
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
+      `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
+      `• Draw live vector ink cards/charts/diagrams/maps/timelines in Core or over the screen: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"card"|"chart"|"bars"|"pie"|"diagram"|"timeline"|"matrix"|"map"|"formula", "title":"...", "items":[...], "note":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
+      `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
+      `• When asked to click, type, fill forms, or operate controls visible on screen, emit <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"open"|"wait",...}],"done":true}</desktop_actions> or {"action":"screen_action","steps":[...]}.\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
 
@@ -4298,6 +4414,13 @@
     if (persona) contextSummaries.unshift(persona);
     const skillDocs = await agentSkillDocs(aiObj);      // business agents: third-party skills, once per session
     skillDocs.blocks.forEach((b) => contextSummaries.push(b));
+    const hands = typeof window !== 'undefined' ? window.AssimilisHands : null;
+    if (hands && typeof hands.wantsScreen === 'function' && hands.wantsScreen(userText)) {
+      try {
+        const snap = hands.captureScreenSnapshot();
+        if (snap && snap.controlsPrompt) contextSummaries.push(snap.controlsPrompt + (hands.HINT ? '\n' + hands.HINT : ''));
+      } catch (_) {}
+    }
     let recalled = [];
     if (aiObj.isConversation) {
       // One memory: the stores marked "Use in chats" are searched for every message.
@@ -4483,6 +4606,77 @@
     autosizeCommand();
     input.focus();
   }
+  // OpenWhispr zero-key dictation engine preference: 'auto' (browser live mic or server if configured + healthy), 'browser' (Web Speech zero-key), 'server' (/api/transcribe).
+  const OPENWHISPR_ENG_KEY = 'assimilis-openwhispr-engine';
+  let serverSttFailed = false;
+  let speakToTypeActive = false;
+  let justTalkListenBubble = null;
+  function openWhisprEnginePref() {
+    try {
+      const v = localStorage.getItem(OPENWHISPR_ENG_KEY);
+      return v === 'browser' || v === 'server' || v === 'auto' ? v : 'auto';
+    } catch (_) { return 'auto'; }
+  }
+  function setOpenWhisprEnginePref(val) {
+    const next = val === 'browser' || val === 'server' ? val : 'auto';
+    if (next !== 'browser') serverSttFailed = false;
+    try { localStorage.setItem(OPENWHISPR_ENG_KEY, next); } catch (_) {}
+    return next;
+  }
+  async function polishDictation(text, extraOpts) {
+    const raw = String(text || '').trim();
+    if (!raw) return { text: '', note: '' };
+    try {
+      const r = await assimilisApi('/api/world/dictation', {
+        op: 'polish',
+        mode: (extraOpts && extraOpts.mode) || 'type',
+        text: raw.slice(0, 8000),
+        app: String((extraOpts && extraOpts.app) || '').slice(0, 80),
+        selection: String((extraOpts && extraOpts.selection) || '').slice(0, 20000),
+      });
+      if (r && typeof r.text === 'string' && r.text.trim()) return r;
+    } catch (_) {}
+    return { text: raw, note: '' };
+  }
+  function startWebSpeechCapture(opts) {
+    const Recognition = (typeof window !== 'undefined') && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!Recognition) return null;
+    const r = new Recognition();
+    r.lang = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+    r.interimResults = true;
+    r.continuous = Boolean(opts && opts.continuous);
+    let finalText = '';
+    r.onresult = (e) => {
+      let interim = '';
+      let done = '';
+      for (let i = 0; i < e.results.length; i += 1) {
+        const res = e.results[i];
+        const txt = String((res && res[0] && res[0].transcript) || '');
+        if (res && res.isFinal) done += (done ? ' ' : '') + txt;
+        else interim += (interim ? ' ' : '') + txt;
+      }
+      finalText = done.trim();
+      const combined = (finalText + (interim ? (finalText ? ' ' : '') + interim : '')).trim();
+      if (opts && opts.onInterim && combined) opts.onInterim(combined, !interim);
+      if (finalText && !r.continuous && opts && opts.onFinal) {
+        const out = finalText;
+        finalText = '';
+        opts.onFinal(out);
+      }
+    };
+    r.onerror = (e) => { if (opts && opts.onError) opts.onError(e && e.error ? e.error : 'failed'); };
+    r.onend = () => {
+      if (finalText && opts && opts.onFinal) {
+        const out = finalText;
+        finalText = '';
+        opts.onFinal(out);
+      }
+      if (opts && opts.onEnd) opts.onEnd();
+    };
+    r.start();
+    return r;
+  }
+
   // Speech to text on the Assimilis server (the owner's transcription settings). Also used by Assimilis Desktop.
   async function transcribeBlob(blob) {
     const fd = new FormData();
@@ -4501,8 +4695,29 @@
       if (voiceInput.recognition) voiceInput.recognition.stop();
       return;
     }
+    const launchBrowserSpeech = () => {
+      const r = startWebSpeechCapture({
+        continuous: false,
+        onInterim(txt) { flashCommandHint('Hearing: ' + txt.slice(-80)); },
+        async onFinal(raw) {
+          const p = await polishDictation(raw);
+          addSpokenText(p.text || raw);
+        },
+        onError(err) { flashCommandHint('OpenWhispr browser mic: ' + err); },
+        onEnd() { voiceInput.recognition = null; setMicActive(false); },
+      });
+      if (!r) { flashCommandHint('Browser speech recognition is unavailable in this browser'); return false; }
+      voiceInput.recognition = r;
+      setMicActive(true);
+      flashCommandHint('OpenWhispr live mic listening (zero-key)…');
+      return true;
+    };
+
+    const pref = openWhisprEnginePref();
     let server = false;
-    try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+    if (pref !== 'browser' && !serverSttFailed) {
+      try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+    }
     if (server && navigator.mediaDevices && window.MediaRecorder) {
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
@@ -4518,30 +4733,68 @@
         if (!blob.size) return;
         flashCommandHint('Transcribing…');
         try {
-          addSpokenText(await transcribeBlob(blob));
+          const raw = await transcribeBlob(blob);
+          const p = await polishDictation(raw);
+          addSpokenText(p.text || raw);
         } catch (e) {
-          flashCommandHint(friendlyModelError(e.message || 'Transcription failed', 'voice (speech to text)'));
+          serverSttFailed = true;
+          if (!launchBrowserSpeech()) {
+            flashCommandHint(friendlyModelError(e.message || 'Transcription failed', 'voice (speech to text)'));
+          } else {
+            flashCommandHint('Server STT needs a key — switched cleanly to OpenWhispr zero-key live mic');
+          }
         }
       };
       rec.start();
       setMicActive(true);
       return;
     }
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) { flashCommandHint('Voice input is not available in this browser'); return; }
-    const r = new Recognition();
-    voiceInput.recognition = r;
-    r.lang = navigator.language || 'en-US';
-    r.interimResults = false;
-    r.onresult = (e) => addSpokenText(Array.from(e.results).map((x) => x[0] && x[0].transcript).join(' '));
-    r.onerror = (e) => flashCommandHint('Voice input: ' + (e.error || 'failed'));
-    r.onend = () => { voiceInput.recognition = null; setMicActive(false); };
-    r.start();
-    setMicActive(true);
+    launchBrowserSpeech();
   }
 
-  // Roamies "Just Talk" back-and-forth voice loop: record with RMS silence detection, auto-transcribe via /api/transcribe,
-  // auto-route through submitCommand(), and optionally re-arm listening after JARVIS finishes replying + speaking.
+  async function toggleSpeakToType(targetEl) {
+    if (speakToTypeActive && voiceInput.recognition) {
+      speakToTypeActive = false;
+      try { voiceInput.recognition.stop(); } catch (_) {}
+      setMicActive(false);
+      justTalkSyncUi();
+      return false;
+    }
+    const target = targetEl && targetEl.nodeType === 1
+      ? targetEl
+      : ((typeof document !== 'undefined' && document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName || '') || (document.activeElement && document.activeElement.isContentEditable))
+        ? document.activeElement
+        : document.getElementById('cmdInput'));
+    const r = startWebSpeechCapture({
+      continuous: true,
+      onInterim(txt) { flashCommandHint('Speak to Type: ' + txt.slice(-90)); },
+      async onFinal(raw) {
+        const polished = await polishDictation(raw, { mode: 'type' });
+        const text = (polished && polished.text ? polished.text : raw).trim();
+        if (!text) return;
+        const dest = target && target.isConnected ? target : document.getElementById('cmdInput');
+        if (dest && typeof window !== 'undefined' && window.AssimilisHands && typeof window.AssimilisHands.typeInto === 'function') {
+          const prev = 'value' in dest ? String(dest.value || '') : '';
+          await window.AssimilisHands.typeInto(dest, (prev && !/\s$/.test(prev) ? prev + ' ' : prev) + text + ' ');
+        } else if (dest && 'value' in dest) {
+          dest.value = (dest.value ? dest.value + ' ' : '') + text;
+          dest.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      },
+      onError(err) { flashCommandHint('Speak to Type: ' + err); },
+      onEnd() { speakToTypeActive = false; voiceInput.recognition = null; setMicActive(false); justTalkSyncUi(); },
+    });
+    if (!r) { flashCommandHint('Speak to Type requires Chrome/Edge/Safari Web Speech support'); return false; }
+    speakToTypeActive = true;
+    voiceInput.recognition = r;
+    setMicActive(true);
+    justTalkSyncUi();
+    flashCommandHint('OpenWhispr Speak-to-Type ON — speak to type into focused box');
+    return true;
+  }
+
+  // Roamies "Just Talk" back-and-forth voice loop: OpenWhispr zero-key live capture + server fallback,
+  // live Roamie listen bubble feedback, polishDictation, and automatic reply-then-rearm loop.
   const justTalkState = { active: false, loop: false, busy: false, stream: null, recorder: null, chunks: [], ac: null, raf: 0, stopRequested: false };
   try { justTalkState.loop = localStorage.getItem('assimilis-handsfree') === 'on'; } catch (_) {}
 
@@ -4549,7 +4802,7 @@
     if (typeof document === 'undefined' || !document.getElementById) return;
     const talkOn = !!justTalkState.active;
     const loopOn = !!justTalkState.loop;
-    ['awCoreTalkBtn', 'awCompTalkBtn', 'vsJarvisTalkBtn'].forEach((id) => {
+    ['awCoreTalkBtn', 'awCompTalkBtn', 'vsJarvisTalkBtn', 'awDockTalkBtn'].forEach((id) => {
       const b = document.getElementById(id);
       if (!b) return;
       b.classList.toggle('recording', talkOn);
@@ -4558,13 +4811,19 @@
       const sp = b.querySelector('span');
       if (sp) sp.textContent = talkOn ? 'Listening…' : 'Just Talk';
     });
-    ['awCoreLoopBtn', 'awCompLoopBtn', 'vsJarvisLoopBtn'].forEach((id) => {
+    ['awCoreLoopBtn', 'awCompLoopBtn', 'vsJarvisLoopBtn', 'awDockLoopBtn'].forEach((id) => {
       const b = document.getElementById(id);
       if (!b) return;
       b.classList.toggle('on', loopOn);
       b.setAttribute('aria-pressed', loopOn ? 'true' : 'false');
       const sp = b.querySelector('span');
       if (sp) sp.textContent = loopOn ? 'Loop: On' : 'Loop: Off';
+    });
+    ['vsOpenWhisprTypeBtn', 'awDockTypeBtn'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      b.classList.toggle('recording', speakToTypeActive);
+      b.classList.toggle('on', speakToTypeActive);
     });
   }
 
@@ -4608,6 +4867,7 @@
         try { justTalkState.recorder.stop(); } catch (_) {}
       }
       if (voiceInput.recognition) { try { voiceInput.recognition.stop(); } catch (_) {} }
+      if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
       return false;
     }
     if (justTalkState.busy) return false;
@@ -4616,9 +4876,72 @@
     const eng = jarvisSpeechEngine();
     if (eng && typeof eng.stop === 'function') eng.stop();
     if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('listen');
+    const roamieAgent = (typeof window !== 'undefined' && window.Roamie && Array.isArray(window.Roamie.tiles) && window.Roamie.tiles[0] && window.Roamie.tiles[0].creature && window.Roamie.tiles[0].creature.agent) || null;
 
+    const handleTranscript = async (raw) => {
+      const cleanRaw = String(raw || '').trim();
+      if (!cleanRaw) return;
+      justTalkState.busy = true;
+      try {
+        if (justTalkListenBubble) justTalkListenBubble.processing();
+        const polished = await polishDictation(cleanRaw, { mode: 'type' });
+        const transcript = String((polished && polished.text) || cleanRaw).trim();
+        if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+        if (transcript) {
+          if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('heard');
+          await submitCommand(transcript);
+          if (justTalkState.loop && !justTalkState.stopRequested) await justTalkWaitAndRearm();
+        }
+      } finally {
+        justTalkState.busy = false;
+      }
+    };
+
+    const startBrowserJustTalk = () => {
+      if (roamieAgent && typeof roamieAgent.listen === 'function' && jarvisCompanionActive) {
+        justTalkListenBubble = roamieAgent.listen({ placeholder: 'Listening (OpenWhispr Zero-Key)…' });
+      }
+      const r = startWebSpeechCapture({
+        continuous: false,
+        onInterim(txt) {
+          flashCommandHint('Hearing: ' + txt.slice(-80));
+          if (justTalkListenBubble) justTalkListenBubble.set(txt);
+        },
+        async onFinal(raw) {
+          await handleTranscript(raw);
+          if (!justTalkState.busy && fromLoop && justTalkState.loop && !justTalkState.stopRequested) {
+            setTimeout(() => toggleJustTalk(true), 300);
+          }
+        },
+        onError(err) {
+          if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+          flashCommandHint('Voice input: ' + (err || 'failed'));
+        },
+        onEnd() {
+          voiceInput.recognition = null;
+          justTalkState.active = false;
+          setMicActive(false);
+          justTalkSyncUi();
+        },
+      });
+      if (!r) {
+        if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+        flashCommandHint('Just Talk requires microphone access or speech recognition');
+        return false;
+      }
+      voiceInput.recognition = r;
+      justTalkState.active = true;
+      setMicActive(true);
+      justTalkSyncUi();
+      flashCommandHint('OpenWhispr Just Talk listening (zero-key)…');
+      return true;
+    };
+
+    const pref = openWhisprEnginePref();
     let server = false;
-    try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+    if (pref !== 'browser' && !serverSttFailed) {
+      try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+    }
 
     if (server && typeof navigator !== 'undefined' && navigator.mediaDevices && window.MediaRecorder) {
       let stream;
@@ -4628,6 +4951,9 @@
       justTalkState.active = true;
       justTalkState.stream = stream;
       justTalkState.chunks = [];
+      if (roamieAgent && typeof roamieAgent.listen === 'function' && jarvisCompanionActive) {
+        justTalkListenBubble = roamieAgent.listen({ placeholder: 'Listening…' });
+      }
       setMicActive(true);
       justTalkSyncUi();
 
@@ -4657,6 +4983,7 @@
             for (let i = 0; i < buf.length; i += 1) sum += buf[i] * buf[i];
             const rms = Math.sqrt(sum / buf.length);
             const now = Date.now();
+            if (justTalkListenBubble) justTalkListenBubble.level(Math.min(1, rms * 6));
             if (rms > 0.03) {
               speakingSeen = true;
               lastSoundAt = now;
@@ -4684,20 +5011,29 @@
         justTalkSyncUi();
 
         const blob = new Blob(justTalkState.chunks, { type: rec.mimeType || 'audio/webm' });
-        if (!blob.size || justTalkState.stopRequested || (!speakingSeen && fromLoop)) return;
+        if (!blob.size || justTalkState.stopRequested || (!speakingSeen && fromLoop)) {
+          if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+          return;
+        }
         justTalkState.busy = true;
+        if (justTalkListenBubble) justTalkListenBubble.processing();
         flashCommandHint('Transcribing speech…');
         try {
           const transcript = String(await transcribeBlob(blob)).trim();
           if (transcript) {
-            if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('heard');
-            await submitCommand(transcript);
-            if (justTalkState.loop && !justTalkState.stopRequested) await justTalkWaitAndRearm();
-          } else if (fromLoop && justTalkState.loop && !justTalkState.stopRequested) {
-            setTimeout(() => toggleJustTalk(true), 300);
+            await handleTranscript(transcript);
+          } else {
+            if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+            if (fromLoop && justTalkState.loop && !justTalkState.stopRequested) setTimeout(() => toggleJustTalk(true), 300);
           }
         } catch (e) {
-          flashCommandHint(friendlyModelError(e.message || 'Transcription failed', 'voice (speech to text)'));
+          serverSttFailed = true;
+          if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+          if (!startBrowserJustTalk()) {
+            flashCommandHint(friendlyModelError(e.message || 'Transcription failed', 'voice (speech to text)'));
+          } else {
+            flashCommandHint('Server STT needs a key — switched cleanly to OpenWhispr live mic');
+          }
         } finally {
           justTalkState.busy = false;
         }
@@ -4708,32 +5044,7 @@
       return true;
     }
 
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) { flashCommandHint('Just Talk requires microphone access or speech recognition'); return false; }
-    const r = new Recognition();
-    voiceInput.recognition = r;
-    justTalkState.active = true;
-    r.lang = navigator.language || 'en-US';
-    r.interimResults = false;
-    r.onresult = async (e) => {
-      const transcript = Array.from(e.results).map((x) => x[0] && x[0].transcript).join(' ').trim();
-      if (transcript) {
-        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('heard');
-        await submitCommand(transcript);
-        if (justTalkState.loop && !justTalkState.stopRequested) await justTalkWaitAndRearm();
-      }
-    };
-    r.onerror = (e) => flashCommandHint('Voice input: ' + (e.error || 'failed'));
-    r.onend = () => {
-      voiceInput.recognition = null;
-      justTalkState.active = false;
-      setMicActive(false);
-      justTalkSyncUi();
-    };
-    r.start();
-    setMicActive(true);
-    justTalkSyncUi();
-    return true;
+    return startBrowserJustTalk();
   }
 
   // A finished reply: a notification when the page is in the background, and a short sound, if turned on.
@@ -4936,9 +5247,22 @@
       : null;
     if (streamSpeaker) assistantMsg._streamSpeaker = streamSpeaker;
 
+    const roamieToolHandles = new Map();
+    const roamieAgent = () => (typeof window !== 'undefined' && window.Roamie && Array.isArray(window.Roamie.tiles) && window.Roamie.tiles[0] && window.Roamie.tiles[0].creature && window.Roamie.tiles[0].creature.agent) || null;
+    const mapRoamieTool = (name) => {
+      const s = String(name || '').toLowerCase();
+      if (/write|edit|patch|create|delete|save|append|mkdir/.test(s)) return 'write';
+      if (/exec|run|bash|shell|cmd|terminal|python|node|test/.test(s)) return 'run';
+      if (/web|search|fetch|browse|http|url|curl/.test(s)) return 'web';
+      if (/screen|shot|capture|vision|image|see|snap/.test(s)) return 'screenshot';
+      return 'read';
+    };
+
     let settled = false;
     const finish = () => {
       if (settled) return;
+      roamieToolHandles.forEach((h) => { try { h?.done?.(!assistantMsg.error && !assistantMsg.cancelled); } catch (_) {} });
+      roamieToolHandles.clear();
       autoTitleConversation(aiObj);
       if (streamSpeaker && !assistantMsg.cancelled && !assistantMsg.error) {
         const streamSpoke = assistantMsg._streamSpoke && streamSpeaker.stats().saidCount > 0;
@@ -4956,6 +5280,18 @@
       }
       announceReply(aiObj, assistantMsg);
       try { smLightFromReply(aiObj, assistantMsg); } catch (_) { /* the brain view is optional */ }
+      if (isPrimaryStream && !assistantMsg.cancelled && !assistantMsg.error && typeof window !== 'undefined' && window.AssimilisHands && assistantMsg.content) {
+        try {
+          const parsedActs = window.AssimilisHands.extractActions(assistantMsg.content);
+          if (parsedActs && Array.isArray(parsedActs.steps) && parsedActs.steps.length) {
+            setTimeout(() => {
+              window.AssimilisHands.runSteps(parsedActs.steps, {
+                confirmFn: (step) => Promise.resolve(typeof confirm !== 'function' || confirm('Allow JARVIS to run desktop action: ' + (step.op || step.type || JSON.stringify(step)) + '?')),
+              }).catch(() => {});
+            }, 60);
+          }
+        } catch (_) {}
+      }
       settled = true;
       assistantMsg.streaming = false;
       aiObj.busy = false; updateMascotMood();
@@ -4965,6 +5301,8 @@
       activeStreams.delete(aiObj.id);
       try { source.close(); } catch (_) {}
       updateAiBrainDom(aiObj);
+      companionThreadSoon();
+      coreThreadSoon();
       saveWorld();
     };
 
@@ -4980,6 +5318,7 @@
           }
           processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
+          companionThreadSoon();
         }
       } catch (_) {}
     });
@@ -4994,6 +5333,7 @@
           if (assistantMsg.reasoning.length > 20000) assistantMsg.reasoning = assistantMsg.reasoning.slice(-20000);
           if (streamSpeaker) streamSpeaker.noteThinking();
           updateAiBrainDom(aiObj);
+          companionThreadSoon();
         }
       } catch (_) {}
     });
@@ -5012,6 +5352,7 @@
           }
           processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
+          companionThreadSoon();
         }
       } catch (_) {}
     });
@@ -5022,14 +5363,25 @@
         const d = JSON.parse(e.data);
         if (d && d.name) {
           assistantMsg.tools = assistantMsg.tools || [];
+          const tid = d.id || d.tid || uid('t');
+          const argTxt = toolArgSummary(d);
           if (assistantMsg.tools.length < 200) {
             // "at": where the answer had got to, so the step shows between the text before and after it.
             const wrote = /^(write_file|patch|create_file|edit_file)$/.test(String(d.name)) && d.args && typeof d.args.path === 'string' && !/\.\.\.$/.test(d.args.path) ? d.args.path.slice(0, 300) : '';
-            assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false, at: (assistantMsg.content || '').length, ...(wrote ? { file: wrote } : {}) });
+            assistantMsg.tools.push({ id: tid, name: String(d.name), arg: argTxt, startedAt: Date.now(), done: false, at: (assistantMsg.content || '').length, ...(wrote ? { file: wrote } : {}) });
+          }
+          const ag = isPrimaryStream ? roamieAgent() : null;
+          if (ag && typeof ag.tool === 'function') {
+            try {
+              const handle = ag.tool(mapRoamieTool(d.name), { live: true, label: String(d.name), detail: (argTxt || String(d.name)).slice(0, 60) });
+              if (handle) roamieToolHandles.set(tid, handle);
+            } catch (_) {}
           }
           if (streamSpeaker) streamSpeaker.noteThinking();
           if (isPrimaryStream && typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('toolstart');
           updateAiBrainDom(aiObj);
+          companionThreadSoon();
+          coreThreadSoon();
         }
       } catch (_) {}
     });
@@ -5047,11 +5399,18 @@
           match.ms = Number(d.duration) > 0 ? Number(d.duration) * 1000 : Date.now() - (match.startedAt || Date.now());
           if (typeof d.preview === 'string' && d.preview.trim() && d.preview.trim() !== match.arg) match.result = d.preview.trim().slice(0, 1200);
           if (!match.arg) match.arg = toolArgSummary(d);
+          const h = roamieToolHandles.get(match.id);
+          if (h && typeof h.done === 'function') {
+            try { h.done(!d.is_error); } catch (_) {}
+            roamieToolHandles.delete(match.id);
+          }
         }
         if (isPrimaryStream && typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) {
           window.Roamie.sfx.play(d.is_error ? 'error' : 'ping');
         }
         updateAiBrainDom(aiObj);
+        companionThreadSoon();
+        coreThreadSoon();
       } catch (_) {}
     });
 
@@ -5061,6 +5420,7 @@
         const d = JSON.parse(e.data);
         aiObj.pendingApproval = d;
         updateAiBrainDom(aiObj);
+        companionThreadSoon();
       } catch (_) {}
     });
 
@@ -5071,6 +5431,7 @@
         const d = JSON.parse(e.data);
         aiObj.pendingClarify = d && (d.question || (Array.isArray(d.choices_offered) && d.choices_offered.length)) ? d : null;
         updateAiBrainDom(aiObj);
+        companionThreadSoon();
       } catch (_) {}
     });
 
@@ -7051,6 +7412,24 @@
       const obj = AssimilisWorld.spawnObject(found[1], undefined, undefined, m[6] ? { title: m[6].trim().slice(0, 80) } : undefined);
       flyToObject(obj.id);
       return `Added ${TYPE_META[found[1]] ? String(TYPE_META[found[1]].label).replace(/\s*\(.*\)\s*$/, '') : found[1]} "${obj.title}"`;
+    }
+    if (/^(?:declutter|clean(?:\s+up)?(?:\s+gui|\s+ui|\s+screen|\s+core)?|tidy(?:\s+up)?)$/.test(lower)) {
+      if (typeof coreDeclutter === 'function') return coreDeclutter('tidy');
+    }
+    if (/^(?:zen(?:\s+mode)?|minimal(?:\s+core)?)$/.test(lower)) {
+      if (typeof coreDeclutter === 'function') return coreDeclutter('zen');
+    }
+    if (/^(?:clear(?:\s+all)?\s+(?:ink|drawings|visuals|annotations))$/.test(lower)) {
+      if (typeof coreDeclutter === 'function') return coreDeclutter('clear_ink');
+    }
+    if (/^(?:reset(?:\s+core)?\s+hud)$/.test(lower)) {
+      if (typeof coreDeclutter === 'function') return coreDeclutter('reset');
+    }
+    if (/^(?:speak\s+to\s+type|voice\s+typing|start\s+dictation)$/.test(lower)) {
+      if (typeof toggleSpeakToType === 'function') {
+        toggleSpeakToType();
+        return 'Toggled zero-key Speak-to-Type';
+      }
     }
     return null;
   }
@@ -10502,6 +10881,8 @@
     const model = typeof jarvisVoiceModelPref === 'function' ? jarvisVoiceModelPref() : 'drama-3';
     const talkOn = typeof justTalkState !== 'undefined' && justTalkState.active;
     const loopOn = typeof justTalkState !== 'undefined' && justTalkState.loop;
+    const typeOn = typeof speakToTypeActive !== 'undefined' && speakToTypeActive;
+    const sttEng = typeof openWhisprEnginePref === 'function' ? openWhisprEnginePref() : 'auto';
     const fish = (vsState && vsState.fish) || { configured: false, voice: 'e13fa398a7f445a685316a3de6089ce7', model: 'drama-3' };
     const targetId = persona === 'roamie' ? 'vp-roamie' : 'vp-jarvis';
     const jarvisProf = vsProfiles().find((p) => p.id === targetId);
@@ -10520,6 +10901,13 @@
           <button type="button" class="o-btn ${talkOn ? 'recording on' : ''}" id="vsJarvisTalkBtn" onclick="AssimilisWorld.toggleJustTalk()"><span>${talkOn ? 'Listening…' : 'Just Talk'}</span></button>
           <button type="button" class="o-btn ${loopOn ? 'on' : ''}" id="vsJarvisLoopBtn" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>${loopOn ? 'Loop: On' : 'Loop: Off'}</span></button>
         </div>
+      </div>
+      <div class="vs-j-engines">
+        <span class="o-muted">OpenWhispr Mic</span>
+        <button type="button" class="o-btn${sttEng === 'auto' ? ' on' : ''}" onclick="AssimilisWorld.vsOpenWhisprEngine('${jsStr(obj.id)}','auto')">Auto</button>
+        <button type="button" class="o-btn${sttEng === 'browser' ? ' on' : ''}" onclick="AssimilisWorld.vsOpenWhisprEngine('${jsStr(obj.id)}','browser')">Zero-Key Browser Mic (No Key Needed)</button>
+        <button type="button" class="o-btn${sttEng === 'server' ? ' on' : ''}" onclick="AssimilisWorld.vsOpenWhisprEngine('${jsStr(obj.id)}','server')">Server Whisper</button>
+        <button type="button" class="o-btn${typeOn ? ' recording on' : ''}" id="vsOpenWhisprTypeBtn" onclick="AssimilisWorld.toggleSpeakToType()"><span>${typeOn ? 'Stop Speak-to-Type' : 'Speak to Type'}</span></button>
       </div>
       <div class="vs-j-engines">
         <span class="o-muted">Engine</span>
@@ -11275,7 +11663,7 @@
       <div class="book-row"><label>Typed into <input class="o-input proj-narrow" id="dz-app-${escHtml(obj.id)}" placeholder="Mail" value="${escHtml(obj.dzApp || '')}"></label>
         <label>Mode <select class="ppu-select" onchange="AssimilisWorld.dzMode('${jsStr(obj.id)}',this.value)">${projOptions(DZ_MODES, mode)}</select></label></div>
       ${mode === 'edit' ? `<label>The selected text <textarea class="o-input" id="dz-sel-${escHtml(obj.id)}" rows="3">${escHtml(obj.dzSel || '')}</textarea></label>` : ''}
-      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.dzTry('${jsStr(obj.id)}')">Make it ready to type</button>${dzState.ai ? '' : '<span class="o-muted">No model on this World: the dictionary and the plain cleanup only.</span>'}</div>
+      <div class="book-row"><button class="o-btn go" onclick="AssimilisWorld.dzTry('${jsStr(obj.id)}')">Make it ready to type</button><button type="button" class="o-btn" onclick="AssimilisWorld.dzDictateLive('${jsStr(obj.id)}')">Speak Live (Zero-Key)</button>${dzState.ai ? '' : '<span class="o-muted">No model on this World: the dictionary and the plain cleanup only.</span>'}</div>
       ${out ? `<div class="dz-out"><div class="o-muted">${escHtml(({ type: 'Typed', translate: 'Translated', edit: 'Edited' })[out.mode] || 'Typed')} · ${escHtml(dzKindTitle(out.category))} · tone ${escHtml(dzToneLabel(out.tone))} · ${escHtml((out.steps || []).join(', ') || 'as said')}</div><div class="dz-text">${escHtml(out.text)}</div>
         ${out.note ? `<div class="o-muted">${escHtml(out.note)}</div>` : ''}
         ${dzFixHtml(obj, 'try', out.text)}</div>` : ''}`;
@@ -11299,12 +11687,14 @@
   }
   function dzSettingsHtml(obj) {
     const st = dzState.settings || {};
+    const sttEng = typeof openWhisprEnginePref === 'function' ? openWhisprEnginePref() : 'auto';
     const box = (k, label) => `<label class="ws-check"><input type="checkbox" ${st[k] ? 'checked' : ''} onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','${jsStr(k)}',this.checked)">${escHtml(label)}</label>`;
     const picks = st.tone_styles || {};
     const kinds = (dzState.kinds || []).map((k) => `<fieldset class="dz-kind"><legend>${escHtml(k.title)}</legend>
         ${(k.tones || []).map((t) => `<label class="dz-tone${picks[k.id] === t.id ? ' on' : ''}"><input type="radio" name="dz-tone-${escHtml(obj.id)}-${escHtml(k.id)}" ${picks[k.id] === t.id ? 'checked' : ''} onchange="AssimilisWorld.dzToneStyle('${jsStr(obj.id)}','${jsStr(k.id)}','${jsStr(t.id)}')">
           <b>${escHtml(t.label)}</b><span class="dz-sample">${escHtml(t.sample)}</span></label>`).join('')}</fieldset>`).join('');
-    return `${box('cleanup', 'Clean up what I say: filler words, repeats, punctuation and capitals')}
+    return `<label>Live Speech Engine <select class="ppu-select" onchange="AssimilisWorld.vsOpenWhisprEngine('${jsStr(obj.id)}',this.value)">${projOptions([['auto', 'Auto (Zero-Key Browser Mic if no Whisper key)'], ['browser', 'Zero-Key Browser Mic (No API Key Needed)'], ['server', 'Server Whisper API']], sttEng)}</select></label>
+      ${box('cleanup', 'Clean up what I say: filler words, repeats, punctuation and capitals')}
       <div class="o-muted"><b>Tone &amp; Style.</b> Pick the example that sounds most like you, for each kind of app. ${st.cleanup ? '' : 'Cleanup is off, so these tones aren\'t applied to your dictation.'} Apps you name on the Apps tab use their own tone instead.</div>
       <div class="dz-kinds">${kinds}</div>
       <label>Left Shift with the talk keys translates into <input class="o-input proj-narrow" placeholder="French" maxlength="40" value="${escHtml(st.translate_to || '')}" onchange="AssimilisWorld.dzSet('${jsStr(obj.id)}','translate_to',this.value)"></label>
@@ -16097,7 +16487,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
   // ---- Unified Morphable Core HUD Engine (.core-hud-win: drag, resize, scale, shape morph, double-click fullscreen) ----
   const CORE_HUD_KEY = 'assimilis-core-hud-v1';
-  const CORE_MORPHS = ['chamfer', 'glass', 'pill', 'chart'];
+  const CORE_MORPHS = ['chamfer', 'stepped', 'glass', 'pill', 'chart', 'minimal'];
   const CORE_HUD_HANDLES = '<span class="hud-resize-se" data-hud-res="se" title="Resize"></span><span class="hud-resize-e" data-hud-res="e"></span><span class="hud-resize-s" data-hud-res="s"></span>';
   let coreHudState = {};
   try { coreHudState = JSON.parse(localStorage.getItem(CORE_HUD_KEY) || '{}') || {}; } catch (_) { coreHudState = {}; }
@@ -16140,7 +16530,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function coreHudToggleFull(el, hudId) {
     if (!el) return false;
     const next = !el.classList.contains('hud-fullscreen');
-    if (next && coreEl) coreEl.querySelectorAll('.core-hud-win.hud-fullscreen').forEach((n) => n.classList.remove('hud-fullscreen'));
+    if (next && typeof document !== 'undefined') {
+      document.querySelectorAll('.core-hud-win.hud-fullscreen').forEach((n) => n.classList.remove('hud-fullscreen'));
+    }
     el.classList.toggle('hud-fullscreen', next);
     if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) {
       window.Roamie.sfx.play(next ? 'expand' : 'pop');
@@ -16154,6 +16546,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (el._hudBound === hudId) return;
     el._hudBound = hudId;
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const dragSel = (opts && opts.dragSelector) || '[data-hud-drag]';
 
     el.addEventListener('click', (e) => {
       const sBtn = e.target && e.target.closest ? e.target.closest('[data-hud-scale]') : null;
@@ -16186,11 +16579,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
       }
     });
 
-    const dragTarget = (opts && opts.dragAnywhere) ? el : (el.querySelector('[data-hud-drag]') || el);
+    const dragTarget = (opts && opts.dragAnywhere) ? el : (el.querySelector(dragSel) || el);
     if (dragTarget && !dragTarget._hudDragBound) {
       dragTarget._hudDragBound = true;
       dragTarget.addEventListener('dblclick', (e) => {
-        if (e.target && e.target.closest && e.target.closest('button, input, textarea, select, a, .core-msgs, .core-card-scroll')) return;
+        if (e.target && e.target.closest && e.target.closest('button, input, textarea, select, a, .core-msgs, .core-card-scroll, .aw-cmd-log')) return;
         e.preventDefault();
         e.stopPropagation();
         coreHudToggleFull(el, hudId);
@@ -16198,9 +16591,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
       dragTarget.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         if (e.target && e.target.closest && e.target.closest('button, input, textarea, select, a, [data-hud-res]')) return;
-        if (!(opts && opts.dragAnywhere) && !(e.target && e.target.closest && e.target.closest('[data-hud-drag]'))) return;
+        if (!(opts && opts.dragAnywhere) && !(e.target && e.target.closest && e.target.closest(dragSel))) return;
         const sx = e.clientX, sy = e.clientY;
         const r = el.getBoundingClientRect();
+        const sc = Number((coreHudState[hudId] || {}).scale) || 1;
+        const uw = el.offsetWidth || (r.width / sc);
         let moved = false;
         el._dragMoved = false;
         const ox = sx - r.left, oy = sy - r.top;
@@ -16217,7 +16612,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
             el.style.right = 'auto';
             el.style.bottom = 'auto';
             el.style.transformOrigin = 'top left';
-            el.style.width = r.width + 'px';
+            el.style.width = Math.round(uw) + 'px';
           }
           const nx = clamp(ev.clientX - ox, 6, Math.max(6, window.innerWidth - Math.min(r.width, 160) - 6));
           const ny = clamp(ev.clientY - oy, 48, Math.max(48, window.innerHeight - 76));
@@ -16250,6 +16645,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const mode = rh.getAttribute('data-hud-res') || 'se';
       const sx = e.clientX, sy = e.clientY;
       const r = el.getBoundingClientRect();
+      const sc = Number((coreHudState[hudId] || {}).scale) || 1;
+      const uw = el.offsetWidth || (r.width / sc);
+      const uh = el.offsetHeight || (r.height / sc);
       if (el.classList.contains('hud-fullscreen')) el.classList.remove('hud-fullscreen');
       el.classList.add('hud-moved', 'hud-dragging');
       el.style.position = 'fixed';
@@ -16260,12 +16658,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
       el.style.top = Math.round(r.top) + 'px';
 
       const onMove = (ev) => {
+        const dx = (ev.clientX - sx) / sc, dy = (ev.clientY - sy) / sc;
         if (mode === 'se' || mode === 'e') {
-          const nw = clamp(r.width + (ev.clientX - sx), 148, Math.max(240, window.innerWidth - r.left - 12));
+          const nw = clamp(uw + dx, 148, Math.max(240, (window.innerWidth - r.left - 12) / sc));
           el.style.width = Math.round(nw) + 'px';
         }
         if (mode === 'se' || mode === 's') {
-          const nh = clamp(r.height + (ev.clientY - sy), 74, Math.max(160, window.innerHeight - r.top - 78));
+          const nh = clamp(uh + dy, 74, Math.max(160, (window.innerHeight - r.top - 78) / sc));
           el.style.height = Math.round(nh) + 'px';
         }
         coreAnchors();
@@ -16275,9 +16674,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
         window.removeEventListener('pointerup', onUp);
         el.classList.remove('hud-dragging');
         const rr = el.getBoundingClientRect();
+        const fw = el.offsetWidth || Math.round(rr.width / sc);
+        const fh = el.offsetHeight || Math.round(rr.height / sc);
         coreHudState[hudId] = Object.assign({}, coreHudState[hudId], {
           left: Math.round(rr.left), top: Math.round(rr.top),
-          width: Math.round(rr.width), height: Math.round(rr.height),
+          width: Math.round(fw), height: Math.round(fh),
         });
         saveCoreHud();
         coreAnchors();
@@ -16286,12 +16687,97 @@ Combine it into one answer for the owner: what the team found, the one decision 
       window.addEventListener('pointerup', onUp);
     });
   }
+  function corePlaceSmart(el, hudId) {
+    if (!el || !hudId || typeof window === 'undefined') return;
+    if (coreHudState[hudId] && coreHudState[hudId].left != null) return;
+    if (el.classList.contains('hud-moved') || el.classList.contains('hud-fullscreen')) return;
+    const W = window.innerWidth || 1280, H = window.innerHeight || 800;
+    const r = el.getBoundingClientRect();
+    const cw = Math.max(240, r.width || 360), ch = Math.max(140, r.height || 260);
+    const obstacles = [];
+    document.querySelectorAll('.core-read, #awCoreThread, #awReminders, .core-top').forEach((n) => {
+      if (!n || n === el || n.classList.contains('hidden')) return;
+      const b = n.getBoundingClientRect();
+      if (b.width > 0 && b.height > 0) obstacles.push({ l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 });
+    });
+    const coreRad = Math.min(W, H) * 0.21;
+    obstacles.push({ l: W / 2 - coreRad, t: H / 2 - coreRad, r: W / 2 + coreRad, b: H / 2 + coreRad });
+    const score = (x, y) => {
+      const box = { l: x, t: y, r: x + cw, b: y + ch };
+      if (box.l < 8 || box.t < 52 || box.r > W - 8 || box.b > H - 82) return 1e9;
+      let hit = 0;
+      for (const o of obstacles) {
+        const ow = Math.max(0, Math.min(box.r, o.r) - Math.max(box.l, o.l));
+        const oh = Math.max(0, Math.min(box.b, o.b) - Math.max(box.t, o.t));
+        hit += ow * oh;
+      }
+      return hit;
+    };
+    const candidates = [
+      [W - cw - 20, Math.round(H * 0.20) + 190],
+      [W - cw - 20, 68],
+      [20, Math.round(H * 0.20) + 278],
+      [20, 68],
+      [W - cw - 20, Math.max(68, H - ch - 96)],
+      [20, Math.max(68, H - ch - 96)],
+    ];
+    let best = candidates[0], bestS = score(best[0], best[1]);
+    for (let i = 1; i < candidates.length; i++) {
+      const s = score(candidates[i][0], candidates[i][1]);
+      if (s < bestS) { bestS = s; best = candidates[i]; }
+    }
+    if (bestS < score(r.left, r.top)) {
+      el.style.position = 'fixed';
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.left = Math.round(best[0]) + 'px';
+      el.style.top = Math.round(best[1]) + 'px';
+    }
+  }
+  function coreDeclutter(mode) {
+    const m = String(mode || 'tidy').toLowerCase();
+    if (m === 'clear_ink' || m === 'clear') {
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink) window.Roamie.ink.clear({ all: true, stop: true });
+      coreAnchors();
+      flashCommandHint('Ink cleared');
+      return 'Ink cleared';
+    }
+    if (m === 'zen') {
+      const next = coreEl ? coreEl.classList.toggle('zen-mode') : false;
+      if (next) {
+        coreCard('');
+        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) window.Roamie.panel.close();
+        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink) window.Roamie.ink.clear({ screen: true, stop: true });
+      }
+      coreAnchors();
+      flashCommandHint(next ? 'Zen mode enabled' : 'Zen mode off');
+      return next ? 'Zen mode enabled' : 'Zen mode off';
+    }
+    if (m === 'reset') {
+      coreHudReset();
+      if (coreEl) coreEl.classList.remove('zen-mode');
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink) window.Roamie.ink.clear({ all: true, stop: true });
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) window.Roamie.panel.close();
+      coreAnchors();
+      return 'GUI & HUD reset';
+    }
+    if (coreEl) coreEl.classList.remove('zen-mode');
+    coreCard('');
+    const say = typeof document !== 'undefined' && document.getElementById('awCoreSay');
+    if (say) { say.textContent = ''; say.classList.remove('hud-visible'); }
+    if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) window.Roamie.panel.close();
+    if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink) window.Roamie.ink.clear({ screen: true, stop: true });
+    if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('poof');
+    coreAnchors();
+    flashCommandHint('GUI decluttered');
+    return 'GUI decluttered';
+  }
   function coreHudReset() {
     coreHudState = {};
     try { localStorage.removeItem(CORE_HUD_KEY); } catch (_) {}
-    if (coreEl) {
-      coreEl.querySelectorAll('.core-hud-win').forEach((el) => {
-        el.classList.remove('hud-moved', 'hud-fullscreen', 'morph-glass', 'morph-pill', 'morph-chart');
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.core-hud-win').forEach((el) => {
+        el.classList.remove('hud-moved', 'hud-fullscreen', ...CORE_MORPHS.map((m) => 'morph-' + m));
         el.classList.add('morph-chamfer');
         el.style.removeProperty('position');
         el.style.removeProperty('left');
@@ -16340,6 +16826,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <button type="button" class="core-pill" title="Show System telemetry inside the Core" onclick="AssimilisWorld.coreCard('__system__')">System</button>
         <button type="button" class="core-pill" title="Show Account & spend inside the Core" onclick="AssimilisWorld.coreCard('__account__')">Account</button>
         <button type="button" class="core-pill" title="Shrink to floating Companion (Ctrl+H)" onclick="AssimilisWorld.companionMode(true)">Companion</button>
+        <button type="button" class="core-pill" id="awCoreDeclutterBtn" title="Declutter open cards, panel & ink" onclick="AssimilisWorld.coreDeclutter('tidy')">Clean GUI</button>
         <button type="button" class="core-pill" title="Reset overlay positions & shapes" onclick="AssimilisWorld.coreHudReset()">Reset HUD</button>
         <span class="core-themes" role="group" aria-label="Core colour">${CORE_THEMES.map(([k, l]) =>
           `<button type="button" data-theme="${k}" title="${l}" aria-label="${l}" onclick="AssimilisWorld.coreTheme('${jsStr(k)}')"><i></i></button>`).join('')}</span>
@@ -16350,15 +16837,17 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <div class="core-thread core-hud-win morph-chamfer" id="awCoreThread" aria-live="polite">
         ${coreHudHeadHtml('core-thread', 'Coordinate Comms // JARVIS')}
         <div class="core-think-strip hidden" id="awCoreThink"><span class="core-think-tag">Thinking</span><span class="core-think-text" id="awCoreThinkText"></span></div>
-        <div class="core-live-chart hidden" id="awCoreLiveChart"></div>
+        <div class="core-live-chart core-hud-win morph-chart hidden" id="awCoreLiveChart"></div>
         <div class="core-msgs" id="awCoreMsgs"></div>
         ${CORE_HUD_HANDLES}
       </div>
-      <div class="core-say" id="awCoreSay" role="status" aria-live="polite"></div>`;
+      <div class="core-say core-hud-win morph-chamfer" id="awCoreSay" role="status" aria-live="polite"></div>`;
     document.body.appendChild(coreEl);
     try { coreView = mountCore(); }
     catch (e) { coreEl.remove(); coreEl = null; coreView = null; throw e; }     // not half-built: the next render tries again
     coreHudAttach(document.getElementById('awCoreThread'), 'core-thread');
+    coreHudAttach(document.getElementById('awCoreLiveChart'), 'live-chart', { dragAnywhere: true });
+    coreHudAttach(document.getElementById('awCoreSay'), 'core-say', { dragAnywhere: true });
     coreThemeMarks();
     coreTopSync();
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { if (coreWanted()) coreAnchors(); });
@@ -16388,12 +16877,29 @@ Combine it into one answer for the owner: what the team found, the one decision 
       if (coreEl) coreEl.hidden = true;
       if (root.dataset && root.dataset.core) { delete root.dataset.core; delete root.dataset.coreChrome; }
       if (document.body) { document.body.classList.remove('core-on'); document.body.classList.remove('core-panel'); }
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink && window.Roamie.ink.mount) {
+        window.Roamie.ink.mount(document.body, { zIndex: 952, capZIndex: 953, position: 'fixed' });
+      }
       return false;
     }
     if (!coreEl) coreBuild();
     coreEl.hidden = false;
     root.dataset.core = 'on';
     document.body.classList.add('core-on');
+    const cmdPanelEl = document.getElementById('cmdPanel');
+    if (cmdPanelEl) coreHudAttach(cmdPanelEl, 'cmd-panel', { dragSelector: '.aw-cmd-head' });
+    if (typeof window !== 'undefined' && window.Roamie) {
+      if (window.Roamie.panel) {
+        window.Roamie.panel.onRectChange = () => { if (typeof coreAnchors === 'function') coreAnchors(); };
+      }
+      if (window.Roamie.ink && window.Roamie.ink.mount) {
+        window.Roamie.ink.onChange = () => coreAnchors();
+        window.Roamie.ink.mount(coreEl, {
+          zIndex: 3, capZIndex: 6, position: 'fixed',
+          winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
+        });
+      }
+    }
     coreView.setGraph(coreGraph(coreSysmap()));
     coreView.setState(orbStateNow());
     coreView.start();
@@ -16422,6 +16928,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (typeof jarvisCompArc !== 'undefined' && jarvisCompArc) jarvisCompArc.setTheme(now);
     // The prompt bar sits outside the Core's layer: the page carries the colour too (it applies only with the Core on).
     if (document.documentElement && document.documentElement.dataset) document.documentElement.dataset.coreTheme = now;
+    if (typeof window !== 'undefined' && window.Roamie) {
+      if (typeof window.Roamie.setTheme === 'function') window.Roamie.setTheme(now);
+      if (window.Roamie.ink && typeof window.Roamie.ink.setTheme === 'function') window.Roamie.ink.setTheme(now);
+    }
   }
 
   // Everything the Core shows comes from the server: the system map, the memory stores, the snapshot, the promises.
@@ -16500,30 +17010,56 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!stage) return;
     const box = stage.getBoundingClientRect();
     const cx = box.width / 2, cy = box.height / 2;
-    const els = [
-      ...Array.from(coreEl.querySelectorAll('.core-read')),
-      document.getElementById('awCoreCard'),
-      document.getElementById('awCoreThread'),
-    ].filter((el) => el && !el.classList.contains('hidden'));
-    const list = els.map((el) => {
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return null;
-      const b = { left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height };
+    const toAnchor = (b, skip) => {
       const bcx = b.left + b.width / 2, bcy = b.top + b.height / 2;
       const vert = Math.abs(cy - bcy) > Math.abs(cx - bcx) * 1.18;
       return {
         x: vert ? bcx : (cx >= bcx ? b.left + b.width : b.left),
         y: vert ? (cy >= bcy ? b.top + b.height : b.top) : bcy,
         box: b,
-        skip: el.classList.contains('hud-fullscreen'),
+        skip: !!skip,
       };
+    };
+    const remEl = document.getElementById('awReminders');
+    const cmdPanelEl = document.getElementById('cmdPanel');
+    const sayEl = document.getElementById('awCoreSay');
+    const liveChartEl = document.getElementById('awCoreLiveChart');
+    const els = [
+      ...Array.from(coreEl.querySelectorAll('.core-read')),
+      document.getElementById('awCoreCard'),
+      document.getElementById('awCoreThread'),
+      (remEl && remEl.children.length) ? remEl : null,
+      (cmdPanelEl && document.body && document.body.classList.contains('core-panel') && !cmdPanelEl.classList.contains('hidden')) ? cmdPanelEl : null,
+      (sayEl && sayEl.classList.contains('hud-visible') && sayEl.textContent.trim()) ? sayEl : null,
+      (liveChartEl && liveChartEl.classList.contains('hud-moved') && !liveChartEl.classList.contains('hidden')) ? liveChartEl : null,
+    ].filter((el) => el && !el.classList.contains('hidden'));
+    const list = els.map((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      return toAnchor({ left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height }, el.classList.contains('hud-fullscreen'));
     }).filter(Boolean);
+    if (typeof window !== 'undefined' && window.Roamie) {
+      if (window.Roamie.ink && typeof window.Roamie.ink.cards === 'function') {
+        window.Roamie.ink.cards().forEach((c) => {
+          if (c && Array.isArray(c.box) && c.box[2] > 0 && c.box[3] > 0) {
+            list.push(toAnchor({ left: c.box[0] - box.left, top: c.box[1] - box.top, width: c.box[2], height: c.box[3] }, false));
+          }
+        });
+      }
+      if (window.Roamie.panel && window.Roamie.panel.isOpen && Array.isArray(window.Roamie.panel.rect)) {
+        const pr = window.Roamie.panel.rect;
+        if (pr[2] > 0 && pr[3] > 0) {
+          list.push(toAnchor({ left: pr[0] - box.left, top: pr[1] - box.top, width: pr[2], height: pr[3] }, false));
+        }
+      }
+    }
     coreView.setAnchors(list);
   }
 
   // The conversation, two-sided, scrollable, and readable: chamfered HUD overlay matching System Load + live thinking + typewriter.
   function corePlain(text) {
     const raw = String(text || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, ' ').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, ' ')
+      .replace(/<desktop_actions>[\s\S]*?(<\/desktop_actions>|$)/gi, ' ')
       .replace(/```[\s\S]*?(```|$)/g, ' [code] ').replace(/MEDIA:\S+/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[#*_`>|~]/g, ' ').replace(/\s+/g, ' ').trim();
     return (typeof window !== 'undefined' && window.AssimilisJarvis && window.AssimilisJarvis.cleanDisplayText)
@@ -16685,7 +17221,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
     ids.slice(0, 3).forEach((id) => coreView.point(id, 7000));
     coreView.flyTo(ids[0], 1.6);
     const say = document.getElementById('awCoreSay');
-    if (say) say.textContent = 'Used: ' + ids.map((id) => (coreView.node(id) || {}).label).filter(Boolean).slice(0, 5).join(', ');
+    if (say) {
+      say.textContent = 'Used: ' + ids.map((id) => (coreView.node(id) || {}).label).filter(Boolean).slice(0, 5).join(', ');
+      say.classList.add('hud-visible');
+      coreHudAttach(say, 'core-say', { dragAnywhere: true });
+      coreAnchors();
+    }
   }
 
   // A click on a light: pull it forward and open it inside the Core as a rich HUD card; "Open on Canvas" stays optional.
@@ -16744,6 +17285,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       el.setAttribute('aria-label', ariaLabel || hudLabel);
       el.classList.remove('hidden');
       coreHudAttach(el, 'core-card');
+      corePlaceSmart(el, 'core-card');
       coreAnchors();
     };
 
@@ -16962,6 +17504,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!coreView || !coreWanted()) return '';
     const raw = String(text || '').trim();
     if (/^(?:\/+\s*)?(?:(?:open|show|start|launch|turn(?:\s+on)?|activate|enable)\s+(?:the\s+|my\s+)?)?(?:(?:assimilis|jarvis|floating)\s+)?(?:companion|roamies)(?:\s+mode)?[.!?]*$/i.test(raw)) return '';
+    if (/^(?:\/+\s*)?(?:clean\s+gui|declutter(?:\s+gui|\s+core)?|tidy(?:\s+up)?(?:\s+gui)?|clear\s+core\s+(?:clutter|cards))[.!?]*$/i.test(raw)) {
+      if (typeof coreDeclutter === 'function') return coreDeclutter('tidy');
+    }
+    if (/^(?:\/+\s*)?(?:zen\s+mode(?:\s+on|\s+off)?|minimal\s+core)[.!?]*$/i.test(raw)) {
+      if (typeof coreDeclutter === 'function') return coreDeclutter('zen');
+    }
+    if (/^(?:\/+\s*)?(?:clear\s+ink|erase\s+ink|clear\s+drawings?)[.!?]*$/i.test(raw)) {
+      if (typeof coreDeclutter === 'function') return coreDeclutter('clear_ink');
+    }
     if (/^(?:show(?: me)?\s+)?(?:the\s+|my\s+)?(?:system(?:\s+status|\s+info|\s+telemetry|\s+health)?|ram|memory usage|storage|disk(?:\s+space)?|cpu|hardware)[.!?]*$/i.test(raw)) {
       if (typeof coreOpenSpecial === 'function') return coreOpenSpecial('system');
     }
@@ -17044,11 +17595,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!host) {
       host = document.createElement('div');
       host.id = 'awReminders';
-      host.className = 'aw-reminders';
+      host.className = 'aw-reminders core-hud-win morph-chamfer';
       host.setAttribute('role', 'status');
       host.setAttribute('aria-live', 'polite');
       document.body.appendChild(host);
     }
+    coreHudAttach(host, 'reminders', { dragAnywhere: true });
     if (host.querySelector('[data-id="' + CSS.escape(p.id) + '"]')) return;
     const card = document.createElement('div');
     card.className = 'aw-reminder';
@@ -17056,8 +17608,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
     card.innerHTML = `<span class="aw-reminder-k">${svgIcon('history', 13)}Reminder</span><b>${escHtml(p.text)}</b>
       <span class="aw-reminder-a"><button type="button" class="o-btn go" onclick="AssimilisWorld.promiseAct('${jsStr(p.id)}','done')">Done</button>
       <button type="button" class="o-btn" onclick="AssimilisWorld.promiseAct('${jsStr(p.id)}','snooze')">In 10 min</button>
-      <button type="button" class="o-btn" aria-label="Close" onclick="this.closest('.aw-reminder').remove()">${svgIcon('close', 12)}</button></span>`;
+      <button type="button" class="o-btn" aria-label="Close" onclick="this.closest('.aw-reminder').remove();if(typeof coreAnchors==='function')coreAnchors()">${svgIcon('close', 12)}</button></span>`;
     host.appendChild(card);
+    if (typeof coreAnchors === 'function') coreAnchors();
     try {
       const prefs = settingsPrefs || speechPrefs;
       if (prefs && prefs.notifications_enabled && document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -17084,17 +17637,116 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (prTimer && prTimer.unref) prTimer.unref();
   }
 
-  // ---- Persistent Floating Companion (JARVIS / Roamies form): shrinks seamlessly from Core & stays active in background ----
+  // ---- Persistent Floating Companion (Bare Roving Roamie Orb / Console HUD): shrinks seamlessly from Core & stays active in background ----
   let jarvisCompanionActive = false, jarvisCompanionCollapsed = false, jarvisCompEl = null,
     jarvisCompArc = null, compTypewriter = null, compTypedKey = '', compTypedDisplay = '',
     jarvisScreenBusy = false, jarvisCompanionStatus = 'Standing by · Memory connected',
     jarvisCompNote = '', compThreadRaf = 0, jarvisCompanionMorph = 'hud', jarvisCompanionScale = 1,
-    compPanelKey = '';
+    compPanelKey = '', jarvisCompanionForm = 'bare', roamieStageCanvas = null, roamieDockEl = null,
+    roamieSpeechId = '', roamieSpeechText = '', roamieSayHandle = null, roamieThinkKey = '', roamieNoteShown = '';
 
   function companionPersonaTitle() {
     return (typeof jarvisVoicePersonaPref === 'function' && jarvisVoicePersonaPref() === 'roamie')
       ? 'Roamie Companion'
       : 'JARVIS Companion';
+  }
+  function companionRoamieAgent() {
+    return (typeof window !== 'undefined' && window.Roamie && Array.isArray(window.Roamie.tiles) && window.Roamie.tiles[0] && window.Roamie.tiles[0].creature && window.Roamie.tiles[0].creature.agent) || null;
+  }
+
+  function companionEnsureBareStage() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    if (!roamieStageCanvas || !document.body.contains(roamieStageCanvas)) {
+      roamieStageCanvas = document.getElementById('awRoamieStage');
+      if (!roamieStageCanvas) {
+        roamieStageCanvas = document.createElement('canvas');
+        roamieStageCanvas.id = 'awRoamieStage';
+        roamieStageCanvas.className = 'aw-roamie-stage';
+        roamieStageCanvas.setAttribute('aria-label', 'Floating JARVIS Companion');
+        document.body.appendChild(roamieStageCanvas);
+      }
+    }
+    roamieStageCanvas.classList.remove('hidden');
+    if (roamieStageCanvas.style.visibility === 'hidden') roamieStageCanvas.style.visibility = '';
+
+    if (!roamieDockEl || !document.body.contains(roamieDockEl)) {
+      roamieDockEl = document.getElementById('awRoamieDock');
+      if (!roamieDockEl) {
+        roamieDockEl = document.createElement('div');
+        roamieDockEl.id = 'awRoamieDock';
+        roamieDockEl.className = 'aw-roamie-dock';
+        roamieDockEl.setAttribute('role', 'toolbar');
+        roamieDockEl.setAttribute('aria-label', 'Companion quick controls');
+        roamieDockEl.innerHTML = `<span class="aw-roamie-dock-dot" aria-hidden="true"></span>
+          <button type="button" class="aw-roamie-dock-btn" id="awDockTalkBtn" title="Just Talk (OpenWhispr Zero-Key)" onclick="AssimilisWorld.toggleJustTalk()"><span>Just Talk</span></button>
+          <button type="button" class="aw-roamie-dock-btn" id="awDockLoopBtn" title="Hands-free Loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
+          <button type="button" class="aw-roamie-dock-btn" id="awDockTypeBtn" title="Speak-to-Type into focused input" onclick="AssimilisWorld.toggleSpeakToType()"><span>Speak-to-Type</span></button>
+          <button type="button" class="aw-roamie-dock-btn" title="Switch to Console HUD" onclick="AssimilisWorld.companionSwitchForm('console')">Console</button>
+          <button type="button" class="aw-roamie-dock-btn" title="Expand to Full Core" onclick="AssimilisWorld.companionExpandCore()">⤢ Core</button>
+          <button type="button" class="aw-roamie-dock-btn" aria-label="Close companion" title="Close companion" onclick="AssimilisWorld.companionMode(false)">×</button>`;
+        document.body.appendChild(roamieDockEl);
+      }
+    }
+    roamieDockEl.classList.remove('hidden');
+
+    if (typeof window !== 'undefined' && window.Roamie) {
+      if (typeof window.Roamie.bootDesktop === 'function' && (!Array.isArray(window.Roamie.tiles) || !window.Roamie.tiles.length)) {
+        window.Roamie.bootDesktop(roamieStageCanvas, {
+          only: ['jarvis'],
+          passthru: true,
+          onOrbClick: () => { if (typeof toggleJustTalk === 'function') toggleJustTalk(); },
+          onOrbDblClick: () => { AssimilisWorld.companionExpandCore(); },
+        });
+      }
+      const theme = typeof coreThemePref === 'function' ? coreThemePref() : 'violet';
+      if (typeof window.Roamie.setTheme === 'function') window.Roamie.setTheme(theme);
+      if (window.Roamie.panel) {
+        window.Roamie.panel.onRectChange = () => { if (typeof coreAnchors === 'function') coreAnchors(); };
+      }
+      if (!coreWanted() && window.Roamie.ink && typeof window.Roamie.ink.mount === 'function') {
+        window.Roamie.ink.mount(document.body, {
+          zIndex: 952, capZIndex: 953, position: 'fixed',
+          winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
+        });
+        if (typeof window.Roamie.ink.setTheme === 'function') window.Roamie.ink.setTheme(theme);
+      }
+    }
+    return roamieStageCanvas;
+  }
+
+  function companionTeardownBareStage() {
+    roamieSpeechId = '';
+    roamieSpeechText = '';
+    roamieSayHandle = null;
+    roamieThinkKey = '';
+    roamieNoteShown = '';
+    if (typeof window !== 'undefined' && window.Roamie && typeof window.Roamie.unbootDesktop === 'function') {
+      try { window.Roamie.unbootDesktop(); } catch (_) {}
+    }
+    if (roamieStageCanvas) roamieStageCanvas.classList.add('hidden');
+    if (roamieDockEl) roamieDockEl.classList.add('hidden');
+  }
+
+  function companionSwitchForm(form) {
+    const next = form === 'console' ? 'console' : 'bare';
+    jarvisCompanionForm = next;
+    if (next === 'console') {
+      companionTeardownBareStage();
+      const el = companionEnsureDom();
+      if (el) {
+        el.classList.remove('hidden', 'collapsed', 'comp-morph-orb');
+        if (jarvisCompArc) {
+          jarvisCompArc.setTheme(typeof coreThemePref === 'function' ? coreThemePref() : 'violet');
+          jarvisCompArc.start();
+        }
+      }
+    } else {
+      if (jarvisCompEl) jarvisCompEl.classList.add('hidden');
+      if (jarvisCompArc && typeof jarvisCompArc.stop === 'function') jarvisCompArc.stop();
+      companionEnsureBareStage();
+    }
+    companionRender();
+    return jarvisCompanionForm;
   }
 
   function companionEnsureDom() {
@@ -17102,7 +17754,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (jarvisCompEl && document.body.contains(jarvisCompEl)) return jarvisCompEl;
     jarvisCompEl = document.createElement('aside');
     jarvisCompEl.id = 'awJarvisCompanion';
-    jarvisCompEl.className = 'jarvis-companion hidden';
+    jarvisCompEl.className = 'jarvis-companion hidden core-hud-win morph-chamfer';
     jarvisCompEl.setAttribute('role', 'region');
     jarvisCompEl.setAttribute('aria-label', 'JARVIS Companion');
     jarvisCompEl.innerHTML = `<div class="jarvis-comp-head" id="awCompDrag" title="Drag to move · Double-click to open full Core">
@@ -17111,6 +17763,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           <button type="button" class="jarvis-comp-btn" title="Scale down" aria-label="Scale down" onclick="AssimilisWorld.companionScale(-0.1)">−</button>
           <button type="button" class="jarvis-comp-btn" title="Scale up" aria-label="Scale up" onclick="AssimilisWorld.companionScale(0.1)">+</button>
           <button type="button" class="jarvis-comp-btn" id="awCompMorphBtn" title="Morph shape (HUD / Expanded / Orb)" aria-label="Morph shape" onclick="AssimilisWorld.companionMorph()">◇</button>
+          <button type="button" class="jarvis-comp-btn" title="Switch to Roving Bare Orb" aria-label="Bare Orb" onclick="AssimilisWorld.companionSwitchForm('bare')">◎</button>
           <button type="button" class="jarvis-comp-btn" id="awCompMinBtn" title="Shrink to floating orb" aria-label="Minimize" onclick="AssimilisWorld.companionCollapse()">–</button>
           <button type="button" class="jarvis-comp-btn" title="Expand to full Core" aria-label="Expand to Core" onclick="AssimilisWorld.companionExpandCore()">⤢ Core</button>
           <button type="button" class="jarvis-comp-btn" title="Close companion" aria-label="Close" onclick="AssimilisWorld.companionMode(false)">×</button>
@@ -17202,6 +17855,97 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function companionRender() {
     compThreadRaf = 0;
     if (!jarvisCompanionActive) return;
+    if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
+
+    const conv = activeConversation(false);
+    const msgs = ((conv && conv.messages) || []).filter((m) => m && m.role === 'assistant' && (corePlain(m.content) || m.streaming || m.cancelled));
+    const last = msgs[msgs.length - 1];
+
+    // Bare roving Roamie form (default on Ctrl+H / "assimilis companion")
+    if (jarvisCompanionForm === 'bare') {
+      if (jarvisCompEl) jarvisCompEl.classList.add('hidden');
+      companionEnsureBareStage();
+      const agent = companionRoamieAgent();
+      if (jarvisCompNote) {
+        if (roamieNoteShown !== jarvisCompNote) {
+          roamieNoteShown = jarvisCompNote;
+          if (agent && typeof agent.say === 'function') agent.say(jarvisCompNote, { mood: 'happy' });
+        }
+        return;
+      }
+      roamieNoteShown = '';
+      if (!last) {
+        roamieSpeechId = '';
+        roamieSpeechText = '';
+        roamieSayHandle = null;
+        roamieThinkKey = '';
+        compPanelKey = '';
+        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel && window.Roamie.panel.isOpen) {
+          window.Roamie.panel.close();
+        }
+        return;
+      }
+      if (last.cancelled && !corePlain(last.content)) {
+        if (roamieSayHandle && typeof roamieSayHandle.end === 'function') roamieSayHandle.end();
+        roamieSayHandle = null;
+        if (agent && typeof agent.say === 'function') agent.say('Response stopped.');
+        return;
+      }
+      const rawMd = String(last.content || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, '')
+        .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, '')
+        .replace(/<desktop_actions>[\s\S]*?(<\/desktop_actions>|$)/gi, '').trim();
+      const clean = corePlain(last.content);
+      const key = `${conv ? conv.id : 'c'}:${(conv.messages || []).indexOf(last)}`;
+      const isStructuredMd = Boolean(rawMd && /(^#{1,6}\s|```|\n\s*[-*•]\s|\n\s*\d+[.)]\s|\|[^\n]+\|)/m.test(rawMd) && rawMd.split('\n').length >= 3);
+
+      if (isStructuredMd && typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) {
+        const panel = window.Roamie.panel;
+        const pos = (agent && agent.pos) || { x: Math.round(window.innerWidth * 0.72), y: Math.round(window.innerHeight * 0.72), r: 44 };
+        if (compPanelKey !== key && (last.streaming || rawMd.length > 140)) {
+          compPanelKey = key;
+          panel.open({
+            status: last.streaming ? 'Live Research // Streaming' : 'Briefing Ready',
+            anchorRect: { left: pos.x - 40, top: pos.y - 40, right: pos.x + 40, bottom: pos.y + 40, width: 80, height: 80 },
+          });
+        }
+        if (panel.isOpen && compPanelKey === key) {
+          panel.setText(rawMd, !!last.streaming);
+          if (!last.streaming) panel.end('Briefing Ready');
+        }
+      }
+
+      if (agent) {
+        if (last.streaming && !clean && last.reasoning) {
+          const tSnippet = String(last.reasoning).replace(/\s+/g, ' ').trim().slice(-88);
+          if (roamieThinkKey !== key && typeof agent.think === 'function') {
+            roamieThinkKey = key;
+            agent.think(tSnippet || 'Thinking…', { stream: true, quiet: true });
+          }
+        } else if (clean) {
+          const bubbleText = isStructuredMd ? (clean.slice(0, 140) + (clean.length > 140 ? '…' : '')) : clean;
+          if (roamieSpeechId !== key) {
+            if (roamieSayHandle && typeof roamieSayHandle.end === 'function') roamieSayHandle.end();
+            roamieSpeechId = key;
+            roamieSpeechText = bubbleText;
+            roamieSayHandle = typeof agent.say === 'function' ? agent.say(bubbleText, { stream: !!last.streaming }) : null;
+          } else if (bubbleText !== roamieSpeechText) {
+            if (roamieSayHandle && bubbleText.startsWith(roamieSpeechText) && typeof roamieSayHandle.append === 'function') {
+              roamieSayHandle.append(bubbleText.slice(roamieSpeechText.length));
+              roamieSpeechText = bubbleText;
+            } else {
+              roamieSpeechText = bubbleText;
+              roamieSayHandle = typeof agent.say === 'function' ? agent.say(bubbleText, { stream: !!last.streaming }) : null;
+            }
+          }
+          if (!last.streaming && roamieSayHandle && typeof roamieSayHandle.end === 'function') {
+            roamieSayHandle.end();
+            roamieSayHandle = null;
+          }
+        }
+      }
+      return;
+    }
+
     const el = companionEnsureDom();
     if (!el) return;
     el.classList.remove('hidden');
@@ -17214,7 +17958,6 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const minBtn = document.getElementById('awCompMinBtn');
     if (minBtn) minBtn.textContent = jarvisCompanionMorph === 'orb' ? '+' : '–';
     companionSyncOrb(orbStateNow());
-    if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
 
     const bubble = document.getElementById('awCompBubble');
     const chartBox = document.getElementById('awCompChart');
@@ -17227,9 +17970,6 @@ Combine it into one answer for the owner: what the team found, the one decision 
       return;
     }
 
-    const conv = activeConversation(false);
-    const msgs = ((conv && conv.messages) || []).filter((m) => m && m.role === 'assistant' && (corePlain(m.content) || m.streaming || m.cancelled));
-    const last = msgs[msgs.length - 1];
     if (!last) {
       if (chartBox) chartBox.classList.add('hidden');
       if (trail) { trail.classList.add('hidden'); trail.innerHTML = ''; }
@@ -17363,13 +18103,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
       }
     } catch (_) {}
 
-    // 3) Fallback: route into connected active conversation so cloud brain & memory still assist continuously
+    // 3) Connected brain + AssimilisHands in-browser DOM/canvas automation
     jarvisScreenBusy = false;
-    jarvisCompanionStatus = 'Connected Brain · Background Live';
+    jarvisCompanionStatus = 'Connected Brain · Live Screen Vision';
     jarvisCompNote = '';
     const conv = activeConversation(true);
     companionRender();
-    const promptMsg = `[Companion Screen Task] ${cleanTask}\n\n(Note: If no remote Assimilis Desktop device is currently paired/online, tell the user briefly how to pair it or handle any web/API actions you can perform directly right now.)`;
+    const promptMsg = `[Companion Screen Task] ${cleanTask}\n\n(Use the attached screen snapshot and emit <desktop_actions>[...]</desktop_actions> steps to interact directly with visible Assimilis elements if applicable, or route to any linked device/API.)`;
     jarvisSpeak(`Working on ${cleanTask} via your connected Assimilis brain.`);
     await sendAiBrainMessage(conv.id, promptMsg);
     return 'Sent to connected brain';
@@ -17384,9 +18124,17 @@ Combine it into one answer for the owner: what the team found, the one decision 
       compPanelKey = '';
       if (compTypewriter) compTypewriter.stop();
       if (jarvisCompArc && typeof jarvisCompArc.stop === 'function') jarvisCompArc.stop();
+      if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+      companionTeardownBareStage();
       if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) window.Roamie.panel.close();
       if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('dematerialize');
       if (jarvisCompEl) jarvisCompEl.classList.add('hidden');
+      if (coreWanted() && coreEl && typeof window !== 'undefined' && window.Roamie && window.Roamie.ink && typeof window.Roamie.ink.mount === 'function') {
+        window.Roamie.ink.mount(coreEl, {
+          zIndex: 3, capZIndex: 6, position: 'fixed',
+          winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
+        });
+      }
       return false;
     }
 
@@ -17402,18 +18150,27 @@ Combine it into one answer for the owner: what the team found, the one decision 
     jarvisCompanionActive = true;
     jarvisCompanionCollapsed = false;
     jarvisCompanionMorph = 'hud';
+    if (jarvisCompanionForm !== 'console') jarvisCompanionForm = 'bare';
     jarvisCompNote = '';
     jarvisCompanionStatus = initialTask ? 'Screen Control Active' : 'Standing by · Background Live';
-    const el = companionEnsureDom();
-    if (el) {
-      el.classList.remove('hidden', 'collapsed', 'comp-morph-orb');
-      el.classList.add('entering');
-      setTimeout(() => el.classList.remove('entering'), 320);
+
+    if (jarvisCompanionForm === 'bare') {
+      if (jarvisCompEl) jarvisCompEl.classList.add('hidden');
+      companionEnsureBareStage();
+    } else {
+      companionTeardownBareStage();
+      const el = companionEnsureDom();
+      if (el) {
+        el.classList.remove('hidden', 'collapsed', 'comp-morph-orb');
+        el.classList.add('entering');
+        setTimeout(() => el.classList.remove('entering'), 320);
+      }
+      if (jarvisCompArc) {
+        jarvisCompArc.setTheme(typeof coreThemePref === 'function' ? coreThemePref() : 'violet');
+        jarvisCompArc.start();
+      }
     }
-    if (jarvisCompArc) {
-      jarvisCompArc.setTheme(typeof coreThemePref === 'function' ? coreThemePref() : 'violet');
-      jarvisCompArc.start();
-    }
+
     if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('materialize');
     coreRefresh(false);
     companionRender();
@@ -17421,7 +18178,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (initialTask) {
       dispatchScreenControl(initialTask);
     } else {
-      jarvisSpeak('Companion form online. Running continuously in the background with your memory synced.');
+      const greeting = 'Companion online. Floating live with your memory and screen connected.';
+      const agent = companionRoamieAgent();
+      if (jarvisCompanionForm === 'bare' && agent && typeof agent.say === 'function') {
+        agent.say('Online. Memory & screen connected.', { mood: 'happy' });
+      }
+      jarvisSpeak(greeting);
     }
     return true;
   }
@@ -25888,6 +26650,43 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     toggleJustTalk(fromLoop) { return toggleJustTalk(fromLoop); },
     toggleHandsFreeLoop(force) { return toggleHandsFreeLoop(force); },
+    toggleSpeakToType(targetEl) { return toggleSpeakToType(targetEl); },
+    openWhisprEnginePref() { return openWhisprEnginePref(); },
+    vsOpenWhisprEngine(objId, eng) {
+      const next = setOpenWhisprEnginePref(eng);
+      if (objId) refreshObjectBody(objId);
+      if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
+      const label = next === 'browser' ? 'Zero-Key Browser Mic' : next === 'server' ? 'Server Whisper' : 'Auto (Zero-Key Failover)';
+      flashCommandHint(`OpenWhispr Mic: ${label}`);
+      return next;
+    },
+    dzDictateLive(objId) {
+      const o = getObject(objId);
+      if (!o) return false;
+      const box = document.getElementById(`dz-try-${objId}`);
+      const r = startWebSpeechCapture({
+        continuous: false,
+        onInterim(txt) {
+          if (box) box.value = txt;
+          o.dzTry = txt;
+          flashCommandHint('OpenWhispr Live: ' + txt.slice(-80));
+        },
+        async onFinal(raw) {
+          const clean = String(raw || '').trim();
+          if (!clean) return;
+          if (box) box.value = clean;
+          o.dzTry = clean;
+          await AssimilisWorld.dzTry(objId);
+        },
+        onError(err) { toast('Live mic: ' + err); },
+      });
+      if (!r) {
+        toast('Browser speech recognition is unavailable here.');
+        return false;
+      }
+      flashCommandHint('OpenWhispr Zero-Key Mic listening…');
+      return true;
+    },
     async vsSaveFish(objId) {
       const o = getObject(objId); if (!o) return;
       const keyEl = document.getElementById(`vs-j-fkey-${objId}`);
@@ -26936,6 +27735,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     coreNarrateCard(id) { return coreNarrateCard(id); },
     coreRefreshNow() { coreRefresh(true); flashCommandHint('Telemetry refreshed'); },
     coreHudReset() { return coreHudReset(); },
+    coreDeclutter(mode) { return coreDeclutter(mode); },
     jarvisPersonaNext() { return jarvisVoicePersonaPref() === 'roamie' ? 'jarvis' : 'roamie'; },
     focusGroupOnCanvas(gid) {
       if (coreWanted()) depthGo('canvas');
@@ -26957,6 +27757,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       saveWorld();
     },
     companionMode(on, task) { return companionMode(on, task); },
+    companionSwitchForm(form) { return companionSwitchForm(form); },
     companionMorph(next) {
       const order = ['hud', 'expanded', 'orb'];
       const cur = order.indexOf(jarvisCompanionMorph);

@@ -16912,6 +16912,25 @@ def handle_get(handler, parsed) -> bool:
         j(handler, {"runs": world_runs.recent(limit)})
         return True
 
+    if parsed.path == "/api/world/image-proxy":
+        from api import world_image_proxy
+
+        target_url = (parse_qs(parsed.query or "").get("url") or [""])[0].strip()
+        data, content_type, status, err = world_image_proxy.fetch_image(target_url)
+        if status != 200:
+            return j(handler, {"error": err or "Image fetch refused"}, status=status)
+        handler.send_response(200)
+        handler.send_header("Content-Type", content_type)
+        handler.send_header("Content-Length", str(len(data)))
+        handler.send_header("Cache-Control", "public, max-age=3600")
+        handler.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header("Access-Control-Allow-Origin", "*")
+        _security_headers(handler)
+        handler.end_headers()
+        handler.wfile.write(data)
+        return True
+
     if parsed.path == "/api/model-routing":
         from api.model_routing import current_model_routing
         j(handler, current_model_routing())

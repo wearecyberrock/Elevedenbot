@@ -119,8 +119,13 @@ class VoiceOrbWiringTests(unittest.TestCase):
         self.assertIn('orbSync();', body('  function setMicActive(on) {'))
         self.assertIn('try { orbSync(); } catch (_) {}', body('  function updateMascotMood() {'))
         speak = body('  async function speakReply(msg) {')
-        self.assertIn('say.onstart = () => orbSpeak(true);', speak)
-        self.assertIn('say.onend = say.onerror = () => orbSpeak(false);', speak)
+        self.assertIn('await jarvisSpeak(msg.content);', speak)
+        jarvis_speak = body('  async function jarvisSpeak(rawText, opts) {')
+        self.assertIn('say.onstart = () => orbSpeak(true);', jarvis_speak)
+        self.assertIn('say.onend = say.onerror = () => orbSpeak(false);', jarvis_speak)
+        speech_eng = body('  function jarvisSpeechEngine() {')
+        self.assertIn('orbSpeak(true);', speech_eng)
+        self.assertIn('orbSpeak(false);', speech_eng)
 
     def test_the_page_loads_the_eye_before_the_world_and_keeps_the_plain_mic(self):
         notes = (STATIC / 'notes.html').read_text(encoding='utf-8')

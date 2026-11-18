@@ -4838,7 +4838,205 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
   .core-pill { font-size: 10.5px; padding: 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .core-caret, .core-layer.shrinking-to-companion, .jarvis-companion, .jarvis-bar-fill, #vsJarvisMeterBar, .core-hud-win {
+  .core-caret, .core-layer.shrinking-to-companion, .jarvis-companion, .jarvis-bar-fill, #vsJarvisMeterBar, .core-hud-win,
+  #awHandsCursor, .aw-roamie-dock {
     animation: none; transition: none;
+  }
+}
+
+/* ---- Phase 2 Universal Movable/Morphable Core HUD, Bare Roamie Stage & Screen Cursor ---- */
+.core-hud-win.morph-stepped {
+  border-radius: 0 !important;
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px), 0 6px, 3px 6px, 3px 3px, 6px 3px) !important;
+  border-color: color-mix(in srgb, var(--core-glow, #e61478) 72%, transparent);
+}
+.core-hud-win.morph-minimal {
+  clip-path: none !important;
+  border-radius: 6px !important;
+  background: rgba(8, 6, 18, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: none !important;
+}
+.core-hud-win.hud-moved {
+  position: fixed !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform-origin: top left !important;
+}
+.core-card-scroll, #awCoreMsgs.core-msgs, .jarvis-comp-bubble {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(230, 20, 120, 0.48) transparent;
+}
+.core-card-scroll::-webkit-scrollbar,
+#awCoreMsgs.core-msgs::-webkit-scrollbar,
+.jarvis-comp-bubble::-webkit-scrollbar { width: 4px; height: 4px; }
+.core-card-scroll::-webkit-scrollbar-thumb,
+#awCoreMsgs.core-msgs::-webkit-scrollbar-thumb,
+.jarvis-comp-bubble::-webkit-scrollbar-thumb { background: rgba(230, 20, 120, 0.5); border-radius: 4px; }
+
+.core-layer.zen-mode .core-frame,
+.core-layer.zen-mode #awCoreSay,
+.core-layer.zen-mode #awCoreCard {
+  opacity: 0.08;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.core-layer.zen-mode .core-frame:hover { opacity: 0.85; pointer-events: auto; }
+
+#awCoreSay.hud-visible {
+  position: fixed;
+  width: min(320px, calc(100vw - 32px));
+  height: auto;
+  overflow: visible;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  right: 20px;
+  bottom: 92px;
+  padding: 8px 12px;
+  background: rgba(9, 7, 20, 0.9);
+  border: 1px solid color-mix(in srgb, var(--core-glow, #e61478) 55%, transparent);
+  color: var(--core-hot, #fff);
+  font-size: 12px;
+  line-height: 1.4;
+  z-index: 954;
+  cursor: move;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+#awCoreLiveChart.hud-moved {
+  z-index: 954;
+  width: min(360px, calc(100vw - 28px));
+  background: rgba(9, 7, 20, 0.94);
+  cursor: move;
+}
+.aw-reminders.core-hud-win {
+  cursor: move;
+  padding: 6px;
+  background: rgba(9, 7, 20, 0.88);
+  border: 1px solid color-mix(in srgb, var(--core-glow, #e61478) 52%, transparent);
+}
+body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
+  max-height: 75vh;
+  z-index: 958;
+}
+
+/* Bare Roving Roamie Stage & Compact Floating Control Pill */
+#awRoamieStage.aw-roamie-stage {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 951;
+  pointer-events: none;
+  background: transparent;
+}
+#awRoamieStage.aw-roamie-stage.hidden { display: none !important; }
+.aw-roamie-dock {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 957;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  background: rgba(9, 7, 20, 0.9);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(230, 20, 120, 0.56);
+  border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), 0 0 18px rgba(230, 20, 120, 0.2);
+  color: #f6f2ff;
+  font-size: 11.5px;
+}
+.aw-roamie-dock.hidden { display: none !important; }
+.aw-roamie-dock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e61478;
+  box-shadow: 0 0 8px #e61478;
+  margin: 0 2px 0 4px;
+}
+.aw-roamie-dock-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #ede7ff;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.aw-roamie-dock-btn:hover, .aw-roamie-dock-btn.on {
+  border-color: #e61478;
+  background: rgba(230, 20, 120, 0.26);
+  color: #fff;
+}
+.aw-roamie-dock-btn.recording {
+  border-color: #ff4f9a;
+  background: rgba(230, 20, 120, 0.42);
+  box-shadow: 0 0 12px rgba(230, 20, 120, 0.55);
+}
+
+/* AssimilisHands Live Screen Control Cursor */
+#awHandsCursor.jarvis-hands-cursor {
+  position: fixed;
+  left: -100px;
+  top: -100px;
+  z-index: 99990;
+  pointer-events: none;
+  transform: translate(-12px, -12px);
+  transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+#awHandsCursor.hidden { display: none !important; }
+#awHandsCursor .jhc-ring {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #e61478;
+  box-shadow: 0 0 14px rgba(230, 20, 120, 0.72);
+  display: grid;
+  place-items: center;
+}
+#awHandsCursor .jhc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5ee7ff;
+  box-shadow: 0 0 8px #5ee7ff;
+}
+#awHandsCursor.clicking .jhc-ring {
+  animation: jhc-pulse 0.32s ease-out;
+}
+#awHandsCursor .jhc-label {
+  margin-top: 4px;
+  margin-left: 16px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(9, 7, 20, 0.92);
+  border: 1px solid rgba(230, 20, 120, 0.55);
+  color: #f6f2ff;
+  font-size: 11px;
+  white-space: nowrap;
+}
+@keyframes jhc-pulse {
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.65); opacity: 0.7; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@media (max-width: 760px) {
+  .core-hud-win.hud-moved,
+  .core-read.hud-moved,
+  #awCoreCard.core-card.hud-moved,
+  #awCoreThread.core-thread.hud-moved {
+    position: fixed !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform-origin: top left !important;
+  }
+  .aw-roamie-dock {
+    right: 8px;
+    left: 8px;
+    bottom: 8px;
+    justify-content: center;
   }
 }
