@@ -12973,13 +12973,28 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <h5>Access</h5>${access.map((a) => `<div class="main-line small"><span>${escHtml(a)}</span></div>`).join('')}
       <h5>Skills</h5>${skills.length ? `<div class="main-chips">${skills.map((x) => `<span class="o-chip">${escHtml(x)}</span>`).join('')}</div>` : '<div class="main-na">No extra skills</div>'}`;
   }
+  // Bot HQ's search (all-agents-in-one, web/src/components/modals/SearchModal.tsx, ported by hand: it is a React
+  // component). Its rules are kept: the main agent first, then the most recent; the needle is matched without case;
+  // Enter opens the first match; "No ... match" when nothing does. Here it also looks in each agent's chat.
+  const mainDashQ = new Map();          // what is typed in the box, for each Main Object; never saved
+  function mainSearchHits(obj) {
+    const q = String(mainDashQ.get(obj.id) || '').trim().toLowerCase();
+    const hit = (name, o) => !q || `${name} ${(o && o.agentRole) || ''} ${((o && o.messages) || []).slice(-60).map((m) => String(m.content || '')).join(' ')}`.toLowerCase().includes(q);
+    return { q, assimilis: hit('Assimilis', activeConversation(false)), brains: mainAgentBrains().filter((o) => hit(o.title || 'AI brain', o)) };
+  }
   function mainDashListHtml(obj) {
+    const q = String(mainDashQ.get(obj.id) || '');
+    return `<div class="mdash-search"><input class="o-input mdash-q" type="search" maxlength="120" autocomplete="off" placeholder="Search agents and chats" aria-label="Search agents and chats" value="${escHtml(q)}" oninput="AssimilisWorld.mainSearch('${jsStr(obj.id)}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.mainSearchOpen('${jsStr(obj.id)}')}"></div>
+      <div class="mdash-rows" id="mdash-rows-${escHtml(obj.id)}">${mainDashRowsHtml(obj)}</div>`;
+  }
+  function mainDashRowsHtml(obj) {
     const sel = mainDashAgent(obj).id;
     const tab = MEMBER_TABS.some(([k]) => k === obj.memberTab) ? obj.memberTab : 'all';
     const tabs = `<div class="mdash-tabs" role="tablist" aria-label="Members">${MEMBER_TABS.map(([k, label]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" onclick="AssimilisWorld.mainMembers('${jsStr(obj.id)}','${jsStr(k)}')">${label}</button>`).join('')}</div>`;
-    const brains = mainAgentBrains();
-    const agents = memberAgentRow(obj, sel, 'assimilis', 'Assimilis', activeConversation(false), true)
-      + (brains.map((o) => memberAgentRow(obj, sel, o.id, o.title || 'AI brain', o, false)).join('') || '<div class="mdash-empty">No other agents on this canvas yet.</div>');
+    const found = mainSearchHits(obj), brains = found.brains;
+    const agents = (found.assimilis ? memberAgentRow(obj, sel, 'assimilis', 'Assimilis', activeConversation(false), true) : '')
+      + (brains.map((o) => memberAgentRow(obj, sel, o.id, o.title || 'AI brain', o, false)).join('')
+        || (found.q ? (found.assimilis ? '' : `<div class="mdash-empty">No agents match “${escHtml(found.q)}”</div>`) : '<div class="mdash-empty">No other agents on this canvas yet.</div>'));
     const people = tab === 'agents' ? '' : `${tab === 'all' ? '<div class="mdash-sec">People</div>' : ''}${memberPeopleHtml()}`;
     const add = obj.mainHiring ? memberHireHtml(obj)
       : `<div class="mdash-add"><button type="button" class="o-btn" onclick="AssimilisWorld.mainNewAgent('${jsStr(obj.id)}')">${svgIcon('plus', 12)}New agent</button><button type="button" class="o-btn" onclick="AssimilisWorld.spawnObject('crew')">${svgIcon('crew', 12)}Hire a business agent</button>${tab === 'agents' ? '' : `<button type="button" class="o-btn" onclick="AssimilisWorld.mainOpenPeople()">${svgIcon('user', 12)}People</button>`}</div>`;
@@ -12993,12 +13008,93 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
     return aiLogHtml(a.obj, false);
   }
+  // Bot HQ's thinking block (all-agents-in-one, web/src/components/ActivityLine.tsx, ported by hand): while the chosen
+  // agent works or waits, a pill with its name and status word, one line saying what it is doing, and a running
+  // timer with the step count. The words and the timer text come from Bot HQ's own phrases.ts and time.ts.
+  function mainThinkHtml(obj) {
+    const a = mainDashAgent(obj), o = a.obj, live = aaioLive(o), A = aaio();
+    if (!live) return '';
+    const waiting = !!live.awaiting, now = Date.now();
+    const msgs = o.messages || [], last = msgs[msgs.length - 1];
+    const reply = last && last.role === 'assistant' ? last : null;
+    const since = (reply && reply.ts) || live.activity.since || now;
+    const steps = reply ? (reply.tools || []).length : 0;
+    const status = A ? A.activityStatus(live, []) : waiting ? 'Needs you' : 'Working';
+    const caption = waiting ? (o.pendingApproval ? 'Waiting for you: approve or decline' : 'Waiting for your answer')
+      : A ? A.activityPhrase(live, [], Math.floor((now - (live.activity.since || since)) / 6000)) : 'Working on it';
+    const timer = now - since >= 1000 ? `${waiting ? 'Waiting for' : 'Working for'} ${A ? A.duration(now - since) : Math.round((now - since) / 1000) + 's'}` : '';
+    const meta = [timer, steps ? `${steps} ${steps === 1 ? 'step' : 'steps'}` : ''].filter(Boolean).join(' · ');
+    return `<div class="mdash-think${waiting ? ' waiting' : ''}" role="status"><span class="mdash-think-pill"><b>${escHtml(a.name)}</b><i>${escHtml(status)}</i></span><span class="mdash-think-cap">${escHtml(caption)}</span>${meta ? `<span class="mdash-think-meta">${escHtml(meta)}</span>` : ''}</div>`;
+  }
+  // The timer ticks once a second, and only while a dashboard in view shows an agent working or waiting.
+  let mainThinkTimer = 0;
+  function mainThinkTick() {
+    if (mainThinkTimer) return;
+    const run = () => {
+      mainThinkTimer = 0;
+      let live = false;
+      if (typeof document !== 'undefined' && !document.hidden) {
+        state.objects.forEach((m) => {
+          if (m.type !== 'main' || m.mainView !== 'agents') return;
+          const slot = document.getElementById('mdash-think-' + m.id);
+          if (!slot) return;
+          const html = mainThinkHtml(m);
+          if (slot.innerHTML !== html) slot.innerHTML = html;
+          if (html) live = true;
+        });
+      }
+      if (live) mainThinkTimer = setTimeout(run, 1000);
+    };
+    mainThinkTimer = setTimeout(run, 1000);
+  }
+  // Bot HQ's task list (all-agents-in-one, web/src/components/config/TasksView.tsx, ported by hand). Its states, their
+  // labels, its "Completed 2h ago" wording, its order (waiting on you, working, done; newest first) and its filter
+  // (In progress, Done, All) are kept. A task here is one request made to the agent.
+  const AAIO_TASK_LABEL = { working: 'Working on it', needs_input: 'Waiting on you', done: 'Done' };
+  const AAIO_TASK_RANK = { needs_input: 0, working: 1, done: 2 };
+  function mainAgentTasks(o) {
+    const msgs = (o && o.messages) || [], out = [];
+    msgs.forEach((m, i) => {
+      const text = m.role === 'user' ? String(m.content || '').replace(/\s+/g, ' ').trim() : '';
+      if (!text) return;
+      let j = i + 1;
+      while (j < msgs.length && msgs[j].role !== 'user') j++;
+      const replies = msgs.slice(i + 1, j).filter((x) => x.role === 'assistant');
+      const reply = replies[replies.length - 1], latest = j >= msgs.length;
+      const st = latest && (o.pendingApproval || o.pendingClarify) ? 'needs_input' : latest && o.busy ? 'working' : 'done';
+      const steps = replies.reduce((n, x) => n + (x.tools || []).length, 0);
+      out.push({ id: i, title: text.slice(0, 90), state: st, updatedAt: (reply && reply.ts) || m.ts || 0, note: steps ? `${steps} ${steps === 1 ? 'step' : 'steps'}` : '' });
+    });
+    return out.sort((a, b) => AAIO_TASK_RANK[a.state] - AAIO_TASK_RANK[b.state] || b.updatedAt - a.updatedAt);
+  }
+  function mainTaskWhen(t) {
+    const A = aaio();
+    if (!A || !t.updatedAt) return '';
+    const r = A.relativeShort(t.updatedAt);
+    const ago = r === 'now' ? 'just now' : r === 'Yesterday' ? 'yesterday' : `${r} ago`;
+    return t.state === 'done' ? `Completed ${ago}` : t.state === 'needs_input' ? `Asked ${ago}` : `Updated ${ago}`;
+  }
+  function mainTasksHtml(obj, o) {
+    const tasks = mainAgentTasks(o);
+    const filter = obj.dashTasks === 'done' || obj.dashTasks === 'all' ? obj.dashTasks : 'open';
+    const open = tasks.filter((t) => t.state !== 'done').length;
+    const shown = tasks.filter((t) => filter === 'all' || (filter === 'done' ? t.state === 'done' : t.state !== 'done')).slice(0, 8);
+    const tabs = [['open', `In progress${open ? ' ' + open : ''}`], ['done', 'Done'], ['all', 'All']].map(([f, label]) =>
+      `<button type="button" role="tab" aria-selected="${filter === f}" class="${filter === f ? 'on' : ''}" onclick="AssimilisWorld.mainTasks('${jsStr(obj.id)}','${f}')">${label}</button>`).join('');
+    const rows = shown.map((t) => `<div class="mdash-task is-${t.state}"><span class="mdash-task-title">${escHtml(t.title)}</span><span class="mdash-task-meta">${escHtml([mainTaskWhen(t), t.note].filter(Boolean).join(' · '))}</span><span class="mdash-task-chip">${AAIO_TASK_LABEL[t.state]}</span></div>`).join('')
+      || `<div class="main-na">${filter === 'done' ? 'Nothing finished yet' : 'Nothing in progress'}</div>`;
+    return `<h5>Tasks</h5><div class="mdash-tabs mdash-tasktabs" role="tablist" aria-label="Filter tasks">${tabs}</div>${rows}`;
+  }
   // Assimilis's own functions in the dashboard: with Assimilis chosen, the panel beside its chat lists what the
   // Overview's cards show (spend, agents and jobs with Full Auto, security, today's plan, connections, templates).
   function mainDashAssimilisHtml(obj) {
     const p = mainParts.get(obj.id);
     if (!p) return '';
-    return `<h5>Money</h5>${p.money}<h5>Agents and jobs</h5>${p.agents}<h5>Security</h5>${p.security}
+    // Full Auto can be switched here. Turning it on asks first (setFullAuto), as it does in Settings.
+    const d = mainData.get(obj.id);
+    const known = typeof fullAutoState !== 'undefined' && fullAutoState ? !!fullAutoState.enabled : !!(d && d.agents && d.agents.full_auto);
+    const sw = d && d.agents && !d.agents.unavailable ? `<div class="main-actions"><button type="button" class="o-btn" aria-pressed="${known}" onclick="AssimilisWorld.mainFullAuto('${jsStr(obj.id)}',${known ? 'false' : 'true'})">${known ? 'Turn Full Auto off' : 'Turn Full Auto on'}</button></div>` : '';
+    return `<h5>Money</h5>${p.money}<h5>Agents and jobs</h5>${p.agents}${sw}<h5>Security</h5>${p.security}
       <h5>Today's plan</h5>${p.plan}<h5>Connections</h5>${p.health}
       <h5>Start from a template</h5><div class="main-actions wrap">${p.shortcuts}</div>`;
   }
@@ -13013,6 +13109,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return `<div class="main-line"><span>Status</span><b class="mdash-st ${st.key}">${st.word}</b></div>
       <div class="main-line"><span>Engine</span><b title="${escHtml(model)}">${escHtml(model || 'Default model')}</b></div>
       ${last ? `<div class="main-line small"><span>Last reply</span><b>${steps} step${steps === 1 ? '' : 's'}</b></div>` : ''}
+      ${mainTasksHtml(obj, o)}
       <h5>Spend</h5>
       ${spend ? `<div class="main-line"><span>Today</span><b>${mainCount(spend.today_tokens)} · ${mainUsd(spend.today_cost)}</b></div>
         <div class="main-line"><span>This month</span><b>${mainCount(spend.tokens)} · ${mainUsd(spend.cost)}</b></div>
@@ -13233,6 +13330,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           <div class="mdash-log" id="mdash-log-${escHtml(obj.id)}" aria-live="polite">${mainDashLogHtml(obj)}</div>
           <div class="mdash-drawer" id="mdash-drawer-${escHtml(obj.id)}" role="region" aria-label="Apps, Automations and Files"${obj.roomDrawer ? '' : ' hidden'}>${roomDrawerHtml(obj)}</div>
         </div>
+        <div class="mdash-think-slot" id="mdash-think-${escHtml(obj.id)}">${mainThinkHtml(obj)}</div>
         <form class="mdash-compose" onsubmit="event.preventDefault();AssimilisWorld.mainDashSend(this,'${jsStr(obj.id)}')">
           <textarea class="o-input" name="q" rows="2" maxlength="4000" autocomplete="off" aria-label="Message ${escHtml(a.name)}" placeholder="${a.pinned ? 'Ask Assimilis, or say what to build' : 'Message ' + escHtml(a.name)}" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();this.form.requestSubmit();}"></textarea>
           <div class="mdash-compose-row">${doit}<span class="aw-spacer"></span><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></div>
@@ -13254,7 +13352,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
         if (m.type !== 'main' || m.mainView !== 'agents') return;
         const list = document.getElementById('mdash-list-' + m.id);
         if (!list) return;
-        if (!list.contains(document.activeElement) || !list.querySelector('.mdash-hire')) list.innerHTML = mainDashListHtml(m);
+        const typing = document.activeElement && list.contains(document.activeElement) && document.activeElement.classList.contains('mdash-q');
+        if (typing) { const rows = document.getElementById('mdash-rows-' + m.id); if (rows) rows.innerHTML = mainDashRowsHtml(m); }   // the search box keeps its caret
+        else if (!list.contains(document.activeElement) || !list.querySelector('.mdash-hire')) list.innerHTML = mainDashListHtml(m);
+        const think = document.getElementById('mdash-think-' + m.id);
+        if (think) { const html = mainThinkHtml(m); if (think.innerHTML !== html) think.innerHTML = html; if (html) mainThinkTick(); }
         const log = document.getElementById('mdash-log-' + m.id);
         if (log) {
           const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
@@ -24597,6 +24699,26 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
     depth(name) { return depthGo(String(name || '')); },
     depthNow() { return depthNow(); },
+    mainSearch(objId, text) {
+      mainDashQ.set(objId, String(text || '').slice(0, 120));
+      const o = getObject(objId), rows = document.getElementById('mdash-rows-' + objId);
+      if (o && rows) rows.innerHTML = mainDashRowsHtml(o);
+    },
+    mainSearchOpen(objId) {                       // Enter: the first match, as in Bot HQ's search
+      const o = getObject(objId); if (!o) return;
+      const found = mainSearchHits(o), first = found.assimilis ? 'assimilis' : found.brains[0] && found.brains[0].id;
+      if (first) AssimilisWorld.mainPick(objId, first);
+    },
+    mainTasks(objId, filter) {
+      const o = getObject(objId); if (!o || o.type !== 'main') return;
+      o.dashTasks = filter === 'done' || filter === 'all' ? filter : 'open';
+      saveWorld(); mainDashTouch(true);
+    },
+    async mainFullAuto(objId, on) {
+      await AssimilisWorld.setFullAuto(!!on);     // asks before turning it on
+      const o = getObject(objId); if (o) await mainRefresh(o);
+      mainDashTouch(true);
+    },
     mainView(objId, view) {
       const o = getObject(objId); if (!o || o.type !== 'main') return;
       o.mainView = view === 'agents' || view === 'deck' ? view : 'overview';
