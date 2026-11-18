@@ -39,4 +39,5 @@ That route is for the app's server only, on loopback. **Don't add an nginx locat
 * The 20 catalog models FAL doesn't have. Their runs fail at once, and the tile says the model isn't on this server.
 * The app also sets a device cookie for its uploads. nginx drops it, like every cookie the app sets; nothing else
   uses it.
-* The desktop app doesn't carry this: it needs a Next.js server beside the World's.
+* The desktop app carries the app itself and serves it from its own World server (no nginx there):
+  `components/open-higgsfield/ASSIMILIS.md`, "On the desktop app".

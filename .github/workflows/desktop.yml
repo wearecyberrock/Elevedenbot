@@ -16,6 +16,7 @@ on:
       - "webui/static/**"
       - "webui/server.py"
       - "ElevEden Platform/eden-agent/**"
+      - "components/open-higgsfield/**"     # its own app is built into the runtime (scripts/build-runtime.sh, step 3b)
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 

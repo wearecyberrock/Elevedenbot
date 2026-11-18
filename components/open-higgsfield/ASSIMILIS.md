@@ -50,6 +50,22 @@ What ran, on a Mac on 2026-11-17 (Darnell allowed the app's packages to be insta
 
 Still not run: the systemd units, the nginx rules and `install.sh` as a script; a real picture through FAL.
 
+## On the desktop app (Mac and Windows), with no server elsewhere (added 2026-11-17)
+Shakir: "the desktop app and phone and mac they all should be independent". So the desktop app carries this app.
+
+* **Built into the runtime:** `components/assimilis-desktop/scripts/build-runtime.sh` (step 3b) builds a copy as a
+  self-contained Next.js server (`output: "standalone"`, about 41 MB) into `runtime/open-higgsfield/`.
+* **Started by the desktop app:** `main.js` starts it beside the World's server, on a free port on 127.0.0.1, with
+  the app's own Node (`ELECTRON_RUN_AS_NODE`), so the computer needs no Node. It stops with the World's server.
+* **Served by the World's server:** there is no nginx on a desktop, so `webui/api/open_higgsfield/proxy.py` passes
+  `/higgsfield` to the app and gives it its key cookie. It is on only when the desktop app says so.
+* **Run on a Mac (2026-11-17):** the runtime was built with the app in it and started the way `main.js` starts it
+  (the bundled Python and World server, and Electron's binary as Node). From the World at `http://127.0.0.1`, the
+  card's Open showed the app's real screen. A Flux 2 run reached the bundled studio, which answered that image
+  generation needs a FAL key, and the app showed that on the run's tile.
+* **Not run:** the packaged app itself with this runtime (the installed Assimilis.app was built before this), and
+  Windows. A real picture needs a FAL key set for the agent on that computer.
+
 ## What doesn't run here
 
 * **Higgsfield's platform.** Open Higgsfield sends every run to Higgsfield's own platform with the owner's key

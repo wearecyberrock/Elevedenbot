@@ -190,6 +190,7 @@ function hopBack() {
 // ---------- The World window ----------
 // ---------- Assimilis on this computer: the full World and agent, bundled (no VPS needed) ----------
 let hereOrigin = '', herePort = 0, hereProc = null, hereState = 'off', hereRestarts = 0, hereStarting = null;
+let ohfProc = null;      // Open Higgsfield's own app, started beside the World's server when the runtime carries it
 const hereDir = () => localServer.runtimeDir(process.resourcesPath, app.isPackaged, process.env);
 const hereAvailable = () => localServer.available(hereDir(), process.platform);
 // 'here' when chosen, or by default on a fresh install with no server address (your VPS stays your choice if set).
@@ -209,11 +210,22 @@ async function startHere() {
     const dataDir = path.join(app.getPath('userData'), 'assimilis');
     fs.mkdirSync(path.join(dataDir, 'home', 'webui'), { recursive: true });
     const log = fs.openSync(path.join(dataDir, 'server.log'), 'a');
+    const ohfPort = localServer.higgsfieldAvailable(dir) ? await freePort() : 0;
     hereProc = spawn(localServer.pythonPath(dir, process.platform), ['server.py'], {
-      cwd: path.join(dir, 'webui'), env: localServer.serverEnv(process.env, dir, dataDir, herePort, process.platform),
+      cwd: path.join(dir, 'webui'), env: localServer.serverEnv(process.env, dir, dataDir, herePort, process.platform, ohfPort),
       stdio: ['ignore', log, log], windowsHide: true
     });
+    if (ohfPort) {   // its real screen, on this computer: this app's own Node runs its server (no Node install needed)
+      stopHiggsfield();
+      ohfProc = spawn(process.execPath, ['server.js'], {
+        cwd: localServer.higgsfieldDir(dir), env: localServer.higgsfieldEnv(process.env, ohfPort, herePort),
+        stdio: ['ignore', log, log], windowsHide: true
+      });
+      const mine = ohfProc;
+      ohfProc.on('exit', () => { if (ohfProc === mine) ohfProc = null; });
+    }
     hereProc.on('exit', (code) => {
+      stopHiggsfield();
       hereProc = null; const was = hereOrigin; hereOrigin = '';
       if (quitting) return;
       hereState = 'stopped'; logAction({ localServer: 'stopped', code });
@@ -230,7 +242,8 @@ async function startHere() {
   })().finally(() => { hereStarting = null; });
   return hereStarting;
 }
-function stopHere() { if (hereProc) { try { hereProc.kill(); } catch (_) {} hereProc = null; } hereOrigin = ''; }
+function stopHiggsfield() { if (ohfProc) { try { ohfProc.kill(); } catch (_) {} ohfProc = null; } }
+function stopHere() { stopHiggsfield(); if (hereProc) { try { hereProc.kill(); } catch (_) {} hereProc = null; } hereOrigin = ''; }
 
 function createWorld() {
   if (worldWin || !worldOrigin()) return worldWin;

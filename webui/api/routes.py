@@ -16361,6 +16361,11 @@ def _recorder_reply(handler, result) -> bool:
 def handle_get(handler, parsed) -> bool:
     if _role_scope_refused(handler, parsed):
         return True
+    if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
+        # Open Higgsfield's own app, on a computer that runs Assimilis by itself (api/open_higgsfield/proxy.py).
+        from api.open_higgsfield import proxy as ohf_proxy
+        if ohf_proxy.enabled():
+            return ohf_proxy.handle(handler, "GET")
     # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
     # Watch pages for recordings (/v/<token> through nginx): the player, captions, comments (webui/api/world_recorder.py).
     if parsed.path.startswith("/api/public/watch/"):
@@ -18288,6 +18293,11 @@ def handle_post(handler, parsed) -> bool:
     """Handle all POST routes. Returns True if handled, False for 404."""
     if _role_scope_refused(handler, parsed):
         return True
+    if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
+        # Its forms and runs (the app checks each one's origin itself; api/open_higgsfield/proxy.py).
+        from api.open_higgsfield import proxy as ohf_proxy
+        if ohf_proxy.enabled():
+            return ohf_proxy.handle(handler, "POST")
     diag = RequestDiagnostics.maybe_start("POST", parsed.path, logger=logger, print_fn=getattr(handler, '_safe_webui_print', None))
     if parsed.path == "/api/csp-report":
         if diag:
