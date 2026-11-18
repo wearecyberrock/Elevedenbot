@@ -142,10 +142,60 @@
     }
   }
 
-  // ---- Voice Cues, CueFilter & SpeechText (ported cleanly from Roamies speech.mjs) ----------------------------------
+  // ---- Voice Cues, CueFilter, ControlTagFilter & SpeechText (Roamies speech.mjs adapted for full-reply reading) ----
   const SENTENCE_END = /[.!?…]+["'”’)\]]*(?=\s)/g;
-  const SCREEN_ONLY = /^\s*(?:[-*•+]\s|\d{1,2}[.)]\s|>|#{1,6}\s|\||sources?\s*:)/i;
+  const SCREEN_ONLY = /^\s*(?:[-*_]{3,}\s*$|={3,}\s*$|sources?\s*:\s*(?:$|https?:|<|\[)|<\/?(?:think|CANVAS_MUTATE|canvas_mutate|desktop_actions)\b)/i;
+  const TABLE_DIVIDER = /^\s*\|?[\s:-]+(?:\|[\s:-]+)+\|?\s*$/;
   const LONG = 220;
+  const CONTROL_TAGS = ['think', 'canvas_mutate', 'desktop_actions'];
+
+  class ControlTagFilter {
+    constructor() { this.buf = ''; this.inside = null; }
+    push(text) {
+      this.buf += String(text ?? '');
+      let out = '';
+      for (;;) {
+        if (this.inside) {
+          const close = `</${this.inside}>`;
+          const idx = this.buf.toLowerCase().indexOf(close);
+          if (idx < 0) {
+            const keep = Math.min(this.buf.length, close.length - 1);
+            this.buf = this.buf.slice(this.buf.length - keep);
+            return out;
+          }
+          this.buf = this.buf.slice(idx + close.length);
+          this.inside = null;
+          continue;
+        }
+        const lt = this.buf.indexOf('<');
+        if (lt < 0) { out += this.buf; this.buf = ''; return out; }
+        out += this.buf.slice(0, lt);
+        this.buf = this.buf.slice(lt);
+        const gt = this.buf.indexOf('>');
+        if (gt < 0) {
+          if (this.buf.length <= 24) return out;
+          out += this.buf[0];
+          this.buf = this.buf.slice(1);
+          continue;
+        }
+        const tag = this.buf.slice(1, gt).trim().toLowerCase();
+        const found = CONTROL_TAGS.find((t) => tag === t || tag.startsWith(t + ' '));
+        if (found) {
+          this.buf = this.buf.slice(gt + 1);
+          this.inside = found;
+          continue;
+        }
+        out += this.buf.slice(0, gt + 1);
+        this.buf = this.buf.slice(gt + 1);
+      }
+    }
+    flush() {
+      if (this.inside) { this.buf = ''; this.inside = null; return ''; }
+      const b = this.buf;
+      this.buf = '';
+      return b;
+    }
+  }
 
   const VOICE_CUES = {
     emotions: [
@@ -217,17 +267,28 @@
 
   function speakable(text) {
     let s = String(text ?? '');
-    s = s.replace(/\[([^\]]*)\]\((?:https?:|mailto:)[^)]*\)/g, '$1')
+    if (TABLE_DIVIDER.test(s)) return '';
+    s = s
+      .replace(/<(?:think|canvas_mutate|CANVAS_MUTATE|desktop_actions)>[\s\S]*?<\/(?:think|canvas_mutate|CANVAS_MUTATE|desktop_actions)>/gi, ' ')
+      .replace(/MEDIA:\S+/g, ' ')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^\s*#{1,6}\s+/gm, '')
+      .replace(/^\s*>\s*/gm, '')
+      .replace(/^\s*[-*•+]\s+(?:\[[ xX]\]\s+)?/gm, '')
+      .replace(/\|/g, ', ')
+      .replace(/\[([^\]]*)\]\((?:https?:|mailto:)[^)]*\)/g, '$1')
       .replace(/<?\b(?:https?:\/\/|www\.)\S+/gi, (u) => {
         const m = u.match(/[.,!?;:)>]*$/);
         return m ? m[0].replace(/>/g, '') : '';
       })
-      .replace(/`([^`]*)`/g, (_, c) => (c.length > 24 || /[/\\{}();=<>]|^\S+\.[a-z0-9]{1,5}$/i.test(c) ? '' : c))
+      .replace(/`([^`]*)`/g, (_, c) => (c.length > 48 || /[/\\{}();=<>]/.test(c) ? '' : c))
       .replace(/(\*\*|__|\*|~~)(?=\S)([^*~]*?\S)\1/g, '$2')
       .replace(/(?:^|\s)(?:~|\/)?(?:[\w.-]+\/){2,}[\w-]*(?:\.\w+)*/g, ' ')
       .replace(/\[([^\]]{1,40})\]/g, (m, inner, at, all) => (IS_CUE.test(m) || (LOOSE.test(m) && SENTENCE_START.test(all.slice(0, at))) ? m.toLowerCase() : inner))
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}]/gu, '')
       .replace(/\(\s*\)|\[\s*\]/g, '')
+      .replace(/,\s*,+/g, ',')
+      .replace(/^\s*,\s*|\s*,\s*$/g, '')
       .replace(/\s+([,.!?;:])/g, '$1')
       .replace(/\s+/g, ' ')
       .trim();
@@ -259,10 +320,11 @@
           const nl = this.buf.indexOf('\n');
           const head = (nl < 0 ? this.buf : this.buf.slice(0, nl)).trimStart();
           const maybeSources = head && 'sources:'.startsWith(head.toLowerCase().replace(/\s+$/, ''));
-          if (nl < 0 && !all && (maybeSources || (head.length < 9 && !/[A-Za-z]{3}/.test(head)))) return;
+          const maybeFence = head && ('```'.startsWith(head.slice(0, 3)) || '~~~'.startsWith(head.slice(0, 3)) || '---'.startsWith(head.slice(0, 3)));
+          if (nl < 0 && !all && (maybeSources || (head.length < 4 && (maybeFence || !/[A-Za-z0-9]/.test(head))))) return;
           this.atLineStart = false;
           if (/^```|^~~~/.test(head)) { this.fence = !this.fence; this.skip = true; }
-          else this.skip = this.fence || SCREEN_ONLY.test(head);
+          else this.skip = this.fence || SCREEN_ONLY.test(head) || TABLE_DIVIDER.test(head);
         }
         const nl = this.buf.indexOf('\n');
         if (this.skip) {
@@ -275,13 +337,18 @@
         const line = nl < 0 ? this.buf : this.buf.slice(0, nl);
         SENTENCE_END.lastIndex = 0;
         let cut = -1, m;
+        const listNum = line.match(/^\s*\d{1,3}\.\s/);
+        const minAfterNum = listNum ? listNum[0].length : 0;
         while ((m = SENTENCE_END.exec(line))) {
-          if (m.index + m[0].length < line.length || nl >= 0) { cut = m.index + m[0].length; break; }
+          const endPos = m.index + m[0].length;
+          if (endPos <= minAfterNum) continue;
+          if (endPos < line.length || nl >= 0) { cut = endPos; break; }
         }
         if (cut < 0 && nl >= 0) cut = nl;
         if (cut < 0 && line.length > LONG) {
           const sp = line.lastIndexOf(', ', LONG);
           cut = sp > 40 ? sp + 1 : line.lastIndexOf(' ', LONG);
+          if (cut <= 0) cut = LONG;
         }
         if (cut <= 0) {
           if (all) { this.out(this.buf); this.buf = ''; }
@@ -587,30 +654,83 @@
       return outArr;
     }
 
-    function speakBrowser(text, seq, meta) {
-      return new Promise((resolve) => {
-        if (!win || !win.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
-          resolve(false); return;
+    function chunkBrowserText(raw, maxLen) {
+      const limit = maxLen || 180;
+      const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return [];
+      if (clean.length <= limit) return [clean];
+      const out = [];
+      let rest = clean;
+      while (rest.length > limit) {
+        let cut = -1;
+        for (const sep of ['. ', '! ', '? ', '; ', ': ', ', ', ' ']) {
+          const idx = rest.lastIndexOf(sep, limit);
+          if (idx > Math.floor(limit * 0.35)) { cut = idx + sep.length; break; }
         }
-        const u = new SpeechSynthesisUtterance(text);
-        const vs = win.speechSynthesis.getVoices() || [];
-        const pick = vs.find((v) => /en[-_]GB/i.test(v.lang) && /ryan|daniel|george|arthur|male/i.test(v.name))
-          || vs.find((v) => /en[-_]GB/i.test(v.lang))
-          || vs.find((v) => /^en/i.test(v.lang))
-          || vs[0];
-        if (pick) u.voice = pick;
-        u.rate = 0.96;
-        u.pitch = 0.92;
-        listeners.onStart({ ...meta, engine: 'browser', voice: pick ? pick.name : 'browser' });
-        let pulse = setInterval(() => {
-          if (seq !== runSeq || !win.speechSynthesis.speaking) { clearInterval(pulse); return; }
-          listeners.onBeat(0.32 + 0.32 * Math.abs(Math.sin(Date.now() * 0.014)));
-        }, 85);
-        u.onboundary = () => { if (seq === runSeq) listeners.onBeat(0.72); };
-        u.onend = () => { clearInterval(pulse); resolve(true); };
-        u.onerror = () => { clearInterval(pulse); resolve(false); };
-        win.speechSynthesis.speak(u);
-      });
+        if (cut <= 0) cut = limit;
+        const piece = rest.slice(0, cut).trim();
+        if (piece) out.push(piece);
+        rest = rest.slice(cut).trim();
+      }
+      if (rest) out.push(rest);
+      return out;
+    }
+
+    async function speakBrowser(text, seq, meta) {
+      if (!win || !win.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+        return false;
+      }
+      const chunks = chunkBrowserText(text, 180);
+      if (!chunks.length) return false;
+      const vs = win.speechSynthesis.getVoices() || [];
+      const pick = vs.find((v) => /en[-_]GB/i.test(v.lang) && /ryan|daniel|george|arthur|male/i.test(v.name))
+        || vs.find((v) => /en[-_]GB/i.test(v.lang))
+        || vs.find((v) => /^en/i.test(v.lang))
+        || vs[0];
+      listeners.onStart({ ...meta, engine: 'browser', voice: pick ? pick.name : 'browser' });
+      let anyOk = false;
+      for (const part of chunks) {
+        if (seq !== runSeq) break;
+        const ok = await new Promise((resolve) => {
+          let settled = false;
+          let pulse = 0;
+          let timer = 0;
+          const finish = (v) => {
+            if (settled) return;
+            settled = true;
+            if (pulse) clearInterval(pulse);
+            if (timer) clearTimeout(timer);
+            resolve(v);
+          };
+          try {
+            const u = new SpeechSynthesisUtterance(part);
+            if (pick) u.voice = pick;
+            u.rate = 0.96;
+            u.pitch = 0.92;
+            pulse = setInterval(() => {
+              if (seq !== runSeq || !win.speechSynthesis.speaking) {
+                if (pulse) { clearInterval(pulse); pulse = 0; }
+                return;
+              }
+              listeners.onBeat(0.32 + 0.32 * Math.abs(Math.sin(Date.now() * 0.014)));
+            }, 85);
+            // Guard against Chromium speechSynthesis silently dropping onend on long queues.
+            timer = setTimeout(() => {
+              try { win.speechSynthesis.cancel(); } catch (_) {}
+              finish(false);
+            }, Math.max(6000, part.length * 140 + 4000));
+            u.onboundary = () => { if (seq === runSeq) listeners.onBeat(0.72); };
+            u.onend = () => finish(true);
+            u.onerror = () => finish(false);
+            try { if (win.speechSynthesis.paused) win.speechSynthesis.resume(); } catch (_) {}
+            win.speechSynthesis.speak(u);
+          } catch (_) {
+            finish(false);
+          }
+        });
+        if (ok) anyOk = true;
+      }
+      return anyOk;
     }
 
     function resolveCfg(cfg) {
@@ -686,39 +806,48 @@
         if (err && err.name === 'AbortError') return { aborted: true };
       }
       if (signal && signal.aborted) return { aborted: true };
-      try {
-        const ttsRes = await fetch(apiUrl('/api/tts'), fetchOpts({
-          text: rc.keepCues ? part : stripCues(part),
-          voice: rc.voice,
-          fish_voice: rc.fishVoice,
-          persona: rc.persona,
-          model: rc.fishModel,
-          engine: rc.engine === 'fish' || (rc.engine === 'auto' && rc.preferFish) ? 'fish' : 'edge',
-          format: wantPcm ? 'pcm' : 'mp3',
-        }, signal));
-        if (ttsRes.ok) {
-          const ct = (ttsRes.headers && ttsRes.headers.get('content-type')) || '';
-          const ab = await ttsRes.arrayBuffer();
-          if (ab && ab.byteLength > 0) {
-            if (ct.includes('audio/pcm') && vo) {
-              const u8 = new Uint8Array(ab);
-              let bin = '';
-              for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (signal && signal.aborted) return { aborted: true };
+        try {
+          const ttsRes = await fetch(apiUrl('/api/tts'), fetchOpts({
+            text: rc.keepCues ? part : stripCues(part),
+            voice: rc.voice,
+            fish_voice: rc.fishVoice,
+            persona: rc.persona,
+            model: rc.fishModel,
+            engine: rc.engine === 'fish' || (rc.engine === 'auto' && rc.preferFish) ? 'fish' : 'edge',
+            format: wantPcm ? 'pcm' : 'mp3',
+          }, signal));
+          if (ttsRes.status === 429 && attempt === 0) {
+            await new Promise((r) => setTimeout(r, 2100));
+            continue;
+          }
+          if (ttsRes.ok) {
+            const ct = (ttsRes.headers && ttsRes.headers.get('content-type')) || '';
+            const ab = await ttsRes.arrayBuffer();
+            if (ab && ab.byteLength > 0) {
+              if (ct.includes('audio/pcm') && vo) {
+                const u8 = new Uint8Array(ab);
+                let bin = '';
+                for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+                return {
+                  kind: 'pcm', pcm_b64: btoa(bin), rate: 44100,
+                  engine: 'fish', voice: rc.fishVoice, text: forServer,
+                  plainLen: stripCues(forServer).length || forServer.length,
+                };
+              }
               return {
-                kind: 'pcm', pcm_b64: btoa(bin), rate: 44100,
-                engine: 'fish', voice: rc.fishVoice, text: forServer,
+                kind: 'bytes', bytes: ab, mime: 'audio/mpeg',
+                engine: 'tts', voice: rc.voice, text: forServer,
                 plainLen: stripCues(forServer).length || forServer.length,
               };
             }
-            return {
-              kind: 'bytes', bytes: ab, mime: 'audio/mpeg',
-              engine: 'tts', voice: rc.voice, text: forServer,
-              plainLen: stripCues(forServer).length || forServer.length,
-            };
           }
+          break;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return { aborted: true };
+          break;
         }
-      } catch (err) {
-        if (err && err.name === 'AbortError') return { aborted: true };
       }
       return { kind: 'browser', text: stripCues(part), plainLen: stripCues(part).length };
     }
@@ -793,7 +922,9 @@
       if (!cleaned) return { ok: false, reason: 'empty', id: rid };
       const sentences = [];
       const st = new SpeechText((line) => sentences.push(line));
-      st.push(rawText);
+      const tagFilter = new ControlTagFilter();
+      const visible = tagFilter.push(rawText) + tagFilter.flush();
+      st.push(visible);
       st.flush();
       const parts = sentences.length ? sentences : [cleaned];
       secs = 0;
@@ -808,11 +939,16 @@
         nextPromise = i + 1 < parts.length
           ? synthesizeSentence(parts[i + 1], cfg, acCtrl ? acCtrl.signal : undefined)
           : null;
-        const item = await curPromise;
-        if (seq !== runSeq) break;
-        if (item) {
-          const ok = await schedulePrepared(item, seq, rid, true);
-          if (ok) spokenChars += item.plainLen || 0;
+        try {
+          const item = await curPromise;
+          if (seq !== runSeq) break;
+          if (item && !item.aborted) {
+            const ok = await schedulePrepared(item, seq, rid, true);
+            if (ok) spokenChars += item.plainLen || 0;
+          }
+        } catch (_) {
+          // Keep reading remaining sentences even if one chunk fails to synthesize/decode
+          try { await speakBrowser(parts[i], seq, { text: parts[i] }); } catch (_) {}
         }
       }
       if (seq === runSeq) {
@@ -830,7 +966,7 @@
       return { ok: true, id: rid };
     }
 
-    // Streaming speaker for live LLM SSE turns (EchoFilter -> ReplyStream -> SpeechText -> pipelined prefetch)
+    // Streaming speaker for live LLM SSE turns (ControlTagFilter -> EchoFilter -> ReplyStream -> SpeechText -> pipelined prefetch)
     function createStreamSpeaker(cfg) {
       const rc = resolveCfg(cfg);
       if (!cfg || !cfg.queue) stop();
@@ -853,12 +989,16 @@
         pendingSynth.push({ promise: synthPromise, sentence });
         drainChain = drainChain.then(async () => {
           if (aborted || seq !== runSeq) return;
-          const item = await synthPromise;
-          if (aborted || seq !== runSeq || !item || item.aborted) return;
-          const vo = getVo();
-          const nonBlock = !!(vo && (item.kind === 'pcm' || item.kind === 'bytes'));
-          const ok = await schedulePrepared(item, seq, rid, !nonBlock);
-          if (ok) spokenChars += item.plainLen || 0;
+          try {
+            const item = await synthPromise;
+            if (aborted || seq !== runSeq || !item || item.aborted) return;
+            const vo = getVo();
+            const nonBlock = !!(vo && (item.kind === 'pcm' || item.kind === 'bytes'));
+            const ok = await schedulePrepared(item, seq, rid, !nonBlock);
+            if (ok) spokenChars += item.plainLen || 0;
+          } catch (_) {
+            try { await speakBrowser(sentence, seq, { text: sentence }); } catch (_) {}
+          }
         });
       });
 
@@ -867,16 +1007,24 @@
         else if (ev.type === 'text') { speechTxt.push(ev.text); }
       });
       const echoFilter = new EchoFilter();
+      const tagFilter = new ControlTagFilter();
 
       return {
         id: rid,
         push(delta) {
           if (aborted || ended || seq !== runSeq || !delta) return;
-          const clean = echoFilter.push(delta);
+          const stripped = tagFilter.push(delta);
+          if (!stripped) return;
+          const clean = echoFilter.push(stripped);
           if (clean) replyStream.push(clean);
         },
         endTurn() {
           if (aborted || ended) return;
+          const tTail = tagFilter.flush();
+          if (tTail) {
+            const c = echoFilter.push(tTail);
+            if (c) replyStream.push(c);
+          }
           const tail = echoFilter.flush();
           if (tail) replyStream.push(tail);
           replyStream.endTurn();
@@ -895,6 +1043,11 @@
           if (aborted || ended) return { saidCount, id: rid };
           ended = true;
           cancelBeatTimer();
+          const tTail = tagFilter.flush();
+          if (tTail) {
+            const c = echoFilter.push(tTail);
+            if (c) replyStream.push(c);
+          }
           const tail = echoFilter.flush();
           if (tail) replyStream.push(tail);
           replyStream.finish();
@@ -975,6 +1128,7 @@
     return {
       speak: speakText,
       speakStream: createStreamSpeaker,
+      createStreamSpeaker,
       playBeat: (cfg) => playBeat(cfg, runSeq, `beat_${runSeq}`),
       synthesizeSentence,
       playUrl,
@@ -1862,6 +2016,7 @@
     EchoFilter,
     ReplyStream,
     CueFilter,
+    ControlTagFilter,
     SpeechText,
     cleanDisplayText,
     stripCues,

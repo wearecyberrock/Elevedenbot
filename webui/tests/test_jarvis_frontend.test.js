@@ -105,7 +105,7 @@ test('assimilis-core preserves geometry exports, audio-reactive ripples, and HUD
   assert.match(coreJs, /if \(a\.box && a\.box\.width > 0 && a\.box\.height > 0\)/);
 });
 
-test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.00 with MIT notices', () => {
+test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.01 with MIT notices', () => {
   const html = read('notes.html');
   const sw1 = read('service_worker.js');
   const sw2 = read('sw.js');
@@ -123,26 +123,26 @@ test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in
   let prevHtmlIdx = -1;
   for (const mod of roamieMods) {
     assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', mod)), `missing vendor/roamies/${mod}`);
-    const needle = `vendor/roamies/${mod}?v=0.49.00`;
-    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.00`));
-    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.00`));
-    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.00`));
+    const needle = `vendor/roamies/${mod}?v=0.49.01`;
+    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.01`));
+    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.01`));
+    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.01`));
     const idx = html.indexOf(needle);
     assert.ok(idx > prevHtmlIdx, `${mod} out of dependency order in notes.html`);
     prevHtmlIdx = idx;
-    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.00'));
+    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.01'));
   }
 
-  assert.match(html, /assimilis-core\.js\?v=0\.49\.00/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.00/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.49\.00/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.49.00') < html.indexOf('assimilis-jarvis.js?v=0.49.00'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.00') < html.indexOf('assimilis-notes.js?v=0.49.00'));
+  assert.match(html, /assimilis-core\.js\?v=0\.49\.01/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.01/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.49\.01/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.49.01') < html.indexOf('assimilis-jarvis.js?v=0.49.01'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.01') < html.indexOf('assimilis-notes.js?v=0.49.01'));
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.00/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.00/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.00/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.00/);
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.01/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.01/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.01/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.01/);
 });
 
 test('coreSay handles system/account and Clean GUI declutter commands without colliding with Memory node', () => {
@@ -308,4 +308,76 @@ test('CSS preserves VoiceStudio & core-card invariants and adds morphable HUD, B
   assert.match(css, /#awRoamieStage\.aw-roamie-stage/);
   assert.match(css, /\.aw-roamie-dock/);
   assert.match(css, /#awHandsCursor\.jarvis-hands-cursor/);
+});
+
+test('SpeechText and createSpeechEngine read complete structured replies without dropping bullets, headings, lists, or long tails', async () => {
+  const spoken = [];
+  const st = new jarvis.SpeechText((line) => spoken.push(line));
+  const ctf = new jarvis.ControlTagFilter();
+  const sample = [
+    '<thi', 'nk>internal reasoning should not be spoken</think>',
+    'Here is your report:\n',
+    '## Core Metrics\n',
+    '- CPU load is steady at 14%\n',
+    '1. First check memory usage.\n',
+    '2. Second verify active workers.\n',
+    '> Everything is healthy.\n',
+    '| Service | State |\n',
+    '| --- | --- |\n',
+    '| Web | Online |\n',
+    '```js\nconsole.log("skip raw code");\n```\n',
+    '<CANVAS_MUTATE>{"op":"declutter"}</CANVAS_MUTATE>\n',
+    'Closing summary confirmed.',
+  ];
+  for (const part of sample) {
+    const clean = ctf.push(part);
+    if (clean) st.push(clean);
+  }
+  const rem = ctf.flush();
+  if (rem) st.push(rem);
+  st.flush();
+
+  const joined = spoken.join(' | ');
+  assert.match(joined, /Here is your report:/);
+  assert.match(joined, /Core Metrics/);
+  assert.match(joined, /CPU load is steady at 14%/);
+  assert.match(joined, /1\. First check memory usage\./);
+  assert.match(joined, /2\. Second verify active workers\./);
+  assert.match(joined, /Everything is healthy\./);
+  assert.match(joined, /Web, Online/);
+  assert.match(joined, /Closing summary confirmed\./);
+  assert.doesNotMatch(joined, /internal reasoning/);
+  assert.doesNotMatch(joined, /skip raw code/);
+  assert.doesNotMatch(joined, /declutter/);
+
+  // createSpeechEngine exposes both speakStream and createStreamSpeaker and survives a failing chunk
+  const origWin = global.window;
+  const origFetch = global.fetch;
+  const calls = [];
+  global.window = {
+    fetch: async (_url, init) => {
+      const b = JSON.parse(init.body);
+      calls.push(b.text);
+      if (calls.length === 1) throw new Error('transient');
+      return { ok: true, json: async () => ({ ok: true, engine: 'edge', audio_b64: '' }) };
+    },
+  };
+  global.fetch = global.window.fetch;
+  try {
+    const eng = jarvis.createSpeechEngine({ apiRoot: () => '/' });
+    assert.equal(typeof eng.createStreamSpeaker, 'function');
+    assert.equal(eng.createStreamSpeaker, eng.speakStream);
+    const s = eng.createStreamSpeaker({ engine: 'edge' });
+    s.push('First sentence. ## Section\n- Bullet item.\nFinal sentence.');
+    const res = await s.finish();
+    assert.ok(res.saidCount >= 3, `expected >= 3 sentences spoken, got ${res.saidCount}`);
+    assert.ok(calls.some((c) => /Final sentence/.test(c)), 'must keep speaking later sentences after earlier error');
+  } finally {
+    global.window = origWin;
+    global.fetch = origFetch;
+  }
+
+  const notesJs = read('assimilis-notes.js');
+  const jarvisSpeakSlice = notesJs.slice(notesJs.indexOf('  async function jarvisSpeak('), notesJs.indexOf('  async function speakReply('));
+  assert.doesNotMatch(jarvisSpeakSlice, /\.slice\(0,\s*4000\)/, 'jarvisSpeak must not truncate replies at 4000 chars');
 });

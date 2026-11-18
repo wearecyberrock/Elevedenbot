@@ -5170,9 +5170,9 @@
     const clean = String(rawText || '')
       .replace(/<think>[\s\S]*?<\/think>/gi, '')
       .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '')
+      .replace(/<desktop_actions>[\s\S]*?<\/desktop_actions>/gi, '')
       .replace(/MEDIA:\S+/g, ' ')
-      .trim()
-      .slice(0, 4000);
+      .trim();
     if (!clean) return;
     const eng = jarvisSpeechEngine();
     if (eng) {
@@ -5180,14 +5180,38 @@
       return;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const say = new SpeechSynthesisUtterance(clean.replace(/\[[^\]]+\]/g, ' '));
-      say.rate = 0.96;
-      say.pitch = 0.92;
-      say.onstart = () => orbSpeak(true);
-      say.onend = say.onerror = () => orbSpeak(false);
-      say.onboundary = (e) => { if (coreView && (!e || !e.name || e.name === 'word')) coreView.beat(0.7); };
+      const plain = clean.replace(/\[[^\]]+\]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!plain) return;
+      const chunks = [];
+      let rest = plain;
+      while (rest.length > 180) {
+        let cut = -1;
+        for (const sep of ['. ', '! ', '? ', '; ', ': ', ', ', ' ']) {
+          const idx = rest.lastIndexOf(sep, 180);
+          if (idx > 60) { cut = idx + sep.length; break; }
+        }
+        if (cut <= 0) cut = 180;
+        const piece = rest.slice(0, cut).trim();
+        if (piece) chunks.push(piece);
+        rest = rest.slice(cut).trim();
+      }
+      if (rest) chunks.push(rest);
       window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(say);
+      for (const chunk of chunks) {
+        await new Promise((resolve) => {
+          const say = new SpeechSynthesisUtterance(chunk);
+          say.rate = 0.96;
+          say.pitch = 0.92;
+          let done = false;
+          const finish = () => { if (done) return; done = true; clearTimeout(t); orbSpeak(false); resolve(); };
+          const t = setTimeout(() => { try { window.speechSynthesis.cancel(); } catch (_) {} finish(); }, Math.max(6000, chunk.length * 140 + 4000));
+          say.onstart = () => orbSpeak(true);
+          say.onend = say.onerror = () => { orbSpeak(false); finish(); };
+          say.onboundary = (e) => { if (coreView && (!e || !e.name || e.name === 'word')) coreView.beat(0.7); };
+          try { if (window.speechSynthesis.paused) window.speechSynthesis.resume(); } catch (_) {}
+          window.speechSynthesis.speak(say);
+        });
+      }
     }
   }
   async function speakReply(msg) {
@@ -5237,8 +5261,9 @@
 
     const isPrimaryStream = Boolean(aiObj && (aiObj.isConversation || aiObj.id === maximizedObjId));
     const eng = isPrimaryStream && jarvisVoiceOn() ? jarvisSpeechEngine() : null;
-    const streamSpeaker = (eng && typeof eng.createStreamSpeaker === 'function')
-      ? eng.createStreamSpeaker(Object.assign(jarvisVoiceCfg(), {
+    const streamFactory = eng && (typeof eng.createStreamSpeaker === 'function' ? eng.createStreamSpeaker : (typeof eng.speakStream === 'function' ? eng.speakStream : null));
+    const streamSpeaker = streamFactory
+      ? streamFactory.call(eng, Object.assign(jarvisVoiceCfg(), {
         onEmote(act) {
           if (typeof jarvisCompArc !== 'undefined' && jarvisCompArc && act) jarvisCompArc.setAct(act === 'heart' ? 'heart' : act === 'bolt' ? 'bolt' : 'flame', 2.2);
           if (coreView && typeof coreWanted === 'function' && coreWanted()) coreView.pulse((aiObj.isConversation ? 'conv:' : 'obj:') + aiObj.id);
@@ -5265,9 +5290,8 @@
       roamieToolHandles.clear();
       autoTitleConversation(aiObj);
       if (streamSpeaker && !assistantMsg.cancelled && !assistantMsg.error) {
-        const streamSpoke = assistantMsg._streamSpoke && streamSpeaker.stats().saidCount > 0;
         streamSpeaker.finish().then((st) => {
-          if ((!st || st.saidCount === 0) && !streamSpoke && assistantMsg.content) {
+          if ((!st || st.saidCount === 0) && assistantMsg.content) {
             assistantMsg._streamSpoke = false;
             speakReply(assistantMsg);
           }
@@ -5451,10 +5475,16 @@
       setTimeout(() => loadUsage().catch(() => {}), 800);   // the usage meter
       try {
         const d = JSON.parse(e.data || '{}');
-        if (!assistantMsg.content && d.session && Array.isArray(d.session.messages)) {
+        if (d.session && Array.isArray(d.session.messages)) {
           const lastAsst = [...d.session.messages].reverse().find((m) => m && m.role === 'assistant');
           if (lastAsst && typeof lastAsst.content === 'string') {
-            assistantMsg.content = lastAsst.content;
+            if (!assistantMsg.content) {
+              assistantMsg.content = lastAsst.content;
+            } else if (lastAsst.content.startsWith(assistantMsg.content) && lastAsst.content.length > assistantMsg.content.length) {
+              const extra = lastAsst.content.slice(assistantMsg.content.length);
+              assistantMsg.content = lastAsst.content;
+              if (streamSpeaker) { streamSpeaker.push(extra); assistantMsg._streamSpoke = true; }
+            }
           }
         }
       } catch (_) {}
