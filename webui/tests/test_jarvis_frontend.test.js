@@ -105,7 +105,7 @@ test('assimilis-core preserves geometry exports, audio-reactive ripples, and HUD
   assert.match(coreJs, /if \(a\.box && a\.box\.width > 0 && a\.box\.height > 0\)/);
 });
 
-test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.02 with MIT notices', () => {
+test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.03 with MIT notices', () => {
   const html = read('notes.html');
   const sw1 = read('service_worker.js');
   const sw2 = read('sw.js');
@@ -123,26 +123,26 @@ test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in
   let prevHtmlIdx = -1;
   for (const mod of roamieMods) {
     assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', mod)), `missing vendor/roamies/${mod}`);
-    const needle = `vendor/roamies/${mod}?v=0.49.02`;
-    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.02`));
-    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.02`));
-    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.02`));
+    const needle = `vendor/roamies/${mod}?v=0.49.03`;
+    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.03`));
+    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.03`));
+    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.03`));
     const idx = html.indexOf(needle);
     assert.ok(idx > prevHtmlIdx, `${mod} out of dependency order in notes.html`);
     prevHtmlIdx = idx;
-    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.02'));
+    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.03'));
   }
 
-  assert.match(html, /assimilis-core\.js\?v=0\.49\.02/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.02/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.49\.02/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.49.02') < html.indexOf('assimilis-jarvis.js?v=0.49.02'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.02') < html.indexOf('assimilis-notes.js?v=0.49.02'));
+  assert.match(html, /assimilis-core\.js\?v=0\.49\.03/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.03/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.49\.03/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.49.03') < html.indexOf('assimilis-jarvis.js?v=0.49.03'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.03') < html.indexOf('assimilis-notes.js?v=0.49.03'));
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.02/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.02/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.02/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.02/);
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.03/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.03/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.03/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.03/);
 });
 
 test('coreSay handles system/account and Clean GUI declutter commands without colliding with Memory node', () => {
@@ -262,6 +262,8 @@ test('Phase 2 integrates AssimilisHands, drawVisualSpec, OpenWhispr zero-key cap
   assert.equal(typeof jarvis.AssimilisHands.captureScreenSnapshot, 'function');
   assert.equal(typeof jarvis.AssimilisHands.typeInto, 'function');
   assert.equal(typeof jarvis.drawVisualSpec, 'function');
+  assert.equal(typeof jarvis.normalizeVisualMark, 'function');
+  assert.equal(typeof jarvis.buildAutoVisualFromReply, 'function');
 
   const extracted = jarvis.AssimilisHands.extractActions(
     'Opening now.\n<desktop_actions>{"goal":"Open System","steps":[{"do":"click_text","text":"System"},{"do":"type","text":"hello"}],"done":true}</desktop_actions>'
@@ -382,7 +384,7 @@ test('SpeechText and createSpeechEngine read complete structured replies without
   assert.doesNotMatch(jarvisSpeakSlice, /\.slice\(0,\s*4000\)/, 'jarvisSpeak must not truncate replies at 4000 chars');
 });
 
-test('Floating Companion routes #cmdMic, keeps #cmdPanel closed, and supports Hold-Space push-to-talk', () => {
+test('Floating Companion routes #cmdMic, keeps #cmdPanel closed, and supports smart Hold-or-Tap Space push-to-talk', () => {
   const js = read('assimilis-notes.js');
 
   const voiceIdx = js.indexOf('  async function toggleVoiceInput()');
@@ -395,7 +397,65 @@ test('Floating Companion routes #cmdMic, keeps #cmdPanel closed, and supports Ho
 
   assert.match(js, /function finishJustTalkCapture\(\)/);
   assert.match(js, /function cancelJustTalk\(\)/);
-  assert.match(js, /if \(justTalkState\.holdSpace\) \{\s*e\.preventDefault\(\);\s*finishJustTalkCapture\(\);/);
+  assert.match(js, /if \(heldMs < 280 && !justTalkState\.lastHeard && justTalkState\.active\)/);
   assert.match(js, /toggleJustTalk\(false, \{ hold: true \}\);/);
   assert.match(js, /if \(e\.key === 'Escape' && justTalkState\.active\) \{\s*e\.preventDefault\(\);\s*cancelJustTalk\(\);/);
+
+  // Verify toggleJustTalk does not block on polishDictation before submitCommand
+  const talkIdx = js.indexOf('  async function toggleJustTalk(');
+  const talkEnd = js.indexOf('  function announceReply(', talkIdx);
+  const talkSlice = js.slice(talkIdx, talkEnd);
+  assert.doesNotMatch(talkSlice, /polishDictation/, 'toggleJustTalk must submit transcript immediately without polishDictation delay');
+  assert.match(talkSlice, /if \(pref === 'auto' && hasWebSpeech\)/, 'toggleJustTalk must launch WebSpeech immediately without awaiting capability');
+});
+
+test('Companion live bubble updates without 140-char truncation, panel opens synchronously, and buildAutoVisualFromReply synthesizes live ink cards', () => {
+  const js = read('assimilis-notes.js');
+  const compIdx = js.indexOf('  function companionRender()');
+  const compEnd = js.indexOf('  function companionThreadSoon()', compIdx);
+  const compSlice = js.slice(compIdx, compEnd);
+  assert.doesNotMatch(compSlice, /clean\.slice\(0,\s*140\)/, 'companionRender must not truncate speech bubble text to 140 chars');
+  assert.match(compSlice, /roamieSayHandle\.set\(bubbleText\)/, 'companionRender must update speech bubble text non-destructively with roamieSayHandle.set');
+  assert.match(compSlice, /maybeAutoIllustrateReply\(conv, last, !last\.streaming\)/, 'companionRender must trigger auto-illustration for explanatory replies');
+
+  const agentJs = read('vendor/roamies/agent.js');
+  assert.match(agentJs, /set\(s\)\s*\{\s*bb\.raw = String\(s \?\? ''\);/, 'agent.js handle must expose non-destructive set(s)');
+  assert.match(agentJs, /R\.voicePlaying\?\.\(\)/, 'agent.js must keep speech bubble open and paced while voice is playing');
+
+  const compUiJs = read('vendor/roamies/companion-ui.js');
+  assert.match(compUiJs, /el\.classList\.add\('busy', 'on'\);/, 'R.panel.open must set .on synchronously so panel.isOpen is true on frame 0');
+
+  // Verify normalizeVisualMark converts friendly diagram/chart schemas to vendor/roamies/ink.js CARDS_DRAW format
+  const flowMark = jarvis.normalizeVisualMark({
+    type: 'diagram',
+    title: 'Black Hole Formation',
+    steps: ['Massive Star', 'Core Collapse', 'Supernova', 'Event Horizon'],
+  }, 0, 'bh');
+  assert.equal(flowMark.kind, 'flow');
+  assert.equal(flowMark.nodes.length, 4);
+  assert.equal(flowMark.links.length, 3);
+  assert.deepEqual(flowMark.links[0], { from: 'n1', to: 'n2', flow: true });
+
+  const chartMark = jarvis.normalizeVisualMark({
+    type: 'chart',
+    title: 'Mass Distribution',
+    items: [{ label: 'Core', value: 85 }, { label: 'Envelope', value: 15 }],
+  }, 0, 'ch');
+  assert.equal(chartMark.kind, 'bars');
+  assert.equal(chartMark.items.length, 2);
+
+  // Verify buildAutoVisualFromReply synthesizes a multi-mark flow + card spec for a black hole formation explanation
+  const bhReply = [
+    'A black hole forms when a massive star exhausts its nuclear fuel and collapses under its own gravity. While there are a few pathways, stellar-mass black holes follow a clear sequence of stages:\n',
+    '1. **Massive Star Fusion** — A star at least 20 times the mass of our Sun fuses hydrogen into heavier elements up to iron.',
+    '2. **Gravitational Core Collapse** — Iron fusion absorbs energy instead of releasing it, causing the core to collapse inward in milliseconds.',
+    '3. **Supernova Explosion** — The outer layers rebound violently in a Type II supernova while the core crushes past neutron degeneracy.',
+    '4. **Singularity & Event Horizon** — Mass concentrates inside its Schwarzschild radius where escape velocity exceeds the speed of light.',
+  ].join('\n');
+  const autoSpec = jarvis.buildAutoVisualFromReply(bhReply, 'Could you tell me how a black hole is formed?');
+  assert.ok(autoSpec, 'buildAutoVisualFromReply must return a visual spec for multi-stage explanations');
+  assert.ok(Array.isArray(autoSpec.marks) && autoSpec.marks.length >= 1);
+  assert.equal(autoSpec.marks[0].kind, 'flow');
+  assert.equal(autoSpec.marks[0].nodes.length, 4);
+  assert.equal(autoSpec.marks[0].links.length, 3);
 });

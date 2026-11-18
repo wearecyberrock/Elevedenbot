@@ -383,6 +383,14 @@
         bb.lines = wrap(bb.text, bb.kind === 'thought' ? THINK_COLS : MAX_COLS);
         return this;
       },
+      set(s) {
+        bb.raw = String(s ?? '');
+        const f = R.md ? R.md.flat(bb.raw) : { s: bb.raw, sty: null };
+        bb.text = f.s; bb.sty = f.sty;
+        bb.lines = wrap(bb.text, bb.kind === 'thought' ? THINK_COLS : MAX_COLS);
+        if (bb.shown > bb.text.length) bb.shown = bb.text.length;
+        return this;
+      },
       end() { bb.ended = true; return this; },
       get closed() { return bb.closed; },
       get revealed() { return bb.revealed; },
@@ -449,11 +457,18 @@
     const step = (bb, dt, env) => {
       bb.age += dt;
       const P = k.P;
+      const voiceActive = !!(R.voiceOut?.playing?.() || R.voicePlaying?.());
       // reveal
       if (bb.wait > 0) bb.wait -= dt;
       else if (bb.shown < bb.text.length) {
         const backlog = bb.text.length - bb.shown;
-        const speed = bb.speed * (backlog > 120 ? 3 : backlog > 50 ? 1.6 : 1) * (bb.expanded ? 3 : 1);
+        const baseSpeed = (bb.kind === 'speech' && voiceActive)
+          ? Math.max(15, Math.min(34, Number(R.voiceCps?.()) || 21))
+          : bb.speed;
+        const boost = voiceActive
+          ? (backlog > 280 ? 1.45 : backlog > 140 ? 1.2 : 1)
+          : (backlog > 120 ? 3 : backlog > 50 ? 1.6 : 1);
+        const speed = baseSpeed * boost * (bb.expanded ? 3 : 1);
         const before = Math.floor(bb.shown);
         bb.shown = Math.min(bb.text.length, bb.shown + speed * dt);
         for (let i = before; i < Math.floor(bb.shown); i++) {
@@ -547,7 +562,7 @@
       // lifetime
       if (bb.closing) { bb.closing += dt; return; }
       if (done) {
-        if (!bb.hover && !bb.expanded && !R.voiceOut?.playing()) bb.dwell += dt;
+        if (!bb.hover && !bb.expanded && !voiceActive) bb.dwell += dt;
         const linger = clamp(1.1 + bb.text.length * 0.015, 1.3, bb.overflow ? 8 : 4.5);
         if (bb.kind === 'speech' && bb.dwell > linger) close(bb);
         if (bb.kind === 'thought' && bb.dwell > 0.4) close(bb);

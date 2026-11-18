@@ -214,8 +214,14 @@
   const schedule = () => { if (!raf) raf = requestAnimationFrame(paint); };
   const armClose = () => {
     clearTimeout(closeTimer);
-    const tick = () => { if (hovered) { closeTimer = setTimeout(tick, 4000); return; } api.close(); };
-    closeTimer = setTimeout(tick, 45000);
+    const tick = () => {
+      if (hovered || R.voiceOut?.playing?.() || R.voicePlaying?.()) {
+        closeTimer = setTimeout(tick, 4000);
+        return;
+      }
+      api.close();
+    };
+    closeTimer = setTimeout(tick, 60000);
   };
 
   const api = {
@@ -256,27 +262,43 @@
       notify();
       return on;
     },
-    open({ status = 'Live Briefing', anchorRect } = {}) {
+    open({ status = 'Live Briefing', anchorRect, text: initialText } = {}) {
       clearTimeout(closeTimer);
       if (!el) build();
       const wasOpen = api.isOpen;
-      text = ''; streaming = true; follow = true;
-      el.classList.add('busy');
+      text = initialText != null ? String(initialText) : '';
+      streaming = true; follow = true;
+      el.classList.add('busy', 'on');
       if (!el.style.height) el.style.maxHeight = `${Math.min(window.innerHeight - 100, 440)}px`;
       statusEl.textContent = status;
       paint();
       if (!wasOpen) {
-        if (anchorRect) moveTo(anchorRect.left - el.offsetWidth - 14, anchorRect.top);
-        else moveTo(24, 84);
+        const w = el.offsetWidth || 400;
+        if (anchorRect) {
+          const leftSide = anchorRect.left - w - 18;
+          const rightSide = (anchorRect.right || (anchorRect.left + 80)) + 18;
+          const x = leftSide >= 16 ? leftSide : (rightSide + w <= window.innerWidth - 16 ? rightSide : Math.max(16, window.innerWidth - w - 24));
+          const y = clamp(anchorRect.top - 24, 56, Math.max(56, window.innerHeight - 360));
+          moveTo(x, y);
+        } else {
+          moveTo(24, 84);
+        }
       }
-      requestAnimationFrame(() => { el.classList.add('on'); notify(); });
+      notify();
+      requestAnimationFrame(() => { if (el) { el.classList.add('on'); notify(); } });
       return api;
     },
     status(s) { if (statusEl) statusEl.textContent = s; return api; },
     setText(s, isStreaming = true) {
-      if (!el) return api;
+      if (!el) build();
       text = String(s || '');
       streaming = !!isStreaming;
+      schedule();
+      return api;
+    },
+    append(delta) {
+      if (!el) build();
+      text += String(delta || '');
       schedule();
       return api;
     },

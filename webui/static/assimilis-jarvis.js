@@ -755,12 +755,31 @@
       };
     }
 
+    const ttsAudioCache = new Map();
+    let serverVoiceDownUntil = 0;
+    function cachePut(key, val) {
+      if (!key || !val || val.aborted || val.kind === 'browser') return val;
+      if (ttsAudioCache.size >= 40) {
+        const oldest = ttsAudioCache.keys().next().value;
+        if (oldest) ttsAudioCache.delete(oldest);
+      }
+      ttsAudioCache.set(key, val);
+      return val;
+    }
+
     async function synthesizeSentence(part, cfg, signal) {
       const rc = resolveCfg(cfg);
       const forServer = rc.keepCues ? part : stripCues(part);
       if (!forServer || !win || typeof fetch !== 'function') return null;
       const vo = getVo();
       const wantPcm = !!vo && (rc.engine === 'fish' || (rc.engine === 'auto' && rc.preferFish));
+      const cacheKey = `${rc.persona}|${rc.engine}|${rc.voice}|${rc.fishVoice}|${wantPcm ? 'pcm' : 'mp3'}|${forServer}`;
+      if (ttsAudioCache.has(cacheKey)) {
+        return ttsAudioCache.get(cacheKey);
+      }
+      if (Date.now() < serverVoiceDownUntil) {
+        return { kind: 'browser', text: stripCues(part), plainLen: stripCues(part).length };
+      }
       try {
         const res = await fetch(apiUrl('/api/world/voice'), fetchOpts({
           op: wantPcm ? 'speak_pcm' : 'speak',
@@ -779,7 +798,7 @@
         if (res.ok) {
           const data = await res.json();
           if (data && data.pcm_b64) {
-            return {
+            return cachePut(cacheKey, {
               kind: 'pcm',
               pcm_b64: data.pcm_b64,
               rate: data.rate || 44100,
@@ -788,10 +807,10 @@
               voice: data.voice || rc.fishVoice,
               text: forServer,
               plainLen: stripCues(forServer).length || forServer.length,
-            };
+            });
           }
           if (data && data.audio_b64) {
-            return {
+            return cachePut(cacheKey, {
               kind: 'bytes',
               bytes: b64ToBytes(data.audio_b64),
               mime: data.mime || 'audio/mpeg',
@@ -799,7 +818,7 @@
               voice: data.voice,
               text: forServer,
               plainLen: stripCues(forServer).length || forServer.length,
-            };
+            });
           }
         }
       } catch (err) {
@@ -830,17 +849,17 @@
                 const u8 = new Uint8Array(ab);
                 let bin = '';
                 for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
-                return {
+                return cachePut(cacheKey, {
                   kind: 'pcm', pcm_b64: btoa(bin), rate: 44100,
                   engine: 'fish', voice: rc.fishVoice, text: forServer,
                   plainLen: stripCues(forServer).length || forServer.length,
-                };
+                });
               }
-              return {
+              return cachePut(cacheKey, {
                 kind: 'bytes', bytes: ab, mime: 'audio/mpeg',
                 engine: 'tts', voice: rc.voice, text: forServer,
                 plainLen: stripCues(forServer).length || forServer.length,
-              };
+              });
             }
           }
           break;
@@ -849,6 +868,7 @@
           break;
         }
       }
+      serverVoiceDownUntil = Date.now() + 20000;
       return { kind: 'browser', text: stripCues(part), plainLen: stripCues(part).length };
     }
 
@@ -1978,20 +1998,301 @@
   };
 
   // ---- High-level helper to draw Roamies ink cards/charts/diagrams cleanly ----
+  function normalizeVisualMark(raw, idx, baseId) {
+    if (!raw || typeof raw !== 'object') return null;
+    const part = String(raw.part || `${baseId}_p${idx + 1}`);
+    const k0 = String(raw.kind || raw.type || 'card').toLowerCase().trim();
+    const title = String(raw.title || raw.caption || raw.heading || '').trim();
+    const toStrList = (arr) => (Array.isArray(arr) ? arr : [])
+      .map((x) => (typeof x === 'string' ? x : String(x?.text || x?.label || x?.title || x?.note || '')).trim())
+      .filter(Boolean);
+
+    if (/^(diagram|flowchart|process|steps|flow|pipeline)$/.test(k0)) {
+      let nodes = Array.isArray(raw.nodes) ? raw.nodes.map((n, i) => (typeof n === 'string'
+        ? { id: `n${i + 1}`, text: n, shape: i === 0 ? 'round' : 'box' }
+        : { id: String(n.id || `n${i + 1}`), text: String(n.text || n.label || n.title || `Step ${i + 1}`), shape: n.shape || (i === 0 ? 'round' : 'box'), tone: n.tone })) : [];
+      if (!nodes.length) {
+        const stepStrings = toStrList(raw.steps || raw.items);
+        nodes = stepStrings.slice(0, 6).map((s, i) => ({
+          id: `n${i + 1}`,
+          text: s.slice(0, 34),
+          shape: i === 0 || i === stepStrings.length - 1 ? 'round' : 'box',
+          tone: i === stepStrings.length - 1 ? 'accent' : undefined,
+        }));
+      }
+      if (!nodes.length) return null;
+      let links = Array.isArray(raw.links) ? raw.links.filter((l) => l && l.from && l.to) : [];
+      if (!links.length && nodes.length > 1) {
+        links = [];
+        for (let i = 0; i < nodes.length - 1; i += 1) {
+          links.push({ from: nodes[i].id, to: nodes[i + 1].id, flow: true });
+        }
+      }
+      return { ...raw, kind: 'flow', part, title: title || 'Process Flow', dir: raw.dir === 'right' ? 'right' : 'down', nodes, links };
+    }
+
+    if (/^(chart|bar|bars|metrics|pie)$/.test(k0)) {
+      const src = Array.isArray(raw.bars) ? raw.bars : (Array.isArray(raw.items) ? raw.items : (Array.isArray(raw.data) ? raw.data : []));
+      const bars = src.map((b, i) => {
+        if (typeof b === 'number') return { label: `Item ${i + 1}`, value: b };
+        if (typeof b === 'string') {
+          const m = /^([^:]+)[:\s]+(-?\d+(?:\.\d+)?)/.exec(b);
+          return m ? { label: m[1].trim(), value: Number(m[2]) } : null;
+        }
+        const val = Number(b?.value ?? b?.val ?? b?.y ?? 0);
+        return { label: String(b?.label || b?.name || b?.title || `Item ${i + 1}`).slice(0, 22), value: Number.isFinite(val) ? val : 0, tone: b?.tone };
+      }).filter(Boolean);
+      if (!bars.length) return null;
+      return { ...raw, kind: 'bars', part, title: title || 'Metrics', unit: String(raw.unit || ''), bars };
+    }
+
+    if (/^(plot|line|curve|graph)$/.test(k0)) {
+      let plots = Array.isArray(raw.plots) ? raw.plots : [];
+      if (!plots.length && Array.isArray(raw.points)) {
+        plots = [{ points: raw.points, tone: raw.tone || 'accent', label: title || 'f(x)' }];
+      }
+      if (!plots.length) return null;
+      return { ...raw, kind: 'graph', part, title: title || 'Graph', plots };
+    }
+
+    if (/^(formula|equation|math)$/.test(k0)) {
+      let steps = Array.isArray(raw.steps) ? raw.steps.map((s) => (typeof s === 'string' ? { tex: s, note: '' } : { tex: String(s?.tex || s?.expr || s?.formula || ''), note: String(s?.note || s?.label || '') })).filter((s) => s.tex) : [];
+      if (!steps.length) {
+        const expr = String(raw.tex || raw.expr || raw.formula || raw.text || '').trim();
+        if (expr) steps = [{ tex: expr, note: String(raw.note || '') }];
+        else {
+          steps = toStrList(raw.items).map((s) => ({ tex: s, note: '' }));
+        }
+      }
+      if (!steps.length) return null;
+      return { ...raw, kind: 'math', part, title: title || 'Formula', steps };
+    }
+
+    if (/^(matrix|comparison|table)$/.test(k0)) {
+      const columns = toStrList(raw.columns || raw.headers);
+      const rows = Array.isArray(raw.rows) ? raw.rows.map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? '')) : [String(r ?? '')])) : [];
+      if (!columns.length && !rows.length) return null;
+      return { ...raw, kind: 'table', part, title: title || 'Comparison', columns: columns.length ? columns : ['Item', 'Detail'], rows };
+    }
+
+    if (/^(timeline|history|chronology)$/.test(k0)) {
+      let events = Array.isArray(raw.events) ? raw.events.map((e) => ({ when: String(e?.when || e?.date || e?.time || ''), text: String(e?.text || e?.label || e?.title || '') })).filter((e) => e.when || e.text) : [];
+      if (!events.length) {
+        events = toStrList(raw.items || raw.steps).map((s, i) => {
+          const m = /^([^:—–-]{2,20})\s*[:—–-]\s*(.+)$/.exec(s);
+          return m ? { when: m[1].trim(), text: m[2].trim() } : { when: `Stage ${i + 1}`, text: s };
+        });
+      }
+      if (!events.length) return null;
+      return { ...raw, kind: 'timeline', part, title: title || 'Timeline', events };
+    }
+
+    if (/^(list|checklist|bullets)$/.test(k0)) {
+      const items = toStrList(raw.items || raw.steps || (raw.text ? String(raw.text).split('\n') : []));
+      if (!items.length) return null;
+      return { ...raw, kind: 'list', part, title: title || 'Key Points', items, tone: raw.tone || 'accent' };
+    }
+
+    if (/^(3d|object3d|model)$/.test(k0) && Array.isArray(raw.parts) && raw.parts.length) {
+      return { ...raw, kind: 'model', part, title: title || '3D Model' };
+    }
+
+    if (k0 === 'note' || k0 === 'callout') {
+      const txt = String(raw.text || raw.note || title || '').trim();
+      if (!txt) return null;
+      return { ...raw, kind: 'note', part, text: txt, tone: raw.tone || 'accent' };
+    }
+
+    if (k0 === 'text' || k0 === 'clip') {
+      const txt = String(raw.text || raw.note || '').trim();
+      if (!txt) return null;
+      return { ...raw, kind: 'clip', part, title: title || 'Excerpt', text: txt };
+    }
+
+    if ((k0 === 'map' || k0 === 'quiz' || k0 === 'molecule' || k0 === 'geometry')) {
+      return { ...raw, kind: k0, part };
+    }
+
+    const items = toStrList(raw.items || raw.steps);
+    const text = String(raw.text || raw.note || raw.summary || '').trim();
+    const heading = String(raw.heading || raw.subtitle || '').trim();
+    if (!title && !heading && !text && !items.length) return null;
+    return {
+      ...raw,
+      kind: 'card',
+      part,
+      title: title || 'Visual Summary',
+      heading: heading || title || 'Overview',
+      text,
+      items,
+      tone: raw.tone || 'accent',
+    };
+  }
+
+  function buildAutoVisualFromReply(rawMd, userPrompt) {
+    const clean = String(rawMd || '')
+      .replace(/<think>[\s\S]*?(<\/think>|$)/gi, '')
+      .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, '')
+      .replace(/<desktop_actions>[\s\S]*?(<\/desktop_actions>|$)/gi, '')
+      .replace(/```[\s\S]*?```/g, '')
+      .trim();
+    if (!clean || clean.length < 110) return null;
+
+    const stripInlineMd = (s) => String(s || '')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`~#]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const headingMatch = clean.match(/^#{1,4}\s+(.+)$/m);
+    const boldLeadMatch = clean.match(/\*\*([^*]{4,52})\*\*/);
+    const promptTitle = stripInlineMd(userPrompt || '').replace(/^(how|what|why|explain|tell me|show me|describe|can you)\s+(does|do|is|are|can|to|about)?\s*/i, '').replace(/[?.!]+$/, '').trim();
+    const rawTitle = (headingMatch && stripInlineMd(headingMatch[1]))
+      || (promptTitle && promptTitle.length >= 4 ? promptTitle[0].toUpperCase() + promptTitle.slice(1, 44) : '')
+      || (boldLeadMatch && stripInlineMd(boldLeadMatch[1]))
+      || 'Live Briefing';
+    const title = rawTitle.slice(0, 44);
+    const id = `auto_${Date.now().toString(36)}`;
+
+    // 1. Markdown Table -> table mark
+    const tableIdx = lines.findIndex((l, i) => l.includes('|') && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+/.test(lines[i + 1] || ''));
+    if (tableIdx >= 0) {
+      const splitRow = (r) => r.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => stripInlineMd(c));
+      const columns = splitRow(lines[tableIdx]).slice(0, 5);
+      const rows = [];
+      for (let i = tableIdx + 2; i < lines.length && rows.length < 6; i += 1) {
+        if (!lines[i].includes('|')) break;
+        rows.push(splitRow(lines[i]).slice(0, columns.length));
+      }
+      if (columns.length >= 2 && rows.length >= 1) {
+        return { id, title, marks: [{ kind: 'table', part: `${id}_tbl`, title, columns, rows }] };
+      }
+    }
+
+    // 2. Numbered or bold-headed stages / process steps -> flow mark (+ summary card)
+    const stepItems = [];
+    for (const line of lines) {
+      const mNum = /^(?:###?\s*)?(\d+)[.)]\s+(.+)$/.exec(line);
+      const mBulBold = /^[-*•]\s+\*\*([^*]{3,48})\*\*\s*[:—–-]?\s*(.*)$/.exec(line);
+      if (mNum) {
+        const body = mNum[2];
+        const bMatch = /^\*\*([^*]{3,46})\*\*\s*[:—–-]?\s*(.*)$/.exec(body);
+        const label = stripInlineMd(bMatch ? bMatch[1] : body).slice(0, 32);
+        const detail = stripInlineMd(bMatch ? (bMatch[1] + (bMatch[2] ? ': ' + bMatch[2] : '')) : body).slice(0, 88);
+        if (label) stepItems.push({ label, detail });
+      } else if (mBulBold) {
+        const label = stripInlineMd(mBulBold[1]).slice(0, 32);
+        const detail = stripInlineMd(mBulBold[1] + (mBulBold[2] ? ': ' + mBulBold[2] : '')).slice(0, 88);
+        if (label) stepItems.push({ label, detail });
+      }
+    }
+
+    const firstPara = stripInlineMd(lines.find((l) => !/^([#>*•-]|\d+[.)]|\|)/.test(l) && l.length > 35) || lines[0] || '');
+    const leadSentence = (firstPara.split(/(?<=[.!?])\s+/)[0] || firstPara).slice(0, 130);
+
+    if (stepItems.length >= 2) {
+      const nodes = stepItems.slice(0, 5).map((s, i, arr) => ({
+        id: `s${i + 1}`,
+        text: s.label,
+        shape: i === 0 || i === arr.length - 1 ? 'round' : 'box',
+        tone: i === arr.length - 1 ? 'accent' : undefined,
+      }));
+      const links = [];
+      for (let i = 0; i < nodes.length - 1; i += 1) {
+        links.push({ from: nodes[i].id, to: nodes[i + 1].id, flow: true });
+      }
+      const marks = [
+        {
+          kind: 'flow',
+          part: `${id}_flow`,
+          title,
+          dir: nodes.length <= 3 ? 'right' : 'down',
+          nodes,
+          links,
+        },
+        {
+          kind: 'card',
+          part: `${id}_card`,
+          title: 'Key Stages',
+          heading: title,
+          text: leadSentence,
+          items: stepItems.slice(0, 4).map((s) => s.detail),
+          tone: 'accent',
+        },
+      ];
+      return { id, title, marks };
+    }
+
+    // 3. Quantitative metrics -> bars mark
+    const metricRx = /(?:^|\n)\s*(?:[-*•]|\d+[.)])?\s*\*?\*?([A-Za-z][A-Za-z0-9 /_-]{2,22})\*?\*?\s*[:—–]\s*(\d+(?:\.\d+)?)\s*(%|GB|MB|TB|ms|s|x|km|M☉)?\b/g;
+    const bars = [];
+    let unit = '';
+    let mm;
+    while ((mm = metricRx.exec(clean)) && bars.length < 5) {
+      const val = Number(mm[2]);
+      if (Number.isFinite(val)) {
+        if (!unit && mm[3]) unit = mm[3];
+        bars.push({ label: stripInlineMd(mm[1]).slice(0, 18), value: val, tone: bars.length === 0 ? 'accent' : undefined });
+      }
+    }
+    if (bars.length >= 2) {
+      return { id, title, marks: [{ kind: 'bars', part: `${id}_bars`, title, unit, bars }] };
+    }
+
+    // 4. Math / LaTeX equations -> math mark
+    const mathMatches = [...clean.matchAll(/\$\$([^$]+)\$\$|\\\[([\s\S]+?)\\\]/g)];
+    if (mathMatches.length >= 1) {
+      const steps = mathMatches.slice(0, 4).map((m, i) => ({
+        tex: String(m[1] || m[2] || '').trim().slice(0, 80),
+        note: `Step ${i + 1}`,
+      })).filter((s) => s.tex);
+      if (steps.length) {
+        return { id, title, marks: [{ kind: 'math', part: `${id}_math`, title, steps }] };
+      }
+    }
+
+    // 5. Bullet points or multi-paragraph summary -> card mark
+    const bullets = lines
+      .filter((l) => /^([-*•]|\d+[.)])\s+/.test(l))
+      .map((l) => stripInlineMd(l.replace(/^([-*•]|\d+[.)])\s+/, '')).slice(0, 88))
+      .filter(Boolean);
+    const sentences = stripInlineMd(clean).split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => s.length > 24);
+    const items = (bullets.length ? bullets : sentences.slice(1)).slice(0, 4);
+    if (!leadSentence && !items.length) return null;
+
+    return {
+      id,
+      title,
+      marks: [{
+        kind: 'card',
+        part: `${id}_card`,
+        title: 'Visual Briefing',
+        heading: title,
+        text: leadSentence,
+        items,
+        tone: 'accent',
+      }],
+    };
+  }
+
   function drawVisualSpec(spec) {
     const ink = root?.Roamie?.ink;
     if (!ink || typeof ink.play !== 'function' || !spec) return false;
     const id = String(spec.id || `draw_${Date.now().toString(36)}`);
     if (Array.isArray(spec.beats)) {
-      ink.play({ id, seg: spec.seg ?? 0, win: spec.win, busy: spec.busy, beats: spec.beats, last: spec.last !== false });
+      const beats = spec.beats.map((b, bi) => ({
+        ...b,
+        n: b.n ?? bi,
+        marks: (Array.isArray(b.marks) ? b.marks : []).map((m, mi) => normalizeVisualMark(m, mi, `${id}_b${bi}`)).filter(Boolean),
+      })).filter((b) => b.marks.length > 0);
+      if (!beats.length) return false;
+      ink.play({ id, seg: spec.seg ?? 0, win: spec.win, busy: spec.busy, beats, last: spec.last !== false });
       return true;
     }
-    const kind = String(spec.kind || 'card').toLowerCase();
-    const marks = Array.isArray(spec.marks) ? spec.marks : [{
-      kind: kind === 'text' ? 'clip' : kind,
-      part: spec.part || `${id}_p1`,
-      ...spec,
-    }];
+    const rawMarks = Array.isArray(spec.marks) ? spec.marks : [spec];
+    const marks = rawMarks.map((m, idx) => normalizeVisualMark(m, idx, id)).filter(Boolean);
+    if (!marks.length) return false;
     ink.play({
       id,
       seg: 0,
@@ -1999,7 +2300,7 @@
       win: spec.win,
       beats: [{
         n: 0,
-        caption: spec.caption || spec.title || '',
+        caption: spec.caption || spec.title || marks[0].title || '',
         voiced: !!spec.voiced,
         marks,
       }],
@@ -2028,6 +2329,8 @@
     renderSparkChart,
     renderBarChart,
     AssimilisHands,
+    normalizeVisualMark,
+    buildAutoVisualFromReply,
     drawVisualSpec,
   };
 

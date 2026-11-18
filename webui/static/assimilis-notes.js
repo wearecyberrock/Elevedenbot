@@ -4048,6 +4048,7 @@
           lastBuildResult = null;
           const desc = applyCanvasMutation(mut);
           if (desc) {
+            if (act === 'draw_visual' || act === 'draw_ink' || act === 'ink') assistantMsg._visualDrawn = true;
             appliedList.push(desc);
             toast(desc);
             noteObjectsChanged(assistantMsg, mut, before);
@@ -4401,7 +4402,7 @@
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
       `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
-      `• Draw live vector ink cards/charts/diagrams/maps/timelines in Core or over the screen: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"card"|"chart"|"bars"|"pie"|"diagram"|"timeline"|"matrix"|"map"|"formula", "title":"...", "items":[...], "note":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
+      `• Draw live vector ink cards/flowcharts/charts/tables/timelines/formulas over the screen when explaining concepts or answering questions: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "nodes":[{"id":"n1","text":"Step 1"},{"id":"n2","text":"Step 2"}], "links":[{"from":"n1","to":"n2","flow":true}], "items":["..."], "bars":[{"label":"...","value":42}], "text":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
       `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
       `• When asked to click, type, fill forms, or operate controls visible on screen, emit <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"open"|"wait",...}],"done":true}</desktop_actions> or {"action":"screen_action","steps":[...]}.\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
@@ -4456,7 +4457,7 @@
       userMsg.attachments = attachments.map((a) => ({ name: a.name, is_image: Boolean(a.is_image), mime: a.mime || '', size: a.size || 0 }));
     }
     aiObj.messages.push(userMsg);
-    const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
+    const assistantMsg = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now(), _userPrompt: userText };
     if (isAssimilationTurn(userText)) assistantMsg.assimilate = true;
     if (recalled.length) assistantMsg.memories = recalled.map((e) => ({ text: e.text.slice(0, 300), storeName: e.storeName }));
     if (upstream.length) assistantMsg.objectsRead = upstream.slice(0, 24).map((u) => ({ id: u.id, title: String(u.title || u.type || '').slice(0, 60) }));
@@ -4588,7 +4589,14 @@
     try { if (typeof companionSyncOrb === 'function') companionSyncOrb(now); } catch (_) {}
     return now;
   }
-  function orbSpeak(on) { orbSpeaking = !!on; orbSync(); }
+  function orbSpeak(on) {
+    orbSpeaking = !!on;
+    if (typeof window !== 'undefined' && window.Roamie) {
+      window.Roamie.voicePlaying = () => Boolean(orbSpeaking || (jarvisEngine && jarvisEngine.playing && jarvisEngine.playing()));
+      window.Roamie.voiceCps = () => (jarvisEngine && typeof jarvisEngine.cps === 'function' ? jarvisEngine.cps() : 20);
+    }
+    orbSync();
+  }
   if (typeof document !== 'undefined' && document.addEventListener) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => orbSync());
     else setTimeout(() => orbSync(), 0);
@@ -4609,8 +4617,19 @@
   // OpenWhispr zero-key dictation engine preference: 'auto' (browser live mic or server if configured + healthy), 'browser' (Web Speech zero-key), 'server' (/api/transcribe).
   const OPENWHISPR_ENG_KEY = 'assimilis-openwhispr-engine';
   let serverSttFailed = false;
+  let sttServerCapable = null;
+  let sttProbePromise = null;
   let speakToTypeActive = false;
   let justTalkListenBubble = null;
+  function probeSttCapability() {
+    if (sttServerCapable !== null) return Promise.resolve(sttServerCapable);
+    if (sttProbePromise) return sttProbePromise;
+    sttProbePromise = assimilisApi('/api/transcribe/capability')
+      .then((d) => { sttServerCapable = Boolean(d && d.available); return sttServerCapable; })
+      .catch(() => { sttServerCapable = false; return false; })
+      .finally(() => { sttProbePromise = null; });
+    return sttProbePromise;
+  }
   function openWhisprEnginePref() {
     try {
       const v = localStorage.getItem(OPENWHISPR_ENG_KEY);
@@ -4647,6 +4666,7 @@
     r.continuous = Boolean(opts && opts.continuous);
     let finalText = '';
     let lastCombined = '';
+    let sentFinal = false;
     r.onresult = (e) => {
       let interim = '';
       let done = '';
@@ -4664,15 +4684,17 @@
         const out = finalText;
         finalText = '';
         lastCombined = '';
+        sentFinal = true;
         opts.onFinal(out);
       }
     };
     r.onerror = (e) => { if (opts && opts.onError) opts.onError(e && e.error ? e.error : 'failed'); };
     r.onend = () => {
-      const out = (finalText || (r.continuous ? lastCombined : '')).trim();
-      if (out && opts && opts.onFinal) {
+      const out = (finalText || lastCombined).trim();
+      if (!sentFinal && out && opts && opts.onFinal) {
         finalText = '';
         lastCombined = '';
+        sentFinal = true;
         opts.onFinal(out);
       }
       if (opts && opts.onEnd) opts.onEnd();
@@ -4721,9 +4743,17 @@
     };
 
     const pref = openWhisprEnginePref();
+    const hasWebSpeech = Boolean(typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition));
+    if (pref === 'auto' && hasWebSpeech) {
+      probeSttCapability().catch(() => {});
+      if (launchBrowserSpeech()) return;
+    }
     let server = false;
     if (pref !== 'browser' && !serverSttFailed) {
-      try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+      try {
+        server = sttServerCapable !== null ? sttServerCapable : Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available);
+        sttServerCapable = server;
+      } catch (_) {}
     }
     if (server && navigator.mediaDevices && window.MediaRecorder) {
       let stream;
@@ -4801,8 +4831,8 @@
   }
 
   // Roamies "Just Talk" back-and-forth voice loop: OpenWhispr zero-key live capture + server fallback,
-  // live Roamie listen bubble feedback, polishDictation, and automatic reply-then-rearm loop.
-  const justTalkState = { active: false, loop: false, busy: false, holdSpace: false, holdStartedAt: 0, stream: null, recorder: null, chunks: [], ac: null, raf: 0, stopRequested: false };
+  // live Roamie listen bubble feedback, and automatic reply-then-rearm loop.
+  const justTalkState = { active: false, loop: false, busy: false, holdSpace: false, holdStartedAt: 0, lastHeard: '', stream: null, recorder: null, chunks: [], ac: null, raf: 0, stopRequested: false };
   try { justTalkState.loop = localStorage.getItem('assimilis-handsfree') === 'on'; } catch (_) {}
 
   function justTalkSyncUi() {
@@ -4905,6 +4935,7 @@
     }
     if (justTalkState.busy) return false;
     justTalkState.stopRequested = false;
+    justTalkState.lastHeard = '';
 
     const eng = jarvisSpeechEngine();
     if (eng && typeof eng.stop === 'function') eng.stop();
@@ -4912,19 +4943,17 @@
     const roamieAgent = (typeof window !== 'undefined' && window.Roamie && Array.isArray(window.Roamie.tiles) && window.Roamie.tiles[0] && window.Roamie.tiles[0].creature && window.Roamie.tiles[0].creature.agent) || null;
 
     const handleTranscript = async (raw) => {
-      const cleanRaw = String(raw || '').trim();
-      if (!cleanRaw || justTalkState.stopRequested) return;
+      const transcript = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!transcript || justTalkState.stopRequested) return;
       justTalkState.busy = true;
       try {
-        if (justTalkListenBubble) justTalkListenBubble.processing();
-        const polished = await polishDictation(cleanRaw, { mode: 'type' });
-        const transcript = String((polished && polished.text) || cleanRaw).trim();
         if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
-        if (transcript) {
-          if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('heard');
-          await submitCommand(transcript);
-          if (justTalkState.loop && !justTalkState.stopRequested) await justTalkWaitAndRearm();
+        if (roamieAgent && typeof roamieAgent.think === 'function' && jarvisCompanionActive) {
+          roamieAgent.think('Thinking…', { stream: true, quiet: true });
         }
+        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('heard');
+        await submitCommand(transcript);
+        if (justTalkState.loop && !justTalkState.stopRequested) await justTalkWaitAndRearm();
       } finally {
         justTalkState.busy = false;
       }
@@ -4938,11 +4967,13 @@
       const r = startWebSpeechCapture({
         continuous: holdMode,
         onInterim(txt) {
+          justTalkState.lastHeard = txt;
           flashCommandHint('Hearing: ' + txt.slice(-80));
           if (justTalkListenBubble) justTalkListenBubble.set(txt);
         },
         async onFinal(raw) {
           if (justTalkState.stopRequested) return;
+          justTalkState.lastHeard = raw;
           await handleTranscript(raw);
           if (!justTalkState.busy && fromLoop && justTalkState.loop && !justTalkState.stopRequested) {
             setTimeout(() => toggleJustTalk(true), 300);
@@ -4973,9 +5004,18 @@
     };
 
     const pref = openWhisprEnginePref();
+    const hasWebSpeech = Boolean(typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition));
+    if (pref === 'auto' && hasWebSpeech) {
+      probeSttCapability().catch(() => {});
+      if (startBrowserJustTalk()) return true;
+    }
+
     let server = false;
     if (pref !== 'browser' && !serverSttFailed) {
-      try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+      try {
+        server = sttServerCapable !== null ? sttServerCapable : Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available);
+        sttServerCapable = server;
+      } catch (_) {}
       if (holdMode && !justTalkState.holdSpace) return false;
     }
 
@@ -5026,6 +5066,7 @@
             if (justTalkListenBubble) justTalkListenBubble.level(Math.min(1, rms * 6));
             if (rms > 0.03) {
               speakingSeen = true;
+              justTalkState.lastHeard = 'audio';
               lastSoundAt = now;
               if (coreView && typeof coreWanted === 'function' && coreWanted()) coreView.beat(Math.min(1, rms * 5));
               if (typeof jarvisCompArc !== 'undefined' && jarvisCompArc) jarvisCompArc.setBeat(Math.min(1, rms * 5));
@@ -5205,6 +5246,7 @@
         const meter = typeof document !== 'undefined' && document.getElementById('vsJarvisMeterBar');
         if (meter) meter.style.width = '0%';
         if (typeof vsRedrawAudioStatus === 'function') vsRedrawAudioStatus(false);
+        if (typeof companionThreadSoon === 'function') companionThreadSoon();
       },
     });
     return jarvisEngine;
@@ -5293,6 +5335,45 @@
     if (first) apply(String(first.content || '').split('\n')[0].split(/\s+/).slice(0, 6).join(' '));
   }
 
+  function maybeAutoIllustrateReply(aiObj, assistantMsg, isFinal) {
+    if (!assistantMsg || assistantMsg._visualDrawn || assistantMsg.error || assistantMsg.cancelled) return false;
+    const inComp = typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive;
+    const inCore = typeof coreWanted === 'function' && coreWanted();
+    if (!inComp && !inCore) return false;
+    const raw = String(assistantMsg.content || '');
+    if (!isFinal && (raw.length < 280 || !/\n\n/.test(raw))) return false;
+    const J = typeof window !== 'undefined' ? window.AssimilisJarvis : null;
+    if (!J || typeof J.buildAutoVisualFromReply !== 'function' || typeof J.drawVisualSpec !== 'function') return false;
+    const spec = J.buildAutoVisualFromReply(raw, assistantMsg._userPrompt || '');
+    if (!spec) return false;
+    const ink = typeof window !== 'undefined' ? (window.Roamie && window.Roamie.ink) : null;
+    if (ink && typeof ink.mount === 'function') {
+      if (inCore && coreEl) {
+        ink.mount(coreEl, {
+          zIndex: 3,
+          capZIndex: 6,
+          position: 'fixed',
+          winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
+        });
+      } else if (typeof document !== 'undefined' && document.body) {
+        ink.mount(document.body, {
+          zIndex: 952,
+          capZIndex: 953,
+          position: 'fixed',
+          winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
+        });
+      }
+      const theme = typeof coreThemePref === 'function' ? coreThemePref() : 'violet';
+      if (typeof ink.setTheme === 'function') ink.setTheme(theme);
+    }
+    const ok = J.drawVisualSpec(spec);
+    if (ok) {
+      assistantMsg._visualDrawn = true;
+      if (typeof coreAnchors === 'function') setTimeout(() => coreAnchors(), 120);
+    }
+    return ok;
+  }
+
   function attachAiBrainStream(aiObj, streamId, assistantMsg) {
     const existing = activeStreams.get(aiObj.id);
     if (existing && existing.source) {
@@ -5332,6 +5413,7 @@
       roamieToolHandles.forEach((h) => { try { h?.done?.(!assistantMsg.error && !assistantMsg.cancelled); } catch (_) {} });
       roamieToolHandles.clear();
       autoTitleConversation(aiObj);
+      if (isPrimaryStream) maybeAutoIllustrateReply(aiObj, assistantMsg, true);
       if (streamSpeaker && !assistantMsg.cancelled && !assistantMsg.error) {
         streamSpeaker.finish().then((st) => {
           if ((!st || st.saidCount === 0) && assistantMsg.content) {
@@ -5384,6 +5466,7 @@
             assistantMsg._streamSpoke = true;
           }
           processAiStreamMutations(aiObj, assistantMsg);
+          if (isPrimaryStream) maybeAutoIllustrateReply(aiObj, assistantMsg, false);
           updateAiBrainDom(aiObj);
           companionThreadSoon();
         }
@@ -17973,19 +18056,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
         .replace(/<desktop_actions>[\s\S]*?(<\/desktop_actions>|$)/gi, '').trim();
       const clean = corePlain(last.content);
       const key = `${conv ? conv.id : 'c'}:${(conv.messages || []).indexOf(last)}`;
-      const isStructuredMd = Boolean(rawMd && /(^#{1,6}\s|```|\n\s*[-*•]\s|\n\s*\d+[.)]\s|\|[^\n]+\|)/m.test(rawMd) && rawMd.split('\n').length >= 3);
+      const isStructuredMd = Boolean(rawMd && /(^#{1,6}\s|```|\n\s*[-*•]\s|\n\s*\d+[.)]\s|\|[^\n]+\|)/m.test(rawMd) && rawMd.split('\n').length >= 2);
+      const shouldOpenPanel = Boolean(rawMd && (isStructuredMd || rawMd.length > 180));
 
-      if (isStructuredMd && typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) {
+      if (!last._visualDrawn) {
+        maybeAutoIllustrateReply(conv, last, !last.streaming);
+      }
+
+      if (shouldOpenPanel && typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) {
         const panel = window.Roamie.panel;
         const pos = (agent && agent.pos) || { x: Math.round(window.innerWidth * 0.72), y: Math.round(window.innerHeight * 0.72), r: 44 };
-        if (compPanelKey !== key && (last.streaming || rawMd.length > 140)) {
+        if (compPanelKey !== key || !panel.isOpen) {
           compPanelKey = key;
           panel.open({
             status: last.streaming ? 'Live Research // Streaming' : 'Briefing Ready',
             anchorRect: { left: pos.x - 40, top: pos.y - 40, right: pos.x + 40, bottom: pos.y + 40, width: 80, height: 80 },
           });
         }
-        if (panel.isOpen && compPanelKey === key) {
+        if (compPanelKey === key) {
           panel.setText(rawMd, !!last.streaming);
           if (!last.streaming) panel.end('Briefing Ready');
         }
@@ -17999,24 +18087,22 @@ Combine it into one answer for the owner: what the team found, the one decision 
             agent.think(tSnippet || 'Thinking…', { stream: true, quiet: true });
           }
         } else if (clean) {
-          const bubbleText = isStructuredMd ? (clean.slice(0, 140) + (clean.length > 140 ? '…' : '')) : clean;
-          if (roamieSpeechId !== key) {
-            if (roamieSayHandle && typeof roamieSayHandle.end === 'function') roamieSayHandle.end();
+          const bubbleText = rawMd || clean;
+          if (roamieSpeechId !== key || !roamieSayHandle) {
+            if (roamieSayHandle && roamieSpeechId !== key && typeof roamieSayHandle.end === 'function') roamieSayHandle.end();
             roamieSpeechId = key;
             roamieSpeechText = bubbleText;
-            roamieSayHandle = typeof agent.say === 'function' ? agent.say(bubbleText, { stream: !!last.streaming }) : null;
+            roamieSayHandle = typeof agent.say === 'function' ? agent.say(bubbleText, { stream: true }) : null;
           } else if (bubbleText !== roamieSpeechText) {
-            if (roamieSayHandle && bubbleText.startsWith(roamieSpeechText) && typeof roamieSayHandle.append === 'function') {
+            if (typeof roamieSayHandle.set === 'function') {
+              roamieSayHandle.set(bubbleText);
+            } else if (bubbleText.startsWith(roamieSpeechText) && typeof roamieSayHandle.append === 'function') {
               roamieSayHandle.append(bubbleText.slice(roamieSpeechText.length));
-              roamieSpeechText = bubbleText;
-            } else {
-              roamieSpeechText = bubbleText;
-              roamieSayHandle = typeof agent.say === 'function' ? agent.say(bubbleText, { stream: !!last.streaming }) : null;
             }
+            roamieSpeechText = bubbleText;
           }
           if (!last.streaming && roamieSayHandle && typeof roamieSayHandle.end === 'function') {
             roamieSayHandle.end();
-            roamieSayHandle = null;
           }
         }
       }
@@ -18084,8 +18170,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
     const rawMd = String(last.content || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, '').trim();
     const clean = corePlain(last.content);
-    const shown = clean.length > 260 ? '…' + clean.slice(-260) : clean;
+    const shown = clean;
     const key = `${conv ? conv.id : 'c'}:${(conv.messages || []).indexOf(last)}`;
+
+    if (!last._visualDrawn) {
+      maybeAutoIllustrateReply(conv, last, !last.streaming);
+    }
 
     if (chartBox && clean) {
       const items = typeof coreExtractChart === 'function' ? coreExtractChart(last.content) : null;
@@ -18095,23 +18185,25 @@ Combine it into one answer for the owner: what the team found, the one decision 
       } else chartBox.classList.add('hidden');
     }
 
-    const isStructuredMd = Boolean(rawMd && /(^#{1,6}\s|```|\n\s*[-*•]\s|\n\s*\d+[.)]\s|\|[^\n]+\|)/m.test(rawMd) && rawMd.split('\n').length >= 3);
-    if (isStructuredMd && typeof window !== 'undefined' && window.Roamie && typeof window.Roamie.renderMarkdown === 'function') {
-      window.Roamie.renderMarkdown(bubble, rawMd.slice(0, 1400), !!last.streaming);
-      if (window.Roamie.panel && jarvisCompanionMorph !== 'orb') {
-        const panel = window.Roamie.panel;
-        if (compPanelKey !== key && (last.streaming || rawMd.length > 180)) {
-          compPanelKey = key;
-          panel.open({
-            status: last.streaming ? 'Live Research // Streaming' : 'Briefing Ready',
-            anchorRect: el.getBoundingClientRect(),
-          });
-        }
-        if (panel.isOpen && compPanelKey === key) {
-          panel.setText(rawMd, !!last.streaming);
-          if (!last.streaming) panel.end('Briefing Ready');
-        }
+    const isStructuredMd = Boolean(rawMd && /(^#{1,6}\s|```|\n\s*[-*•]\s|\n\s*\d+[.)]\s|\|[^\n]+\|)/m.test(rawMd) && rawMd.split('\n').length >= 2);
+    const shouldOpenPanel = Boolean(rawMd && (isStructuredMd || rawMd.length > 180));
+    if (shouldOpenPanel && typeof window !== 'undefined' && window.Roamie && window.Roamie.panel && jarvisCompanionMorph !== 'orb') {
+      const panel = window.Roamie.panel;
+      if (compPanelKey !== key || !panel.isOpen) {
+        compPanelKey = key;
+        panel.open({
+          status: last.streaming ? 'Live Research // Streaming' : 'Briefing Ready',
+          anchorRect: el.getBoundingClientRect(),
+        });
       }
+      if (compPanelKey === key) {
+        panel.setText(rawMd, !!last.streaming);
+        if (!last.streaming) panel.end('Briefing Ready');
+      }
+    }
+    if (isStructuredMd && typeof window !== 'undefined' && window.Roamie && typeof window.Roamie.renderMarkdown === 'function') {
+      window.Roamie.renderMarkdown(bubble, rawMd, !!last.streaming);
+      bubble.scrollTop = bubble.scrollHeight;
       return;
     }
 
@@ -18125,7 +18217,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
           onStep(txt) {
             compTypedDisplay = txt;
             const b = document.getElementById('awCompBubble');
-            if (b && !jarvisCompNote) b.textContent = txt;
+            if (b && !jarvisCompNote) {
+              b.textContent = txt;
+              b.scrollTop = b.scrollHeight;
+            }
           },
         });
       } else compTypewriter = null;
@@ -30135,6 +30230,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       });
     }
     loadPrefsOnce();
+    probeSttCapability().catch(() => {});
     if (typeof vsLoad === 'function') vsLoad(false).then(() => { if (coreWanted()) coreTopSync(); }).catch(() => {});
     assimilisApi('/api/world/main', { op: 'snapshot' }).then((d) => {
       if (d) { coreMain = Object.assign(d, { _at: Date.now() }); if (coreWanted()) coreTopSync(); }
@@ -30204,7 +30300,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             spaceDown = false;
             if (justTalkState.holdSpace) {
               e.preventDefault();
-              finishJustTalkCapture();
+              const heldMs = Date.now() - (justTalkState.holdStartedAt || 0);
+              if (heldMs < 280 && !justTalkState.lastHeard && justTalkState.active) {
+                justTalkState.holdSpace = false;
+                justTalkSyncUi();
+                flashCommandHint('Listening — speak now (press Space to send)…');
+              } else {
+                finishJustTalkCapture();
+              }
             }
           }
         });
@@ -30241,10 +30344,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             const onInteractive = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], button, a, [role="button"]');
             if ((!e.ctrlKey && !inkMode && !onInteractive) || e.ctrlKey) {
               e.preventDefault();
-              if (!e.repeat && !justTalkState.holdSpace && !justTalkState.active && !justTalkState.busy) {
-                justTalkState.holdSpace = true;
-                justTalkState.holdStartedAt = Date.now();
-                toggleJustTalk(false, { hold: true });
+              if (!e.repeat) {
+                if (justTalkState.active && !justTalkState.holdSpace) {
+                  finishJustTalkCapture();
+                } else if (!justTalkState.holdSpace && !justTalkState.active && !justTalkState.busy) {
+                  justTalkState.holdSpace = true;
+                  justTalkState.holdStartedAt = Date.now();
+                  toggleJustTalk(false, { hold: true });
+                }
               }
               return;
             }
