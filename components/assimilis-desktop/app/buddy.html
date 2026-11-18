@@ -29,10 +29,18 @@
   @keyframes breathe { 50% { transform: scale(.96) translateY(3%); } }
   /* Full Auto: a small red badge on the eye */
   body.full-auto #buddy::after { content: 'AUTO'; position: absolute; right: -4%; top: -2%; font: 700 9px system-ui, sans-serif; color: #fff; background: var(--as-full-auto); border-radius: 6px; padding: 1px 4px; letter-spacing: .04em; }
-  @media (prefers-reduced-motion: reduce) { #buddy.react, #buddy[class*="mood-"] { animation: none !important; } }
+  /* Neon magenta/purple orbital arc-reactor halo matching System Core */
+  .arc-halo { position: absolute; inset: 3%; border-radius: 50%; pointer-events: none; }
+  .arc-halo i { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(144, 81, 225, 0.55); box-shadow: 0 0 12px rgba(230, 20, 120, 0.35), inset 0 0 10px rgba(144, 81, 225, 0.25); animation: arc-spin 9s linear infinite; }
+  .arc-halo i:nth-child(2) { inset: 8%; border: 1.5px dashed rgba(230, 20, 120, 0.72); animation: arc-spin-rev 6.5s linear infinite; }
+  #buddy.mood-speaking ~ .arc-halo i, #buddy.thinking ~ .arc-halo i { border-color: rgba(230, 20, 120, 0.9); }
+  @keyframes arc-spin { to { transform: rotate(360deg); } }
+  @keyframes arc-spin-rev { to { transform: rotate(-360deg); } }
+  @media (prefers-reduced-motion: reduce) { #buddy.react, #buddy[class*="mood-"], .arc-halo i { animation: none !important; } }
 </style>
 </head>
 <body>
+<div class="arc-halo" aria-hidden="true"><i></i><i></i></div>
 <div id="buddy" title="Assimilis: click to ask, drag to move, double-click for the World"></div>
 <script src="brand/assimilis-eye.js"></script>
 <script src="buddy.js"></script>

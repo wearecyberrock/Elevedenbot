@@ -117,19 +117,98 @@ def _plan(jobs, now):
     return [{"at": j["next_run"], "name": j["name"], "id": j["id"]} for j in today[:MAX_PLAN]]
 
 
+def _gb(val):
+    if not isinstance(val, (int, float)) or isinstance(val, bool) or val < 0:
+        return None
+    return round(float(val) / (1024 ** 3), 2)
+
+
 def _health():
     from api import world_manager
     status, _ = world_manager.status()
     svcs = status.get("services", [])
     devices = status.get("devices", [])
     m = status.get("machine", {})
+    mem = m.get("memory") or {}
+    dsk = m.get("disk") or {}
+    mem_total = mem.get("total")
+    mem_avail = mem.get("available")
+    mem_used = (mem_total - mem_avail) if isinstance(mem_total, (int, float)) and isinstance(mem_avail, (int, float)) else None
+    dsk_total = dsk.get("total")
+    dsk_free = dsk.get("free")
+    dsk_used = (dsk_total - dsk_free) if isinstance(dsk_total, (int, float)) and isinstance(dsk_free, (int, float)) else None
     return {"services": len(svcs), "services_up": sum(1 for s in svcs if s.get("active") == "active"),
             "services_failed": [s.get("unit") for s in svcs if s.get("active") == "failed"][:6],
+            "service_list": [{"unit": str(s.get("unit") or "")[:64], "active": str(s.get("active") or "")[:20],
+                              "sub": str(s.get("sub") or "")[:20],
+                              "memory_mb": round(s["memory"] / (1024 * 1024), 1) if isinstance(s.get("memory"), (int, float)) else None,
+                              "cpu_seconds": s.get("cpu_seconds"), "critical": bool(s.get("critical"))} for s in svcs[:20]],
             "devices": [{"name": str(d.get("name") or d.get("id") or "")[:60], "platform": str(d.get("platform") or "")[:20],
                          "online": bool(d.get("online"))} for d in devices[:12]],
-            "memory_pct": (m.get("memory") or {}).get("used_pct"), "disk_pct": (m.get("disk") or {}).get("used_pct"),
+            "devices_detail": [{"id": str(d.get("id") or "")[:48], "name": str(d.get("name") or d.get("id") or "")[:60],
+                                "platform": str(d.get("platform") or "")[:20], "online": bool(d.get("online")),
+                                "can": [str(c)[:20] for c in (d.get("can") or [])[:8]]} for d in devices[:12]],
+            "memory_pct": mem.get("used_pct"), "disk_pct": dsk.get("used_pct"),
+            "memory_total_gb": _gb(mem_total), "memory_used_gb": _gb(mem_used), "memory_available_gb": _gb(mem_avail),
+            "disk_total_gb": _gb(dsk_total), "disk_used_gb": _gb(dsk_used), "disk_free_gb": _gb(dsk_free),
+            "uptime_s": m.get("uptime_s"), "hostname": str(m.get("hostname") or "")[:64],
             "load": (m.get("load") or [None])[0], "cpus": m.get("cpus"),
             "manager_alerts": [a.get("text", "")[:160] for a in status.get("alerts", [])][:4]}
+
+
+def _account():
+    """Safe, secret-free account, profile, voice, and memory store summary for the Core HUD."""
+    profile_name = "default"
+    auth_enabled = False
+    bot_name = "Assimilis"
+    model = ""
+    provider = ""
+    tts_engine = "edge"
+    tts_voice = "en-GB-RyanNeural"
+    tts_enabled = False
+    tts_auto_read = False
+    stores = []
+    try:
+        from api.profiles import get_active_profile_name
+        profile_name = str(get_active_profile_name() or "default")[:64]
+    except Exception:
+        pass
+    try:
+        from api.auth import is_auth_enabled
+        auth_enabled = bool(is_auth_enabled())
+    except Exception:
+        pass
+    try:
+        from api.config import get_config, load_settings
+        s = load_settings() or {}
+        bot_name = str(s.get("bot_name") or "Assimilis")[:60]
+        tts_engine = str(s.get("tts_engine") or "edge")[:40]
+        tts_voice = str(s.get("tts_voice") or "en-GB-RyanNeural")[:80]
+        tts_enabled = bool(s.get("tts_enabled"))
+        tts_auto_read = bool(s.get("tts_auto_read"))
+        cfg = get_config() or {}
+        m_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+        model = str(m_cfg.get("default") or cfg.get("default_model") or "")[:80]
+        provider = str(m_cfg.get("provider") or "")[:60]
+    except Exception:
+        pass
+    try:
+        from api import world_memory
+        root = world_memory._root()
+        if root.exists():
+            for p in sorted(root.glob("*.json"))[:30]:
+                sid = p.stem
+                try:
+                    entries = world_memory._load(sid)
+                    stores.append({"store": sid, "count": len(entries)})
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return {"profile": profile_name, "auth_enabled": auth_enabled, "bot_name": bot_name,
+            "model": model, "provider": provider,
+            "voice": {"engine": tts_engine, "voice": tts_voice, "enabled": tts_enabled, "auto_read": tts_auto_read},
+            "memory_stores": len(stores), "memory_total": sum(s["count"] for s in stores)}
 
 
 def _security():
@@ -169,6 +248,7 @@ def snapshot(crons=None, now: float | None = None, job_runs=None) -> dict:
     agents = _safe(lambda: _agents(jobs))
     health = _safe(_health)
     security = _safe(_security)
+    account = _safe(_account)
     return {"at": now, "money": money, "agents": agents, "plan": _safe(lambda: _plan(jobs, now)),
             "alerts": _alerts(money, agents, jobs, health, now, security), "health": health, "security": security,
-            "deck": _safe(lambda: _deck(jobs, job_runs))}
+            "account": account, "deck": _safe(lambda: _deck(jobs, job_runs))}

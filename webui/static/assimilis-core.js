@@ -777,6 +777,18 @@
         stroke(ctx, path, col, a, lw);
         if (bl) stroke(bl, path, col, a * 0.8, lw * 3);
       });
+      if ((S.state === 'speaking' || S.level > 0.08) && Path) {
+        const spokes = 28, lvl = Math.max(0.2, S.level), bars = new Path();
+        for (let s = 0; s < spokes; s += 1) {
+          const ang = (s / spokes) * TAU + t * 0.28;
+          const amp = (0.015 + 0.045 * lvl * (0.5 + 0.5 * Math.sin(t * 9 + s * 1.7)));
+          const r0 = v.R * 0.275 * pulse, r1 = v.R * (0.275 + amp) * pulse;
+          bars.moveTo(v.cx + Math.cos(ang) * r0, v.cy + Math.sin(ang) * r0);
+          bars.lineTo(v.cx + Math.cos(ang) * r1, v.cy + Math.sin(ang) * r1);
+        }
+        stroke(ctx, bars, C.magenta, 0.72, 2);
+        if (bl) stroke(bl, bars, C.glow, 0.55, 4);
+      }
     }
 
     // Words: the arcs' labels and the near nodes' names when you come closer (the one under the pointer at any zoom).

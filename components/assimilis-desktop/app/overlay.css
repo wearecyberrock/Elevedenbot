@@ -126,3 +126,13 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .card .linechart text { fill: var(--as-overlay-axis); font: 9px ui-monospace, monospace; }
 .card .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; margin-top: 4px; }
 .card .legend i { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; }
+
+/* Core-matched high-contrast dark glass & magenta/violet ring polish */
+.card, #bubble, #caption {
+  background: rgba(8, 6, 18, 0.92);
+  border-color: rgba(144, 81, 225, 0.55);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), 0 0 22px rgba(230, 20, 120, 0.22);
+  backdrop-filter: blur(12px);
+}
+#caption { font-size: 13.5px; line-height: 1.48; color: #f6f2ff; }
+#points .pt { border-color: var(--mag); box-shadow: 0 0 20px rgba(230, 20, 120, 0.7); }

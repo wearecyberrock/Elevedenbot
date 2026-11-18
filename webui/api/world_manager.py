@@ -59,6 +59,14 @@ def _meminfo() -> dict:
     return {"total": total, "available": avail, "used_pct": round(100 * (total - avail) / total, 1) if total else None}
 
 
+def _uptime_seconds() -> int | None:
+    try:
+        raw = Path("/proc/uptime").read_text(encoding="utf-8").split()[0]
+        return max(0, int(float(raw)))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def machine() -> dict:
     load = os.getloadavg() if hasattr(os, "getloadavg") else (0.0, 0.0, 0.0)
     try:
@@ -66,7 +74,13 @@ def machine() -> dict:
         disk = {"total": du.total, "free": du.free, "used_pct": round(100 * du.used / du.total, 1)}
     except OSError:
         disk = {}
+    hostname = ""
+    try:
+        hostname = os.uname().nodename if hasattr(os, "uname") else ""
+    except OSError:
+        hostname = ""
     return {"memory": _meminfo(), "load": [round(x, 2) for x in load], "cpus": os.cpu_count() or 1, "disk": disk,
+            "uptime_s": _uptime_seconds(), "hostname": hostname,
             "systemd": shutil.which("systemctl") is not None and Path("/run/systemd/system").exists()}
 
 

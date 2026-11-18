@@ -29,6 +29,7 @@ State: <STATE_DIR>/assimilis-voice.json and <STATE_DIR>/assimilis-voice/ (ASSIMI
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import secrets
@@ -40,6 +41,8 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from pathlib import Path
 
@@ -68,9 +71,22 @@ TAG_PAUSE = {"pause": 0.5, "short pause": 0.3, "long pause": 1.5, "breath": 0.3,
 FORMATS = {"mp3": ("mp3", ["-c:a", "libmp3lame", "-b:a", "128k"]), "wav16": ("wav", ["-c:a", "pcm_s16le"]),
            "wav24": ("wav", ["-c:a", "pcm_s24le"]), "wav32": ("wav", ["-c:a", "pcm_s32le"])}
 MIME = {"mp3": "audio/mpeg", "wav": "audio/wav", "mp4": "video/mp4", "srt": "application/x-subrip",
-        "txt": "text/plain; charset=utf-8", "m4a": "audio/mp4", "webm": "video/webm", "ogg": "audio/ogg",
+        "txt": "text/plain; charset=utf-8", "m4a": "audio/mp4", "webm": "audio/webm", "ogg": "audio/ogg",
         "mov": "video/quicktime", "mkv": "video/x-matroska", "flac": "audio/flac"}
+FISH_API = "https://api.fish.audio"
+FISH_DEFAULT_VOICE = "e13fa398a7f445a685316a3de6089ce7"
+FISH_DEFAULT_MODEL = "s2.1-pro"
+JARVIS_PRESET = {
+    "id": "vp-jarvis",
+    "name": "JARVIS (Assimilis)",
+    "voice": "en-GB-RyanNeural",
+    "rate": -6,
+    "pitch": -3,
+    "fish_voice": FISH_DEFAULT_VOICE,
+    "note": "Calm British AI butler (Jarvis profile)",
+}
 _VOICE = re.compile(r"^[a-z]{2,3}-[A-Za-z0-9]{2,8}(-[A-Za-z0-9]+)?-[A-Za-z]+Neural$")
+_FISH_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _PID = re.compile(r"^v-[0-9a-f]{10}$")
 _WID = re.compile(r"^wf-[0-9a-f]{10}$")
 _FNAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}\.[a-z0-9]{2,4}$")
@@ -107,16 +123,97 @@ def _dir(pid: str | None = None) -> Path:
     return d / pid if pid else d
 
 
+def _fish_secret_file() -> Path:
+    return _root() / "assimilis-voice" / ".fish-key"
+
+
+def fish_key() -> str:
+    env_k = os.getenv("FISH_API_KEY", "").strip()
+    if env_k:
+        return env_k
+    try:
+        from api.onboarding import _load_env_file
+        from api.profiles import get_active_hermes_home
+        env_k = (_load_env_file(get_active_hermes_home() / ".env").get("FISH_API_KEY") or "").strip()
+        if env_k:
+            return env_k
+    except Exception:
+        pass
+    try:
+        p = _fish_secret_file()
+        if p.is_file():
+            return p.read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _set_fish_key(key: str | None) -> None:
+    p = _fish_secret_file()
+    val = str(key or "").strip()
+    if not val:
+        p.unlink(missing_ok=True)
+        return
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".tmp-fk-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(val)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, p)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def fish_speak(text: str, voice_id: str = FISH_DEFAULT_VOICE, model: str = FISH_DEFAULT_MODEL, api_key: str = "") -> bytes:
+    key = (api_key or fish_key()).strip()
+    if not key:
+        raise VoiceError("Fish Audio API key is not configured")
+    vid = (voice_id or FISH_DEFAULT_VOICE).strip()
+    if not _FISH_ID.match(vid):
+        raise VoiceError("Invalid Fish Audio voice id")
+    mdl = (model or FISH_DEFAULT_MODEL).strip() or FISH_DEFAULT_MODEL
+    payload = json.dumps({"text": text, "reference_id": vid, "format": "mp3", "mp3_bitrate": 128, "latency": "balanced"}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{FISH_API}/v1/tts",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
+            "model": mdl,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = resp.read(8 * 1024 * 1024)
+            if not data:
+                raise VoiceError("Fish Audio returned no audio")
+            return data
+    except urllib.error.HTTPError as exc:
+        raise VoiceError(f"Fish Audio refused request (HTTP {exc.code})")
+    except urllib.error.URLError as exc:
+        raise VoiceError(f"Could not reach Fish Audio: {exc.reason}")
+
+
 def _load() -> dict:
     try:
         data = json.loads(_db_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
+    fish = data.get("fish") if isinstance(data.get("fish"), dict) else {}
     return {"profiles": [x for x in data.get("profiles", []) if isinstance(x, dict)],
             "favourites": [x for x in data.get("favourites", []) if isinstance(x, str)],
             "projects": [x for x in data.get("projects", []) if isinstance(x, dict) and _PID.match(str(x.get("id")))],
             "workflows": [x for x in data.get("workflows", []) if isinstance(x, dict) and _WID.match(str(x.get("id")))],
-            "keys": [x for x in data.get("keys", []) if isinstance(x, dict) and isinstance(x.get("hash"), str)]}
+            "keys": [x for x in data.get("keys", []) if isinstance(x, dict) and isinstance(x.get("hash"), str)],
+            "fish": {"voice": str(fish.get("voice") or FISH_DEFAULT_VOICE),
+                     "model": str(fish.get("model") or FISH_DEFAULT_MODEL)}}
 
 
 def _save(db: dict) -> None:
@@ -901,7 +998,9 @@ def state() -> dict:
     return {"profiles": db["profiles"], "favourites": db["favourites"], "projects": [summary(p) for p in db["projects"]],
             "workflows": db["workflows"], "keys": [public_key(k) for k in db["keys"]], "steps": sorted(STEPS),
             "ffmpeg": has_ffmpeg(), "speech": bool(_hooks.get("speak")), "stt": bool(_hooks.get("stt")),
-            "moods": sorted(MOODS), "pauses": sorted(TAG_PAUSE)}
+            "moods": sorted(MOODS), "pauses": sorted(TAG_PAUSE),
+            "presets": [dict(JARVIS_PRESET)],
+            "fish": {"configured": bool(fish_key()), "voice": db["fish"]["voice"], "model": db["fish"]["model"]}}
 
 
 def project(pid) -> dict:
@@ -960,15 +1059,26 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
         if op == "project":
             return {"project": project(body.get("id"))}, 200
         if op == "preview":
-            if not speak:
-                raise VoiceError("No speech engine on this server")
+            eng = str(body.get("engine") or "edge").lower()
             with _lock:
-                prof = next((x for x in _load()["profiles"] if x["id"] == body.get("profile")), None)
-            voice = prof["voice"] if prof else _check_voice(body.get("voice"))
-            rate = prof["rate"] if prof else _int(body.get("rate"), -50, 100, "Speed")
-            pitch = prof["pitch"] if prof else _int(body.get("pitch"), -50, 50, "Pitch")
+                db = _load()
+                prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
+                if not prof and body.get("profile") == JARVIS_PRESET["id"]:
+                    prof = dict(JARVIS_PRESET)
+                fish_cfg = dict(db.get("fish") or {})
             text = " ".join(str(body.get("text") or "Hello! This is how I sound. I can read your stories, scripts and notes.").split())[:300]
-            audio = speak(text, voice, _rate(rate), _pitch(pitch))
+            if eng == "fish":
+                vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "") or fish_cfg.get("voice") or FISH_DEFAULT_VOICE)
+                mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
+                audio = fish_speak(text, voice_id=vid, model=mdl)
+                voice, rate, pitch = f"fish-{vid}", 0, 0
+            else:
+                if not speak:
+                    raise VoiceError("No speech engine on this server")
+                voice = prof["voice"] if prof else _check_voice(body.get("voice"))
+                rate = prof["rate"] if prof else _int(body.get("rate"), -50, 100, "Speed")
+                pitch = prof["pitch"] if prof else _int(body.get("pitch"), -50, 50, "Pitch")
+                audio = speak(text, voice, _rate(rate), _pitch(pitch))
             pdir = _dir("previews")
             pdir.mkdir(parents=True, exist_ok=True)
             for old in sorted(pdir.glob("*.mp3"), key=lambda f: f.stat().st_mtime)[:-20]:
@@ -976,6 +1086,47 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
             name = f"{_key(voice, rate, pitch, text)}.mp3"
             (pdir / name).write_bytes(audio or b"")
             return {"file": name}, 200
+        if op == "speak":
+            raw_text = " ".join(str(body.get("text") or "").split())[:1500]
+            if not raw_text:
+                raise VoiceError("Send some text to speak")
+            eng = str(body.get("engine") or "auto").lower()
+            with _lock:
+                db = _load()
+                prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
+                if not prof and (body.get("profile") == JARVIS_PRESET["id"] or not body.get("voice")):
+                    prof = dict(JARVIS_PRESET)
+                fish_cfg = dict(db.get("fish") or {})
+            has_fish = bool(fish_key())
+            use_fish = eng == "fish" or (eng == "auto" and has_fish and bool(body.get("prefer_fish")))
+            if use_fish:
+                vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "") or fish_cfg.get("voice") or FISH_DEFAULT_VOICE)
+                mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
+                audio = fish_speak(raw_text, voice_id=vid, model=mdl)
+                used_engine, used_voice = "fish", vid
+            elif speak:
+                voice = str(body.get("voice") or (prof["voice"] if prof else JARVIS_PRESET["voice"]))
+                if not _VOICE.match(voice):
+                    voice = JARVIS_PRESET["voice"]
+                rate = _int(body.get("rate") if "rate" in body else (prof["rate"] if prof else JARVIS_PRESET["rate"]), -50, 100, "Speed")
+                pitch = _int(body.get("pitch") if "pitch" in body else (prof["pitch"] if prof else JARVIS_PRESET["pitch"]), -50, 50, "Pitch")
+                edge_text = " ".join(re.sub(r"\[[^\]\n]{1,32}\]", " ", raw_text).split()) or raw_text
+                audio = speak(edge_text, voice, _rate(rate), _pitch(pitch))
+                used_engine, used_voice = "edge", voice
+            elif has_fish:
+                vid = str(body.get("fish_voice") or fish_cfg.get("voice") or FISH_DEFAULT_VOICE)
+                mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
+                audio = fish_speak(raw_text, voice_id=vid, model=mdl)
+                used_engine, used_voice = "fish", vid
+            else:
+                raise VoiceError("No speech engine on this server")
+            return {
+                "ok": True,
+                "audio_b64": base64.b64encode(audio or b"").decode("ascii"),
+                "mime": "audio/mpeg",
+                "engine": used_engine,
+                "voice": used_voice,
+            }, 200
         with _lock:
             db = _load()
             extra = {}
@@ -984,6 +1135,49 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
             elif op == "profile_delete":
                 prof = _find(db["profiles"], body.get("id"), "voice profile")
                 db["profiles"] = [x for x in db["profiles"] if x["id"] != prof["id"]]
+            elif op == "jarvis_preset":
+                jarvis = dict(JARVIS_PRESET)
+                v_override = str(body.get("voice") or "").strip()
+                if v_override:
+                    if not _VOICE.match(v_override):
+                        raise VoiceError("Invalid voice name")
+                    jarvis["voice"] = v_override
+                if "rate" in body:
+                    jarvis["rate"] = _int(body.get("rate"), -50, 100, "Speed")
+                if "pitch" in body:
+                    jarvis["pitch"] = _int(body.get("pitch"), -50, 50, "Pitch")
+                if body.get("fish_voice"):
+                    fv = str(body.get("fish_voice")).strip()
+                    if not _FISH_ID.match(fv):
+                        raise VoiceError("Invalid Fish Audio voice id")
+                    jarvis["fish_voice"] = fv
+                    db["fish"]["voice"] = fv
+                prof = {"id": JARVIS_PRESET["id"], "name": jarvis["name"], "voice": jarvis["voice"],
+                        "rate": jarvis["rate"], "pitch": jarvis["pitch"], "fish_voice": jarvis["fish_voice"],
+                        "note": jarvis["note"]}
+                existing = next((i for i, x in enumerate(db["profiles"]) if x.get("id") == prof["id"]), None)
+                if existing is not None:
+                    db["profiles"][existing] = prof
+                else:
+                    db["profiles"].insert(0, prof)
+                if prof["voice"] not in db["favourites"]:
+                    db["favourites"].append(prof["voice"])
+                extra["profile"] = prof
+            elif op == "fish_config":
+                if body.get("clear"):
+                    _set_fish_key(None)
+                elif "api_key" in body:
+                    _set_fish_key(body.get("api_key"))
+                if body.get("voice"):
+                    fv = str(body.get("voice")).strip()
+                    if not _FISH_ID.match(fv):
+                        raise VoiceError("Invalid Fish Audio voice id")
+                    db["fish"]["voice"] = fv
+                if body.get("model"):
+                    mdl = " ".join(str(body.get("model")).split())[:40]
+                    if mdl:
+                        db["fish"]["model"] = mdl
+                extra["fish"] = {"configured": bool(fish_key()), "voice": db["fish"]["voice"], "model": db["fish"]["model"]}
             elif op == "favourite":
                 v = _check_voice(body.get("voice"))
                 db["favourites"] = [x for x in db["favourites"] if x != v] + ([v] if body.get("on") else [])

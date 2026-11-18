@@ -24683,7 +24683,7 @@ def _handle_tts(handler, parsed):
                 persisted_engine = ""
             engine = (
                 persisted_engine
-                if persisted_engine in {"edge", "elevenlabs", "openai"}
+                if persisted_engine in {"edge", "elevenlabs", "openai", "fish"}
                 else "edge"
             )
         else:
@@ -24781,6 +24781,57 @@ def _handle_tts(handler, parsed):
         logger.warning("TTS rate limit hit for client=%s", limiter._get_client_key(handler))
         from api.helpers import bad as _bad
         return _bad(handler, "rate limit exceeded — please wait", 429)
+
+    # ── Fish Audio TTS (Jarvis & VoiceStudio) ──────────────────────────
+    if engine == "fish":
+        from api import world_voice
+        api_key = world_voice.fish_key()
+        if not api_key:
+            from api.helpers import bad as _bad
+            return _bad(handler, "FISH_API_KEY not configured", 503)
+        fish_vid = str(data.get("fish_voice") or data.get("voice") or world_voice.FISH_DEFAULT_VOICE).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", fish_vid):
+            fish_vid = world_voice.FISH_DEFAULT_VOICE
+        fish_mdl = str(data.get("model") or world_voice.FISH_DEFAULT_MODEL).strip() or world_voice.FISH_DEFAULT_MODEL
+        req_body = json.dumps({
+            "text": text,
+            "reference_id": fish_vid,
+            "format": "mp3",
+            "mp3_bitrate": 128,
+            "latency": "balanced",
+        }).encode("utf-8")
+        req = Request(
+            f"{world_voice.FISH_API}/v1/tts",
+            data=req_body,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept": "audio/mpeg",
+                "model": fish_mdl,
+            },
+        )
+        try:
+            with _tts_open(req, timeout=30, opener_factory=lambda: build_opener(_NoRedirectTtsHandler())) as resp:
+                audio_data = _buffer_tts_audio_response(resp)
+        except ValueError:
+            logger.warning("Fish Audio TTS rejected an invalid upstream response", exc_info=True)
+            from api.helpers import bad as _bad
+            return _bad(handler, "Fish Audio TTS generation failed", 502)
+        except Exception:
+            logger.exception("Fish Audio TTS generation failed")
+            from api.helpers import bad as _bad
+            return _bad(handler, "Fish Audio TTS generation failed", 500)
+
+        handler.send_response(200)
+        handler.send_header("Content-Type", "audio/mpeg")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", str(len(audio_data)))
+        handler.end_headers()
+        try:
+            handler.wfile.write(audio_data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return True
 
     # ── ElevenLabs TTS ──────────────────────────────────────────────────
     if engine == "elevenlabs":
@@ -24945,7 +24996,8 @@ def _handle_tts(handler, parsed):
     allowed = {
         "zh-CN-XiaoxiaoNeural", "zh-CN-XiaoyiNeural", "zh-CN-YunxiNeural",
         "zh-CN-YunjianNeural", "zh-CN-YunyangNeural",
-        "en-US-AriaNeural", "en-US-GuyNeural",
+        "en-GB-RyanNeural", "en-GB-SoniaNeural", "en-AU-WilliamNeural",
+        "en-US-AriaNeural", "en-US-GuyNeural", "en-US-ChristopherNeural",
         "en-US-AndrewMultilingualNeural", "en-US-AvaMultilingualNeural",
         "en-US-BrianMultilingualNeural", "en-US-EmmaMultilingualNeural",
         "fr-CA-AntoineNeural", "fr-CA-JeanNeural",

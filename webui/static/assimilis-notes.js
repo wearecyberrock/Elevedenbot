@@ -4458,6 +4458,7 @@
     }
     try { smOrbsSync(); } catch (_) { /* the brain's code is not ready yet */ }
     try { coreOrbState(now); } catch (_) { /* the Core is not built yet */ }
+    try { if (typeof companionSyncOrb === 'function') companionSyncOrb(now); } catch (_) {}
     return now;
   }
   function orbSpeak(on) { orbSpeaking = !!on; orbSync(); }
@@ -4566,34 +4567,95 @@
     try { state.objects.filter((o) => o.type === 'ai').forEach((o) => updateAiBrainDom(o)); renderCommandPanel(); } catch (_) {}
   }
 
-  // Read a finished reply aloud when the owner turned that on in Settings (browser speech; code, mutations
-  // and media are skipped). The setting is the classic chat's tts_enabled + tts_auto_read.
-  let speechPrefs = null;
-  async function speakReply(msg) {
+  // Read finished replies aloud with Assimilis JARVIS (VoiceStudio Edge RyanNeural / Fish Audio + RMS orb beats).
+  let speechPrefs = null, jarvisEngine = null;
+  function jarvisVoiceEnginePref() {
+    try { return String(localStorage.getItem('assimilis-jarvis-engine') || 'auto'); } catch (_) { return 'auto'; }
+  }
+  function jarvisVoiceOn() {
     try {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window) || !msg || msg.error) return;
-      if (!speechPrefs) speechPrefs = settingsPrefs || (await assimilisApi('/api/settings')) || {};
-      const prefs = settingsPrefs || speechPrefs;
-      if (!prefs.tts_enabled || !prefs.tts_auto_read) return;
-      const text = String(msg.content || '')
-        .replace(/<think>[\s\S]*?<\/think>/gi, '')
-        .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '')
-        .replace(/```[\s\S]*?```/g, ' ')
-        .replace(/MEDIA:\S+/g, ' ')
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/[#*_`>|~]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 4000);
-      if (!text) return;
-      const say = new SpeechSynthesisUtterance(text);
-      say.rate = Math.min(2, Math.max(0.5, Number(prefs.tts_rate) || 1));
-      say.pitch = Math.min(2, Math.max(0, Number(prefs.tts_pitch) || 1));
+      const explicit = localStorage.getItem('assimilis-jarvis-voice');
+      if (explicit === 'off') return false;
+      if (explicit === 'on') return true;
+    } catch (_) {}
+    if (typeof coreWanted === 'function' && coreWanted()) return true;
+    if (typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive) return true;
+    const prefs = settingsPrefs || speechPrefs;
+    return !!(prefs && prefs.tts_enabled && prefs.tts_auto_read);
+  }
+  function jarvisVoiceCfg() {
+    const def = (typeof window !== 'undefined' && window.AssimilisJarvis && window.AssimilisJarvis.JARVIS_DEFAULTS) || {
+      profileId: 'vp-jarvis', edgeVoice: 'en-GB-RyanNeural', rate: -6, pitch: -3,
+      fishVoice: 'e13fa398a7f445a685316a3de6089ce7', fishModel: 's2.1-pro',
+    };
+    const prof = (typeof vsProfiles === 'function' ? vsProfiles() : []).find((p) => p.id === def.profileId);
+    const eng = jarvisVoiceEnginePref();
+    return {
+      engine: eng,
+      preferFish: eng === 'fish' || (eng === 'auto' && Boolean(vsState && vsState.fish && vsState.fish.configured)),
+      profile: prof ? prof.id : def.profileId,
+      voice: prof && prof.voice ? prof.voice : def.edgeVoice,
+      rate: prof && prof.rate != null ? prof.rate : def.rate,
+      pitch: prof && prof.pitch != null ? prof.pitch : def.pitch,
+    };
+  }
+  function jarvisSpeechEngine() {
+    if (jarvisEngine) return jarvisEngine;
+    if (typeof window === 'undefined' || !window.AssimilisJarvis || !window.AssimilisJarvis.createSpeechEngine) return null;
+    jarvisEngine = window.AssimilisJarvis.createSpeechEngine({
+      onBeat(rms) {
+        const active = rms > 0.04;
+        orbSpeak(active);
+        if (coreView && typeof coreWanted === 'function' && coreWanted()) coreView.beat(Math.max(0.2, Math.min(1, rms || 0.7)));
+        if (typeof jarvisCompArc !== 'undefined' && jarvisCompArc) jarvisCompArc.setBeat(rms);
+        const meter = typeof document !== 'undefined' && document.getElementById('vsJarvisMeterBar');
+        if (meter) meter.style.width = Math.round(Math.min(100, rms * 140)) + '%';
+      },
+      onStart(meta) {
+        orbSpeak(true);
+        if (typeof jarvisTypewriter !== 'undefined' && jarvisTypewriter && meta && meta.cps) jarvisTypewriter.setCps(meta.cps);
+        if (typeof compTypewriter !== 'undefined' && compTypewriter && meta && meta.cps) compTypewriter.setCps(meta.cps);
+        if (typeof vsRedrawAudioStatus === 'function') vsRedrawAudioStatus(true);
+      },
+      onEnd() {
+        orbSpeak(false);
+        const meter = typeof document !== 'undefined' && document.getElementById('vsJarvisMeterBar');
+        if (meter) meter.style.width = '0%';
+        if (typeof vsRedrawAudioStatus === 'function') vsRedrawAudioStatus(false);
+      },
+    });
+    return jarvisEngine;
+  }
+  async function jarvisSpeak(rawText, opts) {
+    const clean = String(rawText || '')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '')
+      .replace(/MEDIA:\S+/g, ' ')
+      .trim()
+      .slice(0, 4000);
+    if (!clean) return;
+    const eng = jarvisSpeechEngine();
+    if (eng) {
+      await eng.speak(clean, Object.assign(jarvisVoiceCfg(), opts || {}));
+      return;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const say = new SpeechSynthesisUtterance(clean.replace(/\[[^\]]+\]/g, ' '));
+      say.rate = 0.96;
+      say.pitch = 0.92;
       say.onstart = () => orbSpeak(true);
       say.onend = say.onerror = () => orbSpeak(false);
       say.onboundary = (e) => { if (coreView && (!e || !e.name || e.name === 'word')) coreView.beat(0.7); };
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(say);
+    }
+  }
+  async function speakReply(msg) {
+    try {
+      if (typeof window === 'undefined' || !msg || msg.error) return;
+      if (!speechPrefs) speechPrefs = settingsPrefs || (await assimilisApi('/api/settings').catch(() => null)) || {};
+      if (!jarvisVoiceOn()) return;
+      await jarvisSpeak(msg.content);
     } catch (_) {}
   }
 
@@ -6738,6 +6800,8 @@
     }
     const said = stagedFiles.length ? '' : coreSay(text);
     if (said) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(said); return; }
+    const compHandled = stagedFiles.length || typeof maybeHandleCompanionCommand !== 'function' ? '' : maybeHandleCompanionCommand(text);
+    if (compHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(compHandled); return; }
     const done = stagedFiles.length ? null : runLocalCommand(text);
     if (input) { input.value = ''; autosizeCommand(); }
     if (done) { flashCommandHint(done); return; }
@@ -10154,6 +10218,57 @@
       <span class="book-row"><button class="o-btn" onclick="AssimilisWorld.vsOpen('${jsStr(obj.id)}','${jsStr(p.id)}')">${obj.vsOpen === p.id ? 'Close' : 'Open'}</button>
       <button class="o-btn" onclick="AssimilisWorld.vsDelete('${jsStr(obj.id)}','project_delete','${jsStr(p.id)}')">Delete</button></span></div>`).join('')}</div>`;
   }
+  function vsRedrawAudioStatus(speaking) {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('.vs-jarvis-deck').forEach((d) => d.classList.toggle('speaking', !!speaking));
+  }
+  function vsJarvisDeckHtml(obj) {
+    const autoOn = typeof jarvisVoiceOn === 'function' ? jarvisVoiceOn() : true;
+    const eng = typeof jarvisVoiceEnginePref === 'function' ? jarvisVoiceEnginePref() : 'auto';
+    const fish = (vsState && vsState.fish) || { configured: false, voice: 'e13fa398a7f445a685316a3de6089ce7', model: 's2.1-pro' };
+    const jarvisProf = vsProfiles().find((p) => p.id === 'vp-jarvis');
+    const activeVoice = eng === 'fish' && fish.configured
+      ? `Fish Audio · ${String(fish.voice || '').slice(0, 10)}…`
+      : (jarvisProf ? jarvisProf.voice : 'en-GB-RyanNeural');
+    const id = (x) => `vs-j-${x}-${escHtml(obj.id)}`;
+    return `<div class="vs-jarvis-deck" role="region" aria-label="JARVIS Voice Command Deck">
+      <div class="vs-j-head">
+        <div class="vs-j-title"><span class="vs-j-orb"></span><div><b>JARVIS Voice Core</b><small>${escHtml(activeVoice)}</small></div></div>
+        <div class="vs-j-actions">
+          <button type="button" class="o-btn ${jarvisProf ? 'on' : 'go'}" onclick="AssimilisWorld.vsJarvisActivate('${jsStr(obj.id)}')">${jarvisProf ? '✓ JARVIS Active' : 'Activate JARVIS'}</button>
+          <button type="button" class="o-btn ${autoOn ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisAutoToggle('${jsStr(obj.id)}')">Auto-Speak: ${autoOn ? 'On' : 'Off'}</button>
+        </div>
+      </div>
+      <div class="vs-j-engines">
+        <span class="o-muted">Engine</span>
+        <button type="button" class="o-btn${eng === 'auto' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','auto')">Auto</button>
+        <button type="button" class="o-btn${eng === 'edge' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','edge')">Edge Neural (UK)</button>
+        <button type="button" class="o-btn${eng === 'fish' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','fish')">Fish Audio ${fish.configured ? '●' : '(needs key)'}</button>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsFishOpen','${obj.vsFishOpen ? '' : '1'}')">Fish Config</button>
+      </div>
+      ${obj.vsFishOpen ? `<div class="vs-j-fish">
+        <div class="book-row">
+          <input class="o-input" type="password" id="${id('fkey')}" placeholder="${fish.configured ? 'API key saved (enter new to replace)' : 'Paste FISH_API_KEY'}" autocomplete="off">
+          <input class="o-input proj-narrow" id="${id('fvoice')}" value="${escHtml(fish.voice || 'e13fa398a7f445a685316a3de6089ce7')}" placeholder="Fish Voice ID" title="Fish Audio voice ID">
+          <button type="button" class="o-btn go" onclick="AssimilisWorld.vsSaveFish('${jsStr(obj.id)}')">Save</button>
+          ${fish.configured ? `<button type="button" class="o-btn" onclick="AssimilisWorld.vsClearFish('${jsStr(obj.id)}')">Clear Key</button>` : ''}
+        </div>
+      </div>` : ''}
+      <div class="vs-j-play">
+        <select class="ppu-select" id="${id('mood')}" aria-label="JARVIS cue">
+          <option value="">Natural tone</option>
+          <option value="[warm]">[warm]</option>
+          <option value="[serious]">[serious]</option>
+          <option value="[encouraging]">[encouraging]</option>
+          <option value="[excited]">[excited]</option>
+        </select>
+        <input class="o-input" id="${id('say')}" value="${escHtml(obj.vsSayText || 'Good evening, sir. All Assimilis systems and memory stores are online.')}" maxlength="500" placeholder="Type anything for JARVIS to speak aloud…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}');}">
+        <button type="button" class="o-btn go" onclick="AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}')">▶ Speak as JARVIS</button>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.vsJarvisStop()">Stop</button>
+      </div>
+      <div class="vs-j-meter" aria-hidden="true"><div id="vsJarvisMeterBar"></div></div>
+    </div>`;
+  }
   function vsHtml(obj, spec, full) {
     if (!vsState) return '<div class="o-muted">Loading the voice studio…</div>';
     const owner = !businessCtx || businessCtx.owner;
@@ -10173,6 +10288,7 @@
     return `<div class="proj vs${full ? ' proj-full' : ''}">
       ${vsState.error ? `<div class="plug-err">${escHtml(vsState.error)}</div>` : ''}${obj.vsError ? `<div class="plug-err">${escHtml(obj.vsError)}</div>` : ''}
       ${vsState.speech === false ? '<div class="o-muted">Speech needs the edge-tts package on the server (pip install edge-tts). Transcripts still work.</div>' : ''}
+      ${vsJarvisDeckHtml(obj)}
       <div class="proj-views" role="tablist" aria-label="Part">${VS_TABS.map(([t, l]) => `<button class="o-btn${t === tab ? ' on' : ''}" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsTab','${jsStr(t)}')">${l}</button>`).join('')}</div>
       ${body}
       <div class="o-muted studio-note">Everything made here is tagged as AI-generated speech. No voice is copied from a recording.</div>
@@ -10204,7 +10320,14 @@
   }
   let vsAudio = null;
   async function vsPlay(file) {
-    try { if (vsAudio) vsAudio.pause(); vsAudio = new Audio(vsUrl('previews', file)); await vsAudio.play(); } catch (e) { toast('Press play again: the browser stopped the sound'); }
+    try {
+      const url = vsUrl('previews', file);
+      const eng = typeof jarvisSpeechEngine === 'function' ? jarvisSpeechEngine() : null;
+      if (eng && await eng.playUrl(url, { engine: 'preview' })) return;
+      if (vsAudio) vsAudio.pause();
+      vsAudio = new Audio(url);
+      await vsAudio.play();
+    } catch (e) { toast('Press play again: the browser stopped the sound'); }
   }
   async function vsUploadKeep(objId, input) {
     const files = [...((input && input.files) || [])].slice(0, 20);
@@ -15660,6 +15783,40 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return { rings, memories, links };
   }
 
+  let jarvisTypewriter = null, coreTypedKey = '', coreTypedDisplay = '';
+  const coreTelemetryHistory = { cpu: [], ram: [], disk: [], spend: [] };
+  function coreTelemetryRecord() {
+    const m = coreMain && !coreMain._error ? coreMain : null;
+    const h = m && m.health && !m.health.unavailable ? m.health : null;
+    if (!h) return;
+    const cpu = typeof h.load === 'number' && h.cpus ? Math.min(100, Math.round((100 * h.load) / h.cpus)) : 0;
+    const ram = typeof h.memory_pct === 'number' ? Math.round(h.memory_pct) : 0;
+    const disk = typeof h.disk_pct === 'number' ? Math.round(h.disk_pct) : 0;
+    const spend = m.money && m.money.today ? Number(m.money.today.cost) || 0 : 0;
+    const push = (arr, v) => {
+      if (!arr.length) arr.push(v, v);
+      arr.push(v);
+      if (arr.length > 18) arr.shift();
+    };
+    push(coreTelemetryHistory.cpu, cpu);
+    push(coreTelemetryHistory.ram, ram);
+    push(coreTelemetryHistory.disk, disk);
+    push(coreTelemetryHistory.spend, spend);
+  }
+  function coreFormatUptime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    if (!s) return '—';
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    return (d ? d + 'd ' : '') + (h ? h + 'h ' : '') + m + 'm';
+  }
+  function coreTopSync() {
+    const btn = typeof document !== 'undefined' && document.getElementById('awCoreVoiceBtn');
+    if (btn) {
+      const on = typeof jarvisVoiceOn === 'function' ? jarvisVoiceOn() : true;
+      btn.classList.toggle('on', on);
+      btn.innerHTML = `${svgIcon('volume', 13)}<span>${on ? 'JARVIS Voice: On' : 'JARVIS Voice: Muted'}</span>`;
+    }
+  }
   function coreBuild() {
     coreEl = document.createElement('div');
     coreEl.className = 'core-layer';
@@ -15668,19 +15825,27 @@ Combine it into one answer for the owner: what the team found, the one decision 
     coreEl.setAttribute('aria-label', 'The Core');
     coreEl.innerHTML = `<div class="core-stage" id="awCoreStage"></div>
       <div class="core-top">
-        <span class="core-title">Assimilis<span>the Core</span></span>
+        <span class="core-title">Assimilis<span>JARVIS Core</span></span>
+        <button type="button" class="core-pill on" id="awCoreVoiceBtn" title="Toggle JARVIS voice narration" onclick="AssimilisWorld.vsJarvisAutoToggle('')">${svgIcon('volume', 13)}<span>JARVIS Voice: On</span></button>
+        <button type="button" class="core-pill" title="Show System telemetry inside the Core" onclick="AssimilisWorld.coreCard('__system__')">System</button>
+        <button type="button" class="core-pill" title="Show Account & spend inside the Core" onclick="AssimilisWorld.coreCard('__account__')">Account</button>
+        <button type="button" class="core-pill" title="Shrink to floating Companion (Roamies form)" onclick="AssimilisWorld.companionMode(true)">Companion</button>
         <span class="core-themes" role="group" aria-label="Core colour">${CORE_THEMES.map(([k, l]) =>
           `<button type="button" data-theme="${k}" title="${l}" aria-label="${l}" onclick="AssimilisWorld.coreTheme('${jsStr(k)}')"><i></i></button>`).join('')}</span>
         <button type="button" class="core-exit" title="Back to the canvas (Esc)" aria-label="Back to the canvas" onclick="AssimilisWorld.depth('canvas')">${svgIcon('grid', 14)}<span>Canvas</span></button>
       </div>
       <div class="core-frame" id="awCoreFrame" aria-label="Readouts"></div>
       <div class="core-card hidden" id="awCoreCard" role="dialog" aria-label="Node"></div>
-      <div class="core-thread" id="awCoreThread" aria-live="polite"></div>
+      <div class="core-thread" id="awCoreThread" aria-live="polite">
+        <div class="core-live-chart hidden" id="awCoreLiveChart"></div>
+        <div class="core-msgs" id="awCoreMsgs"></div>
+      </div>
       <div class="core-say" id="awCoreSay" role="status" aria-live="polite"></div>`;
     document.body.appendChild(coreEl);
     try { coreView = mountCore(); }
     catch (e) { coreEl.remove(); coreEl = null; coreView = null; throw e; }     // not half-built: the next render tries again
     coreThemeMarks();
+    coreTopSync();
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { if (coreWanted()) coreAnchors(); });
   }
   function mountCore() {
@@ -15718,6 +15883,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     coreView.setState(orbStateNow());
     coreView.start();
     coreChrome();
+    coreTopSync();
     coreFrame();
     coreThread();
     coreAnchors();
@@ -15738,26 +15904,28 @@ Combine it into one answer for the owner: what the team found, the one decision 
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     if (coreEl) coreEl.dataset.theme = now;
+    if (typeof jarvisCompArc !== 'undefined' && jarvisCompArc) jarvisCompArc.setTheme(now);
     // The prompt bar sits outside the Core's layer: the page carries the colour too (it applies only with the Core on).
     if (document.documentElement && document.documentElement.dataset) document.documentElement.dataset.coreTheme = now;
   }
 
   // Everything the Core shows comes from the server: the system map, the memory stores, the snapshot, the promises.
   async function coreRefresh(force) {
-    if (!coreWanted()) return;
+    if (!coreWanted() && !(typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive)) return;
     const now = Date.now();
     if (!force && now - (coreRefresh.at || 0) < 15000) return;
     coreRefresh.at = now;
     const sm = coreSysmap();
     await Promise.all([
       sm ? sysmapRefresh(sm, false).catch(() => {}) : null,
-      assimilisApi('/api/world/main', { op: 'snapshot' }).then((d) => { coreMain = Object.assign(d || {}, { _at: Date.now() }); })
+      assimilisApi('/api/world/main', { op: 'snapshot' }).then((d) => { coreMain = Object.assign(d || {}, { _at: Date.now() }); coreTelemetryRecord(); })
         .catch((e) => { coreMain = { _error: e.message || String(e), _at: Date.now() }; }),
       promisesLoad(true)
     ]);
     if (!coreWanted()) return;
     coreView.setGraph(coreGraph(coreSysmap()));
     coreFrame();
+    if (coreCardId === '__system__' || coreCardId === '__account__') coreCard(coreCardId);
     coreAnchors();
   }
 
@@ -15768,18 +15936,19 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const out = [];
     if (h && typeof h.load === 'number' && h.cpus) {
       const pct = Math.round((100 * h.load) / h.cpus);
-      out.push({ k: 'load', label: 'Load', value: pct + '%', sub: `${h.load.toFixed(2)} over ${h.cpus} CPU${h.cpus === 1 ? '' : 's'}`, bar: Math.min(100, pct) });
-    } else out.push({ k: 'load', label: 'Load', value: '—', sub: m ? 'not reported here' : 'checking…' });
+      const ramPart = typeof h.memory_pct === 'number' ? ` · RAM ${Math.round(h.memory_pct)}%` : '';
+      out.push({ k: 'load', label: 'System Load', value: pct + '%', sub: `${h.load.toFixed(2)} (${h.cpus} CPU)${ramPart}`, bar: Math.min(100, pct), card: '__system__' });
+    } else out.push({ k: 'load', label: 'System Load', value: '—', sub: m ? 'not reported here' : 'checking…', card: '__system__' });
     const hud = liveMapCache && !liveMapCache.error ? liveMapCache.hud || {} : null;
     const jobs = m && Array.isArray(m.deck) ? m.deck.filter((j) => j && j.running).length : 0;
     const chats = hud ? Number(hud.chats) || 0 : state.objects.filter((o) => o && o.type === 'ai' && o.busy).length;
     out.push({ k: 'agents', label: 'Agents at work', value: String(chats + jobs),
-      sub: `${chats} chat${chats === 1 ? '' : 's'} · ${jobs} job${jobs === 1 ? '' : 's'}${hud ? '' : ' (this canvas)'}` });
+      sub: `${chats} chat${chats === 1 ? '' : 's'} · ${jobs} job${jobs === 1 ? '' : 's'}${hud ? '' : ' (this canvas)'}`, card: '__system__' });
     if (m && m.money && !m.money.unavailable && m.money.today) {
-      out.push({ k: 'spend', label: 'Spend today', value: mainUsd(m.money.today.cost), sub: `${mainCount(m.money.today.tokens)} tokens · ${Number(m.money.today.calls) || 0} calls` });
-    } else out.push({ k: 'spend', label: 'Spend today', value: '—', sub: m ? 'not recorded' : 'checking…' });
+      out.push({ k: 'spend', label: 'Account Spend', value: mainUsd(m.money.today.cost), sub: `${mainCount(m.money.today.tokens)} tokens · ${Number(m.money.today.calls) || 0} calls`, card: '__account__' });
+    } else out.push({ k: 'spend', label: 'Account Spend', value: '—', sub: m ? 'not recorded' : 'checking…', card: '__account__' });
     const mem = memStoresCache.reduce((a, s) => a + (Number(s.count) || 0), 0);
-    out.push({ k: 'memory', label: 'Memories', value: mem < 100000 ? Number(mem).toLocaleString() : mainCount(mem), sub: `in ${memStoresCache.length} store${memStoresCache.length === 1 ? '' : 's'}` });
+    out.push({ k: 'memory', label: 'Memories', value: mem < 100000 ? Number(mem).toLocaleString() : mainCount(mem), sub: `in ${memStoresCache.length} store${memStoresCache.length === 1 ? '' : 's'}`, card: '__account__' });
     const open = corePromises.filter((p) => !p.done);
     const next = open.find((p) => p.due);
     out.push({ k: 'promises', label: 'Promises', value: String(open.length),
@@ -15789,7 +15958,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function coreFrame() {
     const el = document.getElementById('awCoreFrame');
     if (!el) return;
-    el.innerHTML = coreReadouts().map((r) => `<div class="core-read" data-k="${escHtml(r.k)}">
+    el.innerHTML = coreReadouts().map((r) => `<div class="core-read${r.card ? ' clickable' : ''}" data-k="${escHtml(r.k)}" ${r.card ? `onclick="AssimilisWorld.coreCard('${jsStr(r.card)}')" title="Open details inside Core"` : ''}>
         <span class="core-read-k">${escHtml(r.label)}</span><b class="core-read-v">${escHtml(r.value)}</b>
         <span class="core-read-sub">${escHtml(r.sub)}</span>${r.bar != null ? `<i class="core-read-bar" style="--v:${Math.max(0, Math.min(100, Number(r.bar) || 0))}%"></i>` : ''}</div>`).join('');
   }
@@ -15810,25 +15979,92 @@ Combine it into one answer for the owner: what the team found, the one decision 
     coreView.setAnchors(list);
   }
 
-  // The conversation, two-sided and quiet: the last few turns of the prompt bar's conversation.
+  // The conversation, two-sided and readable: high-contrast dark glass with synchronized typewriter text & live chart extraction.
   function corePlain(text) {
-    return String(text || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, ' ').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, ' ')
+    const raw = String(text || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, ' ').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, ' ')
       .replace(/```[\s\S]*?(```|$)/g, ' [code] ').replace(/MEDIA:\S+/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[#*_`>|~]/g, ' ').replace(/\s+/g, ' ').trim();
+    return (typeof window !== 'undefined' && window.AssimilisJarvis && window.AssimilisJarvis.cleanDisplayText)
+      ? window.AssimilisJarvis.cleanDisplayText(raw)
+      : raw;
+  }
+  function coreExtractChart(text) {
+    const items = [];
+    const rx = /\b([A-Za-z][A-Za-z0-9 _-]{1,22})[:\s]+(\d+(?:\.\d+)?)\s*(%|GB|MB|ms|s|calls|tokens)?\b/g;
+    let m;
+    while ((m = rx.exec(String(text || ''))) && items.length < 5) {
+      const label = m[1].trim(), val = Number(m[2]), unit = m[3] || '';
+      if (!isNaN(val) && label.length >= 2 && !/^(at|in|on|of|by|to|for|and|the)$/i.test(label)) {
+        const max = unit === '%' ? 100 : Math.max(10, val * 1.25);
+        items.push({ label: label.slice(0, 18), value: val, max, display: val + unit });
+      }
+    }
+    return items.length >= 2 ? items : null;
   }
   function coreThread() {
     coreThreadRaf = 0;
     const el = document.getElementById('awCoreThread');
-    if (!el || !coreWanted()) return;
+    const msgsHost = document.getElementById('awCoreMsgs') || el;
+    const chartHost = document.getElementById('awCoreLiveChart');
+    if (!el || !msgsHost || !coreWanted()) return;
     const conv = activeConversation(false);
     const msgs = ((conv && conv.messages) || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && (corePlain(m.content) || m.streaming)).slice(-4);
-    el.innerHTML = msgs.map((m) => {
+    if (!msgs.length) {
+      if (chartHost) { chartHost.classList.add('hidden'); chartHost.innerHTML = ''; }
+      msgsHost.innerHTML = '<div class="core-msg it hint">JARVIS Core ready. Ask anything, or say “show system”, “show account”, “open &lt;object&gt;”, or “control screen”.</div>';
+      return;
+    }
+    const lastIdx = msgs.length - 1;
+    const lastMsg = msgs[lastIdx];
+    const isLiveAssistant = lastMsg && lastMsg.role === 'assistant';
+    const liveKey = isLiveAssistant ? `${conv ? conv.id : 'c'}:${(conv.messages || []).indexOf(lastMsg)}` : '';
+    const liveText = isLiveAssistant ? corePlain(lastMsg.content) : '';
+    const slicedLive = liveText.length > 520 ? '…' + liveText.slice(-520) : liveText;
+
+    if (chartHost && isLiveAssistant && liveText) {
+      const chartItems = coreExtractChart(lastMsg.content);
+      if (chartItems && window.AssimilisJarvis && window.AssimilisJarvis.renderBarChart) {
+        chartHost.classList.remove('hidden');
+        window.AssimilisJarvis.renderBarChart(chartHost, { title: 'Live Analysis', items: chartItems });
+      } else {
+        chartHost.classList.add('hidden');
+      }
+    } else if (chartHost && !isLiveAssistant) {
+      chartHost.classList.add('hidden');
+    }
+
+    msgsHost.innerHTML = msgs.map((m, idx) => {
       const txt = corePlain(m.content);
-      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}">${escHtml(txt.length > 420 ? '…' + txt.slice(-420) : txt) || '<i class="core-dots"><b></b><b></b><b></b></i>'}</div>`;
-    }).join('') || '<div class="core-msg it hint">Talk to Assimilis here. Say “open” and a name to pull it forward.</div>';
-    // An approval or a question from the agent waits in the full conversation: say so, with the way in.
+      const shown = txt.length > 420 ? '…' + txt.slice(-420) : txt;
+      if (idx === lastIdx && isLiveAssistant) {
+        const cur = coreTypedKey === liveKey ? coreTypedDisplay : '';
+        return `<div class="core-msg it jarvis-live${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}" id="awCoreLiveMsg"><span class="core-role-tag">JARVIS</span><span id="awCoreLiveText">${escHtml(cur)}</span>${m.streaming ? '<span class="core-caret" aria-hidden="true"></span>' : ''}</div>`;
+      }
+      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? '<span class="core-role-tag">JARVIS</span>' : ''}${escHtml(shown) || '<i class="core-dots"><b></b><b></b><b></b></i>'}</div>`;
+    }).join('');
     if (conv && (conv.pendingApproval || conv.pendingClarify)) {
-      el.innerHTML += `<button type="button" class="core-msg it wait" onclick="AssimilisWorld.toggleCommandPanel(true)">${conv.pendingApproval ? 'Assimilis needs your OK' : 'Assimilis asked you something'}: open the conversation</button>`;
+      msgsHost.innerHTML += `<button type="button" class="core-msg it wait" onclick="AssimilisWorld.toggleCommandPanel(true)">${conv.pendingApproval ? 'Assimilis needs your OK' : 'Assimilis asked you something'}: open the conversation</button>`;
+    }
+
+    if (isLiveAssistant && liveKey && slicedLive) {
+      const liveTextEl = document.getElementById('awCoreLiveText');
+      if (coreTypedKey !== liveKey) {
+        coreTypedKey = liveKey;
+        coreTypedDisplay = '';
+        if (jarvisTypewriter) jarvisTypewriter.stop();
+        if (window.AssimilisJarvis && window.AssimilisJarvis.createTypewriter) {
+          jarvisTypewriter = window.AssimilisJarvis.createTypewriter({
+            cps: (jarvisSpeechEngine && jarvisSpeechEngine()) ? jarvisSpeechEngine().cps() : 28,
+            onStep(txt) {
+              coreTypedDisplay = txt;
+              const node = document.getElementById('awCoreLiveText');
+              if (node) node.textContent = txt;
+            },
+          });
+        } else jarvisTypewriter = null;
+      }
+      if (jarvisTypewriter) jarvisTypewriter.setTarget(slicedLive, false);
+      else if (liveTextEl) liveTextEl.textContent = slicedLive;
     }
   }
   function coreThreadSoon() {
@@ -15880,8 +16116,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (say) say.textContent = 'Used: ' + ids.map((id) => (coreView.node(id) || {}).label).filter(Boolean).slice(0, 5).join(', ');
   }
 
-  // A click on a light: pull it forward and open it. Inside the Core it opens as a card; "Go to it" leaves for the
-  // canvas. A conversation becomes the thread; a promise can be done, snoozed or forgotten.
+  // A click on a light: pull it forward and open it inside the Core as a rich HUD card; "Open on Canvas" stays optional.
   function corePick(n) {
     if (!n) { coreCard(''); return; }
     if (String(n.id).startsWith('conv:')) {
@@ -15895,14 +16130,143 @@ Combine it into one answer for the owner: what the team found, the one decision 
     coreView.pull(n.id);
     coreCard(n.id);
   }
+  function coreObjectChartData(o) {
+    if (!o) return null;
+    if (o.type === 'table' && Array.isArray(o.rows) && o.rows.length) {
+      const cols = o.columns || [];
+      const numCol = cols.findIndex((c, ci) => ci > 0 && o.rows.some((r) => !isNaN(Number(r && r[ci])) && String(r[ci]).trim() !== ''));
+      if (numCol >= 0) {
+        const items = o.rows.slice(0, 6).map((r, i) => ({
+          label: String((r && r[0]) || 'Row ' + (i + 1)).slice(0, 16),
+          value: Math.max(0, Number(r && r[numCol]) || 0),
+          display: String((r && r[numCol]) ?? '0'),
+        }));
+        const max = Math.max(1, ...items.map((x) => x.value));
+        items.forEach((x) => { x.max = max; });
+        return { title: cols[numCol] || 'Values', items };
+      }
+    }
+    if (o.type === 'graph') {
+      const pts = Array.isArray(o.emitPoints) && o.emitPoints.length ? o.emitPoints : [12, 28, 44, 38, 62, 55, 78];
+      return { spark: { title: o.expression || o.title || 'Function Plot', series: [{ label: 'f(x)', values: pts.slice(0, 24), unit: '' }] } };
+    }
+    return null;
+  }
   function coreCard(id) {
     coreCardId = id || '';
     const el = document.getElementById('awCoreCard');
     if (!el) return;
-    if (!id) { el.classList.add('hidden'); el.innerHTML = ''; return; }
-    const sm = coreSysmap();
+    if (!id) { el.classList.add('hidden'); el.classList.remove('wide'); el.innerHTML = ''; return; }
     const close = `<button type="button" class="core-card-x" aria-label="Close" onclick="AssimilisWorld.coreCard('')">${svgIcon('close', 13)}</button>`;
-    let kind = '', title = '', info = '', acts = '';
+    const J = typeof window !== 'undefined' ? window.AssimilisJarvis : null;
+
+    if (id === '__system__') {
+      const m = coreMain && !coreMain._error ? coreMain : null;
+      const h = (m && m.health && !m.health.unavailable) ? m.health : null;
+      if (!m) coreRefresh(true);
+      const ramUsed = h && h.memory_used_gb != null ? h.memory_used_gb : 0;
+      const ramTotal = h && h.memory_total_gb != null ? h.memory_total_gb : 0;
+      const ramPct = h && typeof h.memory_pct === 'number' ? Math.round(h.memory_pct) : 0;
+      const diskUsed = h && h.disk_used_gb != null ? h.disk_used_gb : 0;
+      const diskTotal = h && h.disk_total_gb != null ? h.disk_total_gb : 0;
+      const diskFree = h && h.disk_free_gb != null ? h.disk_free_gb : 0;
+      const diskPct = h && typeof h.disk_pct === 'number' ? Math.round(h.disk_pct) : 0;
+      const cpuPct = h && typeof h.load === 'number' && h.cpus ? Math.min(100, Math.round((100 * h.load) / h.cpus)) : 0;
+      const sparkHtml = J ? J.renderSparkChart(null, {
+        title: 'Live CPU & RAM Curve',
+        series: [
+          { label: 'CPU', values: coreTelemetryHistory.cpu.length ? coreTelemetryHistory.cpu : [cpuPct], color: '#e61478', unit: '%', min: 0, max: 100 },
+          { label: 'RAM', values: coreTelemetryHistory.ram.length ? coreTelemetryHistory.ram : [ramPct], color: '#5ee7ff', unit: '%', min: 0, max: 100 },
+        ],
+      }) : '';
+      const barsHtml = J ? J.renderBarChart(null, {
+        title: 'Hardware Resources',
+        items: [
+          { label: 'Memory (RAM)', value: ramPct, max: 100, display: ramTotal ? `${ramUsed} / ${ramTotal} GB (${ramPct}%)` : `${ramPct}%`, color: '#e61478' },
+          { label: 'Storage (Disk)', value: diskPct, max: 100, display: diskTotal ? `${diskUsed} / ${diskTotal} GB · ${diskFree} GB free` : `${diskPct}%`, color: '#9051e1' },
+          { label: 'CPU Load', value: cpuPct, max: 100, display: h && h.cpus ? `${(h.load || 0).toFixed(2)} across ${h.cpus} cores` : `${cpuPct}%`, color: '#5ee7ff' },
+        ],
+      }) : '';
+      const svcs = (h && Array.isArray(h.service_list) ? h.service_list : []).slice(0, 6);
+      const devs = (h && Array.isArray(h.devices_detail) ? h.devices_detail : []);
+      el.className = 'core-card wide';
+      el.innerHTML = `${close}<div class="core-card-k">System Telemetry · ${escHtml((h && h.hostname) || 'Host')}</div>
+        <div class="core-card-t">Machine Health &amp; Storage</div>
+        <div class="core-card-i">Uptime: <b>${escHtml(coreFormatUptime(h && h.uptime_s))}</b> · OS: <b>${escHtml((h && (h.os || h.platform)) || 'Linux')}</b> · Devices: <b>${devs.filter((d) => d.online).length}/${devs.length} online</b></div>
+        ${sparkHtml}${barsHtml}
+        ${svcs.length ? `<div class="core-svc-grid">${svcs.map((s) => `<span class="core-svc ${escHtml(s.state || 'ok')}"><i></i>${escHtml(s.label || s.id)}</span>`).join('')}</div>` : ''}
+        ${devs.length ? `<div class="core-dev-list">${devs.map((d) => `<div class="core-dev-row"><span><b>${escHtml(d.name)}</b> <small>${escHtml(d.platform || '')}</small></span><span class="core-badge ${d.online ? 'on' : ''}">${d.online ? 'Online' : 'Offline'}</span></div>`).join('')}</div>` : ''}
+        <div class="core-card-a">
+          <button type="button" class="o-btn go" onclick="AssimilisWorld.coreNarrateCard('__system__')">▶ Explain Status</button>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.coreRefreshNow()">Refresh</button>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.companionMode(true, 'Check desktop screen')">Companion Screen Control</button>
+        </div>`;
+      el.setAttribute('aria-label', 'System Telemetry');
+      el.classList.remove('hidden');
+      return;
+    }
+
+    if (id === '__account__') {
+      const m = coreMain && !coreMain._error ? coreMain : null;
+      const acct = (m && m.account) || {};
+      const money = (m && m.money && !m.money.unavailable) ? m.money : null;
+      if (!m) coreRefresh(true);
+      const todayCost = money && money.today ? Number(money.today.cost) || 0 : 0;
+      const monthCost = money && money.month ? Number(money.month.cost) || 0 : 0;
+      const cap = Math.max(10, Math.ceil(monthCost * 1.5), 25);
+      const barsHtml = J ? J.renderBarChart(null, {
+        title: 'Usage & Memory Stores',
+        items: [
+          { label: 'Spend Today', value: todayCost, max: Math.max(5, todayCost * 2), display: mainUsd(todayCost), color: '#e61478' },
+          { label: 'Spend This Month', value: monthCost, max: cap, display: mainUsd(monthCost), color: '#9051e1' },
+          { label: 'Memories Indexed', value: acct.memory_total || 0, max: Math.max(100, (acct.memory_total || 0) * 1.25), display: String(acct.memory_total || 0), color: '#5ee7ff' },
+        ],
+      }) : '';
+      const voiceMeta = acct.voice || { preset: 'JARVIS (en-GB-RyanNeural)' };
+      el.className = 'core-card wide';
+      el.innerHTML = `${close}<div class="core-card-k">Account · ${escHtml(acct.profile || 'default')}</div>
+        <div class="core-card-t">${escHtml(acct.bot_name || 'Assimilis')}</div>
+        <div class="core-card-i">Model: <b>${escHtml(acct.model || '—')}</b> (${escHtml(acct.provider || 'configured')})<br>Auth: <b>${acct.auth_enabled ? 'Protected' : 'Local / Open'}</b> · Voice: <b>${escHtml(voiceMeta.fish_configured ? 'Fish Audio + Edge UK' : 'Edge en-GB-RyanNeural')}</b> · Stores: <b>${escHtml(String(acct.memory_stores || memStoresCache.length))}</b></div>
+        ${barsHtml}
+        <div class="core-card-a">
+          <button type="button" class="o-btn go" onclick="AssimilisWorld.coreNarrateCard('__account__')">▶ Explain Account</button>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.openPluginFromCore('voicestudio')">Open VoiceStudio</button>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.coreRefreshNow()">Refresh</button>
+        </div>`;
+      el.setAttribute('aria-label', 'Account Status');
+      el.classList.remove('hidden');
+      return;
+    }
+
+    if (id.startsWith('group:')) {
+      const gKey = id.slice(6);
+      const sm = coreSysmap();
+      const rt = sm && smRt(sm);
+      const members = (coreView ? coreView.nodes() : []).filter((n) => n && (n.ring === gKey || n.sub === gKey || (rt && rt.byId.get(n.id) && (rt.byId.get(n.id).parent === gKey || (state.objects.find((o) => o.id === rt.byId.get(n.id).objId) || {}).groupId === gKey))));
+      const cGrp = (state.groups || []).find((g) => g.id === gKey || String(g.name || '').toLowerCase() === gKey.toLowerCase());
+      const grpName = (cGrp && cGrp.name) || gKey;
+      const chartHtml = J ? J.renderBarChart(null, {
+        title: 'Group Composition',
+        items: [
+          { label: 'Total Nodes', value: members.length, max: Math.max(1, members.length), display: String(members.length), color: '#e61478' },
+          { label: 'Active / Live', value: members.filter((n) => n.state === 'ok' || n.state === 'active' || n.busy).length, max: Math.max(1, members.length), display: String(members.filter((n) => n.state === 'ok' || n.state === 'active' || n.busy).length), color: '#5ee7ff' },
+        ],
+      }) : '';
+      el.className = 'core-card wide';
+      el.innerHTML = `${close}<div class="core-card-k">Group Inspection</div>
+        <div class="core-card-t">${escHtml(grpName)} (${members.length})</div>
+        ${chartHtml}
+        <div class="core-member-list">${members.slice(0, 12).map((n) => `<button type="button" class="core-member-btn" onclick="AssimilisWorld.coreCard('${jsStr(encodeURIComponent(n.id))}')"><span>${escHtml(n.label)}</span><small>${escHtml(n.sub || n.ring || '')}</small></button>`).join('') || '<div class="o-muted">No items inside this group yet.</div>'}</div>
+        <div class="core-card-a">
+          ${cGrp ? `<button type="button" class="o-btn" onclick="AssimilisWorld.focusGroupOnCanvas('${jsStr(cGrp.id)}')">${svgIcon('right', 13)}Open Group on Canvas</button>` : ''}
+        </div>`;
+      el.setAttribute('aria-label', grpName);
+      el.classList.remove('hidden');
+      return;
+    }
+
+    const sm = coreSysmap();
+    let kind = '', title = '', info = '', acts = '', extraHtml = '';
     if (id.startsWith('promise:')) {
       const p = corePromises.find((x) => x.id === id.slice(8));
       if (!p) { coreCard(''); return; }
@@ -15921,15 +16285,92 @@ Combine it into one answer for the owner: what the team found, the one decision 
       else if (o && CORE_RECORDS.has(o.type)) kind = 'Business records';
       title = n.label;
       info = [n.info, n.doing && n.doing !== n.info ? n.doing : '', n.state ? (STATE_WORDS[n.state] || n.state) : ''].filter(Boolean).join(' · ');
-      if (n.objId || n.appId || n.storeId) acts = `<button type="button" class="o-btn go" onclick="AssimilisWorld.coreGo('${jsStr(encodeURIComponent(id))}')">${svgIcon('right', 13)}${n.objId ? 'Go to it' : 'Put on canvas'}</button>`;
-      else if (n.href && /^\/[A-Za-z0-9/_-]*$/.test(n.href)) acts = `<a class="o-btn" href="${escHtml(n.href)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open page</a>`;
+      if (o) {
+        const cData = coreObjectChartData(o);
+        if (cData && cData.spark && J) extraHtml = J.renderSparkChart(null, cData.spark);
+        else if (cData && cData.items && J) extraHtml = J.renderBarChart(null, { title: cData.title, items: cData.items });
+        else if (o.type === 'note' || o.type === 'doc') {
+          const bodyPreview = corePlain(o.content || o.markdown || '').slice(0, 260);
+          if (bodyPreview) extraHtml = `<div class="core-card-preview">${escHtml(bodyPreview)}</div>`;
+        } else if (o.type === 'ai' && Array.isArray(o.messages) && o.messages.length) {
+          const last = o.messages[o.messages.length - 1];
+          extraHtml = `<div class="core-card-preview">${escHtml(corePlain(last && last.content).slice(0, 240))}</div>`;
+        }
+      }
+      if (n.storeId) {
+        const stMeta = memStoresCache.find((s) => s.store === n.storeId);
+        if (stMeta) extraHtml = `<div class="core-card-preview">Memory store “${escHtml(stMeta.name || stMeta.store)}” · <b>${escHtml(String(stMeta.count || 0))}</b> kept entries.</div>`;
+      }
+      if (extraHtml) el.classList.add('wide'); else el.classList.remove('wide');
+      acts = `<button type="button" class="o-btn go" onclick="AssimilisWorld.coreNarrateCard('${jsStr(encodeURIComponent(id))}')">▶ Narrate</button>`;
+      if (n.objId || n.appId || n.storeId) acts += `<button type="button" class="o-btn" onclick="AssimilisWorld.coreGo('${jsStr(encodeURIComponent(id))}')">${svgIcon('right', 13)}${n.objId ? 'Open on Canvas' : 'Put on canvas'}</button>`;
+      else if (n.href && /^\/[A-Za-z0-9/_-]*$/.test(n.href)) acts += `<a class="o-btn" href="${escHtml(n.href)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open page</a>`;
     }
     el.innerHTML = `${close}<div class="core-card-k">${escHtml(kind)}</div><div class="core-card-t">${escHtml(title)}</div>
-      ${info ? `<div class="core-card-i">${escHtml(info)}</div>` : ''}${acts ? `<div class="core-card-a">${acts}</div>` : ''}`;
+      ${info ? `<div class="core-card-i">${escHtml(info)}</div>` : ''}${extraHtml}${acts ? `<div class="core-card-a">${acts}</div>` : ''}`;
     el.setAttribute('aria-label', title);
     el.classList.remove('hidden');
   }
-  // Saying a node's name: "open the sales tracker", "show me Tools", "where is Memory".
+  function coreNarrateCard(id) {
+    const cleanId = decodeURIComponent(id || '');
+    if (cleanId === '__system__') {
+      const m = coreMain && !coreMain._error ? coreMain : null;
+      const h = (m && m.health && !m.health.unavailable) ? m.health : null;
+      const msg = h
+        ? `System status online. Memory at ${Math.round(h.memory_pct || 0)} percent, ${h.memory_used_gb || 0} of ${h.memory_total_gb || 0} gigabytes. Disk storage at ${Math.round(h.disk_pct || 0)} percent with ${h.disk_free_gb || 0} gigabytes free.`
+        : 'Checking host telemetry now, sir.';
+      jarvisSpeak(msg);
+      return msg;
+    }
+    if (cleanId === '__account__') {
+      const m = coreMain && !coreMain._error ? coreMain : null;
+      const acct = (m && m.account) || {};
+      const todayCost = m && m.money && m.money.today ? mainUsd(m.money.today.cost) : 'zero';
+      const msg = `Account profile ${acct.profile || 'default'} using ${acct.model || 'the configured model'}. Spend today is ${todayCost}, with ${acct.memory_total || 0} indexed memories across ${acct.memory_stores || memStoresCache.length} stores.`;
+      jarvisSpeak(msg);
+      return msg;
+    }
+    const sm = coreSysmap();
+    const n = sm && smRt(sm).byId.get(cleanId);
+    if (n) {
+      const msg = `${n.label}. ${n.info || ''} ${n.doing || ''}`.trim();
+      jarvisSpeak(msg);
+      return msg;
+    }
+    return '';
+  }
+  function coreOpenSpecial(kind) {
+    const id = kind === 'account' ? '__account__' : '__system__';
+    if (typeof coreRefresh === 'function') coreRefresh(true);
+    coreCard(id);
+    coreNarrateCard(id);
+    return kind === 'account' ? 'Showing Account inside Core' : 'Showing System Telemetry inside Core';
+  }
+  function coreFindGroup(query) {
+    const q = String(query || '').trim().toLowerCase().replace(/\s+group$/, '');
+    if (!q || !coreView) return null;
+    const cGrp = (state.groups || []).find((g) => String(g.name || '').toLowerCase() === q || String(g.name || '').toLowerCase().includes(q));
+    if (cGrp) return { key: cGrp.id, label: cGrp.name };
+    const ringMap = { promises: 'promises', brain: 'brains', brains: 'brains', memory: 'memory', memories: 'memory', tools: 'tools', records: 'records', canvas: 'canvas', server: 'server' };
+    if (ringMap[q]) return { key: ringMap[q], label: q[0].toUpperCase() + q.slice(1) };
+    const subNode = coreView.nodes().find((n) => n && n.sub && String(n.sub).toLowerCase() === q);
+    if (subNode) return { key: subNode.sub, label: subNode.sub };
+    return null;
+  }
+  function coreOpenGroup(grp, verb) {
+    if (!grp) return '';
+    const nodes = coreView ? coreView.nodes().filter((n) => n && (n.ring === grp.key || n.sub === grp.key || ((state.objects.find((o) => { const sm = coreSysmap(); const rn = sm && smRt(sm).byId.get(n.id); return rn && o.id === rn.objId; }) || {}).groupId === grp.key))) : [];
+    const ids = nodes.map((n) => n.id);
+    if (coreView && ids.length) {
+      coreView.light(ids);
+      ids.slice(0, 3).forEach((nid) => coreView.point(nid, 7000));
+      coreView.flyTo(ids[0], 1.6);
+    }
+    coreCard('group:' + grp.key);
+    jarvisSpeak(`Highlighting group ${grp.label} with ${ids.length} nodes inside the Core.`);
+    return (verb && verb.toLowerCase().startsWith('open') ? 'Opened group ' : 'Showing group ') + grp.label;
+  }
+  // Saying a node's name: "open the sales tracker", "show me Tools", "where is Memory", "show system", "show account".
   const CORE_SAY = /^(open|go to|take me to|pull up|bring up|show(?: me)?|point (?:at|to)|where(?:'s| is))\s+(?:the\s+|my\s+|our\s+)?(.{2,80}?)[.!?]*$/i;
   function coreFind(query) {
     const q = String(query || '').trim().toLowerCase();
@@ -15944,12 +16385,27 @@ Combine it into one answer for the owner: what the team found, the one decision 
   }
   function coreSay(text) {
     if (!coreView || !coreWanted()) return '';
-    const m = CORE_SAY.exec(String(text || '').trim());
+    const raw = String(text || '').trim();
+    if (/^(?:show(?: me)?\s+)?(?:the\s+|my\s+)?(?:system(?:\s+status|\s+info|\s+telemetry|\s+health)?|ram|memory usage|storage|disk(?:\s+space)?|cpu|hardware)[.!?]*$/i.test(raw)) {
+      if (typeof coreOpenSpecial === 'function') return coreOpenSpecial('system');
+    }
+    if (/^(?:show(?: me)?\s+)?(?:the\s+|my\s+)?(?:account(?:\s+status|\s+info)?|profile|spend|usage|billing)[.!?]*$/i.test(raw)) {
+      if (typeof coreOpenSpecial === 'function') return coreOpenSpecial('account');
+    }
+    const m = CORE_SAY.exec(raw);
     if (!m) return '';
-    const n = coreFind(m[2]);
-    if (!n) return '';
+    const q = m[2].replace(/\s+on\s+canvas$/i, '').trim();
+    const wantsCanvas = /\s+on\s+canvas$/i.test(m[2]);
     const verb = m[1].toLowerCase();
-    if (/^(open|go to|take me to|pull up|bring up)$/.test(verb) && !String(n.id).startsWith('promise:') && !String(n.id).startsWith('conv:')) {
+    const n = coreFind(q);
+    if (!n) {
+      if (typeof coreFindGroup === 'function') {
+        const g = coreFindGroup(q);
+        if (g && typeof coreOpenGroup === 'function') return coreOpenGroup(g, verb);
+      }
+      return '';
+    }
+    if (wantsCanvas && !String(n.id).startsWith('promise:') && !String(n.id).startsWith('conv:')) {
       const sm = coreSysmap();
       const rn = sm && smRt(sm).byId.get(n.id);
       if (rn && (rn.objId || rn.appId || rn.storeId)) {
@@ -16050,6 +16506,284 @@ Combine it into one answer for the owner: what the team found, the one decision 
   if (typeof window !== 'undefined' && typeof setInterval === 'function' && typeof document !== 'undefined' && document.addEventListener) {
     const prTimer = setInterval(() => { if (document.getElementById('worldViewport')) promisesDue(); }, 30000);
     if (prTimer && prTimer.unref) prTimer.unref();
+  }
+
+  // ---- Persistent Floating Companion (JARVIS / Roamies form): shrinks seamlessly from Core & stays active in background ----
+  let jarvisCompanionActive = false, jarvisCompanionCollapsed = false, jarvisCompEl = null,
+    jarvisCompArc = null, compTypewriter = null, compTypedKey = '', compTypedDisplay = '',
+    jarvisScreenBusy = false, jarvisCompanionStatus = 'Standing by · Memory connected',
+    jarvisCompNote = '', compThreadRaf = 0;
+
+  function companionEnsureDom() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    if (jarvisCompEl && document.body.contains(jarvisCompEl)) return jarvisCompEl;
+    jarvisCompEl = document.createElement('aside');
+    jarvisCompEl.id = 'awJarvisCompanion';
+    jarvisCompEl.className = 'jarvis-companion hidden';
+    jarvisCompEl.setAttribute('role', 'region');
+    jarvisCompEl.setAttribute('aria-label', 'JARVIS Companion');
+    jarvisCompEl.innerHTML = `<div class="jarvis-comp-head" id="awCompDrag">
+        <span class="jarvis-comp-title"><i class="jarvis-comp-dot"></i><b>JARVIS Companion</b></span>
+        <span class="jarvis-comp-acts">
+          <button type="button" class="jarvis-comp-btn" id="awCompMinBtn" title="Shrink to floating orb" aria-label="Minimize" onclick="AssimilisWorld.companionCollapse()">–</button>
+          <button type="button" class="jarvis-comp-btn" title="Expand to full Core" aria-label="Expand to Core" onclick="AssimilisWorld.companionExpandCore()">⤢ Core</button>
+          <button type="button" class="jarvis-comp-btn" title="Close companion" aria-label="Close" onclick="AssimilisWorld.companionMode(false)">×</button>
+        </span>
+      </div>
+      <div class="jarvis-comp-stage-wrap">
+        <div class="jarvis-comp-orb" id="awCompArcStage" title="Click to toggle panel" onclick="if(document.getElementById('awJarvisCompanion').classList.contains('collapsed'))AssimilisWorld.companionCollapse()"></div>
+        <div class="jarvis-comp-meta">
+          <div class="jarvis-comp-state" id="awCompState">Idle · Background Live</div>
+          <div class="jarvis-comp-mem" id="awCompMem">Memory Vault synced</div>
+        </div>
+      </div>
+      <div class="jarvis-comp-body" id="awCompBody">
+        <div class="jarvis-comp-chart hidden" id="awCompChart"></div>
+        <div class="jarvis-comp-bubble" id="awCompBubble">Ready in the background. I keep memory &amp; desktop control connected while you work.</div>
+        <div class="jarvis-comp-bar">
+          <input type="text" class="jarvis-comp-input" id="awCompInput" placeholder="Ask JARVIS or command screen…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.companionAsk();}">
+          <button type="button" class="o-btn go jarvis-comp-send" onclick="AssimilisWorld.companionAsk()">Run</button>
+          <button type="button" class="o-btn jarvis-comp-stop" title="Stop speech" onclick="AssimilisWorld.vsJarvisStop()">■</button>
+        </div>
+      </div>`;
+    document.body.appendChild(jarvisCompEl);
+
+    // Draggable header / orb
+    const handle = document.getElementById('awCompDrag');
+    if (handle && typeof handle.addEventListener === 'function') {
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.target && e.target.closest && e.target.closest('button')) return;
+        const r = jarvisCompEl.getBoundingClientRect();
+        const ox = e.clientX - r.left, oy = e.clientY - r.top;
+        jarvisCompEl.style.right = 'auto';
+        jarvisCompEl.style.bottom = 'auto';
+        jarvisCompEl.style.left = r.left + 'px';
+        jarvisCompEl.style.top = r.top + 'px';
+        const move = (ev) => {
+          const nx = Math.max(8, Math.min(window.innerWidth - r.width - 8, ev.clientX - ox));
+          const ny = Math.max(8, Math.min(window.innerHeight - 60, ev.clientY - oy));
+          jarvisCompEl.style.left = nx + 'px';
+          jarvisCompEl.style.top = ny + 'px';
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      });
+    }
+
+    const stage = document.getElementById('awCompArcStage');
+    if (stage && window.AssimilisJarvis && window.AssimilisJarvis.mountArcReactor) {
+      jarvisCompArc = window.AssimilisJarvis.mountArcReactor(stage, {
+        size: 'mini',
+        theme: typeof coreThemePref === 'function' ? coreThemePref() : 'violet',
+      });
+    }
+    return jarvisCompEl;
+  }
+
+  function companionSyncOrb(now) {
+    if (!jarvisCompanionActive || !jarvisCompEl) return;
+    const st = jarvisScreenBusy ? 'thinking' : (now || orbStateNow());
+    if (jarvisCompArc) jarvisCompArc.setState(st);
+    const lbl = document.getElementById('awCompState');
+    if (lbl) {
+      const labelMap = { speaking: 'Speaking · Live Voice', thinking: 'Executing · Memory Synced', listening: 'Listening…', idle: 'Ready · Background Live' };
+      lbl.textContent = jarvisScreenBusy ? 'Desktop Screen Action…' : (jarvisCompanionStatus || labelMap[st] || 'Ready · Background Live');
+    }
+    jarvisCompEl.dataset.state = st;
+    const memEl = document.getElementById('awCompMem');
+    if (memEl) {
+      const totalMem = memStoresCache.reduce((a, s) => a + (Number(s.count) || 0), 0);
+      memEl.textContent = `Memory synced (${totalMem} items · ${memStoresCache.length} stores)`;
+    }
+  }
+
+  function companionRender() {
+    compThreadRaf = 0;
+    if (!jarvisCompanionActive) return;
+    const el = companionEnsureDom();
+    if (!el) return;
+    el.classList.remove('hidden');
+    el.classList.toggle('collapsed', !!jarvisCompanionCollapsed);
+    const minBtn = document.getElementById('awCompMinBtn');
+    if (minBtn) minBtn.textContent = jarvisCompanionCollapsed ? '+' : '–';
+    companionSyncOrb(orbStateNow());
+
+    const bubble = document.getElementById('awCompBubble');
+    const chartBox = document.getElementById('awCompChart');
+    if (!bubble) return;
+
+    if (jarvisCompNote) {
+      bubble.textContent = jarvisCompNote;
+      return;
+    }
+
+    const conv = activeConversation(false);
+    const msgs = ((conv && conv.messages) || []).filter((m) => m && m.role === 'assistant' && (corePlain(m.content) || m.streaming));
+    const last = msgs[msgs.length - 1];
+    if (!last) {
+      if (chartBox) chartBox.classList.add('hidden');
+      bubble.textContent = 'Standing by in the background. Your active conversation and Memory Vault stay connected.';
+      return;
+    }
+
+    const clean = corePlain(last.content);
+    const shown = clean.length > 260 ? '…' + clean.slice(-260) : clean;
+    const key = `${conv ? conv.id : 'c'}:${(conv.messages || []).indexOf(last)}`;
+
+    if (chartBox && clean) {
+      const items = typeof coreExtractChart === 'function' ? coreExtractChart(last.content) : null;
+      if (items && window.AssimilisJarvis && window.AssimilisJarvis.renderBarChart) {
+        chartBox.classList.remove('hidden');
+        window.AssimilisJarvis.renderBarChart(chartBox, { title: 'Live Metrics', items: items.slice(0, 3) });
+      } else chartBox.classList.add('hidden');
+    }
+
+    if (compTypedKey !== key) {
+      compTypedKey = key;
+      compTypedDisplay = '';
+      if (compTypewriter) compTypewriter.stop();
+      if (window.AssimilisJarvis && window.AssimilisJarvis.createTypewriter) {
+        compTypewriter = window.AssimilisJarvis.createTypewriter({
+          cps: (jarvisSpeechEngine && jarvisSpeechEngine()) ? jarvisSpeechEngine().cps() : 28,
+          onStep(txt) {
+            compTypedDisplay = txt;
+            const b = document.getElementById('awCompBubble');
+            if (b && !jarvisCompNote) b.textContent = txt;
+          },
+        });
+      } else compTypewriter = null;
+    }
+    if (compTypewriter && shown) compTypewriter.setTarget(shown, false);
+    else bubble.textContent = shown || 'Thinking…';
+  }
+
+  function companionThreadSoon() {
+    if (!jarvisCompanionActive || compThreadRaf) return;
+    compThreadRaf = (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(companionRender);
+  }
+
+  async function dispatchScreenControl(task) {
+    const cleanTask = String(task || '').trim();
+    if (!cleanTask) return '';
+    jarvisScreenBusy = true;
+    jarvisCompanionStatus = 'Desktop Screen Control · Dispatching';
+    jarvisCompNote = `Preparing screen control: "${cleanTask}"`;
+    companionRender();
+
+    // 1) Embedded desktop host bridge if available
+    try {
+      if (typeof window !== 'undefined' && window.assimilisDesktop && typeof window.assimilisDesktop.ask === 'function') {
+        const res = await window.assimilisDesktop.ask(cleanTask);
+        jarvisScreenBusy = false;
+        jarvisCompanionStatus = 'Desktop Host Active';
+        jarvisCompNote = (res && res.reply) ? String(res.reply) : `Executed on desktop: ${cleanTask}`;
+        jarvisSpeak(jarvisCompNote);
+        companionRender();
+        return jarvisCompNote;
+      }
+    } catch (_) {}
+
+    // 2) Linked Desktop device over /api/device-link
+    try {
+      if (!settingsDevices || !Array.isArray(settingsDevices.devices) || !settingsDevices.devices.length) {
+        await loadDevices().catch(() => {});
+      }
+      const devs = (settingsDevices && settingsDevices.devices) || [];
+      const online = devs.find((d) => d && d.online && !/android|ios|phone/i.test(String(d.platform || ''))) || devs.find((d) => d && d.online);
+      if (online) {
+        const res = await assimilisApi('/api/device-link', { op: 'send', from: 'world', to: online.id, kind: 'ask', payload: { text: cleanTask } });
+        jarvisScreenBusy = false;
+        jarvisCompanionStatus = `Controlling ${online.name || 'Desktop'}`;
+        jarvisCompNote = res && res.message && res.message.state === 'done'
+          ? `Done on ${online.name || 'desktop'}: ${cleanTask}`
+          : `Dispatched to ${online.name || 'desktop'}: "${cleanTask}". Watching status in background.`;
+        jarvisSpeak(jarvisCompNote);
+        companionRender();
+        return jarvisCompNote;
+      }
+    } catch (_) {}
+
+    // 3) Fallback: route into connected active conversation so cloud brain & memory still assist continuously
+    jarvisScreenBusy = false;
+    jarvisCompanionStatus = 'Connected Brain · Background Live';
+    jarvisCompNote = '';
+    const conv = activeConversation(true);
+    companionRender();
+    const promptMsg = `[Companion Screen Task] ${cleanTask}\n\n(Note: If no remote Assimilis Desktop device is currently paired/online, tell the user briefly how to pair it or handle any web/API actions you can perform directly right now.)`;
+    jarvisSpeak(`Working on ${cleanTask} via your connected Assimilis brain.`);
+    await sendAiBrainMessage(conv.id, promptMsg);
+    return 'Sent to connected brain';
+  }
+
+  function companionMode(on, initialTask) {
+    const enable = on == null ? !jarvisCompanionActive : Boolean(on);
+    if (!enable) {
+      jarvisCompanionActive = false;
+      jarvisScreenBusy = false;
+      jarvisCompNote = '';
+      if (compTypewriter) compTypewriter.stop();
+      if (jarvisCompArc) jarvisCompArc.pause();
+      if (jarvisCompEl) jarvisCompEl.classList.add('hidden');
+      return false;
+    }
+
+    const fromCore = coreWanted();
+    if (fromCore && coreEl) {
+      coreEl.classList.add('shrinking-to-companion');
+      setTimeout(() => {
+        if (coreEl) coreEl.classList.remove('shrinking-to-companion');
+        if (coreWanted()) depthGo('canvas');
+      }, 240);
+    }
+
+    jarvisCompanionActive = true;
+    jarvisCompanionCollapsed = false;
+    jarvisCompNote = '';
+    jarvisCompanionStatus = initialTask ? 'Screen Control Active' : 'Standing by · Background Live';
+    const el = companionEnsureDom();
+    if (el) {
+      el.classList.remove('hidden', 'collapsed');
+      el.classList.add('entering');
+      setTimeout(() => el.classList.remove('entering'), 320);
+    }
+    if (jarvisCompArc) {
+      jarvisCompArc.setTheme(typeof coreThemePref === 'function' ? coreThemePref() : 'violet');
+      jarvisCompArc.start();
+    }
+    coreRefresh(false);
+    companionRender();
+
+    if (initialTask) {
+      dispatchScreenControl(initialTask);
+    } else {
+      jarvisSpeak('Companion form online. Running continuously in the background with your memory synced.');
+    }
+    return true;
+  }
+
+  function maybeHandleCompanionCommand(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    if (/^(?:expand(?:\s+to)?\s+core|back\s+to\s+(?:the\s+)?core|open(?:\s+the)?\s+core|full\s+core)[.!?]*$/i.test(t)) {
+      companionMode(false);
+      depthGo('brain');
+      return 'Expanded to JARVIS Core';
+    }
+    if (/^(?:close|hide|exit|stop)\s+(?:companion|roamies(?:\s+mode)?)[.!?]*$/i.test(t)) {
+      companionMode(false);
+      return 'Companion closed';
+    }
+    const m = /^(?:control(?:\s+my|\s+the)?\s+screen|use(?:\s+the)?\s+computer|take\s+over(?:\s+the)?\s+screen|shrink(?:\s+to)?\s+(?:companion|roamies)|(?:enter|open|start|activate)\s+(?:companion|roamies)(?:\s+mode)?|companion(?:\s+mode)?|roamies(?:\s+mode)?)(?:\s*(?:to|and|:|-|,)\s*(.+))?[.!?]*$/i.exec(t);
+    if (m) {
+      const task = m[1] ? m[1].trim() : '';
+      companionMode(true, task);
+      return task ? `Companion executing: ${task}` : 'Switched to Companion mode (background active)';
+    }
+    return '';
   }
 
   // Every few seconds: redraw the galaxy if the canvas changed; check the server every 15 seconds.
@@ -20455,6 +21189,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
   function updateAiBrainDom(aiObj) {
     if (coreView && aiObj && aiObj.isConversation) coreThreadSoon();
+    if (typeof companionThreadSoon === 'function' && aiObj && aiObj.isConversation) companionThreadSoon();
     const sessEl = document.getElementById('ai-sess-' + aiObj.id);
     if (sessEl) {
       sessEl.innerHTML = aiObj.sessionId ? '<span class="o-live"></span>' + escHtml(aiObj.sessionId.slice(0, 14)) : 'Assimilis Agent';
@@ -24438,8 +25173,55 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (field === 'vsTab' && VS_TABS.some(([t]) => t === v)) { o.vsTab = v; if (v === 'voices') vsVoicesLoad(o); }
       else if (field === 'vsProfile') { o.vsProfile = v; if (v !== 'new') o.vsVoicePick = ''; vsVoicesLoad(o); }
       else if (field === 'vsOpen') o.vsOpen = v;
+      else if (field === 'vsFishOpen') o.vsFishOpen = !!v;
       else return;
       o.vsError = ''; refreshObjectBody(objId); saveWorld();
+    },
+    async vsJarvisActivate(objId) {
+      const o = getObject(objId); if (!o) return;
+      const r = await vsCall(o, { op: 'jarvis_preset' }, 'JARVIS voice profile activated (en-GB-RyanNeural)');
+      if (r && r.profile) jarvisSpeak('JARVIS voice calibration complete. Ready at your service, sir.', { profile: r.profile.id, voice: r.profile.voice, rate: r.profile.rate, pitch: r.profile.pitch });
+    },
+    vsJarvisAutoToggle(objId) {
+      const on = !jarvisVoiceOn();
+      try { localStorage.setItem('assimilis-jarvis-voice', on ? 'on' : 'off'); } catch (_) {}
+      refreshObjectBody(objId);
+      if (typeof coreTopSync === 'function') coreTopSync();
+      toast(on ? 'JARVIS auto-speak enabled' : 'JARVIS auto-speak muted');
+    },
+    vsJarvisEngine(objId, eng) {
+      const next = ['auto', 'edge', 'fish'].includes(eng) ? eng : 'auto';
+      try { localStorage.setItem('assimilis-jarvis-engine', next); } catch (_) {}
+      refreshObjectBody(objId);
+    },
+    async vsSaveFish(objId) {
+      const o = getObject(objId); if (!o) return;
+      const keyEl = document.getElementById(`vs-j-fkey-${objId}`);
+      const voiceEl = document.getElementById(`vs-j-fvoice-${objId}`);
+      const payload = { op: 'fish_config', voice: voiceEl ? voiceEl.value.trim() : '' };
+      if (keyEl && keyEl.value.trim()) payload.api_key = keyEl.value.trim();
+      const r = await vsCall(o, payload, 'Fish Audio configuration saved');
+      if (r) { o.vsFishOpen = false; refreshObjectBody(objId); saveWorld(); }
+    },
+    async vsClearFish(objId) {
+      const o = getObject(objId); if (!o) return;
+      await vsCall(o, { op: 'fish_config', clear: true }, 'Fish Audio key removed');
+    },
+    vsJarvisSpeak(objId) {
+      const o = getObject(objId);
+      const sayEl = document.getElementById(`vs-j-say-${objId}`);
+      const moodEl = document.getElementById(`vs-j-mood-${objId}`);
+      const raw = sayEl ? sayEl.value.trim() : '';
+      if (!raw) { toast('Type something for JARVIS to speak'); return; }
+      if (o) { o.vsSayText = raw; saveWorld(); }
+      const cue = moodEl && moodEl.value ? moodEl.value + ' ' : '';
+      jarvisSpeak(cue + raw);
+    },
+    vsJarvisStop() {
+      const eng = jarvisSpeechEngine();
+      if (eng) eng.stop();
+      if (typeof window !== 'undefined' && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+      orbSpeak(false);
     },
     vsFilter(objId, key, v) {
       const o = getObject(objId); if (!o || !['q', 'lang', 'gender', 'fav'].includes(key)) return;
@@ -25457,6 +26239,58 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       coreView.pull(id, () => AssimilisWorld.sysmapAct(sm.id, nodeId));
     },
     coreSay(text) { return coreSay(text); },
+    coreNarrateCard(id) { return coreNarrateCard(id); },
+    coreRefreshNow() { coreRefresh(true); flashCommandHint('Telemetry refreshed'); },
+    focusGroupOnCanvas(gid) {
+      if (coreWanted()) depthGo('canvas');
+      const grp = (state.groups || []).find((g) => g.id === gid);
+      const members = state.objects.filter((o) => o && o.groupId === gid);
+      if (members.length) setTimeout(() => flyToObject(members[0].id), 140);
+      if (grp) toast('Showing group ' + grp.name);
+    },
+    async openPluginFromCore(pluginId) {
+      const pid = String(pluginId || 'voicestudio');
+      await loadPlugins().catch(() => {});
+      const o = spawnPlugin(pid, { quiet: true });
+      if (!o) { depthGo('canvas'); return; }
+      if (maximizedObjId && maximizedObjId !== o.id) syncActiveInputToState(maximizedObjId);
+      maximizedSide = false;
+      maximizedObjId = o.id;
+      renderAllObjects();
+      depthSync();
+      saveWorld();
+    },
+    companionMode(on, task) { return companionMode(on, task); },
+    companionCollapse() {
+      jarvisCompanionCollapsed = !jarvisCompanionCollapsed;
+      companionRender();
+      return jarvisCompanionCollapsed;
+    },
+    companionExpandCore() {
+      companionMode(false);
+      return depthGo('brain');
+    },
+    companionAsk() {
+      const inp = document.getElementById('awCompInput');
+      const text = inp ? inp.value.trim() : '';
+      if (!text) return;
+      if (inp) inp.value = '';
+      jarvisCompNote = '';
+      if (/^(?:control(?:\s+my|\s+the)?\s+screen|use(?:\s+the)?\s+computer|take\s+over(?:\s+the)?\s+screen|click|type|open\s+app)/i.test(text)) {
+        dispatchScreenControl(text);
+        return;
+      }
+      const handled = maybeHandleCompanionCommand(text) || runLocalCommand(text);
+      if (handled) {
+        jarvisCompNote = String(handled);
+        jarvisSpeak(jarvisCompNote);
+        companionRender();
+        return;
+      }
+      const conv = activeConversation(true);
+      promisesScan(text, conv.id);
+      sendAiBrainMessage(conv.id, text);
+    },
     coreStats() { return coreView ? coreView.stats() : null; },
     coreView() { return coreView; },
     promiseAct(id, op) { return promiseAct(id, op); },
