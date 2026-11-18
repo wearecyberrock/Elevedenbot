@@ -3,7 +3,8 @@
 # a private Python 3.14 (python-build-standalone, through uv), the World server (webui) and the Hermes agent
 # (eden-agent) with their dependencies. The same code as the VPS; the desktop starts it on 127.0.0.1.
 #   bash scripts/build-runtime.sh [out-dir]      (default: runtime/ next to this app)
-# Needs: uv, rsync or cp, network for pip. Works on Linux, macOS and Windows (Git Bash on the CI runner).
+# It also carries Open Higgsfield's own app as a small Node server (step 3b), run by the desktop app's own Node.
+# Needs: uv, rsync or cp, network for pip; node and npm for step 3b. Works on Linux, macOS and Windows (Git Bash on the CI runner).
 set -euo pipefail
 
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -42,6 +43,35 @@ copy_tree "$REPO/webui" "$OUT/webui" --exclude='./tests' --exclude='./docs' --ex
 copy_tree "$AGENT_SRC" "$OUT/hermes" --exclude='./tests' --exclude='./contributors' --exclude='./website' --exclude='./docs' --exclude='./.venv' --exclude='./venv'
 find "$OUT/python" -type d -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null || true
 find "$OUT/python" -type d \( -name 'tests' -o -name 'test' \) -path '*site-packages*' -prune -exec rm -rf {} + 2>/dev/null || true
+
+# 3b. Open Higgsfield's own app (components/open-higgsfield, a Next.js app), built as a self-contained server that the
+#     desktop app starts beside the World's, so its real screen works on this computer with no server elsewhere
+#     (components/open-higgsfield/ASSIMILIS.md). Needs node and npm, and the npm registry for the app's own packages.
+#       ASSIMILIS_SKIP_OPEN_HIGGSFIELD=1         leave it out (the card then shows the Assimilis studio only)
+#       ASSIMILIS_OPEN_HIGGSFIELD_BUILD=<dir>    build in a copy that already has its packages installed
+if [ "${ASSIMILIS_SKIP_OPEN_HIGGSFIELD:-}" != "1" ]; then
+  OHF_BUILD="${ASSIMILIS_OPEN_HIGGSFIELD_BUILD:-}"
+  if [ -z "$OHF_BUILD" ]; then
+    OHF_BUILD="$(mktemp -d)/open-higgsfield"
+    copy_tree "$REPO/components/open-higgsfield" "$OHF_BUILD"
+    (cd "$OHF_BUILD" && npm install --no-audit --no-fund --loglevel=error)
+  fi
+  # The one change to the copy: its address under the World's, and a server that carries what it needs.
+  cat > "$OHF_BUILD/next.config.ts" <<'CONFIG'
+import type { NextConfig } from "next";
+
+// Written by components/assimilis-desktop/scripts/build-runtime.sh: Assimilis serves this app at /higgsfield.
+const nextConfig: NextConfig = { basePath: "/higgsfield", output: "standalone" };
+
+export default nextConfig;
+CONFIG
+  (cd "$OHF_BUILD" && rm -rf .next && NEXT_TELEMETRY_DISABLED=1 node node_modules/next/dist/bin/next build >/dev/null)
+  rm -rf "$OUT/open-higgsfield"; mkdir -p "$OUT/open-higgsfield/.next"
+  cp -a "$OHF_BUILD/.next/standalone/." "$OUT/open-higgsfield/"
+  cp -a "$OHF_BUILD/.next/static" "$OUT/open-higgsfield/.next/static"
+  if [ -d "$OHF_BUILD/public" ]; then cp -a "$OHF_BUILD/public" "$OUT/open-higgsfield/public"; fi
+  test -f "$OUT/open-higgsfield/server.js" && echo "open-higgsfield ok"
+fi
 
 # 4. Prove it starts: import the agent from the bundle.
 (cd "$OUT/hermes" && "$PY" -c "import sys; sys.path.insert(0, '.'); import run_agent; print('runtime ok')")

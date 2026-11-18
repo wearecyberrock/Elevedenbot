@@ -175,3 +175,30 @@ test('the helper is called Assimilis, never Jarvis, wherever a person can see it
   for (const m of src.matchAll(/(?:label|caption): '([^']*)'/g)) assert.ok(!/jarvis/i.test(m[1]), m[1]);
   assert.ok(!/'Jarvis here/.test(src));
 });
+
+// Open Higgsfield's own app, carried by the runtime and started beside the World's server (lib/localserver.js).
+test('the runtime can carry Open Higgsfield, and each server gets only what it needs', () => {
+  const localServer = require('../lib/localserver.js');
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-rt-'));
+  assert.equal(localServer.higgsfieldAvailable(dir), false);
+  fs.mkdirSync(localServer.higgsfieldDir(dir), { recursive: true });
+  fs.writeFileSync(path.join(localServer.higgsfieldDir(dir), 'server.js'), '');
+  assert.equal(localServer.higgsfieldAvailable(dir), true);
+  const base = { PATH: '/usr/bin', NODE_OPTIONS: '--inspect', OPEN_HIGGSFIELD_READ_WRITE_TOKEN: 'x', ASSIMILIS_OPEN_HIGGSFIELD_PROXY: '1' };
+  const app = localServer.higgsfieldEnv(base, 8942, 8941);
+  assert.equal(app.ELECTRON_RUN_AS_NODE, '1');
+  assert.equal(app.HOSTNAME, '127.0.0.1');
+  assert.equal(app.PORT, '8942');
+  assert.equal(app.HF_API_BASE_URL, 'http://127.0.0.1:8941/api/public/higgsfield');   // its runs go to the World here
+  assert.equal(app.NODE_OPTIONS, undefined);
+  assert.equal(app.OPEN_HIGGSFIELD_READ_WRITE_TOKEN, undefined);
+  const withApp = localServer.serverEnv(base, dir, '/data', 8941, 'darwin', 8942);
+  assert.equal(withApp.ASSIMILIS_OPEN_HIGGSFIELD_PORT, '8942');
+  assert.equal(withApp.ASSIMILIS_OPEN_HIGGSFIELD_PROXY, '1');
+  assert.equal(withApp.ASSIMILIS_WORLD_PUBLIC_BASE, '/');
+  const without = localServer.serverEnv(base, dir, '/data', 8941, 'darwin', 0);
+  assert.equal(without.ASSIMILIS_OPEN_HIGGSFIELD_PROXY, undefined);   // never inherited from the shell
+  assert.equal(without.ASSIMILIS_OPEN_HIGGSFIELD_PORT, undefined);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
