@@ -594,7 +594,7 @@
   // to right); never on another card or a screen mark.
   let winRect = null;
   function place(w, h, part, strict = false) {
-    const S = scr(), top = S[1] + 12, bot = S[3] - 64; // room for the caption
+    const S = scr(), top = Math.max(S[1] + 12, 58), bot = S[3] - 64; // room for top bar and caption
     // Cards keep a small gap from each other (their boxes already include the shadow), marks a bigger one. A card
     // that's fading out is no longer in the way.
     const panel = R.panel?.rect, up = marks.filter((m) => m.alive && m.card && !m.leaving);
@@ -635,6 +635,7 @@
     const full = h;
     h = Math.min(full, maxCardH());
     const [x, y] = roomFor(w, h, m.part), bar = o.bar === false ? 0 : 26;
+    const gen0 = G.gen;
     const c = add({ z: 2, part: m.part, card: true, kind: m.kind, cw: 0, ch: 0, p: 0, done: 0, w, h, sy: 0, scrollMax: Math.max(0, full - h), color: tone(m.tone), live: o.live, box: () => [x - 4, y - 4, w + 8, h + 14],
       draw(b, l, t) {
         if (this.cw < 4) return;
@@ -665,9 +666,13 @@
         return [...more, ...out, { rect: [x, y, w, h], kind: 'card', part: m.part }];
       },
     });
-    await fly(x, y); sfx('expand');
+    await fly(x, y);
+    if (gen0 !== G.gen) { c.leaving = true; c.alive = false; touch(); try { R.ink?.onChange?.('remove'); } catch (_) {} return c; }
+    sfx('expand');
     await tween(0.45, (u) => { const e = ease(u); c.cw = w * e; c.ch = h * e; penApi()?.set?.(x + c.cw, y + c.ch); });
+    if (gen0 !== G.gen) { c.leaving = true; c.alive = false; touch(); try { R.ink?.onChange?.('remove'); } catch (_) {} return c; }
     c.p = 1; c.done = now(); touch(1.5); syncClearAll();
+    try { R.ink?.onChange?.('ready', c); } catch (_) {}
     if (m.tie?.rect) { const T = locRect(m.tie.rect), C = [x, y, w, h], tc = [T[0] + T[2] / 2, T[1] + T[3] / 2]; await arrow(m.part, edgeToward(T, [x + w / 2, y + h / 2], 6), edgeToward(C, tc, 6), { bend: -0.2, screen: false }); }
     return c;
   }
@@ -1750,7 +1755,16 @@
       touch();
     }
   }
-  const fadeOut = async (ms, sec = 0.35) => { ms.forEach((m) => (m.leaving = true)); syncClearAll(); await tween(sec, (u) => ms.forEach((m) => (m.alpha = Math.min(m.alpha, 1 - u)))); ms.forEach((m) => (m.alive = false)); touch(); syncClearAll(); };
+  const fadeOut = async (ms, sec = 0.35) => {
+    ms.forEach((m) => (m.leaving = true));
+    syncClearAll();
+    try { R.ink?.onChange?.('leaving'); } catch (_) {}
+    await tween(sec, (u) => ms.forEach((m) => (m.alpha = Math.min(m.alpha, 1 - u))));
+    ms.forEach((m) => (m.alive = false));
+    touch();
+    syncClearAll();
+    try { R.ink?.onChange?.('remove'); } catch (_) {}
+  };
   // Clear all: once two or more cards are open, one chip at the bottom clears the whole drawing (no closing them one
   // by one). It sits just above where the caption shows.
   let clearAll = null;
@@ -2168,10 +2182,13 @@
       const seen = new Set(), out = [];
       for (const m of marks) {
         if (!m.alive || !m.card || m.leaving) continue;
+        if ((m.alpha != null && m.alpha < 0.25) || (m.cw != null && m.cw < 16) || (m.ch != null && m.ch < 16)) continue;
+        const b = markBox(m);
+        if (!b || b[2] < 16 || b[3] < 16) continue;
         const key = m.part || m.kind || m.born;
         if (seen.has(key)) continue;
         seen.add(key);
-        out.push({ id: m.part || `ink-${out.length}`, kind: m.kind || 'card', box: markBox(m) });
+        out.push({ id: m.part || `ink-${out.length}`, kind: m.kind || 'card', box: b });
       }
       return out;
     },

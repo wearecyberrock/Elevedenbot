@@ -269,7 +269,9 @@
     let s = String(text ?? '');
     if (TABLE_DIVIDER.test(s)) return '';
     s = s
-      .replace(/<(?:think|canvas_mutate|CANVAS_MUTATE|desktop_actions)>[\s\S]*?<\/(?:think|canvas_mutate|CANVAS_MUTATE|desktop_actions)>/gi, ' ')
+      .replace(/<(?:think|canvas_mutate|CANVAS_MUTATE|desktop_actions)>[\s\S]*?(?:<\/(?:think|canvas_mutate|CANVAS_MUTATE|desktop_actions)>|$)/gi, ' ')
+      .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+      .replace(/~~~[\s\S]*?(?:~~~|$)/g, ' ')
       .replace(/MEDIA:\S+/g, ' ')
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/^\s*#{1,6}\s+/gm, '')
@@ -281,7 +283,8 @@
         const m = u.match(/[.,!?;:)>]*$/);
         return m ? m[0].replace(/>/g, '') : '';
       })
-      .replace(/`([^`]*)`/g, (_, c) => (c.length > 48 || /[/\\{}();=<>]/.test(c) ? '' : c))
+      .replace(/`([^`]*)`/g, (_, c) => (c.length > 48 || /[/\\{}();=<>[\]$|&~^]/.test(c) || /^\s*(?:cd|bash|sh|python3?|node|npm|git|pytest|curl|grep|sed|awk)\b/i.test(c) ? '' : c))
+      .replace(/\[\\s\\S\]\??/g, ' ')
       .replace(/(\*\*|__|\*|~~)(?=\S)([^*~]*?\S)\1/g, '$2')
       .replace(/(?:^|\s)(?:~|\/)?(?:[\w.-]+\/){2,}[\w-]*(?:\.\w+)*/g, ' ')
       .replace(/\[([^\]]{1,40})\]/g, (m, inner, at, all) => (IS_CUE.test(m) || (LOOSE.test(m) && SENTENCE_START.test(all.slice(0, at))) ? m.toLowerCase() : inner))
@@ -316,6 +319,28 @@
     drain(all) {
       for (;;) {
         if (!this.buf) return;
+        if (this.fence) {
+          const closeIdx = this.buf.search(/```|~~~/);
+          if (closeIdx < 0) {
+            if (all) { this.buf = ''; this.fence = false; this.skip = false; }
+            else if (this.buf.length > 2) this.buf = this.buf.slice(-2);
+            return;
+          }
+          const afterFence = this.buf.slice(closeIdx + 3);
+          const nlAfter = afterFence.indexOf('\n');
+          this.buf = nlAfter >= 0 ? afterFence.slice(nlAfter + 1) : afterFence;
+          this.fence = false;
+          this.skip = false;
+          this.atLineStart = true;
+          continue;
+        }
+        const inlineFence = this.buf.search(/```|~~~/);
+        const firstNl = this.buf.indexOf('\n');
+        if (inlineFence > 0 && (firstNl < 0 || inlineFence < firstNl)) {
+          this.out(this.buf.slice(0, inlineFence));
+          this.buf = this.buf.slice(inlineFence);
+          this.atLineStart = true;
+        }
         if (this.atLineStart) {
           const nl = this.buf.indexOf('\n');
           const head = (nl < 0 ? this.buf : this.buf.slice(0, nl)).trimStart();
@@ -323,8 +348,20 @@
           const maybeFence = head && ('```'.startsWith(head.slice(0, 3)) || '~~~'.startsWith(head.slice(0, 3)) || '---'.startsWith(head.slice(0, 3)));
           if (nl < 0 && !all && (maybeSources || (head.length < 4 && (maybeFence || !/[A-Za-z0-9]/.test(head))))) return;
           this.atLineStart = false;
-          if (/^```|^~~~/.test(head)) { this.fence = !this.fence; this.skip = true; }
-          else this.skip = this.fence || SCREEN_ONLY.test(head) || TABLE_DIVIDER.test(head);
+          if (/^```|^~~~/.test(head)) {
+            const restOnLine = head.slice(3);
+            const closingOnSameLine = restOnLine.search(/```|~~~/);
+            if (closingOnSameLine >= 0) {
+              this.skip = true;
+            } else {
+              this.fence = true;
+              this.buf = nl < 0 ? '' : this.buf.slice(nl + 1);
+              this.atLineStart = true;
+              continue;
+            }
+          } else {
+            this.skip = this.fence || SCREEN_ONLY.test(head) || TABLE_DIVIDER.test(head);
+          }
         }
         const nl = this.buf.indexOf('\n');
         if (this.skip) {
@@ -449,6 +486,7 @@
     const doc = typeof document !== 'undefined' ? document : null;
     let ac = null, out = null, meter = null, buf = null, lv = 0, meterRaf = 0;
     let currentEl = null, activeSources = [], endAt = 0, rate = 18, secs = 0, runSeq = 0;
+    let busySynthCount = 0, streamSpeakerActive = 0;
     let lastBeatAt = 0, recentBeats = [];
     const listeners = {
       onBeat: typeof opts.onBeat === 'function' ? opts.onBeat : () => {},
@@ -520,10 +558,16 @@
       return ac;
     }
 
+    const localAudioPlaying = () => Boolean(
+      (activeSources.length && ac && ac.currentTime < endAt + 0.06)
+      || (currentEl && !currentEl.paused && !currentEl.ended)
+      || (win && win.speechSynthesis && win.speechSynthesis.speaking)
+    );
+
     function level() {
       const vo = getVo();
       if (vo && vo.playing()) return (lv = vo.level());
-      if (!meter || !buf || (!playing())) return (lv = 0);
+      if (!meter || !buf || !localAudioPlaying()) return (lv = 0);
       meter.getFloatTimeDomainData(buf);
       let sum = 0;
       for (let i = 0; i < buf.length; i += 1) sum += buf[i] * buf[i];
@@ -541,23 +585,26 @@
           return;
         }
         const rms = level();
-        listeners.onBeat(rms > 0.04 ? rms : 0.14);
+        if (localAudioPlaying() || (getVo() && getVo().playing())) {
+          listeners.onBeat(rms > 0.04 ? rms : 0.14);
+        }
         if (win && win.requestAnimationFrame) meterRaf = win.requestAnimationFrame(tick);
       };
       if (win && win.requestAnimationFrame) meterRaf = win.requestAnimationFrame(tick);
     }
 
     function playing() {
+      if (busySynthCount > 0 || streamSpeakerActive > 0) return true;
       const vo = getVo();
       if (vo && vo.playing()) return true;
-      if (activeSources.length && ac && ac.currentTime < endAt + 0.06) return true;
-      if (currentEl && !currentEl.paused && !currentEl.ended) return true;
-      if (win && win.speechSynthesis && win.speechSynthesis.speaking) return true;
+      if (localAudioPlaying()) return true;
       return false;
     }
 
     function stop() {
       runSeq += 1;
+      busySynthCount = 0;
+      streamSpeakerActive = 0;
       if (meterRaf && win && win.cancelAnimationFrame) { win.cancelAnimationFrame(meterRaf); meterRaf = 0; }
       const vo = getVo();
       if (vo) { try { vo.stop(); } catch (_) {} }
@@ -780,96 +827,101 @@
       if (Date.now() < serverVoiceDownUntil) {
         return { kind: 'browser', text: stripCues(part), plainLen: stripCues(part).length };
       }
+      busySynthCount += 1;
       try {
-        const res = await fetch(apiUrl('/api/world/voice'), fetchOpts({
-          op: wantPcm ? 'speak_pcm' : 'speak',
-          text: forServer,
-          engine: rc.engine,
-          persona: rc.persona,
-          profile: rc.profile,
-          voice: rc.voice,
-          fish_voice: rc.fishVoice,
-          fish_model: rc.fishModel,
-          rate: rc.rate,
-          pitch: rc.pitch,
-          prefer_fish: rc.preferFish,
-          format: wantPcm ? 'pcm' : 'mp3',
-        }, signal));
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.pcm_b64) {
-            return cachePut(cacheKey, {
-              kind: 'pcm',
-              pcm_b64: data.pcm_b64,
-              rate: data.rate || 44100,
-              engine: data.engine || 'fish',
-              model: data.model,
-              voice: data.voice || rc.fishVoice,
-              text: forServer,
-              plainLen: stripCues(forServer).length || forServer.length,
-            });
-          }
-          if (data && data.audio_b64) {
-            return cachePut(cacheKey, {
-              kind: 'bytes',
-              bytes: b64ToBytes(data.audio_b64),
-              mime: data.mime || 'audio/mpeg',
-              engine: data.engine,
-              voice: data.voice,
-              text: forServer,
-              plainLen: stripCues(forServer).length || forServer.length,
-            });
-          }
-        }
-      } catch (err) {
-        if (err && err.name === 'AbortError') return { aborted: true };
-      }
-      if (signal && signal.aborted) return { aborted: true };
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        if (signal && signal.aborted) return { aborted: true };
         try {
-          const ttsRes = await fetch(apiUrl('/api/tts'), fetchOpts({
-            text: rc.keepCues ? part : stripCues(part),
+          const res = await fetch(apiUrl('/api/world/voice'), fetchOpts({
+            op: wantPcm ? 'speak_pcm' : 'speak',
+            text: forServer,
+            engine: rc.engine,
+            persona: rc.persona,
+            profile: rc.profile,
             voice: rc.voice,
             fish_voice: rc.fishVoice,
-            persona: rc.persona,
-            model: rc.fishModel,
-            engine: rc.engine === 'fish' || (rc.engine === 'auto' && rc.preferFish) ? 'fish' : 'edge',
+            fish_model: rc.fishModel,
+            rate: rc.rate,
+            pitch: rc.pitch,
+            prefer_fish: rc.preferFish,
             format: wantPcm ? 'pcm' : 'mp3',
           }, signal));
-          if (ttsRes.status === 429 && attempt === 0) {
-            await new Promise((r) => setTimeout(r, 2100));
-            continue;
-          }
-          if (ttsRes.ok) {
-            const ct = (ttsRes.headers && ttsRes.headers.get('content-type')) || '';
-            const ab = await ttsRes.arrayBuffer();
-            if (ab && ab.byteLength > 0) {
-              if (ct.includes('audio/pcm') && vo) {
-                const u8 = new Uint8Array(ab);
-                let bin = '';
-                for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
-                return cachePut(cacheKey, {
-                  kind: 'pcm', pcm_b64: btoa(bin), rate: 44100,
-                  engine: 'fish', voice: rc.fishVoice, text: forServer,
-                  plainLen: stripCues(forServer).length || forServer.length,
-                });
-              }
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.pcm_b64) {
               return cachePut(cacheKey, {
-                kind: 'bytes', bytes: ab, mime: 'audio/mpeg',
-                engine: 'tts', voice: rc.voice, text: forServer,
+                kind: 'pcm',
+                pcm_b64: data.pcm_b64,
+                rate: data.rate || 44100,
+                engine: data.engine || 'fish',
+                model: data.model,
+                voice: data.voice || rc.fishVoice,
+                text: forServer,
+                plainLen: stripCues(forServer).length || forServer.length,
+              });
+            }
+            if (data && data.audio_b64) {
+              return cachePut(cacheKey, {
+                kind: 'bytes',
+                bytes: b64ToBytes(data.audio_b64),
+                mime: data.mime || 'audio/mpeg',
+                engine: data.engine,
+                voice: data.voice,
+                text: forServer,
                 plainLen: stripCues(forServer).length || forServer.length,
               });
             }
           }
-          break;
         } catch (err) {
           if (err && err.name === 'AbortError') return { aborted: true };
-          break;
         }
+        if (signal && signal.aborted) return { aborted: true };
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          if (signal && signal.aborted) return { aborted: true };
+          try {
+            const ttsRes = await fetch(apiUrl('/api/tts'), fetchOpts({
+              text: rc.keepCues ? part : stripCues(part),
+              voice: rc.voice,
+              fish_voice: rc.fishVoice,
+              persona: rc.persona,
+              model: rc.fishModel,
+              engine: rc.engine === 'fish' || (rc.engine === 'auto' && rc.preferFish) ? 'fish' : 'edge',
+              format: wantPcm ? 'pcm' : 'mp3',
+            }, signal));
+            if (ttsRes.status === 429 && attempt === 0) {
+              await new Promise((r) => setTimeout(r, 2100));
+              continue;
+            }
+            if (ttsRes.ok) {
+              const ct = (ttsRes.headers && ttsRes.headers.get('content-type')) || '';
+              const ab = await ttsRes.arrayBuffer();
+              if (ab && ab.byteLength > 0) {
+                if (ct.includes('audio/pcm') && vo) {
+                  const u8 = new Uint8Array(ab);
+                  let bin = '';
+                  for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+                  return cachePut(cacheKey, {
+                    kind: 'pcm', pcm_b64: btoa(bin), rate: 44100,
+                    engine: 'fish', voice: rc.fishVoice, text: forServer,
+                    plainLen: stripCues(forServer).length || forServer.length,
+                  });
+                }
+                return cachePut(cacheKey, {
+                  kind: 'bytes', bytes: ab, mime: 'audio/mpeg',
+                  engine: 'tts', voice: rc.voice, text: forServer,
+                  plainLen: stripCues(forServer).length || forServer.length,
+                });
+              }
+            }
+            break;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return { aborted: true };
+            break;
+          }
+        }
+        serverVoiceDownUntil = Date.now() + 20000;
+        return { kind: 'browser', text: stripCues(part), plainLen: stripCues(part).length };
+      } finally {
+        busySynthCount = Math.max(0, busySynthCount - 1);
       }
-      serverVoiceDownUntil = Date.now() + 20000;
-      return { kind: 'browser', text: stripCues(part), plainLen: stripCues(part).length };
     }
 
     async function schedulePrepared(item, seq, rid, waitPlayback = true) {
@@ -940,50 +992,55 @@
       const rid = cfg.id || `s${seq}`;
       const cleaned = speakable(rawText);
       if (!cleaned) return { ok: false, reason: 'empty', id: rid };
-      const sentences = [];
-      const st = new SpeechText((line) => sentences.push(line));
-      const tagFilter = new ControlTagFilter();
-      const visible = tagFilter.push(rawText) + tagFilter.flush();
-      st.push(visible);
-      st.flush();
-      const parts = sentences.length ? sentences : [cleaned];
-      secs = 0;
+      streamSpeakerActive += 1;
+      try {
+        const sentences = [];
+        const st = new SpeechText((line) => sentences.push(line));
+        const tagFilter = new ControlTagFilter();
+        const visible = tagFilter.push(rawText) + tagFilter.flush();
+        st.push(visible);
+        st.flush();
+        const parts = sentences.length ? sentences : [cleaned];
+        secs = 0;
 
-      // Prefetch N+1 sentence in parallel while N synthesizes/plays
-      const acCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      let nextPromise = synthesizeSentence(parts[0], cfg, acCtrl ? acCtrl.signal : undefined);
-      let spokenChars = 0;
-      for (let i = 0; i < parts.length; i += 1) {
-        if (seq !== runSeq) break;
-        const curPromise = nextPromise;
-        nextPromise = i + 1 < parts.length
-          ? synthesizeSentence(parts[i + 1], cfg, acCtrl ? acCtrl.signal : undefined)
-          : null;
-        try {
-          const item = await curPromise;
+        // Prefetch N+1 sentence in parallel while N synthesizes/plays
+        const acCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        let nextPromise = synthesizeSentence(parts[0], cfg, acCtrl ? acCtrl.signal : undefined);
+        let spokenChars = 0;
+        for (let i = 0; i < parts.length; i += 1) {
           if (seq !== runSeq) break;
-          if (item && !item.aborted) {
-            const ok = await schedulePrepared(item, seq, rid, true);
-            if (ok) spokenChars += item.plainLen || 0;
+          const curPromise = nextPromise;
+          nextPromise = i + 1 < parts.length
+            ? synthesizeSentence(parts[i + 1], cfg, acCtrl ? acCtrl.signal : undefined)
+            : null;
+          try {
+            const item = await curPromise;
+            if (seq !== runSeq) break;
+            if (item && !item.aborted) {
+              const ok = await schedulePrepared(item, seq, rid, true);
+              if (ok) spokenChars += item.plainLen || 0;
+            }
+          } catch (_) {
+            // Keep reading remaining sentences even if one chunk fails to synthesize/decode
+            try { await speakBrowser(parts[i], seq, { text: parts[i] }); } catch (_) {}
           }
-        } catch (_) {
-          // Keep reading remaining sentences even if one chunk fails to synthesize/decode
-          try { await speakBrowser(parts[i], seq, { text: parts[i] }); } catch (_) {}
         }
-      }
-      if (seq === runSeq) {
-        const vo = getVo();
-        if (vo) {
-          vo.handle({ id: rid, end: true, chars: spokenChars });
-          await vo.waitFinished(rid);
+        if (seq === runSeq) {
+          const vo = getVo();
+          if (vo) {
+            vo.handle({ id: rid, end: true, chars: spokenChars });
+            await vo.waitFinished(rid);
+          }
+          lv = 0;
+          listeners.onBeat(0);
+          listeners.onEnd();
+        } else if (acCtrl) {
+          try { acCtrl.abort(); } catch (_) {}
         }
-        lv = 0;
-        listeners.onBeat(0);
-        listeners.onEnd();
-      } else if (acCtrl) {
-        try { acCtrl.abort(); } catch (_) {}
+        return { ok: true, id: rid };
+      } finally {
+        streamSpeakerActive = Math.max(0, streamSpeakerActive - 1);
       }
-      return { ok: true, id: rid };
     }
 
     // Streaming speaker for live LLM SSE turns (ControlTagFilter -> EchoFilter -> ReplyStream -> SpeechText -> pipelined prefetch)
@@ -995,6 +1052,14 @@
       const acCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const sig = acCtrl ? acCtrl.signal : undefined;
       let ended = false, aborted = false, saidCount = 0, spokenChars = 0, beatTimer = null, beatFired = false;
+      let streamReleased = false;
+      streamSpeakerActive += 1;
+      const releaseStream = () => {
+        if (!streamReleased) {
+          streamReleased = true;
+          streamSpeakerActive = Math.max(0, streamSpeakerActive - 1);
+        }
+      };
       const pendingSynth = [];
       let drainChain = Promise.resolve();
       const onEmote = typeof cfg?.onEmote === 'function' ? cfg.onEmote : () => {};
@@ -1060,35 +1125,40 @@
           }, 700);
         },
         async finish() {
-          if (aborted || ended) return { saidCount, id: rid };
+          if (aborted || ended) { releaseStream(); return { saidCount, id: rid }; }
           ended = true;
           cancelBeatTimer();
-          const tTail = tagFilter.flush();
-          if (tTail) {
-            const c = echoFilter.push(tTail);
-            if (c) replyStream.push(c);
-          }
-          const tail = echoFilter.flush();
-          if (tail) replyStream.push(tail);
-          replyStream.finish();
-          speechTxt.flush();
-          await drainChain;
-          if (!aborted && seq === runSeq) {
-            const vo = getVo();
-            if (vo) {
-              vo.handle({ id: rid, end: true, chars: spokenChars });
-              await vo.waitFinished(rid);
+          try {
+            const tTail = tagFilter.flush();
+            if (tTail) {
+              const c = echoFilter.push(tTail);
+              if (c) replyStream.push(c);
             }
-            lv = 0;
-            listeners.onBeat(0);
-            listeners.onEnd();
+            const tail = echoFilter.flush();
+            if (tail) replyStream.push(tail);
+            replyStream.finish();
+            speechTxt.flush();
+            await drainChain;
+            if (!aborted && seq === runSeq) {
+              const vo = getVo();
+              if (vo) {
+                vo.handle({ id: rid, end: true, chars: spokenChars });
+                await vo.waitFinished(rid);
+              }
+              lv = 0;
+              listeners.onBeat(0);
+              listeners.onEnd();
+            }
+            return { saidCount, spokenChars, id: rid };
+          } finally {
+            releaseStream();
           }
-          return { saidCount, spokenChars, id: rid };
         },
         abort() {
           if (aborted) return;
           aborted = true;
           ended = true;
+          releaseStream();
           cancelBeatTimer();
           if (acCtrl) { try { acCtrl.abort(); } catch (_) {} }
           if (seq === runSeq) stop();
@@ -1118,9 +1188,7 @@
       }
     }
 
-    const localPlaying = () => (activeSources.length && ac && ac.currentTime < endAt + 0.06)
-      || (currentEl && !currentEl.paused && !currentEl.ended)
-      || (win && win.speechSynthesis && win.speechSynthesis.speaking);
+    const localPlaying = () => busySynthCount > 0 || streamSpeakerActive > 0 || localAudioPlaying();
 
     if (win) {
       const vo = (win.Roamie ??= {}).voiceOut;
@@ -1132,7 +1200,7 @@
         vo.playing = () => origPlaying() || !!localPlaying();
         vo.level = () => {
           if (origPlaying()) return origLevel();
-          if (!localPlaying()) return 0;
+          if (!localAudioPlaying()) return 0;
           if (meter && buf && ac && activeSources.length) {
             meter.getFloatTimeDomainData(buf);
             let sum = 0;
@@ -1154,6 +1222,7 @@
       playUrl,
       stop,
       playing,
+      busy: () => busySynthCount > 0 || streamSpeakerActive > 0 || playing(),
       level,
       cps: () => {
         const vo = getVo();
@@ -2130,13 +2199,16 @@
   }
 
   function buildAutoVisualFromReply(rawMd, userPrompt) {
-    const clean = String(rawMd || '')
+    const rawStr = String(rawMd || '');
+    const clean = rawStr
       .replace(/<think>[\s\S]*?(<\/think>|$)/gi, '')
       .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, '')
       .replace(/<desktop_actions>[\s\S]*?(<\/desktop_actions>|$)/gi, '')
-      .replace(/```[\s\S]*?```/g, '')
+      .replace(/```[\s\S]*?(?:```|$)/g, '')
+      .replace(/~~~[\s\S]*?(?:~~~|$)/g, '')
       .trim();
     if (!clean || clean.length < 110) return null;
+    if (/^\s*TASK\s*:/im.test(rawStr) || (/```/.test(rawStr) && clean.length < rawStr.length * 0.45)) return null;
 
     const stripInlineMd = (s) => String(s || '')
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -2170,7 +2242,7 @@
       }
     }
 
-    // 2. Numbered or bold-headed stages / process steps -> flow mark (+ summary card)
+    // 2. Numbered or bold-headed stages / process steps -> single flow mark
     const stepItems = [];
     for (const line of lines) {
       const mNum = /^(?:###?\s*)?(\d+)[.)]\s+(.+)$/.exec(line);
@@ -2210,15 +2282,6 @@
           dir: nodes.length <= 3 ? 'right' : 'down',
           nodes,
           links,
-        },
-        {
-          kind: 'card',
-          part: `${id}_card`,
-          title: 'Key Stages',
-          heading: title,
-          text: leadSentence,
-          items: stepItems.slice(0, 4).map((s) => s.detail),
-          tone: 'accent',
         },
       ];
       return { id, title, marks };

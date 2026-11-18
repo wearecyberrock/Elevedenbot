@@ -105,7 +105,7 @@ test('assimilis-core preserves geometry exports, audio-reactive ripples, and HUD
   assert.match(coreJs, /if \(a\.box && a\.box\.width > 0 && a\.box\.height > 0\)/);
 });
 
-test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.03 with MIT notices', () => {
+test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.04 with MIT notices', () => {
   const html = read('notes.html');
   const sw1 = read('service_worker.js');
   const sw2 = read('sw.js');
@@ -123,26 +123,26 @@ test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in
   let prevHtmlIdx = -1;
   for (const mod of roamieMods) {
     assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', mod)), `missing vendor/roamies/${mod}`);
-    const needle = `vendor/roamies/${mod}?v=0.49.03`;
-    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.03`));
-    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.03`));
-    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.03`));
+    const needle = `vendor/roamies/${mod}?v=0.49.04`;
+    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.04`));
+    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.04`));
+    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.04`));
     const idx = html.indexOf(needle);
     assert.ok(idx > prevHtmlIdx, `${mod} out of dependency order in notes.html`);
     prevHtmlIdx = idx;
-    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.03'));
+    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.04'));
   }
 
-  assert.match(html, /assimilis-core\.js\?v=0\.49\.03/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.03/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.49\.03/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.49.03') < html.indexOf('assimilis-jarvis.js?v=0.49.03'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.03') < html.indexOf('assimilis-notes.js?v=0.49.03'));
+  assert.match(html, /assimilis-core\.js\?v=0\.49\.04/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.04/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.49\.04/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.49.04') < html.indexOf('assimilis-jarvis.js?v=0.49.04'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.04') < html.indexOf('assimilis-notes.js?v=0.49.04'));
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.03/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.03/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.03/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.03/);
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.04/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.04/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.04/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.04/);
 });
 
 test('coreSay handles system/account and Clean GUI declutter commands without colliding with Memory node', () => {
@@ -384,7 +384,7 @@ test('SpeechText and createSpeechEngine read complete structured replies without
   assert.doesNotMatch(jarvisSpeakSlice, /\.slice\(0,\s*4000\)/, 'jarvisSpeak must not truncate replies at 4000 chars');
 });
 
-test('Floating Companion routes #cmdMic, keeps #cmdPanel closed, and supports smart Hold-or-Tap Space push-to-talk', () => {
+test('Floating Companion routes #cmdMic, keeps #cmdPanel closed, and stops Push-to-Talk immediately on Space release', () => {
   const js = read('assimilis-notes.js');
 
   const voiceIdx = js.indexOf('  async function toggleVoiceInput()');
@@ -397,7 +397,7 @@ test('Floating Companion routes #cmdMic, keeps #cmdPanel closed, and supports sm
 
   assert.match(js, /function finishJustTalkCapture\(\)/);
   assert.match(js, /function cancelJustTalk\(\)/);
-  assert.match(js, /if \(heldMs < 280 && !justTalkState\.lastHeard && justTalkState\.active\)/);
+  assert.doesNotMatch(js, /if \(heldMs < 280 && !justTalkState\.lastHeard && justTalkState\.active\)/, 'Space keyup must never leave continuous mic hot after release');
   assert.match(js, /toggleJustTalk\(false, \{ hold: true \}\);/);
   assert.match(js, /if \(e\.key === 'Escape' && justTalkState\.active\) \{\s*e\.preventDefault\(\);\s*cancelJustTalk\(\);/);
 
@@ -409,7 +409,7 @@ test('Floating Companion routes #cmdMic, keeps #cmdPanel closed, and supports sm
   assert.match(talkSlice, /if \(pref === 'auto' && hasWebSpeech\)/, 'toggleJustTalk must launch WebSpeech immediately without awaiting capability');
 });
 
-test('Companion live bubble updates without 140-char truncation, panel opens synchronously, and buildAutoVisualFromReply synthesizes live ink cards', () => {
+test('Companion live bubble updates without 140-char truncation, panel opens synchronously, and buildAutoVisualFromReply synthesizes single clean ink diagrams', () => {
   const js = read('assimilis-notes.js');
   const compIdx = js.indexOf('  function companionRender()');
   const compEnd = js.indexOf('  function companionThreadSoon()', compIdx);
@@ -444,7 +444,7 @@ test('Companion live bubble updates without 140-char truncation, panel opens syn
   assert.equal(chartMark.kind, 'bars');
   assert.equal(chartMark.items.length, 2);
 
-  // Verify buildAutoVisualFromReply synthesizes a multi-mark flow + card spec for a black hole formation explanation
+  // Verify buildAutoVisualFromReply synthesizes a single non-overlapping flow diagram for multi-stage explanations
   const bhReply = [
     'A black hole forms when a massive star exhausts its nuclear fuel and collapses under its own gravity. While there are a few pathways, stellar-mass black holes follow a clear sequence of stages:\n',
     '1. **Massive Star Fusion** — A star at least 20 times the mass of our Sun fuses hydrogen into heavier elements up to iron.',
@@ -454,8 +454,80 @@ test('Companion live bubble updates without 140-char truncation, panel opens syn
   ].join('\n');
   const autoSpec = jarvis.buildAutoVisualFromReply(bhReply, 'Could you tell me how a black hole is formed?');
   assert.ok(autoSpec, 'buildAutoVisualFromReply must return a visual spec for multi-stage explanations');
-  assert.ok(Array.isArray(autoSpec.marks) && autoSpec.marks.length >= 1);
+  assert.equal(autoSpec.marks.length, 1, 'buildAutoVisualFromReply must emit 1 flow diagram without a second overlapping card');
   assert.equal(autoSpec.marks[0].kind, 'flow');
   assert.equal(autoSpec.marks[0].nodes.length, 4);
   assert.equal(autoSpec.marks[0].links.length, 3);
+});
+
+test('createSpeechEngine.playing() stays true during in-flight synthesis, SpeechText/corePlain strip code & regex tokens, and ink/coreAnchors prevent dangling traces', async () => {
+  const origWin = global.window;
+  const origFetch = global.fetch;
+  let resolveFetch = null;
+  let fetchCount = 0;
+  global.window = {
+    fetch: () => {
+      fetchCount += 1;
+      if (fetchCount === 1) return new Promise((r) => { resolveFetch = r; });
+      return Promise.resolve({ ok: true, json: async () => ({ ok: true, engine: 'edge', audio_b64: '' }) });
+    },
+  };
+  global.fetch = global.window.fetch;
+  try {
+    const eng = jarvis.createSpeechEngine({ apiRoot: () => '/' });
+    assert.equal(eng.playing(), false);
+    const stream = eng.createStreamSpeaker({ engine: 'edge' });
+    // Even before first sentence finishes draining, active streamSpeaker marks engine playing/busy
+    assert.equal(eng.playing(), true, 'playing() must be true while streamSpeaker is active');
+    assert.equal(eng.busy(), true, 'busy() must be true while streamSpeaker is active');
+    stream.push('Testing in-flight synthesis. ');
+    const finishPromise = stream.finish();
+    assert.equal(eng.playing(), true, 'playing() must remain true while network TTS synthesis is in flight');
+    if (resolveFetch) resolveFetch({ ok: true, json: async () => ({ ok: true, engine: 'edge', audio_b64: '' }) });
+    await finishPromise;
+    assert.equal(eng.playing(), false, 'playing() must return false once synthesis and playback complete');
+  } finally {
+    global.window = origWin;
+    global.fetch = origFetch;
+  }
+
+  // SpeechText must strip inline code with regex/shell tokens and mid-line code fences
+  const spoken = [];
+  const st = new jarvis.SpeechText((line) => spoken.push(line));
+  st.push('We updated the parser regex `[\\s\\S]*?` and ran ```bash\ncd /opt/assimilis/webui && python3 -m unittest tests/test_world_voice_orb.py\n``` to verify.\n');
+  st.flush();
+  const said = spoken.join(' ');
+  assert.doesNotMatch(said, /\\s\\S/);
+  assert.doesNotMatch(said, /python3 -m unittest/);
+  assert.match(said, /We updated the parser regex/);
+
+  // corePlain must also strip unclosed code blocks and [\s\S] regex artifacts
+  const notesJs = read('assimilis-notes.js');
+  const cpStart = notesJs.indexOf('  function corePlain(text)');
+  const cpEnd = notesJs.indexOf('  function coreExtractChart(text)', cpStart);
+  const cpCtx = { window: { AssimilisJarvis: jarvis } };
+  vm.runInNewContext(notesJs.slice(cpStart, cpEnd), cpCtx);
+  const cleaned = cpCtx.corePlain('Status ready `[\\s\\S]*?` ```bash\ncd /opt/assimilis/webui && python3 -m unittest tests/test_world_voice_orb.py');
+  assert.doesNotMatch(cleaned, /\\s\\S/);
+  assert.doesNotMatch(cleaned, /python3 -m unittest/);
+  assert.doesNotMatch(cleaned, /\[code\]/);
+  assert.match(cleaned, /Status ready/);
+
+  // Verify startWebSpeechCapture includes silenceMs and idleMs auto-stop watchdogs
+  const wsStart = notesJs.indexOf('  function startWebSpeechCapture(opts)');
+  const wsEnd = notesJs.indexOf('  async function transcribeBlob(', wsStart);
+  const wsSlice = notesJs.slice(wsStart, wsEnd);
+  assert.match(wsSlice, /silenceMs/);
+  assert.match(wsSlice, /idleMs/);
+  assert.match(wsSlice, /armSilence\(\)/);
+
+  // Verify coreDeclutter clears all ink marks (including cards) and R.ink.cards filters out unmaterialized cw/ch < 16 cards
+  const declutterStart = notesJs.indexOf('  function coreDeclutter(');
+  const declutterEnd = notesJs.indexOf('  function coreHudReset(', declutterStart);
+  const declutterSlice = notesJs.slice(declutterStart, declutterEnd);
+  assert.doesNotMatch(declutterSlice, /clear\(\{\s*screen:\s*true/, 'coreDeclutter must clear all ink marks, not just screen marks');
+
+  const inkJs = read('vendor/roamies/ink.js');
+  assert.match(inkJs, /m\.cw != null && m\.cw < 16/, 'R.ink.cards() must filter out unmaterialized cards');
+  assert.match(inkJs, /Math\.max\(S\[1\] \+ 12, 58\)/, 'place() must keep ink cards below the Core top bar');
 });

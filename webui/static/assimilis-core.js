@@ -556,6 +556,8 @@
         if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
         const ang = Math.atan2(ay - v.cy, ax - v.cx);
         const ex = v.cx + Math.cos(ang) * rr, ey = v.cy + Math.sin(ang) * rr;
+        if (Math.hypot(ax - ex, ay - ey) < 16) return;
+        if (a.box && ex >= a.box.left - 4 && ex <= a.box.left + a.box.width + 4 && ey >= a.box.top - 4 && ey <= a.box.top + a.box.height + 4) return;
         ctx.moveTo(ax, ay);
         if (vert) {
           const my = ay + (ey - ay) * 0.45;

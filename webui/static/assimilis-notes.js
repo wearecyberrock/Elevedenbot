@@ -4664,9 +4664,47 @@
     r.lang = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
     r.interimResults = true;
     r.continuous = Boolean(opts && opts.continuous);
+    const silenceMs = (opts && typeof opts.silenceMs === 'number' && opts.silenceMs > 0) ? opts.silenceMs : 1200;
+    const idleMs = (opts && typeof opts.idleMs === 'number' && opts.idleMs > 0) ? opts.idleMs : 10000;
+    const isHolding = (opts && typeof opts.isHolding === 'function') ? opts.isHolding : null;
     let finalText = '';
     let lastCombined = '';
     let sentFinal = false;
+    let ended = false;
+    let silenceTimer = null;
+    let idleTimer = null;
+    const clearWatchdogs = () => {
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    };
+    const safeStop = () => {
+      clearWatchdogs();
+      if (ended) return;
+      try { r.stop(); } catch (_) {}
+    };
+    const armSilence = () => {
+      if (silenceTimer) clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        if (ended) return;
+        if (isHolding && isHolding()) {
+          armSilence();
+          return;
+        }
+        safeStop();
+      }, silenceMs);
+    };
+    const armIdle = (ms) => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (ended) return;
+        if (isHolding && isHolding() && ms < 60000) {
+          armIdle(60000);
+          return;
+        }
+        safeStop();
+      }, ms || idleMs);
+    };
+    armIdle(idleMs);
     r.onresult = (e) => {
       let interim = '';
       let done = '';
@@ -4679,17 +4717,27 @@
       finalText = done.trim();
       const combined = (finalText + (interim ? (finalText ? ' ' : '') + interim : '')).trim();
       lastCombined = combined;
+      if (combined) {
+        if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+        if (!opts || opts.autoStopOnSilence !== false) armSilence();
+      }
       if (opts && opts.onInterim && combined) opts.onInterim(combined, !interim);
       if (finalText && !r.continuous && opts && opts.onFinal) {
         const out = finalText;
         finalText = '';
         lastCombined = '';
         sentFinal = true;
+        clearWatchdogs();
         opts.onFinal(out);
       }
     };
-    r.onerror = (e) => { if (opts && opts.onError) opts.onError(e && e.error ? e.error : 'failed'); };
+    r.onerror = (e) => {
+      clearWatchdogs();
+      if (opts && opts.onError) opts.onError(e && e.error ? e.error : 'failed');
+    };
     r.onend = () => {
+      ended = true;
+      clearWatchdogs();
       const out = (finalText || lastCombined).trim();
       if (!sentFinal && out && opts && opts.onFinal) {
         finalText = '';
@@ -4804,6 +4852,8 @@
         : document.getElementById('cmdInput'));
     const r = startWebSpeechCapture({
       continuous: true,
+      autoStopOnSilence: false,
+      idleMs: 30000,
       onInterim(txt) { flashCommandHint('Speak to Type: ' + txt.slice(-90)); },
       async onFinal(raw) {
         const polished = await polishDictation(raw, { mode: 'type' });
@@ -4866,19 +4916,22 @@
 
   async function justTalkWaitAndRearm() {
     if (!justTalkState.loop || justTalkState.stopRequested || justTalkState.active) return;
+    await new Promise((r) => setTimeout(r, 420));
     const conv = activeConversation(false);
     const eng = jarvisSpeechEngine();
     const deadline = Date.now() + 90000;
     while (Date.now() < deadline && justTalkState.loop && !justTalkState.stopRequested) {
       const convBusy = Boolean(conv && conv.busy);
-      const speaking = Boolean(eng && eng.playing && eng.playing());
+      const speaking = Boolean(eng && ((eng.playing && eng.playing()) || (eng.busy && eng.busy())));
       if (!convBusy && !speaking) break;
-      await new Promise((r) => setTimeout(r, 160));
+      await new Promise((r) => setTimeout(r, 180));
     }
     if (justTalkState.loop && !justTalkState.stopRequested && !justTalkState.active && !(typeof document !== 'undefined' && document.hidden)) {
       setTimeout(() => {
-        if (justTalkState.loop && !justTalkState.stopRequested && !justTalkState.active) toggleJustTalk(true);
-      }, 260);
+        const engNow = jarvisSpeechEngine();
+        const stillSpeaking = Boolean(engNow && ((engNow.playing && engNow.playing()) || (engNow.busy && engNow.busy())));
+        if (!stillSpeaking && justTalkState.loop && !justTalkState.stopRequested && !justTalkState.active) toggleJustTalk(true);
+      }, 360);
     }
   }
 
@@ -4904,7 +4957,19 @@
     if (justTalkState.recorder && justTalkState.recorder.state !== 'inactive') {
       try { justTalkState.recorder.stop(); } catch (_) {}
     }
-    if (voiceInput.recognition) { try { voiceInput.recognition.stop(); } catch (_) {} }
+    const rec = voiceInput.recognition;
+    if (rec) {
+      try { rec.stop(); } catch (_) {}
+      setTimeout(() => {
+        if (voiceInput.recognition === rec) {
+          try { if (typeof rec.abort === 'function') rec.abort(); } catch (_) {}
+          voiceInput.recognition = null;
+          justTalkState.active = false;
+          setMicActive(false);
+          justTalkSyncUi();
+        }
+      }, 420);
+    }
     justTalkSyncUi();
     return true;
   }
@@ -4921,7 +4986,13 @@
     if (justTalkState.recorder && justTalkState.recorder.state !== 'inactive') {
       try { justTalkState.recorder.stop(); } catch (_) {}
     }
-    if (voiceInput.recognition) { try { voiceInput.recognition.stop(); } catch (_) {} }
+    const rec = voiceInput.recognition;
+    if (rec) {
+      try { if (typeof rec.abort === 'function') rec.abort(); else rec.stop(); } catch (_) {}
+      voiceInput.recognition = null;
+    }
+    justTalkState.active = false;
+    setMicActive(false);
     if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
     justTalkSyncUi();
     return false;
@@ -4966,6 +5037,9 @@
       }
       const r = startWebSpeechCapture({
         continuous: holdMode,
+        silenceMs: 1200,
+        idleMs: 10000,
+        isHolding: () => Boolean(justTalkState.holdSpace),
         onInterim(txt) {
           justTalkState.lastHeard = txt;
           flashCommandHint('Hearing: ' + txt.slice(-80));
@@ -5253,12 +5327,20 @@
   }
   async function jarvisSpeak(rawText, opts) {
     const clean = String(rawText || '')
-      .replace(/<think>[\s\S]*?<\/think>/gi, '')
-      .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '')
-      .replace(/<desktop_actions>[\s\S]*?<\/desktop_actions>/gi, '')
+      .replace(/<think>[\s\S]*?(<\/think>|$)/gi, '')
+      .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/gi, '')
+      .replace(/<desktop_actions>[\s\S]*?(<\/desktop_actions>|$)/gi, '')
+      .replace(/```[\s\S]*?(?:```|$)/g, ' ')
       .replace(/MEDIA:\S+/g, ' ')
       .trim();
     if (!clean) return;
+    if (voiceInput && voiceInput.recognition && !justTalkState.holdSpace && !speakToTypeActive) {
+      try { voiceInput.recognition.stop(); } catch (_) {}
+      voiceInput.recognition = null;
+      justTalkState.active = false;
+      setMicActive(false);
+      justTalkSyncUi();
+    }
     const eng = jarvisSpeechEngine();
     if (eng) {
       await eng.speak(clean, Object.assign(jarvisVoiceCfg(), opts || {}));
@@ -5336,35 +5418,43 @@
   }
 
   function maybeAutoIllustrateReply(aiObj, assistantMsg, isFinal) {
+    if (!isFinal) return false;
     if (!assistantMsg || assistantMsg._visualDrawn || assistantMsg.error || assistantMsg.cancelled) return false;
     const inComp = typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive;
     const inCore = typeof coreWanted === 'function' && coreWanted();
     if (!inComp && !inCore) return false;
     const raw = String(assistantMsg.content || '');
-    if (!isFinal && (raw.length < 280 || !/\n\n/.test(raw))) return false;
     const J = typeof window !== 'undefined' ? window.AssimilisJarvis : null;
     if (!J || typeof J.buildAutoVisualFromReply !== 'function' || typeof J.drawVisualSpec !== 'function') return false;
     const spec = J.buildAutoVisualFromReply(raw, assistantMsg._userPrompt || '');
     if (!spec) return false;
+    // In Companion mode, the Roamie briefing panel already displays plain text/bullet summaries;
+    // only draw ink overlays when the reply has a structured visual (flow, table, bars, math, chart).
+    if (inComp && !inCore && spec.kind === 'card' && (!Array.isArray(spec.beats) || spec.beats.every((b) => (b && (b.kind === 'card' || b.kind === 'list'))))) {
+      return false;
+    }
     const ink = typeof window !== 'undefined' ? (window.Roamie && window.Roamie.ink) : null;
-    if (ink && typeof ink.mount === 'function') {
-      if (inCore && coreEl) {
-        ink.mount(coreEl, {
-          zIndex: 3,
-          capZIndex: 6,
-          position: 'fixed',
-          winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
-        });
-      } else if (typeof document !== 'undefined' && document.body) {
-        ink.mount(document.body, {
-          zIndex: 952,
-          capZIndex: 953,
-          position: 'fixed',
-          winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
-        });
+    if (ink) {
+      if (typeof ink.clear === 'function') ink.clear({ all: false, stop: true });
+      if (typeof ink.mount === 'function') {
+        if (inCore && coreEl) {
+          ink.mount(coreEl, {
+            zIndex: 3,
+            capZIndex: 6,
+            position: 'fixed',
+            winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
+          });
+        } else if (typeof document !== 'undefined' && document.body) {
+          ink.mount(document.body, {
+            zIndex: 952,
+            capZIndex: 953,
+            position: 'fixed',
+            winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
+          });
+        }
+        const theme = typeof coreThemePref === 'function' ? coreThemePref() : 'violet';
+        if (typeof ink.setTheme === 'function') ink.setTheme(theme);
       }
-      const theme = typeof coreThemePref === 'function' ? coreThemePref() : 'violet';
-      if (typeof ink.setTheme === 'function') ink.setTheme(theme);
     }
     const ok = J.drawVisualSpec(spec);
     if (ok) {
@@ -5384,6 +5474,13 @@
     activeStreams.set(aiObj.id, { source, streamId });
 
     const isPrimaryStream = Boolean(aiObj && (aiObj.isConversation || aiObj.id === maximizedObjId));
+    if (isPrimaryStream && voiceInput && voiceInput.recognition && !justTalkState.holdSpace && !speakToTypeActive) {
+      try { voiceInput.recognition.stop(); } catch (_) {}
+      voiceInput.recognition = null;
+      justTalkState.active = false;
+      setMicActive(false);
+      justTalkSyncUi();
+    }
     const eng = isPrimaryStream && jarvisVoiceOn() ? jarvisSpeechEngine() : null;
     const streamFactory = eng && (typeof eng.createStreamSpeaker === 'function' ? eng.createStreamSpeaker : (typeof eng.speakStream === 'function' ? eng.speakStream : null));
     const streamSpeaker = streamFactory
@@ -5466,7 +5563,6 @@
             assistantMsg._streamSpoke = true;
           }
           processAiStreamMutations(aiObj, assistantMsg);
-          if (isPrimaryStream) maybeAutoIllustrateReply(aiObj, assistantMsg, false);
           updateAiBrainDom(aiObj);
           companionThreadSoon();
         }
@@ -16903,7 +16999,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       if (next) {
         coreCard('');
         if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) window.Roamie.panel.close();
-        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink) window.Roamie.ink.clear({ screen: true, stop: true });
+        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink) window.Roamie.ink.clear({ all: true, stop: true });
       }
       coreAnchors();
       flashCommandHint(next ? 'Zen mode enabled' : 'Zen mode off');
@@ -16922,7 +17018,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const say = typeof document !== 'undefined' && document.getElementById('awCoreSay');
     if (say) { say.textContent = ''; say.classList.remove('hud-visible'); }
     if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) window.Roamie.panel.close();
-    if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink) window.Roamie.ink.clear({ screen: true, stop: true });
+    if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink) window.Roamie.ink.clear({ all: true, stop: true });
     if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('poof');
     coreAnchors();
     flashCommandHint('GUI decluttered');
@@ -17166,6 +17262,21 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!stage) return;
     const box = stage.getBoundingClientRect();
     const cx = box.width / 2, cy = box.height / 2;
+    const isBoxVisible = (b) => {
+      if (!b || b.width < 28 || b.height < 22) return false;
+      if (box.width > 0 && box.height > 0) {
+        if (b.left + b.width < 8 || b.top + b.height < 8 || b.left > box.width - 8 || b.top > box.height - 8) return false;
+      }
+      return true;
+    };
+    const isElVisible = (el) => {
+      if (!el || el.hidden || el.classList.contains('hidden')) return false;
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.15) return false;
+      }
+      return true;
+    };
     const toAnchor = (b, skip) => {
       const bcx = b.left + b.width / 2, bcy = b.top + b.height / 2;
       const vert = Math.abs(cy - bcy) > Math.abs(cx - bcx) * 1.18;
@@ -17188,25 +17299,26 @@ Combine it into one answer for the owner: what the team found, the one decision 
       (cmdPanelEl && document.body && document.body.classList.contains('core-panel') && !cmdPanelEl.classList.contains('hidden')) ? cmdPanelEl : null,
       (sayEl && sayEl.classList.contains('hud-visible') && sayEl.textContent.trim()) ? sayEl : null,
       (liveChartEl && liveChartEl.classList.contains('hud-moved') && !liveChartEl.classList.contains('hidden')) ? liveChartEl : null,
-    ].filter((el) => el && !el.classList.contains('hidden'));
+    ].filter(isElVisible);
     const list = els.map((el) => {
       const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return null;
-      return toAnchor({ left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height }, el.classList.contains('hud-fullscreen'));
+      const b = { left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height };
+      if (!isBoxVisible(b)) return null;
+      return toAnchor(b, el.classList.contains('hud-fullscreen'));
     }).filter(Boolean);
     if (typeof window !== 'undefined' && window.Roamie) {
       if (window.Roamie.ink && typeof window.Roamie.ink.cards === 'function') {
         window.Roamie.ink.cards().forEach((c) => {
-          if (c && Array.isArray(c.box) && c.box[2] > 0 && c.box[3] > 0) {
-            list.push(toAnchor({ left: c.box[0] - box.left, top: c.box[1] - box.top, width: c.box[2], height: c.box[3] }, false));
+          if (c && Array.isArray(c.box)) {
+            const b = { left: c.box[0] - box.left, top: c.box[1] - box.top, width: c.box[2], height: c.box[3] };
+            if (isBoxVisible(b)) list.push(toAnchor(b, false));
           }
         });
       }
       if (window.Roamie.panel && window.Roamie.panel.isOpen && Array.isArray(window.Roamie.panel.rect)) {
         const pr = window.Roamie.panel.rect;
-        if (pr[2] > 0 && pr[3] > 0) {
-          list.push(toAnchor({ left: pr[0] - box.left, top: pr[1] - box.top, width: pr[2], height: pr[3] }, false));
-        }
+        const b = { left: pr[0] - box.left, top: pr[1] - box.top, width: pr[2], height: pr[3] };
+        if (isBoxVisible(b)) list.push(toAnchor(b, false));
       }
     }
     coreView.setAnchors(list);
@@ -17216,7 +17328,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function corePlain(text) {
     const raw = String(text || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, ' ').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, ' ')
       .replace(/<desktop_actions>[\s\S]*?(<\/desktop_actions>|$)/gi, ' ')
-      .replace(/```[\s\S]*?(```|$)/g, ' [code] ').replace(/MEDIA:\S+/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+      .replace(/~~~[\s\S]*?(?:~~~|$)/g, ' ')
+      .replace(/`[^`\n]*[\\{}[\]$|;&<>][^`\n]*`/g, ' ')
+      .replace(/\[\\s\\S\]\*?\??/g, ' ')
+      .replace(/MEDIA:\S+/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[#*_`>|~]/g, ' ').replace(/\s+/g, ' ').trim();
     return (typeof window !== 'undefined' && window.AssimilisJarvis && window.AssimilisJarvis.cleanDisplayText)
       ? window.AssimilisJarvis.cleanDisplayText(raw)
@@ -30300,14 +30416,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             spaceDown = false;
             if (justTalkState.holdSpace) {
               e.preventDefault();
-              const heldMs = Date.now() - (justTalkState.holdStartedAt || 0);
-              if (heldMs < 280 && !justTalkState.lastHeard && justTalkState.active) {
-                justTalkState.holdSpace = false;
-                justTalkSyncUi();
-                flashCommandHint('Listening — speak now (press Space to send)…');
-              } else {
-                finishJustTalkCapture();
-              }
+              finishJustTalkCapture();
             }
           }
         });
