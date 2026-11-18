@@ -56,8 +56,15 @@ Darnell: "use this for the main dashboard + add functionality for assimlis funct
   with Full Auto's state, security, today's plan, connections and the template shortcuts: what the Overview shows.
 * **Roles:** nothing here adds access. The numbers come from the same `/api/world/main` snapshot as before, and a
   member's World still offers only what the role allows.
-* **Not done:** Full Auto can't be switched from the dashboard (it shows its state); Bot HQ's React app and server
-  aren't run; its live caption timer, cards, task list and search aren't ported yet.
+* **The rest of Bot HQ's interface (branch `darnell/all-agents-rest`):**
+  * its thinking block under the chat: the agent's name and status word, what it is doing, a timer that ticks each
+    second ("Working for 1m 23s · 2 steps"), and "Needs you" while it waits;
+  * its search above the agents, which here also looks in each agent's chat;
+  * its task list beside the chat: each request to the agent, with In progress, Done and All;
+  * a Full Auto switch in Assimilis's panel. Turning it on asks first.
+* **Not done:** Bot HQ's React app and server aren't run. Its approval and question cards weren't put over
+  Assimilis's own, which carry the role, Full Auto and phone rules. A working agent's thinking block was tested
+  with stand-in agents, not a real model.
 
 ## all-agents-in-one
 * **What it is:** Shakir's fork of Bot HQ by Nick Vasilescu, MIT, read at commit `decf9a2` on 2026-11-16.

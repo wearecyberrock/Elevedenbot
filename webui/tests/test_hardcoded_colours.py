@@ -17,7 +17,7 @@ spec.loader.exec_module(colour_report)
 # Distinct hand-written colours allowed per surface (2026-11-17, after 8.2's third slice).
 CEILING = {
     'World styles': 15,                            # the mascot, paper; skins, syntax, the brain and media stages moved out
-    'World script': 71,                            # graph curves, ink, canvas drawing
+    'World script': 72,                            # graph curves, ink, canvas drawing (72 since main's Graph update, 6a73caea: its trace point, #ff0055)
     'Classic stylesheet (share page only)': 419,   # the retired classic shell; only share.html loads it
     'Desktop pages': 0,                            # the overlay and the buddy read the overlay tokens
     'Other web pages': 80,

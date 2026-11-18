@@ -1726,3 +1726,19 @@ service changed, so nothing needs a restart. The World's cache is now `0.48.71`.
       says "Digging around…". This is the first run against a real agent: report what it said.
 3. `components/all-agents-in-one/` is Bot HQ's source, kept as a record. Don't build or run it: its server needs
    Orgo, Composio and xAI accounts.
+
+## 94. The rest of Bot HQ's interface in the dashboard (added 2026-11-17)
+Branch `darnell/all-agents-rest`, on top of step 93's branch. Static files only: nothing needs a restart. The
+World's cache is now `0.48.72`.
+
+1. Pull. `cd webui && ./scripts/test.sh tests/test_world_main_dashboard.py tests/test_world_plugins.py tests/test_hardcoded_colours.py -q`.
+   (`test_hardcoded_colours.py` allowed 71 colours in the World's script and main had 72 since `6a73caea`, the Graph
+   object's trace point `#ff0055`. Its ceiling is now 72.)
+2. Check in the World, on a Main Object's Dashboard:
+   1. Give an AI brain a job that takes a while. Under its chat a line shows its name, a status word, what it is
+      doing and "Working for …", counting up each second. When it asks for approval it says "Needs you". This is
+      the first run with a real agent: report what it showed.
+   2. Type in "Search agents and chats": the list narrows as you type and the box keeps the caret. Enter opens the
+      first match.
+   3. Beside the chat, Tasks lists the agent's requests under In progress, Done and All.
+   4. With Assimilis chosen: "Turn Full Auto on" asks first, then the line above reads On. Turn it off again.

@@ -163,7 +163,7 @@ def test_live_updates_redraw_only_the_three_panes():
 
 def test_every_dashboard_class_is_styled_and_motion_respects_reduced_motion():
     import re
-    used = set(re.findall(r"\bmdash-[a-z-]+", SECTION)) - {"mdash-list-", "mdash-log-", "mdash-side-"}
+    used = set(re.findall(r"\bmdash-[a-z-]+", SECTION)) - {"mdash-list-", "mdash-log-", "mdash-side-", "mdash-rows-"}
     missing = sorted(c for c in used if "." + c not in CSS)
     assert not missing, missing
     assert "@container (max-width: 760px)" in CSS and ".main-shell { container-type: inline-size; }" in CSS
@@ -251,3 +251,90 @@ def test_bot_hqs_code_is_copied_in_recorded_and_loaded():
     assert "vendor/all-agents-in-one/all-agents-in-one.js" in (static / "sw.js").read_text(encoding="utf-8")
     notice = (Path(__file__).resolve().parents[2] / "NOTICE.md").read_text(encoding="utf-8")
     assert "components/all-agents-in-one/" in notice
+
+
+# ---- The rest of Bot HQ's interface in the dashboard: its thinking block, search and task list, and a Full Auto switch
+WITH_AAIO = HARNESS + "global.window = { AllAgentsInOne: require(" + json.dumps(str(AAIO_JS)) + ") };" + SECTION + SNAPSHOT
+
+
+def test_the_thinking_block_says_what_the_agent_is_doing_and_for_how_long():
+    out = _node(WITH_AAIO + """
+    const m = getObject('m1'), b1 = getObject('b1'), now = Date.now();
+    m.mainAgent = 'b1';
+    b1.messages[1].ts = now - 83000;
+    b1.messages[1].tools = [{ id: 't1', name: 'web_search', done: true, startedAt: now - 80000 }, { id: 't2', name: 'terminal', done: false, startedAt: now - 5000 }];
+    const working = mainThinkHtml(m);
+    m.mainAgent = 'b2'; const waiting = mainThinkHtml(m);
+    m.mainAgent = 'b3'; const idle = mainThinkHtml(m);
+    console.log(JSON.stringify({ working, waiting, idle, layout: mainDashHtml(getObject('m1'), mainData.get('m1')) }));
+    """)
+    w = out["working"]
+    assert "<b>Sales brain</b><i>Running commands</i>" in w and "Running a few commands" in w      # Bot HQ's own words
+    assert "Working for 1m 23s · 2 steps" in w                                                     # and its timer text
+    assert 'class="mdash-think waiting"' in out["waiting"] and "<i>Needs you</i>" in out["waiting"]
+    assert "Waiting for you: approve or decline" in out["waiting"]
+    assert out["idle"] == ""                                                                       # nothing while idle
+    assert 'id="mdash-think-m1"' in out["layout"]
+    tick = JS[JS.index("function mainThinkTick()"):JS.index("// Bot HQ's task list")]
+    assert "!document.hidden" in tick and "if (live) mainThinkTimer = setTimeout(run, 1000);" in tick   # it stops when nothing is working, or the page is hidden
+
+
+def test_search_finds_agents_by_name_and_by_what_was_said():
+    out = _node(WITH_AAIO + """
+    const m = getObject('m1');
+    const order = (q) => { mainDashQ.set('m1', q); return [...mainDashRowsHtml(m).matchAll(/mainPick\\('m1','([^']*)'\\)/g)].map((x) => x[1]); };
+    const first = (q) => { mainDashQ.set('m1', q); const f = mainSearchHits(m); return f.assimilis ? 'assimilis' : f.brains[0] && f.brains[0].id; };
+    mainDashQ.set('m1', 'zzz-nothing'); const none = mainDashRowsHtml(m);
+    mainDashQ.set('m1', '<img src=x>'); const markup = mainDashRowsHtml(m);
+    console.log(JSON.stringify({ all: order(''), name: order('SALES'), chat: order('find leads'), assimilis: order('hi there'), none,
+      evil: markup, first: first('quiet'), box: (mainDashQ.set('m1', 'sal'), mainDashListHtml(m)) }));
+    """)
+    assert out["all"][:4] == ["assimilis", "b1", "b2", "b3"]
+    assert out["name"] == ["b1"] and out["chat"] == ["b1"]                    # by name without case, and by its chat
+    assert out["assimilis"] == ["assimilis"] and out["first"] == "b3"
+    assert "No agents match “zzz-nothing”" in out["none"]
+    assert "<img" not in out["evil"] and "&lt;img" in out["evil"]
+    assert 'value="sal"' in out["box"] and 'placeholder="Search agents and chats"' in out["box"] and 'id="mdash-rows-m1"' in out["box"]
+    touch = JS[JS.index("function mainDashTouch(force)"):JS.index("// ---- The command deck")]
+    assert "classList.contains('mdash-q')" in touch                           # typing in the box is never redrawn
+
+
+def test_an_agents_requests_are_its_tasks_in_bot_hqs_order_and_words():
+    out = _node(WITH_AAIO + """
+    const now = Date.now(), m = getObject('m1');
+    const o = { id: 'x', type: 'ai', busy: true, messages: [
+      { role: 'user', content: 'Price the autumn menu', ts: now - 3 * 3600e3 },
+      { role: 'assistant', content: 'Done', tools: [1, 2], ts: now - 3 * 3600e3 + 60e3 },
+      { role: 'user', content: 'Find three   suppliers', ts: now - 90e3 },
+      { role: 'assistant', content: '', streaming: true, tools: [1], ts: now - 30e3 }] };
+    const tasks = mainAgentTasks(o);
+    const waiting = mainAgentTasks(Object.assign({}, o, { busy: false, pendingApproval: { id: 'a' } }));
+    m.dashTasks = undefined; const open = mainTasksHtml(m, o);
+    m.dashTasks = 'done'; const done = mainTasksHtml(m, o);
+    m.dashTasks = 'all'; const all = mainTasksHtml(m, o);
+    const none = mainTasksHtml(m, { messages: [] });
+    console.log(JSON.stringify({ tasks: tasks.map((t) => [t.title, t.state, t.note, mainTaskWhen(t)]), waiting: waiting[0].state + '|' + mainTaskWhen(waiting[0]), open, done, all, none }));
+    """)
+    assert out["tasks"] == [["Find three suppliers", "working", "1 step", "Updated just now"],
+                            ["Price the autumn menu", "done", "2 steps", "Completed 2h ago"]]
+    assert out["waiting"] == "needs_input|Asked just now"
+    assert ">In progress 1<" in out["open"] and "Find three suppliers" in out["open"] and "Price the autumn menu" not in out["open"]
+    assert "Working on it" in out["open"] and "Price the autumn menu" in out["done"] and ">Done<" in out["done"]
+    assert out["all"].index("Find three suppliers") < out["all"].index("Price the autumn menu")
+    assert "Nothing finished yet" in out["none"] or "Nothing in progress" in out["none"]
+
+
+def test_full_auto_can_be_switched_from_the_dashboard():
+    out = _node(HARNESS + SECTION + """
+    const snap = (on) => mainData.set('m1', { at: 1, _at: Date.now(), plan: [], alerts: [], money: { unavailable: true },
+      agents: { full_auto: on, jobs: 0, jobs_on: 0, runs: [] }, health: { unavailable: true }, security: { available: false } });
+    const m = getObject('m1'); m.mainAgent = 'assimilis';
+    snap(false); buildMainBodyHtml(m); const off = mainDashSideHtml(m, mainData.get('m1'));
+    snap(true); buildMainBodyHtml(m); const on = mainDashSideHtml(m, mainData.get('m1'));
+    console.log(JSON.stringify({ off, on }));
+    """)
+    assert "mainFullAuto('m1',true)" in out["off"] and "Turn Full Auto on" in out["off"]
+    assert "mainFullAuto('m1',false)" in out["on"] and "Turn Full Auto off" in out["on"] and 'aria-pressed="true"' in out["on"]
+    api = JS[JS.index("async mainFullAuto(objId, on) {"):JS.index("async mainFullAuto(objId, on) {") + 300]
+    assert "await AssimilisWorld.setFullAuto(!!on);" in api                   # the same switch as Settings, which asks first
+    assert "confirm('Turn on Full Auto?" in JS
