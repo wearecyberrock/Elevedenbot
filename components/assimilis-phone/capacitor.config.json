@@ -1,0 +1,11 @@
+{
+  "appId": "com.assimilis.phone",
+  "appName": "Assimilis",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
