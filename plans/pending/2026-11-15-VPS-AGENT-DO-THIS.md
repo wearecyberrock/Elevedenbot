@@ -1742,3 +1742,12 @@ World's cache is now `0.48.72`.
       first match.
    3. Beside the chat, Tasks lists the agent's requests under In progress, Done and All.
    4. With Assimilis chosen: "Turn Full Auto on" asks first, then the line above reads On. Turn it off again.
+
+### Rollout status (2026-11-18) — Steps 92–94, desktop-carries-higgsfield & phone-shell
+- **Deployed live on `/opt/assimilis` (`61a315d0`):** Fast-forwarded through `origin/main` (`3e1824ee`, Step 92) and `origin/darnell/phone-shell` (`61a315d0`, covering Steps 93–94, `desktop-carries-higgsfield`, and `phone-shell`; World cache `0.48.72`). Added `/components/all-agents-in-one/` and `/components/assimilis-phone/` to sparse-checkout.
+- **Step 92 Open Higgsfield install & nginx:** Ran `webui/deployment/assimilis-open-higgsfield/install.sh` (`pnpm 12.21.0`, `next 16.3.3` built cleanly into `/opt/assimilis-open-higgsfield`, generated `/root/.local/state/assimilis-webui/open-higgsfield-platform-key.json` + `/etc/nginx/snippets/assimilis-open-higgsfield-key.conf`, enabled `assimilis-open-higgsfield.socket`). Backed up `/etc/nginx/sites-available/eleveden` to `/root/eleveden.nginx.bak.2026-11-18-higgsfield`, included `nginx-open-higgsfield.conf` above `location /assimilis/`, verified `nginx -t`, and reloaded `nginx`.
+- **Services & Live HTTP checks:** Restarted `assimilis-webui.service`; confirmed `active` on `assimilis-open-higgsfield.socket`, `assimilis-open-higgsfield.service`, `assimilis-webui.service`, and `nginx.service`. Verified `http://127.0.0.1:7466/higgsfield` → `200`, `http://127.0.0.1:7466/higgsfield/` → `308` → `/higgsfield` (no loop), `https://elevedenbot.tech/higgsfield` & `/higgsfield/` (unauthenticated) → `302 /assimilis-login`, `https://elevedenbot.tech/assimilis/api/public/higgsfield/` (unauthenticated) → `401`.
+- **Tests:**
+  - `webui/scripts/test.sh tests/test_open_higgsfield_platform.py tests/test_open_higgsfield_local_proxy.py tests/test_world_main_dashboard.py tests/test_world_main_object.py tests/test_hardcoded_colours.py tests/test_phone_shell.py -q`: **58 passed in 10.11s** (plus `node --check` passed on `webui/static/assimilis-notes.js` and `components/assimilis-phone/scripts/sync-world.js`).
+  - `webui/scripts/test.sh` including `tests/test_world_studio.py`: 76 passed, 1 failed (`test_each_model_said_to_run_here_is_the_same_model_in_the_agents_catalogs`, sparse-checkout omits `/ElevEden Platform/` in `/opt/assimilis`).
+  - `components/assimilis-desktop`: `node --test test/cards.test.js test/core.test.js` → **27 passed, 0 failed**.
