@@ -24,7 +24,7 @@ def test_the_shell_carries_the_whole_world_where_its_page_looks_for_it(tmp_path)
     assert (out / 'index.html').read_text(encoding='utf-8') == (STATIC / 'notes.html').read_text(encoding='utf-8')
     # The World's page sets its base address to static/ beside it, so every file it names must be there.
     page = (out / 'index.html').read_text(encoding='utf-8')
-    named = re.findall(r'(?:src|href)="([^":?#]+\.(?:js|css|png|svg|json))', page)
+    named = re.findall(r'(?:src|href)="([^":?#]+\.(?:json|js|css|png|svg))(?=["?])', page)
     assert len(named) > 10
     missing = [n for n in named if not (out / 'static' / n).exists()]
     assert not missing, missing
