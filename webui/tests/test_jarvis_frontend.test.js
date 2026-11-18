@@ -105,7 +105,7 @@ test('assimilis-core preserves geometry exports, audio-reactive ripples, and HUD
   assert.match(coreJs, /if \(a\.box && a\.box\.width > 0 && a\.box\.height > 0\)/);
 });
 
-test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.01 with MIT notices', () => {
+test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.02 with MIT notices', () => {
   const html = read('notes.html');
   const sw1 = read('service_worker.js');
   const sw2 = read('sw.js');
@@ -123,26 +123,26 @@ test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in
   let prevHtmlIdx = -1;
   for (const mod of roamieMods) {
     assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', mod)), `missing vendor/roamies/${mod}`);
-    const needle = `vendor/roamies/${mod}?v=0.49.01`;
-    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.01`));
-    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.01`));
-    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.01`));
+    const needle = `vendor/roamies/${mod}?v=0.49.02`;
+    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.02`));
+    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.02`));
+    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.02`));
     const idx = html.indexOf(needle);
     assert.ok(idx > prevHtmlIdx, `${mod} out of dependency order in notes.html`);
     prevHtmlIdx = idx;
-    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.01'));
+    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.02'));
   }
 
-  assert.match(html, /assimilis-core\.js\?v=0\.49\.01/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.01/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.49\.01/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.49.01') < html.indexOf('assimilis-jarvis.js?v=0.49.01'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.01') < html.indexOf('assimilis-notes.js?v=0.49.01'));
+  assert.match(html, /assimilis-core\.js\?v=0\.49\.02/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.02/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.49\.02/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.49.02') < html.indexOf('assimilis-jarvis.js?v=0.49.02'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.02') < html.indexOf('assimilis-notes.js?v=0.49.02'));
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.01/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.01/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.01/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.01/);
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.02/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.02/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.02/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.02/);
 });
 
 test('coreSay handles system/account and Clean GUI declutter commands without colliding with Memory node', () => {
@@ -380,4 +380,22 @@ test('SpeechText and createSpeechEngine read complete structured replies without
   const notesJs = read('assimilis-notes.js');
   const jarvisSpeakSlice = notesJs.slice(notesJs.indexOf('  async function jarvisSpeak('), notesJs.indexOf('  async function speakReply('));
   assert.doesNotMatch(jarvisSpeakSlice, /\.slice\(0,\s*4000\)/, 'jarvisSpeak must not truncate replies at 4000 chars');
+});
+
+test('Floating Companion routes #cmdMic, keeps #cmdPanel closed, and supports Hold-Space push-to-talk', () => {
+  const js = read('assimilis-notes.js');
+
+  const voiceIdx = js.indexOf('  async function toggleVoiceInput()');
+  const voiceSlice = js.slice(voiceIdx, voiceIdx + 220);
+  assert.match(voiceSlice, /if \(jarvisCompanionActive\)\s*\{\s*return toggleJustTalk\(\);/, '#cmdMic must route directly to Companion when active');
+
+  const submitIdx = js.indexOf('  async function submitCommand(raw, opts)');
+  const submitSlice = js.slice(submitIdx, submitIdx + 1900);
+  assert.match(submitSlice, /if \(!jarvisCompanionActive \|\| \(opts && opts\.showPanel\)\) openCommandPanel\(true\);/, 'submitCommand must not pop #cmdPanel over Floating Companion');
+
+  assert.match(js, /function finishJustTalkCapture\(\)/);
+  assert.match(js, /function cancelJustTalk\(\)/);
+  assert.match(js, /if \(justTalkState\.holdSpace\) \{\s*e\.preventDefault\(\);\s*finishJustTalkCapture\(\);/);
+  assert.match(js, /toggleJustTalk\(false, \{ hold: true \}\);/);
+  assert.match(js, /if \(e\.key === 'Escape' && justTalkState\.active\) \{\s*e\.preventDefault\(\);\s*cancelJustTalk\(\);/);
 });

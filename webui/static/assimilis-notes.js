@@ -4646,6 +4646,7 @@
     r.interimResults = true;
     r.continuous = Boolean(opts && opts.continuous);
     let finalText = '';
+    let lastCombined = '';
     r.onresult = (e) => {
       let interim = '';
       let done = '';
@@ -4657,18 +4658,21 @@
       }
       finalText = done.trim();
       const combined = (finalText + (interim ? (finalText ? ' ' : '') + interim : '')).trim();
+      lastCombined = combined;
       if (opts && opts.onInterim && combined) opts.onInterim(combined, !interim);
       if (finalText && !r.continuous && opts && opts.onFinal) {
         const out = finalText;
         finalText = '';
+        lastCombined = '';
         opts.onFinal(out);
       }
     };
     r.onerror = (e) => { if (opts && opts.onError) opts.onError(e && e.error ? e.error : 'failed'); };
     r.onend = () => {
-      if (finalText && opts && opts.onFinal) {
-        const out = finalText;
+      const out = (finalText || (r.continuous ? lastCombined : '')).trim();
+      if (out && opts && opts.onFinal) {
         finalText = '';
+        lastCombined = '';
         opts.onFinal(out);
       }
       if (opts && opts.onEnd) opts.onEnd();
@@ -4690,6 +4694,9 @@
     return String(data.transcript || '');
   }
   async function toggleVoiceInput() {
+    if (jarvisCompanionActive) {
+      return toggleJustTalk();
+    }
     if (voiceInput.active) {
       if (voiceInput.recorder && voiceInput.recorder.state !== 'inactive') voiceInput.recorder.stop();
       if (voiceInput.recognition) voiceInput.recognition.stop();
@@ -4795,7 +4802,7 @@
 
   // Roamies "Just Talk" back-and-forth voice loop: OpenWhispr zero-key live capture + server fallback,
   // live Roamie listen bubble feedback, polishDictation, and automatic reply-then-rearm loop.
-  const justTalkState = { active: false, loop: false, busy: false, stream: null, recorder: null, chunks: [], ac: null, raf: 0, stopRequested: false };
+  const justTalkState = { active: false, loop: false, busy: false, holdSpace: false, holdStartedAt: 0, stream: null, recorder: null, chunks: [], ac: null, raf: 0, stopRequested: false };
   try { justTalkState.loop = localStorage.getItem('assimilis-handsfree') === 'on'; } catch (_) {}
 
   function justTalkSyncUi() {
@@ -4809,7 +4816,7 @@
       b.classList.toggle('on', talkOn);
       b.setAttribute('aria-pressed', talkOn ? 'true' : 'false');
       const sp = b.querySelector('span');
-      if (sp) sp.textContent = talkOn ? 'Listening…' : 'Just Talk';
+      if (sp) sp.textContent = talkOn ? (justTalkState.holdSpace ? 'Release Space…' : 'Listening…') : 'Just Talk';
     });
     ['awCoreLoopBtn', 'awCompLoopBtn', 'vsJarvisLoopBtn', 'awDockLoopBtn'].forEach((id) => {
       const b = document.getElementById(id);
@@ -4854,21 +4861,47 @@
     if (justTalkState.loop && !justTalkState.active && !justTalkState.busy) {
       toggleJustTalk(true);
     } else if (!justTalkState.loop && justTalkState.active) {
-      toggleJustTalk(false);
+      toggleJustTalk(false, { cancel: true });
     }
     return justTalkState.loop;
   }
 
-  async function toggleJustTalk(fromLoop) {
-    if (justTalkState.active) {
-      justTalkState.stopRequested = !fromLoop;
-      if (justTalkState.raf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(justTalkState.raf); justTalkState.raf = 0; }
-      if (justTalkState.recorder && justTalkState.recorder.state !== 'inactive') {
-        try { justTalkState.recorder.stop(); } catch (_) {}
-      }
-      if (voiceInput.recognition) { try { voiceInput.recognition.stop(); } catch (_) {} }
+  function finishJustTalkCapture() {
+    justTalkState.holdSpace = false;
+    justTalkState.stopRequested = false;
+    if (!justTalkState.active) { justTalkSyncUi(); return false; }
+    if (justTalkState.raf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(justTalkState.raf); justTalkState.raf = 0; }
+    if (justTalkState.recorder && justTalkState.recorder.state !== 'inactive') {
+      try { justTalkState.recorder.stop(); } catch (_) {}
+    }
+    if (voiceInput.recognition) { try { voiceInput.recognition.stop(); } catch (_) {} }
+    justTalkSyncUi();
+    return true;
+  }
+
+  function cancelJustTalk() {
+    justTalkState.holdSpace = false;
+    justTalkState.stopRequested = true;
+    if (!justTalkState.active) {
       if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+      justTalkSyncUi();
       return false;
+    }
+    if (justTalkState.raf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(justTalkState.raf); justTalkState.raf = 0; }
+    if (justTalkState.recorder && justTalkState.recorder.state !== 'inactive') {
+      try { justTalkState.recorder.stop(); } catch (_) {}
+    }
+    if (voiceInput.recognition) { try { voiceInput.recognition.stop(); } catch (_) {} }
+    if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
+    justTalkSyncUi();
+    return false;
+  }
+
+  async function toggleJustTalk(fromLoop, opts) {
+    const holdMode = Boolean(opts && opts.hold);
+    if (justTalkState.active) {
+      if (opts && opts.cancel) return cancelJustTalk();
+      return finishJustTalkCapture();
     }
     if (justTalkState.busy) return false;
     justTalkState.stopRequested = false;
@@ -4880,7 +4913,7 @@
 
     const handleTranscript = async (raw) => {
       const cleanRaw = String(raw || '').trim();
-      if (!cleanRaw) return;
+      if (!cleanRaw || justTalkState.stopRequested) return;
       justTalkState.busy = true;
       try {
         if (justTalkListenBubble) justTalkListenBubble.processing();
@@ -4898,16 +4931,18 @@
     };
 
     const startBrowserJustTalk = () => {
+      if (holdMode && !justTalkState.holdSpace) return false;
       if (roamieAgent && typeof roamieAgent.listen === 'function' && jarvisCompanionActive) {
-        justTalkListenBubble = roamieAgent.listen({ placeholder: 'Listening (OpenWhispr Zero-Key)…' });
+        justTalkListenBubble = roamieAgent.listen({ placeholder: holdMode ? 'Listening (release Space to send)…' : 'Listening (OpenWhispr Zero-Key)…' });
       }
       const r = startWebSpeechCapture({
-        continuous: false,
+        continuous: holdMode,
         onInterim(txt) {
           flashCommandHint('Hearing: ' + txt.slice(-80));
           if (justTalkListenBubble) justTalkListenBubble.set(txt);
         },
         async onFinal(raw) {
+          if (justTalkState.stopRequested) return;
           await handleTranscript(raw);
           if (!justTalkState.busy && fromLoop && justTalkState.loop && !justTalkState.stopRequested) {
             setTimeout(() => toggleJustTalk(true), 300);
@@ -4933,7 +4968,7 @@
       justTalkState.active = true;
       setMicActive(true);
       justTalkSyncUi();
-      flashCommandHint('OpenWhispr Just Talk listening (zero-key)…');
+      flashCommandHint(holdMode ? 'Holding Space — speak, release Space to send…' : 'OpenWhispr Just Talk listening (zero-key)…');
       return true;
     };
 
@@ -4941,18 +4976,23 @@
     let server = false;
     if (pref !== 'browser' && !serverSttFailed) {
       try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+      if (holdMode && !justTalkState.holdSpace) return false;
     }
 
     if (server && typeof navigator !== 'undefined' && navigator.mediaDevices && window.MediaRecorder) {
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
       catch (_) { flashCommandHint('Microphone blocked: allow it in the browser to talk'); return false; }
+      if (holdMode && !justTalkState.holdSpace) {
+        try { stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+        return false;
+      }
 
       justTalkState.active = true;
       justTalkState.stream = stream;
       justTalkState.chunks = [];
       if (roamieAgent && typeof roamieAgent.listen === 'function' && jarvisCompanionActive) {
-        justTalkListenBubble = roamieAgent.listen({ placeholder: 'Listening…' });
+        justTalkListenBubble = roamieAgent.listen({ placeholder: holdMode ? 'Listening (release Space to send)…' : 'Listening…' });
       }
       setMicActive(true);
       justTalkSyncUi();
@@ -4961,7 +5001,7 @@
       justTalkState.recorder = rec;
       rec.ondataavailable = (e) => { if (e.data && e.data.size) justTalkState.chunks.push(e.data); };
 
-      // RMS silence auto-stop detector (1.2s post-speech silence or 28s max)
+      // RMS silence auto-stop detector (1.2s post-speech silence or 28s max; disabled while holding Space)
       let speakingSeen = false;
       const startedAt = Date.now();
       let lastSoundAt = startedAt;
@@ -4990,7 +5030,10 @@
               if (coreView && typeof coreWanted === 'function' && coreWanted()) coreView.beat(Math.min(1, rms * 5));
               if (typeof jarvisCompArc !== 'undefined' && jarvisCompArc) jarvisCompArc.setBeat(Math.min(1, rms * 5));
             }
-            if ((speakingSeen && now - lastSoundAt > 1200) || (now - startedAt > 28000) || (fromLoop && !speakingSeen && now - startedAt > 12000)) {
+            const silenceTimeout = !justTalkState.holdSpace && speakingSeen && now - lastSoundAt > 1200;
+            const maxTimeout = now - startedAt > (justTalkState.holdSpace ? 60000 : 28000);
+            const loopIdleTimeout = !justTalkState.holdSpace && fromLoop && !speakingSeen && now - startedAt > 12000;
+            if (silenceTimeout || maxTimeout || loopIdleTimeout) {
               if (rec.state !== 'inactive') { try { rec.stop(); } catch (_) {} }
               return;
             }
@@ -5011,7 +5054,7 @@
         justTalkSyncUi();
 
         const blob = new Blob(justTalkState.chunks, { type: rec.mimeType || 'audio/webm' });
-        if (!blob.size || justTalkState.stopRequested || (!speakingSeen && fromLoop)) {
+        if (!blob.size || justTalkState.stopRequested || (!speakingSeen && fromLoop && !holdMode)) {
           if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
           return;
         }
@@ -5040,7 +5083,7 @@
       };
 
       rec.start();
-      flashCommandHint('Listening — speak now…');
+      flashCommandHint(holdMode ? 'Holding Space — speak, release Space to send…' : 'Listening — speak now…');
       return true;
     }
 
@@ -7489,7 +7532,7 @@
     if (done) { flashCommandHint(done); return; }
     const conv = activeConversation(true);
     promisesScan(text, conv.id);                 // anything the owner said they'd do becomes a promise (in the background)
-    openCommandPanel(true);
+    if (!jarvisCompanionActive || (opts && opts.showPanel)) openCommandPanel(true);
     let attachments = [];
     if (stagedFiles.length) {
       try {
@@ -17708,12 +17751,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
         roamieDockEl.setAttribute('role', 'toolbar');
         roamieDockEl.setAttribute('aria-label', 'Companion quick controls');
         roamieDockEl.innerHTML = `<span class="aw-roamie-dock-dot" aria-hidden="true"></span>
-          <button type="button" class="aw-roamie-dock-btn" id="awDockTalkBtn" title="Just Talk (OpenWhispr Zero-Key)" onclick="AssimilisWorld.toggleJustTalk()"><span>Just Talk</span></button>
+          <button type="button" class="aw-roamie-dock-btn" id="awDockTalkBtn" title="Hold Space or click to talk (OpenWhispr Zero-Key)" onclick="AssimilisWorld.toggleJustTalk()"><span>Just Talk</span></button>
           <button type="button" class="aw-roamie-dock-btn" id="awDockLoopBtn" title="Hands-free Loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
           <button type="button" class="aw-roamie-dock-btn" id="awDockTypeBtn" title="Speak-to-Type into focused input" onclick="AssimilisWorld.toggleSpeakToType()"><span>Speak-to-Type</span></button>
           <button type="button" class="aw-roamie-dock-btn" title="Switch to Console HUD" onclick="AssimilisWorld.companionSwitchForm('console')">Console</button>
           <button type="button" class="aw-roamie-dock-btn" title="Expand to Full Core" onclick="AssimilisWorld.companionExpandCore()">⤢ Core</button>
           <button type="button" class="aw-roamie-dock-btn" aria-label="Close companion" title="Close companion" onclick="AssimilisWorld.companionMode(false)">×</button>`;
+        roamieDockEl.addEventListener('click', (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+          if (btn && typeof btn.blur === 'function') btn.blur();
+        });
         document.body.appendChild(roamieDockEl);
       }
     }
@@ -18152,6 +18199,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       jarvisScreenBusy = false;
       jarvisCompNote = '';
       compPanelKey = '';
+      if (typeof cancelJustTalk === 'function' && (justTalkState.active || justTalkState.holdSpace)) cancelJustTalk();
       if (compTypewriter) compTypewriter.stop();
       if (jarvisCompArc && typeof jarvisCompArc.stop === 'function') jarvisCompArc.stop();
       if (justTalkListenBubble) { try { justTalkListenBubble.close(); } catch (_) {} justTalkListenBubble = null; }
@@ -18165,6 +18213,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           winRect: () => ({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight }),
         });
       }
+      setMicActive(voiceInput.active);
       return false;
     }
 
@@ -18182,7 +18231,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     jarvisCompanionMorph = 'hud';
     if (jarvisCompanionForm !== 'console') jarvisCompanionForm = 'bare';
     jarvisCompNote = '';
-    jarvisCompanionStatus = initialTask ? 'Screen Control Active' : 'Standing by · Background Live';
+    jarvisCompanionStatus = initialTask ? 'Screen Control Active' : 'Standing by · Hold Space to Talk';
 
     if (jarvisCompanionForm === 'bare') {
       if (jarvisCompEl) jarvisCompEl.classList.add('hidden');
@@ -18201,17 +18250,22 @@ Combine it into one answer for the owner: what the team found, the one decision 
       }
     }
 
+    try {
+      const ae = typeof document !== 'undefined' && document.activeElement;
+      if (ae && ae.tagName === 'BUTTON' && typeof ae.blur === 'function') ae.blur();
+    } catch (_) {}
     if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('materialize');
     coreRefresh(false);
+    setMicActive(voiceInput.active);
     companionRender();
 
     if (initialTask) {
       dispatchScreenControl(initialTask);
     } else {
-      const greeting = 'Companion online. Floating live with your memory and screen connected.';
+      const greeting = 'Companion online. Hold Space or click me to talk.';
       const agent = companionRoamieAgent();
       if (jarvisCompanionForm === 'bare' && agent && typeof agent.say === 'function') {
-        agent.say('Online. Memory & screen connected.', { mood: 'happy' });
+        agent.say('Online. Hold Space or click me to talk.', { mood: 'happy' });
       }
       jarvisSpeak(greeting);
     }
@@ -30145,9 +30199,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             closeMenus();
           }
         });
-        window.addEventListener('keyup', (e) => { if (e.key === ' ') spaceDown = false; });
-        window.addEventListener('blur', () => { spaceDown = false; });
+        window.addEventListener('keyup', (e) => {
+          if (e.code === 'Space' || e.key === ' ') {
+            spaceDown = false;
+            if (justTalkState.holdSpace) {
+              e.preventDefault();
+              finishJustTalkCapture();
+            }
+          }
+        });
+        window.addEventListener('blur', () => {
+          spaceDown = false;
+          if (justTalkState.holdSpace) finishJustTalkCapture();
+        });
         window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && justTalkState.active) {
+            e.preventDefault();
+            cancelJustTalk();
+            return;
+          }
           if (e.key === 'Escape' && maximizedObjId) {
             if (coreWanted() && e.target && e.target.closest && e.target.closest('#worldCommand')) return;
             e.preventDefault();
@@ -30166,6 +30236,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             const t = Object.keys(INK_TOOLS).find((k) => INK_TOOLS[k].key === e.key.toLowerCase());
             if (t) { e.preventDefault(); setInkTool(t); return; }
           }
+          if ((jarvisCompanionActive || (typeof coreWanted === 'function' && coreWanted()))
+              && (e.code === 'Space' || e.key === ' ') && !e.altKey && !e.metaKey && !e.shiftKey) {
+            const onInteractive = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], button, a, [role="button"]');
+            if ((!e.ctrlKey && !inkMode && !onInteractive) || e.ctrlKey) {
+              e.preventDefault();
+              if (!e.repeat && !justTalkState.holdSpace && !justTalkState.active && !justTalkState.busy) {
+                justTalkState.holdSpace = true;
+                justTalkState.holdStartedAt = Date.now();
+                toggleJustTalk(false, { hold: true });
+              }
+              return;
+            }
+          }
           if (e.key === 'Escape' && navStack.length && !(e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]'))
               && !document.querySelector('#menuHost .aw-menu, #modalHost .aw-modal')) {
             e.preventDefault();
@@ -30183,7 +30266,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'h' || e.key === 'H')) {
             e.preventDefault();
             const compOn = companionMode();
-            flashCommandHint(compOn ? 'Floating Companion ON (Ctrl+H)' : 'Floating Companion OFF');
+            flashCommandHint(compOn ? 'Floating Companion ON (Ctrl+H · Hold Space to talk)' : 'Floating Companion OFF');
             return;
           }
           if (!isMod && !typing && e.key === '/') {
