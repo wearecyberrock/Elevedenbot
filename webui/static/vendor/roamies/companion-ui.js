@@ -1,0 +1,285 @@
+// Copyright (c) 2026 wearecyberrock — MIT License (adapted from wearecyberrock/clean-r-2 showcase/roamies/glass.js, agent-cards.js & agent-panel.js)
+// Provides stepped HUD glass drawing utilities, Trail live step-checklist rendering, and streaming markdown Panel card
+// adapted to Assimilis's neon magenta / violet / cyan palette.
+(() => {
+  const R = (window.Roamie ??= {});
+  window.AssimilisRoamies ??= R;
+  if (typeof document === 'undefined') return;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ACC = '#e61478', HOT = '#fff3fb', MID = '#9051e1', DEEP = '#3d1c6e', CYAN = '#5ee7ff';
+  const EDGE = 'rgba(18,10,36,0.75)', GLASS = 'rgba(9,7,20,0.94)', TEXT = '#f7f3ff', DIM = '#b9add4', CORAL = '#ff6f91', NOTE = '#ff9cb5';
+  const MONO = '"Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const rgba = (h, a) => `rgba(${hex(h).join(',')},${a})`;
+
+  function stepped(x, y, w, h, c = 8, tail = null) {
+    const s = c / 2, b = y + h, r = x + w;
+    const pts = [[x + c, y], [r - c, y], [r - c, y + s], [r - s, y + s], [r - s, y + c], [r, y + c], [r, b - c], [r - s, b - c], [r - s, b - s], [r - c, b - s], [r - c, b],
+      [x + c, b], [x + c, b - s], [x + s, b - s], [x + s, b - c], [x, b - c], [x, y + c], [x + s, y + c], [x + s, y + s], [x + c, y + s]];
+    if (!tail) return pts;
+    const SIDE = { top: [[x, y], [1, 0], [0, -1], 0], right: [[r, y], [0, 1], [1, 0], 5], bottom: [[r, b], [-1, 0], [0, 1], 10], left: [[x, b], [0, -1], [-1, 0], 15] }[tail.side];
+    if (!SIDE) return pts;
+    const [o, e, n, after] = SIDE, len = Math.abs(e[0]) ? w : h;
+    const w0 = tail.w ?? 12, along = clamp(Math.abs(e[0]) ? (tail.at - o[0]) * e[0] : (tail.at - o[1]) * e[1], c + w0 / 2 + 2, len - c - w0 / 2 - 2);
+    const base = [o[0] + e[0] * along, o[1] + e[1] * along];
+    const to = tail.to ?? [base[0] + n[0] * 14, base[1] + n[1] * 14];
+    const depth = clamp((to[0] - base[0]) * n[0] + (to[1] - base[1]) * n[1], 6, tail.max ?? 18), shift = (to[0] - base[0]) * e[0] + (to[1] - base[1]) * e[1];
+    const hs = depth / 3, ws = [w0, w0 * 0.66, w0 * 0.33], ds = [0, shift * 0.45, shift * 0.8];
+    const P = (a, d) => [base[0] + e[0] * a + n[0] * d, base[1] + e[1] * a + n[1] * d];
+    const t = [P(-ws[0] / 2, 0), P(-ws[0] / 2, hs), P(ds[1] - ws[1] / 2, hs), P(ds[1] - ws[1] / 2, 2 * hs), P(ds[2] - ws[2] / 2, 2 * hs), P(ds[2] - ws[2] / 2, 3 * hs),
+      P(ds[2] + ws[2] / 2, 3 * hs), P(ds[2] + ws[2] / 2, 2 * hs), P(ds[1] + ws[1] / 2, 2 * hs), P(ds[1] + ws[1] / 2, hs), P(ws[0] / 2, hs), P(ws[0] / 2, 0)];
+    pts.splice(after + 1, 0, ...t);
+    return pts;
+  }
+  const steppedPath = (x, y, w, h, c, tail) => {
+    const p = new Path2D();
+    stepped(x, y, w, h, c, tail).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
+    p.closePath();
+    return p;
+  };
+  function chrome(c, x, y, w, h, o = {}) {
+    const path = o.path || steppedPath(x, y, w, h, o.corner ?? 8, o.tail), edge = o.edge || ACC;
+    c.save();
+    c.fillStyle = GLASS; c.shadowColor = 'rgba(0,0,0,0.45)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fill(path);
+    c.shadowColor = rgba(edge, 0.7); c.shadowBlur = 8; c.shadowOffsetY = 0; c.strokeStyle = edge; c.lineWidth = 1.5; c.globalAlpha *= 0.92; c.stroke(path);
+    if (o.glint !== false && w > 24) {
+      c.globalAlpha *= 0.55; c.shadowBlur = 0; c.strokeStyle = '#ffffff'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(x + 12, y + 1.5); c.lineTo(x + Math.min(w * 0.45, 90), y + 1.5); c.stroke();
+    }
+    c.restore();
+  }
+  const meas = document.createElement('canvas').getContext('2d');
+  const textW = (s, font) => { meas.font = font; return meas.measureText(String(s ?? '')).width; };
+  function wrapRows(str, w, font, max = Infinity) {
+    meas.font = font;
+    const fits = (t) => meas.measureText(t).width <= w, rows = [];
+    for (const para of String(str ?? '').split('\n')) {
+      let row = '';
+      for (let wd of para.split(/\s+/).filter(Boolean)) {
+        const tr = row ? `${row} ${wd}` : wd;
+        if (fits(tr)) { row = tr; continue; }
+        if (row) { rows.push(row); row = ''; }
+        while (!fits(wd)) { let k = wd.length - 1; while (k > 1 && !fits(wd.slice(0, k))) k--; rows.push(wd.slice(0, k)); wd = wd.slice(k); }
+        row = wd;
+      }
+      rows.push(row);
+    }
+    if (rows.length > max) {
+      const rest = rows.splice(max), full = `${rows[max - 1]} ${rest.join(' ')}`;
+      let last = full;
+      while (last && !fits(`${last}…`)) last = last.slice(0, -1);
+      const sp = last.lastIndexOf(' ');
+      if (full[last.length] !== ' ' && sp > last.length * 0.6) last = last.slice(0, sp);
+      rows[max - 1] = `${last.trimEnd()}…`;
+    }
+    return rows;
+  }
+
+  R.glass = { ACC, HOT, MID, DEEP, CYAN, EDGE, GLASS, TEXT, DIM, CORAL, NOTE, MONO, rgba, stepped, steppedPath, chrome, textW, wrapRows };
+
+  // Safe Markdown Renderer + Floating Stepped Panel (adapted from showcase/roamies/agent-panel.js)
+  const css = `
+.rp { --bg: #080614; --panel: #0b081b; --ink: #f7f3ff; --ink-2: #d6ccef; --ink-3: #a89bc7; --accent: #e61478;
+  --line-hi: #9051e1; --line-hot: #e61478; --s: 2px; --ease: cubic-bezier(.2, .8, .2, 1);
+  --notch: polygon(
+    calc(var(--s) * 2) 0, calc(100% - var(--s) * 2) 0, calc(100% - var(--s) * 2) var(--s), calc(100% - var(--s)) var(--s),
+    calc(var(--s) * -1 + 100%) calc(var(--s) * 2), 100% calc(var(--s) * 2), 100% calc(100% - var(--s) * 2),
+    calc(100% - var(--s)) calc(100% - var(--s) * 2), calc(100% - var(--s)) calc(100% - var(--s)),
+    calc(100% - var(--s) * 2) calc(100% - var(--s)), calc(100% - var(--s) * 2) 100%, calc(var(--s) * 2) 100%,
+    calc(var(--s) * 2) calc(100% - var(--s)), var(--s) calc(100% - var(--s)), var(--s) calc(100% - var(--s) * 2),
+    0 calc(100% - var(--s) * 2), 0 calc(var(--s) * 2), var(--s) calc(var(--s) * 2), var(--s) var(--s), calc(var(--s) * 2) var(--s));
+  position: fixed; z-index: 956; width: min(390px, calc(100vw - 24px)); display: flex; flex-direction: column;
+  background: var(--line-hot); clip-path: var(--notch); padding: 2px; box-sizing: border-box;
+  font: 400 12.5px/1.6 ${MONO}; color: var(--ink);
+  filter: drop-shadow(0 0 12px rgba(230, 20, 120, .24)) drop-shadow(0 10px 26px rgba(0, 0, 0, .55));
+  opacity: 0; transform: translateX(-8px) scale(.98); transform-origin: top left;
+  transition: opacity .16s var(--ease), transform .16s var(--ease); pointer-events: none; cursor: default; }
+.rp.on { opacity: 1; transform: none; pointer-events: auto; }
+.rp-in { background: rgba(9, 7, 20, .96); color: var(--ink); clip-path: var(--notch); display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.rp-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-bottom: 1px solid rgba(144, 81, 225, .28); cursor: grab; touch-action: none; user-select: none; }
+.rp.drag .rp-head { cursor: grabbing; }
+.rp.drag { transition: none; }
+.rp-dot { width: 6px; height: 6px; background: var(--accent); box-shadow: 0 0 6px var(--accent); flex: none; }
+.rp.busy .rp-dot { animation: rp-blink .9s steps(2, jump-none) infinite; }
+.rp-status { flex: 1; font-size: 11px; line-height: 1.3; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-x { all: unset; width: 26px; height: 26px; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; flex: none; }
+.rp-x:hover { color: var(--ink); background: rgba(230, 20, 120, .2); }
+.rp-body { overflow-y: auto; overflow-x: hidden; overflow-wrap: anywhere; min-width: 0; padding: 12px 15px 14px; min-height: 0; overscroll-behavior: contain; }
+.rp-body > :first-child { margin-top: 0; }
+.rp-body p { margin: 0 0 8px; }
+.rp-body p.lead { font-weight: 600; font-size: 13px; line-height: 1.5; color: var(--ink); margin-bottom: 10px; }
+.rp-body h4 { margin: 11px 0 6px; font: 600 11px/1.3 ${MONO}; letter-spacing: .05em; text-transform: uppercase; color: #5ee7ff; }
+.rp-body ul, .rp-body ol { margin: 0 0 8px; padding: 0; list-style: none; }
+.rp-body li { position: relative; padding-left: 15px; margin: 0 0 5px; color: var(--ink-2); }
+.rp-body ul > li::before { content: ""; position: absolute; left: 2px; top: .6em; width: 5px; height: 5px; background: var(--accent); }
+.rp-body ol { counter-reset: n; }
+.rp-body ol > li { counter-increment: n; padding-left: 20px; }
+.rp-body ol > li::before { content: counter(n) "."; position: absolute; left: 0; color: var(--accent); }
+.rp-body b { color: var(--ink); font-weight: 600; }
+.rp-body code { font: inherit; color: #5ee7ff; }
+.rp-body a { color: #5ee7ff; text-decoration: underline; }
+.rp-body pre { margin: 0 0 10px; padding: 8px 10px; background: rgba(0, 0, 0, .4); border: 1px solid rgba(144, 81, 225, .3); overflow-x: auto; font-size: 11.5px; white-space: pre; }
+.rp-body table { border-collapse: collapse; font-size: 11.5px; width: 100%; }
+.rp-body th, .rp-body td { text-align: left; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,.1); }
+.rp-caret { display: inline-block; width: 7px; height: 1.05em; vertical-align: -0.15em; background: var(--accent); margin-left: 2px; animation: rp-blink .9s steps(2, jump-none) infinite; }
+@keyframes rp-blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .rp { transform: none; transition: opacity .1s linear; } .rp.busy .rp-dot, .rp-caret { animation: none; } }
+`;
+  if (!document.getElementById('roamies-panel-css')) {
+    const style = document.createElement('style');
+    style.id = 'roamies-panel-css';
+    style.textContent = css;
+    document.head.appendChild(style);
+  }
+
+  const mk = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+  const spans = (parent, list) => {
+    for (const sp of list) {
+      if (sp.t === 'text') parent.append(sp.s);
+      else if (sp.t === 'code') { const e = mk('code'); e.textContent = sp.s; parent.append(e); }
+      else if (sp.t === 'a') { const a = mk('a'); a.href = sp.href; a.title = sp.href; a.target = '_blank'; a.rel = 'noopener'; spans(a, sp.c); parent.append(a); }
+      else { const e = mk(sp.t === 'b' ? 'b' : sp.t === 'i' ? 'em' : 's'); spans(e, sp.c); parent.append(e); }
+    }
+  };
+  const listNode = (blk) => {
+    const e = mk(blk.t);
+    if (blk.t === 'ol' && blk.start !== 1) e.start = blk.start;
+    if (blk.t === 'ol') e.style.counterReset = `n ${blk.start - 1}`;
+    for (const it of blk.items) { const li = mk('li'); spans(li, it.c); if (it.sub) li.append(listNode(it.sub)); e.append(li); }
+    return e;
+  };
+  const blockNode = (blk) => {
+    switch (blk.t) {
+      case 'p': { const p = mk('p', blk.lead ? 'lead' : ''); spans(p, blk.c); return p; }
+      case 'h': { const h = mk('h4'); spans(h, blk.c); return h; }
+      case 'ul': case 'ol': return listNode(blk);
+      case 'quote': { const q = mk('blockquote'); for (const b of blk.c) q.append(blockNode(b)); return q; }
+      case 'code': { const pre = mk('pre'), c = mk('code'); c.textContent = blk.s; pre.append(c); return pre; }
+      case 'hr': return mk('hr');
+      case 'src': { const p = mk('p', 'rp-src'); p.append('Sources: '); spans(p, blk.c); return p; }
+      case 'table': {
+        const wrapEl = mk('div', 'rp-table'), t = mk('table'), thead = mk('thead'), tb = mk('tbody'), hr = mk('tr');
+        for (const c of blk.head) { const th = mk('th'); th.scope = 'col'; spans(th, c); hr.append(th); }
+        thead.append(hr);
+        for (const r of blk.rows) { const tr = mk('tr'); for (const c of r) { const td = mk('td'); spans(td, c); tr.append(td); } tb.append(tr); }
+        t.append(thead, tb); wrapEl.append(t);
+        return wrapEl;
+      }
+      default: return mk('div');
+    }
+  };
+
+  function renderMarkdownInto(bodyEl, text, streaming = false) {
+    if (!bodyEl) return;
+    const md = R.md;
+    bodyEl.replaceChildren(...(md ? md.blocks(text).map(blockNode) : [Object.assign(mk('p'), { textContent: text })]));
+    if (streaming) {
+      const caret = mk('span', 'rp-caret');
+      caret.setAttribute('aria-hidden', 'true');
+      let host = bodyEl.lastElementChild ?? bodyEl;
+      while (host.lastElementChild && /^(UL|OL|LI|BLOCKQUOTE|PRE|DIV|TABLE|TBODY|TR)$/.test(host.tagName)) host = host.lastElementChild;
+      host.append(caret);
+    }
+  }
+
+  let el = null, body = null, statusEl = null, text = '', streaming = false, raf = 0, closeTimer = 0, hovered = false, follow = true, drag = null;
+  const moveTo = (x, y) => {
+    if (!el) return;
+    const w = el.offsetWidth || 360, h = el.offsetHeight || 200;
+    el.style.left = `${Math.round(clamp(x, 10, Math.max(10, window.innerWidth - w - 10)))}px`;
+    el.style.top = `${Math.round(clamp(y, 56, Math.max(56, window.innerHeight - h - 20)))}px`;
+  };
+  const build = () => {
+    el = document.createElement('section');
+    el.className = 'rp';
+    el.setAttribute('role', 'region');
+    el.setAttribute('aria-label', 'Live Research & Structured Output');
+    const inner = document.createElement('div'); inner.className = 'rp-in';
+    const head = document.createElement('div'); head.className = 'rp-head';
+    const dot = document.createElement('span'); dot.className = 'rp-dot'; dot.setAttribute('aria-hidden', 'true');
+    statusEl = document.createElement('span'); statusEl.className = 'rp-status';
+    const x = document.createElement('button'); x.className = 'rp-x'; x.type = 'button'; x.setAttribute('aria-label', 'Close');
+    x.textContent = '×';
+    x.addEventListener('click', () => api.close());
+    body = document.createElement('div'); body.className = 'rp-body';
+    body.addEventListener('scroll', () => { follow = body.scrollTop + body.clientHeight >= body.scrollHeight - 8; }, { passive: true });
+    head.append(dot, statusEl, x);
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('.rp-x')) return;
+      const r = el.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      el.classList.add('drag');
+      try { head.setPointerCapture(e.pointerId); } catch {}
+      e.preventDefault();
+    });
+    head.addEventListener('pointermove', (e) => { if (drag) moveTo(e.clientX - drag.dx, e.clientY - drag.dy); });
+    const drop = () => { if (!drag) return; drag = null; el.classList.remove('drag'); };
+    head.addEventListener('pointerup', drop);
+    head.addEventListener('pointercancel', drop);
+    inner.append(head, body);
+    el.append(inner);
+    el.addEventListener('pointerenter', () => { hovered = true; });
+    el.addEventListener('pointerleave', () => { hovered = false; });
+    document.body.append(el);
+  };
+  const paint = () => {
+    raf = 0;
+    if (!el) return;
+    renderMarkdownInto(body, text, streaming);
+    if (follow) body.scrollTop = body.scrollHeight;
+    if (!drag && api.isOpen) moveTo(parseFloat(el.style.left) || 24, parseFloat(el.style.top) || 84);
+  };
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(paint); };
+  const armClose = () => {
+    clearTimeout(closeTimer);
+    const tick = () => { if (hovered) { closeTimer = setTimeout(tick, 4000); return; } api.close(); };
+    closeTimer = setTimeout(tick, 45000);
+  };
+
+  const api = {
+    get isOpen() { return !!el && el.classList.contains('on'); },
+    open({ status = 'Live Briefing', anchorRect } = {}) {
+      clearTimeout(closeTimer);
+      if (!el) build();
+      const wasOpen = api.isOpen;
+      text = ''; streaming = true; follow = true;
+      el.classList.add('busy');
+      el.style.maxHeight = `${Math.min(window.innerHeight - 100, 440)}px`;
+      statusEl.textContent = status;
+      paint();
+      if (!wasOpen) {
+        if (anchorRect) moveTo(anchorRect.left - el.offsetWidth - 14, anchorRect.top);
+        else moveTo(24, 84);
+      }
+      requestAnimationFrame(() => el.classList.add('on'));
+      return api;
+    },
+    status(s) { if (statusEl) statusEl.textContent = s; return api; },
+    setText(s, isStreaming = true) {
+      if (!el) return api;
+      text = String(s || '');
+      streaming = !!isStreaming;
+      schedule();
+      return api;
+    },
+    end(label = 'Briefing Ready') {
+      if (!el) return api;
+      streaming = false;
+      el.classList.remove('busy');
+      if (statusEl) statusEl.textContent = label;
+      schedule();
+      armClose();
+      return api;
+    },
+    close() {
+      clearTimeout(closeTimer);
+      if (!el) return;
+      el.classList.remove('on');
+      hovered = false;
+    },
+  };
+
+  R.panel = api;
+  R.renderMarkdown = renderMarkdownInto;
+})();

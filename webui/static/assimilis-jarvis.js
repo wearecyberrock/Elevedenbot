@@ -17,8 +17,130 @@
     rate: -6,
     pitch: -3,
     fishVoice: 'e13fa398a7f445a685316a3de6089ce7',
-    fishModel: 's2.1-pro',
+    fishModel: 'drama-3',
   };
+
+  const ROAMIE_DEFAULTS = {
+    profileId: 'vp-roamie',
+    name: 'Roamie (Assimilis)',
+    edgeVoice: 'en-US-AndrewMultilingualNeural',
+    rate: 0,
+    pitch: 0,
+    fishVoice: '2680da81de8348a68e1f4dbaa79272f1',
+    fishModel: 'drama-3',
+  };
+
+  const PERSONAS = { jarvis: JARVIS_DEFAULTS, roamie: ROAMIE_DEFAULTS };
+
+  const BEATS = [
+    'One sec.', 'On it.', 'Hang on.', 'Hold on.', 'Got it.', 'Okay.', 'Sure.', 'Right.', 'Alright.', 'Gotcha.',
+    'Checking.', "Let's see.", 'Sure thing.', 'Coming up.', 'Sec.', 'One moment.', 'Bear with.', 'Hmm, okay.',
+    'Got you.', 'Right, sec.', 'Sure, sec.', 'Okay, sec.', 'Roger.', 'Yep.', 'Yep, sec.', 'Two secs.',
+    'Hold tight.', 'Mm-hmm.', 'Will do.', 'Righto.', 'Moment.', 'Okay, checking.', 'Sure, checking.', 'Okie-dokie.',
+  ];
+
+  // ---- EchoFilter & ReplyStream (MIT adapted from wearecyberrock/clean-r-2 sidecar/reply.mjs) ----------------------
+  const REPLY_EMOTES = ['hype', 'upset', 'remind', 'motivate', 'wave'];
+  const EMOTE_TAG_RX = new RegExp(`\\[(${REPLY_EMOTES.join('|')})\\]\\s*`, 'i');
+  const EMOTE_LONGEST = Math.max(...REPLY_EMOTES.map((e) => e.length)) + 2;
+  const replyNorm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const ECHO_STARTS = ['[called ', 'Tool use: ', 'Tool result: '];
+  const ECHO_LINE = /^[ \t]*(?:\[called [\w.-]+(?: [^\n]*)?\]|Tool (?:use|result): [^\n]*)[ \t]*$/;
+
+  class EchoFilter {
+    constructor() { this.buf = ''; }
+    push(text) {
+      this.buf += String(text ?? '');
+      let out = '';
+      for (;;) {
+        const nl = this.buf.indexOf('\n');
+        const line = nl < 0 ? this.buf : this.buf.slice(0, nl);
+        let at = this._echoAt(line, nl < 0);
+        if (at < 0 && nl < 0) at = line.replace(/[ \t]+$/, '').length;
+        if (at < 0) { out += line + '\n'; this.buf = this.buf.slice(nl + 1); continue; }
+        const from = line.slice(0, at).replace(/[ \t]+$/, '').length;
+        out += line.slice(0, from);
+        if (nl < 0) { this.buf = line.slice(from); return out; }
+        const held = line.slice(from);
+        if (!ECHO_LINE.test(held.slice(at - from))) out += held + '\n';
+        else if (from) out += '\n';
+        this.buf = this.buf.slice(nl + 1);
+      }
+    }
+    flush() { const b = this.buf; this.buf = ''; return ECHO_LINE.test(b) ? '' : b; }
+    _echoAt(line, open) {
+      const i = line.indexOf('[called ');
+      if (i >= 0) return i;
+      const t = line.replace(/^[ \t]+/, '');
+      if (ECHO_STARTS.some((s) => s !== '[called ' && t.startsWith(s))) return line.length - t.length;
+      if (open) for (const s of ECHO_STARTS) for (let k = Math.min(s.length - 1, line.length); k > 0; k--) {
+        const tail = line.slice(line.length - k);
+        if (s.startsWith(tail) && (s === '[called ' || !line.slice(0, line.length - k).trim())) return line.length - k;
+      }
+      return -1;
+    }
+  }
+
+  class ReplyStream {
+    constructor(emit) {
+      this.emit = emit;
+      this.pending = '';
+      this.turn = '';
+      this.held = '';
+      this.prev = '';
+      this.shown = false;
+      this.started = false;
+    }
+    push(delta) {
+      this.pending += String(delta ?? '');
+      for (;;) {
+        const m = EMOTE_TAG_RX.exec(this.pending);
+        if (!m) break;
+        this.visible(this.pending.slice(0, m.index));
+        this.emit({ type: 'emote', action: m[1].toLowerCase() });
+        this.pending = this.pending.slice(m.index + m[0].length);
+      }
+      const open = this.pending.lastIndexOf('[');
+      let keep = '';
+      if (open >= 0 && this.pending.length - open <= EMOTE_LONGEST) {
+        const tail = this.pending.slice(open + 1).toLowerCase();
+        if (!tail.includes(']') && REPLY_EMOTES.some((e) => e.startsWith(tail))) keep = this.pending.slice(open);
+      }
+      this.visible(this.pending.slice(0, this.pending.length - keep.length));
+      this.pending = keep;
+    }
+    visible(text) {
+      if (!text) return;
+      this.turn += text;
+      if (this.prev && !this.started) {
+        if (this.prev.startsWith(replyNorm(this.turn))) { this.held += text; return; }
+        text = this.held + text;
+        this.held = '';
+      }
+      this.release(text);
+    }
+    release(text) {
+      if (!this.started) {
+        text = text.replace(/^\s+/, '');
+        if (!text) return;
+        if (this.shown) text = ' ' + text;
+        this.started = true;
+      }
+      this.shown = true;
+      this.emit({ type: 'text', text });
+    }
+    endTurn() {
+      this.flushPending();
+      this.held = '';
+      if (replyNorm(this.turn)) this.prev = replyNorm(this.turn);
+      this.turn = '';
+      this.started = false;
+    }
+    finish() { this.flushPending(); this.held = ''; }
+    flushPending() {
+      if (this.pending) { const p = this.pending; this.pending = ''; this.visible(p); }
+    }
+  }
 
   // ---- Voice Cues, CueFilter & SpeechText (ported cleanly from Roamies speech.mjs) ----------------------------------
   const SENTENCE_END = /[.!?…]+["'”’)\]]*(?=\s)/g;
@@ -253,12 +375,14 @@
     };
   }
 
-  // ---- AudioSpeechEngine (WebAudio RMS meter + /api/world/voice + /api/tts + speechSynthesis) ----------------------
+  // ---- AudioSpeechEngine (Roamie.voiceOut PCM + CSRF auth + /api/world/voice + /api/tts + speechSynthesis) -------
   function createSpeechEngine(opts) {
     opts = opts || {};
     const win = typeof window !== 'undefined' ? window : null;
+    const doc = typeof document !== 'undefined' ? document : null;
     let ac = null, out = null, meter = null, buf = null, lv = 0, meterRaf = 0;
     let currentEl = null, activeSources = [], endAt = 0, rate = 18, secs = 0, runSeq = 0;
+    let lastBeatAt = 0, recentBeats = [];
     const listeners = {
       onBeat: typeof opts.onBeat === 'function' ? opts.onBeat : () => {},
       onStart: typeof opts.onStart === 'function' ? opts.onStart : () => {},
@@ -266,7 +390,52 @@
       onError: typeof opts.onError === 'function' ? opts.onError : () => {},
     };
 
+    const getVo = () => (win && (win.Roamie?.voiceOut || win.AssimilisRoamies?.voiceOut)) || null;
+
+    function getCsrfToken() {
+      if (typeof opts.getCsrfToken === 'function') {
+        try { const v = opts.getCsrfToken(); if (v) return String(v); } catch (_) {}
+      }
+      try {
+        if (win && win.__HERMES_CSRF__) return String(win.__HERMES_CSRF__);
+        if (doc) {
+          const m = doc.cookie.match(/(?:^|;\s*)(?:hermes_csrf|csrf_token)=([^;]+)/i);
+          if (m) return decodeURIComponent(m[1]);
+          const meta = doc.querySelector('meta[name="csrf-token"]');
+          if (meta && meta.content) return meta.content;
+        }
+      } catch (_) {}
+      return '';
+    }
+
+    function authHeaders(extra) {
+      const h = { 'Content-Type': 'application/json', ...(extra || {}) };
+      const csrf = getCsrfToken();
+      if (csrf) h['X-Hermes-CSRF-Token'] = csrf;
+      return h;
+    }
+
+    const apiUrl = (p) => {
+      const base = typeof opts.apiRoot === 'function' ? String(opts.apiRoot() || '') : '';
+      return base ? (base.replace(/\/+$/, '') + '/' + String(p || '').replace(/^\/+/, '')) : p;
+    };
+
+    function fetchOpts(bodyObj, signal) {
+      return {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders(),
+        body: JSON.stringify(bodyObj),
+        ...(signal ? { signal } : {}),
+      };
+    }
+
     function ensureAudio() {
+      const vo = getVo();
+      if (vo && typeof vo.ctx === 'function') {
+        const ctx = vo.ctx();
+        if (ctx) return ctx;
+      }
       if (!win || (!win.AudioContext && !win.webkitAudioContext)) return null;
       if (!ac) {
         const AC = win.AudioContext || win.webkitAudioContext;
@@ -285,6 +454,8 @@
     }
 
     function level() {
+      const vo = getVo();
+      if (vo && vo.playing()) return (lv = vo.level());
       if (!meter || !buf || (!playing())) return (lv = 0);
       meter.getFloatTimeDomainData(buf);
       let sum = 0;
@@ -310,6 +481,8 @@
     }
 
     function playing() {
+      const vo = getVo();
+      if (vo && vo.playing()) return true;
       if (activeSources.length && ac && ac.currentTime < endAt + 0.06) return true;
       if (currentEl && !currentEl.paused && !currentEl.ended) return true;
       if (win && win.speechSynthesis && win.speechSynthesis.speaking) return true;
@@ -319,6 +492,8 @@
     function stop() {
       runSeq += 1;
       if (meterRaf && win && win.cancelAnimationFrame) { win.cancelAnimationFrame(meterRaf); meterRaf = 0; }
+      const vo = getVo();
+      if (vo) { try { vo.stop(); } catch (_) {} }
       activeSources.forEach((s) => { try { s.stop(0); } catch (_) {} });
       activeSources = [];
       endAt = 0;
@@ -333,7 +508,23 @@
       listeners.onBeat(0);
     }
 
-    async function decodeAndPlay(bytes, textLen, seq, meta) {
+    async function decodeAndPlay(bytes, textLen, seq, meta, rid) {
+      const vo = getVo();
+      if (vo && typeof vo.decodeAudio === 'function' && typeof vo.playBuffer === 'function') {
+        try {
+          const audioBuf = await vo.decodeAudio(bytes);
+          if (seq !== runSeq || !audioBuf) return false;
+          const waitMs = vo.playBuffer(audioBuf, rid || `r${seq}`);
+          secs += audioBuf.duration;
+          if (textLen > 12 && secs > 0.6) rate = clamp(rate * 0.6 + (textLen / secs) * 0.4, 10, 34);
+          listeners.onStart({ ...meta, duration: audioBuf.duration, cps: Math.max(rate, vo.cps ? vo.cps() : rate) });
+          pumpMeter(seq);
+          if (!meta.nonBlocking) {
+            await new Promise((resolve) => setTimeout(resolve, Math.max(30, waitMs)));
+          }
+          return true;
+        } catch (_) { /* fallback below */ }
+      }
       const a = ensureAudio();
       if (!a) return playBlobFallback(bytes, seq, meta);
       const ab = bytes instanceof ArrayBuffer ? bytes.slice(0) : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -354,10 +545,11 @@
       src.start(at);
       endAt = at + audioBuf.duration;
       secs += audioBuf.duration;
-      if (textLen > 12 && secs > 0.6) rate = clamp(rate * 0.6 + (textLen / secs) * 0.4, 10, 32);
+      if (textLen > 12 && secs > 0.6) rate = clamp(rate * 0.6 + (textLen / secs) * 0.4, 10, 34);
       activeSources.push(src);
       listeners.onStart({ ...meta, duration: audioBuf.duration, cps: rate });
       pumpMeter(seq);
+      if (meta.nonBlocking) return true;
       await new Promise((resolve) => {
         src.onended = () => {
           activeSources = activeSources.filter((x) => x !== src);
@@ -421,90 +613,327 @@
       });
     }
 
+    function resolveCfg(cfg) {
+      cfg = cfg || {};
+      const personaKey = String(cfg.persona || (String(cfg.profile || '').includes('roamie') ? 'roamie' : 'jarvis')).toLowerCase() === 'roamie'
+        ? 'roamie' : 'jarvis';
+      const def = PERSONAS[personaKey];
+      const engine = (cfg.engine || 'auto').toLowerCase();
+      const preferFish = cfg.preferFish !== undefined ? !!cfg.preferFish : engine === 'fish';
+      const keepCues = engine === 'fish' || (engine === 'auto' && preferFish);
+      return {
+        persona: personaKey,
+        engine,
+        preferFish,
+        keepCues,
+        voice: cfg.voice || def.edgeVoice,
+        profile: cfg.profile || def.profileId,
+        rate: cfg.rate != null ? cfg.rate : def.rate,
+        pitch: cfg.pitch != null ? cfg.pitch : def.pitch,
+        fishVoice: cfg.fishVoice || def.fishVoice,
+        fishModel: cfg.fishModel || def.fishModel,
+      };
+    }
+
+    async function synthesizeSentence(part, cfg, signal) {
+      const rc = resolveCfg(cfg);
+      const forServer = rc.keepCues ? part : stripCues(part);
+      if (!forServer || !win || typeof fetch !== 'function') return null;
+      const vo = getVo();
+      const wantPcm = !!vo && (rc.engine === 'fish' || (rc.engine === 'auto' && rc.preferFish));
+      try {
+        const res = await fetch(apiUrl('/api/world/voice'), fetchOpts({
+          op: wantPcm ? 'speak_pcm' : 'speak',
+          text: forServer,
+          engine: rc.engine,
+          persona: rc.persona,
+          profile: rc.profile,
+          voice: rc.voice,
+          fish_voice: rc.fishVoice,
+          fish_model: rc.fishModel,
+          rate: rc.rate,
+          pitch: rc.pitch,
+          prefer_fish: rc.preferFish,
+          format: wantPcm ? 'pcm' : 'mp3',
+        }, signal));
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.pcm_b64) {
+            return {
+              kind: 'pcm',
+              pcm_b64: data.pcm_b64,
+              rate: data.rate || 44100,
+              engine: data.engine || 'fish',
+              model: data.model,
+              voice: data.voice || rc.fishVoice,
+              text: forServer,
+              plainLen: stripCues(forServer).length || forServer.length,
+            };
+          }
+          if (data && data.audio_b64) {
+            return {
+              kind: 'bytes',
+              bytes: b64ToBytes(data.audio_b64),
+              mime: data.mime || 'audio/mpeg',
+              engine: data.engine,
+              voice: data.voice,
+              text: forServer,
+              plainLen: stripCues(forServer).length || forServer.length,
+            };
+          }
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return { aborted: true };
+      }
+      if (signal && signal.aborted) return { aborted: true };
+      try {
+        const ttsRes = await fetch(apiUrl('/api/tts'), fetchOpts({
+          text: rc.keepCues ? part : stripCues(part),
+          voice: rc.voice,
+          fish_voice: rc.fishVoice,
+          persona: rc.persona,
+          model: rc.fishModel,
+          engine: rc.engine === 'fish' || (rc.engine === 'auto' && rc.preferFish) ? 'fish' : 'edge',
+          format: wantPcm ? 'pcm' : 'mp3',
+        }, signal));
+        if (ttsRes.ok) {
+          const ct = (ttsRes.headers && ttsRes.headers.get('content-type')) || '';
+          const ab = await ttsRes.arrayBuffer();
+          if (ab && ab.byteLength > 0) {
+            if (ct.includes('audio/pcm') && vo) {
+              const u8 = new Uint8Array(ab);
+              let bin = '';
+              for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+              return {
+                kind: 'pcm', pcm_b64: btoa(bin), rate: 44100,
+                engine: 'fish', voice: rc.fishVoice, text: forServer,
+                plainLen: stripCues(forServer).length || forServer.length,
+              };
+            }
+            return {
+              kind: 'bytes', bytes: ab, mime: 'audio/mpeg',
+              engine: 'tts', voice: rc.voice, text: forServer,
+              plainLen: stripCues(forServer).length || forServer.length,
+            };
+          }
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return { aborted: true };
+      }
+      return { kind: 'browser', text: stripCues(part), plainLen: stripCues(part).length };
+    }
+
+    async function schedulePrepared(item, seq, rid, waitPlayback = true) {
+      if (!item || item.aborted || seq !== runSeq) return false;
+      const vo = getVo();
+      if (item.kind === 'pcm' && vo) {
+        const remainMs = vo.handle({ id: rid, rate: item.rate || 44100, pcm: item.pcm_b64 });
+        const durEstimate = (atob(item.pcm_b64).length / 2) / (item.rate || 44100);
+        secs += durEstimate;
+        if (item.plainLen > 12 && secs > 0.6) rate = clamp(rate * 0.6 + (item.plainLen / secs) * 0.4, 10, 34);
+        listeners.onStart({ engine: item.engine, voice: item.voice, model: item.model, text: item.text, duration: durEstimate, cps: Math.max(rate, vo.cps ? vo.cps() : rate) });
+        pumpMeter(seq);
+        if (waitPlayback && remainMs > 0) {
+          await new Promise((r) => setTimeout(r, Math.max(20, remainMs - 40)));
+        }
+        return true;
+      }
+      if (item.kind === 'bytes') {
+        return decodeAndPlay(item.bytes, item.plainLen, seq, {
+          engine: item.engine, voice: item.voice, text: item.text, nonBlocking: !waitPlayback,
+        }, rid);
+      }
+      if (item.kind === 'browser') {
+        return speakBrowser(item.text, seq, { text: item.text });
+      }
+      return false;
+    }
+
+    async function playBeat(cfg, seq, rid) {
+      const now = Date.now();
+      if (now - lastBeatAt < 12000) return false;
+      if (!win || typeof fetch !== 'function') return false;
+      const rc = resolveCfg(cfg);
+      const fresh = BEATS.filter((p) => !recentBeats.includes(p));
+      const pool = fresh.length ? fresh : BEATS;
+      const phrase = pool[Math.floor(Math.random() * pool.length)] || BEATS[0];
+      lastBeatAt = now;
+      recentBeats = [...recentBeats, phrase].slice(-8);
+      try {
+        const res = await fetch(apiUrl('/api/world/voice'), fetchOpts({
+          op: 'beat',
+          phrase,
+          persona: rc.persona,
+          model: rc.fishModel,
+        }));
+        if (!res.ok || seq !== runSeq) return false;
+        const data = await res.json();
+        if (seq !== runSeq) return false;
+        const vo = getVo();
+        if (data.pcm_b64 && vo) {
+          vo.handle({ id: rid, rate: data.rate || 24000, pcm: data.pcm_b64 });
+          listeners.onStart({ engine: data.engine || 'beat-pack', voice: data.voice, text: phrase, beat: true, cps: rate });
+          pumpMeter(seq);
+          return true;
+        }
+        if (data.audio_b64) {
+          return decodeAndPlay(b64ToBytes(data.audio_b64), phrase.length, seq, {
+            engine: data.engine || 'beat-edge', voice: data.voice, text: phrase, beat: true, nonBlocking: true,
+          }, rid);
+        }
+      } catch (_) {}
+      return false;
+    }
+
     async function speakText(rawText, cfg) {
       cfg = cfg || {};
       const seq = cfg.queue ? runSeq : (stop(), runSeq);
+      const rid = cfg.id || `s${seq}`;
       const cleaned = speakable(rawText);
-      if (!cleaned) return { ok: false, reason: 'empty' };
+      if (!cleaned) return { ok: false, reason: 'empty', id: rid };
       const sentences = [];
       const st = new SpeechText((line) => sentences.push(line));
       st.push(rawText);
       st.flush();
       const parts = sentences.length ? sentences : [cleaned];
-      const engine = (cfg.engine || 'auto').toLowerCase();
-      const voice = cfg.voice || JARVIS_DEFAULTS.edgeVoice;
-      const profile = cfg.profile || JARVIS_DEFAULTS.profileId;
       secs = 0;
 
-      for (const part of parts) {
+      // Prefetch N+1 sentence in parallel while N synthesizes/plays
+      const acCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      let nextPromise = synthesizeSentence(parts[0], cfg, acCtrl ? acCtrl.signal : undefined);
+      let spokenChars = 0;
+      for (let i = 0; i < parts.length; i += 1) {
         if (seq !== runSeq) break;
-        const forServer = engine === 'fish' ? part : stripCues(part);
-        if (!forServer) continue;
-        let spoken = false;
-        if (win && typeof fetch === 'function') {
-          try {
-            const res = await fetch('/api/world/voice', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                op: 'speak',
-                text: forServer,
-                engine,
-                profile,
-                voice,
-                rate: cfg.rate != null ? cfg.rate : JARVIS_DEFAULTS.rate,
-                pitch: cfg.pitch != null ? cfg.pitch : JARVIS_DEFAULTS.pitch,
-                prefer_fish: !!cfg.preferFish,
-              }),
-            });
-            if (seq !== runSeq) break;
-            if (res.ok) {
-              const data = await res.json();
-              if (data && data.audio_b64) {
-                spoken = await decodeAndPlay(b64ToBytes(data.audio_b64), forServer.length, seq, {
-                  engine: data.engine, voice: data.voice, text: forServer,
-                });
-              }
-            }
-          } catch (_) { /* fall through to /api/tts */ }
-          if (!spoken && seq === runSeq) {
-            try {
-              const ttsRes = await fetch('/api/tts', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  text: stripCues(part),
-                  voice,
-                  engine: engine === 'fish' ? 'fish' : 'edge',
-                }),
-              });
-              if (seq !== runSeq) break;
-              if (ttsRes.ok) {
-                const ab = await ttsRes.arrayBuffer();
-                if (ab && ab.byteLength > 0) {
-                  spoken = await decodeAndPlay(ab, forServer.length, seq, { engine: 'tts', voice, text: forServer });
-                }
-              }
-            } catch (_) { /* fall through to browser speech */ }
-          }
-        }
-        if (!spoken && seq === runSeq) {
-          spoken = await speakBrowser(stripCues(part), seq, { text: forServer });
+        const curPromise = nextPromise;
+        nextPromise = i + 1 < parts.length
+          ? synthesizeSentence(parts[i + 1], cfg, acCtrl ? acCtrl.signal : undefined)
+          : null;
+        const item = await curPromise;
+        if (seq !== runSeq) break;
+        if (item) {
+          const ok = await schedulePrepared(item, seq, rid, true);
+          if (ok) spokenChars += item.plainLen || 0;
         }
       }
       if (seq === runSeq) {
+        const vo = getVo();
+        if (vo) {
+          vo.handle({ id: rid, end: true, chars: spokenChars });
+          await vo.waitFinished(rid);
+        }
         lv = 0;
         listeners.onBeat(0);
         listeners.onEnd();
+      } else if (acCtrl) {
+        try { acCtrl.abort(); } catch (_) {}
       }
-      return { ok: true };
+      return { ok: true, id: rid };
+    }
+
+    // Streaming speaker for live LLM SSE turns (EchoFilter -> ReplyStream -> SpeechText -> pipelined prefetch)
+    function createStreamSpeaker(cfg) {
+      const rc = resolveCfg(cfg);
+      if (!cfg || !cfg.queue) stop();
+      const seq = runSeq;
+      const rid = (cfg && cfg.id) || `stream_${seq}_${Date.now()}`;
+      const acCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const sig = acCtrl ? acCtrl.signal : undefined;
+      let ended = false, aborted = false, saidCount = 0, spokenChars = 0, beatTimer = null, beatFired = false;
+      const pendingSynth = [];
+      let drainChain = Promise.resolve();
+      const onEmote = typeof cfg?.onEmote === 'function' ? cfg.onEmote : () => {};
+
+      const cancelBeatTimer = () => { if (beatTimer) { clearTimeout(beatTimer); beatTimer = null; } };
+
+      const speechTxt = new SpeechText((sentence) => {
+        if (aborted || seq !== runSeq) return;
+        saidCount += 1;
+        cancelBeatTimer();
+        const synthPromise = synthesizeSentence(sentence, cfg, sig);
+        pendingSynth.push({ promise: synthPromise, sentence });
+        drainChain = drainChain.then(async () => {
+          if (aborted || seq !== runSeq) return;
+          const item = await synthPromise;
+          if (aborted || seq !== runSeq || !item || item.aborted) return;
+          const vo = getVo();
+          const nonBlock = !!(vo && (item.kind === 'pcm' || item.kind === 'bytes'));
+          const ok = await schedulePrepared(item, seq, rid, !nonBlock);
+          if (ok) spokenChars += item.plainLen || 0;
+        });
+      });
+
+      const replyStream = new ReplyStream((ev) => {
+        if (ev.type === 'emote') { speechTxt.emote(ev.action); onEmote(ev.action); }
+        else if (ev.type === 'text') { speechTxt.push(ev.text); }
+      });
+      const echoFilter = new EchoFilter();
+
+      return {
+        id: rid,
+        push(delta) {
+          if (aborted || ended || seq !== runSeq || !delta) return;
+          const clean = echoFilter.push(delta);
+          if (clean) replyStream.push(clean);
+        },
+        endTurn() {
+          if (aborted || ended) return;
+          const tail = echoFilter.flush();
+          if (tail) replyStream.push(tail);
+          replyStream.endTurn();
+        },
+        noteThinking() {
+          if (aborted || ended || beatFired || saidCount > 0 || beatTimer || seq !== runSeq) return;
+          beatTimer = setTimeout(() => {
+            beatTimer = null;
+            if (!aborted && !ended && !beatFired && saidCount === 0 && seq === runSeq) {
+              beatFired = true;
+              playBeat(rc, seq, rid);
+            }
+          }, 700);
+        },
+        async finish() {
+          if (aborted || ended) return { saidCount, id: rid };
+          ended = true;
+          cancelBeatTimer();
+          const tail = echoFilter.flush();
+          if (tail) replyStream.push(tail);
+          replyStream.finish();
+          speechTxt.flush();
+          await drainChain;
+          if (!aborted && seq === runSeq) {
+            const vo = getVo();
+            if (vo) {
+              vo.handle({ id: rid, end: true, chars: spokenChars });
+              await vo.waitFinished(rid);
+            }
+            lv = 0;
+            listeners.onBeat(0);
+            listeners.onEnd();
+          }
+          return { saidCount, spokenChars, id: rid };
+        },
+        abort() {
+          if (aborted) return;
+          aborted = true;
+          ended = true;
+          cancelBeatTimer();
+          if (acCtrl) { try { acCtrl.abort(); } catch (_) {} }
+          if (seq === runSeq) stop();
+        },
+        waitFinished() {
+          const vo = getVo();
+          if (vo) return drainChain.then(() => vo.waitFinished(rid));
+          return drainChain;
+        },
+        stats: () => ({ id: rid, saidCount, spokenChars, aborted, ended }),
+      };
     }
 
     async function playUrl(url, meta) {
       stop();
       const seq = runSeq;
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { credentials: 'include' });
         if (!res.ok) throw new Error('Could not load audio');
         const ab = await res.arrayBuffer();
         const ok = await decodeAndPlay(ab, (meta && meta.textLength) || 80, seq, meta || { engine: 'preview' });
@@ -518,11 +947,21 @@
 
     return {
       speak: speakText,
+      speakStream: createStreamSpeaker,
+      playBeat: (cfg) => playBeat(cfg, runSeq, `beat_${runSeq}`),
+      synthesizeSentence,
       playUrl,
       stop,
       playing,
       level,
-      cps: () => rate,
+      cps: () => {
+        const vo = getVo();
+        return vo && vo.cps ? Math.max(rate, vo.cps()) : rate;
+      },
+      waitFinished: (rid) => {
+        const vo = getVo();
+        return vo && vo.waitFinished ? vo.waitFinished(rid) : Promise.resolve();
+      },
       unlock: () => !!ensureAudio(),
     };
   }
@@ -899,9 +1338,19 @@
     return html;
   }
 
+  function createStreamSpeaker(engine, cfg) {
+    if (engine && typeof engine.speakStream === 'function') return engine.speakStream(cfg);
+    return createSpeechEngine({}).speakStream(cfg);
+  }
+
   const AssimilisJarvis = {
     JARVIS_DEFAULTS,
+    ROAMIE_DEFAULTS,
+    PERSONAS,
+    BEATS,
     VOICE_CUES,
+    EchoFilter,
+    ReplyStream,
     CueFilter,
     SpeechText,
     cleanDisplayText,
@@ -909,6 +1358,7 @@
     speakable,
     createTypewriter,
     createSpeechEngine,
+    createStreamSpeaker,
     mountArcReactor,
     renderSparkChart,
     renderBarChart,

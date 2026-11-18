@@ -75,7 +75,9 @@ MIME = {"mp3": "audio/mpeg", "wav": "audio/wav", "mp4": "video/mp4", "srt": "app
         "mov": "video/quicktime", "mkv": "video/x-matroska", "flac": "audio/flac"}
 FISH_API = "https://api.fish.audio"
 FISH_DEFAULT_VOICE = "e13fa398a7f445a685316a3de6089ce7"
-FISH_DEFAULT_MODEL = "s2.1-pro"
+ROAMIE_VOICE_ID = "2680da81de8348a68e1f4dbaa79272f1"
+FISH_MODELS = ("drama-3", "s2.1-pro", "s2.1-pro-free")
+FISH_DEFAULT_MODEL = "drama-3"
 JARVIS_PRESET = {
     "id": "vp-jarvis",
     "name": "JARVIS (Assimilis)",
@@ -85,6 +87,23 @@ JARVIS_PRESET = {
     "fish_voice": FISH_DEFAULT_VOICE,
     "note": "Calm British AI butler (Jarvis profile)",
 }
+ROAMIE_PRESET = {
+    "id": "vp-roamie",
+    "name": "Roamie (Assimilis)",
+    "voice": "en-US-AndrewMultilingualNeural",
+    "rate": 0,
+    "pitch": 0,
+    "fish_voice": ROAMIE_VOICE_ID,
+    "note": "Roamies companion voice",
+}
+PERSONAS = {"jarvis": JARVIS_PRESET, "roamie": ROAMIE_PRESET}
+ROAMIES_BEATS_DIR = Path(__file__).resolve().parents[2] / "components" / "roamies" / "sidecar" / "beats"
+BEAT_PHRASES = (
+    "One sec.", "On it.", "Hang on.", "Hold on.", "Got it.", "Okay.", "Sure.", "Right.", "Alright.", "Gotcha.",
+    "Checking.", "Let's see.", "Sure thing.", "Coming up.", "Sec.", "One moment.", "Bear with.", "Hmm, okay.", "Got you.", "Right, sec.",
+    "Sure, sec.", "Okay, sec.", "Roger.", "Yep.", "Yep, sec.", "Two secs.", "Hold tight.", "Mm-hmm.", "Will do.", "Righto.",
+    "Moment.", "Okay, checking.", "Sure, checking.", "Okie-dokie.",
+)
 _VOICE = re.compile(r"^[a-z]{2,3}-[A-Za-z0-9]{2,8}(-[A-Za-z0-9]+)?-[A-Za-z]+Neural$")
 _FISH_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _PID = re.compile(r"^v-[0-9a-f]{10}$")
@@ -98,6 +117,7 @@ _lock = threading.Lock()
 _hooks: dict = {}
 _worker: threading.Thread | None = None
 _wake = threading.Event()
+_beats_cache: dict = {}
 
 
 class VoiceError(ValueError):
@@ -169,36 +189,170 @@ def _set_fish_key(key: str | None) -> None:
         raise
 
 
-def fish_speak(text: str, voice_id: str = FISH_DEFAULT_VOICE, model: str = FISH_DEFAULT_MODEL, api_key: str = "") -> bytes:
+def _fish_model_chain(preferred: str) -> list[str]:
+    mdl = (preferred or FISH_DEFAULT_MODEL).strip() or FISH_DEFAULT_MODEL
+    if mdl in FISH_MODELS:
+        return list(FISH_MODELS[FISH_MODELS.index(mdl):])
+    return [mdl, *[m for m in FISH_MODELS if m != mdl]]
+
+
+def fish_speak(
+    text: str,
+    voice_id: str = FISH_DEFAULT_VOICE,
+    model: str = FISH_DEFAULT_MODEL,
+    api_key: str = "",
+    output_format: str = "mp3",
+    sample_rate: int = 44100,
+) -> bytes:
     key = (api_key or fish_key()).strip()
     if not key:
         raise VoiceError("Fish Audio API key is not configured")
     vid = (voice_id or FISH_DEFAULT_VOICE).strip()
     if not _FISH_ID.match(vid):
         raise VoiceError("Invalid Fish Audio voice id")
-    mdl = (model or FISH_DEFAULT_MODEL).strip() or FISH_DEFAULT_MODEL
-    payload = json.dumps({"text": text, "reference_id": vid, "format": "mp3", "mp3_bitrate": 128, "latency": "balanced"}).encode("utf-8")
-    req = urllib.request.Request(
-        f"{FISH_API}/v1/tts",
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json",
-            "Accept": "audio/mpeg",
-            "model": mdl,
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            data = resp.read(8 * 1024 * 1024)
-            if not data:
-                raise VoiceError("Fish Audio returned no audio")
-            return data
-    except urllib.error.HTTPError as exc:
-        raise VoiceError(f"Fish Audio refused request (HTTP {exc.code})")
-    except urllib.error.URLError as exc:
-        raise VoiceError(f"Could not reach Fish Audio: {exc.reason}")
+    fmt = "pcm" if str(output_format).lower() == "pcm" else "mp3"
+    body_obj = {
+        "text": text,
+        "reference_id": vid,
+        "format": fmt,
+        "latency": "balanced",
+        "temperature": 0.7,
+        "top_p": 0.7,
+        "chunk_length": 100,
+        "normalize": True,
+        "condition_on_previous_chunks": True,
+        "prosody": {"speed": 1, "volume": 0, "normalize_loudness": False},
+    }
+    if fmt == "pcm":
+        body_obj["sample_rate"] = int(sample_rate or 44100)
+        accept = "application/octet-stream"
+    else:
+        body_obj["mp3_bitrate"] = 128
+        accept = "audio/mpeg"
+    payload = json.dumps(body_obj).encode("utf-8")
+
+    chain = _fish_model_chain(model)
+    last_exc: Exception | None = None
+    for idx, mdl in enumerate(chain):
+        req = urllib.request.Request(
+            f"{FISH_API}/v1/tts",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+                "Accept": accept,
+                "model": mdl,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = resp.read(8 * 1024 * 1024)
+                if not data:
+                    raise VoiceError("Fish Audio returned no audio")
+                if fmt == "pcm" and len(data) % 2:
+                    data = data[:-1]
+                fish_speak._last_model = mdl
+                return data
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code in (400, 402) and idx + 1 < len(chain):
+                continue
+            raise VoiceError(f"Fish Audio refused request (HTTP {exc.code})")
+        except urllib.error.URLError as exc:
+            raise VoiceError(f"Could not reach Fish Audio: {exc.reason}")
+    raise VoiceError(f"Fish Audio refused request ({last_exc})")
+
+
+fish_speak._last_model = FISH_DEFAULT_MODEL
+
+
+def get_beat_pcm(phrase: str = "", persona: str = "jarvis", model: str = "", speak=None) -> dict:
+    """Return a low-latency acknowledgment beat from Roamies' pre-rendered PCM pack (or Edge fallback)."""
+    p_key = "roamie" if str(persona).lower() == "roamie" else "jarvis"
+    preset = PERSONAS[p_key]
+    vid = preset["fish_voice"]
+    chosen = " ".join(str(phrase or "").split())[:60]
+
+    index = _beats_cache.get("_index")
+    if index is None:
+        idx_file = ROAMIES_BEATS_DIR / "index.json"
+        try:
+            index = json.loads(idx_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            index = {}
+        _beats_cache["_index"] = index
+
+    sets = index.get("sets") if isinstance(index, dict) else {}
+    pref_mdl = (model or FISH_DEFAULT_MODEL).strip() or FISH_DEFAULT_MODEL
+    try_models = ["s2.1-pro" if m == "s2.1-pro-free" else m for m in _fish_model_chain(pref_mdl)]
+    if "s2.1-pro" not in try_models:
+        try_models.append("s2.1-pro")
+    if "drama-3" not in try_models:
+        try_models.append("drama-3")
+
+    for mdl in try_models:
+        set_key = f"{vid}:{mdl}"
+        s_info = sets.get(set_key) if isinstance(sets, dict) else None
+        if not s_info:
+            continue
+        beats_map = s_info.get("beats") or {}
+        if not beats_map:
+            continue
+        if not chosen or chosen not in beats_map:
+            idx_num = int(time.time() * 1000) % len(BEAT_PHRASES)
+            chosen = BEAT_PHRASES[idx_num] if BEAT_PHRASES[idx_num] in beats_map else next(iter(beats_map))
+        span = beats_map.get(chosen)
+        if not span:
+            continue
+        pcm_all = _beats_cache.get(set_key)
+        if pcm_all is None:
+            pcm_path = ROAMIES_BEATS_DIR / str(s_info.get("file") or "")
+            if pcm_path.is_file():
+                pcm_all = pcm_path.read_bytes()
+                _beats_cache[set_key] = pcm_all
+        if pcm_all:
+            at, n = int(span[0]), int(span[1])
+            slice_bytes = pcm_all[at:at + n]
+            if len(slice_bytes) % 2:
+                slice_bytes = slice_bytes[:-1]
+            if slice_bytes:
+                return {
+                    "ok": True,
+                    "phrase": chosen,
+                    "rate": int(index.get("rate") or 24000),
+                    "pcm_b64": base64.b64encode(slice_bytes).decode("ascii"),
+                    "mime": "audio/pcm",
+                    "engine": "beat-pack",
+                    "voice": vid,
+                    "model": mdl,
+                    "persona": p_key,
+                }
+
+    if not chosen:
+        chosen = BEAT_PHRASES[int(time.time() * 1000) % len(BEAT_PHRASES)]
+    if speak:
+        ev, er, ep = preset["voice"], _rate(preset["rate"]), _pitch(preset["pitch"])
+        bdir = _dir("beats")
+        bdir.mkdir(parents=True, exist_ok=True)
+        cache_file = bdir / f"{_key(ev, er, ep, chosen)}.mp3"
+        if cache_file.is_file():
+            audio = cache_file.read_bytes()
+        else:
+            audio = speak(chosen, ev, er, ep)
+            if audio:
+                cache_file.write_bytes(audio)
+        if audio:
+            return {
+                "ok": True,
+                "phrase": chosen,
+                "audio_b64": base64.b64encode(audio).decode("ascii"),
+                "mime": "audio/mpeg",
+                "engine": "beat-edge",
+                "voice": ev,
+                "persona": p_key,
+            }
+    raise VoiceError("No beat audio available")
 
 
 def _load() -> dict:
@@ -207,13 +361,17 @@ def _load() -> dict:
     except (OSError, ValueError):
         data = {}
     fish = data.get("fish") if isinstance(data.get("fish"), dict) else {}
+    persona = str(fish.get("persona") or "").lower()
+    if persona not in PERSONAS:
+        persona = "roamie" if str(fish.get("voice") or "") == ROAMIE_VOICE_ID else "jarvis"
     return {"profiles": [x for x in data.get("profiles", []) if isinstance(x, dict)],
             "favourites": [x for x in data.get("favourites", []) if isinstance(x, str)],
             "projects": [x for x in data.get("projects", []) if isinstance(x, dict) and _PID.match(str(x.get("id")))],
             "workflows": [x for x in data.get("workflows", []) if isinstance(x, dict) and _WID.match(str(x.get("id")))],
             "keys": [x for x in data.get("keys", []) if isinstance(x, dict) and isinstance(x.get("hash"), str)],
-            "fish": {"voice": str(fish.get("voice") or FISH_DEFAULT_VOICE),
-                     "model": str(fish.get("model") or FISH_DEFAULT_MODEL)}}
+            "fish": {"voice": str(fish.get("voice") or PERSONAS[persona]["fish_voice"]),
+                     "model": str(fish.get("model") or FISH_DEFAULT_MODEL),
+                     "persona": persona}}
 
 
 def _save(db: dict) -> None:
@@ -999,8 +1157,10 @@ def state() -> dict:
             "workflows": db["workflows"], "keys": [public_key(k) for k in db["keys"]], "steps": sorted(STEPS),
             "ffmpeg": has_ffmpeg(), "speech": bool(_hooks.get("speak")), "stt": bool(_hooks.get("stt")),
             "moods": sorted(MOODS), "pauses": sorted(TAG_PAUSE),
-            "presets": [dict(JARVIS_PRESET)],
-            "fish": {"configured": bool(fish_key()), "voice": db["fish"]["voice"], "model": db["fish"]["model"]}}
+            "presets": [dict(JARVIS_PRESET), dict(ROAMIE_PRESET)],
+            "personas": {k: dict(v) for k, v in PERSONAS.items()},
+            "fish": {"configured": bool(fish_key()), "voice": db["fish"]["voice"], "model": db["fish"]["model"],
+                     "persona": db["fish"].get("persona", "jarvis"), "models": list(FISH_MODELS)}}
 
 
 def project(pid) -> dict:
@@ -1046,6 +1206,21 @@ def _max_bytes() -> int:
 
 # --- the route ---------------------------------------------------------------------------------------------------
 
+def _resolve_persona(body: dict, fish_cfg: dict) -> tuple[str, dict]:
+    p = str(body.get("persona") or "").strip().lower()
+    if not p:
+        prof_id = str(body.get("profile") or "").strip()
+        if prof_id == ROAMIE_PRESET["id"]:
+            p = "roamie"
+        elif prof_id == JARVIS_PRESET["id"]:
+            p = "jarvis"
+        else:
+            p = str(fish_cfg.get("persona") or "jarvis").lower()
+    if p not in PERSONAS:
+        p = "jarvis"
+    return p, PERSONAS[p]
+
+
 def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
@@ -1058,13 +1233,23 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
             return {"voices": voice_list(voices, bool(body.get("refresh")))}, 200
         if op == "project":
             return {"project": project(body.get("id"))}, 200
+        if op == "beat":
+            with _lock:
+                db = _load()
+                fish_cfg = dict(db.get("fish") or {})
+            p_key, _ = _resolve_persona(body, fish_cfg)
+            mdl = str(body.get("model") or body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
+            return get_beat_pcm(phrase=body.get("phrase") or "", persona=p_key, model=mdl, speak=speak), 200
         if op == "preview":
             eng = str(body.get("engine") or "edge").lower()
             with _lock:
                 db = _load()
                 prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
-                if not prof and body.get("profile") == JARVIS_PRESET["id"]:
-                    prof = dict(JARVIS_PRESET)
+                if not prof:
+                    if body.get("profile") == ROAMIE_PRESET["id"]:
+                        prof = dict(ROAMIE_PRESET)
+                    elif body.get("profile") == JARVIS_PRESET["id"]:
+                        prof = dict(JARVIS_PRESET)
                 fish_cfg = dict(db.get("fish") or {})
             text = " ".join(str(body.get("text") or "Hello! This is how I sound. I can read your stories, scripts and notes.").split())[:300]
             if eng == "fish":
@@ -1086,47 +1271,94 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
             name = f"{_key(voice, rate, pitch, text)}.mp3"
             (pdir / name).write_bytes(audio or b"")
             return {"file": name}, 200
-        if op == "speak":
+        if op in ("speak", "speak_pcm"):
             raw_text = " ".join(str(body.get("text") or "").split())[:1500]
             if not raw_text:
                 raise VoiceError("Send some text to speak")
             eng = str(body.get("engine") or "auto").lower()
+            want_pcm = op == "speak_pcm" or str(body.get("format") or "").lower() == "pcm"
             with _lock:
                 db = _load()
-                prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
-                if not prof and (body.get("profile") == JARVIS_PRESET["id"] or not body.get("voice")):
-                    prof = dict(JARVIS_PRESET)
                 fish_cfg = dict(db.get("fish") or {})
+                p_key, p_def = _resolve_persona(body, fish_cfg)
+                prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
+                if not prof and (body.get("profile") in (JARVIS_PRESET["id"], ROAMIE_PRESET["id"]) or not body.get("voice")):
+                    prof = dict(p_def)
             has_fish = bool(fish_key())
-            use_fish = eng == "fish" or (eng == "auto" and has_fish and bool(body.get("prefer_fish")))
+            use_fish = eng == "fish" or (eng == "auto" and has_fish and bool(body.get("prefer_fish", True if want_pcm else False)))
             if use_fish:
-                vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "") or fish_cfg.get("voice") or FISH_DEFAULT_VOICE)
+                vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "") or (p_def["fish_voice"] if body.get("persona") else fish_cfg.get("voice")) or FISH_DEFAULT_VOICE)
                 mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
-                audio = fish_speak(raw_text, voice_id=vid, model=mdl)
-                used_engine, used_voice = "fish", vid
-            elif speak:
-                voice = str(body.get("voice") or (prof["voice"] if prof else JARVIS_PRESET["voice"]))
+                if want_pcm:
+                    try:
+                        pcm = fish_speak(raw_text, voice_id=vid, model=mdl, output_format="pcm", sample_rate=44100)
+                        return {
+                            "ok": True,
+                            "pcm_b64": base64.b64encode(pcm or b"").decode("ascii"),
+                            "rate": 44100,
+                            "mime": "audio/pcm",
+                            "engine": "fish",
+                            "model": getattr(fish_speak, "_last_model", mdl),
+                            "voice": vid,
+                            "persona": p_key,
+                        }, 200
+                    except VoiceError:
+                        if not speak or eng == "fish":
+                            raise
+                else:
+                    audio = fish_speak(raw_text, voice_id=vid, model=mdl)
+                    return {
+                        "ok": True,
+                        "audio_b64": base64.b64encode(audio or b"").decode("ascii"),
+                        "mime": "audio/mpeg",
+                        "engine": "fish",
+                        "model": getattr(fish_speak, "_last_model", mdl),
+                        "voice": vid,
+                        "persona": p_key,
+                    }, 200
+            if speak:
+                fallback = p_def or JARVIS_PRESET
+                voice = str(body.get("voice") or (prof["voice"] if prof else fallback["voice"]))
                 if not _VOICE.match(voice):
-                    voice = JARVIS_PRESET["voice"]
-                rate = _int(body.get("rate") if "rate" in body else (prof["rate"] if prof else JARVIS_PRESET["rate"]), -50, 100, "Speed")
-                pitch = _int(body.get("pitch") if "pitch" in body else (prof["pitch"] if prof else JARVIS_PRESET["pitch"]), -50, 50, "Pitch")
+                    voice = fallback["voice"]
+                rate = _int(body.get("rate") if "rate" in body else (prof["rate"] if prof else fallback["rate"]), -50, 100, "Speed")
+                pitch = _int(body.get("pitch") if "pitch" in body else (prof["pitch"] if prof else fallback["pitch"]), -50, 50, "Pitch")
                 edge_text = " ".join(re.sub(r"\[[^\]\n]{1,32}\]", " ", raw_text).split()) or raw_text
                 audio = speak(edge_text, voice, _rate(rate), _pitch(pitch))
-                used_engine, used_voice = "edge", voice
-            elif has_fish:
+                return {
+                    "ok": True,
+                    "audio_b64": base64.b64encode(audio or b"").decode("ascii"),
+                    "mime": "audio/mpeg",
+                    "engine": "edge",
+                    "voice": voice,
+                    "persona": p_key,
+                }, 200
+            if has_fish:
                 vid = str(body.get("fish_voice") or fish_cfg.get("voice") or FISH_DEFAULT_VOICE)
                 mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
+                if want_pcm:
+                    pcm = fish_speak(raw_text, voice_id=vid, model=mdl, output_format="pcm", sample_rate=44100)
+                    return {
+                        "ok": True,
+                        "pcm_b64": base64.b64encode(pcm or b"").decode("ascii"),
+                        "rate": 44100,
+                        "mime": "audio/pcm",
+                        "engine": "fish",
+                        "model": getattr(fish_speak, "_last_model", mdl),
+                        "voice": vid,
+                        "persona": p_key,
+                    }, 200
                 audio = fish_speak(raw_text, voice_id=vid, model=mdl)
-                used_engine, used_voice = "fish", vid
-            else:
-                raise VoiceError("No speech engine on this server")
-            return {
-                "ok": True,
-                "audio_b64": base64.b64encode(audio or b"").decode("ascii"),
-                "mime": "audio/mpeg",
-                "engine": used_engine,
-                "voice": used_voice,
-            }, 200
+                return {
+                    "ok": True,
+                    "audio_b64": base64.b64encode(audio or b"").decode("ascii"),
+                    "mime": "audio/mpeg",
+                    "engine": "fish",
+                    "model": getattr(fish_speak, "_last_model", mdl),
+                    "voice": vid,
+                    "persona": p_key,
+                }, 200
+            raise VoiceError("No speech engine on this server")
         with _lock:
             db = _load()
             extra = {}
@@ -1136,7 +1368,8 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                 prof = _find(db["profiles"], body.get("id"), "voice profile")
                 db["profiles"] = [x for x in db["profiles"] if x["id"] != prof["id"]]
             elif op == "jarvis_preset":
-                jarvis = dict(JARVIS_PRESET)
+                p_key, p_def = _resolve_persona(body, db.get("fish") or {})
+                jarvis = dict(p_def)
                 v_override = str(body.get("voice") or "").strip()
                 if v_override:
                     if not _VOICE.match(v_override):
@@ -1152,7 +1385,8 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                         raise VoiceError("Invalid Fish Audio voice id")
                     jarvis["fish_voice"] = fv
                     db["fish"]["voice"] = fv
-                prof = {"id": JARVIS_PRESET["id"], "name": jarvis["name"], "voice": jarvis["voice"],
+                db["fish"]["persona"] = p_key
+                prof = {"id": jarvis["id"], "name": jarvis["name"], "voice": jarvis["voice"],
                         "rate": jarvis["rate"], "pitch": jarvis["pitch"], "fish_voice": jarvis["fish_voice"],
                         "note": jarvis["note"]}
                 existing = next((i for i, x in enumerate(db["profiles"]) if x.get("id") == prof["id"]), None)
@@ -1168,6 +1402,12 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                     _set_fish_key(None)
                 elif "api_key" in body:
                     _set_fish_key(body.get("api_key"))
+                if body.get("persona"):
+                    p_req = str(body.get("persona")).strip().lower()
+                    if p_req in PERSONAS:
+                        db["fish"]["persona"] = p_req
+                        if not body.get("voice"):
+                            db["fish"]["voice"] = PERSONAS[p_req]["fish_voice"]
                 if body.get("voice"):
                     fv = str(body.get("voice")).strip()
                     if not _FISH_ID.match(fv):
@@ -1177,7 +1417,8 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                     mdl = " ".join(str(body.get("model")).split())[:40]
                     if mdl:
                         db["fish"]["model"] = mdl
-                extra["fish"] = {"configured": bool(fish_key()), "voice": db["fish"]["voice"], "model": db["fish"]["model"]}
+                extra["fish"] = {"configured": bool(fish_key()), "voice": db["fish"]["voice"],
+                                 "model": db["fish"]["model"], "persona": db["fish"].get("persona", "jarvis")}
             elif op == "favourite":
                 v = _check_voice(body.get("voice"))
                 db["favourites"] = [x for x in db["favourites"] if x != v] + ([v] if body.get("on") else [])

@@ -24789,41 +24789,70 @@ def _handle_tts(handler, parsed):
         if not api_key:
             from api.helpers import bad as _bad
             return _bad(handler, "FISH_API_KEY not configured", 503)
-        fish_vid = str(data.get("fish_voice") or data.get("voice") or world_voice.FISH_DEFAULT_VOICE).strip()
+        persona_key = str(data.get("persona") or "").strip().lower()
+        default_vid = world_voice.ROAMIE_VOICE_ID if persona_key == "roamie" else world_voice.FISH_DEFAULT_VOICE
+        fish_vid = str(data.get("fish_voice") or data.get("voice") or default_vid).strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", fish_vid):
-            fish_vid = world_voice.FISH_DEFAULT_VOICE
+            fish_vid = default_vid
         fish_mdl = str(data.get("model") or world_voice.FISH_DEFAULT_MODEL).strip() or world_voice.FISH_DEFAULT_MODEL
-        req_body = json.dumps({
+        out_fmt = "pcm" if str(data.get("format") or "").strip().lower() == "pcm" else "mp3"
+        body_obj = {
             "text": text,
             "reference_id": fish_vid,
-            "format": "mp3",
-            "mp3_bitrate": 128,
+            "format": out_fmt,
             "latency": "balanced",
-        }).encode("utf-8")
-        req = Request(
-            f"{world_voice.FISH_API}/v1/tts",
-            data=req_body,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-                "Accept": "audio/mpeg",
-                "model": fish_mdl,
-            },
-        )
-        try:
-            with _tts_open(req, timeout=30, opener_factory=lambda: build_opener(_NoRedirectTtsHandler())) as resp:
-                audio_data = _buffer_tts_audio_response(resp)
-        except ValueError:
-            logger.warning("Fish Audio TTS rejected an invalid upstream response", exc_info=True)
-            from api.helpers import bad as _bad
-            return _bad(handler, "Fish Audio TTS generation failed", 502)
-        except Exception:
-            logger.exception("Fish Audio TTS generation failed")
+            "temperature": 0.7,
+            "top_p": 0.7,
+            "chunk_length": 100,
+            "normalize": True,
+            "condition_on_previous_chunks": True,
+            "prosody": {"speed": 1, "volume": 0, "normalize_loudness": False},
+        }
+        if out_fmt == "pcm":
+            body_obj["sample_rate"] = 44100
+            accept_hdr, content_type = "application/octet-stream", "audio/pcm"
+        else:
+            body_obj["mp3_bitrate"] = 128
+            accept_hdr, content_type = "audio/mpeg", "audio/mpeg"
+        req_body = json.dumps(body_obj).encode("utf-8")
+        mdl_chain = world_voice._fish_model_chain(fish_mdl)
+        audio_data = None
+        last_err = None
+        for idx, mdl in enumerate(mdl_chain):
+            req = Request(
+                f"{world_voice.FISH_API}/v1/tts",
+                data=req_body,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "Accept": accept_hdr,
+                    "model": mdl,
+                },
+            )
+            try:
+                with _tts_open(req, timeout=30, opener_factory=lambda: build_opener(_NoRedirectTtsHandler())) as resp:
+                    audio_data = _buffer_tts_audio_response(resp)
+                    break
+            except ValueError as exc:
+                last_err = exc
+                logger.warning("Fish Audio TTS rejected an invalid upstream response", exc_info=True)
+                from api.helpers import bad as _bad
+                return _bad(handler, "Fish Audio TTS generation failed", 502)
+            except Exception as exc:
+                last_err = exc
+                code = getattr(exc, "code", None)
+                if code in (400, 402) and idx + 1 < len(mdl_chain):
+                    continue
+                logger.exception("Fish Audio TTS generation failed")
+                from api.helpers import bad as _bad
+                return _bad(handler, "Fish Audio TTS generation failed", 500)
+        if audio_data is None:
+            logger.exception("Fish Audio TTS generation failed: %s", last_err)
             from api.helpers import bad as _bad
             return _bad(handler, "Fish Audio TTS generation failed", 500)
 
         handler.send_response(200)
-        handler.send_header("Content-Type", "audio/mpeg")
+        handler.send_header("Content-Type", content_type)
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("Content-Length", str(len(audio_data)))
         handler.end_headers()

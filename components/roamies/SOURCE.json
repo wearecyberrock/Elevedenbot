@@ -1,0 +1,9 @@
+{
+  "name": "Roamies (wearecyberrock/clean-r-2)",
+  "repo": "https://github.com/wearecyberrock/clean-r-2",
+  "commit": "3d8d412bbeb50a621169eaee0fa7cd66214a594c",
+  "commit_date": "2026-11-12",
+  "fetched": "2026-11-18",
+  "licence": "MIT (LICENSE, Copyright (c) 2026 wearecyberrock)",
+  "how": "Direct copy of MIT-licensed Roamies voice, streaming reply, PCM beat packs (JARVIS e13fa398a7f445a685316a3de6089ce7 and Roamie 2680da81de8348a68e1f4dbaa79272f1, stripping extra mascot characters), and floating companion overlay runtime modules (voice-out.js, sfx.js, glass.js, agent-cards.js, agent-panel.js, markdown.js, ink.js). Browser-adapted versions run under webui/static/vendor/roamies/ and voice/stream logic is integrated into webui/static/assimilis-jarvis.js and webui/api/world_voice.py."
+}

@@ -4540,6 +4540,202 @@
     setMicActive(true);
   }
 
+  // Roamies "Just Talk" back-and-forth voice loop: record with RMS silence detection, auto-transcribe via /api/transcribe,
+  // auto-route through submitCommand(), and optionally re-arm listening after JARVIS finishes replying + speaking.
+  const justTalkState = { active: false, loop: false, busy: false, stream: null, recorder: null, chunks: [], ac: null, raf: 0, stopRequested: false };
+  try { justTalkState.loop = localStorage.getItem('assimilis-handsfree') === 'on'; } catch (_) {}
+
+  function justTalkSyncUi() {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const talkOn = !!justTalkState.active;
+    const loopOn = !!justTalkState.loop;
+    ['awCoreTalkBtn', 'awCompTalkBtn', 'vsJarvisTalkBtn'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      b.classList.toggle('recording', talkOn);
+      b.classList.toggle('on', talkOn);
+      b.setAttribute('aria-pressed', talkOn ? 'true' : 'false');
+      const sp = b.querySelector('span');
+      if (sp) sp.textContent = talkOn ? 'Listening…' : 'Just Talk';
+    });
+    ['awCoreLoopBtn', 'awCompLoopBtn', 'vsJarvisLoopBtn'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      b.classList.toggle('on', loopOn);
+      b.setAttribute('aria-pressed', loopOn ? 'true' : 'false');
+      const sp = b.querySelector('span');
+      if (sp) sp.textContent = loopOn ? 'Loop: On' : 'Loop: Off';
+    });
+  }
+
+  async function justTalkWaitAndRearm() {
+    if (!justTalkState.loop || justTalkState.stopRequested || justTalkState.active) return;
+    const conv = activeConversation(false);
+    const eng = jarvisSpeechEngine();
+    const deadline = Date.now() + 90000;
+    while (Date.now() < deadline && justTalkState.loop && !justTalkState.stopRequested) {
+      const convBusy = Boolean(conv && conv.busy);
+      const speaking = Boolean(eng && eng.playing && eng.playing());
+      if (!convBusy && !speaking) break;
+      await new Promise((r) => setTimeout(r, 160));
+    }
+    if (justTalkState.loop && !justTalkState.stopRequested && !justTalkState.active && !(typeof document !== 'undefined' && document.hidden)) {
+      setTimeout(() => {
+        if (justTalkState.loop && !justTalkState.stopRequested && !justTalkState.active) toggleJustTalk(true);
+      }, 260);
+    }
+  }
+
+  function toggleHandsFreeLoop(force) {
+    justTalkState.loop = force == null ? !justTalkState.loop : Boolean(force);
+    justTalkState.stopRequested = !justTalkState.loop;
+    try { localStorage.setItem('assimilis-handsfree', justTalkState.loop ? 'on' : 'off'); } catch (_) {}
+    justTalkSyncUi();
+    flashCommandHint(justTalkState.loop ? 'Hands-free Loop ON — speak naturally' : 'Hands-free Loop OFF');
+    if (justTalkState.loop && !justTalkState.active && !justTalkState.busy) {
+      toggleJustTalk(true);
+    } else if (!justTalkState.loop && justTalkState.active) {
+      toggleJustTalk(false);
+    }
+    return justTalkState.loop;
+  }
+
+  async function toggleJustTalk(fromLoop) {
+    if (justTalkState.active) {
+      justTalkState.stopRequested = !fromLoop;
+      if (justTalkState.raf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(justTalkState.raf); justTalkState.raf = 0; }
+      if (justTalkState.recorder && justTalkState.recorder.state !== 'inactive') {
+        try { justTalkState.recorder.stop(); } catch (_) {}
+      }
+      if (voiceInput.recognition) { try { voiceInput.recognition.stop(); } catch (_) {} }
+      return false;
+    }
+    if (justTalkState.busy) return false;
+    justTalkState.stopRequested = false;
+
+    const eng = jarvisSpeechEngine();
+    if (eng && typeof eng.stop === 'function') eng.stop();
+    if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('listen');
+
+    let server = false;
+    try { server = Boolean(((await assimilisApi('/api/transcribe/capability')) || {}).available); } catch (_) {}
+
+    if (server && typeof navigator !== 'undefined' && navigator.mediaDevices && window.MediaRecorder) {
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (_) { flashCommandHint('Microphone blocked: allow it in the browser to talk'); return false; }
+
+      justTalkState.active = true;
+      justTalkState.stream = stream;
+      justTalkState.chunks = [];
+      setMicActive(true);
+      justTalkSyncUi();
+
+      const rec = new MediaRecorder(stream);
+      justTalkState.recorder = rec;
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) justTalkState.chunks.push(e.data); };
+
+      // RMS silence auto-stop detector (1.2s post-speech silence or 28s max)
+      let speakingSeen = false;
+      const startedAt = Date.now();
+      let lastSoundAt = startedAt;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          const ac = new AC();
+          const src = ac.createMediaStreamSource(stream);
+          const analyser = ac.createAnalyser();
+          analyser.fftSize = 512;
+          src.connect(analyser);
+          const buf = new Float32Array(analyser.fftSize);
+          justTalkState.ac = ac;
+          const tick = () => {
+            justTalkState.raf = 0;
+            if (!justTalkState.active) return;
+            analyser.getFloatTimeDomainData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i += 1) sum += buf[i] * buf[i];
+            const rms = Math.sqrt(sum / buf.length);
+            const now = Date.now();
+            if (rms > 0.03) {
+              speakingSeen = true;
+              lastSoundAt = now;
+              if (coreView && typeof coreWanted === 'function' && coreWanted()) coreView.beat(Math.min(1, rms * 5));
+              if (typeof jarvisCompArc !== 'undefined' && jarvisCompArc) jarvisCompArc.setBeat(Math.min(1, rms * 5));
+            }
+            if ((speakingSeen && now - lastSoundAt > 1200) || (now - startedAt > 28000) || (fromLoop && !speakingSeen && now - startedAt > 12000)) {
+              if (rec.state !== 'inactive') { try { rec.stop(); } catch (_) {} }
+              return;
+            }
+            if (typeof requestAnimationFrame === 'function') justTalkState.raf = requestAnimationFrame(tick);
+          };
+          if (typeof requestAnimationFrame === 'function') justTalkState.raf = requestAnimationFrame(tick);
+        }
+      } catch (_) {}
+
+      rec.onstop = async () => {
+        if (justTalkState.raf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(justTalkState.raf); justTalkState.raf = 0; }
+        if (justTalkState.ac) { try { justTalkState.ac.close(); } catch (_) {} justTalkState.ac = null; }
+        try { stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+        justTalkState.active = false;
+        justTalkState.recorder = null;
+        justTalkState.stream = null;
+        setMicActive(false);
+        justTalkSyncUi();
+
+        const blob = new Blob(justTalkState.chunks, { type: rec.mimeType || 'audio/webm' });
+        if (!blob.size || justTalkState.stopRequested || (!speakingSeen && fromLoop)) return;
+        justTalkState.busy = true;
+        flashCommandHint('Transcribing speech…');
+        try {
+          const transcript = String(await transcribeBlob(blob)).trim();
+          if (transcript) {
+            if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('heard');
+            await submitCommand(transcript);
+            if (justTalkState.loop && !justTalkState.stopRequested) await justTalkWaitAndRearm();
+          } else if (fromLoop && justTalkState.loop && !justTalkState.stopRequested) {
+            setTimeout(() => toggleJustTalk(true), 300);
+          }
+        } catch (e) {
+          flashCommandHint(friendlyModelError(e.message || 'Transcription failed', 'voice (speech to text)'));
+        } finally {
+          justTalkState.busy = false;
+        }
+      };
+
+      rec.start();
+      flashCommandHint('Listening — speak now…');
+      return true;
+    }
+
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) { flashCommandHint('Just Talk requires microphone access or speech recognition'); return false; }
+    const r = new Recognition();
+    voiceInput.recognition = r;
+    justTalkState.active = true;
+    r.lang = navigator.language || 'en-US';
+    r.interimResults = false;
+    r.onresult = async (e) => {
+      const transcript = Array.from(e.results).map((x) => x[0] && x[0].transcript).join(' ').trim();
+      if (transcript) {
+        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('heard');
+        await submitCommand(transcript);
+        if (justTalkState.loop && !justTalkState.stopRequested) await justTalkWaitAndRearm();
+      }
+    };
+    r.onerror = (e) => flashCommandHint('Voice input: ' + (e.error || 'failed'));
+    r.onend = () => {
+      voiceInput.recognition = null;
+      justTalkState.active = false;
+      setMicActive(false);
+      justTalkSyncUi();
+    };
+    r.start();
+    setMicActive(true);
+    justTalkSyncUi();
+    return true;
+  }
+
   // A finished reply: a notification when the page is in the background, and a short sound, if turned on.
   function announceReply(aiObj, msg) {
     const prefs = settingsPrefs || speechPrefs;
@@ -4576,10 +4772,25 @@
     try { state.objects.filter((o) => o.type === 'ai').forEach((o) => updateAiBrainDom(o)); renderCommandPanel(); } catch (_) {}
   }
 
-  // Read finished replies aloud with Assimilis JARVIS (VoiceStudio Edge RyanNeural / Fish Audio + RMS orb beats).
+  // Read replies aloud with Assimilis JARVIS / Roamie (Fish Audio drama-3 / s2.1-pro + Edge Neural + RMS beats).
   let speechPrefs = null, jarvisEngine = null;
   function jarvisVoiceEnginePref() {
     try { return String(localStorage.getItem('assimilis-jarvis-engine') || 'auto'); } catch (_) { return 'auto'; }
+  }
+  function jarvisVoicePersonaPref() {
+    try {
+      const saved = String(localStorage.getItem('assimilis-jarvis-persona') || '').toLowerCase();
+      if (saved === 'jarvis' || saved === 'roamie') return saved;
+    } catch (_) {}
+    const srv = (vsState && vsState.fish && vsState.fish.persona) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.persona);
+    return String(srv || 'jarvis').toLowerCase() === 'roamie' ? 'roamie' : 'jarvis';
+  }
+  function jarvisVoiceModelPref() {
+    try {
+      const saved = String(localStorage.getItem('assimilis-jarvis-model') || '').trim();
+      if (saved) return saved;
+    } catch (_) {}
+    return String((vsState && vsState.fish && vsState.fish.model) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_model) || 'drama-3');
   }
   function jarvisVoiceOn() {
     try {
@@ -4593,25 +4804,34 @@
     return !!(prefs && prefs.tts_enabled && prefs.tts_auto_read);
   }
   function jarvisVoiceCfg() {
-    const def = (typeof window !== 'undefined' && window.AssimilisJarvis && window.AssimilisJarvis.JARVIS_DEFAULTS) || {
+    const J = typeof window !== 'undefined' ? window.AssimilisJarvis : null;
+    const persona = jarvisVoicePersonaPref();
+    const def = (J && J.PERSONAS && J.PERSONAS[persona]) || (J && J.JARVIS_DEFAULTS) || {
       profileId: 'vp-jarvis', edgeVoice: 'en-GB-RyanNeural', rate: -6, pitch: -3,
-      fishVoice: 'e13fa398a7f445a685316a3de6089ce7', fishModel: 's2.1-pro',
+      fishVoice: 'e13fa398a7f445a685316a3de6089ce7', fishModel: 'drama-3',
     };
     const prof = (typeof vsProfiles === 'function' ? vsProfiles() : []).find((p) => p.id === def.profileId);
     const eng = jarvisVoiceEnginePref();
+    const fishConfigured = Boolean((vsState && vsState.fish && vsState.fish.configured) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_configured));
+    const fishVoice = persona === 'jarvis' && vsState && vsState.fish && vsState.fish.voice ? vsState.fish.voice : def.fishVoice;
     return {
       engine: eng,
-      preferFish: eng === 'fish' || (eng === 'auto' && Boolean(vsState && vsState.fish && vsState.fish.configured)),
+      persona,
+      preferFish: eng === 'fish' || (eng === 'auto' && fishConfigured),
       profile: prof ? prof.id : def.profileId,
       voice: prof && prof.voice ? prof.voice : def.edgeVoice,
       rate: prof && prof.rate != null ? prof.rate : def.rate,
       pitch: prof && prof.pitch != null ? prof.pitch : def.pitch,
+      fishVoice,
+      fishModel: jarvisVoiceModelPref() || def.fishModel || 'drama-3',
     };
   }
   function jarvisSpeechEngine() {
     if (jarvisEngine) return jarvisEngine;
     if (typeof window === 'undefined' || !window.AssimilisJarvis || !window.AssimilisJarvis.createSpeechEngine) return null;
     jarvisEngine = window.AssimilisJarvis.createSpeechEngine({
+      apiRoot: () => apiRoot(),
+      getCsrfToken: () => cachedCsrfToken || readWindowCsrfToken() || '',
       onBeat(rms) {
         const active = rms > 0.04;
         orbSpeak(active);
@@ -4661,7 +4881,7 @@
   }
   async function speakReply(msg) {
     try {
-      if (typeof window === 'undefined' || !msg || msg.error) return;
+      if (typeof window === 'undefined' || !msg || msg.error || msg._streamSpoke || msg.cancelled) return;
       if (!speechPrefs) speechPrefs = settingsPrefs || (await assimilisApi('/api/settings').catch(() => null)) || {};
       if (!jarvisVoiceOn()) return;
       await jarvisSpeak(msg.content);
@@ -4704,11 +4924,36 @@
     const source = new EventSource(streamUrl, { withCredentials: true });
     activeStreams.set(aiObj.id, { source, streamId });
 
+    const isPrimaryStream = Boolean(aiObj && (aiObj.isConversation || aiObj.id === maximizedObjId));
+    const eng = isPrimaryStream && jarvisVoiceOn() ? jarvisSpeechEngine() : null;
+    const streamSpeaker = (eng && typeof eng.createStreamSpeaker === 'function')
+      ? eng.createStreamSpeaker(Object.assign(jarvisVoiceCfg(), {
+        onEmote(act) {
+          if (typeof jarvisCompArc !== 'undefined' && jarvisCompArc && act) jarvisCompArc.setAct(act === 'heart' ? 'heart' : act === 'bolt' ? 'bolt' : 'flame', 2.2);
+          if (coreView && typeof coreWanted === 'function' && coreWanted()) coreView.pulse((aiObj.isConversation ? 'conv:' : 'obj:') + aiObj.id);
+        },
+      }))
+      : null;
+    if (streamSpeaker) assistantMsg._streamSpeaker = streamSpeaker;
+
     let settled = false;
     const finish = () => {
       if (settled) return;
       autoTitleConversation(aiObj);
-      speakReply(assistantMsg);
+      if (streamSpeaker && !assistantMsg.cancelled && !assistantMsg.error) {
+        const streamSpoke = assistantMsg._streamSpoke && streamSpeaker.stats().saidCount > 0;
+        streamSpeaker.finish().then((st) => {
+          if ((!st || st.saidCount === 0) && !streamSpoke && assistantMsg.content) {
+            assistantMsg._streamSpoke = false;
+            speakReply(assistantMsg);
+          }
+        }).catch(() => {});
+      } else {
+        speakReply(assistantMsg);
+      }
+      if (isPrimaryStream && !assistantMsg.cancelled && !assistantMsg.error && typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) {
+        window.Roamie.sfx.play('done');
+      }
       announceReply(aiObj, assistantMsg);
       try { smLightFromReply(aiObj, assistantMsg); } catch (_) { /* the brain view is optional */ }
       settled = true;
@@ -4729,6 +4974,10 @@
         const d = JSON.parse(e.data);
         if (d && d.text) {
           assistantMsg.content += d.text;
+          if (streamSpeaker) {
+            streamSpeaker.push(d.text);
+            assistantMsg._streamSpoke = true;
+          }
           processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
         }
@@ -4743,6 +4992,7 @@
         if (d && d.text) {
           assistantMsg.reasoning = (assistantMsg.reasoning || '') + d.text;
           if (assistantMsg.reasoning.length > 20000) assistantMsg.reasoning = assistantMsg.reasoning.slice(-20000);
+          if (streamSpeaker) streamSpeaker.noteThinking();
           updateAiBrainDom(aiObj);
         }
       } catch (_) {}
@@ -4753,7 +5003,13 @@
       try {
         const d = JSON.parse(e.data);
         if (d && d.text && !d.already_streamed) {
-          assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + d.text;
+          const piece = (assistantMsg.content ? '\n\n' : '') + d.text;
+          assistantMsg.content += piece;
+          if (streamSpeaker) {
+            streamSpeaker.push(piece);
+            streamSpeaker.endTurn();
+            assistantMsg._streamSpoke = true;
+          }
           processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
         }
@@ -4771,6 +5027,8 @@
             const wrote = /^(write_file|patch|create_file|edit_file)$/.test(String(d.name)) && d.args && typeof d.args.path === 'string' && !/\.\.\.$/.test(d.args.path) ? d.args.path.slice(0, 300) : '';
             assistantMsg.tools.push({ id: d.id || d.tid || uid('t'), name: String(d.name), arg: toolArgSummary(d), startedAt: Date.now(), done: false, at: (assistantMsg.content || '').length, ...(wrote ? { file: wrote } : {}) });
           }
+          if (streamSpeaker) streamSpeaker.noteThinking();
+          if (isPrimaryStream && typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('toolstart');
           updateAiBrainDom(aiObj);
         }
       } catch (_) {}
@@ -4789,6 +5047,9 @@
           match.ms = Number(d.duration) > 0 ? Number(d.duration) * 1000 : Date.now() - (match.startedAt || Date.now());
           if (typeof d.preview === 'string' && d.preview.trim() && d.preview.trim() !== match.arg) match.result = d.preview.trim().slice(0, 1200);
           if (!match.arg) match.arg = toolArgSummary(d);
+        }
+        if (isPrimaryStream && typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) {
+          window.Roamie.sfx.play(d.is_error ? 'error' : 'ping');
         }
         updateAiBrainDom(aiObj);
       } catch (_) {}
@@ -4842,12 +5103,14 @@
     });
 
     source.addEventListener('cancel', () => {
-      if (!assistantMsg.content) assistantMsg.content = '*(Cancelled)*';
+      if (streamSpeaker) streamSpeaker.abort();
+      if (!assistantMsg.content) assistantMsg.cancelled = true;
       finish();
     });
 
     source.addEventListener('error', (e) => {
       if (settled) return;
+      if (streamSpeaker) streamSpeaker.abort();
       if (e && typeof e.data === 'string' && e.data) {
         try {
           const d = JSON.parse(e.data);
@@ -4882,6 +5145,7 @@
     if (aiObj && aiObj.type === 'ai' && Array.isArray(aiObj.messages)) {
       aiObj.busy = false; updateMascotMood();
       const last = aiObj.messages[aiObj.messages.length - 1];
+      if (last && last._streamSpeaker) { try { last._streamSpeaker.abort(); } catch (_) {} }
       if (last && last.streaming) last.streaming = false;
       updateAiBrainDom(aiObj);
       saveWorld();
@@ -10234,25 +10498,37 @@
   function vsJarvisDeckHtml(obj) {
     const autoOn = typeof jarvisVoiceOn === 'function' ? jarvisVoiceOn() : true;
     const eng = typeof jarvisVoiceEnginePref === 'function' ? jarvisVoiceEnginePref() : 'auto';
-    const fish = (vsState && vsState.fish) || { configured: false, voice: 'e13fa398a7f445a685316a3de6089ce7', model: 's2.1-pro' };
-    const jarvisProf = vsProfiles().find((p) => p.id === 'vp-jarvis');
-    const activeVoice = eng === 'fish' && fish.configured
-      ? `Fish Audio · ${String(fish.voice || '').slice(0, 10)}…`
-      : (jarvisProf ? jarvisProf.voice : 'en-GB-RyanNeural');
+    const persona = typeof jarvisVoicePersonaPref === 'function' ? jarvisVoicePersonaPref() : 'jarvis';
+    const model = typeof jarvisVoiceModelPref === 'function' ? jarvisVoiceModelPref() : 'drama-3';
+    const talkOn = typeof justTalkState !== 'undefined' && justTalkState.active;
+    const loopOn = typeof justTalkState !== 'undefined' && justTalkState.loop;
+    const fish = (vsState && vsState.fish) || { configured: false, voice: 'e13fa398a7f445a685316a3de6089ce7', model: 'drama-3' };
+    const targetId = persona === 'roamie' ? 'vp-roamie' : 'vp-jarvis';
+    const jarvisProf = vsProfiles().find((p) => p.id === targetId);
+    const activeVoice = (eng === 'fish' || (eng === 'auto' && fish.configured)) && fish.configured
+      ? `Fish ${model} · ${persona === 'roamie' ? 'Roamie' : 'JARVIS'}`
+      : (jarvisProf ? jarvisProf.voice : (persona === 'roamie' ? 'en-US-AndrewMultilingualNeural' : 'en-GB-RyanNeural'));
     const id = (x) => `vs-j-${x}-${escHtml(obj.id)}`;
     return `<div class="vs-jarvis-deck" role="region" aria-label="JARVIS Voice Command Deck">
       <div class="vs-j-head">
-        <div class="vs-j-title"><span class="vs-j-orb"></span><div><b>JARVIS Voice Core</b><small>${escHtml(activeVoice)}</small></div></div>
+        <div class="vs-j-title"><span class="vs-j-orb"></span><div><b>${persona === 'roamie' ? 'Roamie Voice Core' : 'JARVIS Voice Core'}</b><small>${escHtml(activeVoice)}</small></div></div>
         <div class="vs-j-actions">
-          <button type="button" class="o-btn ${jarvisProf ? 'on' : 'go'}" onclick="AssimilisWorld.vsJarvisActivate('${jsStr(obj.id)}')">${jarvisProf ? '✓ JARVIS Active' : 'Activate JARVIS'}</button>
+          <button type="button" class="o-btn ${persona === 'jarvis' ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisPersona('${jsStr(obj.id)}','jarvis')">JARVIS (UK)</button>
+          <button type="button" class="o-btn ${persona === 'roamie' ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisPersona('${jsStr(obj.id)}','roamie')">Roamie</button>
+          <button type="button" class="o-btn ${jarvisProf ? 'on' : 'go'}" onclick="AssimilisWorld.vsJarvisActivate('${jsStr(obj.id)}')">${jarvisProf ? '✓ Preset Active' : 'Activate Preset'}</button>
           <button type="button" class="o-btn ${autoOn ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisAutoToggle('${jsStr(obj.id)}')">Auto-Speak: ${autoOn ? 'On' : 'Off'}</button>
+          <button type="button" class="o-btn ${talkOn ? 'recording on' : ''}" id="vsJarvisTalkBtn" onclick="AssimilisWorld.toggleJustTalk()"><span>${talkOn ? 'Listening…' : 'Just Talk'}</span></button>
+          <button type="button" class="o-btn ${loopOn ? 'on' : ''}" id="vsJarvisLoopBtn" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>${loopOn ? 'Loop: On' : 'Loop: Off'}</span></button>
         </div>
       </div>
       <div class="vs-j-engines">
         <span class="o-muted">Engine</span>
         <button type="button" class="o-btn${eng === 'auto' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','auto')">Auto</button>
-        <button type="button" class="o-btn${eng === 'edge' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','edge')">Edge Neural (UK)</button>
+        <button type="button" class="o-btn${eng === 'edge' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','edge')">Edge Neural</button>
         <button type="button" class="o-btn${eng === 'fish' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','fish')">Fish Audio ${fish.configured ? '●' : '(needs key)'}</button>
+        <select class="ppu-select" aria-label="Fish Audio model" onchange="AssimilisWorld.vsJarvisModel('${jsStr(obj.id)}',this.value)">
+          ${projOptions([['drama-3', 'Drama 3 (Best)'], ['s2.1-pro', 'S2.1 Pro'], ['s2.1-pro-free', 'S2.1 Pro Free']], model)}
+        </select>
         <button type="button" class="o-btn" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsFishOpen','${obj.vsFishOpen ? '' : '1'}')">Fish Config</button>
       </div>
       ${obj.vsFishOpen ? `<div class="vs-j-fish">
@@ -10272,7 +10548,7 @@
           <option value="[excited]">[excited]</option>
         </select>
         <input class="o-input" id="${id('say')}" value="${escHtml(obj.vsSayText || 'Good evening, sir. All Assimilis systems and memory stores are online.')}" maxlength="500" placeholder="Type anything for JARVIS to speak aloud…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}');}">
-        <button type="button" class="o-btn go" onclick="AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}')">▶ Speak as JARVIS</button>
+        <button type="button" class="o-btn go" onclick="AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}')">▶ Speak as ${persona === 'roamie' ? 'Roamie' : 'JARVIS'}</button>
         <button type="button" class="o-btn" onclick="AssimilisWorld.vsJarvisStop()">Stop</button>
       </div>
       <div class="vs-j-meter" aria-hidden="true"><div id="vsJarvisMeterBar"></div></div>
@@ -15818,13 +16094,235 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     return (d ? d + 'd ' : '') + (h ? h + 'h ' : '') + m + 'm';
   }
+
+  // ---- Unified Morphable Core HUD Engine (.core-hud-win: drag, resize, scale, shape morph, double-click fullscreen) ----
+  const CORE_HUD_KEY = 'assimilis-core-hud-v1';
+  const CORE_MORPHS = ['chamfer', 'glass', 'pill', 'chart'];
+  const CORE_HUD_HANDLES = '<span class="hud-resize-se" data-hud-res="se" title="Resize"></span><span class="hud-resize-e" data-hud-res="e"></span><span class="hud-resize-s" data-hud-res="s"></span>';
+  let coreHudState = {};
+  try { coreHudState = JSON.parse(localStorage.getItem(CORE_HUD_KEY) || '{}') || {}; } catch (_) { coreHudState = {}; }
+
+  function saveCoreHud() {
+    try { localStorage.setItem(CORE_HUD_KEY, JSON.stringify(coreHudState)); } catch (_) {}
+  }
+  function coreHudHeadHtml(hudId, label, extraCtrl) {
+    return `<div class="core-hud-head" data-hud-drag="${escHtml(hudId)}" title="Drag to move · Double-click to expand">
+      <span class="core-hud-label"><i></i><span>${escHtml(label)}</span></span>
+      <span class="core-hud-ctrls">
+        <button type="button" class="core-hud-btn" data-hud-scale="-0.1" title="Scale down" aria-label="Scale down">−</button>
+        <button type="button" class="core-hud-btn" data-hud-scale="0.1" title="Scale up" aria-label="Scale up">+</button>
+        <button type="button" class="core-hud-btn" data-hud-morph="${escHtml(hudId)}" title="Morph shape" aria-label="Morph shape">◇</button>
+        <button type="button" class="core-hud-btn" data-hud-full="${escHtml(hudId)}" title="Expand fullscreen (Double-click)" aria-label="Fullscreen">⤢</button>
+        ${extraCtrl || ''}
+      </span>
+    </div>`;
+  }
+  function coreHudApply(el, hudId) {
+    if (!el || !hudId) return;
+    const st = coreHudState[hudId] || {};
+    el.classList.add('core-hud-win');
+    CORE_MORPHS.forEach((m) => el.classList.remove('morph-' + m));
+    const morph = CORE_MORPHS.includes(st.morph) ? st.morph : 'chamfer';
+    el.classList.add('morph-' + morph);
+    el.style.setProperty('--hud-scale', String(st.scale || 1));
+    if (st.left != null && st.top != null && typeof window !== 'undefined') {
+      el.classList.add('hud-moved');
+      el.style.position = 'fixed';
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.transformOrigin = 'top left';
+      el.style.left = Math.max(6, Math.min(window.innerWidth - 100, Number(st.left) || 0)) + 'px';
+      el.style.top = Math.max(48, Math.min(window.innerHeight - 80, Number(st.top) || 0)) + 'px';
+    }
+    if (st.width != null) el.style.width = Math.max(140, Number(st.width) || 140) + 'px';
+    if (st.height != null) el.style.height = Math.max(70, Number(st.height) || 70) + 'px';
+  }
+  function coreHudToggleFull(el, hudId) {
+    if (!el) return false;
+    const next = !el.classList.contains('hud-fullscreen');
+    if (next && coreEl) coreEl.querySelectorAll('.core-hud-win.hud-fullscreen').forEach((n) => n.classList.remove('hud-fullscreen'));
+    el.classList.toggle('hud-fullscreen', next);
+    if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) {
+      window.Roamie.sfx.play(next ? 'expand' : 'pop');
+    }
+    coreAnchors();
+    return next;
+  }
+  function coreHudAttach(el, hudId, opts) {
+    if (!el || !hudId) return;
+    coreHudApply(el, hudId);
+    if (el._hudBound === hudId) return;
+    el._hudBound = hudId;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    el.addEventListener('click', (e) => {
+      const sBtn = e.target && e.target.closest ? e.target.closest('[data-hud-scale]') : null;
+      if (sBtn && el.contains(sBtn)) {
+        e.stopPropagation();
+        const d = Number(sBtn.getAttribute('data-hud-scale')) || 0;
+        const st = (coreHudState[hudId] = Object.assign({}, coreHudState[hudId]));
+        st.scale = Number(clamp((st.scale || 1) + d, 0.72, 1.45).toFixed(2));
+        saveCoreHud();
+        coreHudApply(el, hudId);
+        coreAnchors();
+        return;
+      }
+      const mBtn = e.target && e.target.closest ? e.target.closest('[data-hud-morph]') : null;
+      if (mBtn && el.contains(mBtn)) {
+        e.stopPropagation();
+        const st = (coreHudState[hudId] = Object.assign({}, coreHudState[hudId]));
+        const cur = CORE_MORPHS.indexOf(st.morph || 'chamfer');
+        st.morph = CORE_MORPHS[(cur + 1) % CORE_MORPHS.length];
+        saveCoreHud();
+        coreHudApply(el, hudId);
+        if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('pop');
+        coreAnchors();
+        return;
+      }
+      const fBtn = e.target && e.target.closest ? e.target.closest('[data-hud-full]') : null;
+      if (fBtn && el.contains(fBtn)) {
+        e.stopPropagation();
+        coreHudToggleFull(el, hudId);
+      }
+    });
+
+    const dragTarget = (opts && opts.dragAnywhere) ? el : (el.querySelector('[data-hud-drag]') || el);
+    if (dragTarget && !dragTarget._hudDragBound) {
+      dragTarget._hudDragBound = true;
+      dragTarget.addEventListener('dblclick', (e) => {
+        if (e.target && e.target.closest && e.target.closest('button, input, textarea, select, a, .core-msgs, .core-card-scroll')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        coreHudToggleFull(el, hudId);
+      });
+      dragTarget.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest('button, input, textarea, select, a, [data-hud-res]')) return;
+        if (!(opts && opts.dragAnywhere) && !(e.target && e.target.closest && e.target.closest('[data-hud-drag]'))) return;
+        const sx = e.clientX, sy = e.clientY;
+        const r = el.getBoundingClientRect();
+        let moved = false;
+        el._dragMoved = false;
+        const ox = sx - r.left, oy = sy - r.top;
+
+        const onMove = (ev) => {
+          const dist = Math.hypot(ev.clientX - sx, ev.clientY - sy);
+          if (!moved && dist < 5) return;
+          if (!moved) {
+            moved = true;
+            el._dragMoved = true;
+            if (el.classList.contains('hud-fullscreen')) el.classList.remove('hud-fullscreen');
+            el.classList.add('hud-moved', 'hud-dragging');
+            el.style.position = 'fixed';
+            el.style.right = 'auto';
+            el.style.bottom = 'auto';
+            el.style.transformOrigin = 'top left';
+            el.style.width = r.width + 'px';
+          }
+          const nx = clamp(ev.clientX - ox, 6, Math.max(6, window.innerWidth - Math.min(r.width, 160) - 6));
+          const ny = clamp(ev.clientY - oy, 48, Math.max(48, window.innerHeight - 76));
+          el.style.left = Math.round(nx) + 'px';
+          el.style.top = Math.round(ny) + 'px';
+          coreAnchors();
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          el.classList.remove('hud-dragging');
+          if (moved) {
+            const rr = el.getBoundingClientRect();
+            coreHudState[hudId] = Object.assign({}, coreHudState[hudId], { left: Math.round(rr.left), top: Math.round(rr.top) });
+            saveCoreHud();
+            coreAnchors();
+            setTimeout(() => { el._dragMoved = false; }, 40);
+          }
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    }
+
+    el.addEventListener('pointerdown', (e) => {
+      const rh = e.target && e.target.closest ? e.target.closest('[data-hud-res]') : null;
+      if (!rh || !el.contains(rh)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const mode = rh.getAttribute('data-hud-res') || 'se';
+      const sx = e.clientX, sy = e.clientY;
+      const r = el.getBoundingClientRect();
+      if (el.classList.contains('hud-fullscreen')) el.classList.remove('hud-fullscreen');
+      el.classList.add('hud-moved', 'hud-dragging');
+      el.style.position = 'fixed';
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.transformOrigin = 'top left';
+      el.style.left = Math.round(r.left) + 'px';
+      el.style.top = Math.round(r.top) + 'px';
+
+      const onMove = (ev) => {
+        if (mode === 'se' || mode === 'e') {
+          const nw = clamp(r.width + (ev.clientX - sx), 148, Math.max(240, window.innerWidth - r.left - 12));
+          el.style.width = Math.round(nw) + 'px';
+        }
+        if (mode === 'se' || mode === 's') {
+          const nh = clamp(r.height + (ev.clientY - sy), 74, Math.max(160, window.innerHeight - r.top - 78));
+          el.style.height = Math.round(nh) + 'px';
+        }
+        coreAnchors();
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        el.classList.remove('hud-dragging');
+        const rr = el.getBoundingClientRect();
+        coreHudState[hudId] = Object.assign({}, coreHudState[hudId], {
+          left: Math.round(rr.left), top: Math.round(rr.top),
+          width: Math.round(rr.width), height: Math.round(rr.height),
+        });
+        saveCoreHud();
+        coreAnchors();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+  }
+  function coreHudReset() {
+    coreHudState = {};
+    try { localStorage.removeItem(CORE_HUD_KEY); } catch (_) {}
+    if (coreEl) {
+      coreEl.querySelectorAll('.core-hud-win').forEach((el) => {
+        el.classList.remove('hud-moved', 'hud-fullscreen', 'morph-glass', 'morph-pill', 'morph-chart');
+        el.classList.add('morph-chamfer');
+        el.style.removeProperty('position');
+        el.style.removeProperty('left');
+        el.style.removeProperty('top');
+        el.style.removeProperty('right');
+        el.style.removeProperty('bottom');
+        el.style.removeProperty('width');
+        el.style.removeProperty('height');
+        el.style.removeProperty('transform-origin');
+        el.style.setProperty('--hud-scale', '1');
+      });
+    }
+    coreFrame();
+    coreAnchors();
+    flashCommandHint('HUD layout reset');
+  }
+
   function coreTopSync() {
     const btn = typeof document !== 'undefined' && document.getElementById('awCoreVoiceBtn');
     if (btn) {
       const on = typeof jarvisVoiceOn === 'function' ? jarvisVoiceOn() : true;
       btn.classList.toggle('on', on);
-      btn.innerHTML = `${svgIcon('volume', 13)}<span>${on ? 'JARVIS Voice: On' : 'JARVIS Voice: Muted'}</span>`;
+      btn.innerHTML = `${svgIcon('volume', 13)}<span>${on ? 'Voice: On' : 'Voice: Muted'}</span>`;
     }
+    const pBtn = typeof document !== 'undefined' && document.getElementById('awCorePersonaBtn');
+    if (pBtn) {
+      const persona = typeof jarvisVoicePersonaPref === 'function' ? jarvisVoicePersonaPref() : 'jarvis';
+      pBtn.innerHTML = `<span>${persona === 'roamie' ? 'Persona: Roamie' : 'Persona: JARVIS'}</span>`;
+      pBtn.classList.toggle('on', true);
+    }
+    if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
   }
   function coreBuild() {
     coreEl = document.createElement('div');
@@ -15835,24 +16333,32 @@ Combine it into one answer for the owner: what the team found, the one decision 
     coreEl.innerHTML = `<div class="core-stage" id="awCoreStage"></div>
       <div class="core-top">
         <span class="core-title">Assimilis<span>JARVIS Core</span></span>
-        <button type="button" class="core-pill on" id="awCoreVoiceBtn" title="Toggle JARVIS voice narration" onclick="AssimilisWorld.vsJarvisAutoToggle('')">${svgIcon('volume', 13)}<span>JARVIS Voice: On</span></button>
+        <button type="button" class="core-pill on" id="awCoreVoiceBtn" title="Toggle voice narration" onclick="AssimilisWorld.vsJarvisAutoToggle('')">${svgIcon('volume', 13)}<span>Voice: On</span></button>
+        <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice persona (JARVIS / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
+        <button type="button" class="core-pill" id="awCoreTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()">${svgIcon('mic', 13)}<span>Just Talk</span></button>
+        <button type="button" class="core-pill" id="awCoreLoopBtn" title="Hands-free continuous conversation loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
         <button type="button" class="core-pill" title="Show System telemetry inside the Core" onclick="AssimilisWorld.coreCard('__system__')">System</button>
         <button type="button" class="core-pill" title="Show Account & spend inside the Core" onclick="AssimilisWorld.coreCard('__account__')">Account</button>
         <button type="button" class="core-pill" title="Shrink to floating Companion (Ctrl+H)" onclick="AssimilisWorld.companionMode(true)">Companion</button>
+        <button type="button" class="core-pill" title="Reset overlay positions & shapes" onclick="AssimilisWorld.coreHudReset()">Reset HUD</button>
         <span class="core-themes" role="group" aria-label="Core colour">${CORE_THEMES.map(([k, l]) =>
           `<button type="button" data-theme="${k}" title="${l}" aria-label="${l}" onclick="AssimilisWorld.coreTheme('${jsStr(k)}')"><i></i></button>`).join('')}</span>
         <button type="button" class="core-exit" title="Back to the canvas (Esc)" aria-label="Back to the canvas" onclick="AssimilisWorld.depth('canvas')">${svgIcon('grid', 14)}<span>Canvas</span></button>
       </div>
       <div class="core-frame" id="awCoreFrame" aria-label="Readouts"></div>
-      <div class="core-card hidden" id="awCoreCard" role="dialog" aria-label="Node"></div>
-      <div class="core-thread" id="awCoreThread" aria-live="polite">
+      <div class="core-card core-hud-win morph-chamfer hidden" id="awCoreCard" role="dialog" aria-label="Node"></div>
+      <div class="core-thread core-hud-win morph-chamfer" id="awCoreThread" aria-live="polite">
+        ${coreHudHeadHtml('core-thread', 'Coordinate Comms // JARVIS')}
+        <div class="core-think-strip hidden" id="awCoreThink"><span class="core-think-tag">Thinking</span><span class="core-think-text" id="awCoreThinkText"></span></div>
         <div class="core-live-chart hidden" id="awCoreLiveChart"></div>
         <div class="core-msgs" id="awCoreMsgs"></div>
+        ${CORE_HUD_HANDLES}
       </div>
       <div class="core-say" id="awCoreSay" role="status" aria-live="polite"></div>`;
     document.body.appendChild(coreEl);
     try { coreView = mountCore(); }
     catch (e) { coreEl.remove(); coreEl = null; coreView = null; throw e; }     // not half-built: the next render tries again
+    coreHudAttach(document.getElementById('awCoreThread'), 'core-thread');
     coreThemeMarks();
     coreTopSync();
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { if (coreWanted()) coreAnchors(); });
@@ -15967,28 +16473,55 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function coreFrame() {
     const el = document.getElementById('awCoreFrame');
     if (!el) return;
-    el.innerHTML = coreReadouts().map((r) => `<div class="core-read${r.card ? ' clickable' : ''}" data-k="${escHtml(r.k)}" ${r.card ? `onclick="AssimilisWorld.coreCard('${jsStr(r.card)}')" title="Open details inside Core"` : ''}>
-        <span class="core-read-k">${escHtml(r.label)}</span><b class="core-read-v">${escHtml(r.value)}</b>
-        <span class="core-read-sub">${escHtml(r.sub)}</span>${r.bar != null ? `<i class="core-read-bar" style="--v:${Math.max(0, Math.min(100, Number(r.bar) || 0))}%"></i>` : ''}</div>`).join('');
+    el.innerHTML = coreReadouts().map((r) => `<div class="core-read core-hud-win morph-chamfer${r.card ? ' clickable' : ''}" data-k="${escHtml(r.k)}" data-card="${escHtml(r.card || '')}" ${r.card ? 'title="Drag to move, double-click to expand, click for details"' : 'title="Drag to move · Double-click to expand"'}>
+        ${coreHudHeadHtml('read:' + r.k, r.label)}
+        <b class="core-read-v">${escHtml(r.value)}</b>
+        <span class="core-read-sub">${escHtml(r.sub)}</span>${r.bar != null ? `<i class="core-read-bar" style="--v:${Math.max(0, Math.min(100, Number(r.bar) || 0))}%"></i>` : ''}
+        ${CORE_HUD_HANDLES}
+      </div>`).join('');
+    el.querySelectorAll('.core-read').forEach((cardEl) => {
+      const k = cardEl.getAttribute('data-k');
+      const cid = cardEl.getAttribute('data-card');
+      coreHudAttach(cardEl, 'read:' + k, { dragAnywhere: true });
+      if (cid) {
+        cardEl.addEventListener('click', (e) => {
+          if (cardEl._dragMoved) return;
+          if (e.target && e.target.closest && e.target.closest('.core-hud-ctrls, [data-hud-res]')) return;
+          coreCard(cid);
+        });
+      }
+    });
+    coreAnchors();
   }
-  // Where each readout's hairline starts (the edge nearest the core).
+  // Where each HUD overlay's hairline starts (nearest edge to Core ring, skipped when fullscreen).
   function coreAnchors() {
     if (!coreView || !coreEl) return;
     const stage = document.getElementById('awCoreStage');
     if (!stage) return;
     const box = stage.getBoundingClientRect();
-    const cx = box.width / 2;
-    const list = Array.from(coreEl.querySelectorAll('.core-read')).map((el) => {
+    const cx = box.width / 2, cy = box.height / 2;
+    const els = [
+      ...Array.from(coreEl.querySelectorAll('.core-read')),
+      document.getElementById('awCoreCard'),
+      document.getElementById('awCoreThread'),
+    ].filter((el) => el && !el.classList.contains('hidden'));
+    const list = els.map((el) => {
       const r = el.getBoundingClientRect();
-      if (!r.width) return null;
-      const left = r.left + r.width / 2 - box.left < cx;
-      const top = r.bottom - box.top < box.height * 0.22 && Math.abs(r.left + r.width / 2 - box.left - cx) < box.width * 0.3;
-      return top ? { x: r.left + r.width / 2 - box.left, y: r.bottom - box.top } : { x: (left ? r.right : r.left) - box.left, y: r.top + r.height / 2 - box.top };
+      if (!r.width || !r.height) return null;
+      const b = { left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height };
+      const bcx = b.left + b.width / 2, bcy = b.top + b.height / 2;
+      const vert = Math.abs(cy - bcy) > Math.abs(cx - bcx) * 1.18;
+      return {
+        x: vert ? bcx : (cx >= bcx ? b.left + b.width : b.left),
+        y: vert ? (cy >= bcy ? b.top + b.height : b.top) : bcy,
+        box: b,
+        skip: el.classList.contains('hud-fullscreen'),
+      };
     }).filter(Boolean);
     coreView.setAnchors(list);
   }
 
-  // The conversation, two-sided and readable: high-contrast dark glass with synchronized typewriter text & live chart extraction.
+  // The conversation, two-sided, scrollable, and readable: chamfered HUD overlay matching System Load + live thinking + typewriter.
   function corePlain(text) {
     const raw = String(text || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, ' ').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, ' ')
       .replace(/```[\s\S]*?(```|$)/g, ' [code] ').replace(/MEDIA:\S+/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -16015,12 +16548,22 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const el = document.getElementById('awCoreThread');
     const msgsHost = document.getElementById('awCoreMsgs') || el;
     const chartHost = document.getElementById('awCoreLiveChart');
+    const thinkStrip = document.getElementById('awCoreThink');
+    const thinkTextEl = document.getElementById('awCoreThinkText');
     if (!el || !msgsHost || !coreWanted()) return;
+    coreHudAttach(el, 'core-thread');
+    const persona = typeof jarvisVoicePersonaPref === 'function' && jarvisVoicePersonaPref() === 'roamie' ? 'ROAMIE' : 'JARVIS';
+    const lblSpan = el.querySelector('.core-hud-label span:last-child');
+    if (lblSpan) lblSpan.textContent = `Coordinate Comms // ${persona}`;
+
+    const wasNearBottom = (msgsHost.scrollHeight - msgsHost.scrollTop - msgsHost.clientHeight) < 52;
     const conv = activeConversation(false);
-    const msgs = ((conv && conv.messages) || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && (corePlain(m.content) || m.streaming)).slice(-4);
+    const msgs = ((conv && conv.messages) || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && (corePlain(m.content) || m.streaming || m.cancelled));
     if (!msgs.length) {
       if (chartHost) { chartHost.classList.add('hidden'); chartHost.innerHTML = ''; }
-      msgsHost.innerHTML = '<div class="core-msg it hint">JARVIS Core ready. Ask anything, or say “show system”, “show account”, “open &lt;object&gt;”, or “control screen”.</div>';
+      if (thinkStrip) thinkStrip.classList.add('hidden');
+      msgsHost.innerHTML = `<div class="core-msg it hint">${persona} Core ready. Ask anything, drag or double-click any HUD window to morph/expand, or press Just Talk.</div>`;
+      coreAnchors();
       return;
     }
     const lastIdx = msgs.length - 1;
@@ -16028,7 +16571,20 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const isLiveAssistant = lastMsg && lastMsg.role === 'assistant';
     const liveKey = isLiveAssistant ? `${conv ? conv.id : 'c'}:${(conv.messages || []).indexOf(lastMsg)}` : '';
     const liveText = isLiveAssistant ? corePlain(lastMsg.content) : '';
-    const slicedLive = liveText.length > 520 ? '…' + liveText.slice(-520) : liveText;
+
+    if (thinkStrip && thinkTextEl) {
+      const tools = (isLiveAssistant && Array.isArray(lastMsg.tools)) ? lastMsg.tools : [];
+      const activeTool = [...tools].reverse().find((t) => !t.done);
+      const reasonTail = isLiveAssistant && lastMsg.reasoning ? String(lastMsg.reasoning).replace(/\s+/g, ' ').trim().slice(-140) : '';
+      if (isLiveAssistant && (lastMsg.streaming || activeTool) && (activeTool || reasonTail)) {
+        thinkStrip.classList.remove('hidden');
+        thinkTextEl.textContent = activeTool
+          ? `Running ${activeTool.name}${activeTool.arg ? ': ' + activeTool.arg : ''}…`
+          : reasonTail;
+      } else {
+        thinkStrip.classList.add('hidden');
+      }
+    }
 
     if (chartHost && isLiveAssistant && liveText) {
       const chartItems = coreExtractChart(lastMsg.content);
@@ -16043,19 +16599,21 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
 
     msgsHost.innerHTML = msgs.map((m, idx) => {
+      if (m.cancelled && !corePlain(m.content)) {
+        return `<div class="core-msg it hint"><span class="core-role-tag">${persona}</span>Response stopped.</div>`;
+      }
       const txt = corePlain(m.content);
-      const shown = txt.length > 420 ? '…' + txt.slice(-420) : txt;
       if (idx === lastIdx && isLiveAssistant) {
         const cur = coreTypedKey === liveKey ? coreTypedDisplay : '';
-        return `<div class="core-msg it jarvis-live${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}" id="awCoreLiveMsg"><span class="core-role-tag">JARVIS</span><span id="awCoreLiveText">${escHtml(cur)}</span>${m.streaming ? '<span class="core-caret" aria-hidden="true"></span>' : ''}</div>`;
+        return `<div class="core-msg it jarvis-live${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}" id="awCoreLiveMsg"><span class="core-role-tag">${persona}</span><span id="awCoreLiveText">${escHtml(cur)}</span>${m.streaming ? '<span class="core-caret" aria-hidden="true"></span>' : ''}</div>`;
       }
-      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? '<span class="core-role-tag">JARVIS</span>' : ''}${escHtml(shown) || '<i class="core-dots"><b></b><b></b><b></b></i>'}</div>`;
+      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? `<span class="core-role-tag">${persona}</span>` : ''}${escHtml(txt) || '<i class="core-dots"><b></b><b></b><b></b></i>'}</div>`;
     }).join('');
     if (conv && (conv.pendingApproval || conv.pendingClarify)) {
       msgsHost.innerHTML += `<button type="button" class="core-msg it wait" onclick="AssimilisWorld.toggleCommandPanel(true)">${conv.pendingApproval ? 'Assimilis needs your OK' : 'Assimilis asked you something'}: open the conversation</button>`;
     }
 
-    if (isLiveAssistant && liveKey && slicedLive) {
+    if (isLiveAssistant && liveKey && liveText) {
       const liveTextEl = document.getElementById('awCoreLiveText');
       if (coreTypedKey !== liveKey) {
         coreTypedKey = liveKey;
@@ -16068,13 +16626,18 @@ Combine it into one answer for the owner: what the team found, the one decision 
               coreTypedDisplay = txt;
               const node = document.getElementById('awCoreLiveText');
               if (node) node.textContent = txt;
+              if (msgsHost && (msgsHost.scrollHeight - msgsHost.scrollTop - msgsHost.clientHeight) < 60) {
+                msgsHost.scrollTop = msgsHost.scrollHeight;
+              }
             },
           });
         } else jarvisTypewriter = null;
       }
-      if (jarvisTypewriter) jarvisTypewriter.setTarget(slicedLive, false);
-      else if (liveTextEl) liveTextEl.textContent = slicedLive;
+      if (jarvisTypewriter) jarvisTypewriter.setTarget(liveText, false);
+      else if (liveTextEl) liveTextEl.textContent = liveText;
     }
+    if (wasNearBottom) msgsHost.scrollTop = msgsHost.scrollHeight;
+    coreAnchors();
   }
   function coreThreadSoon() {
     if (!coreView || coreThreadRaf || !coreWanted()) return;
@@ -16165,9 +16728,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
     coreCardId = id || '';
     const el = document.getElementById('awCoreCard');
     if (!el) return;
-    if (!id) { el.classList.add('hidden'); el.classList.remove('wide'); el.innerHTML = ''; return; }
-    const close = `<button type="button" class="core-card-x" aria-label="Close" onclick="AssimilisWorld.coreCard('')">${svgIcon('close', 13)}</button>`;
+    if (!id) {
+      el.classList.add('hidden');
+      el.classList.remove('wide', 'hud-fullscreen');
+      el.innerHTML = '';
+      coreAnchors();
+      return;
+    }
+    const close = `<button type="button" class="core-card-x core-hud-btn" aria-label="Close" onclick="AssimilisWorld.coreCard('')">${svgIcon('close', 12)}</button>`;
     const J = typeof window !== 'undefined' ? window.AssimilisJarvis : null;
+    const renderCard = (hudLabel, innerHtml, wide, ariaLabel) => {
+      el.classList.add('core-card', 'core-hud-win');
+      el.classList.toggle('wide', !!wide);
+      el.innerHTML = `${coreHudHeadHtml('core-card', hudLabel, close)}<div class="core-card-scroll">${innerHtml}</div>${CORE_HUD_HANDLES}`;
+      el.setAttribute('aria-label', ariaLabel || hudLabel);
+      el.classList.remove('hidden');
+      coreHudAttach(el, 'core-card');
+      coreAnchors();
+    };
 
     if (id === '__system__') {
       const m = coreMain && !coreMain._error ? coreMain : null;
@@ -16198,20 +16776,17 @@ Combine it into one answer for the owner: what the team found, the one decision 
       }) : '';
       const svcs = (h && Array.isArray(h.service_list) ? h.service_list : []).slice(0, 6);
       const devs = (h && Array.isArray(h.devices_detail) ? h.devices_detail : []);
-      el.className = 'core-card wide';
-      el.innerHTML = `${close}<div class="core-card-k">System Telemetry · ${escHtml((h && h.hostname) || 'Host')}</div>
+      renderCard('System Telemetry', `<div class="core-card-k">Host · ${escHtml((h && h.hostname) || 'Local')}</div>
         <div class="core-card-t">Machine Health &amp; Storage</div>
         <div class="core-card-i">Uptime: <b>${escHtml(coreFormatUptime(h && h.uptime_s))}</b> · OS: <b>${escHtml((h && (h.os || h.platform)) || 'Linux')}</b> · Devices: <b>${devs.filter((d) => d.online).length}/${devs.length} online</b></div>
         ${sparkHtml}${barsHtml}
-        ${svcs.length ? `<div class="core-svc-grid">${svcs.map((s) => `<span class="core-svc ${escHtml(s.state || 'ok')}"><i></i>${escHtml(s.label || s.id)}</span>`).join('')}</div>` : ''}
+        ${svcs.length ? `<div class="core-svc-grid">${svcs.map((s) => { const st = (s.active === 'active' || s.state === 'ok') ? 'ok' : 'down'; return `<span class="core-svc ${escHtml(st)}"><i></i>${escHtml(s.unit || s.label || s.id)}</span>`; }).join('')}</div>` : ''}
         ${devs.length ? `<div class="core-dev-list">${devs.map((d) => `<div class="core-dev-row"><span><b>${escHtml(d.name)}</b> <small>${escHtml(d.platform || '')}</small></span><span class="core-badge ${d.online ? 'on' : ''}">${d.online ? 'Online' : 'Offline'}</span></div>`).join('')}</div>` : ''}
         <div class="core-card-a">
           <button type="button" class="o-btn go" onclick="AssimilisWorld.coreNarrateCard('__system__')">▶ Explain Status</button>
           <button type="button" class="o-btn" onclick="AssimilisWorld.coreRefreshNow()">Refresh</button>
           <button type="button" class="o-btn" onclick="AssimilisWorld.companionMode(true, 'Check desktop screen')">Companion Screen Control</button>
-        </div>`;
-      el.setAttribute('aria-label', 'System Telemetry');
-      el.classList.remove('hidden');
+        </div>`, true, 'System Telemetry');
       return;
     }
 
@@ -16232,8 +16807,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ],
       }) : '';
       const voiceMeta = acct.voice || { preset: 'JARVIS (en-GB-RyanNeural)' };
-      el.className = 'core-card wide';
-      el.innerHTML = `${close}<div class="core-card-k">Account · ${escHtml(acct.profile || 'default')}</div>
+      renderCard('Account & Billing', `<div class="core-card-k">Profile · ${escHtml(acct.profile || 'default')}</div>
         <div class="core-card-t">${escHtml(acct.bot_name || 'Assimilis')}</div>
         <div class="core-card-i">Model: <b>${escHtml(acct.model || '—')}</b> (${escHtml(acct.provider || 'configured')})<br>Auth: <b>${acct.auth_enabled ? 'Protected' : 'Local / Open'}</b> · Voice: <b>${escHtml(voiceMeta.fish_configured ? 'Fish Audio + Edge UK' : 'Edge en-GB-RyanNeural')}</b> · Stores: <b>${escHtml(String(acct.memory_stores || memStoresCache.length))}</b></div>
         ${barsHtml}
@@ -16241,9 +16815,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           <button type="button" class="o-btn go" onclick="AssimilisWorld.coreNarrateCard('__account__')">▶ Explain Account</button>
           <button type="button" class="o-btn" onclick="AssimilisWorld.openPluginFromCore('voicestudio')">Open VoiceStudio</button>
           <button type="button" class="o-btn" onclick="AssimilisWorld.coreRefreshNow()">Refresh</button>
-        </div>`;
-      el.setAttribute('aria-label', 'Account Status');
-      el.classList.remove('hidden');
+        </div>`, true, 'Account Status');
       return;
     }
 
@@ -16261,16 +16833,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
           { label: 'Active / Live', value: members.filter((n) => n.state === 'ok' || n.state === 'active' || n.busy).length, max: Math.max(1, members.length), display: String(members.filter((n) => n.state === 'ok' || n.state === 'active' || n.busy).length), color: '#5ee7ff' },
         ],
       }) : '';
-      el.className = 'core-card wide';
-      el.innerHTML = `${close}<div class="core-card-k">Group Inspection</div>
+      renderCard('Group · ' + grpName, `<div class="core-card-k">Group Inspection</div>
         <div class="core-card-t">${escHtml(grpName)} (${members.length})</div>
         ${chartHtml}
         <div class="core-member-list">${members.slice(0, 12).map((n) => `<button type="button" class="core-member-btn" onclick="AssimilisWorld.coreCard('${jsStr(encodeURIComponent(n.id))}')"><span>${escHtml(n.label)}</span><small>${escHtml(n.sub || n.ring || '')}</small></button>`).join('') || '<div class="o-muted">No items inside this group yet.</div>'}</div>
         <div class="core-card-a">
           ${cGrp ? `<button type="button" class="o-btn" onclick="AssimilisWorld.focusGroupOnCanvas('${jsStr(cGrp.id)}')">${svgIcon('right', 13)}Open Group on Canvas</button>` : ''}
-        </div>`;
-      el.setAttribute('aria-label', grpName);
-      el.classList.remove('hidden');
+        </div>`, true, grpName);
       return;
     }
 
@@ -16310,15 +16879,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
         const stMeta = memStoresCache.find((s) => s.store === n.storeId);
         if (stMeta) extraHtml = `<div class="core-card-preview">Memory store “${escHtml(stMeta.name || stMeta.store)}” · <b>${escHtml(String(stMeta.count || 0))}</b> kept entries.</div>`;
       }
-      if (extraHtml) el.classList.add('wide'); else el.classList.remove('wide');
       acts = `<button type="button" class="o-btn go" onclick="AssimilisWorld.coreNarrateCard('${jsStr(encodeURIComponent(id))}')">▶ Narrate</button>`;
       if (n.objId || n.appId || n.storeId) acts += `<button type="button" class="o-btn" onclick="AssimilisWorld.coreGo('${jsStr(encodeURIComponent(id))}')">${svgIcon('right', 13)}${n.objId ? 'Open on Canvas' : 'Put on canvas'}</button>`;
       else if (n.href && /^\/[A-Za-z0-9/_-]*$/.test(n.href)) acts += `<a class="o-btn" href="${escHtml(n.href)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open page</a>`;
     }
-    el.innerHTML = `${close}<div class="core-card-k">${escHtml(kind)}</div><div class="core-card-t">${escHtml(title)}</div>
-      ${info ? `<div class="core-card-i">${escHtml(info)}</div>` : ''}${extraHtml}${acts ? `<div class="core-card-a">${acts}</div>` : ''}`;
-    el.setAttribute('aria-label', title);
-    el.classList.remove('hidden');
+    renderCard(kind || 'Node', `<div class="core-card-k">${escHtml(kind)}</div><div class="core-card-t">${escHtml(title)}</div>
+      ${info ? `<div class="core-card-i">${escHtml(info)}</div>` : ''}${extraHtml}${acts ? `<div class="core-card-a">${acts}</div>` : ''}`, !!extraHtml, title);
   }
   function coreNarrateCard(id) {
     const cleanId = decodeURIComponent(id || '');
@@ -16522,7 +17088,14 @@ Combine it into one answer for the owner: what the team found, the one decision 
   let jarvisCompanionActive = false, jarvisCompanionCollapsed = false, jarvisCompEl = null,
     jarvisCompArc = null, compTypewriter = null, compTypedKey = '', compTypedDisplay = '',
     jarvisScreenBusy = false, jarvisCompanionStatus = 'Standing by · Memory connected',
-    jarvisCompNote = '', compThreadRaf = 0;
+    jarvisCompNote = '', compThreadRaf = 0, jarvisCompanionMorph = 'hud', jarvisCompanionScale = 1,
+    compPanelKey = '';
+
+  function companionPersonaTitle() {
+    return (typeof jarvisVoicePersonaPref === 'function' && jarvisVoicePersonaPref() === 'roamie')
+      ? 'Roamie Companion'
+      : 'JARVIS Companion';
+  }
 
   function companionEnsureDom() {
     if (typeof document === 'undefined' || !document.body) return null;
@@ -16532,25 +17105,31 @@ Combine it into one answer for the owner: what the team found, the one decision 
     jarvisCompEl.className = 'jarvis-companion hidden';
     jarvisCompEl.setAttribute('role', 'region');
     jarvisCompEl.setAttribute('aria-label', 'JARVIS Companion');
-    jarvisCompEl.innerHTML = `<div class="jarvis-comp-head" id="awCompDrag">
-        <span class="jarvis-comp-title"><i class="jarvis-comp-dot"></i><b>JARVIS Companion</b></span>
+    jarvisCompEl.innerHTML = `<div class="jarvis-comp-head" id="awCompDrag" title="Drag to move · Double-click to open full Core">
+        <span class="jarvis-comp-title"><i class="jarvis-comp-dot"></i><b id="awCompTitleText">${escHtml(companionPersonaTitle())}</b></span>
         <span class="jarvis-comp-acts">
+          <button type="button" class="jarvis-comp-btn" title="Scale down" aria-label="Scale down" onclick="AssimilisWorld.companionScale(-0.1)">−</button>
+          <button type="button" class="jarvis-comp-btn" title="Scale up" aria-label="Scale up" onclick="AssimilisWorld.companionScale(0.1)">+</button>
+          <button type="button" class="jarvis-comp-btn" id="awCompMorphBtn" title="Morph shape (HUD / Expanded / Orb)" aria-label="Morph shape" onclick="AssimilisWorld.companionMorph()">◇</button>
           <button type="button" class="jarvis-comp-btn" id="awCompMinBtn" title="Shrink to floating orb" aria-label="Minimize" onclick="AssimilisWorld.companionCollapse()">–</button>
           <button type="button" class="jarvis-comp-btn" title="Expand to full Core" aria-label="Expand to Core" onclick="AssimilisWorld.companionExpandCore()">⤢ Core</button>
           <button type="button" class="jarvis-comp-btn" title="Close companion" aria-label="Close" onclick="AssimilisWorld.companionMode(false)">×</button>
         </span>
       </div>
       <div class="jarvis-comp-stage-wrap">
-        <div class="jarvis-comp-orb" id="awCompArcStage" title="Click to toggle panel" onclick="if(document.getElementById('awJarvisCompanion').classList.contains('collapsed'))AssimilisWorld.companionCollapse()"></div>
+        <div class="jarvis-comp-orb" id="awCompArcStage" title="Click to toggle panel" onclick="if(document.getElementById('awJarvisCompanion').classList.contains('collapsed')||document.getElementById('awJarvisCompanion').classList.contains('comp-morph-orb'))AssimilisWorld.companionMorph('hud')"></div>
         <div class="jarvis-comp-meta">
           <div class="jarvis-comp-state" id="awCompState">Idle · Background Live</div>
           <div class="jarvis-comp-mem" id="awCompMem">Memory Vault synced</div>
+          <div class="jarvis-comp-trail hidden" id="awCompTrail"></div>
         </div>
       </div>
       <div class="jarvis-comp-body" id="awCompBody">
         <div class="jarvis-comp-chart hidden" id="awCompChart"></div>
         <div class="jarvis-comp-bubble" id="awCompBubble">Ready in the background. I keep memory &amp; desktop control connected while you work.</div>
         <div class="jarvis-comp-bar">
+          <button type="button" class="jarvis-comp-btn" id="awCompTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()"><span>Just Talk</span></button>
+          <button type="button" class="jarvis-comp-btn" id="awCompLoopBtn" title="Hands-free conversation loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
           <input type="text" class="jarvis-comp-input" id="awCompInput" placeholder="Ask JARVIS or command screen…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.companionAsk();}">
           <button type="button" class="o-btn go jarvis-comp-send" onclick="AssimilisWorld.companionAsk()">Run</button>
           <button type="button" class="o-btn jarvis-comp-stop" title="Stop speech" onclick="AssimilisWorld.vsJarvisStop()">■</button>
@@ -16558,9 +17137,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
       </div>`;
     document.body.appendChild(jarvisCompEl);
 
-    // Draggable header / orb
+    // Draggable header / double-click to expand to full Core
     const handle = document.getElementById('awCompDrag');
     if (handle && typeof handle.addEventListener === 'function') {
+      handle.addEventListener('dblclick', (e) => {
+        if (e.target && e.target.closest && e.target.closest('button')) return;
+        AssimilisWorld.companionExpandCore();
+      });
       handle.addEventListener('pointerdown', (e) => {
         if (e.target && e.target.closest && e.target.closest('button')) return;
         const r = jarvisCompEl.getBoundingClientRect();
@@ -16597,7 +17180,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function companionSyncOrb(now) {
     if (!jarvisCompanionActive || !jarvisCompEl) return;
     const st = jarvisScreenBusy ? 'thinking' : (now || orbStateNow());
-    if (jarvisCompArc) jarvisCompArc.setState(st);
+    if (jarvisCompArc && typeof jarvisCompArc.setMode === 'function') {
+      const modeMap = { listening: 'listen', thinking: 'think', speaking: 'talk', control: 'control', idle: 'idle' };
+      jarvisCompArc.setMode(modeMap[st] || 'idle');
+    }
+    const titleEl = document.getElementById('awCompTitleText');
+    if (titleEl) titleEl.textContent = companionPersonaTitle();
     const lbl = document.getElementById('awCompState');
     if (lbl) {
       const labelMap = { speaking: 'Speaking · Live Voice', thinking: 'Executing · Memory Synced', listening: 'Listening…', idle: 'Ready · Background Live' };
@@ -16617,29 +17205,67 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const el = companionEnsureDom();
     if (!el) return;
     el.classList.remove('hidden');
-    el.classList.toggle('collapsed', !!jarvisCompanionCollapsed);
+    if (jarvisCompanionCollapsed && jarvisCompanionMorph !== 'orb') jarvisCompanionMorph = 'orb';
+    if (!jarvisCompanionCollapsed && jarvisCompanionMorph === 'orb') jarvisCompanionMorph = 'hud';
+    el.classList.toggle('collapsed', jarvisCompanionMorph === 'orb');
+    el.classList.toggle('comp-morph-orb', jarvisCompanionMorph === 'orb');
+    el.classList.toggle('comp-morph-expanded', jarvisCompanionMorph === 'expanded');
+    el.style.setProperty('--hud-scale', String(jarvisCompanionScale || 1));
     const minBtn = document.getElementById('awCompMinBtn');
-    if (minBtn) minBtn.textContent = jarvisCompanionCollapsed ? '+' : '–';
+    if (minBtn) minBtn.textContent = jarvisCompanionMorph === 'orb' ? '+' : '–';
     companionSyncOrb(orbStateNow());
+    if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
 
     const bubble = document.getElementById('awCompBubble');
     const chartBox = document.getElementById('awCompChart');
+    const trail = document.getElementById('awCompTrail');
     if (!bubble) return;
 
     if (jarvisCompNote) {
+      if (trail) { trail.classList.add('hidden'); trail.innerHTML = ''; }
       bubble.textContent = jarvisCompNote;
       return;
     }
 
     const conv = activeConversation(false);
-    const msgs = ((conv && conv.messages) || []).filter((m) => m && m.role === 'assistant' && (corePlain(m.content) || m.streaming));
+    const msgs = ((conv && conv.messages) || []).filter((m) => m && m.role === 'assistant' && (corePlain(m.content) || m.streaming || m.cancelled));
     const last = msgs[msgs.length - 1];
     if (!last) {
       if (chartBox) chartBox.classList.add('hidden');
+      if (trail) { trail.classList.add('hidden'); trail.innerHTML = ''; }
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel && window.Roamie.panel.isOpen) {
+        window.Roamie.panel.close();
+      }
+      compPanelKey = '';
       bubble.textContent = 'Standing by in the background. Your active conversation and Memory Vault stay connected.';
       return;
     }
 
+    if (trail) {
+      const tools = Array.isArray(last.tools) ? last.tools.slice(-4) : [];
+      const steps = tools.map((t) => ({
+        done: !!t.done,
+        text: `${t.name || 'tool'}${t.arg ? ' · ' + String(t.arg).slice(0, 34) : ''}`,
+      }));
+      if (!steps.length && last.streaming && last.reasoning) {
+        steps.push({ done: false, text: 'Thinking · ' + String(last.reasoning).replace(/\s+/g, ' ').trim().slice(-44) });
+      }
+      if (steps.length) {
+        trail.innerHTML = steps.map((s) => `<div class="jarvis-comp-step ${s.done ? 'done' : 'active'}"><span>${s.done ? '✓' : '▸'}</span><span>${escHtml(s.text)}</span></div>`).join('');
+        trail.classList.remove('hidden');
+      } else {
+        trail.classList.add('hidden');
+        trail.innerHTML = '';
+      }
+    }
+
+    if (last.cancelled && !corePlain(last.content)) {
+      if (chartBox) chartBox.classList.add('hidden');
+      bubble.textContent = 'Response stopped.';
+      return;
+    }
+
+    const rawMd = String(last.content || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/g, '').trim();
     const clean = corePlain(last.content);
     const shown = clean.length > 260 ? '…' + clean.slice(-260) : clean;
     const key = `${conv ? conv.id : 'c'}:${(conv.messages || []).indexOf(last)}`;
@@ -16650,6 +17276,26 @@ Combine it into one answer for the owner: what the team found, the one decision 
         chartBox.classList.remove('hidden');
         window.AssimilisJarvis.renderBarChart(chartBox, { title: 'Live Metrics', items: items.slice(0, 3) });
       } else chartBox.classList.add('hidden');
+    }
+
+    const isStructuredMd = Boolean(rawMd && /(^#{1,6}\s|```|\n\s*[-*•]\s|\n\s*\d+[.)]\s|\|[^\n]+\|)/m.test(rawMd) && rawMd.split('\n').length >= 3);
+    if (isStructuredMd && typeof window !== 'undefined' && window.Roamie && typeof window.Roamie.renderMarkdown === 'function') {
+      window.Roamie.renderMarkdown(bubble, rawMd.slice(0, 1400), !!last.streaming);
+      if (window.Roamie.panel && jarvisCompanionMorph !== 'orb') {
+        const panel = window.Roamie.panel;
+        if (compPanelKey !== key && (last.streaming || rawMd.length > 180)) {
+          compPanelKey = key;
+          panel.open({
+            status: last.streaming ? 'Live Research // Streaming' : 'Briefing Ready',
+            anchorRect: el.getBoundingClientRect(),
+          });
+        }
+        if (panel.isOpen && compPanelKey === key) {
+          panel.setText(rawMd, !!last.streaming);
+          if (!last.streaming) panel.end('Briefing Ready');
+        }
+      }
+      return;
     }
 
     if (compTypedKey !== key) {
@@ -16735,8 +17381,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
       jarvisCompanionActive = false;
       jarvisScreenBusy = false;
       jarvisCompNote = '';
+      compPanelKey = '';
       if (compTypewriter) compTypewriter.stop();
-      if (jarvisCompArc) jarvisCompArc.pause();
+      if (jarvisCompArc && typeof jarvisCompArc.stop === 'function') jarvisCompArc.stop();
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.panel) window.Roamie.panel.close();
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('dematerialize');
       if (jarvisCompEl) jarvisCompEl.classList.add('hidden');
       return false;
     }
@@ -16752,11 +17401,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
     jarvisCompanionActive = true;
     jarvisCompanionCollapsed = false;
+    jarvisCompanionMorph = 'hud';
     jarvisCompNote = '';
     jarvisCompanionStatus = initialTask ? 'Screen Control Active' : 'Standing by · Background Live';
     const el = companionEnsureDom();
     if (el) {
-      el.classList.remove('hidden', 'collapsed');
+      el.classList.remove('hidden', 'collapsed', 'comp-morph-orb');
       el.classList.add('entering');
       setTimeout(() => el.classList.remove('entering'), 320);
     }
@@ -16764,6 +17414,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       jarvisCompArc.setTheme(typeof coreThemePref === 'function' ? coreThemePref() : 'violet');
       jarvisCompArc.start();
     }
+    if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('materialize');
     coreRefresh(false);
     companionRender();
 
@@ -21176,7 +21827,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           const ctx = { objId: aiObj.id, msgIdx: idx, sessionId: aiObj.sessionId || '', n: 0 };
           const body = m.content
             ? renderChatMarkdown(m.content, ctx)
-            : (m.streaming ? chatWaitingHtml(m) : '<span class="o-muted">(no text)</span>');
+            : (m.streaming ? chatWaitingHtml(m) : (m.cancelled ? '<span class="o-muted">Response stopped.</span>' : '<span class="o-muted">(no text)</span>'));
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
               ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${m.streaming && !m.content ? eyeIcon(m.assimilate ? 'assimilating' : 'thinking', 16) : svgIcon('spark', 12)}${m.streaming && !m.content ? (m.assimilate ? 'Assimilating…' : 'Thinking…') : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
@@ -25193,26 +25844,55 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     async vsJarvisActivate(objId) {
       const o = getObject(objId); if (!o) return;
-      const r = await vsCall(o, { op: 'jarvis_preset' }, 'JARVIS voice profile activated (en-GB-RyanNeural)');
-      if (r && r.profile) jarvisSpeak('JARVIS voice calibration complete. Ready at your service, sir.', { profile: r.profile.id, voice: r.profile.voice, rate: r.profile.rate, pitch: r.profile.pitch });
+      const persona = typeof jarvisVoicePersonaPref === 'function' ? jarvisVoicePersonaPref() : 'jarvis';
+      const r = await vsCall(o, { op: 'jarvis_preset', persona }, `${persona === 'roamie' ? 'Roamie' : 'JARVIS'} voice profile activated`);
+      if (r && r.profile) jarvisSpeak(persona === 'roamie' ? 'Roamie voice online and ready.' : 'JARVIS voice calibration complete. Ready at your service, sir.', { persona, profile: r.profile.id, voice: r.profile.voice, rate: r.profile.rate, pitch: r.profile.pitch });
     },
     vsJarvisAutoToggle(objId) {
       const on = !jarvisVoiceOn();
       try { localStorage.setItem('assimilis-jarvis-voice', on ? 'on' : 'off'); } catch (_) {}
-      refreshObjectBody(objId);
+      if (objId) refreshObjectBody(objId);
       if (typeof coreTopSync === 'function') coreTopSync();
-      toast(on ? 'JARVIS auto-speak enabled' : 'JARVIS auto-speak muted');
+      toast(on ? 'Voice auto-speak enabled' : 'Voice auto-speak muted');
     },
     vsJarvisEngine(objId, eng) {
       const next = ['auto', 'edge', 'fish'].includes(eng) ? eng : 'auto';
       try { localStorage.setItem('assimilis-jarvis-engine', next); } catch (_) {}
-      refreshObjectBody(objId);
+      if (objId) refreshObjectBody(objId);
     },
+    async vsJarvisPersona(objId, persona) {
+      const next = String(persona || '').toLowerCase() === 'roamie' ? 'roamie' : 'jarvis';
+      try { localStorage.setItem('assimilis-jarvis-persona', next); } catch (_) {}
+      if (objId) {
+        const o = getObject(objId);
+        if (o) await vsCall(o, { op: 'fish_config', persona: next });
+        refreshObjectBody(objId);
+      } else {
+        assimilisApi('/api/world/voice', { op: 'fish_config', persona: next }).then((r) => { if (r && r.state) vsState = r.state; }).catch(() => {});
+      }
+      if (typeof coreTopSync === 'function') coreTopSync();
+      if (typeof coreThread === 'function' && coreWanted()) coreThread();
+      flashCommandHint(`Voice Persona: ${next === 'roamie' ? 'Roamie' : 'JARVIS'}`);
+    },
+    vsJarvisModel(objId, model) {
+      const next = String(model || 'drama-3').trim() || 'drama-3';
+      try { localStorage.setItem('assimilis-jarvis-model', next); } catch (_) {}
+      if (objId) {
+        const o = getObject(objId);
+        if (o) vsCall(o, { op: 'fish_config', model: next });
+        refreshObjectBody(objId);
+      } else {
+        assimilisApi('/api/world/voice', { op: 'fish_config', model: next }).then((r) => { if (r && r.state) vsState = r.state; }).catch(() => {});
+      }
+      flashCommandHint(`Fish Model: ${next}`);
+    },
+    toggleJustTalk(fromLoop) { return toggleJustTalk(fromLoop); },
+    toggleHandsFreeLoop(force) { return toggleHandsFreeLoop(force); },
     async vsSaveFish(objId) {
       const o = getObject(objId); if (!o) return;
       const keyEl = document.getElementById(`vs-j-fkey-${objId}`);
       const voiceEl = document.getElementById(`vs-j-fvoice-${objId}`);
-      const payload = { op: 'fish_config', voice: voiceEl ? voiceEl.value.trim() : '' };
+      const payload = { op: 'fish_config', voice: voiceEl ? voiceEl.value.trim() : '', persona: jarvisVoicePersonaPref(), model: jarvisVoiceModelPref() };
       if (keyEl && keyEl.value.trim()) payload.api_key = keyEl.value.trim();
       const r = await vsCall(o, payload, 'Fish Audio configuration saved');
       if (r) { o.vsFishOpen = false; refreshObjectBody(objId); saveWorld(); }
@@ -25226,7 +25906,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const sayEl = document.getElementById(`vs-j-say-${objId}`);
       const moodEl = document.getElementById(`vs-j-mood-${objId}`);
       const raw = sayEl ? sayEl.value.trim() : '';
-      if (!raw) { toast('Type something for JARVIS to speak'); return; }
+      if (!raw) { toast('Type something to speak'); return; }
       if (o) { o.vsSayText = raw; saveWorld(); }
       const cue = moodEl && moodEl.value ? moodEl.value + ' ' : '';
       jarvisSpeak(cue + raw);
@@ -26255,6 +26935,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     coreSay(text) { return coreSay(text); },
     coreNarrateCard(id) { return coreNarrateCard(id); },
     coreRefreshNow() { coreRefresh(true); flashCommandHint('Telemetry refreshed'); },
+    coreHudReset() { return coreHudReset(); },
+    jarvisPersonaNext() { return jarvisVoicePersonaPref() === 'roamie' ? 'jarvis' : 'roamie'; },
     focusGroupOnCanvas(gid) {
       if (coreWanted()) depthGo('canvas');
       const grp = (state.groups || []).find((g) => g.id === gid);
@@ -26275,8 +26957,24 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       saveWorld();
     },
     companionMode(on, task) { return companionMode(on, task); },
+    companionMorph(next) {
+      const order = ['hud', 'expanded', 'orb'];
+      const cur = order.indexOf(jarvisCompanionMorph);
+      jarvisCompanionMorph = (next && order.includes(next)) ? next : order[(cur + 1) % order.length];
+      jarvisCompanionCollapsed = jarvisCompanionMorph === 'orb';
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('pop');
+      companionRender();
+      return jarvisCompanionMorph;
+    },
+    companionScale(delta) {
+      jarvisCompanionScale = Math.max(0.75, Math.min(1.35, Number(((jarvisCompanionScale || 1) + (Number(delta) || 0)).toFixed(2))));
+      companionRender();
+      return jarvisCompanionScale;
+    },
     companionCollapse() {
       jarvisCompanionCollapsed = !jarvisCompanionCollapsed;
+      jarvisCompanionMorph = jarvisCompanionCollapsed ? 'orb' : 'hud';
+      if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('pop');
       companionRender();
       return jarvisCompanionCollapsed;
     },
@@ -28552,6 +29250,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       });
     }
     loadPrefsOnce();
+    if (typeof vsLoad === 'function') vsLoad(false).then(() => { if (coreWanted()) coreTopSync(); }).catch(() => {});
+    assimilisApi('/api/world/main', { op: 'snapshot' }).then((d) => {
+      if (d) { coreMain = Object.assign(d, { _at: Date.now() }); if (coreWanted()) coreTopSync(); }
+    }).catch(() => {});
+    if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
     initWelcomeLogo();
     initPromptMascot();
     setTimeout(renderCommandPanel, 0);
@@ -28617,6 +29320,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           if (e.key === 'Escape' && maximizedObjId) {
             if (coreWanted() && e.target && e.target.closest && e.target.closest('#worldCommand')) return;
             e.preventDefault();
+            const fullHud = coreWanted() && coreEl && coreEl.querySelector('.core-hud-win.hud-fullscreen');
+            if (fullHud) { fullHud.classList.remove('hud-fullscreen'); coreAnchors(); return; }
             if (coreWanted() && coreCardId) { coreCard(''); return; }
             AssimilisWorld.toggleMaximize(maximizedObjId);
             return;

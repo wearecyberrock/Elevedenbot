@@ -10,9 +10,30 @@ const read = (f) => fs.readFileSync(path.join(STATIC, f), 'utf8');
 const jarvis = require(path.join(STATIC, 'assimilis-jarvis.js'));
 const core = require(path.join(STATIC, 'assimilis-core.js'));
 
-test('assimilis-jarvis exports JARVIS defaults, cue filtering, charts, and typewriter', () => {
+test('assimilis-jarvis exports EchoFilter, ReplyStream, personas, beats, cue filtering, charts, and typewriter', () => {
   assert.equal(jarvis.JARVIS_DEFAULTS.edgeVoice, 'en-GB-RyanNeural');
   assert.equal(jarvis.JARVIS_DEFAULTS.profileId, 'vp-jarvis');
+  assert.equal(jarvis.ROAMIE_DEFAULTS.edgeVoice, 'en-US-AndrewMultilingualNeural');
+  assert.equal(jarvis.ROAMIE_DEFAULTS.profileId, 'vp-roamie');
+  assert.ok(jarvis.PERSONAS.jarvis && jarvis.PERSONAS.roamie);
+  assert.ok(Array.isArray(jarvis.BEATS) && jarvis.BEATS.includes('One sec.'));
+
+  const ef = new jarvis.EchoFilter();
+  assert.equal(ef.push('Hello [called read_file]\n') + ef.push('World') + ef.flush(), 'Hello\nWorld');
+  const efSplit = new jarvis.EchoFilter();
+  assert.equal(efSplit.push('Hello ') + efSplit.push('[called read_file]\n') + efSplit.push('World') + efSplit.flush(), 'HelloWorld');
+
+  const rsEvents = [];
+  const rs = new jarvis.ReplyStream((ev) => rsEvents.push(ev));
+  rs.push('[hype] Checked system.');
+  rs.endTurn();
+  rs.push('Checked system.');
+  rs.endTurn();
+  rs.push('All clear.');
+  rs.finish();
+  assert.equal(rsEvents[0].type, 'emote');
+  assert.equal(rsEvents[0].action, 'hype');
+  assert.equal(rsEvents.filter((e) => e.type === 'text').map((e) => e.text).join(''), 'Checked system. All clear.');
 
   const f = new jarvis.CueFilter();
   const out = f.push('[warm] Good evening, sir. [chuckling] Systems online.') + f.flush();
@@ -43,29 +64,74 @@ test('assimilis-jarvis exports JARVIS defaults, cue filtering, charts, and typew
   assert.equal(seen[seen.length - 1], 'Hello JARVIS');
 });
 
-test('assimilis-core preserves geometry exports and audio-reactive ripples', () => {
+test('createSpeechEngine sends credentials + X-Hermes-CSRF-Token and preserves cues when preferFish is true', async () => {
+  const calls = [];
+  const origWin = global.window;
+  const origFetch = global.fetch;
+  global.window = {
+    fetch: async (url, init) => {
+      calls.push({ url, init, body: JSON.parse(init.body) });
+      return { ok: true, json: async () => ({ ok: true, engine: 'fish', voice: 'e13fa398a7f445a685316a3de6089ce7', audio_b64: '' }) };
+    },
+  };
+  global.fetch = global.window.fetch;
+  try {
+    const eng = jarvis.createSpeechEngine({
+      apiRoot: () => '/assimilis/',
+      getCsrfToken: () => 'csrf-test-token',
+    });
+    const st = eng.speakStream({ engine: 'auto', preferFish: true, persona: 'jarvis' });
+    st.push('[warm] Online now. ');
+    await st.finish();
+    assert.ok(calls.length >= 1);
+    assert.equal(calls[0].url, '/assimilis/api/world/voice');
+    assert.equal(calls[0].init.credentials, 'include');
+    assert.equal(calls[0].init.headers['X-Hermes-CSRF-Token'], 'csrf-test-token');
+    assert.match(calls[0].body.text, /\[warm\] Online now\./);
+  } finally {
+    global.window = origWin;
+    global.fetch = origFetch;
+  }
+});
+
+test('assimilis-core preserves geometry exports, audio-reactive ripples, and HUD box/skip traces', () => {
   const coreJs = read('assimilis-core.js');
   assert.equal(core.geom.RINGS.length, 7);
   assert.match(coreJs, /S\.beats/);
   assert.match(coreJs, /S\.state === 'speaking'/);
   assert.match(coreJs, /reduced\(\)/);
+  assert.match(coreJs, /function traces\(ctx, v, C\)/);
+  assert.match(coreJs, /if \(!a \|\| a\.skip\) return;/);
+  assert.match(coreJs, /if \(a\.box && a\.box\.width > 0 && a\.box\.height > 0\)/);
 });
 
-test('notes.html, service_worker.js, and sw.js load assimilis-core -> assimilis-jarvis -> assimilis-notes at 0.48.74', () => {
+test('notes.html, service_worker.js, sw.js load vendor/roamies before assimilis-jarvis at 0.48.75 with MIT notices', () => {
   const html = read('notes.html');
   const sw1 = read('service_worker.js');
   const sw2 = read('sw.js');
+  const root = path.resolve(STATIC, '..', '..');
 
-  assert.match(html, /assimilis-core\.js\?v=0\.48\.74/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.48\.74/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.48\.74/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.48.74') < html.indexOf('assimilis-jarvis.js?v=0.48.74'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.48.74') < html.indexOf('assimilis-notes.js?v=0.48.74'));
+  assert.ok(fs.existsSync(path.join(root, 'components', 'roamies', 'LICENSE')));
+  assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', 'LICENSE')));
+  assert.match(fs.readFileSync(path.join(root, 'NOTICE.md'), 'utf8'), /clean-r-2/);
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.48\.74/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.48\.74/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.48\.74/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.48\.74/);
+  for (const mod of ['sfx.js', 'voice-out.js', 'markdown.js', 'companion-ui.js']) {
+    assert.match(html, new RegExp(`vendor/roamies/${mod}\\?v=0\\.48\\.75`));
+    assert.match(sw1, new RegExp(`vendor/roamies/${mod}\\?v=0\\.48\\.75`));
+    assert.match(sw2, new RegExp(`vendor/roamies/${mod}\\?v=0\\.48\\.75`));
+    assert.ok(html.indexOf(`vendor/roamies/${mod}?v=0.48.75`) < html.indexOf('assimilis-jarvis.js?v=0.48.75'));
+  }
+
+  assert.match(html, /assimilis-core\.js\?v=0\.48\.75/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.48\.75/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.48\.75/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.48.75') < html.indexOf('assimilis-jarvis.js?v=0.48.75'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.48.75') < html.indexOf('assimilis-notes.js?v=0.48.75'));
+
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.48\.75/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.48\.75/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.48\.75/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.48\.75/);
 });
 
 test('coreSay handles system/account in Core without colliding with Memory node, and submitCommand keeps ordering', () => {
@@ -169,7 +235,7 @@ test('Ctrl+H and saying/texting "assimilis companion" control the floating compa
   assert.match(aiSendSlice, /maybeHandleCompanionCommand\(userText\)/);
 });
 
-test('CSS preserves VoiceStudio & core-card invariants and adds high-contrast HUD + companion styles', () => {
+test('CSS preserves VoiceStudio & core-card invariants and adds morphable HUD + Trail styles', () => {
   const css = read('assimilis-notes.css');
   const vsBlock = css.slice(css.indexOf('/* The voice studio'), css.indexOf('/* end of the voice studio */'));
   assert.ok(!/#|animation|transition/i.test(vsBlock), 'Voice studio comment block must keep zero color/animation overrides');
@@ -178,7 +244,10 @@ test('CSS preserves VoiceStudio & core-card invariants and adds high-contrast HU
   assert.ok(cardBlock.includes('top: min(calc(20% + 184px), calc(100% - 300px)); right: 20px;'));
 
   assert.match(css, /#awCoreThread\.core-thread/);
+  assert.match(css, /#awCoreMsgs\.core-msgs/);
+  assert.match(css, /\.core-hud-win/);
   assert.match(css, /\.vs-jarvis-deck/);
   assert.match(css, /\.jarvis-companion/);
+  assert.match(css, /\.jarvis-comp-trail/);
   assert.match(css, /\.core-layer\.shrinking-to-companion/);
 });

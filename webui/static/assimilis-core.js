@@ -529,22 +529,47 @@
       return true;
     }
 
-    // Traces: hairlines from each readout to the shell.
+    // Traces: smart elbow hairlines joining every movable HUD overlay to the Core's orbital ring.
     function traces(ctx, v, C) {
       if (!S.anchors.length) return;
-      ctx.strokeStyle = rgba(C.line, 0.24);
-      ctx.lineWidth = 1;
+      const rr = v.R * SHELL_R * 1.02;
+      const pts = [];
+      ctx.strokeStyle = rgba(C.line, 0.36);
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
-      const ends = S.anchors.map((a) => {
-        const ang = Math.atan2(a.y - v.cy, a.x - v.cx), rr = v.R * SHELL_R * 1.02;
+      S.anchors.forEach((a) => {
+        if (!a || a.skip) return;
+        let ax = a.x, ay = a.y, vert = false;
+        if (a.box && a.box.width > 0 && a.box.height > 0) {
+          const b = a.box;
+          const bcx = b.left + b.width / 2, bcy = b.top + b.height / 2;
+          const dx = v.cx - bcx, dy = v.cy - bcy;
+          if (Math.abs(dy) > Math.abs(dx) * 1.18) {
+            vert = true;
+            ax = Math.max(b.left + 18, Math.min(b.left + b.width - 18, v.cx * 0.35 + bcx * 0.65));
+            ay = dy >= 0 ? b.top + b.height : b.top;
+          } else {
+            ax = dx >= 0 ? b.left + b.width : b.left;
+            ay = Math.max(b.top + 16, Math.min(b.top + b.height - 16, v.cy * 0.25 + bcy * 0.75));
+          }
+        }
+        if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
+        const ang = Math.atan2(ay - v.cy, ax - v.cx);
         const ex = v.cx + Math.cos(ang) * rr, ey = v.cy + Math.sin(ang) * rr;
-        const mx = a.x + (ex - a.x) * 0.45;
-        ctx.moveTo(a.x, a.y); ctx.lineTo(mx, a.y); ctx.lineTo(ex, ey);
-        return [ex, ey];
+        ctx.moveTo(ax, ay);
+        if (vert) {
+          const my = ay + (ey - ay) * 0.45;
+          ctx.lineTo(ax, my);
+        } else {
+          const mx = ax + (ex - ax) * 0.45;
+          ctx.lineTo(mx, ay);
+        }
+        ctx.lineTo(ex, ey);
+        pts.push([ax, ay], [ex, ey]);
       });
       ctx.stroke();
-      ctx.fillStyle = rgba(C.glow, 0.6);
-      ends.forEach(([x, y]) => ctx.fillRect(x - 1.5, y - 1.5, 3, 3));
+      ctx.fillStyle = rgba(C.glow, 0.78);
+      pts.forEach(([x, y]) => ctx.fillRect(x - 1.5, y - 1.5, 3, 3));
     }
 
     // The three rings of dashed arcs: the groups on the shell, their sub-groups just inside, the stores near the centre.

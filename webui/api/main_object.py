@@ -205,9 +205,24 @@ def _account():
                     pass
     except Exception:
         pass
+    fish_configured = False
+    fish_voice = ""
+    fish_model = ""
+    persona = "jarvis"
+    try:
+        from api import world_voice
+        fish_configured = bool(world_voice.fish_key())
+        vfish = world_voice._load().get("fish") or {}
+        fish_voice = str(vfish.get("voice") or world_voice.FISH_DEFAULT_VOICE)
+        fish_model = str(vfish.get("model") or world_voice.FISH_DEFAULT_MODEL)
+        persona = str(vfish.get("persona") or "jarvis")
+    except Exception:
+        pass
     return {"profile": profile_name, "auth_enabled": auth_enabled, "bot_name": bot_name,
             "model": model, "provider": provider,
-            "voice": {"engine": tts_engine, "voice": tts_voice, "enabled": tts_enabled, "auto_read": tts_auto_read},
+            "voice": {"engine": tts_engine, "voice": tts_voice, "enabled": tts_enabled, "auto_read": tts_auto_read,
+                      "fish_configured": fish_configured, "fish_voice": fish_voice, "fish_model": fish_model,
+                      "persona": persona},
             "memory_stores": len(stores), "memory_total": sum(s["count"] for s in stores)}
 
 
