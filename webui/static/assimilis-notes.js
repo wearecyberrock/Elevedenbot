@@ -3531,6 +3531,97 @@
 
   const executedMutationKeys = new Set();
 
+  // ---- Separate-session cross-channel read bridge (World <-> Core) ---------
+  const crossReadPending = { world: false, core: false };
+
+  function syncCrossReadButtons() {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const wb = document.getElementById('cmdReadCoreBtn');
+    if (wb) {
+      wb.classList.toggle('on', Boolean(crossReadPending.world));
+      wb.setAttribute('aria-pressed', crossReadPending.world ? 'true' : 'false');
+    }
+    const cb = document.getElementById('coreReadWorldBtn');
+    if (cb) {
+      cb.classList.toggle('on', Boolean(crossReadPending.core));
+      cb.setAttribute('aria-pressed', crossReadPending.core ? 'true' : 'false');
+    }
+  }
+
+  function toggleCrossRead(channel, force) {
+    const key = channel === 'core' ? 'core' : 'world';
+    crossReadPending[key] = force == null ? !crossReadPending[key] : Boolean(force);
+    syncCrossReadButtons();
+    const msg = key === 'world'
+      ? (crossReadPending.world ? 'Next World message will include Core input/output' : 'Cancelled reading Core into World')
+      : (crossReadPending.core ? 'Next Core message will include World input/output' : 'Cancelled reading World into Core');
+    if (typeof flashCommandHint === 'function') flashCommandHint(msg);
+    if (key === 'core' && typeof toast === 'function') toast(msg);
+    return crossReadPending[key];
+  }
+
+  function wantsCrossChannelRead(fromChannel, userText, force) {
+    const ch = fromChannel === 'core' ? 'core' : 'world';
+    const other = ch === 'world' ? 'core' : 'world';
+    if (force) return other;
+    const t = String(userText || '').trim();
+    if (!t) return null;
+    if (ch === 'world') {
+      if (/\b(?:read|check|see|inspect|pull|fetch|use|reference|include|summarize|summary\s+of|show|copy|grab|get|what(?:'s| is| did| was)|look\s+at)\b[\s\S]{0,60}\b(?:(?:the\s+)?assimilis\s+core|(?:the\s+)?core(?:'s\s+|\s+)(?:input|output|chat|session|thread|message|reply|response|draft|prompt|box)|(?:the\s+)?other\s+(?:input|output|chat|session|box|thread|panel)|(?:in|from)\s+(?:the\s+)?core\s+(?:chat|input|output|session|thread|hud|voice|panel|window|box))\b/i.test(t) ||
+          /\b(?:(?:the\s+)?core(?:'s\s+|\s+)(?:input|output|chat|session|thread|message|reply|response|draft|prompt|box)|(?:the\s+)?other\s+(?:input|output|chat|session|box)|assimilis\s+core)\b[\s\S]{0,40}\b(?:input|output|reply|response|said|wrote|typed|generated|draft|session|say)\b/i.test(t) ||
+          /\b(?:from|in|read|check|ask)\s+(?:the\s+)?assimilis\s+core\b/i.test(t)) {
+        return 'core';
+      }
+      return null;
+    }
+    if (/\b(?:read|check|see|inspect|pull|fetch|use|reference|include|summarize|summary\s+of|show|copy|grab|get|what(?:'s| is| did| was)|look\s+at)\b[\s\S]{0,60}\b(?:(?:the\s+)?assimilis\s+world|(?:the\s+)?world(?:'s\s+|\s+)(?:input|output|chat|session|panel|bar|message|reply|response|draft|prompt|box)|(?:the\s+)?(?:prompt|command)\s+bar|(?:the\s+)?other\s+(?:input|output|chat|session|box|thread|panel)|(?:in|from)\s+(?:the\s+)?world\s+(?:chat|input|output|bar|panel|session|thread|window|box))\b/i.test(t) ||
+        /\b(?:(?:the\s+)?world(?:'s\s+|\s+)(?:input|output|chat|session|panel|bar|message|reply|response|draft|prompt|box)|(?:the\s+)?(?:prompt|command)\s+bar|(?:the\s+)?other\s+(?:input|output|chat|session|box)|assimilis\s+world)\b[\s\S]{0,40}\b(?:input|output|reply|response|said|wrote|typed|generated|draft|session|say)\b/i.test(t) ||
+        /\b(?:from|in|read|check|ask)\s+(?:the\s+)?assimilis\s+world\b/i.test(t)) {
+      return 'world';
+    }
+    return null;
+  }
+
+  function cleanCrossChannelText(txt) {
+    return String(txt || '')
+      .replace(/<think>[\s\S]*?(<\/think>|$)/gi, '')
+      .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?(<\/(?:canvas_mutate|CANVAS_MUTATE)>|$)/gi, '')
+      .replace(/<desktop_actions>[\s\S]*?(<\/desktop_actions>|$)/gi, '')
+      .replace(/\s+\n/g, '\n')
+      .trim();
+  }
+
+  function buildCrossChannelSnapshot(sourceChannel) {
+    const src = sourceChannel === 'core' ? 'core' : 'world';
+    const label = src === 'core' ? 'Assimilis Core' : 'Assimilis World';
+    const inputId = src === 'core' ? 'coreInput' : 'cmdInput';
+    const draftEl = typeof document !== 'undefined' && document.getElementById ? document.getElementById(inputId) : null;
+    const draft = draftEl && typeof draftEl.value === 'string' ? draftEl.value.trim().slice(0, 600) : '';
+    const conv = src === 'core' ? coreConversation(false) : activeConversation(false);
+    const msgs = ((conv && conv.messages) || [])
+      .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
+      .slice(-6);
+    const lines = [`[Cross-Channel Read — ${label} (Read-only snapshot requested by user)]`];
+    lines.push(`Channel session: ${(conv && conv.sessionId) ? conv.sessionId : '(not started yet)'}`);
+    lines.push(`Unsent draft input (${label}): ${draft || '(empty)'}`);
+    if (msgs.length) {
+      lines.push(`Recent ${label} inputs & outputs (oldest → newest):`);
+      let used = 0;
+      for (const m of msgs) {
+        const who = m.role === 'user' ? 'User input' : `${label} output`;
+        const body = cleanCrossChannelText(m.content).slice(0, 700) || (m.streaming ? '(streaming…)' : '(empty)');
+        const entry = `- ${who}: ${body}`;
+        if (used + entry.length > 2600 && used > 0) break;
+        lines.push(entry);
+        used += entry.length;
+      }
+    } else {
+      lines.push(`Recent ${label} inputs & outputs: (no messages yet)`);
+    }
+    lines.push(`[/Cross-Channel Read — ${label}]`);
+    return lines.join('\n').slice(0, 3500);
+  }
+
   function describeCanvasTopology(aiObj) {
     if (!aiObj) return '';
     const lines = [];
@@ -3548,7 +3639,7 @@
     const visibleWires = (state.wires || []).filter((w) => {
       const a = getObject(w.from), b = getObject(w.to);
       if (!a || !b) return false;
-      if (aiObj.isConversation) return true;
+      if (aiObj.isConversation && !aiObj.isCore) return true;
       return w.from === aiObj.id || w.to === aiObj.id || wiredIds.has(w.from) || wiredIds.has(w.to);
     }).slice(0, 48);
     if (visibleWires.length) {
@@ -3562,7 +3653,7 @@
         lines.push(`• "${String(a.title || ak).slice(0, 40)}" (${a.id}, ${ak}) ${arrow} "${String(b.title || bk).slice(0, 40)}" (${b.id}, ${bk})`);
       });
     }
-    const specialists = (state.objects || []).filter((o) =>
+    const specialists = aiObj.isCore ? [] : (state.objects || []).filter((o) =>
       o.id !== aiObj.id && !o.isConversation && (
         (o.type === 'app' && ['opencode', 'all-agents-in-one', 'opendesign'].includes(o.appId)) ||
         o.type === 'ai' || o.type === 'crew'
@@ -4562,12 +4653,21 @@
     try {
       await assimilisApi('/api/session/rename', {
         session_id: aiObj.sessionId,
-        title: '🧠 ' + (aiObj.title || 'AI Brain — Object World')
+        title: aiObj.isCore ? ('⚡ ' + (aiObj.title || 'Assimilis Core')) : ('🧠 ' + (aiObj.title || 'AI Brain — Object World'))
       });
     } catch (_) {}
     saveWorld();
     return aiObj.sessionId;
   }
+
+  const CORE_PROTOCOL_NOTE =
+    `\n[Assimilis Core — Direct HUD & Voice Session]\n` +
+    `You are Assimilis Core (voice & HUD session, separate from the Object World canvas chat).\n` +
+    `• Control Core HUD popups if asked: <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "open":true}</CANVAS_MUTATE>\n` +
+    `• Draw visual explanations over the screen when helpful: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "items":["..."]}</CANVAS_MUTATE>\n` +
+    `• Declutter HUD overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
+    `• Screen control (only when asked to click/type/operate controls): <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"open"|"wait",...}],"done":true}</desktop_actions>\n` +
+    `[/Assimilis Core — Direct HUD & Voice Session]\n`;
 
   async function sendAiBrainMessage(objId, rawText, opts) {
     const aiObj = getObject(objId);
@@ -4583,11 +4683,11 @@
     }
     aiObj.draft = '';
     aiObj._doItForMe = Boolean(opts && opts.doItForMe);   // this turn's builds run without the plan card
-    if (aiObj.readOnly) aiObj._doItForMe = false;           // read-only business agents never build
+    if (aiObj.readOnly || aiObj.isCore) aiObj._doItForMe = false;           // read-only business agents & Core never build canvas blueprints by surprise
 
     // Gather wired objects context. A wired TPU prepares only what is relevant
     // to this message (and may choose the model).
-    const upstream = getUpstreamObjects(aiObj.id);
+    const upstream = aiObj.isCore ? [] : getUpstreamObjects(aiObj.id);
     const contextSummaries = [];
     let tpuModel = '';
     for (const up of upstream) {
@@ -4600,7 +4700,8 @@
         if (sum) contextSummaries.push(sum);
       }
     }
-    const mutationInstructions = aiObj.readOnly || teamTurns.has(aiObj.id) ? READ_ONLY_NOTE :     // read-only business agents are not told how to change the canvas
+    const mutationInstructions = (aiObj.readOnly || teamTurns.has(aiObj.id)) ? READ_ONLY_NOTE
+      : (aiObj.isCore ? CORE_PROTOCOL_NOTE :
       `\n[Assimilis Object World — Direct Live Canvas Mutation Protocol]\n` +
       `You can DIRECTLY modify, edit, wire, and reconfigure objects on the user's canvas!\n` +
       `To edit or mutate objects, emit one or more <CANVAS_MUTATE> JSON blocks in your reply.\n` +
@@ -4644,7 +4745,7 @@
       `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
       `• When asked to click, type, fill forms, or operate controls visible on screen, emit <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"open"|"wait",...}],"done":true}</desktop_actions> or {"action":"screen_action","steps":[...]}.\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
-      `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
+      `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`);
 
     // Conversations from the prompt bar see a compact index of the canvas, so the
     // agent can take the user to objects, create them and wire them by id.
@@ -4653,8 +4754,10 @@
     if (persona) contextSummaries.unshift(persona);
     const skillDocs = await agentSkillDocs(aiObj);      // business agents: third-party skills, once per session
     skillDocs.blocks.forEach((b) => contextSummaries.push(b));
-    const topo = describeCanvasTopology(aiObj);
-    if (topo) contextSummaries.push(topo);
+    if (!aiObj.isCore) {
+      const topo = describeCanvasTopology(aiObj);
+      if (topo) contextSummaries.push(topo);
+    }
     const hands = typeof window !== 'undefined' ? window.AssimilisHands : null;
     if (hands && typeof hands.wantsScreen === 'function' && hands.wantsScreen(userText)) {
       try {
@@ -4663,6 +4766,9 @@
       } catch (_) {}
     }
     let recalled = [];
+    const channel = aiObj.isCore ? 'core' : 'world';
+    const crossForce = Boolean((opts && opts.crossRead) || crossReadPending[channel]);
+    const crossTarget = aiObj.isConversation ? wantsCrossChannelRead(channel, userText, crossForce) : null;
     if (aiObj.isConversation) {
       // One memory: the stores marked "Use in chats" are searched for every message.
       try {
@@ -4670,17 +4776,31 @@
         recalled = (r.entries || []).map((e) => ({ id: e.id, text: String(e.text || ''), store: e.store, storeName: e.store_name || e.store }));
       } catch (_) { recalled = []; }
       if (recalled.length) contextSummaries.unshift(`[Memories that may help (from Assimilis memory)]:\n` + recalled.map((e) => `- ${e.text}`).join('\n'));
-      const index = state.objects.filter((o) => !o.isConversation).slice(0, 80)
-        .map((o) => `${o.id} | ${o.type === 'app' ? 'app:' + o.appId : o.type} | ${String(o.title || '').slice(0, 60)}`);
-      contextSummaries.unshift(`[Canvas objects (id | type | title), ${state.objects.length} in total]:\n` + (index.length ? index.join('\n') : '(the canvas is empty)'));
+      if (!aiObj.isCore) {
+        const index = state.objects.filter((o) => !o.isConversation).slice(0, 80)
+          .map((o) => `${o.id} | ${o.type === 'app' ? 'app:' + o.appId : o.type} | ${String(o.title || '').slice(0, 60)}`);
+        contextSummaries.unshift(`[Canvas objects (id | type | title), ${state.objects.length} in total]:\n` + (index.length ? index.join('\n') : '(the canvas is empty)'));
+      }
+      if (crossTarget) {
+        contextSummaries.push(buildCrossChannelSnapshot(crossTarget));
+      }
+      if (crossReadPending[channel]) {
+        crossReadPending[channel] = false;
+        syncCrossReadButtons();
+      }
     }
-    const fullOutgoingPrompt = contextSummaries.length
-      ? `[Assimilis Object World — Wired Context (${contextSummaries.length} connected object${contextSummaries.length === 1 ? '' : 's'})]\n` +
-        contextSummaries.join('\n\n') +
-        `\n[/Assimilis Object World — Wired Context]\n` +
-        tpuPrune(mutationInstructions, userText) + tpuLoopNudge(aiObj) + (aiObj._doItForMe ? DO_IT_FOR_ME : '') +
-        `\nUser message:\n` + userText
-      : userText;
+    const fullOutgoingPrompt = aiObj.isCore
+      ? (contextSummaries.length
+          ? `[Assimilis Core — Session Context]\n` + contextSummaries.join('\n\n') + `\n[/Assimilis Core — Session Context]\n`
+          : '') +
+        mutationInstructions + `\nUser message:\n` + userText
+      : (contextSummaries.length
+          ? `[Assimilis Object World — Wired Context (${contextSummaries.length} connected object${contextSummaries.length === 1 ? '' : 's'})]\n` +
+            contextSummaries.join('\n\n') +
+            `\n[/Assimilis Object World — Wired Context]\n` +
+            tpuPrune(mutationInstructions, userText) + tpuLoopNudge(aiObj) + (aiObj._doItForMe ? DO_IT_FOR_ME : '') +
+            `\nUser message:\n` + userText
+          : userText);
 
     let attachments = (opts && opts.attachments) || [];
     if (!attachments.length && aiStaged.length) {
@@ -4780,6 +4900,8 @@
     voiceInput.active = on;
     const btn = document.getElementById('cmdMic');
     if (btn) { btn.classList.toggle('recording', on); btn.title = on ? 'Stop and use what I said' : 'Speak instead of typing'; btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    const cBtn = document.getElementById('coreMic');
+    if (cBtn) { cBtn.classList.toggle('recording', on); cBtn.title = on ? 'Stop and use what I said' : 'Speak into Core'; cBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
     orbSync();
   }
 
@@ -4841,8 +4963,9 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => orbSync());
     else setTimeout(() => orbSync(), 0);
   }
-  function addSpokenText(text) {
-    const input = document.getElementById('cmdInput');
+  function addSpokenText(text, targetChannel) {
+    const useCore = targetChannel === 'core' || (targetChannel !== 'world' && typeof coreWanted === 'function' && coreWanted());
+    const input = document.getElementById(useCore ? 'coreInput' : 'cmdInput');
     const said = String(text || '').trim();
     if (!said) return;
     if ((!input || !input.value.trim()) && typeof maybeHandleCompanionCommand === 'function') {
@@ -4851,7 +4974,7 @@
     }
     if (!input) return;
     input.value = (input.value.trim() ? input.value.trim() + ' ' : '') + said;
-    autosizeCommand();
+    if (useCore) autosizeCoreInput(); else autosizeCommand();
     input.focus();
   }
   // OpenWhispr zero-key dictation engine preference: 'auto' (browser live mic or server if configured + healthy), 'browser' (Web Speech zero-key), 'server' (/api/transcribe).
@@ -5007,6 +5130,7 @@
     if (jarvisCompanionActive) {
       return toggleJustTalk();
     }
+    const voiceTarget = arguments[0] === 'core' ? 'core' : (arguments[0] === 'world' ? 'world' : (typeof coreWanted === 'function' && coreWanted() ? 'core' : 'world'));
     if (voiceInput.active) {
       if (voiceInput.recorder && voiceInput.recorder.state !== 'inactive') voiceInput.recorder.stop();
       if (voiceInput.recognition) voiceInput.recognition.stop();
@@ -5018,7 +5142,7 @@
         onInterim(txt) { flashCommandHint('Hearing: ' + txt.slice(-80)); },
         async onFinal(raw) {
           const p = await polishDictation(raw);
-          addSpokenText(p.text || raw);
+          addSpokenText(p.text || raw, voiceTarget);
         },
         onError(err) { flashCommandHint('OpenWhispr browser mic: ' + err); },
         onEnd() { voiceInput.recognition = null; setMicActive(false); },
@@ -5060,7 +5184,7 @@
         try {
           const raw = await transcribeBlob(blob);
           const p = await polishDictation(raw);
-          addSpokenText(p.text || raw);
+          addSpokenText(p.text || raw, voiceTarget);
         } catch (e) {
           serverSttFailed = true;
           if (!launchBrowserSpeech()) {
@@ -5157,7 +5281,9 @@
   async function justTalkWaitAndRearm() {
     if (!justTalkState.loop || justTalkState.stopRequested || justTalkState.active) return;
     await new Promise((r) => setTimeout(r, 420));
-    const conv = activeConversation(false);
+    const conv = ((typeof coreWanted === 'function' && coreWanted()) || (typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive))
+      ? coreConversation(false)
+      : activeConversation(false);
     const eng = jarvisSpeechEngine();
     const deadline = Date.now() + 90000;
     while (Date.now() < deadline && justTalkState.loop && !justTalkState.stopRequested) {
@@ -5263,7 +5389,11 @@
           roamieAgent.think('Thinking…', { stream: true, quiet: true });
         }
         if (typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('heard');
-        await submitCommand(transcript);
+        if ((typeof coreWanted === 'function' && coreWanted()) || (typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive)) {
+          await submitCoreCommand(transcript);
+        } else {
+          await submitCommand(transcript);
+        }
         if (justTalkState.loop && !justTalkState.stopRequested) await justTalkWaitAndRearm();
       } finally {
         justTalkState.busy = false;
@@ -5713,7 +5843,13 @@
     const source = new EventSource(streamUrl, { withCredentials: true });
     activeStreams.set(aiObj.id, { source, streamId });
 
-    const isPrimaryStream = Boolean(aiObj && (aiObj.isConversation || aiObj.id === maximizedObjId));
+    const isCoreStream = Boolean(aiObj && aiObj.isCore);
+    const isWorldConvStream = Boolean(aiObj && aiObj.isConversation && !aiObj.isCore);
+    const isPrimaryStream = Boolean(aiObj && (
+      isCoreStream ||
+      (isWorldConvStream && !(typeof coreWanted === 'function' && coreWanted()) && !jarvisCompanionActive) ||
+      aiObj.id === maximizedObjId
+    ));
     if (isPrimaryStream && voiceInput && voiceInput.recognition && !justTalkState.holdSpace && !speakToTypeActive) {
       try { voiceInput.recognition.stop(); } catch (_) {}
       voiceInput.recognition = null;
@@ -5758,7 +5894,7 @@
             speakReply(assistantMsg);
           }
         }).catch(() => {});
-      } else {
+      } else if (isPrimaryStream) {
         speakReply(assistantMsg);
       }
       if (isPrimaryStream && !assistantMsg.cancelled && !assistantMsg.error && typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) {
@@ -5787,8 +5923,10 @@
       activeStreams.delete(aiObj.id);
       try { source.close(); } catch (_) {}
       updateAiBrainDom(aiObj);
-      companionThreadSoon();
-      coreThreadSoon();
+      if (isCoreStream) {
+        companionThreadSoon();
+        coreThreadSoon();
+      }
       saveWorld();
     };
 
@@ -5804,7 +5942,7 @@
           }
           processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
-          companionThreadSoon();
+          if (isCoreStream) companionThreadSoon();
         }
       } catch (_) {}
     });
@@ -5819,7 +5957,7 @@
           if (assistantMsg.reasoning.length > 20000) assistantMsg.reasoning = assistantMsg.reasoning.slice(-20000);
           if (streamSpeaker) streamSpeaker.noteThinking();
           updateAiBrainDom(aiObj);
-          companionThreadSoon();
+          if (isCoreStream) companionThreadSoon();
         }
       } catch (_) {}
     });
@@ -5838,7 +5976,7 @@
           }
           processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
-          companionThreadSoon();
+          if (isCoreStream) companionThreadSoon();
         }
       } catch (_) {}
     });
@@ -5866,8 +6004,10 @@
           if (streamSpeaker) streamSpeaker.noteThinking();
           if (isPrimaryStream && typeof window !== 'undefined' && window.Roamie && window.Roamie.sfx) window.Roamie.sfx.play('toolstart');
           updateAiBrainDom(aiObj);
-          companionThreadSoon();
-          coreThreadSoon();
+          if (isCoreStream) {
+            companionThreadSoon();
+            coreThreadSoon();
+          }
         }
       } catch (_) {}
     });
@@ -5895,8 +6035,10 @@
           window.Roamie.sfx.play(d.is_error ? 'error' : 'ping');
         }
         updateAiBrainDom(aiObj);
-        companionThreadSoon();
-        coreThreadSoon();
+        if (isCoreStream) {
+          companionThreadSoon();
+          coreThreadSoon();
+        }
       } catch (_) {}
     });
 
@@ -5906,7 +6048,7 @@
         const d = JSON.parse(e.data);
         aiObj.pendingApproval = d;
         updateAiBrainDom(aiObj);
-        companionThreadSoon();
+        if (isCoreStream) companionThreadSoon();
       } catch (_) {}
     });
 
@@ -5917,7 +6059,7 @@
         const d = JSON.parse(e.data);
         aiObj.pendingClarify = d && (d.question || (Array.isArray(d.choices_offered) && d.choices_offered.length)) ? d : null;
         updateAiBrainDom(aiObj);
-        companionThreadSoon();
+        if (isCoreStream) companionThreadSoon();
       } catch (_) {}
     });
 
@@ -7765,13 +7907,13 @@
   ];
 
   function conversationObjects() {
-    return rootState().objects.filter((o) => o.isConversation);
+    return rootState().objects.filter((o) => o.isConversation && !o.isCore);
   }
 
   function activeConversation(create) {
     let conv = getObject(rootState().activeConversationId);
-    if ((!conv || !conv.isConversation) && create) conv = newConversation(true);
-    return conv && conv.isConversation ? conv : null;
+    if ((!conv || !conv.isConversation || conv.isCore) && create) conv = newConversation(true);
+    return conv && conv.isConversation && !conv.isCore ? conv : null;
   }
 
   function newConversation(silent) {
@@ -7790,6 +7932,44 @@
     renderSidebar();
     saveWorld();
     if (!silent) { openCommandPanel(true); flashCommandHint('New conversation'); }
+    return conv;
+  }
+
+  function coreConversation(create) {
+    const root = rootState();
+    let conv = getObject(root.coreConversationId) ||
+      root.objects.find((o) => o && o.isConversation && o.isCore);
+    if (conv && root.coreConversationId !== conv.id) root.coreConversationId = conv.id;
+    if ((!conv || !conv.isConversation || !conv.isCore) && create) conv = newCoreConversation(true);
+    return conv && conv.isConversation && conv.isCore ? conv : null;
+  }
+
+  function newCoreConversation(silent) {
+    const root = rootState();
+    if (!root.groups.some((g) => g.id === 'grp-convo')) {
+      const def = DEFAULT_GROUPS.find((g) => g.id === 'grp-convo');
+      if (def) root.groups.push(Object.assign({}, def));
+    }
+    const coreCount = root.objects.filter((o) => o && o.isConversation && o.isCore).length;
+    const x = -1120;
+    const y = -200 + coreCount * 40;
+    const conv = createObjectData('ai', x, y, {
+      title: coreCount ? ('Assimilis Core ' + (coreCount + 1)) : 'Assimilis Core',
+      isConversation: true,
+      isCore: true,
+      groupId: 'grp-convo',
+    });
+    root.objects.push(conv);
+    root.coreConversationId = conv.id;
+    if (typeof coreTypedKey !== 'undefined') { coreTypedKey = ''; coreTypedDisplay = ''; }
+    if (typeof compTypedKey !== 'undefined') { compTypedKey = ''; compTypedDisplay = ''; }
+    saveWorld();
+    if (typeof coreThread === 'function' && typeof coreWanted === 'function' && coreWanted()) coreThread();
+    if (typeof companionRender === 'function' && typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive) companionRender();
+    if (!silent) {
+      if (typeof toast === 'function') toast('New Core conversation started');
+      if (typeof flashCommandHint === 'function') flashCommandHint('New Core session');
+    }
     return conv;
   }
 
@@ -8354,7 +8534,7 @@
     if (!title || title === s.title) return;
     try {
       await assimilisApi('/api/session/rename', { session_id: s.session_id, title });
-      conversationObjects().filter((c) => c.sessionId === s.session_id).forEach((c) => { c.title = title.slice(0, 80); });
+      rootState().objects.filter((c) => c && c.isConversation && c.sessionId === s.session_id).forEach((c) => { c.title = title.slice(0, 80); });
       saveWorld();
       renderSidebar();
       toast('Chat renamed');
@@ -8383,9 +8563,11 @@
     try {
       await assimilisApi('/api/session/delete', { session_id: s.session_id });
       // Its conversation on the canvas goes too; nothing can send to a deleted session.
-      conversationObjects().filter((c) => c.sessionId === s.session_id).forEach((c) => {
-        state.objects = state.objects.filter((o) => o.id !== c.id);
-        if (state.activeConversationId === c.id) state.activeConversationId = null;
+      const root = rootState();
+      root.objects.filter((c) => c && c.isConversation && c.sessionId === s.session_id).forEach((c) => {
+        root.objects = root.objects.filter((o) => o.id !== c.id);
+        if (root.activeConversationId === c.id) root.activeConversationId = null;
+        if (root.coreConversationId === c.id) root.coreConversationId = null;
       });
       saveWorld();
       renderSidebar();
@@ -20757,6 +20939,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <div class="core-think-strip hidden" id="awCoreThink"><span class="core-think-tag">Thinking</span><span class="core-think-text" id="awCoreThinkText"></span></div>
         <div class="core-live-chart core-hud-win morph-chart hidden" id="awCoreLiveChart"></div>
         <div class="core-msgs" id="awCoreMsgs"></div>
+        <form class="core-compose" id="awCoreCompose" onsubmit="event.preventDefault();AssimilisWorld.coreSendOrStop()">
+          <button type="button" class="core-cmp-icon" id="coreReadWorldBtn" title="Include World's latest input/output in your next Core message" aria-label="Read World input/output" aria-pressed="false" onclick="AssimilisWorld.toggleCrossRead('core')">${svgIcon('grid', 14)}</button>
+          <button type="button" class="core-cmp-icon" id="coreNewBtn" title="New Core conversation" aria-label="New Core conversation" onclick="AssimilisWorld.newCoreConversation()">${svgIcon('plus', 14)}</button>
+          <button type="button" class="core-cmp-icon" id="coreMic" title="Speak into Core" aria-label="Voice input for Core" aria-pressed="false" onclick="AssimilisWorld.toggleVoiceInput('core')">${svgIcon('mic', 14)}</button>
+          <textarea id="coreInput" rows="1" placeholder="Speak or type directly to Assimilis Core…" aria-label="Ask Assimilis Core"
+            oninput="AssimilisWorld.autosizeCoreInput()"
+            onkeydown="AssimilisWorld.coreKey(event)"></textarea>
+          <button type="submit" class="core-cmp-send" id="coreSend" title="Send to Core (Enter)" aria-label="Send to Core">${svgIcon('send', 14)}</button>
+        </form>
         ${CORE_HUD_HANDLES}
       </div>
       <div class="core-say core-hud-win morph-chamfer" id="awCoreSay" role="status" aria-live="polite"></div>`;
@@ -21031,12 +21222,21 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (lblSpan) lblSpan.textContent = `Coordinate Comms // ${persona}`;
 
     const wasNearBottom = (msgsHost.scrollHeight - msgsHost.scrollTop - msgsHost.clientHeight) < 52;
-    const conv = activeConversation(false);
+    const conv = coreConversation(false);
+    const sendBtn = document.getElementById('coreSend');
+    if (sendBtn) {
+      const typed = Boolean(((document.getElementById('coreInput') || {}).value || '').trim());
+      const stop = Boolean(conv && conv.busy) && !typed;
+      sendBtn.innerHTML = svgIcon(stop ? 'stop' : 'send', 14);
+      sendBtn.title = stop ? 'Stop the answer' : (conv && conv.busy ? 'Steer running Core answer (Enter)' : 'Send to Core (Enter)');
+      sendBtn.classList.toggle('stop', stop);
+    }
+    syncCrossReadButtons();
     const msgs = ((conv && conv.messages) || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && (corePlain(m.content) || m.streaming || m.cancelled));
     if (!msgs.length) {
       if (chartHost) { chartHost.classList.add('hidden'); chartHost.innerHTML = ''; }
       if (thinkStrip) thinkStrip.classList.add('hidden');
-      msgsHost.innerHTML = `<div class="core-msg it hint">${persona} Core ready. Ask anything, drag or double-click any HUD window to morph/expand, or press Just Talk.</div>`;
+      msgsHost.innerHTML = `<div class="core-msg it hint">${persona} Core ready (separate session from World). Ask below, drag or double-click any HUD window to morph/expand, or press Just Talk.</div>`;
       coreAnchors();
       return;
     }
@@ -21084,7 +21284,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? `<span class="core-role-tag">${persona}</span>` : ''}${escHtml(txt) || '<i class="core-dots"><b></b><b></b><b></b></i>'}</div>`;
     }).join('');
     if (conv && (conv.pendingApproval || conv.pendingClarify)) {
-      msgsHost.innerHTML += `<button type="button" class="core-msg it wait" onclick="AssimilisWorld.toggleCommandPanel(true)">${conv.pendingApproval ? 'Assimilis needs your OK' : 'Assimilis asked you something'}: open the conversation</button>`;
+      msgsHost.innerHTML += `${chatClarifyHtml(conv)}${chatApprovalHtml(conv)}`;
     }
 
     if (isLiveAssistant && liveKey && liveText) {
@@ -21119,6 +21319,83 @@ Combine it into one answer for the owner: what the team found, the one decision 
       coreThread();
       if (orbStateNow() === 'thinking') coreView.reading(coreReadingIds());
     });
+  }
+  function autosizeCoreInput() {
+    const el = document.getElementById('coreInput');
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(110, el.scrollHeight) + 'px';
+    }
+    const conv = coreConversation(false);
+    const sendBtn = document.getElementById('coreSend');
+    if (sendBtn) {
+      const typed = Boolean(((el && el.value) || '').trim());
+      const stop = Boolean(conv && conv.busy) && !typed;
+      sendBtn.innerHTML = svgIcon(stop ? 'stop' : 'send', 14);
+      sendBtn.title = stop ? 'Stop the answer' : (conv && conv.busy ? 'Steer running Core answer (Enter)' : 'Send to Core (Enter)');
+      sendBtn.classList.toggle('stop', stop);
+    }
+  }
+  function coreKey(e) {
+    if (!e) return;
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      coreSendOrStop();
+    } else if (e.key === 'Escape') {
+      e.stopPropagation();
+      const el = document.getElementById('coreInput');
+      if (el) el.blur();
+    }
+  }
+  function coreSendOrStop() {
+    const conv = coreConversation(false);
+    const el = document.getElementById('coreInput');
+    const text = el ? el.value : '';
+    if (conv && conv.busy && !text.trim()) {
+      stopAiBrainStream(conv.id);
+      return;
+    }
+    submitCoreCommand(text);
+  }
+  async function submitCoreCommand(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return;
+    const input = document.getElementById('coreInput');
+    const clearInput = () => { if (input) { input.value = ''; autosizeCoreInput(); } };
+    const conv0 = coreConversation(false);
+    if (conv0 && conv0.pendingClarify) {
+      clearInput();
+      if (await answerAiClarify(conv0.id, text) && typeof toast === 'function') toast('Answer sent to Core');
+      return;
+    }
+    if (conv0 && conv0.busy) {
+      clearInput();
+      await steerConversation(conv0, text);
+      return;
+    }
+    const said = coreSay(text);
+    if (said) {
+      clearInput();
+      if (typeof toast === 'function') toast(said);
+      return;
+    }
+    const compHandled = typeof maybeHandleCompanionCommand === 'function' ? maybeHandleCompanionCommand(text) : '';
+    if (compHandled) {
+      clearInput();
+      if (typeof toast === 'function') toast(compHandled);
+      return;
+    }
+    const done = runLocalCommand(text);
+    if (done) {
+      clearInput();
+      if (typeof toast === 'function') toast(done);
+      return;
+    }
+    clearInput();
+    const conv = coreConversation(true);
+    promisesScan(text, conv.id);
+    await sendAiBrainMessage(conv.id, text, { channel: 'core' });
+    coreThread();
   }
   // What the helper is reading while it thinks: the brain answering, what is wired to it, the stores it recalls
   // from, and whatever its tool steps have named so far.
@@ -21171,11 +21448,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function corePick(n) {
     if (!n) { coreCard(''); return; }
     if (String(n.id).startsWith('conv:')) {
-      rootState().activeConversationId = n.id.slice(5);
-      saveWorld();
-      coreView.point(n.id, 2500);
-      coreThread();
-      coreCard('');
+      coreView.pull(n.id);
+      coreCard(n.id);
       return;
     }
     coreView.pull(n.id);
@@ -21799,7 +22073,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!jarvisCompanionActive) return;
     if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
 
-    const conv = activeConversation(false);
+    const conv = coreConversation(false);
     const msgs = ((conv && conv.messages) || []).filter((m) => m && m.role === 'assistant' && (corePlain(m.content) || m.streaming || m.cancelled));
     const last = msgs[msgs.length - 1];
 
@@ -22061,11 +22335,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
     jarvisScreenBusy = false;
     jarvisCompanionStatus = 'Connected Brain · Live Screen Vision';
     jarvisCompNote = '';
-    const conv = activeConversation(true);
+    const conv = coreConversation(true);
     companionRender();
     const promptMsg = `[Companion Screen Task] ${cleanTask}\n\n(Use the attached screen snapshot and emit <desktop_actions>[...]</desktop_actions> steps to interact directly with visible Assimilis elements if applicable, or route to any linked device/API.)`;
     jarvisSpeak(`Working on ${cleanTask} via your connected Assimilis brain.`);
-    await sendAiBrainMessage(conv.id, promptMsg);
+    await sendAiBrainMessage(conv.id, promptMsg, { channel: 'core' });
     return 'Sent to connected brain';
   }
 
@@ -22420,7 +22694,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!tree) return;
 
     tree.innerHTML = state.groups.map((g) => {
-      const objs = state.objects.filter((o) => o.groupId === g.id);
+      const objs = state.objects.filter((o) => o.groupId === g.id && !o.isCore);
       return `
         <div class="aw-group">
           <div class="aw-group-head" onclick="AssimilisWorld.toggleGroup('${jsStr(g.id)}')">
@@ -26576,8 +26850,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   function updateAiBrainDom(aiObj) {
-    if (coreView && aiObj && aiObj.isConversation) coreThreadSoon();
-    if (typeof companionThreadSoon === 'function' && aiObj && aiObj.isConversation) companionThreadSoon();
+    if (coreView && aiObj && aiObj.isCore) coreThreadSoon();
+    if (typeof companionThreadSoon === 'function' && aiObj && aiObj.isCore) companionThreadSoon();
     const sessEl = document.getElementById('ai-sess-' + aiObj.id);
     if (sessEl) {
       sessEl.innerHTML = aiObj.sessionId ? '<span class="o-live"></span>' + escHtml(aiObj.sessionId.slice(0, 14)) : 'Assimilis Agent';
@@ -26599,7 +26873,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         ? upstream.map((u) => `<span class="o-chip">${escHtml(u.title)}</span>`).join('')
         : `<span class="o-muted">Wire any object's ● OUT port to ● IN to auto-attach live context</span>`;
     }
-    if (aiObj.isConversation) renderCommandPanel();
+    if (aiObj.isConversation && !aiObj.isCore) renderCommandPanel();
     mainDashTouch();
     const logEl = document.getElementById('ai-log-' + aiObj.id);
     if (!logEl) return;
@@ -32331,9 +32605,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         companionRender();
         return;
       }
-      const conv = activeConversation(true);
+      const conv = coreConversation(true);
       promisesScan(text, conv.id);
-      sendAiBrainMessage(conv.id, text);
+      sendAiBrainMessage(conv.id, text, { channel: 'core' });
     },
     coreStats() { return coreView ? coreView.stats() : null; },
     coreView() { return coreView; },
@@ -32367,7 +32641,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       try { await spec.create(f, o); o.showForm = false; await dashRefresh(o); flashCommandHint('Created'); }
       catch (e) { toast('Could not create: ' + (e.message || String(e))); }
     },
-    openConversation(id) { const c = getObject(id); if (c && c.isConversation) { rootState().activeConversationId = id; saveWorld(); openCommandPanel(true); } },
+    openConversation(id) { const c = getObject(id); if (c && c.isConversation && !c.isCore) { rootState().activeConversationId = id; saveWorld(); openCommandPanel(true); } },
     showPastChats,
     openPastChat,
     searchPastChats,
@@ -32734,7 +33008,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     selectConversation(id) {
       if (id === '__past') { showPastChats(false); return; }
       const c = getObject(id);
-      if (c && c.isConversation) { rootState().activeConversationId = id; saveWorld(); renderCommandPanel(); }
+      if (c && c.isConversation && !c.isCore) { rootState().activeConversationId = id; saveWorld(); renderCommandPanel(); }
     },
     commandSendOrStop() {
       const conv = activeConversation(false);
@@ -32744,6 +33018,15 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (conv && conv.busy && !text.trim() && !stagedFiles.length) { stopAiBrainStream(conv.id); return; }
       submitCommand(text);
     },
+    submitCoreCommand,
+    coreSendOrStop,
+    autosizeCoreInput,
+    coreKey,
+    newCoreConversation,
+    coreConversation(create) { return coreConversation(create); },
+    toggleCrossRead,
+    wantsCrossChannelRead,
+    buildCrossChannelSnapshot,
     expandConversation() {
       const c = activeConversation(false);
       if (!c) return;
@@ -35381,7 +35664,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             }
           }
           if (e.key === 'Escape' && maximizedObjId) {
-            if (coreWanted() && e.target && e.target.closest && e.target.closest('#worldCommand')) return;
+            if (coreWanted() && e.target && e.target.closest && e.target.closest('#worldCommand, #awCoreCompose')) return;
             e.preventDefault();
             const fullHud = coreWanted() && coreEl && coreEl.querySelector('.core-hud-win.hud-fullscreen');
             if (fullHud) { fullHud.classList.remove('hud-fullscreen'); coreAnchors(); return; }
@@ -35437,7 +35720,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           }
           if (!isMod && !typing && e.key === '/') {
             e.preventDefault();
-            const ci = document.getElementById('cmdInput');
+            const useCore = coreWanted() && !document.body.classList.contains('core-panel');
+            const ci = document.getElementById(useCore ? 'coreInput' : 'cmdInput') || document.getElementById('cmdInput');
             if (ci) ci.focus();
             return;
           }

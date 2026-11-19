@@ -4475,6 +4475,7 @@ button.core-msg.wait { font: inherit; font-size: 13px; text-align: left; cursor:
 :root[data-core="on"] .aw-hud > button, :root[data-core="on"] .aw-hud > .aw-zoom-label { display: none; }
 :root[data-core="on"][data-core-chrome="on"] .core-top { top: 64px; }
 body.core-on .aw-pet, body.core-on .aw-pet-fx, body.core-on:not(.core-panel) .aw-cmd-panel { display: none !important; }
+body.core-on:not(.core-panel) .aw-command { display: none !important; }
 /* The prompt bar takes the core's accent while the Core is on (the page carries the theme: data-core-theme). */
 :root[data-core="on"] { --core-line: var(--as-core-violet); --core-glow: var(--as-core-magenta); --core-hot: var(--as-core-hot); --core-on: var(--as-core-hot); }
 :root[data-core="on"][data-core-theme="amber"] { --core-line: var(--as-core-amber); --core-glow: var(--as-core-amber-glow); --core-hot: var(--as-core-amber-hot); --core-on: var(--as-core-bg); }
@@ -4502,8 +4503,8 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
   .core-read { position: static; width: auto; padding: 6px 8px; }
   .core-read-v { font-size: 15px; }
   .core-read-sub { font-size: 10px; }
-  .core-card { top: auto; bottom: calc(88px + 18vh); left: 16px; right: 16px; width: auto; }
-  .core-thread { max-height: 24vh; bottom: 84px; }
+  .core-card { top: auto; bottom: calc(20px + 38vh); left: 16px; right: 16px; width: auto; }
+  .core-thread { max-height: 36vh; bottom: 14px; }
   .core-msg { font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4637,9 +4638,9 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
 /* Chamfered Telemetry-Grade Core Chat HUD (#awCoreThread matches System Load & overlay quality) */
 #awCoreThread.core-thread {
   -webkit-mask-image: none; mask-image: none;
-  position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%) scale(var(--hud-scale, 1));
+  position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%) scale(var(--hud-scale, 1));
   transform-origin: bottom center;
-  width: min(680px, calc(100vw - 32px)); height: min(310px, 38vh); max-height: 76vh; min-width: 280px; min-height: 150px;
+  width: min(680px, calc(100vw - 32px)); height: min(350px, 44vh); max-height: 76vh; min-width: 280px; min-height: 170px;
   padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden;
   background: rgba(7, 5, 16, 0.90); backdrop-filter: blur(18px);
   border: 1px solid color-mix(in srgb, var(--core-glow) 52%, rgba(255, 255, 255, 0.14));
@@ -4650,6 +4651,60 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
   bottom: auto; transform: scale(var(--hud-scale, 1)); transform-origin: top left;
 }
 #awCoreThread.core-thread.hud-fullscreen #awCoreMsgs.core-msgs { max-height: none; }
+.core-compose {
+  display: flex; align-items: flex-end; gap: 6px; padding: 5px 6px; margin-top: 2px;
+  background: rgba(12, 9, 26, 0.92);
+  border: 1px solid color-mix(in srgb, var(--core-line) 50%, rgba(255, 255, 255, 0.12));
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--core-glow) 8%, transparent);
+}
+.core-compose:focus-within {
+  border-color: color-mix(in srgb, var(--core-glow) 80%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--core-glow) 20%, transparent);
+}
+.core-compose textarea {
+  flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: transparent;
+  color: #f7f3ff; font: inherit; font-size: 13.5px; line-height: 1.4; padding: 6px 4px; max-height: 110px;
+  caret-color: var(--core-glow);
+}
+.core-compose textarea::placeholder { color: color-mix(in srgb, var(--core-hot) 46%, transparent); }
+.core-cmp-icon, .core-cmp-send {
+  width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center;
+  border-radius: 8px; border: 0; cursor: pointer;
+}
+.core-cmp-icon {
+  background: transparent; color: color-mix(in srgb, var(--core-hot) 68%, transparent);
+  border: 1px solid transparent;
+}
+.core-cmp-icon:hover {
+  background: color-mix(in srgb, var(--core-line) 22%, transparent);
+  color: var(--core-hot);
+}
+.core-cmp-icon.on {
+  background: color-mix(in srgb, var(--core-glow) 24%, rgba(16, 10, 32, 0.9));
+  color: var(--core-hot);
+  border-color: color-mix(in srgb, var(--core-glow) 65%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--core-glow) 35%, transparent);
+}
+.core-cmp-icon.recording {
+  background: rgba(230, 20, 120, 0.28); color: #fff3fb; border-color: #ff4f9a;
+  box-shadow: 0 0 12px rgba(230, 20, 120, 0.55);
+}
+.core-cmp-send {
+  background: linear-gradient(135deg, var(--core-line), var(--core-glow)); color: var(--core-on);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--core-glow) 45%, transparent);
+}
+.core-cmp-send:hover { background: linear-gradient(135deg, var(--core-glow), var(--core-line)); }
+.core-cmp-send:focus-visible { outline: 2px solid var(--core-hot); outline-offset: 2px; }
+.core-cmp-send.stop {
+  background: rgba(8, 6, 16, 0.72); color: var(--core-hot);
+  border: 1px solid var(--core-glow); box-shadow: none;
+}
+.aw-cmd-icon.aw-cross-btn.on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
 .core-think-strip {
   display: flex; align-items: center; gap: 8px; padding: 5px 9px;
   border-left: 2px solid #5ee7ff; background: rgba(94, 231, 255, 0.08);
@@ -5075,7 +5130,7 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 .biz-badge.warn { color: #fbbf24; border-color: rgba(251, 191, 36, 0.45); background: rgba(245, 158, 11, 0.14); }
 .biz-badge.bad { color: #f87171; border-color: rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.14); }
 
-/* ---- Full View & native plugin workspace polish (v0.49.14) ---------------- */
+/* ---- Full View & native plugin workspace polish (v0.49.15) ---------------- */
 .plug-native .studio > .studio-own { display: none; }
 .plug-native-head {
   align-items: center;
