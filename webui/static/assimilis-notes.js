@@ -10602,9 +10602,6 @@
         <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.bookSpans('${jsStr(obj.id)}','away')">Save time off</button><button class="o-btn" onclick="AssimilisWorld.bookSpans('${jsStr(obj.id)}','travel')">Save trips</button></div></details>` : ''}
       <div class="book-list"><b>Coming up</b>${upcoming.length ? upcoming.slice(0, full ? 100 : 8).map((b) => bookRowHtml(obj, b)).join('') : '<div class="o-muted">No bookings yet. Share a link, and bookings show here.</div>'}</div>
       <div class="o-muted studio-note">No email is sent: each booker gets their own link to cancel or move the booking, and a calendar file.</div>
-      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
-        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
     </div>`;
   }
   async function bookCall(obj, body, okMsg) {
@@ -10852,7 +10849,6 @@
   }
   function recHtml(obj, spec, full) {
     if (!recState) return '<div class="o-muted">Loading the recorder…</div>';
-    const owner = !businessCtx || businessCtx.owner;
     const vids = (recState.videos || []).filter((v) => !obj.recFolder || v.folder === obj.recFolder);
     const v = recVideo(obj.id);
     const live = recLive.rec && recLive.objId === obj.id;
@@ -10869,9 +10865,6 @@
       </div>
       ${v ? recDetailHtml(obj, v) : ''}
       <div class="o-muted studio-note">${escHtml(recSize(recState.used))} of ${escHtml(recSize(recState.max_total))} used. Recordings stay on this server.</div>
-      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
-        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
     </div>`;
   }
   async function recCall(obj, body, okMsg) {
@@ -11556,7 +11549,6 @@
         <iframe class="app-frame" src="${escHtml(embedUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
     if (!projState) return '<div class="o-muted">Loading the projects…</div>';
-    const owner = !businessCtx || businessCtx.owner;
     const p = projCurrent(obj), view = PROJ_VIEWS.some(([v]) => v === obj.projView) ? obj.projView : 'list';
     const pkg = p && projPkgs(p).find((x) => x.id === obj.projPkgId);
     const busy = projBusy.has(obj.id);
@@ -11580,9 +11572,6 @@
         <button class="o-btn" ${busy ? 'disabled' : ''} title="Move every package that starts before what it follows has finished" onclick="AssimilisWorld.projSchedule('${jsStr(obj.id)}')">Reschedule</button>
         <button class="o-btn" onclick="AssimilisWorld.projExport('${jsStr(obj.id)}')">Export CSV</button></div>
       ${pkg ? projPkgEditor(obj, p, pkg) : ''}${body}` : ''}
-      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8080')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
-        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
     </div>`;
   }
   async function projCall(obj, body, okMsg) {
@@ -11908,7 +11897,6 @@
   }
   function vsHtml(obj, spec, full) {
     if (!vsState) return '<div class="o-muted">Loading the voice studio…</div>';
-    const owner = !businessCtx || businessCtx.owner;
     const tab = VS_TABS.some(([t]) => t === obj.vsTab) ? obj.vsTab : 'voices';
     obj.vsBig = !!full;
     const open = ((vsState.projects) || []).find((p) => p.id === obj.vsOpen);
@@ -11929,9 +11917,6 @@
       <div class="proj-views" role="tablist" aria-label="Part">${VS_TABS.map(([t, l]) => `<button class="o-btn${t === tab ? ' on' : ''}" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.vsSet('${jsStr(obj.id)}','vsTab','${jsStr(t)}')">${l}</button>`).join('')}</div>
       ${body}
       <div class="o-muted studio-note">Everything made here is tagged as AI-generated speech. No voice is copied from a recording.</div>
-      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
-        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
     </div>`;
   }
   async function vsCall(obj, body, okMsg) {
@@ -12492,16 +12477,13 @@
   }
   function wsHtml(obj, spec, full) {
     if (!wsState) return '<div class="o-muted">Loading the workspace…</div>';
-    const ui = wsUi(obj), owner = !businessCtx || businessCtx.owner;
+    const ui = wsUi(obj);
     if (typeof document !== 'undefined') setTimeout(() => { const el = document.getElementById('body-' + obj.id); if (el) renderChatDiagrams(el); }, 0);
     return `<div class="proj ws${full ? ' proj-full ws-full' : ''}">
       ${wsState.error ? `<div class="plug-err">${escHtml(wsState.error)}</div>` : ''}${obj.wsError ? `<div class="plug-err">${escHtml(obj.wsError)}</div>` : ''}
       <div class="book-row ws-bar"><button class="o-btn ws-side-btn" aria-expanded="${!!ui.side}" onclick="AssimilisWorld.wsSet('${jsStr(obj.id)}','side',${ui.side ? 'false' : 'true'})">☰ Pages</button>
         ${obj.wsOpen && wsPages.get(obj.wsOpen) && wsPages.get(obj.wsOpen).dirty ? '<span class="o-muted">Saving…</span>' : ''}</div>
       <div class="ws-body">${wsSideHtml(obj)}<div class="ws-main">${wsMainHtml(obj, full)}</div></div>
-      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
-        <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
     </div>`;
   }
 
@@ -13170,25 +13152,37 @@
     const nb = nbCurrent(obj), tab = obj.nbTab || 'sources';
     const list = nbState.notebooks || [];
     const view = nb ? nbViews.get(nb.id) : null;
-    const owner = !businessCtx || businessCtx.owner;
+    const busy = nbBusy.get(obj.id) || '';
     const pick = `<div class="studio-bar nb-head">
       ${list.length ? `<select class="ppu-select" aria-label="Notebook" onchange="AssimilisWorld.nb('${jsStr(obj.id)}','pick',this.value)">${list.map((n) => `<option value="${escHtml(n.id)}"${nb && n.id === nb.id ? ' selected' : ''}>${escHtml(n.name)}${n.archived ? ' (archived)' : ''} · ${n.sources} source${n.sources === 1 ? '' : 's'}</option>`).join('')}</select>` : ''}
-      <input class="o-input" aria-label="New notebook's name" placeholder="New notebook" value="${escHtml(obj.nbNew || '')}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbNew',this.value)" onkeydown="if(event.key==='Enter'){AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook')}">
-      <button class="o-btn" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook')">Create</button>
+      <input class="o-input" aria-label="New notebook's name" placeholder="New notebook name…" value="${escHtml(obj.nbNew || '')}" oninput="AssimilisWorld.nb('${jsStr(obj.id)}','set','nbNew',this.value)" onkeydown="if(event.key==='Enter'){AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook')}">
+      <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook')">${busy === 'new' ? 'Creating…' : 'Create'}</button>
       ${nb ? `<button class="o-btn" aria-label="Delete the notebook ${escHtml(nb.name)}" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','delNotebook','${jsStr(nb.id)}')">Delete notebook</button>` : ''}</div>`;
-    if (!nb) return `<div class="nb">${pick}<div class="o-muted">Make a notebook for a topic, then add its sources: web pages or pasted text.</div></div>`;
     const tabs = `<span class="studio-kinds" role="group" aria-label="Notebook view">${NB_TABS.map(([k, l]) =>
       `<button class="o-btn${k === tab ? ' on' : ''}" aria-pressed="${k === tab}" onclick="AssimilisWorld.nb('${jsStr(obj.id)}','tab','${jsStr(k)}')">${escHtml(l)}</button>`).join('')}</span>`;
-    const body = !view ? '<div class="o-muted">Loading…</div>' : tab === 'notes' ? nbNotesHtml(obj, view) : tab === 'chat' ? nbChatHtml(obj, view)
+    const emptyGuide = {
+      sources: 'Clip web pages or paste documents, then run Open Notebook transformations (Dense Summary, Key Insights, Reflections).',
+      notes: 'Keep your own notes alongside AI insights saved from transformations, Chat, or Ask.',
+      chat: 'Chat grounded in the exact sources and notes you toggle into context, with inline citations.',
+      ask: 'Multi-step Ask plans up to 5 searches across your notebook and synthesizes one cited answer.',
+      podcast: 'Generate structured multi-speaker podcast outlines and transcripts from your notebook sources.',
+    }[tab] || 'Make a notebook for a topic, then add its sources: web pages or pasted text.';
+    const emptyBody = `<div class="nb-add nb-starter">
+      <b>Start your first notebook</b>
+      <div class="o-muted">${escHtml(emptyGuide)}</div>
+      <div class="nb-row">
+        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook','General Research')">+ General Research</button>
+        <button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook','Market &amp; Competitors')">+ Market &amp; Competitors</button>
+        <button class="o-btn" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.nb('${jsStr(obj.id)}','newNotebook','Project Notes')">+ Project Notes</button>
+      </div>
+    </div>`;
+    const body = !nb ? emptyBody : !view ? '<div class="o-muted">Loading…</div>' : tab === 'notes' ? nbNotesHtml(obj, view) : tab === 'chat' ? nbChatHtml(obj, view)
       : tab === 'ask' ? nbAskHtml(obj, view) : tab === 'podcast' ? nbPodcastHtml(obj, view) : nbSourcesHtml(obj, view);
     return `<div class="nb${full ? ' nb-full' : ''}">${pick}
-      ${nb.description ? `<div class="o-muted">${escHtml(nb.description)}</div>` : ''}
+      ${nb && nb.description ? `<div class="o-muted">${escHtml(nb.description)}</div>` : ''}
       <div class="studio-bar">${tabs}</div>
       ${obj.nbError ? `<div class="plug-err">${escHtml(obj.nbError)}</div>` : ''}
       <div class="nb-body">${body}</div>
-      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8502')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
-        <div class="o-muted">Vector search, file uploads (PDF, audio, video) and podcast audio are in the original. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
     </div>`;
   }
   function nbPollJob(obj) {
@@ -13226,8 +13220,8 @@
     if (act === 'pick') { obj.nbId = a; obj.nbError = ''; obj.nbFound = null; nbAsks.delete(obj.id); refreshObjectBody(objId); await nbLoadView(a); refreshObjectBody(objId); saveWorld(); return; }
     if (act === 'ctx') { obj.nbCtx = obj.nbCtx || { sources: {}, notes: {} }; (obj.nbCtx[a] = obj.nbCtx[a] || {})[b] = c; saveWorld(); refreshObjectBody(objId); return; }
     if (act === 'newNotebook') return busy('new', async () => {
-      const name = String(obj.nbNew || '').trim(); if (!name) throw new Error('Give the notebook a name');
-      const r = await call({ op: 'notebook_add', name }); obj.nbNew = ''; obj.nbId = r.notebook.id; await nbLoad(true); await nbLoadView(r.notebook.id, true); saveWorld();
+      const name = String(a != null ? a : obj.nbNew || '').trim(); if (!name) throw new Error('Give the notebook a name');
+      const r = await call({ op: 'notebook_add', name }); if (a == null) obj.nbNew = ''; obj.nbId = r.notebook.id; await nbLoad(true); await nbLoadView(r.notebook.id, true); saveWorld();
     })();
     if (!nid) return;
     if (act === 'delNotebook') {
@@ -13415,9 +13409,7 @@
       ${orState.node === false ? '<div class="plug-err">OmniRoute runs in Node, and Node isn\'t installed on this server.</div>' : ''}
       ${obj.orError ? `<div class="plug-err">${escHtml(obj.orError)}</div>` : ''}
       <div class="nb-body">${body}</div>
-      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:20128')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
-        <div class="o-muted">Its dashboard, combos, usage analytics, MCP and A2A are in the original. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
+      <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
     </div>`;
   }
   async function orAct(objId, act, a, b, c) {
@@ -13523,7 +13515,7 @@
         <span class="studio-model-text"><span class="studio-model-name">${escHtml(d.kind === 'block' ? d.title : d.name)}</span><span class="studio-model-desc">${escHtml(d.kind === 'block' ? d.description : (d.dense.description || d.description))}</span></span>
         <span class="studio-model-away">${escHtml(d.kind === 'component' ? (d.category || d.pkg) : d.kind)}</span></button>`).join('')
       || `<div class="o-muted">Nothing matches “${escHtml(String(obj.axQ || '').trim())}”. Astryx has ${(axDocs.docs || []).length} documented components, hooks and blocks.</div>`}</div>
-      ${found.length > shown.length ? `<div class="o-muted">${found.length - shown.length} more${full ? '' : ' in full view'}: narrow the search.</div>` : ''}`;
+      ${found.length > shown.length ? `<div class="book-row"><span class="o-muted">${found.length - shown.length} more${full ? '' : ' in full view'}: narrow the search.</span>${full ? '' : `<button type="button" class="o-btn" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}')">Open full view</button>`}</div>` : ''}`;
   }
   function axDocHtml(obj, d) {
     const pr = (yes) => d.practices.filter((p) => p.do === yes).map((p) => `<li>${escHtml(p.text)}</li>`).join('');
@@ -13575,7 +13567,7 @@
         `<button class="o-btn${k === tab ? ' on' : ''}" aria-pressed="${k === tab}" onclick="AssimilisWorld.ax('${jsStr(obj.id)}','tab','${k}')">${escHtml(l)}</button>`).join('')}</span>
         <span class="nb-grow"></span><span class="o-muted">${(axDocs.docs || []).length} docs · ${(axThemes || []).length} themes</span></div>
       <div class="nb-body">${body}</div>
-      <div class="o-muted">Astryx’s own docs and palettes, read from its files (<code>components/astryx/</code>). Astryx is React and StyleX, so its components don’t run in the World. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
+      <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
     </div>`;
   }
   async function axCopy(text, done) {
@@ -13714,9 +13706,7 @@
         oninput="AssimilisWorld.px('${id}','prompt',this.value)">${escHtml(obj.pxPrompt || '')}</textarea>` : ''}
       <div class="px-ctls">${controls.map((c) => pxControlHtml(obj, m, c, d.values, d.filled)).join('')}</div>
       <div id="px-price-${escHtml(obj.id)}">${pxPriceHtml(obj, m)}</div>
-      <div class="o-muted">Parallax’s own registry and price rules (<code>components/parallax/</code>), with the prices it captured from Treg’s public catalog. Nothing is sent or charged from here: running a model needs a Treg token, which this server doesn’t hold. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
-      ${!businessCtx || businessCtx.owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${id}',this.value)"></label></details>` : ''}
+      <div class="o-muted">Nothing is sent or charged from here: running a model uses your Treg gateway token. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
     </div>`;
   }
   function pxAct(objId, act, a, b) {
@@ -13785,8 +13775,6 @@
       ${obj.nodPlan ? `<div class="or-entry"><div class="book-row"><b class="ws-grow">Plan: ${escHtml(obj.nodPlanTitle || '')}</b><button class="o-btn" onclick="AssimilisWorld.nod('${id}','copy')">Copy</button>
           <button class="o-btn" aria-label="Clear the plan" onclick="AssimilisWorld.nod('${id}','clear')">×</button></div><div class="nb-md">${renderSimpleMarkdown(obj.nodPlan)}</div></div>` : ''}
       <div class="o-muted">${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
-      ${!businessCtx || businessCtx.owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${id}',this.value)"></label></details>` : ''}
     </div>`;
   }
   function nodRead(obj, sid) {
@@ -14332,10 +14320,12 @@
     // Open shows it; "Assimilis studio" goes back to the card's own version.
     const own = native && native.own ? native.own(obj, spec) : '';
     if (own && obj.id === maximizedObjId && obj.plugOwn !== false) return plugOwnHtml(obj, spec, own);
-    const ownBtn = own ? `<span class="aw-spacer"></span><button class="o-btn go" title="${escHtml(spec.software)}'s own screen" onclick="AssimilisWorld.plugOwn('${jsStr(obj.id)}',true)">${svgIcon('expand', 13)}Open</button>` : '';
-    if (native) return `<div class="plug-native">${obj.id === maximizedObjId && !own ? '' : `<div class="plug-native-head">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span>${ownBtn}</div>`}${native.html(obj, spec, obj.id === maximizedObjId)}</div>`;
+    const isMax = obj.id === maximizedObjId;
+    const ownBtn = own ? `<button class="o-btn${isMax ? ' go' : ''}" title="${escHtml(spec.software)}'s own screen" onclick="AssimilisWorld.plugOwn('${jsStr(obj.id)}',true)">${svgIcon('expand', 13)}Open</button>` : '';
+    const fullBtn = isMax ? '' : `<button type="button" class="o-btn go" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Full view</button>`;
+    if (native) return `<div class="plug-native">${isMax && !own ? '' : `<div class="plug-native-head">${PLUG_MARK}<span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span><span class="aw-spacer"></span>${ownBtn}${fullBtn}</div>`}${native.html(obj, spec, isMax)}</div>`;
     const gui = plugGuiUrl(spec);
-    if (obj.id === maximizedObjId && gui) {
+    if (isMax && gui) {
       // Full view: the plugin's own GUI. It loads only while open, never on the canvas. Through the gate it shares this
       // site's address, so it never gets allow-same-origin (the gate also sends a sandbox header of its own).
       const sandbox = 'allow-scripts ' + (gui.startsWith(PLUG_GATE) ? '' : 'allow-same-origin ') + 'allow-forms allow-popups allow-downloads allow-modals';
@@ -14349,7 +14339,7 @@
     const allow = plugAccess && plugAccess.allow && Array.isArray(plugAccess.allow[spec.id]) ? plugAccess.allow[spec.id] : null;
     const checkable = spec.connect.protocol === 'assimilis' || spec.connect.protocol === 'page';
     const note = spec.licence_note ? ' ' + escHtml(spec.licence_note) : '';
-    return `<div class="app-card plug-card" style="--app:${escHtml(spec.color)}">
+    return `<div class="app-card plug-card${isMax ? ' plug-card-full' : ''}" style="--app:${escHtml(spec.color)}">
       <div class="app-hero"><span class="app-tile">${svgIcon(spec.glyph, 28)}${PLUG_MARK}</span>
         <div class="app-names"><div class="app-name">${escHtml(spec.name)}</div><div class="app-tag">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</div></div>
         <span class="app-state" style="--st:${STATE_COLORS[h.state] || STATE_COLORS.unknown}"><i></i>${escHtml(PLUG_STATE[h.state] || h.state)}</span></div>
@@ -14357,7 +14347,7 @@
       ${obj.plugError ? `<div class="plug-err">${escHtml(obj.plugError)}</div>` : ''}
       <ul class="app-does">${spec.does.map((d) => `<li>${escHtml(d)}</li>`).join('')}</ul>
       <div class="plug-lic">${escHtml(plugLicenceLine(spec))}${note} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div>
-      ${owner && checkable ? `<label class="plug-addr">Where it runs <input class="o-input" id="plug-url-${obj.id}" value="${escHtml(plugAddress(spec.id))}" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8080')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>` : `<div class="o-muted">${escHtml(spec.connect.hint || '')}</div>`}
+      ${!isMax && owner && checkable ? `<label class="plug-addr">Where it runs <input class="o-input" id="plug-url-${obj.id}" value="${escHtml(plugAddress(spec.id))}" placeholder="${escHtml(spec.connect.hint || 'http://localhost:8080')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>` : `<div class="o-muted">${escHtml(spec.connect.hint || '')}</div>`}
       ${owner && allow ? (spec.owner_only ? '<div class="plug-who">Who may use it: only you, and only against systems you run.</div>'
         : `<div class="plug-who">Who may use it: ${PLUG_TIERS.map((t) => `<label><input type="checkbox" ${allow.includes(t) ? 'checked' : ''} onchange="AssimilisWorld.pluginAllow('${jsStr(obj.id)}','${jsStr(t)}',this.checked)">${t}</label>`).join('')}</div>`) : ''}
       <div class="app-actions">

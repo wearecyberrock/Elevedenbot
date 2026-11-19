@@ -195,4 +195,38 @@ def test_the_plugin_object_is_wired_in():
         assert "." + cls in CSS, cls
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.49.12" in text and "0.49.10" not in text, name
+        assert "0.49.13" in text and "0.49.12" not in text, name
+
+
+def test_native_cards_hide_url_prompts_and_open_notebook_has_full_workspace_before_first_notebook():
+    out = run_node("""
+    (async () => {
+      businessCtx = { owner: true, business: 'shop-a' };
+      await loadPlugins();
+      const nb = spawnPlugin('open-notebook'), px = spawnPlugin('parallax'), st = spawnPlugin('strix');
+      nbState = { notebooks: [], transformations: [], podcast_profiles: [] };
+      const nbCanvas = buildPluginBodyHtml(nb);
+      maximizedObjId = nb.id;
+      const nbFull = buildPluginBodyHtml(nb);
+      maximizedObjId = st.id;
+      const stFull = buildPluginBodyHtml(st);
+      maximizedObjId = null;
+      const pxOut = pxHtml(px, plugSpec('parallax'), false);
+      console.log(JSON.stringify({ nbCanvas, nbFull, stFull, pxOut }));
+    })();
+    """)
+    assert "<b>Open Notebook · assimilated</b>" not in out["nbCanvas"]
+    assert "AssimilisWorld.toggleMaximize(" in out["nbCanvas"] and "Full view" in out["nbCanvas"]
+    for label in ("Sources", "Notes", "Chat", "Ask", "Podcast", "+ General Research"):
+        assert label in out["nbCanvas"]
+    assert "Where it runs" not in out["nbCanvas"] and "Run your own" not in out["nbCanvas"]
+    assert 'class="nb nb-full"' in out["nbFull"] and "Sources" in out["nbFull"]
+    assert "plug-card-full" in out["stFull"] and "Where it runs" not in out["stFull"]
+    assert "Where it runs" not in out["pxOut"] and "Run your own" not in out["pxOut"]
+    for fn in ("bookHtml", "recHtml", "projHtml", "vsHtml", "wsHtml", "nbHtml", "orHtml", "pxHtml", "nodHtml"):
+        start = JS.index(f"  function {fn}(")
+        end = JS.index("\n  function ", start + 20)
+        body = JS[start:end]
+        assert "Where it runs" not in body, fn
+        assert "Run your own" not in body, fn
+
