@@ -7572,6 +7572,10 @@
     return out || '<p></p>';
   }
 
+  function renderMarkdownSafe(md) {
+    return renderSimpleMarkdown(md);
+  }
+
   // ==========================================================================
   // 7Z. World chat renderers — ported from the main web UI (ui.js renderMd, messages.js
   // tool/clarify/approval cards), reading the same /api/chat/stream events. One backend, the
@@ -9278,7 +9282,7 @@
 
   function recordsTemplate(obj) {
     if (obj.customSchema) return { name: obj.title, glyph: 'table', fields: obj.customSchema, summary: [{ label: 'records', op: 'count' }] };
-    return (bizKits && bizKits.templates[obj.template]) || null;
+    return (bizKits && bizKits.templates && bizKits.templates[obj.template]) || null;
   }
 
   async function recordsApi(body) {
@@ -17037,7 +17041,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function objIcon(obj, size) {
     if (obj && obj.type === 'app' && APP_SPECS[obj.appId]) return svgIcon(APP_SPECS[obj.appId].glyph, size);
     if (obj && obj.type === 'plugin' && plugSpec(obj.pluginId)) return svgIcon(plugSpec(obj.pluginId).glyph, size);
-    if (obj && obj.type === 'records' && bizKits && bizKits.templates[obj.template]) return svgIcon(bizKits.templates[obj.template].glyph, size);
+    if (obj && obj.type === 'records' && bizKits && bizKits.templates && bizKits.templates[obj.template]) return svgIcon(bizKits.templates[obj.template].glyph, size);
     return typeIcon(obj ? obj.type : 'note', size);
   }
 
@@ -29791,7 +29795,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <button onclick="AssimilisWorld.spawnObject('office')"><span class="ico">${typeIcon('office', 16)}</span><div><strong>Microsoft (Excel, Word, Access)</strong><span class="sub">Open files, turn sheets into records, export to Excel</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('manager')"><span class="ico">${typeIcon('manager', 16)}</span><div><strong>World manager</strong><span class="sub">What is running, what it costs, sleep and wake services, linked devices</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('engine')"><span class="ico">${typeIcon('engine', 16)}</span><div><strong>Assimilis Engine</strong><span class="sub">Assimilate a repository, package or website: licence, risks, plan</span></div></button>
-        ${bizKits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${jsStr(id)}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)} (kit)</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
+        ${bizKits && bizKits.kits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${jsStr(id)}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)} (kit)</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
         <hr>
         <div class="aw-menu-label">Education</div>
         <button onclick="AssimilisWorld.spawnKit('student')"><span class="ico">${svgIcon('cap', 16)}</span><div><strong>Student</strong><span class="sub">Courses, assignments, timetable, study log and a study coach</span></div></button>
@@ -32482,7 +32486,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         if (plan.kit && state.objects.some((x) => x.kitId === plan.kit)) done.push('The business records are already on this canvas');
         else if (plan.kit) {
           const frame = await spawnKit(plan.kit, {});
-          if (frame) done.push(`Set up ${(bizKits.kits[plan.kit] || {}).name || plan.kit}: records, memory and an AI brain`);
+          if (frame) done.push(`Set up ${((bizKits && bizKits.kits && bizKits.kits[plan.kit]) || {}).name || plan.kit}: records, memory and an AI brain`);
           else todo.push('The business template could not be added');
         }
         if (plan.positions.length && !owner) todo.push('Positions and roles need a business account: sign in to the Assimilis server as the owner, then press Generate again');
