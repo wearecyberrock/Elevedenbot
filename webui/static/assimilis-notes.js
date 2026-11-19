@@ -15140,7 +15140,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     opencode:     { name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)', glyph: 'code', color: '#7fb8a4',
                     does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true, category: 'agent' },
     'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
-                    does: ['Team of specialist bots (Lead, Coder, Researcher, Reviewer)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '', embed: null, native: true, category: 'agent' }
+                    does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent' }
   };
   const AGENT_APP_ORDER = ['all-agents-in-one', 'opencode', 'opendesign'];
   const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode', 'all-agents-in-one'];
@@ -15672,6 +15672,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       search: `<circle cx="7.25" cy="7.25" r="4.25"/><path d="M10.5 10.5L13.5 13.5"/>`,
       compose: `<path d="M9 3.25H4.75A1.5 1.5 0 0 0 3.25 4.75v6.5a1.5 1.5 0 0 0 1.5 1.5h6.5a1.5 1.5 0 0 0 1.5-1.5V7"/><path d="M11.75 2.5l1.75 1.75-5.5 5.5-2.25.5.5-2.25 5.5-5.5z"/>`,
       chevronDown: `<path d="M4.5 6.25L8 9.75l3.5-3.5"/>`,
+      chevronRight: `<path d="M6.25 4.5L9.75 8l-3.5 3.5"/>`,
       plus: `<path d="M8 3.25v9.5M3.25 8h9.5"/>`,
       globe: `<circle cx="8" cy="8" r="5.5"/><path d="M2.75 8h10.5M8 2.5c1.75 1.75 2.25 3.6 2.25 5.5S9.75 11.75 8 13.5c-1.75-1.75-2.25-3.6-2.25-5.5S6.25 4.25 8 2.5z"/>`,
       mic: `<rect x="6" y="2.5" width="4" height="6.5" rx="2"/><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5v2"/>`,
@@ -15848,6 +15849,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         viewer: null, // { botId, mode: 'watch' | 'control' }
         voiceCall: null, // { botId, state: 'listening'|'thinking'|'speaking', muted: false, transcript: '' }
         dictating: false,
+        embedFullGui: false,
         lastToolLog: new Map()
       });
     }
@@ -15960,17 +15962,22 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const waiting = lib ? lib.isWaitingForYou(live) : Boolean(live.waiting);
     const dur = lib && live.startedAt ? lib.duration(Math.max(0, Date.now() - live.startedAt)) : '0s';
     const stepsCount = live.steps || 0;
-    return `<div class="thinking${waiting ? ' thinking--waiting' : ''}" style="${aaioBotVarsInline(subject.color)}">
-      <div class="thinking__mascot">
-        ${aaioBotAvatarHtml(subject, 30, team.bots)}
-        <span class="thinking__idea" aria-hidden="true"><span></span><span></span><span></span></span>
-      </div>
-      <div class="thinking__body">
-        <div class="thinking__row">
+    return `<div class="thinking${waiting ? ' is-waiting' : ''}" style="${aaioBotVarsInline(subject.color)}">
+      <div class="thinking__badge">
+        <span class="thinking__mascot">${aaioBotAvatarHtml(subject, 30, team.bots)}</span>
+        ${waiting
+          ? `<span class="thinking__alert" aria-hidden="true"></span>`
+          : `<svg class="thinking__idea" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+               <path class="thinking__idea-glass" d="M8 1.5a4.5 4.5 0 0 0-2.6 8.17c.52.38.85.94.9 1.58h3.4c.05-.64.38-1.2.9-1.58A4.5 4.5 0 0 0 8 1.5z"/>
+               <rect class="thinking__idea-base" x="6.25" y="12" width="3.5" height="2.2" rx="1"/>
+             </svg>`}
+        <div class="thinking__pill">
           <span class="thinking__name">${escHtml(subject.name)}</span>
-          <span class="thinking__pill">${escHtml(status)}</span>
+          <span class="thinking__status">${escHtml(status)}</span>
         </div>
-        <div class="thinking__caption">${escHtml(phrase)}</div>
+      </div>
+      <div class="thinking__side">
+        <div class="thinking__caption"><span class="thinking__caption-line is-in">${escHtml(phrase)}</span></div>
         <div class="thinking__meta">${waiting
           ? 'Waiting on your answer to continue'
           : `Working for ${escHtml(dur)}${stepsCount > 0 ? ` · ${stepsCount} ${stepsCount === 1 ? 'step' : 'steps'} run` : ''}`}</div>
@@ -16034,24 +16041,27 @@ Combine it into one answer for the owner: what the team found, the one decision 
         return `<div class="divider">${escHtml(seg.label)}</div>`;
       }
       if (seg.kind === 'event') {
-        return `<div class="divider"><span class="event-pill">${escHtml(seg.row.label)}</span></div>`;
+        return `<div class="system-event">${escHtml(seg.row.label)}</div>`;
       }
       if (seg.kind === 'steps') {
         const open = rt.expandedSteps.has(seg.id);
         const running = seg.calls.some((c) => c.status === 'running');
         const count = seg.calls.length;
-        const label = running
-          ? `Working · ${count} ${count === 1 ? 'step' : 'steps'}`
-          : `${count} ${count === 1 ? 'step' : 'steps'}`;
-        return `<div class="steps">
+        const lastCall = seg.calls[seg.calls.length - 1];
+        const workedLabel = running ? 'Working' : `${count} ${count === 1 ? 'step' : 'steps'}`;
+        return `<div class="steps${open ? ' is-open' : ''}">
           <button type="button" class="steps__toggle" onclick="AssimilisWorld.aaioToggleSteps('${jsStr(obj.id)}','${jsStr(seg.id)}')" aria-expanded="${open ? 'true' : 'false'}">
-            <span class="steps__chev${open ? ' steps__chev--open' : ''}">${aaioIconHtml('chevronDown', 11)}</span>
-            <span>${escHtml(label)}</span>
+            <span class="steps__chev">${aaioIconHtml('chevronRight', 11)}</span>
+            <span class="steps__worked">${escHtml(workedLabel)}</span>
+            ${running && lastCall ? `<span class="steps__sep">·</span><span class="steps__now">${escHtml(lastCall.label)}</span>` : ''}
+            <span class="steps__count">${count}</span>
           </button>
-          ${open ? `<div class="steps__list">${seg.calls.map((c) => {
-            const ico = c.icon === 'file' ? 'file' : c.icon === 'globe' ? 'globe' : c.icon === 'spark' ? 'spark' : 'terminal';
-            return `<div class="step-chip">${aaioIconHtml(ico, 13)}<span class="step-chip__label">${escHtml(c.label)}</span></div>`;
-          }).join('')}</div>` : ''}
+          ${open ? `<ul class="steps__list">${seg.calls.map((c) => `<li class="step">
+            <div class="step__row">
+              <span class="step__mark"><span class="${c.status === 'running' ? 'step__spin' : 'step__dot'}"></span></span>
+              <span class="step__label">${escHtml(c.label)}</span>
+            </div>
+          </li>`).join('')}</ul>` : ''}
         </div>`;
       }
       const memberBot = seg.sender === 'bot' && seg.senderBotId
@@ -16059,21 +16069,31 @@ Combine it into one answer for the owner: what the team found, the one decision 
         : null;
       const color = (memberBot && memberBot.color) || seg.senderColor || selBot.color || 'cyan';
       const senderTitle = (memberBot && memberBot.name) || seg.senderName || selBot.name;
-      return `<div class="group group--${seg.sender === 'user' ? 'user' : 'bot'}" style="${seg.sender === 'bot' ? aaioBotVarsInline(color) : ''}">
-        ${isRoom && seg.sender === 'bot' ? `<div class="sender-label">${aaioBotAvatarHtml(memberBot || { name: senderTitle, color, avatarShape: 'blob' }, 14, team.bots)}<span>${escHtml(senderTitle)}</span></div>` : ''}
-        ${seg.messages.map((m) => `<div class="bubble bubble--${m.sender === 'user' ? 'user' : 'bot'}">
-          <div class="aaio-md">${m.sender === 'bot' ? renderMarkdownSafe(m.text) : escHtml(m.text)}</div>
-          ${m.sender === 'bot' && m.taskId ? `<div class="aaio-bubble-bar">
-            <button type="button" class="o-btn" onclick="AssimilisWorld.aaioCopyMessage('${jsStr(obj.id)}','${jsStr(selBot.id)}','${jsStr(m.id)}')">Copy</button>
-            <button type="button" class="o-btn" onclick="AssimilisWorld.aaioDropNote('${jsStr(obj.id)}','${jsStr(m.taskId)}')">On canvas</button>
-            <button type="button" class="o-btn" onclick="AssimilisWorld.aaioSendToOpenCode('${jsStr(obj.id)}','${jsStr(m.taskId)}')">OpenCode</button>
-          </div>` : ''}
-        </div>`).join('')}
+      const isRight = seg.sender === 'user';
+      return `<div class="group ${isRight ? 'is-right' : 'is-left'}" style="${!isRight ? aaioBotVarsInline(color) : ''}">
+        ${isRoom && !isRight ? `<div class="sender-label">${aaioBotAvatarHtml(memberBot || { name: senderTitle, color, avatarShape: 'blob' }, 14, team.bots)}<span>${escHtml(senderTitle)}</span></div>` : ''}
+        ${seg.messages.map((m, idx) => {
+          const posCls = seg.messages.length > 1
+            ? (idx === 0 ? ' is-first' : (idx === seg.messages.length - 1 ? ' is-last' : ' is-mid'))
+            : '';
+          const tStr = lib && m.timestamp ? lib.clock(m.timestamp) : '';
+          return `<div class="bubble-wrap ${m.sender === 'user' ? 'is-right' : 'is-left'}">
+            <div class="bubble ${m.sender === 'user' ? 'is-user' : 'is-agent'}${posCls}">
+              ${m.sender === 'user' ? `<div class="bubble__plain">${escHtml(m.text)}</div>` : `<div class="md">${renderMarkdownSafe(m.text)}</div>`}
+              ${m.sender === 'bot' && m.taskId ? `<div class="bubble__cites">
+                <button type="button" class="cite-chip" onclick="AssimilisWorld.aaioCopyMessage('${jsStr(obj.id)}','${jsStr(selBot.id)}','${jsStr(m.id)}')">Copy</button>
+                <button type="button" class="cite-chip" onclick="AssimilisWorld.aaioDropNote('${jsStr(obj.id)}','${jsStr(m.taskId)}')">On canvas</button>
+                <button type="button" class="cite-chip" onclick="AssimilisWorld.aaioSendToOpenCode('${jsStr(obj.id)}','${jsStr(m.taskId)}')">OpenCode</button>
+              </div>` : ''}
+            </div>
+            ${tStr ? `<span class="bubble__time">${escHtml(tStr)}</span>` : ''}
+          </div>`;
+        }).join('')}
       </div>`;
     }).join('');
 
-    return `<div class="transcript-wrap" id="aaio-transcript-${obj.id}">
-      <div class="transcript">
+    return `<div class="transcript-wrap">
+      <div class="transcript" id="aaio-transcript-${obj.id}">
         <div class="transcript__col">
           ${segHtml}
           <div id="aaio-thinking-${obj.id}">${aaioThinkingBlockHtml(obj)}</div>
@@ -16105,45 +16125,48 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const vncUrl = comp.vncUrl ? String(comp.vncUrl).trim() : '';
 
     const badgeHtml = comp.status === 'on'
-      ? (variant === 'panel'
-        ? `<div class="screen__badge"><span class="dot"></span>${escHtml(vncUrl ? 'Orgo VNC · Live' : 'Watching')}</div>`
-        : (mode === 'control'
-          ? `<div class="screen__badge screen__badge--control"><span class="dot"></span>In control</div>`
-          : `<div class="screen__badge"><span class="dot"></span>Watching · ${size.width}×${size.height}</div>`))
+      ? `<div class="screen__badge"><span class="screen__live-dot"></span><span>${escHtml(vncUrl ? 'Orgo VNC · Live' : (mode === 'control' ? 'Driving' : 'Watching'))}</span></div>`
       : '';
 
-    const hoverPill = variant === 'panel' && comp.status === 'on'
-      ? `<div class="screen__pill">${aaioIconHtml('expand', 12)}<span>Watch / Control</span></div>`
-      : '';
-
-    const screenInner = vncUrl
-      ? `<iframe class="screen__iframe${variant === 'stage' && mode === 'control' ? ' screen__iframe--interactive' : ''}" src="${escHtml(vncUrl)}" title="${escHtml(bot.name)}'s computer"></iframe>`
-      : `<div class="screen__desk">
-          <div class="screen__desk-top">
-            <span class="screen__desk-dots"><i></i><i></i><i></i></span>
-            <span class="screen__desk-title">hermes@${escHtml(bot.id)} — ${size.width}×${size.height}</span>
-            <span class="screen__desk-tag">${live.isRunning ? 'ACTIVE' : 'READY'}</span>
-          </div>
-          <div class="screen__desk-body">
-            <div class="screen__desk-line"><span class="screen__desk-prompt">$</span> hermes-agent --profile ${escHtml(bot.id)} --role "${escHtml(bot.role)}"</div>
-            <div class="screen__desk-line screen__desk-line--dim">${escHtml(lastTool)}</div>
-            ${latestTask ? `<div class="screen__desk-card">
-              <div class="screen__desk-card-head">Swarm Task · ${escHtml(latestTask.status.toUpperCase())}</div>
-              <div class="screen__desk-card-goal">${escHtml(latestTask.goal.slice(0, 120))}</div>
-              ${(latestTask.roomLog || []).slice(-2).map((e) => `<div class="screen__desk-card-step"><b>${escHtml(e.from)}:</b> ${escHtml(String(e.text).replace(/[#*`]/g, '').slice(0, 90))}…</div>`).join('')}
-            </div>` : `<div class="screen__desk-line screen__desk-line--ok">✓ Assimilis Hermes session connected · Orgo VNC ready</div>`}
+    const pillHtml = variant === 'panel'
+      ? `<div class="screen__pill">
+          <span class="screen__pill-text">${escHtml(vncUrl ? 'Remote VNC' : 'Hermes Desk')}</span>
+          <button type="button" class="screen__pill-btn" onclick="event.stopPropagation();AssimilisWorld.aaioOpenViewer('${jsStr(obj.id)}','${jsStr(bot.id)}','watch')">Expand</button>
+        </div>`
+      : `<div class="screen__pill is-pinned">
+          <div class="screen__seg">
+            <button type="button" class="screen__seg-btn${mode !== 'control' ? ' is-active' : ''}" onclick="AssimilisWorld.aaioSetViewerMode('${jsStr(obj.id)}','watch')">Watch</button>
+            <button type="button" class="screen__seg-btn${mode === 'control' ? ' is-active' : ''}" onclick="AssimilisWorld.aaioSetViewerMode('${jsStr(obj.id)}','control')">Drive</button>
           </div>
         </div>`;
 
-    const clickAttr = variant === 'panel'
-      ? `onclick="AssimilisWorld.aaioOpenViewer('${jsStr(obj.id)}','${jsStr(bot.id)}','watch')"`
-      : '';
+    const screenInner = vncUrl
+      ? `<iframe class="screen__iframe${variant === 'stage' && mode === 'control' ? ' screen__iframe--interactive' : ''}" src="${escHtml(vncUrl)}" title="${escHtml(bot.name)}'s computer" style="width:100%;height:100%;border:0"></iframe>`
+      : `<div class="screen__state${live.isRunning ? ' is-waking' : ''}">
+          ${live.isRunning ? '<div class="screen__sweep"></div>' : ''}
+          <div class="screen__label">hermes@${escHtml(bot.id)} · ${size.width}×${size.height}</div>
+          <div class="screen__text">${escHtml(latestTask ? latestTask.goal.slice(0, 96) : `${bot.name} · Hermes Agent Desk`)}</div>
+          <div class="screen__sub">${escHtml(lastTool)}</div>
+        </div>`;
 
-    return `<div class="screen screen--${variant}" style="aspect-ratio:${size.width} / ${size.height}" ${clickAttr}>
-      <div class="screen__bezel">
-        ${screenInner}
-        ${badgeHtml}
-        ${hoverPill}
+    const drivingCls = variant === 'stage' && mode === 'control' ? ' is-driving' : '';
+    const liveCls = comp.status === 'on' ? ' is-live' : '';
+    return `<div class="screen screen--${variant}${liveCls}${drivingCls}" style="--screen-ratio:${(size.width / size.height).toFixed(4)};${aaioBotVarsInline(bot.color)}">
+      <div class="screen__body">
+        <div class="screen__view" style="aspect-ratio:${size.width} / ${size.height}">
+          ${screenInner}
+          ${variant === 'panel' ? `<button type="button" class="screen__expand" title="Open ${escHtml(bot.name)}'s Computer" aria-label="Open ${escHtml(bot.name)}'s Computer" onclick="AssimilisWorld.aaioOpenViewer('${jsStr(obj.id)}','${jsStr(bot.id)}','watch')"></button>` : ''}
+          ${badgeHtml}
+          ${pillHtml}
+        </div>
+        ${variant === 'stage' && mode === 'control' ? `<div class="screen__chin">
+          <div class="screen__chin-text"><span class="screen__ping"></span><span>You're driving ${escHtml(bot.name)}'s computer</span></div>
+          <div class="screen__chin-actions">
+            <button type="button" class="screen__handback" onclick="AssimilisWorld.aaioSetViewerMode('${jsStr(obj.id)}','watch')">
+              ${aaioBotAvatarHtml(bot, 22, aaioTeamState(obj).bots)}<span>Hand back</span>
+            </button>
+          </div>
+        </div>` : ''}
       </div>
     </div>`;
   }
@@ -16153,31 +16176,40 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const rt = aaioRt(obj);
     const vc = rt.voiceCall;
     if (!vc || vc.botId !== bot.id) return '';
+    const lib = aaioLib();
+    const elapsed = vc.startedAt && lib ? lib.duration(Math.max(0, Date.now() - vc.startedAt)) : '0s';
+    const stateCls = vc.state === 'connecting' ? 'is-connecting'
+      : vc.state === 'thinking' ? 'is-working'
+      : vc.state === 'speaking' ? 'is-speaking'
+      : 'is-listening';
     const stateLabel = vc.state === 'connecting' ? 'Connecting…'
       : vc.state === 'listening' ? (vc.muted ? 'Muted' : 'Listening — speak now')
       : vc.state === 'thinking' ? 'Thinking…'
       : vc.state === 'speaking' ? `${bot.name} is speaking`
       : 'Voice active';
-    const activeBars = (vc.state === 'listening' && !vc.muted) || vc.state === 'speaking';
-    return `<div class="vcall" data-state="${escHtml(vc.state)}" style="${aaioBotVarsInline(bot.color)}">
-      <div class="vcall__avatar">
-        ${aaioBotAvatarHtml(bot, 26, aaioTeamState(obj).bots)}
-        <span class="vcall__ring" aria-hidden="true"></span>
+    return `<div class="vcall ${stateCls}" style="${aaioBotVarsInline(bot.color)}">
+      <div class="vcall__main">
+        <div class="vcall__avatar">
+          ${aaioBotAvatarHtml(bot, 36, aaioTeamState(obj).bots)}
+          <span class="vcall__halo" aria-hidden="true"></span>
+        </div>
+        <div class="vcall__info">
+          <div class="vcall__title">
+            <span class="vcall__name">${escHtml(bot.name)}</span>
+            <span class="vcall__time">${escHtml(elapsed)}</span>
+          </div>
+          <div class="vcall__status${vc.state === 'thinking' ? ' vcall__shimmer' : ''}">${escHtml(stateLabel)}</div>
+        </div>
+        <div class="vcall__actions">
+          <button type="button" class="vcall__btn${vc.muted ? ' is-on' : ''}" onclick="AssimilisWorld.aaioToggleVoiceMute('${jsStr(obj.id)}')" title="${vc.muted ? 'Unmute microphone' : 'Mute microphone'}">
+            ${aaioIconHtml('mic', 15)}
+          </button>
+          <button type="button" class="vcall__btn vcall__btn--end" onclick="AssimilisWorld.aaioEndVoiceCall('${jsStr(obj.id)}')" title="End voice chat">
+            ${aaioIconHtml('close', 14)}
+          </button>
+        </div>
       </div>
-      <div class="vcall__bars${activeBars ? ' vcall__bars--active' : ''}" aria-hidden="true">
-        <span></span><span></span><span></span><span></span>
-      </div>
-      <div class="vcall__text">
-        <span class="vcall__status">${escHtml(stateLabel)}</span>
-        ${vc.transcript ? `<span class="vcall__transcript">${escHtml(vc.transcript)}</span>` : ''}
-      </div>
-      <button type="button" class="vcall__btn${vc.muted ? ' vcall__btn--muted' : ''}" onclick="AssimilisWorld.aaioToggleVoiceMute('${jsStr(obj.id)}')" title="${vc.muted ? 'Unmute microphone' : 'Mute microphone'}">
-        ${aaioIconHtml('mic', 14)}
-      </button>
-      <button type="button" class="vcall__btn vcall__btn--end" onclick="AssimilisWorld.aaioEndVoiceCall('${jsStr(obj.id)}')" title="End voice chat">
-        ${aaioIconHtml('close', 13)}
-        <span>End</span>
-      </button>
+      ${vc.transcript ? `<div class="vcall__captions"><span class="vcall__caption is-assistant">${escHtml(vc.transcript)}</span></div>` : ''}
     </div>`;
   }
 
@@ -16187,7 +16219,6 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const rt = aaioRt(obj);
     const lib = aaioLib();
     const allTasks = [];
-    // Combine swarm runs + bot tasks into the unified Bot HQ Tasks view
     (team.tasks || []).forEach((t) => {
       allTasks.push({
         id: t.id,
@@ -16221,79 +16252,75 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
     const rowsHtml = filtered.length ? filtered.map((t) => {
       const bot = team.bots.find((b) => b.id === t.botId) || team.bots[0];
-      const dotCls = t.state === 'working' ? 'tasks-dot--working'
-        : t.state === 'needs_input' ? 'tasks-dot--attention'
-        : t.state === 'scheduled' ? 'tasks-dot--scheduled'
-        : 'tasks-dot--done';
       const when = lib && t.updatedAt ? lib.relativeShort(t.updatedAt) : '';
-      return `<div class="tasks-row${t.state === 'needs_input' ? ' tasks-row--attention' : ''}" onclick="AssimilisWorld.aaioOpenTaskItem('${jsStr(obj.id)}','${jsStr(t.id)}')">
-        <span class="tasks-dot ${dotCls}"></span>
-        <div class="tasks-row__body">
-          <div class="tasks-row__top">
-            <span class="tasks-row__title">${escHtml(t.title)}</span>
-            <span class="tasks-row__bot">${aaioBotAvatarHtml(bot, 14, team.bots)}<span>${escHtml(bot.name)}</span></span>
-          </div>
-          <div class="tasks-row__sub">
-            ${t.schedule ? `<span class="tasks-row__chip">${escHtml(t.schedule)}</span>` : ''}
-            <span>${escHtml(t.preview || '')}</span>
-          </div>
-        </div>
-        <div class="tasks-row__right">
-          <span>${escHtml(when)}</span>
-          <button type="button" class="icon-btn icon-btn--sm" title="Run now" onclick="event.stopPropagation();AssimilisWorld.aaioRunTaskNow('${jsStr(obj.id)}','${jsStr(t.id)}')">${aaioIconHtml('play', 12)}</button>
-        </div>
-      </div>`;
+      const chipText = t.state === 'working' ? 'Running'
+        : t.state === 'needs_input' ? 'Needs input'
+        : t.state === 'scheduled' ? (t.schedule || 'Scheduled')
+        : 'Done';
+      return `<button type="button" class="task-row is-${escHtml(t.state)}" onclick="AssimilisWorld.aaioOpenTaskItem('${jsStr(obj.id)}','${jsStr(t.id)}')">
+        <span class="task-row__check is-${escHtml(t.state)}">
+          ${t.state === 'done' ? aaioIconHtml('check', 15) : '<span class="task-row__ring"></span>'}
+        </span>
+        <span class="task-row__text">
+          <span class="task-row__title">${escHtml(t.title)}</span>
+          ${t.preview ? `<span class="task-row__note">${escHtml(t.preview)}</span>` : ''}
+          <span class="task-row__meta">
+            ${aaioBotAvatarHtml(bot, 14, team.bots)}
+            <span>${escHtml(bot.name)}</span>
+            ${t.schedule ? `<span>· ${escHtml(t.schedule)}</span>` : ''}
+            ${when ? `<span>· ${escHtml(when)}</span>` : ''}
+          </span>
+        </span>
+        <span class="task-chip is-${escHtml(t.state)}">${escHtml(chipText)}</span>
+      </button>`;
     }).join('') : `<div class="tasks-empty">
+      ${aaioIconHtml('clock', 26)}
       <div class="tasks-empty__title">No tasks in this view</div>
       <div class="tasks-empty__sub">Create a task for any bot or run a Swarm goal in Swarm HQ.</div>
     </div>`;
 
-    return `<main class="tasks-view">
-      <div class="tasks-view__header">
-        <div>
-          <div class="tasks-view__title">Tasks</div>
-          <div class="tasks-view__sub">${counts.working} running · ${counts.needs_input} waiting · ${counts.scheduled} scheduled</div>
+    return `<main class="chat tasks-view">
+      <header class="tasks-view__header">
+        <div class="tasks-view__title">Tasks</div>
+        <div class="segmented">
+          ${[
+            ['all', 'All', counts.all],
+            ['needs_input', 'Needs input', counts.needs_input],
+            ['working', 'Running', counts.working],
+            ['scheduled', 'Scheduled', counts.scheduled],
+            ['history', 'History', counts.history]
+          ].map(([k, lbl, c]) => `<button type="button" class="${filter === k ? 'is-active' : ''}" onclick="AssimilisWorld.aaioSetTasksFilter('${jsStr(obj.id)}','${k}')">
+            ${escHtml(lbl)}${c > 0 ? ` (${c})` : ''}
+          </button>`).join('')}
         </div>
         <div style="display:flex;gap:8px;align-items:center">
-          <button type="button" class="btn btn--ghost" onclick="AssimilisWorld.aaioSetView('${jsStr(obj.id)}','chat')">Back to chat</button>
-          <button type="button" class="btn btn--primary" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','new-task')">${aaioIconHtml('plus', 13)}<span>New task</span></button>
+          <button type="button" class="btn btn--secondary btn--sm" onclick="AssimilisWorld.aaioSetView('${jsStr(obj.id)}','chat')">Chat</button>
+          <button type="button" class="btn btn--primary btn--sm" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','new-task')">${aaioIconHtml('plus', 13)}<span>New task</span></button>
         </div>
-      </div>
-      <div class="tasks-view__filters">
-        ${[
-          ['all', 'All', counts.all],
-          ['needs_input', 'Needs input', counts.needs_input],
-          ['working', 'Running', counts.working],
-          ['scheduled', 'Scheduled', counts.scheduled],
-          ['history', 'History', counts.history]
-        ].map(([k, lbl, c]) => `<button type="button" class="tasks-filter${filter === k ? ' tasks-filter--active' : ''}" onclick="AssimilisWorld.aaioSetTasksFilter('${jsStr(obj.id)}','${k}')">
-          <span>${escHtml(lbl)}</span>
-          ${c > 0 ? `<span class="tasks-filter__count">${c}</span>` : ''}
-        </button>`).join('')}
-      </div>
-      <div class="tasks-view__body">
-        <div class="tasks-view__col">
-          ${rt.modal === 'new-task' ? `<form class="tasks-new" onsubmit="event.preventDefault();AssimilisWorld.aaioCreateTask('${jsStr(obj.id)}',this)">
-            <input class="tasks-new__title" name="title" placeholder="Task title (e.g. Audit API routes & patch edge cases)" required maxlength="140">
-            <textarea class="tasks-new__prompt" name="prompt" rows="2" placeholder="Detailed instructions for the agent or swarm…"></textarea>
-            <div class="tasks-new__row">
-              <span class="tasks-new__label">Bot</span>
-              <select class="tasks-new__select" name="botId">
-                ${team.bots.map((b) => `<option value="${escHtml(b.id)}">${escHtml(b.name)} (${escHtml(b.role)})</option>`).join('')}
-              </select>
-              <span class="tasks-new__label">When</span>
-              <select class="tasks-new__select" name="schedule">
-                <option value="Run now">Run now</option>
-                <option value="Daily · 09:00">Daily · 09:00</option>
-                <option value="Every hour">Every hour</option>
-              </select>
-              <div class="tasks-new__actions">
-                <button type="button" class="btn btn--ghost" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">Cancel</button>
-                <button type="submit" class="btn btn--primary">Create task</button>
+      </header>
+      <div class="tasks-view__scroll">
+        <div class="tasks-view__inner">
+          ${rt.modal === 'new-task' ? `<form class="panel-card" style="padding:12px;margin-bottom:16px;gap:10px" onsubmit="event.preventDefault();AssimilisWorld.aaioCreateTask('${jsStr(obj.id)}',this)">
+            <input class="text-input" name="title" placeholder="Task title (e.g. Audit API routes &amp; patch edge cases)" required maxlength="140">
+            <textarea class="text-input cfg-textarea" name="prompt" rows="2" placeholder="Detailed instructions for the agent or swarm…"></textarea>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+              <div style="display:flex;gap:8px;align-items:center">
+                <select class="text-input" style="width:auto;height:30px;padding:4px 8px" name="botId">
+                  ${team.bots.map((b) => `<option value="${escHtml(b.id)}">${escHtml(b.name)} (${escHtml(b.role)})</option>`).join('')}
+                </select>
+                <select class="text-input" style="width:auto;height:30px;padding:4px 8px" name="schedule">
+                  <option value="Run now">Run now</option>
+                  <option value="Daily · 09:00">Daily · 09:00</option>
+                  <option value="Every hour">Every hour</option>
+                </select>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button type="button" class="cfg-btn cfg-btn--secondary" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">Cancel</button>
+                <button type="submit" class="cfg-btn cfg-btn--primary">Create task</button>
               </div>
             </div>
           </form>` : ''}
-          <div class="tasks-list">${rowsHtml}</div>
+          ${rowsHtml ? `<div class="task-list">${rowsHtml}</div>` : ''}
         </div>
       </div>
     </main>`;
@@ -16307,229 +16334,276 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const lib = aaioLib();
     const subject = aaioActiveSubjectBot(obj) || selBot;
     const live = aaioBotLive(obj, subject.id);
-    const comp = subject.computer || (lib && lib.DEFAULT_SCREEN) || { status: 'on', width: 1280, height: 800 };
     const compOverview = aaioComputerOverview(subject);
     const statusText = selBot.kind === 'room'
       ? `${(selBot.memberIds || []).length} swarm members · ${team.mode} pipeline`
       : (live.isRunning ? (lib ? lib.activityPhrase(live) : 'Working') : `Computer ${lib ? lib.computerStatusText(compOverview) : 'Awake'} · Idle`);
-    const statusCls = live.waiting ? 'status-dot--waiting'
-      : live.isRunning ? 'status-dot--working'
-      : comp.status === 'on' ? 'status-dot--on' : 'status-dot--off';
     const tab = team.detailsTab || 'activity';
 
     let tabBodyHtml = '';
     if (tab === 'activity') {
       const routines = Array.isArray(selBot.routines) ? selBot.routines : [];
-      const routinesHtml = `<div class="card">
-        <div class="card__head">
-          <span class="card__title">Upcoming</span>
-          <button type="button" class="card__action" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(selBot.id)}','routines')">+ Add</button>
+      const routinesHtml = `<section>
+        <div class="section-label section-label--row">
+          <span>Upcoming</span>
+          <button type="button" class="link-btn link-btn--small" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(selBot.id)}','routines')">+ Add</button>
         </div>
-        ${routines.length ? routines.map((r) => `<div class="upcoming-row">
-          <div class="upcoming-row__text">
-            <div class="upcoming-row__title">${escHtml(r.title)}</div>
-            <div class="upcoming-row__sub">${escHtml(r.schedule)}</div>
-          </div>
-          <button type="button" class="toggle${r.enabled ? ' toggle--on' : ''}" role="switch" aria-checked="${r.enabled ? 'true' : 'false'}"
-            onclick="AssimilisWorld.aaioToggleRoutine('${jsStr(obj.id)}','${jsStr(selBot.id)}','${jsStr(r.id)}')">
-            <span class="toggle__thumb"></span>
-          </button>
-        </div>`).join('') : `<div class="card__empty">No routines yet — schedule recurring checks or reports.</div>`}
-      </div>`;
+        <div class="panel-card">
+          ${routines.length ? routines.map((r) => `<div class="panel-row panel-row--routine">
+            <div class="panel-row__text">
+              <span class="panel-row__title">${escHtml(r.title)}</span>
+              <span class="panel-row__sub">${escHtml(r.schedule)}</span>
+            </div>
+            <button type="button" class="toggle${r.enabled ? ' is-on' : ''}" role="switch" aria-checked="${r.enabled ? 'true' : 'false'}"
+              onclick="AssimilisWorld.aaioToggleRoutine('${jsStr(obj.id)}','${jsStr(selBot.id)}','${jsStr(r.id)}')">
+              <span class="toggle__knob"></span>
+            </button>
+          </div>`).join('') : `<div class="panel-empty">No routines yet — schedule recurring checks or reports.</div>`}
+        </div>
+      </section>`;
 
-      const membersHtml = selBot.kind === 'room' ? `<div class="card">
-        <div class="card__head">
-          <span class="card__title">Members · ${(selBot.memberIds || []).length}</span>
-        </div>
-        <div class="members-card">
+      const membersHtml = selBot.kind === 'room' ? `<section>
+        <div class="section-label">Members · ${(selBot.memberIds || []).length}</div>
+        <div class="panel-card members">
           ${team.bots.filter((b) => b.kind !== 'room').map((m) => {
             const on = (selBot.memberIds || []).includes(m.id);
-            const mLive = aaioBotLive(obj, m.id);
-            return `<div class="members-row" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(m.id)}')">
-              ${aaioBotAvatarHtml(m, 22, team.bots)}
-              <div class="members-row__text">
-                <span class="members-row__name">${escHtml(m.name)}</span>
-                <span class="members-row__role">${escHtml(m.role || '')}</span>
-              </div>
+            return `<div class="panel-row members__row">
+              <button type="button" style="display:flex;align-items:center;gap:8px;flex:1;min-width:0" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(m.id)}')">
+                ${aaioBotAvatarHtml(m, 24, team.bots)}
+                <span class="members__text">
+                  <span class="members__name">${escHtml(m.name)}</span>
+                  <span class="members__label">${escHtml(m.role || '')}</span>
+                </span>
+              </button>
               <input type="checkbox" ${on ? 'checked' : ''} title="Include ${escHtml(m.name)} in Swarm HQ runs"
                 onclick="event.stopPropagation();AssimilisWorld.aaioToggleRoomMember('${jsStr(obj.id)}','${jsStr(selBot.id)}','${jsStr(m.id)}',this.checked)">
-              <span class="status-dot ${mLive.isRunning ? 'status-dot--working' : 'status-dot--on'}"></span>
             </div>`;
           }).join('')}
+          <div class="members__hint">Checked bots run inside Swarm HQ tasks. Click a member name to inspect or chat directly.</div>
         </div>
-      </div>` : '';
+      </section>` : '';
 
-      const swarmCardHtml = `<div class="card">
-        <div class="card__head">
-          <span class="card__title">Swarm &amp; Canvas</span>
-          <button type="button" class="card__action" onclick="AssimilisWorld.aaioSyncCanvas('${jsStr(obj.id)}')">Sync canvas</button>
+      const modeLabels = { swarm: 'Swarm (Manager → Check → Fix)', handoff: 'Sequential Handoff', parallel: 'Parallel + Synthesis' };
+      const swarmCardHtml = `<section>
+        <div class="section-label section-label--row">
+          <span>Swarm &amp; Canvas</span>
+          <button type="button" class="link-btn link-btn--small" onclick="AssimilisWorld.aaioSyncCanvas('${jsStr(obj.id)}')">Sync canvas</button>
         </div>
-        <div class="engine-row">
-          <span class="engine-row__label">Pipeline</span>
-          <select class="engine-select" onchange="AssimilisWorld.aaioSetMode('${jsStr(obj.id)}',this.value)">
-            <option value="swarm"${team.mode === 'swarm' ? ' selected' : ''}>Swarm (Manager → Check → Correction)</option>
-            <option value="handoff"${team.mode === 'handoff' ? ' selected' : ''}>Sequential Handoff</option>
-            <option value="parallel"${team.mode === 'parallel' ? ' selected' : ''}>Parallel + Manager Synthesis</option>
-          </select>
+        <div class="panel-card">
+          <div class="panel-row panel-row--setting">
+            <span>Pipeline</span>
+            <div class="mini-select mini-select--native engine__select">
+              <span>${escHtml(modeLabels[team.mode] || modeLabels.swarm)}</span>
+              ${aaioIconHtml('chevronDown', 12)}
+              <select onchange="AssimilisWorld.aaioSetMode('${jsStr(obj.id)}',this.value)">
+                <option value="swarm"${team.mode === 'swarm' ? ' selected' : ''}>Swarm (Manager → Check → Fix)</option>
+                <option value="handoff"${team.mode === 'handoff' ? ' selected' : ''}>Sequential Handoff</option>
+                <option value="parallel"${team.mode === 'parallel' ? ' selected' : ''}>Parallel + Synthesis</option>
+              </select>
+            </div>
+          </div>
+          ${selBot.kind !== 'room' ? `<button type="button" class="panel-row panel-row--action" onclick="AssimilisWorld.aaioSpawnBotToCanvas('${jsStr(obj.id)}','${jsStr(selBot.id)}')">
+            ${aaioIconHtml('spark', 14)}<span>Place ${escHtml(selBot.name)} on Canvas</span>
+          </button>` : ''}
+          <button type="button" class="panel-row panel-row--action" onclick="AssimilisWorld.aaioRunSwarmVerification('${jsStr(obj.id)}')">
+            ${aaioIconHtml('check', 14)}<span>Run System Check</span>
+          </button>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:4px">
-          ${selBot.kind !== 'room' ? `<button type="button" class="voice-test-btn" style="flex:1" onclick="AssimilisWorld.aaioSpawnBotToCanvas('${jsStr(obj.id)}','${jsStr(selBot.id)}')">Place ${escHtml(selBot.name)} on Canvas</button>` : ''}
-          <button type="button" class="voice-test-btn" style="flex:1" onclick="AssimilisWorld.aaioRunSwarmVerification('${jsStr(obj.id)}')">Run System Check</button>
-        </div>
-      </div>`;
+      </section>`;
 
       // EngineSettings.tsx
       const pref = getPreferredModel();
       const curModel = selBot.model && selBot.model !== 'assimilis-hermes'
         ? selBot.model
         : ((pref && pref.model) || 'assimilis-hermes');
-      const engineHtml = `<div class="card">
-        <div class="card__head">
-          <span class="card__title">Engine</span>
-          <span class="card__meta">${escHtml(selBot.provider || 'hermes')}</span>
+      const curProv = selBot.provider || 'hermes';
+      const provLabels = {
+        hermes: 'Assimilis Hermes',
+        anthropic: 'Anthropic Claude',
+        openai: 'OpenAI',
+        openrouter: 'OpenRouter',
+        xai: 'xAI Grok'
+      };
+      const engineHtml = `<section>
+        <div class="section-label section-label--row">
+          <span>Engine</span>
+          <span class="panel-row__meta">Hermes Backend</span>
         </div>
-        <div class="engine-row">
-          <span class="engine-row__label">Provider</span>
-          <select class="engine-select" onchange="AssimilisWorld.aaioSetBotEngine('${jsStr(obj.id)}','${jsStr(selBot.id)}',this.value,null)">
-            <option value="hermes"${(selBot.provider || 'hermes') === 'hermes' ? ' selected' : ''}>Assimilis Hermes (Native)</option>
-            <option value="anthropic"${selBot.provider === 'anthropic' ? ' selected' : ''}>Anthropic Claude</option>
-            <option value="openai"${selBot.provider === 'openai' ? ' selected' : ''}>OpenAI</option>
-            <option value="openrouter"${selBot.provider === 'openrouter' ? ' selected' : ''}>OpenRouter</option>
-            <option value="xai"${selBot.provider === 'xai' ? ' selected' : ''}>xAI Grok</option>
-          </select>
+        <div class="panel-card">
+          <div class="panel-row panel-row--setting">
+            <span>Provider</span>
+            <div class="mini-select mini-select--native engine__select">
+              <span>${escHtml(provLabels[curProv] || curProv)}</span>
+              ${aaioIconHtml('chevronDown', 12)}
+              <select onchange="AssimilisWorld.aaioSetBotEngine('${jsStr(obj.id)}','${jsStr(selBot.id)}',this.value,null)">
+                <option value="hermes"${curProv === 'hermes' ? ' selected' : ''}>Assimilis Hermes</option>
+                <option value="anthropic"${curProv === 'anthropic' ? ' selected' : ''}>Anthropic Claude</option>
+                <option value="openai"${curProv === 'openai' ? ' selected' : ''}>OpenAI</option>
+                <option value="openrouter"${curProv === 'openrouter' ? ' selected' : ''}>OpenRouter</option>
+                <option value="xai"${curProv === 'xai' ? ' selected' : ''}>xAI Grok</option>
+              </select>
+            </div>
+          </div>
+          <div class="panel-row panel-row--setting">
+            <span>Model</span>
+            <input class="engine__model" value="${escHtml(curModel)}" placeholder="Model ID"
+              onchange="AssimilisWorld.aaioSetBotEngine('${jsStr(obj.id)}','${jsStr(selBot.id)}',null,this.value)">
+          </div>
+          <div class="engine__meta">
+            <span class="engine__state is-ready"><i></i><span>Hermes · profile ${escHtml(selBot.id)} · ready</span></span>
+          </div>
         </div>
-        <div class="engine-row">
-          <span class="engine-row__label">Model</span>
-          <input class="engine-input" value="${escHtml(curModel)}" placeholder="Model ID"
-            onchange="AssimilisWorld.aaioSetBotEngine('${jsStr(obj.id)}','${jsStr(selBot.id)}',null,this.value)">
-        </div>
-        <div class="engine-status">
-          <span class="status-dot status-dot--on"></span>
-          <span>Hermes · profile ${escHtml(selBot.id)} · ready</span>
-        </div>
-      </div>`;
+      </section>`;
 
       // VoiceSettings.tsx
       const vcfg = selBot.voice || { voice: 'ara', speed: 1.0, language: 'en' };
       const inCall = rt.voiceCall && rt.voiceCall.botId === selBot.id;
-      const voiceHtml = `<div class="card">
-        <div class="card__head">
-          <span class="card__title">Voice</span>
-          <span class="card__meta">xAI · OpenWhispr · Assimilis</span>
+      const curVoiceObj = AAIO_VOICES.find((v) => v.id === vcfg.voice) || AAIO_VOICES[0];
+      const curSpeed = Number(vcfg.speed || 1);
+      const voiceHtml = `<section>
+        <div class="section-label section-label--row">
+          <span>Voice</span>
+          <span class="panel-row__meta">Assimilis Voice</span>
         </div>
-        <div class="voice-row">
-          <span class="voice-row__label">Voice</span>
-          <select class="voice-select" onchange="AssimilisWorld.aaioSetBotVoice('${jsStr(obj.id)}','${jsStr(selBot.id)}','voice',this.value)">
-            ${AAIO_VOICES.map((v) => `<option value="${v.id}"${vcfg.voice === v.id ? ' selected' : ''}>${escHtml(v.label)} — ${escHtml(v.hint)}</option>`).join('')}
-          </select>
-          <button type="button" class="voice-test-btn" onclick="AssimilisWorld.aaioPreviewVoice('${jsStr(obj.id)}','${jsStr(selBot.id)}')">Preview</button>
+        <div class="panel-card">
+          <div class="panel-row panel-row--setting">
+            <span>Voice</span>
+            <div class="voice-setting__right">
+              <button type="button" class="voice-preview" onclick="AssimilisWorld.aaioPreviewVoice('${jsStr(obj.id)}','${jsStr(selBot.id)}')">Preview</button>
+              <div class="mini-select mini-select--native">
+                <span>${escHtml(curVoiceObj.label)}</span>
+                ${aaioIconHtml('chevronDown', 12)}
+                <select onchange="AssimilisWorld.aaioSetBotVoice('${jsStr(obj.id)}','${jsStr(selBot.id)}','voice',this.value)">
+                  ${AAIO_VOICES.map((v) => `<option value="${v.id}"${vcfg.voice === v.id ? ' selected' : ''}>${escHtml(v.label)} — ${escHtml(v.hint)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="panel-row panel-row--setting">
+            <span>Speed</span>
+            <div class="mini-select mini-select--native">
+              <span>${curSpeed.toFixed(1)}×</span>
+              ${aaioIconHtml('chevronDown', 12)}
+              <select onchange="AssimilisWorld.aaioSetBotVoice('${jsStr(obj.id)}','${jsStr(selBot.id)}','speed',this.value)">
+                ${[0.8, 0.9, 1.0, 1.1, 1.2, 1.4, 1.6].map((sp) => `<option value="${sp}"${Math.abs(curSpeed - sp) < 0.05 ? ' selected' : ''}>${sp.toFixed(1)}×</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="panel-row panel-row--setting">
+            <span>Language</span>
+            <input class="engine__model" style="width:88px;text-align:right" value="${escHtml(vcfg.language || 'en')}" maxlength="8"
+              onchange="AssimilisWorld.aaioSetBotVoice('${jsStr(obj.id)}','${jsStr(selBot.id)}','language',this.value)">
+          </div>
+          <button type="button" class="panel-row panel-row--action panel-row--call${inCall ? ' is-active' : ''}"
+            onclick="AssimilisWorld.${inCall ? 'aaioEndVoiceCall' : 'aaioStartVoiceCall'}('${jsStr(obj.id)}','${jsStr(selBot.id)}')">
+            ${aaioIconHtml('voiceWave', 14)}
+            <span>${inCall ? 'End voice chat' : 'Start voice chat'}</span>
+          </button>
         </div>
-        <div class="voice-row">
-          <span class="voice-row__label">Speed</span>
-          <input type="range" class="voice-slider" min="0.5" max="2" step="0.1" value="${Number(vcfg.speed || 1)}"
-            oninput="AssimilisWorld.aaioSetBotVoice('${jsStr(obj.id)}','${jsStr(selBot.id)}','speed',this.value)">
-          <span class="voice-row__val">${Number(vcfg.speed || 1).toFixed(1)}×</span>
-        </div>
-        <div class="voice-row">
-          <span class="voice-row__label">Language</span>
-          <input class="voice-lang" value="${escHtml(vcfg.language || 'en')}" maxlength="8"
-            onchange="AssimilisWorld.aaioSetBotVoice('${jsStr(obj.id)}','${jsStr(selBot.id)}','language',this.value)">
-        </div>
-        <button type="button" class="voice-call-btn${inCall ? ' voice-call-btn--active' : ''}"
-          onclick="AssimilisWorld.${inCall ? 'aaioEndVoiceCall' : 'aaioStartVoiceCall'}('${jsStr(obj.id)}','${jsStr(selBot.id)}')">
-          ${aaioIconHtml('voiceWave', 14)}
-          <span>${inCall ? 'End voice chat' : 'Start voice chat'}</span>
-        </button>
-      </div>`;
+      </section>`;
 
-      tabBodyHtml = routinesHtml + membersHtml + swarmCardHtml + engineHtml + voiceHtml;
+      tabBodyHtml = `<div class="details__sections">${routinesHtml + membersHtml + swarmCardHtml + engineHtml + voiceHtml}</div>`;
     } else if (tab === 'tasks') {
       const botTasks = (team.botTasks || []).filter((t) => selBot.kind === 'room' || t.botId === selBot.id);
       const swarmRuns = (team.tasks || []).slice(0, 6);
-      tabBodyHtml = `<div class="card">
-        <div class="card__head">
-          <span class="card__title">Quick Task for ${escHtml(selBot.name)}</span>
-        </div>
-        <form style="display:flex;gap:6px" onsubmit="event.preventDefault();AssimilisWorld.aaioQuickAddBotTask('${jsStr(obj.id)}','${jsStr(selBot.id)}',this)">
-          <input class="engine-input" name="title" placeholder="Run or queue a task…" required>
-          <button type="submit" class="voice-test-btn">Run</button>
-        </form>
-      </div>
-      <div class="card">
-        <div class="card__head">
-          <span class="card__title">Recent Runs</span>
-          <button type="button" class="card__action" onclick="AssimilisWorld.aaioSetView('${jsStr(obj.id)}','tasks')">All tasks</button>
-        </div>
-        ${swarmRuns.length || botTasks.length ? swarmRuns.map((t) => `<div class="bot-tasks__row" onclick="AssimilisWorld.aaioOpenTaskItem('${jsStr(obj.id)}','${jsStr(t.id)}')">
-          <span class="tasks-dot ${t.status === 'working' ? 'tasks-dot--working' : 'tasks-dot--done'}"></span>
-          <div class="bot-tasks__text">
-            <div class="bot-tasks__title">${escHtml(t.goal)}</div>
-            <div class="bot-tasks__sub">${escHtml(t.mode || 'swarm')} · ${escHtml(t.status)}</div>
+      tabBodyHtml = `<div class="details__sections">
+        <section>
+          <div class="section-label">Quick Task for ${escHtml(selBot.name)}</div>
+          <form class="panel-card" style="padding:8px;gap:6px;flex-direction:row;align-items:center" onsubmit="event.preventDefault();AssimilisWorld.aaioQuickAddBotTask('${jsStr(obj.id)}','${jsStr(selBot.id)}',this)">
+            <input class="engine__model" style="flex:1;width:auto" name="title" placeholder="Run or queue a task…" required>
+            <button type="submit" class="btn btn--sm btn--bot">Run</button>
+          </form>
+        </section>
+        <section>
+          <div class="section-label section-label--row">
+            <span>Recent Runs</span>
+            <button type="button" class="link-btn link-btn--small" onclick="AssimilisWorld.aaioSetView('${jsStr(obj.id)}','tasks')">All tasks</button>
           </div>
-        </div>`).join('') + botTasks.map((bt) => `<div class="bot-tasks__row" onclick="AssimilisWorld.aaioRunTaskNow('${jsStr(obj.id)}','${jsStr(bt.id)}')">
-          <span class="tasks-dot ${bt.state === 'working' ? 'tasks-dot--working' : 'tasks-dot--scheduled'}"></span>
-          <div class="bot-tasks__text">
-            <div class="bot-tasks__title">${escHtml(bt.title)}</div>
-            <div class="bot-tasks__sub">${escHtml(bt.schedule || 'Manual')}</div>
+          <div class="panel-card">
+            ${swarmRuns.length || botTasks.length ? `<div class="task-list task-list--compact">
+              ${swarmRuns.map((t) => `<button type="button" class="task-row" onclick="AssimilisWorld.aaioOpenTaskItem('${jsStr(obj.id)}','${jsStr(t.id)}')">
+                <span class="task-row__check is-${t.status === 'working' ? 'working' : 'done'}">
+                  ${t.status === 'working' ? '<span class="task-row__ring"></span>' : aaioIconHtml('check', 14)}
+                </span>
+                <span class="task-row__text">
+                  <span class="task-row__title">${escHtml(t.goal)}</span>
+                  <span class="task-row__meta">${escHtml(t.mode || 'swarm')} · ${escHtml(t.status)}</span>
+                </span>
+              </button>`).join('')}
+              ${botTasks.map((bt) => `<button type="button" class="task-row" onclick="AssimilisWorld.aaioRunTaskNow('${jsStr(obj.id)}','${jsStr(bt.id)}')">
+                <span class="task-row__check is-${escHtml(bt.state)}"><span class="task-row__ring"></span></span>
+                <span class="task-row__text">
+                  <span class="task-row__title">${escHtml(bt.title)}</span>
+                  <span class="task-row__meta">${escHtml(bt.schedule || 'Manual')}</span>
+                </span>
+              </button>`).join('')}
+            </div>` : `<div class="panel-empty">No tasks yet for ${escHtml(selBot.name)}.</div>`}
           </div>
-        </div>`).join('') : `<div class="card__empty">No tasks yet for ${escHtml(selBot.name)}.</div>`}
+        </section>
       </div>`;
     } else {
       // LibraryTab.tsx
       const items = (team.library || []).filter((f) => selBot.kind === 'room' || f.botId === selBot.id);
-      tabBodyHtml = `<div class="card">
-        <div class="card__head">
-          <span class="card__title">Workspace &amp; Artifacts · ${items.length}</span>
-        </div>
-        ${items.length ? `<div class="library-list">${items.map((item) => `<div class="library-row">
-          ${aaioIconHtml('file', 14)}
-          <div class="library-row__body">
-            <div class="library-row__name">${escHtml(item.name)}</div>
-            <div class="library-row__meta">${escHtml(item.botName || '')} · ${escHtml(item.size || '')}</div>
+      tabBodyHtml = `<div class="details__sections">
+        <section>
+          <div class="section-label">Workspace &amp; Artifacts · ${items.length}</div>
+          <div class="panel-card">
+            ${items.length ? items.map((item) => `<div class="lib-row">
+              <button type="button" class="lib-row__main" onclick="AssimilisWorld.aaioDropLibraryNote('${jsStr(obj.id)}','${jsStr(item.id)}')">
+                <span class="lib-row__icon">${aaioIconHtml('file', 14)}</span>
+                <span class="panel-row__text">
+                  <span class="panel-row__title">${escHtml(item.name)}</span>
+                  <span class="panel-row__sub">${escHtml(item.botName || '')}${item.size ? ` · ${escHtml(item.size)}` : ''}</span>
+                </span>
+              </button>
+              <button type="button" class="voice-preview" onclick="AssimilisWorld.aaioDropLibraryNote('${jsStr(obj.id)}','${jsStr(item.id)}')">Canvas</button>
+            </div>`).join('') : `<div class="lib-empty">Deliverables, code files, and reports created by ${escHtml(selBot.name)} appear here automatically.</div>`}
           </div>
-          <button type="button" class="voice-test-btn" onclick="AssimilisWorld.aaioDropLibraryNote('${jsStr(obj.id)}','${jsStr(item.id)}')">Canvas</button>
-        </div>`).join('')}</div>` : `<div class="card__empty">Deliverables, code files, and reports created by ${escHtml(selBot.name)} appear here automatically.</div>`}
+        </section>
       </div>`;
     }
 
     return `<aside class="details" style="${aaioBotVarsInline(selBot.color)}">
       <div class="details__top">
-        <button type="button" class="icon-btn" title="Bot settings" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(selBot.id)}','general')">
+        <button type="button" class="icon-btn icon-btn--bordered details__gear" title="Bot settings" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(selBot.id)}','general')">
           ${aaioIconHtml('gear', 15)}
         </button>
-        <button type="button" class="icon-btn" title="Hide details" onclick="AssimilisWorld.aaioToggleDetails('${jsStr(obj.id)}')">
+        <button type="button" class="icon-btn icon-btn--bordered" title="Hide details" onclick="AssimilisWorld.aaioToggleDetails('${jsStr(obj.id)}')">
           ${aaioIconHtml('close', 14)}
         </button>
       </div>
-      <div class="details__hero">
-        ${aaioComputerScreenHtml(obj, subject, 'panel', 'watch')}
-        <div class="details__who">
-          ${aaioBotAvatarHtml(selBot, 36, team.bots)}
-          <div class="details__who-text">
-            <div class="details__name">${escHtml(selBot.name)}</div>
-            <div class="details__status">
-              <span class="status-dot ${statusCls}"></span>
-              <span>${escHtml(statusText)}</span>
+      <div class="details__scroll">
+        ${selBot.kind === 'room' ? `<div class="details__identity">
+          ${aaioBotAvatarHtml(selBot, 54, team.bots)}
+          <div class="details__name">${escHtml(selBot.name)}</div>
+          <div class="details__who-sub">${escHtml(statusText)}</div>
+        </div>` : `<div class="details__hero">
+          ${aaioComputerScreenHtml(obj, subject, 'panel', 'watch')}
+          <div class="details__who">
+            ${aaioBotAvatarHtml(selBot, 38, team.bots)}
+            <div class="details__who-text">
+              <div class="details__who-head">
+                <span class="details__who-name">${escHtml(selBot.name)}</span>
+                <span class="details__model">${escHtml(selBot.model || 'hermes')}</span>
+              </div>
+              <span class="details__who-sub">${escHtml(statusText)}</span>
             </div>
+            <button type="button" class="btn btn--sm btn--secondary details__open" onclick="AssimilisWorld.aaioOpenViewer('${jsStr(obj.id)}','${jsStr(subject.id)}','watch')">Open</button>
+          </div>
+        </div>`}
+        <div class="details__tabs">
+          <div class="segmented">
+            <button type="button" class="${tab === 'activity' ? 'is-active' : ''}" onclick="AssimilisWorld.aaioSetDetailsTab('${jsStr(obj.id)}','activity')">Activity</button>
+            <button type="button" class="${tab === 'tasks' ? 'is-active' : ''}" onclick="AssimilisWorld.aaioSetDetailsTab('${jsStr(obj.id)}','tasks')">Tasks</button>
+            <button type="button" class="${tab === 'library' ? 'is-active' : ''}" onclick="AssimilisWorld.aaioSetDetailsTab('${jsStr(obj.id)}','library')">Library</button>
           </div>
         </div>
+        ${tabBodyHtml}
       </div>
-      <div class="details__tabs">
-        <button type="button" class="details__tab${tab === 'activity' ? ' details__tab--active' : ''}" onclick="AssimilisWorld.aaioSetDetailsTab('${jsStr(obj.id)}','activity')">
-          ${aaioIconHtml('message', 13)}<span>Activity</span>
-        </button>
-        <button type="button" class="details__tab${tab === 'tasks' ? ' details__tab--active' : ''}" onclick="AssimilisWorld.aaioSetDetailsTab('${jsStr(obj.id)}','tasks')">
-          ${aaioIconHtml('clock', 13)}<span>Tasks</span>
-        </button>
-        <button type="button" class="details__tab${tab === 'library' ? ' details__tab--active' : ''}" onclick="AssimilisWorld.aaioSetDetailsTab('${jsStr(obj.id)}','library')">
-          ${aaioIconHtml('folder', 13)}<span>Library</span>
-        </button>
-      </div>
-      <div class="details__scroll">${tabBodyHtml}</div>
     </aside>`;
   }
 
-  // Modals & Overlays (CreateBotModal, CreateGroupModal, SearchModal, ConnectAppsModal, BotSettingsModal, AppSettings, ComputerViewer)
+  // Modals & Overlays (CreateBotModal, CreateGroupModal, SearchModal, ConnectAppsModal, BotSettingsModal, ComputerViewer)
   function aaioModalsHtml(obj, selBot) {
     const team = aaioTeamState(obj);
     const rt = aaioRt(obj);
@@ -16540,27 +16614,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const vBot = team.bots.find((b) => b.id === rt.viewer.botId) || selBot;
       const vMode = rt.viewer.mode || 'watch';
       const vncUrl = (vBot.computer && vBot.computer.vncUrl) || '';
-      return `<div class="viewer" style="${aaioBotVarsInline(vBot.color)}" onclick="AssimilisWorld.aaioCloseViewer('${jsStr(obj.id)}')">
-        <div class="viewer__stage" onclick="event.stopPropagation()">
-          <div class="viewer__frame${vMode === 'control' ? ' viewer__frame--control' : ''}">
-            ${aaioComputerScreenHtml(obj, vBot, 'stage', vMode)}
+      return `<div class="viewer" style="${aaioBotVarsInline(vBot.color)}">
+        <div class="viewer__scrim" onclick="AssimilisWorld.aaioCloseViewer('${jsStr(obj.id)}')"></div>
+        <div class="viewer__top">
+          <div class="viewer__title">
+            ${aaioBotAvatarHtml(vBot, 24, team.bots)}
+            <span>${escHtml(vBot.name)}'s Computer</span>
+            <span class="viewer__status">${vMode === 'control' ? "You're driving" : 'Watching'}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input class="text-input" style="width:220px;height:30px;background:#1f1f1f;color:#fff;border-color:#ffffff2e" placeholder="Orgo / VNC URL (optional)…" value="${escHtml(vncUrl)}"
+              onchange="AssimilisWorld.aaioSetBotVncUrl('${jsStr(obj.id)}','${jsStr(vBot.id)}',this.value)">
+            <button type="button" class="viewer__close" onclick="AssimilisWorld.aaioCloseViewer('${jsStr(obj.id)}')" title="Close viewer">
+              ${aaioIconHtml('close', 15)}
+            </button>
           </div>
         </div>
-        <div class="viewer__chin" onclick="event.stopPropagation()">
-          ${aaioBotAvatarHtml(vBot, 24, team.bots)}
-          <span class="viewer__name">${escHtml(vBot.name)}'s Computer</span>
-          <span class="viewer__sep">·</span>
-          <span class="viewer__state${vMode === 'control' ? ' viewer__state--control' : ''}">
-            <span class="dot"></span>${vMode === 'control' ? "You're driving" : 'Watching'}
-          </span>
-          <input class="engine-input" style="width:190px;height:26px;font-size:11.5px" placeholder="Orgo / VNC URL (optional)…" value="${escHtml(vncUrl)}"
-            onchange="AssimilisWorld.aaioSetBotVncUrl('${jsStr(obj.id)}','${jsStr(vBot.id)}',this.value)">
-          ${vMode === 'watch'
-            ? `<button type="button" class="viewer__btn viewer__btn--primary" onclick="AssimilisWorld.aaioSetViewerMode('${jsStr(obj.id)}','control')">${aaioIconHtml('cursor', 13)}<span>Take control</span></button>`
-            : `<button type="button" class="viewer__btn viewer__btn--control" onclick="AssimilisWorld.aaioSetViewerMode('${jsStr(obj.id)}','watch')">${aaioIconHtml('eye', 13)}<span>Done driving</span></button>`}
-          <button type="button" class="viewer__close" onclick="AssimilisWorld.aaioCloseViewer('${jsStr(obj.id)}')" title="Close viewer">
-            ${aaioIconHtml('close', 14)}
-          </button>
+        <div class="viewer__stage" onclick="if(event.target===this)AssimilisWorld.aaioCloseViewer('${jsStr(obj.id)}')">
+          ${aaioComputerScreenHtml(obj, vBot, 'stage', vMode)}
         </div>
       </div>`;
     }
@@ -16569,58 +16640,74 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
     if (rt.modal === 'create-bot') {
       const previewBot = { name: 'New Bot', color: rt.createColor, avatarColor: rt.createColor, avatarShape: rt.createShape };
-      return `<div class="modal-backdrop" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">
-        <form class="modal create-modal" style="${aaioBotVarsInline(rt.createColor)}" onclick="event.stopPropagation()" onsubmit="event.preventDefault();AssimilisWorld.aaioAddBot('${jsStr(obj.id)}',this)">
-          <button type="button" class="icon-btn create-modal__close" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">${aaioIconHtml('close', 14)}</button>
-          <div class="create-modal__hero">
-            ${aaioBotAvatarHtml(previewBot, 92, team.bots)}
+      return `<div class="modal-root">
+        <div class="modal-scrim" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)"></div>
+        <div class="modal create-modal" style="${aaioBotVarsInline(rt.createColor)}" onclick="event.stopPropagation()">
+          <div class="modal__header">
+            <span class="modal__title">Create specialist bot</span>
+            <button type="button" class="modal__close" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">${aaioIconHtml('close', 14)}</button>
           </div>
-          <div class="shape-grid">
-            ${AAIO_PICKER_SHAPES.map((sh) => `<button type="button" class="shape-btn${rt.createShape === sh ? ' shape-btn--active' : ''}" onclick="AssimilisWorld.aaioSetCreateAvatar('${jsStr(obj.id)}','${sh}',null)">
-              ${aaioBotAvatarHtml({ color: rt.createColor, avatarColor: rt.createColor, avatarShape: sh }, 26, team.bots)}
-            </button>`).join('')}
-          </div>
-          <div class="color-row">
-            ${colors.map((c) => {
-              const p = aaioColorPalette(c);
-              return `<button type="button" class="color-dot${rt.createColor === c ? ' color-dot--active' : ''}" style="background:${p.fill}" onclick="AssimilisWorld.aaioSetCreateAvatar('${jsStr(obj.id)}',null,'${c}')" title="${escHtml(c)}"></button>`;
-            }).join('')}
-          </div>
-          <div class="create-modal__fields">
-            <input class="field__input create-modal__name" name="name" placeholder="Bot name (e.g. SecurityCheck, Optimizer)" required maxlength="32">
-            <input class="field__input" name="role" placeholder="Role (e.g. Security & Penetration Verifier)" maxlength="64">
-            <textarea class="field__input field__textarea" name="instructions" rows="2" placeholder="Standing instructions for this specialist agent…"></textarea>
-          </div>
-          <button type="submit" class="btn btn--primary create-modal__cta">Create bot</button>
-        </form>
+          <form onsubmit="event.preventDefault();AssimilisWorld.aaioAddBot('${jsStr(obj.id)}',this)">
+            <div class="create-modal__body">
+              ${aaioBotAvatarHtml(previewBot, 76, team.bots)}
+              <div class="shape-grid">
+                <div class="shape-grid__row">
+                  ${AAIO_PICKER_SHAPES.map((sh) => `<button type="button" class="shape-cell" style="${rt.createShape === sh ? 'background:var(--color-bg-active)' : ''}" onclick="AssimilisWorld.aaioSetCreateAvatar('${jsStr(obj.id)}','${sh}',null)">
+                    ${aaioBotAvatarHtml({ color: rt.createColor, avatarColor: rt.createColor, avatarShape: sh }, 28, team.bots)}
+                  </button>`).join('')}
+                </div>
+              </div>
+              <div class="swatches">
+                <div class="swatches__row">
+                  ${colors.map((c) => {
+                    const p = aaioColorPalette(c);
+                    return `<button type="button" class="swatch-cell" onclick="AssimilisWorld.aaioSetCreateAvatar('${jsStr(obj.id)}',null,'${c}')" title="${escHtml(c)}"><span class="swatch${rt.createColor === c ? ' is-selected' : ''}" style="background:${p.fill}"></span></button>`;
+                  }).join('')}
+                </div>
+              </div>
+              <input class="text-input create-modal__name" name="name" placeholder="Bot name (e.g. SecurityCheck, Optimizer)" required maxlength="32">
+              <input class="text-input" name="role" placeholder="Role (e.g. Security &amp; Penetration Verifier)" maxlength="64">
+              <textarea class="text-input cfg-textarea" name="instructions" rows="2" placeholder="Standing instructions for this specialist agent…"></textarea>
+            </div>
+            <div class="modal__footer">
+              <button type="button" class="btn btn--secondary btn--sm" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">Cancel</button>
+              <button type="submit" class="btn btn--primary btn--sm">Create bot</button>
+            </div>
+          </form>
+        </div>
       </div>`;
     }
 
     if (rt.modal === 'create-group') {
       const individualBots = team.bots.filter((b) => b.kind !== 'room');
-      return `<div class="modal-backdrop" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">
-        <form class="modal create-modal" onclick="event.stopPropagation()" onsubmit="event.preventDefault();AssimilisWorld.aaioCreateGroup('${jsStr(obj.id)}',this)">
-          <button type="button" class="icon-btn create-modal__close" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">${aaioIconHtml('close', 14)}</button>
-          <div style="font-size:15px;font-weight:600;margin-bottom:4px">New Swarm Group Room</div>
-          <div class="create-modal__fields">
-            <input class="field__input" name="name" placeholder="Group room name (e.g. Red Team Swarm)" required maxlength="36">
-            <div class="group-picker">
-              ${individualBots.map((b) => {
-                const picked = rt.groupMembers.has(b.id);
-                return `<label class="group-picker__row${picked ? ' group-picker__row--on' : ''}">
-                  <input type="checkbox" name="member_${escHtml(b.id)}" value="${escHtml(b.id)}" ${picked ? 'checked' : ''}
-                    onchange="AssimilisWorld.aaioToggleDraftGroupMember('${jsStr(obj.id)}','${jsStr(b.id)}',this.checked)">
-                  ${aaioBotAvatarHtml(b, 24, team.bots)}
-                  <div class="group-picker__text">
-                    <div class="group-picker__name">${escHtml(b.name)}</div>
-                    <div class="group-picker__sub">${escHtml(b.role || '')}</div>
-                  </div>
-                </label>`;
-              }).join('')}
-            </div>
+      return `<div class="modal-root">
+        <div class="modal-scrim" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)"></div>
+        <div class="modal create-modal" onclick="event.stopPropagation()">
+          <div class="modal__header">
+            <span class="modal__title">New Swarm Group Room</span>
+            <button type="button" class="modal__close" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">${aaioIconHtml('close', 14)}</button>
           </div>
-          <button type="submit" class="btn btn--primary create-modal__cta">Create group room</button>
-        </form>
+          <form onsubmit="event.preventDefault();AssimilisWorld.aaioCreateGroup('${jsStr(obj.id)}',this)">
+            <div class="create-modal__body" style="align-items:stretch">
+              <input class="text-input" name="name" placeholder="Group room name (e.g. Red Team Swarm)" required maxlength="36">
+              <div class="group-pick">
+                ${individualBots.map((b) => {
+                  const picked = rt.groupMembers.has(b.id);
+                  return `<label class="group-pick__opt${picked ? ' is-active' : ''}" style="cursor:pointer">
+                    <input type="checkbox" name="member_${escHtml(b.id)}" value="${escHtml(b.id)}" ${picked ? 'checked' : ''}
+                      onchange="AssimilisWorld.aaioToggleDraftGroupMember('${jsStr(obj.id)}','${jsStr(b.id)}',this.checked)">
+                    ${aaioBotAvatarHtml(b, 24, team.bots)}
+                    <span class="group-pick__name">${escHtml(b.name)} <span style="color:var(--color-text-tertiary);font-size:12px">· ${escHtml(b.role || '')}</span></span>
+                  </label>`;
+                }).join('')}
+              </div>
+            </div>
+            <div class="modal__footer">
+              <button type="button" class="btn btn--secondary btn--sm" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">Cancel</button>
+              <button type="submit" class="btn btn--primary btn--sm">Create group room</button>
+            </div>
+          </form>
+        </div>
       </div>`;
     }
 
@@ -16637,24 +16724,23 @@ Combine it into one answer for the owner: what the team found, the one decision 
           if (matchMsg) hits.push({ bot: b, snippet: matchMsg.text });
         }
       });
-      return `<div class="modal-backdrop" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">
+      return `<div class="modal-root">
+        <div class="modal-scrim" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)"></div>
         <div class="modal search-modal" onclick="event.stopPropagation()">
-          <div class="search-modal__bar">
-            ${aaioIconHtml('search', 15)}
-            <input class="search-modal__input" placeholder="Search bots, swarm runs, and transcripts…" value="${escHtml(rt.searchQuery || '')}"
+          <div class="search-modal__field">
+            <span class="search-modal__icon">${aaioIconHtml('search', 18)}</span>
+            <input placeholder="Search bots, swarm runs, and transcripts…" value="${escHtml(rt.searchQuery || '')}"
               oninput="AssimilisWorld.aaioSetSearchQuery('${jsStr(obj.id)}',this.value)" autofocus>
-            <span class="search-modal__esc" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)" style="cursor:pointer">ESC</span>
+            <button type="button" class="link-btn link-btn--small" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">ESC</button>
           </div>
           <div class="search-modal__results">
-            ${hits.length ? hits.map((h) => `<button type="button" class="search-result" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(h.bot.id)}');AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">
-              ${aaioBotAvatarHtml(h.bot, 28, team.bots)}
-              <div class="search-result__body">
-                <div class="search-result__top">
-                  <span class="search-result__name">${escHtml(h.bot.name)}</span>
-                  <span class="search-result__time">${escHtml(h.bot.role || '')}</span>
-                </div>
-                <div class="search-result__preview">${escHtml(String(h.snippet || '').slice(0, 110))}</div>
-              </div>
+            <div class="search-modal__section">Bots &amp; Swarm Rooms</div>
+            ${hits.length ? hits.map((h, i) => `<button type="button" class="search-row${i === 0 ? ' is-active' : ''}" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(h.bot.id)}');AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">
+              ${aaioBotAvatarHtml(h.bot, 32, team.bots)}
+              <span class="search-row__text">
+                <span class="search-row__name">${escHtml(h.bot.name)}</span>
+                <span class="search-row__sub">${escHtml(String(h.snippet || '').slice(0, 110))}</span>
+              </span>
             </button>`).join('') : `<div class="search-modal__empty">No matches for "${escHtml(rt.searchQuery)}"</div>`}
           </div>
         </div>
@@ -16664,35 +16750,41 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (rt.modal === 'connect-apps') {
       const apps = [
         { id: 'wahgwan', name: 'Wha Gwan · Assimilis Comms', desc: 'Bridge Swarm bots to WhatsApp, Email, and client threads', color: '#14C16F' },
-        { id: 'orgo', name: 'Orgo Remote Computer VNC', desc: 'Live remote desktop & browser driving inside ComputerViewer', color: '#13B7A2' },
-        { id: 'github', name: 'GitHub & OpenCode', desc: 'Delegate repository PRs, commits, and code diffs', color: '#1E86FC' },
+        { id: 'orgo', name: 'Orgo Remote Computer VNC', desc: 'Live remote desktop &amp; browser driving inside ComputerViewer', color: '#13B7A2' },
+        { id: 'github', name: 'GitHub &amp; OpenCode', desc: 'Delegate repository PRs, commits, and code diffs', color: '#1E86FC' },
         { id: 'telegram', name: 'Telegram Bot Bridge', desc: 'Talk to your primary Manager bot from Telegram', color: '#2AABEE' },
         { id: 'slack', name: 'Slack Workspace', desc: 'Mention @Manager or @Swarm in Slack channels', color: '#8F59F9' },
         { id: 'discord', name: 'Discord Server', desc: 'Stream Swarm HQ updates to Discord', color: '#5865F2' }
       ];
-      return `<div class="modal-backdrop" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">
+      return `<div class="modal-root">
+        <div class="modal-scrim" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)"></div>
         <div class="modal apps-modal" onclick="event.stopPropagation()">
-          <div class="modal__header">
-            <div>
-              <div class="modal__title">Connect apps</div>
-              <div class="modal__subtitle">Link channels and remote computers to your Swarm</div>
+          <button type="button" class="modal__close apps-modal__close" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">${aaioIconHtml('close', 14)}</button>
+          <div class="apps-modal__head" style="padding-top:24px">
+            <div class="apps-modal__titlerow">
+              <div class="apps-modal__title">Connect apps</div>
+              <span class="panel-row__meta">Link channels &amp; remote computers to your Swarm</span>
             </div>
-            <button type="button" class="icon-btn" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">${aaioIconHtml('close', 14)}</button>
           </div>
-          <div class="apps-list">
-            ${apps.map((a) => {
-              const on = Boolean(team.connectedApps && team.connectedApps[a.id]);
-              return `<div class="app-row">
-                <span class="app-row__glyph" style="background:${a.color};color:#fff;font-weight:700">${escHtml(a.name.slice(0, 2).toUpperCase())}</span>
-                <div class="app-row__text">
-                  <div class="app-row__name">${escHtml(a.name)}</div>
-                  <div class="app-row__desc">${escHtml(a.desc)}</div>
-                </div>
-                <button type="button" class="btn ${on ? 'btn--ghost' : 'btn--primary'}" onclick="AssimilisWorld.aaioToggleConnectedApp('${jsStr(obj.id)}','${a.id}')">
-                  ${on ? 'Connected ✓' : 'Connect'}
-                </button>
-              </div>`;
-            }).join('')}
+          <div class="apps-modal__body">
+            <div class="apps-section">
+              <div class="apps-section__head"><span class="apps-section__title">Assimilis Integrations</span></div>
+              <div class="app-grid">
+                ${apps.map((a) => {
+                  const on = Boolean(team.connectedApps && team.connectedApps[a.id]);
+                  return `<div class="app-row">
+                    <span class="toolkit-logo app-row__glyph" style="background:${a.color};color:#fff">${escHtml(a.name.slice(0, 2).toUpperCase())}</span>
+                    <div class="app-row__text">
+                      <div class="app-row__name">${a.name}</div>
+                      <div class="app-row__desc" style="max-height:16px;opacity:1">${a.desc}</div>
+                    </div>
+                    <button type="button" class="${on ? 'app-row__connected is-static' : 'app-row__connect'}" onclick="AssimilisWorld.aaioToggleConnectedApp('${jsStr(obj.id)}','${a.id}')">
+                      ${on ? 'Connected ✓' : 'Connect'}
+                    </button>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
           </div>
         </div>
       </div>`;
@@ -16703,130 +16795,141 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const bTab = rt.botSettingsTab || 'general';
       let paneHtml = '';
       if (bTab === 'general') {
-        paneHtml = `<div class="cfg-pane">
-          <div class="cfg-pane__head">
+        paneHtml = `<div class="cfg-page">
+          <div class="cfg-page__head">
             <div>
-              <div class="cfg-pane__title">${escHtml(target.name)} · General</div>
-              <div class="cfg-pane__sub">Identity, role, standing instructions, and Orgo/VNC screen</div>
+              <div class="cfg-page__title">${escHtml(target.name)} · General</div>
+              <div class="cfg-page__sub">Identity, role, standing instructions, and Orgo/VNC screen</div>
             </div>
           </div>
-          <form class="cfg-form" onsubmit="event.preventDefault();AssimilisWorld.aaioSaveBotGeneral('${jsStr(obj.id)}','${jsStr(target.id)}',this)">
-            <div class="field">
-              <span class="field__label">Name</span>
-              <input class="field__input" name="name" value="${escHtml(target.name)}" required maxlength="32">
+          <form class="cfg-section" onsubmit="event.preventDefault();AssimilisWorld.aaioSaveBotGeneral('${jsStr(obj.id)}','${jsStr(target.id)}',this)">
+            <div class="cfg-grid">
+              <div class="cfg-field">
+                <span class="cfg-field__label">Name</span>
+                <input class="text-input" name="name" value="${escHtml(target.name)}" required maxlength="32">
+              </div>
+              <div class="cfg-field">
+                <span class="cfg-field__label">Role</span>
+                <input class="text-input" name="role" value="${escHtml(target.role || '')}" maxlength="64">
+              </div>
             </div>
-            <div class="field">
-              <span class="field__label">Role</span>
-              <input class="field__input" name="role" value="${escHtml(target.role || '')}" maxlength="64">
+            <div class="cfg-field">
+              <span class="cfg-field__label">Standing instructions (System Prompt)</span>
+              <textarea class="text-input cfg-textarea cfg-textarea--tall" name="instructions" rows="4">${escHtml(target.instructions || '')}</textarea>
             </div>
-            <div class="field">
-              <span class="field__label">Standing instructions (System Prompt)</span>
-              <textarea class="field__input field__textarea" name="instructions" rows="4">${escHtml(target.instructions || '')}</textarea>
+            <div class="cfg-field">
+              <span class="cfg-field__label">Orgo / Remote VNC Screen URL</span>
+              <input class="text-input" name="vncUrl" value="${escHtml((target.computer && target.computer.vncUrl) || '')}" placeholder="https://orgo.ai/... or http://localhost:6080/vnc.html">
+              <span class="cfg-field__hint">Leave blank to show the live Hermes Agent Desk preview.</span>
             </div>
-            <div class="field">
-              <span class="field__label">Orgo / Remote VNC Screen URL (leave blank for Hermes Agent Desk)</span>
-              <input class="field__input" name="vncUrl" value="${escHtml((target.computer && target.computer.vncUrl) || '')}" placeholder="https://orgo.ai/... or http://localhost:6080/vnc.html">
-            </div>
-            <div style="display:flex;gap:8px;justify-content:flex-end">
-              <button type="submit" class="btn btn--primary">Save changes</button>
+            <div class="cfg-savebar is-dirty">
+              <span class="cfg-savebar__note">Changes apply to future Hermes runs</span>
+              <button type="submit" class="cfg-btn cfg-btn--primary">Save changes</button>
             </div>
           </form>
         </div>`;
       } else if (bTab === 'skills') {
         const skills = Array.isArray(target.skills) ? target.skills : [];
-        paneHtml = `<div class="cfg-pane">
-          <div class="cfg-pane__head">
+        paneHtml = `<div class="cfg-page">
+          <div class="cfg-page__head">
             <div>
-              <div class="cfg-pane__title">Skills</div>
-              <div class="cfg-pane__sub">Capabilities enabled on ${escHtml(target.name)}'s Hermes profile</div>
+              <div class="cfg-page__title">Skills</div>
+              <div class="cfg-page__sub">Capabilities enabled on ${escHtml(target.name)}'s Hermes profile</div>
             </div>
           </div>
-          <form class="cfg-add" onsubmit="event.preventDefault();AssimilisWorld.aaioAddBotSkill('${jsStr(obj.id)}','${jsStr(target.id)}',this)">
-            <input class="field__input" name="skill" placeholder="Add a skill (e.g. web-browse, code-audit, sql-check)…" required>
-            <button type="submit" class="btn btn--primary">Add skill</button>
+          <form style="display:flex;gap:8px;align-items:center" onsubmit="event.preventDefault();AssimilisWorld.aaioAddBotSkill('${jsStr(obj.id)}','${jsStr(target.id)}',this)">
+            <input class="text-input" name="skill" placeholder="Add a skill (e.g. web-browse, code-audit, sql-check)…" required>
+            <button type="submit" class="cfg-btn cfg-btn--primary">Add skill</button>
           </form>
           <div class="cfg-list">
-            ${skills.map((sk, idx) => `<div class="cfg-row">
-              <div class="cfg-row__body">
-                <div class="cfg-row__title">${escHtml(sk)}</div>
+            ${skills.length ? skills.map((sk, idx) => `<div class="cfg-item">
+              <span class="cfg-item__icon">${aaioIconHtml('spark', 14)}</span>
+              <div class="cfg-item__text">
+                <div class="cfg-item__title">${escHtml(sk)}</div>
               </div>
-              <button type="button" class="icon-btn icon-btn--sm" onclick="AssimilisWorld.aaioRemoveBotSkill('${jsStr(obj.id)}','${jsStr(target.id)}',${idx})">${aaioIconHtml('trash', 13)}</button>
-            </div>`).join('')}
+              <div class="cfg-item__actions">
+                <button type="button" class="cfg-icon-btn" onclick="AssimilisWorld.aaioRemoveBotSkill('${jsStr(obj.id)}','${jsStr(target.id)}',${idx})">${aaioIconHtml('trash', 13)}</button>
+              </div>
+            </div>`).join('') : `<div class="cfg-empty">No custom skills added yet.</div>`}
           </div>
         </div>`;
       } else if (bTab === 'memories') {
         const memories = Array.isArray(target.memories) ? target.memories : [];
-        paneHtml = `<div class="cfg-pane">
-          <div class="cfg-pane__head">
+        paneHtml = `<div class="cfg-page">
+          <div class="cfg-page__head">
             <div>
-              <div class="cfg-pane__title">Memories</div>
-              <div class="cfg-pane__sub">Persistent facts ${escHtml(target.name)} recalls on every turn</div>
+              <div class="cfg-page__title">Memories</div>
+              <div class="cfg-page__sub">Persistent facts ${escHtml(target.name)} recalls on every turn</div>
             </div>
           </div>
-          <form class="cfg-add" onsubmit="event.preventDefault();AssimilisWorld.aaioAddBotMemory('${jsStr(obj.id)}','${jsStr(target.id)}',this)">
-            <input class="field__input" name="memory" placeholder="Add a persistent memory…" required>
-            <button type="submit" class="btn btn--primary">Remember</button>
+          <form style="display:flex;gap:8px;align-items:center" onsubmit="event.preventDefault();AssimilisWorld.aaioAddBotMemory('${jsStr(obj.id)}','${jsStr(target.id)}',this)">
+            <input class="text-input" name="memory" placeholder="Add a persistent memory…" required>
+            <button type="submit" class="cfg-btn cfg-btn--primary">Remember</button>
           </form>
           <div class="cfg-list">
-            ${memories.map((mem, idx) => `<div class="cfg-row">
-              <div class="cfg-row__body">
-                <div class="cfg-row__sub">${escHtml(mem)}</div>
+            ${memories.length ? memories.map((mem, idx) => `<div class="cfg-item">
+              <div class="cfg-item__text">
+                <div class="cfg-item__body">${escHtml(mem)}</div>
               </div>
-              <button type="button" class="icon-btn icon-btn--sm" onclick="AssimilisWorld.aaioRemoveBotMemory('${jsStr(obj.id)}','${jsStr(target.id)}',${idx})">${aaioIconHtml('trash', 13)}</button>
-            </div>`).join('')}
+              <div class="cfg-item__actions">
+                <button type="button" class="cfg-icon-btn" onclick="AssimilisWorld.aaioRemoveBotMemory('${jsStr(obj.id)}','${jsStr(target.id)}',${idx})">${aaioIconHtml('trash', 13)}</button>
+              </div>
+            </div>`).join('') : `<div class="cfg-empty">No persistent memories saved for ${escHtml(target.name)}.</div>`}
           </div>
         </div>`;
       } else {
         const routines = Array.isArray(target.routines) ? target.routines : [];
-        paneHtml = `<div class="cfg-pane">
-          <div class="cfg-pane__head">
+        paneHtml = `<div class="cfg-page">
+          <div class="cfg-page__head">
             <div>
-              <div class="cfg-pane__title">Routines</div>
-              <div class="cfg-pane__sub">Automated checks and scheduled runs for ${escHtml(target.name)}</div>
+              <div class="cfg-page__title">Routines</div>
+              <div class="cfg-page__sub">Automated checks and scheduled runs for ${escHtml(target.name)}</div>
             </div>
           </div>
-          <form class="cfg-add" onsubmit="event.preventDefault();AssimilisWorld.aaioAddBotRoutine('${jsStr(obj.id)}','${jsStr(target.id)}',this)">
-            <input class="field__input" name="title" placeholder="Routine title…" required>
-            <input class="field__input" style="max-width:150px" name="schedule" placeholder="Daily · 09:00" value="Daily · 09:00">
-            <button type="submit" class="btn btn--primary">Add</button>
+          <form style="display:flex;gap:8px;align-items:center" onsubmit="event.preventDefault();AssimilisWorld.aaioAddBotRoutine('${jsStr(obj.id)}','${jsStr(target.id)}',this)">
+            <input class="text-input" name="title" placeholder="Routine title…" required>
+            <input class="text-input" style="max-width:150px" name="schedule" placeholder="Daily · 09:00" value="Daily · 09:00">
+            <button type="submit" class="cfg-btn cfg-btn--primary">Add</button>
           </form>
           <div class="cfg-list">
-            ${routines.map((r) => `<div class="cfg-row">
-              <div class="cfg-row__body">
-                <div class="cfg-row__title">${escHtml(r.title)}</div>
-                <div class="cfg-row__sub">${escHtml(r.schedule)}</div>
+            ${routines.length ? routines.map((r) => `<div class="cfg-item cfg-item--routine">
+              <div class="cfg-item__text">
+                <div class="cfg-item__title">${escHtml(r.title)}</div>
+                <div class="cfg-item__sub">${escHtml(r.schedule)}</div>
               </div>
-              <button type="button" class="toggle${r.enabled ? ' toggle--on' : ''}" onclick="AssimilisWorld.aaioToggleRoutine('${jsStr(obj.id)}','${jsStr(target.id)}','${jsStr(r.id)}')"><span class="toggle__thumb"></span></button>
-            </div>`).join('')}
+              <button type="button" class="toggle${r.enabled ? ' is-on' : ''}" onclick="AssimilisWorld.aaioToggleRoutine('${jsStr(obj.id)}','${jsStr(target.id)}','${jsStr(r.id)}')"><span class="toggle__knob"></span></button>
+            </div>`).join('') : `<div class="cfg-empty">No routines yet.</div>`}
           </div>
         </div>`;
       }
-      return `<div class="modal-backdrop" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">
+      return `<div class="modal-root">
+        <div class="modal-scrim" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)"></div>
         <div class="modal bot-settings" style="${aaioBotVarsInline(target.color)}" onclick="event.stopPropagation()">
-          <nav class="bot-settings__nav">
-            <div class="bot-settings__who">
-              ${aaioBotAvatarHtml(target, 32, team.bots)}
-              <div class="bot-settings__who-text">
-                <div class="bot-settings__name">${escHtml(target.name)}</div>
-                <div class="bot-settings__sub">${escHtml(target.role || 'Specialist')}</div>
-              </div>
+          <div class="modal__header">
+            <div class="bot-settings__title">
+              ${aaioBotAvatarHtml(target, 28, team.bots)}
+              <span class="modal__title">${escHtml(target.name)}</span>
+              <span class="cfg-chip cfg-chip--muted">${escHtml(target.role || 'Specialist')}</span>
             </div>
-            ${[
-              ['general', 'General', 'gear'],
-              ['skills', 'Skills', 'spark'],
-              ['memories', 'Memories', 'message'],
-              ['routines', 'Routines', 'clock']
-            ].map(([k, lbl, ico]) => `<button type="button" class="bot-settings__tab${bTab === k ? ' bot-settings__tab--active' : ''}" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(target.id)}','${k}')">
-              ${aaioIconHtml(ico, 14)}<span>${escHtml(lbl)}</span>
-            </button>`).join('')}
-            <div class="bot-settings__spacer"></div>
-            ${team.bots.length > 2 && !target.isPrimary ? `<button type="button" class="bot-settings__delete" onclick="AssimilisWorld.aaioRemoveBot('${jsStr(obj.id)}','${jsStr(target.id)}')">
-              ${aaioIconHtml('trash', 13)}<span>Delete bot</span>
-            </button>` : ''}
-          </nav>
-          <div class="bot-settings__main">
-            <button type="button" class="icon-btn bot-settings__close" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">${aaioIconHtml('close', 14)}</button>
-            ${paneHtml}
+            <button type="button" class="modal__close" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}',null)">${aaioIconHtml('close', 14)}</button>
+          </div>
+          <div class="bot-settings__body">
+            <nav class="cfg-nav">
+              ${[
+                ['general', 'General', ''],
+                ['skills', 'Skills', (target.skills || []).length],
+                ['memories', 'Memories', (target.memories || []).length],
+                ['routines', 'Routines', (target.routines || []).length]
+              ].map(([k, lbl, cnt]) => `<button type="button" class="cfg-nav__item${bTab === k ? ' is-active' : ''}" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(target.id)}','${k}')">
+                <span>${escHtml(lbl)}</span>
+                ${cnt ? `<span class="cfg-nav__count">${cnt}</span>` : ''}
+              </button>`).join('')}
+              <div style="flex:1"></div>
+              ${team.bots.length > 2 && !target.isPrimary ? `<button type="button" class="cfg-btn cfg-btn--ghost-danger" style="width:100%" onclick="AssimilisWorld.aaioRemoveBot('${jsStr(obj.id)}','${jsStr(target.id)}')">
+                ${aaioIconHtml('trash', 13)}<span>Delete bot</span>
+              </button>` : ''}
+            </nav>
+            <div class="cfg-content">${paneHtml}</div>
           </div>
         </div>
       </div>`;
@@ -16835,119 +16938,131 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return '';
   }
 
+  function aaioFullGuiUrl(objId) {
+    const base = typeof apiRoot === 'function' ? apiRoot() : '/';
+    return base + 'bothq?obj=' + encodeURIComponent(objId || '');
+  }
+
   function buildAllAgentsHtml(obj) {
     const team = aaioTeamState(obj);
     const rt = aaioRt(obj);
     const lib = aaioLib();
+    const fullGuiHref = aaioFullGuiUrl(obj.id);
+    if (rt.embedFullGui) {
+      return `<div class="app-frame-wrap" style="position:relative;height:100%;width:100%">
+        <div style="position:absolute;top:10px;right:14px;z-index:20;display:flex;gap:6px">
+          <button type="button" class="o-btn" onclick="AssimilisWorld.aaioToggleFullGuiEmbed('${jsStr(obj.id)}')">Canvas View</button>
+          <a class="o-btn go" href="${escHtml(fullGuiHref)}" target="_blank" rel="noopener">New tab ↗</a>
+        </div>
+        <iframe class="app-frame" src="${escHtml(fullGuiHref + '&embed=1')}" title="All Agents in One · Bot HQ" referrerpolicy="same-origin" allow="clipboard-write; microphone; fullscreen"></iframe>
+      </div>`;
+    }
+
     const upstream = getUpstreamObjects(obj.id);
     const downstream = getDownstreamObjects(obj.id);
     const selBot = team.bots.find((b) => b.id === team.selectedBotId) || team.bots[0];
     const primaryBot = team.bots.find((b) => b.isPrimary && b.kind !== 'room') || team.bots.find((b) => b.kind !== 'room') || team.bots[0];
     const otherBots = team.bots.filter((b) => !primaryBot || b.id !== primaryBot.id);
 
-    // Count active / waiting tasks for TasksIsland pill
     const runningCount = (team.tasks || []).filter((t) => t.status === 'working').length + (team.botTasks || []).filter((t) => t.state === 'working').length;
     const waitingCount = (team.botTasks || []).filter((t) => t.state === 'needs_input').length;
+    const totalTaskBadge = waitingCount + runningCount;
 
-    // Pinned primary bot tile
     const pLive = primaryBot ? aaioBotLive(obj, primaryBot.id) : { isRunning: false };
-    const pStatusWord = lib ? lib.activityStatus(pLive) : (pLive.isRunning ? 'Working' : 'Idle');
-    const pDotCls = pLive.waiting ? 'status-dot--waiting' : pLive.isRunning ? 'status-dot--working' : 'status-dot--idle';
+    const pDotCls = pLive.waiting ? 'is-attention' : pLive.isRunning ? 'is-working' : '';
 
     const pinnedHtml = primaryBot ? `<div class="pinned">
-      <button type="button" class="pinned__tile${team.view === 'chat' && selBot.id === primaryBot.id ? ' pinned__tile--active' : ''}"
-        onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(primaryBot.id)}')">
-        ${aaioBotAvatarHtml(primaryBot, 44, team.bots)}
-        <div class="pinned__text">
-          <div class="pinned__name">${escHtml(primaryBot.name)}</div>
-          <div class="status-line">
-            <span class="status-dot ${pDotCls}"></span>
-            <span>${escHtml(pStatusWord)}</span>
-          </div>
-        </div>
+      <button type="button" class="pinned__tile${team.view === 'chat' && selBot.id === primaryBot.id ? ' is-selected' : ''}"
+        onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(primaryBot.id)}')" title="${escHtml(primaryBot.name)}">
+        <span class="pinned__avatar">
+          ${aaioBotAvatarHtml(primaryBot, 54, team.bots)}
+          ${pDotCls ? `<span class="status-dot pinned__dot ${pDotCls}"></span>` : ''}
+        </span>
+        <span class="pinned__label">${escHtml(primaryBot.name)}</span>
       </button>
     </div>` : '';
 
-    // Bot list rows (Swarm HQ room + specialist agents)
     const botRowsHtml = otherBots.map((b) => {
       const bLive = aaioBotLive(obj, b.id);
       const rows = (team.transcripts && team.transcripts[b.id]) || [];
       const lastMsg = [...rows].reverse().find((r) => r.type === 'message');
-      const when = lib && lastMsg && lastMsg.timestamp ? lib.relativeShort(lastMsg.timestamp) : '';
       const active = team.view === 'chat' && selBot.id === b.id;
-      const previewHtml = bLive.isRunning || bLive.waiting
-        ? `<span class="status-dot ${bLive.waiting ? 'status-dot--waiting' : 'status-dot--working'}"></span>
-           <span class="bot-row__activity${bLive.waiting ? ' bot-row__activity--waiting' : ''}">${escHtml(lib ? lib.activityPhrase(bLive) : 'Working…')}</span>`
-        : `<span>${escHtml(lastMsg ? String(lastMsg.text).replace(/[#*`]/g, '').slice(0, 64) : (b.role || 'Ready'))}</span>`;
-      return `<button type="button" class="bot-row${active ? ' bot-row--active' : ''}" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(b.id)}')">
-        ${aaioBotAvatarHtml(b, 28, team.bots)}
-        <div class="bot-row__body">
-          <div class="bot-row__top">
-            <span class="bot-row__name">${escHtml(b.name)}</span>
-            ${when ? `<span class="bot-row__time">${escHtml(when)}</span>` : ''}
-          </div>
-          <div class="bot-row__preview">${previewHtml}</div>
-        </div>
+      const bDotCls = bLive.waiting ? 'is-attention' : bLive.isRunning ? 'is-working' : '';
+      if (rt.sidebarCollapsed) {
+        return `<button type="button" class="bot-rail-item${active ? ' is-selected' : ''}" title="${escHtml(b.name)}" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(b.id)}')">
+          <span class="bot-row__avatar">
+            ${aaioBotAvatarHtml(b, 34, team.bots)}
+            ${bDotCls ? `<span class="status-dot ${bDotCls}"></span>` : ''}
+          </span>
+        </button>`;
+      }
+      const previewTxt = bLive.isRunning || bLive.waiting
+        ? (lib ? lib.activityPhrase(bLive) : 'Working…')
+        : (lastMsg ? String(lastMsg.text).replace(/[#*`]/g, '').slice(0, 64) : (b.role || 'Ready'));
+      return `<button type="button" class="bot-row${active ? ' is-selected' : ''}" onclick="AssimilisWorld.aaioSelectBot('${jsStr(obj.id)}','${jsStr(b.id)}')">
+        <span class="bot-row__avatar">
+          ${aaioBotAvatarHtml(b, 36, team.bots)}
+          ${bDotCls ? `<span class="status-dot ${bDotCls}"></span>` : ''}
+        </span>
+        <span class="bot-row__text">
+          <span class="bot-row__name">${escHtml(b.name)}</span>
+          <span class="bot-row__preview">${escHtml(previewTxt)}</span>
+        </span>
       </button>`;
     }).join('');
 
-    const sidebarHtml = rt.sidebarCollapsed ? '' : `<aside class="sidebar">
-      <div class="sidebar__top">
+    const sidebarHtml = `<aside class="sidebar${rt.sidebarCollapsed ? ' is-collapsed' : ''}">
+      <div class="sidebar__titlebar">
         <div class="traffic-lights" title="Toggle Dark/Light Theme" onclick="AssimilisWorld.aaioToggleTheme('${jsStr(obj.id)}')" style="cursor:pointer">
-          <span></span><span></span><span></span>
+          <span style="background:#FF5F57"></span><span style="background:#FEBC2E"></span><span style="background:#28C840"></span>
         </div>
         <div class="sidebar__controls">
-          <button type="button" class="icon-btn" title="Collapse sidebar" onclick="AssimilisWorld.aaioToggleSidebar('${jsStr(obj.id)}')">
+          <button type="button" class="icon-btn icon-btn--plain" title="${rt.sidebarCollapsed ? 'Show sidebar' : 'Collapse sidebar'}" onclick="AssimilisWorld.aaioToggleSidebar('${jsStr(obj.id)}')">
             ${aaioIconHtml('sidebar', 15)}
           </button>
-          <button type="button" class="icon-btn" title="Search bots &amp; messages" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','search')">
+          ${!rt.sidebarCollapsed ? `<button type="button" class="icon-btn icon-btn--plain" title="Search bots &amp; messages" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','search')">
             ${aaioIconHtml('search', 15)}
-          </button>
-          <button type="button" class="icon-btn" title="Create new specialist bot" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','create-bot')">
+          </button>` : ''}
+          ${!rt.sidebarCollapsed ? `<button type="button" class="icon-btn" title="Create new specialist bot" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','create-bot')">
             ${aaioIconHtml('compose', 15)}
-          </button>
+          </button>` : ''}
         </div>
       </div>
 
-      <div class="sidebar-island">
-        <button type="button" class="tasks-island${team.view === 'tasks' ? ' tasks-island--active' : ''}" onclick="AssimilisWorld.aaioSetView('${jsStr(obj.id)}','${team.view === 'tasks' ? 'chat' : 'tasks'}')">
-          ${aaioIconHtml('clock', 15)}
-          <span class="tasks-island__label">Tasks</span>
-          <span class="tasks-island__badges">
-            ${waitingCount > 0 ? `<span class="tasks-pill tasks-pill--attention">${waitingCount}</span>` : ''}
-            ${runningCount > 0 ? `<span class="tasks-pill tasks-pill--working"><span class="tasks-pill__dot"></span>${runningCount}</span>` : ''}
-          </span>
-        </button>
-      </div>
-
-      ${pinnedHtml}
-
       <div class="sidebar__scroll">
+        <button type="button" class="sidebar-island${team.view === 'tasks' ? ' is-active' : ''}" onclick="AssimilisWorld.aaioSetView('${jsStr(obj.id)}','${team.view === 'tasks' ? 'chat' : 'tasks'}')">
+          <span class="sidebar-island__icon">${aaioIconHtml('clock', 16)}</span>
+          <span class="sidebar-island__label">Tasks</span>
+          ${totalTaskBadge > 0 ? `<span class="sidebar-island__count">${totalTaskBadge}</span>` : ''}
+        </button>
+
+        ${pinnedHtml}
+
         <div class="bot-list">${botRowsHtml}</div>
       </div>
 
       <div class="sidebar__footer">
-        <div class="account-wrap">
-          <button type="button" class="account" onclick="AssimilisWorld.aaioToggleAccountMenu('${jsStr(obj.id)}')">
-            <span class="account__avatar">A</span>
-            <span class="account__name">Assimilis Swarm</span>
+        <div class="sidebar__fade"></div>
+        <div class="account">
+          <button type="button" class="account__btn" onclick="AssimilisWorld.aaioToggleAccountMenu('${jsStr(obj.id)}')">
+            <span class="account__initials">A</span>
+            ${!rt.sidebarCollapsed ? `<span class="account__name">Assimilis Swarm</span>` : ''}
           </button>
-          ${rt.accountMenuOpen ? `<div class="popover popover--up">
-            <button type="button" class="popover__item" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','create-group')">New group chat…</button>
-            <button type="button" class="popover__item" onclick="AssimilisWorld.aaioSyncCanvas('${jsStr(obj.id)}')">Sync canvas agents</button>
-            <button type="button" class="popover__item" onclick="AssimilisWorld.aaioToggleTheme('${jsStr(obj.id)}')">Switch to ${team.theme === 'dark' ? 'light' : 'dark'} theme</button>
-            <div class="popover__sep"></div>
-            <button type="button" class="popover__item" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(selBot.id)}','general')">Bot settings…</button>
+          ${rt.accountMenuOpen ? `<div class="menu is-above is-left">
+            <div class="menu__header">All Agents in One · Bot HQ</div>
+            <button type="button" class="menu__item" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','create-group')"><span>New group chat…</span></button>
+            <button type="button" class="menu__item" onclick="AssimilisWorld.aaioSyncCanvas('${jsStr(obj.id)}')"><span>Sync canvas agents</span></button>
+            <button type="button" class="menu__item" onclick="AssimilisWorld.aaioToggleTheme('${jsStr(obj.id)}')"><span>Switch to ${team.theme === 'dark' ? 'light' : 'dark'} theme</span></button>
+            <button type="button" class="menu__item" onclick="AssimilisWorld.aaioOpenFullGui('${jsStr(obj.id)}')"><span>Open Full GUI ↗</span></button>
+            <button type="button" class="menu__item" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(selBot.id)}','general')"><span>Bot settings…</span></button>
           </div>` : ''}
         </div>
-        <button type="button" class="connect-btn" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','connect-apps')">
-          ${aaioIconHtml('globe', 14)}
-          <span>Connect apps</span>
-        </button>
+        ${!rt.sidebarCollapsed ? `<button type="button" class="icon-btn icon-btn--bordered" title="Connect apps" onclick="AssimilisWorld.aaioOpenModal('${jsStr(obj.id)}','connect-apps')">
+          ${aaioIconHtml('globe', 15)}
+        </button>` : ''}
       </div>
     </aside>`;
 
-    // Middle pane: either TasksView or ChatView
     let centerHtml = '';
     if (team.view === 'tasks') {
       centerHtml = aaioTasksViewHtml(obj);
@@ -16958,28 +17073,29 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
       centerHtml = `<main class="chat" style="${aaioBotVarsInline(selBot.color)}">
         <div class="chat__header">
-          <div class="chat__header-side">
-            ${rt.sidebarCollapsed ? `<button type="button" class="icon-btn" title="Show sidebar" onclick="AssimilisWorld.aaioToggleSidebar('${jsStr(obj.id)}')">${aaioIconHtml('sidebar', 15)}</button>` : ''}
-            ${upstream.length ? `<button type="button" class="voice-test-btn" onclick="AssimilisWorld.aaioRunWired('${jsStr(obj.id)}')" title="Run Swarm on ${upstream.length} wired input${upstream.length === 1 ? '' : 's'}">▶ Wired (${upstream.length})</button>` : ''}
+          <div class="chat__header-left">
+            ${upstream.length ? `<button type="button" class="share-btn" onclick="AssimilisWorld.aaioRunWired('${jsStr(obj.id)}')" title="Run Swarm on ${upstream.length} wired input${upstream.length === 1 ? '' : 's'}">▶ Wired (${upstream.length})</button>` : ''}
           </div>
           <div class="chat__pill-anchor">
             <button type="button" class="chat__pill" onclick="AssimilisWorld.aaioTogglePillMenu('${jsStr(obj.id)}')">
-              ${aaioBotAvatarHtml(selBot, 20, team.bots)}
+              ${aaioBotAvatarHtml(selBot, 22, team.bots)}
               <span class="chat__pill-name">${escHtml(selBot.name)}</span>
-              <span class="chat__pill-chev">${aaioIconHtml('chevronDown', 12)}</span>
+              ${aaioIconHtml('chevronDown', 12)}
             </button>
-            ${rt.pillMenuOpen ? `<div class="popover popover--center">
-              <button type="button" class="popover__item" onclick="AssimilisWorld.aaioNewConversation('${jsStr(obj.id)}','${jsStr(selBot.id)}')">New conversation</button>
-              <button type="button" class="popover__item" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(selBot.id)}','general')">Bot settings…</button>
-              ${selBot.kind !== 'room' ? `<button type="button" class="popover__item" onclick="AssimilisWorld.aaioSpawnBotToCanvas('${jsStr(obj.id)}','${jsStr(selBot.id)}')">Place ${escHtml(selBot.name)} on canvas</button>` : ''}
-              <button type="button" class="popover__item" onclick="AssimilisWorld.aaioRunSwarmVerification('${jsStr(obj.id)}')">Run Swarm System Check &amp; Correction</button>
-              <div class="popover__sep"></div>
-              <button type="button" class="popover__item popover__item--danger" onclick="AssimilisWorld.aaioClearTranscript('${jsStr(obj.id)}','${jsStr(selBot.id)}')">Clear transcript</button>
+            ${rt.pillMenuOpen ? `<div class="menu is-below is-center">
+              <button type="button" class="menu__item" onclick="AssimilisWorld.aaioOpenFullGui('${jsStr(obj.id)}')"><span>Open Full GUI ↗</span></button>
+              <button type="button" class="menu__item" onclick="AssimilisWorld.aaioToggleFullGuiEmbed('${jsStr(obj.id)}')"><span>Embed full window here</span></button>
+              <button type="button" class="menu__item" onclick="AssimilisWorld.aaioNewConversation('${jsStr(obj.id)}','${jsStr(selBot.id)}')"><span>New conversation</span></button>
+              <button type="button" class="menu__item" onclick="AssimilisWorld.aaioOpenBotSettings('${jsStr(obj.id)}','${jsStr(selBot.id)}','general')"><span>Bot settings…</span></button>
+              ${selBot.kind !== 'room' ? `<button type="button" class="menu__item" onclick="AssimilisWorld.aaioSpawnBotToCanvas('${jsStr(obj.id)}','${jsStr(selBot.id)}')"><span>Place ${escHtml(selBot.name)} on canvas</span></button>` : ''}
+              <button type="button" class="menu__item" onclick="AssimilisWorld.aaioRunSwarmVerification('${jsStr(obj.id)}')"><span>Run System Check &amp; Correction</span></button>
+              <button type="button" class="menu__item is-danger" onclick="AssimilisWorld.aaioClearTranscript('${jsStr(obj.id)}','${jsStr(selBot.id)}')"><span>Clear transcript</span></button>
             </div>` : ''}
           </div>
-          <div class="chat__header-side chat__header-side--right">
-            ${downstream.length ? `<span class="tasks-row__chip" title="Results propagate to ${downstream.length} wired object${downstream.length === 1 ? '' : 's'}">→ ${downstream.length} wired</span>` : ''}
-            ${!rt.detailsOpen ? `<button type="button" class="icon-btn" title="Show details" onclick="AssimilisWorld.aaioToggleDetails('${jsStr(obj.id)}')">${aaioIconHtml('sidebar', 15)}</button>` : ''}
+          <div class="chat__header-right">
+            ${downstream.length ? `<span class="share-btn" title="Results propagate to ${downstream.length} wired object${downstream.length === 1 ? '' : 's'}">→ ${downstream.length} wired</span>` : ''}
+            <a class="share-btn" href="${escHtml(fullGuiHref)}" target="_blank" rel="noopener" title="Open standalone Bot HQ GUI in new tab for full detail">Full GUI ↗</a>
+            ${!rt.detailsOpen ? `<button type="button" class="icon-btn icon-btn--bordered" title="Show details" onclick="AssimilisWorld.aaioToggleDetails('${jsStr(obj.id)}')">${aaioIconHtml('sidebar', 15)}</button>` : ''}
           </div>
         </div>
 
@@ -16988,51 +17104,67 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
         <div class="composer-area">
           <div class="composer">
-            <div class="composer__plus-anchor">
-              <button type="button" class="composer__btn" title="Swarm actions &amp; attachments" onclick="AssimilisWorld.aaioTogglePlusMenu('${jsStr(obj.id)}')">
-                ${aaioIconHtml('plus', 15)}
-              </button>
-              ${rt.plusMenuOpen ? `<div class="popover popover--up-left">
-                <button type="button" class="popover__item" onclick="AssimilisWorld.aaioRunSwarmVerification('${jsStr(obj.id)}')">Run Swarm Verification (Manager → System Check → Correction)</button>
-                ${upstream.length ? `<button type="button" class="popover__item" onclick="AssimilisWorld.aaioRunWired('${jsStr(obj.id)}')">Process wired canvas inputs (${upstream.length})</button>` : ''}
-                <button type="button" class="popover__item" onclick="AssimilisWorld.aaioSendToOpenCode('${jsStr(obj.id)}')">Hand off latest result to OpenCode</button>
-                <button type="button" class="popover__item" onclick="AssimilisWorld.aaioDropNote('${jsStr(obj.id)}')">Drop latest result as Note on canvas</button>
-              </div>` : ''}
+            <div class="composer__left">
+              <div class="composer__plus-anchor">
+                <button type="button" class="composer__btn" title="Swarm actions &amp; attachments" onclick="AssimilisWorld.aaioTogglePlusMenu('${jsStr(obj.id)}')">
+                  ${aaioIconHtml('plus', 15)}
+                </button>
+                ${rt.plusMenuOpen ? `<div class="menu is-above is-left">
+                  <button type="button" class="menu__item" onclick="AssimilisWorld.aaioRunSwarmVerification('${jsStr(obj.id)}')"><span>Run Swarm Verification (Manager → Check → Fix)</span></button>
+                  ${upstream.length ? `<button type="button" class="menu__item" onclick="AssimilisWorld.aaioRunWired('${jsStr(obj.id)}')"><span>Process wired canvas inputs (${upstream.length})</span></button>` : ''}
+                  <button type="button" class="menu__item" onclick="AssimilisWorld.aaioSendToOpenCode('${jsStr(obj.id)}')"><span>Hand off latest result to OpenCode</span></button>
+                  <button type="button" class="menu__item" onclick="AssimilisWorld.aaioDropNote('${jsStr(obj.id)}')"><span>Drop latest result as Note on canvas</span></button>
+                </div>` : ''}
+              </div>
+
+              <textarea id="aaio-input-${obj.id}" class="composer__input" rows="1" placeholder="${escHtml(placeholder)}"
+                oninput="AssimilisWorld.aaioOnComposerInput('${jsStr(obj.id)}',this)"
+                onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();AssimilisWorld.aaioSendFromComposer('${jsStr(obj.id)}');}"></textarea>
             </div>
 
-            <textarea id="aaio-input-${obj.id}" class="composer__input" rows="1" placeholder="${escHtml(placeholder)}"
-              oninput="AssimilisWorld.aaioOnComposerInput('${jsStr(obj.id)}',this)"
-              onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();AssimilisWorld.aaioSendFromComposer('${jsStr(obj.id)}');}"></textarea>
+            <div class="composer__right">
+              <button type="button" class="composer__btn${rt.dictating ? ' is-recording' : ''}" title="${rt.dictating ? 'Stop dictation' : 'Dictate with OpenWhispr / voice'}"
+                onclick="AssimilisWorld.aaioToggleDictation('${jsStr(obj.id)}')">
+                ${aaioIconHtml('mic', 15)}
+              </button>
 
-            <button type="button" class="composer__btn${rt.dictating ? ' composer__btn--recording' : ''}" title="${rt.dictating ? 'Stop dictation' : 'Dictate with OpenWhispr / voice'}"
-              onclick="AssimilisWorld.aaioToggleDictation('${jsStr(obj.id)}')">
-              ${aaioIconHtml('mic', 15)}
-            </button>
-
-            ${isBusy
-              ? `<button type="button" class="composer__cta composer__cta--stop" onclick="AssimilisWorld.aaioStop('${jsStr(obj.id)}')" title="Stop run">${aaioIconHtml('stop', 13)}</button>`
-              : `<button type="button" id="aaio-cta-${obj.id}" class="composer__cta composer__cta--send" onclick="AssimilisWorld.aaioPrimaryCta('${jsStr(obj.id)}')" title="Send message (Enter) or start voice chat">${aaioIconHtml('arrowUp', 15)}</button>`}
+              ${isBusy
+                ? `<button type="button" class="composer__cta" onclick="AssimilisWorld.aaioStop('${jsStr(obj.id)}')" title="Stop run">${aaioIconHtml('stop', 13)}</button>`
+                : `<button type="button" id="aaio-cta-${obj.id}" class="composer__cta${rt.voiceCall ? ' is-in-call' : ''}" onclick="AssimilisWorld.aaioPrimaryCta('${jsStr(obj.id)}')" title="Send message (Enter) or start voice chat">${aaioIconHtml('arrowUp', 15)}</button>`}
+            </div>
           </div>
         </div>
       </main>`;
     }
 
-    const shellCls = [
-      'aaio-hq',
-      'app',
-      rt.sidebarCollapsed ? 'app--no-sidebar' : '',
-      !rt.detailsOpen ? 'app--no-details' : ''
-    ].filter(Boolean).join(' ');
-
-    return `<div class="${shellCls}" data-theme="${escHtml(team.theme || 'dark')}">
-      ${sidebarHtml}
-      ${centerHtml}
-      ${aaioDetailsPanelHtml(obj, selBot)}
+    return `<div class="aaio-hq" data-theme="${escHtml(team.theme || 'dark')}">
+      <div class="app">
+        ${sidebarHtml}
+        ${centerHtml}
+        ${aaioDetailsPanelHtml(obj, selBot)}
+      </div>
       ${aaioModalsHtml(obj, selBot)}
     </div>`;
   }
 
-  function aaioRender(obj) {
+  let aaioBroadcastChan = null;
+  function aaioBroadcastState(obj) {
+    if (!obj || typeof BroadcastChannel !== 'function') return;
+    try {
+      if (!aaioBroadcastChan) aaioBroadcastChan = new BroadcastChannel('assimilis-aaio');
+      aaioBroadcastChan.postMessage({
+        type: 'aaio-state-sync',
+        source: 'canvas',
+        objId: obj.id,
+        title: obj.title || 'All Agents in One · assimilated',
+        aaioTeam: aaioTeamState(obj),
+        ts: Date.now()
+      });
+    } catch (_) {}
+  }
+
+  function aaioRender(obj, skipBroadcast) {
+    if (!skipBroadcast) aaioBroadcastState(obj);
     const body = document.getElementById('body-' + obj.id);
     if (!body) return;
     const input = document.getElementById('aaio-input-' + obj.id);
@@ -31429,7 +31561,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const rt = aaioRt(o);
       const targetId = botId || team.selectedBotId;
       const bot = team.bots.find((b) => b.id === targetId) || team.bots[0];
-      rt.voiceCall = { botId: bot.id, state: 'listening', muted: false, transcript: '' };
+      rt.voiceCall = { botId: bot.id, state: 'listening', muted: false, transcript: '', startedAt: Date.now() };
       aaioRender(o);
       aaioSpeakBotText(o, bot, `${bot.name} voice channel connected. Speak or dictate your task.`);
     },
@@ -31526,8 +31658,59 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const o = getObject(objId); if (!o) return;
       aaioRt(o).searchQuery = String(q || '');
       aaioRender(o);
-      const inp = document.querySelector(`#body-${objId} .search-modal__input`);
+      const inp = document.querySelector(`#body-${objId} .search-modal__field input`);
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    },
+    aaioOpenFullGui(objId) {
+      const o = getObject(objId); if (!o) return;
+      const rt = aaioRt(o);
+      rt.pillMenuOpen = false;
+      rt.accountMenuOpen = false;
+      aaioBroadcastState(o);
+      try {
+        window.open(aaioFullGuiUrl(o.id), '_blank', 'noopener');
+      } catch (_) {}
+      aaioRender(o);
+    },
+    aaioToggleFullGuiEmbed(objId) {
+      const o = getObject(objId); if (!o) return;
+      const rt = aaioRt(o);
+      rt.pillMenuOpen = false;
+      rt.accountMenuOpen = false;
+      rt.embedFullGui = !rt.embedFullGui;
+      aaioBroadcastState(o);
+      aaioRender(o);
+    },
+    aaioGetObjState(objId) {
+      const o = objId ? getObject(objId) : (state.objects || []).find((x) => x && x.type === 'app' && x.appId === 'all-agents-in-one');
+      if (!o || o.type !== 'app' || o.appId !== 'all-agents-in-one') return null;
+      const team = aaioTeamState(o);
+      return {
+        objId: o.id,
+        title: o.title || 'All Agents in One · assimilated',
+        aaioTeam: JSON.parse(JSON.stringify(team)),
+        upstream: getUpstreamObjects(o.id).map((u) => ({ id: u.id, title: u.title || u.id, type: u.type, appId: u.appId || '' })),
+        downstream: getDownstreamObjects(o.id).map((d) => ({ id: d.id, title: d.title || d.id, type: d.type, appId: d.appId || '' }))
+      };
+    },
+    aaioApplyTeamState(objId, teamState, fromSync) {
+      const o = objId ? getObject(objId) : (state.objects || []).find((x) => x && x.type === 'app' && x.appId === 'all-agents-in-one');
+      if (!o || o.type !== 'app' || o.appId !== 'all-agents-in-one' || !teamState || typeof teamState !== 'object') return false;
+      o.aaioTeam = JSON.parse(JSON.stringify(teamState));
+      aaioTeamState(o);
+      if (o.aaioTeam.tasks && o.aaioTeam.tasks[0]) {
+        const latest = o.aaioTeam.tasks[0];
+        if (latest.status === 'done') {
+          o.appStatus = 'ok';
+          o.appDoing = `Done: ${String(latest.goal || '').slice(0, 120)}`;
+        } else if (latest.status === 'working') {
+          o.appStatus = 'active';
+          o.appDoing = `Swarm: ${String(latest.goal || '').slice(0, 120)}`;
+        }
+      }
+      aaioRender(o, fromSync);
+      saveWorld();
+      return true;
     },
     aaioToggleConnectedApp(objId, appId) {
       const o = getObject(objId); if (!o) return;
@@ -33388,6 +33571,22 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             cancelJustTalk();
             return;
           }
+          if (e.key === 'Escape') {
+            const openAaio = (state.objects || []).find((o) => {
+              if (!o || o.type !== 'app' || o.appId !== 'all-agents-in-one') return false;
+              const rt = aaioRuntime.get(o.id);
+              return rt && (rt.viewer || rt.modal || rt.pillMenuOpen || rt.plusMenuOpen || rt.accountMenuOpen);
+            });
+            if (openAaio) {
+              const rt = aaioRuntime.get(openAaio.id);
+              e.preventDefault();
+              if (rt.viewer) rt.viewer = null;
+              else if (rt.modal) rt.modal = null;
+              else { rt.pillMenuOpen = false; rt.plusMenuOpen = false; rt.accountMenuOpen = false; }
+              aaioRender(openAaio);
+              return;
+            }
+          }
           if (e.key === 'Escape' && maximizedObjId) {
             if (coreWanted() && e.target && e.target.closest && e.target.closest('#worldCommand')) return;
             e.preventDefault();
@@ -33477,6 +33676,32 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             }
           }
         });
+        if (typeof BroadcastChannel === 'function') {
+          try {
+            if (!aaioBroadcastChan) aaioBroadcastChan = new BroadcastChannel('assimilis-aaio');
+            aaioBroadcastChan.addEventListener('message', (ev) => {
+              const msg = ev && ev.data;
+              if (!msg || msg.source === 'canvas') return;
+              if (msg.type === 'aaio-request-state') {
+                const snap = API.aaioGetObjState(msg.objId);
+                if (snap) {
+                  aaioBroadcastChan.postMessage({
+                    type: 'aaio-state-sync',
+                    source: 'canvas',
+                    objId: snap.objId,
+                    title: snap.title,
+                    aaioTeam: snap.aaioTeam,
+                    upstream: snap.upstream,
+                    downstream: snap.downstream,
+                    ts: Date.now()
+                  });
+                }
+              } else if (msg.type === 'aaio-state-sync' && msg.aaioTeam) {
+                API.aaioApplyTeamState(msg.objId, msg.aaioTeam, true);
+              }
+            });
+          } catch (_) {}
+        }
       }
     });
   }

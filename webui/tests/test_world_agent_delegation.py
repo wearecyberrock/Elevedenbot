@@ -7,9 +7,15 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parent.parent
-JS = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
-CSS = (REPO / "static" / "assimilis-notes.css").read_text(encoding="utf-8")
+REPOROOT = Path(__file__).resolve().parent.parent
+JS = (REPOROOT / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
+CSS = (REPOROOT / "static" / "assimilis-notes.css").read_text(encoding="utf-8")
+BOTHQ_CSS = (REPOROOT / "static" / "vendor" / "all-agents-in-one" / "bothq.css").read_text(encoding="utf-8")
+BOTHQ_SCOPED_CSS = (REPOROOT / "static" / "vendor" / "all-agents-in-one" / "bothq-scoped.css").read_text(encoding="utf-8")
+BOTHQ_HTML = (REPOROOT / "static" / "bothq.html").read_text(encoding="utf-8")
+BOTHQ_APP_JS = (REPOROOT / "static" / "bothq-app.js").read_text(encoding="utf-8")
+ROUTES_PY = (REPOROOT / "api" / "routes.py").read_text(encoding="utf-8")
+REPO = REPOROOT
 AAIO_JS = REPO / "static" / "vendor" / "all-agents-in-one" / "all-agents-in-one.js"
 
 
@@ -70,7 +76,13 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     assert "const AGENT_APP_ORDER = ['all-agents-in-one', 'opencode', 'opendesign'];" in JS
     assert "if (obj.appId === 'all-agents-in-one') return buildAllAgentsHtml(obj);" in JS
     assert "if (obj.appId === 'all-agents-in-one') { aaioRender(obj); return; }" in JS
-    assert ".aaio-hq {" in CSS and ".aaio-hq .sidebar {" in CSS and ".aaio-hq .chat {" in CSS and ".aaio-hq .details {" in CSS
+    # Exact Bot HQ CSS lives in vendor/all-agents-in-one/bothq.css & bothq-scoped.css, not hand-rolled in assimilis-notes.css
+    assert ".aaio-hq .sidebar {" not in CSS
+    assert ".aaio-hq .app" in BOTHQ_SCOPED_CSS
+    assert ".aaio-hq .sidebar" in BOTHQ_SCOPED_CSS
+    assert ".aaio-hq .chat" in BOTHQ_SCOPED_CSS
+    assert ".aaio-hq .details" in BOTHQ_SCOPED_CSS
+    assert ".modal-root" in BOTHQ_CSS and ".cfg-nav" in BOTHQ_CSS
 
     esc = _extract("escHtml")
     js_str = _extract("jsStr")
@@ -115,7 +127,10 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
       text: 'Use an LRU cache with 5m TTL and unit tests.', taskId: 'task1', timestamp: Date.now()
     }});
     const html = buildAllAgentsHtml(obj);
-    // Test VoiceCallBar & ComputerViewer & TasksView & CreateBotModal
+    team.selectedBotId = 'bot-manager';
+    const htmlWithBot = buildAllAgentsHtml(obj);
+    team.selectedBotId = 'room-swarm';
+    // Test VoiceCallBar & ComputerViewer & TasksView & CreateBotModal & BotSettingsModal
     const rt = aaioRt(obj);
     rt.voiceCall = {{ botId: 'room-swarm', state: 'listening', muted: false, transcript: 'Audit the caching layer' }};
     const htmlWithVoice = buildAllAgentsHtml(obj);
@@ -124,6 +139,8 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     rt.viewer = null;
     rt.modal = 'create-bot';
     const htmlWithCreateModal = buildAllAgentsHtml(obj);
+    rt.modal = 'bot-settings';
+    const htmlWithBotSettings = buildAllAgentsHtml(obj);
     rt.modal = null;
     team.view = 'tasks';
     const htmlTasksView = buildAllAgentsHtml(obj);
@@ -132,7 +149,7 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     const reportCode = appReport({{ id: 'oc1', type: 'app', appId: 'opencode', ocSession: 's1' }});
     const reportDesign = appReport({{ id: 'od1', type: 'app', appId: 'opendesign', designBrief: 'Dark fintech dashboard' }});
     console.log(JSON.stringify({{
-      html, htmlWithVoice, htmlWithViewer, htmlWithCreateModal, htmlTasksView,
+      html, htmlWithBot, htmlWithVoice, htmlWithViewer, htmlWithCreateModal, htmlWithBotSettings, htmlTasksView,
       syncedCount, reportTeam, reportCode, reportDesign,
       bots: team.bots.map((b) => b.name)
     }}));
@@ -144,23 +161,41 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     assert "Coder" in out["bots"]
     assert "Researcher" in out["bots"]
     assert "Security Reviewer" in out["bots"] and out["syncedCount"] == 1
-    assert 'class="aaio-hq app"' in out["html"]
+    assert 'class="aaio-hq"' in out["html"] and '<div class="app">' in out["html"]
     assert 'class="sidebar"' in out["html"]
     assert 'class="chat"' in out["html"]
     assert 'class="details"' in out["html"]
-    assert 'class="screen screen--panel"' in out["html"]
+    assert 'class="details__identity"' in out["html"]
+    assert 'class="screen screen--panel' in out["htmlWithBot"]
+    assert 'class="mini-select mini-select--native' in out["html"]
+    assert 'Full GUI' in out["html"] and 'bothq?obj=' in out["html"]
     assert "Hermes · profile" in out["html"]
     assert "▶ Wired (1)" in out["html"]
     assert "→ 1 wired" in out["html"]
     assert "Use an LRU cache with 5m TTL and unit tests." in out["html"]
     assert "aaioSendToOpenCode" in out["html"]
-    assert 'class="vcall"' in out["htmlWithVoice"] and "Audit the caching layer" in out["htmlWithVoice"]
-    assert 'class="viewer"' in out["htmlWithViewer"] and "Done driving" in out["htmlWithViewer"]
+    assert 'class="vcall is-listening"' in out["htmlWithVoice"] and "Audit the caching layer" in out["htmlWithVoice"]
+    assert 'class="viewer"' in out["htmlWithViewer"] and "Hand back" in out["htmlWithViewer"]
+    assert 'class="modal-root"' in out["htmlWithCreateModal"]
+    assert 'class="modal-scrim"' in out["htmlWithCreateModal"]
     assert 'class="modal create-modal"' in out["htmlWithCreateModal"]
-    assert 'class="tasks-view"' in out["htmlTasksView"]
+    assert "modal-backdrop" not in out["htmlWithCreateModal"]
+    assert 'class="cfg-nav"' in out["htmlWithBotSettings"]
+    assert "bot-settings__nav" not in out["htmlWithBotSettings"]
+    assert 'class="chat tasks-view"' in out["htmlTasksView"]
     assert "Team Final Output:" in out["reportTeam"] and "LRU cache with 5m TTL" in out["reportTeam"]
     assert "Fixed auth race condition" in out["reportCode"] and "src/auth.js" in out["reportCode"]
     assert "Dark fintech dashboard" in out["reportDesign"]
+
+
+def test_standalone_bothq_gui_and_route():
+    assert 'vendor/all-agents-in-one/bothq.css' in BOTHQ_HTML
+    assert 'vendor/all-agents-in-one/all-agents-in-one.js' in BOTHQ_HTML
+    assert 'bothq-app.js' in BOTHQ_HTML
+    assert 'window.BotHQApp' in BOTHQ_APP_JS or 'root.BotHQApp = API;' in BOTHQ_APP_JS
+    assert "BroadcastChannel('assimilis-aaio')" in BOTHQ_APP_JS
+    assert '"/bothq"' in ROUTES_PY and "bothq.html" in ROUTES_PY
+    assert 'aaioOpenFullGui' in JS and 'aaioApplyTeamState' in JS
 
 
 def test_spawn_menu_groups_all_agents_and_teams_together_at_top():

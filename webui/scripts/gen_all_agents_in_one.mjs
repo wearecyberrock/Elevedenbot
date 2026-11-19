@@ -22,7 +22,21 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HOME = join(ROOT, 'components', 'all-agents-in-one');
 const SOURCE = JSON.parse(readFileSync(join(HOME, 'SOURCE.json'), 'utf8'));
 const OUT = join(ROOT, 'webui', 'static', 'vendor', 'all-agents-in-one', 'all-agents-in-one.js');
+const OUT_CSS = join(ROOT, 'webui', 'static', 'vendor', 'all-agents-in-one', 'bothq.css');
+const OUT_SCOPED_CSS = join(ROOT, 'webui', 'static', 'vendor', 'all-agents-in-one', 'bothq-scoped.css');
 const FILES = ['web/src/lib/phrases', 'web/src/lib/time', 'web/src/lib/colors', 'web/src/lib/computer'];
+const STYLE_FILES = [
+  'web/src/styles/tokens.css',
+  'web/src/styles/base.css',
+  'web/src/styles/shell.css',
+  'web/src/styles/chat.css',
+  'web/src/styles/cards.css',
+  'web/src/styles/details.css',
+  'web/src/styles/modals.css',
+  'web/src/styles/viewer.css',
+  'web/src/styles/voice.css',
+  'web/src/styles/config.css',
+];
 
 const ident = (name) => 'M_' + name.replace(/[^A-Za-z0-9]/g, '_');
 
@@ -63,13 +77,180 @@ else root.AllAgentsInOne = api;
   return js;
 }
 
+const DESK_SCREEN_EXTRA_CSS = `
+/* Hermes Agent Desk preview inside ComputerScreen when no Orgo VNC iframe is active */
+.screen__desk { position: absolute; inset: 0; display: flex; flex-direction: column; background: #0d0f12; color: #d6dde6; font-family: var(--font-mono-stack); font-size: 11px; overflow: hidden; z-index: 1; }
+.screen__desk-top { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 8px; background: rgba(255, 255, 255, 0.05); border-bottom: 0.5px solid rgba(255, 255, 255, 0.08); font-size: 10px; color: rgba(255, 255, 255, 0.65); }
+.screen__desk-dots { display: inline-flex; gap: 4px; }
+.screen__desk-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); display: inline-block; }
+.screen__desk-dots i:nth-child(1) { background: #ff5f57; }
+.screen__desk-dots i:nth-child(2) { background: #febc2e; }
+.screen__desk-dots i:nth-child(3) { background: #28c840; }
+.screen__desk-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen__desk-tag { font-size: 9px; padding: 1px 5px; border-radius: 999px; background: rgba(20, 193, 111, 0.18); color: #3ee08f; font-weight: 600; }
+.screen__desk-body { flex: 1; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
+.screen__desk-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.screen__desk-prompt { color: #3ee08f; margin-right: 4px; }
+.screen__desk-line--dim { color: rgba(255, 255, 255, 0.55); }
+.screen__desk-line--ok { color: #3ee08f; }
+.screen__desk-card { margin-top: 2px; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.05); border: 0.5px solid rgba(255, 255, 255, 0.1); display: flex; flex-direction: column; gap: 3px; font-family: var(--font-stack); }
+.screen__desk-card-head { font-size: 9.5px; font-weight: 600; color: #20c4b0; text-transform: uppercase; letter-spacing: 0.04em; }
+.screen__desk-card-goal { font-size: 10.5px; color: #f0f4f8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen__desk-card-step { font-size: 10px; color: rgba(255, 255, 255, 0.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen__iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; pointer-events: none; z-index: 1; }
+.screen__iframe.screen__iframe--interactive { pointer-events: auto; }
+.screen__badge, .screen__pill { z-index: 2; }
+.app-row__glyph { width: 36px; height: 36px; border-radius: 10px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.chat__header-left { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; }
+.share-btn { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; white-space: nowrap; }
+`;
+
+function splitSelectors(selText) {
+  const parts = [];
+  let cur = '';
+  let depth = 0;
+  let quote = '';
+  for (let i = 0; i < selText.length; i++) {
+    const ch = selText[i];
+    if (quote) {
+      cur += ch;
+      if (ch === quote && selText[i - 1] !== '\\') quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if (ch === '(' || ch === '[') { depth++; cur += ch; continue; }
+    if (ch === ')' || ch === ']') { depth = Math.max(0, depth - 1); cur += ch; continue; }
+    if (ch === ',' && depth === 0) {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  return parts;
+}
+
+function scopeSingleSelector(sel) {
+  const s = sel.trim();
+  if (!s) return s;
+  if (s === ':root') return '.aaio-hq';
+  if (s.startsWith(':root[')) return '.aaio-hq' + s.slice(5);
+  if (s.includes(':root[data-theme=')) return s.replace(/:root\[data-theme=(['"][^'"]+['"])\]/g, '.aaio-hq[data-theme=$1]');
+  if (/^(html|body|#root)$/.test(s)) return '.aaio-hq';
+  if (s === '*') return '.aaio-hq, .aaio-hq *';
+  if (s === '*::before') return '.aaio-hq::before, .aaio-hq *::before';
+  if (s === '*::after') return '.aaio-hq::after, .aaio-hq *::after';
+  if (s.startsWith(':focus-visible')) return '.aaio-hq ' + s;
+  return '.aaio-hq ' + s;
+}
+
+function scopeCssBlock(cssText) {
+  // Strip CSS block comments before parsing selectors cleanly, preserving layout
+  const clean = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  let out = '';
+  let i = 0;
+  const n = clean.length;
+  while (i < n) {
+    while (i < n && /\s/.test(clean[i])) i++;
+    if (i >= n) break;
+    // Read prelude up to '{'
+    const brace = clean.indexOf('{', i);
+    if (brace === -1) break;
+    const prelude = clean.slice(i, brace).trim();
+    // Match balancing '}'
+    let depth = 1;
+    let j = brace + 1;
+    let quote = '';
+    while (j < n && depth > 0) {
+      const ch = clean[j];
+      if (quote) {
+        if (ch === quote && clean[j - 1] !== '\\') quote = '';
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '{') {
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+      }
+      j++;
+    }
+    const body = clean.slice(brace + 1, j - 1);
+    if (prelude.startsWith('@keyframes') || prelude.startsWith('@-webkit-keyframes')) {
+      out += `${prelude} {${body}}\n`;
+    } else if (prelude.startsWith('@media') || prelude.startsWith('@supports')) {
+      out += `${prelude} {\n${scopeCssBlock(body)}}\n`;
+    } else if (prelude.startsWith('@')) {
+      out += `${prelude} {${body}}\n`;
+    } else {
+      const scopedList = splitSelectors(prelude).map(scopeSingleSelector);
+      const uniqueList = [...new Set(scopedList)];
+      out += `${uniqueList.join(', ')} {${body}}\n`;
+    }
+    i = j;
+  }
+  return out;
+}
+
+function buildStyles() {
+  const banner = `/* Bot HQ's exact stylesheet, generated directly from components/all-agents-in-one/web/src/styles/.\n` +
+    ` * Original: ${SOURCE.repo} at commit ${SOURCE.commit} (${SOURCE.commit_date}).\n` +
+    ` * MIT, Copyright (c) 2026 Nick Vasilescu: webui/static/third_party/ALL-AGENTS-IN-ONE-LICENSE.\n` +
+    ` * GENERATED by webui/scripts/gen_all_agents_in_one.mjs. Do not edit by hand.\n */\n`;
+  const parts = STYLE_FILES.map((rel) => {
+    const raw = readFileSync(join(HOME, rel), 'utf8');
+    return `/* ---- components/all-agents-in-one/${rel} ---- */\n${raw}\n`;
+  });
+  parts.push(`/* ---- Assimilis Hermes Agent Desk & Orgo VNC extras ---- */\n${DESK_SCREEN_EXTRA_CSS}\n`);
+  const rawCss = banner + parts.join('\n');
+
+  const scopedOverrides = `
+/* Assimilis canvas container overrides: keep Bot HQ scoped inside .aaio-hq without overflowing the card */
+.aaio-hq {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  text-align: left;
+}
+.aaio-hq .chat { min-width: 0; }
+.aaio-hq .sidebar { width: clamp(200px, 24%, 350px); }
+.aaio-hq .sidebar.is-collapsed { width: 72px; }
+.aaio-hq .details { width: clamp(228px, 27%, 360px); }
+.aaio-hq .modal-root, .aaio-hq .app-settings, .aaio-hq .viewer { position: absolute; inset: 0; }
+.aaio-hq .modal { max-height: calc(100% - 24px); max-width: calc(100% - 24px); }
+.aaio-hq .apps-modal, .aaio-hq .bot-settings, .aaio-hq .search-modal { height: min(560px, calc(100% - 24px)); }
+@media (max-width: 780px) {
+  .aaio-hq .details { position: absolute; right: 0; top: 0; bottom: 0; z-index: 30; box-shadow: var(--shadow-modal); }
+}
+`;
+  const scopedCss = banner + parts.map(scopeCssBlock).join('\n') + scopedOverrides;
+  return { rawCss, scopedCss };
+}
+
 const js = build();
+const { rawCss, scopedCss } = buildStyles();
+const outputs = [
+  [OUT, js],
+  [OUT_CSS, rawCss],
+  [OUT_SCOPED_CSS, scopedCss],
+];
+
 if (process.argv.includes('--check')) {
-  let ok = false;
-  try { ok = readFileSync(OUT, 'utf8') === js; } catch { ok = false; }
-  console.log(ok ? 'up to date' : 'out of date: run node webui/scripts/gen_all_agents_in_one.mjs');
+  let ok = true;
+  for (const [path, content] of outputs) {
+    let matches = false;
+    try { matches = readFileSync(path, 'utf8') === content; } catch { matches = false; }
+    if (!matches) {
+      ok = false;
+      console.log(`out of date: ${path.slice(ROOT.length + 1)} (run node webui/scripts/gen_all_agents_in_one.mjs)`);
+    }
+  }
+  if (ok) console.log('up to date');
   process.exit(ok ? 0 : 1);
 }
-mkdirSync(dirname(OUT), { recursive: true });
-writeFileSync(OUT, js);
-console.log(`wrote ${OUT.slice(ROOT.length + 1)}`);
+for (const [path, content] of outputs) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+  console.log(`wrote ${path.slice(ROOT.length + 1)}`);
+}
