@@ -105,7 +105,7 @@ test('assimilis-core preserves geometry exports, audio-reactive ripples, and HUD
   assert.match(coreJs, /if \(a\.box && a\.box\.width > 0 && a\.box\.height > 0\)/);
 });
 
-test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.10 with MIT notices', () => {
+test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in order before assimilis-jarvis at 0.49.11 with MIT notices', () => {
   const html = read('notes.html');
   const seoHtmlPage = read('openseo.html');
   const cwootHtmlPage = read('chatwoot.html');
@@ -126,75 +126,75 @@ test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in
   let prevHtmlIdx = -1;
   for (const mod of roamieMods) {
     assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', mod)), `missing vendor/roamies/${mod}`);
-    const needle = `vendor/roamies/${mod}?v=0.49.10`;
-    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.10`));
-    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.10`));
-    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.10`));
+    const needle = `vendor/roamies/${mod}?v=0.49.11`;
+    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.11`));
+    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.11`));
+    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.11`));
     const idx = html.indexOf(needle);
     assert.ok(idx > prevHtmlIdx, `${mod} out of dependency order in notes.html`);
     prevHtmlIdx = idx;
-    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.10'));
+    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.11'));
   }
 
-  assert.match(html, /vendor\/all-agents-in-one\/bothq-scoped\.css\?v=0\.49\.10/);
-  assert.match(sw1, /vendor\/all-agents-in-one\/bothq-scoped\.css\?v=0\.49\.10/);
-  assert.match(sw2, /vendor\/all-agents-in-one\/bothq-scoped\.css\?v=0\.49\.10/);
+  assert.match(html, /vendor\/all-agents-in-one\/bothq-scoped\.css\?v=0\.49\.11/);
+  assert.match(sw1, /vendor\/all-agents-in-one\/bothq-scoped\.css\?v=0\.49\.11/);
+  assert.match(sw2, /vendor\/all-agents-in-one\/bothq-scoped\.css\?v=0\.49\.11/);
 
-  assert.match(html, /vendor\/openseo\/openseo-scoped\.css\?v=0\.49\.10/);
-  assert.match(html, /vendor\/openseo\/openseo\.js\?v=0\.49\.10/);
-  assert.ok(html.indexOf('vendor/openseo/openseo.js?v=0.49.10') < html.indexOf('assimilis-notes.js?v=0.49.10'));
-  assert.match(seoHtmlPage, /vendor\/openseo\/openseo\.css\?v=0\.49\.10/);
-  assert.match(seoHtmlPage, /vendor\/openseo\/openseo\.js\?v=0\.49\.10/);
-  assert.match(seoHtmlPage, /openseo-app\.js\?v=0\.49\.10/);
+  assert.match(html, /vendor\/openseo\/openseo-scoped\.css\?v=0\.49\.11/);
+  assert.match(html, /vendor\/openseo\/openseo\.js\?v=0\.49\.11/);
+  assert.ok(html.indexOf('vendor/openseo/openseo.js?v=0.49.11') < html.indexOf('assimilis-notes.js?v=0.49.11'));
+  assert.match(seoHtmlPage, /vendor\/openseo\/openseo\.css\?v=0\.49\.11/);
+  assert.match(seoHtmlPage, /vendor\/openseo\/openseo\.js\?v=0\.49\.11/);
+  assert.match(seoHtmlPage, /openseo-app\.js\?v=0\.49\.11/);
   assert.match(sw1, /openseo\.html/);
-  assert.match(sw1, /vendor\/openseo\/openseo-scoped\.css\?v=0\.49\.10/);
-  assert.match(sw1, /vendor\/openseo\/openseo\.js\?v=0\.49\.10/);
-  assert.match(sw1, /openseo-app\.js\?v=0\.49\.10/);
+  assert.match(sw1, /vendor\/openseo\/openseo-scoped\.css\?v=0\.49\.11/);
+  assert.match(sw1, /vendor\/openseo\/openseo\.js\?v=0\.49\.11/);
+  assert.match(sw1, /openseo-app\.js\?v=0\.49\.11/);
   assert.match(sw2, /\.\/static\/openseo\.html/);
-  assert.match(sw2, /\.\/static\/vendor\/openseo\/openseo-scoped\.css\?v=0\.49\.10/);
-  assert.match(sw2, /\.\/static\/vendor\/openseo\/openseo\.js\?v=0\.49\.10/);
-  assert.match(sw2, /\.\/static\/openseo-app\.js\?v=0\.49\.10/);
+  assert.match(sw2, /\.\/static\/vendor\/openseo\/openseo-scoped\.css\?v=0\.49\.11/);
+  assert.match(sw2, /\.\/static\/vendor\/openseo\/openseo\.js\?v=0\.49\.11/);
+  assert.match(sw2, /\.\/static\/openseo-app\.js\?v=0\.49\.11/);
 
-  assert.match(html, /vendor\/chatwoot\/chatwoot-scoped\.css\?v=0\.49\.10/);
-  assert.match(html, /vendor\/chatwoot\/chatwoot\.js\?v=0\.49\.10/);
-  assert.ok(html.indexOf('vendor/chatwoot/chatwoot.js?v=0.49.10') < html.indexOf('assimilis-notes.js?v=0.49.10'));
-  assert.match(cwootHtmlPage, /vendor\/chatwoot\/chatwoot\.css\?v=0\.49\.10/);
-  assert.match(cwootHtmlPage, /vendor\/chatwoot\/chatwoot\.js\?v=0\.49\.10/);
-  assert.match(cwootHtmlPage, /chatwoot-app\.js\?v=0\.49\.10/);
+  assert.match(html, /vendor\/chatwoot\/chatwoot-scoped\.css\?v=0\.49\.11/);
+  assert.match(html, /vendor\/chatwoot\/chatwoot\.js\?v=0\.49\.11/);
+  assert.ok(html.indexOf('vendor/chatwoot/chatwoot.js?v=0.49.11') < html.indexOf('assimilis-notes.js?v=0.49.11'));
+  assert.match(cwootHtmlPage, /vendor\/chatwoot\/chatwoot\.css\?v=0\.49\.11/);
+  assert.match(cwootHtmlPage, /vendor\/chatwoot\/chatwoot\.js\?v=0\.49\.11/);
+  assert.match(cwootHtmlPage, /chatwoot-app\.js\?v=0\.49\.11/);
   assert.match(sw1, /chatwoot\.html/);
-  assert.match(sw1, /vendor\/chatwoot\/chatwoot-scoped\.css\?v=0\.49\.10/);
-  assert.match(sw1, /vendor\/chatwoot\/chatwoot\.js\?v=0\.49\.10/);
-  assert.match(sw1, /chatwoot-app\.js\?v=0\.49\.10/);
+  assert.match(sw1, /vendor\/chatwoot\/chatwoot-scoped\.css\?v=0\.49\.11/);
+  assert.match(sw1, /vendor\/chatwoot\/chatwoot\.js\?v=0\.49\.11/);
+  assert.match(sw1, /chatwoot-app\.js\?v=0\.49\.11/);
   assert.match(sw2, /\.\/static\/chatwoot\.html/);
-  assert.match(sw2, /\.\/static\/vendor\/chatwoot\/chatwoot-scoped\.css\?v=0\.49\.10/);
-  assert.match(sw2, /\.\/static\/vendor\/chatwoot\/chatwoot\.js\?v=0\.49\.10/);
-  assert.match(sw2, /\.\/static\/chatwoot-app\.js\?v=0\.49\.10/);
+  assert.match(sw2, /\.\/static\/vendor\/chatwoot\/chatwoot-scoped\.css\?v=0\.49\.11/);
+  assert.match(sw2, /\.\/static\/vendor\/chatwoot\/chatwoot\.js\?v=0\.49\.11/);
+  assert.match(sw2, /\.\/static\/chatwoot-app\.js\?v=0\.49\.11/);
 
-  assert.match(html, /vendor\/superset\/superset-scoped\.css\?v=0\.49\.10/);
-  assert.match(html, /vendor\/superset\/superset\.js\?v=0\.49\.10/);
-  assert.ok(html.indexOf('vendor/superset/superset.js?v=0.49.10') < html.indexOf('assimilis-notes.js?v=0.49.10'));
-  assert.match(spHtmlPage, /vendor\/superset\/superset\.css\?v=0\.49\.10/);
-  assert.match(spHtmlPage, /vendor\/superset\/superset\.js\?v=0\.49\.10/);
-  assert.match(spHtmlPage, /superset-app\.js\?v=0\.49\.10/);
+  assert.match(html, /vendor\/superset\/superset-scoped\.css\?v=0\.49\.11/);
+  assert.match(html, /vendor\/superset\/superset\.js\?v=0\.49\.11/);
+  assert.ok(html.indexOf('vendor/superset/superset.js?v=0.49.11') < html.indexOf('assimilis-notes.js?v=0.49.11'));
+  assert.match(spHtmlPage, /vendor\/superset\/superset\.css\?v=0\.49\.11/);
+  assert.match(spHtmlPage, /vendor\/superset\/superset\.js\?v=0\.49\.11/);
+  assert.match(spHtmlPage, /superset-app\.js\?v=0\.49\.11/);
   assert.match(sw1, /superset\.html/);
-  assert.match(sw1, /vendor\/superset\/superset-scoped\.css\?v=0\.49\.10/);
-  assert.match(sw1, /vendor\/superset\/superset\.js\?v=0\.49\.10/);
-  assert.match(sw1, /superset-app\.js\?v=0\.49\.10/);
+  assert.match(sw1, /vendor\/superset\/superset-scoped\.css\?v=0\.49\.11/);
+  assert.match(sw1, /vendor\/superset\/superset\.js\?v=0\.49\.11/);
+  assert.match(sw1, /superset-app\.js\?v=0\.49\.11/);
   assert.match(sw2, /\.\/static\/superset\.html/);
-  assert.match(sw2, /\.\/static\/vendor\/superset\/superset-scoped\.css\?v=0\.49\.10/);
-  assert.match(sw2, /\.\/static\/vendor\/superset\/superset\.js\?v=0\.49\.10/);
-  assert.match(sw2, /\.\/static\/superset-app\.js\?v=0\.49\.10/);
+  assert.match(sw2, /\.\/static\/vendor\/superset\/superset-scoped\.css\?v=0\.49\.11/);
+  assert.match(sw2, /\.\/static\/vendor\/superset\/superset\.js\?v=0\.49\.11/);
+  assert.match(sw2, /\.\/static\/superset-app\.js\?v=0\.49\.11/);
 
-  assert.match(html, /assimilis-core\.js\?v=0\.49\.10/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.10/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.49\.10/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.49.10') < html.indexOf('assimilis-jarvis.js?v=0.49.10'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.10') < html.indexOf('assimilis-notes.js?v=0.49.10'));
+  assert.match(html, /assimilis-core\.js\?v=0\.49\.11/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.11/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.49\.11/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.49.11') < html.indexOf('assimilis-jarvis.js?v=0.49.11'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.11') < html.indexOf('assimilis-notes.js?v=0.49.11'));
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.10/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.10/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.10/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.10/);
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.11/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.11/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.11/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.11/);
 });
 
 test('coreSay handles system/account and Clean GUI declutter commands without colliding with Memory node', () => {

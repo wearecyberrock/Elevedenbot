@@ -9404,6 +9404,20 @@
     if (!base || !spec.connect.gui) return '';
     return plugViaGate(base) ? PLUG_GATE + spec.id + spec.connect.gui : base + spec.connect.gui;
   }
+  function plugUpstreamUrl(spec) {
+    if (!spec) return '';
+    const custom = plugGuiUrl(spec);
+    if (custom) return custom;
+    const c = spec.connect || {};
+    const host = (typeof location !== 'undefined' && location.hostname) || '';
+    const localPage = !host || /^(localhost|127\.0\.0\.1|\[::1\]|tauri\.localhost)$/.test(host);
+    if (!localPage && c.proxy_path) return c.proxy_path;
+    if (c.default_local) {
+      const gui = c.gui && c.gui !== '/' ? c.gui : '';
+      return c.default_local.replace(/\/$/, '') + gui;
+    }
+    return c.proxy_path || '';
+  }
   function plugMatch(word) {
     const w = String(word || '').toLowerCase().replace(/\s*·?\s*assimilated$/, '').trim();
     if (!w) return null;
@@ -11520,6 +11534,13 @@
         ${p ? `<button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','project_delete','${jsStr(p.id)}')">Delete project</button>` : ''}</div></div>`;
   }
   function projHtml(obj, spec, full) {
+    const upstreamUrl = plugUpstreamUrl(spec);
+    if (obj.plugUpstreamOpen && upstreamUrl) {
+      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
+        <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">Planning Card</button>
+        <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
+        <iframe class="app-frame" src="${escHtml(upstreamUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+    }
     if (!projState) return '<div class="o-muted">Loading the projects…</div>';
     const owner = !businessCtx || businessCtx.owner;
     const p = projCurrent(obj), view = PROJ_VIEWS.some(([v]) => v === obj.projView) ? obj.projView : 'list';
@@ -11528,6 +11549,12 @@
     const body = !p ? '' : view === 'portfolio' ? projPortfolioHtml(obj) : view === 'gantt' ? projGanttHtml(obj, p, full) : view === 'team' ? projGanttHtml(obj, p, full, true) : view === 'calendar' ? projCalendarHtml(obj, p) : view === 'board' ? projBoardHtml(obj, p, full)
       : view === 'sprint' ? projSprintHtml(obj, p) : view === 'roadmap' ? projRoadmapHtml(obj, p) : view === 'time' ? projTimeHtml(obj, p) : projListHtml(obj, p, full);
     return `<div class="proj${full ? ' proj-full' : ''}">
+      <div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · Planning &amp; Gantt</span>
+        <div class="plug-launch-actions">
+          <button class="o-btn" onclick="AssimilisWorld.projUpstreamSync('${jsStr(obj.id)}')">↻ Sync OpenProject</button>
+          ${upstreamUrl ? `<button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',true)">Embed GUI</button>
+            <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a>` : ''}
+        </div></div>
       ${projState.error ? `<div class="plug-err">${escHtml(projState.error)}</div>` : ''}
       ${obj.projError ? `<div class="plug-err">${escHtml(obj.projError)}</div>` : ''}
       <div class="book-row">${(projState.projects || []).length ? `<select class="ppu-select" aria-label="Project" onchange="AssimilisWorld.projSet('${jsStr(obj.id)}','projId',this.value)">${projOptions((projState.projects || []).map((z) => [z.id, projName(z)]), p && p.id)}</select>
@@ -14006,6 +14033,241 @@
     report: (obj) => (obj && obj.plugOutput) || spSummaryText(),
     mount: (obj) => spLoad(false).then(() => {
       obj.plugOutput = spSummaryText();
+      refreshObjectBody(obj.id);
+    }),
+  };
+
+  // ERPNext · assimilated (GPL-3.0 isolated plugin bridge + native accounting/inventory/purchasing approval card)
+  const ERP_TABS = [['overview', 'Overview'], ['invoices', 'Sales Invoices'], ['approvals', 'Purchasing & Approvals'], ['stock', 'Stock & Suppliers'], ['gl', 'General Ledger']];
+  let erpSnap = null, erpReady = null;
+  function erpVal(objId, suffix) {
+    const el = document.getElementById(`erp-${suffix}-${objId}`);
+    return el ? String(el.value || '').trim() : '';
+  }
+  function erpSummaryText() {
+    if (!erpSnap || erpSnap.error) return 'ERPNext · waiting for ledger state';
+    const s = erpSnap.summary || {};
+    return `ERPNext: Receivables $${Number(s.receivables || 0).toFixed(2)}, Collected $${Number(s.collected || 0).toFixed(2)}, Payables $${Number(s.payables || 0).toFixed(2)}, Pending Approvals ${s.pending_approvals || 0}, GL Balanced=${s.gl_balanced ? 'yes' : 'no'}`;
+  }
+  async function erpLoad(force) {
+    if (!erpReady || force) {
+      erpReady = assimilisApi('/api/world/erp', { op: 'state' })
+        .then((snap) => { erpSnap = snap; return snap; })
+        .catch((e) => { erpSnap = { error: e.message || String(e), summary: {}, sales_invoices: [], purchase_orders: [], purchase_requests: [], items: [], suppliers: [], gl_entries: [] }; return erpSnap; });
+    }
+    return erpReady;
+  }
+  function erpRedrawAll() {
+    state.objects.filter((o) => o && o.type === 'plugin' && o.pluginId === 'erpnext').forEach((o) => {
+      o.plugOutput = erpSummaryText();
+      refreshObjectBody(o.id);
+      if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(o.id);
+    });
+  }
+  function erpCardHtml(obj, spec, full) {
+    const upstreamUrl = plugUpstreamUrl(spec);
+    if (obj.plugUpstreamOpen && upstreamUrl) {
+      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
+        <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">ERP Card</button>
+        <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
+        <iframe class="app-frame" src="${escHtml(upstreamUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+    }
+    if (!erpSnap) return '<div class="o-muted">Loading ERP &amp; accounting ledger…</div>';
+    const s = erpSnap.summary || {};
+    const tab = ERP_TABS.some(([k]) => k === obj.erpTab) ? obj.erpTab : 'overview';
+    const invs = erpSnap.sales_invoices || [];
+    const reqs = erpSnap.purchase_requests || [];
+    const pos = erpSnap.purchase_orders || [];
+    const items = erpSnap.items || [];
+    const sups = erpSnap.suppliers || [];
+    const gl = erpSnap.gl_entries || [];
+    const launchBar = `<div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · Accounting, Inventory &amp; Owner-Gated Buying</span>
+      <div class="plug-launch-actions">
+        <button class="o-btn" onclick="AssimilisWorld.erpSync('${jsStr(obj.id)}')">↻ Sync ERPNext</button>
+        ${upstreamUrl ? `<button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',true)">Embed GUI</button>
+          <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a>` : ''}
+      </div></div>`;
+    const kpis = `<div class="biz-kpi-strip">
+      <div class="biz-kpi-tile"><b>$${escHtml(Number(s.receivables || 0).toFixed(2))}</b><span>Receivables</span></div>
+      <div class="biz-kpi-tile"><b>$${escHtml(Number(s.collected || 0).toFixed(2))}</b><span>Collected</span></div>
+      <div class="biz-kpi-tile"><b>$${escHtml(Number(s.payables || 0).toFixed(2))}</b><span>Payables</span></div>
+      <div class="biz-kpi-tile"><b>${escHtml(String(s.pending_approvals || 0))}</b><span>Pending Approvals</span></div>
+      <div class="biz-kpi-tile"><b>${s.gl_balanced ? '<span class="biz-badge ok">Balanced</span>' : '<span class="biz-badge bad">Check GL</span>'}</b><span>General Ledger</span></div>
+    </div>`;
+    const tabsHtml = `<div class="biz-tabs">${ERP_TABS.map(([k, lbl]) => `<button type="button" class="o-btn${tab === k ? ' go' : ''}" onclick="AssimilisWorld.erpTab('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(lbl)}</button>`).join('')}</div>`;
+    let body = '';
+    if (tab === 'overview') {
+      const pending = reqs.filter((r) => r.status === 'pending_owner_approval');
+      body = `<div class="book-list"><b>Pending Agent Buying / Composio Approvals (${pending.length})</b>${pending.length ? pending.map((r) => `<div class="proj-card">
+        <span><b>${escHtml(r.title)}</b> · ${escHtml(r.vendor)} · $${escHtml(Number(r.amount || 0).toFixed(2))} <span class="biz-badge warn">${escHtml(r.provider)}</span></span>
+        <span><button class="o-btn go" onclick="AssimilisWorld.erpApprovePurchase('${jsStr(obj.id)}','${jsStr(r.id)}','approve')">Approve &amp; Post PO</button>
+        <button class="o-btn" onclick="AssimilisWorld.erpApprovePurchase('${jsStr(obj.id)}','${jsStr(r.id)}','reject')">Reject</button></span></div>`).join('') : '<div class="o-muted">No pending agent purchase approvals.</div>'}</div>
+        <div class="book-row"><button class="o-btn" onclick="AssimilisWorld.erpExportCsv('${jsStr(obj.id)}','invoices')">Export Invoices CSV</button>
+        <button class="o-btn" onclick="AssimilisWorld.erpExportCsv('${jsStr(obj.id)}','purchase_orders')">Export POs CSV</button>
+        <button class="o-btn" onclick="AssimilisWorld.erpExportCsv('${jsStr(obj.id)}','items')">Export Stock CSV</button></div>`;
+    } else if (tab === 'invoices') {
+      body = `<div class="book-row">
+        <input class="o-input" id="erp-icust-${escHtml(obj.id)}" placeholder="Customer name">
+        <input class="o-input" id="erp-iamt-${escHtml(obj.id)}" type="number" step="0.01" placeholder="Amount">
+        <input class="o-input" id="erp-icur-${escHtml(obj.id)}" value="USD" style="max-width:72px" placeholder="USD">
+        <button class="o-btn go" onclick="AssimilisWorld.erpSaveInvoice('${jsStr(obj.id)}')">Create Invoice</button></div>
+        <div class="book-list">${invs.length ? invs.slice().reverse().slice(0, full ? 50 : 12).map((inv) => `<div class="proj-card">
+          <span><b>${escHtml(inv.customer)}</b> · ${escHtml(inv.currency || 'USD')} ${escHtml(Number(inv.amount || 0).toFixed(2))} <span class="biz-badge ${inv.status === 'paid' ? 'ok' : 'warn'}">${escHtml(inv.status)}</span></span>
+          ${inv.status !== 'paid' ? `<button class="o-btn go" onclick="AssimilisWorld.erpMarkPaid('${jsStr(obj.id)}','${jsStr(inv.id)}')">Mark Paid</button>` : '<span class="o-muted">GL settled</span>'}</div>`).join('') : '<div class="o-muted">No sales invoices yet.</div>'}</div>`;
+    } else if (tab === 'approvals') {
+      body = `<div class="book-row">
+        <select class="ppu-select" id="erp-pprov-${escHtml(obj.id)}"><option value="erpnext_po">ERPNext PO</option><option value="composio">Composio Action</option><option value="stripe">Stripe Checkout</option><option value="browser_checkout">Browser Checkout</option></select>
+        <input class="o-input" id="erp-pvend-${escHtml(obj.id)}" placeholder="Vendor / Payee">
+        <input class="o-input" id="erp-ptitle-${escHtml(obj.id)}" placeholder="Item or purchase purpose">
+        <input class="o-input" id="erp-pamt-${escHtml(obj.id)}" type="number" step="0.01" placeholder="Amount">
+        <button class="o-btn go" onclick="AssimilisWorld.erpRequestPurchase('${jsStr(obj.id)}')">Queue for Owner</button></div>
+        <div class="book-list">${reqs.length ? reqs.slice().reverse().map((r) => `<div class="proj-card">
+          <span><b>${escHtml(r.title)}</b> (${escHtml(r.vendor)}) · $${escHtml(Number(r.amount || 0).toFixed(2))} · <span class="biz-badge ${r.status === 'approved' ? 'ok' : r.status === 'rejected' ? 'bad' : 'warn'}">${escHtml(r.status)}</span></span>
+          ${r.status === 'pending_owner_approval' ? `<span><button class="o-btn go" onclick="AssimilisWorld.erpApprovePurchase('${jsStr(obj.id)}','${jsStr(r.id)}','approve')">Approve</button>
+          <button class="o-btn" onclick="AssimilisWorld.erpApprovePurchase('${jsStr(obj.id)}','${jsStr(r.id)}','reject')">Reject</button></span>` : `<span class="o-muted">${escHtml(r.po_id || r.decision_note || '')}</span>`}</div>`).join('') : '<div class="o-muted">No agent purchase intents queued.</div>'}</div>
+        <div class="book-list"><b>Purchase Orders (${pos.length})</b>${pos.slice(-8).reverse().map((po) => `<div class="proj-card"><span>${escHtml(po.supplier)} · ${escHtml(po.item)}</span><span>$${escHtml(Number(po.total_cost || 0).toFixed(2))} · ${escHtml(po.status)}</span></div>`).join('')}</div>`;
+    } else if (tab === 'stock') {
+      body = `<div class="book-row">
+        <input class="o-input" id="erp-iname-${escHtml(obj.id)}" placeholder="Stock item name">
+        <input class="o-input" id="erp-iqty-${escHtml(obj.id)}" type="number" placeholder="Qty">
+        <input class="o-input" id="erp-irate-${escHtml(obj.id)}" type="number" step="0.01" placeholder="Unit value">
+        <button class="o-btn go" onclick="AssimilisWorld.erpSaveItem('${jsStr(obj.id)}')">Save Item</button></div>
+        <div class="book-row">
+        <input class="o-input" id="erp-sname-${escHtml(obj.id)}" placeholder="Supplier name">
+        <input class="o-input" id="erp-semail-${escHtml(obj.id)}" placeholder="Supplier email">
+        <button class="o-btn" onclick="AssimilisWorld.erpSaveSupplier('${jsStr(obj.id)}')">Save Supplier</button></div>
+        <div class="book-list"><b>Inventory (${items.length})</b>${items.slice(-15).reverse().map((it) => `<div class="proj-card"><span>${escHtml(it.name)} (${escHtml(it.sku)})</span><span>Qty ${escHtml(String(it.qty))} · $${escHtml(Number(it.valuation_rate || 0).toFixed(2))}</span></div>`).join('') || '<div class="o-muted">No inventory items yet.</div>'}</div>
+        <div class="book-list"><b>Suppliers (${sups.length})</b>${sups.slice(-10).reverse().map((sp) => `<div class="proj-card"><span>${escHtml(sp.name)}</span><span class="o-muted">${escHtml(sp.email || sp.payment_terms || '')}</span></div>`).join('') || '<div class="o-muted">No suppliers yet.</div>'}</div>`;
+    } else {
+      body = `<div class="book-list"><b>Recent General Ledger Entries (${gl.length})</b>${gl.slice(-20).reverse().map((g) => `<div class="proj-card">
+        <span>${escHtml(g.date)} · <b>${escHtml(g.account)}</b> (${escHtml(g.voucher_type)})</span>
+        <span>${g.debit > 0 ? 'Dr $' + escHtml(Number(g.debit).toFixed(2)) : 'Cr $' + escHtml(Number(g.credit).toFixed(2))}</span></div>`).join('') || '<div class="o-muted">No GL entries yet.</div>'}</div>`;
+    }
+    return `<div class="erp-shell">${launchBar}${erpSnap.error ? `<div class="plug-err">${escHtml(erpSnap.error)}</div>` : ''}${kpis}${tabsHtml}${body}</div>`;
+  }
+  PLUG_NATIVE.erp = {
+    html: erpCardHtml,
+    report: (obj) => (obj && obj.plugOutput) || erpSummaryText(),
+    mount: (obj) => erpLoad(false).then(() => {
+      obj.plugOutput = erpSummaryText();
+      refreshObjectBody(obj.id);
+    }),
+  };
+
+  // Frappe HRMS · assimilated (GPL-3.0 isolated plugin bridge + team, leave, expense & pay run approvals)
+  const HRMS_TABS = [['overview', 'Overview'], ['team', 'Team & Attendance'], ['leave', 'Leave Requests'], ['expenses', 'Expenses & Pay Runs'], ['hiring', 'Hiring']];
+  let hrmsSnap = null, hrmsReady = null;
+  function hrmsVal(objId, suffix) {
+    const el = document.getElementById(`hrms-${suffix}-${objId}`);
+    return el ? String(el.value || '').trim() : '';
+  }
+  function hrmsSummaryText() {
+    if (!hrmsSnap || hrmsSnap.error) return 'Frappe HRMS · waiting for people ops state';
+    const s = hrmsSnap.summary || {};
+    return `Frappe HRMS: ${s.active_staff || 0} active staff, ${s.pending_leaves || 0} pending leaves, ${s.pending_expenses || 0} pending expenses, ${s.pending_pay_runs || 0} pay runs waiting owner approval, ${s.open_roles || 0} open roles`;
+  }
+  async function hrmsLoad(force) {
+    if (!hrmsReady || force) {
+      hrmsReady = assimilisApi('/api/world/hrms', { op: 'state' })
+        .then((snap) => { hrmsSnap = snap; return snap; })
+        .catch((e) => { hrmsSnap = { error: e.message || String(e), summary: {}, employees: [], attendance: [], leave_requests: [], expense_claims: [], pay_runs: [], openings: [] }; return hrmsSnap; });
+    }
+    return hrmsReady;
+  }
+  function hrmsRedrawAll() {
+    state.objects.filter((o) => o && o.type === 'plugin' && o.pluginId === 'frappe-hrms').forEach((o) => {
+      o.plugOutput = hrmsSummaryText();
+      refreshObjectBody(o.id);
+      if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(o.id);
+    });
+  }
+  function hrmsCardHtml(obj, spec, full) {
+    const upstreamUrl = plugUpstreamUrl(spec);
+    if (obj.plugUpstreamOpen && upstreamUrl) {
+      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
+        <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">HRMS Card</button>
+        <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
+        <iframe class="app-frame" src="${escHtml(upstreamUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+    }
+    if (!hrmsSnap) return '<div class="o-muted">Loading team &amp; HR operations…</div>';
+    const s = hrmsSnap.summary || {};
+    const tab = HRMS_TABS.some(([k]) => k === obj.hrmsTab) ? obj.hrmsTab : 'overview';
+    const emps = hrmsSnap.employees || [];
+    const att = hrmsSnap.attendance || [];
+    const leaves = hrmsSnap.leave_requests || [];
+    const exps = hrmsSnap.expense_claims || [];
+    const runs = hrmsSnap.pay_runs || [];
+    const jobs = hrmsSnap.openings || [];
+    const launchBar = `<div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · People Ops, Attendance, Leave &amp; Approvals</span>
+      <div class="plug-launch-actions">
+        <button class="o-btn" onclick="AssimilisWorld.hrmsSync('${jsStr(obj.id)}')">↻ Sync Frappe HRMS</button>
+        ${upstreamUrl ? `<button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',true)">Embed GUI</button>
+          <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a>` : ''}
+      </div></div>`;
+    const kpis = `<div class="biz-kpi-strip">
+      <div class="biz-kpi-tile"><b>${escHtml(String(s.active_staff || 0))}</b><span>Active Staff</span></div>
+      <div class="biz-kpi-tile"><b>${escHtml(String(s.pending_leaves || 0))}</b><span>Pending Leaves</span></div>
+      <div class="biz-kpi-tile"><b>${escHtml(String(s.pending_expenses || 0))}</b><span>Pending Expenses</span></div>
+      <div class="biz-kpi-tile"><b>${escHtml(String(s.pending_pay_runs || 0))}</b><span>Pending Pay Runs</span></div>
+      <div class="biz-kpi-tile"><b>${escHtml(String(s.open_roles || 0))}</b><span>Open Roles</span></div>
+    </div>`;
+    const tabsHtml = `<div class="biz-tabs">${HRMS_TABS.map(([k, lbl]) => `<button type="button" class="o-btn${tab === k ? ' go' : ''}" onclick="AssimilisWorld.hrmsTab('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(lbl)}</button>`).join('')}</div>`;
+    let body = '';
+    if (tab === 'overview') {
+      body = `<div class="book-list"><b>Pay Runs Awaiting Owner Approval</b>${runs.filter((p) => p.status === 'pending_owner_approval').map((p) => `<div class="proj-card">
+        <span><b>${escHtml(p.period_label)}</b> · $${escHtml(Number(p.gross_total || 0).toFixed(2))} (${escHtml(String(p.employee_count || 1))} staff)</span>
+        <button class="o-btn go" onclick="AssimilisWorld.hrmsApprovePayRun('${jsStr(obj.id)}','${jsStr(p.id)}')">Owner Approve</button></div>`).join('') || '<div class="o-muted">No pay runs waiting owner approval.</div>'}</div>
+        <div class="book-list"><b>Recent Team (${emps.length})</b>${emps.slice(0, full ? 25 : 8).map((e) => `<div class="proj-card"><span><b>${escHtml(e.name)}</b> · ${escHtml(e.role)}</span><span class="o-muted">${escHtml(e.department)}</span></div>`).join('') || '<div class="o-muted">No employees recorded yet.</div>'}</div>`;
+    } else if (tab === 'team') {
+      body = `<div class="book-row">
+        <input class="o-input" id="hrms-ename-${escHtml(obj.id)}" placeholder="Employee full name">
+        <input class="o-input" id="hrms-erole-${escHtml(obj.id)}" placeholder="Role / title">
+        <input class="o-input" id="hrms-edept-${escHtml(obj.id)}" placeholder="Department">
+        <button class="o-btn go" onclick="AssimilisWorld.hrmsSaveEmployee('${jsStr(obj.id)}')">Add Employee</button></div>
+        <div class="book-list">${emps.map((e) => `<div class="proj-card"><span><b>${escHtml(e.name)}</b> · ${escHtml(e.role)}</span><span class="biz-badge ${e.status === 'active' ? 'ok' : 'warn'}">${escHtml(e.department)}</span></div>`).join('') || '<div class="o-muted">No team members yet.</div>'}</div>
+        <div class="book-list"><b>Recent Attendance (${att.length})</b>${att.slice(-10).reverse().map((a) => `<div class="proj-card"><span>${escHtml(a.employee_name)} · ${escHtml(a.date)}</span><span class="biz-badge ok">${escHtml(a.status)}</span></div>`).join('') || '<div class="o-muted">No check-ins today.</div>'}</div>`;
+    } else if (tab === 'leave') {
+      body = `<div class="book-row">
+        <input class="o-input" id="hrms-lemp-${escHtml(obj.id)}" placeholder="Employee name">
+        <input class="o-input" id="hrms-ltype-${escHtml(obj.id)}" value="Annual Leave" placeholder="Leave type">
+        <input class="o-input" id="hrms-lfrom-${escHtml(obj.id)}" type="date">
+        <button class="o-btn" onclick="AssimilisWorld.hrmsMarkAttendance('${jsStr(obj.id)}')">Check In Today</button>
+        <button class="o-btn go" onclick="AssimilisWorld.hrmsSaveLeave('${jsStr(obj.id)}')">Request Leave</button></div>
+        <div class="book-list">${leaves.slice().reverse().map((l) => `<div class="proj-card">
+          <span><b>${escHtml(l.employee_name)}</b> · ${escHtml(l.leave_type)} (${escHtml(l.from_date)}) <span class="biz-badge ${l.status === 'approved' ? 'ok' : l.status === 'rejected' ? 'bad' : 'warn'}">${escHtml(l.status)}</span></span>
+          ${l.status === 'pending' ? `<span><button class="o-btn go" onclick="AssimilisWorld.hrmsDecideLeave('${jsStr(obj.id)}','${jsStr(l.id)}','approved')">Approve</button>
+          <button class="o-btn" onclick="AssimilisWorld.hrmsDecideLeave('${jsStr(obj.id)}','${jsStr(l.id)}','rejected')">Reject</button></span>` : ''}</div>`).join('') || '<div class="o-muted">No leave requests yet.</div>'}</div>`;
+    } else if (tab === 'expenses') {
+      body = `<div class="book-row">
+        <input class="o-input" id="hrms-xemp-${escHtml(obj.id)}" placeholder="Employee name">
+        <input class="o-input" id="hrms-xcat-${escHtml(obj.id)}" placeholder="Category (Travel & Supplies)">
+        <input class="o-input" id="hrms-xamt-${escHtml(obj.id)}" type="number" step="0.01" placeholder="Amount">
+        <button class="o-btn go" onclick="AssimilisWorld.hrmsSaveExpense('${jsStr(obj.id)}')">Submit Expense</button></div>
+        <div class="book-row">
+        <input class="o-input" id="hrms-prlabel-${escHtml(obj.id)}" placeholder="Pay period label (e.g. Nov 2026)">
+        <input class="o-input" id="hrms-prgross-${escHtml(obj.id)}" type="number" step="0.01" placeholder="Gross total">
+        <button class="o-btn go" onclick="AssimilisWorld.hrmsSavePayRun('${jsStr(obj.id)}')">Queue Pay Run</button></div>
+        <div class="book-list"><b>Expense Claims</b>${exps.slice().reverse().map((c) => `<div class="proj-card">
+          <span><b>${escHtml(c.employee_name)}</b> · ${escHtml(c.category)} · $${escHtml(Number(c.amount || 0).toFixed(2))} <span class="biz-badge ${c.status === 'approved' ? 'ok' : c.status === 'rejected' ? 'bad' : 'warn'}">${escHtml(c.status)}</span></span>
+          ${c.status === 'pending' ? `<span><button class="o-btn go" onclick="AssimilisWorld.hrmsDecideExpense('${jsStr(obj.id)}','${jsStr(c.id)}','approved')">Owner Approve</button>
+          <button class="o-btn" onclick="AssimilisWorld.hrmsDecideExpense('${jsStr(obj.id)}','${jsStr(c.id)}','rejected')">Reject</button></span>` : ''}</div>`).join('') || '<div class="o-muted">No expense claims yet.</div>'}</div>
+        <div class="book-list"><b>Pay Runs</b>${runs.slice().reverse().map((p) => `<div class="proj-card">
+          <span><b>${escHtml(p.period_label)}</b> · $${escHtml(Number(p.gross_total || 0).toFixed(2))} <span class="biz-badge ${p.status === 'approved' ? 'ok' : 'warn'}">${escHtml(p.status)}</span></span>
+          ${p.status === 'pending_owner_approval' ? `<button class="o-btn go" onclick="AssimilisWorld.hrmsApprovePayRun('${jsStr(obj.id)}','${jsStr(p.id)}')">Owner Approve</button>` : ''}</div>`).join('') || '<div class="o-muted">No pay runs queued.</div>'}</div>`;
+    } else {
+      body = `<div class="book-row">
+        <input class="o-input" id="hrms-jtitle-${escHtml(obj.id)}" placeholder="Open role title">
+        <input class="o-input" id="hrms-jdept-${escHtml(obj.id)}" placeholder="Department">
+        <button class="o-btn go" onclick="AssimilisWorld.hrmsSaveOpening('${jsStr(obj.id)}')">Post Opening</button></div>
+        <div class="book-list">${jobs.map((j) => `<div class="proj-card"><span><b>${escHtml(j.title)}</b> · ${escHtml(j.department)}</span><span class="biz-badge ok">${escHtml(j.status)} (${escHtml(String(j.openings_count || 1))})</span></div>`).join('') || '<div class="o-muted">No open roles yet.</div>'}</div>`;
+    }
+    return `<div class="hrms-shell">${launchBar}${hrmsSnap.error ? `<div class="plug-err">${escHtml(hrmsSnap.error)}</div>` : ''}${kpis}${tabsHtml}${body}</div>`;
+  }
+  PLUG_NATIVE.hrms = {
+    html: hrmsCardHtml,
+    report: (obj) => (obj && obj.plugOutput) || hrmsSummaryText(),
+    mount: (obj) => hrmsLoad(false).then(() => {
+      obj.plugOutput = hrmsSummaryText();
       refreshObjectBody(obj.id);
     }),
   };
@@ -30425,6 +30687,152 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const o = getObject(objId); if (!o) return;
       if (patch && patch.dashId) o.spDashId = patch.dashId;
       spLoad(false).then(() => { spRedrawAll(); saveWorld(); });
+    },
+    plugUpstreamToggle(objId, open) {
+      const o = getObject(objId); if (!o) return;
+      o.plugUpstreamOpen = open === undefined ? !o.plugUpstreamOpen : !!open;
+      refreshObjectBody(objId);
+      saveWorld();
+    },
+    async projUpstreamSync(objId) {
+      const o = getObject(objId); if (!o) return;
+      try {
+        const res = await assimilisApi('/api/world/projects', { op: 'upstream_sync' });
+        await projLoad(true);
+        refreshObjectBody(objId);
+        toast(`OpenProject synced (+${res.synced_projects || 0} projects)`);
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    // ERPNext · assimilated
+    erpTab(objId, tab) {
+      const o = getObject(objId); if (!o || !ERP_TABS.some(([x]) => x === tab)) return;
+      o.erpTab = tab; refreshObjectBody(objId); saveWorld();
+    },
+    async erpSync(objId) {
+      try {
+        const st = await assimilisApi('/api/world/erp', { op: 'upstream_status' });
+        if (st && st.configured) await assimilisApi('/api/world/erp', { op: 'upstream_sync' });
+        await erpLoad(true);
+        erpRedrawAll(); saveWorld();
+        toast(st && st.reachable ? 'ERPNext synced from live upstream' : 'ERPNext local bridge refreshed');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async erpSaveInvoice(objId) {
+      try {
+        const res = await assimilisApi('/api/world/erp', { op: 'invoice_save', invoice: { customer: erpVal(objId, 'icust'), amount: erpVal(objId, 'iamt'), currency: erpVal(objId, 'icur') || 'USD' } });
+        erpSnap = res.state; erpRedrawAll(); saveWorld(); toast('Sales invoice created');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async erpMarkPaid(objId, invId) {
+      try {
+        const res = await assimilisApi('/api/world/erp', { op: 'invoice_mark_paid', id: invId });
+        erpSnap = res.state; erpRedrawAll(); saveWorld(); toast('Invoice marked paid & GL posted');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async erpRequestPurchase(objId) {
+      try {
+        const res = await assimilisApi('/api/world/erp', { op: 'purchase_request', provider: erpVal(objId, 'pprov') || 'erpnext_po', vendor: erpVal(objId, 'pvend'), title: erpVal(objId, 'ptitle'), amount: erpVal(objId, 'pamt') });
+        erpSnap = res.state; erpRedrawAll(); saveWorld(); toast('Purchase queued for Owner Approval');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async erpApprovePurchase(objId, reqId, decision) {
+      try {
+        const res = await assimilisApi('/api/world/erp', { op: 'approve_purchase', id: reqId, decision, owner_approved: decision === 'approve' });
+        erpSnap = res.state; erpRedrawAll(); saveWorld(); toast(decision === 'approve' ? 'Purchase approved & PO created' : 'Purchase rejected');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async erpSaveItem(objId) {
+      try {
+        const res = await assimilisApi('/api/world/erp', { op: 'item_save', item: { name: erpVal(objId, 'iname'), qty: erpVal(objId, 'iqty') || 0, valuation_rate: erpVal(objId, 'irate') || 0 } });
+        erpSnap = res.state; erpRedrawAll(); saveWorld(); toast('Stock item saved');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async erpSaveSupplier(objId) {
+      try {
+        const res = await assimilisApi('/api/world/erp', { op: 'supplier_save', supplier: { name: erpVal(objId, 'sname'), email: erpVal(objId, 'semail') } });
+        erpSnap = res.state; erpRedrawAll(); saveWorld(); toast('Supplier saved');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async erpExportCsv(objId, kind) {
+      try {
+        const r = await assimilisApi('/api/world/erp', { op: 'export_csv', kind: kind || 'invoices' });
+        if (!r || typeof r.csv !== 'string') return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv' }));
+        a.download = 'assimilis-erp-' + (kind || 'invoices') + '.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    // Frappe HRMS · assimilated
+    hrmsTab(objId, tab) {
+      const o = getObject(objId); if (!o || !HRMS_TABS.some(([x]) => x === tab)) return;
+      o.hrmsTab = tab; refreshObjectBody(objId); saveWorld();
+    },
+    async hrmsSync(objId) {
+      try {
+        const st = await assimilisApi('/api/world/hrms', { op: 'upstream_status' });
+        if (st && st.configured) await assimilisApi('/api/world/hrms', { op: 'upstream_sync' });
+        await hrmsLoad(true);
+        hrmsRedrawAll(); saveWorld();
+        toast(st && st.reachable ? 'Frappe HRMS synced from live upstream' : 'Frappe HRMS local bridge refreshed');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsSaveEmployee(objId) {
+      try {
+        const res = await assimilisApi('/api/world/hrms', { op: 'employee_save', employee: { name: hrmsVal(objId, 'ename'), role: hrmsVal(objId, 'erole') || 'Team Member', department: hrmsVal(objId, 'edept') || 'Operations' } });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Employee saved');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsMarkAttendance(objId) {
+      try {
+        const name = hrmsVal(objId, 'lemp');
+        if (!name) return toast('Enter employee name first');
+        const res = await assimilisApi('/api/world/hrms', { op: 'attendance_mark', employee_name: name, status: 'present' });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Attendance checked in');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsSaveLeave(objId) {
+      try {
+        const res = await assimilisApi('/api/world/hrms', { op: 'leave_save', leave: { employee_name: hrmsVal(objId, 'lemp'), leave_type: hrmsVal(objId, 'ltype') || 'Annual Leave', from_date: hrmsVal(objId, 'lfrom') } });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Leave request logged');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsDecideLeave(objId, leaveId, decision) {
+      try {
+        const res = await assimilisApi('/api/world/hrms', { op: 'leave_decide', id: leaveId, decision });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Leave request ' + decision);
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsSaveExpense(objId) {
+      try {
+        const res = await assimilisApi('/api/world/hrms', { op: 'expense_save', expense: { employee_name: hrmsVal(objId, 'xemp'), category: hrmsVal(objId, 'xcat') || 'Travel & Supplies', amount: hrmsVal(objId, 'xamt') } });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Expense claim submitted for approval');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsDecideExpense(objId, claimId, decision) {
+      try {
+        const res = await assimilisApi('/api/world/hrms', { op: 'expense_decide', id: claimId, decision, owner_approved: decision === 'approved' });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Expense claim ' + decision);
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsSavePayRun(objId) {
+      try {
+        const res = await assimilisApi('/api/world/hrms', { op: 'pay_run_save', pay_run: { period_label: hrmsVal(objId, 'prlabel'), gross_total: hrmsVal(objId, 'prgross') } });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Pay run queued for Owner Approval');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsApprovePayRun(objId, runId) {
+      try {
+        const res = await assimilisApi('/api/world/hrms', { op: 'pay_run_approve', id: runId, owner_approved: true });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Pay run owner-approved');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async hrmsSaveOpening(objId) {
+      try {
+        const res = await assimilisApi('/api/world/hrms', { op: 'opening_save', opening: { title: hrmsVal(objId, 'jtitle'), department: hrmsVal(objId, 'jdept') || 'General' } });
+        hrmsSnap = res.state; hrmsRedrawAll(); saveWorld(); toast('Open role created');
+      } catch (e) { toast(e.message || String(e)); }
     },
     // The voice studio (VoiceStudio · assimilated)
     vsSet(objId, field, v) {

@@ -5006,3 +5006,72 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 }
 
 /* All Agents in One (Bot HQ, MIT) styles live in vendor/all-agents-in-one/bothq-scoped.css */
+
+/* One-click upstream GUI launch bar + ERPNext / Frappe HRMS plugin cards */
+.plug-launch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  margin-bottom: 8px;
+}
+.plug-launch-bar .plug-launch-meta {
+  font-size: 11.5px;
+  color: var(--aw-muted, #9fb0c8);
+}
+.plug-launch-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.erp-shell, .hrms-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+.biz-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+}
+.biz-kpi-tile {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+.biz-kpi-tile b {
+  display: block;
+  font-size: 14px;
+  color: var(--aw-text, #eef4ff);
+}
+.biz-kpi-tile span {
+  font-size: 11px;
+  color: var(--aw-muted, #9fb0c8);
+}
+.biz-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 6px;
+}
+.biz-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.biz-badge.ok { color: #34d399; border-color: rgba(52, 211, 153, 0.45); background: rgba(16, 185, 129, 0.14); }
+.biz-badge.warn { color: #fbbf24; border-color: rgba(251, 191, 36, 0.45); background: rgba(245, 158, 11, 0.14); }
+.biz-badge.bad { color: #f87171; border-color: rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.14); }
+

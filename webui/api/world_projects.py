@@ -610,6 +610,42 @@ def handle(body) -> tuple[dict, int]:
             return state(), 200
         if op == "export":
             return {"csv": export_csv(_read(), body.get("project") or None)}, 200
+        if op in ("upstream_status", "upstream_sync"):
+            import base64
+            import urllib.error
+            import urllib.parse
+            import urllib.request
+            base = str(os.environ.get("OPENPROJECT_URL") or "").strip().rstrip("/")
+            key = str(os.environ.get("OPENPROJECT_API_KEY") or "").strip()
+            parts = urllib.parse.urlsplit(base) if base else None
+            valid_url = bool(parts and parts.scheme in ("http", "https") and parts.hostname and not (parts.username or parts.password))
+            if not (valid_url and key):
+                if op == "upstream_sync":
+                    raise ProjectError("Set OPENPROJECT_URL and OPENPROJECT_API_KEY to sync from OpenProject")
+                return {"configured": False, "reachable": False, "proxy_gui": "/openproject/"}, 200
+            tok = base64.b64encode(("apikey:" + key).encode("utf-8")).decode("ascii")
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                req = urllib.request.Request(base + "/api/v3/projects", headers={"Authorization": "Basic " + tok, "Accept": "application/json"})
+                with opener.open(req, timeout=4.0) as resp:
+                    payload = json.loads(resp.read(512 * 1024).decode("utf-8"))
+                elems = ((payload.get("_embedded") or {}).get("elements") or [])
+                if op == "upstream_status":
+                    return {"configured": True, "reachable": True, "host": parts.netloc, "projects": len(elems), "proxy_gui": "/openproject/"}, 200
+                added = 0
+                with _lock:
+                    db = _read()
+                    for row in elems[:50]:
+                        pid = "prj-op-" + str(row.get("id") or "")
+                        if pid and not any(x["id"] == pid for x in db["projects"]):
+                            db["projects"].append({"id": pid, "name": _text(row.get("name"), 120), "working_days": ["mon", "tue", "wed", "thu", "fri"], "days_off": []})
+                            added += 1
+                    _write(db)
+                return {"ok": True, "synced_projects": added, "state": state()}, 200
+            except (urllib.error.URLError, urllib.error.HTTPError, OSError, ValueError) as exc:
+                if op == "upstream_sync":
+                    raise ProjectError(f"OpenProject upstream sync failed: {exc}") from None
+                return {"configured": True, "reachable": False, "host": parts.netloc, "error": str(exc), "proxy_gui": "/openproject/"}, 200
         with _lock:
             db = _read()
             extra = {}

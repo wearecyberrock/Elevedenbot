@@ -68,7 +68,7 @@
       "tagline": "Tasks, projects, boards, Gantt charts and time tracking",
       "does": ["Gantt charts with links and the critical path", "Sprints, backlog and burndown", "Time against a budget"],
       "glyph": "board", "color": "#e0a43a", "native": "projects",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:8080" },
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "proxy_path": "/openproject/", "default_local": "http://127.0.0.1:8080", "hint": "Pre-wired Docker Compose plugin via /openproject/ (or http://127.0.0.1:8080)" },
       "licence_note": "OpenProject is GPL-3.0, so none of its code is in Assimilis. Its Assimilis version (work packages, Gantt with links and the critical path, sprints, roadmap, time and budget) is our own code; boards across projects, reports, wikis, forums and its own sign-in are in the original."
     },
     {
@@ -106,6 +106,24 @@
       "glyph": "chart", "color": "#2893B3",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../superset", "hint": "Opens standalone Apache Superset window (/superset)" },
       "licence_note": "Assimilated from apache/superset (Apache-2.0, Copyright 2016-2024 The Apache Software Foundation; NOTICE.md) with its AntD-v6 theme tokens, GlobalStyles, 18 categorical + 55 sequential palettes, number/currency/time formatters, SQL keywords, SVG branding, canvas card, standalone /superset GUI, and local SQLite analytics engine."
+    },
+    {
+      "id": "erpnext", "software": "ERPNext", "name": "ERPNext · assimilated", "repo": "https://github.com/frappe/erpnext",
+      "licence": "GPL-3.0", "comes_in": "plugin", "replaces": "Odoo / QuickBooks / SAP", "runs": "either", "native": "erp",
+      "tagline": "Accounting, Invoices, Inventory & Purchase Orders — one-click Open to full upstream GUI",
+      "does": ["General Ledger, Sales Invoices, Suppliers & Stock Inventory", "Purchase Order & Composio / Stripe / Browser Buying queue gated by Owner Approval", "Optional ERPNext REST bridge + instant Open Full GUI (/erpnext/)"],
+      "glyph": "layers", "color": "#0089FF",
+      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/app", "proxy_path": "/erpnext/", "default_local": "http://127.0.0.1:8000", "hint": "Pre-wired Docker Compose plugin via /erpnext/ (or http://127.0.0.1:8000)" },
+      "licence_note": "ERPNext is GPL-3.0, so none of its code is copied into base Assimilis. It runs as an isolated detachable Docker/HTTP plugin at /erpnext/ with an Assimilis-authored accounting/inventory/approval bridge."
+    },
+    {
+      "id": "frappe-hrms", "software": "Frappe HRMS", "name": "Frappe HRMS · assimilated", "repo": "https://github.com/frappe/hrms",
+      "licence": "GPL-3.0", "comes_in": "plugin", "replaces": "BambooHR / Rippling", "runs": "either", "native": "hrms",
+      "tagline": "Team Directory, Attendance, Leave, Expenses & Hiring — one-click Open to full upstream GUI",
+      "does": ["Employee directory, attendance check-ins & leave approvals", "Expense claims & pay run schedules gated by Owner Approval", "Open roles & Frappe HRMS REST bridge + instant Open Full GUI (/hrms/)"],
+      "glyph": "user", "color": "#10B981",
+      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/hrms", "proxy_path": "/hrms/", "default_local": "http://127.0.0.1:8000", "hint": "Pre-wired Docker Compose plugin via /hrms/ (shares Frappe bench at http://127.0.0.1:8000)" },
+      "licence_note": "Frappe HRMS is GPL-3.0, so none of its code is copied into base Assimilis. It runs as an isolated detachable Docker/HTTP plugin at /hrms/ with an Assimilis-authored team/attendance/leave/expense bridge."
     },
     {
       "id": "open-notebook", "software": "Open Notebook", "name": "Open Notebook · assimilated", "repo": "https://github.com/lfnovo/open-notebook",

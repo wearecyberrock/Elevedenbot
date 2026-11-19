@@ -18783,6 +18783,18 @@ def handle_post(handler, parsed) -> bool:
         except world_superset.SupersetError as exc:
             return j(handler, {"error": str(exc)}, status=400)
 
+    if parsed.path == "/api/world/erp":
+        # ERPNext bridge & Accounting/PO/Inventory/Approval queue (GPL-3.0 isolated plugin bridge + live fallback).
+        from api import world_erp
+        payload, status = world_erp.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/hrms":
+        # Frappe HRMS bridge & People/Attendance/Leave/Expenses/Hiring (GPL-3.0 isolated plugin bridge + live fallback).
+        from api import world_hrms
+        payload, status = world_hrms.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/studio":
         # The studio (Open Higgsfield · assimilated): images and videos through the agent's own generation backends.
         from api import world_studio

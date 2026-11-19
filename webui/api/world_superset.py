@@ -519,6 +519,55 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
     )
     synced["assimilis_business_records"] = len(rec_rows)
 
+    # 7. ERPNext Bridge (Invoices, Purchase Orders, Inventory, Owner-Gated Purchase Requests)
+    erp_inv_rows: list[tuple[Any, ...]] = []
+    erp_po_rows: list[tuple[Any, ...]] = []
+    erp_item_rows: list[tuple[Any, ...]] = []
+    erp_req_rows: list[tuple[Any, ...]] = []
+    try:
+        from api import world_erp
+        edb = world_erp._read()  # noqa: SLF001
+        for x in edb.get("sales_invoices", []):
+            erp_inv_rows.append((str(x.get("id") or ""), str(x.get("customer") or ""), float(x.get("amount") or 0), str(x.get("currency") or "USD"), str(x.get("status") or ""), str(x.get("due_date") or "")))
+        for x in edb.get("purchase_orders", []):
+            erp_po_rows.append((str(x.get("id") or ""), str(x.get("supplier") or ""), str(x.get("item") or ""), float(x.get("qty") or 0), float(x.get("total_cost") or 0), str(x.get("currency") or "USD"), str(x.get("status") or "")))
+        for x in edb.get("items", []):
+            erp_item_rows.append((str(x.get("id") or ""), str(x.get("sku") or ""), str(x.get("name") or ""), float(x.get("qty") or 0), float(x.get("valuation_rate") or 0), str(x.get("warehouse") or "")))
+        for x in edb.get("purchase_requests", []):
+            erp_req_rows.append((str(x.get("id") or ""), str(x.get("provider") or ""), str(x.get("vendor") or ""), str(x.get("title") or ""), float(x.get("amount") or 0), str(x.get("status") or "")))
+    except Exception:
+        pass
+    _replace_table(conn, "erp_invoices", [("id", "TEXT"), ("customer", "TEXT"), ("amount", "REAL"), ("currency", "TEXT"), ("status", "TEXT"), ("due_date", "TEXT")], erp_inv_rows)
+    _replace_table(conn, "erp_purchase_orders", [("id", "TEXT"), ("supplier", "TEXT"), ("item", "TEXT"), ("qty", "REAL"), ("total_cost", "REAL"), ("currency", "TEXT"), ("status", "TEXT")], erp_po_rows)
+    _replace_table(conn, "erp_inventory", [("id", "TEXT"), ("sku", "TEXT"), ("name", "TEXT"), ("qty", "REAL"), ("valuation_rate", "REAL"), ("warehouse", "TEXT")], erp_item_rows)
+    _replace_table(conn, "erp_purchase_requests", [("id", "TEXT"), ("provider", "TEXT"), ("vendor", "TEXT"), ("title", "TEXT"), ("amount", "REAL"), ("status", "TEXT")], erp_req_rows)
+    synced["erp_invoices"] = len(erp_inv_rows)
+    synced["erp_purchase_orders"] = len(erp_po_rows)
+    synced["erp_inventory"] = len(erp_item_rows)
+    synced["erp_purchase_requests"] = len(erp_req_rows)
+
+    # 8. Frappe HRMS Bridge (Employees, Expenses, Leave Requests)
+    hr_emp_rows: list[tuple[Any, ...]] = []
+    hr_exp_rows: list[tuple[Any, ...]] = []
+    hr_lve_rows: list[tuple[Any, ...]] = []
+    try:
+        from api import world_hrms
+        hdb = world_hrms._read()  # noqa: SLF001
+        for x in hdb.get("employees", []):
+            hr_emp_rows.append((str(x.get("id") or ""), str(x.get("name") or ""), str(x.get("role") or ""), str(x.get("department") or ""), str(x.get("status") or "")))
+        for x in hdb.get("expense_claims", []):
+            hr_exp_rows.append((str(x.get("id") or ""), str(x.get("employee_name") or ""), str(x.get("category") or ""), float(x.get("amount") or 0), str(x.get("currency") or "USD"), str(x.get("status") or "")))
+        for x in hdb.get("leave_requests", []):
+            hr_lve_rows.append((str(x.get("id") or ""), str(x.get("employee_name") or ""), str(x.get("leave_type") or ""), str(x.get("from_date") or ""), str(x.get("to_date") or ""), str(x.get("status") or "")))
+    except Exception:
+        pass
+    _replace_table(conn, "hrms_employees", [("id", "TEXT"), ("name", "TEXT"), ("role", "TEXT"), ("department", "TEXT"), ("status", "TEXT")], hr_emp_rows)
+    _replace_table(conn, "hrms_expense_claims", [("id", "TEXT"), ("employee_name", "TEXT"), ("category", "TEXT"), ("amount", "REAL"), ("currency", "TEXT"), ("status", "TEXT")], hr_exp_rows)
+    _replace_table(conn, "hrms_leave_requests", [("id", "TEXT"), ("employee_name", "TEXT"), ("leave_type", "TEXT"), ("from_date", "TEXT"), ("to_date", "TEXT"), ("status", "TEXT")], hr_lve_rows)
+    synced["hrms_employees"] = len(hr_emp_rows)
+    synced["hrms_expense_claims"] = len(hr_exp_rows)
+    synced["hrms_leave_requests"] = len(hr_lve_rows)
+
     conn.commit()
     return synced
 
