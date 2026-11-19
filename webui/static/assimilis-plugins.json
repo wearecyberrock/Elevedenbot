@@ -99,6 +99,15 @@
       "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). So Cap's own code never comes in. Until you type the address of your own Cap, the card is the Assimilis recorder: our own code, written fresh from the idea."
     },
     {
+      "id": "superset", "software": "Apache Superset", "name": "Apache Superset · assimilated", "repo": "https://github.com/apache/superset",
+      "licence": "Apache-2.0", "comes_in": "code", "replaces": "Tableau / Looker", "runs": "either", "native": "superset",
+      "tagline": "Live BI Dashboards, Explore Chart Builder & SQL Lab synced across Assimilis",
+      "does": ["Live SQLite analytics auto-synced to Sales, Expenses, Chatwoot, OpenSEO, Projects & AI Spend", "Interactive Dashboards & Chart Builder with 18 Superset categorical palettes", "SQL Lab read-only query workbench, CSV upload/export & Hermes BI AI"],
+      "glyph": "chart", "color": "#2893B3",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../superset", "hint": "Opens standalone Apache Superset window (/superset)" },
+      "licence_note": "Assimilated from apache/superset (Apache-2.0, Copyright 2016-2024 The Apache Software Foundation; NOTICE.md) with its AntD-v6 theme tokens, GlobalStyles, 18 categorical + 55 sequential palettes, number/currency/time formatters, SQL keywords, SVG branding, canvas card, standalone /superset GUI, and local SQLite analytics engine."
+    },
+    {
       "id": "open-notebook", "software": "Open Notebook", "name": "Open Notebook · assimilated", "repo": "https://github.com/lfnovo/open-notebook",
       "licence": "MIT", "comes_in": "code", "replaces": "NotebookLM", "runs": "either",
       "tagline": "Research notebooks: sources, notes, chat, ask and podcast transcripts",

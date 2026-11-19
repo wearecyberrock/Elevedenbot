@@ -13841,6 +13841,175 @@
       .then(() => refreshObjectBody(obj.id))
   };
 
+  // ==========================================================================
+  // Apache Superset (Apache Superset · assimilated, apache/superset, Apache-2.0)
+  // Authentic AntD-v6 tokens & 18 categorical palettes (vendor/superset/superset-scoped.css, window.SupersetUI),
+  // live SQLite BI engine (/api/world/superset), Embed & Full GUI ↗ (/superset) + BroadcastChannel live sync.
+  // ==========================================================================
+  const SP_TABS = [['dash', 'Dashboards'], ['sql', 'SQL Lab'], ['datasets', 'Datasets']];
+  let spSnap = null, spReady = null;
+  const spUiMap = new Map();
+  const SP_CHAN = typeof BroadcastChannel === 'function'
+    ? (() => { try { const ch = new BroadcastChannel('assimilis-superset'); if (typeof ch.unref === 'function') ch.unref(); return ch; } catch (_) { return null; } })()
+    : null;
+
+  function spLib() { return (typeof window !== 'undefined' && window.SupersetUI) || {}; }
+  function spUi(objId) {
+    let st = spUiMap.get(objId);
+    if (!st) {
+      st = {
+        embed: false,
+        sqlText: 'SELECT status, priority, COUNT(*) AS threads\nFROM chatwoot_conversations\nGROUP BY status, priority\nORDER BY threads DESC;',
+        sqlResult: null,
+        sqlError: '',
+      };
+      spUiMap.set(objId, st);
+    }
+    return st;
+  }
+  function spFullGuiUrl(objId, tab) {
+    const base = typeof apiRoot === 'function' ? apiRoot() : '/';
+    const q = ['obj=' + encodeURIComponent(objId || '')];
+    if (tab) q.push('tab=' + encodeURIComponent(tab));
+    return base + 'superset?' + q.join('&');
+  }
+  function spSummaryText() {
+    if (!spSnap) return 'Apache Superset: syncing SQLite BI stores…';
+    if (spSnap.error) return 'Apache Superset error: ' + spSnap.error;
+    const tbs = spSnap.tables || [];
+    const totalRows = tbs.reduce((n, t) => n + (Number(t.row_count) || 0), 0);
+    return `Apache Superset: ${tbs.length} SQLite tables (${totalRows} rows), ${(spSnap.charts || []).length} charts, ${(spSnap.dashboards || []).length} dashboards.`;
+  }
+  function spBroadcast(objId, patch) {
+    if (!SP_CHAN) return;
+    try { SP_CHAN.postMessage(Object.assign({ source: 'canvas', objId: objId || '', refresh: true }, patch || {})); } catch (_) {}
+  }
+  function spLoad(force) {
+    if (!spReady || force) {
+      spReady = assimilisApi('/api/world/superset', { op: force ? 'refresh_sources' : 'state' })
+        .then((snap) => { spSnap = snap; return snap; })
+        .catch((e) => { spSnap = { error: e.message || String(e), tables: [], charts: [], dashboards: [], chart_results: {} }; return spSnap; });
+    }
+    return spReady;
+  }
+  function spRedrawAll() {
+    state.objects.filter((o) => o && o.type === 'plugin' && o.pluginId === 'superset').forEach((o) => {
+      o.plugOutput = spSummaryText();
+      refreshObjectBody(o.id);
+      if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(o.id);
+    });
+  }
+  if (SP_CHAN) {
+    SP_CHAN.onmessage = (ev) => {
+      const msg = ev && ev.data;
+      if (!msg || msg.source === 'canvas') return;
+      if (msg.refresh) {
+        spLoad(false).then(() => { spRedrawAll(); saveWorld(); });
+      }
+    };
+  }
+  function spDashHtml(obj, full) {
+    const lib = spLib();
+    const dash = ((spSnap && spSnap.dashboards) || []).find((d) => d.id === obj.spDashId) || ((spSnap && spSnap.dashboards) || [])[0];
+    const scheme = obj.spScheme || (dash && dash.color_scheme) || 'supersetColors';
+    const charts = ((spSnap && spSnap.charts) || []).filter((c) => !dash || !c.dashboard_id || c.dashboard_id === dash.id);
+    const results = (spSnap && spSnap.chart_results) || {};
+    const schemeOpts = (lib.CATEGORICAL_SCHEMES || [{ id: 'supersetColors', label: 'Superset Colors' }]).map((s) =>
+      `<option value="${jsStr(s.id)}"${s.id === scheme ? ' selected' : ''}>${escHtml(s.label || s.id)}</option>`).join('');
+    const maxCards = full ? charts.length : 6;
+    return `<div class="superset-toolbar" style="padding:8px 10px">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="superset-tag superset-tag--success">Live SQLite</span>
+          <span class="superset-tag superset-tag--primary">${(spSnap.tables || []).length} tables</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <select class="superset-select" aria-label="Color palette" onchange="AssimilisWorld.spSetScheme('${jsStr(obj.id)}',this.value)">${schemeOpts}</select>
+          <button type="button" class="superset-btn superset-btn--secondary superset-btn--sm" onclick="AssimilisWorld.spSync('${jsStr(obj.id)}')">↻ Sync</button>
+        </div>
+      </div>
+      <div class="superset-dashboard-grid" style="padding:10px;gap:10px">
+        ${charts.slice(0, maxCards).map((c) => {
+          const rows = (results[c.id] && results[c.id].rows) || [];
+          const spec = Object.assign({}, c, { color_scheme: scheme });
+          const span = c.viz_type === 'big_number' ? 'grid-column:span 6;min-height:110px' : 'grid-column:span 12;min-height:190px';
+          return `<div class="chart-card" style="${full ? '' : span}">
+            <div class="chart-card-header" style="padding:6px 10px"><h4 class="chart-card-title">${escHtml(c.title)}</h4><span class="superset-muted">${escHtml(c.table)}</span></div>
+            <div class="chart-card-body" style="padding:8px 10px">${lib.renderChartSvg ? lib.renderChartSvg(spec, rows) : escHtml(JSON.stringify(rows.slice(0, 3)))}</div>
+          </div>`;
+        }).join('') || '<div class="superset-panel" style="grid-column:span 12">No charts configured yet.</div>'}
+      </div>`;
+  }
+  function spSqlHtml(obj) {
+    const ui = spUi(obj.id);
+    const res = ui.sqlResult;
+    const tableHtml = (res && res.columns && res.columns.length)
+      ? `<div class="superset-table-wrap" style="max-height:190px"><table class="superset-table"><thead><tr>${res.columns.map((c) => `<th>${escHtml(c)}</th>`).join('')}</tr></thead><tbody>${res.rows.slice(0, 20).map((r) => `<tr>${res.columns.map((c) => `<td>${escHtml(r[c] == null ? '' : r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      : '';
+    return `<div style="padding:10px;display:flex;flex-direction:column;gap:8px">
+      <textarea class="superset-textarea" rows="3" aria-label="SQL query" oninput="AssimilisWorld.spSetSql('${jsStr(obj.id)}',this.value)">${escHtml(ui.sqlText)}</textarea>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span class="superset-muted">Read-only SELECT / WITH / EXPLAIN across Assimilis tables</span>
+        <button type="button" class="superset-btn superset-btn--primary superset-btn--sm" onclick="AssimilisWorld.spRunSql('${jsStr(obj.id)}')">▶ Run Query</button>
+      </div>
+      ${ui.sqlError ? `<div class="superset-error">${escHtml(ui.sqlError)}</div>` : ''}
+      ${res ? `<div class="superset-muted">${res.rowcount} rows · ${res.elapsed_ms} ms</div>${tableHtml}` : ''}
+    </div>`;
+  }
+  function spDatasetsHtml(obj) {
+    const tables = (spSnap && spSnap.tables) || [];
+    const customSet = new Set((spSnap && spSnap.custom_tables) || []);
+    return `<div style="padding:10px"><div class="superset-table-wrap" style="max-height:260px"><table class="superset-table">
+      <thead><tr><th>Table</th><th>Rows</th><th>Source</th><th>Inspect</th></tr></thead>
+      <tbody>${tables.map((t) => `<tr><td><strong>${escHtml(t.name)}</strong></td><td>${t.row_count}</td><td><span class="superset-tag ${customSet.has(t.name) ? 'superset-tag--info' : 'superset-tag--success'}">${customSet.has(t.name) ? 'CSV' : 'Live Sync'}</span></td><td><button type="button" class="superset-btn superset-btn--sm" onclick="AssimilisWorld.spRunSql('${jsStr(obj.id)}','SELECT * FROM &quot;${jsStr(t.name)}&quot; LIMIT 20;')">Query</button></td></tr>`).join('')}</tbody>
+    </table></div></div>`;
+  }
+  function spCardHtml(obj, spec, full) {
+    const ui = spUi(obj.id);
+    const lib = spLib();
+    const effTheme = (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') ? 'dark' : 'light';
+    const fullHref = spFullGuiUrl(obj.id);
+    const logo = effTheme === 'dark' && lib.LOGO_DARK_SVG ? lib.LOGO_DARK_SVG : (lib.LOGO_SVG || '<strong>Apache Superset</strong>');
+    if (ui.embed) {
+      return `<div class="superset-app" data-theme="${effTheme}">
+        <div class="superset-header" style="height:44px;padding:0 12px">
+          <div class="superset-brand">${logo}</div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button type="button" class="superset-btn superset-btn--primary superset-btn--sm" onclick="AssimilisWorld.spToggleEmbed('${jsStr(obj.id)}')">Canvas View</button>
+            <a class="superset-btn superset-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
+          </div>
+        </div>
+        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="Apache Superset" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
+      </div>`;
+    }
+    if (!spSnap) return `<div class="superset-app" data-theme="${effTheme}"><div class="superset-workspace"><div class="superset-muted">Syncing Assimilis BI tables…</div></div></div>`;
+    if (spSnap.error) return `<div class="superset-app" data-theme="${effTheme}"><div class="superset-workspace"><div class="superset-error">${escHtml(spSnap.error)}</div></div></div>`;
+    const tab = SP_TABS.some(([t]) => t === obj.spTab) ? obj.spTab : 'dash';
+    const bodyHtml = tab === 'sql' ? spSqlHtml(obj) : tab === 'datasets' ? spDatasetsHtml(obj) : spDashHtml(obj, full);
+    return `<div class="superset-app" data-theme="${effTheme}">
+      <div class="superset-header" style="height:44px;padding:0 12px">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <div class="superset-brand" style="max-width:110px">${logo}</div>
+          <nav class="superset-nav-tabs" role="tablist">
+            ${SP_TABS.map(([t, lbl]) => `<button type="button" class="superset-tab-btn${t === tab ? ' is-active' : ''}" role="tab" aria-selected="${t === tab}" style="height:28px;padding:0 9px;font-size:12px" onclick="AssimilisWorld.spTab('${jsStr(obj.id)}','${jsStr(t)}')">${escHtml(lbl)}</button>`).join('')}
+          </nav>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button type="button" class="superset-btn superset-btn--sm" onclick="AssimilisWorld.spToggleEmbed('${jsStr(obj.id)}')">Embed</button>
+          <a class="superset-btn superset-btn--primary superset-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
+        </div>
+      </div>
+      ${bodyHtml}
+    </div>`;
+  }
+  PLUG_NATIVE.superset = {
+    html: spCardHtml,
+    report: (obj) => (obj && obj.plugOutput) || spSummaryText(),
+    mount: (obj) => spLoad(false).then(() => {
+      obj.plugOutput = spSummaryText();
+      refreshObjectBody(obj.id);
+    }),
+  };
+
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   // The original's own screen in the full view. It is this site's own page behind the owner gate (not the plugin
@@ -30200,6 +30369,62 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(objId);
       refreshObjectBody(objId);
       saveWorld();
+    },
+    // Apache Superset · assimilated
+    spTab(objId, tab) {
+      const o = getObject(objId); if (!o || !SP_TABS.some(([x]) => x === tab)) return;
+      o.spTab = tab;
+      refreshObjectBody(objId);
+      saveWorld();
+    },
+    spToggleEmbed(objId) {
+      const o = getObject(objId); if (!o) return;
+      const ui = spUi(objId);
+      ui.embed = !ui.embed;
+      refreshObjectBody(objId);
+    },
+    spSetScheme(objId, scheme) {
+      const o = getObject(objId); if (!o) return;
+      o.spScheme = String(scheme || 'supersetColors');
+      refreshObjectBody(objId);
+      saveWorld();
+    },
+    spSetSql(objId, sql) {
+      if (!getObject(objId)) return;
+      spUi(objId).sqlText = String(sql || '');
+    },
+    async spRunSql(objId, customSql) {
+      const o = getObject(objId); if (!o) return;
+      const ui = spUi(objId);
+      const sql = customSql !== undefined ? String(customSql) : String(ui.sqlText || '');
+      ui.sqlText = sql;
+      ui.sqlError = '';
+      o.spTab = 'sql';
+      refreshObjectBody(objId);
+      try {
+        const res = await assimilisApi('/api/world/superset', { op: 'sql_run', sql, limit: 100 });
+        ui.sqlResult = res;
+        o.plugOutput = `SQL Lab: ${res.rowcount} rows in ${res.elapsed_ms} ms`;
+        if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(objId);
+        saveWorld();
+      } catch (e) {
+        ui.sqlError = e && e.message ? e.message : String(e);
+      }
+      refreshObjectBody(objId);
+    },
+    async spSync(objId) {
+      const o = getObject(objId); if (!o) return;
+      await spLoad(true);
+      o.plugOutput = spSummaryText();
+      spBroadcast(objId, { refresh: true });
+      spRedrawAll();
+      saveWorld();
+      toast('Superset SQLite stores synced');
+    },
+    supersetSync(objId, patch) {
+      const o = getObject(objId); if (!o) return;
+      if (patch && patch.dashId) o.spDashId = patch.dashId;
+      spLoad(false).then(() => { spRedrawAll(); saveWorld(); });
     },
     // The voice studio (VoiceStudio · assimilated)
     vsSet(objId, field, v) {

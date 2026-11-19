@@ -1,0 +1,30 @@
+{
+ "repo": "https://github.com/apache/superset",
+ "commit": "530dfdce858de3431ebf0b63ec882a01f68d09dd",
+ "fetched": "2026-11-18",
+ "licence": "Apache-2.0",
+ "licence_file": "LICENSE.txt (Apache License, Version 2.0) and NOTICE (Copyright 2016-2024 The Apache Software Foundation)",
+ "how": "Sparse shallow clone from https://github.com/apache/superset.git at commit 530dfdce858de3431ebf0b63ec882a01f68d09dd, copying Apache-2.0 theme tokens and GlobalStyles (superset-core/src/theme, src/theme), Superset UI color schemes, number/currency/time formatters (superset-ui-core/src/{color,number-format,currency-format,time-format}), SQL Lab constants/keywords/global styles, Dashboard constants/styles, Explore operators/aggregates constants, SVG branding & fallback assets, and backend metric_normalization.py & themes/ unchanged (except omitting oversized PNG duplicates of SVG branding assets).",
+ "files": [
+  "LICENSE.txt",
+  "NOTICE",
+  "README.md",
+  "metric_normalization.py",
+  "themes/*",
+  "superset-frontend/packages/superset-core/src/theme/*",
+  "superset-frontend/packages/superset-ui-core/src/color/*",
+  "superset-frontend/packages/superset-ui-core/src/number-format/*",
+  "superset-frontend/packages/superset-ui-core/src/currency-format/*",
+  "superset-frontend/packages/superset-ui-core/src/time-format/*",
+  "superset-frontend/src/theme/*",
+  "superset-frontend/src/SqlLab/constants.ts",
+  "superset-frontend/src/SqlLab/SqlLabGlobalStyles.tsx",
+  "superset-frontend/src/SqlLab/utils/sqlKeywords.ts",
+  "superset-frontend/src/dashboard/constants.ts",
+  "superset-frontend/src/dashboard/styles.ts",
+  "superset-frontend/src/explore/constants.ts",
+  "superset-frontend/src/assets/branding/*.svg",
+  "superset-frontend/src/assets/images/chart-card-fallback.svg",
+  "superset-frontend/src/assets/images/dashboard-card-fallback.svg"
+ ]
+}
