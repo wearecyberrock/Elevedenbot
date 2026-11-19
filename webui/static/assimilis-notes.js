@@ -23466,7 +23466,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <div class="obj-body" id="body-${obj.id}">
         ${buildObjectBodyHtml(obj)}
       </div>
-      <div class="obj-summary" aria-hidden="true" ondblclick="AssimilisWorld.flyTo('${jsStr(obj.id)}')">${currentLod && currentLod !== 'object' ? summaryHtml(obj) : ''}</div>
+      <div class="obj-summary" data-drag="${obj.id}" aria-hidden="true" ondblclick="AssimilisWorld.flyTo('${jsStr(obj.id)}')">${currentLod && currentLod !== 'object' ? summaryHtml(obj) : ''}</div>
       <div class="obj-edge-r" data-resize="e" data-obj="${obj.id}"></div>
       <div class="obj-edge-b" data-resize="s" data-obj="${obj.id}"></div>
       <div class="obj-resize" data-resize="se" data-obj="${obj.id}" title="Drag to resize"></div>
