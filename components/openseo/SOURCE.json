@@ -1,9 +1,10 @@
 {
   "repo": "https://github.com/duckduckdeploy/openseo",
+  "fork": "https://github.com/wearecyberrock/openseo",
   "commit": "12b525400539f980668d088ff7154236a2376e88",
   "commit_date": "2026-10-31T21:38:46+05:00",
-  "fetched": "2026-11-17",
+  "fetched": "2026-11-18",
   "licence": "MIT",
   "licence_file": "LICENSE (Copyright (c) 2026 OpenSEO contributors)",
-  "how": "git clone, then copied with rsync. Left out: .git, the two .env.example files (this repo ignores .env files), apps/web/public (32 MB of the marketing site's images, with brand logos under their own licence note in apps/web/public/brands/LICENSE.md) and apps/app/public (AI assistant icons under their own licence note in apps/app/public/ai-icons/LICENSE.md). Nothing else was changed."
+  "how": "git clone from wearecyberrock/openseo (identical commit 12b525400539 to duckduckdeploy/openseo). Includes apps/app/public/ai-icons (Lobe Icons MIT, Copyright (c) 2023 LobeHub). Left out: .git, .env.example files, apps/web/public (marketing site images)."
 }

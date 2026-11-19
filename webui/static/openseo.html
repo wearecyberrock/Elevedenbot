@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <script>
+    (function(){
+      var p = location.pathname;
+      var base = location.origin + (p.includes('/static/') ? p.slice(0, p.indexOf('/static/') + 8) : (p.startsWith('/assimilis') ? '/assimilis/static/' : '/static/'));
+      if (!base.endsWith('/')) base += '/';
+      document.write('<base href="' + base + '">');
+    })();
+  </script>
+  <title>OpenSEO — Technical Audit, Page Analyser, Lighthouse &amp; AI Visibility</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.75">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.75">
+  <script>
+    (function(){
+      try {
+        var t = (localStorage.getItem('openseo-theme') || localStorage.getItem('hermes-theme') || 'light').toLowerCase();
+        var effT = t === 'system' ? (window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t;
+        document.documentElement.dataset.theme = effT === 'dark' ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="vendor/openseo/openseo.css?v=0.49.08">
+</head>
+<body>
+  <div id="root"></div>
+  <script src="vendor/openseo/openseo.js?v=0.49.08"></script>
+  <script src="openseo-app.js?v=0.49.08"></script>
+</body>
+</html>

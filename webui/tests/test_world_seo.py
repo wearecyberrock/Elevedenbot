@@ -455,3 +455,61 @@ def test_the_ai_answers_card_and_route():
     catalog = json.loads((root / "static" / "assimilis-plugins.json").read_text(encoding="utf-8"))
     seo = next(p for p in catalog["plugins"] if p["id"] == "open-seo")
     assert "How often AI answers name you" in seo["does"]
+
+
+@needs_node
+def test_openseo_ui_bundle_is_up_to_date_and_authentic():
+    done = subprocess.run([NODE, str(ROOT / "scripts" / "gen_openseo_ui.mjs"), "--check"],
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    vdir = ROOT / "static" / "vendor" / "openseo"
+    raw_css = (vdir / "openseo.css").read_text(encoding="utf-8")
+    scoped_css = (vdir / "openseo-scoped.css").read_text(encoding="utf-8")
+    bundle_js = (vdir / "openseo.js").read_text(encoding="utf-8")
+
+    for tok in ("#f5f2ec", "#2350e6", ".oseo-shell", "@keyframes ob-rise"):
+        assert tok in raw_css, f"missing {tok} in openseo.css"
+    for tok in (".oseo-app", "#f5f2ec", "#2350e6", "@keyframes ob-rise"):
+        assert tok in scoped_css, f"missing {tok} in openseo-scoped.css"
+
+    for icon_name in ("chatgpt", "claude", "deepseek", "gemini", "grok", "metaai", "perplexity"):
+        assert (vdir / "ai-icons" / f"{icon_name}.svg").is_file(), f"missing {icon_name}.svg"
+    assert (ROOT / "static" / "third_party" / "OPENSEO-LICENSE").is_file()
+
+    for sym in ("ISSUE_CATALOG", "ISSUE_CATEGORIES", "TOOLS", "CURATED_MODELS", "LOGO_SVG", "scoreGaugeHtml", "trendStripHtml", "buildFixBriefMd"):
+        assert sym in bundle_js, f"missing {sym} in openseo.js"
+
+
+def test_canvas_and_standalone_openseo_gui_and_sync():
+    routes = (ROOT / "api" / "routes.py").read_text(encoding="utf-8")
+    assert 'if parsed.path in ("/openseo", "/openseo/", "/openseo.html"):' in routes
+    route_slice = routes[routes.index('if parsed.path in ("/openseo"'):routes.index('if parsed.path in ("/uwi"')]
+    assert "_frame_same_origin_preset = True" in route_slice
+    assert "csrfToken" in route_slice
+
+    for needle in (
+        "oseo-app",
+        "scoreGaugeHtml",
+        "Full GUI ↗",
+        "openseo?obj=",
+        "seoToggleEmbed",
+        "seoDownloadExport",
+        "seoSendBrief",
+        "getSeoState",
+        "seoApplySync",
+        "BroadcastChannel('assimilis-openseo')",
+    ):
+        assert needle in JS, f"missing {needle} in assimilis-notes.js"
+
+    app_js = (ROOT / "static" / "openseo-app.js").read_text(encoding="utf-8")
+    for needle in (
+        "oseo-shell",
+        "BroadcastChannel('assimilis-openseo')",
+        "/api/world/seo",
+        "/api/session/new",
+        "/api/chat/start",
+        "sendFixBriefToHermes",
+    ):
+        assert needle in app_js, f"missing {needle} in openseo-app.js"
+

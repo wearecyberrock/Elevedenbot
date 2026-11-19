@@ -2967,28 +2967,8 @@ label.aw-cmd-icon { cursor: pointer; }
 .studio-run-acts .o-btn { font-size: 0.75em; padding: 2px 8px; }
 .studio-own summary { cursor: pointer; font-size: 0.8em; color: var(--muted); }
 .studio-own { display: flex; flex-direction: column; gap: 6px; }
-/* The SEO checks (Open SEO · assimilated): site audit, one page, Lighthouse. Tokens only; no motion of their own. */
-.seo { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.seo-go { display: flex; gap: 8px; flex-wrap: wrap; }
-.seo-go .o-input { flex: 1; min-width: 160px; }
-.seo-result { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.seo-sum { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.seo-scores { display: flex; gap: 8px; flex-wrap: wrap; }
-.seo-health { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 64px;
-  padding: 6px 10px; border-radius: var(--radius-sm, 8px); border: 1px solid var(--line); background: var(--panel2); }
-.seo-health b { font-size: 1.5em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.seo-health small { font-size: 0.7em; color: var(--muted); }
-.seo-good b { color: var(--ok); }
-.seo-fair b { color: var(--warn); }
-.seo-poor b { color: var(--danger); }
-.seo-counts { font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
-.seo-l-error { color: var(--danger); }
-.seo-l-warning { color: var(--warn); }
-.seo-l-notice { color: var(--muted); }
-.seo-list { display: flex; flex-direction: column; gap: 4px; }
-.seo-item { font-size: 0.82em; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); overflow-wrap: anywhere; }
-.seo-item summary { cursor: pointer; }
-.seo-item ul { margin: 4px 0 0; padding-left: 18px; }
+/* The SEO checks (Open SEO · assimilated): authentic styles live in vendor/openseo/openseo-scoped.css; tokens only here, no motion. */
+.seo { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
 /* Notebooks (Open Notebook · assimilated) */
 .nb { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .nb-head .o-input { flex: 1; min-width: 140px; }
@@ -3076,22 +3056,6 @@ label.aw-cmd-icon { cursor: pointer; }
 .or-table th { color: var(--muted); font-weight: 500; }
 .or-prices { display: flex; flex-wrap: wrap; gap: 4px; }
 .or-price { font-size: 0.8em; }
-.seo-item a { color: var(--accent-text); }
-.seo-chip { display: inline-block; font-size: 0.75em; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; margin-right: 4px; }
-.seo-table { width: 100%; border-collapse: collapse; font-size: 0.82em; }
-.seo-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 2px 8px 2px 0; white-space: nowrap; vertical-align: top; }
-.seo-table td { padding: 2px 0; overflow-wrap: anywhere; }
-.seo-words { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 0.8em; }
-.seo-word { padding: 1px 6px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); }
-.seo-word small { color: var(--muted); font-variant-numeric: tabular-nums; }
-.seo-earlier { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 0.8em; }
-.seo-past { display: inline-flex; gap: 2px; }
-.seo-past .o-btn { font-size: 0.85em; padding: 2px 6px; }
-.seo-past.on .o-btn:first-child { border-color: var(--accent); }
-.seo-vis-in { display: grid; gap: 6px; margin-bottom: 6px; }
-.seo-vis-in textarea { resize: vertical; min-height: 44px; }
-.seo-you td { font-weight: 600; }
-.seo-answer { white-space: pre-wrap; max-height: 220px; overflow: auto; }
 /* end of the SEO checks */
 /* Booking pages (Cal.com · assimilated): event types, the editor, bookings. Tokens only; no motion of their own. */
 .book { display: flex; flex-direction: column; gap: 10px; min-height: 0; }

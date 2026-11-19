@@ -36,13 +36,13 @@
       "licence_note": "VoiceStudio is AGPL-3.0, so none of its code is in Assimilis. Its Assimilis version (the voice gallery, profiles, multi-voice stories, transcripts with SRT, dubs and exports) is our own code using the server's speech engine; voice cloning, voice design and offline models are in the original."
     },
     {
-      "id": "open-seo", "software": "Open SEO", "name": "Open SEO · assimilated", "repo": "https://github.com/every-app/open-seo",
+      "id": "open-seo", "software": "Open SEO", "name": "Open SEO · assimilated", "repo": "https://github.com/wearecyberrock/openseo",
       "licence": "MIT", "comes_in": "code", "replaces": "Semrush", "runs": "either",
-      "tagline": "Site audits, page checks and Lighthouse; rank tracking and backlinks in the original",
-      "does": ["Site audit with a health score", "One-page checks", "Lighthouse speed checks", "How often AI answers name you"],
-      "glyph": "search", "color": "#7fa3c4", "native": "seo",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
-      "licence_note": "Chosen over duckduckdeploy/openseo (also MIT): far more used and still maintained. Its Assimilis version (site audit, page checks, Lighthouse, AI answers) is our own code; keyword, backlink and rank data need the paid data source the original asks for."
+      "tagline": "Full OpenSEO GUI: site audits, page analyser, Lighthouse, AI visibility & exports",
+      "does": ["Site audit with health & AI discoverability scores", "One-page analyser with top words & headings", "Lighthouse Core Web Vitals speed checks", "How often AI answers name you"],
+      "glyph": "search", "color": "#2350e6", "native": "seo",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../openseo", "hint": "Opens standalone OpenSEO window (/openseo)" },
+      "licence_note": "Assimilated from wearecyberrock/openseo (MIT, Copyright (c) 2026 OpenSEO contributors) with its exact stylesheet, 117-check crawler, catalog, tool UI and standalone /openseo workspace. Paid YepAPI research tools (keyword volumes, backlinks, SERP/local rank) remain documented in the SEO tools catalog."
     },
     {
       "id": "appflowy", "software": "AppFlowy", "name": "AppFlowy · assimilated", "repo": "https://github.com/AppFlowy-IO/AppFlowy",

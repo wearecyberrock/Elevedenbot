@@ -9860,15 +9860,58 @@
   };
 
 
-  // The SEO checks (Open SEO · assimilated): OpenSEO's own crawler and its 117 checks for the site audit and one-page
-  // checks, and Lighthouse through Google's free PageSpeed Insights rated by OpenSEO's rule (/api/world/seo). Keyword,
-  // backlink and rank data need a paid source; not here.
+  // The SEO checks (Open SEO · assimilated): authentic OpenSEO GUI from components/openseo/ & window.OpenSEO
+  // (ScoreGauge, BarList, Meter, TrendStrip, 117-issue catalog, Page Analyser, Lighthouse, AI Visibility w/ Lobe icons,
+  // and all 17 SEO tools), routed to /api/world/seo + Hermes and live-synced with standalone /openseo.
   let seoRuns = [], seoReady = null;
   const seoBusy = new Set();             // in this page only: never saved with the canvas
-  const SEO_KINDS = [['audit', 'Site audit'], ['page', 'One page'], ['speed', 'Speed'], ['visibility', 'AI answers']];
+  const SEO_KINDS = [['audit', 'Site audit'], ['page', 'One page'], ['speed', 'Speed'], ['visibility', 'AI answers'], ['tools', 'Tools']];
   const seoProgress = new Map();         // in this page only: 'Asking 2 of 5…'
-  const SEO_LEVEL = { error: 'Error', warning: 'Warning', notice: 'Notice', critical: 'Critical', info: 'Info', high: 'High', medium: 'Medium', low: 'Low' };
+  const seoUi = new Map();               // per-object local UI state: filters, open issue, embed toggle
   const SEO_SCORE = { performance: 'Performance', accessibility: 'Accessibility', 'best-practices': 'Best practices', seo: 'SEO' };
+  const OSEO_CHAN = typeof BroadcastChannel === 'function' ? (() => { try { return new BroadcastChannel('assimilis-openseo'); } catch (_) { return null; } })() : null;
+
+  function seoRt(objId) {
+    let st = seoUi.get(objId);
+    if (!st) {
+      st = { embed: false, issueMode: 'actual', issueSev: 'all', issueQ: '', openIssueKey: '', pageQ: '', pageStatus: 'all', pageSort: 'issues' };
+      seoUi.set(objId, st);
+    }
+    return st;
+  }
+  function seoLib() { return window.OpenSEO || {}; }
+  function seoFullGuiUrl(objId) {
+    const base = typeof apiRoot === 'function' ? apiRoot() : '/';
+    return base + 'openseo?obj=' + encodeURIComponent(objId || '');
+  }
+  function seoBroadcast(objId, patch, run, forgetId) {
+    if (!OSEO_CHAN) return;
+    try {
+      OSEO_CHAN.postMessage({ type: 'seo-sync', source: 'canvas', objId, patch, run: run || null, forgetId: forgetId || '' });
+    } catch (_) {}
+  }
+  if (OSEO_CHAN) {
+    OSEO_CHAN.onmessage = (ev) => {
+      const msg = ev && ev.data;
+      if (!msg || msg.type !== 'seo-sync' || msg.source === 'canvas') return;
+      if (msg.run) seoRuns = [msg.run].concat(seoRuns.filter((x) => x.id !== msg.run.id));
+      if (msg.forgetId) seoRuns = seoRuns.filter((x) => x.id !== msg.forgetId);
+      const targets = msg.objId
+        ? [getObject(msg.objId)].filter(Boolean)
+        : (state && Array.isArray(state.objects) ? state.objects.filter((o) => o && o.type === 'plugin' && o.pluginId === 'open-seo') : []);
+      for (const target of targets) {
+        if (msg.patch && typeof msg.patch === 'object') {
+          for (const key of ['seoKind', 'seoTab', 'seoUrl', 'seoPages', 'seoStrategy', 'seoBrand', 'seoRivals', 'seoPrompts', 'seoRunId', 'seoError']) {
+            if (msg.patch[key] !== undefined) target[key] = msg.patch[key];
+          }
+        }
+        if (msg.run) target.plugOutput = seoText(msg.run);
+        refreshObjectBody(target.id);
+      }
+      if (targets.length && typeof saveWorld === 'function') saveWorld();
+    };
+  }
+
   function seoLoad(force) {
     if (!seoReady || force) {
       seoReady = assimilisApi('/api/world/seo', { op: 'history' })
@@ -9877,70 +9920,350 @@
     return seoReady;
   }
   function seoKind(obj) { return SEO_KINDS.some(([k]) => k === obj.seoKind) ? obj.seoKind : 'audit'; }
+  function seoAuditTab(obj) {
+    const valid = ['overview', 'issues', 'pages', 'links', 'exports', 'history'];
+    return valid.includes(obj.seoTab) ? obj.seoTab : 'overview';
+  }
   function seoShown(obj) {
     const kind = seoKind(obj);
+    if (kind === 'tools') return null;
     return seoRuns.find((r) => r.id === obj.seoRunId && r.kind === kind) || seoRuns.find((r) => r.kind === kind) || null;
   }
   function seoHost(u) { try { return new URL(u).host; } catch (e) { return String(u || ''); } }
   function seoLink(u) {
     const s = String(u || '');
-    return /^https?:\/\//i.test(s) ? `<a href="${escHtml(s)}" target="_blank" rel="noopener noreferrer">${escHtml(s)}</a>` : escHtml(s);
+    return /^https?:\/\//i.test(s) ? `<a href="${escHtml(s)}" target="_blank" rel="noopener noreferrer" class="oseo-link">${escHtml(s)}</a>` : escHtml(s);
   }
-  function seoChip(level) {
-    const tone = { critical: 'error', info: 'notice', high: 'error', medium: 'warning', low: 'notice' }[level] || level;
-    return `<span class="seo-chip seo-l-${['error', 'warning', 'notice'].includes(tone) ? tone : 'notice'}">${escHtml(SEO_LEVEL[level] || String(level))}</span>`;
+  function seoBadge(level) {
+    const map = { critical: ['neg', 'Error'], error: ['neg', 'Error'], high: ['neg', 'Error'], warning: ['warn', 'Warning'], medium: ['warn', 'Warning'], info: ['neutral', 'Notice'], notice: ['neutral', 'Notice'], low: ['neutral', 'Notice'] };
+    const entry = map[level] || ['neutral', String(level || 'Notice')];
+    return `<span class="oseo-badge oseo-badge--${entry[0]}">${escHtml(entry[1])}</span>`;
   }
-  function seoTone(n, good, fair) { return n >= good ? 'good' : n >= fair ? 'fair' : 'poor'; }
-  function seoAuditHtml(r, full) {
-    const stop = { time: ' Stopped at 40 seconds.', pages: ' Stopped at the page limit.', rate: ' Stopped: the site asked it to slow down.' }[r.stopped] || '';
-    const found = [r.robots === undefined ? '' : r.robots ? 'robots.txt' : 'no robots.txt', r.sitemap ? `sitemap: ${r.sitemap} addresses` : r.sitemap === 0 ? 'no sitemap' : '',
-      r.llms === undefined ? '' : r.llms ? 'llms.txt' : 'no llms.txt', r.blocked ? `${r.blocked} kept out by robots.txt` : ''].filter(Boolean).join(' · ');
-    const ai = r.ai ? `<div class="seo-health seo-${seoTone(Number(r.ai.score), 80, 50)}"><b>${escHtml(String(r.ai.score))}</b><small>AI search</small></div>` : '';
-    return `<div class="seo-sum"><div class="seo-health seo-${seoTone(Number(r.health), 80, 50)}"><b>${escHtml(String(r.health))}</b><small>health</small></div>${ai}
-      <div class="seo-counts"><span class="seo-l-error">${escHtml(String(r.errors))} errors</span> · <span class="seo-l-warning">${escHtml(String(r.warnings))} warnings</span> · <span class="seo-l-notice">${escHtml(String(r.notices))} notices</span>
-      <div class="o-muted">${escHtml(String(r.pages))} pages of ${seoLink(r.url)} in ${escHtml(String(Math.round((r.ms || 0) / 1000)))} s.${escHtml(stop)}</div>
-      ${found ? `<div class="o-muted">${escHtml(found)}</div>` : ''}</div></div>
-      ${full && r.ai && (r.ai.blocked_bots || []).length ? `<div class="o-muted">AI crawlers robots.txt keeps out: ${escHtml(r.ai.blocked_bots.join(', '))}</div>` : ''}
-      <div class="seo-list">${(r.findings || []).slice(0, full ? 120 : 8).map((f) => `<details class="seo-item"><summary>${seoChip(f.level)} ${escHtml(f.label)} <span class="o-muted">${escHtml(String(f.count))}${f.category ? ' · ' + escHtml(f.category) : ''}</span></summary>
-        ${f.about ? `<div class="o-muted">${escHtml(f.about)}</div>` : ''}<div class="o-muted"><b>Fix:</b> ${escHtml(f.fix)}</div>
-        <ul>${(f.pages || []).slice(0, full ? 50 : 10).map((u, i) => `<li>${seoLink(u)}${(f.details || [])[i] ? ` <span class="o-muted">${escHtml(f.details[i])}</span>` : ''}</li>`).join('')}</ul></details>`).join('')}</div>`;
+  function seoSevIcon(level, withLabel) {
+    const lib = seoLib();
+    const tone = (level === 'critical' || level === 'error' || level === 'high') ? 'critical' : (level === 'warning' || level === 'medium') ? 'warning' : 'info';
+    const cls = tone === 'critical' ? 'oseo-neg' : tone === 'warning' ? 'oseo-warn' : 'oseo-muted';
+    const ic = lib.iconSvg ? lib.iconSvg(tone, 'oseo-ic oseo-ic--sm') : '';
+    const lbl = tone === 'critical' ? 'Error' : tone === 'warning' ? 'Warning' : 'Notice';
+    return `<span class="${cls}" style="display:inline-flex;align-items:center;gap:5px">${ic}${withLabel ? `<span class="oseo-mono" style="font-size:11px;text-transform:uppercase">${escHtml(lbl)}</span>` : ''}</span>`;
+  }
+  function seoBarList(items, caption, explicitTotal) {
+    const max = Math.max(1, ...items.map((it) => Number(it.value || 0)));
+    const sum = explicitTotal != null ? explicitTotal : items.reduce((a, it) => a + Number(it.value || 0), 0);
+    return `<ul class="oseo-barlist" aria-label="${escHtml(caption)}">${items.map((it) => {
+      const val = Number(it.value || 0);
+      const share = sum > 0 ? Math.round((100 * val) / sum) : 0;
+      const w = val > 0 ? Math.max(2, (100 * val) / max) : 0;
+      return `<li class="oseo-bar-row"><span class="oseo-bar-lbl">${escHtml(it.label)}</span><span class="oseo-bar-track"><span class="oseo-bar-fill" style="width:${w.toFixed(1)}%"></span></span><span class="oseo-bar-num tabular">${escHtml(String(val))} <span class="oseo-faint">${escHtml(String(share))}%</span></span></li>`;
+    }).join('')}</ul>`;
+  }
+  function seoMeter(val, total, label) {
+    const share = total > 0 ? (100 * val) / total : 0;
+    const w = val > 0 ? Math.max(1, share) : 0;
+    return `<div><div class="oseo-meter-track" role="img" aria-label="${escHtml(label + ': ' + val + ' of ' + total)}"><div class="oseo-meter-fill" style="width:${w.toFixed(1)}%"></div></div><p class="oseo-meter-meta tabular"><span>${escHtml(label)}: <strong style="color:var(--color-ink)">${escHtml(String(val))}</strong> (${escHtml(String(Math.round(share)))}%)</span><span>of ${escHtml(String(total))}</span></p></div>`;
+  }
+  function seoLengthBadge(len, min, max) {
+    const tone = len === 0 ? 'neg' : (len < min || len > max ? 'warn' : 'pos');
+    const txt = len === 0 ? 'missing' : len < min ? 'short' : len > max ? 'may be cut off' : 'good length';
+    return `<span class="oseo-badge oseo-badge--${tone}">${escHtml(String(len) + ' chars · ' + txt)}</span>`;
+  }
+  function seoAssistantChipsHtml() {
+    const lib = seoLib();
+    const models = Array.isArray(lib.CURATED_MODELS) && lib.CURATED_MODELS.length ? lib.CURATED_MODELS : [
+      { id: 'openai/gpt-6-sol', assistant: 'ChatGPT' }, { id: 'google/gemini-3.8-flash', assistant: 'Gemini' },
+      { id: 'anthropic/claude-sonnet-5', assistant: 'Claude' }, { id: 'perplexity/sonar', assistant: 'Perplexity' },
+      { id: 'x-ai/grok-4.7', assistant: 'Grok' }, { id: 'meta/muse-spark-1.3', assistant: 'Meta AI' }, { id: 'deepseek/deepseek-v4-pro', assistant: 'DeepSeek' },
+    ];
+    return `<div class="oseo-ai-chips">${models.map((mod) => {
+      const k = String(mod.assistant || '').toLowerCase().replace(/[^a-z]/g, '');
+      const src = `vendor/openseo/ai-icons/${escHtml(k)}.svg`;
+      const mark = (k === 'chatgpt' || k === 'grok')
+        ? `<span aria-hidden="true" class="oseo-ai-mono" style="mask-image:url(${src});-webkit-mask-image:url(${src})"></span>`
+        : `<img src="${src}" alt="" aria-hidden="true">`;
+      return `<span class="oseo-ai-chip" title="${escHtml(mod.id || '')}">${mark}<span>${escHtml(mod.assistant || '')}</span></span>`;
+    }).join('')}</div>`;
+  }
+  function seoGroupsOf(run, includeAll) {
+    const lib = seoLib();
+    const cat = lib.ISSUE_CATALOG || {};
+    const cats = lib.ISSUE_CATEGORY || {};
+    const map = new Map();
+    for (const item of (run.findings || [])) {
+      const sev = item.level === 'error' ? 'critical' : item.level === 'warning' ? 'warning' : 'info';
+      map.set(item.id, {
+        type: item.id, key: item.id, severity: sev, urls: Number(item.count || 0),
+        title: item.label || (cat[item.id] && cat[item.id].title) || item.id,
+        description: item.about || (cat[item.id] && cat[item.id].description) || '',
+        howToFix: item.fix || (cat[item.id] && cat[item.id].howToFix) || '',
+        category: item.category || cats[item.id] || 'Technical',
+        pages: item.pages || [], details: item.details || [],
+      });
+    }
+    const list = [...map.values()];
+    if (includeAll) {
+      for (const [id, def] of Object.entries(cat)) {
+        if (map.has(id)) continue;
+        list.push({
+          type: id, key: id, severity: def.severity || 'info', urls: 0,
+          title: def.title || id, description: def.description || '', howToFix: def.howToFix || '',
+          category: cats[id] || 'Technical', pages: [], details: [],
+        });
+      }
+    }
+    return list;
+  }
+  function seoAuditHtml(obj, r, full) {
+    const lib = seoLib();
+    const rt = seoRt(obj.id);
+    const tab = seoAuditTab(obj);
+    const sum = r.summary || {};
+    const oid = jsStr(obj.id);
+    const gauge = (lbl, val, g, f, sz) => lib.scoreGaugeHtml ? lib.scoreGaugeHtml(lbl, val, g, f, sz) : `<div class="oseo-stat"><p class="oseo-stat-label">${escHtml(lbl)}</p><p class="oseo-stat-val">${escHtml(String(val ?? '—'))}</p></div>`;
+    const trendFn = lib.trendStripHtml || (() => '');
+    const groups = seoGroupsOf(r, rt.issueMode === 'all');
+    const audited = (sum.urlsWithErrors != null && sum.urlsWithoutErrors != null) ? (sum.urlsWithErrors + sum.urlsWithoutErrors) : (r.pages || 0);
+    const errUrls = sum.urlsWithErrors != null ? sum.urlsWithErrors : Math.min(audited, r.errors > 0 ? Math.max(1, Math.round(audited * (1 - (r.health || 0) / 100))) : 0);
+
+    const tabs = [
+      ['overview', 'Overview', null],
+      ['issues', 'All issues', (r.findings || []).length],
+      ['pages', 'Pages', (r.checked || []).length],
+      ['links', 'Links', null],
+      ['exports', 'Exports', null],
+      ['history', 'History', seoRuns.filter((x) => x.kind === 'audit').length],
+    ];
+    const tabBar = `<div class="oseo-tabs" role="tablist">${tabs.map(([id, lbl, cnt]) =>
+      `<button type="button" role="tab" class="oseo-tab${tab === id ? ' is-active' : ''}" aria-selected="${tab === id}" onclick="AssimilisWorld.seoTab('${oid}','${id}')">${escHtml(lbl)}${cnt != null ? `<span class="oseo-tab-count tabular">${escHtml(String(cnt))}</span>` : ''}</button>`).join('')}</div>`;
+
+    let panel = '';
+    if (tab === 'overview') {
+      const hist = seoRuns.filter((x) => x.kind === 'audit' && x.url === r.url).slice(0, 10).reverse();
+      const sevRank = { critical: 0, warning: 1, info: 2 };
+      const top = [...groups].filter((g) => g.urls > 0).sort((a, b) => sevRank[a.severity] - sevRank[b.severity] || b.urls - a.urls).slice(0, full ? 12 : 6);
+      const stopTxt = { time: 'Stopped at 40s limit.', pages: 'Stopped at page limit.', rate: 'Stopped due to 429 rate limiting.' }[r.stopped] || '';
+      const ai = r.ai;
+      const blockedBots = ai && (ai.blocked_bots || []).length ? `robots.txt blocks ${ai.blocked_bots.join(', ')}.` : 'robots.txt lets every AI crawler in.';
+      panel = `<div class="oseo-stack">
+        <div class="${full ? 'oseo-grid-3' : 'oseo-grid-2'}">
+          <section class="oseo-panel">
+            <div class="oseo-panel-head"><h3 class="oseo-panel-title">Health score</h3></div>
+            <div class="oseo-gauge-row">${gauge('Health', r.health, 80, 50, full ? 92 : 74)}
+              <div class="oseo-muted" style="font-size:12.5px;min-width:0;flex:1">
+                <div>${escHtml(String(r.pages || 0))} pages of ${seoLink(r.url)} in ${escHtml(String(Math.round((r.ms || 0) / 1000)))} s.</div>
+                ${stopTxt ? `<div>${escHtml(stopTxt)}</div>` : ''}
+                ${hist.length > 1 ? `<div style="margin-top:6px">${trendFn(hist.map((x) => Number(x.health || 0)), 'Health trend')}</div>` : ''}
+              </div>
+            </div>
+          </section>
+          <section class="oseo-panel">
+            <div class="oseo-panel-head"><h3 class="oseo-panel-title">AI discoverability</h3>${lib.iconSvg ? lib.iconSvg('bot', 'oseo-ic oseo-muted') : ''}</div>
+            ${ai ? `<div class="oseo-gauge-row">${gauge('AI score', ai.score, 80, 50, full ? 92 : 74)}
+              <dl style="display:grid;grid-template-columns:1fr auto;gap:3px 10px;flex:1;font-size:12px">
+                <dt class="oseo-muted">Bot access</dt><dd class="oseo-mono tabular">${escHtml(String(ai.botAccess ?? '—'))}</dd>
+                <dt class="oseo-muted">No-JS readable</dt><dd class="oseo-mono tabular">${escHtml(String(ai.readability ?? '—'))}</dd>
+                <dt class="oseo-muted">Speed</dt><dd class="oseo-mono tabular">${escHtml(String(ai.speed ?? '—'))}</dd>
+                <dt class="oseo-muted">llms.txt</dt><dd class="${ai.llmsTxt ? 'oseo-pos' : 'oseo-muted'}">${ai.llmsTxt ? 'Found' : 'Missing'}</dd>
+              </dl></div><p class="oseo-muted" style="font-size:11.5px;margin-top:8px">${escHtml(blockedBots)}</p>`
+              : `<p class="oseo-muted" style="font-size:12.5px">No indexable page crawled.</p>`}
+          </section>
+          ${full ? `<section class="oseo-panel">
+            <div class="oseo-panel-head"><h3 class="oseo-panel-title">Issues distribution</h3></div>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px">${seoSevIcon('critical', true)}<strong class="oseo-mono tabular">${escHtml(String(r.errors || 0))}</strong></div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px">${seoSevIcon('warning', true)}<strong class="oseo-mono tabular">${escHtml(String(r.warnings || 0))}</strong></div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px">${seoSevIcon('info', true)}<strong class="oseo-mono tabular">${escHtml(String(r.notices || 0))}</strong></div>
+              ${seoMeter(errUrls, Math.max(1, audited), 'URLs with errors')}
+            </div>
+          </section>` : ''}
+        </div>
+        <section class="oseo-card">
+          <div class="oseo-card-head">
+            <strong class="oseo-card-title">Top issues (${escHtml(String((r.findings || []).length))})</strong>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">
+              <button type="button" class="oseo-btn oseo-btn--sm" onclick="AssimilisWorld.seoDownloadExport('${oid}','brief')">${lib.iconSvg ? lib.iconSvg('sparkles', 'oseo-ic oseo-ic--sm') : ''} AI fix brief</button>
+              <button type="button" class="oseo-btn oseo-btn--sm oseo-btn--primary" onclick="AssimilisWorld.seoSendBrief('${oid}')">${lib.iconSvg ? lib.iconSvg('bot', 'oseo-ic oseo-ic--sm') : ''} Send to Hermes</button>
+            </div>
+          </div>
+          ${top.length === 0 ? `<p class="oseo-muted" style="padding:14px">No issues found in this crawl.</p>`
+            : `<div class="oseo-table-wrap"><table class="oseo-table"><thead><tr><th>Issue</th><th>Category</th><th style="text-align:right">URLs</th></tr></thead><tbody>${top.map((item) =>
+              `<tr><td><button type="button" class="oseo-btn--ghost" style="border:0;background:transparent;padding:0;display:inline-flex;align-items:center;gap:6px;text-align:left;font-weight:500" onclick="AssimilisWorld.seoOpenIssue('${oid}','${jsStr(item.key)}')">${seoSevIcon(item.severity, false)}<span>${escHtml(item.title)}</span></button></td><td><span class="oseo-badge">${escHtml(item.category)}</span></td><td class="oseo-mono tabular" style="text-align:right">${escHtml(String(item.urls))}</td></tr>`).join('')}</tbody></table></div>`}
+        </section>
+        ${full && (sum.ttfbBuckets || sum.statusClasses || sum.contentTypes) ? `<div class="oseo-grid-3">
+          ${sum.ttfbBuckets ? `<section class="oseo-panel"><div class="oseo-panel-head"><h3 class="oseo-panel-title">Time to first byte</h3></div>${seoBarList([
+            { label: 'Under 500 ms', value: sum.ttfbBuckets.fast || 0 },
+            { label: '500–1,000 ms', value: sum.ttfbBuckets.medium || 0 },
+            { label: '1,000–2,000 ms', value: sum.ttfbBuckets.slow || 0 },
+            { label: 'Over 2,000 ms', value: sum.ttfbBuckets.tooSlow || 0 },
+          ], 'TTFB')}</section>` : ''}
+          ${sum.statusClasses ? `<section class="oseo-panel"><div class="oseo-panel-head"><h3 class="oseo-panel-title">HTTP status codes</h3></div>${seoBarList([
+            { label: '2XX OK', value: sum.statusClasses['2xx'] || 0 },
+            { label: '3XX redirect', value: sum.statusClasses['3xx'] || 0 },
+            { label: '4XX client error', value: sum.statusClasses['4xx'] || 0 },
+            { label: '5XX server error', value: sum.statusClasses['5xx'] || 0 },
+          ], 'HTTP status')}</section>` : ''}
+          ${sum.contentTypes ? `<section class="oseo-panel"><div class="oseo-panel-head"><h3 class="oseo-panel-title">Content types</h3></div>${seoBarList(Object.entries(sum.contentTypes).slice(0, 5).map(([k, v]) => ({ label: k, value: v })), 'Content types')}</section>` : ''}
+        </div>` : ''}
+      </div>`;
+    } else if (tab === 'issues') {
+      const q = String(rt.issueQ || '').trim().toLowerCase();
+      const filtered = groups.filter((g) => (rt.issueMode === 'all' || g.urls > 0) && (rt.issueSev === 'all' || g.severity === rt.issueSev) && (!q || g.title.toLowerCase().includes(q) || g.category.toLowerCase().includes(q)));
+      const byCat = new Map();
+      for (const g of filtered) { if (!byCat.has(g.category)) byCat.set(g.category, []); byCat.get(g.category).push(g); }
+      const order = lib.ISSUE_CATEGORIES || [];
+      const catsSorted = [...byCat.keys()].sort((a, b) => ((order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)));
+      panel = `<div class="oseo-stack">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <div class="oseo-seg">
+            <button type="button" class="oseo-seg-btn${rt.issueMode === 'actual' ? ' is-active' : ''}" onclick="AssimilisWorld.seoFilter('${oid}','issueMode','actual')">Found (${escHtml(String((r.findings || []).length))})</button>
+            <button type="button" class="oseo-seg-btn${rt.issueMode === 'all' ? ' is-active' : ''}" onclick="AssimilisWorld.seoFilter('${oid}','issueMode','all')">All (${escHtml(String(Object.keys(lib.ISSUE_CATALOG || {}).length))})</button>
+          </div>
+          <div class="oseo-seg">
+            ${[['all', 'All'], ['critical', 'Errors'], ['warning', 'Warnings'], ['info', 'Notices']].map(([k, l]) =>
+              `<button type="button" class="oseo-seg-btn${rt.issueSev === k ? ' is-active' : ''}" onclick="AssimilisWorld.seoFilter('${oid}','issueSev','${k}')">${escHtml(l)}</button>`).join('')}
+          </div>
+          <input class="oseo-input oseo-input--sm" style="max-width:200px" type="search" data-seo-field="issueQ" placeholder="Filter issues…" value="${escHtml(rt.issueQ)}" oninput="AssimilisWorld.seoFilter('${oid}','issueQ',this.value)">
+        </div>
+        ${catsSorted.length === 0 ? `<div class="oseo-empty"><p class="oseo-empty-title">No matching issues</p></div>`
+          : catsSorted.slice(0, full ? 30 : 10).map((catName) => `<section class="oseo-issue-cat">
+            <div class="oseo-issue-cat-head"><span>${escHtml(catName)}</span><span class="oseo-badge">${escHtml(String(byCat.get(catName).length))}</span></div>
+            ${byCat.get(catName).map((item) => `<details class="oseo-issue-det"${rt.openIssueKey === item.key ? ' open' : ''}>
+              <summary><span style="display:inline-flex;align-items:center;gap:6px">${seoSevIcon(item.severity, false)}<span>${escHtml(item.title)}</span></span><span class="oseo-mono tabular">${escHtml(String(item.urls))}</span></summary>
+              <div class="oseo-issue-body">
+                ${item.description ? `<p class="oseo-muted">${escHtml(item.description)}</p>` : ''}
+                ${item.howToFix ? `<p><strong>How to fix:</strong> ${escHtml(item.howToFix)}</p>` : ''}
+                ${item.pages.length ? `<ul class="oseo-issue-urls">${item.pages.slice(0, full ? 50 : 10).map((urlStr, idx) => `<li>${seoLink(urlStr)}${item.details[idx] ? ` <span class="oseo-muted">— ${escHtml(item.details[idx])}</span>` : ''}</li>`).join('')}</ul>` : ''}
+              </div>
+            </details>`).join('')}
+          </section>`).join('')}
+      </div>`;
+    } else if (tab === 'pages') {
+      const q = String(rt.pageQ || '').trim().toLowerCase();
+      const rows = (r.checked || []).filter((pg) => {
+        if (rt.pageStatus === '2xx' && (pg.status < 200 || pg.status >= 300)) return false;
+        if (rt.pageStatus === '3xx' && (pg.status < 300 || pg.status >= 400)) return false;
+        if (rt.pageStatus === '4xx' && (pg.status < 400 || pg.status >= 500)) return false;
+        if (rt.pageStatus === '5xx' && pg.status < 500) return false;
+        if (q && !String(pg.url || '').toLowerCase().includes(q) && !String(pg.title || '').toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => rt.pageSort === 'response' ? (b.ms || 0) - (a.ms || 0) : (b.issues || 0) - (a.issues || 0));
+      panel = `<section class="oseo-card">
+        <div class="oseo-card-head">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+            <input class="oseo-input oseo-input--sm" style="width:180px" type="search" data-seo-field="pageQ" placeholder="Search URL…" value="${escHtml(rt.pageQ)}" oninput="AssimilisWorld.seoFilter('${oid}','pageQ',this.value)">
+            <select class="oseo-select oseo-select--sm" onchange="AssimilisWorld.seoFilter('${oid}','pageStatus',this.value)">
+              ${[['all', 'All status'], ['2xx', '2XX'], ['3xx', '3XX'], ['4xx', '4XX'], ['5xx', '5XX']].map(([v, l]) => `<option value="${v}"${rt.pageStatus === v ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}
+            </select>
+            <select class="oseo-select oseo-select--sm" onchange="AssimilisWorld.seoFilter('${oid}','pageSort',this.value)">
+              ${[['issues', 'Most issues'], ['response', 'Slowest']].map(([v, l]) => `<option value="${v}"${rt.pageSort === v ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}
+            </select>
+          </div>
+          <button type="button" class="oseo-btn oseo-btn--sm" onclick="AssimilisWorld.seoDownloadExport('${oid}','pages')">Pages CSV</button>
+        </div>
+        <div class="oseo-table-wrap"><table class="oseo-table">
+          <thead><tr><th>URL</th><th>Status</th><th style="text-align:right">TTFB</th><th style="text-align:right">Issues</th><th></th></tr></thead>
+          <tbody>${rows.slice(0, full ? 100 : 25).map((pg) => `<tr>
+            <td class="oseo-mono" style="font-size:11.5px;max-width:260px">${seoLink(pg.url)}${pg.title ? `<div class="oseo-muted" style="font-family:var(--font-sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(pg.title)}</div>` : ''}</td>
+            <td class="oseo-mono">${escHtml(String(pg.status ?? '—'))}</td>
+            <td class="oseo-mono tabular" style="text-align:right">${escHtml(String(pg.ms ?? 0))} ms</td>
+            <td class="oseo-mono tabular" style="text-align:right">${escHtml(String(pg.issues ?? 0))}</td>
+            <td><button type="button" class="oseo-btn oseo-btn--sm oseo-btn--ghost" onclick="AssimilisWorld.seoInspectPage('${oid}','${jsStr(pg.url)}')">Analyse</button></td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+      </section>`;
+    } else if (tab === 'links') {
+      const resources = r.resources || [];
+      panel = `<section class="oseo-card">
+        <div class="oseo-card-head"><strong class="oseo-card-title">Broken resources (${escHtml(String(resources.length))})</strong></div>
+        ${resources.length === 0 ? `<p class="oseo-muted" style="padding:16px">No broken resources recorded in this crawl.</p>`
+          : `<div class="oseo-table-wrap"><table class="oseo-table"><thead><tr><th>Resource</th><th>Kind</th><th>Status</th></tr></thead><tbody>${resources.slice(0, 50).map((res) => `<tr><td class="oseo-mono" style="font-size:11.5px">${seoLink(res.url || res.target || '')}</td><td><span class="oseo-badge">${escHtml(res.kind || 'asset')}</span></td><td class="oseo-mono oseo-neg">${escHtml(String(res.status || res.error || 'err'))}</td></tr>`).join('')}</tbody></table></div>`}
+      </section>`;
+    } else if (tab === 'exports') {
+      panel = `<div class="oseo-grid-3">
+        <section class="oseo-panel"><div class="oseo-panel-head"><h3 class="oseo-panel-title">AI fix brief (.md)</h3></div><p class="oseo-muted" style="font-size:12.5px;margin-bottom:10px">Agent-ready brief with severity, fixes &amp; URLs.</p><div style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" class="oseo-btn oseo-btn--sm" onclick="AssimilisWorld.seoDownloadExport('${oid}','brief')">Download .md</button><button type="button" class="oseo-btn oseo-btn--sm oseo-btn--primary" onclick="AssimilisWorld.seoSendBrief('${oid}')">Send to Hermes</button></div></section>
+        <section class="oseo-panel"><div class="oseo-panel-head"><h3 class="oseo-panel-title">Issues CSV</h3></div><p class="oseo-muted" style="font-size:12.5px;margin-bottom:10px">All detected findings and URL counts.</p><button type="button" class="oseo-btn oseo-btn--sm" onclick="AssimilisWorld.seoDownloadExport('${oid}','issues')">Download CSV</button></section>
+        <section class="oseo-panel"><div class="oseo-panel-head"><h3 class="oseo-panel-title">Pages CSV</h3></div><p class="oseo-muted" style="font-size:12.5px;margin-bottom:10px">Every crawled URL with status &amp; timing.</p><button type="button" class="oseo-btn oseo-btn--sm" onclick="AssimilisWorld.seoDownloadExport('${oid}','pages')">Download CSV</button></section>
+      </div>`;
+    } else {
+      const audits = seoRuns.filter((x) => x.kind === 'audit');
+      panel = `<section class="oseo-card"><div class="oseo-card-head"><strong class="oseo-card-title">Audit history (${escHtml(String(audits.length))})</strong></div>
+        <div class="oseo-table-wrap"><table class="oseo-table"><thead><tr><th>URL</th><th>Date</th><th style="text-align:right">Health</th><th></th></tr></thead><tbody>${audits.slice(0, 20).map((runRow) =>
+          `<tr><td class="oseo-mono" style="font-size:11.5px">${seoLink(runRow.url)}</td><td class="oseo-muted">${escHtml(new Date((runRow.at || 0) * 1000).toLocaleDateString())}</td><td class="oseo-mono tabular" style="text-align:right">${escHtml(String(runRow.health ?? '—'))}</td><td style="text-align:right"><button type="button" class="oseo-btn oseo-btn--sm" onclick="AssimilisWorld.seoShow('${oid}','${jsStr(runRow.id)}')">${runRow.id === r.id ? 'Active' : 'Open'}</button> <button type="button" class="oseo-btn oseo-btn--sm oseo-btn--danger" onclick="AssimilisWorld.seoForget('${oid}','${jsStr(runRow.id)}')">×</button></td></tr>`).join('')}</tbody></table></div></section>`;
+    }
+    return `${tabBar}${panel}`;
   }
   function seoPageHtml(r, full) {
     const issues = r.issues || [];
-    const rows = [['Status', r.status], ['Title', r.title], ['Description', r.description], ['H1', (r.h1 || []).join(' · ')],
-      ['Words', r.words], ['Links', r.links ? `${r.links.internal} on this site, ${r.links.external} elsewhere` : ''],
-      ['Images without alt', r.images_no_alt], ['Canonical', r.canonical], ['Language', r.lang],
-      ['Structured data', (r.structured_data || []).join(', ')], ['Search engines may list it', r.indexable === undefined ? '' : r.indexable ? 'Yes' : 'No']]
-      .filter(([, v]) => v !== undefined && v !== null && v !== '');
-    return `<div class="seo-counts">${seoLink(r.url)}<div class="o-muted">${escHtml(String(issues.length))} things to fix · ${escHtml(String(r.ms))} ms</div></div>
-      <table class="seo-table">${rows.map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(String(v))}</td></tr>`).join('')}</table>
-      <div class="seo-list">${issues.map((f) => `<details class="seo-item"><summary>${seoChip(f.level)} ${escHtml(f.label)}${f.detail ? ` <span class="o-muted">${escHtml(f.detail)}</span>` : ''}</summary>
-        ${f.about ? `<div class="o-muted">${escHtml(f.about)}</div>` : ''}<div class="o-muted"><b>Fix:</b> ${escHtml(f.fix)}</div></details>`).join('')}</div>
-      ${(r.top_words || []).length ? `<div class="seo-words"><b>Words it uses most</b> ${r.top_words.slice(0, full ? 15 : 8).map((w) => `<span class="seo-word">${escHtml(w.word)} <small>${escHtml(String(w.count))}</small></span>`).join('')}</div>` : ''}
-      ${full && (r.top_phrases || []).length ? `<div class="seo-words"><b>Phrases</b> ${r.top_phrases.map((w) => `<span class="seo-word">${escHtml(w.phrase)} <small>${escHtml(String(w.count))}</small></span>`).join('')}</div>` : ''}
-      ${full && (r.h2 || []).length ? `<div class="seo-words"><b>H2 headings</b> ${r.h2.map((h) => `<span class="seo-word">${escHtml(h)}</span>`).join('')}</div>` : ''}`;
+    const titleStr = String(r.title || '');
+    const descStr = String(r.description || '');
+    return `<div class="oseo-stack">
+      <div class="oseo-grid-4">
+        <div class="oseo-stat"><p class="oseo-stat-label">Status</p><p class="oseo-stat-val tabular">${escHtml(String(r.status ?? '—'))}</p><p class="oseo-stat-sub">${escHtml(String(r.ms ?? 0))} ms</p></div>
+        <div class="oseo-stat"><p class="oseo-stat-label">Words</p><p class="oseo-stat-val tabular">${escHtml(String(r.words ?? 0))}</p><p class="oseo-stat-sub">${r.indexable === false ? 'Not indexable' : 'Indexable'}</p></div>
+        <div class="oseo-stat"><p class="oseo-stat-label">Links</p><p class="oseo-stat-val tabular">${r.links ? escHtml(r.links.internal + ' / ' + r.links.external) : '—'}</p><p class="oseo-stat-sub">${escHtml(String(r.images_no_alt ?? 0))} missing alt</p></div>
+        <div class="oseo-stat"><p class="oseo-stat-label">Issues</p><p class="oseo-stat-val tabular">${escHtml(String(issues.length))}</p><p class="oseo-stat-sub">${seoLink(r.url)}</p></div>
+      </div>
+      <section class="oseo-panel"><dl class="oseo-facts">
+        <dt>Title</dt><dd>${escHtml(titleStr || '—')} <span style="margin-left:6px">${seoLengthBadge(titleStr.length, 30, 60)}</span></dd>
+        <dt>Description</dt><dd>${escHtml(descStr || '—')} <span style="margin-left:6px">${seoLengthBadge(descStr.length, 70, 160)}</span></dd>
+        <dt>H1</dt><dd>${escHtml((r.h1 || []).join(' · ') || '—')}</dd>
+        <dt>Canonical</dt><dd>${r.canonical ? seoLink(r.canonical) : 'None'}</dd>
+        <dt>Schema</dt><dd>${escHtml((r.structured_data || []).join(', ') || 'None')}</dd>
+      </dl></section>
+      ${(r.top_words || []).length ? `<section class="oseo-panel"><div class="oseo-panel-head"><h3 class="oseo-panel-title">Top words &amp; phrases</h3></div><div class="oseo-chips-wrap">${r.top_words.slice(0, full ? 15 : 8).map((w) => `<span class="oseo-word-chip">${escHtml(w.word)} <span class="oseo-faint oseo-mono">${escHtml(String(w.count))}</span></span>`).join('')}${(full && r.top_phrases ? r.top_phrases.slice(0, 8).map((w) => `<span class="oseo-word-chip">${escHtml(w.phrase)} <span class="oseo-faint oseo-mono">${escHtml(String(w.count))}</span></span>`).join('') : '')}</div></section>` : ''}
+      <section class="oseo-issue-cat"><div class="oseo-issue-cat-head"><span>Page issues</span><span class="oseo-badge">${escHtml(String(issues.length))}</span></div>
+        ${issues.length === 0 ? `<p class="oseo-muted" style="padding:12px">No on-page issues detected.</p>` : issues.map((item) => `<details class="oseo-issue-det"><summary><span style="display:inline-flex;align-items:center;gap:6px">${seoSevIcon(item.level, false)}<span>${escHtml(item.label)}</span></span>${item.detail ? `<span class="oseo-muted">${escHtml(item.detail)}</span>` : ''}</summary><div class="oseo-issue-body">${item.about ? `<p class="oseo-muted">${escHtml(item.about)}</p>` : ''}<p><strong>Fix:</strong> ${escHtml(item.fix)}</p></div></details>`).join('')}
+      </section>
+    </div>`;
   }
   function seoSpeedHtml(r, full) {
+    const lib = seoLib();
+    const gauge = (lbl, val) => lib.scoreGaugeHtml ? lib.scoreGaugeHtml(lbl, val, 90, 50, 76) : `<div class="oseo-stat"><p class="oseo-stat-label">${escHtml(lbl)}</p><p class="oseo-stat-val">${escHtml(String(val ?? '—'))}</p></div>`;
     const field = r.field ? ` · real visitors: ${String(r.field).toLowerCase()}` : '';
-    return `<div class="seo-scores">${Object.entries(r.scores || {}).map(([k, v]) => `<div class="seo-health seo-${seoTone(Number(v), 90, 50)}"><b>${escHtml(String(v))}</b><small>${escHtml(SEO_SCORE[k] || k)}</small></div>`).join('')}</div>
-      <div class="o-muted">${seoLink(r.url)} · ${escHtml((r.strategy === 'desktop' ? 'Computer' : 'Phone') + ' · Lighthouse ' + (r.lighthouse || '') + field)}</div>
-      <table class="seo-table">${(r.metrics || []).map((m) => `<tr><th>${escHtml(m.title)}</th><td>${escHtml(m.value)}</td></tr>`).join('')}</table>
-      <div class="seo-list">${(r.failed || []).slice(0, full ? 40 : 8).map((a) => `<details class="seo-item"><summary>${seoChip(a.severity)} ${escHtml(a.title)} <span class="o-muted">${escHtml(a.value || '')}</span></summary><div class="o-muted">${escHtml(a.how || '')}</div></details>`).join('')}</div>`;
+    return `<div class="oseo-stack">
+      <p class="oseo-mono oseo-muted" style="font-size:12px">${seoLink(r.url)} · ${escHtml((r.strategy === 'desktop' ? 'Desktop' : 'Mobile') + ' · Lighthouse ' + (r.lighthouse || '') + field)}</p>
+      <div class="oseo-grid-4">${Object.entries(r.scores || {}).map(([k, v]) => gauge(SEO_SCORE[k] || k, v)).join('')}</div>
+      ${(r.metrics || []).length ? `<dl class="oseo-vitals-grid">${r.metrics.map((m) => `<div class="oseo-vital"><dt>${escHtml(m.title)}</dt><dd><span class="oseo-vital-val tabular">${escHtml(m.value)}</span></dd></div>`).join('')}</dl>` : ''}
+      <section class="oseo-card"><div class="oseo-card-head"><strong class="oseo-card-title">Failed audits (${escHtml(String((r.failed || []).length))})</strong></div>
+        <div class="oseo-table-wrap"><table class="oseo-table"><thead><tr><th>Severity</th><th>Audit</th><th style="text-align:right">Est. saving</th></tr></thead>
+          <tbody>${(r.failed || []).slice(0, full ? 40 : 10).map((item) => `<tr><td>${seoBadge(item.severity)}</td><td><div>${escHtml(item.title)}</div>${item.how ? `<div class="oseo-muted" style="font-size:12px">${escHtml(item.how)}</div>` : ''}</td><td class="oseo-mono tabular" style="text-align:right">${escHtml(item.value || '—')}</td></tr>`).join('')}</tbody>
+        </table></div>
+      </section>
+    </div>`;
   }
   function seoList(raw) { return String(raw || '').split(/\n/).map((x) => x.trim()).filter(Boolean); }
   // AI visibility: how often the World's own model names the brand, against its competitors, and which sites it cites.
   function seoVisHtml(r, full) {
+    const lib = seoLib();
     const pc = (v) => (v === null || v === undefined ? '·' : escHtml(String(v)) + '%');
-    const tile = (v, label, good, fair) => `<div class="seo-health seo-${v === null || v === undefined ? 'fair' : seoTone(Number(v), good, fair)}"><b>${pc(v)}</b><small>${escHtml(label)}</small></div>`;
     const trend = seoRuns.filter((x) => x.kind === 'visibility' && String(x.brand || '').toLowerCase() === String(r.brand || '').toLowerCase()).slice(0, 8).reverse();
-    return `<div class="seo-scores">${tile(r.visibility, 'named in answers', 60, 30)}${tile(r.share, 'share of voice', 40, 20)}
-        <div class="seo-health"><b>${r.avg_position === null || r.avg_position === undefined ? '·' : escHtml(String(r.avg_position))}</b><small>average position</small></div>
-        ${r.cited === null || r.cited === undefined ? '' : tile(r.cited, 'cite your site', 40, 10)}</div>
-      <div class="o-muted">${escHtml(r.brand || '')}${r.domain ? ' · ' + escHtml(r.domain) : ''} · ${escHtml(String(r.asked))} questions · ${escHtml(r.model || "the World's model")}</div>
-      <table class="seo-table"><tr><th>Name</th><th>Named in</th><th>Share</th></tr>${(r.table || []).map((t) => `<tr${t.you ? ' class="seo-you"' : ''}><td>${escHtml(t.name)}</td><td>${pc(t.visibility)}</td><td>${pc(t.share)}</td></tr>`).join('')}</table>
-      ${trend.length > 1 ? `<div class="seo-words"><b>Over time</b> ${trend.map((x) => `<span class="seo-word">${escHtml(new Date((x.at || 0) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }))} <small>${pc(x.visibility)} · ${pc(x.share)}</small></span>`).join('')}</div>` : ''}
-      <div class="seo-list">${(r.answers || []).slice(0, full ? 8 : 4).map((a) => `<details class="seo-item"><summary>${a.mentioned ? `<span class="seo-chip seo-l-notice">#${escHtml(String(a.position))}</span>` : '<span class="seo-chip seo-l-error">Not named</span>'} ${escHtml(a.prompt)}</summary>
-        <div class="o-muted seo-answer">${escHtml(a.excerpt || '')}</div>${(a.cites || []).length ? `<div class="o-muted">Cites ${a.cites.map((c) => escHtml(c)).join(', ')}</div>` : ''}</details>`).join('')}</div>`;
+    return `<div class="oseo-stack">
+      <div class="oseo-grid-4">
+        <div class="oseo-stat"><p class="oseo-stat-label">Visibility</p><p class="oseo-stat-val tabular">${pc(r.visibility)}</p><p class="oseo-stat-sub">Named in ${escHtml(String(r.asked))} answers</p></div>
+        <div class="oseo-stat"><p class="oseo-stat-label">Share of voice</p><p class="oseo-stat-val tabular">${pc(r.share)}</p><p class="oseo-stat-sub">Against competitors</p></div>
+        <div class="oseo-stat"><p class="oseo-stat-label">Average position</p><p class="oseo-stat-val tabular">${r.avg_position == null ? '·' : escHtml('#' + String(r.avg_position))}</p><p class="oseo-stat-sub">${escHtml(r.model || "the World's model")}</p></div>
+        ${r.cited != null ? `<div class="oseo-stat"><p class="oseo-stat-label">Cited</p><p class="oseo-stat-val tabular">${pc(r.cited)}</p><p class="oseo-stat-sub">${escHtml(r.domain || '')}</p></div>` : ''}
+      </div>
+      <section class="oseo-card"><div class="oseo-card-head"><strong class="oseo-card-title">Brand vs competitors</strong>${trend.length > 1 && lib.trendStripHtml ? lib.trendStripHtml(trend.map((x) => Number(x.visibility || 0)), 'Visibility trend') : ''}</div>
+        <div class="oseo-table-wrap"><table class="oseo-table"><thead><tr><th>Name</th><th style="text-align:right">Named in</th><th style="text-align:right">Share</th></tr></thead><tbody>${(r.table || []).map((t) => `<tr${t.you ? ' class="is-you"' : ''}><td><strong>${escHtml(t.name)}</strong> ${t.you ? '<span class="oseo-badge oseo-badge--accent">you</span>' : ''}</td><td class="oseo-mono tabular" style="text-align:right">${pc(t.visibility)}</td><td class="oseo-mono tabular" style="text-align:right">${pc(t.share)}</td></tr>`).join('')}</tbody></table></div>
+      </section>
+      <section class="oseo-issue-cat"><div class="oseo-issue-cat-head"><span>Answers &amp; citations</span><span class="oseo-badge">${escHtml(String((r.answers || []).length))}</span></div>
+        ${(r.answers || []).slice(0, full ? 8 : 4).map((ans) => `<details class="oseo-issue-det"><summary><span style="display:inline-flex;align-items:center;gap:6px">${ans.mentioned ? `<span class="oseo-badge oseo-badge--pos">#${escHtml(String(ans.position))}</span>` : '<span class="oseo-badge oseo-badge--neg">Not named</span>'}<span>${escHtml(ans.prompt)}</span></span></summary><div class="oseo-issue-body"><p>${escHtml(ans.excerpt || '')}</p>${(ans.cites || []).length ? `<p class="oseo-muted">Cites: ${ans.cites.map((c) => escHtml(c)).join(', ')}</p>` : ''}</div></details>`).join('')}
+      </section>
+    </div>`;
+  }
+  function seoToolsHtml(obj) {
+    const lib = seoLib();
+    const tools = Array.isArray(lib.TOOLS) ? lib.TOOLS : [];
+    const mapSlug = { 'site-audit': 'audit', 'seo-audit': 'audit', 'page-analyser': 'page', 'ai-visibility-checker': 'visibility' };
+    const oid = jsStr(obj.id);
+    return `<div class="oseo-tools-grid">${tools.map((tool) => {
+      const target = mapSlug[tool.slug] || '';
+      const ic = lib.iconSvg ? lib.iconSvg(tool.icon, 'oseo-ic') : '';
+      return `<button type="button" class="oseo-tool-card" onclick="${target ? `AssimilisWorld.seoKind('${oid}','${target}')` : `window.open('${jsStr(seoFullGuiUrl(obj.id))}&view=tools','_blank','noopener')`}">
+        <div class="oseo-tool-title">${ic}<span>${escHtml(tool.title)}</span><span style="flex:1"></span><span class="oseo-badge${target ? ' oseo-badge--accent' : ''}">${target ? 'Ready' : 'Full GUI'}</span></div>
+        <p class="oseo-tool-blurb">${escHtml(tool.blurb)}</p>
+      </button>`;
+    }).join('')}</div>`;
   }
   function seoText(r) {
     if (!r) return '';
@@ -9959,41 +10282,76 @@
       .concat((r.failed || []).slice(0, 15).map((a) => `- ${a.severity}: ${a.title} ${a.value || ''}`.trim())).join('\n');
   }
   function seoHtml(obj, spec, full) {
+    const rt = seoRt(obj.id);
+    const fullHref = seoFullGuiUrl(obj.id);
+    if (rt.embed) {
+      return `<div class="app-frame-wrap" style="position:relative;height:100%;width:100%;min-height:420px">
+        <div style="position:absolute;top:10px;right:14px;z-index:20;display:flex;gap:6px">
+          <button type="button" class="o-btn" onclick="AssimilisWorld.seoToggleEmbed('${jsStr(obj.id)}')">Canvas View</button>
+          <a class="o-btn go" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
+        </div>
+        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="OpenSEO" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe>
+      </div>`;
+    }
+    const lib = seoLib();
     const kind = seoKind(obj), busy = seoBusy.has(obj.id), r = seoShown(obj);
-    const owner = !businessCtx || businessCtx.owner;
-    const earlier = seoRuns.filter((x) => x.kind === kind).slice(0, full ? 20 : 5);
-    const what = { audit: 'Check the site', page: 'Check the page', speed: 'Run Lighthouse', visibility: 'Ask the model' }[kind];
-    const note = { audit: "OpenSEO's own crawler and its 117 checks, on this one site: it follows robots.txt and the sitemap, stops at the page limit or 40 seconds, and scores how well AI search can read it. Nothing is paid for.",
-      page: "OpenSEO's checks on one page: its title, description, headings, links, images, structured data and social tags, and the words it uses most.",
-      speed: "Google's Lighthouse, through the free PageSpeed Insights. The address is sent to Google. Without the owner's free Google key, a shared daily quota can run out.",
-      visibility: "Asks the World's own model the questions a buyer would ask (8 at most), then counts where your name and your competitors' come up and which sites it cites. One model at a time; ask again later to see the trend." }[kind];
+    const effTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    const earlier = seoRuns.filter((x) => x.kind === kind).slice(0, full ? 12 : 5);
+    const what = { audit: 'Start crawl', page: 'Analyse page', speed: 'Run Lighthouse', visibility: 'Ask model', tools: 'Tools' }[kind];
+    const label = busy ? (seoProgress.get(obj.id) || 'Running…') : what;
     const pages = String(obj.seoPages || 30), strategy = obj.seoStrategy === 'desktop' ? 'desktop' : 'mobile';
-    const body = r ? (r.kind === 'audit' ? seoAuditHtml(r, full) : r.kind === 'page' ? seoPageHtml(r, full) : r.kind === 'visibility' ? seoVisHtml(r, full) : seoSpeedHtml(r, full)) : '<div class="o-muted">Nothing checked yet.</div>';
-    const label = busy ? (seoProgress.get(obj.id) || 'Checking…') : what;
-    return `<div class="seo${full ? ' seo-full' : ''}">
-      <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to check">${SEO_KINDS.map(([k, label]) =>
-        `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.seoKind('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(label)}</button>`).join('')}</span>
-        ${kind === 'audit' ? `<select class="ppu-select" aria-label="How many pages" onchange="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoPages',this.value)">${['10', '30', '100'].map((n) => `<option value="${n}"${pages === n ? ' selected' : ''}>${n} pages</option>`).join('')}</select>` : ''}
-        ${kind === 'speed' ? `<select class="ppu-select" aria-label="Phone or computer" onchange="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoStrategy',this.value)">${[['mobile', 'Phone'], ['desktop', 'Computer']].map(([v, l]) => `<option value="${v}"${strategy === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
-      ${kind === 'visibility' ? `<div class="seo-vis-in">
-        <input class="o-input" aria-label="Brand or product to look for" placeholder="Your brand or product" value="${escHtml(obj.seoBrand || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoBrand',this.value)">
-        <textarea class="o-input" rows="2" aria-label="Competitors, one per line" placeholder="Competitors, one per line (8 at most)" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoRivals',this.value)">${escHtml(obj.seoRivals || '')}</textarea>
-        <textarea class="o-input" rows="3" aria-label="Questions a buyer would ask, one per line" placeholder="Questions a buyer would ask, one per line" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoPrompts',this.value)">${escHtml(obj.seoPrompts || '')}</textarea></div>` : ''}
-      <div class="seo-go"><input class="o-input" type="url" inputmode="url" aria-label="${kind === 'visibility' ? 'Your site (optional)' : 'Address to check'}" placeholder="${kind === 'visibility' ? 'Your site (optional), example.com' : 'example.com'}" value="${escHtml(obj.seoUrl || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoUrl',this.value)">
-        <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.seoRun('${jsStr(obj.id)}')">${escHtml(label)}</button></div>
-      <div class="o-muted studio-note">${escHtml(note)}</div>
-      ${obj.seoError ? `<div class="plug-err">${escHtml(obj.seoError)}</div>` : ''}
-      <div class="seo-result">${body}</div>
-      ${earlier.length > 1 ? `<div class="seo-earlier"><b>Earlier</b> ${earlier.map((x) => `<span class="seo-past${r && x.id === r.id ? ' on' : ''}"><button class="o-btn" onclick="AssimilisWorld.seoShow('${jsStr(obj.id)}','${jsStr(x.id)}')">${escHtml(seoHost(x.url))} · ${escHtml(new Date((x.at || 0) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</button><button class="o-btn" aria-label="Take out of the list" onclick="AssimilisWorld.seoForget('${jsStr(obj.id)}','${jsStr(x.id)}')">×</button></span>`).join('')}</div>` : ''}
-      ${owner ? `<details class="studio-own"><summary>Run your own ${escHtml(spec.software)} instead</summary>
-        <label class="plug-addr">Where it runs <input class="o-input" value="" placeholder="${escHtml(spec.connect.hint || 'http://localhost:3000')}" onchange="AssimilisWorld.pluginSetUrl('${jsStr(obj.id)}',this.value)"></label>
-        <div class="o-muted">Keyword volumes, backlinks and rank tracking need a paid SEO data source, which the original asks for. ${escHtml(plugLicenceLine(spec))} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>` : ''}
-    </div>`;
+    let body = `<div class="oseo-empty"><p class="oseo-empty-title">OpenSEO ready</p><p class="oseo-empty-sub">Enter any site URL or brand above to run technical SEO, on-page, Lighthouse, or AI visibility checks.</p></div>`;
+    if (kind === 'tools') body = seoToolsHtml(obj);
+    else if (r) {
+      body = r.kind === 'audit' ? seoAuditHtml(obj, r, full)
+        : r.kind === 'page' ? seoPageHtml(r, full)
+          : r.kind === 'visibility' ? seoVisHtml(r, full)
+            : seoSpeedHtml(r, full);
+    }
+
+    const controlsHtml = kind === 'tools' ? '' : (kind === 'visibility'
+      ? `<section class="oseo-card"><div style="padding:12px;display:flex;flex-direction:column;gap:8px">
+          ${seoAssistantChipsHtml()}
+          <div class="oseo-grid-2">
+            <input class="oseo-input oseo-input--sm" aria-label="Brand or product to look for" placeholder="Your brand or product" value="${escHtml(obj.seoBrand || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoBrand',this.value)">
+            <input class="oseo-input oseo-input--sm" type="url" inputmode="url" aria-label="Your site (optional)" placeholder="Your site (optional), https://example.com" value="${escHtml(obj.seoUrl || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoUrl',this.value)">
+          </div>
+          <div class="oseo-grid-2">
+            <textarea class="oseo-textarea" rows="2" aria-label="Competitors, one per line" placeholder="Competitors, one per line (max 8)" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoRivals',this.value)">${escHtml(obj.seoRivals || '')}</textarea>
+            <textarea class="oseo-textarea" rows="2" aria-label="Questions a buyer would ask, one per line" placeholder="Buyer questions, one per line (max 8)" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoPrompts',this.value)">${escHtml(obj.seoPrompts || '')}</textarea>
+          </div>
+          <div style="display:flex;justify-content:flex-end"><button type="button" class="oseo-btn oseo-btn--sm oseo-btn--primary" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.seoRun('${jsStr(obj.id)}')">${escHtml(label)}</button></div>
+        </div></section>`
+      : `<section class="oseo-card"><div class="oseo-run-bar" style="padding:10px 12px">
+          <input class="oseo-input oseo-input--sm oseo-run-grow" type="url" inputmode="url" aria-label="Address to check" placeholder="https://example.com" value="${escHtml(obj.seoUrl || '')}" oninput="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoUrl',this.value)">
+          ${kind === 'audit' ? `<select class="oseo-select oseo-select--sm" aria-label="How many pages" onchange="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoPages',this.value)">${['10', '30', '100'].map((numOpt) => `<option value="${numOpt}"${pages === numOpt ? ' selected' : ''}>${escHtml(numOpt)} pages</option>`).join('')}</select>` : ''}
+          ${kind === 'speed' ? `<select class="oseo-select oseo-select--sm" aria-label="Phone or computer" onchange="AssimilisWorld.seoSet('${jsStr(obj.id)}','seoStrategy',this.value)">${[['mobile', 'Mobile'], ['desktop', 'Desktop']].map(([v, l]) => `<option value="${v}"${strategy === v ? ' selected' : ''}>${escHtml(l)}</option>`).join('')}</select>` : ''}
+          <button type="button" class="oseo-btn oseo-btn--sm oseo-btn--primary" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.seoRun('${jsStr(obj.id)}')">${escHtml(label)}</button>
+        </div></section>`);
+
+    return `<div class="seo"><div class="oseo-app${full ? ' oseo-full' : ''}" data-theme="${effTheme}">
+      <div class="oseo-top-bar">
+        <span style="display:inline-flex;align-items:center;gap:8px">${lib.LOGO_SVG || ''}<strong>OpenSEO</strong></span>
+        <div class="oseo-seg" role="group" aria-label="OpenSEO view">${SEO_KINDS.map(([k, lbl]) =>
+          `<button type="button" class="oseo-seg-btn${k === kind ? ' is-active' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.seoKind('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(lbl)}</button>`).join('')}</div>
+        <span style="display:inline-flex;align-items:center;gap:6px">
+          <button type="button" class="oseo-btn oseo-btn--sm" onclick="AssimilisWorld.seoToggleEmbed('${jsStr(obj.id)}')">Embed</button>
+          <a class="oseo-btn oseo-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
+        </span>
+      </div>
+      <div class="oseo-card-body">
+        ${controlsHtml}
+        ${obj.seoError ? `<div class="oseo-error-note">${escHtml(obj.seoError)}</div>` : ''}
+        ${body}
+        ${earlier.length > 1 && kind !== 'audit' ? `<div class="oseo-history-bar"><span class="oseo-muted">Earlier</span> ${earlier.map((runItem) => `<span class="oseo-history-pill${r && runItem.id === r.id ? ' is-active' : ''}"><button type="button" onclick="AssimilisWorld.seoShow('${jsStr(obj.id)}','${jsStr(runItem.id)}')">${escHtml(seoHost(runItem.url))} · ${escHtml(new Date((runItem.at || 0) * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</button><button type="button" aria-label="Delete" onclick="AssimilisWorld.seoForget('${jsStr(obj.id)}','${jsStr(runItem.id)}')">×</button></span>`).join('')}</div>` : ''}
+      </div>
+    </div></div>`;
   }
   async function seoRun(objId) {
     const obj = getObject(objId);
     if (!obj || seoBusy.has(obj.id)) return;
     const kind = seoKind(obj);
+    if (kind === 'tools') return;
     if (kind === 'visibility') return seoVisibility(obj);
     const url = String(obj.seoUrl || getPortInputData(obj.id, 'in') || '').trim();
     if (!url) { toast('Give an address to check first'); return; }
@@ -10008,9 +10366,12 @@
       seoRuns.unshift(r.run);
       obj.seoRunId = r.run.id;
       obj.plugOutput = seoText(r.run);
+      seoBroadcast(obj.id, { seoRunId: r.run.id, seoError: '', seoKind: kind, seoUrl: url }, r.run);
+      if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(obj.id);
       toast(kind === 'audit' ? `Checked ${r.run.pages} pages: health ${r.run.health}` : kind === 'page' ? `Checked the page: ${r.run.issues.length} things to fix` : 'Lighthouse finished');
     } catch (e) {
       obj.seoError = e.message || String(e);
+      seoBroadcast(obj.id, { seoError: obj.seoError });
     } finally {
       seoBusy.delete(obj.id);
       refreshObjectBody(obj.id);
@@ -10037,9 +10398,12 @@
       seoRuns.unshift(r.run);
       obj.seoRunId = r.run.id;
       obj.plugOutput = seoText(r.run);
+      seoBroadcast(obj.id, { seoRunId: r.run.id, seoError: '', seoKind: 'visibility' }, r.run);
+      if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(obj.id);
       toast(`Named in ${r.run.visibility}% of the answers`);
     } catch (e) {
       obj.seoError = e.message || String(e);
+      seoBroadcast(obj.id, { seoError: obj.seoError });
     } finally {
       seoBusy.delete(obj.id);
       seoProgress.delete(obj.id);
@@ -10051,8 +10415,63 @@
     try {
       await assimilisApi('/api/world/seo', { op: 'forget', id: runId });
       seoRuns = seoRuns.filter((r) => r.id !== runId);
+      seoBroadcast(objId, null, null, runId);
     } catch (e) { toast(e.message || String(e)); }
     refreshObjectBody(objId);
+  }
+  function seoDownloadExport(objId, kind) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const lib = seoLib();
+    const r = seoShown(obj) || seoRuns.find((x) => x.kind === 'audit') || null;
+    if (!r) { toast('Run a site audit first'); return; }
+    let filename = 'openseo-fix-brief.md', mime = 'text/markdown;charset=utf-8', content = '';
+    if (kind === 'issues' && lib.buildIssuesCsv) {
+      filename = 'openseo-issues.csv';
+      mime = 'text/csv;charset=utf-8';
+      content = lib.buildIssuesCsv(r);
+    } else if (kind === 'pages' && lib.buildPagesCsv) {
+      filename = 'openseo-pages.csv';
+      mime = 'text/csv;charset=utf-8';
+      content = lib.buildPagesCsv(r);
+    } else if (lib.buildFixBriefMd) {
+      content = lib.buildFixBriefMd(r);
+    }
+    if (!content) { toast('Nothing to export yet'); return; }
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch (_) {} a.remove(); }, 1000);
+  }
+  async function seoSendBrief(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const lib = seoLib();
+    const r = seoShown(obj) || seoRuns.find((x) => x.kind === 'audit') || null;
+    if (!r) { toast('Run a site audit first'); return; }
+    const md = lib.buildFixBriefMd ? lib.buildFixBriefMd(r) : seoText(r);
+    obj.plugOutput = md;
+    if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(obj.id);
+    saveWorld();
+    try {
+      const ses = await assimilisApi('/api/session/new', { worktree: false });
+      const sid = ses && ((ses.session && ses.session.session_id) || ses.session_id || ses.id);
+      if (!sid) throw new Error('Could not open Hermes session');
+      try {
+        await assimilisApi('/api/session/rename', { session_id: sid, title: 'OpenSEO Fix Brief · ' + seoHost(r.url) });
+      } catch (_) {}
+      await assimilisApi('/api/chat/start', {
+        session_id: sid,
+        message: 'Review this OpenSEO site audit AI Fix Brief and outline the highest-impact technical & content fixes:\n\n' + md.slice(0, 12000),
+        goal_continuation_id: ''
+      });
+      toast('Sent AI Fix Brief to Hermes session (' + sid.slice(0, 8) + ') & downstream wires');
+    } catch (e) {
+      toast('Updated downstream wires; Hermes send failed: ' + (e.message || String(e)));
+    }
   }
   PLUG_NATIVE.seo = {
     html: seoHtml,
@@ -28513,18 +28932,115 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       await studioLoad(true);
       studioRedraw();
     },
-    seoKind(objId, k) { const o = getObject(objId); if (!o || !SEO_KINDS.some(([x]) => x === k)) return; o.seoKind = k; o.seoError = ''; refreshObjectBody(objId); saveWorld(); },
+    seoKind(objId, k) {
+      const o = getObject(objId); if (!o || !SEO_KINDS.some(([x]) => x === k)) return;
+      o.seoKind = k; o.seoError = '';
+      seoBroadcast(objId, { seoKind: k, seoError: '' });
+      refreshObjectBody(objId); saveWorld();
+    },
+    seoTab(objId, tab) {
+      const o = getObject(objId);
+      if (!o || !['overview', 'issues', 'pages', 'links', 'exports', 'history'].includes(tab)) return;
+      o.seoTab = tab;
+      seoBroadcast(objId, { seoTab: tab });
+      refreshObjectBody(objId); saveWorld();
+    },
+    seoToggleEmbed(objId) {
+      const o = getObject(objId); if (!o) return;
+      const rt = seoRt(objId);
+      rt.embed = !rt.embed;
+      refreshObjectBody(objId);
+    },
+    seoFilter(objId, key, val) {
+      const o = getObject(objId); if (!o) return;
+      const rt = seoRt(objId);
+      if (!['issueMode', 'issueSev', 'issueQ', 'pageQ', 'pageStatus', 'pageSort'].includes(key)) return;
+      rt[key] = String(val ?? '');
+      refreshObjectBody(objId);
+      if (key === 'issueQ' || key === 'pageQ') {
+        const container = document.getElementById('body-' + objId) || document.getElementById('maximizedHost');
+        const inp = container && container.querySelector(`[data-seo-field="${key}"]`);
+        if (inp && typeof inp.focus === 'function') {
+          inp.focus();
+          if (typeof inp.setSelectionRange === 'function') {
+            const len = String(inp.value || '').length;
+            inp.setSelectionRange(len, len);
+          }
+        }
+      }
+    },
+    seoOpenIssue(objId, key) {
+      const o = getObject(objId); if (!o) return;
+      o.seoTab = 'issues';
+      seoRt(objId).openIssueKey = String(key || '');
+      seoBroadcast(objId, { seoTab: 'issues' });
+      refreshObjectBody(objId); saveWorld();
+    },
+    seoInspectPage(objId, url) {
+      const o = getObject(objId); if (!o || !url) return;
+      o.seoKind = 'page';
+      o.seoUrl = String(url).trim().slice(0, 2000);
+      o.seoError = '';
+      seoBroadcast(objId, { seoKind: 'page', seoUrl: o.seoUrl, seoError: '' });
+      refreshObjectBody(objId); saveWorld();
+      return seoRun(objId);
+    },
     seoSet(objId, field, v) {
       const o = getObject(objId); if (!o) return;
-      if (field === 'seoUrl') { o.seoUrl = String(v || '').trim().slice(0, 2000); saveWorld(); return; }
-      if (['seoBrand', 'seoRivals', 'seoPrompts'].includes(field)) { o[field] = String(v || '').slice(0, field === 'seoBrand' ? 80 : 2700); saveWorld(); return; }
+      if (field === 'seoUrl') {
+        o.seoUrl = String(v || '').trim().slice(0, 2000);
+        seoBroadcast(objId, { seoUrl: o.seoUrl });
+        saveWorld(); return;
+      }
+      if (['seoBrand', 'seoRivals', 'seoPrompts'].includes(field)) {
+        o[field] = String(v || '').slice(0, field === 'seoBrand' ? 80 : 2700);
+        seoBroadcast(objId, { [field]: o[field] });
+        saveWorld(); return;
+      }
       if (field === 'seoPages' && ['10', '30', '100'].includes(String(v))) o.seoPages = Number(v);
       else if (field === 'seoStrategy' && ['mobile', 'desktop'].includes(v)) o.seoStrategy = v;
       else return;
+      seoBroadcast(objId, { [field]: o[field] });
       refreshObjectBody(objId); saveWorld();
     },
-    seoShow(objId, runId) { const o = getObject(objId); if (!o) return; o.seoRunId = runId; refreshObjectBody(objId); },
+    seoShow(objId, runId) {
+      const o = getObject(objId); if (!o) return;
+      o.seoRunId = runId;
+      seoBroadcast(objId, { seoRunId: runId });
+      refreshObjectBody(objId); saveWorld();
+    },
     seoRun(objId) { return seoRun(objId); },
+    seoDownloadExport(objId, kind) { return seoDownloadExport(objId, kind); },
+    seoSendBrief(objId) { return seoSendBrief(objId); },
+    getSeoState(objId) {
+      const o = getObject(objId); if (!o) return null;
+      return {
+        seoKind: o.seoKind || 'audit',
+        seoTab: o.seoTab || 'overview',
+        seoUrl: o.seoUrl || '',
+        seoPages: o.seoPages || 30,
+        seoStrategy: o.seoStrategy || 'mobile',
+        seoBrand: o.seoBrand || '',
+        seoRivals: o.seoRivals || '',
+        seoPrompts: o.seoPrompts || '',
+        seoRunId: o.seoRunId || '',
+        seoError: o.seoError || '',
+      };
+    },
+    seoApplySync(objId, patch, run) {
+      const o = getObject(objId); if (!o) return;
+      if (run && run.id) {
+        seoRuns = [run].concat(seoRuns.filter((x) => x.id !== run.id));
+        o.plugOutput = seoText(run);
+      }
+      if (patch && typeof patch === 'object') {
+        for (const key of ['seoKind', 'seoTab', 'seoUrl', 'seoPages', 'seoStrategy', 'seoBrand', 'seoRivals', 'seoPrompts', 'seoRunId', 'seoError']) {
+          if (patch[key] !== undefined) o[key] = patch[key];
+        }
+      }
+      refreshObjectBody(objId);
+      saveWorld();
+    },
     nb(objId, act, a, b, c) { return nbAct(objId, act, a, b, c); },
     or(objId, act, a, b, c) { return orAct(objId, act, a, b, c); },
     ax(objId, act, a) { return axAct(objId, act, a); },
