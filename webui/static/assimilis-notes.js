@@ -14301,6 +14301,174 @@
     }),
   };
 
+  // Book-to-Skill (wearecyberrock/book-to-skill · MIT): turns books/docs into validated Hermes/Agent skills
+  const BTS_TABS = [['convert', 'Convert Book'], ['chapters', 'Chapters'], ['skills', 'Skills'], ['validate', 'Validate & Scan']];
+  let btsSnap = null, btsReady = null;
+  const btsUis = new Map();
+  const BTS_CHAN = typeof BroadcastChannel === 'function' ? (() => { try { const ch = new BroadcastChannel('assimilis-book-to-skill'); if (typeof ch.unref === 'function') ch.unref(); return ch; } catch (_) { return null; } })() : null;
+  function btsLib() { return (typeof window !== 'undefined' && window.BookToSkillUI) || {}; }
+  function btsUi(objId) {
+    if (!btsUis.has(objId)) {
+      btsUis.set(objId, {
+        embed: false, busy: false, error: '', mode: 'full', bookType: 'text', title: '', slug: '',
+        focusNotes: '', filename: '', fileBase64: '', pastedText: '', activeJobId: '', activeSkillSlug: '', detail: null,
+      });
+    }
+    return btsUis.get(objId);
+  }
+  function btsFullGuiUrl(objId) {
+    const base = typeof apiRoot === 'function' ? apiRoot() : '/';
+    return base + 'book-to-skill' + (objId ? '?obj=' + encodeURIComponent(objId) : '');
+  }
+  function btsBroadcast(objId, patch) {
+    if (!BTS_CHAN) return;
+    try { BTS_CHAN.postMessage(Object.assign({ source: 'canvas', objId, refresh: true }, patch || {})); } catch (_) {}
+  }
+  function btsSummaryText(obj) {
+    if (!btsSnap || btsSnap.error) return 'book-to-skill · ready to extract & convert documents into Agent Skills';
+    const skills = btsSnap.skills || [];
+    const jobs = btsSnap.jobs || [];
+    const pick = (obj && obj.btsSkillSlug && skills.find((s) => s.slug === obj.btsSkillSlug)) || skills[0];
+    if (pick) {
+      return `book-to-skill: active skill "${pick.slug}" (${pick.file_count} files, ${pick.chapter_count} chapters, ${pick.validation && pick.validation.ok ? 'valid' : 'errors'}, ${pick.security_scan && pick.security_scan.clean ? 'scan clean' : 'check advisories'}). ${skills.length} skill(s), ${jobs.length} extraction(s).`;
+    }
+    return `book-to-skill: ${jobs.length} extraction job(s), ${skills.length} generated skill(s).`;
+  }
+  async function btsLoad(force) {
+    if (!btsReady || force) {
+      btsReady = assimilisApi('/api/world/book_to_skill', { op: 'state' })
+        .then((d) => { btsSnap = d; return btsSnap; })
+        .catch((e) => { btsSnap = { error: e.message || String(e), jobs: [], skills: [], dependencies: [] }; return btsSnap; });
+    }
+    return btsReady;
+  }
+  function btsRedrawAll() {
+    state.objects.filter((o) => o && o.type === 'plugin' && o.pluginId === 'book-to-skill').forEach((o) => {
+      o.plugOutput = btsSummaryText(o);
+      refreshObjectBody(o.id);
+      if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(o.id);
+    });
+  }
+  if (BTS_CHAN) {
+    BTS_CHAN.onmessage = (ev) => {
+      const msg = ev && ev.data;
+      if (!msg || msg.source === 'canvas') return;
+      if (msg.refresh) btsLoad(true).then(() => { btsRedrawAll(); saveWorld(); });
+    };
+  }
+  function btsCardHtml(obj, spec, full) {
+    const ui = btsUi(obj.id);
+    const lib = btsLib();
+    const effTheme = (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') ? 'dark' : 'light';
+    const fullHref = btsFullGuiUrl(obj.id);
+    const logoSrc = (lib.assets && lib.assets.logo) || 'vendor/book-to-skill/assets/logo.png';
+    if (ui.embed) {
+      return `<div class="bts-app" data-theme="${effTheme}">
+        <div class="bts-header" style="padding:6px 10px">
+          <div class="bts-brand"><img src="${escHtml(logoSrc)}" alt=""><span>book-to-skill</span></div>
+          <div class="bts-row">
+            <button type="button" class="bts-btn bts-btn--primary bts-btn--sm" onclick="AssimilisWorld.btsToggleEmbed('${jsStr(obj.id)}')">Canvas View</button>
+            <a class="bts-btn bts-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
+          </div>
+        </div>
+        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="book-to-skill" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
+      </div>`;
+    }
+    if (!btsSnap) return `<div class="bts-app" data-theme="${effTheme}"><div class="bts-body"><div class="bts-muted">Loading book-to-skill engine…</div></div></div>`;
+    if (btsSnap.error) return `<div class="bts-app" data-theme="${effTheme}"><div class="bts-body"><div class="bts-err-box">${escHtml(btsSnap.error)}</div></div></div>`;
+    const tab = BTS_TABS.some(([k]) => k === obj.btsTab) ? obj.btsTab : 'convert';
+    const skills = btsSnap.skills || [];
+    const jobs = btsSnap.jobs || [];
+    const activeSkill = skills.find((s) => s.slug === (obj.btsSkillSlug || ui.activeSkillSlug)) || skills[0];
+    const activeJob = jobs.find((j) => j.job_id === (obj.btsJobId || ui.activeJobId)) || jobs[0];
+
+    let bodyHtml = '';
+    if (tab === 'convert') {
+      bodyHtml = `<div class="bts-body">
+        <div class="bts-drop">
+          <div><strong>${ui.filename ? escHtml(ui.filename) : 'Choose PDF, EPUB, DOCX, HTML, MD, TXT or RTF'}</strong>
+            <div class="bts-muted">Upstream MIT extractor + invisible Unicode sanitizer</div></div>
+          <label class="bts-btn bts-btn--primary bts-btn--sm" style="cursor:pointer">Browse File<input type="file" hidden accept=".pdf,.epub,.docx,.html,.htm,.xhtml,.md,.markdown,.txt,.rst,.adoc,.rtf,.mobi,.azw,.azw3" onchange="AssimilisWorld.btsPickFile('${jsStr(obj.id)}',this)"></label>
+        </div>
+        <textarea class="bts-textarea" rows="${full ? 6 : 3}" placeholder="Or paste book chapters / technical text here…" oninput="AssimilisWorld.btsSet('${jsStr(obj.id)}','pastedText',this.value)">${escHtml(ui.pastedText)}</textarea>
+        <div class="bts-row">
+          <select class="bts-select" style="max-width:170px" aria-label="Mode" onchange="AssimilisWorld.btsSet('${jsStr(obj.id)}','mode',this.value)">
+            <option value="full"${ui.mode === 'full' ? ' selected' : ''}>Full Conversion</option>
+            <option value="update"${ui.mode === 'update' ? ' selected' : ''}>Update / Fold-in</option>
+            <option value="from_analysis"${ui.mode === 'from_analysis' ? ' selected' : ''}>From Prior Analysis</option>
+          </select>
+          <select class="bts-select" style="max-width:150px" aria-label="Content type" onchange="AssimilisWorld.btsSet('${jsStr(obj.id)}','bookType',this.value)">
+            <option value="text"${ui.bookType === 'text' ? ' selected' : ''}>Text-heavy</option>
+            <option value="technical"${ui.bookType === 'technical' ? ' selected' : ''}>Technical (code)</option>
+          </select>
+          <input class="bts-input" style="flex:1;min-width:120px" value="${escHtml(ui.title)}" placeholder="Book / skill title" oninput="AssimilisWorld.btsSet('${jsStr(obj.id)}','title',this.value)">
+          <input class="bts-input" style="max-width:140px" value="${escHtml(ui.slug)}" placeholder="skill-slug" oninput="AssimilisWorld.btsSet('${jsStr(obj.id)}','slug',this.value)">
+        </div>
+        ${ui.error ? `<div class="bts-err-box">${escHtml(ui.error)}</div>` : ''}
+        <div class="bts-row">
+          <button type="button" class="bts-btn bts-btn--sm" ${ui.busy ? 'disabled' : ''} onclick="AssimilisWorld.btsAnalyze('${jsStr(obj.id)}')">Analyze Only</button>
+          <button type="button" class="bts-btn bts-btn--primary bts-btn--sm" ${ui.busy ? 'disabled' : ''} onclick="AssimilisWorld.btsConvert('${jsStr(obj.id)}')">${ui.busy ? 'Working…' : 'Generate Agent Skill'}</button>
+          <span class="bts-muted">${skills.length} skill(s) · ${jobs.length} extraction(s)</span>
+        </div>
+      </div>`;
+    } else if (tab === 'chapters') {
+      const chs = (activeJob && activeJob.chapter_summaries) || [];
+      bodyHtml = `<div class="bts-body">${activeJob ? `
+        <div class="bts-kpis">
+          <div class="bts-kpi"><b>${escHtml(activeJob.extraction_method || '-')}</b><span>Extractor</span></div>
+          <div class="bts-kpi"><b>${escHtml(String(activeJob.words || 0))}</b><span>Words</span></div>
+          <div class="bts-kpi"><b>${escHtml(String(activeJob.chapters_detected || chs.length))}</b><span>Chapters</span></div>
+        </div>
+        <div class="bts-list">${chs.slice(0, full ? 24 : 6).map((c) => `<div class="bts-item"><div><strong>${escHtml(c.title)}</strong> <span class="bts-muted">(${c.words} words)</span></div></div>`).join('')}</div>
+        ${activeJob.analysis_report ? `<pre class="bts-pre">${escHtml(activeJob.analysis_report)}</pre>` : ''}
+      ` : '<div class="bts-muted">No extraction jobs yet. Upload a document or paste text in Convert Book.</div>'}</div>`;
+    } else if (tab === 'skills') {
+      bodyHtml = `<div class="bts-body"><div class="bts-list">${skills.length ? skills.slice(0, full ? 30 : 8).map((s) => `<div class="bts-item${activeSkill && s.slug === activeSkill.slug ? ' is-selected' : ''}">
+        <div><strong>${escHtml(s.slug)}</strong> <span class="bts-tag ${s.validation && s.validation.ok ? 'bts-tag--ok' : 'bts-tag--err'}">${s.validation && s.validation.ok ? 'Valid' : 'Errors'}</span>
+        ${s.installed ? '<span class="bts-tag bts-tag--ok">Hermes</span>' : ''}
+        <div class="bts-muted">${escHtml(s.title)} · ${s.file_count} files · ${s.chapter_count} chapters</div></div>
+        <div class="bts-row">
+          <button type="button" class="bts-btn bts-btn--sm" onclick="AssimilisWorld.btsInstall('${jsStr(obj.id)}','${jsStr(s.slug)}')">Install to Hermes</button>
+          <button type="button" class="bts-btn bts-btn--sm" onclick="AssimilisWorld.btsDownloadZip('${jsStr(obj.id)}','${jsStr(s.slug)}')">Zip</button>
+        </div></div>`).join('') : '<div class="bts-muted">No skills generated yet.</div>'}</div></div>`;
+    } else {
+      const lenses = (activeSkill && activeSkill.validation && activeSkill.validation.lenses) || {};
+      const scan = (activeSkill && activeSkill.security_scan) || {};
+      bodyHtml = `<div class="bts-body">${activeSkill ? `
+        <div class="bts-row"><strong>${escHtml(activeSkill.slug)}</strong>
+          <span class="bts-tag ${scan.clean ? 'bts-tag--ok' : 'bts-tag--warn'}">${scan.clean ? 'Security Scan Clean' : `${scan.finding_count || 0} Advisories`}</span></div>
+        <div class="bts-list">${Object.keys(lenses).map((k) => {
+          const lr = lenses[k];
+          return `<div class="bts-item"><span><strong>${escHtml(lr.label)}</strong> <code>${escHtml(k)}</code></span>
+            <span class="bts-tag ${lr.ok ? 'bts-tag--ok' : 'bts-tag--err'}">${lr.ok ? 'PASS' : 'ERROR'}</span></div>`;
+        }).join('')}</div>` : '<div class="bts-muted">Generate a skill first to view 6-host validator and security scan status.</div>'}</div>`;
+    }
+
+    return `<div class="bts-app" data-theme="${effTheme}">
+      <div class="bts-header" style="padding:6px 10px">
+        <div class="bts-row">
+          <div class="bts-brand"><img src="${escHtml(logoSrc)}" alt=""><span>v${escHtml(lib.version || '1.4.0')}</span></div>
+          <nav class="bts-tabs" role="tablist">
+            ${BTS_TABS.map(([t, lbl]) => `<button type="button" class="bts-tab${t === tab ? ' is-active' : ''}" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.btsTab('${jsStr(obj.id)}','${jsStr(t)}')">${escHtml(lbl)}</button>`).join('')}
+          </nav>
+        </div>
+        <div class="bts-row">
+          <button type="button" class="bts-btn bts-btn--sm" onclick="AssimilisWorld.btsToggleEmbed('${jsStr(obj.id)}')">Embed</button>
+          <a class="bts-btn bts-btn--primary bts-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
+        </div>
+      </div>
+      ${bodyHtml}
+    </div>`;
+  }
+  PLUG_NATIVE.book_to_skill = {
+    html: btsCardHtml,
+    report: (obj) => (obj && obj.plugOutput) || btsSummaryText(obj),
+    mount: (obj) => btsLoad(false).then(() => {
+      obj.plugOutput = btsSummaryText(obj);
+      refreshObjectBody(obj.id);
+    }),
+  };
+
   // Every plugin object carries the Assimilis icon (DAOP 8.4): a small badge on its tile and in its full view's bar.
   const PLUG_MARK = '<img class="plug-mark" src="brand/assimilis-icon-64.png" alt="" width="20" height="20" title="Assimilated into Assimilis">';
   // The original's own screen in the full view. It is this site's own page behind the owner gate (not the plugin
@@ -30718,6 +30886,97 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const o = getObject(objId); if (!o) return;
       if (patch && patch.dashId) o.spDashId = patch.dashId;
       spLoad(false).then(() => { spRedrawAll(); saveWorld(); });
+    },
+    // book-to-skill · assimilated
+    btsTab(objId, tab) {
+      const o = getObject(objId); if (!o || !BTS_TABS.some(([k]) => k === tab)) return;
+      o.btsTab = tab; refreshObjectBody(objId); saveWorld();
+    },
+    btsToggleEmbed(objId) {
+      const ui = btsUi(objId); ui.embed = !ui.embed; refreshObjectBody(objId);
+    },
+    btsSet(objId, field, value) {
+      const ui = btsUi(objId); ui[field] = String(value == null ? '' : value);
+    },
+    btsPickFile(objId, input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      const ui = btsUi(objId);
+      const reader = new FileReader();
+      reader.onload = () => {
+        const bytes = new Uint8Array(reader.result);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+        ui.filename = file.name;
+        ui.fileBase64 = btoa(bin);
+        if (!ui.title) ui.title = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+        ui.error = '';
+        refreshObjectBody(objId);
+      };
+      reader.readAsArrayBuffer(file);
+    },
+    async btsAnalyze(objId) {
+      const o = getObject(objId), ui = btsUi(objId); if (!o) return;
+      ui.busy = true; ui.error = ''; refreshObjectBody(objId);
+      try {
+        const payload = { op: 'analyze', book_type: ui.bookType, title: ui.title, focus_notes: ui.focusNotes };
+        if (ui.fileBase64) { payload.filename = ui.filename; payload.content_base64 = ui.fileBase64; }
+        else { payload.filename = ui.filename || 'pasted-document.md'; payload.content_text = ui.pastedText; }
+        const res = await assimilisApi('/api/world/book_to_skill', payload);
+        o.btsJobId = res.job_id; o.btsTab = 'chapters';
+        await btsLoad(true);
+        btsBroadcast(objId, { jobId: res.job_id });
+        btsRedrawAll(); saveWorld(); toast('Analysis report ready');
+      } catch (e) { ui.error = e.message || String(e); }
+      finally { ui.busy = false; refreshObjectBody(objId); }
+    },
+    async btsConvert(objId) {
+      const o = getObject(objId), ui = btsUi(objId); if (!o) return;
+      ui.busy = true; ui.error = ''; refreshObjectBody(objId);
+      try {
+        const payload = {
+          op: 'convert', mode: ui.mode || 'full', book_type: ui.bookType || 'text',
+          title: ui.title, slug: ui.slug, target_slug: ui.slug, focus_notes: ui.focusNotes,
+        };
+        if (ui.mode === 'from_analysis') { payload.analysis_text = ui.pastedText; }
+        else if (ui.fileBase64) { payload.filename = ui.filename; payload.content_base64 = ui.fileBase64; }
+        else { payload.filename = ui.filename || 'pasted-document.md'; payload.content_text = ui.pastedText; }
+        const res = await assimilisApi('/api/world/book_to_skill', payload);
+        btsSnap = res.state || btsSnap;
+        o.btsSkillSlug = res.skill.slug;
+        if (res.job_id) o.btsJobId = res.job_id;
+        o.btsTab = 'skills';
+        btsBroadcast(objId, { skillSlug: res.skill.slug });
+        btsRedrawAll(); saveWorld(); toast(`Generated skill "${res.skill.slug}"`);
+      } catch (e) { ui.error = e.message || String(e); }
+      finally { ui.busy = false; refreshObjectBody(objId); }
+    },
+    async btsInstall(objId, slug) {
+      const o = getObject(objId); if (!o) return;
+      try {
+        const res = await assimilisApi('/api/world/book_to_skill', { op: 'install', slug });
+        btsSnap = res.state || btsSnap;
+        o.btsSkillSlug = slug;
+        btsBroadcast(objId, { skillSlug: slug });
+        btsRedrawAll(); saveWorld(); toast(`Installed to ${res.destination}`);
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async btsDownloadZip(objId, slug) {
+      try {
+        const res = await assimilisApi('/api/world/book_to_skill', { op: 'export_bundle', slug });
+        const bin = atob(res.content_base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+        const a = document.createElement('a'); a.href = url; a.download = res.filename || `${slug}-skill.zip`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    btsSync(objId, patch) {
+      const o = getObject(objId); if (!o) return;
+      if (patch && patch.skillSlug) o.btsSkillSlug = patch.skillSlug;
+      if (patch && patch.jobId) o.btsJobId = patch.jobId;
+      btsLoad(true).then(() => { btsRedrawAll(); saveWorld(); });
     },
     plugUpstreamToggle(objId, open) {
       const o = getObject(objId); if (!o) return;

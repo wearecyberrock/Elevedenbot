@@ -5075,7 +5075,7 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 .biz-badge.warn { color: #fbbf24; border-color: rgba(251, 191, 36, 0.45); background: rgba(245, 158, 11, 0.14); }
 .biz-badge.bad { color: #f87171; border-color: rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.14); }
 
-/* ---- Full View & native plugin workspace polish (v0.49.13) ---------------- */
+/* ---- Full View & native plugin workspace polish (v0.49.14) ---------------- */
 .plug-native .studio > .studio-own { display: none; }
 .plug-native-head {
   align-items: center;

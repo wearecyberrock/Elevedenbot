@@ -1,0 +1,34 @@
+{
+  "source": {
+    "repo": "https://github.com/wearecyberrock/book-to-skill",
+    "upstream": "https://github.com/virgiliojr94/book-to-skill",
+    "commit": "8ea549fa455bec7656802b3473ac827a2e887cfd",
+    "licence": "MIT"
+  },
+  "files": [
+    "LICENSE.md",
+    "SKILL.md",
+    "book_to_skill/__init__.py",
+    "book_to_skill/__main__.py",
+    "book_to_skill/cli.py",
+    "book_to_skill/config.py",
+    "book_to_skill/dependencies.py",
+    "book_to_skill/exceptions.py",
+    "book_to_skill/parsers/__init__.py",
+    "book_to_skill/parsers/calibre.py",
+    "book_to_skill/parsers/docx.py",
+    "book_to_skill/parsers/epub.py",
+    "book_to_skill/parsers/html.py",
+    "book_to_skill/parsers/pdf.py",
+    "book_to_skill/parsers/rtf.py",
+    "book_to_skill/parsers/text.py",
+    "book_to_skill/pdf_inspector_integration.py",
+    "book_to_skill/sanitize.py",
+    "book_to_skill/utils.py",
+    "pyproject.toml",
+    "scripts/extract.py",
+    "tools/discovery_tax.py",
+    "tools/scan_generated_skill.py",
+    "tools/validate_skill.py"
+  ]
+}

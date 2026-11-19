@@ -1,0 +1,26 @@
+{
+ "repo": "https://github.com/wearecyberrock/book-to-skill",
+ "upstream": "https://github.com/virgiliojr94/book-to-skill",
+ "commit": "8ea549fa455bec7656802b3473ac827a2e887cfd",
+ "fetched": "2026-11-19",
+ "licence": "MIT",
+ "licence_file": "LICENSE.md (Copyright (c) 2025 virgiliojr94)",
+ "how": "Full shallow clone from https://github.com/wearecyberrock/book-to-skill.git at commit 8ea549fa455bec7656802b3473ac827a2e887cfd, copying the entire repository (except .git) unchanged into components/book-to-skill/.",
+ "files": [
+  "LICENSE.md",
+  "README.md",
+  "SKILL.md",
+  "pyproject.toml",
+  "book_to_skill/*",
+  "book_to_skill/parsers/*",
+  "scripts/extract.py",
+  "tools/validate_skill.py",
+  "tools/scan_generated_skill.py",
+  "tools/discovery_tax.py",
+  "docs/*",
+  "evals/*",
+  "tests/*",
+  "mkdocs.yml",
+  "overrides/*"
+ ]
+}

@@ -1,4 +1,4 @@
-/* Assimilis Standalone Business Suite Full-Window GUI (v0.49.13)
+/* Assimilis Standalone Business Suite Full-Window GUI (v0.49.14)
  * 100% Assimilis-authored full-window interface for ERPNext (ERP), Frappe HRMS (HR),
  * and OpenProject (Projects). Automatically bridges to optional upstream Docker containers
  * when configured & reachable, and broadcasts live state updates back to Assimilis Canvas.

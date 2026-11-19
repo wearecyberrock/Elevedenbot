@@ -16598,6 +16598,30 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
+    if parsed.path in ("/book-to-skill", "/book-to-skill/", "/book-to-skill.html"):
+        bts_path = (Path(__file__).parent.parent / "static" / "book-to-skill.html").resolve()
+        try:
+            handler._frame_same_origin_preset = True
+            content = bts_path.read_text(encoding="utf-8")
+            csrf_token = ""
+            try:
+                from api.auth import csrf_token_for_session, is_auth_enabled, parse_cookie, verify_session
+
+                if is_auth_enabled():
+                    cookie_val = parse_cookie(handler) or getattr(handler, "_trusted_auth_session_cookie_value", None)
+                    if cookie_val and verify_session(cookie_val):
+                        csrf_token = csrf_token_for_session(cookie_val) or ""
+            except Exception:
+                csrf_token = ""
+            config = (
+                "<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
+                % json.dumps(csrf_token).replace("<", "\\u003c")
+            )
+            content = content.replace("<head>", "<head>\n  " + config, 1)
+            return t(handler, content, content_type="text/html; charset=utf-8")
+        except Exception as exc:
+            return _serve_shell_unavailable(handler, exc)
+
     if parsed.path in ("/erp", "/erp/", "/erp.html", "/hrms", "/hrms/", "/hrms.html", "/projects", "/projects/", "/projects.html"):
         suite_file = "erp.html" if parsed.path.startswith("/erp") else ("hrms.html" if parsed.path.startswith("/hrms") else "projects.html")
         suite_path = (Path(__file__).parent.parent / "static" / suite_file).resolve()
@@ -18807,6 +18831,12 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, world_superset.handle(body))
         except world_superset.SupersetError as exc:
             return j(handler, {"error": str(exc)}, status=400)
+
+    if parsed.path == "/api/world/book_to_skill":
+        # Book-to-Skill (book-to-skill · assimilated): MIT extractor, sanitizer, Hermes skill synthesis, multi-host validator & security scan.
+        from api import world_book_to_skill
+        payload, status = world_book_to_skill.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/erp":
         # ERPNext bridge & Accounting/PO/Inventory/Approval queue (GPL-3.0 isolated plugin bridge + live fallback).
