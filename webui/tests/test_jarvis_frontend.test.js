@@ -123,26 +123,26 @@ test('notes.html, service_worker.js, sw.js load all 14 vendor/roamies modules in
   let prevHtmlIdx = -1;
   for (const mod of roamieMods) {
     assert.ok(fs.existsSync(path.join(STATIC, 'vendor', 'roamies', mod)), `missing vendor/roamies/${mod}`);
-    const needle = `vendor/roamies/${mod}?v=0.49.05`;
-    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.05`));
-    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.05`));
-    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.05`));
+    const needle = `vendor/roamies/${mod}?v=0.49.06`;
+    assert.match(html, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.06`));
+    assert.match(sw1, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.06`));
+    assert.match(sw2, new RegExp(`vendor/roamies/${mod.replace('.', '\\.')}\\?v=0\\.49\\.06`));
     const idx = html.indexOf(needle);
     assert.ok(idx > prevHtmlIdx, `${mod} out of dependency order in notes.html`);
     prevHtmlIdx = idx;
-    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.05'));
+    assert.ok(idx < html.indexOf('assimilis-jarvis.js?v=0.49.06'));
   }
 
-  assert.match(html, /assimilis-core\.js\?v=0\.49\.05/);
-  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.05/);
-  assert.match(html, /assimilis-notes\.js\?v=0\.49\.05/);
-  assert.ok(html.indexOf('assimilis-core.js?v=0.49.05') < html.indexOf('assimilis-jarvis.js?v=0.49.05'));
-  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.05') < html.indexOf('assimilis-notes.js?v=0.49.05'));
+  assert.match(html, /assimilis-core\.js\?v=0\.49\.06/);
+  assert.match(html, /assimilis-jarvis\.js\?v=0\.49\.06/);
+  assert.match(html, /assimilis-notes\.js\?v=0\.49\.06/);
+  assert.ok(html.indexOf('assimilis-core.js?v=0.49.06') < html.indexOf('assimilis-jarvis.js?v=0.49.06'));
+  assert.ok(html.indexOf('assimilis-jarvis.js?v=0.49.06') < html.indexOf('assimilis-notes.js?v=0.49.06'));
 
-  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.05/);
-  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.05/);
-  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.05/);
-  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.05/);
+  assert.match(sw1, /assimilis-jarvis\.js\?v=0\.49\.06/);
+  assert.match(sw1, /assimilis-notes\.js\?v=0\.49\.06/);
+  assert.match(sw2, /assimilis-jarvis\.js\?v=0\.49\.06/);
+  assert.match(sw2, /assimilis-notes\.js\?v=0\.49\.06/);
 });
 
 test('coreSay handles system/account and Clean GUI declutter commands without colliding with Memory node', () => {

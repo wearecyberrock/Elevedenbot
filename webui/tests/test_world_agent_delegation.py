@@ -35,7 +35,7 @@ def _node(script):
     return json.loads(res.stdout)
 
 
-def test_bot_hq_vendor_bundle_exports_phrases_time_and_colors():
+def test_bot_hq_vendor_bundle_exports_phrases_time_colors_and_computer():
     check = subprocess.run(
         ["node", str(REPO / "scripts" / "gen_all_agents_in_one.mjs"), "--check"],
         capture_output=True,
@@ -51,7 +51,9 @@ def test_bot_hq_vendor_bundle_exports_phrases_time_and_colors():
       green: lib.palette('green').fill,
       orderLen: lib.COLOR_ORDER.length,
       status: lib.activityStatus({{ isRunning: true, waiting: null, activity: {{ kind: 'coding', startedAt: Date.now() }} }}),
-      dur: lib.duration(83000)
+      dur: lib.duration(83000),
+      compStatus: lib.computerStatusText({{ status: 'running', screens: [{{ botId: 'bot-manager', width: 1280, height: 800 }}] }}),
+      screenSz: lib.screenSize({{ status: 'running', screens: [{{ botId: 'bot-manager', width: 1280, height: 800 }}] }}, 'bot-manager')
     }}));
     """)
     assert out["cyan"] == "#13B7A2"
@@ -59,23 +61,33 @@ def test_bot_hq_vendor_bundle_exports_phrases_time_and_colors():
     assert out["orderLen"] >= 10
     assert out["dur"] == "1m 23s"
     assert out["status"]
+    assert out["compStatus"] == "Awake"
+    assert out["screenSz"] == {"width": 1280, "height": 800}
 
 
-def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_team_ui():
+def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     assert "'all-agents-in-one': { name: 'All Agents in One · assimilated'" in JS
     assert "const AGENT_APP_ORDER = ['all-agents-in-one', 'opencode', 'opendesign'];" in JS
     assert "if (obj.appId === 'all-agents-in-one') return buildAllAgentsHtml(obj);" in JS
     assert "if (obj.appId === 'all-agents-in-one') { aaioRender(obj); return; }" in JS
-    assert ".aaio-shell {" in CSS and ".aaio-roster {" in CSS
+    assert ".aaio-hq {" in CSS and ".aaio-hq .sidebar {" in CSS and ".aaio-hq .chat {" in CSS and ".aaio-hq .details {" in CSS
 
     esc = _extract("escHtml")
     js_str = _extract("jsStr")
-    section = JS[JS.index("  const AAIO_DEFAULT_BOTS = ["):JS.index("  // ---- Quantgent: Deriv trading desk")]
+    section = JS[JS.index("  const AAIO_PICKER_SHAPES = ["):JS.index("  // ---- Quantgent: Deriv trading desk")]
     app_report = _extract("appReport")
     out = _node(f"""
     global.window = {{ AllAgentsInOne: require({json.dumps(str(AAIO_JS))}) }};
     {esc}
     {js_str}
+    let seq = 0;
+    const uid = (p) => (p || 'id') + '-' + (++seq);
+    const getPreferredModel = () => ({{ model: 'claude-3-7-sonnet', model_provider: 'openrouter' }});
+    const getObject = () => null;
+    const toast = () => {{}};
+    const saveWorld = () => {{}};
+    const propagateDownstreamFrom = () => {{}};
+    const summarizeObjectForAi = (o) => o.title;
     const svgIcon = (n) => '<svg data-i="' + n + '"></svg>';
     const renderMarkdownSafe = (s) => '<p>' + escHtml(s) + '</p>';
     const APP_SPECS = {{
@@ -85,7 +97,7 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_team_ui():
     }};
     const STATE_WORDS = {{ active: 'Working now', ok: 'Running', idle: 'Idle' }};
     const ocRuntime = new Map([['oc1', {{ busy: false, messages: [{{ info: {{ role: 'assistant' }}, parts: [{{ type: 'text', text: 'Fixed auth race condition' }}, {{ type: 'patch', files: ['src/auth.js'] }}] }}] }}]]);
-    const state = {{ objects: [], wires: [] }};
+    const state = {{ objects: [{{ id: 'ai-1', type: 'ai', title: 'Security Reviewer', rolePrompt: 'Audit OWASP risks', sessionId: 's-sec' }}], wires: [] }};
     const getUpstreamObjects = (id) => id === 't1' ? [{{ id: 'n1', title: 'Spec Note', type: 'note' }}] : [];
     const getDownstreamObjects = (id) => id === 't1' ? [{{ id: 'oc1', title: 'OpenCode', type: 'app', appId: 'opencode' }}] : [];
     {section}
@@ -93,23 +105,59 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_team_ui():
     const obj = {{ id: 't1', type: 'app', appId: 'all-agents-in-one', title: 'All Agents in One · assimilated' }};
     const team = aaioTeamState(obj);
     team.tasks.push({{
-      id: 'task1', goal: 'Design & implement caching layer', status: 'done', mode: 'handoff',
+      id: 'task1', goal: 'Design & implement caching layer', status: 'done', mode: 'swarm',
       delegatedBy: 'AI Brain', startedAt: Date.now() - 5000, doneAt: Date.now(),
       roomLog: [{{ botId: 'bot-coder', from: 'Coder', role: 'Software Engineer', color: 'green', text: 'LRU cache code ready', ts: Date.now() }}],
       final: 'Use an LRU cache with 5m TTL and unit tests.'
     }});
+    aaioAppendTranscript(obj, 'room-swarm', {{
+      type: 'message', id: 'm-final', sender: 'bot', senderBotId: 'bot-manager', senderName: 'Manager', senderColor: 'cyan',
+      text: 'Use an LRU cache with 5m TTL and unit tests.', taskId: 'task1', timestamp: Date.now()
+    }});
     const html = buildAllAgentsHtml(obj);
+    // Test VoiceCallBar & ComputerViewer & TasksView & CreateBotModal
+    const rt = aaioRt(obj);
+    rt.voiceCall = {{ botId: 'room-swarm', state: 'listening', muted: false, transcript: 'Audit the caching layer' }};
+    const htmlWithVoice = buildAllAgentsHtml(obj);
+    rt.viewer = {{ botId: 'bot-manager', mode: 'control' }};
+    const htmlWithViewer = buildAllAgentsHtml(obj);
+    rt.viewer = null;
+    rt.modal = 'create-bot';
+    const htmlWithCreateModal = buildAllAgentsHtml(obj);
+    rt.modal = null;
+    team.view = 'tasks';
+    const htmlTasksView = buildAllAgentsHtml(obj);
+    const syncedCount = aaioSyncCanvasAgents(obj, true);
     const reportTeam = appReport(obj);
     const reportCode = appReport({{ id: 'oc1', type: 'app', appId: 'opencode', ocSession: 's1' }});
     const reportDesign = appReport({{ id: 'od1', type: 'app', appId: 'opendesign', designBrief: 'Dark fintech dashboard' }});
-    console.log(JSON.stringify({{ html, reportTeam, reportCode, reportDesign, bots: team.bots.map((b) => b.name) }}));
+    console.log(JSON.stringify({{
+      html, htmlWithVoice, htmlWithViewer, htmlWithCreateModal, htmlTasksView,
+      syncedCount, reportTeam, reportCode, reportDesign,
+      bots: team.bots.map((b) => b.name)
+    }}));
     """)
-    assert out["bots"] == ["Lead", "Coder", "Researcher", "Reviewer"]
-    assert "Run wired (1)" in out["html"]
+    assert "Manager" in out["bots"]
+    assert "Swarm HQ" in out["bots"]
+    assert "System Check" in out["bots"]
+    assert "Correction" in out["bots"]
+    assert "Coder" in out["bots"]
+    assert "Researcher" in out["bots"]
+    assert "Security Reviewer" in out["bots"] and out["syncedCount"] == 1
+    assert 'class="aaio-hq app"' in out["html"]
+    assert 'class="sidebar"' in out["html"]
+    assert 'class="chat"' in out["html"]
+    assert 'class="details"' in out["html"]
+    assert 'class="screen screen--panel"' in out["html"]
+    assert "Hermes · profile" in out["html"]
+    assert "▶ Wired (1)" in out["html"]
     assert "→ 1 wired" in out["html"]
-    assert "Team Result" in out["html"]
-    assert "LRU cache code ready" in out["html"]
+    assert "Use an LRU cache with 5m TTL and unit tests." in out["html"]
     assert "aaioSendToOpenCode" in out["html"]
+    assert 'class="vcall"' in out["htmlWithVoice"] and "Audit the caching layer" in out["htmlWithVoice"]
+    assert 'class="viewer"' in out["htmlWithViewer"] and "Done driving" in out["htmlWithViewer"]
+    assert 'class="modal create-modal"' in out["htmlWithCreateModal"]
+    assert 'class="tasks-view"' in out["htmlTasksView"]
     assert "Team Final Output:" in out["reportTeam"] and "LRU cache with 5m TTL" in out["reportTeam"]
     assert "Fixed auth race condition" in out["reportCode"] and "src/auth.js" in out["reportCode"]
     assert "Dark fintech dashboard" in out["reportDesign"]
