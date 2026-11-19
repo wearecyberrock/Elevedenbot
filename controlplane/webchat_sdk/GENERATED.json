@@ -2,7 +2,7 @@
  "sources": {
   "chatwoot": {
    "repo": "https://github.com/chatwoot/chatwoot",
-   "commit": "d4433cfe1beebcfe8d5e044ac972f760122714cb"
+   "commit": "8d35314b3a0f2aa2b64f0f15a07d3b7d9e583c60"
   },
   "js-cookie": {
    "repo": "https://github.com/js-cookie/js-cookie",
@@ -16,7 +16,7 @@
   }
  },
  "entry": "chatwoot/entrypoints/sdk.mjs",
- "node": "26",
+ "node": "24",
  "files": [
   "audio/widget/ding.mp3",
   "chatwoot/entrypoints/sdk.mjs",

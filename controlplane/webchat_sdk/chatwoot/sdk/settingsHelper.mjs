@@ -1,4 +1,4 @@
-// GENERATED from components/chatwoot/app/javascript/sdk/settingsHelper.js (chatwoot/chatwoot at d4433cfe1bee, MIT)
+// GENERATED from components/chatwoot/app/javascript/sdk/settingsHelper.js (chatwoot/chatwoot at 8d35314b3a0f, MIT)
 // by webui/scripts/gen_chatwoot.mjs, which only points the imports at the files here.
 // Don't edit this file: change the original or the script, and run it again.
 import { BUBBLE_DESIGN, DARK_MODE, WIDGET_DESIGN } from './constants.mjs';

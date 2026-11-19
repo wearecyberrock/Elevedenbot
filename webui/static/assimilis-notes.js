@@ -9869,7 +9869,7 @@
   const seoProgress = new Map();         // in this page only: 'Asking 2 of 5…'
   const seoUi = new Map();               // per-object local UI state: filters, open issue, embed toggle
   const SEO_SCORE = { performance: 'Performance', accessibility: 'Accessibility', 'best-practices': 'Best practices', seo: 'SEO' };
-  const OSEO_CHAN = typeof BroadcastChannel === 'function' ? (() => { try { return new BroadcastChannel('assimilis-openseo'); } catch (_) { return null; } })() : null;
+  const OSEO_CHAN = typeof BroadcastChannel === 'function' ? (() => { try { const ch = new BroadcastChannel('assimilis-openseo'); if (typeof ch.unref === 'function') ch.unref(); return ch; } catch (_) { return null; } })() : null;
 
   function seoRt(objId) {
     let st = seoUi.get(objId);
@@ -12689,34 +12689,124 @@
     mount: (obj) => dzLoad().then(() => refreshObjectBody(obj.id))
   };
   // ==========================================================================
-  // The help desk's set-up and reports (Chatwoot · assimilated, 2026-11-17). The labels, saved replies and
-  // attributes are used in the Communication object's inbox; this card is where the owner makes them, sets the
-  // business hours and the rules, and reads the reports. It is the hub's own data (wahgwan/helpdesk). Drafts stay in
-  // this page until Save.
+  // Chatwoot Help Desk (Chatwoot · assimilated, wearecyberrock/chatwoot, MIT outside enterprise/).
+  // Authentic Chatwoot Next Design System UI (.cwoot-app, vendor/chatwoot/chatwoot-scoped.css, window.ChatwootUI),
+  // routed to /api/world/chatwoot + Hermes AI, with Embed / Full GUI ↗ (/chatwoot) and BroadcastChannel live sync.
   // ==========================================================================
-  const HD_TABS = [['report', 'Reports'], ['labels', 'Labels'], ['canned', 'Saved replies'], ['attributes', 'Attributes'], ['hours', 'Hours'], ['rules', 'Rules']];
+  const HD_TABS = [
+    ['inbox', 'Inbox'],
+    ['report', 'Reports'],
+    ['labels', 'Labels'],
+    ['canned', 'Saved replies'],
+    ['attributes', 'Attributes'],
+    ['hours', 'Hours'],
+    ['rules', 'Rules'],
+    ['inboxes', 'Inboxes & SDK'],
+  ];
   const HD_DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
-  const HD_BLANK = { labels: () => ({ name: '', colour: 'green' }), canned: () => ({ short: '', text: '' }), attributes: () => ({ key: '', label: '', type: 'text' }),
-    rules: () => ({ name: '', on: true, when: { channels: [], words: [] }, then: { labels: [], notify: [], note: '' } }) };
+  const HD_BLANK = {
+    labels: () => ({ name: '', colour: '#2781F6' }),
+    canned: () => ({ short: '', text: '' }),
+    attributes: () => ({ key: '', label: '', type: 'text', optionsText: '' }),
+    rules: () => ({ name: '', on: true, when: { channels: [], words: [] }, then: { labels: [], notify: [], note: '' } }),
+  };
   let hdDesk = null, hdDeskReady = null, hdMembers = [];
-  const hdDrafts = new Map();     // objId -> { part: draft }, never saved
-  const hdReports = new Map();    // objId -> the last report
+  let cwSnippet = '';
+  const hdDrafts = new Map();     // objId -> { part: draft }
+  const hdReports = new Map();    // objId -> last report
+  const cwUiMap = new Map();      // objId -> { embed, mode, text, statusFilter }
+  const CWOOT_CHAN = typeof BroadcastChannel === 'function' ? (() => { try { const ch = new BroadcastChannel('assimilis-chatwoot'); if (typeof ch.unref === 'function') ch.unref(); return ch; } catch (_) { return null; } })() : null;
+
+  function cwUi(objId) {
+    let st = cwUiMap.get(objId);
+    if (!st) {
+      st = { embed: false, mode: 'reply', text: '', statusFilter: 'open' };
+      cwUiMap.set(objId, st);
+    }
+    return st;
+  }
+  function cwLib() { return window.ChatwootUI || {}; }
+  function cwFullGuiUrl(objId) {
+    const base = typeof apiRoot === 'function' ? apiRoot() : '/';
+    return base + 'chatwoot?obj=' + encodeURIComponent(objId || '');
+  }
+  function cwBroadcast(objId, patch, snapshot) {
+    if (!CWOOT_CHAN) return;
+    try {
+      CWOOT_CHAN.postMessage({ type: 'chatwoot-sync', source: 'canvas', objId, patch, snapshot: snapshot || null });
+    } catch (_) {}
+  }
+  function cwSyncDeskFromSnapshot(snap) {
+    if (!snap || !snap.settings) return;
+    hdDesk = {
+      owner: true,
+      open: !!snap.open,
+      opens: snap.opens || null,
+      labels: snap.settings.labels || [],
+      canned: snap.settings.canned || [],
+      attributes: snap.settings.attributes || [],
+      hours: snap.settings.hours || { on: false, tz: 'UTC', days: {}, away: '' },
+      rules: snap.settings.rules || [],
+      conversations: snap.conversations || [],
+      contacts: snap.contacts || [],
+      inboxes: snap.inboxes || [],
+      agents: snap.agents || [],
+      counts: snap.counts || {},
+    };
+    hdMembers = (snap.agents || []).map((a) => ({ id: a.id, display_name: a.name }));
+  }
+  if (CWOOT_CHAN) {
+    CWOOT_CHAN.onmessage = (ev) => {
+      const msg = ev && ev.data;
+      if (!msg || msg.type !== 'chatwoot-sync' || msg.source === 'canvas') return;
+      if (msg.snapshot) {
+        cwSyncDeskFromSnapshot(msg.snapshot);
+        hdDrafts.clear();
+      }
+      const targets = msg.objId
+        ? [getObject(msg.objId)].filter(Boolean)
+        : (state && Array.isArray(state.objects) ? state.objects.filter((o) => o && o.type === 'plugin' && o.pluginId === 'chatwoot') : []);
+      for (const target of targets) {
+        if (msg.patch && typeof msg.patch === 'object') {
+          for (const key of ['hdTab', 'hdConvId', 'hdDays', 'hdError']) {
+            if (msg.patch[key] !== undefined) target[key] = msg.patch[key];
+          }
+        }
+        target.plugOutput = cwSummaryText();
+        refreshObjectBody(target.id);
+      }
+      if (targets.length && typeof propagateDownstreamFrom === 'function') {
+        targets.forEach((t) => propagateDownstreamFrom(t.id));
+      }
+      if (targets.length && typeof saveWorld === 'function') saveWorld();
+    };
+  }
+  function cwSummaryText() {
+    if (!hdDesk || hdDesk.error) return 'Chatwoot: not loaded.';
+    const counts = hdDesk.counts || {};
+    return `Chatwoot: ${counts.open ?? (hdDesk.conversations || []).length} open conversations (${counts.unassigned || 0} unassigned), ${(hdDesk.labels || []).length} labels, ${(hdDesk.rules || []).filter((r) => r.on).length} rules active.`;
+  }
   function hdDeskLoad(force) {
     if (!hdDeskReady || force) {
-      hdDeskReady = Promise.all([hdCall('settings'), acctFetch('wahgwan/team-members').then((x) => x.members || []).catch(() => [])])
-        .then(([st, m]) => { hdDesk = st && Array.isArray(st.labels) ? st : { error: 'This server has no help desk yet.' }; hdMembers = m; })
-        .catch((e) => { hdDesk = { error: e.status === 401 || e.status === 404 || e instanceof TypeError ? 'The help desk lives on your Assimilis server: sign in there to set it up.' : hdError(e) }; });
+      hdDeskReady = assimilisApi('/api/world/chatwoot', { op: 'state' })
+        .then((snap) => { cwSyncDeskFromSnapshot(snap); })
+        .catch((e) => { hdDesk = { error: e.message || String(e) }; });
     }
     return hdDeskReady;
   }
-  function hdDeskRedraw() { state.objects.filter((o) => o.pluginId === 'chatwoot').forEach((o) => refreshObjectBody(o.id)); }
+  function hdDeskRedraw() {
+    state.objects.filter((o) => o.pluginId === 'chatwoot').forEach((o) => {
+      o.plugOutput = cwSummaryText();
+      refreshObjectBody(o.id);
+    });
+  }
   function hdMemberName(id) { const m = hdMembers.find((x) => x.id === id); return m ? (m.display_name || m.id) : id; }
   function hdDraft(obj, part) {
     const all = hdDrafts.get(obj.id) || {};
     hdDrafts.set(obj.id, all);
     if (!(part in all)) {
-      const v = JSON.parse(JSON.stringify(hdDesk[part]));
-      if (part === 'hours') v.text = Object.fromEntries(HD_DAYS.map(([d]) => [d, (v.days[d] || []).map((s) => s.join('-')).join(', ')]));
+      const v = JSON.parse(JSON.stringify((hdDesk && hdDesk[part]) || (part === 'hours' ? { on: false, tz: 'UTC', days: {}, away: '' } : [])));
+      if (part === 'hours') v.text = Object.fromEntries(HD_DAYS.map(([d]) => [d, ((v.days && v.days[d]) || []).map((s) => s.join('-')).join(', ')]));
       if (part === 'attributes') v.forEach((a) => { a.optionsText = (a.options || []).join(', '); });
       all[part] = v;
     }
@@ -12731,102 +12821,184 @@
   async function hdLoadReport(obj) {
     hdReports.set(obj.id, { loading: true });
     refreshObjectBody(obj.id);
-    try { hdReports.set(obj.id, await hdCall('report', { days: obj.hdDays || 7 })); } catch (e) { hdReports.set(obj.id, { error: hdError(e) }); }
+    try {
+      const res = await assimilisApi('/api/world/chatwoot', { op: 'report', days: obj.hdDays || 7 });
+      hdReports.set(obj.id, res.report || res);
+    } catch (e) {
+      hdReports.set(obj.id, { error: e.message || String(e) });
+    }
+    refreshObjectBody(obj.id);
+  }
+  async function cwLoadSnippet(obj) {
+    try {
+      const res = await assimilisApi('/api/world/chatwoot', { op: 'widget_snippet', base_url: location.origin });
+      cwSnippet = res.snippet || '';
+    } catch (_) {}
     refreshObjectBody(obj.id);
   }
   function hdReportHtml(obj) {
     const r = hdReports.get(obj.id), days = obj.hdDays || 7;
-    const head = `<div class="book-row"><select class="ppu-select" aria-label="Period" onchange="AssimilisWorld.hdDays('${jsStr(obj.id)}',this.value)">${[7, 30, 90].map((n) => `<option value="${n}"${n === days ? ' selected' : ''}>Last ${n} days</option>`).join('')}</select><span class="aw-spacer"></span>${r && r.replies ? `<button class="o-btn" onclick="AssimilisWorld.hdCsv('${jsStr(obj.id)}')">⬇ CSV</button>` : ''}</div>`;
-    if (!r || r.loading) return head + '<div class="o-muted">Counting…</div>';
-    if (r.error) return head + `<div class="plug-err">${escHtml(r.error)}</div>`;
-    const tile = (n, l) => `<div class="dz-tile"><b>${escHtml(String(n))}</b><span class="o-muted">${escHtml(l)}</span></div>`;
+    const head = `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap"><select class="cwoot-select" aria-label="Period" onchange="AssimilisWorld.hdDays('${jsStr(obj.id)}',this.value)">${[7, 30, 90].map((n) => `<option value="${n}"${n === days ? ' selected' : ''}>Last ${n} days</option>`).join('')}</select>${r && r.replies ? `<button type="button" class="cwoot-btn" onclick="AssimilisWorld.hdCsv('${jsStr(obj.id)}')">⬇ Export CSV</button>` : ''}</div>`;
+    if (!r || r.loading) return head + '<div class="cwoot-muted">Counting metrics…</div>';
+    if (r.error) return head + `<div class="cwoot-error">${escHtml(r.error)}</div>`;
+    const tile = (n, l) => `<div class="cwoot-kpi"><div class="cwoot-kpi-val">${escHtml(String(n))}</div><div class="cwoot-kpi-lbl">${escHtml(l)}</div></div>`;
     const bars = (rows, key, label) => {
+      if (!rows || !rows.length) return '';
       const max = Math.max(1, ...rows.map((x) => x[key]));
-      return rows.map((x) => `<div class="dz-bar-row"><span>${escHtml(label(x))}</span><span class="hd-bar"><i style="width:${Math.round(100 * x[key] / max)}%"></i></span><span>${x[key]}</span></div>`).join('');
+      return rows.map((x) => `<div class="cwoot-bar-row"><span>${escHtml(label(x))}</span><span class="cwoot-bar-track"><span class="cwoot-bar-fill" style="width:${Math.round(100 * x[key] / max)}%"></span></span><span>${x[key]}</span></div>`).join('');
     };
-    return head + `<div class="dz-tiles">${tile(r.conversations, 'conversations')}${tile(r.new, 'new customers')}${tile(r.messages_in, 'messages in')}${tile(r.replies.ai, 'AI replies')}${tile(r.replies.person, 'replies by a person')}${tile(r.handoffs.opened, 'taken over')}${tile(r.handoffs.resolved, 'given back')}${tile(r.handoffs.waiting_now, 'waiting now')}${tile(hdDur(r.first_response.median_s), 'first reply (median)')}${tile(hdDur(r.resolution.median_s), 'to give back (median)')}</div>
-      ${r.by_agent.length ? `<b>By person</b><div class="dz-bar-row o-muted"><span>Who</span><span>Given back</span><span>First reply</span></div>${r.by_agent.map((a) => `<div class="dz-bar-row"><span>${escHtml(a.id ? hdMemberName(a.id) : 'Not assigned')}</span><span>${a.resolved}</span><span>${escHtml(hdDur(a.median_first_response_s))}</span></div>`).join('')}` : ''}
-      ${r.by_label.length ? `<b>By label</b>${bars(r.by_label, 'conversations', (x) => x.label)}` : ''}
-      ${r.by_channel.length ? `<b>By channel</b>${bars(r.by_channel, 'conversations', (x) => x.channel || 'other')}` : ''}
-      ${r.by_day.length ? `<b>Messages by day</b> <span class="o-muted">(${escHtml(r.timezone)})</span>${bars(r.by_day, 'messages', (x) => x.day + (x.new ? ' · ' + x.new + ' new' : ''))}` : '<div class="o-muted">No customer messages in this period.</div>'}
-      <div class="o-muted">Satisfaction surveys (CSAT) are not built: they need a message sent to every customer after a conversation.</div>`;
+    return head + `<div class="cwoot-grid-kpi">${tile(r.conversations, 'Conversations')}${tile(r.new, 'New customers')}${tile(r.messages_in, 'Messages in')}${tile(r.replies.ai, 'Hermes AI replies')}${tile(r.replies.person, 'Agent replies')}${tile(r.handoffs.waiting_now, 'Waiting now')}${tile(hdDur(r.first_response.median_s), '1st reply median')}${tile(hdDur(r.resolution.median_s), 'Resolution median')}</div>
+      ${r.by_label.length ? `<div class="cwoot-card"><strong>By Label</strong>${bars(r.by_label, 'conversations', (x) => x.label)}</div>` : ''}
+      ${r.by_channel.length ? `<div class="cwoot-card"><strong>By Channel</strong>${bars(r.by_channel, 'conversations', (x) => x.channel || 'webchat')}</div>` : ''}
+      ${r.by_day.length ? `<div class="cwoot-card"><strong>Messages by Day (${escHtml(r.timezone)})</strong>${bars(r.by_day, 'messages', (x) => x.day + (x.new ? ' · ' + x.new + ' new' : ''))}</div>` : ''}`;
   }
   function hdRow(obj, part, i, inner) {
-    return `<div class="proj-card hd-row">${inner}<button class="o-btn hd-x" aria-label="Remove" onclick="AssimilisWorld.hdRemove('${jsStr(obj.id)}','${jsStr(part)}',${i})">×</button></div>`;
+    return `<div class="cwoot-card"><div style="display:flex;align-items:flex-start;gap:8px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">${inner}</div><button type="button" class="cwoot-btn cwoot-btn--danger" aria-label="Remove" onclick="AssimilisWorld.hdRemove('${jsStr(obj.id)}','${jsStr(part)}',${i})">×</button></div></div>`;
   }
   function hdFoot(obj, part, add, save) {
-    return `<div class="book-row">${add ? `<button class="o-btn" onclick="AssimilisWorld.hdAdd('${jsStr(obj.id)}','${jsStr(part)}')">＋ ${escHtml(add)}</button>` : ''}<span class="aw-spacer"></span><button class="o-btn go" onclick="AssimilisWorld.hdSave('${jsStr(obj.id)}','${jsStr(part)}')">${escHtml(save)}</button></div>`;
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px">${add ? `<button type="button" class="cwoot-btn" onclick="AssimilisWorld.hdAdd('${jsStr(obj.id)}','${jsStr(part)}')">＋ ${escHtml(add)}</button>` : '<span></span>'}<button type="button" class="cwoot-btn cwoot-btn--primary" onclick="AssimilisWorld.hdSave('${jsStr(obj.id)}','${jsStr(part)}')">${escHtml(save)}</button></div>`;
+  }
+  function cwInboxTab(obj, full) {
+    const lib = cwLib();
+    const ui = cwUi(obj.id);
+    const convs = (hdDesk.conversations || []).filter((c) => ui.statusFilter === 'all' || c.status === ui.statusFilter);
+    const cur = (hdDesk.conversations || []).find((c) => Number(c.id) === Number(obj.hdConvId)) || convs[0] || (hdDesk.conversations || [])[0] || null;
+    if (cur && obj.hdConvId !== cur.id) obj.hdConvId = cur.id;
+    const contact = (cur && cur.contact) || {};
+    const chB = lib.channelBadge ? lib.channelBadge(cur && cur.channel) : ['Web Widget', 'blue'];
+    const convListHtml = `<div style="display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+        ${[['open', 'Open'], ['pending', 'Pending'], ['resolved', 'Resolved'], ['all', 'All']].map(([st, lbl]) =>
+          `<button type="button" class="cwoot-btn${ui.statusFilter === st ? ' cwoot-btn--primary' : ''}" style="height:26px;padding:0 8px;font-size:11.5px" onclick="AssimilisWorld.cwFilter('${jsStr(obj.id)}','${jsStr(st)}')">${escHtml(lbl)}</button>`).join('')}
+        <button type="button" class="cwoot-btn" style="height:26px;padding:0 8px;font-size:11.5px;margin-left:auto" onclick="AssimilisWorld.cwCreateConv('${jsStr(obj.id)}')">+ New</button>
+      </div>
+      <div class="cwoot-card" style="padding:0;max-height:${full ? '340px' : '150px'};overflow-y:auto">
+        ${convs.map((c) => `<button type="button" class="cwoot-conv-item${cur && Number(cur.id) === Number(c.id) ? ' is-active' : ''}" onclick="AssimilisWorld.cwPickConv('${jsStr(obj.id)}',${Number(c.id)})">
+          <div class="cwoot-conv-top"><span class="cwoot-conv-name">${escHtml((c.contact && c.contact.name) || 'Visitor')}</span><span class="cwoot-conv-time">${escHtml(lib.dynamicTime ? lib.dynamicTime(c.updated_at) : '')}</span></div>
+          <div class="cwoot-conv-preview">${escHtml((c.last_message && c.last_message.content) || '')}</div>
+        </button>`).join('') || '<div class="cwoot-empty" style="padding:14px"><span>No conversations in this filter.</span></div>'}
+      </div>
+    </div>`;
+    if (!cur) return convListHtml;
+    const nextStatus = cur.status === 'resolved' ? 'open' : 'resolved';
+    return `${convListHtml}
+      <div class="cwoot-card" style="padding:0;overflow:hidden">
+        <div class="cwoot-thread-head" style="padding:8px 10px">
+          <div style="min-width:0"><strong class="text-heading-3">#${escHtml(String(cur.id))} · ${escHtml(contact.name || 'Visitor')}</strong> <span class="cwoot-badge cwoot-badge--${escHtml(chB[1])}">${escHtml(chB[0])}</span></div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap">
+            <button type="button" class="cwoot-btn" style="height:26px;padding:0 8px" onclick="AssimilisWorld.cwAiDraft('${jsStr(obj.id)}',${Number(cur.id)})">✨ AI Draft</button>
+            <button type="button" class="cwoot-btn" style="height:26px;padding:0 8px" onclick="AssimilisWorld.cwSendHermes('${jsStr(obj.id)}',${Number(cur.id)})">Send to Hermes</button>
+            <button type="button" class="cwoot-btn ${nextStatus === 'resolved' ? 'cwoot-btn--teal' : 'cwoot-btn--primary'}" style="height:26px;padding:0 8px" onclick="AssimilisWorld.cwStatus('${jsStr(obj.id)}',${Number(cur.id)},'${nextStatus}')">${nextStatus === 'resolved' ? 'Resolve' : 'Reopen'}</button>
+          </div>
+        </div>
+        <div class="cwoot-messages" style="max-height:${full ? '320px' : '185px'};padding:10px">
+          ${(cur.messages || []).slice(-8).map((m) => {
+            const cls = m.message_type === 2 ? 'is-activity' : m.private ? 'is-private' : m.message_type === 0 ? 'is-incoming' : 'is-outgoing';
+            return `<div class="cwoot-msg-row ${cls}"><div class="cwoot-bubble">${escHtml(m.content || '')}</div>${m.message_type !== 2 ? `<div class="cwoot-msg-meta"><span>${escHtml(m.sender_name || '')}</span></div>` : ''}</div>`;
+          }).join('')}
+        </div>
+        <div class="cwoot-composer${ui.mode === 'note' ? ' is-note' : ''}" style="margin:0 8px 8px">
+          <div class="cwoot-composer-tabs" style="padding:4px 8px">
+            <div class="cwoot-mode-pills">
+              <button type="button" class="cwoot-mode-btn${ui.mode === 'reply' ? ' is-reply' : ''}" onclick="AssimilisWorld.cwCompMode('${jsStr(obj.id)}','reply')">Reply</button>
+              <button type="button" class="cwoot-mode-btn${ui.mode === 'note' ? ' is-note' : ''}" onclick="AssimilisWorld.cwCompMode('${jsStr(obj.id)}','note')">Private Note</button>
+            </div>
+          </div>
+          <textarea rows="2" placeholder="${ui.mode === 'note' ? 'Private note (@owner)...' : 'Reply to ' + escHtml(contact.name || 'customer') + '...'}" oninput="AssimilisWorld.cwSetComposer('${jsStr(obj.id)}',this.value)">${escHtml(ui.text || '')}</textarea>
+          <div class="cwoot-composer-foot" style="padding:5px 8px">
+            <span class="cwoot-muted">${ui.mode === 'note' ? 'Team only' : 'Customer visible'}</span>
+            <button type="button" class="cwoot-btn ${ui.mode === 'note' ? 'cwoot-btn--amber' : 'cwoot-btn--primary'}" style="height:28px" onclick="AssimilisWorld.cwReply('${jsStr(obj.id)}',${Number(cur.id)})">${ui.mode === 'note' ? 'Add Note' : 'Send Reply'}</button>
+          </div>
+        </div>
+      </div>`;
   }
   function hdLabelsTab(obj) {
+    const lib = cwLib();
     const list = hdDraft(obj, 'labels');
-    return `<div class="o-muted">Labels sort conversations. Put them on and take them off in the Communication object's inbox, or let a rule do it.</div>
-      <div class="dz-list">${list.map((l, i) => hdRow(obj, 'labels', i, `<div class="book-row"><input class="o-input" maxlength="32" value="${escHtml(l.name)}" aria-label="Label name" placeholder="billing" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','labels',${i},'name',this.value)"><select class="ppu-select proj-narrow" aria-label="Colour" onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','labels',${i},'colour',this.value,true)">${Object.keys(HD_COLOURS).map((c) => `<option${c === l.colour ? ' selected' : ''}>${c}</option>`).join('')}</select><i class="hd-dot" style="--c:${HD_COLOURS[l.colour] || HD_COLOURS.grey}"></i></div>`)).join('') || '<div class="o-muted">No labels yet.</div>'}</div>
+    const hex = (c) => (lib.labelColorHex ? lib.labelColorHex(c) : '#2781F6');
+    return `<div style="display:flex;flex-direction:column;gap:8px">${list.map((l, i) => hdRow(obj, 'labels', i, `<div style="display:flex;gap:8px;align-items:center"><input class="cwoot-input" maxlength="32" value="${escHtml(l.name)}" aria-label="Label name" placeholder="billing" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','labels',${i},'name',this.value)"><input type="color" value="${escHtml(hex(l.colour))}" style="width:36px;height:30px;border:0;background:transparent" onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','labels',${i},'colour',this.value,true)"><span class="cwoot-label-chip"><span class="cwoot-dot" style="background:${escHtml(hex(l.colour))}"></span>${escHtml(l.name || 'label')}</span></div>`)).join('') || '<div class="cwoot-muted">No labels yet.</div>'}</div>
       ${hdFoot(obj, 'labels', 'Label', 'Save labels')}`;
   }
   function hdCannedTab(obj) {
     const list = hdDraft(obj, 'canned');
-    return `<div class="o-muted">Saved replies go into the reply box with one pick. {name} becomes the customer's name. Your staff can use them too.</div>
-      <div class="dz-list">${list.map((c, i) => hdRow(obj, 'canned', i, `<input class="o-input proj-narrow" maxlength="32" value="${escHtml(c.short)}" aria-label="Short name" placeholder="opening-hours" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','canned',${i},'short',this.value)"><textarea class="o-input" rows="2" maxlength="1000" aria-label="The reply" placeholder="Hi {name}, we open at 9." oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','canned',${i},'text',this.value)">${escHtml(c.text)}</textarea>`)).join('') || '<div class="o-muted">No saved replies yet.</div>'}</div>
-      ${hdFoot(obj, 'canned', 'Saved reply', 'Save the replies')}`;
+    return `<div style="display:flex;flex-direction:column;gap:8px">${list.map((c, i) => hdRow(obj, 'canned', i, `<input class="cwoot-input" maxlength="32" value="${escHtml(c.short)}" aria-label="Short name" placeholder="opening-hours" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','canned',${i},'short',this.value)"><textarea class="cwoot-textarea" rows="2" maxlength="1000" aria-label="The reply" placeholder="Hi {name}, we open at 9." oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','canned',${i},'text',this.value)">${escHtml(c.text)}</textarea>`)).join('') || '<div class="cwoot-muted">No saved replies yet.</div>'}</div>
+      ${hdFoot(obj, 'canned', 'Saved reply', 'Save replies')}`;
   }
   function hdAttrsTab(obj) {
     const list = hdDraft(obj, 'attributes');
-    return `<div class="o-muted">Details you keep on each customer, filled in from the inbox: a plan, an order number, a renewal date.</div>
-      <div class="dz-list">${list.map((a, i) => hdRow(obj, 'attributes', i, `<div class="book-row"><input class="o-input" maxlength="40" value="${escHtml(a.label)}" aria-label="Label" placeholder="Plan" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'label',this.value)"><input class="o-input proj-narrow" maxlength="32" value="${escHtml(a.key)}" aria-label="Key" placeholder="plan" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'key',this.value)"><select class="ppu-select proj-narrow" aria-label="Type" onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'type',this.value,true)">${['text', 'number', 'date', 'list', 'checkbox'].map((t) => `<option${t === a.type ? ' selected' : ''}>${t}</option>`).join('')}</select></div>${a.type === 'list' ? `<input class="o-input" maxlength="800" value="${escHtml(a.optionsText || '')}" aria-label="Options, separated by commas" placeholder="basic, pro, team" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'optionsText',this.value)">` : ''}`)).join('') || '<div class="o-muted">No attributes yet.</div>'}</div>
+    return `<div style="display:flex;flex-direction:column;gap:8px">${list.map((a, i) => hdRow(obj, 'attributes', i, `<div style="display:flex;gap:6px;flex-wrap:wrap"><input class="cwoot-input" style="flex:1" maxlength="40" value="${escHtml(a.label)}" aria-label="Label" placeholder="Plan" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'label',this.value)"><input class="cwoot-input" style="max-width:120px" maxlength="32" value="${escHtml(a.key)}" aria-label="Key" placeholder="plan" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'key',this.value)"><select class="cwoot-select" aria-label="Type" onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'type',this.value,true)">${['text', 'number', 'date', 'list', 'checkbox'].map((t) => `<option${t === a.type ? ' selected' : ''}>${t}</option>`).join('')}</select></div>${a.type === 'list' ? `<input class="cwoot-input" maxlength="800" value="${escHtml(a.optionsText || '')}" aria-label="Options" placeholder="starter, pro, enterprise" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','attributes',${i},'optionsText',this.value)">` : ''}`)).join('') || '<div class="cwoot-muted">No attributes yet.</div>'}</div>
       ${hdFoot(obj, 'attributes', 'Attribute', 'Save attributes')}`;
   }
   function hdHoursTab(obj) {
     const h = hdDraft(obj, 'hours');
-    const zones = (typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []).slice(0, 600);
-    return `<div class="o-muted">${hdDesk.hours.on ? (hdDesk.open ? 'Open now.' : 'Closed now' + (hdDesk.opens ? ', opens ' + escHtml(hdDesk.opens) : '') + '.') : 'Business hours are off: the inbox is always open.'} While closed, a customer waiting for a person gets the away message instead of the usual holding message. The AI still answers as it does now.</div>
-      <label class="ws-check"><input type="checkbox" ${h.on ? 'checked' : ''} onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'on',this.checked)"> Use business hours</label>
-      <label>Time zone<input class="o-input" list="hd-zones-${escHtml(obj.id)}" maxlength="64" value="${escHtml(h.tz)}" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'tz',this.value)"></label>
-      <datalist id="hd-zones-${escHtml(obj.id)}">${zones.map((z) => `<option value="${escHtml(z)}">`).join('')}</datalist>
-      <div class="hd-days">${HD_DAYS.map(([d, name]) => `<label><span>${name}</span><input class="o-input" maxlength="40" value="${escHtml(h.text[d] || '')}" placeholder="Closed" aria-label="${name}: open from and to, like 09:00-17:00" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'day.${d}',this.value)"></label>`).join('')}</div>
-      <div class="o-muted">Write each day as 09:00-17:00. Two spans: 09:00-12:00, 13:00-17:00. Leave a day empty when you are closed.</div>
-      <label>Away message<textarea class="o-input" rows="3" maxlength="1000" placeholder="Thanks for writing. We are closed now and open {opens}. Your reference is {ref}." oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'away',this.value)">${escHtml(h.away)}</textarea></label>
-      <div class="o-muted">{opens} becomes when you open next (like "Monday 09:00"), {ref} the customer's reference.</div>
-      ${hdFoot(obj, 'hours', '', 'Save the hours')}`;
+    return `<div class="cwoot-muted">${h.on ? (hdDesk.open ? 'Open now.' : 'Closed now' + (hdDesk.opens ? ', opens ' + escHtml(hdDesk.opens) : '') + '.') : 'Business hours are off: always open.'}</div>
+      <label style="display:flex;align-items:center;gap:6px;font-weight:500"><input type="checkbox" ${h.on ? 'checked' : ''} onchange="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'on',this.checked)"> Enable business hours</label>
+      <label class="text-label-small">Time zone<input class="cwoot-input" maxlength="64" value="${escHtml(h.tz || 'UTC')}" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'tz',this.value)"></label>
+      <div style="display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">${HD_DAYS.map(([d, name]) => `<label class="text-label-small">${name}<input class="cwoot-input" maxlength="40" value="${escHtml((h.text && h.text[d]) || '')}" placeholder="Closed" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'day.${d}',this.value)"></label>`).join('')}</div>
+      <label class="text-label-small">Away message<textarea class="cwoot-textarea" rows="2" maxlength="1000" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','hours',-1,'away',this.value)">${escHtml(h.away || '')}</textarea></label>
+      ${hdFoot(obj, 'hours', '', 'Save hours')}`;
   }
   function hdRulesTab(obj) {
-    const list = hdDraft(obj, 'rules'), labels = hdDesk.labels || [];
-    const check = (i, field, value, on, text) => `<label class="ws-check"><input type="checkbox" ${on ? 'checked' : ''} onchange="AssimilisWorld.hdRuleSet('${jsStr(obj.id)}',${i},'${jsStr(field)}','${jsStr(value)}',this.checked)"> ${escHtml(text)}</label>`;
-    return `<div class="o-muted">A rule runs on each customer message. It can label the conversation, fill in a detail, or leave a note that tells someone. Rules never reply, assign or pause the AI.</div>
-      <div class="dz-list">${list.map((r, i) => hdRow(obj, 'rules', i, `<div class="book-row"><input class="o-input" maxlength="60" value="${escHtml(r.name)}" aria-label="Rule name" placeholder="Refunds to billing" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'name',this.value)">${check(i, 'on', '', r.on, 'On')}</div>
-        <div class="hd-when"><b>When</b>
-          <input class="o-input" maxlength="440" value="${escHtml((r.when.words || []).join(', '))}" aria-label="Words, separated by commas" placeholder="Any of these words: refund, invoice" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'when.words',this.value)">
-          <input class="o-input" maxlength="250" value="${escHtml((r.when.channels || []).join(', '))}" aria-label="Channels, separated by commas" placeholder="On any channel, or: whatsapp, webchat" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'when.channels',this.value)">
-          <div class="book-row">${check(i, 'when.first', '', r.when.first, 'Only a new customer\'s first message')}${check(i, 'when.closed', '', r.when.closed, 'Only while closed')}</div></div>
-        <div class="hd-then"><b>Then</b>
-          ${labels.length ? `<div class="book-row">${labels.map((l) => check(i, 'then.labels', l.name, (r.then.labels || []).includes(l.name), 'Label ' + l.name)).join('')}</div>` : '<span class="o-muted">Make labels first to label with a rule.</span>'}
-          ${hdMembers.length ? `<div class="book-row">${hdMembers.map((m) => check(i, 'then.notify', m.id, (r.then.notify || []).includes(m.id), 'Tell ' + (m.display_name || m.id))).join('')}</div>` : ''}
-          <input class="o-input" maxlength="300" value="${escHtml(r.then.note || '')}" aria-label="A note to leave" placeholder="A note to leave (optional)" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'then.note',this.value)"></div>`)).join('') || '<div class="o-muted">No rules yet.</div>'}</div>
-      ${hdFoot(obj, 'rules', 'Rule', 'Save the rules')}`;
+    const list = hdDraft(obj, 'rules'), labels = (hdDesk && hdDesk.labels) || [];
+    const check = (i, field, value, on, text) => `<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px"><input type="checkbox" ${on ? 'checked' : ''} onchange="AssimilisWorld.hdRuleSet('${jsStr(obj.id)}',${i},'${jsStr(field)}','${jsStr(value)}',this.checked)"> ${escHtml(text)}</label>`;
+    return `<div style="display:flex;flex-direction:column;gap:8px">${list.map((r, i) => hdRow(obj, 'rules', i, `<div style="display:flex;gap:8px;align-items:center"><input class="cwoot-input" maxlength="60" value="${escHtml(r.name)}" placeholder="Rule name" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'name',this.value)">${check(i, 'on', '', r.on, 'On')}</div>
+        <input class="cwoot-input" maxlength="440" value="${escHtml(((r.when && r.when.words) || []).join(', '))}" placeholder="Match words: refund, invoice" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'when.words',this.value)">
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${labels.map((l) => check(i, 'then.labels', l.name, ((r.then && r.then.labels) || []).includes(l.name), 'Label ' + l.name)).join('')}</div>
+        <input class="cwoot-input" maxlength="300" value="${escHtml((r.then && r.then.note) || '')}" placeholder="Note to leave (@owner)" oninput="AssimilisWorld.hdEdit('${jsStr(obj.id)}','rules',${i},'then.note',this.value)">`)).join('') || '<div class="cwoot-muted">No rules yet.</div>'}</div>
+      ${hdFoot(obj, 'rules', 'Rule', 'Save rules')}`;
+  }
+  function cwInboxesTab(obj) {
+    const inboxes = (hdDesk && hdDesk.inboxes) || [];
+    return `<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">${inboxes.map((b) => `<div class="cwoot-card"><strong>${escHtml(b.name)}</strong><span class="cwoot-badge cwoot-badge--blue">${escHtml(b.channel_type || b.channel)}</span><span class="cwoot-muted">${escHtml(b.greeting || '')}</span></div>`).join('')}</div>
+      <div class="cwoot-card"><strong>Website SDK Embed (web_widget.rb)</strong><pre class="cwoot-code-pre">${escHtml(cwSnippet || 'Loading Website SDK snippet…')}</pre></div>`;
   }
   function hdCardHtml(obj, spec, full) {
-    if (!hdDesk) return '<div class="o-muted">Loading the help desk…</div>';
-    const about = `<details class="studio-own"><summary>About ${escHtml(spec.name)}</summary><div class="o-muted">${escHtml(plugLicenceLine(spec))}${spec.licence_note ? ' ' + escHtml(spec.licence_note) : ''} <a href="${escHtml(spec.repo)}" target="_blank" rel="noopener">Source</a></div></details>`;
-    if (hdDesk.error) return `<div class="proj hd${full ? ' proj-full' : ''}"><div class="plug-err">${escHtml(hdDesk.error)}</div>${about}</div>`;
-    if (!hdDesk.owner) {
-      return `<div class="proj hd${full ? ' proj-full' : ''}"><div class="o-muted">The business owner sets up the help desk. Your saved replies:</div>
-        <div class="dz-list">${(hdDesk.canned || []).map((c) => `<div class="proj-card"><b>${escHtml(c.short)}</b><span class="dz-text">${escHtml(c.text)}</span></div>`).join('') || '<div class="o-muted">None yet.</div>'}</div>${about}</div>`;
+    const ui = cwUi(obj.id);
+    const effTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    const fullHref = cwFullGuiUrl(obj.id);
+    const lib = cwLib();
+    if (ui.embed) {
+      return `<div class="cwoot-app${full ? ' cwoot-full' : ''}" data-theme="${effTheme}">
+        <div class="cwoot-topbar">
+          <span style="display:inline-flex;align-items:center;gap:8px">${lib.LOGO_SVG || ''}<strong>Chatwoot</strong></span>
+          <span style="display:inline-flex;align-items:center;gap:6px">
+            <button type="button" class="cwoot-btn cwoot-btn--primary" onclick="AssimilisWorld.cwToggleEmbed('${jsStr(obj.id)}')">Canvas View</button>
+            <a class="cwoot-btn" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
+          </span>
+        </div>
+        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="Chatwoot" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
+      </div>`;
     }
-    const tab = HD_TABS.some(([t]) => t === obj.hdTab) ? obj.hdTab : 'report';
-    const body = { report: hdReportHtml, labels: hdLabelsTab, canned: hdCannedTab, attributes: hdAttrsTab, hours: hdHoursTab, rules: hdRulesTab }[tab];
-    return `<div class="proj hd${full ? ' proj-full' : ''}">
-      ${obj.hdError ? `<div class="plug-err">${escHtml(obj.hdError)}</div>` : ''}
-      <div class="proj-views" role="tablist" aria-label="Help desk">${HD_TABS.map(([t, l]) => `<button class="o-btn${t === tab ? ' on' : ''}" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.hdTab('${jsStr(obj.id)}','${jsStr(t)}')">${escHtml(l)}</button>`).join('')}</div>
-      <div class="dz-body">${body(obj)}</div>
-      <div class="o-muted">Labels, notes and saved replies are used in the Communication object's inbox.</div>
-      ${about}
+    if (!hdDesk) return `<div class="cwoot-app" data-theme="${effTheme}"><div class="cwoot-card-body"><div class="cwoot-muted">Loading Chatwoot…</div></div></div>`;
+    if (hdDesk.error) return `<div class="cwoot-app" data-theme="${effTheme}"><div class="cwoot-card-body"><div class="cwoot-error">${escHtml(hdDesk.error)}</div></div></div>`;
+    const tab = HD_TABS.some(([t]) => t === obj.hdTab) ? obj.hdTab : 'inbox';
+    const bodyFn = { inbox: cwInboxTab, report: hdReportHtml, labels: hdLabelsTab, canned: hdCannedTab, attributes: hdAttrsTab, hours: hdHoursTab, rules: hdRulesTab, inboxes: cwInboxesTab }[tab];
+    return `<div class="cwoot-app${full ? ' cwoot-full' : ''}" data-theme="${effTheme}">
+      <div class="cwoot-topbar">
+        <span style="display:inline-flex;align-items:center;gap:8px">${lib.LOGO_SVG || ''}<strong>Chatwoot</strong><span class="cwoot-badge cwoot-badge--teal">${escHtml(String((hdDesk.counts && hdDesk.counts.open) || 0))} open</span></span>
+        <span style="display:inline-flex;align-items:center;gap:6px">
+          <button type="button" class="cwoot-btn" onclick="AssimilisWorld.cwToggleEmbed('${jsStr(obj.id)}')">Embed</button>
+          <a class="cwoot-btn" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
+        </span>
+      </div>
+      <div class="cwoot-tabstrip" role="tablist" aria-label="Chatwoot sections">
+        ${HD_TABS.map(([t, l]) => `<button type="button" class="cwoot-btn${t === tab ? ' cwoot-btn--primary' : ''}" style="height:27px;padding:0 9px;font-size:12px" role="tab" aria-selected="${t === tab}" onclick="AssimilisWorld.hdTab('${jsStr(obj.id)}','${jsStr(t)}')">${escHtml(l)}</button>`).join('')}
+      </div>
+      <div class="cwoot-card-body">
+        ${obj.hdError ? `<div class="cwoot-error">${escHtml(obj.hdError)}</div>` : ''}
+        ${bodyFn(obj, full)}
+      </div>
     </div>`;
   }
   PLUG_NATIVE.helpdesk = {
     html: hdCardHtml,
-    report: () => hdDesk && !hdDesk.error
-      ? `Help desk: ${(hdDesk.labels || []).length} labels, ${(hdDesk.canned || []).length} saved replies, ${(hdDesk.attributes || []).length} attributes, ${(hdDesk.rules || []).filter((r) => r.on).length} rules on, business hours ${hdDesk.hours && hdDesk.hours.on ? (hdDesk.open ? 'open now' : 'closed now') : 'off'}.`
-      : 'Help desk: not loaded.',
-    mount: (obj) => hdDeskLoad().then(() => { refreshObjectBody(obj.id); if (hdDesk && hdDesk.owner && (obj.hdTab || 'report') === 'report' && !hdReports.has(obj.id)) hdLoadReport(obj); })
+    report: (obj) => (obj && obj.plugOutput) || cwSummaryText(),
+    mount: (obj) => hdDeskLoad().then(() => {
+      obj.plugOutput = cwSummaryText();
+      refreshObjectBody(obj.id);
+      if ((obj.hdTab || 'inbox') === 'report' && !hdReports.has(obj.id)) hdLoadReport(obj);
+      if ((obj.hdTab || 'inbox') === 'inboxes' && !cwSnippet) cwLoadSnippet(obj);
+    })
   };
 
   // Notebooks (Open Notebook · assimilated): sources and notes per notebook, with Open Notebook's transformations,
@@ -29751,10 +29923,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     hdTab(objId, t) {
       const o = getObject(objId); if (!o || !HD_TABS.some(([x]) => x === t)) return;
       o.hdTab = t; o.hdError = '';
+      cwBroadcast(objId, { hdTab: t, hdError: '' });
       refreshObjectBody(objId);
+      saveWorld();
       if (t === 'report') hdLoadReport(o);
+      if (t === 'inboxes' && !cwSnippet) cwLoadSnippet(o);
     },
-    hdDays(objId, v) { const o = getObject(objId); if (!o || ![7, 30, 90].includes(Number(v))) return; o.hdDays = Number(v); saveWorld(); hdLoadReport(o); },
+    hdDays(objId, v) {
+      const o = getObject(objId); if (!o || ![7, 30, 90].includes(Number(v))) return;
+      o.hdDays = Number(v);
+      cwBroadcast(objId, { hdDays: o.hdDays });
+      saveWorld();
+      hdLoadReport(o);
+    },
     hdEdit(objId, part, i, field, value, redraw) {
       const o = getObject(objId); if (!o || !hdDesk || hdDesk.error) return;
       const d = hdDraft(o, part), target = i < 0 ? d : d[i];
@@ -29824,12 +30005,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         if (empty) { o.hdError = `The rule “${empty.name}” does nothing yet: pick a label, someone to tell, or a note.`; refreshObjectBody(objId); return; }
       } else return;
       try {
-        hdDesk = await hdCall('save_settings', { part, value });
+        const res = await assimilisApi('/api/world/chatwoot', { op: 'save_settings', part, value });
+        cwSyncDeskFromSnapshot(res);
         const dr = hdDrafts.get(objId); if (dr) delete dr[part];
         o.hdError = '';
+        o.plugOutput = cwSummaryText();
+        cwBroadcast(objId, { hdError: '' }, res);
+        if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(objId);
+        saveWorld();
         toast('Saved');
-        state.objects.filter((x) => x.type === 'comms').forEach((x) => { const cd = commRt.get(x.id); if (cd && cd.hd) { cd.hd.settings = hdDesk; updateCommDom(x); } });
-      } catch (e) { o.hdError = hdError(e) === 'That was not accepted: check what you typed.' ? 'That was not accepted. Names must be different, keys are lowercase letters, numbers or _, and a list needs options.' : hdError(e); }
+      } catch (e) { o.hdError = e && e.message ? e.message : String(e); }
       hdDeskRedraw();
     },
     hdCsv(objId) {
@@ -29846,6 +30031,175 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       a.href = URL.createObjectURL(blob); a.download = `help-desk-${r.days}-days.csv`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    },
+    cwToggleEmbed(objId) {
+      const o = getObject(objId); if (!o) return;
+      const ui = cwUi(objId);
+      ui.embed = !ui.embed;
+      refreshObjectBody(objId);
+    },
+    cwFilter(objId, st) {
+      const o = getObject(objId); if (!o) return;
+      cwUi(objId).statusFilter = ['open', 'pending', 'resolved', 'snoozed', 'all'].includes(st) ? st : 'open';
+      refreshObjectBody(objId);
+    },
+    cwPickConv(objId, convId) {
+      const o = getObject(objId); if (!o) return;
+      o.hdConvId = Number(convId) || null;
+      o.hdError = '';
+      cwBroadcast(objId, { hdConvId: o.hdConvId, hdError: '' });
+      refreshObjectBody(objId);
+      saveWorld();
+    },
+    cwSetComposer(objId, val) {
+      if (!getObject(objId)) return;
+      cwUi(objId).text = String(val || '');
+    },
+    cwCompMode(objId, mode) {
+      if (!getObject(objId)) return;
+      cwUi(objId).mode = mode === 'note' ? 'note' : 'reply';
+      refreshObjectBody(objId);
+    },
+    async cwCreateConv(objId) {
+      const o = getObject(objId); if (!o) return;
+      const raw = prompt('Start a new customer conversation (optional "Name: message"):');
+      if (!raw || !raw.trim()) return;
+      let name = 'New Customer';
+      let message = raw.trim();
+      const colonIdx = message.indexOf(':');
+      if (colonIdx > 1 && colonIdx < 32) {
+        name = message.slice(0, colonIdx).trim() || name;
+        message = message.slice(colonIdx + 1).trim() || raw.trim();
+      }
+      try {
+        const res = await assimilisApi('/api/world/chatwoot', { op: 'conv_create', name, message, channel: 'webchat' });
+        cwSyncDeskFromSnapshot(res);
+        if (res.conversation && res.conversation.id) o.hdConvId = res.conversation.id;
+        cwUi(objId).statusFilter = 'open';
+        o.hdError = '';
+        o.plugOutput = cwSummaryText();
+        if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(objId);
+        cwBroadcast(objId, { hdConvId: o.hdConvId, hdError: '' }, res);
+        saveWorld();
+        hdDeskRedraw();
+        toast('Conversation created');
+      } catch (e) {
+        o.hdError = e && e.message ? e.message : String(e);
+        refreshObjectBody(objId);
+      }
+    },
+    async cwReply(objId, convId) {
+      const o = getObject(objId); if (!o) return;
+      const ui = cwUi(objId);
+      const text = String(ui.text || '').trim();
+      if (!text) return;
+      try {
+        const res = await assimilisApi('/api/world/chatwoot', {
+          op: 'conv_reply',
+          id: Number(convId),
+          content: text,
+          private: ui.mode === 'note',
+          author: 'agent',
+        });
+        ui.text = '';
+        cwSyncDeskFromSnapshot(res);
+        o.hdError = '';
+        o.plugOutput = cwSummaryText();
+        if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(objId);
+        cwBroadcast(objId, { hdConvId: Number(convId), hdError: '' }, res);
+        saveWorld();
+        hdDeskRedraw();
+      } catch (e) {
+        o.hdError = e && e.message ? e.message : String(e);
+        refreshObjectBody(objId);
+      }
+    },
+    async cwAiDraft(objId, convId) {
+      const o = getObject(objId); if (!o) return;
+      try {
+        const res = await assimilisApi('/api/world/chatwoot', { op: 'ai_draft', id: Number(convId) });
+        const ui = cwUi(objId);
+        ui.mode = 'reply';
+        ui.text = res.draft || '';
+        o.hdError = '';
+        refreshObjectBody(objId);
+        toast('Hermes drafted reply');
+      } catch (e) {
+        o.hdError = e && e.message ? e.message : String(e);
+        refreshObjectBody(objId);
+      }
+    },
+    async cwStatus(objId, convId, status) {
+      const o = getObject(objId); if (!o) return;
+      try {
+        const res = await assimilisApi('/api/world/chatwoot', { op: 'conv_status', id: Number(convId), status });
+        cwSyncDeskFromSnapshot(res);
+        o.hdError = '';
+        o.plugOutput = cwSummaryText();
+        if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(objId);
+        cwBroadcast(objId, { hdConvId: Number(convId), hdError: '' }, res);
+        saveWorld();
+        hdDeskRedraw();
+        toast(`Conversation marked ${status}`);
+      } catch (e) {
+        o.hdError = e && e.message ? e.message : String(e);
+        refreshObjectBody(objId);
+      }
+    },
+    async cwSendHermes(objId, convId) {
+      const o = getObject(objId); if (!o || !hdDesk) return;
+      const conv = (hdDesk.conversations || []).find((c) => Number(c.id) === Number(convId));
+      if (!conv) { toast('Select a conversation first'); return; }
+      const contact = conv.contact || {};
+      const transcript = (conv.messages || []).slice(-10).map((m) =>
+        `[${m.private ? 'PRIVATE NOTE' : (m.sender_name || 'User')}]: ${m.content || ''}`
+      ).join('\n');
+      const brief = `Chatwoot Conversation #${conv.id} (${conv.channel || 'webchat'}, status: ${conv.status})\n` +
+        `Customer: ${contact.name || 'Visitor'} <${contact.email || 'no email'}> · Company: ${contact.company_name || '—'}\n` +
+        `Labels: ${(conv.labels || []).join(', ') || 'none'}\n\nTranscript:\n${transcript}`;
+      o.plugOutput = brief;
+      if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(objId);
+      saveWorld();
+      try {
+        const ses = await assimilisApi('/api/session/new', { worktree: false });
+        const sid = ses && ((ses.session && ses.session.session_id) || ses.session_id || ses.id);
+        if (!sid) throw new Error('Could not open Hermes session');
+        try {
+          await assimilisApi('/api/session/rename', { session_id: sid, title: `Chatwoot #${conv.id} · ${contact.name || 'Customer'}` });
+        } catch (_) {}
+        await assimilisApi('/api/chat/start', {
+          session_id: sid,
+          message: 'Review this Chatwoot support conversation and recommend the best next action and customer reply:\n\n' + brief.slice(0, 12000),
+          goal_continuation_id: '',
+        });
+        toast(`Sent #${conv.id} to Hermes (${sid.slice(0, 8)}) & downstream wires`);
+      } catch (e) {
+        toast('Updated downstream wires; Hermes send failed: ' + (e && e.message ? e.message : String(e)));
+      }
+    },
+    getChatwootState(objId) {
+      const o = getObject(objId); if (!o) return null;
+      return {
+        hdTab: o.hdTab || 'inbox',
+        hdConvId: o.hdConvId || null,
+        hdDays: o.hdDays || 7,
+      };
+    },
+    chatwootApplySync(objId, patch, snapshot) {
+      const o = getObject(objId); if (!o) return;
+      if (snapshot) {
+        cwSyncDeskFromSnapshot(snapshot);
+        hdDrafts.clear();
+      }
+      if (patch && typeof patch === 'object') {
+        for (const key of ['hdTab', 'hdConvId', 'hdDays', 'hdError']) {
+          if (patch[key] !== undefined) o[key] = patch[key];
+        }
+      }
+      o.plugOutput = cwSummaryText();
+      if (typeof propagateDownstreamFrom === 'function') propagateDownstreamFrom(objId);
+      refreshObjectBody(objId);
+      saveWorld();
     },
     // The voice studio (VoiceStudio · assimilated)
     vsSet(objId, field, v) {

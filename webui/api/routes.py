@@ -16550,6 +16550,30 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
+    if parsed.path in ("/chatwoot", "/chatwoot/", "/chatwoot.html"):
+        chatwoot_path = (Path(__file__).parent.parent / "static" / "chatwoot.html").resolve()
+        try:
+            handler._frame_same_origin_preset = True
+            content = chatwoot_path.read_text(encoding="utf-8")
+            csrf_token = ""
+            try:
+                from api.auth import csrf_token_for_session, is_auth_enabled, parse_cookie, verify_session
+
+                if is_auth_enabled():
+                    cookie_val = parse_cookie(handler) or getattr(handler, "_trusted_auth_session_cookie_value", None)
+                    if cookie_val and verify_session(cookie_val):
+                        csrf_token = csrf_token_for_session(cookie_val) or ""
+            except Exception:
+                csrf_token = ""
+            config = (
+                "<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
+                % json.dumps(csrf_token).replace("<", "\\u003c")
+            )
+            content = content.replace("<head>", "<head>\n  " + config, 1)
+            return t(handler, content, content_type="text/html; charset=utf-8")
+        except Exception as exc:
+            return _serve_shell_unavailable(handler, exc)
+
     if parsed.path in ("/uwi", "/uwi/", "/uwi.html"):
         uwi_path = (Path(__file__).parent.parent / "static" / "uwi.html").resolve()
         try:
@@ -18719,6 +18743,12 @@ def handle_post(handler, parsed) -> bool:
         # The SEO checks (Open SEO · assimilated): a site audit with its own crawler, one-page checks and Lighthouse.
         from api import world_seo
         payload, status = world_seo.handle(body, llm=_llm_update_summary)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/chatwoot":
+        # Chatwoot Help Desk (Chatwoot · assimilated): omnichannel inbox, notes, rules, reports & Hermes AI drafting.
+        from api import world_chatwoot
+        payload, status = world_chatwoot.handle(body, llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/studio":

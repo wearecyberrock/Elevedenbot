@@ -81,13 +81,13 @@
       "licence_note": "calcom/cal.com and calcom/cal.diy are the same repo. Ask Shakir before using any folder with its own licence. Its Assimilis version (booking pages) is our own code; calendar sync, team scheduling and payments are in the original."
     },
     {
-      "id": "chatwoot", "software": "Chatwoot", "name": "Chatwoot · assimilated", "repo": "https://github.com/chatwoot/chatwoot",
+      "id": "chatwoot", "software": "Chatwoot", "name": "Chatwoot · assimilated", "repo": "https://github.com/wearecyberrock/chatwoot",
       "licence": "MIT", "comes_in": "code", "replaces": "Intercom", "runs": "either", "native": "helpdesk",
-      "tagline": "The help desk on your inbox: labels, notes, saved replies, rules and reports",
-      "does": ["Labels, private notes and @mentions", "Saved replies and customer details", "Business hours, rules and reports"],
-      "glyph": "chat", "color": "#6fa8dc",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "With Docker, usually http://localhost:3000" },
-      "licence_note": "MIT, except enterprise/, which has its own licence. The help desk is our own code, written from the feature list; nothing from enterprise/ is used."
+      "tagline": "Full Chatwoot Next UI: omnichannel inbox, private notes, saved replies, rules, reports & Hermes AI",
+      "does": ["Omnichannel conversations with labels, @mentions & private notes", "Saved replies, custom attributes & Hermes AI reply drafts", "Business hours, automation rules, KPI reports & Website SDK"],
+      "glyph": "chat", "color": "#2781F6",
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../chatwoot", "hint": "Opens standalone Chatwoot window (/chatwoot)" },
+      "licence_note": "Assimilated from wearecyberrock/chatwoot (MIT, Copyright (c) 2017-2026 Chatwoot Inc.) with its Next Design System tokens, helpers, constants, website SDK, brand SVGs, canvas card, and standalone /chatwoot workspace; excluding enterprise/, which has its own licence."
     },
     {
       "id": "cap", "software": "Cap", "name": "Cap · assimilated", "repo": "https://github.com/CapSoftware/Cap",

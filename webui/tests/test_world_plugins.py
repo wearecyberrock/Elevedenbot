@@ -53,7 +53,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 def run_node(script):
     if not shutil.which("node"):
         pytest.skip("node is not installed")
-    out = subprocess.run(["node", "-e", STUBS + SECTION + script], capture_output=True, text=True, timeout=30)
+    out = subprocess.run(["node", "-"], input=STUBS + SECTION + script, capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 
@@ -195,4 +195,4 @@ def test_the_plugin_object_is_wired_in():
         assert "." + cls in CSS, cls
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.48.72" in text and "0.48.32" not in text, name
+        assert "0.49.09" in text and "0.48.32" not in text, name
