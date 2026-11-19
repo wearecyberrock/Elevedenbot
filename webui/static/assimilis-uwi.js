@@ -88,13 +88,42 @@
     return `/${clean}`;
   }
 
+  // CSRF token for unsafe requests: injected into the page by the server (/uwi and the World both set
+  // window.__HERMES_CONFIG__.csrfToken). If it is missing or stale, re-read it from a fresh copy of the page.
+  let uwiCsrfToken = '';
+  function readPageCsrfToken() {
+    try {
+      const cfg = typeof window !== 'undefined' && window.__HERMES_CONFIG__;
+      return (cfg && typeof cfg.csrfToken === 'string') ? cfg.csrfToken : '';
+    } catch (_) { return ''; }
+  }
+  async function fetchFreshCsrfToken() {
+    try {
+      const res = await fetch(window.location.href.split('#')[0], { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return '';
+      const m = (await res.text()).match(/csrfToken\s*:\s*"([^"]*)"/);
+      return m && m[1] ? m[1] : '';
+    } catch (_) { return ''; }
+  }
+
   async function apiFetch(path, opts = {}) {
     const url = resolveApiUrl(path);
-    const res = await fetch(url, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      ...opts
-    });
+    const method = String(opts.method || 'GET').toUpperCase();
+    const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+    const send = async (token) => {
+      const headers = Object.assign({}, opts.headers || {});
+      if (unsafe && token) headers['X-Hermes-CSRF-Token'] = token;
+      return fetch(url, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
+    };
+    if (unsafe && !uwiCsrfToken) uwiCsrfToken = readPageCsrfToken() || await fetchFreshCsrfToken();
+    let res = await send(uwiCsrfToken);
+    if (unsafe && res.status === 403) {
+      const fresh = await fetchFreshCsrfToken();
+      if (fresh && fresh !== uwiCsrfToken) {
+        uwiCsrfToken = fresh;
+        res = await send(uwiCsrfToken);
+      }
+    }
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
       throw new Error(`API ${res.status}: ${txt.slice(0, 160) || res.statusText}`);
