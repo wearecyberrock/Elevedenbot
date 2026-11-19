@@ -21450,6 +21450,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
       if (coreEl) coreEl.hidden = true;
       if (root.dataset && root.dataset.core) { delete root.dataset.core; delete root.dataset.coreChrome; }
       if (document.body) { document.body.classList.remove('core-on'); document.body.classList.remove('core-panel'); }
+      const cmdPanelEl = document.getElementById('cmdPanel');
+      if (cmdPanelEl) {
+        cmdPanelEl.classList.remove('core-hud-win', 'hud-moved', 'hud-dragging', 'hud-fullscreen', ...CORE_MORPHS.map((m) => 'morph-' + m));
+        ['position', 'left', 'top', 'right', 'bottom', 'width', 'height', 'transform-origin', '--hud-scale'].forEach((p) => {
+          cmdPanelEl.style.removeProperty(p);
+        });
+      }
       if (typeof window !== 'undefined' && window.Roamie && window.Roamie.ink && window.Roamie.ink.mount) {
         window.Roamie.ink.mount(document.body, { zIndex: 952, capZIndex: 953, position: 'fixed' });
       }
