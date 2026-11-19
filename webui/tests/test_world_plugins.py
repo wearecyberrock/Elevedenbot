@@ -195,4 +195,4 @@ def test_the_plugin_object_is_wired_in():
         assert "." + cls in CSS, cls
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.49.11" in text and "0.49.10" not in text, name
+        assert "0.49.12" in text and "0.49.10" not in text, name

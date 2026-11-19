@@ -9404,19 +9404,27 @@
     if (!base || !spec.connect.gui) return '';
     return plugViaGate(base) ? PLUG_GATE + spec.id + spec.connect.gui : base + spec.connect.gui;
   }
-  function plugUpstreamUrl(spec) {
+  function plugUpstreamUrl(spec, objId, upstreamReachable) {
     if (!spec) return '';
     const custom = plugGuiUrl(spec);
     if (custom) return custom;
     const c = spec.connect || {};
-    const host = (typeof location !== 'undefined' && location.hostname) || '';
-    const localPage = !host || /^(localhost|127\.0\.0\.1|\[::1\]|tauri\.localhost)$/.test(host);
-    if (!localPage && c.proxy_path) return c.proxy_path;
-    if (c.default_local) {
-      const gui = c.gui && c.gui !== '/' ? c.gui : '';
-      return c.default_local.replace(/\/$/, '') + gui;
+    if (upstreamReachable) {
+      const host = (typeof location !== 'undefined' && location.hostname) || '';
+      const localPage = !host || /^(localhost|127\.0\.0\.1|\[::1\]|tauri\.localhost)$/.test(host);
+      if (!localPage && c.proxy_path) return c.proxy_path;
+      if (c.default_local) {
+        const gui = c.gui && c.gui !== '/' ? c.gui : '';
+        return c.default_local.replace(/\/$/, '') + gui;
+      }
+      if (c.proxy_path) return c.proxy_path;
     }
-    return c.proxy_path || '';
+    const base = typeof apiRoot === 'function' ? apiRoot() : '/';
+    const slug = c.standalone_gui
+      ? String(c.standalone_gui).replace(/^\.\.\//, '')
+      : (spec.native === 'erp' || spec.native === 'hrms' || spec.native === 'projects' ? spec.native : '');
+    if (slug) return base + slug + (objId ? '?obj=' + encodeURIComponent(objId) : '');
+    return '';
   }
   function plugMatch(word) {
     const w = String(word || '').toLowerCase().replace(/\s*·?\s*assimilated$/, '').trim();
@@ -11273,9 +11281,14 @@
   const PROJ_DAY = 86400000;
   function projLoad(force) {
     if (!projReady || force) {
-      projReady = assimilisApi('/api/world/projects', { op: 'state' })
-        .then((st) => { projState = st; })
-        .catch((e) => { projState = { projects: [], packages: [], versions: [], sprints: [], times: [], derived: {}, error: e.message || String(e) }; });
+      projReady = Promise.all([
+        assimilisApi('/api/world/projects', { op: 'state' }),
+        assimilisApi('/api/world/projects', { op: 'upstream_status' }).catch(() => ({ reachable: false })),
+      ]).then(([st, up]) => {
+        projState = Object.assign({}, st, { upstream_reachable: !!(up && up.reachable) });
+      }).catch((e) => {
+        projState = { projects: [], packages: [], versions: [], sprints: [], times: [], derived: {}, upstream_reachable: false, error: e.message || String(e) };
+      });
     }
     return projReady;
   }
@@ -11534,12 +11547,13 @@
         ${p ? `<button class="o-btn" onclick="AssimilisWorld.projDelete('${jsStr(obj.id)}','project_delete','${jsStr(p.id)}')">Delete project</button>` : ''}</div></div>`;
   }
   function projHtml(obj, spec, full) {
-    const upstreamUrl = plugUpstreamUrl(spec);
+    const upstreamUrl = plugUpstreamUrl(spec, obj.id, !!(projState && projState.upstream_reachable));
     if (obj.plugUpstreamOpen && upstreamUrl) {
+      const embedUrl = upstreamUrl.includes('?') ? upstreamUrl + '&embed=1' : upstreamUrl;
       return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
         <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">Planning Card</button>
         <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
-        <iframe class="app-frame" src="${escHtml(upstreamUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+        <iframe class="app-frame" src="${escHtml(embedUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
     if (!projState) return '<div class="o-muted">Loading the projects…</div>';
     const owner = !businessCtx || businessCtx.owner;
@@ -14039,7 +14053,17 @@
 
   // ERPNext · assimilated (GPL-3.0 isolated plugin bridge + native accounting/inventory/purchasing approval card)
   const ERP_TABS = [['overview', 'Overview'], ['invoices', 'Sales Invoices'], ['approvals', 'Purchasing & Approvals'], ['stock', 'Stock & Suppliers'], ['gl', 'General Ledger']];
-  let erpSnap = null, erpReady = null;
+  let erpSnap = null, erpReady = null, erpUpstreamUp = false;
+  let hrmsSnap = null, hrmsReady = null, hrmsUpstreamUp = false;
+  const BIZ_CHAN = typeof BroadcastChannel === 'function' ? (() => { try { const ch = new BroadcastChannel('assimilis-biz-suite'); if (typeof ch.unref === 'function') ch.unref(); return ch; } catch (_) { return null; } })() : null;
+  if (BIZ_CHAN) {
+    BIZ_CHAN.addEventListener('message', (ev) => {
+      const s = ev && ev.data && ev.data.suite;
+      if (s === 'erp') erpLoad(true).then(() => erpRedrawAll());
+      else if (s === 'hrms') hrmsLoad(true).then(() => hrmsRedrawAll());
+      else if (s === 'projects' && typeof projLoad === 'function') projLoad(true);
+    });
+  }
   function erpVal(objId, suffix) {
     const el = document.getElementById(`erp-${suffix}-${objId}`);
     return el ? String(el.value || '').trim() : '';
@@ -14051,9 +14075,17 @@
   }
   async function erpLoad(force) {
     if (!erpReady || force) {
-      erpReady = assimilisApi('/api/world/erp', { op: 'state' })
-        .then((snap) => { erpSnap = snap; return snap; })
-        .catch((e) => { erpSnap = { error: e.message || String(e), summary: {}, sales_invoices: [], purchase_orders: [], purchase_requests: [], items: [], suppliers: [], gl_entries: [] }; return erpSnap; });
+      erpReady = Promise.all([
+        assimilisApi('/api/world/erp', { op: 'state' }),
+        assimilisApi('/api/world/erp', { op: 'upstream_status' }).catch(() => ({ reachable: false })),
+      ]).then(([snap, up]) => {
+        erpSnap = snap;
+        erpUpstreamUp = !!(up && up.reachable);
+        return snap;
+      }).catch((e) => {
+        erpSnap = { error: e.message || String(e), summary: {}, sales_invoices: [], purchase_orders: [], purchase_requests: [], items: [], suppliers: [], gl_entries: [] };
+        return erpSnap;
+      });
     }
     return erpReady;
   }
@@ -14065,12 +14097,13 @@
     });
   }
   function erpCardHtml(obj, spec, full) {
-    const upstreamUrl = plugUpstreamUrl(spec);
+    const upstreamUrl = plugUpstreamUrl(spec, obj.id, erpUpstreamUp);
     if (obj.plugUpstreamOpen && upstreamUrl) {
+      const embedUrl = upstreamUrl.includes('?') ? upstreamUrl + '&embed=1' : upstreamUrl;
       return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
         <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">ERP Card</button>
         <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
-        <iframe class="app-frame" src="${escHtml(upstreamUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+        <iframe class="app-frame" src="${escHtml(embedUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
     if (!erpSnap) return '<div class="o-muted">Loading ERP &amp; accounting ledger…</div>';
     const s = erpSnap.summary || {};
@@ -14156,7 +14189,6 @@
 
   // Frappe HRMS · assimilated (GPL-3.0 isolated plugin bridge + team, leave, expense & pay run approvals)
   const HRMS_TABS = [['overview', 'Overview'], ['team', 'Team & Attendance'], ['leave', 'Leave Requests'], ['expenses', 'Expenses & Pay Runs'], ['hiring', 'Hiring']];
-  let hrmsSnap = null, hrmsReady = null;
   function hrmsVal(objId, suffix) {
     const el = document.getElementById(`hrms-${suffix}-${objId}`);
     return el ? String(el.value || '').trim() : '';
@@ -14168,9 +14200,17 @@
   }
   async function hrmsLoad(force) {
     if (!hrmsReady || force) {
-      hrmsReady = assimilisApi('/api/world/hrms', { op: 'state' })
-        .then((snap) => { hrmsSnap = snap; return snap; })
-        .catch((e) => { hrmsSnap = { error: e.message || String(e), summary: {}, employees: [], attendance: [], leave_requests: [], expense_claims: [], pay_runs: [], openings: [] }; return hrmsSnap; });
+      hrmsReady = Promise.all([
+        assimilisApi('/api/world/hrms', { op: 'state' }),
+        assimilisApi('/api/world/hrms', { op: 'upstream_status' }).catch(() => ({ reachable: false })),
+      ]).then(([snap, up]) => {
+        hrmsSnap = snap;
+        hrmsUpstreamUp = !!(up && up.reachable);
+        return snap;
+      }).catch((e) => {
+        hrmsSnap = { error: e.message || String(e), summary: {}, employees: [], attendance: [], leave_requests: [], expense_claims: [], pay_runs: [], openings: [] };
+        return hrmsSnap;
+      });
     }
     return hrmsReady;
   }
@@ -14182,12 +14222,13 @@
     });
   }
   function hrmsCardHtml(obj, spec, full) {
-    const upstreamUrl = plugUpstreamUrl(spec);
+    const upstreamUrl = plugUpstreamUrl(spec, obj.id, hrmsUpstreamUp);
     if (obj.plugUpstreamOpen && upstreamUrl) {
+      const embedUrl = upstreamUrl.includes('?') ? upstreamUrl + '&embed=1' : upstreamUrl;
       return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
         <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">HRMS Card</button>
         <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
-        <iframe class="app-frame" src="${escHtml(upstreamUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+        <iframe class="app-frame" src="${escHtml(embedUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
     if (!hrmsSnap) return '<div class="o-muted">Loading team &amp; HR operations…</div>';
     const s = hrmsSnap.summary || {};

@@ -156,6 +156,15 @@ def test_superset_auto_ingests_erp_and_hrms_tables(tmp_path, monkeypatch):
 def test_routes_js_css_and_cache_version_wired():
     assert 'if parsed.path == "/api/world/erp":' in ROUTES and "world_erp.handle(body)" in ROUTES
     assert 'if parsed.path == "/api/world/hrms":' in ROUTES and "world_hrms.handle(body)" in ROUTES
+    assert 'if parsed.path in ("/erp", "/erp/", "/erp.html", "/hrms", "/hrms/", "/hrms.html", "/projects", "/projects/", "/projects.html"):' in ROUTES
+    for fname in ("erp.html", "hrms.html", "projects.html", "biz-suite-app.js"):
+        assert (STATIC / fname).is_file(), fname
+    for html_name, suite in (("erp.html", "erp"), ("hrms.html", "hrms"), ("projects.html", "projects")):
+        txt = (STATIC / html_name).read_text(encoding="utf-8")
+        assert f'data-suite="{suite}"' in txt
+        assert "biz-suite-app.js?v=0.49.12" in txt
     for sym in ("PLUG_NATIVE.erp = {", "PLUG_NATIVE.hrms = {", "plugUpstreamUrl(", "plugUpstreamToggle(", "erpApprovePurchase(", "hrmsApprovePayRun("):
         assert sym in JS, sym
+    assert "assimilis-biz-suite" in JS and "assimilis-biz-suite" in (STATIC / "biz-suite-app.js").read_text(encoding="utf-8")
     assert ".plug-launch-bar" in CSS and ".erp-shell" in CSS and ".hrms-shell" in CSS
+
