@@ -297,3 +297,144 @@ def test_explicit_cross_channel_read_and_false_positive_protection():
     assert out["coreCrossHasWorldSnap"] is True
     assert out["coreCrossHasWorldDraft"] is True
     assert out["coreCrossHasWorldReply"] is True
+
+
+def test_core_can_inspect_and_use_object_world_on_demand():
+    out = _run_vm("""
+  const note = AW.spawnObject('note', 100, 100, { title: 'Q4 Launch Plan' });
+  AW.applyCanvasMutation({ action: 'edit_note', id: note.id, content: 'Target ARR is $250k by December.' });
+  const tbl = AW.spawnObject('table', 400, 100, { title: 'Lead Pipeline' });
+  AW.applyCanvasMutation({ action: 'connect', from: note.id, to: tbl.id });
+
+  // Unrelated Core query remains lean (no Object World snapshot)
+  await AW.submitCoreCommand('What is the weather in Tokyo?');
+  const coreConv = AW.coreConversation(false);
+  const leanStart = apiCalls.filter(c => c.url.endsWith('/api/chat/start')).pop();
+
+  coreConv.busy = false;
+  coreConv.messages[coreConv.messages.length - 1].streaming = false;
+
+  // Query ABOUT Object World objects (by title or canvas mention) injects live Object World snapshot + protocol
+  await AW.submitCoreCommand('Summarize Q4 Launch Plan and check how the canvas is wired');
+  const aboutWorldStart = apiCalls.filter(c => c.url.endsWith('/api/chat/start')).pop();
+
+  coreConv.busy = false;
+  coreConv.messages[coreConv.messages.length - 1].streaming = false;
+
+  // Query TO USE / build in Object World enables doItForMe + World mutation protocol
+  await AW.submitCoreCommand('Build a customer order tracker on the canvas and connect it to Lead Pipeline');
+  const useWorldStart = apiCalls.filter(c => c.url.endsWith('/api/chat/start')).pop();
+
+  console.log(JSON.stringify({
+    leanHasWorldSnap: leanStart.body.message.includes('[Assimilis Object World — Live State Snapshot]'),
+    leanHasWorldProto: leanStart.body.message.includes('[Assimilis Object World — Direct Live Canvas Mutation Protocol]'),
+    aboutHasWorldSnap: aboutWorldStart.body.message.includes('[Assimilis Object World — Live State Snapshot]'),
+    aboutHasNoteContent: aboutWorldStart.body.message.includes('Target ARR is $250k by December.'),
+    aboutHasWires: aboutWorldStart.body.message.includes('Canvas wire connections') && aboutWorldStart.body.message.includes('Q4 Launch Plan'),
+    aboutHasWorldProto: aboutWorldStart.body.message.includes('[Assimilis Object World — Direct Live Canvas Mutation Protocol]'),
+    useHasWorldSnap: useWorldStart.body.message.includes('[Assimilis Object World — Live State Snapshot]'),
+    useHasDoItForMe: useWorldStart.body.message.includes('[Do it for me:'),
+    detectByTitle: AW.wantsObjectWorldContext('Tell me about Q4 Launch Plan'),
+    detectCasual: AW.wantsObjectWorldContext('What is 2 + 2?')
+  }));
+""")
+    assert out["leanHasWorldSnap"] is False
+    assert out["leanHasWorldProto"] is False
+    assert out["aboutHasWorldSnap"] is True
+    assert out["aboutHasNoteContent"] is True
+    assert out["aboutHasWires"] is True
+    assert out["aboutHasWorldProto"] is True
+    assert out["useHasWorldSnap"] is True
+    assert out["useHasDoItForMe"] is True
+    assert out["detectByTitle"] is True
+    assert out["detectCasual"] is False
+
+
+def test_core_has_highest_automation_ability_across_forms():
+    out = _run_vm("""
+  const compCaller = { id: 'ai-comp', type: 'ai', isCore: true, _activeForm: 'companion' };
+  const worldCaller = { id: 'ai-world', type: 'ai', isCore: false, _activeForm: 'world' };
+  const coreCaller = { id: 'ai-core', type: 'ai', isCore: true, _activeForm: 'core' };
+
+  // Companion can run HUD/visuals, but cannot spawn/build or run Core-only batch/cron orchestrations
+  const compHud = AW.applyCanvasMutation({ action: 'declutter', mode: 'tidy' }, compCaller);
+  const compSpawnDenied = AW.applyCanvasMutation({ action: 'spawn', type: 'note', title: 'Blocked' }, compCaller);
+  const compBatchDenied = AW.applyCanvasMutation({ action: 'batch', steps: [] }, compCaller);
+
+  // Object World can spawn/edit canvas objects, but Core-only orchestrations (batch/cron/device/full_auto) require Core
+  const worldSpawn = AW.applyCanvasMutation({ action: 'spawn', type: 'note', title: 'World Note' }, worldCaller);
+  const worldBatchDenied = AW.applyCanvasMutation({ action: 'batch', steps: [] }, worldCaller);
+  const worldCronDenied = AW.applyCanvasMutation({ action: 'create_cron', name: 'x', schedule: 'every 1h', prompt: 'hi' }, worldCaller);
+
+  // Core has FULL automation ability: Object World + batch + cron + promises + device_control + open_app + run_all_automations
+  const coreSpawn = AW.applyCanvasMutation({ action: 'spawn', type: 'note', title: 'Core Note' }, coreCaller);
+  const noteObj = AW.getState().objects.find(o => o.title === 'Core Note');
+  const coreBatch = AW.applyCanvasMutation({
+    action: 'batch',
+    steps: [
+      { action: 'edit_note', id: noteObj.id, content: 'Automated by Core batch' },
+      { action: 'spawn', type: 'automation', title: 'Nightly Check', prompt: 'Check metrics', schedule: 'daily 08:00' },
+      { action: 'create_cron', name: 'Digest', schedule: 'daily 09:00', prompt: 'Summarize metrics' },
+      { action: 'create_promise', text: 'Follow up with enterprise lead' },
+      { action: 'device_control', to: 'desktop-1', kind: 'ask', task: 'Open sales dashboard' },
+      { action: 'open_app', app: 'opencode', fullscreen: false }
+    ]
+  }, coreCaller);
+  const coreRunAll = AW.applyCanvasMutation({ action: 'run_all_automations' }, coreCaller);
+
+  // Check "new chat" in Core starts a fresh Core conversation without deleting World conversation
+  await AW.submitCommand('World stays untouched');
+  const wConvBefore = AW.getState().objects.find(o => o.isConversation && !o.isCore);
+  await AW.submitCoreCommand('First Core turn');
+  const cConvFirst = AW.coreConversation(false);
+  cConvFirst.busy = false;
+  cConvFirst.messages[cConvFirst.messages.length - 1].streaming = false;
+  await AW.submitCoreCommand('new chat');
+  const cConvSecond = AW.coreConversation(false);
+
+  await new Promise(r => setTimeout(r, 30));
+  const urls = apiCalls.map(c => c.url);
+
+  console.log(JSON.stringify({
+    compHud,
+    compSpawnDenied,
+    compBatchDenied,
+    worldSpawn,
+    worldBatchDenied,
+    worldCronDenied,
+    coreSpawn,
+    coreBatch,
+    coreRunAll,
+    noteEdited: (noteObj.books && noteObj.books[0] && noteObj.books[0].sections && noteObj.books[0].sections[0] && noteObj.books[0].sections[0].pages && noteObj.books[0].sections[0].pages[0]) ? noteObj.books[0].sections[0].pages[0].content : '',
+    hasOpenCode: AW.getState().objects.some(o => o.type === 'app' && o.appId === 'opencode'),
+    hasNightlyAuto: AW.getState().objects.some(o => o.type === 'automation' && o.title === 'Nightly Check'),
+    calledCronCreate: urls.some(u => u.endsWith('/api/crons/create')),
+    calledPromisesAdd: urls.some(u => u.endsWith('/api/world/promises')),
+    calledDeviceLink: urls.some(u => u.endsWith('/api/device-link')),
+    worldConvId: wConvBefore.id,
+    coreFirstId: cConvFirst.id,
+    coreSecondId: cConvSecond.id,
+    coreSupersetLargerThanWorld: AW.CORE_ONLY_AUTOMATION_ACTIONS.size >= 10,
+    worldLargerThanCompanion: AW.COMPANION_ALLOWED_ACTIONS.has('hud_control') && !AW.COMPANION_ALLOWED_ACTIONS.has('spawn')
+  }));
+""")
+    assert "Requires Assimilis Core" in out["compSpawnDenied"]
+    assert "Requires Assimilis Core" in out["compBatchDenied"]
+    assert out["worldSpawn"].startswith("Spawned new note")
+    assert "Requires Assimilis Core" in out["worldBatchDenied"]
+    assert "Requires Assimilis Core" in out["worldCronDenied"]
+    assert out["coreSpawn"].startswith("Spawned new note")
+    assert out["coreBatch"].startswith("Executed batch (6 steps):")
+    assert "Triggered " in out["coreRunAll"]
+    assert "Automated by Core batch" in out["noteEdited"]
+    assert out["hasOpenCode"] is True
+    assert out["hasNightlyAuto"] is True
+    assert out["calledCronCreate"] is True
+    assert out["calledPromisesAdd"] is True
+    assert out["calledDeviceLink"] is True
+    assert out["coreFirstId"] != out["coreSecondId"]
+    assert out["coreFirstId"] != out["worldConvId"]
+    assert out["coreSecondId"] != out["worldConvId"]
+    assert out["coreSupersetLargerThanWorld"] is True
+    assert out["worldLargerThanCompanion"] is True
+

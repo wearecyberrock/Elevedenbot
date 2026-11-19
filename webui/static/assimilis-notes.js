@@ -3622,6 +3622,96 @@
     return lines.join('\n').slice(0, 3500);
   }
 
+  function wantsObjectWorldContext(userText, force) {
+    if (force) return true;
+    const t = String(userText || '').trim();
+    if (!t) return false;
+    if (/\b(?:object\s+world|on\s+(?:the\s+)?canvas|in\s+(?:the\s+)?canvas|to\s+(?:the\s+)?canvas|from\s+(?:the\s+)?canvas|canvas\s+object|subcanvas|blueprint|business\s+kit)\b/i.test(t)) return true;
+    if (/\b(?:what(?:'s| is| are)\s+(?:on|in)\s+(?:the\s+|my\s+)?(?:canvas|world|workspace|notes?)|list\s+(?:all\s+|the\s+)?objects|how\s+many\s+objects|(?:inspect|summarize|explain|read|check|show)\s+(?:the\s+|my\s+)?(?:canvas|object|objects|wire|wires|workflow|pipeline))\b/i.test(t)) return true;
+    if (/\b(?:build|create|spawn|make|set\s*up|wire|connect|disconnect|edit|update|modify|delete|remove|run|trigger|execute|automate|open|show|focus|preview|delegate|interact)\b[\s\S]{0,60}\b(?:object|objects|node|nodes|wire|wires|workflow|pipeline|note|notes|table|code|arci|graph|math|circuit|ppu|fanout|fan-out|api|mcp|record|records|quiz|doc|document|report|automation|website|office|bizhub|crm|erp|erpnext|hrms|chatwoot|superset|openproject|openseo|opencode|opendesign|all-agents-in-one|bot\s*hq|bothq|book-to-skill|book\s+to\s+skill|wahgwan|sysmap|mpu|tpu|crew|plugin|plugins|app|apps|tool|tools|subcanvas|frame|tracker|system|invoice|stock|inventory)\b/i.test(t)) return true;
+    if (/\b(?:use|with|via|about|in|from)\s+(?:the\s+|my\s+)?(?:opencode|opendesign|all-agents-in-one|bot\s*hq|bothq|chatwoot|erpnext|hrms|superset|openproject|openseo|book-to-skill|book\s+to\s+skill|wahgwan|bizsuite|cal\.com|open\s+notebook)\b/i.test(t)) return true;
+    const low = t.toLowerCase();
+    const objs = (state.objects || []).filter((o) => o && !o.isConversation);
+    for (let i = 0; i < objs.length; i += 1) {
+      const o = objs[i];
+      const title = String(o.title || '').trim().toLowerCase();
+      if (title.length >= 3 && low.includes(title)) return true;
+      if (o.appId && low.includes(String(o.appId).toLowerCase())) return true;
+      if (o.pluginId && low.includes(String(o.pluginId).toLowerCase())) return true;
+    }
+    return false;
+  }
+
+  function buildCoreWorldSnapshot(userText) {
+    const objs = (state.objects || []).filter((o) => o && !o.isConversation);
+    const lines = ['[Assimilis Object World — Live State Snapshot]'];
+    const curDepth = typeof currentDepth === 'function' ? currentDepth() : 'brain';
+    const selObj = selectedObjId ? getObject(selectedObjId) : null;
+    const maxObj = maximizedObjId ? getObject(maximizedObjId) : null;
+    const curMeta = typeof getCanvasMeta === 'function' ? getCanvasMeta(activeCanvasId) : null;
+    const canvasName = state.worldName || (curMeta ? curMeta.name : '') || 'Main Canvas';
+    lines.push(
+      `Canvas: "${String(canvasName).slice(0, 60)}" | active view: ${curDepth} | objects: ${objs.length} | wires: ${(state.wires || []).length}` +
+      (selObj ? ` | selected: ${selObj.id} ("${String(selObj.title || selObj.type).slice(0, 40)}")` : '') +
+      (maxObj && !maxObj.isConversation ? ` | maximized: ${maxObj.id} ("${String(maxObj.title || maxObj.type).slice(0, 40)}")` : '')
+    );
+    const index = objs.slice(0, 80).map((o) => {
+      const kind = o.type === 'app' ? 'app:' + o.appId : (o.type === 'plugin' ? 'plugin:' + o.pluginId : o.type);
+      const flags = [o.id === selectedObjId ? 'selected' : '', o.id === maximizedObjId ? 'open' : ''].filter(Boolean).join(',');
+      return `${o.id} | ${kind} | ${String(o.title || '').slice(0, 60)}${flags ? ' [' + flags + ']' : ''}`;
+    });
+    lines.push(`[Canvas objects (id | type | title), ${objs.length} non-chat in total]:\n` + (index.length ? index.join('\n') : '(the canvas is empty)'));
+
+    const coreConv = typeof coreConversation === 'function' ? coreConversation(false) : null;
+    const topo = describeCanvasTopology(coreConv || { id: 'core-inspector', isConversation: true, isCore: true });
+    if (topo) lines.push(topo);
+
+    const low = String(userText || '').toLowerCase();
+    const picked = [];
+    const seen = new Set();
+    const addPick = (o) => {
+      if (!o || o.isConversation || seen.has(o.id) || picked.length >= 6) return;
+      seen.add(o.id);
+      picked.push(o);
+    };
+    objs.forEach((o) => {
+      const title = String(o.title || '').toLowerCase();
+      const appId = String(o.appId || '').toLowerCase();
+      const pluginId = String(o.pluginId || '').toLowerCase();
+      const type = String(o.type || '').toLowerCase();
+      if ((title.length >= 3 && low.includes(title)) ||
+          (appId && low.includes(appId)) ||
+          (pluginId && low.includes(pluginId)) ||
+          (type.length >= 3 && low.includes(type)) ||
+          low.includes(String(o.id).toLowerCase())) {
+        addPick(o);
+      }
+    });
+    if (maxObj) addPick(maxObj);
+    if (selObj) addPick(selObj);
+    objs.filter((o) => o.type === 'automation' || o.type === 'records' || o.type === 'crew' || o.type === 'subcanvas').forEach(addPick);
+    objs.forEach(addPick);
+    if (picked.length) {
+      lines.push('[Inspected Object Details]:');
+      let used = 0;
+      for (const o of picked) {
+        const s = String(summarizeObjectForAi(o) || '').slice(0, 700);
+        if (!s) continue;
+        if (used + s.length > 2600 && used > 0) break;
+        lines.push(s);
+        used += s.length;
+      }
+    }
+    if (typeof APP_ORDER !== 'undefined' && Array.isArray(APP_ORDER)) {
+      lines.push(`Built-in Object World apps: ${APP_ORDER.join(', ')}`);
+    }
+    if (typeof plugCat !== 'undefined' && plugCat && Array.isArray(plugCat.plugins) && plugCat.plugins.length) {
+      lines.push(`Available plugins: ${plugCat.plugins.slice(0, 24).map((p) => p.id + ' (' + p.name + ')').join(', ')}`);
+    }
+    lines.push('[/Assimilis Object World — Live State Snapshot]');
+    return lines.join('\n').slice(0, 5200);
+  }
+
   function describeCanvasTopology(aiObj) {
     if (!aiObj) return '';
     const lines = [];
@@ -3639,7 +3729,7 @@
     const visibleWires = (state.wires || []).filter((w) => {
       const a = getObject(w.from), b = getObject(w.to);
       if (!a || !b) return false;
-      if (aiObj.isConversation && !aiObj.isCore) return true;
+      if (aiObj.isConversation) return true;
       return w.from === aiObj.id || w.to === aiObj.id || wiredIds.has(w.from) || wiredIds.has(w.to);
     }).slice(0, 48);
     if (visibleWires.length) {
@@ -3653,7 +3743,7 @@
         lines.push(`• "${String(a.title || ak).slice(0, 40)}" (${a.id}, ${ak}) ${arrow} "${String(b.title || bk).slice(0, 40)}" (${b.id}, ${bk})`);
       });
     }
-    const specialists = aiObj.isCore ? [] : (state.objects || []).filter((o) =>
+    const specialists = (state.objects || []).filter((o) =>
       o.id !== aiObj.id && !o.isConversation && (
         (o.type === 'app' && ['opencode', 'all-agents-in-one', 'opendesign'].includes(o.appId)) ||
         o.type === 'ai' || o.type === 'crew'
@@ -3719,11 +3809,34 @@
     }
   }
 
+  const CORE_ONLY_AUTOMATION_ACTIONS = new Set([
+    'batch', 'sequence', 'workflow',
+    'create_cron', 'run_cron', 'pause_cron', 'resume_cron', 'delete_cron',
+    'device_control', 'dispatch_device', 'full_auto',
+    'run_all_automations', 'automate',
+    'create_promise', 'complete_promise',
+  ]);
+  const COMPANION_ALLOWED_ACTIONS = new Set([
+    'hud_control', 'hud', 'draw_visual', 'draw', 'ink', 'clear_visuals', 'clear_ink',
+    'declutter', 'clean_gui', 'screen_action', 'desktop_actions',
+    'focus', 'navigate', 'show', 'preview', 'open_beside', 'remember',
+    'switch_view', 'open_app', 'launch_app',
+  ]);
+
   function applyCanvasMutation(rawMut, sourceAiObj) {
     if (!rawMut || typeof rawMut !== 'object') return null;
     const action = String(rawMut.action || rawMut.type || '').toLowerCase().trim();
     const targetId = rawMut.id || rawMut.objectId || rawMut.targetId;
     const obj = targetId ? getObject(targetId) : null;
+    if (sourceAiObj) {
+      const callerForm = sourceAiObj._activeForm || (sourceAiObj.isCore ? 'core' : 'world');
+      if (callerForm === 'companion' && !COMPANION_ALLOWED_ACTIONS.has(action)) {
+        return `Requires Assimilis Core — expand to Core for "${action}"`;
+      }
+      if (callerForm === 'world' && CORE_ONLY_AUTOMATION_ACTIONS.has(action)) {
+        return `Requires Assimilis Core — switch to Core for master automation "${action}"`;
+      }
+    }
     let description = '';
 
     switch (action) {
@@ -4293,6 +4406,254 @@
         }
         break;
       }
+      case 'batch':
+      case 'sequence':
+      case 'workflow': {
+        const steps = Array.isArray(rawMut.steps) ? rawMut.steps
+          : (Array.isArray(rawMut.actions) ? rawMut.actions : []);
+        const done = [];
+        for (let i = 0; i < Math.min(20, steps.length); i += 1) {
+          const st = steps[i];
+          if (!st || typeof st !== 'object') continue;
+          try {
+            const subDesc = applyCanvasMutation(st, sourceAiObj);
+            if (subDesc) done.push(subDesc);
+          } catch (subErr) {
+            done.push(`step ${i + 1} failed: ${String(subErr && subErr.message || subErr)}`);
+          }
+        }
+        description = done.length
+          ? `Executed batch (${done.length} step${done.length === 1 ? '' : 's'}): ${done.slice(0, 3).join('; ')}`
+          : 'Batch had no steps to execute';
+        break;
+      }
+      case 'open_app':
+      case 'launch_app': {
+        const q = String(rawMut.app || rawMut.appId || rawMut.target || rawMut.query || '').trim();
+        const lowQ = q.toLowerCase();
+        let appId = (typeof APP_SPECS !== 'undefined' && APP_SPECS[lowQ]) ? lowQ : '';
+        if (!appId && typeof APP_WORDS !== 'undefined') {
+          const hitWord = APP_WORDS.find(([re]) => re.test(lowQ));
+          if (hitWord) appId = hitWord[1];
+        }
+        if (!appId && typeof APP_SPECS !== 'undefined') {
+          const entry = Object.keys(APP_SPECS).find((k) => String((APP_SPECS[k] && APP_SPECS[k].name) || '').toLowerCase().includes(lowQ));
+          if (entry) appId = entry;
+        }
+        if (appId === 'all') {
+          const frame = spawnAllTools();
+          if (rawMut.switchView !== false && typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+          description = `Opened Tools of Assimilis (${frame ? frame.id : 'dock'})`;
+          break;
+        }
+        if (!appId) throw new Error(`App "${q || '?'}" not found`);
+        const made = spawnApp(appId, { quiet: true });
+        if (!made) throw new Error(`Could not spawn app "${appId}"`);
+        const spec = typeof APP_SPECS !== 'undefined' ? APP_SPECS[appId] : null;
+        const shouldMax = rawMut.fullscreen !== false && (appId === 'sysmap' || appId === 'wahgwan' || (spec && spec.embed));
+        if (rawMut.switchView !== false && typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+        flyToObject(made.id).then(() => {
+          if (shouldMax && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id);
+        });
+        description = `Opened app "${made.title || appId}"`;
+        break;
+      }
+      case 'open_plugin': {
+        const q = String(rawMut.plugin || rawMut.pluginId || rawMut.target || rawMut.query || '').trim();
+        const plug = plugMatch(q);
+        if (!plug) throw new Error(`Plugin "${q || '?'}" not found`);
+        const made = spawnPlugin(plug.id, { quiet: true });
+        if (!made) throw new Error(`Your role does not allow plugin "${plug.name}"`);
+        const opens = rawMut.fullscreen !== false && Boolean(plugGuiUrl(plug));
+        if (rawMut.switchView !== false && typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+        flyToObject(made.id).then(() => {
+          if (opens && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id);
+        });
+        description = `Opened plugin "${made.title || plug.name}"`;
+        break;
+      }
+      case 'switch_view': {
+        const v = String(rawMut.view || rawMut.target || rawMut.mode || '').toLowerCase().trim();
+        if (v === 'world' || v === 'canvas' || v === 'object_world') {
+          if (typeof companionMode === 'function' && typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive) companionMode(false);
+          depthGo('canvas');
+          description = 'Switched view to Object World canvas';
+        } else if (v === 'core' || v === 'brain') {
+          if (typeof companionMode === 'function' && typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive) companionMode(false);
+          depthGo('brain');
+          description = 'Switched view to Assimilis Core';
+        } else if (v === 'deck') {
+          if (typeof companionMode === 'function' && typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive) companionMode(false);
+          depthGo('deck');
+          description = 'Switched view to Deck';
+        } else if (v === 'companion' || v === 'roamies') {
+          if (typeof companionMode === 'function') companionMode(true, rawMut.task || '');
+          description = 'Switched to Floating Companion';
+        } else {
+          description = `Unknown view "${v}"`;
+        }
+        break;
+      }
+      case 'run_subcanvas': {
+        const sid = targetId || (navStack.length ? navStack[navStack.length - 1].id : '');
+        if (!sid) throw new Error('No subcanvas id provided');
+        AssimilisWorld.runSubcanvas(sid).catch(() => {});
+        description = `Running subcanvas "${sid}"`;
+        break;
+      }
+      case 'run_all_automations':
+      case 'automate': {
+        if (rawMut.prompt && rawMut.schedule) {
+          const name = String(rawMut.title || rawMut.name || 'Core Automation').slice(0, 80);
+          const created = AssimilisWorld.spawnObject('automation', rawMut.x, rawMut.y, {
+            title: name,
+            prompt: String(rawMut.prompt).slice(0, 2000),
+            trigger: rawMut.trigger || 'schedule',
+            schedule: String(rawMut.schedule).slice(0, 80),
+            action: rawMut.mode || 'propose',
+          });
+          assimilisApi('/api/crons/create', {
+            name,
+            prompt: String(rawMut.prompt).slice(0, 2000),
+            schedule: String(rawMut.schedule).slice(0, 80),
+            deliver: rawMut.deliver || 'local',
+          }).then(() => { if (typeof coreRefresh === 'function') coreRefresh(true); }).catch(() => {});
+          description = `Created automation "${created.title}" (${rawMut.schedule}) and registered server cron`;
+          break;
+        }
+        const filterQ = String(rawMut.query || '').toLowerCase().trim();
+        const idsFilter = Array.isArray(rawMut.ids) ? new Set(rawMut.ids) : null;
+        const runnable = (state.objects || []).filter((o) => {
+          if (!o || o.isConversation) return false;
+          if (idsFilter) return idsFilter.has(o.id);
+          const isAutoType = o.type === 'automation' || o.type === 'ppu' || o.type === 'api' || o.type === 'mcp' || o.type === 'code' || o.type === 'arci' || o.type === 'crew';
+          if (!isAutoType) return false;
+          return !filterQ || String(o.title || '').toLowerCase().includes(filterQ) || o.type.includes(filterQ);
+        }).slice(0, 12);
+        runnable.forEach((o) => {
+          if (o.type === 'code' && o.engineMode === 'native') {
+            o.pendingAiRun = true;
+            refreshObjectBody(o.id);
+          } else if (typeof RUNNERS !== 'undefined' && RUNNERS[o.type]) {
+            runObject(o.id, { cause: 'ai' });
+          }
+        });
+        description = runnable.length
+          ? `Triggered ${runnable.length} automation object${runnable.length === 1 ? '' : 's'}`
+          : 'No matching runnable automation objects on canvas';
+        break;
+      }
+      case 'create_cron': {
+        const prompt = String(rawMut.prompt || rawMut.task || '').trim().slice(0, 2000);
+        const schedule = String(rawMut.schedule || rawMut.when || 'every 1h').trim().slice(0, 80);
+        const name = String(rawMut.name || rawMut.title || 'Core Cron').trim().slice(0, 80);
+        if (!prompt) throw new Error('create_cron requires a prompt');
+        assimilisApi('/api/crons/create', { name, prompt, schedule, deliver: rawMut.deliver || 'local' })
+          .then(() => {
+            toast(`Scheduled cron "${name}" (${schedule})`);
+            if (typeof coreRefresh === 'function') coreRefresh(true);
+          })
+          .catch((e) => toast(`Cron "${name}" failed: ${e.message || e}`));
+        description = `Scheduling cron "${name}" (${schedule})`;
+        break;
+      }
+      case 'run_cron':
+      case 'pause_cron':
+      case 'resume_cron':
+      case 'delete_cron': {
+        const jobId = String(rawMut.job_id || rawMut.jobId || rawMut.id || '').trim();
+        if (!jobId) throw new Error(`${action} requires job_id`);
+        const ep = action === 'run_cron' ? '/api/crons/run'
+          : (action === 'pause_cron' ? '/api/crons/pause'
+            : (action === 'resume_cron' ? '/api/crons/resume' : '/api/crons/delete'));
+        assimilisApi(ep, { job_id: jobId })
+          .then(() => {
+            toast(`${action.replace(/_/g, ' ')}: ${jobId}`);
+            if (typeof coreRefresh === 'function') coreRefresh(true);
+          })
+          .catch((e) => toast(`Cron ${action} failed: ${e.message || e}`));
+        description = `${action.replace(/_/g, ' ')} (${jobId})`;
+        break;
+      }
+      case 'device_control':
+      case 'dispatch_device': {
+        const kind = String(rawMut.kind || 'ask').trim();
+        const text = String(rawMut.task || rawMut.command || rawMut.url || rawMut.path || rawMut.text || '').trim();
+        const payload = kind === 'open_url' ? { url: text }
+          : (kind === 'open_path' ? { path: text }
+            : (kind === 'shell' ? { command: text }
+              : (rawMut.payload && typeof rawMut.payload === 'object' ? rawMut.payload : { text })));
+        const devs = (typeof settingsDevices !== 'undefined' && settingsDevices && Array.isArray(settingsDevices.devices)) ? settingsDevices.devices : [];
+        const online = rawMut.to || rawMut.device
+          || (devs.find((d) => d && d.online && !/android|ios|phone/i.test(String(d.platform || ''))) || devs.find((d) => d && d.online) || {}).id
+          || '';
+        if (online) {
+          assimilisApi('/api/device-link', { op: 'send', from: 'core', to: online, kind, payload })
+            .then((res) => toast((res && res.message && res.message.state === 'done') ? `Device ${online} done` : `Dispatched ${kind} to ${online}`))
+            .catch((e) => toast(`Device dispatch failed: ${e.message || e}`));
+          description = `Dispatched ${kind} to device "${online}"`;
+        } else {
+          assimilisApi('/api/device-link', { op: 'list' })
+            .then((r) => {
+              const first = ((r && r.devices) || []).find((d) => d && d.online);
+              if (first) return assimilisApi('/api/device-link', { op: 'send', from: 'core', to: first.id, kind, payload });
+              toast('No linked desktop device online right now');
+            })
+            .catch(() => {});
+          description = `Dispatching ${kind} to linked device`;
+        }
+        break;
+      }
+      case 'create_promise':
+      case 'complete_promise': {
+        if (action === 'complete_promise') {
+          const pid = String(rawMut.id || rawMut.promiseId || '').trim();
+          if (!pid) throw new Error('complete_promise requires id');
+          promiseAct(pid, rawMut.op || 'done').catch(() => {});
+          description = `Marked promise "${pid}" ${rawMut.op || 'done'}`;
+        } else {
+          const text = String(rawMut.text || rawMut.title || '').trim().slice(0, 400);
+          if (!text) throw new Error('create_promise requires text');
+          assimilisApi('/api/world/promises', {
+            op: 'add',
+            text,
+            due: rawMut.due || undefined,
+            kind: rawMut.kind || 'todo',
+            tz: typeof promisesTz === 'function' ? promisesTz() : 0,
+          }).then((r) => {
+            if (r && Array.isArray(r.promises)) corePromises = r.promises;
+            if (typeof coreRefresh === 'function') coreRefresh(true);
+            toast(`Promise tracked: "${text.slice(0, 60)}"`);
+          }).catch(() => {});
+          description = `Tracked promise "${text.slice(0, 60)}"`;
+        }
+        break;
+      }
+      case 'full_auto': {
+        if (typeof rawMut.enabled === 'boolean') {
+          const allow = !rawMut.enabled || (typeof window !== 'undefined' && typeof window.confirm === 'function'
+            ? window.confirm('Turn on Full Auto from Assimilis Core? Commands, sending, posting and device actions will run without asking until turned off.')
+            : true);
+          if (allow) {
+            assimilisApi('/api/full-auto', { enabled: rawMut.enabled })
+              .then((st) => {
+                fullAutoState = st;
+                renderMeter();
+                toast(`Full Auto ${st && st.enabled ? 'enabled' : 'disabled'}`);
+              })
+              .catch((e) => toast(`Full Auto update failed: ${e.message || e}`));
+            description = `Set Full Auto ${rawMut.enabled ? 'ON' : 'OFF'}`;
+          } else {
+            description = 'Full Auto enable cancelled by owner';
+          }
+        } else {
+          assimilisApi('/api/full-auto')
+            .then((st) => { fullAutoState = st; renderMeter(); })
+            .catch(() => {});
+          description = `Checked Full Auto status (${fullAutoState && fullAutoState.enabled ? 'ON' : 'OFF'})`;
+        }
+        break;
+      }
       default:
         console.warn('[AssimilisWorld] Unknown mutation action:', action, rawMut);
         return null;
@@ -4434,7 +4795,11 @@
     tmp.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre, tr').forEach((el) => {
       el.append(el.tagName === 'LI' || el.tagName === 'TR' ? '\n' : '\n\n');
     });
-    return (tmp.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const out = (tmp.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (!out && html) {
+      return String(html).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n').replace(/<[^>]+>/g, '').trim();
+    }
+    return out;
   }
 
   function collectPipedGraphData(graphObj) {
@@ -4662,47 +5027,26 @@
 
   const CORE_PROTOCOL_NOTE =
     `\n[Assimilis Core — Direct HUD & Voice Session]\n` +
-    `You are Assimilis Core (voice & HUD session, separate from the Object World canvas chat).\n` +
-    `• Control Core HUD popups if asked: <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "open":true}</CANVAS_MUTATE>\n` +
-    `• Draw visual explanations over the screen when helpful: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "items":["..."]}</CANVAS_MUTATE>\n` +
-    `• Declutter HUD overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
-    `• Screen control (only when asked to click/type/operate controls): <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"open"|"wait",...}],"done":true}</desktop_actions>\n` +
+    `You are Assimilis Core, the highest-privilege orchestrator (above Companion & Object World).\n` +
+    `Emit <CANVAS_MUTATE>{...}</CANVAS_MUTATE> or <desktop_actions>{...}</desktop_actions> to automate directly:\n` +
+    `• Multi-step batch: {"action":"batch","steps":[...]}\n` +
+    `• Apps/Plugins/Views: {"action":"open_app","app":"opencode|erp|hrms|chatwoot|superset|openproject|openseo|book-to-skill|all-agents-in-one|opendesign|sysmap|wahgwan|..."}, {"action":"open_plugin","plugin":"..."}, {"action":"switch_view","view":"world|core|deck|companion"}\n` +
+    `• Canvas & Server Automations: {"action":"run_all_automations","query":"..."}, {"action":"run_subcanvas","id":"..."}, {"action":"create_cron","name":"...","schedule":"daily 08:00","prompt":"..."}, {"action":"run_cron|pause_cron|resume_cron","job_id":"..."}\n` +
+    `• Fleet/Promises/Auto: {"action":"device_control","kind":"ask|shell|open_url|open_path|notify","task":"..."}, {"action":"create_promise|complete_promise",...}, {"action":"full_auto","enabled":true|false}\n` +
+    `• HUD/Visual/Declutter: {"action":"hud_control","hud":"core-thread|core-card|read:*|companion|system|account|panel","open":true}, {"action":"draw_visual","kind":"flow|card|bars|table|timeline|math|graph|list","title":"...","items":[...]}, {"action":"declutter","mode":"tidy|zen|clear_ink|reset"}\n` +
+    `• Screen UI control: <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|open|wait",...}],"done":true}</desktop_actions>\n` +
+    `• Full Object World control (spawn/build/connect/edit_*/interact_object/delegate/add_record/focus/preview) runs directly when inspecting or acting on the canvas.\n` +
     `[/Assimilis Core — Direct HUD & Voice Session]\n`;
 
-  async function sendAiBrainMessage(objId, rawText, opts) {
-    const aiObj = getObject(objId);
-    if (!aiObj || aiObj.type !== 'ai') return;
-    const inputEl = document.getElementById('ai-input-' + objId);
-    const aiStaged = (!opts || !opts.attachments) ? (aiStagedFiles.get(objId) || []) : [];
-    const userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
-    if (!userText || aiObj.busy) return;
-    if (inputEl) inputEl.value = '';
-    if (!aiObj.readOnly && !teamTurns.has(aiObj.id) && !aiStaged.length && (!opts || !opts.attachments) && typeof maybeHandleCompanionCommand === 'function') {
-      const compHandled = maybeHandleCompanionCommand(userText);
-      if (compHandled) { flashCommandHint(compHandled); return; }
-    }
-    aiObj.draft = '';
-    aiObj._doItForMe = Boolean(opts && opts.doItForMe);   // this turn's builds run without the plan card
-    if (aiObj.readOnly || aiObj.isCore) aiObj._doItForMe = false;           // read-only business agents & Core never build canvas blueprints by surprise
+  const COMPANION_PROTOCOL_NOTE =
+    `\n[Assimilis Companion — Floating HUD & Screen Control]\n` +
+    `You are Assimilis Companion (lightweight voice/HUD form). Expand to Core for multi-step batch, server crons, or full Object World builds.\n` +
+    `• Screen control: <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|open|wait",...}],"done":true}</desktop_actions>\n` +
+    `• HUD/Ink/View: <CANVAS_MUTATE>{"action":"hud_control|draw_visual|declutter|focus|preview|open_app|switch_view",...}</CANVAS_MUTATE>\n` +
+    `[/Assimilis Companion — Floating HUD & Screen Control]\n`;
 
-    // Gather wired objects context. A wired TPU prepares only what is relevant
-    // to this message (and may choose the model).
-    const upstream = aiObj.isCore ? [] : getUpstreamObjects(aiObj.id);
-    const contextSummaries = [];
-    let tpuModel = '';
-    for (const up of upstream) {
-      if (up.type === 'tpu') {
-        const prep = await tpuPrepare(up, userText);
-        if (prep.text) contextSummaries.push(`[Context selected by TPU "${up.title}" — ${prep.kept} of ${prep.total} pieces, about ${prep.sent} of ${prep.full} tokens]:\n${prep.text}`);
-        if (up.model && !tpuModel) tpuModel = String(up.model).trim();
-      } else {
-        const sum = summarizeObjectForAi(up);
-        if (sum) contextSummaries.push(sum);
-      }
-    }
-    const mutationInstructions = (aiObj.readOnly || teamTurns.has(aiObj.id)) ? READ_ONLY_NOTE
-      : (aiObj.isCore ? CORE_PROTOCOL_NOTE :
-      `\n[Assimilis Object World — Direct Live Canvas Mutation Protocol]\n` +
+  function getWorldMutationProtocol() {
+    return `\n[Assimilis Object World — Direct Live Canvas Mutation Protocol]\n` +
       `You can DIRECTLY modify, edit, wire, and reconfigure objects on the user's canvas!\n` +
       `To edit or mutate objects, emit one or more <CANVAS_MUTATE> JSON blocks in your reply.\n` +
       `The canvas client executes your mutations in real time as tokens arrive.\n` +
@@ -4745,7 +5089,56 @@
       `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
       `• When asked to click, type, fill forms, or operate controls visible on screen, emit <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"open"|"wait",...}],"done":true}</desktop_actions> or {"action":"screen_action","steps":[...]}.\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
-      `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`);
+      `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
+  }
+
+  async function sendAiBrainMessage(objId, rawText, opts) {
+    const aiObj = getObject(objId);
+    if (!aiObj || aiObj.type !== 'ai') return;
+    const inputEl = document.getElementById('ai-input-' + objId);
+    const aiStaged = (!opts || !opts.attachments) ? (aiStagedFiles.get(objId) || []) : [];
+    const userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
+    if (!userText || aiObj.busy) return;
+    if (inputEl) inputEl.value = '';
+    if (!aiObj.readOnly && !teamTurns.has(aiObj.id) && !aiStaged.length && (!opts || !opts.attachments) && typeof maybeHandleCompanionCommand === 'function') {
+      const compHandled = maybeHandleCompanionCommand(userText);
+      if (compHandled) { flashCommandHint(compHandled); return; }
+    }
+    const form = (opts && opts.form) ? String(opts.form) : (aiObj.isCore ? 'core' : 'world');
+    aiObj._activeForm = form;
+    aiObj.draft = '';
+    const channel = aiObj.isCore ? 'core' : 'world';
+    const crossForce = Boolean((opts && opts.crossRead) || crossReadPending[channel]);
+    const crossTarget = aiObj.isConversation ? wantsCrossChannelRead(channel, userText, crossForce) : null;
+    const wantsWorldInCore = aiObj.isCore && aiObj.isConversation && wantsObjectWorldContext(userText, Boolean((opts && opts.worldContext) || crossTarget === 'world'));
+
+    aiObj._doItForMe = Boolean(opts && opts.doItForMe);   // this turn's builds run without the plan card
+    if (aiObj.readOnly || form === 'companion') {
+      aiObj._doItForMe = false;
+    } else if (aiObj.isCore) {
+      aiObj._doItForMe = Boolean(aiObj._doItForMe || (wantsWorldInCore && /\b(build|create|make|set\s*up|wire|connect|edit|spawn|automate|run|trigger|delegate|open|execute)\b/i.test(userText)));
+    }
+
+    // Gather wired objects context. A wired TPU prepares only what is relevant
+    // to this message (and may choose the model).
+    const upstream = aiObj.isCore ? [] : getUpstreamObjects(aiObj.id);
+    const contextSummaries = [];
+    let tpuModel = '';
+    for (const up of upstream) {
+      if (up.type === 'tpu') {
+        const prep = await tpuPrepare(up, userText);
+        if (prep.text) contextSummaries.push(`[Context selected by TPU "${up.title}" — ${prep.kept} of ${prep.total} pieces, about ${prep.sent} of ${prep.full} tokens]:\n${prep.text}`);
+        if (up.model && !tpuModel) tpuModel = String(up.model).trim();
+      } else {
+        const sum = summarizeObjectForAi(up);
+        if (sum) contextSummaries.push(sum);
+      }
+    }
+    const mutationInstructions = (aiObj.readOnly || teamTurns.has(aiObj.id)) ? READ_ONLY_NOTE
+      : (form === 'companion' ? COMPANION_PROTOCOL_NOTE
+        : (aiObj.isCore
+          ? (wantsWorldInCore ? (CORE_PROTOCOL_NOTE + tpuPrune(getWorldMutationProtocol(), userText)) : CORE_PROTOCOL_NOTE)
+          : getWorldMutationProtocol()));
 
     // Conversations from the prompt bar see a compact index of the canvas, so the
     // agent can take the user to objects, create them and wire them by id.
@@ -4759,16 +5152,14 @@
       if (topo) contextSummaries.push(topo);
     }
     const hands = typeof window !== 'undefined' ? window.AssimilisHands : null;
-    if (hands && typeof hands.wantsScreen === 'function' && hands.wantsScreen(userText)) {
+    const coreScreenHint = form === 'core' && /\b(click|press|type|fill|select|open|automate|control|screen|button|menu|form)\b/i.test(userText);
+    if (hands && ((typeof hands.wantsScreen === 'function' && hands.wantsScreen(userText)) || coreScreenHint)) {
       try {
         const snap = hands.captureScreenSnapshot();
         if (snap && snap.controlsPrompt) contextSummaries.push(snap.controlsPrompt + (hands.HINT ? '\n' + hands.HINT : ''));
       } catch (_) {}
     }
     let recalled = [];
-    const channel = aiObj.isCore ? 'core' : 'world';
-    const crossForce = Boolean((opts && opts.crossRead) || crossReadPending[channel]);
-    const crossTarget = aiObj.isConversation ? wantsCrossChannelRead(channel, userText, crossForce) : null;
     if (aiObj.isConversation) {
       // One memory: the stores marked "Use in chats" are searched for every message.
       try {
@@ -4780,6 +5171,8 @@
         const index = state.objects.filter((o) => !o.isConversation).slice(0, 80)
           .map((o) => `${o.id} | ${o.type === 'app' ? 'app:' + o.appId : o.type} | ${String(o.title || '').slice(0, 60)}`);
         contextSummaries.unshift(`[Canvas objects (id | type | title), ${state.objects.length} in total]:\n` + (index.length ? index.join('\n') : '(the canvas is empty)'));
+      } else if (wantsWorldInCore) {
+        contextSummaries.push(buildCoreWorldSnapshot(userText));
       }
       if (crossTarget) {
         contextSummaries.push(buildCrossChannelSnapshot(crossTarget));
@@ -4793,7 +5186,7 @@
       ? (contextSummaries.length
           ? `[Assimilis Core — Session Context]\n` + contextSummaries.join('\n\n') + `\n[/Assimilis Core — Session Context]\n`
           : '') +
-        mutationInstructions + `\nUser message:\n` + userText
+        mutationInstructions + (wantsWorldInCore ? tpuLoopNudge(aiObj) + (aiObj._doItForMe ? DO_IT_FOR_ME : '') : '') + `\nUser message:\n` + userText
       : (contextSummaries.length
           ? `[Assimilis Object World — Wired Context (${contextSummaries.length} connected object${contextSummaries.length === 1 ? '' : 's'})]\n` +
             contextSummaries.join('\n\n') +
@@ -7975,10 +8368,19 @@
 
   // Commands that need no model: go to / open / show, new <object>, overview.
   function runLocalCommand(text) {
+    const opts = arguments[1];
+    const isCoreChannel = Boolean((opts && opts.channel === 'core') || (typeof coreWanted === 'function' && coreWanted()));
+    const callerForm = (opts && opts.form) ? String(opts.form) : (isCoreChannel ? 'core' : 'world');
     const t = text.trim().replace(/^\/+\s*/, '').replace(/[.!?]+$/, '');   // "/open x" works too
     const lower = t.toLowerCase();
-    if (/^(new|start a new|start new) (chat|conversation)$/.test(lower)) { newConversation(false); return 'Started a new conversation'; }
-    if (/^(show everything|overview|zoom out|fit|show all)$/.test(lower)) { AssimilisWorld.fitWorld(); return 'Showing everything'; }
+    if (/^(new|start a new|start new) (chat|conversation)$/.test(lower)) {
+      if (isCoreChannel) { newCoreConversation(false); return 'Started a new Core conversation'; }
+      newConversation(false); return 'Started a new conversation';
+    }
+    if (/^(show everything|overview|zoom out|fit|show all)$/.test(lower)) {
+      if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+      AssimilisWorld.fitWorld(); return 'Showing everything';
+    }
     const teamM = /^(?:team(?: job)?|agents)\s*:\s*(.{5,600})$/i.exec(t);
     if (teamM) {
       if (!bizAgents) { loadBizAgents().catch(() => {}); return 'Loading the business agents: try again in a moment'; }
@@ -8016,9 +8418,9 @@
     }
     const quizMe = /^(?:quiz me|test me|make (?:me )?a quiz)(?: on| about| for)?\s+(.{2,200})$/i.exec(t);
     if (quizMe) {
-      const conv = activeConversation(true);
-      openCommandPanel(true);
-      sendAiBrainMessage(conv.id, `Make a quiz of 6 multiple-choice questions about: ${quizMe[1]}. Mix easy and harder questions, give a one-line explanation for each answer, and create it with the make_quiz canvas action. Keep your chat reply to one short line.`);
+      const conv = isCoreChannel ? coreConversation(true) : activeConversation(true);
+      if (!isCoreChannel) openCommandPanel(true);
+      sendAiBrainMessage(conv.id, `Make a quiz of 6 multiple-choice questions about: ${quizMe[1]}. Mix easy and harder questions, give a one-line explanation for each answer, and create it with the make_quiz canvas action. Keep your chat reply to one short line.`, isCoreChannel ? { channel: 'core', form: callerForm, worldContext: true } : undefined);
       return 'Making your quiz…';
     }
     if (/^(forget that|undo remember|forget the last memory)$/.test(lower)) {
@@ -8044,7 +8446,7 @@
     if (m) {
       const word0 = m[4].toLowerCase().trim();
       const app = APP_WORDS.find(([re]) => re.test(word0));
-      if (app && app[1] === 'all') { spawnAllTools(); return 'Showing the tools of Assimilis'; }
+      if (app && app[1] === 'all') { if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas'); spawnAllTools(); return 'Showing the tools of Assimilis'; }
       // A tool word always means the tool; only plain "memory" may mean a memory store on the canvas.
       const hit = app && word0 !== 'memory' ? null : searchObjects(m[4])[0];
       const plug = app ? null : plugMatch(word0);
@@ -8052,6 +8454,7 @@
         const made = spawnPlugin(plug.id, { quiet: true });
         if (!made) return `Your role does not allow ${plug.name}`;
         const opens = /^open/i.test(m[1]) && Boolean(plugGuiUrl(plug));
+        if (opens && typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
         flyToObject(made.id).then(() => { if (opens && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id); });
         return `${opens ? 'Opened' : 'Showing'} ${made.title}`;
       }
@@ -8060,6 +8463,7 @@
         const made = appObj || spawnApp(app[1], { quiet: true });
         const spec = APP_SPECS[app[1]];
         const opens = /^open/i.test(m[1]) && (app[1] === 'sysmap' || app[1] === 'wahgwan' || (spec && spec.embed));
+        if (opens && typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
         flyToObject(made.id).then(() => { if (opens && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id); });
         return `${opens ? 'Opened' : 'Showing'} ${made.title}`;
       }
@@ -8069,10 +8473,12 @@
         const kind = SPAWN_WORDS.find(([re]) => re.test(word));
         if (!kind || !(DASH_SPECS[kind[1]] || ['people', 'hq', 'comms', 'main', 'crew'].includes(kind[1]))) return null;   // let the agent work it out
         const made = AssimilisWorld.spawnObject(kind[1]);
+        if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
         flyToObject(made.id);
         return `Opened ${String((TYPE_META[kind[1]] || {}).label || kind[1])}`;
       }
       const open = /^open/i.test(m[1]);
+      if (open && typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
       flyToObject(hit.o.id).then(() => { if (open && maximizedObjId !== hit.o.id) AssimilisWorld.toggleMaximize(hit.o.id); });
       return `${open ? 'Opened' : 'Showing'} "${hit.o.title}"`;
     }
@@ -9005,7 +9411,7 @@
   }
 
   function kitForWords(text) {
-    if (!bizKits) return null;
+    if (!bizKits || !bizKits.kits) return null;
     const t = String(text || '').toLowerCase().trim().replace(/^(a|an|my|the)\s+/, '').replace(/\s+(business|company|firm|office|workspace|kit|setup)$/, '');
     for (const [id, k] of Object.entries(bizKits.kits)) {
       if (id === t || k.name.toLowerCase() === t || (k.words || []).includes(t)) return id;
@@ -21385,7 +21791,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       if (typeof toast === 'function') toast(compHandled);
       return;
     }
-    const done = runLocalCommand(text);
+    const done = runLocalCommand(text, { channel: 'core', form: 'core' });
     if (done) {
       clearInput();
       if (typeof toast === 'function') toast(done);
@@ -21394,7 +21800,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     clearInput();
     const conv = coreConversation(true);
     promisesScan(text, conv.id);
-    await sendAiBrainMessage(conv.id, text, { channel: 'core' });
+    await sendAiBrainMessage(conv.id, text, { channel: 'core', form: 'core' });
     coreThread();
   }
   // What the helper is reading while it thinks: the brain answering, what is wired to it, the stores it recalls
@@ -32598,7 +33004,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         dispatchScreenControl(text);
         return;
       }
-      const handled = maybeHandleCompanionCommand(text) || runLocalCommand(text);
+      const handled = maybeHandleCompanionCommand(text) || runLocalCommand(text, { channel: 'core', form: 'companion' });
       if (handled) {
         jarvisCompNote = String(handled);
         jarvisSpeak(jarvisCompNote);
@@ -32607,7 +33013,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       }
       const conv = coreConversation(true);
       promisesScan(text, conv.id);
-      sendAiBrainMessage(conv.id, text, { channel: 'core' });
+      sendAiBrainMessage(conv.id, text, { channel: 'core', form: 'companion' });
     },
     coreStats() { return coreView ? coreView.stats() : null; },
     coreView() { return coreView; },
@@ -33027,6 +33433,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     toggleCrossRead,
     wantsCrossChannelRead,
     buildCrossChannelSnapshot,
+    wantsObjectWorldContext,
+    buildCoreWorldSnapshot,
+    CORE_ONLY_AUTOMATION_ACTIONS,
+    COMPANION_ALLOWED_ACTIONS,
     expandConversation() {
       const c = activeConversation(false);
       if (!c) return;
@@ -35215,7 +35625,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     setPortMode(objId, portId, mode) { return setPortMode(objId, portId, mode); },
     cyclePortMode(objId, portId) { return cyclePortMode(objId, portId); },
     openPortMenu(cx, cy, objId, portId) { return openPortContextMenu(cx, cy, objId, portId); },
-    applyCanvasMutation(mut) { return applyCanvasMutation(mut); },
+    applyCanvasMutation(mut, sourceAiObj) { return applyCanvasMutation(mut, sourceAiObj); },
     connectObjects(fromId, toId, fromPort, toPort, isBidi) { return connectObjects(fromId, toId, fromPort, toPort, isBidi); }
   };
 
