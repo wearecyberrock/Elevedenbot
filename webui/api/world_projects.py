@@ -26,6 +26,7 @@ State is kept in <STATE_DIR>/assimilis-projects.json (ASSIMILIS_PROJECTS_DIR ove
 
 from __future__ import annotations
 
+import contextvars
 import csv
 import heapq
 import io
@@ -35,8 +36,10 @@ import re
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Iterator
 
 MAX_PROJECTS = 200
 MAX_PACKAGES = 5000
@@ -51,6 +54,7 @@ PRIORITIES = ("low", "normal", "high", "immediate")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 _lock = threading.Lock()
+_ROOT = contextvars.ContextVar("world_projects_root", default=None)
 
 
 class ProjectError(ValueError):
@@ -59,7 +63,20 @@ class ProjectError(ValueError):
 
 # --- storage -----------------------------------------------------------------------------------------------------
 
+@contextmanager
+def at_root(path: str | Path) -> Iterator[None]:
+    """Scope projects state to an isolated tenant directory."""
+    token = _ROOT.set(Path(path))
+    try:
+        yield
+    finally:
+        _ROOT.reset(token)
+
+
 def _file() -> Path:
+    ctx = _ROOT.get()
+    if ctx is not None:
+        return Path(ctx) / "assimilis-projects.json"
     override = os.environ.get("ASSIMILIS_PROJECTS_DIR")
     if override:
         return Path(override) / "assimilis-projects.json"
@@ -472,6 +489,31 @@ def package_save(db: dict, raw: dict) -> dict:
         done_on = _day(raw.get("done_on"), "the done date") or date.today().isoformat()
     elif status != "done":
         done_on = None
+    start_day = _day(raw.get("start"), "the start date")
+    due_day = _day(raw.get("due"), "the due date") if raw.get("due") else None
+    if not start_day and due_day and raw.get("duration") is None:
+        start_day = due_day
+    if kind == "milestone":
+        dur = 0
+    elif raw.get("duration") is not None:
+        dur = int(_num(raw.get("duration"), 1, 1000, "the duration in working days", 1))
+    elif start_day and due_day:
+        if due_day < start_day:
+            raise ProjectError("The due date must be on or after the start date")
+        # Count working days inclusive between start_day and due_day
+        cur_d = date.fromisoformat(start_day)
+        end_d = date.fromisoformat(due_day)
+        wd_set = set(project.get("working_days") or ["mon", "tue", "wed", "thu", "fri"])
+        off_set = set(project.get("days_off") or [])
+        w_days = 0
+        while cur_d <= end_d:
+            if WEEKDAYS[cur_d.weekday()] in wd_set and cur_d.isoformat() not in off_set:
+                w_days += 1
+            cur_d += timedelta(days=1)
+        dur = max(1, min(1000, w_days))
+    else:
+        dur = 1
+
     pkg.update({
         "project": project["id"],
         "title": _text(raw.get("title"), 200, "the work package a title", need=True),
@@ -479,8 +521,9 @@ def package_save(db: dict, raw: dict) -> dict:
         "status": status,
         "priority": _choice(raw.get("priority"), PRIORITIES, "normal"),
         "assignee": _text(raw.get("assignee"), 80) or None,
-        "start": _day(raw.get("start"), "the start date"),
-        "duration": 0 if kind == "milestone" else int(_num(raw.get("duration"), 1, 1000, "the duration in working days", 1)),
+        "start": start_day,
+        "due": due_day,
+        "duration": dur,
         "estimate": _num(raw.get("estimate"), 0, 10000, "the estimate in hours"),
         "version": raw.get("version") or None,
         "sprint": raw.get("sprint") or None,
@@ -570,6 +613,40 @@ def time_log(db: dict, raw: dict) -> dict:
     return entry
 
 
+def billing_summary(db: dict, project_id=None) -> dict:
+    projects = [p for p in db["projects"] if not project_id or p["id"] == project_id]
+    if project_id and not projects:
+        _find(db["projects"], project_id, "project")
+    out_projects = []
+    total_hours = 0.0
+    total_billable = 0.0
+    for pr in projects:
+        pid = pr["id"]
+        rate = float(pr.get("rate") or 0.0)
+        budget_hours = float(pr.get("budget") or 0.0)
+        p_times = [t for t in db["times"] if t.get("project") == pid]
+        logged_hours = round(sum(float(t.get("hours") or 0.0) for t in p_times), 2)
+        billable_amount = round(logged_hours * rate, 2)
+        total_hours = round(total_hours + logged_hours, 2)
+        total_billable = round(total_billable + billable_amount, 2)
+        out_projects.append({
+            "project_id": pid,
+            "name": pr.get("name", ""),
+            "hourly_rate": rate,
+            "budget_hours": budget_hours,
+            "logged_hours": logged_hours,
+            "billable_amount": billable_amount,
+            "currency": pr.get("currency") or "USD",
+            "entries_count": len(p_times),
+        })
+    return {
+        "ok": True,
+        "projects": out_projects,
+        "total_hours": total_hours,
+        "total_billable": total_billable,
+    }
+
+
 _FORMULA = re.compile(r"^[=+\-@\t\r]")
 
 
@@ -607,9 +684,11 @@ def handle(body) -> tuple[dict, int]:
     op = body.get("op")
     try:
         if op == "state":
-            return state(), 200
+            return {"ok": True, **state()}, 200
+        if op == "billing_summary":
+            return billing_summary(_read(), body.get("project") or body.get("project_id") or None), 200
         if op == "export":
-            return {"csv": export_csv(_read(), body.get("project") or None)}, 200
+            return {"ok": True, "csv": export_csv(_read(), body.get("project") or None)}, 200
         if op in ("upstream_status", "upstream_sync"):
             import base64
             import urllib.error
@@ -622,7 +701,7 @@ def handle(body) -> tuple[dict, int]:
             if not (valid_url and key):
                 if op == "upstream_sync":
                     raise ProjectError("Set OPENPROJECT_URL and OPENPROJECT_API_KEY to sync from OpenProject")
-                return {"configured": False, "reachable": False, "proxy_gui": "/openproject/"}, 200
+                return {"ok": True, "configured": False, "reachable": False, "proxy_gui": "/openproject/"}, 200
             tok = base64.b64encode(("apikey:" + key).encode("utf-8")).decode("ascii")
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             try:
@@ -631,7 +710,7 @@ def handle(body) -> tuple[dict, int]:
                     payload = json.loads(resp.read(512 * 1024).decode("utf-8"))
                 elems = ((payload.get("_embedded") or {}).get("elements") or [])
                 if op == "upstream_status":
-                    return {"configured": True, "reachable": True, "host": parts.netloc, "projects": len(elems), "proxy_gui": "/openproject/"}, 200
+                    return {"ok": True, "configured": True, "reachable": True, "host": parts.netloc, "projects": len(elems), "proxy_gui": "/openproject/"}, 200
                 added = 0
                 with _lock:
                     db = _read()
@@ -645,16 +724,18 @@ def handle(body) -> tuple[dict, int]:
             except (urllib.error.URLError, urllib.error.HTTPError, OSError, ValueError) as exc:
                 if op == "upstream_sync":
                     raise ProjectError(f"OpenProject upstream sync failed: {exc}") from None
-                return {"configured": True, "reachable": False, "host": parts.netloc, "error": str(exc), "proxy_gui": "/openproject/"}, 200
+                return {"ok": True, "configured": True, "reachable": False, "host": parts.netloc, "error": str(exc), "proxy_gui": "/openproject/"}, 200
         with _lock:
             db = _read()
             extra = {}
             if op == "project_save":
-                extra["project"] = project_save(db, body.get("project"))
+                raw_p = body.get("project") if isinstance(body.get("project"), dict) else body
+                extra["project"] = project_save(db, raw_p)
             elif op == "project_delete":
                 project_delete(db, body.get("id"))
             elif op == "package_save":
-                extra["package"] = package_save(db, body.get("package"))
+                raw_pkg = body.get("package") if isinstance(body.get("package"), dict) else body
+                extra["package"] = package_save(db, raw_pkg)
                 extra["moved"] = schedule(db, extra["package"]["project"])
             elif op == "package_delete":
                 package_delete(db, body.get("id"))
@@ -665,15 +746,18 @@ def handle(body) -> tuple[dict, int]:
             elif op == "schedule":
                 extra["moved"] = schedule(db, body.get("project"))
             elif op == "version_save":
-                extra["version"] = _span_save(db, body.get("version"), "versions", "ver", MAX_VERSIONS, "version", False)
+                raw_v = body.get("version") if isinstance(body.get("version"), dict) else body
+                extra["version"] = _span_save(db, raw_v, "versions", "ver", MAX_VERSIONS, "version", False)
             elif op == "version_delete":
                 _span_delete(db, "versions", "version", body.get("id"), "version")
             elif op == "sprint_save":
-                extra["sprint"] = _span_save(db, body.get("sprint"), "sprints", "spr", MAX_SPRINTS, "sprint", True)
+                raw_s = body.get("sprint") if isinstance(body.get("sprint"), dict) else body
+                extra["sprint"] = _span_save(db, raw_s, "sprints", "spr", MAX_SPRINTS, "sprint", True)
             elif op == "sprint_delete":
                 _span_delete(db, "sprints", "sprint", body.get("id"), "sprint")
             elif op == "time_log":
-                extra["time"] = time_log(db, body.get("time"))
+                raw_t = body.get("time") if isinstance(body.get("time"), dict) else body
+                extra["time"] = time_log(db, raw_t)
             elif op == "time_delete":
                 item = _find(db["times"], body.get("id"), "time entry")
                 db["times"] = [t for t in db["times"] if t["id"] != item["id"]]

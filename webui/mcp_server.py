@@ -34,9 +34,74 @@ import time
 import uuid
 from pathlib import Path
 
-from mcp.server import Server
-from mcp.server.stdio import stdio_server
-from mcp.types import Tool, TextContent
+import asyncio
+from dataclasses import dataclass
+from typing import Any
+
+_MCP_SDK_MODE = "stdlib"
+stdio_server = None
+Server = None
+MCPServer = None
+
+try:
+    from mcp.types import Tool, TextContent  # type: ignore
+    try:
+        from mcp.server import Server as _McpV1Server  # type: ignore
+        from mcp.server.stdio import stdio_server as _stdio_v1  # type: ignore
+        if hasattr(_McpV1Server, "list_tools"):
+            Server = _McpV1Server
+            stdio_server = _stdio_v1
+            _MCP_SDK_MODE = "v1"
+    except Exception:
+        pass
+    if _MCP_SDK_MODE == "stdlib":
+        try:
+            from mcp.server import MCPServer as _McpV2Server  # type: ignore
+            MCPServer = _McpV2Server
+            _MCP_SDK_MODE = "v2"
+        except Exception:
+            pass
+except Exception:
+    @dataclass
+    class Tool:  # type: ignore[no-redef]
+        name: str
+        description: str
+        inputSchema: dict[str, Any]
+
+        def model_dump(self) -> dict[str, Any]:
+            return {"name": self.name, "description": self.description, "inputSchema": self.inputSchema}
+
+    @dataclass
+    class TextContent:  # type: ignore[no-redef]
+        type: str
+        text: str
+
+        def model_dump(self) -> dict[str, Any]:
+            return {"type": self.type, "text": self.text}
+
+
+class _CompatServer:
+    """Fallback Server adapter supporting .list_tools() and .call_tool() decorators."""
+    def __init__(self, name: str):
+        self.name = name
+        self._list_tools_fn = None
+        self._call_tool_fn = None
+
+    def list_tools(self):
+        def _dec(fn):
+            self._list_tools_fn = fn
+            return fn
+        return _dec
+
+    def call_tool(self):
+        def _dec(fn):
+            self._call_tool_fn = fn
+            return fn
+        return _dec
+
+    def create_initialization_options(self) -> dict[str, Any]:
+        return {}
+
 
 # ── Ensure the repo root is on sys.path so api.* imports work ─────────────
 _REPO_ROOT = Path(__file__).parent.resolve()
@@ -64,16 +129,13 @@ if _profile_arg is not None:
     _profiles._active_profile = _profile_arg
 
 # ── API auth state ─────────────────────────────────────────────────────────
-# Mirror the env-var contract used by api/config.py:32-33 so a non-default
-# WebUI port/host (e.g. when 8787 is held by another service on the host)
-# Just Works without configuration drift between the WebUI process and MCP.
 WEBUI_HOST = os.environ.get("HERMES_WEBUI_HOST", "127.0.0.1")
 WEBUI_PORT = os.environ.get("HERMES_WEBUI_PORT", "8787")
 WEBUI_URL = f"http://{WEBUI_HOST}:{WEBUI_PORT}"
 _auth_cookie: str | None = None
 _auth_expires: float = 0  # unix timestamp after which we re-auth
 
-server = Server("hermes-webui")
+server = Server("hermes-webui") if (_MCP_SDK_MODE == "v1" and Server is not None) else _CompatServer("hermes-webui")
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -448,21 +510,71 @@ async def handle_move_session(arguments: dict) -> list[TextContent]:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  MCP SDK version guard
-# ═════════════════════════════════════════════════════════════════════════==
-#
-# mcp>=2.0.0 removed the Server.list_tools / Server.call_tool decorator API
-# used by this server. Fail fast instead of producing secondary errors.
+#  Assimilis World Enterprise Tools (Direct In-Process Dispatch)
+# ═══════════════════════════════════════════════════════════════════════════
 
-if not hasattr(Server, "list_tools"):  # pragma: no cover
-    import sys
-    print(
-        "ERROR: mcp SDK incompatible. This server requires mcp>=1.28,<2 "
-        "(the 1.x Python SDK with the decorator API). "
-        "Run: pip install 'mcp>=1.28,<2'",
-        file=sys.stderr,
-    )
-    sys.exit(1)
+WORLD_ENTERPRISE_SPECS: list[tuple[str, str, str, list[str]]] = [
+    ("assimilis_erp", "world_erp", "ERP & Accounting (ERPNext · assimilated): double-entry GL, customers, items/inventory, suppliers, sales invoices (with SKU stock deduction & COGS), credit notes, purchase orders (receive & pay), owner-gated purchase requests, and financial statements (Trial Balance, P&L, Balance Sheet, AR/AP aging).", ["state", "financial_statements", "customer_save", "customer_delete", "item_save", "item_delete", "supplier_save", "supplier_delete", "invoice_save", "invoice_mark_paid", "invoice_delete", "credit_note_save", "po_save", "po_receive", "po_mark_paid", "po_delete", "gl_save", "purchase_request", "approve_purchase", "export_csv", "upstream_status", "upstream_sync"]),
+    ("assimilis_hrms", "world_hrms", "HR & Payroll (Frappe HRMS · assimilated): employees (with salary/hourly_rate/tax_rate), attendance, leave requests/decisions, owner-gated expense claims, automated pay_run_calculate & owner-gated payroll approval (with ERP GL posting), and job openings.", ["state", "employee_save", "employee_delete", "attendance_mark", "leave_save", "leave_decide", "expense_save", "expense_decide", "pay_run_calculate", "pay_run_save", "pay_run_approve", "opening_save", "opening_delete", "upstream_status", "upstream_sync"]),
+    ("assimilis_records", "world_records", "Typed Business Records & Atomic Inventory/BOM Sales: create/list/get collections, add/update/delete rows, adjust stock, and atomic sell with composite recipe/kit parts explosion.", ["create", "list", "get", "add", "update", "delete", "adjust", "sell"]),
+    ("assimilis_superset", "world_superset", "Business Intelligence & SQL Lab (Apache Superset · assimilated): auto-synced SQLite analytics across ERP, HRMS, Records, Chatwoot, Projects, Bookings, OpenSEO & AI usage. Execute read-only SELECT/WITH SQL queries, build charts/dashboards, and upload/export CSV.", ["state", "refresh_sources", "sql_run", "chart_data", "chart_save", "chart_delete", "dashboard_save", "dashboard_delete", "query_save", "query_delete", "upload_csv", "table_drop", "export_csv"]),
+    ("assimilis_chatwoot", "world_chatwoot", "Customer Service Helpdesk (Chatwoot · assimilated): omnichannel inbox, conversations, contact deduplication, replies (with outbound messaging bridge), status/priority/labels/assignment, canned replies, business hours, KPI reports, and AI reply drafting/summarization.", ["state", "report", "conv_get", "conv_create", "simulate_customer", "conv_reply", "conv_status", "conv_assign", "conv_priority", "conv_labels", "conv_attr", "contact_update", "save_view", "delete_view", "mentions_read", "save_settings", "save_labels", "save_canned", "save_attributes", "save_hours", "save_rules", "save_inbox", "widget_snippet", "ai_draft", "ai_summarize"]),
+    ("assimilis_messaging", "world_messaging", "Unified Client Texting & Outbound Messaging: approval-gated (outside_contact guardrail) SMS, WhatsApp, Email, and Telegram client messaging, templates, batch sending, delivery receipts, and Chatwoot conversation threading.", ["state", "template_save", "queue_message", "approve_and_send", "reject_message", "send_batch", "list_messages", "delivery_report"]),
+    ("assimilis_projects", "world_projects", "Project Management & Gantt/CPM Scheduling (OpenProject · assimilated): projects, work packages (with start/due/duration), finish-to-start links, critical-path scheduling, sprints, versions, time logs, billing_summary, and CSV export.", ["state", "project_save", "project_delete", "package_save", "package_delete", "link", "unlink", "schedule", "version_save", "version_delete", "sprint_save", "sprint_delete", "time_log", "time_delete", "billing_summary", "export"]),
+    ("assimilis_booking", "world_booking", "Scheduling & Bookings (Cal.com · assimilated): event types, availability slots, booking links, and booking confirmation/cancellation.", ["state", "new_type", "save_type", "delete_type", "new_link", "set_booking", "preview"]),
+    ("assimilis_office", "world_office", "Office Document Suite: read .xlsx/.xlsm/.docx/.pptx/.accdb, generate formula-capable Excel (.xlsx) workbooks, styled Word (.docx) business documents, and native PowerPoint (.pptx) slide decks.", ["read", "xlsx", "docx", "pptx"]),
+    ("assimilis_poster", "world_poster", "Programmatic Design & Poster Composer: author enterprise campaign posters, product flyers, social cards, event posters, and executive infographics with brand tokens in SVG, high-res PNG, and print-ready PDF formats.", ["state", "templates", "create", "list", "get", "delete"]),
+    ("assimilis_report", "world_report", "Branded Executive PDF Reports: compile KPI cards, structured sections, and action items into a print-ready A4 PDF report.", ["render", "pdf", "run", "preview"]),
+    ("assimilis_seo", "world_seo", "SEO & Marketing Audits (OpenSEO · assimilated): website crawl audits, page checks, speed checks, AI visibility tracking, and audit history.", ["audit", "page", "speed", "ask", "visibility", "history", "forget"]),
+    ("assimilis_studio", "world_studio", "AI Media Studio (Open Higgsfield & Open Generative AI · assimilated): image and video generation jobs, model catalog, and gallery management.", ["status", "image", "video", "start", "jobs", "cancel", "gallery", "favorite", "forget", "ogai_catalog"]),
+    ("assimilis_workspace", "world_workspace", "Docs & Databases Workspace (AppFlowy · assimilated): hierarchical pages, blocks, databases, views, rows, comments, templates, and Markdown/CSV import/export.", ["state", "page_new", "page_save", "page_delete", "db_new", "row_new", "row_set", "row_delete", "search"]),
+    ("assimilis_notebook", "world_notebook", "Research Notebooks (Open Notebook · assimilated): sources, notes, transformations, Q&A, and podcast transcripts.", ["state", "notebook_save", "source_add", "note_save", "ask"]),
+    ("assimilis_promises", "world_promises", "Promises & Commitments Tracker: list, scan natural language for promises, add promises with due dates, check due reminders, and mark done/snooze.", ["list", "scan", "add", "due", "done", "undo", "forget", "snooze"]),
+    ("assimilis_memory", "world_memory", "MPU Memory Stores: add, search, edit, forget, pin, merge, and inspect role-scoped persistent memories with credential refusal.", ["add", "search", "forget", "edit", "changes", "merge", "pin", "stats", "list", "describe", "recall"]),
+    ("assimilis_canvas", "world_canvas", "Assimilis World Spatial Canvases: list canvases, read summaries, propose mutations, patch objects, and inspect canvas inbox.", ["list", "get", "save", "summary", "propose", "patch", "inbox"]),
+    ("assimilis_main", "main_object", "Main Object Executive Command Deck: read-only enterprise snapshot covering AI spend, agents, scheduled jobs, machine health, memory stores, and security findings.", ["state", "snapshot"]),
+]
+
+
+def _invoke_world_module(module_name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    body = dict(arguments or {})
+    if isinstance(body.get("payload"), dict) and len(body) <= 2 and "op" in body:
+        op_val = body["op"]
+        body = {**body["payload"], "op": op_val}
+    elif isinstance(body.get("payload"), dict) and "op" not in body:
+        body = dict(body["payload"])
+
+    if module_name == "main_object":
+        from api import main_object
+        snap = main_object.snapshot([], job_runs=lambda: {})
+        return {"ok": True, **snap}, 200
+
+    import importlib
+    mod = importlib.import_module(f"api.{module_name}")
+    if module_name == "world_superset":
+        try:
+            res = mod.handle(body)
+            return (res if isinstance(res, dict) else {"result": res}), 200
+        except Exception as exc:
+            return {"error": str(exc)}, 400
+
+    out = mod.handle(body)
+    if isinstance(out, tuple) and len(out) == 2:
+        payload, status = out
+        if isinstance(payload, dict) and status == 200 and "ok" not in payload and "error" not in payload:
+            payload = {"ok": True, **payload}
+        return payload, int(status)
+    return (out if isinstance(out, dict) else {"result": out}), 200
+
+
+def _make_world_handler(module_name: str):
+    async def _handler(arguments: dict[str, Any]) -> list[TextContent]:
+        payload, status = _invoke_world_module(module_name, arguments or {})
+        if isinstance(payload, dict) and "http_status" not in payload:
+            payload = {**payload, "http_status": status}
+        return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))]
+    return _handler
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  MCP Server wiring
@@ -559,6 +671,27 @@ HANDLERS = {
     "list_sessions": handle_list_sessions,
 }
 
+for _tname, _mod_name, _desc, _ops in WORLD_ENTERPRISE_SPECS:
+    TOOLS.append(
+        Tool(
+            name=_tname,
+            description=_desc,
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "op": {
+                        "type": "string",
+                        "description": f"Operation to execute on {_tname} (e.g. {', '.join(_ops[:10])})",
+                        "enum": _ops,
+                    },
+                },
+                "required": ["op"],
+                "additionalProperties": True,
+            },
+        )
+    )
+    HANDLERS[_tname] = _make_world_handler(_mod_name)
+
 
 @server.list_tools()
 async def list_tools() -> list[Tool]:
@@ -566,19 +699,110 @@ async def list_tools() -> list[Tool]:
 
 
 @server.call_tool()
-async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+async def call_tool(name: str, arguments: dict | None = None) -> list[TextContent]:
     handler = HANDLERS.get(name)
     if not handler:
         return [TextContent(type="text", text=json.dumps(
             {"error": f"Unknown tool: {name}"}, ensure_ascii=False))]
-    return await handler(arguments)
+    return await handler(arguments or {})
+
+
+def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
+    """Process a single JSON-RPC 2.0 MCP message synchronously (for stdio or programmatic tests)."""
+    if not isinstance(msg, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
+    method = str(msg.get("method") or "")
+    req_id = msg.get("id")
+    params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+
+    if method.startswith("notifications/"):
+        return None
+
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": params.get("protocolVersion") or "2024-11-05",
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "hermes-webui", "version": "2.0.0"},
+            },
+        }
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+    if method == "tools/list":
+        tool_dicts = [
+            {"name": t.name, "description": t.description, "inputSchema": t.inputSchema}
+            for t in TOOLS
+        ]
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": tool_dicts}}
+    if method == "tools/call":
+        tname = str(params.get("name") or "")
+        targs = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        if tname not in HANDLERS:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps({"error": f"Unknown tool: {tname}"})}],
+                    "isError": True,
+                },
+            }
+        contents = asyncio.run(call_tool(tname, targs))
+        serialized = [{"type": getattr(c, "type", "text"), "text": getattr(c, "text", "")} for c in contents]
+        is_err = False
+        if serialized:
+            try:
+                parsed_first = json.loads(serialized[0]["text"])
+                if isinstance(parsed_first, dict) and "error" in parsed_first and not parsed_first.get("ok"):
+                    is_err = True
+            except Exception:
+                pass
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "content": serialized,
+                "isError": is_err,
+            },
+        }
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method not found: {method}"},
+    }
+
+
+def _run_stdio_jsonrpc() -> None:
+    """Stdlib line-delimited JSON-RPC 2.0 MCP server loop over stdin/stdout."""
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+            sys.stdout.write(json.dumps(resp) + "\n")
+            sys.stdout.flush()
+            continue
+        resp = handle_jsonrpc_message(msg)
+        if resp is not None:
+            sys.stdout.write(json.dumps(resp) + "\n")
+            sys.stdout.flush()
 
 
 async def main():
-    async with stdio_server() as (read, write):
-        await server.run(read, write, server.create_initialization_options())
+    if _MCP_SDK_MODE == "v1" and stdio_server is not None:
+        async with stdio_server() as (read, write):
+            await server.run(read, write, server.create_initialization_options())
+    else:
+        _run_stdio_jsonrpc()
 
 
 if __name__ == "__main__":
-    import asyncio
-    asyncio.run(main())
+    if _MCP_SDK_MODE == "v1" and stdio_server is not None:
+        asyncio.run(main())
+    else:
+        _run_stdio_jsonrpc()
+

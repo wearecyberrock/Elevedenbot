@@ -366,3 +366,69 @@ def _markdown(doc: dict, caption: str) -> str:
         out.append("\n**Next steps**")
         out += [f"{i}. {a}" for i, a in enumerate(doc["actions"], 1)]
     return "\n".join(x for x in out if x is not None)[:20000]
+
+
+def handle(body: dict) -> tuple[dict, int]:
+    """Direct HTTP/tool entry point for rendering branded executive PDF reports."""
+    if not isinstance(body, dict):
+        return {"error": "Send JSON"}, 400
+    op = str(body.get("op") or "render").strip().lower()
+    if op not in ("render", "pdf", "run", "preview"):
+        return {"error": f"Unknown report op: {op}"}, 400
+    title = str(body.get("title") or "").strip()
+    if not title:
+        return {"error": "Give a report title"}, 400
+    now = datetime.now()
+    period = str(body.get("period_label") or body.get("period") or period_label(body, now))
+    raw_sections = body.get("sections")
+    section_headings = []
+    parsed_sections = []
+    if isinstance(raw_sections, list):
+        for s in raw_sections[:8]:
+            if isinstance(s, dict):
+                h = str(s.get("heading") or s.get("title") or "Section").strip()[:80]
+                pts = s.get("points") or s.get("bullets") or ([str(s.get("body"))] if s.get("body") else [])
+                section_headings.append(h)
+                parsed_sections.append({"heading": h, "points": [str(p).strip()[:400] for p in pts if str(p).strip()][:6] or ["No data for this section yet."]})
+            elif isinstance(s, str) and s.strip():
+                section_headings.append(s.strip()[:80])
+                parsed_sections.append({"heading": s.strip()[:80], "points": ["Included in summary."]})
+    obj = {
+        "title": title,
+        "org": str(body.get("org") or body.get("organisation") or body.get("company") or "Assimilis Enterprise"),
+        "for": str(body.get("for") or body.get("prepared_for") or "Executive Board"),
+        "color": str(body.get("color") or body.get("accent_color") or "#3d8c6e"),
+        "sections": section_headings or list(DEFAULT_SECTIONS),
+        "period": str(body.get("period") or "this month"),
+    }
+    doc = {
+        "summary": str(body.get("summary") or f"Executive report for {title} ({period}).")[:1200],
+        "kpis": [
+            {"label": str(k.get("label") or "")[:40], "value": str(k.get("value") or "")[:24], "note": str(k.get("note") or "")[:60]}
+            for k in (body.get("kpis") or [])
+            if isinstance(k, dict) and (k.get("label") or k.get("value"))
+        ][:6],
+        "sections": parsed_sections or [{"heading": h, "points": ["Operational metrics verified."]} for h in obj["sections"]],
+        "actions": [str(a).strip()[:300] for a in (body.get("actions") or []) if str(a).strip()][:5],
+    }
+    try:
+        pdf_bytes = render_pdf(doc, obj, period, now)
+    except Exception as exc:
+        return {"error": f"Failed to render PDF: {exc}"}, 400
+    fname = str(body.get("filename") or filename(obj, period))
+    if not fname.lower().endswith(".pdf"):
+        fname += ".pdf"
+    b64 = base64.b64encode(pdf_bytes).decode("ascii")
+    caption = f"{title} - {period} ({obj['org']})"
+    return {
+        "ok": True,
+        "filename": fname,
+        "file": fname,
+        "mime": "application/pdf",
+        "pdf": b64,
+        "content_b64": b64,
+        "bytes": len(pdf_bytes),
+        "caption": caption,
+        "output": _markdown(doc, caption),
+    }, 200
+

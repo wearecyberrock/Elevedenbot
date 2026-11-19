@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import math
 import re
 import threading
 from contextlib import contextmanager
@@ -146,7 +147,7 @@ def _value(field: dict, raw):
             n = float(str(raw).replace(",", "").replace("$", "").strip())
         except ValueError:
             raise RecordsError(f"{field['label']}: not a number")
-        if n != n or n in (float("inf"), float("-inf")):
+        if not math.isfinite(n):
             raise RecordsError(f"{field['label']}: not a number")
         if n < 0 and not field.get("allowNegative"):
             raise RecordsError(f"{field['label']} cannot be negative")
@@ -175,7 +176,7 @@ def _value(field: dict, raw):
                 qty = float(p.get("qty", 1))
             except (TypeError, ValueError):
                 raise RecordsError(f"{field['label']}: quantity must be a number")
-            if qty <= 0:
+            if not math.isfinite(qty) or qty <= 0:
                 raise RecordsError(f"{field['label']}: quantity must be above zero")
             parts.append({"ref": str(p["ref"]).strip()[:80], "qty": qty})
         return parts
@@ -309,6 +310,8 @@ def adjust(collection: str, ref: str, field: str, delta, by: str = "") -> dict:
             d = float(delta)
         except (TypeError, ValueError):
             raise RecordsError("The change must be a number")
+        if not math.isfinite(d):
+            raise RecordsError("The change must be a finite number")
         new = float(row.get(field) or 0) + d
         if new < 0 and not fdef.get("allowNegative"):
             raise RecordsError(f"Not enough {fdef['label'].lower()} for {_label(data, row)} (have {row.get(field) or 0})")
@@ -330,6 +333,7 @@ def sell(stock: str, items, sales: str = "", customer: str = "", by: str = "", q
         raise RecordsError("A sale needs 1 to 100 items")
     with _LOCK:
         data = _need(stock)
+        sdata = _need(sales) if sales else None
         keys = {f["key"]: f for f in data["schema"]}
         if qty_field not in keys:
             raise RecordsError(f"The stock list has no {qty_field} field")
@@ -345,9 +349,11 @@ def sell(stock: str, items, sales: str = "", customer: str = "", by: str = "", q
                 q = float(it.get("qty", 1))
             except (TypeError, ValueError):
                 raise RecordsError("Quantity must be a number")
-            if q <= 0:
+            if not math.isfinite(q) or q <= 0:
                 raise RecordsError("Quantity must be above zero")
             price = float(row.get(price_field) or 0)
+            if not math.isfinite(price):
+                price = 0.0
             total += price * q
             lines.append(f"{q:g} x {_label(data, row)} @ {price:.2f}")
             parts = row.get(parts_field) if parts_field in keys else None
@@ -356,35 +362,41 @@ def sell(stock: str, items, sales: str = "", customer: str = "", by: str = "", q
                     prow = _find(data, p["ref"])
                     if not prow:
                         raise RecordsError(f"{_label(data, row)} uses {p['ref']}, which is not in stock")
-                    need[prow["id"]] = need.get(prow["id"], 0) + p["qty"] * q
+                    pqty = float(p.get("qty") or 0)
+                    if not math.isfinite(pqty) or pqty <= 0:
+                        raise RecordsError(f"Invalid part quantity for {p['ref']}")
+                    need[prow["id"]] = need.get(prow["id"], 0) + pqty * q
             else:
                 need[row["id"]] = need.get(row["id"], 0) + q
         for rid, q in need.items():
             row = next(r for r in data["rows"] if r["id"] == rid)
             have = float(row.get(qty_field) or 0)
-            if have - q < -1e-9:
+            if not math.isfinite(have) or have - q < -1e-9:
                 raise RecordsError(f"Not enough {_label(data, row)}: need {q:g}, have {have:g}")
+        total = round(total, 2)
+        srow = None
+        if sdata is not None:
+            if len(sdata["rows"]) >= MAX_ROWS:
+                raise RecordsError(f"The sales collection is full ({MAX_ROWS} rows)")
+            sk = {f["key"] for f in sdata["schema"]}
+            raw_srow = {k: v for k, v in {"items": "; ".join(lines), "total": total, "customer": customer,
+                                           "date": time.strftime("%Y-%m-%d %H:%M"), "status": "paid", "note": note}.items()
+                        if k in sk and v not in ("", None)}
+            srow = _row(sdata["schema"], raw_srow)
+            srow["id"] = "r" + uuid.uuid4().hex[:10]
+            srow["created"] = srow["updated"] = time.time()
         for rid, q in need.items():
             row = next(r for r in data["rows"] if r["id"] == rid)
             row[qty_field] = _value(keys[qty_field], max(0.0, float(row.get(qty_field) or 0) - q))
             row["updated"] = time.time()
-        total = round(total, 2)
         _log(data, "sell", "; ".join(lines), by)
-        sale = {"lines": lines, "total": total}
-        if sales:
-            sdata = _need(sales)
-            sk = {f["key"] for f in sdata["schema"]}
-            srow = {k: v for k, v in {"items": "; ".join(lines), "total": total, "customer": customer,
-                                       "date": time.strftime("%Y-%m-%d %H:%M"), "status": "paid", "note": note}.items()
-                    if k in sk and v not in ("", None)}
-            srow = _row(sdata["schema"], srow)
-            srow["id"] = "r" + uuid.uuid4().hex[:10]
-            srow["created"] = srow["updated"] = time.time()
+        _save(stock, data)
+        sale: dict = {"ok": True, "lines": lines, "total": total}
+        if sdata is not None and srow is not None:
             sdata["rows"].append(srow)
             _log(sdata, "sale", f"{total:.2f}: " + "; ".join(lines), by)
             _save(sales, sdata)
             sale["row"] = srow
-        _save(stock, data)
         return sale
 
 

@@ -113,6 +113,107 @@ def output_of(o, levels, runs, depth=0):
         return "\n\n".join(filter(None, (output_of(x, levels, runs, depth + 1) for x in inner.get("objects") or [] if x.get("type") == "port_out")))
     if t == "port_in":
         return str(o.get("sample") or "")
+    # Native enterprise & plugin domain objects
+    domain = str(o.get("plugin") or o.get("native") or o.get("domain") or t or "").strip().lower()
+    if domain in ("erp", "erpnext"):
+        try:
+            from api import world_erp
+            snap, st = world_erp.handle({"op": "state"})
+            if st == 200:
+                s = snap.get("summary") or {}
+                return (
+                    f"ERP Summary: receivables={s.get('receivables', 0)}, collected={s.get('collected', 0)}, "
+                    f"payables={s.get('payables', 0)}, stock_value={s.get('stock_value', 0)}, "
+                    f"low_stock={s.get('low_stock', 0)}, pending_approvals={s.get('pending_approvals', 0)}, "
+                    f"gl_balanced={s.get('gl_balanced', True)}"
+                )
+        except Exception:
+            return ""
+    if domain in ("hrms", "frappe-hrms"):
+        try:
+            from api import world_hrms
+            snap, st = world_hrms.handle({"op": "state"})
+            if st == 200:
+                s = snap.get("summary") or {}
+                return (
+                    f"HRMS Summary: active_staff={s.get('active_staff', 0)}, pending_leaves={s.get('pending_leaves', 0)}, "
+                    f"pending_expenses={s.get('pending_expenses', 0)}, pending_pay_runs={s.get('pending_pay_runs', 0)}, "
+                    f"open_roles={s.get('open_roles', 0)}"
+                )
+        except Exception:
+            return ""
+    if domain == "chatwoot":
+        try:
+            from api import world_chatwoot
+            rep, st = world_chatwoot.handle({"op": "report", "days": 7})
+            if st == 200:
+                r = rep.get("report") or {}
+                return (
+                    f"Chatwoot Helpdesk: conversations={r.get('conversations_count', 0)}, "
+                    f"open={r.get('open_count', 0)}, resolved={r.get('resolved_count', 0)}, "
+                    f"unassigned={r.get('unassigned_count', 0)}"
+                )
+        except Exception:
+            return ""
+    if domain == "superset":
+        try:
+            from api import world_superset
+            snap = world_superset.handle({"op": "state"})
+            tables = snap.get("tables") or []
+            t_summary = ", ".join(f"{tb['name']}({tb['row_count']})" for tb in tables[:12])
+            return f"Superset BI ({len(tables)} tables): {t_summary}"
+        except Exception:
+            return ""
+    if domain in ("projects", "openproject"):
+        try:
+            from api import world_projects
+            snap, st = world_projects.handle({"op": "state"})
+            if st == 200:
+                projs = snap.get("projects") or []
+                pkgs = snap.get("packages") or []
+                return f"Projects ({len(projs)} projects, {len(pkgs)} work packages): " + ", ".join(p.get("name", "") for p in projs[:10])
+        except Exception:
+            return ""
+    if domain in ("booking", "calcom"):
+        try:
+            from api import world_booking
+            snap, st = world_booking.handle({"op": "state"})
+            if st == 200:
+                types = snap.get("types") or []
+                bks = snap.get("bookings") or []
+                return f"Bookings ({len(types)} event types, {len(bks)} bookings)"
+        except Exception:
+            return ""
+    if domain in ("seo", "open-seo", "openseo"):
+        try:
+            from api import world_seo
+            snap, st = world_seo.handle({"op": "history"})
+            if st == 200:
+                runs = snap.get("runs") or snap.get("history") or []
+                return f"OpenSEO ({len(runs)} audits)"
+        except Exception:
+            return ""
+    if domain == "poster":
+        try:
+            from api import world_poster
+            snap, st = world_poster.handle({"op": "state"})
+            if st == 200:
+                posters = snap.get("posters") or []
+                return f"Poster Studio ({len(posters)} posters): " + ", ".join(p.get("title", "") for p in posters[-5:])
+        except Exception:
+            return ""
+    if domain in ("messaging", "comms"):
+        try:
+            from api import world_messaging
+            snap, st = world_messaging.handle({"op": "state"})
+            if st == 200:
+                s = snap.get("summary") or {}
+                return (
+                    f"Messaging Summary: total={s.get('total_messages', 0)}, "
+                    f"sent={s.get('sent', 0)}, pending_approval={s.get('pending_approval', 0)}"
+                )
+        except Exception:
+            return ""
     return ""
 
 

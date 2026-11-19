@@ -12,15 +12,17 @@ Zero proprietary enterprise/ code is used or required.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import re
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -34,13 +36,27 @@ CLOCK_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$|^24:00$")
 MENTION_RE = re.compile(r"@([a-z0-9][a-z0-9_.-]{0,31})", re.I)
 
 _lock = threading.Lock()
+_ROOT = contextvars.ContextVar("world_chatwoot_root", default=None)
 
 
 class ChatwootError(Exception):
     pass
 
 
+@contextmanager
+def at_root(path: str | Path) -> Iterator[None]:
+    """Scope Chatwoot state to an isolated tenant directory."""
+    token = _ROOT.set(Path(path))
+    try:
+        yield
+    finally:
+        _ROOT.reset(token)
+
+
 def _state_file() -> Path:
+    ctx = _ROOT.get()
+    if ctx is not None:
+        return Path(ctx) / "assimilis-chatwoot.json"
     override = os.environ.get("ASSIMILIS_CHATWOOT_DIR")
     if override:
         return Path(override) / "assimilis-chatwoot.json"
@@ -534,16 +550,23 @@ def compute_report(data: dict[str, Any], days: int = 7) -> dict[str, Any]:
         {"id": k, "resolved": v["resolved"], "median_first_response_s": _median(v["_frts"])}
         for k, v in by_agent_map.items()
     ]
+    open_cnt = sum(1 for c in convs if c.get("status") in ("open", "pending"))
+    res_cnt = sum(1 for c in convs if c.get("status") == "resolved")
+    unassigned_cnt = sum(1 for c in convs if not c.get("assignee_id") and c.get("status") != "resolved")
     return {
         "days": days,
         "timezone": tz,
         "conversations": len(convs),
+        "conversations_count": len(convs),
+        "open_count": open_cnt,
+        "resolved_count": res_cnt,
+        "unassigned_count": unassigned_cnt,
         "new": sum(1 for c in convs if c.get("created_at", 0) >= cutoff),
         "messages_in": msgs_in,
         "replies": {"ai": ai_replies, "person": person_replies, "holding": holding},
         "handoffs": {
-            "opened": sum(1 for c in convs if c.get("status") in ("open", "pending")),
-            "resolved": sum(1 for c in convs if c.get("status") == "resolved"),
+            "opened": open_cnt,
+            "resolved": res_cnt,
             "waiting_now": sum(1 for c in convs if c.get("status") == "open" and c.get("unread_count", 0) > 0),
         },
         "first_response": {"median_s": _median(frts)},
@@ -615,9 +638,19 @@ def handle(body: Any, llm=None) -> tuple[dict[str, Any], int]:
                     is_first = True
                     name = str(body.get("name") or body.get("contact_name") or "New Customer").strip()[:80]
                     email = str(body.get("email") or "").strip()[:120]
-                    phone = str(body.get("phone") or "").strip()[:40]
+                    phone = str(body.get("phone") or body.get("phone_number") or "").strip()[:40]
+                    norm_phone = re.sub(r"[^0-9+]", "", phone)
                     channel = str(body.get("channel") or "webchat").strip().lower()[:24]
-                    contact = next((c for c in data["contacts"] if (email and c.get("email") == email) or (name and c.get("name") == name)), None)
+                    contact = None
+                    if email:
+                        contact = next((c for c in data["contacts"] if str(c.get("email") or "").lower() == email.lower()), None)
+                    if not contact and norm_phone:
+                        contact = next(
+                            (c for c in data["contacts"] if re.sub(r"[^0-9+]", "", str(c.get("phone_number") or "")) == norm_phone),
+                            None,
+                        )
+                    if not contact and name and name.lower() not in ("new customer", "customer", "guest", "visitor") and not email and not norm_phone:
+                        contact = next((c for c in data["contacts"] if str(c.get("name") or "").lower() == name.lower()), None)
                     if not contact:
                         contact = {
                             "id": "cnt-" + uuid.uuid4().hex[:8],
@@ -730,7 +763,26 @@ def handle(body: Any, llm=None) -> tuple[dict[str, Any], int]:
                             "read_at": None,
                         })
                 _write(data)
-                return {**_snapshot(data), "conversation": _enrich_conv(data, conv)}, 200
+                out_payload = {**_snapshot(data), "conversation": _enrich_conv(data, conv)}
+                dispatch_ch = str(body.get("dispatch_channel") or "").strip().lower()
+                if dispatch_ch and not is_private:
+                    try:
+                        from api import world_messaging
+                        to_addr = str(body.get("to") or contact.get("phone_number") or contact.get("email") or contact.get("name") or "")
+                        msg_res, _ = world_messaging.handle({
+                            "op": "queue_message",
+                            "channel": dispatch_ch,
+                            "to": to_addr,
+                            "customer_name": contact.get("name") or "Customer",
+                            "body": text,
+                            "conversation_id": conv["id"],
+                            "owner_approved": bool(body.get("owner_approved")),
+                            "sync_chatwoot": False,
+                        })
+                        out_payload["dispatched_message"] = msg_res.get("message")
+                    except Exception:
+                        pass
+                return out_payload, 200
 
             if op == "conv_status":
                 conv = _find_conv(data, body.get("id"))
@@ -933,8 +985,7 @@ def handle(body: Any, llm=None) -> tuple[dict[str, Any], int]:
                     "  (function(d,t) {\n"
                     f"    var BASE_URL={json.dumps(base_url)};\n"
                     "    var g=d.createElement(t),s=d.getElementsByTagName(t)[0];\n"
-                    '    g.type="module";\n'
-                    '    g.src=BASE_URL+"/sdk/chatwoot/entrypoints/sdk.mjs";\n'
+                    '    g.src=BASE_URL+"/api/world/chatwoot/sdk.js";\n'
                     "    g.async = true;\n"
                     "    s.parentNode.insertBefore(g,s);\n"
                     "    g.onload=function(){\n"
@@ -946,7 +997,7 @@ def handle(body: Any, llm=None) -> tuple[dict[str, Any], int]:
                     '  })(document,"script");\n'
                     "</script>"
                 )
-                return {"ok": True, "snippet": snippet, "website_token": token}, 200
+                return {"ok": True, "snippet": snippet, "website_token": token, "sdk_path": "/api/world/chatwoot/sdk.js"}, 200
 
             if op in ("ai_draft", "ai_summarize"):
                 conv = _find_conv(data, body.get("id"))

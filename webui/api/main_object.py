@@ -197,6 +197,8 @@ def _account():
         root = world_memory._root()
         if root.exists():
             for p in sorted(root.glob("*.json"))[:30]:
+                if p.name.endswith(".meta.json"):
+                    continue
                 sid = p.stem
                 try:
                     entries = world_memory._load(sid)

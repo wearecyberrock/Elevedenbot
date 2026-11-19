@@ -2,13 +2,23 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
+const path=require('node:path');
 test('owner adapter reads actual scoped notes and excludes symlinks',()=>{
+ const compDir=path.resolve(__dirname,'..','components','memory-workspace');
  const r=spawnSync('python3',['-c',`
-import sys, tempfile, os
+import sys, tempfile, os, shutil, subprocess
 from pathlib import Path
+sys.path.insert(0,${JSON.stringify(compDir)})
 sys.path.insert(0,'/opt/assimilis/components/memory-workspace')
+import memory_workspace
+_orig_run = subprocess.run
+def _compat_run(cmd, *a, **kw):
+ if isinstance(cmd, list) and cmd and cmd[0] == '/usr/bin/node' and not os.path.exists('/usr/bin/node'):
+  cmd = [shutil.which('node') or '/usr/local/bin/node'] + cmd[1:]
+ return _orig_run(cmd, *a, **kw)
+subprocess.run = _compat_run
 from memory_workspace import Adapter
-with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as d:
+with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as d:
  w=Path(d); (w/'.assimilis-system-map/notes').mkdir(parents=True)
  (w/'.assimilis-system-map/notes/a.md').write_text('# Actual\\nneedle')
  (w/'.assimilis-system-map/notes/link.md').symlink_to('/etc/passwd')

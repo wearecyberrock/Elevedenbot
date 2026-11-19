@@ -29,6 +29,7 @@ State files live in <STATE_DIR>/assimilis-superset.json and assimilis-superset.d
 
 from __future__ import annotations
 
+import contextvars
 import csv
 import io
 import json
@@ -38,8 +39,9 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 MAX_ROWS = 500
 MAX_UPLOAD_ROWS = 10000
@@ -53,13 +55,27 @@ DISALLOWED_SQL_RE = re.compile(
 ALLOWED_AGGREGATES = ("COUNT", "COUNT_DISTINCT", "SUM", "AVG", "MIN", "MAX")
 
 _lock = threading.Lock()
+_ROOT = contextvars.ContextVar("world_superset_root", default=None)
 
 
 class SupersetError(ValueError):
     pass
 
 
+@contextmanager
+def at_root(path: str | Path) -> Iterator[None]:
+    """Scope Superset SQLite & metadata state to an isolated tenant directory."""
+    token = _ROOT.set(Path(path))
+    try:
+        yield
+    finally:
+        _ROOT.reset(token)
+
+
 def _state_dir() -> Path:
+    ctx = _ROOT.get()
+    if ctx is not None:
+        return Path(ctx)
     override = os.environ.get("ASSIMILIS_SUPERSET_DIR")
     if override:
         return Path(override)
@@ -311,17 +327,28 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
     try:
         from api import world_chatwoot
         cw_db = world_chatwoot._read()  # noqa: SLF001
+        agents_by_id = {str(a.get("id") or ""): str(a.get("name") or a.get("id") or "") for a in (cw_db.get("agents") or []) if isinstance(a, dict)}
         for c in cw_db.get("conversations", []):
+            msgs = c.get("messages") or []
+            first_msg = ""
+            if msgs and isinstance(msgs[0], dict):
+                first_msg = str(msgs[0].get("content") or msgs[0].get("body") or "")[:120]
+            subj = str(c.get("subject") or c.get("title") or first_msg or "")
+            raw_assignee = c.get("assignee") or c.get("assignee_id")
+            if raw_assignee:
+                assignee_str = agents_by_id.get(str(raw_assignee), str(raw_assignee))
+            else:
+                assignee_str = "unassigned"
             cw_convs.append((
                 str(c.get("id") or ""),
-                str(c.get("subject") or ""),
+                subj,
                 str(c.get("status") or "open"),
                 str(c.get("priority") or "none"),
-                str(c.get("channel") or "web"),
-                str(c.get("assignee") or "unassigned"),
+                str(c.get("channel") or c.get("inbox_id") or "web"),
+                assignee_str,
                 ",".join(c.get("labels") or []),
                 float(c.get("created_at") or 0.0),
-                float(c.get("updated_at") or 0.0),
+                float(c.get("updated_at") or c.get("last_activity_at") or 0.0),
             ))
     except Exception:
         pass
@@ -342,7 +369,10 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
     try:
         from api import world_seo
         seo_db = world_seo._read()  # noqa: SLF001
-        for r in seo_db.get("runs", []):
+        runs = seo_db if isinstance(seo_db, list) else (seo_db.get("runs", []) if isinstance(seo_db, dict) else [])
+        for r in runs:
+            if not isinstance(r, dict):
+                continue
             seo_rows.append((
                 str(r.get("id") or ""),
                 str(r.get("kind") or "audit"),
@@ -375,11 +405,13 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
         from api import world_projects
         pdb = world_projects._read()  # noqa: SLF001
         for pr in pdb.get("projects", []):
+            bh = pr.get("budget_hours") if pr.get("budget_hours") is not None else pr.get("budget")
+            hr = pr.get("hourly_rate") if pr.get("hourly_rate") is not None else pr.get("rate")
             proj_rows.append((
                 str(pr.get("id") or ""),
                 str(pr.get("name") or ""),
-                float(pr.get("budget_hours") or 0.0),
-                float(pr.get("hourly_rate") or 0.0),
+                float(bh or 0.0),
+                float(hr or 0.0),
             ))
         for pk in pdb.get("packages", []):
             pkg_rows.append((
@@ -392,7 +424,7 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
                 str(pk.get("assignee") or ""),
                 str(pk.get("start") or ""),
                 int(pk.get("duration") or 1),
-                float(pk.get("estimate_hours") or pk.get("estimate") or 0.0),
+                float(pk.get("estimate_hours") if pk.get("estimate_hours") is not None else (pk.get("estimate") or 0.0)),
             ))
         for tl in pdb.get("times", []):
             time_rows.append((
@@ -416,15 +448,30 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
         pkg_rows,
     )
     _replace_table(conn, "project_time_logs", [("id", "TEXT"), ("package_id", "TEXT"), ("log_date", "TEXT"), ("hours", "REAL"), ("note", "TEXT")], time_rows)
+    # Also create aliases projects_packages and projects_time so queries on either table name succeed
+    _replace_table(
+        conn,
+        "projects_packages",
+        [
+            ("id", "TEXT"), ("project_id", "TEXT"), ("title", "TEXT"), ("type", "TEXT"),
+            ("status", "TEXT"), ("priority", "TEXT"), ("assignee", "TEXT"),
+            ("start_date", "TEXT"), ("duration_days", "INTEGER"), ("estimate_hours", "REAL"),
+        ],
+        pkg_rows,
+    )
+    _replace_table(conn, "projects_time", [("id", "TEXT"), ("package_id", "TEXT"), ("log_date", "TEXT"), ("hours", "REAL"), ("note", "TEXT")], time_rows)
     synced["projects_catalog"] = len(proj_rows)
     synced["project_work_packages"] = len(pkg_rows)
     synced["project_time_logs"] = len(time_rows)
+    synced["projects_packages"] = len(pkg_rows)
+    synced["projects_time"] = len(time_rows)
 
     # 4. Cal.com Bookings
     bk_rows: list[tuple[Any, ...]] = []
     try:
         from api import world_booking
-        bdb = world_booking._read()  # noqa: SLF001
+        loader = getattr(world_booking, "_load", None) or getattr(world_booking, "_read", None)
+        bdb = loader() if loader else {}
         for bk in bdb.get("bookings", []):
             bk_rows.append((
                 str(bk.get("id") or ""),
@@ -475,7 +522,14 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
         [("scope", "TEXT"), ("agent_name", "TEXT"), ("model", "TEXT"), ("tokens", "INTEGER"), ("cost_usd", "REAL"), ("calls", "INTEGER")],
         usage_rows,
     )
+    _replace_table(
+        conn,
+        "ai_usage",
+        [("scope", "TEXT"), ("agent_name", "TEXT"), ("model", "TEXT"), ("tokens", "INTEGER"), ("cost_usd", "REAL"), ("calls", "INTEGER")],
+        usage_rows,
+    )
     synced["ai_usage_summary"] = len(usage_rows)
+    synced["ai_usage"] = len(usage_rows)
 
     # 6. Dynamic Business Records collections (sales, expenses, invoices, inventory, etc.)
     rec_rows: list[tuple[Any, ...]] = []
@@ -487,19 +541,37 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
                 cname = _safe_ident("rec_" + fp.stem, "collection")
                 data = json.loads(fp.read_text(encoding="utf-8"))
                 items = data.get("rows") or []
-                fields = data.get("fields") or []
-                col_names = ["row_id"] + [_safe_ident(f.get("key") or f"col_{i}") for i, f in enumerate(fields[:20]) if isinstance(f, dict)]
-                if len(col_names) == 1:
-                    col_names.append("data_json")
-                sql_cols = [(c, "TEXT") for c in col_names]
+                fields = data.get("schema") or data.get("fields") or []
+                col_specs: list[tuple[str, str]] = [("row_id", "TEXT")]
+                field_keys: list[str] = []
+                for i, f in enumerate(fields[:20]):
+                    if isinstance(f, dict):
+                        raw_k = str(f.get("key") or f"col_{i}")
+                        safe_k = _safe_ident(raw_k)
+                        ftype = str(f.get("type") or "text")
+                        sql_t = "REAL" if ftype in ("number", "money") else "TEXT"
+                        col_specs.append((safe_k, sql_t))
+                        field_keys.append(raw_k)
+                if len(col_specs) == 1:
+                    col_specs.append(("data_json", "TEXT"))
                 t_rows: list[tuple[Any, ...]] = []
                 for it in items[:2000]:
                     if not isinstance(it, dict):
                         continue
-                    vals = [str(it.get("id") or "")]
-                    for c in col_names[1:]:
-                        v = it.get(c)
-                        vals.append(json.dumps(v) if isinstance(v, (dict, list)) else ("" if v is None else str(v)))
+                    vals: list[Any] = [str(it.get("id") or "")]
+                    if field_keys:
+                        for idx_f, raw_k in enumerate(field_keys):
+                            v = it.get(raw_k)
+                            sql_t = col_specs[idx_f + 1][1]
+                            if sql_t == "REAL":
+                                try:
+                                    vals.append(float(v) if v is not None and v != "" else 0.0)
+                                except (TypeError, ValueError):
+                                    vals.append(0.0)
+                            else:
+                                vals.append(json.dumps(v) if isinstance(v, (dict, list)) else ("" if v is None else str(v)))
+                    else:
+                        vals.append(json.dumps(it))
                     t_rows.append(tuple(vals))
                     amt = 0.0
                     for k in ("total", "amount", "price", "revenue", "cost"):
@@ -507,7 +579,7 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
                             amt = float(it[k])
                             break
                     rec_rows.append((fp.stem, str(it.get("id") or ""), str(it.get("name") or it.get("title") or it.get("status") or ""), amt, str(it.get("date") or "")))
-                _replace_table(conn, cname, sql_cols, t_rows)
+                _replace_table(conn, cname, col_specs, t_rows)
                 synced[cname] = len(t_rows)
     except Exception:
         pass
@@ -519,11 +591,14 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
     )
     synced["assimilis_business_records"] = len(rec_rows)
 
-    # 7. ERPNext Bridge (Invoices, Purchase Orders, Inventory, Owner-Gated Purchase Requests)
+    # 7. ERPNext Bridge (Invoices, Purchase Orders, Inventory, Purchase Requests, GL Entries, Suppliers, Customers)
     erp_inv_rows: list[tuple[Any, ...]] = []
     erp_po_rows: list[tuple[Any, ...]] = []
     erp_item_rows: list[tuple[Any, ...]] = []
     erp_req_rows: list[tuple[Any, ...]] = []
+    erp_gl_rows: list[tuple[Any, ...]] = []
+    erp_sup_rows: list[tuple[Any, ...]] = []
+    erp_cus_rows: list[tuple[Any, ...]] = []
     try:
         from api import world_erp
         edb = world_erp._read()  # noqa: SLF001
@@ -535,41 +610,108 @@ def _sync_live_sources(conn: sqlite3.Connection) -> dict[str, Any]:
             erp_item_rows.append((str(x.get("id") or ""), str(x.get("sku") or ""), str(x.get("name") or ""), float(x.get("qty") or 0), float(x.get("valuation_rate") or 0), str(x.get("warehouse") or "")))
         for x in edb.get("purchase_requests", []):
             erp_req_rows.append((str(x.get("id") or ""), str(x.get("provider") or ""), str(x.get("vendor") or ""), str(x.get("title") or ""), float(x.get("amount") or 0), str(x.get("status") or "")))
+        for x in edb.get("gl_entries", []):
+            erp_gl_rows.append((str(x.get("id") or ""), str(x.get("date") or ""), str(x.get("account") or ""), str(x.get("against") or ""), float(x.get("debit") or 0), float(x.get("credit") or 0), str(x.get("voucher_type") or ""), str(x.get("voucher_no") or ""), str(x.get("remarks") or "")))
+        for x in edb.get("suppliers", []):
+            erp_sup_rows.append((str(x.get("id") or ""), str(x.get("name") or ""), str(x.get("email") or ""), str(x.get("category") or ""), str(x.get("payment_terms") or ""), str(x.get("currency") or "USD")))
+        for x in edb.get("customers", []):
+            erp_cus_rows.append((str(x.get("id") or ""), str(x.get("name") or ""), str(x.get("email") or ""), str(x.get("phone") or ""), str(x.get("company") or ""), float(x.get("credit_limit") or 0), str(x.get("currency") or "USD")))
     except Exception:
         pass
     _replace_table(conn, "erp_invoices", [("id", "TEXT"), ("customer", "TEXT"), ("amount", "REAL"), ("currency", "TEXT"), ("status", "TEXT"), ("due_date", "TEXT")], erp_inv_rows)
     _replace_table(conn, "erp_purchase_orders", [("id", "TEXT"), ("supplier", "TEXT"), ("item", "TEXT"), ("qty", "REAL"), ("total_cost", "REAL"), ("currency", "TEXT"), ("status", "TEXT")], erp_po_rows)
     _replace_table(conn, "erp_inventory", [("id", "TEXT"), ("sku", "TEXT"), ("name", "TEXT"), ("qty", "REAL"), ("valuation_rate", "REAL"), ("warehouse", "TEXT")], erp_item_rows)
     _replace_table(conn, "erp_purchase_requests", [("id", "TEXT"), ("provider", "TEXT"), ("vendor", "TEXT"), ("title", "TEXT"), ("amount", "REAL"), ("status", "TEXT")], erp_req_rows)
+    _replace_table(conn, "erp_gl_entries", [("id", "TEXT"), ("date", "TEXT"), ("account", "TEXT"), ("against", "TEXT"), ("debit", "REAL"), ("credit", "REAL"), ("voucher_type", "TEXT"), ("voucher_no", "TEXT"), ("remarks", "TEXT")], erp_gl_rows)
+    _replace_table(conn, "erp_suppliers", [("id", "TEXT"), ("name", "TEXT"), ("email", "TEXT"), ("category", "TEXT"), ("payment_terms", "TEXT"), ("currency", "TEXT")], erp_sup_rows)
+    _replace_table(conn, "erp_customers", [("id", "TEXT"), ("name", "TEXT"), ("email", "TEXT"), ("phone", "TEXT"), ("company", "TEXT"), ("credit_limit", "REAL"), ("currency", "TEXT")], erp_cus_rows)
     synced["erp_invoices"] = len(erp_inv_rows)
     synced["erp_purchase_orders"] = len(erp_po_rows)
     synced["erp_inventory"] = len(erp_item_rows)
     synced["erp_purchase_requests"] = len(erp_req_rows)
+    synced["erp_gl_entries"] = len(erp_gl_rows)
+    synced["erp_suppliers"] = len(erp_sup_rows)
+    synced["erp_customers"] = len(erp_cus_rows)
 
-    # 8. Frappe HRMS Bridge (Employees, Expenses, Leave Requests)
+    # 8. Frappe HRMS Bridge (Employees, Expenses, Leave Requests, Pay Runs, Attendance, Openings)
     hr_emp_rows: list[tuple[Any, ...]] = []
     hr_exp_rows: list[tuple[Any, ...]] = []
     hr_lve_rows: list[tuple[Any, ...]] = []
+    hr_pay_rows: list[tuple[Any, ...]] = []
+    hr_att_rows: list[tuple[Any, ...]] = []
+    hr_open_rows: list[tuple[Any, ...]] = []
     try:
         from api import world_hrms
         hdb = world_hrms._read()  # noqa: SLF001
         for x in hdb.get("employees", []):
-            hr_emp_rows.append((str(x.get("id") or ""), str(x.get("name") or ""), str(x.get("role") or ""), str(x.get("department") or ""), str(x.get("status") or "")))
+            hr_emp_rows.append((str(x.get("id") or ""), str(x.get("name") or ""), str(x.get("role") or ""), str(x.get("department") or ""), str(x.get("status") or ""), float(x.get("salary") or 0), float(x.get("hourly_rate") or 0)))
         for x in hdb.get("expense_claims", []):
             hr_exp_rows.append((str(x.get("id") or ""), str(x.get("employee_name") or ""), str(x.get("category") or ""), float(x.get("amount") or 0), str(x.get("currency") or "USD"), str(x.get("status") or "")))
         for x in hdb.get("leave_requests", []):
             hr_lve_rows.append((str(x.get("id") or ""), str(x.get("employee_name") or ""), str(x.get("leave_type") or ""), str(x.get("from_date") or ""), str(x.get("to_date") or ""), str(x.get("status") or "")))
+        for x in hdb.get("pay_runs", []):
+            hr_pay_rows.append((str(x.get("id") or ""), str(x.get("period_label") or ""), int(x.get("employee_count") or 0), float(x.get("gross_total") or 0), float(x.get("net_total") or 0), str(x.get("currency") or "USD"), str(x.get("status") or "")))
+        for x in hdb.get("attendance", []):
+            hr_att_rows.append((str(x.get("id") or ""), str(x.get("employee_name") or ""), str(x.get("date") or ""), str(x.get("status") or ""), str(x.get("note") or "")))
+        for x in hdb.get("openings", []):
+            hr_open_rows.append((str(x.get("id") or ""), str(x.get("title") or ""), str(x.get("department") or ""), int(x.get("openings_count") or 1), str(x.get("status") or "open")))
     except Exception:
         pass
-    _replace_table(conn, "hrms_employees", [("id", "TEXT"), ("name", "TEXT"), ("role", "TEXT"), ("department", "TEXT"), ("status", "TEXT")], hr_emp_rows)
+    _replace_table(conn, "hrms_employees", [("id", "TEXT"), ("name", "TEXT"), ("role", "TEXT"), ("department", "TEXT"), ("status", "TEXT"), ("salary", "REAL"), ("hourly_rate", "REAL")], hr_emp_rows)
     _replace_table(conn, "hrms_expense_claims", [("id", "TEXT"), ("employee_name", "TEXT"), ("category", "TEXT"), ("amount", "REAL"), ("currency", "TEXT"), ("status", "TEXT")], hr_exp_rows)
     _replace_table(conn, "hrms_leave_requests", [("id", "TEXT"), ("employee_name", "TEXT"), ("leave_type", "TEXT"), ("from_date", "TEXT"), ("to_date", "TEXT"), ("status", "TEXT")], hr_lve_rows)
+    _replace_table(conn, "hrms_pay_runs", [("id", "TEXT"), ("period_label", "TEXT"), ("employee_count", "INTEGER"), ("gross_total", "REAL"), ("net_total", "REAL"), ("currency", "TEXT"), ("status", "TEXT")], hr_pay_rows)
+    _replace_table(conn, "hrms_attendance", [("id", "TEXT"), ("employee_name", "TEXT"), ("date", "TEXT"), ("status", "TEXT"), ("note", "TEXT")], hr_att_rows)
+    _replace_table(conn, "hrms_openings", [("id", "TEXT"), ("title", "TEXT"), ("department", "TEXT"), ("openings_count", "INTEGER"), ("status", "TEXT")], hr_open_rows)
     synced["hrms_employees"] = len(hr_emp_rows)
     synced["hrms_expense_claims"] = len(hr_exp_rows)
     synced["hrms_leave_requests"] = len(hr_lve_rows)
+    synced["hrms_pay_runs"] = len(hr_pay_rows)
+    synced["hrms_attendance"] = len(hr_att_rows)
+    synced["hrms_openings"] = len(hr_open_rows)
 
     conn.commit()
     return synced
+
+
+def _strip_comments_and_literals(sql: str) -> str:
+    """Return SQL with -- and /* */ comments removed and single-quoted string literals masked."""
+    out: list[str] = []
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        # Single-quoted string literal
+        if ch == "'":
+            out.append("''")
+            i += 1
+            while i < n:
+                if sql[i] == "'":
+                    if i + 1 < n and sql[i + 1] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            continue
+        # Line comment --
+        if ch == "-" and i + 1 < n and sql[i + 1] == "-":
+            i += 2
+            while i < n and sql[i] not in ("\n", "\r"):
+                i += 1
+            out.append(" ")
+            continue
+        # Block comment /* ... */
+        if ch == "/" and i + 1 < n and sql[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (sql[i] == "*" and sql[i + 1] == "/"):
+                i += 1
+            i += 2 if i + 1 < n else 1
+            out.append(" ")
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def _validate_sql(sql: str) -> str:
@@ -578,25 +720,17 @@ def _validate_sql(sql: str) -> str:
         raise SupersetError("Enter a SQL query")
     if len(s) > MAX_SQL_LEN:
         raise SupersetError(f"SQL query exceeds {MAX_SQL_LEN} characters")
-    # Strip trailing semicolon only; reject multi-statement batches
+    # Strip trailing semicolon/whitespace
     no_tail = s.rstrip("; \t\r\n")
-    # Check for inner semicolons outside single-quoted string literals
-    in_str = False
-    i = 0
-    while i < len(no_tail):
-        ch = no_tail[i]
-        if ch == "'":
-            if i + 1 < len(no_tail) and no_tail[i + 1] == "'":
-                i += 2
-                continue
-            in_str = not in_str
-        elif ch == ";" and not in_str:
-            raise SupersetError("Run one read-only SQL statement at a time")
-        i += 1
-    head = no_tail.lstrip().split(None, 1)[0].upper()
+    masked = _strip_comments_and_literals(no_tail).strip().rstrip("; \t\r\n")
+    if not masked:
+        raise SupersetError("Enter a SQL query")
+    if ";" in masked:
+        raise SupersetError("Run one read-only SQL statement at a time")
+    head = masked.split(None, 1)[0].upper()
     if head not in ("SELECT", "WITH", "EXPLAIN"):
         raise SupersetError("SQL Lab executes read-only SELECT, WITH, or EXPLAIN queries")
-    if DISALLOWED_SQL_RE.search(no_tail):
+    if DISALLOWED_SQL_RE.search(masked):
         raise SupersetError("Write or administrative SQL keywords are blocked in SQL Lab")
     return no_tail
 
@@ -768,17 +902,20 @@ def handle(body: dict[str, Any]) -> dict[str, Any]:
         try:
             tables_now = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
             need_sync = op == "refresh_sources" or not tables_now or (time.time() - float(meta.get("last_sync") or 0.0) > 20.0)
-            if need_sync and op in ("state", "refresh_sources"):
+            if (need_sync and op in ("state", "refresh_sources")) or (not tables_now and op in ("sql_run", "chart_data", "export_csv")):
                 synced = _sync_live_sources(conn)
                 meta["last_sync"] = time.time()
                 _write_meta(meta)
                 if op == "refresh_sources":
                     snap = _snapshot(conn, meta)
                     snap["synced"] = synced
+                    snap["ok"] = True
                     return snap
 
             if op == "state":
-                return _snapshot(conn, meta)
+                snap = _snapshot(conn, meta)
+                snap["ok"] = True
+                return snap
 
             if op == "sql_run":
                 sql = str(body.get("sql") or "")
@@ -796,10 +933,13 @@ def handle(body: dict[str, Any]) -> dict[str, Any]:
                 meta["query_history"] = hist[:40]
                 _write_meta(meta)
                 res["query_history"] = meta["query_history"][:20]
+                res["ok"] = True
                 return res
 
             if op == "chart_data":
-                return _chart_query(conn, body)
+                res = _chart_query(conn, body)
+                res["ok"] = True
+                return res
 
             if op == "chart_save":
                 raw = body.get("chart") if isinstance(body.get("chart"), dict) else body
@@ -834,13 +974,16 @@ def handle(body: dict[str, Any]) -> dict[str, Any]:
                 _write_meta(meta)
                 snap = _snapshot(conn, meta)
                 snap["saved_chart"] = chart
+                snap["ok"] = True
                 return snap
 
             if op == "chart_delete":
                 cid = str(body.get("id") or "")
                 meta["charts"] = [c for c in meta["charts"] if c.get("id") != cid]
                 _write_meta(meta)
-                return _snapshot(conn, meta)
+                snap = _snapshot(conn, meta)
+                snap["ok"] = True
+                return snap
 
             if op == "dashboard_save":
                 raw = body.get("dashboard") if isinstance(body.get("dashboard"), dict) else body
@@ -862,6 +1005,7 @@ def handle(body: dict[str, Any]) -> dict[str, Any]:
                 _write_meta(meta)
                 snap = _snapshot(conn, meta)
                 snap["saved_dashboard"] = dash
+                snap["ok"] = True
                 return snap
 
             if op == "dashboard_delete":
@@ -871,7 +1015,9 @@ def handle(body: dict[str, Any]) -> dict[str, Any]:
                 meta["dashboards"] = [d for d in meta["dashboards"] if d.get("id") != did]
                 meta["charts"] = [c for c in meta["charts"] if c.get("dashboard_id") != did]
                 _write_meta(meta)
-                return _snapshot(conn, meta)
+                snap = _snapshot(conn, meta)
+                snap["ok"] = True
+                return snap
 
             if op == "query_save":
                 qid = str(body.get("id") or "").strip() or _new_id("sq")
@@ -885,17 +1031,21 @@ def handle(body: dict[str, Any]) -> dict[str, Any]:
                 queries.insert(0, sq)
                 meta["saved_queries"] = queries[:100]
                 _write_meta(meta)
-                return _snapshot(conn, meta)
+                snap = _snapshot(conn, meta)
+                snap["ok"] = True
+                return snap
 
             if op == "query_delete":
                 qid = str(body.get("id") or "")
                 meta["saved_queries"] = [q for q in meta["saved_queries"] if q.get("id") != qid]
                 _write_meta(meta)
-                return _snapshot(conn, meta)
+                snap = _snapshot(conn, meta)
+                snap["ok"] = True
+                return snap
 
             if op == "upload_csv":
                 tname = _safe_ident(body.get("table") or body.get("name") or "", "table name")
-                if tname.startswith(("chatwoot_", "openseo_", "project_", "projects_", "assimilis_", "ai_usage", "rec_")):
+                if tname.startswith(("chatwoot_", "openseo_", "project_", "projects_", "assimilis_", "ai_usage", "rec_", "erp_", "hrms_")):
                     tname = "csv_" + tname
                 csv_text = str(body.get("csv") or "")
                 if not csv_text.strip():

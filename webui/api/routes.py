@@ -16574,6 +16574,17 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
+    if parsed.path in ("/api/world/chatwoot/sdk.js", "/sdk/chatwoot/entrypoints/sdk.mjs"):
+        sdk_js = (
+            "window.chatwootSDK = window.chatwootSDK || {\n"
+            "  run: function(cfg) {\n"
+            "    window.__ASSIMILIS_CHATWOOT_SDK__ = Object.assign({ loaded: true, at: Date.now() }, cfg || {});\n"
+            "    return window.__ASSIMILIS_CHATWOOT_SDK__;\n"
+            "  }\n"
+            "};\n"
+        )
+        return t(handler, sdk_js, content_type="application/javascript; charset=utf-8")
+
     if parsed.path in ("/superset", "/superset/", "/superset.html"):
         superset_path = (Path(__file__).parent.parent / "static" / "superset.html").resolve()
         try:
@@ -18855,6 +18866,27 @@ def handle_post(handler, parsed) -> bool:
         from api import world_studio
 
         payload, status = world_studio.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/poster":
+        # Programmatic Design & Poster Composer: SVG, PNG, and print-ready PDF posters/flyers/infographics.
+        from api import world_poster
+
+        payload, status = world_poster.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/messaging":
+        # Unified Client Texting & Outbound Messaging: approval-gated (outside_contact) SMS/WhatsApp/Email/Telegram.
+        from api import world_messaging
+
+        payload, status = world_messaging.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/report":
+        # Branded Executive PDF Reports.
+        from api import world_report
+
+        payload, status = world_report.handle(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/plugins":
@@ -36720,23 +36752,46 @@ def _handle_mcp_execute(handler, body):
         })
 
     t0 = time.time()
+    import math
+
+    # Helper to compute canonical Hermes MCP prefixed name: mcp__<sanitized_server>__<sanitized_tool>
+    def _mcp_prefixed_name(srv: str, tl: str) -> str:
+        try:
+            from tools.mcp_tool_schema import mcp_prefixed_tool_name
+            return mcp_prefixed_tool_name(srv, tl)
+        except Exception:
+            s_clean = re.sub(r"[^a-zA-Z0-9_]", "_", str(srv or "default")).strip("_") or "default"
+            t_clean = re.sub(r"[^a-zA-Z0-9_]", "_", str(tl or "")).strip("_")
+            return f"mcp__{s_clean}__{t_clean}"[:64]
 
     # 1. First attempt: dispatch via in-process tool registry if tool is registered
     try:
         from tools.registry import registry
+        from api import canvas_tools
         registered_names = set(registry.get_all_tool_names())
-        candidate_names = [tool]
+        candidate_names = []
         if server:
+            candidate_names.append(_mcp_prefixed_name(server, tool))
             candidate_names.extend([
                 f"mcp-{server}.{tool}",
                 f"{server}.{tool}",
                 f"mcp-{server}_{tool}",
             ])
+        candidate_names.append(tool)
         matched = next((name for name in candidate_names if name in registered_names), None)
         if matched:
-            from api import canvas_tools
-
-            refused = canvas_tools.refusal(matched, registry.get_toolset_for_tool(matched))
+            actual_toolset = registry.get_toolset_for_tool(matched)
+            # If called with an explicit MCP server name and the tool is also exposed by our local MCP server,
+            # treat its effective toolset as `mcp-<server>` so canvas MCP nodes can run configured MCP server tools.
+            effective_toolset = actual_toolset
+            if server and not (actual_toolset or "").startswith("mcp-"):
+                try:
+                    import mcp_server as _local_mcp
+                    if tool in _local_mcp.HANDLERS:
+                        effective_toolset = f"mcp-{server}"
+                except Exception:
+                    pass
+            refused = canvas_tools.refusal(matched, effective_toolset)
             if refused:
                 return j(handler, {
                     "status": "error",
@@ -36747,6 +36802,11 @@ def _handle_mcp_execute(handler, body):
                     "dispatched_by": "refused",
                 })
             result = registry.dispatch(matched, arguments)
+            if isinstance(result, str):
+                try:
+                    result = json.loads(result)
+                except Exception:
+                    pass
             dt = round((time.time() - t0) * 1000, 1)
             return j(handler, {
                 "status": "ok",
@@ -36759,6 +36819,45 @@ def _handle_mcp_execute(handler, body):
     except Exception as exc:
         logger.debug("Registry dispatch failed for MCP tool %s: %s", tool, exc)
 
+    # 1b. Direct in-process fallback to webui/mcp_server.py if tool is an Assimilis World / WebUI MCP tool
+    try:
+        import mcp_server as _local_mcp
+        if tool in _local_mcp.HANDLERS:
+            from api import canvas_tools
+            refused = canvas_tools.refusal(tool, f"mcp-{server or 'hermes-webui'}")
+            if refused:
+                return j(handler, {
+                    "status": "error",
+                    "error": refused,
+                    "elapsed_ms": round((time.time() - t0) * 1000, 1),
+                    "server": server or "hermes-webui",
+                    "tool": tool,
+                    "dispatched_by": "refused",
+                })
+            rpc_res = _local_mcp.handle_jsonrpc_message({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": tool, "arguments": arguments},
+            })
+            content_list = ((rpc_res or {}).get("result") or {}).get("content") or []
+            parsed_out = content_list[0].get("text") if content_list else "{}"
+            try:
+                parsed_out = json.loads(parsed_out)
+            except Exception:
+                pass
+            dt = round((time.time() - t0) * 1000, 1)
+            return j(handler, {
+                "status": "ok",
+                "result": parsed_out,
+                "elapsed_ms": dt,
+                "server": server or "hermes-webui",
+                "tool": tool,
+                "dispatched_by": "local_mcp_server",
+            })
+    except Exception as exc:
+        logger.debug("Local mcp_server dispatch skipped for %s: %s", tool, exc)
+
     # 2. Second attempt: Check configured mcp_servers for an HTTP/SSE remote endpoint
     try:
         cfg = get_config_for_profile_home(get_active_hermes_home())
@@ -36769,7 +36868,20 @@ def _handle_mcp_execute(handler, body):
 
         server_url = server_cfg.get("url") or server_cfg.get("endpoint")
         if server_url and isinstance(server_url, str):
-            custom_headers = dict(server_cfg.get("headers") or {})
+            from api import outbound_guard
+            url_refused = outbound_guard.check_url(server_url)
+            if url_refused:
+                return j(handler, {
+                    "status": "error",
+                    "error": f"Blocked MCP URL: {url_refused}",
+                    "elapsed_ms": round((time.time() - t0) * 1000, 1),
+                    "server": server,
+                    "tool": tool,
+                })
+            custom_headers = {}
+            for hk, hv in dict(server_cfg.get("headers") or {}).items():
+                expanded = re.sub(r"\$\{([A-Za-z0-9_]+)\}", lambda m: os.environ.get(m.group(1), ""), str(hv))
+                custom_headers[str(hk)] = expanded
             custom_headers["Content-Type"] = "application/json"
             custom_headers.setdefault("User-Agent", "Assimilis-MCP-Node/1.0")
 
@@ -36784,9 +36896,10 @@ def _handle_mcp_execute(handler, body):
             }).encode("utf-8")
 
             req = urllib.request.Request(server_url, data=rpc_payload, headers=custom_headers, method="POST")
-            timeout_sec = float(server_cfg.get("timeout") or 30.0)
-            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-                resp_text = resp.read().decode("utf-8", errors="replace")
+            raw_to = float(server_cfg.get("timeout") or 30.0)
+            timeout_sec = min(max(raw_to if math.isfinite(raw_to) else 30.0, 1.0), 45.0)
+            with outbound_guard.opener().open(req, timeout=timeout_sec) as resp:
+                resp_text = resp.read(2 * 1024 * 1024).decode("utf-8", errors="replace")
                 try:
                     resp_json = json.loads(resp_text)
                     result_content = resp_json.get("result") or resp_json
@@ -36804,7 +36917,7 @@ def _handle_mcp_execute(handler, body):
                 })
     except urllib.error.HTTPError as exc:
         dt = round((time.time() - t0) * 1000, 1)
-        err_body = exc.read().decode("utf-8", errors="replace")
+        err_body = exc.read(512 * 1024).decode("utf-8", errors="replace")
         return j(handler, {
             "status": "error",
             "error": f"MCP Server HTTP {exc.code}: {err_body or exc.reason}",
@@ -36816,8 +36929,21 @@ def _handle_mcp_execute(handler, body):
         dt = round((time.time() - t0) * 1000, 1)
         logger.warning("Remote MCP HTTP call error for %s: %s", tool, exc)
 
-    # 3. Third attempt: try tools.mcp_tool_handlers directly
+    # 3. Third attempt: try tools.mcp_tool_handlers directly (enforcing canvas_tools.refusal first)
     try:
+        from api import canvas_tools
+        pref_name = _mcp_prefixed_name(server or "default", tool)
+        toolset_guess = f"mcp-{server}" if server else ""
+        refused = canvas_tools.refusal(pref_name if server else tool, toolset_guess)
+        if refused:
+            return j(handler, {
+                "status": "error",
+                "error": refused,
+                "elapsed_ms": round((time.time() - t0) * 1000, 1),
+                "server": server,
+                "tool": tool,
+                "dispatched_by": "refused",
+            })
         from tools.mcp_tool_handlers import _make_tool_handler
         handler_fn = _make_tool_handler(server or "default", tool, 30.0)
         result = handler_fn(arguments)
@@ -36841,8 +36967,12 @@ def _handle_mcp_execute(handler, body):
         })
 
 
+MAX_PROXY_RESPONSE_BYTES = 2 * 1024 * 1024
+
+
 def _handle_http_proxy(handler, body):
     """Secure HTTP proxy for Assimilis Object World API nodes (avoids browser CORS restrictions)."""
+    import math
     import time
     import json
     import urllib.request
@@ -36889,12 +37019,22 @@ def _handle_http_proxy(handler, body):
                 encoded_body = raw_str.encode("utf-8")
                 headers.setdefault("Content-Type", "text/plain; charset=utf-8")
 
+    try:
+        raw_timeout = float(body.get("timeout") if body.get("timeout") is not None else 15.0)
+    except (TypeError, ValueError):
+        return j(handler, {"status": 400, "statusText": "Bad Request", "error": "Timeout must be a finite number", "elapsed_ms": 0.0}, status=400)
+    if not math.isfinite(raw_timeout) or raw_timeout <= 0:
+        return j(handler, {"status": 400, "statusText": "Bad Request", "error": "Timeout must be a positive finite number", "elapsed_ms": 0.0}, status=400)
+    timeout_sec = min(max(raw_timeout, 1.0), 45.0)
+
     t0 = time.time()
     try:
         req = urllib.request.Request(url, data=encoded_body, headers=headers, method=method)
-        timeout_sec = min(max(float(body.get("timeout") or 15.0), 1.0), 45.0)
         with outbound_guard.opener().open(req, timeout=timeout_sec) as resp:
-            resp_bytes = resp.read()
+            resp_bytes = resp.read(MAX_PROXY_RESPONSE_BYTES + 1)
+            truncated = len(resp_bytes) > MAX_PROXY_RESPONSE_BYTES
+            if truncated:
+                resp_bytes = resp_bytes[:MAX_PROXY_RESPONSE_BYTES]
             resp_text = resp_bytes.decode("utf-8", errors="replace")
             try:
                 parsed_data = json.loads(resp_text)
@@ -36908,10 +37048,11 @@ def _handle_http_proxy(handler, body):
                 "statusText": getattr(resp, "reason", "OK") or "OK",
                 "headers": resp_headers,
                 "data": parsed_data,
+                "truncated": truncated,
                 "elapsed_ms": dt,
             })
     except urllib.error.HTTPError as exc:
-        resp_text = exc.read().decode("utf-8", errors="replace")
+        resp_text = exc.read(MAX_PROXY_RESPONSE_BYTES).decode("utf-8", errors="replace")
         try:
             parsed_data = json.loads(resp_text)
         except Exception:

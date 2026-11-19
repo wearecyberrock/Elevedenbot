@@ -20,20 +20,24 @@ State: <STATE_DIR>/assimilis-promises.json (ASSIMILIS_PROMISES_DIR overrides the
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import re
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Iterator
 
 MAX_PROMISES = 300
 MAX_TEXT = 200
 MAX_SAID = 400
 DONE_KEEP_S = 86400
 _lock = threading.Lock()
+_ROOT = contextvars.ContextVar("world_promises_root", default=None)
 
 
 class PromiseError(ValueError):
@@ -42,7 +46,20 @@ class PromiseError(ValueError):
 
 # --- storage -----------------------------------------------------------------------------------------------------
 
+@contextmanager
+def at_root(path: str | Path) -> Iterator[None]:
+    """Scope promises state to an isolated tenant directory."""
+    token = _ROOT.set(Path(path))
+    try:
+        yield
+    finally:
+        _ROOT.reset(token)
+
+
 def _file() -> Path:
+    ctx = _ROOT.get()
+    if ctx is not None:
+        return Path(ctx) / "assimilis-promises.json"
     override = os.environ.get("ASSIMILIS_PROMISES_DIR")
     if override:
         return Path(override) / "assimilis-promises.json"
@@ -293,12 +310,28 @@ def handle(body: dict, now: float | None = None) -> tuple[dict, int]:
                 raw = _line(body.get("text"), MAX_TEXT)
                 if len(raw) < 2:
                     raise PromiseError("Say what to do.")
-                due, phrase = find_time(str(body.get("when") or raw), now, body.get("tz"))
-                text = _tidy(raw, phrase if not body.get("when") else "") or raw
+                when_arg = body.get("when") if body.get("when") is not None else body.get("due")
+                due = None
+                phrase = ""
+                if isinstance(when_arg, (int, float)) and when_arg > 0:
+                    due = float(when_arg)
+                elif when_arg:
+                    w_str = str(when_arg).strip()
+                    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w_str):
+                        try:
+                            dt = datetime.fromisoformat(w_str + "T09:00:00").replace(tzinfo=timezone.utc)
+                            due = dt.timestamp()
+                        except ValueError:
+                            due, phrase = find_time(w_str, now, body.get("tz"))
+                    else:
+                        due, phrase = find_time(w_str, now, body.get("tz"))
+                else:
+                    due, phrase = find_time(raw, now, body.get("tz"))
+                text = _tidy(raw, phrase if not when_arg else "") or raw
                 p = _new(text, round(due) if due else None, "added", body.get("conv"), "", now)
                 items.append(p)
                 _write(items, now)
-                return {"promise": _view(p), "promises": _listing(items)}, 200
+                return {"ok": True, "promise": _view(p), "promises": _listing(items)}, 200
             if op == "due":
                 hit = [p for p in items if not p.get("done") and p.get("due") and p["due"] <= now and not p.get("reminded")]
                 for p in hit:

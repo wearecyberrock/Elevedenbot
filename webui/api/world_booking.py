@@ -59,7 +59,11 @@ ORIGIN = re.compile(r"^https://[a-z0-9.-]{1,190}(:[0-9]{1,5})?$")
 # In embed mode, the sites the event type lets frame its page (None: not embedded). Set per request.
 _EMBED: contextvars.ContextVar = contextvars.ContextVar("booking_embed", default=None)
 
+from contextlib import contextmanager
+from typing import Iterator
+
 _lock = threading.Lock()
+_ROOT = contextvars.ContextVar("world_booking_root", default=None)
 
 
 class BookingError(Exception):
@@ -68,7 +72,20 @@ class BookingError(Exception):
 
 # --- Storage -----------------------------------------------------------------------------------------------------
 
+@contextmanager
+def at_root(path: str | Path) -> Iterator[None]:
+    """Scope booking state to an isolated tenant directory."""
+    token = _ROOT.set(Path(path))
+    try:
+        yield
+    finally:
+        _ROOT.reset(token)
+
+
 def _file() -> Path:
+    ctx = _ROOT.get()
+    if ctx is not None:
+        return Path(ctx) / "assimilis-booking.json"
     override = os.environ.get("ASSIMILIS_BOOKING_DIR")
     if override:
         return Path(override) / "assimilis-booking.json"

@@ -4018,6 +4018,60 @@
         description = `${rawMut.action === 'add_record' ? 'Adding to' : 'Changing'} "${obj.title}"`;
         break;
       }
+      case 'sell_record': {
+        const col = (obj && obj.type === 'records' && obj.collection) ? obj.collection : String(rawMut.collection || '');
+        if (!col) throw new Error('sell_record requires a collection or records object');
+        const body = {
+          op: 'sell',
+          collection: col,
+          items: Array.isArray(rawMut.items) ? rawMut.items : [],
+          sales: String(rawMut.sales || ''),
+          customer: String(rawMut.customer || ''),
+          note: String(rawMut.note || ''),
+          by: 'agent',
+        };
+        recordsApi(body).then(() => { if (obj && obj.type === 'records') recordsRefresh(obj); }).catch((e) => toast(`Sale error: ${e.message || e}`));
+        description = `Recording sale on "${col}"`;
+        break;
+      }
+      case 'adjust_record': {
+        const col = (obj && obj.type === 'records' && obj.collection) ? obj.collection : String(rawMut.collection || '');
+        if (!col) throw new Error('adjust_record requires a collection or records object');
+        const body = {
+          op: 'adjust',
+          collection: col,
+          ref: String(rawMut.ref || ''),
+          field: String(rawMut.field || 'qty'),
+          delta: Number(rawMut.delta || 0),
+          by: 'agent',
+        };
+        recordsApi(body).then(() => { if (obj && obj.type === 'records') recordsRefresh(obj); }).catch((e) => toast(`Adjust error: ${e.message || e}`));
+        description = `Adjusting "${body.ref}" (${body.field}) on "${col}"`;
+        break;
+      }
+      case 'erp_op':
+      case 'hrms_op':
+      case 'superset_op':
+      case 'chatwoot_op':
+      case 'messaging_op':
+      case 'projects_op':
+      case 'office_op':
+      case 'poster_op':
+      case 'report_op':
+      case 'booking_op': {
+        const domainKey = rawMut.action.replace(/_op$/, '');
+        const payload = Object.assign({}, rawMut.payload && typeof rawMut.payload === 'object' ? rawMut.payload : rawMut);
+        delete payload.action;
+        if (!payload.op) payload.op = 'state';
+        fetch(`../api/world/${domainKey}`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }).then((r) => r.json()).catch((e) => toast(`${domainKey}: ${e.message || e}`));
+        description = `Executing ${domainKey} (${payload.op})`;
+        break;
+      }
       case 'set_up_business': {
         const kitId = String(rawMut.kit || '');
         spawnKit(kitId, { examples: Boolean(rawMut.examples) }).catch(() => {});

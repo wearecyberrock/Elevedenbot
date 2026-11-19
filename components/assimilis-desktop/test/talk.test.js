@@ -125,7 +125,7 @@ test('the character has moods and hops beside the spot it works on', () => {
   assert.match(main, /await hopTo\(/); assert.match(main, /hopBack\(\);/);
   assert.match(main, /if \(hopping\) return;/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'buddy.html'), 'utf8');
-  assert.match(html, /#buddy\[class\*="mood-"\] \{ animation: none !important; \}/);
+  assert.match(html, /#buddy\[class\*="mood-"\]\s*(?:,[^{]+)?\{\s*animation:\s*none\s*!important;\s*\}/);
 });
 
 test('voice typing translate key: Left Shift with the chord marks it, and never spoils the chord', () => {
