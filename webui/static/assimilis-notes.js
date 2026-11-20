@@ -5054,6 +5054,12 @@
     if (obj.type === 'crew') return `[Crew "${obj.title}" (${obj.id})]:\n${crewReport(obj)}`;
     if (obj.type === 'quiz') return `[Quiz "${obj.title}" (${obj.id})]:\n${quizReport(obj)}`;
     if (obj.type === 'people') return `[People "${obj.title}" (${obj.id})]:\n${getObjectOutputData(obj, 'out') || '(no people listed)'}`;
+    if (obj.type === 'subcanvas') {
+      const inner = ensureInner(obj);
+      const names = (inner.objects || []).filter((o) => o && o.type !== 'port_in' && o.type !== 'port_out').map((o) => o.title || o.type).slice(0, 20);
+      const out = subcanvasOutput(obj, 'out');
+      return `[Sub-Canvas "${obj.title}" (${obj.id}) — Contains: ${names.join(', ') || 'empty'}]:\n${out || '(no output yet)'}`;
+    }
     return `[Object "${obj.title}" (${obj.id})]`;
   }
 
@@ -28396,7 +28402,22 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         postCustomInputs(target);
       } else if (target.type === 'app') {
         updateAppDom(target);
-      } else if (target.type === 'subcanvas' || target.type === 'port_out' || target.type === 'port_in') {
+      } else if (target.type === 'subcanvas') {
+        const inner = ensureInner(target);
+        if (inner !== state && !stateContains(inner, state) && evalDepth < SUBCANVAS_MAX_DEPTH) {
+          parentOf.set(inner, { outer: state, subId: target.id });
+          evalDepth += 1;
+          try {
+            withState(inner, () => {
+              (inner.objects || []).filter((o) => o && o.type === 'port_in').forEach((pi) => {
+                propagateDownstreamFrom(pi.id, seen);
+              });
+            });
+          } finally { evalDepth -= 1; }
+        }
+        const bodyEl = document.getElementById('body-' + target.id);
+        if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
+      } else if (target.type === 'port_out' || target.type === 'port_in') {
         const bodyEl = document.getElementById('body-' + target.id);
         if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
       }
