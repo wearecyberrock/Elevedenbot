@@ -9159,6 +9159,47 @@
     return modelCatalog;
   }
 
+  // ---- One model list for every agent (DAOP2 step 3, owner 2026-11-20): "every agent sees every model, but every
+  // model is grouped by type". /api/models/all merges Assimilis's, OpenCode's and the studio's models; each says how
+  // each kind of agent runs it (runs.hermes, runs.opencode, runs.studio). A picker opens on its agent's own type and
+  // lists every other type below; a model this agent cannot run is listed, greyed, with where it runs instead.
+  let sharedModels = null;
+  let sharedModelsPending = null;
+  function loadSharedModels(force) {
+    if (sharedModels && !force) return Promise.resolve(sharedModels);
+    if (sharedModelsPending) return sharedModelsPending;
+    sharedModelsPending = assimilisApi('/api/models/all' + (force ? '?refresh=1' : ''), undefined, 'GET')
+      .then((d) => { sharedModels = d && Array.isArray(d.models) ? d : { types: [], models: [], sources: {} }; return sharedModels; })
+      .catch(() => { sharedModels = sharedModels || { types: [], models: [], sources: {} }; return sharedModels; })
+      .finally(() => { sharedModelsPending = null; });
+    return sharedModelsPending;
+  }
+  const AGENT_WORDS = { hermes: 'chats, AI Brains and Bot HQ', opencode: 'OpenCode', studio: 'the Higgsfield studio' };
+  function sharedModelWhy(agent, m) {
+    if (m.type === 'image' || m.type === 'video') return m.runs.studio ? 'Runs in the Higgsfield studio' : 'An ' + m.type + ' model';
+    if (agent === 'studio') return 'A ' + m.type + ' model: runs in ' + (m.runs.opencode && !m.runs.hermes ? 'OpenCode' : 'chats, AI Brains and OpenCode');
+    if (agent === 'hermes' && m.runs.opencode) return 'Runs in OpenCode; Assimilis has no key for ' + m.provider + ' (Settings, Providers)';
+    if (agent === 'opencode' && m.runs.hermes) return 'OpenCode has no provider for ' + m.provider;
+    return 'Runs in ' + (m.runs.hermes ? AGENT_WORDS.hermes : m.runs.opencode ? 'OpenCode' : 'another agent');
+  }
+  // agent: 'hermes' | 'opencode' | 'studio'; kind: the agent's own type, listed first.
+  function sharedPicker(agent, kind, base) {
+    const data = sharedModels || { types: [], models: [] };
+    const types = data.types || [];
+    const typeLabel = (t) => (types.find((x) => x.id === t) || {}).label || t;
+    const order = (t) => { const i = types.findIndex((x) => x.id === t); return i < 0 ? 50 : i; };
+    const own = (t) => t === kind || (kind === 'image' && t === 'video') || (kind === 'code' && t === 'text') || (kind === 'text' && t === 'code');
+    const list = (data.models || []).map((m) => {
+      const run = m.runs && m.runs[agent];
+      return {
+        id: run || ('none:' + m.key), label: m.label, group: typeLabel(m.type) + ' · ' + m.provider,
+        rank: (own(m.type) ? 0 : 100) + order(m.type), sources: (m.sources || []).join(', '),
+        disabled: !run, why: run ? '' : sharedModelWhy(agent, m), type: m.type
+      };
+    });
+    return Object.assign({ list, typed: true, agent }, base || {});
+  }
+
   // ---- Themed model picker: a button, then a searchable menu grouped by provider (owner: the native list was
   // white with light text and hard to search). Used by conversations and Assimilis Code (OpenCode).
   const modelPickers = {};          // key -> { list: [{id,label,group}], current, extras: [{id,label,sub}], onPick }
@@ -9190,10 +9231,19 @@
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(i);
     });
-    const item = (value, label, sub, search) => `<button type="button" role="option" class="aw-mm-item${value === (picker.current || '') ? ' on' : ''}" data-v="${escHtml(value)}" data-s="${escHtml(String(search).toLowerCase())}"><span class="aw-mm-check">${value === (picker.current || '') ? svgIcon('check', 14) : ''}</span><span class="aw-mm-name">${escHtml(label)}</span>${sub ? `<span class="aw-mm-sub">${escHtml(sub)}</span>` : ''}</button>`;
+    const item = (value, label, sub, search, off) => `<button type="button" role="option" class="aw-mm-item${value === (picker.current || '') ? ' on' : ''}${off ? ' off' : ''}" data-v="${escHtml(value)}" data-s="${escHtml(String(search).toLowerCase())}"${off ? ' disabled aria-disabled="true"' : ''}><span class="aw-mm-check">${value === (picker.current || '') ? svgIcon('check', 14) : ''}</span><span class="aw-mm-name">${escHtml(label)}</span>${sub ? `<span class="aw-mm-sub">${escHtml(sub)}</span>` : ''}</button>`;
     const extras = (picker.extras || []).map((e) => item(e.id, e.label, e.sub || '', e.label + ' ' + (e.sub || ''))).join('');
-    const body = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([g, idx]) =>
-      `<div class="aw-mm-group"><div class="aw-menu-label">${escHtml(g)} <span class="aw-mm-count">${idx.length}</span></div>${idx.map((i) => { const m = picker.list[i]; return item(m.id, m.label, m.label === m.id ? '' : m.id, m.label + ' ' + m.id + ' ' + g); }).join('')}</div>`).join('');
+    const rankOf = (idx) => Math.min(...idx.map((i) => picker.list[i].rank || 0));
+    const sorted = [...groups.entries()].sort((a, b) => picker.typed ? (rankOf(a[1]) - rankOf(b[1]) || a[0].localeCompare(b[0])) : a[0].localeCompare(b[0]));
+    let otherShown = false;
+    const body = sorted.map(([g, idx]) => {
+      const divider = picker.typed && !otherShown && rankOf(idx) >= 100 ? (otherShown = true, '<div class="aw-mm-divider">Other types · every agent\'s models, listed here too</div>') : '';
+      return divider + `<div class="aw-mm-group"><div class="aw-menu-label">${escHtml(g)} <span class="aw-mm-count">${idx.length}</span></div>${idx.map((i) => {
+        const m = picker.list[i];
+        if (picker.typed) return item(m.id, m.label, m.disabled ? m.why : (m.sources ? 'From ' + m.sources : ''), m.label + ' ' + g + ' ' + (m.sources || '') + ' ' + (m.type || ''), m.disabled);
+        return item(m.id, m.label, m.label === m.id ? '' : m.id, m.label + ' ' + m.id + ' ' + g);
+      }).join('')}</div>`;
+    }).join('');
     const r = anchor.getBoundingClientRect();
     const width = Math.min(380, window.innerWidth - 16);
     const left = Math.max(8, Math.min(window.innerWidth - width - 8, r.left));
@@ -9224,7 +9274,7 @@
     });
     menu.addEventListener('click', (e) => {
       const b = e.target.closest('.aw-mm-item');
-      if (!b) return;
+      if (!b || b.disabled) return;
       closeMenus();
       picker.current = b.dataset.v;
       registerModelPicker(key, picker);
@@ -9238,12 +9288,12 @@
   async function fillModelPicker() {
     const conv = activeConversation(false);
     const cur = conv ? (conv.modelOverride || '') : '';
-    const list = await loadModelCatalog();
-    registerModelPicker('conv', {
-      list, current: cur,
+    await loadSharedModels();
+    registerModelPicker('conv', sharedPicker('hermes', 'text', {
+      current: cur,
       extras: [{ id: '', label: 'Default model', sub: 'The model set in Settings' }],
       onPick: (id) => API.setConversationModel(id)
-    });
+    }));
   }
 
   function filePreviewUrl(f) {
@@ -10693,12 +10743,19 @@
     const empty = models.length || ogShown.length || !og ? '' : `<div class="studio-picker-empty"><b>No model matches “${escHtml(String(ui.pickq || '').trim())}”</b>
       <span>The ${escHtml(noun.toLowerCase())} catalogs hold ${catalog.length + og.length} models.</span>
       <button class="o-btn" onclick="AssimilisWorld.studioPickSearch('${jsStr(obj.id)}','',true)">Clear search</button></div>`;
+    // Every agent's other models (DAOP2 step 3): listed here too, with where each one runs.
+    const others = sharedModels ? (sharedModels.models || []).filter((m) => m.type !== 'image' && m.type !== 'video'
+      && words.every((w) => `${m.label} ${m.provider} ${m.type}`.toLowerCase().includes(w))) : [];
+    const otherRows = others.length ? `<div class="studio-picker-group">Other types · ${others.length} text, code and voice models from every agent</div>`
+      + others.slice(0, 120).map((m) => `<div class="studio-model-row off" role="option" aria-disabled="true"><span class="studio-model-text"><span class="studio-model-name">${escHtml(m.label)}</span>
+        <span class="studio-model-desc">${escHtml(m.provider + ' · ' + sharedModelWhy('studio', m))}</span></span></div>`).join('') : '';
     return `<div class="studio-picker-group">${escHtml(head)}</div>${empty}${own}${models.map((m) => row(m.id, m.label, O.describeModel(m), studioHere(m.id) ? '' : 'Not on this server')).join('')}
-      ${ogHead}${ogShown.map((m) => row('ogai:' + m.id, m.name, [m.provider, m.extra.length ? `${m.extra.length} more settings` : ''].filter(Boolean).join(' · '), ogAway)).join('')}`;
+      ${ogHead}${ogShown.map((m) => row('ogai:' + m.id, m.name, [m.provider, m.extra.length ? `${m.extra.length} more settings` : ''].filter(Boolean).join(' · '), ogAway)).join('')}${otherRows}`;
   }
   function studioPickerHtml(obj, kind) {
     const ui = studioUi(obj);
     if (!ui.picker || !studioOhf()) return '';
+    if (!sharedModels) loadSharedModels().then(() => studioRedraw());
     return `<div class="studio-picker" role="dialog" aria-label="Models">
       <div class="studio-picker-head"><input class="o-input" id="studio-pickq-${escHtml(obj.id)}" value="${escHtml(ui.pickq || '')}" placeholder="Search models" aria-label="Search models"
         oninput="AssimilisWorld.studioPickSearch('${jsStr(obj.id)}',this.value)" onkeydown="if(event.key==='Escape'){event.stopPropagation();AssimilisWorld.studioPicker('${jsStr(obj.id)}',false)}">
@@ -17638,12 +17695,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
     (providers && providers.providers || []).forEach((p) => Object.values(p.models || {}).forEach((m) => models.push({ id: p.id + '/' + m.id, label: m.name || m.id, group: p.name || p.id })));
     const noModel = providers && !models.length;
     const am = rt.assimilisModel;
-    const picker = {
-      list: models, current: obj.ocModel || '',
+    // Every agent's models (DAOP2 step 3): OpenCode's own, and Assimilis's (their key is shared with OpenCode on pick).
+    if (!sharedModels) loadSharedModels().then(() => ocRender(obj));
+    const connected = new Set(models.map((m) => m.id));
+    const picker = sharedPicker('opencode', 'code', {
+      current: obj.ocModel || '',
       extras: [{ id: '', label: 'OpenCode default', sub: "OpenCode's own default model" },
                { id: '@assimilis', label: 'Same as Assimilis chat', sub: am ? (am.opencode || am.model || 'Follows Assimilis chat') : 'Follows the model Assimilis chat uses' }],
-      onPick: (v) => API.ocSetModel(obj.id, v)
-    };
+      onPick: (v) => (v && v !== '@assimilis' && !connected.has(v) ? API.ocShareKeys(obj.id) : Promise.resolve()).then(() => API.ocSetModel(obj.id, v))
+    });
+    if (!picker.list.length) picker.list = models;
     const modelsPanel = rt.showModels ? `<div class="oc-models">
         <div><strong>Models for OpenCode</strong><span class="o-muted"> · assimilated: it can use the providers and model Assimilis uses.</span></div>
         <div class="oc-models-row">
@@ -17659,7 +17720,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
             ${sessions.slice(0, 60).map((x) => `<option value="${escHtml(x.id)}"${x.id === obj.ocSession ? ' selected' : ''}>${escHtml(x.title || x.id)}</option>`).join('')}
           </select>
           <button class="o-btn" onclick="AssimilisWorld.ocNewSession('${jsStr(obj.id)}')">${svgIcon('plus', 13)}New</button>
-          ${models.length ? modelButtonHtml('oc-' + obj.id, picker, 'oc-model') : ''}
+          ${picker.list.length ? modelButtonHtml('oc-' + obj.id, picker, 'oc-model') : ''}
           <button class="o-btn${rt.showModels ? ' on' : ''}" onclick="AssimilisWorld.ocToggleModels('${jsStr(obj.id)}')" title="Assimilis keys, default model">Models</button>
           <span class="aw-spacer"></span>
           <button class="o-btn" onclick="AssimilisWorld.ocOpenFull()" title="Open OpenCode's full app (sessions, terminal, everything) in a new tab, owner only">Full OpenCode ↗</button>
@@ -18748,14 +18809,6 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const curModel = selBot.model && selBot.model !== 'assimilis-hermes'
         ? selBot.model
         : ((pref && pref.model) || 'assimilis-hermes');
-      const curProv = selBot.provider || 'hermes';
-      const provLabels = {
-        hermes: 'Assimilis Hermes',
-        anthropic: 'Anthropic Claude',
-        openai: 'OpenAI',
-        openrouter: 'OpenRouter',
-        xai: 'xAI Grok'
-      };
       const engineHtml = `<section>
         <div class="section-label section-label--row">
           <span>Engine</span>
@@ -18763,23 +18816,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
         </div>
         <div class="panel-card">
           <div class="panel-row panel-row--setting">
-            <span>Provider</span>
-            <div class="mini-select mini-select--native engine__select">
-              <span>${escHtml(provLabels[curProv] || curProv)}</span>
-              ${aaioIconHtml('chevronDown', 12)}
-              <select onchange="AssimilisWorld.aaioSetBotEngine('${jsStr(obj.id)}','${jsStr(selBot.id)}',this.value,null)">
-                <option value="hermes"${curProv === 'hermes' ? ' selected' : ''}>Assimilis Hermes</option>
-                <option value="anthropic"${curProv === 'anthropic' ? ' selected' : ''}>Anthropic Claude</option>
-                <option value="openai"${curProv === 'openai' ? ' selected' : ''}>OpenAI</option>
-                <option value="openrouter"${curProv === 'openrouter' ? ' selected' : ''}>OpenRouter</option>
-                <option value="xai"${curProv === 'xai' ? ' selected' : ''}>xAI Grok</option>
-              </select>
-            </div>
-          </div>
-          <div class="panel-row panel-row--setting">
             <span>Model</span>
-            <input class="engine__model" value="${escHtml(curModel)}" placeholder="Model ID"
-              onchange="AssimilisWorld.aaioSetBotEngine('${jsStr(obj.id)}','${jsStr(selBot.id)}',null,this.value)">
+            ${aaioBotModelButtonHtml(obj, selBot, curModel)}
           </div>
           <div class="engine__meta">
             <span class="engine__state is-ready"><i></i><span>Hermes · profile ${escHtml(selBot.id)} · ready</span></span>
@@ -19482,6 +19520,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // DAOP2 step 2 (owner, 2026-11-20): every Bot HQ is its own instance; its team lives on the server
   // (/api/world/bothq, keyed by the object's id; the navbar tab is "tab"). The canvas copy (obj.aaioTeam) is only a
   // cache. Views of one instance tell each other "it changed" and read it back, so none overwrites another.
+  // A bot picks its model from every agent's models, grouped by type (DAOP2 step 3); bots run on Hermes.
+  function aaioBotModelButtonHtml(obj, bot, curModel) {
+    if (!sharedModels) { loadSharedModels().then(() => aaioRender(obj, true)); }
+    return modelButtonHtml('aaio-' + obj.id + '-' + bot.id, sharedPicker('hermes', 'text', {
+      current: curModel && curModel !== 'assimilis-hermes' ? curModel : '',
+      extras: [{ id: '', label: 'Assimilis default', sub: 'The model set in Settings' }],
+      onPick: (v) => API.aaioSetBotEngine(obj.id, bot.id, 'hermes', v || 'assimilis-hermes')
+    }), 'aaio-model');
+  }
+
   let aaioBroadcastChan = null;
   const AAIO_VIEW_ID = Math.random().toString(36).slice(2);
   const aaioSync = new Map();                 // objId -> { rev, saved, timer, saving, loaded }
@@ -27792,6 +27840,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   // ---- 8.1 AI Brain (Real Assimilis Chat) ----
+  // Every AI Brain picks its own model from every agent's models (DAOP2 step 3); it is sent with each message.
+  function aiModelButtonHtml(obj) {
+    if (!sharedModels) { loadSharedModels().then(() => refreshObjectBody(obj.id)); return ''; }
+    return modelButtonHtml('ai-' + obj.id, sharedPicker('hermes', 'text', {
+      current: obj.modelOverride || '',
+      extras: [{ id: '', label: 'Default model', sub: 'The model set in Settings' }],
+      onPick: (id) => API.setAiModel(obj.id, id)
+    }), 'ai-model');
+  }
+
   function buildAiBodyHtml(obj) {
     const upstream = getUpstreamObjects(obj.id);
     const chips = upstream.length
@@ -27803,6 +27861,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <div class="o-toolbar">
         <span class="o-chip" id="ai-sess-${obj.id}" title="Session ID">${obj.sessionId ? '<span class="o-live"></span>' + escHtml(obj.sessionId.slice(0, 14)) : 'Assimilis Agent'}</span>
         ${modelTag ? `<span class="o-chip" id="ai-model-${obj.id}" title="Active model">${escHtml(modelTag)}</span>` : `<span class="o-chip" id="ai-model-${obj.id}" style="display:none"></span>`}
+        ${aiModelButtonHtml(obj)}
         <div class="aw-spacer"></div>
         <button class="o-btn" onclick="AssimilisWorld.newAiSession('${jsStr(obj.id)}')" title="Start Fresh Assimilis Chat Session">＋ New Chat</button>
         <button class="o-btn" onclick="AssimilisWorld.openInMainChat('${jsStr(obj.id)}')" title="Open this conversation in main Assimilis Chat">↗ Main Chat</button>
@@ -30539,7 +30598,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       try {
         await assimilisApi('/api/default-model', { model: sel.value, provider: (opt && opt.dataset.provider) || undefined });
         if (settingsModels) settingsModels.current = sel.value;
-        modelCatalog = null;
+        modelCatalog = null; sharedModels = null;
         toast('Default model saved');
       } catch (e) {
         toast('Could not save the model: ' + (e.message || String(e)));
@@ -30679,7 +30738,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (!model) { toast('Type the model name first, e.g. llama3.1:8b'); return; }
       try {
         await assimilisApi('/api/providers/self-hosted', { provider: kind, base_url, model, activate: !!use });
-        settingsModels = null; modelCatalog = null; settingsProviders = null;
+        settingsModels = null; modelCatalog = null; sharedModels = null; settingsProviders = null;
         toast(use ? `Now using ${model} on ${kind === 'ollama' ? 'Ollama' : 'LM Studio'}` : `Added ${model}. Pick it as the default or as a backup.`);
         renderSettings();
       } catch (e) { toast(friendlyModelError(e.message || String(e), 'the local model')); }
@@ -30693,7 +30752,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       try {
         const res = await assimilisApi('/api/providers', { provider, api_key: key });
         if (res && res.ok === false) throw new Error(res.error || 'not saved');
-        settingsModels = null; modelCatalog = null;
+        settingsModels = null; modelCatalog = null; sharedModels = null;
         await loadSettingsExtras(true);
         renderSettings();
         toast('Key saved for ' + provider);
@@ -30706,7 +30765,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (!window.confirm('Remove the saved key for ' + provider + '?')) return;
       try {
         await assimilisApi('/api/providers/delete', { provider });
-        settingsModels = null; modelCatalog = null;
+        settingsModels = null; modelCatalog = null; sharedModels = null;
         await loadSettingsExtras(true);
         renderSettings();
         toast('Key removed');
@@ -34061,6 +34120,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     setPortSample(id, value) { const o = getObject(id); if (!o) return; o.sample = String(value || '').slice(0, 20000); saveWorld(); propagateDownstreamFrom(id); },
     setConversationModel(id) { const c = activeConversation(true); c.modelOverride = String(id || ''); saveWorld(); },
+    setAiModel(objId, id) { const o = getObject(objId); if (!o) return; o.modelOverride = String(id || ''); saveWorld(); },
     togglePinConversation() {
       const c = activeConversation(false);
       if (!c) return;

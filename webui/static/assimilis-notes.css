@@ -5282,3 +5282,12 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 :root[data-solo] .obj.maximized .obj-max-badge,
 :root[data-solo] .obj.maximized .obj-head-btn-restore,
 :root[data-solo] .obj.maximized .obj-head-btn-side { display: none !important; }
+
+/* ---------------- One model list for every agent (DAOP2 step 3) ----------------
+   Models this agent cannot run are still listed, greyed, with where they run. */
+.aw-model-menu .aw-mm-item.off { cursor: default; color: var(--muted); }
+.aw-model-menu .aw-mm-item.off:hover { background: transparent; }
+.aw-model-menu .aw-mm-item.off .aw-mm-sub { color: var(--dim); }
+.aw-model-menu .aw-mm-divider { margin: 8px 8px 2px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85em; font-weight: 600; }
+.studio-model-row.off { cursor: default; opacity: 0.62; }
+.studio-model-row.off:hover { border-color: transparent; background: transparent; }

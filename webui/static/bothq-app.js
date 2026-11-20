@@ -518,6 +518,44 @@
     } catch (_) {}
   }
 
+  // One model list for every agent (DAOP2 step 3): every bot picks from every agent's models, grouped by type.
+  // A bot runs on Hermes, so a model it can run has runs.hermes; the others are listed, greyed, with where they run.
+  let sharedModels = null;
+  async function loadSharedModels() {
+    try {
+      const d = await hermesApi('/api/models/all', undefined, 'GET');
+      sharedModels = d && Array.isArray(d.models) ? d : { types: [], models: [] };
+    } catch (_) { sharedModels = { types: [], models: [] }; }
+    render();
+  }
+  function sharedModelLabel(id) {
+    if (!id || id === 'assimilis-hermes') return 'Assimilis default';
+    const m = sharedModels && sharedModels.models.find((x) => x.runs && x.runs.hermes === id);
+    return m ? m.label : id;
+  }
+  function sharedModelOptions(cur) {
+    const current = cur && cur !== 'assimilis-hermes' ? cur : '';
+    if (!sharedModels) return `<option value="${escHtml(current || 'assimilis-hermes')}" selected>${escHtml(sharedModelLabel(current))}</option>`;
+    const types = sharedModels.types || [];
+    const rank = (t) => (t === 'text' || t === 'code' ? 0 : 100) + Math.max(0, types.findIndex((x) => x.id === t));
+    const groups = new Map();
+    sharedModels.models.slice().sort((a, b) => rank(a.type) - rank(b.type)).forEach((m) => {
+      const g = ((types.find((x) => x.id === m.type) || {}).label || m.type) + ' · ' + m.provider;
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(m);
+    });
+    let html = `<option value="assimilis-hermes"${current ? '' : ' selected'}>Assimilis default (the model set in Settings)</option>`;
+    if (current && !sharedModels.models.some((m) => m.runs && m.runs.hermes === current)) html += `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>`;
+    groups.forEach((list, g) => {
+      html += `<optgroup label="${escHtml(g)}">` + list.map((m) => {
+        const run = m.runs && m.runs.hermes;
+        return run ? `<option value="${escHtml(run)}"${run === current ? ' selected' : ''}>${escHtml(m.label)} · ${escHtml((m.sources || []).join(', '))}</option>`
+          : `<option disabled>${escHtml(m.label)} (${escHtml(m.type === 'image' || m.type === 'video' ? 'runs in the Higgsfield studio' : 'runs in OpenCode')})</option>`;
+      }).join('') + '</optgroup>';
+    });
+    return html;
+  }
+
   function loadInitialState() {
     team = normalizeTeamState(null);          // drawn until the server answers
   }
@@ -1173,8 +1211,6 @@
     if (tab === 'activity') {
       const routines = Array.isArray(selBot.routines) ? selBot.routines : [];
       const curModel = selBot.model || 'assimilis-hermes';
-      const curProv = selBot.provider || 'hermes';
-      const provLabels = { hermes: 'Assimilis Hermes', anthropic: 'Anthropic Claude', openai: 'OpenAI', openrouter: 'OpenRouter', xai: 'xAI Grok' };
       const modeLabels = { swarm: 'Swarm (Manager → Check → Fix)', handoff: 'Sequential Handoff', parallel: 'Parallel + Synthesis' };
       const vcfg = selBot.voice || { voice: 'ara', speed: 1.0, language: 'en' };
 
@@ -1253,22 +1289,12 @@
         <div class="section-label section-label--row"><span>Engine</span><span class="panel-row__meta">Hermes Backend</span></div>
         <div class="panel-card">
           <div class="panel-row panel-row--setting">
-            <span>Provider</span>
-            <div class="mini-select mini-select--native engine__select">
-              <span>${escHtml(provLabels[curProv] || curProv)}</span>
-              ${iconHtml('chevronDown', 12)}
-              <select onchange="BotHQApp.setBotEngine('${jsStr(selBot.id)}',this.value,null)">
-                <option value="hermes"${curProv === 'hermes' ? ' selected' : ''}>Assimilis Hermes</option>
-                <option value="anthropic"${curProv === 'anthropic' ? ' selected' : ''}>Anthropic Claude</option>
-                <option value="openai"${curProv === 'openai' ? ' selected' : ''}>OpenAI</option>
-                <option value="openrouter"${curProv === 'openrouter' ? ' selected' : ''}>OpenRouter</option>
-                <option value="xai"${curProv === 'xai' ? ' selected' : ''}>xAI Grok</option>
-              </select>
-            </div>
-          </div>
-          <div class="panel-row panel-row--setting">
             <span>Model</span>
-            <input type="text" class="engine__model" value="${escHtml(curModel)}" onchange="BotHQApp.setBotEngine('${jsStr(selBot.id)}',null,this.value)">
+            <div class="mini-select mini-select--native engine__select">
+              <span>${escHtml(sharedModelLabel(curModel))}</span>
+              ${iconHtml('chevronDown', 12)}
+              <select aria-label="Model for ${escHtml(selBot.name)}" onchange="BotHQApp.setBotEngine('${jsStr(selBot.id)}','hermes',this.value)">${sharedModelOptions(curModel)}</select>
+            </div>
           </div>
         </div>
       </section>
@@ -2067,6 +2093,7 @@
     loadInitialState();
     render();
     loadFromServer();
+    loadSharedModels();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

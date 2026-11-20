@@ -17133,6 +17133,13 @@ def handle_get(handler, parsed) -> bool:
         j(handler, current_model_routing())
         return True
 
+    if parsed.path == "/api/models/all":
+        # One model list for every agent, grouped by type (DAOP2 step 3): api/model_catalog.py.
+        from api import model_catalog
+
+        force = parse_qs(parsed.query or "").get("refresh", [""])[0] == "1"
+        return j(handler, model_catalog.catalog(force=force))
+
     if parsed.path == "/api/models":
         # Profile-scoping for non-default profiles (#3957) is handled INSIDE
         # get_available_models() — it binds the active profile's env + TLS on

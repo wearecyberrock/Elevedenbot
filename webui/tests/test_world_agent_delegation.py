@@ -102,6 +102,11 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     const summarizeObjectForAi = (o) => o.title;
     const svgIcon = (n) => '<svg data-i="' + n + '"></svg>';
     const renderMarkdownSafe = (s) => '<p>' + escHtml(s) + '</p>';
+    // The shared model list (DAOP2 step 3) lives outside this section.
+    let sharedModels = {{ types: [], models: [] }};
+    const loadSharedModels = () => Promise.resolve(sharedModels);
+    const sharedPicker = (agent, kind, base) => Object.assign({{ list: [], typed: true, agent }}, base);
+    const modelButtonHtml = (key) => '<button class="aw-model-btn" id="mp-' + key + '"></button>';
     const APP_SPECS = {{
       'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room (Bot HQ, MIT)' }},
       opencode: {{ name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)' }},
