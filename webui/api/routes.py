@@ -18763,6 +18763,13 @@ def handle_post(handler, parsed) -> bool:
         logger.info("update check completed")
         return j(handler, payload)
 
+    if parsed.path == "/api/world/bothq":
+        # Bot HQ teams, one per instance (the navbar tab, each Bot HQ on a canvas): webui/api/world_bothq.py.
+        from api import world_bothq
+
+        payload, status = world_bothq.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/memory":
         # MPU memory stores (Assimilis World): add, search, forget, pin, stats.
         from api import world_memory

@@ -242,6 +242,7 @@
     if (!res.ok) {
       const err = new Error((data && (data.error || data.message)) || ('HTTP ' + res.status));
       err.status = res.status;
+      err.data = data;
       throw err;
     }
     return data;
@@ -318,9 +319,8 @@
         if (!raw) continue;
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.objects)) {
-          const obj = requestedObjId
-            ? parsed.objects.find((o) => o && o.id === requestedObjId)
-            : parsed.objects.find((o) => o && o.type === 'app' && o.appId === 'all-agents-in-one');
+          // Only the object this view was opened for: the navbar tab never reads a canvas's Bot HQ.
+          const obj = requestedObjId ? parsed.objects.find((o) => o && o.id === requestedObjId) : null;
           if (obj) return { storageKey: key, worldState: parsed, obj };
         }
       }
@@ -475,68 +475,107 @@
     try { chan = new BroadcastChannel('assimilis-aaio'); } catch (_) {}
   }
 
-  function loadInitialState() {
-    const host = findHostWorld();
-    if (host && typeof host.aaioGetObjState === 'function') {
-      const snap = host.aaioGetObjState(requestedObjId);
-      if (snap && snap.aaioTeam) {
-        activeObjId = snap.objId || activeObjId;
-        activeTitle = snap.title || activeTitle;
-        upstreamList = snap.upstream || [];
-        downstreamList = snap.downstream || [];
-        team = normalizeTeamState(snap.aaioTeam);
-        return;
+  // DAOP2 step 2 (owner, 2026-11-20): every Bot HQ is its own instance, and its team lives on the server
+  // (/api/world/bothq). The navbar tab is instance "tab"; a Bot HQ on a canvas is its object's id. Views of the same
+  // instance only tell each other "it changed" (BroadcastChannel 'assimilis-aaio', {type:'aaio-updated'}) and read it
+  // back from the server, so no view ever overwrites another with a stale copy, and nothing here writes the canvas.
+  const INSTANCE_ID = requestedObjId || 'tab';
+  const VIEW_ID = Math.random().toString(36).slice(2);
+  let teamRev = 0;
+  let lastSavedJson = '';
+  let saveTimer = null;
+  let saving = false;
+  let loaded = false;                         // nothing is saved before this view has read the server copy
+
+  // What this browser already had for the instance, read once to seed its first server copy (never written back).
+  function seedTeam() {
+    if (requestedObjId) {
+      const found = readCanvasSnapshotFromStorage();
+      if (found && found.obj) {
+        activeTitle = found.obj.title || activeTitle;
+        return found.obj.aaioTeam || null;
       }
-    }
-    const found = readCanvasSnapshotFromStorage();
-    if (found && found.obj) {
-      activeObjId = found.obj.id || activeObjId;
-      activeTitle = found.obj.title || activeTitle;
-      team = normalizeTeamState(found.obj.aaioTeam);
-      return;
+      return null;
     }
     try {
       const raw = localStorage.getItem(STANDALONE_STORAGE_KEY);
-      if (raw) {
-        team = normalizeTeamState(JSON.parse(raw));
-        return;
-      }
+      if (raw) return JSON.parse(raw);
     } catch (_) {}
-    team = normalizeTeamState(null);
+    return null;
   }
 
-  function persistAndSync(skipBroadcast) {
+  // The wires of a canvas Bot HQ (read only, for the details panel), when its World opened this view.
+  function readWiring() {
+    const host = findHostWorld();
+    if (!requestedObjId || !host || typeof host.aaioGetObjState !== 'function') return;
+    try {
+      const snap = host.aaioGetObjState(requestedObjId);
+      if (snap) {
+        activeTitle = snap.title || activeTitle;
+        upstreamList = snap.upstream || [];
+        downstreamList = snap.downstream || [];
+      }
+    } catch (_) {}
+  }
+
+  function loadInitialState() {
+    team = normalizeTeamState(null);          // drawn until the server answers
+  }
+
+  async function loadFromServer() {
+    readWiring();
+    try {
+      const r = await hermesApi('/api/world/bothq', { op: 'get', id: INSTANCE_ID });
+      loaded = true;
+      if (r && r.team) {
+        team = normalizeTeamState(r.team);
+        teamRev = r.rev || 0;
+        lastSavedJson = JSON.stringify(team);
+      } else {
+        team = normalizeTeamState(seedTeam());
+        teamRev = 0;
+        await saveNow();
+      }
+    } catch (e) {
+      showToast('Bot HQ could not load this team from the server: ' + (e.message || e));
+    }
+    render();
+  }
+
+  function persistAndSync() {
     try {
       localStorage.setItem('bothq-theme', team.theme || 'dark');
     } catch (_) {}
-    const host = findHostWorld();
-    if (host && typeof host.aaioApplyTeamState === 'function' && activeObjId) {
-      try { host.aaioApplyTeamState(activeObjId, team, true); } catch (_) {}
-    } else {
-      const found = readCanvasSnapshotFromStorage();
-      if (found && found.obj && found.worldState) {
-        try {
-          found.obj.aaioTeam = JSON.parse(JSON.stringify(team));
-          found.worldState.savedAt = Date.now();
-          localStorage.setItem(found.storageKey, JSON.stringify(found.worldState));
-        } catch (_) {}
-      } else {
-        try {
-          localStorage.setItem(STANDALONE_STORAGE_KEY, JSON.stringify(team));
-        } catch (_) {}
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+
+  async function saveNow() {
+    if (!team || !loaded) return;
+    const json = JSON.stringify(team);
+    if (json === lastSavedJson) return;
+    if (saving) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); return; }
+    saving = true;
+    try {
+      const r = await hermesApi('/api/world/bothq', { op: 'put', id: INSTANCE_ID, team: JSON.parse(json), rev: teamRev });
+      teamRev = r.rev;
+      lastSavedJson = json;
+      if (chan) {
+        try { chan.postMessage({ type: 'aaio-updated', id: INSTANCE_ID, rev: teamRev, view: VIEW_ID }); } catch (_) {}
       }
-    }
-    if (!skipBroadcast && chan && activeObjId) {
-      try {
-        chan.postMessage({
-          type: 'aaio-state-sync',
-          source: 'bothq',
-          objId: activeObjId,
-          title: activeTitle,
-          aaioTeam: JSON.parse(JSON.stringify(team)),
-          ts: Date.now()
-        });
-      } catch (_) {}
+    } catch (e) {
+      if (e.status === 409 && e.data && e.data.team) {
+        // Another view of this instance saved first: show its team (this view's unsaved change is dropped).
+        team = normalizeTeamState(e.data.team);
+        teamRev = e.data.rev || teamRev;
+        lastSavedJson = JSON.stringify(team);
+        render();
+        showToast('This team was changed in another window; showing the latest.');
+      } else {
+        showToast('Not saved: ' + (e.message || e));
+      }
+    } finally {
+      saving = false;
     }
   }
 
@@ -2008,24 +2047,26 @@
   });
 
   if (chan) {
-    chan.addEventListener('message', (ev) => {
+    chan.addEventListener('message', async (ev) => {
       const msg = ev && ev.data;
-      if (!msg || msg.source === 'bothq' || msg.type !== 'aaio-state-sync' || !msg.aaioTeam) return;
-      if (activeObjId && msg.objId && msg.objId !== activeObjId) return;
-      if (!activeObjId && msg.objId) activeObjId = msg.objId;
-      if (Array.isArray(msg.upstream)) upstreamList = msg.upstream;
-      if (Array.isArray(msg.downstream)) downstreamList = msg.downstream;
-      team = normalizeTeamState(msg.aaioTeam);
-      render();
+      // Only news about this instance, from another view, newer than what this view has.
+      if (!msg || msg.type !== 'aaio-updated' || msg.id !== INSTANCE_ID || msg.view === VIEW_ID || !(msg.rev > teamRev)) return;
+      try {
+        const r = await hermesApi('/api/world/bothq', { op: 'get', id: INSTANCE_ID });
+        if (r && r.team && r.rev > teamRev) {
+          team = normalizeTeamState(r.team);
+          teamRev = r.rev;
+          lastSavedJson = JSON.stringify(team);
+          render();
+        }
+      } catch (_) {}
     });
   }
 
   function boot() {
     loadInitialState();
     render();
-    if (chan) {
-      try { chan.postMessage({ type: 'aaio-request-state', source: 'bothq', objId: activeObjId || '' }); } catch (_) {}
-    }
+    loadFromServer();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

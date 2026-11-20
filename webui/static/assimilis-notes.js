@@ -10550,7 +10550,7 @@
   function pluginMenuHtml() {
     const list = ((plugCat && plugCat.plugins) || []).filter((p) => pluginAllowed(p.id));
     if (!plugCat) return '<div class="o-muted aw-menu-note">Loading the plugins…</div>';
-    return list.map((p) => `<button onclick="AssimilisWorld.spawnPlugin('${jsStr(p.id)}')"><span class="ico">${svgIcon(p.glyph, 16)}</span><div><strong>${escHtml(p.name)}</strong><span class="sub">${escHtml(p.tagline)}${p.replaces ? ' · replaces ' + escHtml(p.replaces) : ''}</span></div></button>`).join('')
+    return list.map((p) => `<button onclick="AssimilisWorld.addPlugin('${jsStr(p.id)}')"><span class="ico">${svgIcon(p.glyph, 16)}</span><div><strong>${escHtml(p.name)}</strong><span class="sub">${escHtml(p.tagline)}${p.replaces ? ' · replaces ' + escHtml(p.replaces) : ''}</span></div></button>`).join('')
       || '<div class="o-muted aw-menu-note">Your role has no plugins yet. Ask the owner.</div>';
   }
   async function pluginRefresh(obj, force) {
@@ -17630,7 +17630,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function buildCodeAgentHtml(obj) {
     const rt = ocRt(obj);
     if (!rt.loaded) { rt.loaded = true; setTimeout(() => ocLoad(obj, true), 0); }   // first time it is drawn
-    const sessions = rt.sessions || [];
+    // Every OpenCode object is its own instance (DAOP2): it lists only the sessions it started or opened.
+    const own = new Set(ocOwnSessions(obj));
+    const sessions = (rt.sessions || []).filter((x) => own.has(x.id));
     const providers = rt.providers;
     const models = [];
     (providers && providers.providers || []).forEach((p) => Object.values(p.models || {}).forEach((m) => models.push({ id: p.id + '/' + m.id, label: m.name || m.id, group: p.name || p.id })));
@@ -17698,6 +17700,17 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (rt.assimilisModel && !fresh) return rt.assimilisModel;
     try { rt.assimilisModel = await assimilisApi('/api/opencode/assimilis-model', {}); } catch (_) { rt.assimilisModel = null; }
     return rt.assimilisModel;
+  }
+
+  function ocOwnSessions(obj) {
+    if (!Array.isArray(obj.ocSessions)) obj.ocSessions = obj.ocSession ? [obj.ocSession] : [];
+    return obj.ocSessions;
+  }
+  function ocAdopt(obj, sid) {
+    if (!sid) return;
+    const list = ocOwnSessions(obj);
+    if (!list.includes(sid)) list.unshift(sid);
+    if (list.length > 200) list.length = 200;
   }
 
   async function ocLoad(obj, withLists) {
@@ -19466,19 +19479,102 @@ Combine it into one answer for the owner: what the team found, the one decision 
     </div>`;
   }
 
+  // DAOP2 step 2 (owner, 2026-11-20): every Bot HQ is its own instance; its team lives on the server
+  // (/api/world/bothq, keyed by the object's id; the navbar tab is "tab"). The canvas copy (obj.aaioTeam) is only a
+  // cache. Views of one instance tell each other "it changed" and read it back, so none overwrites another.
   let aaioBroadcastChan = null;
-  function aaioBroadcastState(obj) {
-    if (!obj || typeof BroadcastChannel !== 'function') return;
+  const AAIO_VIEW_ID = Math.random().toString(36).slice(2);
+  const aaioSync = new Map();                 // objId -> { rev, saved, timer, saving, loaded }
+  function aaioChan() {
+    if (!aaioBroadcastChan && typeof BroadcastChannel === 'function') {
+      try { aaioBroadcastChan = new BroadcastChannel('assimilis-aaio'); } catch (_) {}
+    }
+    return aaioBroadcastChan;
+  }
+  function aaioSyncOf(id) {
+    if (!aaioSync.has(id)) aaioSync.set(id, { rev: 0, saved: '', timer: null, saving: false, loaded: false });
+    return aaioSync.get(id);
+  }
+  // First draw of a Bot HQ: the server copy wins; a Bot HQ the server has never seen saves what it has.
+  async function aaioEnsureLoaded(obj) {
+    const st = aaioSyncOf(obj.id);
+    if (st.loaded || st.loading) return;
+    st.loading = true;
     try {
-      if (!aaioBroadcastChan) aaioBroadcastChan = new BroadcastChannel('assimilis-aaio');
-      aaioBroadcastChan.postMessage({
-        type: 'aaio-state-sync',
-        source: 'canvas',
-        objId: obj.id,
-        title: obj.title || 'All Agents in One · assimilated',
-        aaioTeam: aaioTeamState(obj),
-        ts: Date.now()
-      });
+      const r = await assimilisApi('/api/world/bothq', { op: 'get', id: obj.id });
+      st.loaded = true;
+      if (r && r.team) {
+        st.rev = r.rev || 0;
+        st.saved = JSON.stringify(r.team);
+        if (JSON.stringify(obj.aaioTeam || null) !== st.saved) {
+          obj.aaioTeam = JSON.parse(st.saved);
+          aaioTeamState(obj);
+          aaioRender(obj, true);
+          saveWorld();
+        }
+      } else {
+        aaioBroadcastState(obj);
+      }
+    } catch (_) {
+      // Offline or an older server: the canvas copy keeps working; it is saved when the server answers again.
+    } finally {
+      st.loading = false;
+    }
+  }
+  // Save this Bot HQ's team (debounced), then tell the other views of the same instance.
+  function aaioBroadcastState(obj) {
+    if (!obj) return;
+    const st = aaioSyncOf(obj.id);
+    if (!st.loaded) { aaioEnsureLoaded(obj); return; }
+    clearTimeout(st.timer);
+    st.timer = setTimeout(() => aaioSaveNow(obj.id), 400);
+  }
+  async function aaioSaveNow(objId) {
+    const obj = getObject(objId);
+    const st = aaioSyncOf(objId);
+    if (!obj || !st.loaded) return;
+    const json = JSON.stringify(aaioTeamState(obj));
+    if (json === st.saved) return;
+    if (st.saving) { clearTimeout(st.timer); st.timer = setTimeout(() => aaioSaveNow(objId), 300); return; }
+    st.saving = true;
+    try {
+      const r = await assimilisApi('/api/world/bothq', { op: 'put', id: objId, team: JSON.parse(json), rev: st.rev });
+      st.rev = r.rev;
+      st.saved = json;
+      const ch = aaioChan();
+      if (ch) { try { ch.postMessage({ type: 'aaio-updated', id: objId, rev: st.rev, view: AAIO_VIEW_ID }); } catch (_) {} }
+    } catch (e) {
+      const data = e && e.data;
+      if (data && data.team) {              // another view saved first: take its team
+        st.rev = data.rev || st.rev;
+        st.saved = JSON.stringify(data.team);
+        obj.aaioTeam = JSON.parse(st.saved);
+        aaioTeamState(obj);
+        aaioRender(obj, true);
+        saveWorld();
+      }
+    } finally {
+      st.saving = false;
+    }
+  }
+  // Another view changed a Bot HQ on this canvas: read it back.
+  async function aaioOnUpdated(msg) {
+    if (!msg || msg.type !== 'aaio-updated' || msg.view === AAIO_VIEW_ID) return;
+    const obj = getObject(msg.id);
+    if (!obj || obj.type !== 'app' || obj.appId !== 'all-agents-in-one') return;
+    const st = aaioSyncOf(obj.id);
+    if (!(msg.rev > st.rev)) return;
+    try {
+      const r = await assimilisApi('/api/world/bothq', { op: 'get', id: obj.id });
+      if (r && r.team && r.rev > st.rev) {
+        st.rev = r.rev;
+        st.loaded = true;
+        st.saved = JSON.stringify(r.team);
+        obj.aaioTeam = JSON.parse(st.saved);
+        aaioTeamState(obj);
+        aaioRender(obj, true);
+        saveWorld();
+      }
     } catch (_) {}
   }
 
@@ -24144,6 +24240,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
     requestInkRender(); requestWireRender();
   }
 
+  // Every object is its own instance (DAOP2, owner 2026-11-20): a copy keeps the settings and starts with none of
+  // the original's conversations, sessions, team or drafts.
+  const INSTANCE_STATE_KEYS = ['sessionId', 'messages', 'draft', 'busy', 'ocSession', 'ocSessions', 'aaioTeam',
+    'commConv', 'commDraft', 'commMsg', 'commMsgOk', 'appDoing'];
+  function freshInstance(copy) {
+    INSTANCE_STATE_KEYS.forEach((k) => { delete copy[k]; });
+    if (copy.type === 'ai') { copy.sessionId = null; copy.messages = []; copy.busy = false; }
+    return copy;
+  }
+
   function cloneObjectsInto(ids, dx, dy) {
     const map = new Map();
     const made = [];
@@ -24154,6 +24260,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       copy.id = uid('obj-' + o.type);
       copy.x = o.x + dx; copy.y = o.y + dy; copy.z = (zCounter += 1);
       if (copy.type === 'ai') { copy.sessionId = null; copy.messages = []; copy.busy = false; }
+      freshInstance(copy);
       if (copy.type === 'records') copy.collection = (copy.collection || 'custom') + '-copy-' + Math.random().toString(36).slice(2, 6);
       if (copy.title) copy.title = copy.title.replace(/( copy)?$/, ' copy');
       state.objects.push(copy);
@@ -28680,6 +28787,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   function afterObjectMount(obj) {
+    if (obj.type === 'app' && obj.appId === 'all-agents-in-one') aaioEnsureLoaded(obj);   // its own team (DAOP2)
     if (obj.collapsed && obj.id !== maximizedObjId) return;
     if (obj.type === 'ai') updateAiBrainDom(obj);
     if (obj.type === 'graph') raf(() => drawGraphCanvas(obj));
@@ -30240,7 +30348,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-empty" id="spawnEmpty" hidden>Nothing matches. Try another word.</div>
         <div class="aw-menu-label">Agents &amp; Agent Teams</div>
         <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session that delegates and interacts across wired objects</span></div></button>
-        ${AGENT_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.spawnApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
+        ${AGENT_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.spawnObject('crew')"><span class="ico">${typeIcon('crew', 16)}</span><div><strong>Business agents</strong><span class="sub">Hire a Salesperson, Accountant, Money agent and more, each with a personality, skills, KPIs and guardrails</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('agents')"><span class="ico">${typeIcon('agents', 16)}</span><div><strong>Agent Profiles</strong><span class="sub">Agent profiles and which one is active</span></div></button>
         <hr>
@@ -30253,7 +30361,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <hr>
         <div class="aw-menu-label">Tools of Assimilis</div>
         <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">System view: the server, this canvas, tools and memory as one live galaxy</span></div></button>
-        ${toolAppOrder.map((id) => `<button onclick="AssimilisWorld.spawnApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
+        ${toolAppOrder.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.spawnAllTools()"><span class="ico">${svgIcon('grid', 16)}</span><div><strong>All tools</strong><span class="sub">Every tool, laid out in one frame</span></div></button>
         <hr>
         <div class="aw-menu-label">Plugins · assimilated</div>
@@ -33424,6 +33532,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       }
     },
     spawnApp(appId) { closeMenus(); return spawnApp(appId); },
+    // The Add menu (DAOP2): every pick is a new, separate instance, even when one is already on the canvas.
+    addApp(appId) { closeMenus(); return spawnApp(appId, { duplicate: true }); },
+    addPlugin(id) { closeMenus(); return spawnPlugin(id, { duplicate: true }); },
     spawnAllTools() { closeMenus(); return spawnAllTools(); },
     openApp(id) { const o = getObject(id); if (o && maximizedObjId !== id) AssimilisWorld.toggleMaximize(id); },
     appRefresh(id) {
@@ -34215,11 +34326,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const o = getObject(objId); if (!o) return;
       try {
         const sess = await oc('POST', '/session', { title: 'Assimilis ' + new Date().toLocaleString() });
-        o.ocSession = sess && sess.id; saveWorld();
+        o.ocSession = sess && sess.id; ocAdopt(o, o.ocSession); saveWorld();
         await ocLoad(o, true);
       } catch (e) { toast('Could not start a session: ' + (e.message || e)); }
     },
-    ocOpenSession(objId, sid) { const o = getObject(objId); if (!o) return; o.ocSession = sid || null; saveWorld(); ocLoad(o, false); },
+    ocOpenSession(objId, sid) { const o = getObject(objId); if (!o) return; o.ocSession = sid || null; ocAdopt(o, o.ocSession); saveWorld(); ocLoad(o, false); },
     ocSetModel(objId, value) {
       const o = getObject(objId); if (!o) return;
       o.ocModel = value || ''; saveWorld();
@@ -35687,7 +35798,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const srcId = sourceId || activeCanvasId;
       const srcMeta = getCanvasMeta(srcId);
       const copyName = `${(srcMeta && srcMeta.name) || state.worldName || 'Canvas'} (Copy)`;
-      const clonedData = JSON.parse(JSON.stringify(state));
+      // A copied canvas holds new instances (DAOP2): every object gets a new id (wires and any other reference to it
+      // follow) and starts without the original's chats, sessions or team.
+      let json = JSON.stringify(state);
+      (state.objects || []).forEach((o) => {
+        if (!o || !o.id) return;
+        const nid = uid('obj-' + (o.type || 'x'));
+        json = json.split(JSON.stringify(o.id)).join(JSON.stringify(nid));
+      });
+      const clonedData = JSON.parse(json);
+      (clonedData.objects || []).forEach((o) => { if (o) freshInstance(o); });
       clonedData.libraryId = 'lib-world-' + Math.random().toString(36).slice(2, 8);
       clonedData.worldName = copyName;
       return this.createCanvas(copyName, clonedData);
@@ -36758,32 +36878,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             }
           }
         });
-        if (typeof BroadcastChannel === 'function') {
-          try {
-            if (!aaioBroadcastChan) aaioBroadcastChan = new BroadcastChannel('assimilis-aaio');
-            aaioBroadcastChan.addEventListener('message', (ev) => {
-              const msg = ev && ev.data;
-              if (!msg || msg.source === 'canvas') return;
-              if (msg.type === 'aaio-request-state') {
-                const snap = API.aaioGetObjState(msg.objId);
-                if (snap) {
-                  aaioBroadcastChan.postMessage({
-                    type: 'aaio-state-sync',
-                    source: 'canvas',
-                    objId: snap.objId,
-                    title: snap.title,
-                    aaioTeam: snap.aaioTeam,
-                    upstream: snap.upstream,
-                    downstream: snap.downstream,
-                    ts: Date.now()
-                  });
-                }
-              } else if (msg.type === 'aaio-state-sync' && msg.aaioTeam) {
-                API.aaioApplyTeamState(msg.objId, msg.aaioTeam, true);
-              }
-            });
-          } catch (_) {}
-        }
+        // Bot HQ views of the same instance (DAOP2): only "it changed" news, read back from the server.
+        const ch = aaioChan();
+        if (ch) { try { ch.addEventListener('message', (ev) => { aaioOnUpdated(ev && ev.data); }); } catch (_) {} }
       }
     });
   }
