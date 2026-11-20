@@ -15508,6 +15508,20 @@ def _assimilis_home(parsed) -> str:
     return "world" if header == "x-assimilis-owner" else "classic"
 
 
+_OPENCODE_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
+
+
+def _opencode_full_url(handler) -> str:
+    """Where OpenCode's full web app answers: ASSIMILIS_OPENCODE_FULL_URL, else https://<this host>:8443/."""
+    configured = os.getenv("ASSIMILIS_OPENCODE_FULL_URL", "").strip()
+    if configured:
+        return configured if re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?/?", configured) else ""
+    host = str((handler.headers.get("Host") if getattr(handler, "headers", None) else "") or "").split(":")[0]
+    if not _OPENCODE_HOST_RE.fullmatch(host) or host in ("localhost", "127.0.0.1"):
+        return ""
+    return "https://" + host + ":8443/"
+
+
 def _serve_world_home(handler, page: str = "notes.html"):
     """The Assimilis World page (static/notes.html), or the agent navbar shell around it (DAOP2 step 1)."""
     world = (Path(__file__).parent.parent / "static" / ("assimilis-shell.html" if page == "shell" else "notes.html")).resolve()
@@ -15528,6 +15542,14 @@ def _serve_world_home(handler, page: str = "notes.html"):
             csrf_token = ""
         config = ("<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
                   % json.dumps(csrf_token).replace("<", "\\u003c"))
+        if page == "shell":
+            # OpenCode's full app runs on its own port of this host (deployment/assimilis-code); the OpenCode tab
+            # frames it, so this page alone may frame that one origin.
+            opencode_url = _opencode_full_url(handler)
+            if opencode_url:
+                handler._csp_extra_frame_src_preset = opencode_url.rstrip("/")
+            config += ("<script>window.__ASSIMILIS_SHELL__={opencodeUrl:%s};</script>"
+                       % json.dumps(opencode_url).replace("<", "\\u003c"))
         # A real <base> before any asset, so the browser's preloader fetches static/... (behind nginx
         # /assimilis/static/) instead of guessing from "/" first; the page's own base script then agrees.
         html = html.replace("<head>", '<head>\n  <base href="static/">\n  ' + config, 1)

@@ -27,13 +27,47 @@ def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
     assert "hermes" not in ids                     # Hermes is the engine under every tab, not a tab
 
 
-def test_world_agents_open_solo_and_pages_open_as_themselves():
-    for tab, solo in (("assimilis", "core"), ("opencode", "opencode"), ("higgsfield", "higgsfield"), ("quantgent", "quantgent")):
-        assert re.search(r"\{ id: '%s',.*solo: '%s' \}" % (tab, solo), SHELL_JS), tab
-        assert re.search(r"^    %s:\s+\{ (app|plugin): '" % solo, JS, re.M), solo          # the World knows it
-    assert "if (tab.solo) return WORLD + '?solo=' + encodeURIComponent(tab.solo);" in SHELL_JS
-    for tab, path in (("bothq", "bothq"), ("chatwoot", "chatwoot"), ("booktoskill", "book-to-skill")):
-        assert re.search(r"\{ id: '%s',.*path: '%s' \}" % (tab, path), SHELL_JS), tab
+def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request():
+    # Owner, 2026-11-20: "each nav should open all of them to full gui. i dont really like the partial gui".
+    for tab, first in (("opencode", "OPENCODE_FULL ? [OPENCODE_FULL] : []"), ("opendesign", "['/design/']"),
+                       ("higgsfield", "['/higgsfield']"), ("quantgent", "['/assimilis/quantgent/']"),
+                       ("erp", "['/erpnext/', ROOT + 'erp']"), ("hrms", "['/hrms/', ROOT + 'hrms']"),
+                       ("projects", "['/openproject/', ROOT + 'projects']"), ("bothq", "[ROOT + 'bothq']")):
+        assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
+    for tab in ("opencode", "higgsfield", "quantgent"):
+        assert re.search(r"\{ id: '%s',.*builtIn: '%s' \}" % (tab, tab), SHELL_JS), tab
+        assert re.search(r"^    %s:\s+\{ (app|plugin): '" % tab, JS, re.M), tab              # the World can draw it
+    # The built-in version is never opened by itself: only from the tab's own button.
+    assert "data-act=\"builtin\">Use the built-in version</button>" in SHELL_JS
+    assert "if (await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }" in SHELL_JS
+    assert re.search(r"\{ id: 'assimilis',.*solo: 'core' \}", SHELL_JS)          # the Core is Assimilis's full app
+
+
+def test_the_shell_may_frame_opencodes_full_app_and_nothing_wider():
+    assert "handler._csp_extra_frame_src_preset = opencode_url.rstrip(\"/\")" in ROUTES
+    assert 'return "https://" + host + ":8443/"' in ROUTES
+    helpers = (REPO / "api" / "helpers.py").read_text(encoding="utf-8")
+    assert "if isinstance(preset_frame_src, str) and _valid_csp_extra_frame_source(preset_frame_src):" in helpers
+    conf = (REPO / "deployment" / "assimilis-code" / "nginx-opencode-8443.conf").read_text(encoding="utf-8")
+    assert "proxy_hide_header X-Frame-Options;" in conf
+    assert "add_header Content-Security-Policy \"frame-ancestors 'self' https://elevedenbot.tech\" always;" in conf
+
+
+def test_opencode_full_url_is_this_host_on_8443_and_validated(monkeypatch):
+    from api import routes
+
+    class H:
+        def __init__(self, host):
+            self.headers = {"Host": host}
+    monkeypatch.delenv("ASSIMILIS_OPENCODE_FULL_URL", raising=False)
+    assert routes._opencode_full_url(H("elevedenbot.tech")) == "https://elevedenbot.tech:8443/"
+    assert routes._opencode_full_url(H("elevedenbot.tech:443")) == "https://elevedenbot.tech:8443/"
+    assert routes._opencode_full_url(H("127.0.0.1:8790")) == ""                 # nothing there on a local install
+    assert routes._opencode_full_url(H("evil.com/x?y")) == ""                   # a forged Host never shapes the URL
+    monkeypatch.setenv("ASSIMILIS_OPENCODE_FULL_URL", "https://code.example.org")
+    assert routes._opencode_full_url(H("elevedenbot.tech")) == "https://code.example.org"
+    monkeypatch.setenv("ASSIMILIS_OPENCODE_FULL_URL", "javascript:alert(1)")
+    assert routes._opencode_full_url(H("elevedenbot.tech")) == ""
 
 
 def test_tabs_load_once_and_stay_alive():

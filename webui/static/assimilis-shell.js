@@ -41,24 +41,28 @@
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
-  // solo: the agent a solo World opens (see SOLO_SPECS in assimilis-notes.js). path: a page of this server.
-  // href: a page outside the /assimilis/ prefix.
+  // Every tab opens the agent's FULL app (owner, 2026-11-20: no partial GUIs).
+  //   full: addresses of the full app, tried in order; the first that answers opens.
+  //   solo: the World draws this one itself (the Assimilis Core): a solo World, its own instance (SOLO_SPECS).
+  //   builtIn: if no full app answers, the tab says so and offers this built-in version (a solo World), never by itself.
+  const CFG = window.__ASSIMILIS_SHELL__ || {};
+  const OPENCODE_FULL = typeof CFG.opencodeUrl === 'string' ? CFG.opencodeUrl : '';
   const TABS = [
     { id: 'assimilis',  label: 'Assimilis',    icon: 'spark',  solo: 'core' },
     { id: 'canvas',     label: 'Canvas',       icon: 'grid',   world: true },
-    { id: 'bothq',      label: 'Bot HQ',       icon: 'users',  path: 'bothq' },
-    { id: 'opencode',   label: 'OpenCode',     icon: 'code',   solo: 'opencode' },
-    { id: 'opendesign', label: 'Open Design',  icon: 'brush',  href: '/design' },
-    { id: 'higgsfield', label: 'Higgsfield',   icon: 'film',   solo: 'higgsfield' },
+    { id: 'bothq',      label: 'Bot HQ',       icon: 'users',  full: [ROOT + 'bothq'] },
+    { id: 'opencode',   label: 'OpenCode',     icon: 'code',   full: OPENCODE_FULL ? [OPENCODE_FULL] : [], builtIn: 'opencode' },
+    { id: 'opendesign', label: 'Open Design',  icon: 'brush',  full: ['/design/'] },
+    { id: 'higgsfield', label: 'Higgsfield',   icon: 'film',   full: ['/higgsfield'], builtIn: 'higgsfield' },
     { sep: true },
-    { id: 'chatwoot',   label: 'Chatwoot',     icon: 'chat',   path: 'chatwoot' },
-    { id: 'superset',   label: 'Superset',     icon: 'chart',  path: 'superset' },
-    { id: 'erp',        label: 'ERP',          icon: 'box',    path: 'erp' },
-    { id: 'hrms',       label: 'HRMS',         icon: 'people', path: 'hrms' },
-    { id: 'projects',   label: 'Projects',     icon: 'list',   path: 'projects' },
-    { id: 'openseo',    label: 'OpenSEO',      icon: 'search', path: 'openseo' },
-    { id: 'quantgent',  label: 'Quantgent',    icon: 'trend',  solo: 'quantgent' },
-    { id: 'booktoskill', label: 'Book to Skill', icon: 'book', path: 'book-to-skill' }
+    { id: 'chatwoot',   label: 'Chatwoot',     icon: 'chat',   full: [ROOT + 'chatwoot'] },
+    { id: 'superset',   label: 'Superset',     icon: 'chart',  full: [ROOT + 'superset'] },
+    { id: 'erp',        label: 'ERP',          icon: 'box',    full: ['/erpnext/', ROOT + 'erp'] },
+    { id: 'hrms',       label: 'HRMS',         icon: 'people', full: ['/hrms/', ROOT + 'hrms'] },
+    { id: 'projects',   label: 'Projects',     icon: 'list',   full: ['/openproject/', ROOT + 'projects'] },
+    { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: [ROOT + 'openseo'] },
+    { id: 'quantgent',  label: 'Quantgent',    icon: 'trend',  full: ['/assimilis/quantgent/'], builtIn: 'quantgent' },
+    { id: 'booktoskill', label: 'Book to Skill', icon: 'book', full: [ROOT + 'book-to-skill'] }
   ];
   const byId = Object.fromEntries(TABS.filter((t) => t.id).map((t) => [t.id, t]));
   const TAB_KEY = 'assimilis_shell_tab';
@@ -67,11 +71,24 @@
   // Anything on the home address (?panel=settings, ?template=uwi, ...) is meant for the World: the Canvas tab gets it.
   const homeQuery = window.location.search || '';
 
+  const soloUrl = (name) => WORLD + '?solo=' + encodeURIComponent(name);
+  const sameOrigin = (url) => { try { return new URL(url, window.location.href).origin === window.location.origin; } catch (_) { return false; } };
+  const opened = new Map();          // tab id -> the address its frame shows
+
   function tabUrl(tab) {
-    if (tab.solo) return WORLD + '?solo=' + encodeURIComponent(tab.solo);
+    if (opened.has(tab.id)) return opened.get(tab.id);
+    if (tab.solo) return soloUrl(tab.solo);
     if (tab.world) return WORLD + homeQuery;
-    if (tab.href) return tab.href;
-    return ROOT + tab.path;
+    return (tab.full && tab.full[0]) || '';
+  }
+
+  // Does a full app answer here? Same-origin: a 2xx answer. Another port (OpenCode): it answers at all.
+  async function answers(url) {
+    try {
+      if (sameOrigin(url)) { const r = await fetch(url, { credentials: 'same-origin', redirect: 'follow' }); return r.ok; }
+      await fetch(url, { mode: 'no-cors', credentials: 'include' });
+      return true;
+    } catch (_) { return false; }
   }
 
   const bar = document.getElementById('asTabs');
@@ -113,8 +130,11 @@
     const url = tabUrl(tab);
     pane.innerHTML = `<div class="as-note"><div class="as-note-card"><h2>${title}</h2><p>${text}</p>
       <div class="as-actions"><button type="button" class="as-btn primary" data-act="retry">Try again</button>
-      <a class="as-btn" href="${url}" target="_blank" rel="noopener">Open in its own window</a></div></div></div>`;
-    pane.querySelector('[data-act="retry"]').addEventListener('click', () => { pane.remove(); panes.delete(tab.id); load(tab); });
+      ${url ? `<a class="as-btn" href="${url}" target="_blank" rel="noopener">Open in its own window</a>` : ''}
+      ${tab.builtIn ? '<button type="button" class="as-btn" data-act="builtin">Use the built-in version</button>' : ''}</div></div></div>`;
+    pane.querySelector('[data-act="retry"]').addEventListener('click', () => { opened.delete(tab.id); pane.remove(); panes.delete(tab.id); load(tab); });
+    const b = pane.querySelector('[data-act="builtin"]');
+    if (b) b.addEventListener('click', () => { pane.innerHTML = ''; opened.set(tab.id, soloUrl(tab.builtIn)); frameInto(pane, tab); });
   }
 
   function frameInto(pane, tab) {
@@ -123,6 +143,7 @@
     f.src = tabUrl(tab);
     f.setAttribute('allow', 'clipboard-read; clipboard-write; microphone; camera; fullscreen; display-capture');
     f.addEventListener('load', () => {
+      if (!sameOrigin(f.src)) return;          // another origin is never readable; its own window button stays
       // A page that refuses to be framed loads as an error page we cannot read.
       let readable = false;
       try { readable = !!(f.contentDocument && f.contentDocument.body); } catch (_) { readable = false; }
@@ -141,11 +162,14 @@
     stage.appendChild(pane);
     panes.set(tab.id, pane);
     if (tab.solo || tab.world) { frameInto(pane, tab); return pane; }
-    // Pages that may not run on this server: check first, so a missing one says so instead of showing an error page.
-    fetch(tabUrl(tab), { credentials: 'same-origin', redirect: 'follow' }).then((r) => {
-      if (r.ok) frameInto(pane, tab);
-      else note(pane, tab, `${tab.label} is not running here`, `This server answered ${r.status} for ${tab.label}. It may not be set up on this server yet.`);
-    }).catch(() => note(pane, tab, `${tab.label} could not be reached`, 'The server did not answer. Check your connection and try again.'));
+    // Full apps may not run on every server: the first address that answers opens; if none does, the tab says so.
+    (async () => {
+      for (const url of tab.full || []) {
+        if (await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }
+      }
+      note(pane, tab, `${tab.label}'s full app is not running here`,
+        `It is not set up or not started on this server yet.` + (tab.builtIn ? ' You can use the built-in version meanwhile.' : ''));
+    })();
     return pane;
   }
 
