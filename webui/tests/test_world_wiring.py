@@ -20,7 +20,7 @@ def test_every_kind_an_agent_uses_says_what_it_is_and_how_to_use_it():
                 "'app:opencode'", "'app:all-agents-in-one'", "'app:opendesign'"):
         assert re.search(r"^\s+%s:\s+\{ what: '" % key, tools, re.M), key
     # Each entry: what it is, what it gives an agent, what it does with an agent's reply, and its calls.
-    for entry in re.findall(r"\{ what: [^\n]+", tools):
+    for entry in re.findall(r"\{ what: .*?calls:", tools, re.S):
         assert "gives:" in entry and "takes:" in entry, entry
     # Calls are real interact_object actions on the object's own id.
     assert "const CALL = (id, fields) => `<CANVAS_MUTATE>${JSON.stringify(Object.assign({ action: 'interact_object', id }, fields))}</CANVAS_MUTATE>`;" in JS

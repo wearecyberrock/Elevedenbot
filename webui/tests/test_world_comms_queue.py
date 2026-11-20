@@ -74,7 +74,9 @@ def test_two_accounts_open_on_one_queue_with_each_rows_channel():
     opened = out["open"]
     assert opened.count("comm-row on") == 1 and opened.index("comm-row on") > opened.index("Ann")   # only Ben's row
     assert out["report"].startswith("Inbox (all channels, one queue): 2 conversations, 1 need a person")
-    assert "- Ann [WhatsApp]: \"Need help\" (new, needs a person)" in out["report"]
+    # DAOP2 step 5: each row also gives an agent its conversation and account ids and its Auto state.
+    assert "- Ann [WhatsApp]: \"Need help\" (new, needs a person; conversation_id c1, account_id acc2; Auto off)" in out["report"]
+    assert out["report"].endswith("Auto mode: off unless a chat says on.")
 
 
 def test_one_account_or_a_picked_account_works_as_before():

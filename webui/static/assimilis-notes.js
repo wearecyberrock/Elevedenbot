@@ -4476,6 +4476,13 @@
         } else if (tObj.type === 'app') {
           appRefresh(tObj);
           description = `Interacted with tool "${tObj.title}"`;
+        } else if (tObj.type === 'comms') {
+          const op = String(rawMut.op || 'list');
+          setRunState(tObj.id, 'running');
+          commAgentOp(tObj, rawMut, sourceAiObj)
+            .then((res) => { commLastResults.set(tObj.id, res); setRunState(tObj.id, 'done'); updateCommDom(tObj); })
+            .catch((e) => { commLastResults.set(tObj.id, 'Failed: ' + (e.message || e)); setRunState(tObj.id, 'error'); updateCommDom(tObj); });
+          description = `${op.replace(/_/g, ' ')} on the inbox "${tObj.title}"`;
         } else if (tObj.type === 'records') {
           if (rawMut.updates && typeof rawMut.updates === 'object') Object.assign(tObj, rawMut.updates);
           recordsRefresh(tObj);
@@ -4965,7 +4972,15 @@
     crew:      { what: 'a business team of agents', gives: 'its last job', takes: 'a job',
                  calls: (id) => [[CALL(id, { prompt: 'the job', bots: ['sales', 'ops'] }), 'start a team job; the result comes back to you']] },
     plugin:    { what: 'an assimilated app', gives: 'its latest state', takes: 'input', calls: (id) => [[CALL(id, { run: true }), 'run or refresh it']] },
-    comms:     { what: 'a communication inbox (WhatsApp and other channels)', gives: 'its conversations and the open chat', takes: 'a draft reply', calls: () => [] },
+    comms:     { what: 'a communication inbox (WhatsApp and other channels; Auto mode decides if you may send)', gives: 'its conversations with their ids, the open chat, and which chats are in Auto mode',
+                 takes: 'replies: sent when that chat is in Auto mode, otherwise saved as drafts for the owner',
+                 calls: (id) => [[CALL(id, { op: 'list' }), 'list the conversations (with conversation_id)'],
+                                 [CALL(id, { op: 'search', query: 'name or words' }), 'find conversations'],
+                                 [CALL(id, { op: 'open', conversation_id: 'ID' }), 'read a chat'],
+                                 [CALL(id, { op: 'send', conversation_id: 'ID', text: 'the reply' }), 'reply: sent if Auto mode is on for that chat, else saved as a draft (the result says which)'],
+                                 [CALL(id, { op: 'draft', conversation_id: 'ID', text: 'the reply' }), 'leave a draft for the owner'],
+                                 [CALL(id, { op: 'take_over', conversation_id: 'ID' }), 'take the chat from the hub AI (op hand_back gives it back)'],
+                                 [CALL(id, { op: 'hunt', conversation_id: 'ID', on: true }), 'hunt mode: follow up to win the customer']] },
     tpu:       { what: 'a context selector (TPU)', gives: 'only the parts of the canvas that matter to your message', takes: 'nothing', calls: () => [] },
     mpu:       { what: 'a memory store', gives: 'the memories that match your message', takes: 'things to remember', calls: () => [] },
     'app:opencode':          { what: 'OpenCode, a coding agent (its own sessions)', gives: 'its last answer and the files it changed', takes: 'a coding task',
@@ -5033,6 +5048,7 @@
     return false;
   }
   function toolResultOf(o) {
+    if (o.type === 'comms' && commLastResults.has(o.id)) return commLastResults.get(o.id);
     if (o.type === 'ai') {
       const last = (o.messages || []).slice().reverse().find((m) => m.role === 'assistant' && m.content);
       return last ? String(last.content) : '(no reply yet)';
@@ -10386,6 +10402,7 @@
       <div class="comm-head">
         <div class="biz-main"><b>${escHtml(prof.name || chat.address || chat.conversation_id)}</b><span>${escHtml(chat.address || '')}${prof.country ? ' · ' + escHtml(prof.country) : ''}${prof.stage ? ' · ' + escHtml(prof.stage) : ''}</span></div>
         <button class="o-btn${prof.hunt ? ' go' : ''}" title="Hunt mode: the AI follows up to win this customer" onclick="AssimilisWorld.commHunt('${jsStr(obj.id)}', ${!prof.hunt})">Hunt ${prof.hunt ? 'on' : 'off'}</button>
+        ${commAutoChatButton(obj, chat)}
         ${h && h.ai_paused ? `<button class="o-btn" onclick="AssimilisWorld.commHandoffAct('${jsStr(obj.id)}','resolve')">Give back to AI</button>` : `<button class="o-btn go" onclick="AssimilisWorld.commHandoffAct('${jsStr(obj.id)}','open')">Take over</button>`}
       </div>
       ${h ? `<div class="comm-state">${h.ai_paused ? 'A person is handling this; the AI is paused' : 'The AI is handling this'}${h.assignee_id ? ' · assigned to ' + escHtml(h.assignee_id) : ''}${h.reason ? ' · ' + escHtml(h.reason) : ''}</div>` : ''}
@@ -10405,9 +10422,11 @@
         <span class="aw-spacer"></span>
         ${hours ? `<span class="hd-hours${hd.settings.open ? ' on' : ''}" title="Business hours, set on the Chatwoot card">${escHtml(hours)}</span>` : ''}
         ${hd ? `<button class="o-btn${hd.unread ? ' go' : ''}" aria-pressed="${!!obj.hdMentionsOpen}" title="Notes that mention you" onclick="AssimilisWorld.hdFold('${jsStr(obj.id)}','hdMentionsOpen',${!obj.hdMentionsOpen})">@ ${hd.unread}</button>` : ''}
+        ${commAutoAllButton(obj)}
         <button class="o-btn" title="Refresh" aria-label="Refresh" onclick="AssimilisWorld.commRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
       </div>
       ${hd ? views.saving + hdMentionsHtml(obj, d) : ''}
+      ${commAutoLogHtml(obj)}
       <div class="comm-chips">${chip('all', 'All', sum.total)}${chip('waiting', 'Needs a person', sum.waiting)}${chip('hunt', 'Hunting', sum.hunting)}${COMM_STAGES.filter((s) => sum.byStage[s]).map((s) => chip(s, s[0].toUpperCase() + s.slice(1), sum.byStage[s])).join('')}${hd ? (hd.settings.labels || []).map((l) => {
         const n = (d.chats || []).filter((c) => hdTagOf(d, obj, c).labels.includes(l.name)).length;
         return n || lab === l.name ? `<button class="sm-chip${lab === l.name ? ' on' : ''}" style="--c:${HD_COLOURS[l.colour] || HD_COLOURS.grey}" aria-pressed="${lab === l.name}" onclick="AssimilisWorld.commSet('${jsStr(obj.id)}','commLabel','${jsStr(lab === l.name ? '' : l.name)}')"><i></i>${escHtml(l.name)} ${n}</button>` : '';
@@ -10441,7 +10460,128 @@
     const d = commData(obj);
     if (d.status !== 'ok') return 'Inbox not loaded.';
     return `Inbox${obj.commAccount === COMM_ALL ? ' (all channels, one queue)' : ''}: ${s.total} conversations, ${s.waiting} need a person, ${s.hunting} hunting. By stage: ${Object.entries(s.byStage).map(([k, v]) => k + ' ' + v).join(', ') || 'none'}.\n` +
-      (d.chats || []).slice(0, 20).map((c) => `- ${c.name || c.address}${c.channel ? ' [' + commChannelName(d, c.channel) + ']' : ''}: "${String(c.last_text || '').slice(0, 80)}" (${c.stage || 'new'}${c.ai_paused ? ', needs a person' : ''})`).join('\n');
+      (d.chats || []).slice(0, 20).map((c) => `- ${c.name || c.address}${c.channel ? ' [' + commChannelName(d, c.channel) + ']' : ''}: "${String(c.last_text || '').slice(0, 80)}" (${c.stage || 'new'}${c.ai_paused ? ', needs a person' : ''}; conversation_id ${c.conversation_id}${c.account_id ? ', account_id ' + c.account_id : ''}; Auto ${commAutoOn(obj, c.account_id || commAcct(obj), c.conversation_id) ? 'on' : 'off'})`).join('\n')
+      + `\nAuto mode: ${(obj.commAuto && obj.commAuto.all) ? 'on for every chat' : 'off unless a chat says on'}.`;
+  }
+
+  // ==========================================================================
+  // Communication tools and Auto mode (DAOP2 step 5, owner 2026-11-20): an agent wired to an inbox can do anything
+  // with it (list, search, open, hunt, take over, hand back, draft, send) through interact_object {op}. Auto mode is
+  // per inbox instance, per chat or for all chats, and OFF by default: with it off, an agent's "send" is saved as a
+  // draft for the owner; with it on, the agent takes the chat over (the hub's own rule) and sends, and every such send
+  // is logged on the inbox. The rule lives here, so it holds for any agent, wired or not.
+  // ==========================================================================
+  const COMM_OPS = ['list', 'search', 'open', 'hunt', 'take_over', 'hand_back', 'draft', 'send'];
+  const commLastResults = new Map();          // objId -> the last agent action's result (never saved: it holds messages)
+  function commChatKey(acct, conv) { return String(acct || '') + ':' + String(conv || ''); }
+  function commAutoOn(obj, acct, conv) {
+    const a = obj.commAuto || {};
+    return Boolean(a.all || (a.chats && a.chats[commChatKey(acct, conv)]));
+  }
+  function commChatText(obj) {
+    const d = commData(obj), chat = d.chat;
+    if (!chat) return d.chatError ? 'Could not open the chat: ' + d.chatError : 'No chat open.';
+    const prof = chat.profile || {}, h = commHandoff(d, chat);
+    const msgs = (chat.messages || []).slice(-20).map((m) => `${m.origin === 'customer' ? 'Customer' : (m.origin || 'Us')}: ${String(m.text || (m.unsupported_type ? '[' + m.unsupported_type + ']' : '')).slice(0, 400)}`);
+    return `Chat with ${prof.name || chat.address || chat.conversation_id} (conversation_id ${chat.conversation_id}; ${h && h.ai_paused ? 'a person has it, the hub AI is paused' : 'the hub AI is answering'}; Auto ${commAutoOn(obj, commAcct(obj), chat.conversation_id) ? 'on' : 'off'}).\n`
+      + (Object.keys(prof.memory || {}).length ? 'What we know: ' + JSON.stringify(prof.memory).slice(0, 600) + '\n' : '') + msgs.join('\n');
+  }
+  async function commTakeOver(obj, chat, open) {
+    const d = commData(obj), h = commHandoff(d, chat);
+    if (!chat.bot_id) return;
+    if (open && h && h.ai_paused && !h.assignee_id) return;              // already ours
+    await acctFetch('wahgwan/handoffs', { bot_id: chat.bot_id, conversation_id: chat.conversation_id, action: open ? 'open' : 'resolve',
+      version: (h && h.version) || 0, reason: (open ? 'Taken over by an Assimilis agent' : 'Handed back by an Assimilis agent').slice(0, 500) });
+  }
+  function commAutoAllButton(obj) {
+    const on = Boolean(obj.commAuto && obj.commAuto.all);
+    return `<button class="o-btn comm-auto${on ? ' on' : ''}" aria-pressed="${on}" title="${on ? 'Agents wired to this inbox send replies on their own in every chat. Press to turn off.' : 'Auto mode is off: agents leave drafts for you to send. Press to let them send in every chat.'}"
+      onclick="AssimilisWorld.commAutoSet('${jsStr(obj.id)}','all',${!on})"><i aria-hidden="true"></i>Auto: ${on ? 'all chats' : 'off'}</button>`;
+  }
+  function commAutoChatButton(obj, chat) {
+    if (!chat) return '';
+    const all = Boolean(obj.commAuto && obj.commAuto.all);
+    const on = commAutoOn(obj, commAcct(obj), chat.conversation_id);
+    if (all) return '<span class="o-chip comm-auto-chip on" title="Auto mode is on for every chat of this inbox">Auto on (all chats)</span>';
+    return `<button class="o-btn comm-auto${on ? ' on' : ''}" aria-pressed="${on}" title="${on ? 'Agents send replies in this chat on their own. Press to turn off.' : 'Agents leave drafts in this chat. Press to let them send here.'}"
+      onclick="AssimilisWorld.commAutoSet('${jsStr(obj.id)}','chat',${!on})"><i aria-hidden="true"></i>Auto ${on ? 'on' : 'off'}</button>`;
+  }
+  function commAutoLogHtml(obj) {
+    const log = obj.commAutoLog || [];
+    if (!log.length) return '';
+    return `<details class="comm-autolog"><summary>Sent in Auto mode (${log.length})</summary>${log.slice(0, 30).map((e) =>
+      `<div><b>${escHtml(e.to)}</b> <span class="o-muted">${escHtml(new Date(e.at).toLocaleString())} · by ${escHtml(e.by)}</span><br>${escHtml(e.text)}</div>`).join('')}</details>`;
+  }
+
+  function commSetDraft(obj, text) {
+    const ta = typeof document !== 'undefined' && document.getElementById('comm-text-' + obj.id);
+    if (ta && document.activeElement === ta && ta.value.trim()) return false;      // the owner is typing: leave it
+    obj.commDraft = String(text).slice(0, 4096);
+    if (ta) ta.value = obj.commDraft;
+    return true;
+  }
+
+  async function commAgentOp(obj, mut, agent) {
+    const op = String(mut.op || (mut.text || mut.message ? 'send' : (mut.conversation_id ? 'open' : 'list'))).toLowerCase();
+    if (!COMM_OPS.includes(op)) return `Unknown op "${op}". Ops: ${COMM_OPS.join(', ')}.`;
+    const conv = String(mut.conversation_id || mut.conversation || obj.commConv || '');
+    const acct = mut.account_id ? String(mut.account_id) : '';
+    const text = String(mut.text || mut.message || mut.prompt || '').trim();
+    const who = agent ? String(agent.title || 'An agent') : 'An agent';
+    if (op === 'list') { await commRefresh(obj); return commReport(obj); }
+    if (op === 'search') {
+      obj.commQuery = String(mut.query || text || '');
+      await commRefresh(obj);
+      const q = obj.commQuery.toLowerCase();
+      const hits = (commData(obj).chats || []).filter((c) => [c.name, c.address, c.last_text].join(' ').toLowerCase().includes(q));
+      return hits.length ? hits.slice(0, 20).map((c) => `- ${c.name || c.address}: "${String(c.last_text || '').slice(0, 80)}" (conversation_id ${c.conversation_id})`).join('\n') : `No conversation matches "${obj.commQuery}".`;
+    }
+    if (!conv) return 'Say which chat: conversation_id (from "list").';
+    await commOpen(obj, conv, false, acct);
+    const chat = commData(obj).chat;
+    if (!chat) return commChatText(obj);
+    if (op === 'open') return commChatText(obj);
+    if (op === 'hunt') {
+      await acctFetch('wahgwan/hunt', { account_id: commAcct(obj), conversation_id: conv, on: mut.on !== false });
+      return `Hunt mode ${mut.on !== false ? 'on' : 'off'} for this chat.`;
+    }
+    if (op === 'take_over' || op === 'hand_back') {
+      await commTakeOver(obj, chat, op === 'take_over');
+      await commOpen(obj, conv, false, acct);
+      return op === 'take_over' ? 'You have the chat; the hub AI is paused for it.' : 'Handed back to the hub AI.';
+    }
+    if (!text) return 'Say what to write: text.';
+    if (op === 'draft' || !commAutoOn(obj, commAcct(obj), conv)) {
+      if (!commSetDraft(obj, text)) return 'The owner is typing a reply in this chat, so your draft was not placed. Nothing was sent.';
+      obj.commMsg = `Draft from ${who}: check it, then Send.`;
+      obj.commMsgOk = true;
+      updateCommDom(obj);
+      return op === 'draft' ? 'Saved as a draft for the owner to send.'
+        : 'Auto mode is off for this chat, so this was saved as a draft for the owner to send. It was NOT sent.';
+    }
+    const held = commHandoff(commData(obj), chat);
+    if (held && held.assignee_id) {                             // a teammate has this chat: never take it from them
+      commSetDraft(obj, text);
+      obj.commMsg = `Draft from ${who}: ${held.assignee_id} has this chat, so it was not sent.`;
+      obj.commMsgOk = true;
+      updateCommDom(obj);
+      return `${held.assignee_id} (a person) has this chat, so this was saved as a draft. It was NOT sent.`;
+    }
+    await commTakeOver(obj, chat, true);                        // the hub's rule: a person (or agent) replies after taking over
+    await commOpen(obj, conv, false, acct);
+    const request = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
+    await acctFetch('wahgwan/handoff-replies', { bot_id: chat.bot_id, conversation_id: conv, request_id: request, text: text.slice(0, 4096) });
+    const prof = chat.profile || {};
+    obj.commAutoLog = [{ at: Date.now(), conv, account: commAcct(obj), to: String(prof.name || chat.address || conv).slice(0, 80),
+      by: who.slice(0, 80), text: text.slice(0, 160) }].concat(obj.commAutoLog || []).slice(0, 100);
+    // The same text left in the reply box (an earlier draft) is cleared, so it is never sent twice.
+    const box = typeof document !== 'undefined' && document.getElementById('comm-text-' + obj.id);
+    if (String(obj.commDraft || '').trim() === text.trim() || (box && box.value.trim() === text.trim())) { obj.commDraft = ''; if (box) box.value = ''; }
+    obj.commMsg = `Sent by ${who} in Auto mode. Delivery shows on the message.`;
+    obj.commMsgOk = true;
+    await commOpen(obj, conv, false, acct);
+    saveWorld();
+    return 'Sent in Auto mode (queued; delivery shows on the message). The chat is now taken over from the hub AI.';
   }
 
   // ==========================================================================
@@ -24435,7 +24575,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // Every object is its own instance (DAOP2, owner 2026-11-20): a copy keeps the settings and starts with none of
   // the original's conversations, sessions, team or drafts.
   const INSTANCE_STATE_KEYS = ['sessionId', 'messages', 'draft', 'busy', 'ocSession', 'ocSessions', 'aaioTeam',
-    'commConv', 'commDraft', 'commMsg', 'commMsgOk', 'appDoing'];
+    'commConv', 'commDraft', 'commMsg', 'commMsgOk', 'commAuto', 'commAutoLog', 'appDoing'];
   function freshInstance(copy) {
     INSTANCE_STATE_KEYS.forEach((k) => { delete copy[k]; });
     if (copy.type === 'ai') { copy.sessionId = null; copy.messages = []; copy.busy = false; }
@@ -33581,6 +33721,22 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       } catch (e) { o.commMsg = e.message || String(e); o.commMsgOk = false; if (ta) ta.blur(); }
       await commOpen(o, chat.conversation_id, false, o.commConvAccount);
     },
+    // Auto mode (DAOP2 step 5): per chat, or for every chat of this inbox; off by default.
+    commAutoSet(id, scope, on) {
+      const o = getObject(id); if (!o) return;
+      const a = o.commAuto = Object.assign({ all: false, chats: {} }, o.commAuto || {});
+      if (scope === 'all') {
+        if (on && !window.confirm('Let agents wired to this inbox send replies on their own in every chat?\nThey take a chat over from the hub AI to reply. Every message they send is listed under "Sent in Auto mode".')) return;
+        a.all = Boolean(on);
+      } else {
+        const chat = commData(o).chat; if (!chat) return;
+        const key = commChatKey(commAcct(o), chat.conversation_id);
+        if (on) a.chats[key] = true; else delete a.chats[key];
+      }
+      saveWorld();
+      updateCommDom(o);
+      toast(scope === 'all' ? (on ? 'Auto mode on for every chat' : 'Auto mode off: agents leave drafts') : (on ? 'Auto mode on for this chat' : 'Auto mode off for this chat'));
+    },
     async commHunt(id, on) {
       const o = getObject(id); if (!o) return; const chat = commData(o).chat; if (!chat) return;
       try { await acctFetch('wahgwan/hunt', { account_id: commAcct(o), conversation_id: chat.conversation_id, on: Boolean(on) }); } catch (e) { toast(e.message || String(e)); }
@@ -36530,6 +36686,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     // wired tools it ran sent back to it). Used by the browser tests; it calls no model itself.
     _agentTurnForTest(aiId, content) {
       const o = getObject(aiId); if (!o || o.type !== 'ai') return false;
+      o._toolDepth = 0;                                          // as after a message from the owner
       processAiStreamMutations(o, { role: 'assistant', content: String(content || '') });
       if (toolCallsByAgent.has(o.id)) setTimeout(() => wiredToolFollowUp(o), 0);
       return true;
