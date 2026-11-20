@@ -162,7 +162,7 @@ def test_routes_js_css_and_cache_version_wired():
     for html_name, suite in (("erp.html", "erp"), ("hrms.html", "hrms"), ("projects.html", "projects")):
         txt = (STATIC / html_name).read_text(encoding="utf-8")
         assert f'data-suite="{suite}"' in txt
-        assert "biz-suite-app.js?v=0.49.16" in txt
+        assert "biz-suite-app.js?v=0.49.23" in txt
     for sym in ("PLUG_NATIVE.erp = {", "PLUG_NATIVE.hrms = {", "plugUpstreamUrl(", "plugUpstreamToggle(", "erpApprovePurchase(", "hrmsApprovePayRun("):
         assert sym in JS, sym
     assert "assimilis-biz-suite" in JS and "assimilis-biz-suite" in (STATIC / "biz-suite-app.js").read_text(encoding="utf-8")

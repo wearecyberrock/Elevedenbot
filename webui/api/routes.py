@@ -18905,6 +18905,13 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_report.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/world/departments":
+        # Assimilis Business OS: Businesses, 8 Built-In Departments (+ Custom Lab), 4-tier memory, model cascade & handoffs.
+        from api import world_departments
+
+        payload, status = world_departments.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/plugins":
         # Plugin objects (DAOP phase 5): where each plugin runs, its health check, and runs for protocol plugins.
         from api import plugin_objects

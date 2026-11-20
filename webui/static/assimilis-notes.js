@@ -1418,6 +1418,7 @@
   // fingerprints), so a change made on one device is never wiped by a save from another. Where both changed the
   // same object, the one being edited here wins. The view (pan, zoom) stays per device.
   let syncTimer = null, syncPending = null, syncFailures = 0, syncBusy = false;
+  const syncPendingMap = new Map();
   const SYNC_KEYS = ['objects', 'wires', 'groups', 'ink'];
   const syncBaseKey = (cid) => 'assimilis-sync-base:' + cid;
   const syncDeletedAckKey = (cid) => 'assimilis-sync-del-ack:' + cid;
@@ -1442,9 +1443,10 @@
   function removeLocalCanvasData(cid) {
     if (!cid) return;
     if (cid === activeCanvasId && saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    syncPendingMap.delete(cid);
     if (syncPending && syncPending.id === cid) {
-      syncPending = null;
-      if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+      syncPending = syncPendingMap.size ? syncPendingMap.values().next().value : null;
+      if (!syncPending && syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     }
     const storeKey = getCanvasStorageKey(cid);
     try {
@@ -1700,41 +1702,99 @@
     try { localStorage.setItem(syncBaseKey(cid), JSON.stringify(syncBaseOf(root, savedAt))); } catch (_) {}
   }
 
-  function scheduleServerSync(canvasId, raw, savedAt, name) {
-    syncPending = { id: canvasId, data: raw, saved_at: savedAt, name: name || '' };
-    if (syncTimer) return;
-    // Offline or the server is down: the latest canvas stays queued, and each try waits longer (up to a minute).
-    // Coming back online tries at once (the 'online' listener below).
-    const wait = syncFailures ? Math.min(60000, 3000 * 2 ** syncFailures) : 3000;
+  function scheduleServerSync(canvasId, raw, savedAt, name, urgent) {
+    const entry = { id: canvasId, data: raw, saved_at: savedAt, name: name || '' };
+    syncPendingMap.set(canvasId, entry);
+    syncPending = entry;
+    if (syncTimer) {
+      if (!urgent) return;
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+    // Offline or the server is down: the latest canvas stays queued per canvasId, and each try waits longer (up to a minute).
+    // Coming back online tries at once (the 'online' listener below). Urgent mutations (wires/ports/canvas switch) sync fast.
+    const wait = syncFailures ? Math.min(60000, 3000 * 2 ** syncFailures) : (urgent ? 250 : 3000);
     syncTimer = setTimeout(async () => {
       syncTimer = null;
-      const job = syncPending; syncPending = null;
-      if (!job) return;
-      try {
-        const base = readSyncBase(job.id);
-        const delAck = readDeletedAck(job.id);
-        const body = Object.assign({ op: 'put', base_saved_at: base ? base.savedAt : 0 }, job);
-        if (delAck) body.recreate = true;
-        const res = await assimilisApi('/api/world/canvas', body);
-        syncFailures = 0;
-        if (res && res.stored) {
-          try { localStorage.removeItem(syncDeletedAckKey(job.id)); writeSyncBase(job.id, JSON.parse(job.data), res.saved_at || job.saved_at); } catch (_) {}
+      const jobs = Array.from(syncPendingMap.values());
+      syncPendingMap.clear();
+      syncPending = null;
+      for (const job of jobs) {
+        try {
+          const base = readSyncBase(job.id);
+          const delAck = readDeletedAck(job.id);
+          const body = Object.assign({ op: 'put', base_saved_at: base ? base.savedAt : 0 }, job);
+          if (delAck) body.recreate = true;
+          const res = await assimilisApi('/api/world/canvas', body);
+          syncFailures = 0;
+          if (res && res.stored) {
+            try { localStorage.removeItem(syncDeletedAckKey(job.id)); writeSyncBase(job.id, JSON.parse(job.data), res.saved_at || job.saved_at); } catch (_) {}
+          }
+        } catch (e) {
+          if (e && e.status === 409) await pullServerCanvas(job.id, rerenderAfterSync);
+          else if (e && (e.status === 410 || (e.data && e.data.deleted))) applyRemoteDeletion(job.id, e.data && e.data.deleted_at);
+          else {
+            syncFailures += 1;
+            if (!syncPendingMap.has(job.id)) syncPendingMap.set(job.id, job);
+          }
         }
-      } catch (e) {
-        if (e && e.status === 409) await pullServerCanvas(job.id, rerenderAfterSync);
-        else if (e && (e.status === 410 || (e.data && e.data.deleted))) applyRemoteDeletion(job.id, e.data && e.data.deleted_at);
-        else { syncFailures += 1; if (!syncPending) syncPending = job; }
       }
-      if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
+      if (syncPendingMap.size) {
+        const next = syncPendingMap.values().next().value;
+        syncPending = next;
+        scheduleServerSync(next.id, next.data, next.saved_at, next.name, false);
+      }
     }, wait);
+  }
+  function flushPendingSyncOnUnload() {
+    try {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        saveWorld(true);
+      }
+      if (!syncPendingMap.size || typeof fetch !== 'function') return;
+      const csrf = cachedCsrfToken || readWindowCsrfToken() || '';
+      const jobs = Array.from(syncPendingMap.values());
+      syncPendingMap.clear();
+      syncPending = null;
+      if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+      jobs.forEach((job) => {
+        try {
+          const base = readSyncBase(job.id);
+          const delAck = readDeletedAck(job.id);
+          const body = Object.assign({ op: 'put', base_saved_at: base ? base.savedAt : 0 }, job);
+          if (delAck) body.recreate = true;
+          const headers = { 'Content-Type': 'application/json' };
+          if (csrf) headers['X-CSRF-Token'] = csrf;
+          fetch(apiRoot() + 'api/world/canvas', {
+            method: 'POST',
+            headers,
+            credentials: 'same-origin',
+            keepalive: true,
+            body: JSON.stringify(body)
+          }).catch(() => {});
+        } catch (_) {}
+      });
+    } catch (_) {}
   }
   function syncNowAfterOffline() {
     syncFailures = 0;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
-    if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
-    else pullServerCanvas(activeCanvasId, () => { rerenderAfterSync(); toast('Updated with changes from another device'); });
+    if (syncPendingMap.size) {
+      const next = syncPendingMap.values().next().value;
+      scheduleServerSync(next.id, next.data, next.saved_at, next.name, true);
+    } else if (syncPending) {
+      scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name, true);
+    } else {
+      pullServerCanvas(activeCanvasId, () => { rerenderAfterSync(); toast('Updated with changes from another device'); });
+    }
   }
-  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', () => { try { syncNowAfterOffline(); } catch (_) {} });
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('online', () => { try { syncNowAfterOffline(); } catch (_) {} });
+    window.addEventListener('pagehide', () => { try { flushPendingSyncOnUnload(); } catch (_) {} });
+    window.addEventListener('beforeunload', () => { try { flushPendingSyncOnUnload(); } catch (_) {} });
+  }
 
   // Save this canvas to the server now (merging first if another device saved since), e.g. before a server run.
   async function pushCanvasNow(retried) {
@@ -1758,7 +1818,8 @@
       }
       if (e && e.status === 409 && !retried) {
         await pullServerCanvas(activeCanvasId, rerenderAfterSync);
-        if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; syncPending = null; }
+        syncPendingMap.delete(activeCanvasId);
+        if (!syncPendingMap.size && syncTimer) { clearTimeout(syncTimer); syncTimer = null; syncPending = null; }
         root.savedAt = Math.max(Date.now(), (root.savedAt || 0) + 1);
         return pushCanvasNow(true);
       }
@@ -1939,15 +2000,16 @@
 
   let saveTimer = null;
   function saveWorld(immediate) {
-    if (saveTimer) clearTimeout(saveTimer);
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     const run = () => {
+      saveTimer = null;
       try {
         const root = rootState();          // inside a sub-canvas, the whole canvas (it holds the sub-canvas) is saved
         const now = Date.now();
         stampEdits(root, now);             // which objects changed since the last save (docs/SYNC.md)
         root.savedAt = now;
         const raw = JSON.stringify(root);
-        scheduleServerSync(activeCanvasId, raw, root.savedAt, root.worldName);
+        scheduleServerSync(activeCanvasId, raw, root.savedAt, root.worldName, Boolean(immediate));
         const storeKey = getCanvasStorageKey(activeCanvasId);
         localStorage.setItem(storeKey, raw);
         if (activeCanvasId === 'default') {
@@ -3236,7 +3298,7 @@
     if (!obj) return { in: { mode: 'in', label: 'IN', side: 'left', top: 12 }, out: { mode: 'out', label: 'OUT', side: 'right', top: 12 } };
     if (obj.type === 'subcanvas') syncSubcanvasPorts(obj);
     if (obj.type === 'custom' && obj.def) syncCustomPorts(obj);
-    if (!obj.ports || !Object.keys(obj.ports).length) {
+    if (!obj.ports || typeof obj.ports !== 'object' || !Object.keys(obj.ports).length) {
       obj.ports = {
         in:  { mode: 'in',  label: 'IN',  side: 'left',  top: 12 },
         out: { mode: 'out', label: 'OUT', side: 'right', top: 12 }
@@ -3250,175 +3312,245 @@
       if (!hasOut) obj.ports.out = { mode: 'out', label: 'OUT', side: 'right', top: 12 };
     }
     // ASCI code can be started by a trigger wire (older saved objects get the port too).
-    if (obj.type === 'code' && !obj.ports.trig) {
+    if ((obj.type === 'code' || obj.type === 'asci') && !obj.ports.trig) {
       ['in', 'out'].forEach((k) => {
         if (obj.ports[k] && typeof obj.ports[k] === 'object' && typeof obj.ports[k].top !== 'number') obj.ports[k].top = 12;
       });
       obj.ports.trig = { mode: 'in', label: 'TRIG', side: 'left', top: 44, type: 'signal', title: 'Run this program when the wired object finishes' };
     }
-    const keys = Object.keys(obj.ports);
+    // Normalize every declared port before checking for missing fallback in/out ports.
+    let keys = Object.keys(obj.ports);
     keys.forEach((k, idx) => {
       let p = obj.ports[k];
-      if (typeof p === 'string') {
-        p = { mode: p, label: k.toUpperCase() };
+      if (!p || typeof p === 'string') {
+        p = { mode: typeof p === 'string' ? p : '', label: k.toUpperCase() };
         obj.ports[k] = p;
       }
-      if (!p.mode) p.mode = (k === 'out' || k.includes('out') || k === 'true' || k === 'false' || k === 'stat') ? 'out' : 'in';
+      if (!p.mode) p.mode = (k === 'out' || k.includes('out') || k === 'true' || k === 'false' || k === 'stat' || k === 'err' || k.startsWith('route_')) ? 'out' : 'in';
       if (!p.label) p.label = k.toUpperCase();
       if (!p.type) p.type = portDataType(obj, k);
-      if (!p.side) p.side = (p.mode === 'out' || k === 'out' || k === 'true' || k === 'false' || k === 'stat') ? 'right' : 'left';
+      if (!p.side) p.side = (p.mode === 'out' || k === 'out' || k === 'true' || k === 'false' || k === 'stat' || k === 'err' || k.startsWith('route_')) ? 'right' : 'left';
       if (typeof p.top !== 'number') {
         p.top = keys.length <= 2 ? 12 : (44 + idx * 32);
       }
     });
+    // Guarantee safe fallback 'in' and 'out' ports for any non-boundary object type lacking an input or output port.
+    if (obj.type !== 'port_in' && obj.type !== 'port_out') {
+      const hasInput = Object.keys(obj.ports).some((k) => {
+        const m = getPortMode(obj.ports, k);
+        return (m === 'in' || m === 'both') && portDataType(obj, k) !== 'signal';
+      });
+      const hasOutput = Object.keys(obj.ports).some((k) => {
+        const m = getPortMode(obj.ports, k);
+        return m === 'out' || m === 'both';
+      });
+      if (!hasInput && !obj.ports.in) {
+        obj.ports.in = { mode: 'in', label: 'IN', side: 'left', top: 12, type: portDataType(obj, 'in') };
+      }
+      if (!hasOutput && !obj.ports.out) {
+        obj.ports.out = { mode: 'out', label: 'OUT', side: 'right', top: 12, type: portDataType(obj, 'out') };
+      }
+    }
     return obj.ports;
+  }
+
+  function getPrimaryInputPortId(obj) {
+    if (!obj) return 'in';
+    const ports = getObjectPorts(obj);
+    if (ports.in && portDataType(obj, 'in') !== 'signal') return 'in';
+    const preferred = ['r0', 'args', 'body', 'query', 'context', 'prompt', 'lyrics', 'url', 'ref', 'img', 'write'];
+    for (const k of preferred) {
+      if (ports[k] && portDataType(obj, k) !== 'signal') return k;
+    }
+    const first = Object.keys(ports).find((k) => {
+      const m = getPortMode(ports, k);
+      return (m === 'in' || m === 'both') && portDataType(obj, k) !== 'signal';
+    });
+    return first || 'in';
+  }
+
+  function getPrimaryOutputPortId(obj) {
+    if (!obj) return 'out';
+    const ports = getObjectPorts(obj);
+    if (ports.out) return 'out';
+    const first = Object.keys(ports).find((k) => {
+      const m = getPortMode(ports, k);
+      return m === 'out' || m === 'both';
+    });
+    return first || 'out';
   }
 
   function getPortMode(ports, portId) {
     if (!ports) return (portId === 'out' || portId === 'right') ? 'out' : 'in';
     const p = ports[portId];
     if (!p) {
-      if (portId === 'out' || portId === 'right') return 'out';
+      if (portId === 'out' || portId === 'right' || portId === 'true' || portId === 'false' || portId === 'stat' || portId === 'err' || String(portId || '').startsWith('route_')) return 'out';
       return 'in';
     }
     const m = typeof p === 'string' ? p : (p.mode || 'in');
     return (m === 'both' || m === 'bidirectional' || m === 'bidi') ? 'both' : (m === 'out' ? 'out' : 'in');
   }
 
-  function getObjectOutputData(obj, portId) {
+  function getObjectOutputData(obj, portId, _seen) {
     if (!obj) return '';
+    const seen = _seen || new Set();
+    if (seen.has(obj.id)) return '';
+    seen.add(obj.id);
+    const relayIfEmpty = (nativeVal) => {
+      const s = String(nativeVal || '').trim();
+      if (s) return s;
+      if (portId === 'err' || portId === 'true' || portId === 'false' || String(portId || '').startsWith('route_')) return '';
+      if (obj._wiredInput && obj._wiredInput.text) return String(obj._wiredInput.text);
+      if (typeof obj.wiredInput === 'string' && obj.wiredInput.trim()) return obj.wiredInput.trim();
+      if (typeof obj.wiredContext === 'string' && obj.wiredContext.trim()) return obj.wiredContext.trim();
+      return '';
+    };
     switch (obj.type) {
-      case 'subcanvas': return subcanvasOutput(obj, portId);
-      case 'port_in': return portInValue(obj);
-      case 'port_out': return getPortInputData(obj.id, 'in');
-      case 'custom': return customOutput(obj, portId);
-      case 'automation': case 'report': return String((obj.serverRun && obj.serverRun.output) || '');
-      case 'office': return officeOutput(obj);
-      case 'engine': return String((obj.engineResult && (obj.engineResult.report || obj.engineResult.log)) || '');
-      case 'website': return [obj.url && 'Website: ' + obj.url, obj.pageUrl && 'Landing page: ' + location.origin + obj.pageUrl, obj.whatsapp && 'WhatsApp: ' + obj.whatsapp].filter(Boolean).join('\n');
+      case 'subcanvas': return relayIfEmpty(subcanvasOutput(obj, portId));
+      case 'port_in': return relayIfEmpty(portInValue(obj));
+      case 'port_out': return relayIfEmpty(getPortInputData(obj.id, 'in', seen));
+      case 'custom': return relayIfEmpty(customOutput(obj, portId));
+      case 'automation': case 'report':
+        return relayIfEmpty((obj.serverRun && obj.serverRun.output) || obj.wiredInput || obj.prompt || obj.brief || '');
+      case 'office': return relayIfEmpty(officeOutput(obj));
+      case 'engine': return relayIfEmpty((obj.engineResult && (obj.engineResult.report || obj.engineResult.log)) || '');
+      case 'website':
+        return relayIfEmpty([obj.url && 'Website: ' + obj.url, obj.pageUrl && 'Landing page: ' + location.origin + obj.pageUrl, obj.whatsapp && 'WhatsApp: ' + obj.whatsapp].filter(Boolean).join('\n'));
       case 'ai': {
-        // An AI Brain passes on its latest answer (without its canvas actions).
+        // An AI Brain passes on its latest answer (without its canvas actions), or relays wired context if no reply yet.
         const last = [...(obj.messages || [])].reverse().find((m) => m.role === 'assistant' && m.content && !m.streaming);
-        return last ? String(last.content).replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim() : '';
+        const cleaned = last ? String(last.content).replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim() : '';
+        return relayIfEmpty(cleaned);
       }
       case 'note': {
         const act = getNoteActivePage(obj);
-        return act ? extractPlainText(act.page.content) : '';
+        return relayIfEmpty(act ? extractPlainText(act.page.content) : '');
       }
       case 'ppu': {
         if (portId === 'stat') return JSON.stringify(obj.flags || {});
         if (portId === 'true') return (obj.flags && obj.flags.match) ? (obj.result || obj.registers?.r0 || '') : '';
         if (portId === 'false') return (obj.flags && !obj.flags.match) ? (obj.result || obj.registers?.r0 || '') : '';
         if (String(portId || '').startsWith('route_')) return obj.activeRoute === portId ? (obj.registers?.r0 || '') : '';
-        return obj.result || obj.registers?.r0 || '';
+        return relayIfEmpty(obj.result || obj.registers?.r0 || '');
       }
       case 'fanout': {
         if (Array.isArray(obj.variations) && obj.variations.length) {
           return obj.variations.map((v) => `[${v.label}]: ${v.prompt}`).join('\n\n');
         }
-        return obj.masterInput || '';
+        return relayIfEmpty(obj.masterInput || '');
       }
-      case 'image': {
-        return obj.imageUrl || obj.prompt || '';
-      }
-      case 'audio': {
-        return obj.audioUrl || obj.prompt || '';
-      }
-      case 'video': {
-        return obj.videoUrl || obj.motionPrompt || '';
-      }
-      case 'doc': {
-        return obj.markdownOutput || obj.outline || '';
-      }
-      case 'eden_graph': {
-        return (obj.selectedSkill ? `Skill: ${obj.selectedSkill}\n` : '') + (obj.searchQuery || '');
-      }
-      case 'process_bus': {
+      case 'image': return relayIfEmpty(obj.imageUrl || obj.prompt || '');
+      case 'audio': return relayIfEmpty(obj.audioUrl || obj.prompt || '');
+      case 'video': return relayIfEmpty(obj.videoUrl || obj.motionPrompt || '');
+      case 'doc': return relayIfEmpty(obj.markdownOutput || obj.outline || '');
+      case 'eden_graph':
+        return relayIfEmpty((obj.selectedSkill ? `Skill: ${obj.selectedSkill}\n` : '') + (obj.searchQuery || ''));
+      case 'process_bus':
         return obj.telemetry
           ? `[Process Bus Telemetry @ ${obj.telemetry.checkedAt}]: cpu=${obj.telemetry.cpu}, memory=${obj.telemetry.memory}, disk=${obj.telemetry.disk}, status=${obj.telemetry.status}`
-          : '[Process Bus Telemetry]: not loaded (no live data yet)';
-      }
-      case 'vault': {
-        return `[Tenant Scope]: ${obj.activeTenant || 'Prime'} [isolation ${obj.auditStatus || 'NOT CHECKED'}]`;
-      }
+          : relayIfEmpty('[Process Bus Telemetry]: standby');
+      case 'vault':
+        return `[Tenant Scope]: ${obj.activeTenant || 'Prime'} [isolation ${obj.auditStatus || 'NOT CHECKED'}]` +
+          (obj._wiredInput && obj._wiredInput.text ? '\n' + obj._wiredInput.text : '');
       case 'mcp': {
         if (portId === 'err') return obj.status === 'error' ? String(obj.result || '') : '';
-        return String(obj.result || '');
+        return relayIfEmpty(String(obj.result || obj.arguments || ''));
       }
       case 'api': {
         if (portId === 'stat') return String(obj.responseStatus || '') + (obj.statusText ? ` ${obj.statusText}` : '');
-        return typeof obj.responseData === 'object' ? JSON.stringify(obj.responseData, null, 2) : String(obj.responseData || '');
+        const raw = typeof obj.responseData === 'object' && obj.responseData !== null
+          ? JSON.stringify(obj.responseData, null, 2)
+          : String(obj.responseData || '');
+        return relayIfEmpty(raw || obj.reqBody || obj.endpoint || '');
       }
-      case 'code': {
-        return obj.output || obj.code || '';
+      case 'code':
+      case 'asci':
+        return relayIfEmpty(obj.output || obj.code || '');
+      case 'math': return relayIfEmpty(obj.expr || '');
+      case 'graph': return relayIfEmpty((obj.expressions || []).map((e) => e.expr).filter(Boolean).join('; '));
+      case 'circuit': {
+        try { simulateCircuit(obj); } catch (_) {}
+        const ins = (obj.inputs || []).map((i) => `${i.label}=${i.val}`).join(', ');
+        const outs = (obj.probes || []).map((p) => `${p.label}=${p.val}`).join(', ');
+        return relayIfEmpty(outs || ins ? `Circuit [${obj.title}]: inputs(${ins}) -> probes(${outs})` : '');
       }
-      case 'math': {
-        return obj.expr || '';
-      }
-      case 'graph': {
-        return (obj.expressions || []).map((e) => e.expr).join('; ');
-      }
-      case 'table': {
-        return (obj.rows || []).map((r) => r.join(', ')).join('\n');
-      }
-      case 'mpu': {
-        return (obj.results || []).slice(0, obj.outLimit || 8).map((e) => `- ${e.text}`).join('\n');
-      }
-      case 'tpu': {
-        return obj.output || '';
-      }
-      case 'app': {
-        return appReport(obj);
-      }
-      case 'sysmap': {
-        return sysmapReport(obj);
-      }
-      case 'records': {
-        return recordsOutput(obj);
-      }
-      case 'hq': {
-        return hqReport();
-      }
-      case 'setup': { return setupReport(obj); }
-      case 'crew': { return crewReport(obj); }
-      case 'plugin': { return pluginReport(obj); }
-      case 'main': {
-        return mainReport(obj);
-      }
-      case 'comms': {
-        return commReport(obj);
-      }
-      case 'quiz': {
-        return quizReport(obj);
-      }
-      case 'people': {
-        return ((obj.ppl && obj.ppl.people) || []).map((u) => `${u.name}: ${u.position || 'no position'}`).join('\n');
-      }
-      case 'tasks': case 'board': case 'skills': case 'agents': case 'logs': {
-        return (obj.rows || []).slice(0, 60).map((r) => `- ${r.title}${r.sub ? ' — ' + r.sub : ''}${r.status ? ' (' + r.status + ')' : ''}`).join('\n');
-      }
+      case 'table': return relayIfEmpty((obj.rows || []).map((r) => r.join(', ')).join('\n'));
+      case 'mpu': return relayIfEmpty((obj.results || []).slice(0, obj.outLimit || 8).map((e) => `- ${e.text}`).join('\n'));
+      case 'tpu': return relayIfEmpty(obj.output || '');
+      case 'app': return relayIfEmpty(appReport(obj));
+      case 'sysmap': return relayIfEmpty(sysmapReport(obj));
+      case 'records': return relayIfEmpty(recordsOutput(obj));
+      case 'hq': return relayIfEmpty(hqReport());
+      case 'setup': return relayIfEmpty(setupReport(obj));
+      case 'crew': return relayIfEmpty(crewReport(obj));
+      case 'plugin': return relayIfEmpty(pluginReport(obj));
+      case 'main': return relayIfEmpty(mainReport(obj));
+      case 'comms': return relayIfEmpty(commReport(obj));
+      case 'quiz': return relayIfEmpty(quizReport(obj));
+      case 'people':
+        return relayIfEmpty(((obj.ppl && obj.ppl.people) || []).map((u) => `${u.name}: ${u.position || 'no position'}`).join('\n'));
+      case 'tasks': case 'board': case 'skills': case 'agents': case 'logs':
+        return relayIfEmpty((obj.rows || []).slice(0, 60).map((r) => `- ${r.title}${r.sub ? ' — ' + r.sub : ''}${r.status ? ' (' + r.status + ')' : ''}`).join('\n'));
       case 'arci': {
         const lr = obj.lastRun || {};
         if (portId === 'err') return lr.status && lr.status !== 'success' ? String(lr.stderr || lr.error || lr.status) : '';
-        return String(lr.stdout || '');
+        return relayIfEmpty(String(lr.stdout || obj.code || ''));
+      }
+      case 'frame': {
+        const members = typeof getFrameMemberObjects === 'function' ? getFrameMemberObjects(obj) : [];
+        const parts = members.map((m) => getObjectOutputData(m, 'out', seen)).filter(Boolean);
+        return relayIfEmpty(parts.join('\n') || `[Frame "${obj.title}" (${members.length} objects)]`);
+      }
+      case 'bizhub': {
+        return relayIfEmpty(`[Business Hub "${obj.title}"]`);
+      }
+      case 'manager': {
+        return relayIfEmpty(`[World Manager "${obj.title}": ${state.objects.length} objects, ${state.wires.length} wires]`);
       }
       default:
-        return obj.title || '';
+        return relayIfEmpty(obj.title || '');
     }
   }
 
-  function getPortInputData(targetId, targetPortId) {
-    const matchingWires = state.wires.filter((w) =>
-      (w.to === targetId && (w.toPort === targetPortId || (!w.toPort && (targetPortId === 'in' || targetPortId === 'r0' || targetPortId === 'prompt' || targetPortId === 'lyrics')))) ||
-      (w.from === targetId && isWireBidirectional(w) && (w.fromPort === targetPortId || (!w.fromPort && targetPortId === 'in')))
-    );
+  function getPortInputData(targetId, targetPortId, _seen) {
+    const targetObj = getObject(targetId);
+    const wantPort = targetPortId || 'in';
+    const wantIsSignal = targetObj ? isSignalPort(targetObj, wantPort) : (wantPort === 'trig' || wantPort === 'clk');
+    const primaryIn = targetObj ? getPrimaryInputPortId(targetObj) : 'in';
+    const dataFallbackPorts = new Set(['in', 'r0', 'prompt', 'lyrics', 'args', 'body', 'query', 'context', 'url', 'ref', 'img', 'write', primaryIn]);
+
+    const matchingWires = state.wires.filter((w) => {
+      if (w.to === targetId) {
+        const tp = w.toPort || 'in';
+        if (tp === wantPort) return true;
+        if (wantIsSignal) return false;
+        // Signal input wires do not feed data buffers
+        if (targetObj && isSignalPort(targetObj, tp)) return false;
+        // Wire landing on default 'in' (or unspecified) feeds primary data ports; querying 'in' collects all data inputs
+        if ((tp === 'in' || !w.toPort) && dataFallbackPorts.has(wantPort)) return true;
+        if (wantPort === 'in') return true;
+        return false;
+      }
+      if (w.from === targetId && isWireBidirectional(w)) {
+        if (wantIsSignal) return false;
+        const fp = w.fromPort || 'out';
+        if (fp === wantPort) return true;
+        if (wantPort === 'in' || dataFallbackPorts.has(wantPort)) return true;
+        return false;
+      }
+      return false;
+    });
+
+    const seenSrc = new Set();
     const chunks = [];
     matchingWires.forEach((w) => {
       const srcId = w.to === targetId ? w.from : w.to;
+      if (seenSrc.has(srcId)) return;
+      seenSrc.add(srcId);
       const srcPort = w.to === targetId ? (w.fromPort || 'out') : (w.toPort || 'out');
       const srcObj = getObject(srcId);
       if (srcObj) {
-        const val = getObjectOutputData(srcObj, srcPort);
+        const val = getObjectOutputData(srcObj, srcPort, _seen ? new Set(_seen) : new Set([targetId]));
         if (val) chunks.push(val);
       }
     });
@@ -3466,7 +3598,10 @@
     const obj = getObject(objId);
     if (!obj) return null;
     const ports = getObjectPorts(obj);
-    const pid = portId === 'out' || portId === 'right' ? 'out' : 'in';
+    const pid = (portId && ports[portId]) ? portId : (portId === 'out' || portId === 'right' ? 'out' : 'in');
+    if (!ports[pid]) {
+      ports[pid] = { mode: pid === 'out' ? 'out' : 'in', label: String(pid).toUpperCase(), side: pid === 'out' ? 'right' : 'left', top: 12, type: portDataType(obj, pid) };
+    }
     const m = String(rawMode || '').toLowerCase().trim();
     const mode = (m === 'both' || m === 'bidirectional' || m === 'bidi')
       ? 'both'
@@ -3485,7 +3620,7 @@
     });
 
     syncActiveInputToState(selectedObjId);
-    saveWorld();
+    saveWorld(true);
     renderAllObjects();
     propagateDownstreamFrom(objId);
     toast(`${obj.title} ${pid.toUpperCase()} port set to ${mode.toUpperCase()}${mode === 'both' ? ' (⇄ Bidirectional)' : ''}`);
@@ -3496,7 +3631,7 @@
     const obj = getObject(objId);
     if (!obj) return null;
     const ports = getObjectPorts(obj);
-    const pid = portId === 'out' || portId === 'right' ? 'out' : 'in';
+    const pid = (portId && ports[portId]) ? portId : (portId === 'out' || portId === 'right' ? 'out' : 'in');
     const cur = getPortMode(ports, pid);
     let next = 'in';
     if (cur === 'in') next = 'out';
@@ -4165,7 +4300,10 @@
         const toId = rawMut.to || rawMut.toId;
         state.wires = state.wires.filter((w) => !((w.from === fromId && w.to === toId) || (w.from === toId && w.to === fromId)));
         renderWires();
-        saveWorld();
+        renderSidebar();
+        propagateDownstreamFrom(fromId);
+        propagateDownstreamFrom(toId);
+        saveWorld(true);
         description = `Disconnected wire between ${fromId} and ${toId}`;
         break;
       }
@@ -5021,7 +5159,8 @@
         `Code:\n${String(obj.code || '').slice(0, 3000)}\n` + (lr.stdout ? `Output:\n${String(lr.stdout).slice(0, 2000)}` : '');
     }
     if (obj.type === 'tpu') {
-      return obj.output ? `[Context selected by TPU "${obj.title}" (${obj.id})]:\n${obj.output}` : '';
+      const out = obj.output || getObjectOutputData(obj, 'out');
+      return `[Context selected by TPU "${obj.title}" (${obj.id})]:\n${out || '(ready — awaiting query)'}`;
     }
     if (obj.type === 'mpu') {
       const lines = (obj.results || []).slice(0, obj.outLimit || 8).map((e) => `- (${e.kind}) ${e.text}`);
@@ -5029,25 +5168,29 @@
         (lines.length ? lines.join('\n') : '(no memories yet)');
     }
     if (obj.type === 'ai') {
-      const out = getObjectOutputData(obj, 'out');
-      const role = obj.rolePrompt ? `Role: ${String(obj.rolePrompt).slice(0, 300)}\n` : '';
-      return `[AI Brain "${obj.title}" (${obj.id})]:\n${role}${out || '(no assistant response yet)'}`;
+      const msgs = (obj.messages || []).filter((m) => m && m.content && !m.streaming).slice(-6);
+      const history = msgs.map((m) => {
+        const clean = String(m.content).replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim();
+        return `${m.role === 'user' ? 'User' : 'Assistant'}: ${clean.slice(0, 1200)}`;
+      }).filter(Boolean).join('\n');
+      const relay = !history && obj._wiredInput && obj._wiredInput.text ? `\nWired Input:\n${String(obj._wiredInput.text).slice(0, 1600)}` : '';
+      return `[AI Brain "${obj.title}" (${obj.id})${obj.rolePrompt ? ' — Role: ' + String(obj.rolePrompt).slice(0, 300) : ''}]:\n${history || '(no replies yet)'}${relay}`;
     }
     if (obj.type === 'comms') {
-      return `[Unified Communication Hub "${obj.title}" (${obj.id})]:\n${commReport(obj)}`;
+      return `[Communication Inbox "${obj.title}" (${obj.id})]:\n${getObjectOutputData(obj, 'out') || commReport(obj)}`;
     }
     if (obj.type === 'plugin') {
-      return `[Plugin "${obj.title}" (${obj.id})]:\n${pluginReport(obj)}`;
+      return `[Plugin "${obj.title}" (${obj.id}, ${obj.pluginId || 'plugin'})]:\n${getObjectOutputData(obj, 'out') || pluginReport(obj)}`;
     }
     if (obj.type === 'main') {
       return `[Main Object "${obj.title}" (${obj.id})]:\n${mainReport(obj)}`;
     }
     if (obj.type === 'automation' || obj.type === 'report') {
-      const runOut = (obj.serverRun && obj.serverRun.output) || '';
-      const spec = obj.type === 'automation' ? (obj.prompt || '') : (obj.brief || '');
-      return `[${obj.type === 'automation' ? 'Automation' : 'PDF Report'} "${obj.title}" (${obj.id})]:\n` +
-        (spec ? `Task: ${spec}\n` : '') +
-        (runOut ? `Last Run Output:\n${String(runOut).slice(0, 3000)}` : '(not run yet)');
+      const run = obj.serverRun || {};
+      const out = getObjectOutputData(obj, 'out');
+      return `[${obj.type === 'report' ? 'PDF Report' : 'Automation'} "${obj.title}" (${obj.id}) — trigger: ${obj.trigger || 'manual'}${obj.schedule ? ' (' + obj.schedule + ')' : ''}]:\n` +
+        (obj.prompt || obj.brief ? `Instructions: ${String(obj.prompt || obj.brief).slice(0, 800)}\n` : '') +
+        (run.output ? `Latest Output:\n${String(run.output).slice(0, 3000)}` : (out ? `Input/State:\n${String(out).slice(0, 2000)}` : '(not run yet)'));
     }
     if (obj.type === 'hq') return `[Business HQ "${obj.title}" (${obj.id})]:\n${hqReport()}`;
     if (obj.type === 'setup') return `[Easy Setup "${obj.title}" (${obj.id})]:\n${setupReport(obj)}`;
@@ -5057,10 +5200,17 @@
     if (obj.type === 'subcanvas') {
       const inner = ensureInner(obj);
       const names = (inner.objects || []).filter((o) => o && o.type !== 'port_in' && o.type !== 'port_out').map((o) => o.title || o.type).slice(0, 20);
-      const out = subcanvasOutput(obj, 'out');
+      const out = subcanvasOutput(obj, 'out') || getObjectOutputData(obj, 'out');
       return `[Sub-Canvas "${obj.title}" (${obj.id}) — Contains: ${names.join(', ') || 'empty'}]:\n${out || '(no output yet)'}`;
     }
-    return `[Object "${obj.title}" (${obj.id})]`;
+    if (obj.type === 'asci') {
+      return `[ASCI Object "${obj.title}" (${obj.id})]:\n${getObjectOutputData(obj, 'out') || '(empty)'}`;
+    }
+    const genericOut = getObjectOutputData(obj, 'out');
+    const label = (TYPE_META[obj.type] && TYPE_META[obj.type].label) || obj.type || 'Object';
+    return genericOut
+      ? `[${label} "${obj.title}" (${obj.id})]:\n${String(genericOut).slice(0, 3000)}`
+      : `[${label} "${obj.title}" (${obj.id})]`;
   }
 
   // ==========================================================================
@@ -5636,6 +5786,22 @@
 
     // Conversations from the prompt bar see a compact index of the canvas, so the
     // agent can take the user to objects, create them and wire them by id.
+    // Department Chat Portals on the Canvas share the exact same 4-tier scoped memory, 0-token KPIs & model cascade as Business OS Dashboards.
+    if (aiObj.departmentId && aiObj.businessId) {
+      try {
+        const dBrief = await assimilisApi('/api/world/departments', {
+          op: 'manager_brief',
+          business_id: aiObj.businessId,
+          department_id: aiObj.departmentId,
+          agent_id: aiObj.agentId || '',
+          query: userText
+        });
+        if (dBrief && dBrief.prompt_prefix) contextSummaries.unshift(dBrief.prompt_prefix);
+        if (dBrief && dBrief.model && dBrief.model.model && dBrief.model.model !== 'assimilis-hermes' && !tpuModel) {
+          tpuModel = String(dBrief.model.model).trim();
+        }
+      } catch (_) {}
+    }
     if (aiObj.rolePrompt) contextSummaries.unshift(`[Your job here: ${aiObj.title}]: ${String(aiObj.rolePrompt).slice(0, 1500)}`);
     const persona = personaPrompt(aiObj);                       // the agent page's three fields (UI brief, slice 3)
     if (persona) contextSummaries.unshift(persona);
@@ -6814,6 +6980,7 @@
         companionThreadSoon();
         coreThreadSoon();
       }
+      propagateDownstreamFrom(aiObj.id);
       saveWorld();
     };
 
@@ -6990,13 +7157,27 @@
       finish();
     });
 
+    source.addEventListener('apperror', (e) => {
+      if (settled) return;
+      if (streamSpeaker) streamSpeaker.abort();
+      if (e && typeof e.data === 'string' && e.data) {
+        try {
+          const d = JSON.parse(e.data);
+          const msg = d && (d.message || d.error || d.label);
+          if (msg) assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + '**Error:** ' + friendlyModelError(msg, 'answers');
+        } catch (_) {}
+      }
+      assistantMsg.error = true;
+      finish();
+    });
+
     source.addEventListener('error', (e) => {
       if (settled) return;
       if (streamSpeaker) streamSpeaker.abort();
       if (e && typeof e.data === 'string' && e.data) {
         try {
           const d = JSON.parse(e.data);
-          if (d && d.error) assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + '**Error:** ' + friendlyModelError(d.error, 'answers');
+          if (d && (d.error || d.message)) assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + '**Error:** ' + friendlyModelError(d.error || d.message, 'answers');
         } catch (_) {}
       }
       finish();
@@ -8189,6 +8370,14 @@
       if (parts.length) desc = parts.join(' • ');
     } catch (_) {}
     return `<div class="aw-mutation-badge"><span class="ico">${svgIcon('spark', 14)}</span><span class="txt"><strong>Canvas Mutated:</strong> ${chatEsc(desc)}</span><button class="aw-revert-btn" onclick="AssimilisWorld.undo()" title="Rollback this AI canvas mutation">Revert ↶</button><span class="pill">Executed ✓</span></div>`;
+  }
+
+  function renderMarkdownSafe(md) {
+    try {
+      return renderChatMarkdown(String(md || ''));
+    } catch (_) {
+      return escHtml(String(md || '')).replace(/\n/g, '<br>');
+    }
   }
 
   // Markdown for chat replies: headings, lists, quotes, tables, links, fenced code (with diff,
@@ -9793,10 +9982,13 @@
         }
       }
       obj.schema = res.schema || tpl.fields;
-      obj.rows = res.rows || [];
+      if (Array.isArray(res.rows) && (res.rows.length > 0 || !Array.isArray(obj.rows) || !obj.rows.length)) {
+        obj.rows = res.rows;
+      }
       obj.recLog = res.log || [];
       obj.recStatus = 'ok';
       obj.recError = '';
+      propagateDownstreamFrom(obj.id);
     } catch (e) {
       obj.recStatus = 'error';
       obj.recError = e.message || String(e);
@@ -9896,10 +10088,20 @@
 
   function recordsOutput(obj) {
     const tpl = recordsTemplate(obj);
-    const fields = (obj.schema && obj.schema.length ? obj.schema : (tpl ? tpl.fields : []));
+    const fields = (obj.schema && obj.schema.length ? obj.schema : (tpl ? tpl.fields : [])) || [];
+    const fieldKeys = new Set(fields.map((f) => f.key));
     const sums = recordsSummary(tpl, obj.rows || []).map((s) => `${s.label}: ${s.text}`).join(', ');
-    const lines = (obj.rows || []).slice(-60).map((r) => '- ' + fields.filter((f) => r[f.key] != null && r[f.key] !== '' && f.type !== 'longtext')
-      .map((f) => `${f.label}: ${recordsCell(f, r[f.key])}`).join(' | ') + ` (id ${r.id})`);
+    const lines = (obj.rows || []).slice(-60).map((r) => {
+      if (!r || typeof r !== 'object') return '';
+      const declared = fields
+        .filter((f) => r[f.key] != null && r[f.key] !== '' && f.type !== 'longtext')
+        .map((f) => `${f.label}: ${recordsCell(f, r[f.key])}`);
+      const extra = Object.keys(r)
+        .filter((k) => k !== 'id' && !k.startsWith('_') && !fieldKeys.has(k) && r[k] != null && r[k] !== '')
+        .map((k) => `${k}: ${String(r[k])}`);
+      const cells = declared.concat(extra).join(' | ');
+      return '- ' + (cells || '(empty row)') + (r.id ? ` (id ${r.id})` : '');
+    }).filter(Boolean);
     return (sums ? sums + '\n' : '') + lines.join('\n');
   }
 
@@ -19556,6 +19758,23 @@ Combine it into one answer for the owner: what the team found, the one decision 
         const url = apiRoot() + 'api/chat/stream?stream_id=' + encodeURIComponent(streamId);
         const es = new EventSource(url, { withCredentials: true });
         rt.streams.set(bot.id, { es, streamId });
+        const parseData = (ev) => {
+          if (!ev || typeof ev.data !== 'string' || !ev.data) return null;
+          try { return JSON.parse(ev.data); } catch (_) { return null; }
+        };
+        const extractSessionText = (session) => {
+          const msgs = session && Array.isArray(session.messages) ? session.messages : [];
+          for (let i = msgs.length - 1; i >= 0; i--) {
+            const m = msgs[i];
+            if (!m || m.role !== 'assistant') continue;
+            if (typeof m.content === 'string' && m.content.trim()) return m.content;
+            if (Array.isArray(m.content)) {
+              const joined = m.content.map((p) => (typeof p === 'string' ? p : (p && typeof p.text === 'string' ? p.text : ''))).filter(Boolean).join('\n').trim();
+              if (joined) return joined;
+            }
+          }
+          return '';
+        };
         const finish = (err) => {
           if (done) return;
           done = true;
@@ -19563,45 +19782,97 @@ Combine it into one answer for the owner: what the team found, the one decision 
           try { es.close(); } catch (_) {}
           rt.streams.delete(bot.id);
           if (err) reject(err);
-          else resolve(content.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim());
-        };
-        es.onmessage = (ev) => {
-          if (rt.runId !== runId) { finish(); return; }
-          let msg;
-          try { msg = JSON.parse(ev.data); } catch (_) { return; }
-          const typ = msg.type || msg.event || '';
-          if (typ === 'token' || typ === 'delta' || typ === 'content') {
-            content += String(msg.content || msg.delta || msg.text || '');
-          } else if (typ === 'message' || typ === 'final' || typ === 'done' || typ === 'complete') {
-            if (typeof msg.content === 'string' && msg.content.length >= content.length) content = msg.content;
-            if (typeof msg.response === 'string' && msg.response.length >= content.length) content = msg.response;
-            if (typ !== 'message') finish();
-          } else if (typ === 'tool_start' || typ === 'tool_call' || typ === 'tool') {
-            const tName = msg.tool || msg.name || 'tool';
-            live.steps = (live.steps || 0) + 1;
-            const kind = aaioToolToKind(tName);
-            live.activity = { kind, startedAt: Date.now() };
-            rt.lastToolLog.set(bot.id, `${bot.name} → ${tName}`);
-            if (targetTranscriptBotId) {
-              aaioAppendTranscript(obj, targetTranscriptBotId, {
-                type: 'tool-call',
-                id: uid('tc'),
-                icon: kind === 'writing' || kind === 'reading' ? 'file' : (kind === 'searching' || kind === 'browsing' ? 'globe' : 'terminal'),
-                label: `${bot.name}: ${tName}`,
-                status: 'done',
-                timestamp: Date.now()
-              });
-            }
-            const thinkEl = document.getElementById('aaio-thinking-' + obj.id);
-            if (thinkEl) thinkEl.innerHTML = aaioThinkingBlockHtml(obj);
-          } else if (typ === 'error') {
-            finish(new Error(msg.error || msg.message || 'Bot run failed'));
+          else {
+            const cleaned = content.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim();
+            resolve(cleaned || content.replace(/<\/?think>/gi, '').trim());
           }
         };
-        es.addEventListener('done', () => finish());
-        es.addEventListener('end', () => finish());
-        es.onerror = () => {
-          if (content) finish();
+        const handleToken = (msg) => {
+          if (!msg || rt.runId !== runId) return;
+          const piece = String(msg.text || msg.content || msg.delta || '');
+          if (piece) content += piece;
+        };
+        const handleInterim = (msg) => {
+          if (!msg || rt.runId !== runId) return;
+          if (msg.text && !msg.already_streamed) content += (content ? '\n\n' : '') + String(msg.text);
+        };
+        const handleTool = (msg) => {
+          if (!msg || rt.runId !== runId) return;
+          const tName = msg.tool || msg.name || 'tool';
+          live.steps = (live.steps || 0) + 1;
+          const kind = aaioToolToKind(tName);
+          live.activity = { kind, startedAt: Date.now() };
+          rt.lastToolLog.set(bot.id, `${bot.name} → ${tName}`);
+          if (targetTranscriptBotId) {
+            aaioAppendTranscript(obj, targetTranscriptBotId, {
+              type: 'tool-call',
+              id: uid('tc'),
+              icon: kind === 'writing' || kind === 'reading' ? 'file' : (kind === 'searching' || kind === 'browsing' ? 'globe' : 'terminal'),
+              label: `${bot.name}: ${tName}`,
+              status: 'done',
+              timestamp: Date.now()
+            });
+          }
+          const thinkEl = document.getElementById('aaio-thinking-' + obj.id);
+          if (thinkEl) thinkEl.innerHTML = aaioThinkingBlockHtml(obj);
+        };
+        const handleDone = (msg) => {
+          if (msg && typeof msg === 'object') {
+            const direct = typeof msg.answer === 'string' && msg.answer
+              ? msg.answer
+              : (typeof msg.response === 'string' && msg.response
+                ? msg.response
+                : (typeof msg.content === 'string' && msg.content ? msg.content : ''));
+            if (direct && direct.length >= content.length) content = direct;
+            const fromSession = extractSessionText(msg.session);
+            if (fromSession && (!content || fromSession.length >= content.length)) content = fromSession;
+          }
+          finish();
+        };
+        const handleAppError = (msg) => {
+          const reason = (msg && (msg.message || msg.error || msg.label)) || 'Bot run failed';
+          finish(new Error(String(reason)));
+        };
+
+        es.addEventListener('token', (ev) => handleToken(parseData(ev)));
+        es.addEventListener('delta', (ev) => handleToken(parseData(ev)));
+        es.addEventListener('content', (ev) => handleToken(parseData(ev)));
+        es.addEventListener('interim_assistant', (ev) => handleInterim(parseData(ev)));
+        es.addEventListener('tool', (ev) => handleTool(parseData(ev)));
+        es.addEventListener('tool_start', (ev) => handleTool(parseData(ev)));
+        es.addEventListener('tool_call', (ev) => handleTool(parseData(ev)));
+        es.addEventListener('done', (ev) => handleDone(parseData(ev)));
+        es.addEventListener('end', (ev) => handleDone(parseData(ev)));
+        es.addEventListener('stream_end', (ev) => handleDone(parseData(ev)));
+        es.addEventListener('complete', (ev) => handleDone(parseData(ev)));
+        es.addEventListener('final', (ev) => handleDone(parseData(ev)));
+        es.addEventListener('cancel', () => finish());
+        es.addEventListener('apperror', (ev) => handleAppError(parseData(ev)));
+
+        es.onmessage = (ev) => {
+          if (rt.runId !== runId) { finish(); return; }
+          const msg = parseData(ev);
+          if (!msg) return;
+          const typ = msg.type || msg.event || '';
+          if (typ === 'token' || typ === 'delta' || typ === 'content') {
+            handleToken(msg);
+          } else if (typ === 'interim_assistant') {
+            handleInterim(msg);
+          } else if (typ === 'message') {
+            const direct = typeof msg.content === 'string' ? msg.content : (typeof msg.response === 'string' ? msg.response : '');
+            if (direct && direct.length >= content.length) content = direct;
+          } else if (typ === 'final' || typ === 'done' || typ === 'complete') {
+            handleDone(msg);
+          } else if (typ === 'tool_start' || typ === 'tool_call' || typ === 'tool') {
+            handleTool(msg);
+          } else if (typ === 'error' || typ === 'apperror') {
+            handleAppError(msg);
+          }
+        };
+        es.onerror = (ev) => {
+          const msg = parseData(ev);
+          if (msg && (msg.error || msg.message)) handleAppError(msg);
+          else if (content) finish();
           else finish(new Error('Stream disconnected'));
         };
       });
@@ -28718,106 +28989,142 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (!source) return;
       state.wires.forEach((w) => {
         let targetId = null;
+        let targetPort = 'in';
         if (w.from === sourceId) {
           targetId = w.to;
+          targetPort = w.toPort || 'in';
         } else if (w.to === sourceId && isWireBidirectional(w)) {
           targetId = w.from;
+          targetPort = w.fromPort || 'in';
         }
         if (!targetId || seen.has(targetId)) return;
-      const target = getObject(targetId);
-      if (!target) return;
-      // Buffer upstream payload onto the target object so AI Brains, Automations, Reports, and Records
-      // always have live upstream context without auto-executing side-effecting runners.
-      const srcPort = w.from === sourceId ? (w.fromPort || 'out') : (w.toPort || 'out');
-      const dstPort = w.from === sourceId ? (w.toPort || 'in') : (w.fromPort || 'in');
-      const payload = getObjectOutputData(source, srcPort) || summarizeObjectForAi(source);
-      if (!target._wiredInputs || typeof target._wiredInputs !== 'object') target._wiredInputs = {};
-      target._wiredInputs[source.id] = {
-        fromId: source.id,
-        fromTitle: source.title || source.type,
-        fromPort: srcPort,
-        toPort: dstPort,
-        data: payload,
-        at: Date.now()
-      };
-      target.lastInputAt = Date.now();
+        const target = getObject(targetId);
+        if (!target) return;
+        // Trigger/signal wires fire execution on runObject(), not passive data buffer propagation.
+        if (isSignalPort(target, targetPort)) return;
 
-      if (target.type === 'graph') {
-        const bodyEl = document.getElementById('body-' + target.id);
-        if (bodyEl) {
-          bodyEl.innerHTML = buildObjectBodyHtml(target);
-          afterObjectMount(target);
+        const srcPort = w.from === sourceId ? (w.fromPort || 'out') : (w.toPort || 'out');
+        const dstPort = w.from === sourceId ? (w.toPort || 'in') : (w.fromPort || 'in');
+        const payload = getObjectOutputData(source, srcPort) || summarizeObjectForAi(source);
+        if (!target._wiredInputs || typeof target._wiredInputs !== 'object') target._wiredInputs = {};
+        target._wiredInputs[source.id] = {
+          fromId: source.id,
+          fromTitle: source.title || source.type,
+          fromPort: srcPort,
+          toPort: dstPort,
+          data: payload,
+          at: Date.now()
+        };
+        target.lastInputAt = Date.now();
+
+        const primaryIn = getPrimaryInputPortId(target);
+        const incoming = getPortInputData(target.id, primaryIn) || getPortInputData(target.id, 'in') || payload || '';
+        const ups = getUpstreamObjects(target.id);
+        target._wiredInput = {
+          text: String(incoming).slice(0, 8000),
+          sources: ups.map((u) => ({ id: u.id, type: u.type, title: u.title })),
+          fromId: sourceId,
+          updatedAt: Date.now()
+        };
+
+        try {
+          if (target.type === 'graph') {
+            const bodyEl = document.getElementById('body-' + target.id);
+            if (bodyEl) {
+              bodyEl.innerHTML = buildObjectBodyHtml(target);
+              afterObjectMount(target);
+            }
+          } else if (target.type === 'ai') {
+            target.wiredContext = target._wiredInput.text;
+            updateAiBrainDom(target);
+          } else if (target.type === 'records') {
+            target.wiredInput = target._wiredInput.text;
+            if (typeof updateRecordsDom === 'function') updateRecordsDom(target);
+          } else if (target.type === 'circuit') {
+            const bodyEl = document.getElementById('body-' + target.id);
+            if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
+          } else if (target.type === 'ppu') {
+            updatePpuDom(target);
+          } else if (target.type === 'fanout') {
+            updateFanoutDom(target);
+          } else if (target.type === 'image') {
+            updateImageDom(target);
+          } else if (target.type === 'audio') {
+            updateAudioDom(target);
+          } else if (target.type === 'video') {
+            updateVideoDom(target);
+          } else if (target.type === 'doc') {
+            updateDocDom(target);
+          } else if (target.type === 'mpu') {
+            updateMpuDom(target);
+          } else if (target.type === 'tpu') {
+            updateTpuDom(target);
+          } else if (target.type === 'mcp') {
+            const argsIn = getPortInputData(target.id, 'args');
+            if (argsIn && !target.busy) {
+              target.arguments = argsIn;
+              updateMcpDom(target);
+            }
+          } else if (target.type === 'api') {
+            const urlIn = getPortInputData(target.id, 'url');
+            if (urlIn && /^https?:\/\//i.test(urlIn.trim())) target.endpoint = urlIn.trim();
+            const bodyIn = getPortInputData(target.id, 'body');
+            if (bodyIn) target.reqBody = bodyIn;
+            const hdrsIn = getPortInputData(target.id, 'hdrs');
+            if (hdrsIn && hdrsIn.trim().startsWith('{')) target.headers = hdrsIn;
+            updateApiDom(target);
+          } else if (target.type === 'table') {
+            if (source && (source.type === 'code' || source.type === 'asci') && Array.isArray(source.emitPoints) && source.emitPoints.length) {
+              target.rows = source.emitPoints.map((pt, i) => [
+                String(Array.isArray(pt) ? pt[0] : pt.x),
+                String(Array.isArray(pt) ? pt[1] : pt.y),
+                String(Array.isArray(pt) ? (pt[2] || `P${i + 1}`) : (pt.label || `P${i + 1}`))
+              ]);
+            }
+            const bodyEl = document.getElementById('body-' + target.id);
+            if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
+          } else if (target.type === 'custom') {
+            postCustomInputs(target);
+          } else if (target.type === 'app') {
+            target.wiredInput = target._wiredInput.text;
+            updateAppDom(target);
+          } else if (target.type === 'automation' || target.type === 'report') {
+            target.wiredInput = target._wiredInput.text;
+            const bodyEl = document.getElementById('body-' + target.id);
+            if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
+          } else if (target.type === 'comms' || target.type === 'plugin' || target.type === 'main' || target.type === 'sysmap') {
+            target.wiredInput = target._wiredInput.text;
+            const bodyEl = document.getElementById('body-' + target.id);
+            if (bodyEl) {
+              bodyEl.innerHTML = buildObjectBodyHtml(target);
+              afterObjectMount(target);
+            }
+          } else if (target.type === 'subcanvas') {
+            target.wiredInput = target._wiredInput.text;
+            const inner = ensureInner(target);
+            if (inner !== state && !stateContains(inner, state) && evalDepth < SUBCANVAS_MAX_DEPTH) {
+              parentOf.set(inner, { outer: state, subId: target.id });
+              evalDepth += 1;
+              try {
+                withState(inner, () => {
+                  (inner.objects || []).filter((o) => o && o.type === 'port_in').forEach((pi) => {
+                    propagateDownstreamFrom(pi.id, seen);
+                  });
+                });
+              } finally { evalDepth -= 1; }
+            }
+            const bodyEl = document.getElementById('body-' + target.id);
+            if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
+          } else if (target.type === 'port_out' || target.type === 'port_in') {
+            target.wiredInput = target._wiredInput.text;
+            const bodyEl = document.getElementById('body-' + target.id);
+            if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
+          } else {
+            target.wiredInput = target._wiredInput.text;
+          }
+        } catch (e) {
+          console.warn('[AssimilisWorld] propagateDownstreamFrom target update warning:', target.id, e);
         }
-      } else if (target.type === 'ai') {
-        updateAiBrainDom(target);
-      } else if (target.type === 'records') {
-        updateRecordsDom(target);
-      } else if (target.type === 'automation' || target.type === 'report' || target.type === 'comms' || target.type === 'plugin' || target.type === 'main' || target.type === 'sysmap') {
-        refreshObjectBody(target.id);
-      } else if (target.type === 'circuit') {
-        const bodyEl = document.getElementById('body-' + target.id);
-        if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
-      } else if (target.type === 'ppu') {
-        updatePpuDom(target);
-      } else if (target.type === 'fanout') {
-        updateFanoutDom(target);
-      } else if (target.type === 'image') {
-        updateImageDom(target);
-      } else if (target.type === 'audio') {
-        updateAudioDom(target);
-      } else if (target.type === 'video') {
-        updateVideoDom(target);
-      } else if (target.type === 'doc') {
-        updateDocDom(target);
-      } else if (target.type === 'mpu') {
-        updateMpuDom(target);
-      } else if (target.type === 'tpu') {
-        updateTpuDom(target);
-      } else if (target.type === 'mcp') {
-        const argsIn = getPortInputData(target.id, 'args');
-        if (argsIn && !target.busy) {
-          target.arguments = argsIn;
-          updateMcpDom(target);
-        }
-      } else if (target.type === 'api') {
-        const urlIn = getPortInputData(target.id, 'url');
-        if (urlIn) target.endpoint = urlIn.trim();
-        const bodyIn = getPortInputData(target.id, 'body');
-        if (bodyIn) target.reqBody = bodyIn;
-        const hdrsIn = getPortInputData(target.id, 'hdrs');
-        if (hdrsIn) target.headers = hdrsIn;
-        updateApiDom(target);
-      } else if (target.type === 'table' && source && source.type === 'code' && Array.isArray(source.emitPoints) && source.emitPoints.length) {
-        target.rows = source.emitPoints.map((pt, i) => [
-          String(Array.isArray(pt) ? pt[0] : pt.x),
-          String(Array.isArray(pt) ? pt[1] : pt.y),
-          String(Array.isArray(pt) ? (pt[2] || `P${i + 1}`) : (pt.label || `P${i + 1}`))
-        ]);
-        const bodyEl = document.getElementById('body-' + target.id);
-        if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
-      } else if (target.type === 'custom') {
-        postCustomInputs(target);
-      } else if (target.type === 'app') {
-        updateAppDom(target);
-      } else if (target.type === 'subcanvas') {
-        const inner = ensureInner(target);
-        if (inner !== state && !stateContains(inner, state) && evalDepth < SUBCANVAS_MAX_DEPTH) {
-          parentOf.set(inner, { outer: state, subId: target.id });
-          evalDepth += 1;
-          try {
-            withState(inner, () => {
-              (inner.objects || []).filter((o) => o && o.type === 'port_in').forEach((pi) => {
-                propagateDownstreamFrom(pi.id, seen);
-              });
-            });
-          } finally { evalDepth -= 1; }
-        }
-        const bodyEl = document.getElementById('body-' + target.id);
-        if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
-      } else if (target.type === 'port_out' || target.type === 'port_in') {
-        const bodyEl = document.getElementById('body-' + target.id);
-        if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
-      }
         propagateDownstreamFrom(targetId, seen);
       });
     } finally {
@@ -28839,10 +29146,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     api:   { url: 'url', body: 'text', hdrs: 'json', trig: 'signal', out: 'text', stat: 'text' },
     ppu:   { clk: 'signal', stat: 'json' },
     code:  { trig: 'signal' },
+    asci:  { trig: 'signal' },
     mpu:   { query: 'text', write: 'text', trig: 'signal', out: 'text' },
     tpu:   { context: 'text', query: 'text', trig: 'signal', out: 'text' },
     arci:  { trig: 'signal', out: 'text', err: 'text' },
     table: { out: 'table' },
+    records: { in: 'table', out: 'table' },
     image: { ref: 'media', out: 'media' },
     audio: { out: 'media' },
     video: { img: 'media', out: 'media' },
@@ -28850,13 +29159,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     process_bus: { out: 'text' }
   };
   const PORT_TYPE_LABEL = { text: 'text', json: 'json', url: 'url', media: 'media', table: 'table', signal: 'signal' };
-  // What each input type accepts (null = anything).
+  // What each input type accepts (null = any non-signal data type).
   const PORT_ACCEPTS = {
     signal: null,
     text: null,
-    json: ['json', 'text', 'table'],
-    url: ['url', 'text', 'media'],
-    media: ['media', 'url', 'text'],
+    json: ['json', 'text', 'table', 'url', 'media'],
+    url: ['url', 'text', 'media', 'json'],
+    media: ['media', 'url', 'text', 'json'],
     table: ['table', 'text', 'json']
   };
 
@@ -28872,20 +29181,31 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   function wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi = false) {
+    if (!fromObj || !toObj) return { ok: false, reason: 'Missing source or target object.' };
     const fromPorts = getObjectPorts(fromObj);
     const toPorts = getObjectPorts(toObj);
     const fromMode = getPortMode(fromPorts, fromPort);
     const toMode = getPortMode(toPorts, toPort);
-    if (isBidi || fromMode === 'both' || toMode === 'both') return { ok: true };
+    const want = portDataType(toObj, toPort);
+    const have = portDataType(fromObj, fromPort);
+    // Signal/trigger ports are trigger listeners ONLY and can never act as data output sources.
+    if (have === 'signal') return { ok: false, reason: `${portLabel(fromObj, fromPort)} is a trigger input, not an output.` };
+    // Bidirectional ports negotiate data freely across all non-signal types.
+    if (isBidi || fromMode === 'both' || toMode === 'both') {
+      if (want === 'signal') return { ok: false, reason: `${portLabel(toObj, toPort)} is a trigger listener; bidirectional data wires must connect to data ports.` };
+      return { ok: true, bidirectional: true };
+    }
     if (fromMode === 'in' && toMode === 'in') {
       return { ok: false, reason: `${portLabel(fromObj, fromPort)} and ${portLabel(toObj, toPort)} are both inputs.` };
     }
     if (fromMode === 'out' && toMode === 'out') {
       return { ok: false, reason: `${portLabel(fromObj, fromPort)} and ${portLabel(toObj, toPort)} are both outputs.` };
     }
-    const want = portDataType(toObj, toPort);
-    const have = portDataType(fromObj, fromPort);
-    if (have === 'signal' && want !== 'signal') return { ok: false, reason: `${portLabel(fromObj, fromPort)} is a trigger input, not an output.` };
+    // Trigger listeners accept trigger wires from any non-signal output port.
+    if (want === 'signal') {
+      if (fromMode === 'in') return { ok: false, reason: `${portLabel(fromObj, fromPort)} is an input port and cannot trigger ${portLabel(toObj, toPort)}.` };
+      return { ok: true, signal: true };
+    }
     const accepts = PORT_ACCEPTS[want];
     if (!accepts || accepts.includes(have)) return { ok: true };
     return {
@@ -29620,46 +29940,86 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   function connectObjects(fromId, toId, fromPort = 'out', toPort = 'in', isBidi = false) {
-    if (!fromId || !toId || fromId === toId) return;
+    if (!fromId || !toId || fromId === toId) return false;
     const fromObj = getObject(fromId);
     const toObj = getObject(toId);
-    if (!fromObj || !toObj) return;
+    if (!fromObj || !toObj) return false;
 
     const fromPorts = getObjectPorts(fromObj);
     const toPorts = getObjectPorts(toObj);
-    const fromMode = getPortMode(fromPorts, fromPort);
-    const toMode = getPortMode(toPorts, toPort);
-    const wireIsBidi = Boolean(isBidi || fromMode === 'both' || toMode === 'both');
-    const fit = wireCompatibility(fromObj, fromPort || 'out', toObj, toPort || 'in', wireIsBidi);
+    // Resolve fallback ports if caller passed default 'out'/'in' on an object with custom ports (e.g., MCP 'args', PPU 'r0').
+    let resolvedFromPort = fromPort || 'out';
+    let resolvedToPort = toPort || 'in';
+    if (!fromPorts[resolvedFromPort] && resolvedFromPort === 'out') resolvedFromPort = getPrimaryOutputPortId(fromObj);
+    if (!toPorts[resolvedToPort] && resolvedToPort === 'in') resolvedToPort = getPrimaryInputPortId(toObj);
+
+    const fromMode = getPortMode(fromPorts, resolvedFromPort);
+    const toMode = getPortMode(toPorts, resolvedToPort);
+    const toIsSignal = isSignalPort(toObj, resolvedToPort);
+    const wireIsBidi = Boolean(!toIsSignal && (isBidi || fromMode === 'both' || toMode === 'both'));
+
+    // Auto-negotiate port mode to 'both' when bidirectional communication is explicitly requested on data ports.
+    if (isBidi && !toIsSignal && !isSignalPort(fromObj, resolvedFromPort)) {
+      if (fromPorts[resolvedFromPort] && fromPorts[resolvedFromPort].mode !== 'both') fromPorts[resolvedFromPort].mode = 'both';
+      if (toPorts[resolvedToPort] && toPorts[resolvedToPort].mode !== 'both') toPorts[resolvedToPort].mode = 'both';
+    }
+
+    const fit = wireCompatibility(fromObj, resolvedFromPort, toObj, resolvedToPort, wireIsBidi);
     if (!fit.ok) {
       toast(`Not connected: ${fit.reason}`);
       requestWireRender();
       return false;
     }
 
-    const exists = state.wires.some((w) =>
-      (w.from === fromId && w.to === toId && (w.fromPort || 'out') === (fromPort || 'out') && (w.toPort || 'in') === (toPort || 'in')) ||
-      (w.from === toId && w.to === fromId && (w.bidirectional || wireIsBidi))
+    const sameWire = state.wires.find((w) =>
+      w.from === fromId && w.to === toId && (w.fromPort || 'out') === resolvedFromPort && (w.toPort || 'in') === resolvedToPort
     );
-    if (!exists) {
-      pushHistorySnapshot(`Connect ${fromObj.title} ${wireIsBidi ? '⇄' : '➔'} ${toObj.title}`);
-      state.wires.push({
-        id: uid('conn'),
-        from: fromId,
-        to: toId,
-        fromPort: fromPort || 'out',
-        toPort: toPort || 'in',
-        bidirectional: wireIsBidi
-      });
-      saveWorld();
-      requestWireRender();
-      renderSidebar();
-      propagateDownstreamFrom(fromId);
-      if (wireIsBidi) propagateDownstreamFrom(toId);
-      toast(`Wired ${fromObj.title} ${wireIsBidi ? '⇄' : '➔'} ${toObj.title}`);
+    if (sameWire) {
+      if (wireIsBidi && !sameWire.bidirectional) {
+        sameWire.bidirectional = true;
+        saveWorld(true);
+        requestWireRender();
+        renderSidebar();
+        propagateDownstreamFrom(fromId);
+        propagateDownstreamFrom(toId);
+        toast(`Upgraded ${fromObj.title} ⇄ ${toObj.title} to bidirectional`);
+      } else {
+        requestWireRender();
+      }
       return true;
     }
+
+    const reverseWire = state.wires.find((w) => w.from === toId && w.to === fromId);
+    if (reverseWire && (reverseWire.bidirectional || wireIsBidi)) {
+      if (!reverseWire.bidirectional && wireIsBidi) {
+        reverseWire.bidirectional = true;
+        saveWorld(true);
+        requestWireRender();
+        renderSidebar();
+        propagateDownstreamFrom(fromId);
+        propagateDownstreamFrom(toId);
+        toast(`Upgraded ${toObj.title} ⇄ ${fromObj.title} to bidirectional`);
+      } else {
+        requestWireRender();
+      }
+      return true;
+    }
+
+    pushHistorySnapshot(`Connect ${fromObj.title} ${wireIsBidi ? '⇄' : '➔'} ${toObj.title}`);
+    state.wires.push({
+      id: uid('conn'),
+      from: fromId,
+      to: toId,
+      fromPort: resolvedFromPort,
+      toPort: resolvedToPort,
+      bidirectional: wireIsBidi
+    });
+    saveWorld(true);
     requestWireRender();
+    renderSidebar();
+    propagateDownstreamFrom(fromId);
+    if (wireIsBidi) propagateDownstreamFrom(toId);
+    toast(`Wired ${fromObj.title} ${wireIsBidi ? '⇄' : '➔'} ${toObj.title}`);
     return true;
   }
 
@@ -34189,8 +34549,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         renderSidebar();
         updateUndoRedoUI();
         propagateDownstreamFrom(w.from);
-        if (w.bidirectional) propagateDownstreamFrom(w.to);
-        saveWorld();
+        propagateDownstreamFrom(w.to);
+        saveWorld(true);
         toast('Wire disconnected');
       }
     },
@@ -34915,10 +35275,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     aaioRunWired(objId) {
       const o = getObject(objId); if (!o) return;
       const ups = getUpstreamObjects(objId);
-      const combined = ups.map((u) => getObjectOutputData(u, 'out') || summarizeObjectForAi(u)).filter(Boolean).join('\n\n');
+      const portData = getPortInputData(objId, 'in');
+      const combined = portData || ups.map((u) => getObjectOutputData(u, 'out') || summarizeObjectForAi(u)).filter(Boolean).join('\n\n');
       if (!combined) { toast('Wired upstream objects have no output yet.'); return; }
       aaioRt(o).plusMenuOpen = false;
-      aaioRunTeamTask(objId, `Process, verify (System Check), and solve the wired input from ${ups.map((u) => u.title).join(', ')}:\n\n${combined.slice(0, 1200)}`, { delegatedBy: 'Wired input' });
+      aaioRunTeamTask(objId, `Process, verify (System Check), and solve the wired input from ${ups.map((u) => u.title).join(', ')}:\n\n${combined.slice(0, 8000)}`, { delegatedBy: 'Wired input' });
     },
     aaioStop(objId) { aaioStop(objId); },
     aaioRunTeamTask(objId, goal, opts) { return aaioRunTeamTask(objId, goal, opts); },
@@ -36183,13 +36544,48 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     openPortMenu(cx, cy, objId, portId) { return openPortContextMenu(cx, cy, objId, portId); },
     applyCanvasMutation(mut, sourceAiObj) { return applyCanvasMutation(mut, sourceAiObj); },
     connectObjects(fromId, toId, fromPort, toPort, isBidi) { return connectObjects(fromId, toId, fromPort, toPort, isBidi); },
-    getObjectPorts(obj) { return getObjectPorts(obj); },
-    wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi) { return wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi); },
+    getObject(objId) { return getObject(objId); },
+    getObjectPorts(objId) { const o = typeof objId === 'string' ? getObject(objId) : objId; return o ? getObjectPorts(o) : null; },
+    wireCompatibility(fromId, fromPort, toId, toPort, isBidi) {
+      const a = typeof fromId === 'string' ? getObject(fromId) : fromId;
+      const b = typeof toId === 'string' ? getObject(toId) : toId;
+      return wireCompatibility(a, fromPort || 'out', b, toPort || 'in', Boolean(isBidi));
+    },
+    getObjectOutputData(objId, portId) { const o = typeof objId === 'string' ? getObject(objId) : objId; return getObjectOutputData(o, portId || 'out'); },
+    getPortInputData(objId, portId) { return getPortInputData(objId, portId || 'in'); },
     propagateDownstreamFrom(sourceId) { return propagateDownstreamFrom(sourceId); },
-    getPortInputData(targetId, targetPortId) { return getPortInputData(targetId, targetPortId); },
-    getObjectOutputData(obj, portId) { return getObjectOutputData(obj, portId); },
-    summarizeObjectForAi(obj) { return summarizeObjectForAi(obj); },
-    getState() { return state; }
+    getUpstreamObjects(targetId) { return getUpstreamObjects(targetId); },
+    getDownstreamObjects(sourceId) { return getDownstreamObjects(sourceId); },
+    summarizeObjectForAi(objId) { const o = typeof objId === 'string' ? getObject(objId) : objId; return summarizeObjectForAi(o); },
+    getTypeMeta() { return Object.assign({}, TYPE_META); },
+    getState() { return state; },
+    getStateSnapshot() { return { objects: state.objects, wires: state.wires, worldName: state.worldName, activeCanvasId }; },
+    saveWorld(immediate) { return saveWorld(immediate); },
+    auditCanvasTopology() {
+      const objMap = new Map(state.objects.map((o) => [o.id, o]));
+      const invalidWires = [];
+      const connected = new Set();
+      state.wires.forEach((w) => {
+        const a = objMap.get(w.from);
+        const b = objMap.get(w.to);
+        if (!a || !b) {
+          invalidWires.push({ wire: w, reason: 'Missing endpoint object' });
+          return;
+        }
+        connected.add(w.from);
+        connected.add(w.to);
+        const fit = wireCompatibility(a, w.fromPort || 'out', b, w.toPort || 'in', Boolean(w.bidirectional));
+        if (!fit.ok) invalidWires.push({ wire: w, reason: fit.reason });
+      });
+      const isolated = state.objects.filter((o) => !o.isConversation && !connected.has(o.id)).map((o) => ({ id: o.id, type: o.type, title: o.title }));
+      return {
+        ok: invalidWires.length === 0,
+        objectCount: state.objects.length,
+        wireCount: state.wires.length,
+        invalidWires,
+        isolated
+      };
+    }
   };
 
   function autoFitFrame(frameId) {
