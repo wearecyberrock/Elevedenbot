@@ -4361,6 +4361,7 @@
         const tObj = resolveDelegationTarget(defaultTarget, targetId, sourceAiObj);
         if (!tObj) throw new Error(`Could not find delegation target "${targetId || defaultTarget || '?'}"`);
         wireDelegationIfNeeded(sourceAiObj, tObj, rawMut);
+        noteToolCall(sourceAiObj, tObj);
         const task = String(rawMut.task || rawMut.prompt || rawMut.message || rawMut.goal || rawMut.input || '').trim();
         const delegator = sourceAiObj ? String(sourceAiObj.title || 'Assimilis') : 'Assimilis';
 
@@ -4919,6 +4920,142 @@
       }
     });
     return { pipedCurves, scatterPoints };
+  }
+
+  // ==========================================================================
+  // Real wiring (DAOP2 step 4, owner 2026-11-20): "the wiring only works if the agent they are connected to knows
+  // what it is and how to use it." Every object kind says what it is, what it gives an agent wired to its output,
+  // what it does with an agent's reply wired into it, and the exact calls an agent can make on it (CANVAS_MUTATE
+  // interact_object, run by applyCanvasMutation). Each turn an agent gets these for everything wired to it, with the
+  // real ids; when it runs a wired tool, the result comes back to it (wiredToolFollowUp). A wire between an agent and
+  // something it can do nothing with is refused (wireCompatibility).
+  // ==========================================================================
+  const CALL = (id, fields) => `<CANVAS_MUTATE>${JSON.stringify(Object.assign({ action: 'interact_object', id }, fields))}</CANVAS_MUTATE>`;
+  const WIRE_TOOLS = {
+    note:      { what: 'a note (pages of text)', gives: 'the text of its open page', takes: 'your reply, written onto its page',
+                 calls: (id) => [[CALL(id, { prompt: 'text or HTML', append: true }), 'add to its page (append:false replaces the page)']] },
+    table:     { what: 'a table of rows', gives: 'its headers and rows', takes: 'your reply as its input',
+                 calls: (id) => [[CALL(id, { updates: { headers: ['Name', 'Amount'], rows: [['A', '1']] }, run: false }), 'replace its headers and rows']] },
+    graph:     { what: 'an algebra graph that plots functions of x', gives: 'its functions and their roots', takes: 'functions to plot',
+                 calls: (id) => [[CALL(id, { updates: { expressions: [{ expr: 'x^2 - 1' }] }, run: false }), 'set the functions it plots']] },
+    math:      { what: 'a math expression f(x)', gives: 'f(x) and its slope at x', takes: 'an expression',
+                 calls: (id) => [[CALL(id, { updates: { expr: 'sin(x) * 2' }, run: false }), 'set its expression']] },
+    circuit:   { what: 'a logic circuit', gives: 'its inputs, gates and outputs', takes: 'input values', calls: () => [] },
+    code:      { what: 'a program (ASCI)', gives: 'its source and its last output', takes: 'your reply as the program\'s input',
+                 calls: (id) => [[CALL(id, { code: 'print(1 + 1)', language: 'python', run: true }), 'set the code and run it (a server run waits for the owner\'s approval); the output comes back to you']] },
+    arci:      { what: 'a program run on the server', gives: 'its code and last run', takes: 'input', calls: (id) => [[CALL(id, { code: '...', run: true }), 'set the code and run it; the output comes back to you']] },
+    api:       { what: 'a web API call', gives: 'its last response', takes: 'input for the request',
+                 calls: (id) => [[CALL(id, { endpoint: 'https://example.com/api', method: 'GET', run: true }), 'call it (body: {...} for POST); the response comes back to you']] },
+    mcp:       { what: 'an MCP tool', gives: 'its last result', takes: 'input for the tool',
+                 calls: (id) => [[CALL(id, { tool: 'tool_name', arguments: {}, run: true }), 'run the tool with these arguments; the result comes back to you']] },
+    ppu:       { what: 'a prompt processing unit (rules, no tokens)', gives: 'its registers and result', takes: 'an instruction',
+                 calls: (id) => [[CALL(id, { prompt: 'instruction', run: true }), 'run an instruction; the result comes back to you']] },
+    automation:{ what: 'an automation', gives: 'its last run', takes: 'a trigger', calls: (id) => [[CALL(id, { run: true }), 'run it now']] },
+    doc:       { what: 'a document builder', gives: 'its document', takes: 'an outline',
+                 calls: (id) => [[CALL(id, { prompt: 'outline of the document' }), 'write the document from an outline']] },
+    image:     { what: 'an image', gives: 'its prompt and picture', takes: 'a description to draw',
+                 calls: (id) => [[CALL(id, { prompt: 'what to draw' }), 'make the image from a description']] },
+    audio:     { what: 'an audio track', gives: 'its prompt', takes: 'a description', calls: (id) => [[CALL(id, { prompt: 'the sound or lyrics' }), 'set what it plays']] },
+    video:     { what: 'a video', gives: 'its motion prompt', takes: 'a description', calls: (id) => [[CALL(id, { updates: { motionPrompt: 'what happens' }, run: false }), 'set what it shows']] },
+    fanout:    { what: 'a fan-out that makes variations', gives: 'its variations', takes: 'a master input',
+                 calls: (id) => [[CALL(id, { prompt: 'the master input' }), 'make variations of it']] },
+    records:   { what: 'a records list (stock, customers, bookings, …)', gives: 'its records', takes: 'records to add', calls: (id) => [[CALL(id, {}), 'reload its records']] },
+    ai:        { what: 'another AI Brain (its own session)', gives: 'its last reply', takes: 'your reply as its next message',
+                 calls: (id) => [[CALL(id, { prompt: 'the message for it' }), 'send it a message; its reply comes back to you']] },
+    crew:      { what: 'a business team of agents', gives: 'its last job', takes: 'a job',
+                 calls: (id) => [[CALL(id, { prompt: 'the job', bots: ['sales', 'ops'] }), 'start a team job; the result comes back to you']] },
+    plugin:    { what: 'an assimilated app', gives: 'its latest state', takes: 'input', calls: (id) => [[CALL(id, { run: true }), 'run or refresh it']] },
+    comms:     { what: 'a communication inbox (WhatsApp and other channels)', gives: 'its conversations and the open chat', takes: 'a draft reply', calls: () => [] },
+    tpu:       { what: 'a context selector (TPU)', gives: 'only the parts of the canvas that matter to your message', takes: 'nothing', calls: () => [] },
+    mpu:       { what: 'a memory store', gives: 'the memories that match your message', takes: 'things to remember', calls: () => [] },
+    'app:opencode':          { what: 'OpenCode, a coding agent (its own sessions)', gives: 'its last answer and the files it changed', takes: 'a coding task',
+                               calls: (id) => [[CALL(id, { prompt: 'the coding task' }), 'give it a coding task; its result comes back to you']] },
+    'app:all-agents-in-one': { what: 'Bot HQ, a team of bots (Manager, Coder, Researcher, System Check, Correction)', gives: 'the team\'s last result', takes: 'a goal for the team',
+                               calls: (id) => [[CALL(id, { prompt: 'the goal', mode: 'swarm' }), 'give the team a goal; its verified result comes back to you']] },
+    'app:opendesign':        { what: 'Open Design, a design workspace', gives: 'its design brief', takes: 'a design brief',
+                               calls: (id) => [[CALL(id, { prompt: 'the design brief' }), 'send it a design brief']] }
+  };
+  // Layout and views: nothing an agent can read or use.
+  const NOT_FOR_AGENTS = new Set(['frame', 'setup', 'sysmap']);
+  function wireToolFor(obj) {
+    if (!obj) return null;
+    const key = obj.type === 'app' ? 'app:' + obj.appId : obj.type;
+    if (WIRE_TOOLS[key]) return WIRE_TOOLS[key];
+    if (NOT_FOR_AGENTS.has(obj.type)) return null;
+    const meta = TYPE_META[obj.type] || {};
+    return { what: String(meta.label || obj.type), gives: 'its current state', takes: 'your reply as its input',
+      calls: (id) => (typeof RUNNERS !== 'undefined' && RUNNERS[obj.type] ? [[CALL(id, { run: true }), 'run it; the result comes back to you']] : []) };
+  }
+  function isAgentObject(obj) {
+    if (!obj) return false;
+    if (obj.type === 'ai' || obj.type === 'crew') return true;
+    return obj.type === 'app' && Boolean(APP_SPECS[obj.appId] && APP_SPECS[obj.appId].category === 'agent');
+  }
+  // Everything wired to an agent, both ways: what it is and how to use it, with the real ids.
+  function wiredToolsBlock(aiObj, opts) {
+    const withCalls = !(opts && opts.calls === false);       // agents that do not run canvas actions get the what only
+    const ups = getUpstreamObjects(aiObj.id), downs = getDownstreamObjects(aiObj.id);
+    const seen = new Map();
+    ups.forEach((o) => seen.set(o.id, { o, up: true, down: false }));
+    downs.forEach((o) => { const e = seen.get(o.id) || { o, up: false, down: false }; e.down = true; seen.set(o.id, e); });
+    if (!seen.size) return '';
+    const lines = [];
+    seen.forEach(({ o, up, down }) => {
+      const t = wireToolFor(o);
+      if (!t) return;
+      const dir = up && down ? 'wired both ways' : (up ? 'wired into you' : 'your replies flow into it');
+      lines.push(`• "${String(o.title || o.type).slice(0, 80)}" (${o.id}) — ${t.what}; ${dir}.`
+        + (up ? ` It gives you ${t.gives}.` : '') + (down ? ` It takes ${t.takes}.` : ''));
+      if (withCalls) (t.calls(o.id) || []).forEach(([call, does]) => lines.push(`    ${does}: ${call}`));
+    });
+    if (!lines.length) return '';
+    if (!withCalls) return `[Wired to you: what each object is]\n${lines.join('\n')}`;
+    return `[Wired to you: what each object is and how to use it]\n${lines.join('\n')}\n` +
+      `Use only these ids. When you run one of them, its result is sent back to you as "[Tool results]", so you can continue.`;
+  }
+  function wiredIds(aiObj) {
+    return new Set([...getUpstreamObjects(aiObj.id), ...getDownstreamObjects(aiObj.id)].map((o) => o.id));
+  }
+  // The tools an agent ran this turn, and the results sent back to it when they finish.
+  const toolCallsByAgent = new Map();     // agent id -> Set of object ids
+  function noteToolCall(sourceAiObj, tObj) {
+    if (!sourceAiObj || !tObj || sourceAiObj.type !== 'ai' || !wiredIds(sourceAiObj).has(tObj.id)) return;
+    if (!toolCallsByAgent.has(sourceAiObj.id)) toolCallsByAgent.set(sourceAiObj.id, new Set());
+    toolCallsByAgent.get(sourceAiObj.id).add(tObj.id);
+  }
+  function objectStillWorking(o) {
+    if (!o) return false;
+    const rs = runStates.get(o.id);
+    if (rs && rs.state === 'running') return true;
+    if (o.busy) return true;
+    if (o.type === 'app' && o.appId === 'opencode') { const rt = ocRt(o); return Boolean(rt && rt.busy); }
+    if (o.type === 'app' && o.appId === 'all-agents-in-one') { const rt = aaioRt(o); return Boolean(rt && rt.busy); }
+    return false;
+  }
+  function toolResultOf(o) {
+    if (o.type === 'ai') {
+      const last = (o.messages || []).slice().reverse().find((m) => m.role === 'assistant' && m.content);
+      return last ? String(last.content) : '(no reply yet)';
+    }
+    const out = getObjectOutputData(o, 'out');
+    const sum = summarizeObjectForAi(o);
+    return [sum, out && String(out) !== sum ? 'Output: ' + String(out) : ''].filter(Boolean).join('\n') || '(nothing yet)';
+  }
+  const MAX_TOOL_ROUNDS = 3;
+  async function wiredToolFollowUp(aiObj) {
+    const ids = toolCallsByAgent.get(aiObj.id);
+    toolCallsByAgent.delete(aiObj.id);
+    if (!ids || !ids.size) return;
+    if ((aiObj._toolDepth || 0) >= MAX_TOOL_ROUNDS) return;
+    const started = Date.now();
+    await new Promise((r) => setTimeout(r, 800));            // runs start on the next tick
+    while (Date.now() - started < 120000 && [...ids].some((id) => objectStillWorking(getObject(id)))) {
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    const parts = [...ids].map((id) => getObject(id)).filter(Boolean)
+      .map((o) => `"${o.title}" (${o.id})${objectStillWorking(o) ? ' is still working; check again later' : ''}:\n${toolResultOf(o).slice(0, 3000)}`);
+    if (!parts.length || !getObject(aiObj.id) || aiObj.busy) return;
+    sendAiBrainMessage(aiObj.id, `[Tool results]\n${parts.join('\n\n')}\n[/Tool results]\nContinue the task with these results. Do not repeat a call that already worked.`, { toolResults: true });
   }
 
   function summarizeObjectForAi(obj) {
@@ -5595,10 +5732,12 @@
   async function sendAiBrainMessage(objId, rawText, opts) {
     const aiObj = getObject(objId);
     if (!aiObj || aiObj.type !== 'ai') return;
-    const inputEl = document.getElementById('ai-input-' + objId);
-    const aiStaged = (!opts || !opts.attachments) ? (aiStagedFiles.get(objId) || []) : [];
+    const toolResults = Boolean(opts && opts.toolResults);
+    const inputEl = toolResults ? null : document.getElementById('ai-input-' + objId);   // results never touch the draft
+    const aiStaged = (!toolResults && (!opts || !opts.attachments)) ? (aiStagedFiles.get(objId) || []) : [];
     let userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
     if (!userText || aiObj.busy) return;
+    aiObj._toolDepth = toolResults ? (aiObj._toolDepth || 0) + 1 : 0;
     if (inputEl) inputEl.value = '';
     closeSlashMenu();
     if (userText.startsWith('/')) {
@@ -5606,7 +5745,7 @@
       if (slashRes.handled) return;
       userText = slashRes.text;
     }
-    if (!aiObj.readOnly && !teamTurns.has(aiObj.id) && !aiStaged.length && (!opts || !opts.attachments) && typeof maybeHandleCompanionCommand === 'function') {
+    if (!toolResults && !aiObj.readOnly && !teamTurns.has(aiObj.id) && !aiStaged.length && (!opts || !opts.attachments) && typeof maybeHandleCompanionCommand === 'function') {
       const compHandled = maybeHandleCompanionCommand(userText);
       if (compHandled) { flashCommandHint(compHandled); return; }
     }
@@ -5656,6 +5795,8 @@
     if (!aiObj.isCore) {
       const topo = describeCanvasTopology(aiObj);
       if (topo) contextSummaries.push(topo);
+      const tools = wiredToolsBlock(aiObj);
+      if (tools) contextSummaries.push(tools);
     }
     const hands = typeof window !== 'undefined' ? window.AssimilisHands : null;
     const coreScreenHint = form === 'core' && /\b(click|press|type|fill|select|open|automate|control|screen|button|menu|form)\b/i.test(userText);
@@ -6816,6 +6957,8 @@
       settled = true;
       assistantMsg.streaming = false;
       aiObj.busy = false; updateMascotMood();
+      if (!assistantMsg.cancelled && toolCallsByAgent.has(aiObj.id)) setTimeout(() => wiredToolFollowUp(aiObj), 0);
+      else toolCallsByAgent.delete(aiObj.id);
       aiObj.pendingApproval = null;
       aiObj.pendingClarify = null;
       (assistantMsg.tools || []).forEach((t) => { if (!t.done && t.startedAt) t.ms = Date.now() - t.startedAt; });
@@ -19826,7 +19969,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
     };
     chosen = chosen.slice().sort((a, b) => rankOf(a) - rankOf(b));
 
-    const upstreamCtx = getUpstreamObjects(obj.id).map(summarizeObjectForAi).filter(Boolean).join('\n\n');
+    const upstreamCtx = [wiredToolsBlock(obj, { calls: false })].concat(getUpstreamObjects(obj.id).map(summarizeObjectForAi))
+      .filter(Boolean).join('\n\n');
     const task = {
       id: uid('aaio'),
       goal: goal.slice(0, 1500),
@@ -29036,6 +29180,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   function wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi = false) {
+    // Real wiring (DAOP2 step 4): an agent wired to something it can do nothing with is refused, with the reason.
+    const other = isAgentObject(fromObj) ? toObj : (isAgentObject(toObj) ? fromObj : null);
+    if (other && !wireToolFor(other)) {
+      const agent = other === toObj ? fromObj : toObj;
+      return { ok: false, reason: `${agent.title} can do nothing with ${other.title}: ${String((TYPE_META[other.type] || {}).label || other.type)} holds nothing an agent can read or use.` };
+    }
     const fromPorts = getObjectPorts(fromObj);
     const toPorts = getObjectPorts(toObj);
     const fromMode = getPortMode(fromPorts, fromPort);
@@ -34433,7 +34583,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (input && explicitText === undefined) input.value = '';           // clear now: a new session redraws the panel
       if (!o.ocSession) { await this.ocNewSession(objId); if (!o.ocSession) { const again = document.getElementById('oc-input-' + objId); if (again && explicitText === undefined) again.value = text; return; } }
       const rt = ocRt(o);
-      const body = { parts: [{ type: 'text', text }] };
+      // Real wiring (DAOP2 step 4): what is wired into this OpenCode, and its data, go with the task.
+      const ups = getUpstreamObjects(o.id);
+      const wired = ups.length ? [wiredToolsBlock(o, { calls: false })].concat(ups.map(summarizeObjectForAi)).filter(Boolean).join('\n\n').slice(0, 8000) : '';
+      const body = { parts: [{ type: 'text', text: wired ? `${wired}\n\nTask:\n${text}` : text }] };
       let modelRef = o.ocModel;
       if (modelRef === '@assimilis') { const am = await ocAssimilisModel(o, true); modelRef = am && am.opencode; }
       if (modelRef && modelRef.includes('/')) { const [providerID, ...rest] = modelRef.split('/'); body.model = { providerID, modelID: rest.join('/') }; }
@@ -36370,6 +36523,17 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     connectObjects(fromId, toId, fromPort, toPort, isBidi) { return connectObjects(fromId, toId, fromPort, toPort, isBidi); },
     getObjectPorts(obj) { return getObjectPorts(obj); },
     wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi) { return wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi); },
+    // Real wiring (DAOP2 step 4): what an agent is told about everything wired to it, and wiring by id.
+    describeWiring(objId) { const o = getObject(objId); return o ? wiredToolsBlock(o) : ''; },
+    connect(fromId, toId, fromPort, toPort) { return connectObjects(fromId, toId, fromPort || 'out', toPort || 'in'); },
+    // Plays an agent's reply text through the same path a real reply takes (its actions, then the results of the
+    // wired tools it ran sent back to it). Used by the browser tests; it calls no model itself.
+    _agentTurnForTest(aiId, content) {
+      const o = getObject(aiId); if (!o || o.type !== 'ai') return false;
+      processAiStreamMutations(o, { role: 'assistant', content: String(content || '') });
+      if (toolCallsByAgent.has(o.id)) setTimeout(() => wiredToolFollowUp(o), 0);
+      return true;
+    },
     propagateDownstreamFrom(sourceId) { return propagateDownstreamFrom(sourceId); },
     getPortInputData(targetId, targetPortId) { return getPortInputData(targetId, targetPortId); },
     getObjectOutputData(obj, portId) { return getObjectOutputData(obj, portId); },

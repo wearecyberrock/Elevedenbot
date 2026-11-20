@@ -1,0 +1,45 @@
+// DAOP2 step 4: real wiring, in a real browser (no model is called).
+// Run against a started Assimilis server:  BASE=http://127.0.0.1:8790 node tests/browser_wiring_e2e.mjs
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const BASE = (process.env.BASE || 'http://127.0.0.1:8790').replace(/\/$/, '');
+let failed = 0;
+const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failed += 1; };
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(BASE + '/world', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+
+  const r = await page.evaluate(() => {
+    const W = window.AssimilisWorld;
+    const brain = W.spawnObject('ai', 100, 100), note = W.spawnObject('note', -400, 100);
+    const table = W.spawnObject('table', 700, 100), frame = W.spawnObject('frame', 100, 700);
+    return {
+      brain: brain.id, note: note.id, table: table.id,
+      intoBrain: W.connect(note.id, brain.id), outOfBrain: W.connect(brain.id, table.id), frame: W.connect(frame.id, brain.id),
+      text: W.describeWiring(brain.id)
+    };
+  });
+  check(r.intoBrain !== false && r.outOfBrain !== false, 'a note wired into a brain and a table wired from it connect');
+  check(r.frame === false, 'a frame wired to a brain is refused');
+  check(r.text.includes(`(${r.note}) — a note`) && r.text.includes('It gives you the text of its open page'), 'the brain is told what the note is and what it gives');
+  check(r.text.includes(`(${r.table}) — a table`) && r.text.includes('your replies flow into it'), 'the brain is told its replies flow into the table');
+  check(r.text.includes(`"id":"${r.note}"`) && r.text.includes('"action":"interact_object"'), 'the brain gets ready calls with the real ids');
+
+  await page.evaluate(([b, n]) => window.AssimilisWorld._agentTurnForTest(b,
+    `<CANVAS_MUTATE>{"action":"interact_object","id":"${n}","prompt":"Agent wrote this line","append":true}</CANVAS_MUTATE>`), [r.brain, r.note]);
+  await page.waitForTimeout(3000);
+  const msgs = await page.evaluate((b) => (window.AssimilisWorld.getState().objects.find((o) => o.id === b).messages || [])
+    .filter((m) => m.role === 'user').map((m) => String(m.content)), r.brain);
+  check(msgs.some((m) => m.startsWith('[Tool results]') && m.includes('Agent wrote this line')), 'the result of the tool it ran comes back to the brain');
+  check(errors.length === 0, 'no page errors: ' + errors.join(' | '));
+} finally {
+  await browser.close();
+}
+process.exit(failed ? 1 : 0);
