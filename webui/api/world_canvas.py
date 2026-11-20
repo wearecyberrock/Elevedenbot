@@ -146,7 +146,7 @@ def handle(body: dict) -> tuple[dict, int]:
             _write(path, {"id": cid, "name": str(body.get("name") or parsed.get("worldName") or "")[:120], "saved_at": saved_at,
                           "objects": len(parsed["objects"]), "data": data})
         return {"stored": True, "saved_at": saved_at}, 200
-    if op in ("summary", "audit", "propose", "patch", "inbox", "proposal_done"):
+    if op in ("summary", "propose", "patch", "inbox", "proposal_done"):
         return _agent_op(op, body, root)
     if op == "page_put":
         return page_put(body)
@@ -225,44 +225,6 @@ def save_inbox(root: Path, cid: str, box: dict) -> None:
     _write(_inbox_path(root, cid), box)
 
 
-def audit_topology(canvas: dict) -> dict:
-    """Validate canvas wire endpoints, port compatibility, and object connectivity."""
-    objects = [o for o in (canvas.get("objects") or []) if isinstance(o, dict)]
-    wires = [w for w in (canvas.get("wires") or []) if isinstance(w, dict)]
-    by_id = {o.get("id"): o for o in objects if o.get("id")}
-    connected: set[str] = set()
-    invalid_wires: list[dict] = []
-    signal_ports = {"trig", "clk"}
-    for w in wires:
-        src_id, dst_id = w.get("from"), w.get("to")
-        if src_id not in by_id or dst_id not in by_id:
-            invalid_wires.append({"wire": w, "reason": "Missing source or target object"})
-            continue
-        if src_id == dst_id:
-            invalid_wires.append({"wire": w, "reason": "Self-loop wire"})
-            continue
-        from_port = str(w.get("fromPort") or "out")
-        to_port = str(w.get("toPort") or "in")
-        src_p = (by_id[src_id].get("ports") or {}).get(from_port)
-        if from_port in signal_ports or (isinstance(src_p, dict) and src_p.get("type") == "signal"):
-            invalid_wires.append({"wire": w, "reason": f"Signal input port '{from_port}' cannot be a wire source"})
-            continue
-        connected.add(src_id)
-        connected.add(dst_id)
-    isolated = [
-        {"id": o.get("id"), "type": o.get("type"), "title": o.get("title")}
-        for o in objects
-        if not o.get("isConversation") and o.get("id") not in connected
-    ]
-    return {
-        "ok": len(invalid_wires) == 0,
-        "object_count": len(objects),
-        "wire_count": len(wires),
-        "invalid_wires": invalid_wires,
-        "isolated": isolated,
-    }
-
-
 def _agent_op(op: str, body: dict, root: Path):
     cid = str(body.get("id") or "default")
     if not ID_RE.fullmatch(cid):
@@ -286,12 +248,9 @@ def _agent_op(op: str, body: dict, root: Path):
                      "last_run": (box["runs"].get(o.get("id")) or {}).get("at")}
                     for o, p, _ in _walk(canvas.get("objects"))]
             return {"id": cid, "name": canvas.get("worldName"), "saved_at": meta.get("saved_at"), "objects": objs[:400],
-                    "wires": [{"from": w.get("from"), "to": w.get("to"), "fromPort": w.get("fromPort"), "toPort": w.get("toPort"),
-                               "bidirectional": bool(w.get("bidirectional"))}
+                    "wires": [{"from": w.get("from"), "to": w.get("to"), "fromPort": w.get("fromPort"), "toPort": w.get("toPort")}
                               for w in (canvas.get("wires") or [])][:400],
                     "proposals": [{"id": p.get("id"), "title": p.get("title"), "status": p.get("status")} for p in box["proposals"]]}, 200
-        if op == "audit":
-            return audit_topology(canvas), 200
         if op == "proposal_done":
             for p in box["proposals"]:
                 if p.get("id") == body.get("proposal"):

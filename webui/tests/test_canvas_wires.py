@@ -1,4 +1,4 @@
-"""End-to-end verification of Assimilis Personal OS modular sub-canvas layout, zero overlaps, wires, and propagation."""
+"""End-to-end verification of Assimilis Object World canvas wires, port compatibility, and data propagation."""
 import json
 import subprocess
 import sys
@@ -9,53 +9,52 @@ NOTES_JS = ROOT / "webui" / "static" / "assimilis-notes.js"
 DEFAULT_CANVAS = Path("/root/.local/state/assimilis-webui/world_canvases/default.json")
 
 
-def _assert_no_overlaps_and_connected(label, objects, wires):
-    by_id = {o["id"]: o for o in objects}
-    assert len(objects) > 0, f"{label}: empty objects"
-
-    # 1. Zero bounding-box overlaps (cards have >= 40px breathing room)
-    for i, a in enumerate(objects):
-        ax0, ay0 = a["x"], a["y"]
-        ax1, ay1 = ax0 + a.get("w", 400), ay0 + a.get("h", 300)
-        for b in objects[i + 1:]:
-            bx0, by0 = b["x"], b["y"]
-            bx1, by1 = bx0 + b.get("w", 400), by0 + b.get("h", 300)
-            overlap = (ax0 < bx1 and ax1 > bx0 and ay0 < by1 and ay1 > by0)
-            assert not overlap, f"{label}: overlap between {a['id']} ({ax0},{ay0},{ax1},{ay1}) and {b['id']} ({bx0},{by0},{bx1},{by1})"
-
-    # 2. Valid wires & zero isolated objects
-    connected = set()
-    for w in wires:
-        assert w["from"] in by_id, f"{label}: dangling source {w}"
-        assert w["to"] in by_id, f"{label}: dangling target {w}"
-        assert w["from"] != w["to"], f"{label}: self-wire {w}"
-        connected.add(w["from"])
-        connected.add(w["to"])
-    isolated = [oid for oid in by_id if oid not in connected]
-    assert not isolated, f"{label}: isolated objects {isolated}"
-
-
-def test_modular_subcanvas_topology_and_layout():
+def test_canvas_topology_and_ports():
     assert DEFAULT_CANVAS.exists(), f"Missing canvas file: {DEFAULT_CANVAS}"
-    extra = [p.name for p in DEFAULT_CANVAS.parent.glob("canvas_*.json")]
-    assert not extra, f"Expected single unified canvas, found extra: {extra}"
-
     raw = json.loads(DEFAULT_CANVAS.read_text(encoding="utf-8"))
     data = json.loads(raw["data"]) if isinstance(raw.get("data"), str) else raw["data"]
     objects = data.get("objects", [])
     wires = data.get("wires", [])
 
-    assert len(objects) == 14, f"Expected 14 tidy top-level objects, got {len(objects)}"
-    _assert_no_overlaps_and_connected("outer", objects, wires)
+    by_id = {o["id"]: o for o in objects}
+    assert len(objects) == 16, f"Expected 16 objects, got {len(objects)}"
+    assert len(wires) >= 21, f"Expected >= 21 wires, got {len(wires)}"
 
-    subs = [o for o in objects if o.get("type") == "subcanvas"]
-    assert len(subs) == 7, f"Expected 7 domain sub-canvases, got {len(subs)}"
-    for sub in subs:
-        inner = sub.get("inner") or {}
-        _assert_no_overlaps_and_connected(sub["id"], inner.get("objects", []), inner.get("wires", []))
+    connected = set()
+    for w in wires:
+        assert w["from"] in by_id, f"Dangling wire source: {w}"
+        assert w["to"] in by_id, f"Dangling wire target: {w}"
+        assert w["from"] != w["to"], f"Self-wire: {w}"
+        connected.add(w["from"])
+        connected.add(w["to"])
+
+    isolated = [oid for oid in by_id if oid not in connected]
+    assert not isolated, f"Isolated objects found: {isolated}"
+
+    def has_edge(a, b, bidi=False):
+        for w in wires:
+            if w["from"] == a and w["to"] == b and (not bidi or w.get("bidirectional")):
+                return True
+            if w.get("bidirectional") and w["from"] == b and w["to"] == a:
+                return True
+        return False
+
+    assert has_edge("obj-comms-7joio9jw1", "obj-ai-faqlrvjw1"), "Wha Gwan -> Triage missing"
+    assert has_edge("obj-plugin-fbb6jyjw1", "obj-ai-faqlrvjw1"), "Chatwoot -> Triage missing"
+    assert has_edge("obj-ai-faqlrvjw1", "obj-ai-6lxk6ajw1"), "Triage -> Support missing"
+    assert has_edge("obj-ai-faqlrvjw1", "obj-ai-j8f3lqjw1"), "Triage -> Partnerships missing"
+    assert has_edge("obj-ai-6lxk6ajw1", "obj-records-bnv9krjw1"), "Support -> CRM missing"
+    assert has_edge("obj-ai-j8f3lqjw1", "obj-records-bnv9krjw1"), "Partnerships -> CRM return wire missing"
+    assert has_edge("obj-ai-q5lnna0n3", "obj-records-bnv9krjw1"), "Urgent Drafter -> CRM missing"
+    assert has_edge("obj-records-bnv9krjw1", "obj-automation-5yc7fljw2"), "CRM -> Automation missing"
+    assert has_edge("obj-records-bnv9krjw1", "obj-report-xaqq9wjw2"), "CRM -> Report missing"
+    assert has_edge("obj-ai-ikoa2csf7", "obj-records-bnv9krjw1", bidi=True), "AI Brain <-> CRM bidi missing"
+    assert has_edge("obj-ai-ikoa2csf7", "obj-ai-faqlrvjw1", bidi=True), "AI Brain <-> Triage bidi missing"
+    assert has_edge("obj-ai-inqtpdnvp", "obj-ai-ikoa2csf7", bidi=True), "Core <-> AI Brain bidi missing"
+    assert has_edge("obj-sysmap-7ca91qff6", "obj-ai-inqtpdnvp", bidi=True), "Memory <-> Core bidi missing"
 
 
-def test_js_engine_subcanvas_propagation():
+def test_js_engine_propagation_and_compatibility():
     js_test = r"""
 const fs = require('fs');
 const vm = require('vm');
@@ -77,7 +76,7 @@ function makeEl(tag = 'div', id = '') {
     addEventListener(){}, removeEventListener(){}, getElementById(id){return makeEl('g',id);},
     querySelector(){return makeEl();}, querySelectorAll(){return [];},
     getBoundingClientRect(){return {left:0,top:0,width:1200,height:800,right:1200,bottom:800};},
-    getContext(){return new Proxy({},{get:(_,k)=>{if(k==='createLinearGradient'||k==='createRadialGradient')return ()=>({addColorStop(){}});return ()=>({width:10});}});},
+    getContext(){return new Proxy({},{get:()=>()=>({width:10})});},
     focus(){}, blur(){}, scrollIntoView(){}, contains(){return false;}, closest(){return null;}
   };
 }
@@ -121,28 +120,57 @@ vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(process.env.NOTES_JS, 'utf8'), sandbox, { filename: 'assimilis-notes.js' });
 
 const W = sandbox.AssimilisWorld;
-const st = W.getState();
-const byId = Object.fromEntries(st.objects.map(o => [o.id, o]));
+assert(W, 'AssimilisWorld exported');
 
-// Propagate from AI Brain out to ALL 7 sub-canvases and Core/Main/Swarm
-W.propagateDownstreamFrom('obj-ai-ikoa2csf7');
+const check = (() => {
+  const objA = { id: 't-a', type: 'mcp', title: 'MCP A', ports: { out: { mode: 'out', type: 'json' } } };
+  const objB = { id: 't-b', type: 'records', title: 'Rec B', ports: { in: { mode: 'in', type: 'table' } } };
+  const objC = { id: 't-c', type: 'code', title: 'Code C', ports: { trig: { mode: 'in', type: 'signal' } } };
+  const portsA = W.getObjectPorts(objA);
+  assert(portsA.in && portsA.out, 'getObjectPorts supplies fallback in/out');
+  assert(W.wireCompatibility(objA, 'out', objB, 'in').ok, 'json -> table accepted');
+  assert(W.wireCompatibility(objA, 'out', objC, 'trig').ok, 'json -> signal accepted');
+  assert(!W.wireCompatibility(objC, 'trig', objA, 'out').ok, 'signal -> out rejected');
+  assert(!W.wireCompatibility(objB, 'in', objC, 'in').ok, 'in -> in rejected');
+  assert(W.wireCompatibility(objB, 'in', objC, 'in', true).ok, 'explicit bidirectional accepted');
 
-for (const id of ['sub-school', 'sub-hes', 'sub-comms', 'sub-house', 'sub-dev', 'sub-marketing', 'sub-finance', 'obj-ai-inqtpdnvp', 'obj-main-personal', 'obj-app-bothq']) {
-  assert(byId[id] && byId[id]._wiredInputs && Object.keys(byId[id]._wiredInputs).length > 0, `No wired input received on ${id}`);
-}
+  // Simulate data propagation from Wha Gwan across the entire Communication graph
+  const st = W.getState();
+  const byId = Object.fromEntries(st.objects.map(o => [o.id, o]));
+  const comms = byId['obj-comms-7joio9jw1'];
+  comms.commSnap = { status: 'ok', chats: [{ name: 'Alice', channel: 'wa', last_text: 'Need enterprise pricing', stage: 'new' }] };
+  W.propagateDownstreamFrom('obj-comms-7joio9jw1');
 
-// Verify sub-canvas internal propagation reached inner objects (e.g. UWI tutor, Utility Bill Monitor, Accounting Ledger)
-const schoolTutor = byId['sub-school'].inner.objects.find(o => o.id === 'obj-ai-tutor');
-const houseAuto = byId['sub-house'].inner.objects.find(o => o.id === 'obj-automation-bills');
-const financeLedger = byId['sub-finance'].inner.objects.find(o => o.id === 'obj-records-ledger');
-assert(schoolTutor && schoolTutor._wiredInputs && Object.keys(schoolTutor._wiredInputs).length > 0, 'Inner UWI tutor did not receive sub-canvas input');
-assert(houseAuto && houseAuto._wiredInputs && Object.keys(houseAuto._wiredInputs).length > 0, 'Inner House automation did not receive sub-canvas input');
-assert(financeLedger && financeLedger._wiredInputs && Object.keys(financeLedger._wiredInputs).length > 0, 'Inner Finance ledger did not receive sub-canvas input');
+  const expectedReceivers = [
+    'obj-ai-faqlrvjw1',
+    'obj-ai-6lxk6ajw1',
+    'obj-ai-j8f3lqjw1',
+    'obj-records-bnv9krjw1',
+    'obj-automation-5yc7fljw2',
+    'obj-report-xaqq9wjw2',
+    'obj-ai-q5lnna0n3',
+    'obj-ai-t3at75k7a',
+    'obj-ai-ikoa2csf7',
+    'obj-app-jinqmk7l1',
+    'obj-ai-inqtpdnvp',
+    'obj-sysmap-7ca91qff6',
+    'obj-main-9jrlwvtha'
+  ];
+  const missing = expectedReceivers.filter(id => {
+    const o = byId[id];
+    return !o || !o._wiredInputs || !Object.keys(o._wiredInputs).length;
+  });
+  // Verify connectObjects() + saveWorld() persistence
+  const connOk = W.connectObjects('obj-note-gsd85jjw1', 'obj-ai-ikoa2csf7', 'out', 'in', false);
+  assert(connOk === true, 'connectObjects should succeed for Note -> AI Brain');
+  const savedRaw = sandbox.localStorage.getItem('assimilis_world_state_v0_10');
+  assert(savedRaw && savedRaw.includes('obj-note-gsd85jjw1'), 'saveWorld persisted new wire to localStorage');
 
-// Verify summarizeObjectForAi works on subcanvas
-const sum = W.summarizeObjectForAi(byId['sub-school']);
-assert(sum.includes('School & UWI Mona') && sum.includes('UWI Academic'), 'summarizeObjectForAi should describe subcanvas contents');
-console.log('JS_SUBCANVAS_OK');
+  return { missing, totalObjects: st.objects.length, totalWires: st.wires.length };
+})();
+
+assert.deepStrictEqual(check.missing, [], 'Missing propagated inputs on: ' + check.missing.join(', '));
+console.log('JS_OK', JSON.stringify(check));
 """
     res = subprocess.run(
         ["node", "-e", js_test],
@@ -152,26 +180,27 @@ console.log('JS_SUBCANVAS_OK');
         check=False,
     )
     assert res.returncode == 0, f"Node test failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
-    assert "JS_SUBCANVAS_OK" in res.stdout, res.stdout
+    assert "JS_OK" in res.stdout, res.stdout
 
 
-def test_world_runner_subcanvases():
+def test_world_runner_bidi_inputs():
     sys.path.insert(0, str(ROOT / "webui"))
     from api import world_runner
 
     raw = json.loads(DEFAULT_CANVAS.read_text(encoding="utf-8"))
     data = json.loads(raw["data"]) if isinstance(raw.get("data"), str) else raw["data"]
     levels = world_runner._levels(data)
-    assert "sub-house" in levels
-    assert "obj-automation-bills" in levels
-    assert "obj-report-finance" in levels
-    auto = next(o for o in next(s for s in data["objects"] if s["id"] == "sub-house")["inner"]["objects"] if o["id"] == "obj-automation-bills")
+    crm = next(o for o in data["objects"] if o["id"] == "obj-records-bnv9krjw1")
+    auto = next(o for o in data["objects"] if o["id"] == "obj-automation-5yc7fljw2")
+    assert crm["id"] in levels
+    assert auto["id"] in levels
+    # Even if CRM has 0 rows yet, inputs_of should traverse wires without error
     inp = world_runner.inputs_of(auto, levels, {})
     assert isinstance(inp, str)
 
 
 if __name__ == "__main__":
-    test_modular_subcanvas_topology_and_layout()
-    test_js_engine_subcanvas_propagation()
-    test_world_runner_subcanvases()
-    print("ALL MODULAR SUB-CANVAS OS TESTS PASSED")
+    test_canvas_topology_and_ports()
+    test_js_engine_propagation_and_compatibility()
+    test_world_runner_bidi_inputs()
+    print("ALL CANVAS WIRE TESTS PASSED")

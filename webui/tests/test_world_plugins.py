@@ -6,6 +6,7 @@ The owner (or a World with no business) may use every plugin; a member only what
 them, and the World refuses the rest.
 
 The plugin section runs in node with stubs; the rest checks the wiring."""
+import re
 import json
 import shutil
 import subprocess
@@ -193,9 +194,10 @@ def test_the_plugin_object_is_wired_in():
         assert "    " + name + " {" in JS, name
     for cls in ("plug-lic", "plug-addr", "plug-who", "plug-err", "plug-full", "plug-full-bar"):
         assert "." + cls in CSS, cls
+    ver = re.search(r"assimilis-notes\.js\?v=([0-9.]+)", (STATIC / "notes.html").read_text(encoding="utf-8")).group(1)
     for name in ("notes.html", "service_worker.js", "sw.js"):
         text = (STATIC / name).read_text(encoding="utf-8")
-        assert "0.49.23" in text and "0.49.22" not in text, name
+        assert set(re.findall(r"\?v=(\d+\.\d+\.\d+)", text)) == {ver}, name
 
 
 def test_native_cards_hide_url_prompts_and_open_notebook_has_full_workspace_before_first_notebook():

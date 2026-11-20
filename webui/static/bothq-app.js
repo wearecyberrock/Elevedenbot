@@ -757,34 +757,9 @@
     return sid;
   }
 
-  function extractAssistantFromSession(session) {
-    const msgs = session && Array.isArray(session.messages) ? session.messages : [];
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      const m = msgs[i];
-      if (!m || m.role !== 'assistant') continue;
-      if (typeof m.content === 'string' && m.content.trim()) return m.content;
-      if (Array.isArray(m.content)) {
-        const joined = m.content.map((p) => (typeof p === 'string' ? p : (p && typeof p.text === 'string' ? p.text : ''))).filter(Boolean).join('\n').trim();
-        if (joined) return joined;
-      }
-    }
-    return '';
-  }
-
-  function cleanAssistantReply(raw) {
-    const str = String(raw || '');
-    const cleaned = str
-      .replace(/<think>[\s\S]*?<\/think>/gi, '')
-      .replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '')
-      .trim();
-    if (cleaned) return cleaned;
-    const stripped = str.replace(/<\/?think>/gi, '').trim();
-    return stripped;
-  }
-
   async function askBot(bot, prompt, runId, targetTranscriptBotId) {
     const startedAt = Date.now();
-    const live = { isRunning: true, waiting: null, activity: { kind: 'thinking', startedAt }, startedAt, steps: 0, streamingText: '' };
+    const live = { isRunning: true, waiting: null, activity: { kind: 'thinking', startedAt }, startedAt, steps: 0 };
     rt.botLive.set(bot.id, live);
     const stepRow = {
       type: 'tool-call',
@@ -809,164 +784,62 @@
       return await new Promise((resolve, reject) => {
         let content = '';
         let done = false;
-        let lastRenderAt = 0;
-        let renderTimer = null;
         const url = apiRoot() + 'api/chat/stream?stream_id=' + encodeURIComponent(streamId);
         const es = new EventSource(url, { withCredentials: true });
         rt.streams.set(bot.id, { es, streamId });
-
-        const scheduleLiveRender = () => {
-          live.streamingText = cleanAssistantReply(content);
-          const now = Date.now();
-          if (now - lastRenderAt >= 90) {
-            lastRenderAt = now;
-            render();
-          } else if (!renderTimer) {
-            renderTimer = setTimeout(() => {
-              renderTimer = null;
-              lastRenderAt = Date.now();
-              if (!done) render();
-            }, 90);
-          }
-        };
-
         const finish = (err) => {
           if (done) return;
           done = true;
-          if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
-          live.streamingText = '';
           stepRow.status = 'done';
           try { es.close(); } catch (_) {}
           rt.streams.delete(bot.id);
           if (err) reject(err);
-          else resolve(cleanAssistantReply(content));
+          else resolve(content.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?<\/(?:canvas_mutate|CANVAS_MUTATE)>/gi, '').trim());
         };
-
-        const parseData = (ev) => {
-          if (!ev || typeof ev.data !== 'string' || !ev.data) return null;
-          try { return JSON.parse(ev.data); } catch (_) { return null; }
-        };
-
-        const handleToken = (msg) => {
-          if (!msg || rt.runId !== runId) return;
-          const piece = String(msg.text || msg.content || msg.delta || '');
-          if (piece) {
-            content += piece;
-            scheduleLiveRender();
-          }
-        };
-
-        const handleInterim = (msg) => {
-          if (!msg || rt.runId !== runId) return;
-          if (msg.text && !msg.already_streamed) {
-            content += (content ? '\n\n' : '') + String(msg.text);
-            scheduleLiveRender();
-          }
-        };
-
-        const handleTool = (msg) => {
-          if (!msg || rt.runId !== runId) return;
-          const tName = msg.tool || msg.name || 'tool';
-          live.steps = (live.steps || 0) + 1;
-          const l = String(tName).toLowerCase();
-          const kind = l.includes('search') ? 'searching_web' : l.includes('browse') || l.includes('web') ? 'browsing_web' : l.includes('write') || l.includes('edit') ? 'drafting_file' : 'running_commands';
-          live.activity = { kind, startedAt: Date.now() };
-          rt.lastToolLog.set(bot.id, `${bot.name} → ${tName}`);
-          if (targetTranscriptBotId) {
-            appendTranscript(targetTranscriptBotId, {
-              type: 'tool-call',
-              id: uid('tc'),
-              icon: 'terminal',
-              label: `${bot.name}: ${tName}`,
-              status: 'done',
-              timestamp: Date.now()
-            });
-          }
-          render();
-        };
-
-        const handleDone = (msg) => {
-          if (msg && typeof msg === 'object') {
-            const direct = typeof msg.answer === 'string' && msg.answer
-              ? msg.answer
-              : (typeof msg.response === 'string' && msg.response
-                ? msg.response
-                : (typeof msg.content === 'string' && msg.content ? msg.content : ''));
-            if (direct && direct.length >= content.length) content = direct;
-            const fromSession = extractAssistantFromSession(msg.session);
-            if (fromSession && (!content || fromSession.length >= content.length)) content = fromSession;
-          }
-          finish();
-        };
-
-        const handleAppError = (msg) => {
-          const reason = (msg && (msg.message || msg.error || msg.label)) || 'Bot run failed';
-          const hint = msg && msg.hint ? ` (${msg.hint})` : '';
-          finish(new Error(String(reason) + String(hint)));
-        };
-
-        // Named SSE events emitted by /api/chat/stream (webui/api/streaming.py)
-        es.addEventListener('token', (ev) => handleToken(parseData(ev)));
-        es.addEventListener('delta', (ev) => handleToken(parseData(ev)));
-        es.addEventListener('content', (ev) => handleToken(parseData(ev)));
-        es.addEventListener('interim_assistant', (ev) => handleInterim(parseData(ev)));
-        es.addEventListener('reasoning', (ev) => {
-          const msg = parseData(ev);
-          if (msg && msg.text) {
-            live.activity = { kind: 'thinking', startedAt: live.startedAt };
-            rt.lastToolLog.set(bot.id, `${bot.name}: thinking…`);
-          }
-        });
-        es.addEventListener('tool', (ev) => handleTool(parseData(ev)));
-        es.addEventListener('tool_start', (ev) => handleTool(parseData(ev)));
-        es.addEventListener('tool_call', (ev) => handleTool(parseData(ev)));
-        es.addEventListener('tool_complete', () => { if (!done) render(); });
-        es.addEventListener('done', (ev) => handleDone(parseData(ev)));
-        es.addEventListener('end', (ev) => handleDone(parseData(ev)));
-        es.addEventListener('stream_end', (ev) => handleDone(parseData(ev)));
-        es.addEventListener('complete', (ev) => handleDone(parseData(ev)));
-        es.addEventListener('final', (ev) => handleDone(parseData(ev)));
-        es.addEventListener('cancel', () => finish());
-        es.addEventListener('apperror', (ev) => handleAppError(parseData(ev)));
-
-        // Backwards-compatible fallback for unnamed SSE data frames
         es.onmessage = (ev) => {
           if (rt.runId !== runId) { finish(); return; }
-          const msg = parseData(ev);
-          if (!msg) return;
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
           const typ = msg.type || msg.event || '';
           if (typ === 'token' || typ === 'delta' || typ === 'content') {
-            handleToken(msg);
-          } else if (typ === 'interim_assistant') {
-            handleInterim(msg);
-          } else if (typ === 'message') {
-            const direct = typeof msg.content === 'string' ? msg.content : (typeof msg.response === 'string' ? msg.response : '');
-            if (direct && direct.length >= content.length) { content = direct; scheduleLiveRender(); }
-          } else if (typ === 'final' || typ === 'done' || typ === 'complete') {
-            handleDone(msg);
+            content += String(msg.content || msg.delta || msg.text || '');
+          } else if (typ === 'message' || typ === 'final' || typ === 'done' || typ === 'complete') {
+            if (typeof msg.content === 'string' && msg.content.length >= content.length) content = msg.content;
+            if (typeof msg.response === 'string' && msg.response.length >= content.length) content = msg.response;
+            if (typ !== 'message') finish();
           } else if (typ === 'tool_start' || typ === 'tool_call' || typ === 'tool') {
-            handleTool(msg);
-          } else if (typ === 'error' || typ === 'apperror') {
-            handleAppError(msg);
+            const tName = msg.tool || msg.name || 'tool';
+            live.steps = (live.steps || 0) + 1;
+            const l = String(tName).toLowerCase();
+            const kind = l.includes('search') ? 'searching_web' : l.includes('browse') || l.includes('web') ? 'browsing_web' : l.includes('write') || l.includes('edit') ? 'drafting_file' : 'running_commands';
+            live.activity = { kind, startedAt: Date.now() };
+            rt.lastToolLog.set(bot.id, `${bot.name} → ${tName}`);
+            if (targetTranscriptBotId) {
+              appendTranscript(targetTranscriptBotId, {
+                type: 'tool-call',
+                id: uid('tc'),
+                icon: 'terminal',
+                label: `${bot.name}: ${tName}`,
+                status: 'done',
+                timestamp: Date.now()
+              });
+            }
+            render();
+          } else if (typ === 'error') {
+            finish(new Error(msg.error || msg.message || 'Bot run failed'));
           }
         };
-
-        es.onerror = (ev) => {
-          const msg = parseData(ev);
-          if (msg && (msg.error || msg.message)) {
-            handleAppError(msg);
-          } else if (content) {
-            finish();
-          } else {
-            finish(new Error('Stream disconnected'));
-          }
+        es.addEventListener('done', () => finish());
+        es.addEventListener('end', () => finish());
+        es.onerror = () => {
+          if (content) finish();
+          else finish(new Error('Stream disconnected'));
         };
       });
     } finally {
       stepRow.status = 'done';
       live.isRunning = false;
       live.activity = null;
-      live.streamingText = '';
       rt.botLive.set(bot.id, live);
       rt.lastToolLog.set(bot.id, `${bot.name} · finished turn`);
       render();
@@ -1123,13 +996,6 @@
       if (rt.runId !== runId) return;
       if (chosen.length === 1) {
         task.final = (task.roomLog[0] && task.roomLog[0].text) || '';
-        if (!task.final) {
-          appendTranscript(targetTranscriptId, {
-            type: 'event',
-            label: `${chosen[0].name} finished without a text reply. Check model/provider settings or send again.`,
-            timestamp: Date.now()
-          });
-        }
       } else {
         const manager = team.bots.find((b) => b.isPrimary || b.name.toLowerCase() === 'manager') || chosen[0];
         const synthPrompt = `[All Agents in One · Final Swarm Synthesis by ${manager.name}]\nGoal: ${goal}\n\n` +
@@ -1139,13 +1005,6 @@
         if (rt.runId !== runId) return;
         task.final = finalText || task.roomLog.map((e) => `**${e.from}:** ${e.text}`).join('\n\n');
         if (finalText) recordBotReply(manager, finalText, true);
-        else if (!task.final) {
-          appendTranscript(targetTranscriptId, {
-            type: 'event',
-            label: 'Swarm finished without a text reply. Check model/provider settings or retry.',
-            timestamp: Date.now()
-          });
-        }
       }
 
       task.status = 'done';
@@ -1177,23 +1036,13 @@
         <span class="thinking__step-label">${escHtml(b.name)}: ${escHtml(phrase)}${dur ? ' · ' + escHtml(dur) : ''}</span>
       </div>`;
     }).join('');
-    const liveBubbles = running.filter(([, l]) => l && l.streamingText).map(([botId, l]) => {
-      const b = team.bots.find((x) => x.id === botId) || { name: 'Agent' };
-      return `<div class="msg-group is-agent is-streaming">
-        <div class="bubble-row is-agent">
-          <div class="bubble is-agent">
-            <div class="markdown">${renderMarkdownSafe(l.streamingText)}</div>
-          </div>
-        </div>
-      </div>`;
-    }).join('');
     return `<div class="thinking is-open">
       <button type="button" class="thinking__head">
         <span>Thinking<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></span>
         ${iconHtml('chevronDown', 12)}
       </button>
       <div class="thinking__body">${rows}</div>
-    </div>${liveBubbles}`;
+    </div>`;
   }
 
   function renderTranscriptHtml(selBot) {

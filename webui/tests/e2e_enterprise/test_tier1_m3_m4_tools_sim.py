@@ -182,7 +182,7 @@ class TestTier1M3M4ToolsSim(EnterpriseTestCase):
     def test_f15_03_notes_html_has_zero_stale_0_48_75_cache_versions(self):
         notes_html = (WEBUI_ROOT / "static" / "notes.html").read_text(encoding="utf-8")
         self.assertNotIn("?v=0.48.75", notes_html)
-        self.assertIn("?v=0.49.23", notes_html)
+        self.assertIn("?v=0.49.16", notes_html)
 
     def test_f15_04_service_workers_and_html_share_consistent_cache_version(self):
         notes_html = (WEBUI_ROOT / "static" / "notes.html").read_text(encoding="utf-8")
@@ -198,7 +198,7 @@ class TestTier1M3M4ToolsSim(EnterpriseTestCase):
     def test_f15_05_biz_suite_html_files_have_consistent_cache_version(self):
         for fname in ("erp.html", "hrms.html", "projects.html"):
             txt = (WEBUI_ROOT / "static" / fname).read_text(encoding="utf-8")
-            self.assertIn("?v=0.49.23", txt)
+            self.assertIn("?v=0.49.16", txt)
 
     # ── F16: Realistic Large Enterprise Simulation & Objective 0–100% Scoring Engine ──
     def test_f16_01_run_simulation_returns_contracted_report_schema(self):

@@ -74,156 +74,47 @@ def _levels(canvas):
     return out
 
 
-def _port_mode(obj: dict, port_id: str) -> str:
-    ports = (obj or {}).get("ports") or {}
-    p = ports.get(port_id)
-    if isinstance(p, str):
-        m = p
-    elif isinstance(p, dict):
-        m = str(p.get("mode") or "")
-    else:
-        m = "out" if port_id in ("out", "right", "true", "false", "stat", "err") else "in"
-    m = m.lower().strip()
-    if m in ("both", "bidirectional", "bidi"):
-        return "both"
-    return "out" if m == "out" else "in"
-
-
-def is_wire_bidirectional(w: dict, lv: Level) -> bool:
-    if not isinstance(w, dict):
-        return False
-    if w.get("bidirectional"):
-        return True
-    src = lv.objects.get(w.get("from"))
-    dst = lv.objects.get(w.get("to"))
-    if not src or not dst:
-        return False
-    return (
-        _port_mode(src, str(w.get("fromPort") or "out")) == "both"
-        or _port_mode(dst, str(w.get("toPort") or "in")) == "both"
-    )
-
-
-def _is_signal_port(obj: dict, port_id: str) -> bool:
-    ports = (obj or {}).get("ports") or {}
-    p = ports.get(port_id)
-    if isinstance(p, dict) and p.get("type") == "signal":
-        return True
-    return port_id in ("trig", "clk")
-
-
-def _relay_fallback(o: dict) -> str:
-    wi = o.get("_wiredInput")
-    if isinstance(wi, dict) and wi.get("text"):
-        return str(wi["text"]).strip()
-    for k in ("wiredInput", "wiredContext"):
-        if isinstance(o.get(k), str) and o[k].strip():
-            return o[k].strip()
-    return ""
-
-
-def output_of(o, levels, runs, depth=0, seen=None):
+def output_of(o, levels, runs, depth=0):
     """What an object passes on, computed on the server (no browser)."""
     if not o or depth > 8:
         return ""
-    oid = o.get("id")
-    visited = set(seen or ())
-    if oid:
-        if oid in visited:
-            return ""
-        visited.add(oid)
     t = o.get("type")
     if t == "note":
         try:
-            text = _strip(o["books"][0]["sections"][0]["pages"][0]["content"])
-            return text or _relay_fallback(o)
+            return _strip(o["books"][0]["sections"][0]["pages"][0]["content"])
         except (KeyError, IndexError, TypeError):
-            return _relay_fallback(o)
+            return ""
     if t == "records":
-        rows = []
         try:
             from api import world_records
-            if o.get("collection"):
-                res, status = world_records.handle({"op": "get", "collection": o.get("collection"), "limit": 200})
-                if status == 200:
-                    rows = res.get("rows") or []
+            res, status = world_records.handle({"op": "get", "collection": o.get("collection"), "limit": 200})
+            rows = res.get("rows") or [] if status == 200 else []
+            return "\n".join("- " + " | ".join(f"{k}: {v}" for k, v in r.items() if k not in ("id", "_by", "_at") and v not in (None, "")) for r in rows)
         except Exception:
-            rows = []
-        if not rows and isinstance(o.get("rows"), list):
-            rows = o["rows"]
-        if rows:
-            return "\n".join(
-                "- " + " | ".join(f"{k}: {v}" for k, v in r.items() if k not in ("id", "_by", "_at") and v not in (None, ""))
-                for r in rows if isinstance(r, dict)
-            )
-        return _relay_fallback(o)
+            return ""
     if t == "table":
-        val = "\n".join(", ".join(str(c) for c in r) for r in o.get("rows") or [])
-        return val or _relay_fallback(o)
+        return "\n".join(", ".join(str(c) for c in r) for r in o.get("rows") or [])
     if t == "math":
-        return str(o.get("expr") or "") or _relay_fallback(o)
-    if t == "graph":
-        val = "; ".join(str(e.get("expr") or "") for e in (o.get("expressions") or []) if isinstance(e, dict) and e.get("expr"))
-        return val or _relay_fallback(o)
+        return str(o.get("expr") or "")
     if t == "custom":
         outs = o.get("outputs") or {}
-        val = str(outs.get("out") or next(iter(outs.values()), "") or "")
-        return val or _relay_fallback(o)
+        return str(outs.get("out") or next(iter(outs.values()), "") or "")
     if t == "ai":
         for m in reversed(o.get("messages") or []):
             if m.get("role") == "assistant" and m.get("content"):
-                cleaned = re.sub(r"<think>[\s\S]*?</think>", "", str(m["content"]), flags=re.IGNORECASE)
-                cleaned = re.sub(r"<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?</(?:canvas_mutate|CANVAS_MUTATE)>", "", cleaned).strip()
-                if cleaned:
-                    return cleaned
-        return _relay_fallback(o)
+                return re.sub(r"<(?:canvas_mutate|CANVAS_MUTATE)>[\s\S]*?</(?:canvas_mutate|CANVAS_MUTATE)>", "", m["content"]).strip()
+        return ""
     if t in ("automation", "report"):
-        out = str((runs.get(o.get("id")) or {}).get("output") or (o.get("serverRun") or {}).get("output") or "")
-        return out or _relay_fallback(o) or str(o.get("prompt") or o.get("brief") or "")
+        return str((runs.get(o.get("id")) or {}).get("output") or "")
     if t == "port_out":
-        return inputs_of(o, levels, runs, depth + 1, visited) or _relay_fallback(o)
+        return inputs_of(o, levels, runs, depth + 1)
     if t == "subcanvas":
         inner = o.get("inner") or {}
-        val = "\n\n".join(filter(None, (output_of(x, levels, runs, depth + 1, visited) for x in inner.get("objects") or [] if x.get("type") == "port_out")))
-        return val or _relay_fallback(o)
+        return "\n\n".join(filter(None, (output_of(x, levels, runs, depth + 1) for x in inner.get("objects") or [] if x.get("type") == "port_out")))
     if t == "port_in":
-        return str(o.get("sample") or "") or _relay_fallback(o)
-    if t in ("code", "asci"):
-        return str(o.get("output") or o.get("code") or "") or _relay_fallback(o)
-    if t == "arci":
-        lr = o.get("lastRun") or {}
-        return str(lr.get("stdout") or o.get("code") or "") or _relay_fallback(o)
-    if t == "ppu":
-        return str(o.get("result") or (o.get("registers") or {}).get("r0") or "") or _relay_fallback(o)
-    if t == "fanout":
-        vs = o.get("variations") or []
-        if vs:
-            return "\n\n".join(f"[{v.get('label', '')}]: {v.get('prompt', '')}" for v in vs if isinstance(v, dict))
-        return str(o.get("masterInput") or "") or _relay_fallback(o)
-    if t in ("image", "audio", "video"):
-        return str(o.get("imageUrl") or o.get("audioUrl") or o.get("videoUrl") or o.get("prompt") or o.get("motionPrompt") or "") or _relay_fallback(o)
-    if t == "doc":
-        return str(o.get("markdownOutput") or o.get("outline") or "") or _relay_fallback(o)
-    if t == "api":
-        rd = o.get("responseData")
-        val = json.dumps(rd, ensure_ascii=False) if isinstance(rd, (dict, list)) else str(rd or "")
-        return val or str(o.get("reqBody") or o.get("endpoint") or "") or _relay_fallback(o)
-    if t == "mcp":
-        return str(o.get("result") or o.get("arguments") or "") or _relay_fallback(o)
-    if t == "mpu":
-        res = o.get("results") or []
-        return "\n".join(f"- {e.get('text', '')}" for e in res[:8] if isinstance(e, dict)) or _relay_fallback(o)
-    if t == "tpu":
-        return str(o.get("output") or "") or _relay_fallback(o)
-    if t in ("tasks", "board", "skills", "agents", "logs"):
-        rows = o.get("rows") or []
-        val = "\n".join(f"- {r.get('title', '')}" for r in rows[:60] if isinstance(r, dict))
-        return val or _relay_fallback(o)
-    if t == "website":
-        parts = [f"Website: {o['url']}" if o.get("url") else "", f"WhatsApp: {o['whatsapp']}" if o.get("whatsapp") else ""]
-        return "\n".join(p for p in parts if p) or _relay_fallback(o)
+        return str(o.get("sample") or "")
     # Native enterprise & plugin domain objects
-    domain = str(o.get("pluginId") or o.get("appId") or o.get("plugin") or o.get("native") or o.get("domain") or t or "").strip().lower()
+    domain = str(o.get("plugin") or o.get("native") or o.get("domain") or t or "").strip().lower()
     if domain in ("erp", "erpnext"):
         try:
             from api import world_erp
@@ -237,7 +128,7 @@ def output_of(o, levels, runs, depth=0, seen=None):
                     f"gl_balanced={s.get('gl_balanced', True)}"
                 )
         except Exception:
-            return _relay_fallback(o)
+            return ""
     if domain in ("hrms", "frappe-hrms"):
         try:
             from api import world_hrms
@@ -250,7 +141,7 @@ def output_of(o, levels, runs, depth=0, seen=None):
                     f"open_roles={s.get('open_roles', 0)}"
                 )
         except Exception:
-            return _relay_fallback(o)
+            return ""
     if domain == "chatwoot":
         try:
             from api import world_chatwoot
@@ -263,7 +154,7 @@ def output_of(o, levels, runs, depth=0, seen=None):
                     f"unassigned={r.get('unassigned_count', 0)}"
                 )
         except Exception:
-            return _relay_fallback(o)
+            return ""
     if domain == "superset":
         try:
             from api import world_superset
@@ -272,7 +163,7 @@ def output_of(o, levels, runs, depth=0, seen=None):
             t_summary = ", ".join(f"{tb['name']}({tb['row_count']})" for tb in tables[:12])
             return f"Superset BI ({len(tables)} tables): {t_summary}"
         except Exception:
-            return _relay_fallback(o)
+            return ""
     if domain in ("projects", "openproject"):
         try:
             from api import world_projects
@@ -282,7 +173,7 @@ def output_of(o, levels, runs, depth=0, seen=None):
                 pkgs = snap.get("packages") or []
                 return f"Projects ({len(projs)} projects, {len(pkgs)} work packages): " + ", ".join(p.get("name", "") for p in projs[:10])
         except Exception:
-            return _relay_fallback(o)
+            return ""
     if domain in ("booking", "calcom"):
         try:
             from api import world_booking
@@ -292,16 +183,16 @@ def output_of(o, levels, runs, depth=0, seen=None):
                 bks = snap.get("bookings") or []
                 return f"Bookings ({len(types)} event types, {len(bks)} bookings)"
         except Exception:
-            return _relay_fallback(o)
+            return ""
     if domain in ("seo", "open-seo", "openseo"):
         try:
             from api import world_seo
             snap, st = world_seo.handle({"op": "history"})
             if st == 200:
-                runs_list = snap.get("runs") or snap.get("history") or []
-                return f"OpenSEO ({len(runs_list)} audits)"
+                runs = snap.get("runs") or snap.get("history") or []
+                return f"OpenSEO ({len(runs)} audits)"
         except Exception:
-            return _relay_fallback(o)
+            return ""
     if domain == "poster":
         try:
             from api import world_poster
@@ -310,48 +201,38 @@ def output_of(o, levels, runs, depth=0, seen=None):
                 posters = snap.get("posters") or []
                 return f"Poster Studio ({len(posters)} posters): " + ", ".join(p.get("title", "") for p in posters[-5:])
         except Exception:
-            return _relay_fallback(o)
+            return ""
     if domain in ("messaging", "comms"):
         try:
             from api import world_messaging
             snap, st = world_messaging.handle({"op": "state"})
             if st == 200:
                 s = snap.get("summary") or {}
-                out = (
+                return (
                     f"Messaging Summary: total={s.get('total_messages', 0)}, "
                     f"sent={s.get('sent', 0)}, pending_approval={s.get('pending_approval', 0)}"
                 )
-                return out
         except Exception:
-            return _relay_fallback(o)
-    return _relay_fallback(o) or str(o.get("title") or "")
+            return ""
+    return ""
 
 
-def inputs_of(o, levels, runs, depth=0, seen=None):
-    oid = o.get("id")
-    lv = levels.get(oid)
+def inputs_of(o, levels, runs, depth=0):
+    lv = levels.get(o.get("id"))
     if not lv:
         return ""
-    visited = set(seen or ())
-    if oid:
-        visited.add(oid)
     parts = []
-    seen_sources = set()
     for w in lv.wires:
         src_id = None
-        if w.get("to") == oid and w.get("from") in lv.objects:
-            if not _is_signal_port(o, str(w.get("toPort") or "in")):
-                src_id = w["from"]
-        elif w.get("from") == oid and w.get("to") in lv.objects and is_wire_bidirectional(w, lv):
-            if not _is_signal_port(o, str(w.get("fromPort") or "out")):
-                src_id = w["to"]
-        if not src_id or src_id in seen_sources or src_id in visited:
-            continue
-        seen_sources.add(src_id)
-        src = lv.objects[src_id]
-        val = output_of(src, levels, runs, depth + 1, visited)
-        if val:
-            parts.append(f"[{src.get('title') or src.get('type')}]\n{val}")
+        if w.get("to") == o.get("id") and w.get("from") in lv.objects:
+            src_id = w["from"]
+        elif w.get("from") == o.get("id") and w.get("bidirectional") and w.get("to") in lv.objects:
+            src_id = w["to"]
+        if src_id:
+            src = lv.objects[src_id]
+            val = output_of(src, levels, runs, depth + 1)
+            if val:
+                parts.append(f"[{src.get('title') or src.get('type')}]\n{val}")
     return "\n\n".join(parts)[:MAX_INPUT]
 
 
