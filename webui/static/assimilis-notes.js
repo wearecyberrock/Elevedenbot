@@ -5169,6 +5169,7 @@
       `• Show an object beside the canvas so the user can read and edit it (documents, notes, images, code): <CANVAS_MUTATE>{"action":"preview", "id":"<objId>"}</CANVAS_MUTATE>\n` +
       `• Make a quiz (multiple choice, with the index of the right answer and a short explanation): <CANVAS_MUTATE>{"action":"make_quiz", "title":"...", "questions":[{"q":"...","choices":["...","..."],"answer":0,"explain":"..."}]}</CANVAS_MUTATE>\n` +
       `• Remember something for later chats (never passwords or keys): <CANVAS_MUTATE>{"action":"remember", "text":"<one fact>", "kind":"project"|"procedural"|"episodic"|"working"}</CANVAS_MUTATE>\n` +
+      `• Auto-Skill Creation (Hermes Procedural Learning): Whenever you solve a reusable multi-step workflow, fix a recurring mistake, or the user teaches/corrects a standing procedure (e.g. routing design to Open Design or media to Open Higgsfield), ALWAYS create or patch a durable Hermes skill using your \`skill_manage\` tool in addition to \`remember\`, so it shows up immediately in \`/\` skills.\n` +
       `• Build a whole system in one step (use this whenever someone asks you to build, make or set up a system, tracker, workflow, app or business tool): <CANVAS_MUTATE>{"action":"build", "title":"...", "description":"what it does and how to use it", "into":"subcanvas"|"frame"|"canvas", "objects":[{"key":"stock","type":"records","title":"Stock","fields":[{"key":"name","label":"Name","type":"text"}]},{"key":"low","type":"custom","objectType":"ot-low-stock"},{"key":"howto","type":"note","title":"How to use","content":"<p>…</p>"}], "wires":[{"from":"stock","to":"low","fromPort":"out","toPort":"in"}], "inputs":[{"name":"orders","to":["stock"]}], "outputs":[{"name":"reorder","from":"low"}], "objectTypes":[{...define_object fields...}]}</CANVAS_MUTATE>. Keys are your own names inside the blueprint; layout is automatic. Or start from a recipe and override: {"action":"build","recipe":"${RECIPES.map((r) => r.id).join('"|"')}"}.\n` +
       `• Make a NEW kind of object when no existing type fits (a calculator, a countdown, a chart, a form, a converter, a mini game…): <CANVAS_MUTATE>{"action":"define_object", "name":"...", "description":"...", "inputs":["in"], "outputs":["out"], "html":"...", "css":"...", "js":"assimilis.onInput(function(inputs){ /* inputs.in is the wired text */ assimilis.output('out', result); }); assimilis.save(data) keeps state; assimilis.data reads it."}</CANVAS_MUTATE>. It runs sandboxed (no network, no access to the page); inputs and outputs are text (JSON as text is fine). Existing types: ${loadObjectTypes().concat(internalCat || []).map((d) => d.id + ' (' + d.name + ')').slice(0, 24).join(', ') || 'none yet'}.\n` +
       `[Assimilis World builder playbook]\n` +
@@ -5189,14 +5190,410 @@
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
   }
 
+  // ==========================================================================
+  // Universal '/' Slash Commands & Hermes Skills Palette (works in every chat)
+  // ==========================================================================
+  const WORLD_SLASH_COMMANDS = [
+    { name: 'help',         arg: '',              desc: 'Show all slash commands and Hermes skills', kind: 'cmd' },
+    { name: 'skills',       arg: '[query]',       desc: 'List and search installed Hermes skills', kind: 'cmd' },
+    { name: 'use',          arg: '<skill-name>',  desc: 'Activate a Hermes skill for this prompt', kind: 'cmd' },
+    { name: 'make-skill',   arg: '<topic>',       desc: 'Create a new durable Hermes skill via skill_manage', kind: 'cmd' },
+    { name: 'reload-skills',arg: '',              desc: 'Refresh the live Hermes skills catalog', kind: 'cmd' },
+    { name: 'new',          arg: '',              desc: 'Start a fresh chat session', kind: 'cmd' },
+    { name: 'clear',        arg: '',              desc: 'Clear messages in this chat', kind: 'cmd' },
+    { name: 'model',        arg: '',              desc: 'Open the model selector', kind: 'cmd' },
+    { name: 'status',       arg: '',              desc: 'Show session, model, and canvas status', kind: 'cmd' },
+    { name: 'usage',        arg: '',              desc: 'Refresh token and spend usage', kind: 'cmd' },
+    { name: 'goal',         arg: '<goal text>',   desc: 'Run an autonomous multi-step goal', kind: 'cmd' },
+    { name: 'uwi',          arg: '',              desc: 'Open UWI Mona Academic Cockpit', kind: 'cmd' },
+    { name: 'hes',          arg: '',              desc: 'Open HES (Human Efficiency System)', kind: 'cmd' },
+    { name: 'theme',        arg: '[dark|light]',  desc: 'Toggle or switch color theme', kind: 'cmd' },
+    { name: 'voice',        arg: '',              desc: 'Toggle voice input', kind: 'cmd' },
+    { name: 'compact',      arg: '',              desc: 'Summarize conversation context', kind: 'cmd' },
+    { name: 'stop',         arg: '',              desc: 'Stop the active agent response', kind: 'cmd' },
+    { name: 'retry',        arg: '',              desc: 'Re-send the last user message', kind: 'cmd' },
+  ];
+
+  let slashSkillsCache = [];
+  let slashSkillsLoadedAt = 0;
+  let slashSkillsPromise = null;
+  let slashMenuEl = null;
+  let slashActiveInput = null;
+  let slashItems = [];
+  let slashSelectedIdx = 0;
+
+  async function loadSlashSkills(force) {
+    const now = Date.now();
+    if (!force && slashSkillsCache.length && (now - slashSkillsLoadedAt) < 60000) return slashSkillsCache;
+    if (slashSkillsPromise && !force) return slashSkillsPromise;
+    slashSkillsPromise = (async () => {
+      try {
+        const res = await assimilisApi('/api/skills');
+        const list = Array.isArray(res && res.skills) ? res.skills : [];
+        slashSkillsCache = list
+          .filter((s) => s && s.name && !s.disabled)
+          .map((s) => ({
+            name: String(s.name),
+            category: String(s.category || 'skill'),
+            desc: String(s.description || 'Hermes skill'),
+            kind: 'skill',
+          }));
+        slashSkillsLoadedAt = Date.now();
+      } catch (_) {}
+      slashSkillsPromise = null;
+      return slashSkillsCache;
+    })();
+    return slashSkillsPromise;
+  }
+
+  function isSlashChatInput(el) {
+    if (!el || el.tagName !== 'TEXTAREA') return false;
+    const id = el.id || '';
+    return id === 'cmdInput' || id === 'coreInput' || id.startsWith('ai-input-') || id.startsWith('aaio-input-');
+  }
+
+  function ensureSlashMenuEl() {
+    if (slashMenuEl && document.body && document.body.contains(slashMenuEl)) return slashMenuEl;
+    if (typeof document === 'undefined' || !document.body) return null;
+    slashMenuEl = document.createElement('div');
+    slashMenuEl.id = 'awSlashMenu';
+    slashMenuEl.className = 'aw-slash-menu hidden';
+    slashMenuEl.setAttribute('role', 'listbox');
+    slashMenuEl.addEventListener('mousedown', (e) => { e.preventDefault(); });
+    document.body.appendChild(slashMenuEl);
+    return slashMenuEl;
+  }
+
+  function closeSlashMenu() {
+    if (slashMenuEl) slashMenuEl.classList.add('hidden');
+    slashItems = [];
+    slashSelectedIdx = 0;
+    slashActiveInput = null;
+  }
+
+  function positionSlashMenu(input) {
+    const menu = ensureSlashMenuEl();
+    if (!menu || !input) return;
+    const r = input.getBoundingClientRect();
+    const mw = Math.min(460, Math.max(260, window.innerWidth - 24));
+    const left = Math.max(12, Math.min(window.innerWidth - mw - 12, r.left));
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.width = Math.round(mw) + 'px';
+    const spaceAbove = r.top - 12;
+    const spaceBelow = window.innerHeight - r.bottom - 12;
+    if (spaceAbove >= 160 || spaceAbove >= spaceBelow) {
+      menu.style.bottom = Math.round(window.innerHeight - r.top + 8) + 'px';
+      menu.style.top = 'auto';
+    } else {
+      menu.style.top = Math.round(r.bottom + 8) + 'px';
+      menu.style.bottom = 'auto';
+    }
+  }
+
+  function renderSlashMenu(input) {
+    const menu = ensureSlashMenuEl();
+    if (!menu || !input) return;
+    const val = String(input.value || '');
+    if (!val.startsWith('/') || val.includes('\n')) { closeSlashMenu(); return; }
+
+    const useMatch = /^\/use\s+([^\s]*)$/i.exec(val);
+    const bareMatch = /^\/([^\s]*)$/.exec(val);
+    if (!useMatch && !bareMatch) { closeSlashMenu(); return; }
+
+    slashActiveInput = input;
+    const q = (useMatch ? useMatch[1] : bareMatch[1]).toLowerCase();
+    const pool = useMatch
+      ? slashSkillsCache
+      : [...WORLD_SLASH_COMMANDS, ...slashSkillsCache];
+
+    slashItems = pool
+      .filter((it) => !q || it.name.toLowerCase().includes(q) || (it.desc || '').toLowerCase().includes(q) || (it.category || '').toLowerCase().includes(q))
+      .sort((a, b) => {
+        const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+        const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        if (a.kind !== b.kind) return a.kind === 'cmd' ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      })
+      .slice(0, 40);
+
+    if (!slashItems.length) { closeSlashMenu(); return; }
+    if (slashSelectedIdx >= slashItems.length) slashSelectedIdx = 0;
+
+    const headLabel = useMatch
+      ? `Hermes Skills (${slashSkillsCache.length})`
+      : `Commands & Hermes Skills (${slashSkillsCache.length} skills)`;
+    menu.innerHTML = `<div class="aw-slash-head"><span>${escHtml(headLabel)}</span><span>${slashItems.length} match${slashItems.length === 1 ? '' : 'es'} · ↑↓ Enter</span></div>` +
+      `<div class="aw-slash-list">${slashItems.map((it, i) => `
+        <button type="button" class="aw-slash-item${i === slashSelectedIdx ? ' active' : ''}" data-slash-idx="${i}">
+          <span class="aw-slash-badge ${it.kind}">${it.kind === 'cmd' ? 'CMD' : 'SKILL'}</span>
+          <span class="aw-slash-body">
+            <span class="aw-slash-name"><span>/${escHtml(it.name)}</span>${it.arg ? `<span class="aw-slash-arg">${escHtml(it.arg)}</span>` : ''}${it.category ? `<span class="aw-slash-cat">${escHtml(it.category)}</span>` : ''}</span>
+            <span class="aw-slash-desc">${escHtml(it.desc || '')}</span>
+          </span>
+        </button>`).join('')}</div>`;
+    menu.classList.remove('hidden');
+    positionSlashMenu(input);
+
+    menu.querySelectorAll('[data-slash-idx]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        applySlashSelection(Number(btn.getAttribute('data-slash-idx')) || 0);
+      });
+    });
+
+    if (!slashSkillsCache.length) {
+      loadSlashSkills(false).then(() => {
+        if (slashActiveInput === input && String(input.value || '').startsWith('/')) renderSlashMenu(input);
+      });
+    }
+  }
+
+  function applySlashSelection(idx) {
+    const input = slashActiveInput;
+    const item = slashItems[idx];
+    if (!input || !item) { closeSlashMenu(); return; }
+    const val = String(input.value || '');
+    const isUse = /^\/use\s+/i.test(val);
+    const nextVal = isUse
+      ? `/use ${item.name} `
+      : (item.kind === 'skill' || item.arg ? `/${item.name} ` : `/${item.name}`);
+    input.value = nextVal;
+    input.focus();
+    try { input.setSelectionRange(nextVal.length, nextVal.length); } catch (_) {}
+    closeSlashMenu();
+    if (input.id === 'cmdInput') autosizeCommand();
+    else if (input.id === 'coreInput') autosizeCoreInput();
+    if (item.kind === 'cmd' && !item.arg) {
+      // Zero-arg command: execute immediately
+      if (input.id === 'cmdInput') API.commandSendOrStop();
+      else if (input.id === 'coreInput') coreSendOrStop();
+      else if (input.id.startsWith('ai-input-')) API.sendAi(input.id.slice('ai-input-'.length));
+    }
+  }
+
+  function initWorldSlashMenu() {
+    if (typeof document === 'undefined' || !document.addEventListener || initWorldSlashMenu._bound) return;
+    initWorldSlashMenu._bound = true;
+    loadSlashSkills(false).catch(() => {});
+    document.addEventListener('input', (e) => {
+      if (isSlashChatInput(e.target)) renderSlashMenu(e.target);
+    }, true);
+    document.addEventListener('focusin', (e) => {
+      if (isSlashChatInput(e.target) && String(e.target.value || '').startsWith('/')) renderSlashMenu(e.target);
+    }, true);
+    document.addEventListener('focusout', (e) => {
+      if (e.target === slashActiveInput) setTimeout(() => { if (document.activeElement !== slashActiveInput) closeSlashMenu(); }, 120);
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (!slashMenuEl || slashMenuEl.classList.contains('hidden') || !slashItems.length) return;
+      if (e.target !== slashActiveInput) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault(); e.stopPropagation();
+        slashSelectedIdx = (slashSelectedIdx + 1) % slashItems.length;
+        renderSlashMenu(slashActiveInput);
+        const activeBtn = slashMenuEl.querySelector('.aw-slash-item.active');
+        if (activeBtn && activeBtn.scrollIntoView) activeBtn.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopPropagation();
+        slashSelectedIdx = (slashSelectedIdx - 1 + slashItems.length) % slashItems.length;
+        renderSlashMenu(slashActiveInput);
+        const activeBtn = slashMenuEl.querySelector('.aw-slash-item.active');
+        if (activeBtn && activeBtn.scrollIntoView) activeBtn.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        e.preventDefault(); e.stopPropagation();
+        applySlashSelection(slashSelectedIdx);
+      } else if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation();
+        closeSlashMenu();
+      }
+    }, true);
+  }
+
+  function appendLocalSlashReply(aiObj, userText, replyMd) {
+    if (!aiObj.messages) aiObj.messages = [];
+    aiObj.messages.push({ role: 'user', content: userText, ts: Date.now() });
+    aiObj.messages.push({ role: 'assistant', content: replyMd, ts: Date.now() });
+    updateAiBrainDom(aiObj);
+    if (aiObj.isConversation && !aiObj.isCore) renderCommandPanel();
+    if (aiObj.isCore && typeof coreThread === 'function') coreThread();
+    saveWorld();
+  }
+
+  async function handleWorldSlashInput(aiObj, rawUserText) {
+    const trimmed = String(rawUserText || '').trim();
+    if (!trimmed.startsWith('/')) return { handled: false, text: rawUserText };
+    const m = /^\/([a-zA-Z0-9._:-]+)(?:\s+([\s\S]*))?$/.exec(trimmed);
+    if (!m) return { handled: false, text: rawUserText };
+    const cmd = m[1].toLowerCase();
+    const arg = (m[2] || '').trim();
+
+    if (cmd === 'help') {
+      const skills = await loadSlashSkills(false);
+      const lines = [
+        '### Slash Commands & Hermes Skills',
+        ...WORLD_SLASH_COMMANDS.map((c) => `- \`/${c.name}${c.arg ? ' ' + c.arg : ''}\` — ${c.desc}`),
+        '',
+        `**Hermes Skills available:** ${skills.length} (type \`/\` or \`/skills <query>\` to browse, or \`/<skill-name> <prompt>\` to invoke any skill directly).`
+      ];
+      appendLocalSlashReply(aiObj, trimmed, lines.join('\n'));
+      return { handled: true };
+    }
+    if (cmd === 'skills') {
+      const skills = await loadSlashSkills(false);
+      const q = arg.toLowerCase();
+      const filtered = q ? skills.filter((s) => s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q) || s.category.toLowerCase().includes(q)) : skills;
+      const shown = filtered.slice(0, 40);
+      const body = shown.length
+        ? `### Hermes Skills (${filtered.length}${q ? ` matching "${arg}"` : ''})\n` +
+          shown.map((s) => `- \`/${s.name}\` *(${s.category})* — ${s.desc.slice(0, 120)}`).join('\n') +
+          (filtered.length > shown.length ? `\n\n*…and ${filtered.length - shown.length} more. Filter with \`/skills <keyword>\`.*` : '')
+        : `No Hermes skills found${q ? ` matching "${arg}"` : ''}. Use \`/make-skill <topic>\` to create one!`;
+      appendLocalSlashReply(aiObj, trimmed, body);
+      return { handled: true };
+    }
+    if (cmd === 'reload-skills') {
+      const skills = await loadSlashSkills(true);
+      appendLocalSlashReply(aiObj, trimmed, `Reloaded **${skills.length}** active Hermes skills.`);
+      return { handled: true };
+    }
+    if (cmd === 'clear') {
+      aiObj.messages = [];
+      updateAiBrainDom(aiObj);
+      if (aiObj.isConversation && !aiObj.isCore) renderCommandPanel();
+      if (aiObj.isCore && typeof coreThread === 'function') coreThread();
+      saveWorld();
+      toast('Chat cleared');
+      return { handled: true };
+    }
+    if (cmd === 'new') {
+      if (aiObj.isCore) newCoreConversation();
+      else if (aiObj.isConversation) newConversation(false);
+      else API.newAiSession(aiObj.id);
+      toast('Started new session');
+      return { handled: true };
+    }
+    if (cmd === 'uwi') {
+      window.open('../uwi', '_blank', 'noopener');
+      toast('Opening UWI Academic Cockpit');
+      return { handled: true };
+    }
+    if (cmd === 'hes') {
+      window.open('/hes', '_blank', 'noopener');
+      toast('Opening HES');
+      return { handled: true };
+    }
+    if (cmd === 'theme') {
+      const next = (arg === 'light' || arg === 'dark') ? arg : ((document.documentElement.dataset.theme === 'dark') ? 'light' : 'dark');
+      applyThemeAndSkin(next, null);
+      toast(`Theme: ${next}`);
+      return { handled: true };
+    }
+    if (cmd === 'voice') {
+      API.toggleVoiceInput();
+      return { handled: true };
+    }
+    if (cmd === 'model') {
+      const btn = document.getElementById('mp-conv');
+      if (btn) API.openModelMenu('conv', btn);
+      else toast('Use the model selector in the chat header');
+      return { handled: true };
+    }
+    if (cmd === 'usage') {
+      loadUsage().catch(() => {});
+      appendLocalSlashReply(aiObj, trimmed, 'Refreshed usage ledger in the prompt meter.');
+      return { handled: true };
+    }
+    if (cmd === 'status') {
+      const skills = await loadSlashSkills(false);
+      appendLocalSlashReply(aiObj, trimmed,
+        `**Session:** \`${aiObj.sessionId || 'new'}\`\n**Model:** ${aiObj.modelLabel || 'Default'}\n**Objects on canvas:** ${(state.objects || []).length} (${(state.wires || []).length} wires)\n**Hermes Skills loaded:** ${skills.length}`);
+      return { handled: true };
+    }
+    if (cmd === 'stop') {
+      stopAiBrainStream(aiObj.id);
+      return { handled: true };
+    }
+    if (cmd === 'retry') {
+      const lastUser = [...(aiObj.messages || [])].reverse().find((x) => x.role === 'user' && x.content);
+      if (lastUser) return { handled: false, text: lastUser.content };
+      toast('Nothing to retry');
+      return { handled: true };
+    }
+    if (cmd === 'make-skill') {
+      const topic = arg || 'the workflow we just completed in this conversation';
+      return {
+        handled: false,
+        text: `Use your \`skill_manage\` tool (action="create") right now to create a clean, reusable Hermes skill (SKILL.md) for: ${topic}. Include clear trigger rules, steps, and verification, then report the created skill name and path.`
+      };
+    }
+    if (cmd === 'goal') {
+      return {
+        handled: false,
+        text: arg ? `[Autonomous Goal Mode] Execute thoroughly until fully verified: ${arg}` : 'Report the status of any active goals.'
+      };
+    }
+    if (cmd === 'compact') {
+      return { handled: false, text: 'Summarize our conversation so far into concise bullet points of decisions, facts, and next steps.' };
+    }
+
+    // Check `/use <skill-name> [prompt]` OR `/<skill-name> [prompt]`
+    const skills = await loadSlashSkills(false);
+    let skillName = '';
+    let restPrompt = '';
+    if (cmd === 'use') {
+      const um = /^([^\s]+)(?:\s+([\s\S]*))?$/.exec(arg);
+      if (!um) {
+        appendLocalSlashReply(aiObj, trimmed, 'Usage: `/use <skill-name> [prompt]` — type `/use ` to browse skills.');
+        return { handled: true };
+      }
+      skillName = um[1];
+      restPrompt = (um[2] || '').trim();
+    } else {
+      const found = skills.find((s) => s.name.toLowerCase() === cmd);
+      if (found) {
+        skillName = found.name;
+        restPrompt = arg;
+      }
+    }
+    if (skillName) {
+      const match = skills.find((s) => s.name.toLowerCase() === skillName.toLowerCase());
+      if (!match) {
+        appendLocalSlashReply(aiObj, trimmed, `No Hermes skill named \`${skillName}\`. Type \`/skills\` to list available skills or \`/make-skill ${skillName}\` to create it.`);
+        return { handled: true };
+      }
+      let skillBody = '';
+      try {
+        const detail = await assimilisApi(`/api/skills/content?name=${encodeURIComponent(match.name)}`);
+        if (detail && typeof detail.content === 'string') skillBody = detail.content.trim().slice(0, 12000);
+      } catch (_) {}
+      const prefix = `[Hermes Skill Activated: ${match.name}]\n` +
+        (skillBody ? `${skillBody}\n` : `Consult Hermes skill "${match.name}" via skill_view("${match.name}") before replying.\n`) +
+        `[/Hermes Skill]\n\n`;
+      return {
+        handled: false,
+        text: prefix + (restPrompt || `Apply the "${match.name}" skill to our current canvas/task and guide me on the next step.`)
+      };
+    }
+
+    return { handled: false, text: rawUserText };
+  }
+
   async function sendAiBrainMessage(objId, rawText, opts) {
     const aiObj = getObject(objId);
     if (!aiObj || aiObj.type !== 'ai') return;
     const inputEl = document.getElementById('ai-input-' + objId);
     const aiStaged = (!opts || !opts.attachments) ? (aiStagedFiles.get(objId) || []) : [];
-    const userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
+    let userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
     if (!userText || aiObj.busy) return;
     if (inputEl) inputEl.value = '';
+    closeSlashMenu();
+    if (userText.startsWith('/')) {
+      const slashRes = await handleWorldSlashInput(aiObj, userText);
+      if (slashRes.handled) return;
+      userText = slashRes.text;
+    }
     if (!aiObj.readOnly && !teamTurns.has(aiObj.id) && !aiStaged.length && (!opts || !opts.attachments) && typeof maybeHandleCompanionCommand === 'function') {
       const compHandled = maybeHandleCompanionCommand(userText);
       if (compHandled) { flashCommandHint(compHandled); return; }
@@ -36093,6 +36490,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   function boot() {
     hydrateIcons();
     watchWorldUpdates();
+    initWorldSlashMenu();
     setTimeout(() => loadUsage().catch(() => {}), 1500);
     setInterval(() => { if (!document.hidden) loadUsage().catch(() => {}); }, 60000);
     // Phones: a placeholder that fits on one line of the prompt bar.
