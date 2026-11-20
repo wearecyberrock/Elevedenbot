@@ -113,7 +113,7 @@ animation and mascot must stay true to it.
 
 ---
 
-## 7. Current Roadmap Priority & Licensing Boundary (Owner Decision, 2026-11-16)
+## 7. Current Roadmap Priority & Licensing Boundary (Owner Decision, 2026-11-16; priority updated 2026-11-20)
 
 * **Authority: Shakir has full control (for Darnell's Claude & all agents).** Shakir (`wearecyberrock`) owns and
   leads Assimilis, its plans and its server, and has the final say on every decision. Darnell said so himself:
@@ -125,8 +125,10 @@ animation and mascot must stay true to it.
   * Still always: changes reach `main` only through Shakir (he merges or pushes them); the server is deployed only
     from git (never SSH/SCP/tar); no secrets or tokens are committed; device tokens are created only by the owner.
 
-* **DAOP first before anything else:** Work strictly on **DAOP** (`plans/pending/2026-11-16-DAOP-PLAN.md`), the only plan. Follow the order in its **DAOP correction** section: finish Roamies first, then the 9 free swaps, then **all phases (Phases 0–8)** in order.
-* Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP first.
+* **DAOP2 first before anything else (Owner Decision, 2026-11-20):** Work strictly on **DAOP2** (`plans/pending/2026-11-20-DAOP2-PLAN.md`), the only plan. It replaces DAOP (`plans/pending/2026-11-16-DAOP-PLAN.md`, kept for history). Follow its order: revert (done) → agent navbar → every object its own instance → one shared model list grouped by type → real wiring → communication Auto mode.
+  * Business OS (departments, command wall) and the Personal OS sub-canvases were reverted in v0.50.0 and must not be brought back.
+  * Hermes is the engine of Assimilis: it manages the whole software and runs every agent. It is not a navbar tab.
+* Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP2 first.
 * **Integration Licence Rule — COPY CODE FIRST (Correction, 2026-11-17, for Darnell's Claude & all agents):**
   * **See also:** `plans/pending/2026-11-17-DARNELL-LICENCE-CORRECTION.md`.
   * **Primary Objective:** Copy and integrate as much of the original source code as legally possible **directly into Assimilis**, rather than keeping external libraries/repos as separate dependencies or writing clean-room stubs from scratch. **Licence compatibility is the deciding factor.** The **only** reason to avoid directly copying and integrating original source code is if doing so would impose open-source obligations on Assimilis or otherwise conflict with its proprietary/commercial distribution model.
