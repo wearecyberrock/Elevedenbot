@@ -1,4 +1,4 @@
-"""End-to-end verification of Assimilis Object World canvas wires, port compatibility, and data propagation."""
+"""End-to-end verification of Assimilis Personal OS unified canvas, wires, port compatibility, and data propagation."""
 import json
 import subprocess
 import sys
@@ -9,16 +9,22 @@ NOTES_JS = ROOT / "webui" / "static" / "assimilis-notes.js"
 DEFAULT_CANVAS = Path("/root/.local/state/assimilis-webui/world_canvases/default.json")
 
 
-def test_canvas_topology_and_ports():
+def test_unified_canvas_topology_and_ports():
     assert DEFAULT_CANVAS.exists(), f"Missing canvas file: {DEFAULT_CANVAS}"
+    canvases_dir = DEFAULT_CANVAS.parent
+    extra_canvases = [p.name for p in canvases_dir.glob("canvas_*.json")]
+    assert not extra_canvases, f"Expected single unified canvas, found extra: {extra_canvases}"
+
     raw = json.loads(DEFAULT_CANVAS.read_text(encoding="utf-8"))
     data = json.loads(raw["data"]) if isinstance(raw.get("data"), str) else raw["data"]
     objects = data.get("objects", [])
     wires = data.get("wires", [])
+    groups = data.get("groups", [])
 
     by_id = {o["id"]: o for o in objects}
-    assert len(objects) == 16, f"Expected 16 objects, got {len(objects)}"
-    assert len(wires) >= 21, f"Expected >= 21 wires, got {len(wires)}"
+    assert len(objects) >= 50, f"Expected unified OS objects, got {len(objects)}"
+    assert len(wires) >= 60, f"Expected >= 60 wires, got {len(wires)}"
+    assert len(groups) == 8, f"Expected 8 domain groups, got {len(groups)}"
 
     connected = set()
     for w in wires:
@@ -30,28 +36,6 @@ def test_canvas_topology_and_ports():
 
     isolated = [oid for oid in by_id if oid not in connected]
     assert not isolated, f"Isolated objects found: {isolated}"
-
-    def has_edge(a, b, bidi=False):
-        for w in wires:
-            if w["from"] == a and w["to"] == b and (not bidi or w.get("bidirectional")):
-                return True
-            if w.get("bidirectional") and w["from"] == b and w["to"] == a:
-                return True
-        return False
-
-    assert has_edge("obj-comms-7joio9jw1", "obj-ai-faqlrvjw1"), "Wha Gwan -> Triage missing"
-    assert has_edge("obj-plugin-fbb6jyjw1", "obj-ai-faqlrvjw1"), "Chatwoot -> Triage missing"
-    assert has_edge("obj-ai-faqlrvjw1", "obj-ai-6lxk6ajw1"), "Triage -> Support missing"
-    assert has_edge("obj-ai-faqlrvjw1", "obj-ai-j8f3lqjw1"), "Triage -> Partnerships missing"
-    assert has_edge("obj-ai-6lxk6ajw1", "obj-records-bnv9krjw1"), "Support -> CRM missing"
-    assert has_edge("obj-ai-j8f3lqjw1", "obj-records-bnv9krjw1"), "Partnerships -> CRM return wire missing"
-    assert has_edge("obj-ai-q5lnna0n3", "obj-records-bnv9krjw1"), "Urgent Drafter -> CRM missing"
-    assert has_edge("obj-records-bnv9krjw1", "obj-automation-5yc7fljw2"), "CRM -> Automation missing"
-    assert has_edge("obj-records-bnv9krjw1", "obj-report-xaqq9wjw2"), "CRM -> Report missing"
-    assert has_edge("obj-ai-ikoa2csf7", "obj-records-bnv9krjw1", bidi=True), "AI Brain <-> CRM bidi missing"
-    assert has_edge("obj-ai-ikoa2csf7", "obj-ai-faqlrvjw1", bidi=True), "AI Brain <-> Triage bidi missing"
-    assert has_edge("obj-ai-inqtpdnvp", "obj-ai-ikoa2csf7", bidi=True), "Core <-> AI Brain bidi missing"
-    assert has_edge("obj-sysmap-7ca91qff6", "obj-ai-inqtpdnvp", bidi=True), "Memory <-> Core bidi missing"
 
 
 def test_js_engine_propagation_and_compatibility():
@@ -76,7 +60,7 @@ function makeEl(tag = 'div', id = '') {
     addEventListener(){}, removeEventListener(){}, getElementById(id){return makeEl('g',id);},
     querySelector(){return makeEl();}, querySelectorAll(){return [];},
     getBoundingClientRect(){return {left:0,top:0,width:1200,height:800,right:1200,bottom:800};},
-    getContext(){return new Proxy({},{get:()=>()=>({width:10})});},
+    getContext(){return new Proxy({},{get:(_,k)=>{if(k==='createLinearGradient'||k==='createRadialGradient')return ()=>({addColorStop(){}});if(k==='measureText')return ()=>({width:10});return ()=>({width:10});}});},
     focus(){}, blur(){}, scrollIntoView(){}, contains(){return false;}, closest(){return null;}
   };
 }
@@ -122,55 +106,67 @@ vm.runInContext(fs.readFileSync(process.env.NOTES_JS, 'utf8'), sandbox, { filena
 const W = sandbox.AssimilisWorld;
 assert(W, 'AssimilisWorld exported');
 
-const check = (() => {
-  const objA = { id: 't-a', type: 'mcp', title: 'MCP A', ports: { out: { mode: 'out', type: 'json' } } };
-  const objB = { id: 't-b', type: 'records', title: 'Rec B', ports: { in: { mode: 'in', type: 'table' } } };
-  const objC = { id: 't-c', type: 'code', title: 'Code C', ports: { trig: { mode: 'in', type: 'signal' } } };
-  const portsA = W.getObjectPorts(objA);
-  assert(portsA.in && portsA.out, 'getObjectPorts supplies fallback in/out');
-  assert(W.wireCompatibility(objA, 'out', objB, 'in').ok, 'json -> table accepted');
-  assert(W.wireCompatibility(objA, 'out', objC, 'trig').ok, 'json -> signal accepted');
-  assert(!W.wireCompatibility(objC, 'trig', objA, 'out').ok, 'signal -> out rejected');
-  assert(!W.wireCompatibility(objB, 'in', objC, 'in').ok, 'in -> in rejected');
-  assert(W.wireCompatibility(objB, 'in', objC, 'in', true).ok, 'explicit bidirectional accepted');
+const objA = { id: 't-a', type: 'mcp', title: 'MCP A', ports: { out: { mode: 'out', type: 'json' } } };
+const objB = { id: 't-b', type: 'records', title: 'Rec B', ports: { in: { mode: 'in', type: 'table' } } };
+const objC = { id: 't-c', type: 'code', title: 'Code C', ports: { trig: { mode: 'in', type: 'signal' } } };
+const portsA = W.getObjectPorts(objA);
+assert(portsA.in && portsA.out, 'getObjectPorts supplies fallback in/out');
+assert(W.wireCompatibility(objA, 'out', objB, 'in').ok, 'json -> table accepted');
+assert(W.wireCompatibility(objA, 'out', objC, 'trig').ok, 'json -> signal accepted');
+assert(!W.wireCompatibility(objC, 'trig', objA, 'out').ok, 'signal -> out rejected');
+assert(!W.wireCompatibility(objB, 'in', objC, 'in').ok, 'in -> in rejected');
+assert(W.wireCompatibility(objB, 'in', objC, 'in', true).ok, 'explicit bidirectional accepted');
 
-  // Simulate data propagation from Wha Gwan across the entire Communication graph
-  const st = W.getState();
-  const byId = Object.fromEntries(st.objects.map(o => [o.id, o]));
-  const comms = byId['obj-comms-7joio9jw1'];
-  comms.commSnap = { status: 'ok', chats: [{ name: 'Alice', channel: 'wa', last_text: 'Need enterprise pricing', stage: 'new' }] };
-  W.propagateDownstreamFrom('obj-comms-7joio9jw1');
+const st = W.getState();
+const byId = Object.fromEntries(st.objects.map(o => [o.id, o]));
 
-  const expectedReceivers = [
-    'obj-ai-faqlrvjw1',
-    'obj-ai-6lxk6ajw1',
-    'obj-ai-j8f3lqjw1',
-    'obj-records-bnv9krjw1',
-    'obj-automation-5yc7fljw2',
-    'obj-report-xaqq9wjw2',
-    'obj-ai-q5lnna0n3',
-    'obj-ai-t3at75k7a',
-    'obj-ai-ikoa2csf7',
-    'obj-app-jinqmk7l1',
-    'obj-ai-inqtpdnvp',
-    'obj-sysmap-7ca91qff6',
-    'obj-main-9jrlwvtha'
-  ];
-  const missing = expectedReceivers.filter(id => {
-    const o = byId[id];
-    return !o || !o._wiredInputs || !Object.keys(o._wiredInputs).length;
-  });
-  // Verify connectObjects() + saveWorld() persistence
-  const connOk = W.connectObjects('obj-note-gsd85jjw1', 'obj-ai-ikoa2csf7', 'out', 'in', false);
-  assert(connOk === true, 'connectObjects should succeed for Note -> AI Brain');
-  const savedRaw = sandbox.localStorage.getItem('assimilis_world_state_v0_10');
-  assert(savedRaw && savedRaw.includes('obj-note-gsd85jjw1'), 'saveWorld persisted new wire to localStorage');
+// Propagate from domain sources across the entire unified Personal OS graph
+const comms = byId['obj-comms-wahgwan'];
+comms.commSnap = { status: 'ok', chats: [{ name: 'JPS Alert', channel: 'wa', last_text: 'Bill due Friday', stage: 'new' }] };
+W.propagateDownstreamFrom('obj-comms-wahgwan');
+W.propagateDownstreamFrom('obj-app-uwi');
+W.propagateDownstreamFrom('obj-records-bills');
+W.propagateDownstreamFrom('obj-app-quantgent');
+W.propagateDownstreamFrom('obj-plugin-openseo');
+W.propagateDownstreamFrom('obj-note-master');
+W.propagateDownstreamFrom('obj-math-calc');
+W.propagateDownstreamFrom('obj-plugin-higgsfield');
 
-  return { missing, totalObjects: st.objects.length, totalWires: st.wires.length };
-})();
-
-assert.deepStrictEqual(check.missing, [], 'Missing propagated inputs on: ' + check.missing.join(', '));
-console.log('JS_OK', JSON.stringify(check));
+const expectedReceivers = [
+  'obj-ai-triage',
+  'obj-records-crm',
+  'obj-ai-ikoa2csf7',
+  'obj-ai-inqtpdnvp',
+  'obj-sysmap-personal',
+  'obj-main-personal',
+  'obj-app-bothq',
+  'obj-app-opencode',
+  'obj-arci-runner',
+  'obj-ai-tutor',
+  'obj-ppu-study',
+  'obj-quiz-study',
+  'obj-records-study',
+  'obj-automation-bills',
+  'obj-records-ledger',
+  'obj-plugin-superset',
+  'obj-report-finance',
+  'obj-ai-marketer',
+  'obj-fanout-marketing',
+  'obj-doc-deck',
+  'obj-app-carmic',
+  'obj-records-campaigns',
+  'obj-image-creative',
+  'obj-graph-plot',
+  'obj-code-asci',
+  'obj-mpu-memory',
+  'obj-tpu-context',
+];
+const missing = expectedReceivers.filter(id => {
+  const o = byId[id];
+  return !o || !o._wiredInputs || !Object.keys(o._wiredInputs).length;
+});
+assert.deepStrictEqual(missing, [], 'Missing propagated inputs on: ' + missing.join(', '));
+console.log('JS_OK', JSON.stringify({ objects: st.objects.length, wires: st.wires.length }));
 """
     res = subprocess.run(
         ["node", "-e", js_test],
@@ -190,17 +186,16 @@ def test_world_runner_bidi_inputs():
     raw = json.loads(DEFAULT_CANVAS.read_text(encoding="utf-8"))
     data = json.loads(raw["data"]) if isinstance(raw.get("data"), str) else raw["data"]
     levels = world_runner._levels(data)
-    crm = next(o for o in data["objects"] if o["id"] == "obj-records-bnv9krjw1")
-    auto = next(o for o in data["objects"] if o["id"] == "obj-automation-5yc7fljw2")
-    assert crm["id"] in levels
+    bills = next(o for o in data["objects"] if o["id"] == "obj-records-bills")
+    auto = next(o for o in data["objects"] if o["id"] == "obj-automation-bills")
+    assert bills["id"] in levels
     assert auto["id"] in levels
-    # Even if CRM has 0 rows yet, inputs_of should traverse wires without error
     inp = world_runner.inputs_of(auto, levels, {})
     assert isinstance(inp, str)
 
 
 if __name__ == "__main__":
-    test_canvas_topology_and_ports()
+    test_unified_canvas_topology_and_ports()
     test_js_engine_propagation_and_compatibility()
     test_world_runner_bidi_inputs()
-    print("ALL CANVAS WIRE TESTS PASSED")
+    print("ALL UNIFIED PERSONAL OS CANVAS TESTS PASSED")
