@@ -45,6 +45,9 @@ const SHELL_ASSETS = [
   './static/vendor/katex/0.16.22/fonts/KaTeX_Math-Italic.woff2',
   './static/vendor/katex/0.16.22/fonts/KaTeX_Size1-Regular.woff2',
   './static/notes.html',
+  './static/assimilis-shell.html',
+  './static/assimilis-shell.css?v=0.50.0',
+  './static/assimilis-shell.js?v=0.50.0',
   './static/bothq.html',
   './static/openseo.html',
   './static/chatwoot.html',
@@ -195,7 +198,8 @@ self.addEventListener('fetch', (event) => {
   // otherwise hide the server's 302-to-login after auth expiry, or ignore a
   // freshly set login cookie until the user manually refreshes.
   if (event.request.mode === 'navigate') {
-    const isNotesNav = url.pathname.includes('/notes') || url.pathname.endsWith('/notes');
+    // The World (/world, the Canvas tab's frame) is cached as notes.html, so it never replaces the navbar shell at './'.
+    const isNotesNav = url.pathname.includes('/notes') || url.pathname.endsWith('/notes') || /\/world$/.test(url.pathname);
     event.respondWith(
       fetch(event.request).then((response) => {
         if (

@@ -1661,7 +1661,7 @@
       mainHtml = `<main class="chat" style="${botVarsInline(selBot.color)}">
         <div class="chat__header">
           <div class="chat__header-left">
-            ${!isEmbed ? `<a class="share-btn" href="./notes.html" onclick="if(window.opener){window.close();return false;}">← Canvas</a>` : ''}
+            ${!isEmbed ? `<a class="share-btn" href="./notes.html" onclick="if(window.parent!==window){window.parent.postMessage({assimilisShell:'open',tab:'canvas'},location.origin);return false;}if(window.opener){window.close();return false;}">← Canvas</a>` : ''}
           </div>
           <div class="chat__pill-anchor">
             <button type="button" class="chat__pill" onclick="BotHQApp.togglePillMenu()">

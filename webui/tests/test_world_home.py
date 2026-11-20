@@ -61,9 +61,11 @@ def test_explicit_setting_wins(env, monkeypatch, tmp_path):
 
 
 def test_routes_serve_the_world_and_point_classic_to_world():
-    assert 'if parsed.path in ("/", "/index.html", "/classic")' in ROUTES
+    # DAOP2: the home page is the agent navbar shell; the World itself is at /world (and /classic points there).
+    assert 'if parsed.path in ("/world", "/classic"):\n        return _serve_world_home(handler)' in ROUTES
+    assert 'if parsed.path in ("/", "/index.html") and _assimilis_home(parsed) == "world":\n        return _serve_world_home(handler, "shell")' in ROUTES
     assert 'if not api_config.get_index_html_path().exists():\n            return _serve_world_home(handler)' in ROUTES
-    assert 'Path(__file__).parent.parent / "static" / "notes.html"' in ROUTES
+    assert '("assimilis-shell.html" if page == "shell" else "notes.html")' in ROUTES
     assert '<base href="static/">' in ROUTES                     # assets resolve before any script runs
     # The World's base-href script resolves its assets from /assimilis/ as well as /assimilis/static/.
     assert "p.startsWith('/assimilis') ? '/assimilis/static/'" in NOTES_HTML
@@ -201,7 +203,7 @@ def test_animations_sleep_when_there_is_nothing_to_draw():
 
 def test_world_home_carries_the_csrf_token():
     # The World used to scrape the token from the classic home page; with the World as home it must carry it itself.
-    i = ROUTES.index("def _serve_world_home(handler):")
+    i = ROUTES.index("def _serve_world_home(handler, page: str = \"notes.html\"):")
     serve = ROUTES[i:ROUTES.index("\ndef ", i + 10)]
     assert "csrf_token_for_session(cookie_val)" in serve and "verify_session(cookie_val)" in serve
     assert "window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});" in serve

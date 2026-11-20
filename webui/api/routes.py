@@ -15508,9 +15508,9 @@ def _assimilis_home(parsed) -> str:
     return "world" if header == "x-assimilis-owner" else "classic"
 
 
-def _serve_world_home(handler):
-    """The Assimilis World page (static/notes.html) as the home page."""
-    world = (Path(__file__).parent.parent / "static" / "notes.html").resolve()
+def _serve_world_home(handler, page: str = "notes.html"):
+    """The Assimilis World page (static/notes.html), or the agent navbar shell around it (DAOP2 step 1)."""
+    world = (Path(__file__).parent.parent / "static" / ("assimilis-shell.html" if page == "shell" else "notes.html")).resolve()
     try:
         handler._frame_same_origin_preset = True
         html = world.read_text(encoding="utf-8")
@@ -16442,9 +16442,12 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path in ("/session/manifest.json", "/session/manifest.webmanifest"):
         return _serve_manifest(handler)
 
-    # Assimilis World is the home page (and /classic points here now that the classic shell is retired).
-    if parsed.path in ("/", "/index.html", "/classic") and (_assimilis_home(parsed) == "world" or parsed.path == "/classic"):
+    # The home page is the agent navbar (DAOP2, owner 2026-11-20): Assimilis, Canvas, Bot HQ, OpenCode, ... each in
+    # its own tab. The Canvas tab frames /world, the Assimilis World as it was (and /classic points there).
+    if parsed.path in ("/world", "/classic"):
         return _serve_world_home(handler)
+    if parsed.path in ("/", "/index.html") and _assimilis_home(parsed) == "world":
+        return _serve_world_home(handler, "shell")
 
     if parsed.path in ("/", "/index.html", "/classic", "/sessions") or parsed.path.startswith("/session/"):
         if not api_config.get_index_html_path().exists():

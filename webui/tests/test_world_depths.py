@@ -175,7 +175,8 @@ def test_the_rail_has_four_depths_in_order_with_the_eye_as_home():
     assert hud.index("AssimilisWorld.fitWorld()") < hud.index('<nav class="aw-depths"')   # last, so it holds its spot
     orb = JS[JS.index("  function orbSync() {"):JS.index("  function orbSync() {") + 2400]
     assert "document.getElementById('depthEye')" in orb and "for (const orb of [helperOrb, depthOrb])" in orb
-    assert "depth(name) { return depthGo(String(name || '')); }" in JS
+    assert "      return depthGo(String(name || ''));\n    }," in JS
+    assert "if (SOLO && String(name) === 'canvas'" in JS             # a solo navbar tab hands "canvas" to the bar
     assert JS.count("depthSync();") >= 4      # full view, the Main Object's views and every render keep the rail right
 
 

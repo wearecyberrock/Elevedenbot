@@ -1,0 +1,130 @@
+/* Assimilis shell: the agent navbar (DAOP2 step 1). Colours come from brand/assimilis-tokens.css, which already
+   switches for the light theme (:root[data-theme="light"]). */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--as-bg);
+  color: var(--as-text);
+  font-family: var(--as-font-sans);
+  font-size: 13px;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.as-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  padding-left: max(8px, env(safe-area-inset-left));
+  padding-right: max(8px, env(safe-area-inset-right));
+  background: var(--as-panel);
+  border-bottom: 1px solid var(--as-line);
+  z-index: 10;
+}
+.as-logo {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px;
+  border-radius: 8px;
+}
+.as-logo:hover { background: var(--as-hover); }
+.as-logo:focus-visible { outline: 2px solid var(--as-accent-text); outline-offset: 1px; }
+
+/* The tabs scroll sideways when they do not fit (phones); the scrollbar stays out of sight. */
+.as-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+.as-tabs::-webkit-scrollbar { display: none; }
+/* A soft edge on the side where more tabs are hidden, so it is clear the bar scrolls. */
+.as-tabs.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.as-tabs.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.as-tabs.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+@media (prefers-reduced-motion: reduce) { .as-tabs { scroll-behavior: auto; } }
+
+.as-tab {
+  flex: 0 0 auto;
+  height: 30px;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--as-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.as-tab svg { flex: 0 0 auto; opacity: 0.85; }
+.as-tab:hover { background: var(--as-hover); color: var(--as-text); }
+.as-tab:focus-visible { outline: 2px solid var(--as-accent-text); outline-offset: 1px; }
+.as-tab[aria-selected="true"] {
+  color: var(--as-text);
+  background: color-mix(in srgb, var(--as-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--as-accent) 50%, transparent);
+}
+.as-tab[aria-selected="true"] svg { color: var(--as-accent-text); opacity: 1; }
+.as-sep { flex: 0 0 1px; width: 1px; height: 18px; margin: 0 6px; background: var(--as-line); }
+
+.as-pop {
+  flex: 0 0 auto;
+  width: 30px; height: 30px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px;
+  background: transparent;
+  color: var(--as-muted);
+}
+.as-pop:hover { background: var(--as-hover); color: var(--as-text); }
+.as-pop:focus-visible { outline: 2px solid var(--as-accent-text); outline-offset: 1px; }
+
+.as-stage { position: fixed; inset: 40px 0 0 0; }
+.as-pane { position: absolute; inset: 0; }
+.as-pane[hidden] { display: none; }
+.as-pane iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--as-bg); }
+
+/* A tab that cannot be shown here: not running on this server, or its page refuses to be framed. */
+.as-note {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+}
+.as-note-card {
+  max-width: 420px;
+  padding: 22px;
+  border: 1px solid var(--as-line);
+  border-radius: 12px;
+  background: var(--as-panel);
+  text-align: center;
+}
+.as-note-card h2 { margin: 0 0 8px; font-size: 16px; }
+.as-note-card p { margin: 0 0 16px; color: var(--as-muted); line-height: 1.5; }
+.as-note-card .as-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.as-btn {
+  height: 32px; padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--as-line);
+  background: transparent;
+  color: var(--as-text);
+  text-decoration: none;
+  display: inline-flex; align-items: center;
+}
+.as-btn:hover { background: var(--as-hover); }
+.as-btn.primary { background: var(--as-accent-fill); border-color: var(--as-accent-fill); color: var(--as-on-accent); }
+
+@media (max-width: 640px) {
+  .as-tab { padding: 0 9px; }
+  .as-tab svg { display: none; }
+}

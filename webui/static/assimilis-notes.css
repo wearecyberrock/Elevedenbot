@@ -5263,3 +5263,22 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---------------- Solo World (DAOP2 step 1): one agent per navbar tab ----------------
+   The agent fills the frame. The World's own chrome (top bar, sidebar, canvas tools) belongs to the Canvas tab. */
+:root[data-solo] .aw-topbar,
+:root[data-solo] .aw-sidebar,
+:root[data-solo] .aw-backdrop,
+:root[data-solo] .aw-crumbs,
+:root[data-solo] .aw-proposals,
+:root[data-solo] .aw-hud,
+:root[data-solo] .aw-inkbar,
+:root[data-solo] .aw-flowbar,
+:root[data-solo] .aw-sheet-handle,
+:root[data-solo] .aw-pet { display: none !important; }
+:root[data-solo]:not([data-solo="core"]) .aw-command { display: none !important; }
+:root[data-solo] .aw-maximized-stage { padding: 0; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-solo] .aw-maximized-stage .obj.maximized { border-radius: 0; border: 0; box-shadow: none; max-width: 100vw !important; max-height: 100vh !important; }
+:root[data-solo] .obj.maximized .obj-max-badge,
+:root[data-solo] .obj.maximized .obj-head-btn-restore,
+:root[data-solo] .obj.maximized .obj-head-btn-side { display: none !important; }

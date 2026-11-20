@@ -11,8 +11,23 @@
   const LEGACY_KEYS = ['assimilis_notes_state_v2_3', 'assimilis_notes_state_v2', 'assimilis_notes_state'];
   const IDB_NAME = 'AssimilisWorldDB_v0_10';
   const LEGACY_IDB = 'AssimilisNotesVaultDB';
-  const CANVASES_INDEX_KEY = 'assimilis_world_canvases_index_v1';
-  const ACTIVE_CANVAS_ID_KEY = 'assimilis_active_canvas_id';
+  // DAOP2 step 1 (owner, 2026-11-20): a navbar tab opens one agent of the World on its own, full size
+  // ("world?solo=opencode"). A solo World is its own instance: its own canvas ("solo-<agent>") and its own keys, so
+  // it never reads or writes the main canvas, and the main canvas switcher never lists it.
+  const SOLO_SPECS = {
+    core:       { app: 'sysmap' },
+    opencode:   { app: 'opencode' },
+    quantgent:  { app: 'quantgent' },
+    higgsfield: { plugin: 'open-higgsfield' }
+  };
+  const SOLO = (() => {
+    try { const k = new URLSearchParams(window.location.search).get('solo') || ''; return Object.prototype.hasOwnProperty.call(SOLO_SPECS, k) ? k : ''; }
+    catch (_) { return ''; }
+  })();
+  const SOLO_CANVAS_ID = SOLO ? 'solo-' + SOLO : '';
+  const isSoloCanvasId = (id) => String(id || '').startsWith('solo-');
+  const CANVASES_INDEX_KEY = SOLO ? 'assimilis_solo_canvases_index_' + SOLO : 'assimilis_world_canvases_index_v1';
+  const ACTIVE_CANVAS_ID_KEY = SOLO ? 'assimilis_solo_active_canvas_' + SOLO : 'assimilis_active_canvas_id';
   const CANVAS_STORAGE_PREFIX = 'assimilis_world_canvas_state_';
   const MIN_CANVAS_ZOOM = 0.05;
   const MAX_CANVAS_ZOOM = 3.0;
@@ -1323,6 +1338,7 @@
   let state = createEmptyWorldState();
   let selectedObjId = null;
   let maximizedObjId = null;
+  let soloObjId = null;                          // the one agent a solo World shows (DAOP2)
   let inkMode = false;
   let inkColor = '#ff1f3d';
   let inkWidth = 3.5;
@@ -1404,6 +1420,7 @@
   }
 
   function getActiveCanvasId() {
+    if (SOLO) return SOLO_CANVAS_ID;
     try {
       return localStorage.getItem(ACTIVE_CANVAS_ID_KEY) || 'default';
     } catch (_) {
@@ -1845,6 +1862,7 @@
   }
 
   async function syncCanvasListAndTypes() {
+    if (SOLO) return;                       // a solo World has one canvas, its own
     try {
       const res = await assimilisApi('/api/world/canvas', { op: 'list' });
       const deletedMap = (res && res.deleted && typeof res.deleted === 'object') ? res.deleted : {};
@@ -1863,7 +1881,7 @@
       }
       list = kept;
       ((res && res.canvases) || []).forEach((c) => {
-        if (c && c.id && !deletedMap[c.id] && !list.some((x) => x.id === c.id)) {
+        if (c && c.id && !isSoloCanvasId(c.id) && !deletedMap[c.id] && !list.some((x) => x.id === c.id)) {
           list.push({ id: c.id, name: c.name || 'Canvas', createdAt: c.saved_at || Date.now(), updatedAt: c.saved_at || Date.now(), objectCount: c.objects || 0 });
           changed += 1;
         }
@@ -1903,7 +1921,7 @@
     } catch (_) {}
     const curName = (state && state.worldName) || 'Main Canvas';
     const initial = [{
-      id: 'default',
+      id: SOLO_CANVAS_ID || 'default',
       name: curName,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -23864,7 +23882,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       headActions = `
           <span class="obj-max-badge">${maximizedSide ? 'Beside the canvas' : 'Full view'} · Esc to exit</span>
           <div class="aw-spacer"></div>
-          ${headBtn(maximizedSide ? 'expand' : 'split', maximizedSide ? 'Full view' : 'Show beside the canvas', 'toggleSide')}
+          ${headBtn(maximizedSide ? 'expand' : 'split', maximizedSide ? 'Full view' : 'Show beside the canvas', 'toggleSide', 'obj-head-btn-side')}
           ${headBtn('edit', 'Rename', 'renameObject')}
           ${headBtn('shrink', 'Restore size (Esc)', 'toggleMaximize', 'obj-head-btn-restore')}`;
     } else if (obj.type === 'frame') {
@@ -32718,7 +32736,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     pluginAllow(objId, tier, on) { return pluginAllow(objId, tier, on); },
     mainRefresh(objId) { const o = state.objects.find((x) => x.id === objId); if (o) mainRefresh(o); },
-    depth(name) { return depthGo(String(name || '')); },
+    depth(name) {
+      // In a solo navbar tab, "back to the canvas" means the navbar's Canvas tab.
+      if (SOLO && String(name) === 'canvas' && window.parent && window.parent !== window) {
+        try { window.parent.postMessage({ assimilisShell: 'open', tab: 'canvas' }, window.location.origin); } catch (_) {}
+        return false;
+      }
+      return depthGo(String(name || ''));
+    },
     depthNow() { return depthNow(); },
     mainSearch(objId, text) {
       mainDashQ.set(objId, String(text || '').slice(0, 120));
@@ -34118,6 +34143,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
 
     toggleMaximize(objId) {
+      if (SOLO && soloObjId && objId === soloObjId && maximizedObjId === soloObjId) return;   // a solo tab stays full size
       if (maximizedObjId) {
         syncActiveInputToState(maximizedObjId);
       }
@@ -36466,7 +36492,32 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     document.addEventListener('visibilitychange', () => { if (!document.hidden) worldUpdateCheck(false); });
   }
 
+  // A solo World (navbar tab) shows one agent, maximized, and keeps it that way. Its first start makes the agent; a
+  // plugin's catalogue loads after boot, so this tries again for a while until the agent can be made.
+  function soloFindObject() {
+    const spec = SOLO_SPECS[SOLO];
+    if (!spec) return null;
+    if (spec.plugin) return state.objects.find((o) => o.type === 'plugin' && o.pluginId === spec.plugin) || null;
+    if (spec.app === 'sysmap') return state.objects.find((o) => o.type === 'sysmap') || null;
+    return state.objects.find((o) => o.type === 'app' && o.appId === spec.app) || null;
+  }
+  function soloEnsure(tries) {
+    if (!SOLO) return;
+    const spec = SOLO_SPECS[SOLO];
+    let o = soloFindObject();
+    if (!o) {
+      try { o = spec.plugin ? spawnPlugin(spec.plugin, { quiet: true }) : spawnApp(spec.app, { quiet: true }); } catch (_) { o = null; }
+    }
+    if (!o) {
+      if (tries < 60) setTimeout(() => soloEnsure(tries + 1), 500);
+      return;
+    }
+    soloObjId = o.id;
+    if (maximizedObjId !== o.id) AssimilisWorld.toggleMaximize(o.id);
+  }
+
   function boot() {
+    if (SOLO) { document.documentElement.dataset.solo = SOLO; document.title = 'Assimilis · ' + SOLO; }
     hydrateIcons();
     watchWorldUpdates();
     initWorldSlashMenu();
@@ -36562,6 +36613,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       renderInk();
       updateCanvasSwitcherUi();
       bindCanvasInteractions();
+      soloEnsure(0);
       try {
         const urlParams = new URLSearchParams(window.location.search);
         const template = urlParams.get('template');
