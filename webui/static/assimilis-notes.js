@@ -3241,6 +3241,13 @@
         in:  { mode: 'in',  label: 'IN',  side: 'left',  top: 12 },
         out: { mode: 'out', label: 'OUT', side: 'right', top: 12 }
       };
+    } else if (obj.type !== 'port_in' && obj.type !== 'port_out' && obj.type !== 'vault') {
+      // Ensure standard fallback 'in' and 'out' ports exist when an object defines non-standard ports
+      const vals = Object.values(obj.ports);
+      const hasIn = Boolean(obj.ports.in || vals.some((p) => p && (p.mode === 'in' || p.mode === 'both' || p.mode === 'bidirectional' || p.mode === 'bidi')));
+      const hasOut = Boolean(obj.ports.out || vals.some((p) => p && (p.mode === 'out' || p.mode === 'both' || p.mode === 'bidirectional' || p.mode === 'bidi')));
+      if (!hasIn) obj.ports.in = { mode: 'in', label: 'IN', side: 'left', top: 12 };
+      if (!hasOut) obj.ports.out = { mode: 'out', label: 'OUT', side: 'right', top: 12 };
     }
     // ASCI code can be started by a trigger wire (older saved objects get the port too).
     if (obj.type === 'code' && !obj.ports.trig) {
@@ -4450,6 +4457,10 @@
         } else if (tObj.type === 'app') {
           appRefresh(tObj);
           description = `Interacted with tool "${tObj.title}"`;
+        } else if (tObj.type === 'records') {
+          if (rawMut.updates && typeof rawMut.updates === 'object') Object.assign(tObj, rawMut.updates);
+          recordsRefresh(tObj);
+          description = `Refreshed records on "${tObj.title}"`;
         } else if (typeof RUNNERS !== 'undefined' && RUNNERS[tObj.type]) {
           runObject(tObj.id, { cause: 'ai' });
           description = `Ran "${tObj.title}"`;
@@ -5017,6 +5028,32 @@
       return `[Memory Object (MPU) "${obj.title}" (${obj.id}) — ${obj.query ? 'matches for "' + obj.query + '"' : 'recent memories'}, ${lines.length} shown]:\n` +
         (lines.length ? lines.join('\n') : '(no memories yet)');
     }
+    if (obj.type === 'ai') {
+      const out = getObjectOutputData(obj, 'out');
+      const role = obj.rolePrompt ? `Role: ${String(obj.rolePrompt).slice(0, 300)}\n` : '';
+      return `[AI Brain "${obj.title}" (${obj.id})]:\n${role}${out || '(no assistant response yet)'}`;
+    }
+    if (obj.type === 'comms') {
+      return `[Unified Communication Hub "${obj.title}" (${obj.id})]:\n${commReport(obj)}`;
+    }
+    if (obj.type === 'plugin') {
+      return `[Plugin "${obj.title}" (${obj.id})]:\n${pluginReport(obj)}`;
+    }
+    if (obj.type === 'main') {
+      return `[Main Object "${obj.title}" (${obj.id})]:\n${mainReport(obj)}`;
+    }
+    if (obj.type === 'automation' || obj.type === 'report') {
+      const runOut = (obj.serverRun && obj.serverRun.output) || '';
+      const spec = obj.type === 'automation' ? (obj.prompt || '') : (obj.brief || '');
+      return `[${obj.type === 'automation' ? 'Automation' : 'PDF Report'} "${obj.title}" (${obj.id})]:\n` +
+        (spec ? `Task: ${spec}\n` : '') +
+        (runOut ? `Last Run Output:\n${String(runOut).slice(0, 3000)}` : '(not run yet)');
+    }
+    if (obj.type === 'hq') return `[Business HQ "${obj.title}" (${obj.id})]:\n${hqReport()}`;
+    if (obj.type === 'setup') return `[Easy Setup "${obj.title}" (${obj.id})]:\n${setupReport(obj)}`;
+    if (obj.type === 'crew') return `[Crew "${obj.title}" (${obj.id})]:\n${crewReport(obj)}`;
+    if (obj.type === 'quiz') return `[Quiz "${obj.title}" (${obj.id})]:\n${quizReport(obj)}`;
+    if (obj.type === 'people') return `[People "${obj.title}" (${obj.id})]:\n${getObjectOutputData(obj, 'out') || '(no people listed)'}`;
     return `[Object "${obj.title}" (${obj.id})]`;
   }
 
@@ -28266,21 +28303,42 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     propagateDownstreamFrom(obj.id);
   }
 
-  function propagateDownstreamFrom(sourceId, visited = new Set()) {
-    if (!sourceId || visited.has(sourceId)) return;
-    visited.add(sourceId);
-    const source = getObject(sourceId);
-    if (!source) return;
-    state.wires.forEach((w) => {
-      let targetId = null;
-      if (w.from === sourceId) {
-        targetId = w.to;
-      } else if (w.to === sourceId && isWireBidirectional(w)) {
-        targetId = w.from;
-      }
-      if (!targetId || visited.has(targetId)) return;
+  let _activePropagationVisited = null;
+  function propagateDownstreamFrom(sourceId, visited = null) {
+    const isRoot = !visited && !_activePropagationVisited;
+    const seen = visited || _activePropagationVisited || new Set();
+    if (isRoot) _activePropagationVisited = seen;
+    try {
+      if (!sourceId || seen.has(sourceId)) return;
+      seen.add(sourceId);
+      const source = getObject(sourceId);
+      if (!source) return;
+      state.wires.forEach((w) => {
+        let targetId = null;
+        if (w.from === sourceId) {
+          targetId = w.to;
+        } else if (w.to === sourceId && isWireBidirectional(w)) {
+          targetId = w.from;
+        }
+        if (!targetId || seen.has(targetId)) return;
       const target = getObject(targetId);
       if (!target) return;
+      // Buffer upstream payload onto the target object so AI Brains, Automations, Reports, and Records
+      // always have live upstream context without auto-executing side-effecting runners.
+      const srcPort = w.from === sourceId ? (w.fromPort || 'out') : (w.toPort || 'out');
+      const dstPort = w.from === sourceId ? (w.toPort || 'in') : (w.fromPort || 'in');
+      const payload = getObjectOutputData(source, srcPort) || summarizeObjectForAi(source);
+      if (!target._wiredInputs || typeof target._wiredInputs !== 'object') target._wiredInputs = {};
+      target._wiredInputs[source.id] = {
+        fromId: source.id,
+        fromTitle: source.title || source.type,
+        fromPort: srcPort,
+        toPort: dstPort,
+        data: payload,
+        at: Date.now()
+      };
+      target.lastInputAt = Date.now();
+
       if (target.type === 'graph') {
         const bodyEl = document.getElementById('body-' + target.id);
         if (bodyEl) {
@@ -28289,6 +28347,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         }
       } else if (target.type === 'ai') {
         updateAiBrainDom(target);
+      } else if (target.type === 'records') {
+        updateRecordsDom(target);
+      } else if (target.type === 'automation' || target.type === 'report' || target.type === 'comms' || target.type === 'plugin' || target.type === 'main' || target.type === 'sysmap') {
+        refreshObjectBody(target.id);
       } else if (target.type === 'circuit') {
         const bodyEl = document.getElementById('body-' + target.id);
         if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
@@ -28332,14 +28394,17 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
       } else if (target.type === 'custom') {
         postCustomInputs(target);
-      } else if (target.type === 'app' && ['all-agents-in-one', 'opencode', 'opendesign'].includes(target.appId)) {
+      } else if (target.type === 'app') {
         updateAppDom(target);
       } else if (target.type === 'subcanvas' || target.type === 'port_out' || target.type === 'port_in') {
         const bodyEl = document.getElementById('body-' + target.id);
         if (bodyEl) bodyEl.innerHTML = buildObjectBodyHtml(target);
       }
-      propagateDownstreamFrom(targetId, visited);
-    });
+        propagateDownstreamFrom(targetId, seen);
+      });
+    } finally {
+      if (isRoot) _activePropagationVisited = null;
+    }
   }
 
   // ==========================================================================
@@ -28374,7 +28439,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     json: ['json', 'text', 'table'],
     url: ['url', 'text', 'media'],
     media: ['media', 'url', 'text'],
-    table: ['table', 'text']
+    table: ['table', 'text', 'json']
   };
 
   function portDataType(obj, portId) {
@@ -28388,13 +28453,21 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return portDataType(obj, portId) === 'signal';
   }
 
-  function wireCompatibility(fromObj, fromPort, toObj, toPort) {
+  function wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi = false) {
     const fromPorts = getObjectPorts(fromObj);
     const toPorts = getObjectPorts(toObj);
-    if (getPortMode(fromPorts, fromPort) === 'both' || getPortMode(toPorts, toPort) === 'both') return { ok: true };
+    const fromMode = getPortMode(fromPorts, fromPort);
+    const toMode = getPortMode(toPorts, toPort);
+    if (isBidi || fromMode === 'both' || toMode === 'both') return { ok: true };
+    if (fromMode === 'in' && toMode === 'in') {
+      return { ok: false, reason: `${portLabel(fromObj, fromPort)} and ${portLabel(toObj, toPort)} are both inputs.` };
+    }
+    if (fromMode === 'out' && toMode === 'out') {
+      return { ok: false, reason: `${portLabel(fromObj, fromPort)} and ${portLabel(toObj, toPort)} are both outputs.` };
+    }
     const want = portDataType(toObj, toPort);
     const have = portDataType(fromObj, fromPort);
-    if (have === 'signal') return { ok: false, reason: `${portLabel(fromObj, fromPort)} is a trigger input, not an output.` };
+    if (have === 'signal' && want !== 'signal') return { ok: false, reason: `${portLabel(fromObj, fromPort)} is a trigger input, not an output.` };
     const accepts = PORT_ACCEPTS[want];
     if (!accepts || accepts.includes(have)) return { ok: true };
     return {
@@ -29097,13 +29170,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const targetPort = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.obj-port');
       const targetObjEl = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.obj');
       const endObjId = (targetPort && targetPort.dataset.obj) || (targetObjEl && targetObjEl.dataset.objId);
-      const endPortId = (targetPort && targetPort.dataset.port) || 'in';
 
       if (endObjId && endObjId !== startObjId) {
         const startPorts = getObjectPorts(startObj);
         const endObj = getObject(endObjId);
         const endPorts = endObj ? getObjectPorts(endObj) : null;
         const startMode = getPortMode(startPorts, startPortId);
+        const endPortId = (targetPort && targetPort.dataset.port) || (startMode === 'in' && endPorts && endPorts.out ? 'out' : 'in');
         const endMode = getPortMode(endPorts, endPortId);
 
         let fromId = startObjId;
@@ -29139,7 +29212,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const fromMode = getPortMode(fromPorts, fromPort);
     const toMode = getPortMode(toPorts, toPort);
     const wireIsBidi = Boolean(isBidi || fromMode === 'both' || toMode === 'both');
-    const fit = wireCompatibility(fromObj, fromPort || 'out', toObj, toPort || 'in');
+    const fit = wireCompatibility(fromObj, fromPort || 'out', toObj, toPort || 'in', wireIsBidi);
     if (!fit.ok) {
       toast(`Not connected: ${fit.reason}`);
       requestWireRender();
@@ -35691,7 +35764,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     cyclePortMode(objId, portId) { return cyclePortMode(objId, portId); },
     openPortMenu(cx, cy, objId, portId) { return openPortContextMenu(cx, cy, objId, portId); },
     applyCanvasMutation(mut, sourceAiObj) { return applyCanvasMutation(mut, sourceAiObj); },
-    connectObjects(fromId, toId, fromPort, toPort, isBidi) { return connectObjects(fromId, toId, fromPort, toPort, isBidi); }
+    connectObjects(fromId, toId, fromPort, toPort, isBidi) { return connectObjects(fromId, toId, fromPort, toPort, isBidi); },
+    getObjectPorts(obj) { return getObjectPorts(obj); },
+    wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi) { return wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi); },
+    propagateDownstreamFrom(sourceId) { return propagateDownstreamFrom(sourceId); },
+    getPortInputData(targetId, targetPortId) { return getPortInputData(targetId, targetPortId); },
+    getObjectOutputData(obj, portId) { return getObjectOutputData(obj, portId); },
+    summarizeObjectForAi(obj) { return summarizeObjectForAi(obj); },
+    getState() { return state; }
   };
 
   function autoFitFrame(frameId) {

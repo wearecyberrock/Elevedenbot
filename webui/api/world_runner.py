@@ -223,8 +223,13 @@ def inputs_of(o, levels, runs, depth=0):
         return ""
     parts = []
     for w in lv.wires:
+        src_id = None
         if w.get("to") == o.get("id") and w.get("from") in lv.objects:
-            src = lv.objects[w["from"]]
+            src_id = w["from"]
+        elif w.get("from") == o.get("id") and w.get("bidirectional") and w.get("to") in lv.objects:
+            src_id = w["to"]
+        if src_id:
+            src = lv.objects[src_id]
             val = output_of(src, levels, runs, depth + 1)
             if val:
                 parts.append(f"[{src.get('title') or src.get('type')}]\n{val}")
