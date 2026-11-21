@@ -36,7 +36,7 @@ def hrms(tmp_path, monkeypatch):
 
 def test_gpl_isolation_and_catalog_entries():
     # Owner, 2026-11-21: "use the actual GUI", "no docker". Each GPL app is its own natively installed program
-    # (deployment/assimilis-real-apps); its code is never copied into Assimilis.
+    # (deployment/assimilis-real-apps), built from its full source in components/ (owner, 2026-11-21).
     by_id = {p["id"]: p for p in CATALOG["plugins"]}
     for pid, native_key, app, path in (
         ("openproject", "projects", "", "/openproject/"),

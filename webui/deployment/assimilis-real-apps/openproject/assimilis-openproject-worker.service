@@ -1,0 +1,16 @@
+[Unit]
+Description=OpenProject background jobs (good_job), built from components/openproject
+After=network.target postgresql.service assimilis-openproject-web.service
+
+[Service]
+User=openproject
+Group=openproject
+WorkingDirectory=@APP@
+EnvironmentFile=@ENVFILE@
+Environment=PATH=@RUBY@/bin:@NODE@/bin:/usr/bin:/bin QUIET=true
+ExecStart=@RUBY@/bin/bundle exec good_job start
+Restart=on-failure
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target

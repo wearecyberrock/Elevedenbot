@@ -138,9 +138,14 @@ animation and mascot must stay true to it.
     * or while the real app is not installed, with the tab saying so.
   * **No Docker** (owner, 2026-11-21). Each real app is installed directly on the server as its own service, started
     on first use where it can be. See `webui/deployment/assimilis-business-suite/`.
-  * Real apps under GPL/AGPL (OpenProject, ERPNext, Frappe HRMS, Roamies) run as their own installed program. That is
-    their full actual GUI. Their code is not copied into Assimilis's own code, so Assimilis stays proprietary.
-    Copying GPL code into Assimilis itself needs the owner's explicit confirmation: it would make Assimilis GPL.
+  * **Full source in the repo (owner, 2026-11-21: "put the code into Assimilis ... put the full code and GUI in like
+    Open Design. Don't touch the licence, I (a human) will sort it out").** The whole, unchanged source of OpenProject,
+    Frappe, ERPNext, Frappe HRMS, Chatwoot (without `enterprise/`) and Apache Superset is in `components/<app>/`, each
+    with its own licence files and a `SOURCE.json`. Each runs as its own installed program, built from that folder by
+    `webui/deployment/assimilis-real-apps/<app>/install.sh`.
+    * Agents never change `LICENSE`, `NOTICE.md` or any app's licence files, and never relicense anything: the owner
+      is deciding the licence question himself.
+    * Roamies (AGPL) is not part of this decision and stays out, as below.
   * A clean-room or REA reimplementation (Priority 3, options 2–3 below) is no longer a substitute for a real app's
     GUI. It may only fill a gap where no real app exists.
 * **Integration Licence Rule — COPY CODE FIRST (Correction, 2026-11-17, for Darnell's Claude & all agents):**

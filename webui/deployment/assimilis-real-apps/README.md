@@ -6,10 +6,13 @@ Each navbar tab and each canvas object opens the **real app's own GUI**:
 
 * Its "built-in version" (the Assimilis page) shows only while the real app is not installed, and only when you press
   "Use the built-in version".
-* Each real app is its own program on the server. GPL apps are never copied into Assimilis's code (AGENTS.md, "Actual
-  GUI rule").
+* Each real app's **full source is in this repo**, unchanged, in `components/<app>/` (owner, 2026-11-21: "put the full
+  code and GUI in like Open Design"). Each installer builds the app from that folder and runs it as its own program
+  on the server, like Open Design. Nothing is downloaded from the apps' GitHub repositories.
+* Each folder keeps the app's own licence files. The owner is sorting out the licence question; agents do not change
+  any licence file (AGENTS.md).
 
-| App | Licence | Install | Address | Memory while running | Tested |
+| App | Source in this repo | Install | Address | Memory while running | Tested |
 |---|---|---|---|---|---|
 | Apache Superset 4.1.2 | Apache-2.0 | `superset/install.sh` | `https://elevedenbot.tech:8446/` | about 0.6 GB; starts on first use, stops after 30 min idle | **Yes**: installed, signed in, SQL Lab, through its nginx site |
 | OpenProject 15 | GPL-3.0 | `openproject/install.sh` | `https://elevedenbot.tech/openproject/` | about 2 GB | nginx only; its installer could not run in the build session |

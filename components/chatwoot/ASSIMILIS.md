@@ -15,10 +15,16 @@ Both Chatwoot's website SDK and its Next Design System UI assets/tokens, dashboa
 | `app/models/channel/web_widget.rb` (the embed code) | **Website code** (`commWidgetCode` in `webui/static/assimilis-notes.js` and Inboxes tab in `/chatwoot`) | the owner, who pastes it into their site |
 | the specs for SDK files (`sdk/specs`, `shared/helpers/specs`, `widget/helpers/specs`: 67 tests) | run with `node --test` after `gen_chatwoot.mjs --tests DIR` | `controlplane/tests/test_webchat_chatwoot.py` |
 
-## What doesn't come in
+## The whole app (2026-11-21)
 
-* **Zero `enterprise/` code:** `enterprise/` has a proprietary commercial licence (`enterprise/LICENSE`) and is completely excluded.
-* Rails / Ruby server, Sidekiq, PostgreSQL migrations, and full Vue/Vite SPA compilation: Assimilis runs a local-first Python backend (`webui/api/world_chatwoot.py`, plus `organelle/channels/wahgwan/hub/helpdesk.py` for multi-channel Wah Gwan routing) with Hermes AI reply drafting and escalation, while preserving Chatwoot's exact Next Design System tokens, typography, animations, layout, helpers, constants, and SVG assets.
+On the owner's instruction ("put the full code and GUI in like Open Design"), this folder now holds the **whole**
+Chatwoot repository at the same commit, unchanged: the Rails server, Sidekiq jobs, migrations and the Vue/Vite app.
+`webui/deployment/assimilis-real-apps/chatwoot/install.sh` builds and runs the real Chatwoot from it (port 3000, shown
+at :8445 behind the owner gate), and the Chatwoot tab and canvas object open that real GUI. The files the generators
+above read are byte-identical to before.
+
+**Still zero `enterprise/` code:** `enterprise/` has a proprietary commercial licence (`enterprise/LICENSE`) and stays
+completely excluded; the installer refuses to run if it appears.
 
 ## Updating
 

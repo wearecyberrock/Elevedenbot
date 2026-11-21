@@ -1,0 +1,17 @@
+[Unit]
+Description=OpenProject web (puma), built from components/openproject
+After=network.target postgresql.service memcached.service
+
+[Service]
+User=openproject
+Group=openproject
+WorkingDirectory=@APP@
+EnvironmentFile=@ENVFILE@
+Environment=PATH=@RUBY@/bin:@NODE@/bin:/usr/bin:/bin
+ExecStartPre=/bin/rm -f @APP@/tmp/pids/server.pid
+ExecStart=@RUBY@/bin/bundle exec rails server -u puma -b 127.0.0.1 -p 6000
+Restart=on-failure
+MemoryMax=2500M
+
+[Install]
+WantedBy=multi-user.target

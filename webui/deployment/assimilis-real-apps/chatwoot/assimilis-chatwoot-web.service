@@ -1,0 +1,19 @@
+[Unit]
+Description=Chatwoot web (rails), built from components/chatwoot
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=chatwoot
+Group=chatwoot
+WorkingDirectory=@APP@
+EnvironmentFile=@APP@/.env
+Environment=PATH=@APP@/.bin:@RUBY@/bin:@NODE@/bin:/usr/bin:/bin
+ExecStart=@RUBY@/bin/bundle exec rails server -b 127.0.0.1 -p 3000 -e production
+Restart=on-failure
+RestartSec=2
+KillMode=mixed
+LimitNOFILE=65536
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target

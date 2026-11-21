@@ -1,0 +1,19 @@
+[Unit]
+Description=Chatwoot background jobs (sidekiq), built from components/chatwoot
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=chatwoot
+Group=chatwoot
+WorkingDirectory=@APP@
+EnvironmentFile=@APP@/.env
+Environment=PATH=@APP@/.bin:@RUBY@/bin:@NODE@/bin:/usr/bin:/bin
+ExecStart=@RUBY@/bin/bundle exec dotenv sidekiq -C config/sidekiq.yml
+Restart=on-failure
+RestartSec=2
+KillMode=mixed
+LimitNOFILE=65536
+MemoryMax=1200M
+
+[Install]
+WantedBy=multi-user.target
