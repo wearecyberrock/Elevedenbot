@@ -793,6 +793,12 @@ body.has-maximized-obj {
   overflow: hidden !important;
 }
 
+/* Expand means expand: the expanded object fills the whole window, edge to edge (owner, 2026-11-21). */
+body.aw-full .aw-maximized-stage:not(.side) { padding: 0; background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.aw-full .aw-maximized-stage:not(.side) .obj.maximized { max-width: 100vw !important; max-height: 100vh !important; max-height: 100dvh !important; border-radius: 0; border: 0; box-shadow: none; }
+body.aw-full:has(#maximizedHost:not(.hidden):not(.side)) .aw-hud { display: none; }
+html.aw-in-shell body.aw-full .obj-max-badge { display: none; }   /* the bar's drop-down handle sits there; its menu has "Leave full view" */
+
 /* Maximized Object Window */
 .aw-maximized-stage .obj.maximized {
   position: relative !important;

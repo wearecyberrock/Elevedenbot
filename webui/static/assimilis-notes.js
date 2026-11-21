@@ -24621,6 +24621,27 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
   }
 
+  // Expand means expand (owner, 2026-11-21): an expanded object fills the whole window, edge to edge. Inside the navbar
+  // (assimilis-shell) the World tells the bar, which hides itself and leaves a drop-down menu of the tabs at the top.
+  let shellExpanded = null;
+  function tellShellExpanded(on) {
+    document.body.classList.toggle('aw-full', on);
+    try { document.documentElement.classList.toggle('aw-in-shell', window.parent !== window); } catch (_) {}
+    if (shellExpanded === on) return;
+    shellExpanded = on;
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ assimilisShell: 'expand', on, canLeave: !(SOLO && soloObjId && maximizedObjId === soloObjId) }, window.location.origin);
+      }
+    } catch (_) {}
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('message', (e) => {
+      if (e.origin !== window.location.origin || !e.data || e.data.assimilisShell !== 'collapse') return;
+      if (maximizedObjId && !(SOLO && soloObjId && maximizedObjId === soloObjId)) AssimilisWorld.toggleMaximize(maximizedObjId);
+    });
+  }
+
   function renderAllObjects() {
     const layer = document.getElementById('worldObjectsLayer');
     const maxHost = document.getElementById('maximizedHost');
@@ -24634,6 +24655,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       maxHost.classList.toggle('hidden', !maximizedObjId || core);
       maxHost.classList.toggle('side', !!maximizedObjId && maximizedSide);   // docked beside the canvas
       document.body.classList.toggle('has-maximized-obj', !!maximizedObjId && !maximizedSide && !core);
+      tellShellExpanded(!!maximizedObjId && !maximizedSide);
     }
 
     layer.innerHTML = '';

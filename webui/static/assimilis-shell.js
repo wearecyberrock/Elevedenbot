@@ -227,7 +227,66 @@
       if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
     document.title = tab.label === 'Assimilis' ? 'Assimilis' : tab.label + ' · Assimilis';
+    applyExpand();
   }
+
+  // ---- Expand means expand (owner, 2026-11-21) -------------------------------------------------------------------
+  // When a tab's object is expanded, the bar goes away and the object takes the whole window. The bar becomes a
+  // drop-down menu behind one small handle at the top, never a second bar stacked on the object's own toolbar.
+  // The pin keeps the menu open while expanded, and is remembered.
+  const PIN_KEY = 'assimilis_expand_menu_pinned';
+  const expanded = new Map();                  // tab id -> { on, canLeave }, as each tab's World last said
+  const drop = document.createElement('div');
+  drop.className = 'as-drop';
+  drop.id = 'asDrop';
+  drop.innerHTML = `<button type="button" class="as-drop-handle" id="asDropHandle" aria-haspopup="menu" aria-expanded="false" title="Assimilis tabs">
+      <img src="favicon.svg" width="14" height="14" alt=""><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="as-drop-menu" id="asDropMenu" role="menu" hidden></div>`;
+  document.body.appendChild(drop);
+  const dropMenu = drop.querySelector('#asDropMenu');
+  const dropHandle = drop.querySelector('#asDropHandle');
+  const readPin = () => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch (_) { return false; } };
+  const writePin = (on) => { try { localStorage.setItem(PIN_KEY, on ? '1' : '0'); } catch (_) {} };
+  const PIN_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></svg>';
+  function renderDrop() {
+    const st = expanded.get(current) || {};
+    const pinned = readPin();
+    dropMenu.innerHTML = TABS.map((t) => t.sep ? '<div class="as-drop-sep" role="separator"></div>'
+      : `<button type="button" role="menuitemradio" aria-checked="${t.id === current}" class="as-drop-item${t.id === current ? ' on' : ''}" data-tab="${t.id}">${icon(t.icon)}<span>${t.label}</span></button>`).join('')
+      + `<div class="as-drop-foot">
+          <button type="button" class="as-drop-act${pinned ? ' on' : ''}" data-act="pin" aria-pressed="${pinned}" title="Keep this menu open while expanded">${PIN_SVG}<span>${pinned ? 'Pinned' : 'Pin'}</span></button>
+          <button type="button" class="as-drop-act" data-act="palette" title="Quick switch (Ctrl+K)"><span>Search</span><kbd class="as-kbd">⌘K</kbd></button>
+          ${st.canLeave ? '<button type="button" class="as-drop-act" data-act="leave" title="Back to the normal view (the bar comes back)"><span>Leave full view</span><kbd class="as-kbd">Esc</kbd></button>' : ''}
+        </div>`;
+  }
+  function setDrop(open) {
+    dropMenu.hidden = !open;
+    dropHandle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    drop.classList.toggle('open', open);
+    if (open) renderDrop();
+  }
+  function applyExpand() {
+    const on = Boolean((expanded.get(current) || {}).on);
+    document.documentElement.classList.toggle('as-expanded', on);
+    setDrop(on && readPin());
+  }
+  dropHandle.addEventListener('click', () => setDrop(dropMenu.hidden));
+  dropMenu.addEventListener('click', (e) => {
+    const item = e.target.closest('.as-drop-item');
+    if (item) { if (!readPin()) setDrop(false); open(item.dataset.tab); return; }
+    const act = e.target.closest('.as-drop-act');
+    if (!act) return;
+    if (act.dataset.act === 'pin') { writePin(!readPin()); renderDrop(); }
+    if (act.dataset.act === 'palette') { setDrop(false); openPalette(); }
+    if (act.dataset.act === 'leave') {
+      const f = panes.get(current) && panes.get(current).querySelector('iframe');
+      try { if (f && f.contentWindow) f.contentWindow.postMessage({ assimilisShell: 'collapse' }, window.location.origin); } catch (_) {}
+    }
+  });
+  // Unpinned, the menu closes when you click anywhere else (inside a tab too: the frame takes the focus).
+  document.addEventListener('pointerdown', (e) => { if (!readPin() && !drop.contains(e.target)) setDrop(false); }, true);
+  window.addEventListener('blur', () => { if (!readPin()) setDrop(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dropMenu.hidden && !readPin()) setDrop(false); });
 
   document.getElementById('asPop').addEventListener('click', () => {
     const tab = byId[current];
@@ -393,6 +452,10 @@
     if (d && d.assimilisShell === 'open' && typeof d.tab === 'string') open(d.tab);
     if (d && d.assimilisShell === 'notice' && typeof d.text === 'string') notice(tabOfWindow(e.source), d.text);
     if (d && d.assimilisShell === 'theme' && (d.theme === 'dark' || d.theme === 'light')) applyShellTheme(d.theme, true);
+    if (d && d.assimilisShell === 'expand') {
+      const id = tabOfWindow(e.source);
+      if (id) { expanded.set(id, { on: Boolean(d.on), canLeave: Boolean(d.canLeave) }); if (id === current) applyExpand(); }
+    }
   });
 
   // ---- Shortcuts: Alt+1 … Alt+9 open the first nine tabs, in the bar and inside any tab of this server.
@@ -475,7 +538,7 @@
   bar.addEventListener('scroll', edges, { passive: true });
   window.addEventListener('resize', edges);
 
-  window.AssimilisShell = { open, reload: reloadCurrent, setTheme: (m) => applyShellTheme(m, true), openPalette, tabs: () => TABS.filter((t) => t.id).map((t) => t.id), current: () => current, notice, paintStatus };
+  window.AssimilisShell = { expanded: () => Boolean((expanded.get(current) || {}).on), menu: setDrop, open, reload: reloadCurrent, setTheme: (m) => applyShellTheme(m, true), openPalette, tabs: () => TABS.filter((t) => t.id).map((t) => t.id), current: () => current, notice, paintStatus };
 
   paintThemeBtn();
   renderBar();

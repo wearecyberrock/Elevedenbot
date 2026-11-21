@@ -164,3 +164,19 @@ def test_real_apps_status_comes_from_the_server(monkeypatch):
     assert st["frappe"] == {"url": "https://elevedenbot.tech:8444/", "up": False}
     assert st["openproject"] == {"url": "/openproject/", "up": False}
     assert 'if parsed.path == "/api/world/real-apps":' in ROUTES
+
+
+def test_expand_means_expand_and_the_bar_becomes_a_drop_down_menu():
+    # Owner, 2026-11-21: "expand mean expand"; "the navbar should be a dropdown menu. It's not smart to have the
+    # navbar, or the navbar and a toolbar, stacked." The choice is a pin on the drop-down.
+    world = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
+    css = (REPO / "static" / "assimilis-notes.css").read_text(encoding="utf-8")
+    shell_css = (REPO / "static" / "assimilis-shell.css").read_text(encoding="utf-8")
+    assert "tellShellExpanded(!!maximizedObjId && !maximizedSide);" in world
+    assert "window.parent.postMessage({ assimilisShell: 'expand', on, canLeave:" in world
+    assert "e.data.assimilisShell !== 'collapse'" in world
+    assert "body.aw-full .aw-maximized-stage:not(.side) .obj.maximized { max-width: 100vw !important;" in css
+    assert "html.as-expanded .as-bar { display: none; }" in shell_css and "html.as-expanded .as-stage { inset: 0; }" in shell_css
+    assert "const PIN_KEY = 'assimilis_expand_menu_pinned';" in SHELL_JS
+    assert "setDrop(on && readPin());" in SHELL_JS                       # pinned: the menu opens by itself on expand
+    assert "if (d && d.assimilisShell === 'expand') {" in SHELL_JS

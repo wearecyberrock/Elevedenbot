@@ -254,3 +254,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: var(--as-panel); color: var(--as-text); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 .as-toast[hidden] { display: none; }
+
+/* ---- Expand means expand (owner, 2026-11-21): the bar becomes a drop-down menu behind one handle. ---- */
+html.as-expanded .as-bar { display: none; }
+html.as-expanded .as-stage { inset: 0; }
+.as-drop { display: none; }
+html.as-expanded .as-drop { display: block; position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 9000; }
+.as-drop-handle { display: flex; align-items: center; gap: 4px; margin: 0 auto; padding: 3px 10px 4px; border: 1px solid var(--as-line, rgba(255,255,255,.12)); border-top: 0; border-radius: 0 0 10px 10px; background: color-mix(in srgb, var(--as-bg, #121820) 88%, transparent); color: var(--as-text, #e6edf3); cursor: pointer; opacity: .55; transition: opacity .15s, padding .15s; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.as-drop-handle:hover, .as-drop-handle:focus-visible, .as-drop.open .as-drop-handle { opacity: 1; padding-top: 5px; }
+.as-drop-menu { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: min(300px, calc(100vw - 32px)); max-height: min(72vh, 560px); overflow-y: auto; padding: 6px; border-radius: 12px; border: 1px solid var(--as-line, rgba(255,255,255,.12)); background: var(--as-bg, #121820); box-shadow: 0 18px 50px rgba(0,0,0,.55); display: flex; flex-direction: column; gap: 1px; }
+.as-drop-menu[hidden] { display: none; }
+.as-drop-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--as-text, #e6edf3); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.as-drop-item:hover, .as-drop-item:focus-visible { background: color-mix(in srgb, var(--as-text, #e6edf3) 9%, transparent); }
+.as-drop-item.on { background: color-mix(in srgb, var(--as-accent, #3d8c6e) 26%, transparent); }
+.as-drop-sep { height: 1px; margin: 4px 6px; background: var(--as-line, rgba(255,255,255,.12)); }
+.as-drop-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--as-line, rgba(255,255,255,.12)); }
+.as-drop-act { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--as-line, rgba(255,255,255,.12)); border-radius: 8px; background: transparent; color: var(--as-text, #e6edf3); font: inherit; font-size: 12px; cursor: pointer; }
+.as-drop-act:hover { background: color-mix(in srgb, var(--as-text, #e6edf3) 9%, transparent); }
+.as-drop-act.on { border-color: var(--as-accent, #3d8c6e); color: var(--as-accent, #3d8c6e); }
+@media (prefers-reduced-motion: reduce) { .as-drop-handle { transition: none; } }
