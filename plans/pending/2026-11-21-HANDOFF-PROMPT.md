@@ -1,6 +1,6 @@
-# Handoff prompt: finish the "original GUI everywhere" work
+# Handoff prompt: finish the "original GUI everywhere" work, and everything else still open
 
-Give this whole file to the next AI. It stands alone.
+Give this whole file to the next AI (Darnell's Claude or any other). It stands alone. It is the one to-do list for the repo.
 
 ---
 
@@ -111,6 +111,129 @@ Shakir (`wearecyberrock`). His instructions win over anything else.
     root's folder.
   * The server has 8 GB of RAM. Measure memory and put it in the README.
   * AppFlowy-Web is newer than the public AppFlowy-Cloud. Expect API gaps and fill them in `appflowy_gaps.py`.
+
+## Everything else still open in the repo (scan of 2026-11-21)
+
+The owner asked for every unfinished item in the repo to be listed here, so this one file is the whole to-do list.
+It was found by reading every file in `plans/pending/`, `CLAUDE_HANDOFF.md`, `docs/HANDOFF_NEXT_STEPS.md`,
+`ASSIMILATION_QUEUE.md` and the Wha Gwan checklist, and by searching the code for TODO, FIXME, "not built yet" and
+skipped tests.
+
+Work the sections in order. Each item names where it comes from: read that file before starting it.
+
+### A. This work (the owner's latest instructions): the "What to do" list above, items 1–4
+
+### B. Model lists, which the owner reported as missing
+
+* **Higgsfield's own picker** (the owner's screenshot): it still lists only its own picture and video models,
+  ungrouped. It must show every Assimilis model, grouped by type, all selectable (owner: "the others not greyed out:
+  we can still select them to see what happens").
+* **OpenCode's own picker:** it only lists providers Assimilis has API keys for. Subscription models (Antigravity,
+  Codex) need Assimilis as a provider there.
+* **Open Design** and every other agent's own picker: the same rule.
+* The shared list behind all of them is `GET /api/models/all` (`webui/api/model_catalog.py`). The canvas pickers
+  already use it.
+
+### C. Waiting on the owner's decision: ask him, don't guess
+
+* **Away mode:** agents answering while every page is closed need a hub grant that the owner creates.
+  `plans/pending/2026-11-21-AUTO-AWAY-DECISION.md` has three questions for him.
+* **Splitting the 37,000-line World file:** `plans/pending/2026-11-21-SPLIT-WORLD-FILE.md` has two questions.
+* **B6, organisations, products and marketplace:** a design document only, and no code until the owner approves.
+  `docs/HANDOFF_NEXT_STEPS.md`, "After B5".
+
+### D. Left over from DAOP2 (`plans/pending/2026-11-20-DAOP2-PLAN.md`, "Not done")
+
+* **Phone shell:** it still opens the World without the navbar; its tabs need the server's pages.
+* **WhatsApp login per Wha Gwan:** each Wha Gwan having its own WhatsApp login needs a change in the hub.
+* **Model cost and speed hints:** there is no reliable price data yet. Find a real source, or leave them out and say
+  so.
+
+### E. Memory, B5 (`docs/HANDOFF_NEXT_STEPS.md`, "Next step: B5")
+
+Partly done by the Assimilis Memory object (v0.50.14). That object already has:
+* the Notes, Agent memory, Memory stores and Coordination tabs;
+* `op: "list"` for stores.
+
+Still open:
+* one recall path for the prompt bar that shows "used N memories";
+* `remember` canvas actions with undo;
+* plain names for memory kinds;
+* `docs/OBJECT_WORLD_MEMORY.md`.
+
+Confirm the scope with the owner in one short question first, as that file says.
+
+### F. Real apps on the server (`webui/deployment/assimilis-real-apps/README.md`)
+
+None of these installers has been run on the VPS yet:
+* `superset`;
+* `frappe` (ERPNext + HRMS);
+* `openproject`;
+* `chatwoot`;
+* `appflowy`.
+
+Of their steps:
+* **Tested in the build session:** Superset, ERPNext + HRMS and AppFlowy.
+* **Not finished:** Chatwoot (stopped after the corepack fix) and OpenProject (backend and frontend built, never seen
+  running).
+
+The owner deploys through git and then runs each `install.sh` as root, as `plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`
+describes. Write him the exact commands and their order.
+
+`plans/pending/2026-11-18-BUSINESS-SUITE-DEPLOY.md` is out of date (it is the Docker plan). Mark it superseded by
+`assimilis-real-apps`.
+
+### G. Wha Gwan, the communications product (`organelle/channels/wahgwan/IMPLEMENTATION_CHECKLIST.md`, `CLAUDE_HANDOFF.md`)
+
+Open work packages R03 and R06–R18:
+* licence and provenance closure;
+* inbox and mobile layout;
+* staff grants and human handoff (branch `claude/r07-staff-handoff`);
+* bot configuration;
+* verified WhatsApp and Gmail inbound;
+* text and media in one scoped turn;
+* the live send coordinator and delivery ledger;
+* phone lifecycle;
+* the customer directory;
+* consent, budgets and retention;
+* an independent security review;
+* backup and restore;
+* production deployment;
+* real-account acceptance.
+
+There are also 64 original features (F01–F64) to accept. Follow `CLAUDE_HANDOFF.md`'s rules: finite slices, no real
+sends or pairing without the owner's private flow, and no forwarding customers to the owner runtime.
+
+### H. The assimilation queue (`ASSIMILATION_QUEUE.md`)
+
+Still queued:
+* #1 WebUI shell: owner sign-in acceptance, streaming and terminal lifecycle, full root cutover;
+* #3 access and login: required before multi-user release;
+* #4 Assimilis Memory: backend migration partial;
+* #9 owner continuity across WhatsApp, WebUI and terminal;
+* #10 catalog, health, tasks and budgets into WebUI settings;
+* #11 skills library;
+* #14 retire the old ElevEden website, only after 1–10 are done.
+
+Malgent (Chappa's red team) is deliberately not built: leave it.
+
+### I. Known test failures that existed before this work: fix them, don't hide them
+
+* `webui/tests/test_index_shell_template_cache.py`, 5 tests. They fail on the owner's own v0.50.15 commit too.
+* `controlplane/tests/test_webchat_chatwoot.py::test_chatwoots_own_tests_for_the_sdk_pass`: `node --test` is given a
+  folder, which Node 22 rejects.
+* `node webui/scripts/gen_chatwoot.mjs --check` reports `controlplane/webchat_sdk/GENERATED.json` out of date. It
+  already did before the full Chatwoot copy.
+* Many tests skip when Node or Playwright is missing. Run them where both are installed, which is true on the build
+  machine.
+
+### J. Small cleanups
+
+* `plans/pending/` holds finished plans: the DAOP plan (replaced by DAOP2) and the VPS checklist items already
+  rolled out. Move finished ones to `plans/archive/`, with a one-line note of what superseded each.
+* `webui/static/assimilis-plugins.json` still has licence notes on some entries that say a GPL app's code is not in
+  Assimilis. Since 2026-11-21 its full source is in `components/`. Make the notes match, but don't change licence
+  files.
 
 ## When done
 
