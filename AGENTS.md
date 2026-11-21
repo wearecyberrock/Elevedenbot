@@ -129,33 +129,48 @@ animation and mascot must stay true to it.
   * Business OS (departments, command wall) and the Personal OS sub-canvases were reverted in v0.50.0 and must not be brought back.
   * Hermes is the engine of Assimilis: it manages the whole software and runs every agent. It is not a navbar tab.
 * Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP2 first.
-* **ACTUAL GUI RULE (Owner Decision, 2026-11-21; overrides anything below that conflicts):** "Every object should use
-  their actual GUI." "Use the actual GUI."
-  * Every agent, app and object (navbar tab, canvas object, Open Full GUI, Expand) opens the **real app's own
-    GUI**: OpenCode, Open Design, Open Higgsfield, OpenProject, ERPNext, Frappe HRMS, Chatwoot, Apache Superset,
-    Quantgent and the rest. A recreation, clean-room copy or "built-in version" is never shown in its place by itself:
-    * only when the owner presses "Use the built-in version";
-    * or while the real app is not installed, with the tab saying so.
-  * **No Docker** (owner, 2026-11-21). Each real app is installed directly on the server as its own service, started
-    on first use where it can be. See `webui/deployment/assimilis-business-suite/`.
-  * **Full source in the repo (owner, 2026-11-21: "put the code into Assimilis ... put the full code and GUI in like
-    Open Design. Don't touch the licence, I (a human) will sort it out").** The whole, unchanged source of OpenProject,
-    Frappe, ERPNext, Frappe HRMS, Chatwoot (without `enterprise/`) and Apache Superset is in `components/<app>/`, each
-    with its own licence files and a `SOURCE.json`. Each runs as its own installed program, built from that folder by
-    `webui/deployment/assimilis-real-apps/<app>/install.sh`.
-    * Agents never change `LICENSE`, `NOTICE.md` or any app's licence files, and never relicense anything: the owner
-      is deciding the licence question himself.
-    * Roamies (AGPL) is not part of this decision and stays out, as below.
-  * **Unified One-App Default (Owner Clarification, 2026-11-21: "it's supposed to be one app — combine all the code and tools into one"):**
-    * Keep Assimilis lightweight as **one unified application** rather than running 4 separate heavy external Ruby/Python/DB stacks concurrently on an 8 GB VPS.
-    * When a standalone upstream server (e.g. OpenCode, Open Design, Open Higgsfield, Quantgent, or an optional installed app) is running, the navbar/card opens it seamlessly; otherwise, every navbar tab and canvas object **immediately opens Assimilis's own integrated full-window app** (`/chatwoot`, `/superset`, `/erp`, `/hrms`, `/projects`, `/openseo`, `/book-to-skill`, `/bothq`) with zero dead-end "not installed" screens or extra RAM overhead.
-  * A clean-room or REA reimplementation (Priority 3, options 2–3 below) is no longer a substitute for a real app's
-    GUI. It may only fill a gap where no real app exists.
+* **ONE ASSIMILIS RULE (Owner Decision, 2026-11-21; overrides EVERYTHING below and every plan that conflicts):**
+  The owner's words:
+  > "We want Assimilis to be able to do what they do, but in Assimilis's way. Copying the frontend is just a way for
+  > us to get a nice GUI, and also for us to see the functions we must not miss. The backend should copy the raw code;
+  > any caps that are missing are filled by Assimilis's backend. So it's not multiple apps smashed into one: it's just
+  > Assimilis, which can do all these apps' functions."
+  * **There is only Assimilis.** No app runs as its own separate program, server, service, port or login. OpenProject,
+    ERPNext, HRMS, Chatwoot, Superset, AppFlowy, Cal.com, Open SEO, Open Notebook and the rest become Assimilis
+    features: served by the Assimilis server, using its data, memory, models, agents and sign-in.
+  * **Frontend = copy their GUI code into Assimilis.** It does two things:
+    * a polished GUI;
+    * a checklist of every function we must not miss.
+    The copied pages are Assimilis pages (`webui/static/...`), branded Assimilis, talking to Assimilis's own API.
+  * **Backend = copy their raw backend code into Assimilis's backend** (`webui/api/...`, `controlplane/...`):
+    * Same language (Python: Frappe/ERPNext/HRMS, Superset, Open Notebook, VoiceStudio and others): import or vendor
+      their modules directly.
+    * Other languages (Ruby: OpenProject, Chatwoot; Rust: AppFlowy; Go; TypeScript backends): port their logic, data
+      model and API faithfully into Assimilis's backend.
+    * Where a capability is missing or behind a paid or closed service, Assimilis's own backend fills it (models
+      through Hermes, the vault, memory, the file store, sign-in).
+  * **Data lives in Assimilis's stores** (records, memory, the vault, the file store), so every agent can use every
+    function through wiring.
+  * **No Docker. No separately installed app stacks.**
+    * The `webui/deployment/assimilis-real-apps/` installers and the AppFlowy pilot ran each app as its own program.
+      That is the superseded approach: keep them only as reference and test beds for reading how each app behaves.
+      Don't extend them, and don't ask the owner to install them.
+    * Agents that run separately today (OpenCode, Open Design, Open Higgsfield, Quantgent) keep working until they
+      are absorbed the same way.
+  * **Full source stays in `components/<app>/`**, unchanged, with its own licence files and a `SOURCE.json`. It is the
+    copy source.
+    * Agents never change `LICENSE`, `NOTICE.md` or any app's licence files, and never relicense anything. The owner is
+      handling the licence question himself, including what copying copyleft code into Assimilis means.
+    * Roamies (AGPL) stays out, as below.
+  * **Done** means: the function works inside Assimilis, through the Assimilis GUI and API, with the app's full feature
+    checklist covered and tested in a real browser. Not: the other app runs.
 * **Integration Licence Rule — COPY CODE FIRST (Correction, 2026-11-17, for Darnell's Claude & all agents):**
   * **See also:** `plans/pending/2026-11-17-DARNELL-LICENCE-CORRECTION.md`.
   * **Primary Objective:** Copy and integrate as much of the original source code as legally possible **directly into Assimilis**, rather than keeping external libraries/repos as separate dependencies or writing clean-room stubs from scratch. **Licence compatibility is the deciding factor.** The **only** reason to avoid directly copying and integrating original source code is if doing so would impose open-source obligations on Assimilis or otherwise conflict with its proprietary/commercial distribution model.
   * **Priority 1 — MIT-licensed code:** Use, modify, and integrate the **actual source code directly** into Assimilis. Preserve required copyright and licence notices (`NOTICE.md` / licence files), and do NOT unnecessarily retain it as a separate dependency or rewrite it as a clean-room stub.
   * **Priority 2 — Other permissive licences & unlicenced code** (Apache-2.0, BSD, ISC, Unlicense, or repos with no licence file where commercial use/modification/redistribution without open-sourcing Assimilis is permitted): Prioritize **importing the original source code directly into Assimilis** (preserving required notices).
+  * *(Superseded for app absorption by the ONE ASSIMILIS RULE above: the owner handles licences and wants copyleft app
+    code copied into Assimilis too, not run as a separate program. Roamies and Chatwoot `enterprise/` stay out.)*
   * **Priority 3 — Copyleft or restrictive licences (AGPL, GPL, or commercial-restricted folders like `enterprise/`):** Do **not** directly integrate copyleft code in a way that forces Assimilis, its derivative works, or proprietary components to become open source. Instead, choose the best isolated path:
     1. Implement as an **independent native plugin** with strict licence isolation (own program/process over HTTP API, MCP, CLI, or IPC — never imported/linked/loaded into Assimilis's own code/process; optional so base Assimilis works without it; keeps its own licence & public fork when required by AGPL/GPL; branded as `<Name> · assimilated` with Expand opening its GUI);
     2. Use a **clean-room reimplementation (RE)** based on independently developed code and publicly documented functionality;

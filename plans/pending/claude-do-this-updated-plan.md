@@ -1,5 +1,47 @@
 # Claude: Do This Updated Plan (Owner Order — Shakir, 2026-11-21)
 
+> ## READ FIRST: Section 0, the ONE ASSIMILIS RULE (owner, 2026-11-21; overrides anything below that conflicts)
+>
+> The owner:
+> > "Why are we trapped in this app thing? We want Assimilis to be able to do what they do, but in Assimilis's way.
+> > Copying the frontend is just a way for us to get a nice GUI and to see the functions we must not miss. The backend
+> > should copy the raw code; any caps that are missing are filled by Assimilis's backend. So it's not multiple apps
+> > smashed into one: it's just Assimilis, which can do all these apps' functions."
+>
+> * **Every app below becomes an Assimilis feature, not a separate running app.** Don't build, install or run any
+>   app as its own server, systemd service, port, database stack or login.
+> * **Frontend:** copy the app's GUI code into Assimilis pages (`webui/static/...`), rewired to Assimilis's API. It is
+>   the polished GUI and the checklist of every function to cover.
+> * **Backend:** copy the app's raw backend code into Assimilis's backend (`webui/api/...`).
+>   * Python code (Frappe/ERPNext/HRMS, Superset, Open Notebook, VoiceStudio and others): vendor or import directly.
+>   * Ruby, Rust, Go or TypeScript (OpenProject, Chatwoot, AppFlowy, Cal.com and others): port faithfully.
+>   * Every missing or paid capability is filled by Assimilis: models through Hermes, the vault, memory, the file
+>     store, sign-in.
+> * **Data:** in Assimilis's stores, so every agent can use every function through wiring.
+> * **Superseded by this:**
+>   * every "native backend as its own systemd service", "socket-activated bundle", "port 8443–8458",
+>     "`install.sh` / `install-all.sh` on the VPS" and "SSO into the other app" instruction in sections 1–3 and 5.8;
+>   * the `webui/deployment/assimilis-real-apps/` stacks and the AppFlowy pilot. Keep them only as reference and test
+>     beds for reading how each app behaves.
+> * **Still valid:**
+>   * which apps and functions to cover (sections 2–3 list them);
+>   * the Assimilis model provider for every model picker;
+>   * the local GPU media and Slack work (section 4);
+>   * sections 5 (everything else open) and 6 (Carmic);
+>   * the testing and push rules.
+> * **"Done"** means the function works inside Assimilis, through the Assimilis GUI and API, with the app's whole
+>   feature checklist covered and tested in a real browser.
+>
+> **Order:** for each app, in the order of sections 2B then 2C:
+> 1. list its functions from its own frontend (the checklist);
+> 2. copy the GUI into Assimilis pages;
+> 3. copy or port its backend into `webui/api`;
+> 4. fill the gaps with Assimilis;
+> 5. move its data into Assimilis's stores;
+> 6. wire it to agents;
+> 7. test, commit and push.
+
+
 **Authority:** Shakir (`wearecyberrock`) owns Assimilis and has final say over everything in this repository (`AGENTS.md §7`). This document is the single up-to-date execution instruction for Claude and all agents.
 
 ---

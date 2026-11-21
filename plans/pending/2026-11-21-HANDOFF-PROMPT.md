@@ -1,5 +1,11 @@
 # Handoff prompt: finish the "original GUI everywhere" work, and everything else still open
 
+> **Superseded approach (owner, 2026-11-21, ONE ASSIMILIS RULE in `AGENTS.md`):** apps are no longer run as their own
+> programs. Every app's GUI code and backend code is copied into Assimilis itself, and Assimilis fills the gaps. What is
+> here is kept only as reference and test beds for reading how each app behaves. Don't extend it, and don't ask the
+> owner to install it. The plan to follow is `plans/pending/claude-do-this-updated-plan.md`, section 0.
+
+
 > **Superseded.** The canonical, up-to-date instruction is `plans/pending/claude-do-this-updated-plan.md` (the
 > owner's plan). Its section 5 lists everything else still open in the repo. Read that file first. This one is
 > kept for the details of the AppFlowy pilot and the testing notes.

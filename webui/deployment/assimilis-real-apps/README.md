@@ -1,5 +1,11 @@
 # The real apps, installed natively (no Docker)
 
+> **Superseded approach (owner, 2026-11-21, ONE ASSIMILIS RULE in `AGENTS.md`):** apps are no longer run as their own
+> programs. Every app's GUI code and backend code is copied into Assimilis itself, and Assimilis fills the gaps. What is
+> here is kept only as reference and test beds for reading how each app behaves. Don't extend it, and don't ask the
+> owner to install it. The plan to follow is `plans/pending/claude-do-this-updated-plan.md`, section 0.
+
+
 Owner, 2026-11-21: "every object should use their actual GUI", "use the actual GUI", "no Docker".
 
 Each navbar tab and each canvas object opens the **real app's own GUI**:

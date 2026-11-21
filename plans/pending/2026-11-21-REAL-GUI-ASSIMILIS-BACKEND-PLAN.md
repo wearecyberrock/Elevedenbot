@@ -1,5 +1,11 @@
 # Plan: every object shows its original app's GUI, with Assimilis's backend where it fits
 
+> **Superseded approach (owner, 2026-11-21, ONE ASSIMILIS RULE in `AGENTS.md`):** apps are no longer run as their own
+> programs. Every app's GUI code and backend code is copied into Assimilis itself, and Assimilis fills the gaps. What is
+> here is kept only as reference and test beds for reading how each app behaves. Don't extend it, and don't ask the
+> owner to install it. The plan to follow is `plans/pending/claude-do-this-updated-plan.md`, section 0.
+
+
 Owner: Shakir. Written 2026-11-21 from his answers:
 
 * "For all objects, if they have an already existing GUI, use it. That is law."
