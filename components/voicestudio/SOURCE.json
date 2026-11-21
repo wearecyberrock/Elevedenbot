@@ -1,0 +1,8 @@
+{
+  "repo": "https://github.com/debpalash/VoiceStudio",
+  "commit": "15cad9debde1adedad41b01a3bc8b18e6ab2f865",
+  "copied": "2026-11-21",
+  "licence": "AGPL-3.0-only (original LICENSE and LICENSE-NOTICE.md preserved unchanged)",
+  "files": "Full web UI (electron/ build:web), FastAPI backend (backend/), omnivoice/, cli/, config/, scripts/, manifests; excludes .git, docs/, mobile/, tests/, fastlane/, store/",
+  "runs": "Installed natively on loopback by webui/deployment/assimilis-real-apps/voicestudio/install.sh (no Docker)"
+}

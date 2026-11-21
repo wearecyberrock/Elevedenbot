@@ -1,0 +1,7 @@
+{
+  "repo": "https://github.com/OpenWhispr/openwhispr",
+  "copied": "2026-11-21",
+  "licence": "MIT",
+  "kind": "desktop-only",
+  "runs": "Desktop-only app: opens the owner's real OpenWhispr app on their PC (openwhispr:// / Assimilis Desktop launcher), per plans/pending/2026-11-21-HANDOFF-PROMPT.md"
+}
