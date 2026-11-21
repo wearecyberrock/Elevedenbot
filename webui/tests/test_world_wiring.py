@@ -62,3 +62,14 @@ def test_a_wire_an_agent_can_do_nothing_with_is_refused_with_the_reason():
     assert "if (other && !wireToolFor(other)) {" in compat
     assert "holds nothing an agent can read or use." in compat
     assert "toast(`Not connected: ${fit.reason}`);" in JS                          # the owner sees why
+
+
+def test_the_owner_sees_what_each_agent_knows_and_which_wires_it_cannot_use():
+    # The Wired panel on every AI Brain lists, in plain words, what the agent is told about each wire.
+    assert "Wired (${wiredEntries(obj).length})" in JS and "AssimilisWorld.toggleWired(" in JS
+    assert "${obj.showWired ? `<div class=\"wired-panel\" id=\"ai-wired-${obj.id}\">${wiredPanelHtml(obj)}</div>` : ''}" in JS
+    assert "The agent can do nothing with this (" in JS
+    # The prompt block and the panel come from the same entries, so they never disagree.
+    assert JS.count("wiredEntries(aiObj)") >= 2
+    # A saved wire an agent cannot use is drawn marked, with the reason in its tooltip.
+    assert "unusable ? 'unusable' : ''" in JS and "the agent can do nothing with this, remove it" in JS

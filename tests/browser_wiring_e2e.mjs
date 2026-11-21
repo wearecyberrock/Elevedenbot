@@ -38,6 +38,23 @@ try {
   const msgs = await page.evaluate((b) => (window.AssimilisWorld.getState().objects.find((o) => o.id === b).messages || [])
     .filter((m) => m.role === 'user').map((m) => String(m.content)), r.brain);
   check(msgs.some((m) => m.startsWith('[Tool results]') && m.includes('Agent wrote this line')), 'the result of the tool it ran comes back to the brain');
+  // The owner sees what the agent is told (the Wired panel), and a wire it cannot use is marked.
+  const panel = await page.evaluate(async ([b, n]) => {
+    const W = window.AssimilisWorld;
+    const st = W.getState();
+    const frame = st.objects.find((o) => o.type === 'frame');
+    st.wires.push({ id: 'conn-old', from: frame.id, to: b, fromPort: 'out', toPort: 'in' });   // saved before the rule
+    W.toggleWired(b);
+    W.connect(n, b);
+    W.toggleWired(b); W.toggleWired(b);                       // redraw the panel with the old wire in it
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    const el = document.getElementById('ai-wired-' + b);
+    return { text: el ? el.textContent : '', marked: !!document.querySelector('[data-wire="conn-old"] .aw-wire.unusable') };
+  }, [r.brain, r.note]);
+  check(panel.text.includes('Note Document') && panel.text.includes('Gives it the text of its open page'), 'the Wired panel shows the owner what the brain knows about each wire');
+  check(panel.text.includes('can do nothing with this'), 'the Wired panel says which wire the agent cannot use, and what to do');
+  check(panel.marked, 'that wire is marked on the canvas');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   check(errors.length === 0, 'no page errors: ' + errors.join(' | '));
 } finally {
   await browser.close();

@@ -5308,3 +5308,13 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 .comm-limits-form { display: grid; gap: 6px; padding: 8px 0; max-width: 420px; }
 .comm-limits-form label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .comm-limits-form textarea { width: 100%; }
+
+/* ---------------- Wire inspector (2026-11-21) ----------------
+   What an agent is told about everything wired to it; wires it cannot use are marked. */
+.wired-panel { margin: 4px 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); max-height: 220px; overflow: auto; font-size: 0.92em; }
+.wired-row { display: grid; gap: 2px; padding: 5px 0; border-top: 1px solid var(--line); }
+.wired-row:first-child { border-top: 0; }
+.wired-row ul { margin: 2px 0 0 16px; padding: 0; color: var(--muted); }
+.wired-row.bad b { color: var(--danger); }
+.wired-empty { color: var(--muted); }
+.aw-wire.unusable { stroke: var(--danger); stroke-dasharray: 3 4; opacity: 0.75; }

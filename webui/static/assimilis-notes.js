@@ -5007,12 +5007,27 @@
     return obj.type === 'app' && Boolean(APP_SPECS[obj.appId] && APP_SPECS[obj.appId].category === 'agent');
   }
   // Everything wired to an agent, both ways: what it is and how to use it, with the real ids.
+  function wiredEntries(aiObj) {
+    const seen = new Map();
+    getUpstreamObjects(aiObj.id).forEach((o) => seen.set(o.id, { o, up: true, down: false }));
+    getDownstreamObjects(aiObj.id).forEach((o) => { const e = seen.get(o.id) || { o, up: false, down: false }; e.down = true; seen.set(o.id, e); });
+    return [...seen.values()].map((e) => Object.assign(e, { t: wireToolFor(e.o) }));
+  }
+  // The owner sees what the agent is told (DAOP2 follow-up, 2026-11-21): the "Wired" panel on an AI Brain.
+  function wiredPanelHtml(aiObj) {
+    const list = wiredEntries(aiObj);
+    if (!list.length) return '<div class="wired-empty">Nothing is wired to this agent. Wire a note, a table, a tool or an inbox to it, and it will know what each one is and how to use it.</div>';
+    return list.map(({ o, t, up, down }) => {
+      if (!t) return `<div class="wired-row bad"><b>${escHtml(o.title || o.type)}</b><span>The agent can do nothing with this (${escHtml(String((TYPE_META[o.type] || {}).label || o.type))}). Remove the wire.</span></div>`;
+      const calls = (t.calls(o.id) || []).map(([, does]) => `<li>${escHtml(does)}</li>`).join('');
+      return `<div class="wired-row"><b>${escHtml(o.title || o.type)}</b> <span class="o-muted">${escHtml(up && down ? 'both ways' : (up ? 'wired in' : 'its replies flow in'))}</span>
+        <span>${escHtml(t.what[0].toUpperCase() + t.what.slice(1))}.${up ? ' Gives it ' + escHtml(t.gives) + '.' : ''}${down ? ' Takes ' + escHtml(t.takes) + '.' : ''}</span>
+        ${calls ? `<ul>${calls}</ul>` : '<span class="o-muted">Read only.</span>'}</div>`;
+    }).join('');
+  }
   function wiredToolsBlock(aiObj, opts) {
     const withCalls = !(opts && opts.calls === false);       // agents that do not run canvas actions get the what only
-    const ups = getUpstreamObjects(aiObj.id), downs = getDownstreamObjects(aiObj.id);
-    const seen = new Map();
-    ups.forEach((o) => seen.set(o.id, { o, up: true, down: false }));
-    downs.forEach((o) => { const e = seen.get(o.id) || { o, up: false, down: false }; e.down = true; seen.set(o.id, e); });
+    const seen = new Map(wiredEntries(aiObj).map((e) => [e.o.id, e]));
     if (!seen.size) return '';
     const lines = [];
     seen.forEach(({ o, up, down }) => {
@@ -24177,8 +24192,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const bidi = isWireBidirectional(w);
       const sig = isSignalPort(toObj, toPort);
       const errWire = fromPort === 'err';
-      const cls = ['aw-wire', bidi ? 'bidi' : '', sig ? 'signal' : '', errWire ? 'on-error' : '', dimEnd ? 'dimmed' : '', flowingWires.has(w.id) ? 'flowing' : ''].filter(Boolean).join(' ');
-      const kind = sig ? (errWire ? 'runs it when this fails' : 'runs it when this finishes') : (bidi ? 'two-way data' : 'data');
+      // Real wiring: a wire between an agent and something it cannot use (saved before the rule) is marked, not hidden.
+      const agentOther = isAgentObject(fromObj) ? toObj : (isAgentObject(toObj) ? fromObj : null);
+      const unusable = Boolean(agentOther && !wireToolFor(agentOther));
+      const cls = ['aw-wire', bidi ? 'bidi' : '', sig ? 'signal' : '', errWire ? 'on-error' : '', dimEnd ? 'dimmed' : '', flowingWires.has(w.id) ? 'flowing' : '', unusable ? 'unusable' : ''].filter(Boolean).join(' ');
+      const kind = (sig ? (errWire ? 'runs it when this fails' : 'runs it when this finishes') : (bidi ? 'two-way data' : 'data'))
+        + (unusable ? '; the agent can do nothing with this, remove it' : (agentOther ? '; the agent knows what this is and how to use it' : ''));
       parts.push(`
         <g onclick="AssimilisWorld.deleteWire('${jsStr(w.id)}')" data-wire="${w.id}">
           <path class="aw-wire-hit" d="${d}"></path>
@@ -28198,10 +28217,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <span class="o-chip" id="ai-sess-${obj.id}" title="Session ID">${obj.sessionId ? '<span class="o-live"></span>' + escHtml(obj.sessionId.slice(0, 14)) : 'Assimilis Agent'}</span>
         ${modelTag ? `<span class="o-chip" id="ai-model-${obj.id}" title="Active model">${escHtml(modelTag)}</span>` : `<span class="o-chip" id="ai-model-${obj.id}" style="display:none"></span>`}
         ${aiModelButtonHtml(obj)}
+        <button class="o-btn wired-btn" aria-expanded="${!!obj.showWired}" title="What this agent knows about everything wired to it" onclick="AssimilisWorld.toggleWired('${jsStr(obj.id)}')">Wired (${wiredEntries(obj).length})</button>
         <div class="aw-spacer"></div>
         <button class="o-btn" onclick="AssimilisWorld.newAiSession('${jsStr(obj.id)}')" title="Start Fresh Assimilis Chat Session">＋ New Chat</button>
         <button class="o-btn" onclick="AssimilisWorld.openInMainChat('${jsStr(obj.id)}')" title="Open this conversation in main Assimilis Chat">↗ Main Chat</button>
       </div>
+      ${obj.showWired ? `<div class="wired-panel" id="ai-wired-${obj.id}">${wiredPanelHtml(obj)}</div>` : ''}
       <div class="ai-ctx" id="ai-ctx-${obj.id}">${chips}</div>
       <div class="ai-log" id="ai-log-${obj.id}"></div>
       <div class="aw-cmd-files ai-cmd-files hidden" id="ai-files-${obj.id}"></div>
@@ -34498,6 +34519,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     setPortSample(id, value) { const o = getObject(id); if (!o) return; o.sample = String(value || '').slice(0, 20000); saveWorld(); propagateDownstreamFrom(id); },
     setConversationModel(id) { const c = activeConversation(true); c.modelOverride = String(id || ''); saveWorld(); },
+    toggleWired(objId) { const o = getObject(objId); if (!o) return; o.showWired = !o.showWired; refreshObjectBody(objId); },
     setAiModel(objId, id) { const o = getObject(objId); if (!o) return; o.modelOverride = String(id || ''); saveWorld(); },
     togglePinConversation() {
       const c = activeConversation(false);
