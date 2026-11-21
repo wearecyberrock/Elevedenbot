@@ -35,6 +35,9 @@ try {
   });
   await page.goto(BASE + '/world', { waitUntil: 'networkidle' });
   await page.waitForTimeout(1500);
+  const api = (body) => page.evaluate(async (b) => (await fetch('/api/world/autosend', { method: 'POST', headers: { 'Content-Type': 'application/json',
+    'X-Hermes-CSRF-Token': (window.__HERMES_CONFIG__ || {}).csrfToken || '' }, body: JSON.stringify(b) })).json(), body);
+  await api({ op: 'stop_all', on: false });
 
   const ids = await page.evaluate(() => {
     const W = window.AssimilisWorld;
@@ -71,6 +74,9 @@ try {
   const log = await page.evaluate((id) => window.AssimilisWorld.getState().objects.find((o) => o.id === id).commAutoLog || [], ids.inbox);
   check(log.length === 1 && log[0].to === 'Ana' && log[0].text === send.text, 'every Auto send is logged on the inbox');
   check(res.includes('Sent in Auto mode'), 'the agent is told it was sent');
+  check(hub.handoffs.some((h) => h.action === 'resolve') && res.includes('handed back to the hub AI'), 'after the send the chat is handed back, so the hub AI keeps answering when no one is here');
+  const st = await api({ op: 'status', id: ids.inbox });
+  check(st.log.length === 1 && st.log[0].state === 'sent' && st.log[0].to === 'Ana' && st.today === 1, 'the server logs the Auto send and counts it for today');
   const left = await page.evaluate((id) => window.AssimilisWorld.getState().objects.find((o) => o.id === id).commDraft || '', ids.inbox);
   check(left === '', 'the sent text is not left in the reply box to be sent twice');
   if (SHOT) {
@@ -85,6 +91,17 @@ try {
   check(hub.sent.length === 1, 'a chat a teammate has is never taken from them, even in Auto mode');
 
   hub.assignee = '';
+  await api({ op: 'stop_all', on: true });
+  res = await turn(send);
+  check(hub.sent.length === 1 && res.includes('Stop all Auto'), 'Stop all Auto: nothing is sent anywhere');
+  await api({ op: 'stop_all', on: false });
+  await api({ op: 'set_limits', id: ids.inbox, limits: { daily_max: 1 } });
+  res = await turn(send);
+  check(hub.sent.length === 1 && res.includes("Today's Auto limit"), 'the daily limit holds');
+  await api({ op: 'set_limits', id: ids.inbox, limits: { daily_max: 50, blocked: ['+18765550100'] } });
+  res = await turn(send);
+  check(hub.sent.length === 1 && res.includes('do-not-contact'), 'a contact on the do-not-contact list is never messaged');
+  await api({ op: 'set_limits', id: ids.inbox, limits: {} });
   await page.evaluate((id) => window.AssimilisWorld.commAutoSet(id, 'chat', false), ids.inbox);
   await turn(send);
   check(hub.sent.length === 1, 'Auto off again: back to drafts');

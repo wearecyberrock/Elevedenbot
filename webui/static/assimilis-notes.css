@@ -5301,3 +5301,10 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 .comm-autolog { margin: 4px 8px; font-size: 0.92em; }
 .comm-autolog summary { cursor: pointer; color: var(--muted); }
 .comm-autolog > div { padding: 6px 0; border-top: 1px solid var(--line); }
+.comm-autobar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; margin: 4px 8px; }
+.comm-autobar .comm-autolog { margin: 0; }
+.comm-stop.on { border-color: color-mix(in srgb, var(--danger) 60%, transparent); color: var(--text); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.comm-limits summary { cursor: pointer; color: var(--muted); font-size: 0.92em; }
+.comm-limits-form { display: grid; gap: 6px; padding: 8px 0; max-width: 420px; }
+.comm-limits-form label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.comm-limits-form textarea { width: 100%; }

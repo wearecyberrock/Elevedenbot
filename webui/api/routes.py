@@ -18770,6 +18770,13 @@ def handle_post(handler, parsed) -> bool:
         logger.info("update check completed")
         return j(handler, payload)
 
+    if parsed.path == "/api/world/autosend":
+        # Auto mode limits and log, decided by the server for every tab and device: webui/api/world_autosend.py.
+        from api import world_autosend
+
+        payload, status = world_autosend.handle(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/world/bothq":
         # Bot HQ teams, one per instance (the navbar tab, each Bot HQ on a canvas): webui/api/world_bothq.py.
         from api import world_bothq

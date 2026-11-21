@@ -10243,6 +10243,7 @@
       d.status = 'ok';
       d.error = '';
       if (obj.commConv) await commOpen(obj, obj.commConv, true, obj.commConvAccount);
+      commAutoStatus(obj);
     } catch (e) {
       d.status = e.status === 401 || e.status === 404 || e instanceof TypeError ? 'offline' : 'error';
       d.error = e.message || String(e);
@@ -10506,11 +10507,34 @@
     return `<button class="o-btn comm-auto${on ? ' on' : ''}" aria-pressed="${on}" title="${on ? 'Agents send replies in this chat on their own. Press to turn off.' : 'Agents leave drafts in this chat. Press to let them send here.'}"
       onclick="AssimilisWorld.commAutoSet('${jsStr(obj.id)}','chat',${!on})"><i aria-hidden="true"></i>Auto ${on ? 'on' : 'off'}</button>`;
   }
+  // The server keeps the limits and the log (webui/api/world_autosend.py); the inbox shows them.
+  async function commAutoStatus(obj) {
+    try {
+      commData(obj).autosend = await assimilisApi('/api/world/autosend', { op: 'status', id: obj.id });
+      updateCommDom(obj);
+    } catch (_) {}
+  }
   function commAutoLogHtml(obj) {
-    const log = obj.commAutoLog || [];
-    if (!log.length) return '';
-    return `<details class="comm-autolog"><summary>Sent in Auto mode (${log.length})</summary>${log.slice(0, 30).map((e) =>
-      `<div><b>${escHtml(e.to)}</b> <span class="o-muted">${escHtml(new Date(e.at).toLocaleString())} · by ${escHtml(e.by)}</span><br>${escHtml(e.text)}</div>`).join('')}</details>`;
+    const st = commData(obj).autosend;
+    const log = st ? st.log.filter((e) => e.state !== 'claimed') : (obj.commAutoLog || []);
+    const anyAuto = Boolean(obj.commAuto && (obj.commAuto.all || Object.keys(obj.commAuto.chats || {}).length));
+    if (!st && !log.length) return '';
+    const lim = st ? st.limits : null;
+    const stop = st ? `<button class="o-btn comm-stop${st.stopped ? ' on' : ''}" onclick="AssimilisWorld.commAutoStopAll(${!st.stopped})"
+      title="${st.stopped ? 'Every Auto send on this server is stopped. Press to allow them again.' : 'Stop every Auto send on this server, in every inbox, at once.'}">${st.stopped ? 'Auto stopped everywhere · Resume' : 'Stop all Auto'}</button>` : '';
+    const limits = lim ? `<details class="comm-limits"><summary>Auto limits · ${st.today} of ${lim.daily_max} sent today</summary>
+      <form class="comm-limits-form" onsubmit="event.preventDefault();AssimilisWorld.commAutoLimits('${jsStr(obj.id)}', this)">
+        <label>Most Auto replies a day <input class="o-input" type="number" name="daily_max" min="0" max="1000" value="${lim.daily_max}"></label>
+        <label><input type="checkbox" name="hours_on"${lim.hours.on ? ' checked' : ''}> Only in business hours</label>
+        <label>From <input class="o-input" type="time" name="start" value="${escHtml(lim.hours.start)}"> to <input class="o-input" type="time" name="end" value="${escHtml(lim.hours.end)}"></label>
+        <label>New contacts <select class="ppu-select" name="new_contacts"><option value="ask"${lim.new_contacts === 'ask' ? ' selected' : ''}>Ask me first (Auto on for that chat)</option><option value="allow"${lim.new_contacts === 'allow' ? ' selected' : ''}>Allow</option></select></label>
+        <label><input type="checkbox" name="hand_back"${lim.hand_back ? ' checked' : ''}> Give the chat back to the hub AI after each Auto reply</label>
+        <label>Never contact (one name or number per line)<textarea class="o-input" name="blocked" rows="3">${escHtml(lim.blocked.join('\n'))}</textarea></label>
+        <button class="o-btn go" type="submit">Save limits</button>
+      </form></details>` : '';
+    const rows = log.slice(0, 30).map((e) => `<div><b>${escHtml(e.to)}</b> <span class="o-muted">${escHtml(new Date(e.at).toLocaleString())} · by ${escHtml(e.by)}${e.state === 'failed' ? ' · not delivered' : ''}</span><br>${escHtml(e.text)}</div>`).join('');
+    return `<div class="comm-autobar">${anyAuto || (st && st.stopped) ? stop : ''}${limits}
+      ${log.length ? `<details class="comm-autolog"><summary>Sent in Auto mode (${log.length})</summary>${rows}</details>` : ''}</div>`;
   }
 
   function commSetDraft(obj, text) {
@@ -10567,13 +10591,39 @@
       updateCommDom(obj);
       return `${held.assignee_id} (a person) has this chat, so this was saved as a draft. It was NOT sent.`;
     }
-    await commTakeOver(obj, chat, true);                        // the hub's rule: a person (or agent) replies after taking over
-    await commOpen(obj, conv, false, acct);
-    const request = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
-    await acctFetch('wahgwan/handoff-replies', { bot_id: chat.bot_id, conversation_id: conv, request_id: request, text: text.slice(0, 4096) });
+    // The server's limits decide every Auto send (webui/api/world_autosend.py): Stop all, the daily limit, business
+    // hours, new contacts, the do-not-contact list. If it cannot be asked, nothing is sent.
     const prof = chat.profile || {};
-    obj.commAutoLog = [{ at: Date.now(), conv, account: commAcct(obj), to: String(prof.name || chat.address || conv).slice(0, 80),
-      by: who.slice(0, 80), text: text.slice(0, 160) }].concat(obj.commAutoLog || []).slice(0, 100);
+    const to = String(prof.name || chat.address || conv).slice(0, 80);
+    const keep = (why) => { commSetDraft(obj, text); obj.commMsg = why; obj.commMsgOk = false; updateCommDom(obj); return why + ' It was NOT sent.'; };
+    let claim;
+    try {
+      claim = await assimilisApi('/api/world/autosend', { op: 'claim', id: obj.id, conv, to, address: String(chat.address || ''), by: who, text,
+        new_contact: !(chat.messages || []).some((m) => m.origin && m.origin !== 'customer'),
+        chat_on: Boolean(obj.commAuto && obj.commAuto.chats && obj.commAuto.chats[commChatKey(commAcct(obj), conv)]),
+        tz: (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || '' });
+    } catch (e) {
+      return keep('The Auto limits could not be checked on the server, so this was saved as a draft.');
+    }
+    if (!claim || !claim.ok) return keep((claim && claim.reason) || 'Auto mode refused this send. Saved as a draft.');
+    try {
+      await commTakeOver(obj, chat, true);                      // the hub's rule: a person (or agent) replies after taking over
+      await commOpen(obj, conv, false, acct);
+      const request = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
+      await acctFetch('wahgwan/handoff-replies', { bot_id: chat.bot_id, conversation_id: conv, request_id: request, text: text.slice(0, 4096) });
+    } catch (e) {
+      assimilisApi('/api/world/autosend', { op: 'done', claim: claim.claim, ok: false, error: String(e.message || e) }).catch(() => {});
+      throw e;
+    }
+    await assimilisApi('/api/world/autosend', { op: 'done', claim: claim.claim, ok: true }).catch(() => {});
+    // Handed back after the send (default): the hub's own AI keeps answering on the server when this page is closed,
+    // so a chat is never left paused with no one on it.
+    let handedBack = false;
+    if (claim.hand_back !== false) {
+      try { await commTakeOver(obj, commData(obj).chat || chat, false); handedBack = true; } catch (_) {}
+    }
+    obj.commAutoLog = [{ at: Date.now(), conv, account: commAcct(obj), to, by: who.slice(0, 80), text: text.slice(0, 160) }]
+      .concat(obj.commAutoLog || []).slice(0, 100);
     // The same text left in the reply box (an earlier draft) is cleared, so it is never sent twice.
     const box = typeof document !== 'undefined' && document.getElementById('comm-text-' + obj.id);
     if (String(obj.commDraft || '').trim() === text.trim() || (box && box.value.trim() === text.trim())) { obj.commDraft = ''; if (box) box.value = ''; }
@@ -10581,7 +10631,9 @@
     obj.commMsgOk = true;
     await commOpen(obj, conv, false, acct);
     saveWorld();
-    return 'Sent in Auto mode (queued; delivery shows on the message). The chat is now taken over from the hub AI.';
+    commAutoStatus(obj);
+    return 'Sent in Auto mode (queued; delivery shows on the message). '
+      + (handedBack ? 'The chat was handed back to the hub AI, which keeps answering when no one is here.' : 'The chat stays taken over from the hub AI.');
   }
 
   // ==========================================================================
@@ -33736,6 +33788,26 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       saveWorld();
       updateCommDom(o);
       toast(scope === 'all' ? (on ? 'Auto mode on for every chat' : 'Auto mode off: agents leave drafts') : (on ? 'Auto mode on for this chat' : 'Auto mode off for this chat'));
+    },
+    async commAutoStopAll(on) {
+      if (on && !window.confirm('Stop every Auto send on this server, in every inbox? Agents will leave drafts until you resume.')) return;
+      try { await assimilisApi('/api/world/autosend', { op: 'stop_all', on: Boolean(on) }); } catch (e) { toast(e.message || String(e)); return; }
+      state.objects.filter((o) => o.type === 'comms').forEach((o) => commAutoStatus(o));
+      toast(on ? 'Every Auto send is stopped' : 'Auto sends allowed again (each inbox keeps its own Auto switch)');
+    },
+    async commAutoLimits(id, form) {
+      const o = getObject(id); if (!o || !form) return;
+      const f = form.elements;
+      const limits = {
+        daily_max: Number(f.daily_max.value), new_contacts: f.new_contacts.value, hand_back: f.hand_back.checked,
+        hours: { on: f.hours_on.checked, start: f.start.value, end: f.end.value, days: [1, 2, 3, 4, 5, 6, 7] },
+        blocked: String(f.blocked.value || '').split('\n').map((x) => x.trim()).filter(Boolean),
+        tz: (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || ''
+      };
+      const prev = commData(o).autosend && commData(o).autosend.limits;
+      if (prev && prev.hours && Array.isArray(prev.hours.days)) limits.hours.days = prev.hours.days;
+      try { await assimilisApi('/api/world/autosend', { op: 'set_limits', id, limits }); toast('Auto limits saved'); } catch (e) { toast(e.message || String(e)); }
+      commAutoStatus(o);
     },
     async commHunt(id, on) {
       const o = getObject(id); if (!o) return; const chat = commData(o).chat; if (!chat) return;
