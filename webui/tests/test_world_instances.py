@@ -87,3 +87,10 @@ def test_copies_start_fresh():
 def test_each_opencode_lists_only_its_own_sessions():
     assert "const sessions = (rt.sessions || []).filter((x) => own.has(x.id));" in JS
     assert "o.ocSession = sess && sess.id; ocAdopt(o, o.ocSession); saveWorld();" in JS
+
+
+def test_a_deleted_bot_hq_leaves_the_server_and_undo_brings_it_back():
+    delete = JS[JS.index("    deleteObject(objId) {"):JS.index("    deleteWire(wireId) {")]
+    assert "if (obj && obj.type === 'app' && obj.appId === 'all-agents-in-one') {" in delete
+    assert "aaioSync.delete(objId);" in delete                         # undo: the restored one reads the server afresh
+    assert "assimilisApi('/api/world/bothq', { op: 'forget', id: objId })" in delete

@@ -9399,7 +9399,7 @@
       const run = m.runs && m.runs[agent];
       return {
         id: run || ('none:' + m.key), label: m.label, group: typeLabel(m.type) + ' · ' + m.provider,
-        rank: (own(m.type) ? 0 : 100) + order(m.type), sources: (m.sources || []).join(', '),
+        rank: (own(m.type) ? 0 : 100) + order(m.type), sources: (m.sources || []).join(', ') + (m.here === false ? ' · not on this server' : ''),
         disabled: !run, why: run ? '' : sharedModelWhy(agent, m), type: m.type
       };
     });
@@ -34785,6 +34785,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const obj = getObject(objId);
       if (obj) pushHistorySnapshot('Delete ' + obj.title);
       stopAiBrainStream(objId);
+      // A deleted Bot HQ's team leaves the server too. Undo brings the object back with its copy of the team, and
+      // the next draw saves it again (its sync state is forgotten here, so it reads the server afresh).
+      if (obj && obj.type === 'app' && obj.appId === 'all-agents-in-one') {
+        aaioSync.delete(objId);
+        assimilisApi('/api/world/bothq', { op: 'forget', id: objId }).catch(() => {});
+      }
       state.objects = state.objects.filter((o) => o.id !== objId);
       state.wires = state.wires.filter((w) => w.from !== objId && w.to !== objId);
       if (selectedObjId === objId) selectedObjId = null;

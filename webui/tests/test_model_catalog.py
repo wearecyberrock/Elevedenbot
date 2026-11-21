@@ -104,3 +104,7 @@ def test_every_picker_uses_the_shared_list():
     assert "else if (aiObj.modelOverride) startBody.model = aiObj.modelOverride;" in JS   # a Brain's pick is used
     # Picking an Assimilis model in OpenCode shares that key with OpenCode first (server to server).
     assert "!connected.has(v) ? API.ocShareKeys(obj.id) : Promise.resolve()" in JS
+
+
+def test_a_studio_model_not_on_this_server_says_so():
+    assert "(m.here === false ? ' · not on this server' : '')" in JS
