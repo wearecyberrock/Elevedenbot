@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
@@ -12,22 +12,22 @@
     })();
   </script>
   <title>OpenSEO — Technical Audit, Page Analyser, Lighthouse &amp; AI Visibility</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.75">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.75">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.50.15">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.50.15">
   <script>
     (function(){
       try {
-        var t = (localStorage.getItem('openseo-theme') || localStorage.getItem('hermes-theme') || 'light').toLowerCase();
+        var t = (localStorage.getItem('hermes-theme') || localStorage.getItem('openseo-theme') || 'dark').toLowerCase();
         var effT = t === 'system' ? (window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t;
-        document.documentElement.dataset.theme = effT === 'dark' ? 'dark' : 'light';
+        document.documentElement.dataset.theme = effT === 'light' ? 'light' : 'dark';
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="vendor/openseo/openseo.css?v=0.50.13">
+  <link rel="stylesheet" href="vendor/openseo/openseo.css?v=0.50.15">
 </head>
 <body>
   <div id="root"></div>
-  <script src="vendor/openseo/openseo.js?v=0.50.13"></script>
-  <script src="openseo-app.js?v=0.50.13"></script>
+  <script src="vendor/openseo/openseo.js?v=0.50.15"></script>
+  <script src="openseo-app.js?v=0.50.15"></script>
 </body>
 </html>

@@ -30326,7 +30326,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     setTimeout(() => el.remove(), 2600);
   }
 
-  function applyThemeAndSkin(theme, skin) {
+  function applyThemeAndSkin(theme, skin, fromShell) {
     try {
       if (theme) localStorage.setItem('hermes-theme', theme);
       if (skin) localStorage.setItem('hermes-skin', skin);
@@ -30338,8 +30338,67 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (s && s !== 'default') document.documentElement.dataset.skin = s;
       else delete document.documentElement.dataset.skin;
       if (document.documentElement.dataset.depthNow) moodSync(document.documentElement.dataset.depthNow);
+      if (theme && !fromShell && window.parent && window.parent !== window) {
+        window.parent.postMessage({ assimilisShell: 'theme', theme: effT === 'light' ? 'light' : 'dark' }, window.location.origin);
+      }
     } catch (_) {}
   }
+
+  // Unified one-app bridge: keep theme synced with the top shell bar and route in-canvas app links to shell tabs
+  // instead of spawning disconnected browser tabs (Ctrl/Cmd/Shift-click still opens a new window if desired).
+  function shellTabForHref(rawHref) {
+    if (!rawHref) return '';
+    let u;
+    try { u = new URL(rawHref, window.location.href); } catch (_) { return ''; }
+    if (u.hostname !== window.location.hostname) return '';
+    if (u.port === '8443') return 'opencode';
+    if (u.port === '8444') return u.pathname.startsWith('/app/hr') ? 'hrms' : 'erp';
+    if (u.port === '8445') return 'chatwoot';
+    if (u.port === '8446') return 'superset';
+    const p = u.pathname.replace(/\/+$/, '') || '/';
+    if (p === '/design' || p.startsWith('/design/')) return 'opendesign';
+    if (p === '/higgsfield' || p.startsWith('/higgsfield/')) return 'higgsfield';
+    if (p === '/openproject' || p.startsWith('/openproject/')) return 'projects';
+    if (p === '/assimilis/quantgent' || p.startsWith('/assimilis/quantgent/')) return 'quantgent';
+    const tail = p.replace(/^\/assimilis/, '') || '/';
+    const map = {
+      '/bothq': 'bothq', '/bothq.html': 'bothq',
+      '/chatwoot': 'chatwoot', '/chatwoot.html': 'chatwoot',
+      '/superset': 'superset', '/superset.html': 'superset',
+      '/erp': 'erp', '/erp.html': 'erp',
+      '/hrms': 'hrms', '/hrms.html': 'hrms',
+      '/projects': 'projects', '/projects.html': 'projects',
+      '/openseo': 'openseo', '/openseo.html': 'openseo',
+      '/book-to-skill': 'booktoskill', '/book-to-skill.html': 'booktoskill',
+    };
+    return map[tail] || '';
+  }
+  function openShellTabOrWindow(tabId, fallbackUrl) {
+    try {
+      if (tabId && window.parent && window.parent !== window) {
+        window.parent.postMessage({ assimilisShell: 'open', tab: tabId }, window.location.origin);
+        return true;
+      }
+    } catch (_) {}
+    if (fallbackUrl) window.open(fallbackUrl, '_blank', 'noopener');
+    return false;
+  }
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    if (e.data && e.data.assimilisShell === 'theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      applyThemeAndSkin(e.data.theme, null, true);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (!window.parent || window.parent === window) return;
+    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || a.hasAttribute('download')) return;
+    const tabId = shellTabForHref(a.getAttribute('href'));
+    if (!tabId) return;
+    e.preventDefault();
+    openShellTabOrWindow(tabId, a.href);
+  });
 
   // Keyboard (DAOP 8.4): Enter or Space on a control that isn't a real button (role="button", such as the sidebar's
   // rows and the zoom label) does what a click does.
@@ -34906,7 +34965,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     ocToggleModels(objId) { const o = getObject(objId); if (!o) return; const rt = ocRt(o); rt.showModels = !rt.showModels; if (rt.showModels) ocAssimilisModel(o, false).then(() => ocRender(o)); ocRender(o); },
     // OpenCode's own full web app runs on port 8443 of this server, behind the owner sign-in (no DNS).
-    ocOpenFull() { window.open('https://' + location.hostname + ':8443/', '_blank', 'noopener'); },
+    ocOpenFull() { openShellTabOrWindow('opencode', 'https://' + location.hostname + ':8443/'); },
     async ocShareKeys(objId) {
       const o = getObject(objId); if (!o) return;
       const rt = ocRt(o);
@@ -35396,7 +35455,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       rt.accountMenuOpen = false;
       aaioBroadcastState(o);
       try {
-        window.open(aaioFullGuiUrl(o.id), '_blank', 'noopener');
+        openShellTabOrWindow('bothq', aaioFullGuiUrl(o.id));
       } catch (_) {}
       aaioRender(o);
     },

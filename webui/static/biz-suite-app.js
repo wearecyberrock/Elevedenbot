@@ -13,6 +13,14 @@
   const params = new URLSearchParams(location.search || '');
   const OBJ_ID = params.get('obj') || '';
   const EMBED = params.get('embed') === '1';
+  const IN_SHELL = (function () { try { return window.self !== window.top; } catch (_) { return true; } })();
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    if (e.data && e.data.assimilisShell === 'theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      document.documentElement.dataset.theme = e.data.theme;
+      try { render(); } catch (_) {}
+    }
+  });
 
   const chan = typeof BroadcastChannel === 'function'
     ? (() => { try { return new BroadcastChannel('assimilis-biz-suite'); } catch (_) { return null; } })()
@@ -593,8 +601,8 @@
         <div class="bz-spacer"></div>
         ${upHref ? `<a class="bz-btn go" href="${esc(upHref)}" target="_blank" rel="noopener">Open Live Upstream Container ↗</a>` : ''}
         <button class="bz-btn" data-act="sync-up">↻ Sync State</button>
-        <button class="bz-btn" data-act="theme">Theme</button>
-        <a class="bz-btn" href="./notes.html" onclick="if(window.parent!==window){window.parent.postMessage({assimilisShell:'open',tab:'canvas'},location.origin);return false;}">← Assimilis World</a>
+        <button class="bz-btn" data-act="theme">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
+        ${IN_SHELL ? '' : '<a class="bz-btn" href="../">← Assimilis</a>'}
       </header>`}
       <div class="bz-shell">
         <aside class="bz-nav">
@@ -614,6 +622,10 @@
       const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = next;
       try { localStorage.setItem('hermes-theme', next); } catch (_) {}
+      if (IN_SHELL) {
+        try { window.parent.postMessage({ assimilisShell: 'theme', theme: next }, window.location.origin); } catch (_) {}
+      }
+      render();
       return;
     }
     if (op === 'sync-up') {

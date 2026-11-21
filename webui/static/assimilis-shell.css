@@ -16,15 +16,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .as-bar {
   position: fixed;
   inset: 0 0 auto 0;
-  height: 40px;
+  height: 42px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  padding-left: max(8px, env(safe-area-inset-left));
-  padding-right: max(8px, env(safe-area-inset-right));
-  background: var(--as-panel);
+  gap: 6px;
+  padding: 0 10px;
+  padding-left: max(10px, env(safe-area-inset-left));
+  padding-right: max(10px, env(safe-area-inset-right));
+  background: color-mix(in srgb, var(--as-panel) 94%, var(--as-bg));
   border-bottom: 1px solid var(--as-line);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--as-accent) 10%, transparent);
   z-index: 10;
 }
 .as-logo {
@@ -32,8 +33,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: inline-flex; align-items: center; justify-content: center;
   width: 30px; height: 30px;
   border-radius: 8px;
+  transition: background 140ms ease, transform 140ms ease;
 }
-.as-logo:hover { background: var(--as-hover); }
+.as-logo:hover { background: var(--as-hover); transform: translateY(-0.5px); }
 .as-logo:focus-visible { outline: 2px solid var(--as-accent-text); outline-offset: 1px; }
 
 /* The tabs scroll sideways when they do not fit (phones); the scrollbar stays out of sight. */
@@ -42,7 +44,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -67,33 +69,139 @@ button { font: inherit; color: inherit; cursor: pointer; }
   color: var(--as-muted);
   font-weight: 500;
   white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
-.as-tab svg { flex: 0 0 auto; opacity: 0.85; }
+.as-tab svg { flex: 0 0 auto; opacity: 0.82; transition: opacity 140ms ease, color 140ms ease; }
 .as-tab:hover { background: var(--as-hover); color: var(--as-text); }
+.as-tab:hover svg { opacity: 1; }
 .as-tab:focus-visible { outline: 2px solid var(--as-accent-text); outline-offset: 1px; }
 .as-tab[aria-selected="true"] {
   color: var(--as-text);
   background: color-mix(in srgb, var(--as-accent) 16%, transparent);
-  border-color: color-mix(in srgb, var(--as-accent) 50%, transparent);
+  border-color: color-mix(in srgb, var(--as-accent) 48%, transparent);
+  box-shadow: inset 0 -2px 0 var(--as-accent);
 }
 .as-tab[aria-selected="true"] svg { color: var(--as-accent-text); opacity: 1; }
-.as-sep { flex: 0 0 1px; width: 1px; height: 18px; margin: 0 6px; background: var(--as-line); }
+.as-sep { flex: 0 0 1px; width: 1px; height: 18px; margin: 0 5px; background: var(--as-line); }
 
+.as-tools {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 6px;
+  border-left: 1px solid var(--as-line);
+}
+.as-tool,
 .as-pop {
   flex: 0 0 auto;
-  width: 30px; height: 30px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 8px;
+  min-width: 30px; height: 30px;
+  padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border: 1px solid transparent; border-radius: 8px;
   background: transparent;
   color: var(--as-muted);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
+.as-tool:hover,
 .as-pop:hover { background: var(--as-hover); color: var(--as-text); }
+.as-tool:focus-visible,
 .as-pop:focus-visible { outline: 2px solid var(--as-accent-text); outline-offset: 1px; }
+.as-tool-cmd {
+  padding: 0 8px;
+  border-color: color-mix(in srgb, var(--as-line) 85%, transparent);
+  background: color-mix(in srgb, var(--as-bg) 55%, transparent);
+}
+.as-tool-cmd:hover { border-color: color-mix(in srgb, var(--as-accent) 45%, transparent); }
+.as-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--as-line);
+  color: var(--as-muted);
+  background: color-mix(in srgb, var(--as-panel) 80%, var(--as-bg));
+}
 
-.as-stage { position: fixed; inset: 40px 0 0 0; }
-.as-pane { position: absolute; inset: 0; }
+.as-stage { position: fixed; inset: 42px 0 0 0; }
+.as-pane { position: absolute; inset: 0; background: var(--as-bg); }
 .as-pane[hidden] { display: none; }
 .as-pane iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--as-bg); }
+
+/* Smooth per-tab loading veil with the brand eye indicator. */
+.as-loading {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: var(--as-bg);
+  color: var(--as-muted);
+  font-size: 12.5px;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 220ms ease;
+}
+.as-loading.is-done { opacity: 0; }
+.as-loading img { width: 36px; height: 36px; image-rendering: pixelated; }
+
+/* Unified Quick Switcher / Command Palette (Ctrl+K / Cmd+K). */
+.as-palette {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 72px 16px 16px;
+  background: rgba(8, 11, 18, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.as-palette[hidden] { display: none; }
+.as-palette-card {
+  width: min(520px, 100%);
+  max-height: min(480px, calc(100vh - 110px));
+  display: flex; flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--as-accent) 35%, var(--as-line));
+  border-radius: 14px;
+  background: var(--as-panel);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+  overflow: hidden;
+}
+.as-palette-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--as-line);
+  color: var(--as-muted);
+}
+.as-palette-input {
+  flex: 1 1 auto; min-width: 0;
+  border: 0; outline: 0;
+  background: transparent;
+  color: var(--as-text);
+  font: inherit; font-size: 14px;
+}
+.as-palette-input::placeholder { color: var(--as-muted); }
+.as-palette-list {
+  overflow-y: auto;
+  padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.as-palette-item {
+  width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--as-text);
+  text-align: left;
+  transition: background 110ms ease, border-color 110ms ease;
+}
+.as-palette-item:hover,
+.as-palette-item[aria-selected="true"] {
+  background: color-mix(in srgb, var(--as-accent) 15%, transparent);
+  border-color: color-mix(in srgb, var(--as-accent) 42%, transparent);
+}
+.as-palette-item svg { flex: 0 0 auto; color: var(--as-accent-text); }
+.as-palette-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--as-muted); font-size: 11px; }
+.as-palette-live { width: 6px; height: 6px; border-radius: 50%; background: var(--as-accent-text); }
+.as-palette-empty { padding: 18px 12px; text-align: center; color: var(--as-muted); font-size: 12.5px; }
 
 /* A tab that cannot be shown here: not running on this server, or its page refuses to be framed. */
 .as-note {
@@ -127,6 +235,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 640px) {
   .as-tab { padding: 0 9px; }
   .as-tab svg { display: none; }
+  .as-tool-cmd .as-kbd { display: none; }
+  .as-tools { padding-left: 4px; }
 }
 
 /* Status dots: working (green) and needs you (magenta, the brand eye). Notices from tabs. */

@@ -25,6 +25,7 @@
   const params = new URLSearchParams(location.search);
   const OBJ_ID = params.get('obj') || '';
   const EMBED = params.get('embed') === '1';
+  const IN_SHELL = (function () { try { return window.self !== window.top; } catch (_) { return true; } })();
 
   const state = {
     view: 'audit',       // 'audit' | 'page' | 'speed' | 'visibility' | 'tools'
@@ -177,7 +178,7 @@
 
   function loadInitialState() {
     try {
-      state.theme = (localStorage.getItem(THEME_KEY) || localStorage.getItem('hermes-theme') || 'light').toLowerCase();
+      state.theme = (localStorage.getItem('hermes-theme') || localStorage.getItem(THEME_KEY) || 'dark').toLowerCase();
     } catch (_) {}
     const bridge = getHostBridge();
     if (bridge && OBJ_ID) {
@@ -249,15 +250,24 @@
     return state.runs.find((r) => r.id === state.runId && r.kind === k) || state.runs.find((r) => r.kind === k) || null;
   }
 
-  function setTheme(next) {
+  function setTheme(next, fromShell) {
     state.theme = next;
-    try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
     const eff = next === 'system'
       ? (window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')
-      : (next === 'dark' ? 'dark' : 'light');
+      : (next === 'light' ? 'light' : 'dark');
+    try { localStorage.setItem(THEME_KEY, next); localStorage.setItem('hermes-theme', eff); } catch (_) {}
     document.documentElement.dataset.theme = eff;
+    if (!fromShell && IN_SHELL) {
+      try { window.parent.postMessage({ assimilisShell: 'theme', theme: eff }, window.location.origin); } catch (_) {}
+    }
     render();
   }
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    if (e.data && e.data.assimilisShell === 'theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      setTheme(e.data.theme, true);
+    }
+  });
 
   async function loadHistory(force) {
     if (!force && state.runs.length) return;
@@ -1084,7 +1094,7 @@
             ${[['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['system', 'monitor', 'System']].map(([id, ic, lbl]) =>
               `<button type="button" class="oseo-seg-btn${state.theme === id ? ' is-active' : ''}" title="${lbl}" data-act="theme" data-val="${id}">${icon(ic, 'oseo-ic oseo-ic--sm')}</button>`).join('')}
           </div>
-          ${!EMBED ? `<a class="oseo-btn oseo-btn--sm" href="${esc(apiPrefix() + 'static/notes.html')}" style="width:100%">Back to Assimilis Canvas</a>` : ''}
+          ${!EMBED && !IN_SHELL ? `<a class="oseo-btn oseo-btn--sm" href="${esc(apiPrefix())}" style="width:100%">← Assimilis</a>` : ''}
         </div>
       </aside>
       <main class="oseo-main"><div class="oseo-container">${mainHtml}</div></main>

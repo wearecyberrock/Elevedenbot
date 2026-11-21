@@ -9,6 +9,7 @@
   var params = new URLSearchParams(location.search);
   var objId = params.get('obj') || '';
   var isEmbed = params.get('embed') === '1';
+  var inShell = (function () { try { return window.self !== window.top; } catch (_) { return true; } })();
   var chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('assimilis-superset') : null;
 
   var state = {
@@ -77,13 +78,22 @@
     return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   }
 
-  function setTheme(next) {
-    var mode = next === 'dark' ? 'dark' : 'light';
+  function setTheme(next, fromShell) {
+    var mode = next === 'light' ? 'light' : 'dark';
     document.documentElement.dataset.theme = mode;
     document.documentElement.classList.toggle('dark', mode === 'dark');
-    try { localStorage.setItem('superset-theme', mode); } catch (e) {}
+    try { localStorage.setItem('superset-theme', mode); localStorage.setItem('hermes-theme', mode); } catch (e) {}
+    if (!fromShell && inShell) {
+      try { window.parent.postMessage({ assimilisShell: 'theme', theme: mode }, window.location.origin); } catch (e) {}
+    }
     render();
   }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== window.location.origin) return;
+    if (e.data && e.data.assimilisShell === 'theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      setTheme(e.data.theme, true);
+    }
+  });
 
   function notifyCanvas(patch) {
     try {
@@ -578,7 +588,7 @@
         '<div style="display:flex;align-items:center;gap:8px">' +
           (state.toast ? '<span class="superset-tag superset-tag--success">' + esc(state.toast) + '</span>' : '') +
           '<button type="button" class="superset-btn" id="spThemeBtn">' + (theme === 'dark' ? '☀ Light' : '☾ Dark') + '</button>' +
-          (!isEmbed ? '<a class="superset-btn" href="./notes">← Canvas</a>' : '') +
+          (!isEmbed && !inShell ? '<a class="superset-btn" href="../">← Assimilis</a>' : '') +
         '</div>' +
       '</header>' +
       bodyHtml +
