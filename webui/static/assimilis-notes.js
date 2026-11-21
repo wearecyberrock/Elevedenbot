@@ -28729,6 +28729,72 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   // ---- 8.2 Note Object (Book > Section > Page + Per-Page Paper Setup) ----
+  // Pictures, videos and sounds in a note (owner, 2026-11-21: "the note can't handle images, video, audio being
+  // pasted"). Pasted, dropped or picked files go to the vault's attachment folder (api/world_vault.attach, where
+  // Obsidian keeps pasted files too), not into the note as raw data, and play from there; everything fits the page.
+  const NOTE_MEDIA_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|mp4|webm|mov|m4v|ogv|mp3|m4a|wav|ogg|oga|opus|flac|aac)$/i;
+  function noteMediaKind(f) {
+    const t = String((f && f.type) || '');
+    if (/^(image|video|audio)\//.test(t) && t !== 'image/svg+xml') return t.split('/')[0];
+    const m = NOTE_MEDIA_EXT.exec(String((f && f.name) || ''));
+    if (!m) return '';
+    return /png|jpe?g|gif|webp|avif|bmp/i.test(m[1]) ? 'image' : /mp3|m4a|wav|ogg|oga|opus|flac|aac/i.test(m[1]) ? 'audio' : 'video';
+  }
+  function noteMediaName(f, kind) {
+    const name = String(f.name || '');
+    if (NOTE_MEDIA_EXT.test(name)) return name;
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm',
+      'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm', 'audio/mp4': 'm4a' }[f.type] || { image: 'png', video: 'mp4', audio: 'mp3' }[kind];
+    return 'pasted.' + ext;
+  }
+  function noteMediaElement(kind, url, name) {
+    const el = document.createElement(kind === 'image' ? 'img' : kind);
+    el.className = 'note-media';
+    el.setAttribute('src', url);
+    if (kind === 'image') { el.setAttribute('alt', name); el.setAttribute('loading', 'lazy'); }
+    else { el.setAttribute('controls', ''); el.setAttribute('preload', 'metadata'); el.setAttribute('title', name); }
+    return el;
+  }
+  async function noteUploadMedia(file, name) {
+    const headers = { 'Content-Type': 'application/octet-stream' };
+    const csrf = await ensureCsrfToken(false).catch(() => '');
+    if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
+    const res = await fetch(apiRoot() + 'api/world/vault/attach?name=' + encodeURIComponent(name), { method: 'POST', credentials: 'include', headers, body: file });
+    let d = null;
+    try { d = await res.json(); } catch (_) {}
+    if (!res.ok || !d || !d.path) throw new Error((d && d.error) || ('Upload failed (HTTP ' + res.status + ')'));
+    return apiRoot() + 'api/world/vault/file?path=' + encodeURIComponent(d.path);
+  }
+  async function noteInsertMedia(objId, editor, files, range) {
+    const list = Array.from(files || []).map((f) => [f, noteMediaKind(f)]).filter(([, k]) => k);
+    if (!list.length || !editor) return false;
+    if (!range) {
+      const sel = window.getSelection();
+      range = sel && sel.rangeCount && editor.contains(sel.getRangeAt(0).startContainer) ? sel.getRangeAt(0) : null;
+    }
+    if (!range) { range = document.createRange(); range.selectNodeContents(editor); range.collapse(false); }
+    for (const [f, kind] of list) {
+      const name = noteMediaName(f, kind);
+      const hold = document.createElement('span');
+      hold.className = 'note-media-uploading';
+      hold.setAttribute('contenteditable', 'false');
+      hold.textContent = 'Adding ' + name + '…';
+      range.insertNode(hold);
+      range.setStartAfter(hold); range.collapse(true);
+      try {
+        const url = await noteUploadMedia(f, name);
+        const el = noteMediaElement(kind, url, f.name || name);
+        hold.replaceWith(el);
+        if (!el.nextSibling) el.after(document.createElement('br'));
+      } catch (e) {
+        hold.remove();
+        toast((f.name || 'That file') + ': ' + (e.message || String(e)));
+      }
+      AssimilisWorld.onNoteInput(objId, editor);
+    }
+    return true;
+  }
+
   function buildNoteBodyHtml(obj) {
     const isMax = obj.id === maximizedObjId;
     const active = getNoteActivePage(obj);
@@ -28773,6 +28839,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('italic')" title="Italic"><i>I</i></button>
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('underline')" title="Underline"><u>U</u></button>
         <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.fmtNote('insertUnorderedList')" title="Bullet List">• List</button>
+        <button class="o-btn" onmousedown="event.preventDefault();AssimilisWorld.notePickMedia('${jsStr(obj.id)}')" title="Insert a picture, video or sound (or paste or drop one onto the page)">${svgIcon('image', 13)}Media</button>
         <button class="o-btn ${obj.showSetup ? 'on' : ''}" onclick="AssimilisWorld.toggleNoteSetup('${jsStr(obj.id)}')" title="Page size and surface">${escHtml(setup.size.toUpperCase())}</button>
       </div>
       ${obj.showSetup ? `
@@ -28797,7 +28864,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="note-paper surface-${escHtml(setup.surface)}"
                style="width:${rawW}px;min-height:${rawH}px;padding:${Number(setup.margin) || 36}px;transform:${paperTransform};">
             <div class="note-editor" contenteditable="true" data-placeholder="Start writing on ${escHtml(spec.label)}…"
-                 oninput="AssimilisWorld.onNoteInput('${jsStr(obj.id)}', this)">${page.content || ''}</div>
+                 oninput="AssimilisWorld.onNoteInput('${jsStr(obj.id)}', this)"
+                 onpaste="AssimilisWorld.notePaste('${jsStr(obj.id)}', event)"
+                 ondragover="AssimilisWorld.noteDragOver(event)"
+                 ondrop="AssimilisWorld.noteDrop('${jsStr(obj.id)}', event)">${page.content || ''}</div>
           </div>
         </div>
       </div>
@@ -36096,6 +36166,38 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     // ---- Note methods ----
     fmtNote(cmd, val) {
       document.execCommand(cmd, false, val || null);
+    },
+    notePaste(objId, e) {
+      const files = e.clipboardData && e.clipboardData.files ? Array.from(e.clipboardData.files) : [];
+      if (!files.some((f) => noteMediaKind(f))) return;          // text and HTML paste as before
+      e.preventDefault();
+      noteInsertMedia(objId, e.currentTarget, files);
+    },
+    noteDragOver(e) {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
+    },
+    noteDrop(objId, e) {
+      const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+      if (!files.some((f) => noteMediaKind(f))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      let range = null;
+      if (document.caretRangeFromPoint) range = document.caretRangeFromPoint(e.clientX, e.clientY);
+      else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(e.clientX, e.clientY); if (p) { range = document.createRange(); range.setStart(p.offsetNode, p.offset); } }
+      if (range && !e.currentTarget.contains(range.startContainer)) range = null;
+      noteInsertMedia(objId, e.currentTarget, files, range);
+    },
+    notePickMedia(objId) {
+      const editor = document.querySelector('#body-' + objId + ' .note-editor');
+      if (!editor) return;
+      const sel = window.getSelection();
+      const range = sel && sel.rangeCount && editor.contains(sel.getRangeAt(0).startContainer) ? sel.getRangeAt(0).cloneRange() : null;
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.accept = 'image/*,video/*,audio/*';
+      input.onchange = () => noteInsertMedia(objId, editor, input.files, range);
+      input.click();
     },
     onNoteInput(objId, editorEl) {
       const obj = getObject(objId);

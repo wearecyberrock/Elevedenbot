@@ -287,19 +287,80 @@ def search(q, limit=MAX_HITS) -> dict:
     return {"hits": hits[:max(1, min(int(limit or MAX_HITS), MAX_HITS))]}
 
 
-def file_bytes(path) -> tuple[bytes, str]:
-    """An attachment (an image pasted into a note) for the page to show."""
+MEDIA_TYPES = {
+    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp",
+    "avif": "image/avif", "bmp": "image/bmp", "svg": "image/svg+xml",
+    "mp4": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "m4v": "video/mp4", "ogv": "video/ogg",
+    "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "ogg": "audio/ogg", "oga": "audio/ogg",
+    "opus": "audio/ogg", "flac": "audio/flac", "aac": "audio/aac", "pdf": "application/pdf",
+}
+MAX_ATTACH = 45 * 1024 * 1024    # one pasted or dropped file (the site's nginx takes 50 MB per request)
+MAX_SERVE = 200 * 1024 * 1024    # a file in the vault served to the page (video plays in ranges)
+
+
+def file_path(path) -> tuple[Path, str, int]:
+    """An attachment (a picture, video or sound in a note) for the page: (path, type, size)."""
     base, _ = root()
     rel = _rel(path)
     full = _resolve(base, rel)
     if not full.is_file() or full.is_symlink():
         raise FileNotFoundError(rel)
-    if full.stat().st_size > MAX_FILE:
+    size = full.stat().st_size
+    if size > MAX_SERVE:
         raise VaultError("That file is too large")
-    ctype = mimetypes.guess_type(full.name)[0] or "application/octet-stream"
-    if not (ctype.startswith("image/") or ctype in ("application/pdf", "text/plain", "text/markdown")):
-        ctype = "application/octet-stream"
+    ext = full.suffix.lower().lstrip(".")
+    ctype = MEDIA_TYPES.get(ext) or mimetypes.guess_type(full.name)[0] or "application/octet-stream"
+    if ctype == "image/svg+xml" or not (ctype.split("/")[0] in ("image", "video", "audio")
+                                         or ctype in ("application/pdf", "text/plain", "text/markdown")):
+        ctype = "application/octet-stream"          # an SVG can carry script: it downloads, never renders here
+    return full, ctype, size
+
+
+def file_bytes(path) -> tuple[bytes, str]:
+    full, ctype, size = file_path(path)
+    if size > MAX_FILE:
+        raise VaultError("That file is too large")
     return full.read_bytes(), ctype
+
+
+def _attachment_folder(base: Path) -> str:
+    """Where Obsidian puts pasted files in this vault (.obsidian/app.json), so both find them."""
+    try:
+        cfg = json.loads((base / ".obsidian" / "app.json").read_text(encoding="utf-8-sig"))
+        folder = str(cfg.get("attachmentFolderPath") or "").strip().strip("/")
+        if folder and not folder.startswith(".") and _rel(folder):
+            return folder
+    except (OSError, ValueError, VaultError):
+        pass
+    return "attachments"
+
+
+def attach(name, data: bytes) -> dict:
+    """Keep a pasted or dropped picture, video or sound in the vault's attachment folder, named as Obsidian names
+    pasted files ("Pasted image 20261121153000.png"), and say where it is."""
+    if not isinstance(data, (bytes, bytearray)) or not data:
+        raise VaultError("The file is empty")
+    if len(data) > MAX_ATTACH:
+        raise VaultError("That file is over 45 MB")
+    ext = Path(str(name or "")).suffix.lower().lstrip(".")
+    kind = MEDIA_TYPES.get(ext, "").split("/")[0]
+    if kind not in ("image", "video", "audio") or ext == "svg":
+        raise VaultError("Only pictures, videos and sounds can go into a note")
+    base, _ = root()
+    folder = _attachment_folder(base)
+    word = {"image": "image", "video": "video", "audio": "audio"}[kind]
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    with _LOCK:
+        (base / folder).mkdir(parents=True, exist_ok=True)
+        for n in range(1000):
+            rel = f"{folder}/Pasted {word} {stamp}{'-' + str(n) if n else ''}.{ext}"
+            full = _resolve(base, rel)
+            if not full.exists():
+                break
+        tmp = full.with_name("." + full.name + ".tmp")
+        tmp.write_bytes(bytes(data))
+        os.replace(tmp, full)
+    return {"path": rel, "kind": kind, "type": MEDIA_TYPES[ext], "size": len(data)}
 
 
 # ---- Coordination: Angel's board, through Angel's own code -------------------------------------------------------

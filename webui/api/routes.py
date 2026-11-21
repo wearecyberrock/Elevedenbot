@@ -15559,10 +15559,34 @@ def _real_app_up(app: str) -> bool:
     return True
 
 
+_OC_KEYS_SHARED_AT = [0.0]
+
+
+def _share_keys_with_opencode_soon() -> None:
+    """Every agent sees every model (DAOP2 step 3), in OpenCode's own GUI too: while OpenCode runs, it is given the
+    provider keys Assimilis has, so its own model picker lists those providers (grouped by provider, as OpenCode
+    does). At most every 10 minutes, in the background; keys added later in Settings reach it the same way."""
+    import threading
+    import time as _time
+    if _time.time() - _OC_KEYS_SHARED_AT[0] < 600:
+        return
+    _OC_KEYS_SHARED_AT[0] = _time.time()
+
+    def run():
+        try:
+            from api import opencode_proxy
+            opencode_proxy.share_keys()
+        except Exception:
+            _OC_KEYS_SHARED_AT[0] = 0.0                    # try again on the next check
+    threading.Thread(target=run, name="opencode-share-keys", daemon=True).start()
+
+
 def _real_apps_status(handler) -> dict:
     urls = _real_app_urls(handler)
     out = {app: {"url": urls[app], "up": bool(urls[app]) and _real_app_up(app)} for app in REAL_APP_PORTS}
     out["openproject"] = {"url": "/openproject/", "up": _real_app_up("openproject")}
+    if out.get("opencode", {}).get("up"):
+        _share_keys_with_opencode_soon()
     return out
 
 
@@ -17189,19 +17213,47 @@ def handle_get(handler, parsed) -> bool:
         from api import world_vault
         name = parse_qs(parsed.query or "").get("path", [""])[0]
         try:
-            data, ctype = world_vault.file_bytes(name)
+            full, ctype, size = world_vault.file_path(name)
         except FileNotFoundError:
             return j(handler, {"error": "No such file"}, status=404)
         except world_vault.VaultError as exc:
             return j(handler, {"error": str(exc)}, status=400)
-        handler.send_response(200)
+        # Video and sound play in ranges (seeking, and starting before the whole file arrives).
+        start, end, status = 0, size - 1, 200
+        rng = re.match(r"^bytes=(\d*)-(\d*)$", (handler.headers.get("Range") or "").strip())
+        if rng and size and (rng.group(1) or rng.group(2)):
+            if rng.group(1):
+                start = int(rng.group(1))
+                end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+            else:
+                start = max(0, size - int(rng.group(2)))
+            if start > end or start >= size:
+                handler.send_response(416)
+                handler.send_header("Content-Range", f"bytes */{size}")
+                handler.send_header("Content-Length", "0")
+                handler.end_headers()
+                return True
+            status = 206
+        length = end - start + 1 if size else 0
+        handler.send_response(status)
         handler.send_header("Content-Type", ctype)
-        handler.send_header("Content-Length", str(len(data)))
-        handler.send_header("Cache-Control", "private, max-age=60")
+        handler.send_header("Content-Length", str(length))
+        handler.send_header("Accept-Ranges", "bytes")
+        if status == 206:
+            handler.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        handler.send_header("Cache-Control", "private, max-age=3600")
         handler.send_header("X-Content-Type-Options", "nosniff")
-        handler.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
+        handler.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox")
         handler.end_headers()
-        handler.wfile.write(data)
+        with open(full, "rb") as fh:
+            fh.seek(start)
+            left = length
+            while left > 0:
+                chunk = fh.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                handler.wfile.write(chunk)
+                left -= len(chunk)
         return True
     if parsed.path == "/api/world/real-apps":
         # Which real apps (their actual GUI) are installed and answering, and where (Actual GUI rule, 2026-11-21).
@@ -18746,6 +18798,22 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/transcribe":
         return handle_transcribe(handler)
+
+    if parsed.path == "/api/world/vault/attach":
+        # A picture, video or sound pasted or dropped into a note (raw bytes; webui/api/world_vault.py).
+        from api import world_vault
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n <= 0 or n > world_vault.MAX_ATTACH:
+            handler.close_connection = True
+            return j(handler, {"error": "That file is over 45 MB" if n > 0 else "The file is empty"}, status=413)
+        raw = handler.rfile.read(n)
+        try:
+            return j(handler, world_vault.attach((parse_qs(parsed.query).get("name") or [""])[0], raw))
+        except world_vault.VaultError as e:
+            return j(handler, {"error": str(e)}, status=400)
 
     if parsed.path == "/api/world/voice/upload":
         # A piece of a file to transcribe in the voice studio (raw bytes, in order; webui/api/world_voice.py).

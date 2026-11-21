@@ -930,6 +930,12 @@ html.aw-in-shell body.aw-full .obj-max-badge { display: none; }   /* the bar's d
 }
 .note-paper-wrap { margin: 0 auto; }
 .note-editor { outline: none; min-height: 100%; word-wrap: break-word; }
+.note-editor img, .note-editor video, .note-editor audio, .note-editor iframe, .note-editor svg, .note-editor canvas, .note-editor table { max-width: 100%; }
+.note-editor img, .note-editor video { height: auto; border-radius: 6px; display: block; margin: 0.6em 0; }
+.note-editor audio { display: block; width: 100%; margin: 0.6em 0; }
+.note-editor iframe { aspect-ratio: 16 / 9; height: auto; border: 0; }
+.note-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-media-uploading { display: inline-block; padding: 3px 10px; margin: 2px 0; border-radius: 999px; font-size: 0.82em; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
 .note-editor h1 { font-size: 2em; margin: 0.2em 0 0.4em; }
 .note-editor h2 { font-size: 1.5em; margin: 0.6em 0 0.3em; }
 .note-editor h3 { font-size: 1.2em; margin: 0.6em 0 0.3em; }

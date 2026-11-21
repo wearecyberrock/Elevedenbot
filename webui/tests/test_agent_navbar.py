@@ -180,3 +180,20 @@ def test_expand_means_expand_and_the_bar_becomes_a_drop_down_menu():
     assert "const PIN_KEY = 'assimilis_expand_menu_pinned';" in SHELL_JS
     assert "setDrop(on && readPin());" in SHELL_JS                       # pinned: the menu opens by itself on expand
     assert "if (d && d.assimilisShell === 'expand') {" in SHELL_JS
+
+
+def test_opencode_is_given_assimilis_keys_while_it_runs(monkeypatch):
+    # Every agent sees every model, in OpenCode's own picker too (owner, 2026-11-21).
+    from api import routes, opencode_proxy
+    calls = []
+    monkeypatch.setattr(opencode_proxy, "share_keys", lambda: calls.append(1) or (200, {}))
+    monkeypatch.setattr(routes, "_real_app_up", lambda app: app == "opencode")
+    routes._OC_KEYS_SHARED_AT[0] = 0.0
+
+    class H:
+        headers = {"Host": "elevedenbot.tech"}
+    routes._real_apps_status(H())
+    routes._real_apps_status(H())                     # within 10 minutes: not again
+    import time
+    time.sleep(0.2)
+    assert calls == [1]
