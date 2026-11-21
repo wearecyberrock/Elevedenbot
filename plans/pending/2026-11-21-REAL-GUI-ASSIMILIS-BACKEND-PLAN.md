@@ -45,9 +45,28 @@ The GUI calls 285 API paths. The public backend has scopes for workspace, file_s
 sharing, template-center, import, ai, access-request and realtime: the core. The newer endpoints listed above are the
 gap.
 
+Status, 2026-11-21: **working**, tested in the build session through the nginx site and owner gate:
+* signed in through AppFlowy's own screen;
+* the page tree loads and a page opens in AppFlowy's editor;
+* a page was edited, and the edit was still there after a reload;
+* realtime editing connects;
+* the navbar tab and the expanded canvas object show it.
+
+Measured at about 160 MB with PostgreSQL and Redis shared. MinIO is archived, so Assimilis keeps the files
+(`assimilis_s3.py`). Gap answers so far: page permissions (`appflowy_gaps.py`) and the page tree's new path (an nginx
+rewrite).
+
+Still to do, in order:
+* the gap endpoints behind the "We couldn't find this content" toast: inline comments, workspace profile, server
+  info, error messages;
+* AI through Assimilis;
+* pages copied into the vault;
+* one sign-in through the owner gate;
+* run `install.sh` on the server (its steps were tested here by hand, not yet as one script).
+
 Steps:
 
-1. Copy both into `components/` (done 2026-11-21). Build the backend natively (started 2026-11-21).
+1. Copy both into `components/` (done 2026-11-21). Build the backend natively (done).
 2. Build GoTrue natively; set up Postgres, Redis and MinIO without Docker; run AppFlowy-Cloud; build AppFlowy-Web;
    sign in and open a page in the real GUI (tested in the build session before it is called working).
 3. Fill the gap endpoints from Assimilis, starting with the ones the GUI needs to start (server info, auth providers).
