@@ -222,3 +222,120 @@ Malgent (Chappa's red team) is deliberately not built: leave it.
   here.
 * **Licence notes in `webui/static/assimilis-plugins.json`:** some still say a GPL app's code is not in Assimilis,
   but its full source is in `components/`. Make the notes match. Never change any licence file.
+
+---
+
+## 6. Carmic Studio to "Godly" Level (Owner Order, 2026-11-21: "improve Carmic to godly levels")
+
+Carmic is the owner's own scene, animation and video studio. The code is his own, not a third-party app.
+
+Where it is today:
+* `components/carmic/`;
+* the editor built from `components/carmic/build/` (Vite, Pixi WebGL, H264 WebCodecs);
+* the CLI `components/carmic/carmic.py`;
+* the World object `carmic` (`buildCarmicHtml` in `webui/static/assimilis-notes.js`);
+* `window.AssimilisCarmic`.
+
+Today it is a hardened proof of concept:
+* scenes are `scene.yaml` plus `assets/` per project;
+* the limits are **10 seconds, 1–30 fps, 100 layers, 500 keys per object, a 1 MB scene and 25 MiB uploads**;
+* proof renders are 640×360, with a 12-frame proof limit;
+* image layers come only from the Design Library.
+
+Read `components/carmic/README.md`, `SOURCE.md` and its tests before changing anything, and keep its security
+boundaries:
+* no unauthenticated filesystem writes;
+* containment, not sanitizing;
+* nonroot, credential-stripped build and render units;
+* checksum-verified publishing.
+
+Make it a studio people choose over CapCut, After Effects and Runway. Every step must be tested in a real browser:
+build, render, decode, and check the output frames, as Carmic's own `render-out/verification.json` does.
+
+### 6.1 Limits and output
+* **Scenes from seconds to minutes:**
+  * raise the limits to at least 10 minutes, 60 fps, 1,000+ layers and multi-MB scenes;
+  * stream the timeline and assets instead of holding them all in memory;
+  * keep the size checks and make them configurable.
+* **Exports:**
+  * 1080p, 1440p and 4K, at 24, 30 and 60 fps;
+  * vertical 9:16, square and 16:9 presets;
+  * MP4 (H.264/H.265), WebM, GIF, PNG sequences and transparent WebM and ProRes-style alpha.
+* **Rendering:**
+  * a server-side render queue with progress, cancel and retry;
+  * renders run in the existing sandboxed render units, so a long render never blocks the browser.
+
+### 6.2 A real editor
+* **Timeline:**
+  * a multi-track timeline (video, image, text, shape, audio);
+  * ripple, trim and split, snapping, markers;
+  * zoom, a playhead scrubber and a frame-accurate preview.
+* **Keyframes:**
+  * a keyframe graph editor with easing curves (bezier, spring, steps);
+  * motion paths;
+  * parenting and grouping, masks and track mattes;
+  * blend modes, filters and colour grading (LUTs).
+* **Camera:**
+  * a virtual 2.5D camera: pan, zoom, dolly, parallax depth and shake;
+  * per-layer 3D transforms.
+* **Text:**
+  * kinetic typography presets;
+  * auto captions (word-timed, from Whisper) in styled templates;
+  * lower thirds.
+* **Undo and redo:**
+  * full undo and redo history;
+  * autosave and project versions;
+  * duplicating scenes and projects.
+* **Assets:**
+  * drag in any image, video or audio from the Vault, the Design Library, notes media (`attachments/`) and the canvas;
+  * not just published Library PNGs.
+
+### 6.3 AI inside Carmic, through Assimilis
+* **Prompt to scene:**
+  * describe a video and an Assimilis model writes the `scene.yaml` (layers, timing, keyframes, text);
+  * then edit it by hand or by asking again ("make the intro faster").
+  * Use the shared model list (`/api/models/all`, `/api/public/assimilis/v1`).
+* **Generated media as layers:**
+  * Studio image and video models (Higgsfield / Open Generative AI);
+  * the local ComfyUI pipeline from section 4: LTX-Video, Wan, Flux, camera control, character swaps.
+  * Generate a clip or frame in place and drop it on the timeline.
+* **Voice and sound:**
+  * a narration track from Assimilis TTS or the local Chatterbox / Qwen3-TTS endpoint (section 4);
+  * voice cloning where the owner allows it;
+  * music and sound effects layers;
+  * automatic ducking under voice.
+* **Smart edit:**
+  * auto-cut a long video into highlights, using the clipping pipeline from section 4 (Whisper, LLM hook detection,
+    FFmpeg 9:16);
+  * B-roll suggestions;
+  * beat-synced cuts to music;
+  * reframing to vertical.
+* **Agent tool:** a Hermes / Bot HQ tool so any agent (Chief of Staff, the canvas AI Brain, Bot HQ) can:
+  * create and edit a Carmic project;
+  * render it;
+  * get the published file back on the canvas and in the Vault.
+  * Wire it through the real wiring rules (DAOP2 step 4), so a Carmic object wired to an AI Brain shows up as a tool.
+
+### 6.4 Templates and polish
+* **Templates:** a template gallery (ads, reels, explainers, intros and outros, product demos, anime scenes, slides to
+  video). The owner's own anime projects are a starting set.
+* **Brand kit:** Assimilis brand colours, fonts and the logo per `AGENTS.md` §6; per-business brand kits from
+  Business records.
+* **Performance:**
+  * GPU-accelerated preview at full frame rate;
+  * proxy media for heavy clips;
+  * no frame drops while scrubbing.
+* **Fits everywhere:**
+  * mobile and touch editing;
+  * the universal drop-down navbar;
+  * the full-window Expand.
+
+### 6.5 Proof required before calling it done
+* For each feature, a real headless-Chromium run that:
+  * builds the editor;
+  * performs the user flow (prompt a scene, edit it, add a generated layer and narration, render 1080p and vertical);
+  * decodes the output and checks frames, duration and audio;
+  * shows zero console errors and zero failed network calls.
+* Update `components/carmic/README.md` and `render-out/verification.json`.
+* Report plainly what was rendered and verified, and what still needs the VPS (GPU, ComfyUI box, local TTS).
+
