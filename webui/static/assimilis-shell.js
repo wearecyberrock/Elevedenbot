@@ -62,7 +62,7 @@
     { id: 'projects',   label: 'Projects',     icon: 'list',   full: ['/openproject/', ROOT + 'projects'] },
     { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: [ROOT + 'openseo'] },
     { id: 'quantgent',  label: 'Quantgent',    icon: 'trend',  full: ['/assimilis/quantgent/'], builtIn: 'quantgent' },
-    { id: 'booktoskill', label: 'Book to Skill', icon: 'book', full: [ROOT + 'book-to-skill'] }
+    { id: 'booktoskill', label: 'book-to-skill', icon: 'book', full: [ROOT + 'book-to-skill'] }
   ];
   const byId = Object.fromEntries(TABS.filter((t) => t.id).map((t) => [t.id, t]));
   const TAB_KEY = 'assimilis_shell_tab';

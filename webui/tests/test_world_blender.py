@@ -54,6 +54,11 @@ class StandInAddon:
                     pass
 
     def close(self):
+        # shutdown() first: on Linux, close() alone leaves the port listening while _serve is blocked in accept().
+        try:
+            self.srv.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.srv.close()
 
 

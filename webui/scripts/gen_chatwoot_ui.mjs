@@ -26,6 +26,7 @@ const OUT_CSS = join(OUT_DIR, 'chatwoot.css');
 const OUT_SCOPED_CSS = join(OUT_DIR, 'chatwoot-scoped.css');
 const OUT_ASSETS = join(OUT_DIR, 'assets');
 
+const lf = (text) => String(text).replace(/\r\n/g, '\n');
 const SVG_ASSETS = [
   ['public/brand-assets/logo.svg', 'logo.svg'],
   ['public/brand-assets/logo_dark.svg', 'logo_dark.svg'],
@@ -1140,7 +1141,8 @@ if (process.argv.includes('--check')) {
   for (const [srcRel, dstName] of SVG_ASSETS) {
     const src = join(HOME, srcRel);
     const dst = join(OUT_ASSETS, dstName);
-    if (!existsSync(dst) || readFileSync(src, 'utf8') !== readFileSync(dst, 'utf8')) {
+    // git stores these SVGs with LF line endings (.gitattributes text=auto), whatever the source uses.
+    if (!existsSync(dst) || lf(readFileSync(src, 'utf8')) !== lf(readFileSync(dst, 'utf8'))) {
       ok = false;
       console.log(`out of date: webui/static/vendor/chatwoot/assets/${dstName}`);
     }
@@ -1156,6 +1158,6 @@ for (const [path, content] of outputs) {
 }
 mkdirSync(OUT_ASSETS, { recursive: true });
 for (const [srcRel, dstName] of SVG_ASSETS) {
-  copyFileSync(join(HOME, srcRel), join(OUT_ASSETS, dstName));
+  writeFileSync(join(OUT_ASSETS, dstName), lf(readFileSync(join(HOME, srcRel), 'utf8')));
 }
 console.log(`copied ${SVG_ASSETS.length} SVG assets to webui/static/vendor/chatwoot/assets/`);

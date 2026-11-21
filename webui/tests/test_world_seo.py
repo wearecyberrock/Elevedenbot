@@ -6,6 +6,7 @@ real against a small site served on this machine. The public-address guard is sw
 and the Python port of its Lighthouse rule is run next to the original. Lighthouse uses a stand-in report: no call
 reaches Google here. The Node checks are skipped when Node isn't installed.
 """
+import re
 import json
 import shutil
 import socket
@@ -306,10 +307,10 @@ def test_openseos_own_tests_pass(tmp_path):
     if gen.returncode and "stripTypeScriptTypes" in gen.stderr:
         pytest.skip("This Node can't erase TypeScript types (it needs 22.13 or later)")
     assert gen.returncode == 0, gen.stderr
-    done = subprocess.run([NODE, "--test", str(tmp_path)], capture_output=True, text=True, timeout=240,
+    done = subprocess.run([NODE, "--test", *sorted(str(t) for t in tmp_path.rglob("*.test.*"))], capture_output=True, text=True, timeout=240,
                           env={"PATH": "", "OPENSEO_PYTHON": sys.executable})
     assert done.returncode == 0, done.stdout[-3000:]
-    assert "ℹ pass 115" in done.stdout and "ℹ fail 0" in done.stdout
+    assert re.search(r"^(?:ℹ|#) pass 115$", done.stdout, re.M) and re.search(r"^(?:ℹ|#) fail 0$", done.stdout, re.M)
 
 
 @needs_node

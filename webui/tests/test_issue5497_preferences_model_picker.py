@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import re
+
+import pytest
 from pathlib import Path
 
 
 REPO = Path(__file__).resolve().parents[1]
+if not (REPO / "static" / "index.html").exists():
+    pytest.skip("static/index.html (the classic shell) is retired and not in this repository", allow_module_level=True)
 INDEX_HTML = (REPO / "static" / "index.html").read_text(encoding="utf-8")
 PANELS_JS = (REPO / "static" / "panels.js").read_text(encoding="utf-8")
 STYLE_CSS = (REPO / "static" / "style.css").read_text(encoding="utf-8")

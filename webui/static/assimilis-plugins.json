@@ -207,7 +207,7 @@
       "licence_note": "MIT (Copyright Siddharth Ahuja). The whole repository is in components/blender-mcp/. The card asks Blender's add-on for its scene summary with Blender MCP's own connection code, and offers its add-on file. Its MCP server, which makes and changes scenes, is its own program and is not started from here."
     },
     {
-      "id": "book-to-skill", "software": "book-to-skill", "name": "Book to Skill · assimilated", "repo": "https://github.com/wearecyberrock/book-to-skill",
+      "id": "book-to-skill", "software": "book-to-skill", "name": "book-to-skill · assimilated", "repo": "https://github.com/wearecyberrock/book-to-skill",
       "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either", "native": "book_to_skill",
       "tagline": "Turn books, PDFs, EPUBs & docs into structured agent skills on demand",
       "does": ["Extracts & sanitizes PDF, EPUB, DOCX, HTML, Markdown, TXT & RTF chapters", "Extracts frameworks, principles, techniques & anti-patterns into SKILL.md", "Validates across Hermes, Claude, Copilot, Amp, OpenClaw & OpenCode + security scan"],

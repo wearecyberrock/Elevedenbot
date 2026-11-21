@@ -5,6 +5,7 @@ components/omniroute, diegosouzapw/OmniRoute, MIT) are run for real here: its ow
 against two small providers served on this machine, one that fails and one that answers, with the server's own model
 as a stub. No request leaves this machine. The Node checks are skipped when Node isn't installed.
 """
+import re
 import json
 import shutil
 import subprocess
@@ -107,7 +108,7 @@ def test_omniroutes_own_tests_pass(tmp_path):
     done = subprocess.run([NODE, "--test", *sorted(str(p) for p in tmp_path.glob("*.mjs"))], capture_output=True,
                           text=True, timeout=300, cwd=str(OMNI / "engine"), env={"PATH": ""})
     assert done.returncode == 0, done.stdout[-3000:]
-    assert "ℹ pass 175" in done.stdout and "ℹ fail 0" in done.stdout
+    assert re.search(r"^(?:ℹ|#) pass 175$", done.stdout, re.M) and re.search(r"^(?:ℹ|#) fail 0$", done.stdout, re.M)
 
 
 @needs_node

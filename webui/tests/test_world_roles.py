@@ -112,7 +112,7 @@ def test_agent_changes_follow_the_approval_and_are_audited():
     assert "(approval === 'ask' || !autoBuildPreferred())" in loop                    # a role that asks gets the card
     assert "approval === 'ask' && !window.confirm(" in loop
     assert "if (act !== 'focus' && act !== 'preview') bizAudit(act || 'change', desc);" in loop
-    assert loop.index("approval === 'owner'") < loop.index("applyCanvasMutation(mut)")
+    assert loop.index("approval === 'owner'") < loop.index("applyCanvasMutation(mut, aiObj)")
 
 
 def test_people_object_edits_roles_and_shows_activity():

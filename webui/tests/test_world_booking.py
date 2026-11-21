@@ -297,15 +297,15 @@ def test_calcoms_own_slot_tests_pass(tmp_path):
     if gen.returncode and "stripTypeScriptTypes" in gen.stderr:
         pytest.skip("This Node can't erase TypeScript types (it needs 22.13 or later)")
     assert gen.returncode == 0, gen.stderr
-    run = lambda: subprocess.run([NODE, "--test", str(tmp_path)], capture_output=True, text=True, timeout=240,
+    run = lambda: subprocess.run([NODE, "--test", *sorted(str(t) for t in tmp_path.rglob("*.test.*"))], capture_output=True, text=True, timeout=240,
                                  env={"PATH": "", "TZ": "UTC"})
     done = run()
     # One of Cal.com's tests times itself ("handles hundreds of date ranges efficiently", under 3 s; 0.4 to 1.1 s on this
     # Mac). On a machine busy with other work it can go over, so when that is the only failure the suite runs once more.
-    if done.returncode and "ℹ fail 1\n" in done.stdout and "✖ handles hundreds of date ranges efficiently" in done.stdout:
+    if done.returncode and re.search(r"^(?:ℹ|#) fail 1$", done.stdout, re.M) and "handles hundreds of date ranges efficiently" in done.stdout:
         done = run()
     assert done.returncode == 0, done.stdout[-3000:]
-    assert "ℹ pass 93" in done.stdout and "ℹ fail 0" in done.stdout and "ℹ skipped 2" in done.stdout   # 2 skipped by Cal.com
+    assert re.search(r"^(?:ℹ|#) pass 93$", done.stdout, re.M) and re.search(r"^(?:ℹ|#) fail 0$", done.stdout, re.M) and re.search(r"^(?:ℹ|#) skipped 2$", done.stdout, re.M)   # 2 skipped by Cal.com
 
 
 @needs_node

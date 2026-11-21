@@ -217,8 +217,8 @@ def test_read_only_agents_never_change_the_canvas_and_get_their_toolset():
     loop = loop[:loop.index("pushHistorySnapshot('AI Mutation")]
     assert "if (aiObj.readOnly) { appliedList.push(`Not applied: the ${aiObj.title} reports and drafts only`); continue; }" in loop
     send = JS[JS.index("  async function sendAiBrainMessage(objId, rawText, opts) {"):JS.index("const fullOutgoingPrompt")]
-    assert "const mutationInstructions = aiObj.readOnly || teamTurns.has(aiObj.id) ? READ_ONLY_NOTE :" in send      # not told how to change it
-    assert "if (aiObj.readOnly) aiObj._doItForMe = false;" in send
+    assert "const mutationInstructions = (aiObj.readOnly || teamTurns.has(aiObj.id)) ? READ_ONLY_NOTE" in send      # not told how to change it
+    assert "if (aiObj.readOnly || form === 'companion') {\n      aiObj._doItForMe = false;" in send   # the companion too, since
     sess = JS[JS.index("  async function ensureAiBrainSession(aiObj) {"):JS.index("  async function sendAiBrainMessage(")]
     assert "payload.enabled_toolsets = aiObj.toolsets.slice(0, 20)" in sess
 

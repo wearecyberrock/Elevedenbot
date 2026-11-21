@@ -164,6 +164,6 @@ def test_internal_objects_are_wired_in():
     assert "customHealthMark(obj, 'error', obj.customError); }" in JS
     spawn = cut("    spawnObject(type, customX, customY, extra) {", "      const vp = document.getElementById('worldViewport');")
     assert "internalObject(extra && (extra.defId || extra.objectType))" in spawn and "roleRefusal('adding ' + builtin.name)" in spawn
-    assert '<div class="aw-menu-label">Internal objects · built in</div>\n        ${internalMenuHtml()}' in JS
+    assert '<div class="aw-menu-label">Internal &amp; Custom Objects</div>\n        ${internalMenuHtml()}' in JS   # renamed in v0.49.05; still in the Add menu
     assert "loadObjectTypes().concat(internalCat || [])" in JS                  # the AI can use them in blueprints
     assert ".cust-ok" in CSS

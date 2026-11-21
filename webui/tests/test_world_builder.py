@@ -17,7 +17,7 @@ def test_subcanvas_is_a_canvas_inside_a_canvas_with_ports():
     assert "const SUBCANVAS_MAX_DEPTH = 6;" in JS and "stateContains(inner, state)" in JS        # depth limit, no loops
     assert "const root = rootState();" in JS                                                    # the whole canvas is saved
     assert 'id="worldCrumbs"' in HTML and "exitSubcanvas(1);" in JS                             # breadcrumbs and Esc
-    assert "return rootState().objects.filter((o) => o.isConversation);" in JS                  # chats stay with the canvas
+    assert "return rootState().objects.filter((o) => o.isConversation && !o.isCore);" in JS    # the Core keeps its own (v0.49.15)                  # chats stay with the canvas
 
 
 def test_blueprints_build_lay_out_check_and_report():

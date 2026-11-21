@@ -96,7 +96,7 @@ def test_team_turns_never_change_the_canvas_and_the_job_is_wired_in():
     loop = JS[JS.index("  function processAiStreamMutations(aiObj, assistantMsg) {"):]
     loop = loop[:loop.index("pushHistorySnapshot('AI Mutation")]
     assert "if (teamTurns.has(aiObj.id)) { appliedList.push('Not applied: canvas changes wait until the team job is done'); continue; }" in loop
-    assert "const mutationInstructions = aiObj.readOnly || teamTurns.has(aiObj.id) ? READ_ONLY_NOTE :" in JS
+    assert "const mutationInstructions = (aiObj.readOnly || teamTurns.has(aiObj.id)) ? READ_ONLY_NOTE" in JS
     local = JS[JS.index("  function runLocalCommand(text) {"):JS.index("    const kitM = /^(?:set ?up|start")]
     assert "/^(?:team(?: job)?|agents)\\s*:\\s*(.{5,600})$/i" in local and "startTeamJob(crew.id, teamM[1], hired)" in local
     assert "Hire agents first: open Business agents and press Hire" in local

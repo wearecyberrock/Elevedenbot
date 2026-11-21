@@ -283,4 +283,5 @@ def test_mutation_protocol_and_local_commands_support_agent_delegation():
     assert "case 'interact_object':" in JS
     assert "const desc = applyCanvasMutation(mut, aiObj);" in JS
     assert "const delCode =" in JS and "const delTeam =" in JS
-    assert "else if (target.type === 'app' && ['all-agents-in-one', 'opencode', 'opendesign'].includes(target.appId))" in JS
+    # Since 2026-11-20 (0b4fb818) every app refreshes the same way, not only the three agents.
+    assert "} else if (target.type === 'app') {\n        updateAppDom(target);" in JS

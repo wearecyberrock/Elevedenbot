@@ -214,7 +214,8 @@ def test_world_chatwoot_conversation_rules_notes_and_reports(cw_mod):
     assert code == 200 and any(b["name"] == "Portal Widget" for b in inb_res["inboxes"])
     snip_res, code = cw_mod.handle({"op": "widget_snippet", "base_url": "https://desk.example"})
     assert code == 200
-    assert "sdk/chatwoot/entrypoints/sdk.mjs" in snip_res["snippet"]
+    # Since 2026-11-19 the snippet loads the SDK from the World's own route (the old Chatwoot path is still served).
+    assert '/api/world/chatwoot/sdk.js' in snip_res["snippet"] and snip_res.get("sdk_path") == "/api/world/chatwoot/sdk.js"
     assert "window.chatwootSDK.run" in snip_res["snippet"]
 
     # KPI Report
