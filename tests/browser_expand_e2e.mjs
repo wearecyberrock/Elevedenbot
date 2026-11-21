@@ -59,8 +59,9 @@ try {
   await page.click('.as-drop-act[data-act="pin"]');
   await page.click('.as-drop-act[data-act="leave"]');
   await page.waitForTimeout(800);
-  check(!(await page.evaluate(() => document.documentElement.classList.contains('as-expanded'))), '"Leave full view" brings the navbar back');
-  check(await page.$eval('#asBar', (b) => getComputedStyle(b).display !== 'none'), 'the navbar is shown again');
+  check(!(await page.evaluate(() => document.documentElement.classList.contains('as-expanded'))), '"Leave full view" exits expanded mode');
+  check(await page.$eval('#asDrop', (d) => getComputedStyle(d).display !== 'none'), 'the Canvas keeps its top drop-down handle');
+  check(await page.$eval('#asBar', (b) => getComputedStyle(b).display === 'none'), 'the long horizontal navbar stays hidden on Canvas');
   await page.setViewportSize({ width: 390, height: 800 });
   await page.evaluate(() => window.AssimilisShell.open('memory'));
   await page.waitForTimeout(2000);
