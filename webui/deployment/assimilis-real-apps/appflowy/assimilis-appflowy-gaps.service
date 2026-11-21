@@ -1,0 +1,20 @@
+[Unit]
+Description=Assimilis's answers for what AppFlowy's newer GUI asks and its public backend lacks
+After=network.target postgresql.service redis-server.service assimilis-appflowy-cloud.service
+PartOf=assimilis-appflowy.target
+
+[Service]
+User=assimilis-appflowy
+Group=assimilis-appflowy
+WorkingDirectory=/opt/assimilis-apps/appflowy
+
+ExecStart=/usr/bin/python3 /opt/assimilis-apps/appflowy/appflowy_gaps.py
+Restart=on-failure
+RestartSec=3
+MemoryMax=128M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=assimilis-appflowy.target

@@ -23,7 +23,7 @@ ROUTES = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
 def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
     ids = re.findall(r"\{ id: '([a-z]+)',", SHELL_JS)
     assert ids == ["assimilis", "canvas", "memory", "bothq", "opencode", "opendesign", "higgsfield",
-                   "chatwoot", "superset", "erp", "hrms", "projects", "openseo", "quantgent", "booktoskill"]
+                   "chatwoot", "superset", "erp", "hrms", "appflowy", "projects", "openseo", "quantgent", "booktoskill"]
     assert "hermes" not in ids                     # Hermes is the engine under every tab, not a tab
 
 
@@ -50,7 +50,7 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
 
 
 def test_the_shell_may_frame_the_real_apps_and_nothing_wider():
-    assert 'REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446}' in ROUTES
+    assert 'REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446, "appflowy": 8447}' in ROUTES
     assert 'return "https://" + host + ":" + str(REAL_APP_PORTS[app]) + "/"' in ROUTES
     assert "origins = [u.rstrip(\"/\") for u in apps.values() if u]" in ROUTES and "handler._csp_extra_frame_src_preset = origins" in ROUTES
     helpers = (REPO / "api" / "helpers.py").read_text(encoding="utf-8")

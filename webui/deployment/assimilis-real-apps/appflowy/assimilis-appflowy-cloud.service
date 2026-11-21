@@ -1,0 +1,20 @@
+[Unit]
+Description=AppFlowy's backend (AppFlowy-Cloud, built from components/appflowy-cloud)
+After=network.target postgresql.service redis-server.service assimilis-appflowy-gotrue.service assimilis-appflowy-s3.service
+PartOf=assimilis-appflowy.target
+
+[Service]
+User=assimilis-appflowy
+Group=assimilis-appflowy
+WorkingDirectory=/opt/assimilis-apps/appflowy
+EnvironmentFile=/etc/assimilis-appflowy/cloud.env
+ExecStart=/opt/assimilis-apps/appflowy/bin/appflowy_cloud
+Restart=on-failure
+RestartSec=3
+MemoryMax=1G
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=assimilis-appflowy.target

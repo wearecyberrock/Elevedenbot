@@ -65,6 +65,7 @@
     { id: 'superset',   label: 'Superset',     icon: 'chart',  full: real('superset', '/'), builtInPage: 'superset', realApp: 'superset' },
     { id: 'erp',        label: 'ERPNext',      icon: 'box',    full: real('frappe', '/app'), builtInPage: 'erp', realApp: 'frappe' },
     { id: 'hrms',       label: 'HRMS',         icon: 'people', full: real('frappe', '/app/hr'), builtInPage: 'hrms', realApp: 'frappe' },
+    { id: 'appflowy',   label: 'AppFlowy',     icon: 'list',   full: real('appflowy', '/app'), realApp: 'appflowy' },
     { id: 'projects',   label: 'OpenProject',  icon: 'list',   full: ['/openproject/'], builtInPage: 'projects', realApp: 'openproject' },
     { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: [ROOT + 'openseo'] },
     { id: 'quantgent',  label: 'Quantgent',    icon: 'trend',  full: ['/assimilis/quantgent/'], builtIn: 'quantgent' },

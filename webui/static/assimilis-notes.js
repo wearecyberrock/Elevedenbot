@@ -16093,7 +16093,9 @@
     const native = plugNative(spec);
     // The original's own screen, when it runs on this server beside the Assimilis version (Open Higgsfield's app).
     // Open shows it; "Assimilis studio" goes back to the card's own version.
-    const own = native && native.own ? native.own(obj, spec) : '';
+    // Owner, 2026-11-21: "if they have an already existing GUI, use it; that is law." Any plugin whose real app runs
+    // on this server (catalog connect.real_app, api/world/real-apps) opens that app's own GUI the same way.
+    const own = (native && native.own ? native.own(obj, spec) : '') || (spec.connect && 'real_app' in spec.connect ? realAppFor(spec.id) : '');
     if (own && obj.id === maximizedObjId && obj.plugOwn !== false) return plugOwnHtml(obj, spec, own);
     const isMax = obj.id === maximizedObjId;
     const ownBtn = own ? `<button class="o-btn${isMax ? ' go' : ''}" title="${escHtml(spec.software)}'s own screen" onclick="AssimilisWorld.plugOwn('${jsStr(obj.id)}',true)">${svgIcon('expand', 13)}Open</button>` : '';

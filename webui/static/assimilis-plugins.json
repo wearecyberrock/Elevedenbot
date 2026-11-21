@@ -50,7 +50,7 @@
       "tagline": "Docs, wikis and projects in one workspace, with local AI",
       "does": ["Pages of blocks with sub-pages, links and backlinks", "Databases with grid, board and calendar views", "Comments, history, trash, templates and AI"],
       "glyph": "note", "color": "#8fb3d9", "native": "workspace",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Your AppFlowy Cloud web address" },
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "AppFlowy's own GUI and backend, installed natively (webui/deployment/assimilis-real-apps/appflowy)", "real_app": "appflowy", "real_path": "/app" },
       "licence_note": "AppFlowy is AGPL-3.0, so none of its code is in Assimilis. Its Assimilis version (pages of blocks, databases with views, comments, history, trash, templates, Markdown and CSV, and the World's model) is our own code; live co-editing, publishing to the web and the mobile apps are in the original."
     },
     {

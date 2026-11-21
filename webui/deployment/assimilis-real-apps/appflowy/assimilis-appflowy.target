@@ -1,0 +1,6 @@
+[Unit]
+Description=AppFlowy in Assimilis: its own GUI and backend, with Assimilis's file store and gap answers
+Wants=assimilis-appflowy-s3.service assimilis-appflowy-gotrue.service assimilis-appflowy-cloud.service assimilis-appflowy-gaps.service
+
+[Install]
+WantedBy=multi-user.target

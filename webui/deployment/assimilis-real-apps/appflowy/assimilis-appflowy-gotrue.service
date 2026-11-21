@@ -1,0 +1,20 @@
+[Unit]
+Description=AppFlowy's sign-in service (GoTrue, built from components/appflowy-auth)
+After=network.target postgresql.service redis-server.service 
+PartOf=assimilis-appflowy.target
+
+[Service]
+User=assimilis-appflowy
+Group=assimilis-appflowy
+WorkingDirectory=/opt/assimilis-apps/appflowy
+EnvironmentFile=/etc/assimilis-appflowy/gotrue.env
+ExecStart=/opt/assimilis-apps/appflowy/bin/gotrue
+Restart=on-failure
+RestartSec=3
+MemoryMax=256M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=assimilis-appflowy.target

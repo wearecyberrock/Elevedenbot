@@ -1,0 +1,20 @@
+[Unit]
+Description=AppFlowy's files, kept by Assimilis (S3 calls on 127.0.0.1:7491)
+After=network.target postgresql.service redis-server.service 
+PartOf=assimilis-appflowy.target
+
+[Service]
+User=assimilis-appflowy
+Group=assimilis-appflowy
+WorkingDirectory=/opt/assimilis-apps/appflowy
+EnvironmentFile=/etc/assimilis-appflowy/s3.env
+ExecStart=/usr/bin/python3 /opt/assimilis-apps/appflowy/assimilis_s3.py
+Restart=on-failure
+RestartSec=3
+MemoryMax=256M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=assimilis-appflowy.target

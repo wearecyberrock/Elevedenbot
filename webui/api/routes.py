@@ -15513,7 +15513,7 @@ _OPENCODE_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])
 
 # The real apps that live on their own port of this host (owner, 2026-11-21: "use the actual GUI"; no Docker):
 # deployment/assimilis-code (8443) and deployment/assimilis-real-apps (8444-8446). OpenProject is on the main site.
-REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446}
+REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446, "appflowy": 8447}
 
 
 def _real_app_url(handler, app: str) -> str:
@@ -15532,7 +15532,7 @@ def _real_app_urls(handler) -> dict:
 
 
 # Where each real app answers on this machine (its own front door: a socket that starts it on demand, or its server).
-REAL_APP_LOCAL = {"opencode": 7458, "frappe": 8000, "chatwoot": 3000, "superset": 7470, "openproject": 6000}
+REAL_APP_LOCAL = {"opencode": 7458, "frappe": 8000, "chatwoot": 3000, "superset": 7470, "openproject": 6000, "appflowy": 7492}
 
 
 def _real_app_up(app: str) -> bool:
