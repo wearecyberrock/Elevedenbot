@@ -1,0 +1,435 @@
+tr:
+  activerecord:
+    attributes:
+      oauth_client:
+        client_id: İstemci ID
+        client_secret: İstemci gizliliği
+      project:
+        project_folder_type: Proje klasör tipi
+      storages/file_link:
+        origin: Kaynak
+        storage: Depolama
+      storages/nextcloud_storage:
+        authentication_methods:
+          oauth2_sso: Single-Sign-On through OpenID Connect Identity Provider
+          oauth2_sso_with_two_way_oauth2_fallback: Single-Sign-On with Two-Way OAuth 2.0 as fallback
+          two_way_oauth2: Two-way OAuth 2.0 authorization code flow
+        storage_audience: Depolama Kitlesi
+      storages/project_storage:
+        project_folder: Proje klasörü
+        project_folder_mode: Proje klasör modu
+        storage: Depolama
+        storage_url: Depolama adresi
+      storages/storage:
+        authentication_method: Kimlik Doğrulama Metodu
+        creator: Oluşturan
+        drive: Sürücü Kimliği
+        host: Sunucu
+        name: İsim
+        provider_type: Sağlayıcı türü
+        tenant: Directory (tenant) ID
+    errors:
+      messages:
+        invalid_host_url: geçerli bir adres değil.
+        not_linked_to_project: projeye bağlı değildir.
+      models:
+        storages/file_link:
+          attributes:
+            origin_id:
+              only_numeric_or_uuid: yalnızca sayısal veya uuid olabilir.
+        storages/project_storage:
+          attributes:
+            project_folder_id:
+              blank: Lütfen bir klasör seçin.
+            project_folder_mode:
+              mode_unavailable: bu depolama alanı için mevcut değildir.
+            project_ids:
+              blank: Lütfen bir proje seçin.
+        storages/storage:
+          attributes:
+            host:
+              authorization_header_missing: tam olarak kurulmamıştır. Nextcloud örneği, API isteklerinin Taşıyıcı belirteci tabanlı yetkilendirmesi için gerekli olan "Yetkilendirme" başlığını almaz. Lütfen HTTP sunucu yapılandırmanızı iki kez kontrol edin.
+              cannot_be_connected_to: could not be reached. Please ensure the host is reachable and the OpenProject integration app is installed.
+              minimal_nextcloud_version_unmet: minimum sürüm gereksinimlerini karşılamıyor (Nextcloud 23 veya üstü olmalıdır)
+              not_nextcloud_server: bir Nextcloud sunucusu değil
+              op_application_not_installed: '"OpenProject entegrasyonu" uygulamasının yüklü olmadığı görülüyor. Lütfen önce kurun ve sonra tekrar deneyin.'
+            password:
+              invalid_password: geçersiz.
+              unknown_error: could not be validated. Please check your storage connection and try again.
+    models:
+      file_link: Dosya
+      storages/storage: Depolama
+  api_v3:
+    errors:
+      too_many_elements_created_at_once: Aynı anda çok fazla öğe oluşturuldu. En fazla %{max} bekleniyordu, %{actual} alındı.
+  external_file_storages: Harici dosya depoları
+  permission_create_files: 'Otomatik yönetilen proje klasörleri: Dosya oluşturma'
+  permission_create_files_explanation: Bu izin yalnızca Nextcloud depoları için kullanılabilir
+  permission_delete_files: 'Otomatik yönetilen proje klasörleri: Dosya silme'
+  permission_delete_files_explanation: Bu izin yalnızca Nextcloud depoları için kullanılabilir
+  permission_header_for_project_module_storages: Otomatik olarak yönetilen proje klasörleri
+  permission_manage_file_links: Dosya bağlantılarını yönet
+  permission_manage_files_in_project: Projedeki dosyaları yönetme
+  permission_read_files: 'Otomatik yönetilen proje klasörleri: Dosya okuma'
+  permission_share_files: 'Otomatik yönetilen proje klasörleri: Dosya paylaşımı'
+  permission_share_files_explanation: Bu izin yalnızca Nextcloud depoları için kullanılabilir
+  permission_view_file_links: Dosya bağlantılarını görüntüleme
+  permission_write_files: 'Otomatik yönetilen proje klasörleri: Dosya yazma'
+  project_module_storages: Dosyalar
+  project_storages:
+    edit_project_folder:
+      label: Proje türünü düzenle
+    project_folder_mode:
+      automatic: Otomatik olarak yönetilir
+      inactive: Belirli bir klasör yok
+      manual: Mevcut klasör elle yönetilir
+    remove_project:
+      deletion_failure_flash: Failed to remove the project from the storage. %{error}
+      dialog:
+        automatically_managed_appendix: Also, in this case this storage has an automatically managed project folder, this and its files will be deleted forever.
+        confirmation_text: Please, confirm you understand and want to remove this file storage from this project
+        heading_text: Projeyi %{storage} deposundan kaldır
+        text: This action is irreversible and will remove all links from work packages of this project to files and folders of that storage.
+        title: Projeyi depodan kaldırın
+      label: Projeyi kaldır
+  services:
+    attributes:
+      nextcloud_sync_service:
+        add_user_to_group: 'Gruba Kullanıcı Ekle:'
+        create_folder: 'Yönetilen Proje Klasörü Oluşturma:'
+        ensure_root_folder_permissions: 'Temel Klasör İzinlerini Ayarlayın:'
+        hide_inactive_folders: 'Hide Inactive Folders Step:'
+        remote_folders: 'Read contents of the group folder:'
+        remove_user_from_group: 'Remove User from Group:'
+        rename_project_folder: 'Yönetilen proje klasörü isimlendirmesi:'
+      one_drive_sync_service:
+        create_folder: 'Yönetilen Proje Klasörü Oluşturma:'
+        ensure_root_folder_permissions: 'Temel Klasör İzinlerini Ayarlayın:'
+        hide_inactive_folders: 'Hide Inactive Folders Step:'
+        remote_folders: 'Read contents of the group folder:'
+        rename_project_folder: 'Yönetilen proje klasörü isimlendirmesi:'
+    errors:
+      messages:
+        error: An unexpected error occurred. Please check OpenProject logs for more information or contact an administrator
+        unauthorized: OpenProject could not authenticate with the Storage Provider. Please ensure that you have access to it.
+      models:
+        copy_project_folders_service:
+          conflict: The folder %{destination_path} already exists. Interrupting process to avoid overwrites.
+          error: An unexpected error occurred. Please check OpenProject logs for more information or contact an administrator
+          forbidden: OpenProject could not access the source folder. Please check your permissions configuration on the Storage Provider
+          not_found: The source template location %{source_path} wasn't found.
+          unauthorized: OpenProject could not authenticate with the Storage Provider. Please check your storage configuration
+        nextcloud_sync_service:
+          attributes:
+            add_user_to_group:
+              conflict: 'The user %{user} could not be added to the %{group} group for the following reason: %{reason}'
+              failed_to_add: 'The user %{user} could not be added to the %{group} group for the following reason: %{reason}'
+            create_folder:
+              conflict: The %{folder_name} already exists on %{parent_location}.
+              not_found: "%{parent_location} bulunamadı."
+            ensure_root_folder_permissions:
+              not_found: "%{group_folder} bulunamadı. Lütfen Nextcloud Grup Klasörü kurulumunuzu kontrol edin."
+              permission_not_set: '%{group_folder} üzerinde izinler ayarlanamadı.'
+            hide_inactive_folders:
+              permission_not_set: '%{path} üzerinde izinler ayarlanamadı.'
+            remote_folders:
+              not_allowed: The %{username} doesn't have access to the %{group_folder} folder. Please check the folder permissions on Nextcloud.
+              not_found: "%{group_folder} klasörü bulunamadı. Lütfen Nextcloud kurulumunuzu kontrol edin."
+            remove_user_from_group:
+              conflict: 'The user %{user} could not be removed from the %{group} group for the following reason: %{reason}'
+              failed_to_remove: 'The user %{user} could not be removed from the %{group} group for the following reason: %{reason}'
+            rename_project_folder:
+              forbidden: OpenProject user does not have access to %{current_path} folder.
+              not_found: "%{current_path} bulunamadı."
+            set_folders_permissions:
+              permission_not_set: '%{path} üzerinde izinler ayarlanamadı.'
+          error: An unexpected error occurred. Please ensure that your Nextcloud instance is reachable and check OpenProject worker logs for more information
+          group_does_not_exist: "%{group} mevcut değil. Nextcloud yapılandırmanızı kontrol edin."
+          insufficient_privileges: OpenProject does not have enough privileges to add %{user} to %{group}. Check you group settings in Nextcloud.
+          not_allowed: Nextcloud block the request.
+          unauthorized: OpenProject Nextcloud ile senkronize edilemedi. Lütfen depolama alanınızı ve Nextcloud yapılandırmanızı kontrol edin.
+          user_does_not_exist: "%{user} does not exist in Nextcloud."
+        one_drive_sync_service:
+          attributes:
+            create_folder:
+              conflict: The %{folder_name} already exists on %{parent_location}.
+              not_found: "%{parent_location} bulunamadı."
+            hide_inactive_folders:
+              permission_not_set: '%{path} üzerinde izinler ayarlanamadı.'
+            remote_folders:
+              request_error: OpenProject could not access your drive %{drive_id}. Please check if your storage configuration is correct.
+            rename_project_folder:
+              conflict: OpenProject could not rename the folder %{current_path} to %{project_folder_name} as a folder with the same name already exists
+              forbidden: OpenProject does not have access to %{current_path} in order to rename it.
+              not_found: "%{current_path} bulunamadı."
+            set_folders_permissions:
+              permission_not_set: '%{path} üzerinde izinler ayarlanamadı.'
+          error: An unexpected error occurred. Please ensure that OneDrive/SharePoint is reachable and check OpenProject worker logs for more information
+          not_allowed: OpenProject'in OneDrive sürücünüze erişmesine izin verilmedi. Lütfen Azure Uygulamasında ayarlanan izinleri kontrol edin.
+          unauthorized: OpenProject OneDrive ile eşitlenemedi. Lütfen depolama alanınızı ve Azure Uygulaması yapılandırmanızı kontrol edin.
+          user_does_not_exist: "%{user} does not exist in Nextcloud."
+        upload_link_service:
+          not_found: The destination folder %{folder} could not be found on %{storage_name}.
+  storages:
+    buttons:
+      complete_without_setup: Bunsuz tamamla
+      done_complete_setup: Bitti, kurulumu tamamlayın
+      done_continue: Bitti, devam et
+      open_storage: Dosya depolamayı aç
+      replace_oauth_application: OpenProject OAuth'u değiştirin
+      replace_oauth_client: '%{provider_type} OAuth''u değiştirin'
+      save_and_continue: Kaydet ve devam et
+      select_folder: Klasör seç
+    configuration_checks:
+      oauth_client_incomplete:
+        nextcloud: OpenProject'in OAuth kullanarak Nextcloud verilerine erişmesine izin verin.
+        one_drive: OpenProject'in OneDrive/Sharepoint'e bağlanmak için OAuth kullanarak Azure verilerine erişmesine izin verin.
+      redirect_uri_incomplete:
+        one_drive: Doğru adres yönlendirmesi ile kurulumu tamamlayın.
+    confirm_replace_oauth_application: This action will reset the current OAuth credentials. After confirming you will have to reenter the credentials at the storage provider and all remote users will have to authorize against OpenProject again. Are you sure you want to proceed?
+    confirm_replace_oauth_client: This action will reset the current OAuth credentials. After confirming you will have to enter new credentials from the storage provider and all users will have to authorize against %{provider_type} again. Are you sure you want to proceed?
+    delete_warning:
+      input_delete_confirmation: Silme işlemini onaylamak için dosya depolama adını %{file_storage} girin.
+      irreversible_notice: Bir dosya deposunun silinmesi geri döndürülemez bir eylemdir.
+      project_storage: 'Are you sure you want to delete %{file_storage} from this project? To confirm this action please introduce the storage name in the field below, this will:'
+      project_storage_delete_result_1: Remove all links from work packages of this project to files and folders of that storage.
+      project_storage_delete_result_2: In case this storage has an automatically managed project folder, this and its files will be deleted forever.
+      storage: 'Are you sure you want to delete %{file_storage}? To confirm this action please introduce the storage name in the field below, this will:'
+      storage_delete_result_1: Remove all storage setups for all projects using this storage.
+      storage_delete_result_2: Remove all links from work packages of all projects to files and folders of that storage.
+      storage_delete_result_3: In case this storage has automatically managed project folders, those and their contained files will be deleted forever.
+    dependencies:
+      nextcloud:
+        group_folders_app: Grup klasörleri
+        integration_app: OpenProject Bütünleşmesi
+    enabled_in_projects:
+      setup_incomplete_description: This storage has an incomplete setup. Please, complete the setup before enabling it in multiple projects.
+      setup_incomplete_header: Depolama kurulumu tamamlanmadı
+    error_invalid_provider_type: Lütfen geçerli bir depolama sağlayıcısı seçin.
+    file_storage_view:
+      access_management:
+        automatic_management: Automatically managed access and folders
+        automatic_management_description: Let OpenProject create folders per project automatically and manage its user access. This is recommended as it ensures that every team member has always the correct access permissions.
+        description: Select the type of management of user access and folder creation. We recommend to use the Automatically managed access to have a more organised structure and guarantee access to all relevant users.
+        manual_management: Elle yönetilen erişim ve klasörler
+        manual_management_description: Create and manage folders per project manually on your own. You will need to manually ensure relevant users have access.
+        setup_incomplete: Select the type of management of user access and folder creation.
+        subtitle: Erişim yönetimi
+      access_management_section: Erişim ve proje klasörleri
+      automatically_managed_folders: Otomatik olarak yönetilen klasörler
+      general_information: Genel bilgi
+      oauth_configuration: OAuth yapılandırması
+      one_drive_oauth: Azure OAuth
+      openproject_oauth: OpenProject OAuth
+      project_folders: Proje klasörleri
+      redirect_uri: Yönlendirme URL'si
+      storage_audience: Depolama Kitlesi
+      storage_audience_blank: Kitle yapılandırılmadı.
+      storage_audience_description: Obtaining tokens for audience "%{audience}".
+      storage_audience_idp: Using first access token received by identity provider, regardless of audience.
+      storage_oauth: Nextcloud OAuth
+      storage_provider: Depolama sağlayıcısı
+    health:
+      checked: Son kontrol %{datetime}
+      connection_validation:
+        action: Bağlantıyı tekrar kontrol edin
+        app_version_mismatch: Entegrasyon OpenProject uygulama sürümü desteklenmiyor. Lütfen Nextcloud sunucunuzu güncelleyin.
+        client_id_wrong: The configured OAuth 2 client id is invalid. Please check the configuration.
+        client_secret_wrong: The configured OAuth 2 client secret is invalid. Please check the configuration.
+        drive_id_wrong: The configured drive id could not be found. Please check the configuration.
+        group_folder_not_found: The group folder could not be found.
+        group_folder_version_mismatch: The Group Folder version is not supported. Please update your Nextcloud server.
+        host_not_found: No Nextcloud server found at the configured host url. Please check the configuration.
+        missing_dependencies: 'A required dependency is missing on the file storage. Please add the following dependency: %{dependency}.'
+        not_configured: The connection could not be validated. Please finish configuration first.
+        oauth_request_not_found: OpenProject couldn't find the root folder of Nextcloud using the current logged-in user. Please check the server logs for further information.
+        oauth_request_unauthorized: The current user isn't authorized to see the main folder of Nextcloud or we couldn't acquire a token. Please check the server logs for further information.
+        oauth_token_missing: OpenProject cannot test the user level communication with Nextcloud as there's no token for the current user.
+        oidc_cant_acquire_token: Your OpenID Connect setup doesn't provide the necessary audience, nor provides token exchange capabilities. Please check out our documentation for more information.
+        oidc_cant_exchange_token: There seems to be a problem with the Token Exchange setup on your OpenID Connect Provider. Please check its configuration and try again.
+        oidc_cant_refresh_token: There was an error while trying to check your access to the storage. Please check the server logs for further information.
+        oidc_non_oidc_user: The current user, while provisioned, wasn't provisioned by an OpenID Connect (OIDC) Identity Provider. Please re-run the check with an OIDC provisioned user.
+        oidc_non_provisioned_user: The current user isn't provided by an OpenID Connect Identity Provider. Please re-run the check with a provided user.
+        placeholder: Sunucuyla olan bağlantıyı kontrol edin.
+        subtitle: Bağlantı doğrulaması
+        tenant_id_wrong: The configured directory (tenant) id is invalid. Please check the configuration.
+        unexpected_content:
+          nextcloud: Unexpected content found in the managed group folder.
+          one_drive: Sürücüde beklenmeyen içerik bulundu.
+        unknown_error: The connection could not be validated. An unknown error occurred. Please check the server logs for further information.
+        userless_access_denied: The configured app password is invalid.
+      label_error: Hata
+      label_healthy: Sağlıklı
+      label_pending: Bekliyor
+      label_warning: Uyarı
+      project_folders:
+        subtitle: Otomatik olarak yönetilen proje klasörleri
+      since: '%{datetime} tarihinden beri'
+      title: Sağlık durumu
+    health_email_notifications:
+      description_subscribed: Tüm yöneticiler bu depolama alanı için sistem durumu e-posta bildirimleri alır.
+      description_unsubscribed: Bu depolama alanı için sağlık durumu e-posta bildirimleri tüm yöneticiler için kapatıldı.
+      error_could_not_be_saved: Email notification settings could not be saved. Please try again.
+      subscribe: Abone ol
+      title: E-posta bildirimleri
+      unsubscribe: Aboneliği iptal et
+    help_texts:
+      project_folder: Proje klasörü, bu proje için dosya yüklemeleri için varsayılan klasördür. Kullanıcılar yine de dosyaları başka konumlara yükleyebilirler.
+      project_folder_bulk: The project folder is the default folder for file uploads for all the projects selected. You can modify this individually in each project settings. Users can nevertheless still upload files to other locations.
+    instructions:
+      all_available_storages_already_added: Mevcut tüm depolar zaten projeye eklenmiştir.
+      authentication_method: The way that requests between OpenProject and the Storage are authenticated.
+      automatic_folder: Bu, bu proje için otomatik olarak bir kök klasör oluşturacak ve her proje üyesi için erişim izinlerini yönetecektir.
+      empty_project_folder_validation: Selecting a folder is mandatory to proceed.
+      existing_manual_folder: Mevcut bir klasörü bu proje için kök klasör olarak belirleyebilirsiniz. Ancak izinler otomatik olarak yönetilmez, yöneticinin ilgili kullanıcıların erişime sahip olduğundan emin olması gerekir. Seçilen klasör birden fazla proje tarafından kullanılabilir.
+      host: 'Lütfen https dahil olmak üzere depolama alanınızın ana bilgisayar adresini ekleyin:'
+      managed_project_folders_application_password_caption: 'Enable automatic managed folders by copying this value from: %{provider_type_link}.'
+      name: Kullanıcıların birden fazla depolama alanı arasında ayrım yapabilmesi için depolama alanınıza bir ad verin.
+      new_storage: Daha fazla bilgi için <a target='_blank' href='%{provider_link}'>%{provider_name} dosya depolama entegrasyonu kurma</a> hakkındaki belgelerimizi okuyun.
+      nextcloud:
+        application_link_text: application “Integration OpenProject”
+        integration: Nextcloud Yönetimi / OpenProject
+        oauth_configuration: Copy these values from %{application_link_text}.
+        provider_configuration: Please make sure you have administration privileges in your Nextcloud instance and the %{application_link_text} is installed before doing the setup.
+        storage_audience: Please enter the Client ID that the Nextcloud instance uses to communicate with the identity provider.
+        storage_audience_placeholder: örneğin nextcloud
+      no_specific_folder: Varsayılan olarak, her kullanıcı bir dosya yüklediğinde kendi ana klasöründen başlayacaktır.
+      no_storage_set_up: Henüz ayarlanmış dosya deposu yok.
+      not_logged_into_storage: To select a project folder, please first login
+      oauth_application_details: The client secret value will not be accessible again after you close this window. Please copy these values into the %{oauth_application_details_link}.
+      oauth_application_details_link_text: Nextcloud OpenProject Integration settings
+      one_drive:
+        application_link_text: Azure portalı
+        copy_redirect_uri: Copy redirect URI
+        documentation_link_text: OneDrive/SharePoint dosya depoları belgeleri
+        drive_id: Lütfen %{drive_id_link_text} adresindeki adımları izleyerek kimliği istediğiniz sürücüden kopyalayın.
+        integration: OneDrive/SharePoint
+        missing_client_id_for_redirect_uri: Please fill the OAuth values to generate a URI
+        oauth_client_redirect_uri: Please copy this value to a new Web redirect URI under Redirect URIs.
+        oauth_client_secret: İstemci kimlik bilgileri altında uygulama istemci sırrı yoksa, lütfen yeni bir tane oluşturun.
+        oauth_configuration: Bu değerleri %{application_link_text} adresindeki istenen uygulamadan kopyalayın.
+        provider_configuration: Lütfen kurulumu yapmadan önce %{application_link_text} adresinde yönetim ayrıcalıklarına sahip olduğunuzdan emin olun veya Microsoft yöneticinize başvurun. Portalda ayrıca bir Azure uygulaması kaydetmeniz veya kimlik doğrulaması için mevcut bir uygulamayı kullanmanız gerekir.
+        tenant_id: Lütfen %{application_link_text} adresindeki istenen uygulama ve Uygulama kayıtlarından Dizin (kiracı) Kimliğini kopyalayın.
+        tenant_id_placeholder: Ad veya UUID
+      setting_up_additional_storages: Ek dosya depoları ayarlamak için lütfen adresi ziyaret edin.
+      setting_up_additional_storages_non_admin: Yöneticiler, Yönetim'de ek dosya depoları kurabilir
+      setting_up_storages: Dosya depolarını ayarlamak için lütfen adresi ziyaret edin.
+      setting_up_storages_non_admin: Yöneticiler, Yönetim'de dosya depoları kurabilir
+      type: 'Lütfen Nextcloud bulut sunucunuzda yönetici ayrıcalıklarına sahip olduğunuzdan ve kurulumu yapmadan önce aşağıdaki uygulamanın kurulu olduğundan emin olun:'
+      type_link_text: "“Entegrasyon OpenProject”"
+    label_active: Aktif
+    label_add_new_storage: Yeni depolama alanı ekleyin
+    label_automatic_folder: Otomatik olarak yönetilen izinlere sahip yeni klasör
+    label_creation_time: Oluşturma zamanı
+    label_creator: Oluşturan
+    label_delete_storage: Depolamayı sil
+    label_edit_storage_access_management: Depolama erişim yönetimini düzenleme
+    label_edit_storage_audience: Depolama Kitlesini Düzenle
+    label_edit_storage_automatically_managed_folders: Edit storage automatically managed folders
+    label_edit_storage_host: Edit storage host
+    label_existing_manual_folder: Elle yönetilen izinlere sahip mevcut klasör
+    label_file_storage: File storage
+    label_host: Barındırıcı URL'si
+    label_inactive: Etkin değil
+    label_managed_project_folders:
+      application_password: Application password
+      automatically_managed_folders: Otomatik olarak yönetilen klasörler
+    label_name: İsim
+    label_new_file_storage: Yeni %{provider} depolama
+    label_new_storage: Yeni depolama
+    label_no_selected_folder: Seçili klasör yok
+    label_no_specific_folder: Belirli bir klasör yok
+    label_oauth_client_id: OAuth İstemci Kimliği
+    label_openproject_oauth_application_id: OpenProject OAuth Client ID
+    label_openproject_oauth_application_secret: OpenProject OAuth Client Secret
+    label_project_folder: Proje klasörü
+    label_provider: Sağlayıcı
+    label_redirect_uri: Yönlendirme URL'si
+    label_show_storage_redirect_uri: Yönlendirme adresini göster
+    label_status: Durum
+    label_storage: Depolama
+    label_uri: Adres
+    member_connection_status:
+      connected: Bağlandı
+      connected_no_permissions: Kullanıcı rolü depolama yetkisine sahip değil
+      not_connected: Bağlanmadı. Kullanıcı depolamaya %{link} adresini takip ederek bağlanmalı.
+      not_connected_sso: Not yet connected, SSO should automatically connect them, once looking at files.
+    members_no_results: Gösterilecek üye yok.
+    no_results: Henüz ayarlanmış depolama alanı yok.
+    oauth_access_granted_modal:
+      access_granted: Erişim izni verildi
+      project_settings:
+        access_granted_screen_reader: Erişim izni verildi. Artık %{storage} depolamasını kullanmaya hazırsınız
+        storage_ready: Artık %{storage} depolamasını kullanmaya hazırsınız
+      storage_admin:
+        access_granted_screen_reader: Erişim izni verildi. Artık %{storage} depolamasına proje eklemeye hazırsınız
+        storage_ready: Artık %{storage} depolamasına proje eklemeye hazırsınız
+    oauth_grant_nudge_modal:
+      cancel_button_label: Daha sonra yapacağım
+      heading: '%{provider_type} adresine giriş gerekli'
+      login_button_aria_label: Login to %{storage}
+      login_button_label: "%{provider_type} sağlayıcısına giriş yap"
+      project_settings:
+        description: To get access to the project folder you need to login to %{storage}.
+      requesting_access_to: Requesting access to %{storage}
+      storage_admin:
+        description: In order to add projects to this storage you need to be logged into %{provider_type}. Please, log in and try again.
+    open_project_storage_modal:
+      success:
+        subtitle: Yönlendiriliyorsunuz
+        title: Entegrasyon kurulumu tamamlandı
+      timeout:
+        link_text: health status of the file storage setup
+        subtitle: OpenProject beklenen süre içinde proje klasörüne erişiminizi sağlayamadı. Lütfen bir kez daha deneyin.<br><br> Bu sorun devam ederse lütfen %{storages_health_link} adresini kontrol etmek için OpenProject yöneticinizle iletişime geçin.
+      waiting:
+        subtitle: One moment please, this might take some time...
+        title: We are setting up your permissions on the project folder.
+    page_titles:
+      file_storages:
+        delete: Dosya depolama alanını sil
+        subtitle: İş paketlerindeki dosyaları yüklemek, bağlamak ve yönetmek için harici bir dosya depolama alanı ekleyin.
+      managed_project_folders:
+        subtitle: |-
+          OpenProject'in her proje için klasörleri otomatik olarak oluşturmasına izin verin. Bu, her ekip
+          üyesinin her zaman doğru erişim izinlerine sahip olmasını sağladığı için önerilir.
+        subtitle_short: OpenProject'in her proje için otomatik olarak klasör oluşturmasına izin verin.
+        title: Otomatik olarak yönetilen proje klasörleri
+      project_settings:
+        delete: Dosya depolama alanını sil
+        edit: Edit the file storage to this project
+        members_connection_status: Üyü bağlantı durumu
+        new: Bu projeye bir dosya deposu ekle
+      project_storage_members:
+        subtitle: Check the connection status for the storage %{storage_name_link} of all project members.
+        title: Üye bağlantı durumu
+    permission_header_explanation: 'Harici depolardaki dosya izinleri yalnızca otomatik olarak yönetilen proje klasörlerindeki klasörlere ve dosyalara uygulanır. Tüm dosya izinlerinin tüm depolama sağlayıcıları tarafından desteklenmediğini unutmayın. Daha fazla bilgi için lütfen <a target=''_blank'' href=''https://www.openproject.org/docs/system-admin-guide/users-permissions/roles-permissions/#file-storages-permissions''>dosya depolama izinleriyle</a> ilgili belgeleri kontrol edin.'
+    provider_types:
+      label: Sağlayıcı türü
+      nextcloud:
+        label_oauth_client_id: Nextcloud OAuth Client ID
+        label_oauth_client_secret: Nextcloud OAuth Client Secret
+        name: Nextcloud
+        name_placeholder: ör. Nextcloud
+      one_drive:
+        label_oauth_client_id: Azure OAuth Application (client) ID
+        label_oauth_client_secret: Azure OAuth Client Secret Value
+        name: OneDrive/SharePoint
+        name_placeholder: ör. OneDrive
+    show_attachments_toggle:
+      description: Deactivating this option will hide the attachments list on the work packages files tab. The files attached in the description of a work package will still be uploaded in the internal attachments storage.
+      label: İş paketleri dosyaları sekmesinde ekleri göster
+    storage_audience:
+      idp:
+        helptext: OpenProject will use the first access token received by the identity provider to authenticate requests to the storage. It will not try to obtain another token.
+        label: Use first access token obtained by identity provider
+      manual:
+        helptext: Allows you to set the audience of the storage. OpenProject will try to obtain a token for the given audience from the identity provider.
+        label: Define storage audience manually
+    storage_list_blank_slate:
+      description: Onları burada görmek için bir depolama ekleyin.
+      heading: Henüz hiç depolamanız yok.
+    successful_storage_connection: Depolama başarıyla bağlandı! Kullanmak istediğiniz her proje için Projeler sekmesinde depolamayı etkinleştirmeyi unutmayın.
+    upsale:
+      description: |-
+        OneDrive/SharePoint'inizi OpenProject ile bir dosya depolama alanı olarak entegre edin. Dosyaları yükleyin ve bunları doğrudan bir projedeki iş paketlerine bağlayın.
+      title: OneDrive/SharePoint entegrasyonu

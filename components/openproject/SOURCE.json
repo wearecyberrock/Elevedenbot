@@ -1,0 +1,10 @@
+{
+ "repo": "https://github.com/opf/openproject",
+ "branch": "stable/15",
+ "commit": "8849fa53fe7e3c944b6509989e5bc24aa791d0fe",
+ "commit_date": "2025-05-05T08:03:20+02:00",
+ "fetched": "2026-11-21",
+ "licence": "GPL-3.0 (LICENSE, COPYRIGHT)",
+ "how": "Shallow clone of branch stable/15; every tracked file copied unchanged (no .git).",
+ "used_by": "webui/deployment/assimilis-real-apps/openproject/install.sh builds and runs it from this folder; the OpenProject tab and the canvas OpenProject object open it at /openproject/."
+}

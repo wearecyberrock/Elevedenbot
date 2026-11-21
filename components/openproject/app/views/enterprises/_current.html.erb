@@ -1,0 +1,29 @@
+<opce-enterprise-active-saved-trial
+  data-subscriber="<%= @current_token.subscriber %>"
+  data-email="<%= @current_token.mail %>"
+  data-company="<%= @current_token.try(:company) %>"
+  data-domain="<%= @current_token.try(:domain) %>"
+  data-plan="<%= enterprise_token_plan_name(@current_token) %>"
+  data-user-count="<%= @current_token.restrictions.nil? ? t("js.admin.enterprise.upsale.unlimited") : @current_token.restrictions[:active_user_count] %>"
+  data-starts-at="<%= format_date @current_token.starts_at %>"
+  data-expires-at="<%= @current_token.will_expire? ? (format_date @current_token.expires_at) : t("js.admin.enterprise.upsale.unlimited") %>"
+  data-is-expired="<%= @current_token.expired?(reprieve: false) %>"
+  data-additional-features="<%= enterprise_plan_additional_features(@current_token) %>"
+  data-reprieve-days-left="<%= @current_token.reprieve_days_left %>">
+</opce-enterprise-active-saved-trial>
+
+<%= form_tag(
+      enterprise_path,
+      method: :delete,
+      data: augmented_confirmation_dialog(
+        danger_zone: true,
+        text: t("admin.enterprise.delete_token_modal.text"),
+        title: t("admin.enterprise.delete_token_modal.title"),
+        button_continue: t(:button_delete),
+        icon_continue: "delete"
+      )
+    ) do %>
+  <%= styled_button_tag t(:button_delete),
+                        method: :delete,
+                        class: "-with-icon icon-delete" %>
+<% end %>
