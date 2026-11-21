@@ -16494,6 +16494,10 @@ def handle_get(handler, parsed) -> bool:
         from api.open_higgsfield import platform as ohf_platform
         payload, status = ohf_platform.handle("GET", parsed.path[len("/api/public/higgsfield"):], handler.headers)
         return j(handler, payload, status=status)
+    if parsed.path.startswith("/api/public/assimilis/v1/"):
+        # Loopback-only OpenAI-compatible Assimilis provider (api/assimilis_provider.py; server-local key).
+        from api import assimilis_provider
+        return assimilis_provider.handle_http("GET", parsed.path[len("/api/public/assimilis/v1"):], handler)
     if parsed.path == "/api/public/speech/v1/audio/voices":
         # The voices a speech key may use (webui/api/world_speech_api.py).
         from api import world_speech_api
@@ -17265,6 +17269,12 @@ def handle_get(handler, parsed) -> bool:
 
         force = parse_qs(parsed.query or "").get("refresh", [""])[0] == "1"
         return j(handler, model_catalog.catalog(force=force))
+
+    if parsed.path == "/api/models/gateway-probe":
+        from api import assimilis_provider
+
+        test_model = parse_qs(parsed.query or "").get("model", [""])[0] or None
+        return j(handler, assimilis_provider.probe_gateway_per_request_model(test_model=test_model))
 
     if parsed.path == "/api/models":
         # Profile-scoping for non-default profiles (#3957) is handled INSIDE
@@ -18712,6 +18722,21 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"detail": "Not JSON"}, status=400)
         payload, status = ohf_platform.handle("POST", parsed.path[len("/api/public/higgsfield"):], handler.headers, sent)
         return j(handler, payload, status=status)
+    if parsed.path.startswith("/api/public/assimilis/v1/"):
+        # Loopback-only OpenAI-compatible Assimilis provider (api/assimilis_provider.py; server-local key).
+        from api import assimilis_provider
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > assimilis_provider.MAX_BODY:
+            handler.close_connection = True
+            return j(handler, assimilis_provider.ProviderError(413, "Request body too large").to_openai(), status=413)
+        try:
+            sent = json.loads(handler.rfile.read(n) or b"{}") if n > 0 else {}
+        except ValueError:
+            return j(handler, assimilis_provider.ProviderError(400, "Invalid JSON body").to_openai(), status=400)
+        return assimilis_provider.handle_http("POST", parsed.path[len("/api/public/assimilis/v1"):], handler, sent)
     # Someone books a time, or cancels or moves their booking (public, token only, rate limited by nginx).
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
@@ -21118,6 +21143,24 @@ def handle_post(handler, parsed) -> bool:
         # The AI inspects Pine Script plot history and pattern stats; it never decides trades.
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.ai_analyze_history(lambda system, user: _llm_update_summary(system, user), body))
+
+    if parsed.path == "/api/world/models/complete":
+        # Run any model from GET /api/models/all (including studio image/video or OpenCode-only models) via Assimilis.
+        from api import assimilis_provider
+        model_id = str(body.get("model") or "").strip()
+        messages = body.get("messages")
+        if not isinstance(messages, list) or not messages:
+            prompt = str(body.get("prompt") or body.get("message") or "").strip()
+            if not prompt:
+                return bad(handler, "A prompt or messages list is required", 400)
+            messages = [{"role": "user", "content": prompt}]
+        try:
+            res = assimilis_provider.complete_text(model_id, messages, system_prompt=str(body.get("system") or ""))
+            return j(handler, {"ok": True, **res})
+        except assimilis_provider.ProviderError as exc:
+            return j(handler, {"ok": False, "error": exc.message}, status=exc.status)
+        except Exception as exc:
+            return j(handler, {"ok": False, "error": str(exc)[:300]}, status=500)
 
     if parsed.path == "/api/opencode/share-keys":
         # Assimilis Code: hand OpenCode the provider keys Assimilis already has (server to server).

@@ -142,6 +142,66 @@ def submit(path: str, body) -> dict:
             "cancel_url": f"/requests/{rid}/cancel"}
 
 
+def submit_assimilis(body) -> dict:
+    """Run any non-Higgsfield model (Text, Code, Audio, Embedding, OpenCode, or Open Generative AI)
+    picked inside Open Higgsfield's real GUI through Assimilis."""
+    from api import assimilis_provider, world_studio
+
+    if not isinstance(body, dict):
+        raise Refused(400, "The run's settings are missing")
+    model_id = str(body.get("model") or "").strip()
+    prompt = str(body.get("prompt") or "").strip()
+    if not model_id:
+        raise Refused(400, "A model id is required")
+    if not prompt:
+        raise Refused(400, "Write a prompt first")
+
+    target = assimilis_provider.resolve_target(model_id)
+    if target["kind"] == "studio":
+        try:
+            started = world_studio.start({"model": target["studio_model"], "prompt": prompt, "count": 1})
+        except world_studio.StudioError as e:
+            rid = "req-" + uuid.uuid4().hex[:16]
+            with _lock:
+                _requests[rid] = {"jobs": [], "kind": target["type"], "at": time.time(), "refused": str(e)}
+            return {"request_id": rid, "status": "queued", "status_url": f"/requests/{rid}/status",
+                    "cancel_url": f"/requests/{rid}/cancel"}
+        rid = "req-" + uuid.uuid4().hex[:16]
+        with _lock:
+            _requests[rid] = {"jobs": [j["id"] for j in started["jobs"]], "kind": target["type"], "at": time.time()}
+            for old in sorted(_requests, key=lambda k: _requests[k]["at"])[:-MAX_REQUESTS]:
+                _requests.pop(old, None)
+        return {"request_id": rid, "status": "queued", "status_url": f"/requests/{rid}/status",
+                "cancel_url": f"/requests/{rid}/cancel"}
+
+    # Text / Code / Audio / Embedding / OpenCode model -> answer in text via Assimilis.
+    rid = "req-" + uuid.uuid4().hex[:16]
+    entry = {"jobs": [], "kind": "text", "at": time.time(), "state": "in_progress", "model": model_id,
+             "text": "", "error": ""}
+    with _lock:
+        _requests[rid] = entry
+        for old in sorted(_requests, key=lambda k: _requests[k]["at"])[:-MAX_REQUESTS]:
+            _requests.pop(old, None)
+
+    def _run_text():
+        try:
+            res = assimilis_provider.complete_text(model_id, [{"role": "user", "content": prompt}])
+            with _lock:
+                entry["state"] = "completed"
+                entry["text"] = str(res.get("text") or "").strip() or "(Empty reply)"
+                if res.get("media_url"):
+                    entry["media_url"] = _url(str(res["media_url"]))
+                    entry["media_kind"] = str(res.get("media_kind") or "image")
+        except Exception as exc:
+            with _lock:
+                entry["state"] = "failed"
+                entry["error"] = str(exc)[:400]
+
+    threading.Thread(target=_run_text, name=f"ohf-assimilis-{rid}", daemon=True).start()
+    return {"request_id": rid, "status": "queued", "status_url": f"/requests/{rid}/status",
+            "cancel_url": f"/requests/{rid}/cancel"}
+
+
 def _url(u: str) -> str:
     """A run's link as the app's page can load it: a web address as it is, a file here under the World's address."""
     if not u or u.startswith("https://"):
@@ -157,6 +217,19 @@ def status(request_id: str) -> dict:
         raise Refused(404, "No such run. If this server restarted while it was waiting, start it again.")
     if req.get("refused"):
         return {"request_id": request_id, "status": "failed", "error": req["refused"]}
+    if req.get("kind") == "text":
+        st = req.get("state") or "in_progress"
+        if st == "in_progress":
+            return {"request_id": request_id, "status": "in_progress"}
+        if st == "completed":
+            out = {"request_id": request_id, "status": "completed", "text": req.get("text") or ""}
+            if req.get("media_url"):
+                if req.get("media_kind") == "video":
+                    out["video"] = {"url": req["media_url"]}
+                else:
+                    out["images"] = [{"url": req["media_url"]}]
+            return out
+        return {"request_id": request_id, "status": "failed", "error": req.get("error") or "The run didn't finish"}
     jobs = world_studio.jobs(req["jobs"])["jobs"]
     states = [j.get("status") for j in jobs]
     out = {"request_id": request_id}
@@ -184,9 +257,14 @@ def handle(method: str, path: str, headers, body=None) -> tuple[dict, int]:
     try:
         authorize(headers)
         path = "/" + str(path or "").strip("/")
+        if method == "GET" and path == "/models":
+            from api import model_catalog
+            return model_catalog.catalog(), 200
         m = re.fullmatch(r"/requests/([^/]+)/status", path)
         if method == "GET" and m:
             return status(m.group(1)), 200
+        if method == "POST" and path == "/assimilis/run":
+            return submit_assimilis(body), 200
         if method == "POST" and not path.startswith("/requests/"):
             return submit(path, body), 200
         return {"detail": "Not a platform call this server answers"}, 404

@@ -50,21 +50,26 @@ def test_every_agents_models_are_in_one_list_grouped_by_type(sources):
 def test_the_same_model_from_two_agents_is_one_entry_that_runs_in_both(sources):
     claude = by_label(sources, "Claude X")
     assert claude["sources"] == ["Assimilis", "OpenCode"]
-    assert claude["runs"] == {"hermes": "@anthropic:claude-x", "opencode": "anthropic/claude-x"}
+    assert claude["runs"]["hermes"] == "@anthropic:claude-x"
+    assert claude["runs"]["opencode"] == "anthropic/claude-x"
+    assert claude["runs"]["assimilis"] == "@anthropic:claude-x"
     assert sum(1 for m in sources["models"] if m["label"] == "Claude X") == 1
 
 
 def test_bridges_follow_the_keys_each_side_has(sources):
-    # OpenCode's DeepSeek: Assimilis has no DeepSeek key, so it runs in OpenCode only (listed for everyone).
+    # OpenCode's DeepSeek: Assimilis has no DeepSeek key, so direct runs are OpenCode, plus Assimilis bridge.
     ds = by_label(sources, "DeepSeek Coder")
-    assert ds["type"] == "code" and ds["runs"] == {"opencode": "deepseek/deepseek-coder"}
-    # OpenCode's own provider has no Assimilis counterpart.
-    assert by_label(sources, "Big Pickle")["runs"] == {"opencode": "opencode/big-pickle"}
-    # Image and embedding models never run in a chat; studio models run in the studio.
+    assert ds["type"] == "code" and ds["runs"]["opencode"] == "deepseek/deepseek-coder"
+    assert ds["runs"]["assimilis"] == "opencode:deepseek/deepseek-coder"
+    # OpenCode's own provider has no Assimilis counterpart, still reachable via Assimilis bridge.
+    assert by_label(sources, "Big Pickle")["runs"]["opencode"] == "opencode/big-pickle"
+    assert by_label(sources, "Big Pickle")["runs"]["assimilis"] == "opencode:opencode/big-pickle"
+    # Image and embedding models route through Assimilis into OpenCode too; studio models run in the studio.
     assert by_label(sources, "GPT Image 1")["type"] == "image" and "hermes" not in by_label(sources, "GPT Image 1")["runs"]
     assert by_label(sources, "Titan Embed")["type"] == "embedding"
-    assert by_label(sources, "Soul 2")["runs"] == {"studio": "soul-2"}
-    assert by_label(sources, "Kling 3")["runs"] == {"studio": "ogai:kling-3"} and by_label(sources, "Kling 3")["type"] == "video"
+    assert by_label(sources, "Soul 2")["runs"]["studio"] == "soul-2"
+    assert by_label(sources, "Soul 2")["runs"]["opencode"] == "assimilis-image/higgsfield:soul-2"
+    assert by_label(sources, "Kling 3")["runs"]["studio"] == "ogai:kling-3" and by_label(sources, "Kling 3")["type"] == "video"
     assert by_label(sources, "Kling 3")["provider"] == "Kling Ai"                 # KLING_AI, made readable
 
 
@@ -78,7 +83,9 @@ def test_a_source_that_is_down_never_hides_the_others(monkeypatch):
     d = mc.build()
     assert d["sources"]["opencode"] == {"ok": False, "count": 0, "error": "OpenCode is not running on this server"}
     gpt = by_label(d, "GPT-5")
-    assert gpt["runs"] == {"hermes": "@openai:gpt-5", "opencode": "openai/gpt-5"}    # shared with OpenCode on pick
+    assert gpt["runs"]["hermes"] == "@openai:gpt-5"
+    assert gpt["runs"]["opencode"] == "openai/gpt-5"    # shared with OpenCode on pick
+    assert gpt["runs"]["assimilis"] == "@openai:gpt-5"
 
 
 @pytest.mark.parametrize("mid,label,kind", [
@@ -96,11 +103,12 @@ def test_every_picker_uses_the_shared_list():
     assert "return modelButtonHtml('ai-' + obj.id, sharedPicker('hermes', 'text', {" in JS  # every AI Brain
     assert "const picker = sharedPicker('opencode', 'code', {" in JS                       # every OpenCode
     assert "sharedPicker('hermes', 'text', {" in JS and "aaioBotModelButtonHtml(obj, selBot, curModel)" in JS  # canvas Bot HQ
-    assert "Other types · " in JS and "sharedModelWhy('studio', m)" in JS                  # the studio lists the rest
+    assert "models (${list.length}) · via Assimilis" in JS and "answers in text" in JS     # the studio groups and runs the rest
     assert "BotHQApp.setBotEngine('${jsStr(selBot.id)}','hermes',this.value)" in BOTHQ    # the Bot HQ tab
     assert "<span>Provider</span>" not in BOTHQ and "<span>Provider</span>" not in JS
-    # A model this agent cannot run is listed, greyed, never picked.
-    assert "if (!b || b.disabled) return;" in JS
+    # Every model is selectable across agents (not disabled/greyed out) via Assimilis.
+    assert "disabled: false" in JS
+    assert "<option disabled>" not in BOTHQ
     assert "else if (aiObj.modelOverride) startBody.model = aiObj.modelOverride;" in JS   # a Brain's pick is used
     # Picking an Assimilis model in OpenCode shares that key with OpenCode first (server to server).
     assert "!connected.has(v) ? API.ocShareKeys(obj.id) : Promise.resolve()" in JS

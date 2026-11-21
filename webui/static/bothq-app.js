@@ -538,7 +538,7 @@
   }
   function sharedModelLabel(id) {
     if (!id || id === 'assimilis-hermes') return 'Assimilis default';
-    const m = sharedModels && sharedModels.models.find((x) => x.runs && x.runs.hermes === id);
+    const m = sharedModels && sharedModels.models.find((x) => x.runs && (x.runs.hermes === id || x.runs.assimilis === id));
     return m ? m.label : id;
   }
   function sharedModelOptions(cur) {
@@ -553,12 +553,12 @@
       groups.get(g).push(m);
     });
     let html = `<option value="assimilis-hermes"${current ? '' : ' selected'}>Assimilis default (the model set in Settings)</option>`;
-    if (current && !sharedModels.models.some((m) => m.runs && m.runs.hermes === current)) html += `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>`;
+    if (current && !sharedModels.models.some((m) => m.runs && (m.runs.hermes === current || m.runs.assimilis === current))) html += `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>`;
     groups.forEach((list, g) => {
       html += `<optgroup label="${escHtml(g)}">` + list.map((m) => {
-        const run = m.runs && m.runs.hermes;
-        return run ? `<option value="${escHtml(run)}"${run === current ? ' selected' : ''}>${escHtml(m.label)} · ${escHtml((m.sources || []).join(', '))}</option>`
-          : `<option disabled>${escHtml(m.label)} (${escHtml(m.type === 'image' || m.type === 'video' ? 'runs in the Higgsfield studio' : 'runs in OpenCode')})</option>`;
+        const run = (m.runs && (m.runs.hermes || m.runs.assimilis)) || m.key;
+        const via = m.runs && m.runs.hermes ? (m.sources || []).join(', ') : ((m.sources || []).join(', ') + ' · via Assimilis');
+        return `<option value="${escHtml(run)}"${run === current ? ' selected' : ''}>${escHtml(m.label)} · ${escHtml(via)}</option>`;
       }).join('') + '</optgroup>';
     });
     return html;
@@ -860,6 +860,12 @@
     render();
 
     try {
+      const mId = String((bot && bot.model) || '');
+      if (mId.startsWith('higgsfield:') || mId.startsWith('ogai:') || mId.startsWith('opencode:')) {
+        const res = await hermesApi('/api/world/models/complete', { model: mId, prompt });
+        if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
+        return String(res.text || '').trim();
+      }
       const sid = await ensureBotSession(bot);
       if (rt.runId !== runId) return '';
       const startRes = await hermesApi('/api/chat/start', { session_id: sid, message: prompt, goal_continuation_id: '' });

@@ -57,23 +57,22 @@ Measured at about 160 MB with PostgreSQL and Redis shared. MinIO is archived, so
 rewrite).
 
 Still to do, in order:
-* the gap endpoints behind the "We couldn't find this content" toast: inline comments, workspace profile, server
-  info, error messages;
-* AI through Assimilis;
-* pages copied into the vault;
-* one sign-in through the owner gate;
-* run `install.sh` on the server (its steps were tested here by hand, not yet as one script).
+* ~~the gap endpoints behind the "We couldn't find this content" toast: inline comments, workspace profile, server info, error messages~~ (done);
+* ~~AI through Assimilis~~ (done 2026-11-21: `/api/ai/*` and `/api/chat/*` in `appflowy_gaps.py` route to Assimilis's `/api/public/assimilis/v1/chat/completions`, tested in `test_appflowy_gaps.py`);
+* ~~pages copied into the vault~~ (done 2026-11-21: `webui/api/appflowy_vault_sync.py` + `POST /api/world/vault` `op: "sync_appflowy"` writes `<ASSIMILIS_NOTES_VAULT>/AppFlowy/<Workspace>/<Page>.md`, tested in `test_appflowy_gaps.py`);
+* ~~one sign-in through the owner gate~~ (done 2026-11-21: `GET /api/assimilis/sso` via loopback GoTrue / HS256 JWT + auto-bootstrap in `install.sh`, tested in `test_appflowy_gaps.py`);
+* run `install.sh` on the server (its steps were tested here by hand; the combined `install.sh` has not yet been run end to end on the VPS).
 
 Steps:
 
 1. Copy both into `components/` (done 2026-11-21). Build the backend natively (done).
 2. Build GoTrue natively; set up Postgres, Redis and MinIO without Docker; run AppFlowy-Cloud; build AppFlowy-Web;
    sign in and open a page in the real GUI (tested in the build session before it is called working).
-3. Fill the gap endpoints from Assimilis, starting with the ones the GUI needs to start (server info, auth providers).
-4. AI through Assimilis.
-5. Pages to the vault; owner gate sign-in.
+3. Fill the gap endpoints from Assimilis, starting with the ones the GUI needs to start (done).
+4. AI through Assimilis (done).
+5. Pages to the vault; owner gate sign-in (done).
 6. `webui/deployment/assimilis-real-apps/appflowy/install.sh`, nginx, socket activation; the AppFlowy object and a
-   navbar entry open it.
+   navbar entry open it (ready to run on VPS).
 
 ## The other 13, after AppFlowy works
 
@@ -83,14 +82,29 @@ what Assimilis can take over. Desktop-only apps (OpenWhispr, Cap) open their rea
 
 ## Every model in every agent
 
-* **Assimilis as a provider everywhere.** Each agent's own model picker gets an "Assimilis" group with every model
-  Assimilis can run, subscriptions included. Picking one sends the work through Assimilis (the Hermes gateway). A
-  model of another type still runs: a text model picked in a picture studio answers in text.
-  * OpenCode: a custom provider in its config (OpenAI-compatible, through the Hermes gateway).
-  * Open Higgsfield: its picker (built from `components/open-higgsfield` at install) gets groups by type, with the
-    other agents' models selectable, not greyed.
-  * Open Design and the rest: the same, each where its own picker reads models.
-* **Done 2026-11-21:** while OpenCode runs, Assimilis gives it its provider keys, so OpenCode lists those providers.
+* **Done 2026-11-21 (v0.50.20):**
+  * **Unified loopback OpenAI-compatible Assimilis provider** (`webui/api/assimilis_provider.py`, mounted at
+    `/api/public/assimilis/v1/models` and `/api/public/assimilis/v1/chat/completions` with a server-local `0600`
+    Bearer key; plus `GET /api/models/gateway-probe` to verify live whether the Hermes gateway accepts per-request
+    models rather than assuming it). Routes text/code/subscription/OAuth/ACP models (Antigravity, OpenAI Codex,
+    etc.) per request, studio image/video models via `world_studio`, and OpenCode-only models via `opencode_proxy`.
+  * **OpenCode:** `opencode_proxy.sync_assimilis_provider()` writes typed `@ai-sdk/openai-compatible` providers
+    (`Assimilis · Text`, `Assimilis · Code`, `Assimilis · Image`, `Assimilis · Video`, `Assimilis · Audio and
+    voice`, `Assimilis · Embedding`) into `/var/lib/assimilis-code/opencode.json` (`0600`) and patches live
+    OpenCode (`PATCH /config` + `PUT /auth/assimilis-*`), exposing Antigravity, Codex and studio models inside
+    OpenCode's own picker. `model_catalog` ignores echoed `assimilis-*` providers so there are no duplicates.
+  * **Open Higgsfield:** `webui/api/open_higgsfield/platform.py` adds `GET /models` (shared catalog) and
+    `POST /assimilis/run` (text/code/audio models answer in text via Assimilis). `patch-shared-models.py` (run by
+    `install.sh` on the build copy; `components/open-higgsfield` stays untouched) updates the real Next.js picker
+    to group all models by type with zero greyed-out rows and renders text answers in gallery tiles and the viewer.
+    The World's built-in studio card and Bot HQ / AI Brain pickers also make every model selectable and run
+    cross-agent picks through Assimilis.
+  * **Open Design:** `assimilis-opendesign.service` exposes `OPENCODE_CONFIG_DIR=/var/lib/assimilis-code` and
+    `ASSIMILIS_PROVIDER_BASE_URL=http://127.0.0.1:8790/api/public/assimilis/v1`.
+  * **Tested:** `webui/tests/test_assimilis_provider.py`, `webui/tests/test_model_catalog.py`, and real headless
+    Chromium E2E (`tests/browser_shared_models_e2e.mjs`). Note: `patch-shared-models.py` was tested on a copy of
+    `components/open-higgsfield` for patch/idempotency; a full `next build` + live VPS OpenCode/Higgsfield/gateway
+    smoke check still runs when the installers are executed on the server.
 
 ## Memory
 

@@ -28,6 +28,7 @@ const nextConfig: NextConfig = { basePath: "/higgsfield" };
 
 export default nextConfig;
 CONFIG
+/usr/bin/python3 "$HERE/patch-shared-models.py" "$DEST"
 
 echo "installing the app's own dependencies and building it (a few minutes)"
 cd "$DEST"

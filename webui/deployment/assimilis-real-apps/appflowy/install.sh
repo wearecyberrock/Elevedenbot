@@ -75,9 +75,14 @@ install -m 0755 "$BUILD/target/release/appflowy_cloud" "$APP/bin/appflowy_cloud"
 (cd "$BUILD/appflowy-web" && PATH="$NODE/bin:$PATH" corepack enable --install-directory "$NODE/bin" \
   && PATH="$NODE/bin:$PATH" pnpm install --frozen-lockfile \
   && PATH="$NODE/bin:$PATH" NODE_OPTIONS=--max-old-space-size=6144 pnpm run build)
-# The GUI's three addresses, as AppFlowy-Web's own docker/entrypoint.sh puts them in index.html.
+# The GUI's three addresses, plus Assimilis single sign-on (owner gate signs straight into AppFlowy, no second login).
 rm -rf "$APPS/appflowy-web/dist.new" && install -d "$APPS/appflowy-web" && cp -r "$BUILD/appflowy-web/dist" "$APPS/appflowy-web/dist.new"
-sed -i "s|</head>|<script>window.__APP_CONFIG__={APPFLOWY_BASE_URL:'${BASE}',APPFLOWY_GOTRUE_BASE_URL:'${BASE}/gotrue',APPFLOWY_WS_BASE_URL:'wss://${HOST}:8447/ws/v2',APPFLOWY_MCP_BASE_URL:''};</script></head>|" "$APPS/appflowy-web/dist.new/index.html"
+printf '%s\n' "${OWNER_EMAIL}" > "$STATE/owner-email" && chown assimilis-appflowy "$STATE/owner-email" && chmod 0640 "$STATE/owner-email"
+if [ -f /root/.local/state/assimilis-webui/assimilis-provider-key.json ]; then
+  install -m 0600 -o assimilis-appflowy -g assimilis-appflowy /root/.local/state/assimilis-webui/assimilis-provider-key.json "$STATE/assimilis-provider-key.json"
+fi
+SSO_SNIPPET="(function(){try{var raw=localStorage.getItem('token');var tok=raw?JSON.parse(raw):null;if(!tok||!tok.access_token||(tok.expires_at&&tok.expires_at*1000<Date.now()+60000)){var x=new XMLHttpRequest();x.open('GET','/api/assimilis/sso',false);x.send(null);if(x.status===200){var s=JSON.parse(x.responseText);if(s&&s.access_token){localStorage.setItem('token',JSON.stringify(s));}}}}catch(_){}})();"
+sed -i "s|</head>|<script>window.__APP_CONFIG__={APPFLOWY_BASE_URL:'${BASE}',APPFLOWY_GOTRUE_BASE_URL:'${BASE}/gotrue',APPFLOWY_WS_BASE_URL:'wss://${HOST}:8447/ws/v2',APPFLOWY_MCP_BASE_URL:''};${SSO_SNIPPET}</script></head>|" "$APPS/appflowy-web/dist.new/index.html"
 rm -rf "$APPS/appflowy-web/dist.old"; [ -d "$APPS/appflowy-web/dist" ] && mv "$APPS/appflowy-web/dist" "$APPS/appflowy-web/dist.old"
 mv "$APPS/appflowy-web/dist.new" "$APPS/appflowy-web/dist" && chmod -R a+rX "$APPS/appflowy-web"
 install -m 0644 "$HERE/assimilis_s3.py" "$HERE/appflowy_gaps.py" "$APP/"
