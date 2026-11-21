@@ -1,0 +1,10 @@
+[Unit]
+Description=Open SEO front socket (starts on first use, 0 MB RAM while idle)
+
+[Socket]
+ListenStream=127.0.0.1:7500
+Accept=no
+Service=assimilis-openseo-proxy.service
+
+[Install]
+WantedBy=sockets.target

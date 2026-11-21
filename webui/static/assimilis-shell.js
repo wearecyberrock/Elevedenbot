@@ -67,9 +67,9 @@
     { id: 'hrms',       label: 'HRMS',         icon: 'people', full: real('frappe', '/app/hr'), builtInPage: 'hrms', realApp: 'frappe' },
     { id: 'appflowy',   label: 'AppFlowy',     icon: 'list',   full: real('appflowy', '/app'), realApp: 'appflowy' },
     { id: 'projects',   label: 'OpenProject',  icon: 'list',   full: ['/openproject/'], builtInPage: 'projects', realApp: 'openproject' },
-    { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: [ROOT + 'openseo'] },
+    { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: real('openseo', '/'), builtInPage: 'openseo', realApp: 'openseo' },
     { id: 'quantgent',  label: 'Quantgent',    icon: 'trend',  full: ['/assimilis/quantgent/'], builtIn: 'quantgent' },
-    { id: 'booktoskill', label: 'book-to-skill', icon: 'book', full: [ROOT + 'book-to-skill'] }
+    { id: 'booktoskill', label: 'book-to-skill', icon: 'book', full: real('book_to_skill', '/'), builtInPage: 'book-to-skill', realApp: 'book_to_skill' }
   ];
   const byId = Object.fromEntries(TABS.filter((t) => t.id).map((t) => [t.id, t]));
   const TAB_KEY = 'assimilis_shell_tab';

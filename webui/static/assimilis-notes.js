@@ -11552,6 +11552,8 @@
   }
   function seoLib() { return window.OpenSEO || {}; }
   function seoFullGuiUrl(objId) {
+    const real = realAppFor('open-seo');
+    if (real) return real;
     const base = typeof apiRoot === 'function' ? apiRoot() : '/';
     return base + 'openseo?obj=' + encodeURIComponent(objId || '');
   }
@@ -11961,7 +11963,7 @@
           <button type="button" class="o-btn" onclick="AssimilisWorld.seoToggleEmbed('${jsStr(obj.id)}')">Built-in version</button>
           <a class="o-btn go" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
         </div>
-        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="OpenSEO" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe>
+        <iframe class="app-frame" src="${escHtml(realAppFor('open-seo') ? fullHref : withQuery(fullHref, 'embed=1'))}" title="OpenSEO" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe>
       </div>`;
     }
     const lib = seoLib();
@@ -15977,6 +15979,8 @@
     return btsUis.get(objId);
   }
   function btsFullGuiUrl(objId) {
+    const real = realAppFor('book-to-skill');
+    if (real) return real;
     const base = typeof apiRoot === 'function' ? apiRoot() : '/';
     return base + 'book-to-skill' + (objId ? '?obj=' + encodeURIComponent(objId) : '');
   }
@@ -16031,7 +16035,7 @@
             <a class="bts-btn bts-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
           </div>
         </div>
-        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="book-to-skill" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
+        <iframe class="app-frame" src="${escHtml(realAppFor('book-to-skill') ? fullHref : withQuery(fullHref, 'embed=1'))}" title="book-to-skill" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
       </div>`;
     }
     if (!btsSnap) return `<div class="bts-app" data-theme="${effTheme}"><div class="bts-body"><div class="bts-muted">Loading book-to-skill engine…</div></div></div>`;
@@ -16151,15 +16155,18 @@
     const own = (native && native.own ? native.own(obj, spec) : '') || (spec.connect && 'real_app' in spec.connect ? realAppFor(spec.id) : '');
     if (own && obj.id === maximizedObjId && obj.plugOwn !== false) return plugOwnHtml(obj, spec, own);
     const isMax = obj.id === maximizedObjId;
+    const desktopUri = (spec.connect && spec.connect.desktop_uri) || '';
+    const desktopName = (spec.connect && spec.connect.desktop_app) || spec.software;
+    const desktopBtn = desktopUri ? `<button type="button" class="o-btn go" data-desktop-launch="${escHtml(spec.id)}" title="Open ${escHtml(desktopName)} on this PC" onclick="AssimilisWorld.openDesktopApp('${jsStr(spec.id)}')">${svgIcon('right', 13)}Open ${escHtml(desktopName)} on this PC</button>` : '';
     const ownBtn = own ? `<button class="o-btn${isMax ? ' go' : ''}" title="${escHtml(spec.software)}'s own screen" onclick="AssimilisWorld.plugOwn('${jsStr(obj.id)}',true)">${svgIcon('expand', 13)}Open</button>` : '';
     const fullBtn = isMax ? '' : `<button type="button" class="o-btn go" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Full view</button>`;
-    if (native) return `<div class="plug-native">${isMax && !own ? '' : `<div class="plug-native-head">${PLUG_MARK}<span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span><span class="aw-spacer"></span>${ownBtn}${fullBtn}</div>`}${native.html(obj, spec, isMax)}</div>`;
+    if (native) return `<div class="plug-native">${isMax && !own && !desktopBtn ? '' : `<div class="plug-native-head">${PLUG_MARK}<span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span><span class="aw-spacer"></span>${desktopBtn}${ownBtn}${fullBtn}</div>`}${native.html(obj, spec, isMax)}</div>`;
     const gui = plugGuiUrl(spec);
     if (isMax && gui) {
       // Full view: the plugin's own GUI. It loads only while open, never on the canvas. Through the gate it shares this
       // site's address, so it never gets allow-same-origin (the gate also sends a sandbox header of its own).
       const sandbox = 'allow-scripts ' + (gui.startsWith(PLUG_GATE) ? '' : 'allow-same-origin ') + 'allow-forms allow-popups allow-downloads allow-modals';
-      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
+      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span>${desktopBtn}<a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
         <iframe class="app-frame" src="${escHtml(gui)}" title="${escHtml(spec.name)}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen; microphone; camera" sandbox="${sandbox}"></iframe>
         <div class="o-muted plug-frame-note">Blank? The plugin does not allow being shown inside another page: use Own window.</div></div>`;
     }
@@ -16181,6 +16188,7 @@
       ${owner && allow ? (spec.owner_only ? '<div class="plug-who">Who may use it: only you, and only against systems you run.</div>'
         : `<div class="plug-who">Who may use it: ${PLUG_TIERS.map((t) => `<label><input type="checkbox" ${allow.includes(t) ? 'checked' : ''} onchange="AssimilisWorld.pluginAllow('${jsStr(obj.id)}','${jsStr(t)}',this.checked)">${t}</label>`).join('')}</div>`) : ''}
       <div class="app-actions">
+        ${desktopBtn}
         ${gui ? `<button class="o-btn go" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Full view</button><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a>` : ''}
         ${checkable ? `<button class="o-btn" onclick="AssimilisWorld.pluginCheck('${jsStr(obj.id)}')">${svgIcon('redo', 13)}Check now</button>` : ''}
       </div></div>`;
@@ -31898,6 +31906,31 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       obj.plugOwn = !!on;
       saveWorld();
       if (on && maximizedObjId !== objId) AssimilisWorld.toggleMaximize(objId); else refreshObjectBody(objId);
+    },
+    // Launch a desktop-only real app (OpenWhispr, Cap) on the user's own PC.
+    openDesktopApp(pluginId) {
+      const spec = plugSpec(pluginId);
+      const uri = String((spec && spec.connect && spec.connect.desktop_uri) || '').trim();
+      const name = (spec && spec.connect && spec.connect.desktop_app) || (spec && spec.software) || pluginId;
+      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(uri) || /^javascript:/i.test(uri)) {
+        toast(`No desktop launch address configured for ${name}.`);
+        return false;
+      }
+      if (window.assimilisDesktop && typeof window.assimilisDesktop.launchApp === 'function') {
+        try {
+          window.assimilisDesktop.launchApp(pluginId, uri);
+          toast(`Opening ${name} on this PC…`);
+          return true;
+        } catch (_) {}
+      }
+      const a = document.createElement('a');
+      a.href = uri;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      try { a.click(); } finally { a.remove(); }
+      toast(`Opening ${name} (${uri}) on this PC. If it is not installed yet, get it from ${spec.repo || 'the project page'}.`);
+      return true;
     },
     pluginCheck(objId) { const o = getObject(objId); if (o) pluginRefresh(o, true); },
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },

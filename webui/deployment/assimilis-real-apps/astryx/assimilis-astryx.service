@@ -1,0 +1,17 @@
+[Unit]
+Description=Astryx Design System live theme and token explorer (native, from components/astryx)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-astryx
+Group=assimilis-astryx
+WorkingDirectory=/opt/assimilis-apps/astryx
+Environment=ASTRYX_PORT=7532
+ExecStart=/usr/bin/python3 /opt/assimilis-apps/astryx/astryx_studio_server.py
+Restart=on-failure
+RestartSec=3
+MemoryMax=256M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

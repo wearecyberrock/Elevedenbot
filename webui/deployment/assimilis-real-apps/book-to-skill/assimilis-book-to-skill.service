@@ -1,0 +1,17 @@
+[Unit]
+Description=book-to-skill native engine and workbench (from components/book-to-skill, no Docker)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-book-to-skill
+Group=assimilis-book-to-skill
+WorkingDirectory=/opt/assimilis-apps/book-to-skill
+Environment=BOOK_TO_SKILL_PORT=7533
+ExecStart=/opt/assimilis-apps/book-to-skill/.venv/bin/python /opt/assimilis-apps/book-to-skill/book_to_skill_server.py
+Restart=on-failure
+RestartSec=3
+MemoryMax=512M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

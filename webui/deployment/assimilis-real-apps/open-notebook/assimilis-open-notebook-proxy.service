@@ -1,0 +1,14 @@
+[Unit]
+Description=Open Notebook on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-open-notebook.service assimilis-open-notebook-api.service
+After=assimilis-open-notebook.service assimilis-open-notebook-api.service
+Requires=assimilis-open-notebook.socket
+After=assimilis-open-notebook.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7522
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

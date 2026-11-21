@@ -15512,8 +15512,25 @@ _OPENCODE_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])
 
 
 # The real apps that live on their own port of this host (owner, 2026-11-21: "use the actual GUI"; no Docker):
-# deployment/assimilis-code (8443) and deployment/assimilis-real-apps (8444-8446). OpenProject is on the main site.
-REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446, "appflowy": 8447}
+# deployment/assimilis-code (8443) and deployment/assimilis-real-apps (8444-8458). OpenProject is on the main site.
+REAL_APP_PORTS = {
+    "opencode": 8443,
+    "frappe": 8444,
+    "chatwoot": 8445,
+    "superset": 8446,
+    "appflowy": 8447,
+    "openseo": 8448,
+    "open_notebook": 8449,
+    "omniroute": 8450,
+    "nod": 8451,
+    "parallax": 8452,
+    "open_generative_ai": 8453,
+    "calcom": 8454,
+    "voicestudio": 8455,
+    "blender_mcp": 8456,
+    "astryx": 8457,
+    "book_to_skill": 8458,
+}
 
 
 def _real_app_url(handler, app: str) -> str:
@@ -15532,7 +15549,25 @@ def _real_app_urls(handler) -> dict:
 
 
 # Where each real app answers on this machine (its own front door: a socket that starts it on demand, or its server).
-REAL_APP_LOCAL = {"opencode": 7458, "frappe": 8000, "chatwoot": 3000, "superset": 7470, "openproject": 6000, "appflowy": 7492}
+REAL_APP_LOCAL = {
+    "opencode": 7458,
+    "frappe": 8000,
+    "chatwoot": 3000,
+    "superset": 7470,
+    "openproject": 6000,
+    "appflowy": 7492,
+    "openseo": 7500,
+    "open_notebook": 7502,
+    "omniroute": 7504,
+    "nod": 7505,
+    "parallax": 7506,
+    "open_generative_ai": 7507,
+    "calcom": 7508,
+    "voicestudio": 7509,
+    "blender_mcp": 7511,
+    "astryx": 7512,
+    "book_to_skill": 7513,
+}
 
 
 def _real_app_up(app: str) -> bool:
@@ -15547,7 +15582,7 @@ def _real_app_up(app: str) -> bool:
             pass
     except OSError:
         return False
-    # For apps served on their own nginx TLS port (8443-8446), verify that port is also listening so an unrelated
+    # For apps served on their own nginx TLS port (8443-8458), verify that port is also listening so an unrelated
     # local service (e.g. another app on :3000 when Chatwoot :8445 is not installed) never produces a broken tab.
     pub_port = REAL_APP_PORTS.get(app)
     if pub_port and not os.getenv(f"ASSIMILIS_{app.upper()}_FULL_URL", "").strip():

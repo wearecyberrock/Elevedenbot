@@ -1,0 +1,18 @@
+[Unit]
+Description=Open SEO web app (native Next.js, no Docker)
+After=network.target assimilis-openseo-api.service
+Requires=assimilis-openseo-api.service
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-openseo
+Group=assimilis-openseo
+WorkingDirectory=/opt/assimilis-apps/openseo/apps/app
+EnvironmentFile=/etc/assimilis-apps/openseo.env
+ExecStart=/usr/bin/env pnpm exec next start -H 127.0.0.1 -p 7520
+Restart=on-failure
+RestartSec=3
+MemoryMax=768M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

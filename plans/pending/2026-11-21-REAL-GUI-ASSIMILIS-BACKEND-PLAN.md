@@ -76,9 +76,30 @@ Steps:
 
 ## The other 13, after AppFlowy works
 
-Cal.com, Open SEO, Open Notebook, OmniRoute, Cap, OpenWhispr, VoiceStudio, Nod, Astryx, Parallax, Blender MCP,
-Open Generative AI, book-to-skill. For each: does it have its own GUI (web or desktop), what backend it needs, and
-what Assimilis can take over. Desktop-only apps (OpenWhispr, Cap) open their real app on the owner's PC.
+* **Done in repo & wired (2026-11-21, v0.50.22):**
+  * **Full source in `components/<app>/` (with `SOURCE.json`, untouched licence files, no `node_modules`/`.next`):**
+    `openseo`, `open-notebook`, `omniroute` (full Next.js GUI synced), `nod`, `parallax`, `open-generative-ai`,
+    `calcom` (full `apps/web` + `packages/` synced), `voicestudio` (full repo imported), `blender-mcp`, `astryx`,
+    `book-to-skill`, `cap`, and `openwhispr` (desktop metadata).
+  * **11 server-hosted native bundles (no Docker, on-demand `systemd-socket-proxyd` idle stop, owner-gated nginx TLS
+    sites `8448`–`8458` with `frame-ancestors 'self' https://elevedenbot.tech`):**
+    `openseo` (`:8448`), `open-notebook` (`:8449`), `omniroute` (`:8450`), `nod` (`:8451`), `parallax` (`:8452`),
+    `open-generative-ai` (`:8453`), `calcom` (`:8454`), `voicestudio` (`:8455`), `blender-mcp` (`:8456`),
+    `astryx` (`:8457`), `book-to-skill` (`:8458`).
+  * **Wiring:** All 11 registered in `REAL_APP_PORTS` / `REAL_APP_LOCAL` (`webui/api/routes.py`), `assimilis-plugins.json`,
+    `assimilis-shell.js` (`openseo` and `booktoskill` navbar tabs prefer the real app with built-in fallback), and
+    `assimilis-notes.js` (every canvas object opens its real GUI when running).
+  * **2 desktop-only PC launchers:** `openwhispr` (`openwhispr://`) and `cap` (`cap://`) render an **Open \<App\> on
+    this PC** button via `AssimilisWorld.openDesktopApp()` (using `window.assimilisDesktop.launchApp` in Assimilis
+    Desktop or custom protocol URI in the browser).
+  * **Tested honestly:**
+    * Live HTTP + real headless Chromium verified here: `blender_viewport_server.py` (real `viewport.html` +
+      `/api/addon.py`), `astryx_studio_server.py` (live packages/themes), `book_to_skill_server.py` (native studio),
+      plus real-app iframe rendering and desktop-launcher buttons on canvas objects (`test_real_apps_13.py` and
+      `tests/browser_real_apps_13_e2e.mjs`).
+    * Syntax/unit checked here, awaiting `install.sh` on the VPS: `openseo`, `open-notebook`, `omniroute`, `nod`,
+      `parallax`, `open-generative-ai`, `calcom`, and `voicestudio` (their full Node/Next.js/FastAPI/Postgres builds run
+      natively on the server via `webui/deployment/assimilis-real-apps/<app>/install.sh`).
 
 ## Every model in every agent
 

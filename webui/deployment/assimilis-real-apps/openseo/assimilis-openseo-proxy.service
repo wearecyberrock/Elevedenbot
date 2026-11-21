@@ -1,0 +1,14 @@
+[Unit]
+Description=Open SEO on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-openseo.service assimilis-openseo-api.service
+After=assimilis-openseo.service assimilis-openseo-api.service
+Requires=assimilis-openseo.socket
+After=assimilis-openseo.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7520
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

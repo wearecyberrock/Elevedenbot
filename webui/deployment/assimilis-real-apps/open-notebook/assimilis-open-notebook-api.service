@@ -1,0 +1,17 @@
+[Unit]
+Description=Open Notebook FastAPI backend (native Python, no Docker)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-open-notebook
+Group=assimilis-open-notebook
+WorkingDirectory=/opt/assimilis-apps/open-notebook
+EnvironmentFile=/etc/assimilis-apps/open-notebook.env
+ExecStart=/opt/assimilis-apps/open-notebook/.venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 7503
+Restart=on-failure
+RestartSec=3
+MemoryMax=1G
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

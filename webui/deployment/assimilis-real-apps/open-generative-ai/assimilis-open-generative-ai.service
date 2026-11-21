@@ -1,0 +1,17 @@
+[Unit]
+Description=Open Generative AI studio (native Next.js, no Docker)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-ogai
+Group=assimilis-ogai
+WorkingDirectory=/opt/assimilis-apps/open-generative-ai
+EnvironmentFile=/etc/assimilis-apps/open-generative-ai.env
+ExecStart=/usr/bin/env npx next start -H 127.0.0.1 -p 7527
+Restart=on-failure
+RestartSec=3
+MemoryMax=768M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

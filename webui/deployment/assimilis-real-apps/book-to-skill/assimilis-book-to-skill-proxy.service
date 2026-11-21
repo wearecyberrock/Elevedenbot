@@ -1,0 +1,14 @@
+[Unit]
+Description=book-to-skill on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-book-to-skill.service
+After=assimilis-book-to-skill.service
+Requires=assimilis-book-to-skill.socket
+After=assimilis-book-to-skill.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7533
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

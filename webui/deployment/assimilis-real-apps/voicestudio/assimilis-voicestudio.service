@@ -1,0 +1,17 @@
+[Unit]
+Description=VoiceStudio voice cloning and speech studio (native Python + web UI, no Docker)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-voicestudio
+Group=assimilis-voicestudio
+WorkingDirectory=/opt/assimilis-apps/voicestudio
+EnvironmentFile=/etc/assimilis-apps/voicestudio.env
+ExecStart=/opt/assimilis-apps/voicestudio/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 7510
+Restart=on-failure
+RestartSec=3
+MemoryMax=2G
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

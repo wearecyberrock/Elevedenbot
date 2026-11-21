@@ -33,7 +33,9 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
                        ("higgsfield", "['/higgsfield']"), ("quantgent", "['/assimilis/quantgent/']"),
                        # Owner, 2026-11-21: "use the actual GUI": the real apps (deployment/assimilis-real-apps).
                        ("erp", "real('frappe', '/app')"), ("hrms", "real('frappe', '/app/hr')"), ("projects", "['/openproject/']"),
-                       ("chatwoot", "real('chatwoot', '/')"), ("superset", "real('superset', '/')"), ("bothq", "[ROOT + 'bothq']")):
+                       ("chatwoot", "real('chatwoot', '/')"), ("superset", "real('superset', '/')"),
+                       ("openseo", "real('openseo', '/')"), ("booktoskill", "real('book_to_skill', '/')"),
+                       ("bothq", "[ROOT + 'bothq']")):
         assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
     for tab in ("opencode", "higgsfield", "quantgent"):
         assert re.search(r"\{ id: '%s',.*builtIn: '%s'" % (tab, tab), SHELL_JS), tab
@@ -42,15 +44,35 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
     assert "data-act=\"builtin\">Use the built-in version</button>" in SHELL_JS
     assert "if (tab.realApp ? await realAppUp(tab.realApp) : await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }" in SHELL_JS
     # A real app's tab: the server says whether it is installed (the browser may not fetch other ports on the real site).
-    for tab, app in (("opencode", "opencode"), ("chatwoot", "chatwoot"), ("superset", "superset"), ("erp", "frappe"), ("hrms", "frappe"), ("projects", "openproject")):
+    for tab, app in (("opencode", "opencode"), ("chatwoot", "chatwoot"), ("superset", "superset"), ("erp", "frappe"),
+                     ("hrms", "frappe"), ("projects", "openproject"), ("openseo", "openseo"), ("booktoskill", "book_to_skill")):
         assert re.search(r"\{ id: '%s',.*realApp: '%s' \}" % (tab, app), SHELL_JS), tab
-    for tab, page in (("chatwoot", "chatwoot"), ("superset", "superset"), ("erp", "erp"), ("hrms", "hrms"), ("projects", "projects")):
+    for tab, page in (("chatwoot", "chatwoot"), ("superset", "superset"), ("erp", "erp"), ("hrms", "hrms"),
+                      ("projects", "projects"), ("openseo", "openseo"), ("booktoskill", "book-to-skill")):
         assert re.search(r"\{ id: '%s',.*builtInPage: '%s'" % (tab, page), SHELL_JS), tab
     assert re.search(r"\{ id: 'assimilis',.*solo: 'core' \}", SHELL_JS)          # the Core is Assimilis's full app
 
 
 def test_the_shell_may_frame_the_real_apps_and_nothing_wider():
-    assert 'REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446, "appflowy": 8447}' in ROUTES
+    from api import routes
+    assert routes.REAL_APP_PORTS == {
+        "opencode": 8443,
+        "frappe": 8444,
+        "chatwoot": 8445,
+        "superset": 8446,
+        "appflowy": 8447,
+        "openseo": 8448,
+        "open_notebook": 8449,
+        "omniroute": 8450,
+        "nod": 8451,
+        "parallax": 8452,
+        "open_generative_ai": 8453,
+        "calcom": 8454,
+        "voicestudio": 8455,
+        "blender_mcp": 8456,
+        "astryx": 8457,
+        "book_to_skill": 8458,
+    }
     assert 'return "https://" + host + ":" + str(REAL_APP_PORTS[app]) + "/"' in ROUTES
     assert "origins = [u.rstrip(\"/\") for u in apps.values() if u]" in ROUTES and "handler._csp_extra_frame_src_preset = origins" in ROUTES
     helpers = (REPO / "api" / "helpers.py").read_text(encoding="utf-8")

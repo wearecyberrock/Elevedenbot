@@ -1,0 +1,14 @@
+[Unit]
+Description=Parallax on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-parallax.service
+After=assimilis-parallax.service
+Requires=assimilis-parallax.socket
+After=assimilis-parallax.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7526
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

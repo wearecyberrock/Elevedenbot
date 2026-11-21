@@ -1,0 +1,17 @@
+[Unit]
+Description=Cal.com scheduling app (native Next.js, no Docker)
+After=network.target postgresql.service
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-calcom
+Group=assimilis-calcom
+WorkingDirectory=/opt/assimilis-apps/calcom/apps/web
+EnvironmentFile=/etc/assimilis-apps/calcom.env
+ExecStart=/usr/bin/env yarn next start -H 127.0.0.1 -p 7528
+Restart=on-failure
+RestartSec=5
+MemoryMax=1536M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

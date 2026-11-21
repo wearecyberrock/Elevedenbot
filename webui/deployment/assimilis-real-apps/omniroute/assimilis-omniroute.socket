@@ -1,0 +1,10 @@
+[Unit]
+Description=OmniRoute front socket (starts on first use, 0 MB RAM while idle)
+
+[Socket]
+ListenStream=127.0.0.1:7504
+Accept=no
+Service=assimilis-omniroute-proxy.service
+
+[Install]
+WantedBy=sockets.target

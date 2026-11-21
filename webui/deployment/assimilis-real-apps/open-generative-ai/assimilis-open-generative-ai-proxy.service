@@ -1,0 +1,14 @@
+[Unit]
+Description=Open Generative AI on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-open-generative-ai.service
+After=assimilis-open-generative-ai.service
+Requires=assimilis-open-generative-ai.socket
+After=assimilis-open-generative-ai.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7527
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

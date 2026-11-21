@@ -19,6 +19,22 @@ Each navbar tab and each canvas object opens the **real app's own GUI**:
 | ERPNext + Frappe HRMS v15 | `components/frappe`, `components/erpnext`, `components/frappe-hrms` (MIT, GPL-3.0, GPL-3.0) | `frappe/install.sh` | `https://elevedenbot.tech:8444/app` (ERPNext), `/app/hr` (HR desk); employees' own app at `/hrms` | about 2–3 GB | **Yes** (2026-11-21): bench built from the folders, site made with both apps, signed in through its nginx site and owner gate; ERPNext opened its own setup wizard |
 | AppFlowy | `components/appflowy-web`, `appflowy-cloud`, `appflowy-auth` (AGPL-3.0, AGPL-3.0, MIT) | `appflowy/install.sh` | `https://elevedenbot.tech:8447/app` | about 160 MB (with PostgreSQL and Redis shared) | **Yes** (2026-11-21), by hand in the build session; `install.sh` repeats those steps, not yet run as one script: GUI and backend built from the folders; signed in; page tree; a page edited and kept after reload; realtime connected; the navbar tab and the expanded canvas object show it. Assimilis supplies the file store (`assimilis_s3.py`, MinIO is archived), gap/AI/chat/SSO answers (`appflowy_gaps.py`, `/api/ai/*`, `/api/chat/*`, `/api/assimilis/sso`, nginx rewrites), and Markdown vault sync (`webui/api/appflowy_vault_sync.py`, `POST /api/world/vault` `op: "sync_appflowy"`). AI, SSO, and vault sync tested in `webui/tests/test_appflowy_gaps.py`; not yet tested live against the VPS server |
 | Chatwoot | `components/chatwoot` (MIT, no `enterprise/`) | `chatwoot/install.sh` | `https://elevedenbot.tech:8445/` | about 1.5 GB | **Not yet**: follows its own setup script; not seen running |
+| Open SEO | `components/openseo` (MIT) | `openseo/install.sh` | `https://elevedenbot.tech:8448/` | about 0.35 GB; starts on first use, stops after 30 min idle | **Not yet run on VPS**: `install.sh` syntax-checked, systemd + nginx owner-gate verified in `test_real_apps_13.py`; Next.js + Fastify build runs when installed on the server |
+| Open Notebook | `components/open-notebook` (MIT) | `open-notebook/install.sh` | `https://elevedenbot.tech:8449/` | about 0.45 GB; starts on first use, stops after 30 min idle | **Not yet run on VPS**: `install.sh` syntax-checked, systemd + nginx owner-gate verified in `test_real_apps_13.py`; Next.js + FastAPI build runs when installed on the server |
+| OmniRoute | `components/omniroute` (MIT) | `omniroute/install.sh` | `https://elevedenbot.tech:8450/` | about 0.35 GB; starts on first use, stops after 30 min idle | **Not yet run on VPS**: full Next.js GUI synced in `components/omniroute/`, `install.sh` syntax-checked, systemd + nginx verified; `next build` runs when installed on the server |
+| Nod | `components/nod` (Apache-2.0) | `nod/install.sh` | `https://elevedenbot.tech:8451/` | about 0.30 GB; starts on first use, stops after 30 min idle | **Not yet run on VPS**: `install.sh` syntax-checked, systemd + nginx verified; Node/tsx build runs when installed on the server |
+| Parallax | `components/parallax` (MIT) | `parallax/install.sh` | `https://elevedenbot.tech:8452/` | about 0.35 GB; starts on first use, stops after 30 min idle | **Not yet run on VPS**: `install.sh` syntax-checked, systemd + nginx verified; Next.js build runs when installed on the server |
+| Open Generative AI | `components/open-generative-ai` (MIT) | `open-generative-ai/install.sh` | `https://elevedenbot.tech:8453/` | about 0.35 GB; starts on first use, stops after 30 min idle | **Not yet run on VPS**: `install.sh` syntax-checked, systemd + nginx verified; Next.js build runs when installed on the server |
+| Cal.com | `components/calcom` (MIT) | `calcom/install.sh` | `https://elevedenbot.tech:8454/` | about 0.9 GB (about 3–4 GB during `next build`); starts on first use, stops after 30 min idle | **Not yet run on VPS**: full `apps/web` + `packages/` synced in `components/calcom/`, `install.sh` syntax-checked, systemd + nginx verified; Postgres + Prisma + Next.js build runs when installed on the server |
+| VoiceStudio | `components/voicestudio` (AGPL-3.0) | `voicestudio/install.sh` | `https://elevedenbot.tech:8455/` | about 0.6 GB (more with local TTS weights); starts on first use, stops after 30 min idle | **Not yet run on VPS**: full source in `components/voicestudio/`, `install.sh` syntax-checked, systemd + nginx verified; `electron` web build + FastAPI backend install runs on the server |
+| Blender MCP | `components/blender-mcp` (MIT) | `blender-mcp/install.sh` | `https://elevedenbot.tech:8456/` | about 35 MB; starts on first use, stops after 30 min idle | **Yes (local server + browser, 2026-11-21)**: `blender_viewport_server.py` serves real `src/blender_mcp/apps/viewport.html`, `/api/health`, `/api/addon.py`, telemetry off; tested live in `test_real_apps_13.py` and real Chromium; `install.sh` not yet run on VPS |
+| Astryx | `components/astryx` (MIT) | `astryx/install.sh` | `https://elevedenbot.tech:8457/` | about 35 MB; starts on first use, stops after 30 min idle | **Yes (local server + browser, 2026-11-21)**: `astryx_studio_server.py` serves live themes & packages directly from `components/astryx/packages/`; tested live in `test_real_apps_13.py` and real Chromium; `install.sh` not yet run on VPS |
+| book-to-skill | `components/book-to-skill` (MIT) | `book-to-skill/install.sh` | `https://elevedenbot.tech:8458/` | about 40 MB; starts on first use, stops after 30 min idle | **Yes (local server + browser, 2026-11-21)**: `book_to_skill_server.py` serves native engine studio, scripts, and `SKILL.md` directly from `components/book-to-skill/`; tested live in `test_real_apps_13.py` and real Chromium; `install.sh` not yet run on VPS |
+
+Desktop-only real apps (run on the owner's own PC because they require local microphone, global hotkeys, or screen/camera capture):
+
+* **OpenWhispr** (`components/openwhispr/SOURCE.json`, MIT): canvas card provides **Open OpenWhispr on this PC** (`openwhispr://`, or via `window.assimilisDesktop.launchApp`), alongside its dictionary, tones, history, and insights.
+* **Cap** (`components/cap/`, AGPL-3.0 / MIT camera crates): canvas card provides **Open Cap on this PC** (`cap://`, or via `window.assimilisDesktop.launchApp`), alongside the built-in browser recorder fallback.
 
 Already native and already the real GUI:
 
@@ -31,33 +47,47 @@ Already native and already the real GUI:
 
 OpenProject supports a path prefix, so it lives on the main site.
 
-Frappe, Chatwoot and Superset serve their files from the root of their address, so each one gets its own port, like
-OpenCode's 8443. Each port's nginx site:
+Frappe, Chatwoot, Superset, AppFlowy, and the 11 Item 3 apps serve their files from the root of their address, so each
+one gets its own port (`8444`–`8458`), like OpenCode's `8443`. Each port's nginx site:
 
 * sends every request through the same owner sign-in gate;
-* allows only `https://elevedenbot.tech` to show it in a frame (`frame-ancestors`).
+* allows only `https://elevedenbot.tech` to show it in a frame (`frame-ancestors`);
+* fronts an on-demand `systemd-socket-proxyd` socket so idle apps consume 0 MB RAM until opened.
 
 ## Install (as root on the VPS, after `git pull`)
 
-Pick what fits the server's memory: all four need about 6–7 GB on top of Assimilis.
+Every newly added app (`8448`–`8458`) uses on-demand systemd socket activation (`--exit-idle-time=30m`), so you can
+install as many as you want without paying idle RAM on an 8 GB server (avoid building Cal.com and OpenProject at the
+same time while other heavy services are running).
 
 ```bash
+# Core business apps
 sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/superset/install.sh
-```
-```bash
 sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/openproject/install.sh
-```
-```bash
 sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/frappe/install.sh
-```
-```bash
 sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/chatwoot/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/appflowy/install.sh
+
+# Item 3 apps (lightweight Python studios first — seconds to install)
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/blender-mcp/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/astryx/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/book-to-skill/install.sh
+
+# Item 3 Node / Next.js / FastAPI apps (each socket-activated on demand)
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/openseo/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/open-notebook/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/omniroute/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/nod/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/parallax/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/open-generative-ai/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/voicestudio/install.sh
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/calcom/install.sh
 ```
 
 Then the nginx sites, one per installed app.
 
-1. Superset, ERPNext + HRMS and Chatwoot each have their own site, on their own port. The head of each `.conf` file
-   gives the two commands to copy and link it, and its firewall port.
+1. Each port-based app (`8444`–`8458`) has its own `nginx-<app>-<port>.conf`. The head of each `.conf` file gives the
+   copy/symlink commands and the firewall port to open.
 2. OpenProject: add `openproject/nginx-openproject.conf` inside the main HTTPS server block, above
    `location /assimilis/`.
 3. Then:
@@ -70,7 +100,6 @@ Passwords made by the installers stay on the server, readable by root only:
 
 * Superset: `/var/lib/assimilis-superset/admin-password`.
 * ERPNext + HRMS: `/var/lib/assimilis-frappe/admin-password`.
-
 * OpenProject: `admin`, with the password in `/var/lib/assimilis-openproject/admin-password`.
 
 In Chatwoot you create the first account yourself. The first time ERPNext opens, it runs its own setup wizard
@@ -78,10 +107,10 @@ In Chatwoot you create the first account yourself. The first time ERPNext opens,
 
 ## Different host or ports
 
-The navbar works out the addresses from the host it is served on. To override one, set these on the Assimilis
-service:
-
-* `ASSIMILIS_SUPERSET_FULL_URL`
-* `ASSIMILIS_FRAPPE_FULL_URL`
-* `ASSIMILIS_CHATWOOT_FULL_URL`
-* `ASSIMILIS_OPENCODE_FULL_URL`
+The navbar and canvas objects work out the addresses from the host they are served on (`REAL_APP_PORTS` in
+`webui/api/routes.py`). To override any app, set `ASSIMILIS_<APP>_FULL_URL` (for example `ASSIMILIS_SUPERSET_FULL_URL`,
+`ASSIMILIS_FRAPPE_FULL_URL`, `ASSIMILIS_CHATWOOT_FULL_URL`, `ASSIMILIS_OPENCODE_FULL_URL`, `ASSIMILIS_APPFLOWY_FULL_URL`,
+`ASSIMILIS_OPENSEO_FULL_URL`, `ASSIMILIS_OPEN_NOTEBOOK_FULL_URL`, `ASSIMILIS_OMNIROUTE_FULL_URL`,
+`ASSIMILIS_NOD_FULL_URL`, `ASSIMILIS_PARALLAX_FULL_URL`, `ASSIMILIS_OPEN_GENERATIVE_AI_FULL_URL`,
+`ASSIMILIS_CALCOM_FULL_URL`, `ASSIMILIS_VOICESTUDIO_FULL_URL`, `ASSIMILIS_BLENDER_MCP_FULL_URL`,
+`ASSIMILIS_ASTRYX_FULL_URL`, `ASSIMILIS_BOOK_TO_SKILL_FULL_URL`).
