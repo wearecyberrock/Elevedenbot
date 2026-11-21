@@ -65,7 +65,7 @@ chmod 0600 "$ENV"; chown chatwoot:chatwoot "$ENV"
 as_cw() { runuser -u chatwoot -- env -i HOME=/home/chatwoot PATH="$RUBY/bin:$NODE/bin:/usr/bin:/bin" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 bash -c "cd $APP && $*"; }
 as_cw "gem install --no-document bundler -v \$(tail -1 Gemfile.lock | tr -d ' ')"
 as_cw "bundle config set --local path vendor/bundle && bundle config set --local without 'test development' && bundle install --jobs=4 --retry=3"
-as_cw "corepack enable --install-directory $APP/.bin && PATH=$APP/.bin:\$PATH pnpm install --frozen-lockfile"
+as_cw "mkdir -p $APP/.bin && corepack enable --install-directory $APP/.bin && PATH=$APP/.bin:\$PATH pnpm install --frozen-lockfile"
 as_cw "PATH=$APP/.bin:\$PATH RAILS_ENV=production NODE_OPTIONS=--max-old-space-size=4096 bundle exec rake assets:precompile"
 as_cw "RAILS_ENV=production POSTGRES_STATEMENT_TIMEOUT=600s bundle exec rails db:chatwoot_prepare"
 
