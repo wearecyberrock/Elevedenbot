@@ -1,5 +1,11 @@
 # Assimilis / Wha Gwan — current-source handoff for Claude
 
+> **READ FIRST (2026-11-21):** `CLAUDE.md` and the ONE ASSIMILIS RULE in `AGENTS.md` section 7 override this file
+> wherever they conflict. Every app becomes an Assimilis feature: its GUI code and backend code are copied into
+> Assimilis, and Assimilis fills the gaps. No separately running apps. The current plan is
+> `plans/pending/claude-do-this-updated-plan.md`, starting at Section 0.
+
+
 ## Purpose and status
 Shakir requested this current-source snapshot on `main` so Claude can help finish implementation. Preserve the existing code and product direction rather than redesigning or treating this commit as a production release. **The replacement product is not verified client-ready.** This is a work-in-progress source checkpoint, not a clean-machine deployment or operational-state backup.
 
