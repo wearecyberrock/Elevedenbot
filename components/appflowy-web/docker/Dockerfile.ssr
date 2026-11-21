@@ -1,0 +1,66 @@
+# syntax=docker/dockerfile:1
+# Build stage - Build the React application
+FROM node:20.12.0-alpine AS builder
+
+ARG VERSION
+ENV NODE_ENV=production
+
+WORKDIR /app
+
+# Copy package files for better layer caching
+COPY package.json pnpm-lock.yaml ./
+
+# Install dependencies
+RUN corepack enable && \
+    pnpm install --frozen-lockfile
+
+# Copy source code
+COPY . .
+
+# Optional Google Drive Picker settings. .dockerignore keeps .env files out of
+# the build, so pass these as build args; unset, the build uses its defaults.
+ARG APPFLOWY_GOOGLE_DRIVE_PICKER_APP_ID
+ARG APPFLOWY_GOOGLE_DRIVE_PICKER_API_KEY
+
+# Match the CI web build's heap budget for the full application graph.
+RUN NODE_OPTIONS="--max-old-space-size=8192" APPFLOWY_WEB_VERSION="${VERSION}" pnpm run build
+
+# Runtime stage - SSR with Bun + nginx
+FROM oven/bun:latest
+
+WORKDIR /app
+
+# Install nginx and supervisor for process management
+RUN apt-get update && \
+    apt-get install -y nginx supervisor && \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Install Node dependencies for SSR server
+RUN bun install cheerio pino pino-pretty ipaddr.js@2.5.0
+
+# Copy built static files from builder to BOTH locations
+# nginx serves from /usr/share/nginx/html, Bun SSR reads from /app/dist
+COPY --from=builder /app/dist /usr/share/nginx/html/
+COPY --from=builder /app/dist /app/dist
+
+# Copy all SSR server files (server.ts imports config.ts, logger.ts, routes.ts, etc.)
+COPY deploy/ /app/deploy/
+COPY api/_lib/youtube.ts api/_lib/youtube-import.ts /app/api/_lib/
+COPY api/_lib/pdf-proxy.ts api/_lib/pdf-proxy-response.ts /app/api/_lib/
+COPY src/application/integrations/youtube-url.ts /app/src/application/integrations/youtube-url.ts
+COPY docker/nginx-ssr.conf /etc/nginx/nginx.conf 
+COPY docker/supervisord-ssr.conf /etc/supervisor/conf.d/supervisord.conf
+COPY docker/entrypoint-ssr.sh /docker-entrypoint.sh
+
+# Make entrypoint executable
+RUN chmod +x /docker-entrypoint.sh
+
+# Set version as environment variable (from build arg)
+ARG VERSION
+ENV APP_VERSION=${VERSION}
+
+# Expose port 80
+EXPOSE 80
+
+# Use entrypoint to set up environment variables and start supervisor
+ENTRYPOINT ["/docker-entrypoint.sh"]

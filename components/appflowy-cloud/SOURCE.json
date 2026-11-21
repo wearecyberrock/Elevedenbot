@@ -1,0 +1,10 @@
+{
+ "repo": "https://github.com/AppFlowy-IO/AppFlowy-Cloud",
+ "branch": "main",
+ "commit": "c5bcfd33edd46ced4a9b4fdb7ddb3bbf8c0326da",
+ "commit_date": "2026-09-11T16:47:01+08:00",
+ "fetched": "2026-11-21",
+ "licence": "AGPL-3.0 (LICENSE)",
+ "how": "Shallow clone of main; every tracked file copied unchanged (no .git).",
+ "used_by": "plans/pending/2026-11-21-REAL-GUI-ASSIMILIS-BACKEND-PLAN.md (AppFlowy pilot)"
+}
