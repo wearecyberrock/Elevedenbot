@@ -29,8 +29,10 @@ def test_every_kind_an_agent_uses_says_what_it_is_and_how_to_use_it():
 
 
 def test_agents_are_told_about_everything_wired_to_them_both_ways():
+    entries = block("  function wiredEntries(aiObj) {", "  // The owner sees what the agent is told")
+    assert "getUpstreamObjects(aiObj.id).forEach(" in entries and "getDownstreamObjects(aiObj.id).forEach(" in entries
     w = block("  function wiredToolsBlock(aiObj, opts) {", "  function wiredIds(aiObj) {")
-    assert "getUpstreamObjects(aiObj.id), downs = getDownstreamObjects(aiObj.id)" in w
+    assert "const seen = new Map(wiredEntries(aiObj).map((e) => [e.o.id, e]));" in w
     assert "'wired both ways' : (up ? 'wired into you' : 'your replies flow into it')" in w
     assert "Use only these ids." in w
     send = block("  async function sendAiBrainMessage(objId, rawText, opts) {", "    const fullOutgoingPrompt = aiObj.isCore")
