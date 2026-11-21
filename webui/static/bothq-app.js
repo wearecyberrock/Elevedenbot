@@ -134,6 +134,14 @@
   const params = new URLSearchParams(window.location.search || '');
   const requestedObjId = params.get('obj') || '';
   const isEmbed = params.get('embed') === '1';
+  const inShell = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    if (e.data && e.data.assimilisShell === 'theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      document.documentElement.dataset.theme = e.data.theme;
+      if (typeof team !== 'undefined' && team) { team.theme = e.data.theme; try { render(); } catch (_) {} }
+    }
+  });
 
   let idSeq = 0;
   const uid = (p) => (p || 'id') + '-' + Date.now().toString(36) + '-' + (++idSeq);
@@ -350,7 +358,7 @@
     const t = (raw && typeof raw === 'object') ? JSON.parse(JSON.stringify(raw)) : {
       roomName: 'Swarm HQ',
       mode: 'swarm',
-      theme: (localStorage.getItem('bothq-theme') || localStorage.getItem('hermes-theme') || 'dark') === 'light' ? 'light' : 'dark',
+      theme: (localStorage.getItem('hermes-theme') || localStorage.getItem('bothq-theme') || 'dark') === 'light' ? 'light' : 'dark',
       view: 'chat',
       detailsTab: 'activity',
       tasksFilter: 'all',
@@ -1726,7 +1734,7 @@
       mainHtml = `<main class="chat" style="${botVarsInline(selBot.color)}">
         <div class="chat__header">
           <div class="chat__header-left">
-            ${!isEmbed ? `<a class="share-btn" href="./notes.html" onclick="if(window.parent!==window){window.parent.postMessage({assimilisShell:'open',tab:'canvas'},location.origin);return false;}if(window.opener){window.close();return false;}">← Canvas</a>` : ''}
+            ${!isEmbed && !inShell ? `<a class="share-btn" href="../" onclick="if(window.opener){window.close();return false;}">← Assimilis</a>` : ''}
           </div>
           <div class="chat__pill-anchor">
             <button type="button" class="chat__pill" onclick="BotHQApp.togglePillMenu()">
@@ -1815,7 +1823,14 @@
     setView(v) { team.view = v === 'tasks' ? 'tasks' : 'chat'; render(); persistAndSync(); },
     setDetailsTab(t) { team.detailsTab = t; render(); persistAndSync(); },
     setMode(m) { team.mode = m; render(); persistAndSync(); },
-    toggleTheme() { team.theme = team.theme === 'dark' ? 'light' : 'dark'; rt.accountMenuOpen = false; render(); persistAndSync(); },
+    toggleTheme() {
+      team.theme = team.theme === 'dark' ? 'light' : 'dark';
+      rt.accountMenuOpen = false;
+      try { localStorage.setItem('hermes-theme', team.theme); } catch (_) {}
+      if (inShell) { try { window.parent.postMessage({ assimilisShell: 'theme', theme: team.theme }, window.location.origin); } catch (_) {} }
+      render();
+      persistAndSync();
+    },
     toggleSidebar() { rt.sidebarCollapsed = !rt.sidebarCollapsed; render(); },
     toggleDetails() { rt.detailsOpen = !rt.detailsOpen; render(); },
     togglePillMenu() { rt.pillMenuOpen = !rt.pillMenuOpen; rt.plusMenuOpen = false; rt.accountMenuOpen = false; render(); },

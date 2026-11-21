@@ -31,17 +31,11 @@ try {
     await page.waitForTimeout(2500);
   }
   check(page.frames().some((f) => f.url().includes('solo=core')), 'Assimilis opens the Core on its own');
-  // No full OpenCode app on a local install: the tab says so and opens the built-in version only when asked.
+  // Unified one-app mode (owner, v0.50.14): with no full OpenCode app running, the tab opens the built-in one directly.
   await page.click('#as-tab-opencode');
-  await page.waitForSelector('#as-pane-opencode [data-act="builtin"]', { timeout: 5000 }).catch(() => {});
-  const ocNote = await page.$('#as-pane-opencode [data-act="builtin"]');
+  await page.waitForTimeout(2500);
   const ocFull = page.frames().some((f) => f.url().includes(':8443'));
-  check(ocFull || (!!ocNote && !page.frames().some((f) => f.url().includes('solo=opencode'))), 'OpenCode opens its full app, or says it is not running (no partial GUI by itself)');
-  if (ocNote) {
-    await ocNote.click();
-    await page.waitForTimeout(2500);
-    check(page.frames().some((f) => f.url().includes('solo=opencode')), '"Use the built-in version" opens OpenCode on its own');
-  }
+  check(ocFull || page.frames().some((f) => f.url().includes('solo=opencode')), 'OpenCode opens its full app, or the built-in one when the full app is not running');
 
   await page.click('#as-tab-canvas');
   check(await canvas.inputValue('#cmdInput') === 'kept-draft', 'the Canvas tab kept its draft while other tabs were used');

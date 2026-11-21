@@ -9,6 +9,7 @@
   var params = new URLSearchParams(location.search);
   var objId = params.get('obj') || '';
   var isEmbed = params.get('embed') === '1';
+  var inShell = (function () { try { return window.self !== window.top; } catch (_) { return true; } })();
   var chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('assimilis-book-to-skill') : null;
 
   var state = {
@@ -71,13 +72,22 @@
     return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   }
 
-  function setTheme(next) {
-    var mode = next === 'dark' ? 'dark' : 'light';
+  function setTheme(next, fromShell) {
+    var mode = next === 'light' ? 'light' : 'dark';
     document.documentElement.dataset.theme = mode;
     document.documentElement.classList.toggle('dark', mode === 'dark');
-    try { localStorage.setItem('bts-theme', mode); } catch (e) {}
+    try { localStorage.setItem('bts-theme', mode); localStorage.setItem('hermes-theme', mode); } catch (e) {}
+    if (!fromShell && inShell) {
+      try { window.parent.postMessage({ assimilisShell: 'theme', theme: mode }, window.location.origin); } catch (e) {}
+    }
     render();
   }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== window.location.origin) return;
+    if (e.data && e.data.assimilisShell === 'theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      setTheme(e.data.theme, true);
+    }
+  });
 
   function notifyCanvas(patch) {
     try {
@@ -392,7 +402,7 @@
       '</nav>' +
       '<div class="bts-row">' +
       '<button type="button" class="bts-btn bts-btn--sm" id="btsThemeBtn">' + (getTheme() === 'dark' ? '☀ Light' : '☾ Dark') + '</button>' +
-      (isEmbed ? '' : '<a class="bts-btn bts-btn--sm" href="./notes.html" onclick="if(window.parent!==window){window.parent.postMessage({assimilisShell:\'open\',tab:\'canvas\'},location.origin);return false;}">← Assimilis World</a>') +
+      (isEmbed || inShell ? '' : '<a class="bts-btn bts-btn--sm" href="../">← Assimilis</a>') +
       '</div></header>';
   }
 

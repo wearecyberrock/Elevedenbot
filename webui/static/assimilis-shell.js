@@ -156,17 +156,33 @@
   }
 
   function frameInto(pane, tab) {
+    const loader = document.createElement('div');
+    loader.className = 'as-loading';
+    loader.innerHTML = `<img src="brand/assimilis-eye-loading.svg" alt="" width="36" height="36"><span>Opening ${tab.label}…</span>`;
+    pane.appendChild(loader);
+    const finishLoad = () => {
+      if (loader.dataset.done) return;
+      loader.dataset.done = '1';
+      loader.classList.add('is-done');
+      setTimeout(() => { try { loader.remove(); } catch (_) {} }, 240);
+    };
+    const fallbackTimer = setTimeout(finishLoad, 4500);
+
     const f = document.createElement('iframe');
     f.title = tab.label;
     f.src = tabUrl(tab);
     f.setAttribute('allow', 'clipboard-read; clipboard-write; microphone; camera; fullscreen; display-capture');
     f.addEventListener('load', () => {
+      clearTimeout(fallbackTimer);
+      finishLoad();
       if (!sameOrigin(f.src)) return;          // another origin is never readable; its own window button stays
       // A page that refuses to be framed loads as an error page we cannot read.
       let readable = false;
       try { readable = !!(f.contentDocument && f.contentDocument.body); } catch (_) { readable = false; }
       if (!readable) { note(pane, tab, `${tab.label} opens in its own window`, `${tab.label}'s page does not allow being shown inside Assimilis.`); return; }
       try { f.contentWindow.addEventListener('keydown', shortcut, true); } catch (_) {}   // Alt+1..9 work inside a tab too
+      try { f.contentWindow.addEventListener('keydown', paletteShortcut, true); } catch (_) {}
+      try { syncFrameTheme(f, currentTheme()); } catch (_) {}
     });
     pane.appendChild(f);
   }
@@ -186,6 +202,10 @@
       for (const url of tab.full || []) {
         if (tab.realApp ? await realAppUp(tab.realApp) : await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }
       }
+      // Unified one-app mode (owner, 2026-11-21): open Assimilis's integrated full-page app directly when no separate
+      // server is running, so every tab works on one click without extra RAM-heavy external stacks.
+      if (tab.builtInPage) { opened.set(tab.id, ROOT + tab.builtInPage); frameInto(pane, tab); return; }
+      if (tab.builtIn) { opened.set(tab.id, soloUrl(tab.builtIn)); frameInto(pane, tab); return; }
       note(pane, tab, `${tab.label}'s own app is not running here`,
         `It is not installed or not started on this server yet (see webui/deployment/assimilis-real-apps).` + (tab.builtIn || tab.builtInPage ? ' You can use the built-in version meanwhile.' : ''));
     })();
@@ -215,12 +235,164 @@
   });
   document.getElementById('asLogo').addEventListener('click', (e) => { e.preventDefault(); open('assimilis'); });
 
+  // ---- Unified one-app theme sync across shell and every open tab ----
+  const SUN_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const MOON_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const themeBtn = document.getElementById('asTheme');
+  const reloadBtn = document.getElementById('asReload');
+  const cmdBtn = document.getElementById('asCmd');
+
+  function currentTheme() {
+    return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  }
+  function paintThemeBtn() {
+    if (!themeBtn) return;
+    const isDark = currentTheme() === 'dark';
+    themeBtn.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+    themeBtn.title = isDark ? 'Switch all apps to Light theme' : 'Switch all apps to Dark theme';
+    themeBtn.setAttribute('aria-label', themeBtn.title);
+  }
+  function syncFrameTheme(f, mode) {
+    if (!f || !sameOrigin(f.src)) return;
+    try {
+      if (f.contentDocument && f.contentDocument.documentElement) {
+        f.contentDocument.documentElement.dataset.theme = mode;
+        f.contentDocument.documentElement.classList.toggle('dark', mode === 'dark');
+      }
+    } catch (_) {}
+    try {
+      if (f.contentWindow) f.contentWindow.postMessage({ assimilisShell: 'theme', theme: mode }, window.location.origin);
+    } catch (_) {}
+  }
+  function applyShellTheme(next, persist) {
+    const mode = next === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = mode;
+    if (persist !== false) {
+      try {
+        localStorage.setItem('hermes-theme', mode);
+        ['chatwoot-theme', 'superset-theme', 'openseo-theme', 'bts-theme', 'bothq-theme'].forEach((k) => localStorage.setItem(k, mode));
+      } catch (_) {}
+    }
+    paintThemeBtn();
+    panes.forEach((pane) => {
+      const f = pane.querySelector('iframe');
+      if (f) syncFrameTheme(f, mode);
+    });
+  }
+  if (themeBtn) themeBtn.addEventListener('click', () => applyShellTheme(currentTheme() === 'dark' ? 'light' : 'dark', true));
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'hermes-theme' && e.newValue) applyShellTheme(e.newValue === 'light' ? 'light' : 'dark', false);
+  });
+
+  function reloadCurrent() {
+    const tab = byId[current];
+    if (!tab) return;
+    const old = panes.get(tab.id);
+    if (old) { old.remove(); panes.delete(tab.id); }
+    opened.delete(tab.id);
+    load(tab);
+  }
+  if (reloadBtn) reloadBtn.addEventListener('click', reloadCurrent);
+
+  // ---- Unified Quick Switcher / Command Palette (Ctrl+K / Cmd+K) ----
+  const palEl = document.getElementById('asPalette');
+  const palInput = document.getElementById('asPaletteInput');
+  const palList = document.getElementById('asPaletteList');
+  let palItems = [];
+  let palIdx = 0;
+
+  function buildPaletteItems(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const tabEntries = TABS.filter((t) => t.id).map((t, idx) => ({
+      kind: 'tab',
+      id: t.id,
+      label: t.label,
+      icon: t.icon,
+      kbd: idx < 9 ? 'Alt+' + (idx + 1) : '',
+      live: panes.has(t.id),
+      active: current === t.id,
+      search: (t.label + ' ' + t.id).toLowerCase(),
+      run: () => open(t.id),
+    }));
+    const curTab = byId[current];
+    const actions = [
+      { kind: 'act', id: 'act-reload', label: `Reload ${curTab ? curTab.label : 'active tab'}`, icon: 'spark', kbd: '', search: 'reload refresh restart tab', run: reloadCurrent },
+      { kind: 'act', id: 'act-theme', label: currentTheme() === 'dark' ? 'Switch all apps to Light theme' : 'Switch all apps to Dark theme', icon: 'spark', kbd: '', search: 'theme dark light appearance mode', run: () => applyShellTheme(currentTheme() === 'dark' ? 'light' : 'dark', true) },
+      { kind: 'act', id: 'act-pop', label: `Open ${curTab ? curTab.label : 'tab'} in its own window`, icon: 'grid', kbd: '', search: 'pop out open window external tab', run: () => { if (curTab) window.open(tabUrl(curTab), '_blank', 'noopener'); } },
+    ];
+    const all = tabEntries.concat(actions);
+    return q ? all.filter((it) => it.search.includes(q)) : all;
+  }
+  function renderPalette() {
+    if (!palList) return;
+    palItems = buildPaletteItems(palInput ? palInput.value : '');
+    if (palIdx >= palItems.length) palIdx = Math.max(0, palItems.length - 1);
+    if (!palItems.length) {
+      palList.innerHTML = '<div class="as-palette-empty">No matching app or action</div>';
+      return;
+    }
+    palList.innerHTML = palItems.map((it, i) => `
+      <button type="button" class="as-palette-item" role="option" data-pal-idx="${i}" aria-selected="${i === palIdx ? 'true' : 'false'}">
+        ${icon(it.icon)}
+        <span>${it.label}</span>
+        <span class="as-palette-meta">
+          ${it.active ? '<span>Active</span>' : (it.live ? '<span class="as-palette-live" title="Loaded"></span>' : '')}
+          ${it.kbd ? `<kbd class="as-kbd">${it.kbd}</kbd>` : ''}
+        </span>
+      </button>`).join('');
+  }
+  function openPalette() {
+    if (!palEl) return;
+    palEl.hidden = false;
+    palIdx = 0;
+    if (palInput) { palInput.value = ''; palInput.focus(); }
+    renderPalette();
+  }
+  function closePalette() {
+    if (!palEl) return;
+    palEl.hidden = true;
+  }
+  function paletteShortcut(e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || '').toLowerCase() === 'k') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (palEl && !palEl.hidden) closePalette();
+      else openPalette();
+    } else if (e.key === 'Escape' && palEl && !palEl.hidden) {
+      e.preventDefault();
+      closePalette();
+    }
+  }
+  window.addEventListener('keydown', paletteShortcut, true);
+  if (cmdBtn) cmdBtn.addEventListener('click', openPalette);
+  if (palEl) {
+    palEl.addEventListener('click', (e) => {
+      if (e.target === palEl) { closePalette(); return; }
+      const item = e.target.closest('[data-pal-idx]');
+      if (item) {
+        const entry = palItems[Number(item.dataset.palIdx)];
+        closePalette();
+        if (entry) entry.run();
+      }
+    });
+  }
+  if (palInput) {
+    palInput.addEventListener('input', () => { palIdx = 0; renderPalette(); });
+    palInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); palIdx = Math.min(palItems.length - 1, palIdx + 1); renderPalette(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); palIdx = Math.max(0, palIdx - 1); renderPalette(); }
+      else if (e.key === 'Enter') { e.preventDefault(); const entry = palItems[palIdx]; closePalette(); if (entry) entry.run(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+    });
+  }
+
   // Tabs can switch the bar: the Core's "Canvas" button posts { assimilisShell: 'open', tab: 'canvas' }.
   window.addEventListener('message', (e) => {
     if (e.origin !== window.location.origin) return;
     const d = e.data;
     if (d && d.assimilisShell === 'open' && typeof d.tab === 'string') open(d.tab);
     if (d && d.assimilisShell === 'notice' && typeof d.text === 'string') notice(tabOfWindow(e.source), d.text);
+    if (d && d.assimilisShell === 'theme' && (d.theme === 'dark' || d.theme === 'light')) applyShellTheme(d.theme, true);
   });
 
   // ---- Shortcuts: Alt+1 … Alt+9 open the first nine tabs, in the bar and inside any tab of this server.
@@ -303,8 +475,9 @@
   bar.addEventListener('scroll', edges, { passive: true });
   window.addEventListener('resize', edges);
 
-  window.AssimilisShell = { open, tabs: () => TABS.filter((t) => t.id).map((t) => t.id), current: () => current, notice, paintStatus };
+  window.AssimilisShell = { open, reload: reloadCurrent, setTheme: (m) => applyShellTheme(m, true), openPalette, tabs: () => TABS.filter((t) => t.id).map((t) => t.id), current: () => current, notice, paintStatus };
 
+  paintThemeBtn();
   renderBar();
   open(homeQuery ? 'canvas' : (readTab() || DEFAULT_TAB));
   edges();

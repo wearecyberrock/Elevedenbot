@@ -25,6 +25,7 @@
   const params = new URLSearchParams(location.search);
   const OBJ_ID = params.get('obj') || '';
   const EMBED = params.get('embed') === '1';
+  const IN_SHELL = (function () { try { return window.self !== window.top; } catch (_) { return true; } })();
 
   const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
 
@@ -147,7 +148,7 @@
 
   function loadInitialState() {
     try {
-      state.theme = (localStorage.getItem(THEME_KEY) || localStorage.getItem('hermes-theme') || 'light').toLowerCase();
+      state.theme = (localStorage.getItem('hermes-theme') || localStorage.getItem(THEME_KEY) || 'dark').toLowerCase() === 'light' ? 'light' : 'dark';
     } catch (_) {}
     const bridge = getHostBridge();
     if (bridge && OBJ_ID) {
@@ -209,12 +210,22 @@
     };
   }
 
-  function applyTheme(next) {
-    state.theme = next === 'dark' ? 'dark' : 'light';
-    try { localStorage.setItem(THEME_KEY, state.theme); } catch (_) {}
+  function applyTheme(next, fromShell) {
+    state.theme = next === 'light' ? 'light' : 'dark';
+    try { localStorage.setItem(THEME_KEY, state.theme); localStorage.setItem('hermes-theme', state.theme); } catch (_) {}
     document.documentElement.dataset.theme = state.theme;
     document.documentElement.classList.toggle('dark', state.theme === 'dark');
+    if (!fromShell && IN_SHELL) {
+      try { window.parent.postMessage({ assimilisShell: 'theme', theme: state.theme }, window.location.origin); } catch (_) {}
+    }
   }
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    if (e.data && e.data.assimilisShell === 'theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      applyTheme(e.data.theme, true);
+      render();
+    }
+  });
 
   function filteredConvs() {
     const snap = state.snapshot;
@@ -329,7 +340,7 @@
       ${labels.length ? `<div class="cwoot-nav-group"><div class="cwoot-nav-label">Filter by Label</div>${labels.map((l) => `<button type="button" class="cwoot-nav-btn${state.labelFilter === l.name ? ' is-active' : ''}" data-act="label-filter" data-label="${esc(l.name)}"><span class="cwoot-nav-btn-left"><span class="cwoot-dot" style="background:${esc(labelHex(l.colour))}"></span><span>${esc(l.name)}</span></span></button>`).join('')}</div>` : ''}
       <div class="cwoot-sidebar-foot">
         <button type="button" class="cwoot-btn" data-act="theme">${icon(state.theme === 'dark' ? 'sun' : 'moon', 'cwoot-ic--sm')}${state.theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
-        ${!EMBED ? `<a class="cwoot-btn" href="../notes.html">${icon('external', 'cwoot-ic--sm')}Back to Canvas</a>` : ''}
+        ${!EMBED && !IN_SHELL ? `<a class="cwoot-btn" href="${esc(apiPrefix())}">${icon('external', 'cwoot-ic--sm')}Assimilis</a>` : ''}
       </div>
     </aside>`;
   }

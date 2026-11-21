@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
@@ -12,23 +12,23 @@
     })();
   </script>
   <title>Apache Superset — Dashboards, Explore, SQL Lab &amp; Live Assimilis BI</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.48.75">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.48.75">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.50.16">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.50.16">
   <script>
     (function(){
       try {
-        var t = (localStorage.getItem('superset-theme') || localStorage.getItem('hermes-theme') || 'light').toLowerCase();
+        var t = (localStorage.getItem('hermes-theme') || localStorage.getItem('superset-theme') || 'dark').toLowerCase();
         var effT = t === 'system' ? (window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t;
-        document.documentElement.dataset.theme = effT === 'dark' ? 'dark' : 'light';
-        document.documentElement.classList.toggle('dark', effT === 'dark');
+        document.documentElement.dataset.theme = effT === 'light' ? 'light' : 'dark';
+        document.documentElement.classList.toggle('dark', effT !== 'light');
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="vendor/superset/superset.css?v=0.50.14">
+  <link rel="stylesheet" href="vendor/superset/superset.css?v=0.50.16">
 </head>
 <body>
   <div id="root"></div>
-  <script src="vendor/superset/superset.js?v=0.50.14"></script>
-  <script src="superset-app.js?v=0.50.14"></script>
+  <script src="vendor/superset/superset.js?v=0.50.16"></script>
+  <script src="superset-app.js?v=0.50.16"></script>
 </body>
 </html>

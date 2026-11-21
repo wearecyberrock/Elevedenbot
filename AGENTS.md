@@ -146,6 +146,9 @@ animation and mascot must stay true to it.
     * Agents never change `LICENSE`, `NOTICE.md` or any app's licence files, and never relicense anything: the owner
       is deciding the licence question himself.
     * Roamies (AGPL) is not part of this decision and stays out, as below.
+  * **Unified One-App Default (Owner Clarification, 2026-11-21: "it's supposed to be one app — combine all the code and tools into one"):**
+    * Keep Assimilis lightweight as **one unified application** rather than running 4 separate heavy external Ruby/Python/DB stacks concurrently on an 8 GB VPS.
+    * When a standalone upstream server (e.g. OpenCode, Open Design, Open Higgsfield, Quantgent, or an optional installed app) is running, the navbar/card opens it seamlessly; otherwise, every navbar tab and canvas object **immediately opens Assimilis's own integrated full-window app** (`/chatwoot`, `/superset`, `/erp`, `/hrms`, `/projects`, `/openseo`, `/book-to-skill`, `/bothq`) with zero dead-end "not installed" screens or extra RAM overhead.
   * A clean-room or REA reimplementation (Priority 3, options 2–3 below) is no longer a substitute for a real app's
     GUI. It may only fill a gap where no real app exists.
 * **Integration Licence Rule — COPY CODE FIRST (Correction, 2026-11-17, for Darnell's Claude & all agents):**
