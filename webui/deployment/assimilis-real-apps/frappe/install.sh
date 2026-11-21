@@ -62,8 +62,9 @@ as_frappe "cd $BENCH && ~/.local/bin/bench set-config -g redis_cache redis://127
   && ~/.local/bin/bench set-config -g redis_queue redis://127.0.0.1:6379/2 \
   && ~/.local/bin/bench set-config -g redis_socketio redis://127.0.0.1:6379/3 \
   && ~/.local/bin/bench set-config -g socketio_port 9000 && ~/.local/bin/bench set-config -g webserver_port 8000"
-if [ ! -d "$BENCH/sites/$SITE" ]; then
-  as_frappe "cd $BENCH && ~/.local/bin/bench new-site $SITE --db-root-password '$DB_ROOT' --admin-password '$ADMIN' \
+# A site left half-made by an earlier failed run is made again (--force); a finished one is kept.
+if ! as_frappe "cd $BENCH && ~/.local/bin/bench --site $SITE list-apps 2>/dev/null | grep -q '^hrms'"; then
+  as_frappe "cd $BENCH && ~/.local/bin/bench new-site $SITE --force --db-root-password '$DB_ROOT' --admin-password '$ADMIN' \
     --install-app erpnext --install-app hrms"
 fi
 as_frappe "cd $BENCH && ~/.local/bin/bench use $SITE && ~/.local/bin/bench --site $SITE set-config host_name https://${HOST}:8444 \
