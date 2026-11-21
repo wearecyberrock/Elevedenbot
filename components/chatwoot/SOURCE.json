@@ -82,5 +82,10 @@
   "tailwind.config.js",
   "theme/colors.js",
   "theme/icons.js"
- ]
+ ],
+ "full_source": {
+  "copied": "2026-11-21",
+  "commit": "8d35314b3a0f2aa2b64f0f15a07d3b7d9e583c60",
+  "how": "The whole repository at the same commit, every tracked file unchanged (no .git), except enterprise/ (its own proprietary licence), which is still left out. The files listed under 'files' are the ones Assimilis's generators read; they are byte-identical to the full tree."
+ }
 }
