@@ -1,0 +1,10 @@
+{
+ "repo": "https://github.com/frappe/frappe",
+ "branch": "version-15",
+ "commit": "0f31ab048faa89330ab4f30c1a113c7606ca4dec",
+ "commit_date": "2026-11-17T21:32:09+00:00",
+ "fetched": "2026-11-21",
+ "licence": "MIT (LICENSE)",
+ "how": "Shallow clone of branch version-15; every tracked file copied unchanged (no .git).",
+ "used_by": "The framework ERPNext and HRMS run on. webui/deployment/assimilis-real-apps/frappe/install.sh builds the bench from this folder."
+}
