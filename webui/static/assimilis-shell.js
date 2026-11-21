@@ -240,12 +240,14 @@
   const drop = document.createElement('div');
   drop.className = 'as-drop';
   drop.id = 'asDrop';
+  document.documentElement.classList.add('as-drop-always');
   drop.innerHTML = `<button type="button" class="as-drop-handle" id="asDropHandle" aria-haspopup="menu" aria-expanded="false" title="Assimilis tabs">
-      <img src="favicon.svg" width="14" height="14" alt=""><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <img src="favicon.svg" width="14" height="14" alt=""><span class="as-drop-label" id="asDropLabel">Canvas</span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="as-drop-menu" id="asDropMenu" role="menu" hidden></div>`;
   document.body.appendChild(drop);
   const dropMenu = drop.querySelector('#asDropMenu');
   const dropHandle = drop.querySelector('#asDropHandle');
+  const dropLabel = drop.querySelector('#asDropLabel');
   const readPin = () => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch (_) { return false; } };
   const writePin = (on) => { try { localStorage.setItem(PIN_KEY, on ? '1' : '0'); } catch (_) {} };
   const PIN_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></svg>';
@@ -279,10 +281,13 @@
   function applyExpand() {
     const on = Boolean((expanded.get(current) || {}).on);
     const canvasDrop = current === 'canvas';
+    const curTab = byId[current];
+    if (dropLabel) dropLabel.textContent = curTab ? curTab.label : 'Assimilis';
+    document.documentElement.classList.add('as-drop-always');
     document.documentElement.classList.toggle('as-expanded', on);
     document.documentElement.classList.toggle('as-canvas-drop', canvasDrop);
     setDrop(on && readPin());
-    if (canvasDrop && !on && readPin()) setDrop(true);
+    if (!on && readPin()) setDrop(true);
   }
   dropHandle.addEventListener('click', () => setDrop(dropMenu.hidden));
   dropMenu.addEventListener('click', (e) => {

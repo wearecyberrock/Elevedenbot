@@ -200,8 +200,11 @@ def test_expand_means_expand_and_the_bar_becomes_a_drop_down_menu():
     assert "body.aw-full .aw-maximized-stage:not(.side) .obj.maximized { max-width: 100vw !important;" in css
     assert "html.as-expanded .as-bar { display: none; }" in shell_css and "html.as-expanded .as-stage { inset: 0; }" in shell_css
     assert "html.as-canvas-drop .as-bar { display: none; }" in shell_css and "html.as-canvas-drop .as-stage { inset: 0; }" in shell_css
+    assert "html.as-drop-always .as-bar { display: none; }" in shell_css and "html.as-drop-always .as-stage { inset: 0; }" in shell_css
+    assert 'class="as-drop-always"' in SHELL_HTML
     assert "const canvasDrop = current === 'canvas';" in SHELL_JS
     assert "document.documentElement.classList.toggle('as-canvas-drop', canvasDrop);" in SHELL_JS
+    assert "document.documentElement.classList.add('as-drop-always');" in SHELL_JS
     assert "const PIN_KEY = 'assimilis_expand_menu_pinned';" in SHELL_JS
     assert "setDrop(on && readPin());" in SHELL_JS                       # pinned: the menu opens by itself on expand
     assert "if (d && d.assimilisShell === 'expand') {" in SHELL_JS
