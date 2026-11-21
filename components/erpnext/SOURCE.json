@@ -1,0 +1,10 @@
+{
+ "repo": "https://github.com/frappe/erpnext",
+ "branch": "version-15",
+ "commit": "6ad0ff6362db0c672e3706aa0a0d65119b1a34e2",
+ "commit_date": "2026-11-12T15:53:03+00:00",
+ "fetched": "2026-11-21",
+ "licence": "GPL-3.0 (license.txt)",
+ "how": "Shallow clone of branch version-15; every tracked file copied unchanged (no .git).",
+ "used_by": "webui/deployment/assimilis-real-apps/frappe/install.sh installs it from this folder; the ERPNext tab and the canvas ERP object open it at :8444/app."
+}
