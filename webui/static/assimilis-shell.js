@@ -184,6 +184,10 @@
       for (const url of tab.full || []) {
         if (tab.realApp ? await realAppUp(tab.realApp) : await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }
       }
+      // Unified one-app mode (owner, 2026-11-21): open Assimilis's integrated full-page app directly when no separate
+      // server is running, so every tab works on one click without extra RAM-heavy external stacks.
+      if (tab.builtInPage) { opened.set(tab.id, ROOT + tab.builtInPage); frameInto(pane, tab); return; }
+      if (tab.builtIn) { opened.set(tab.id, soloUrl(tab.builtIn)); frameInto(pane, tab); return; }
       note(pane, tab, `${tab.label}'s own app is not running here`,
         `It is not installed or not started on this server yet (see webui/deployment/assimilis-real-apps).` + (tab.builtIn || tab.builtInPage ? ' You can use the built-in version meanwhile.' : ''));
     })();

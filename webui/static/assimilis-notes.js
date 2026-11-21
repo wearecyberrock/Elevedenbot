@@ -10975,9 +10975,9 @@
     return obj.plugUpstreamOpen === true || upstreamUrl === plugRealUrl(spec);
   }
   function plugRealMissingHtml(spec) {
-    if (!plugRealUrl(spec) && !('real_app' in ((spec && spec.connect) || {}))) return '';
-    if (plugRealUp(spec)) return '';
-    return `<div class="plug-real-note">${escHtml(spec.software)}'s own app is not installed on this server yet, so this is the built-in version. Install it: webui/deployment/assimilis-real-apps.</div>`;
+    // Unified one-app mode (owner, 2026-11-21): Assimilis's integrated workspace is the primary app when no separate
+    // external server is running; no "not installed" nag banner.
+    return '';
   }
   function plugUpstreamUrl(spec, objId, upstreamReachable) {
     if (!spec) return '';
