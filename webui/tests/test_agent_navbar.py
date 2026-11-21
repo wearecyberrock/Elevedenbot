@@ -113,3 +113,19 @@ def test_shell_follows_the_brand_and_mobile_rules():
     assert "overflow-x: auto;" in SHELL_CSS and "scrollbar-width: none;" in SHELL_CSS
     assert "prefers-reduced-motion" in SHELL_CSS
     assert 'role="tablist"' in SHELL_HTML and "role', 'tabpanel'" in SHELL_JS
+
+
+def test_shortcuts_status_dots_notices_and_the_desktops_world():
+    # Alt+1..9 open the first nine tabs, from the bar and from inside any same-origin tab.
+    assert "if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit[1-9]$/.test(e.code || '')) return;" in SHELL_JS
+    assert "f.contentWindow.addEventListener('keydown', shortcut, true);" in SHELL_JS
+    # Dots: the bar asks each open tab's own page, every few seconds, only while it is visible.
+    assert "const api = w && (w.AssimilisWorld || w.BotHQApp);" in SHELL_JS and "if (document.hidden) return;" in SHELL_JS
+    assert "status() {" in JS and "API.status = () => ({ working: Boolean(rt.busy), attention: 0 });" in (STATIC / "bothq-app.js").read_text(encoding="utf-8")
+    assert ".as-tab.needs-you::after { background: #e61478;" in SHELL_CSS and "prefers-reduced-motion" in SHELL_CSS
+    # An Auto send tells the bar; the tab is marked until opened.
+    assert "window.parent.postMessage({ assimilisShell: 'notice', text: `${who} sent a reply to ${to} in Auto mode` }" in JS
+    assert "if (d && d.assimilisShell === 'notice' && typeof d.text === 'string') notice(tabOfWindow(e.source), d.text);" in SHELL_JS
+    assert "needs.delete(id);" in SHELL_JS
+    # The desktop app calls window.AssimilisWorld on the page it opens (the home page, the bar): the Canvas tab's World.
+    assert "Object.defineProperty(window, 'AssimilisWorld', {" in SHELL_JS and "if (!panes.has('canvas')) load(byId.canvas);" in SHELL_JS

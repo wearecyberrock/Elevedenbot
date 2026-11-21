@@ -2045,6 +2045,8 @@
     }
   };
 
+  // For the agent navbar's status dot (same as AssimilisWorld.status).
+  API.status = () => ({ working: Boolean(rt.busy), attention: 0 });
   root.BotHQApp = API;
 
   window.addEventListener('keydown', (e) => {

@@ -147,7 +147,8 @@
       // A page that refuses to be framed loads as an error page we cannot read.
       let readable = false;
       try { readable = !!(f.contentDocument && f.contentDocument.body); } catch (_) { readable = false; }
-      if (!readable) note(pane, tab, `${tab.label} opens in its own window`, `${tab.label}'s page does not allow being shown inside Assimilis.`);
+      if (!readable) { note(pane, tab, `${tab.label} opens in its own window`, `${tab.label}'s page does not allow being shown inside Assimilis.`); return; }
+      try { f.contentWindow.addEventListener('keydown', shortcut, true); } catch (_) {}   // Alt+1..9 work inside a tab too
     });
     pane.appendChild(f);
   }
@@ -178,6 +179,7 @@
     if (!tab) return;
     current = id;
     writeTab(id);
+    needs.delete(id);
     if (!panes.has(id)) load(tab);
     panes.forEach((pane, pid) => { pane.hidden = pid !== id; });
     bar.querySelectorAll('.as-tab').forEach((b) => {
@@ -200,6 +202,79 @@
     if (e.origin !== window.location.origin) return;
     const d = e.data;
     if (d && d.assimilisShell === 'open' && typeof d.tab === 'string') open(d.tab);
+    if (d && d.assimilisShell === 'notice' && typeof d.text === 'string') notice(tabOfWindow(e.source), d.text);
+  });
+
+  // ---- Shortcuts: Alt+1 … Alt+9 open the first nine tabs, in the bar and inside any tab of this server.
+  function shortcut(e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit[1-9]$/.test(e.code || '')) return;
+    const ids = TABS.filter((t) => t.id).map((t) => t.id);
+    const id = ids[Number(e.code.slice(5)) - 1];
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    open(id);
+  }
+  window.addEventListener('keydown', shortcut, true);
+
+  // ---- Status dots: what each open tab is doing. The bar asks the tab's own page (same origin) every few seconds,
+  // only while the bar is visible: working (green) or needs you (magenta: an approval, a question, an Auto send).
+  const needs = new Set();                    // tabs with a notice not seen yet
+  function tabStatus(id) {
+    const pane = panes.get(id);
+    const f = pane && pane.querySelector('iframe');
+    if (!f) return null;
+    try {
+      const w = f.contentWindow;
+      const api = w && (w.AssimilisWorld || w.BotHQApp);
+      return api && typeof api.status === 'function' ? api.status() : null;
+    } catch (_) { return null; }
+  }
+  function paintStatus() {
+    if (document.hidden) return;
+    panes.forEach((_, id) => {
+      const b = document.getElementById('as-tab-' + id);
+      if (!b) return;
+      const st = tabStatus(id) || {};
+      const need = needs.has(id) || (st.attention > 0 && id !== current);
+      b.classList.toggle('is-working', Boolean(st.working) && !need);
+      b.classList.toggle('needs-you', need);
+      b.title = need ? `${byId[id].label}: needs you` : (st.working ? `${byId[id].label}: working` : byId[id].label);
+    });
+  }
+  setInterval(paintStatus, 3000);
+  document.addEventListener('visibilitychange', paintStatus);
+
+  // ---- Notices from tabs (an agent sent a message in Auto mode, …): shown on the bar; the tab is marked until opened.
+  const toastEl = document.createElement('div');
+  toastEl.className = 'as-toast';
+  toastEl.setAttribute('role', 'status');
+  toastEl.hidden = true;
+  document.body.appendChild(toastEl);
+  let toastTimer = null;
+  function notice(id, text) {
+    if (id && id !== current) needs.add(id);
+    toastEl.textContent = (id && byId[id] ? byId[id].label + ': ' : '') + String(text || '').slice(0, 200);
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 6000);
+    paintStatus();
+  }
+  function tabOfWindow(win) {
+    let found = '';
+    panes.forEach((pane, id) => { const f = pane.querySelector('iframe'); if (f && f.contentWindow === win) found = id; });
+    return found;
+  }
+
+  // The desktop app (and anything else that opens the home page) calls window.AssimilisWorld on the page it opened.
+  // On the bar that is the Canvas tab's World, loaded in the background if it is not open yet.
+  Object.defineProperty(window, 'AssimilisWorld', {
+    configurable: true,
+    get() {
+      if (!panes.has('canvas')) load(byId.canvas);
+      const f = panes.get('canvas').querySelector('iframe');
+      try { return (f && f.contentWindow && f.contentWindow.AssimilisWorld) || undefined; } catch (_) { return undefined; }
+    }
   });
 
   function edges() {
@@ -210,7 +285,7 @@
   bar.addEventListener('scroll', edges, { passive: true });
   window.addEventListener('resize', edges);
 
-    window.AssimilisShell = { open, tabs: () => TABS.filter((t) => t.id).map((t) => t.id), current: () => current };
+  window.AssimilisShell = { open, tabs: () => TABS.filter((t) => t.id).map((t) => t.id), current: () => current, notice, paintStatus };
 
   renderBar();
   open(homeQuery ? 'canvas' : (readTab() || DEFAULT_TAB));

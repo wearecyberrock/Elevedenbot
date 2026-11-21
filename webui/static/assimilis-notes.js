@@ -10675,6 +10675,7 @@
     const box = typeof document !== 'undefined' && document.getElementById('comm-text-' + obj.id);
     if (String(obj.commDraft || '').trim() === text.trim() || (box && box.value.trim() === text.trim())) { obj.commDraft = ''; if (box) box.value = ''; }
     obj.commMsg = `Sent by ${who} in Auto mode. Delivery shows on the message.`;
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ assimilisShell: 'notice', text: `${who} sent a reply to ${to} in Auto mode` }, window.location.origin); } catch (_) {}
     obj.commMsgOk = true;
     await commOpen(obj, conv, false, acct);
     saveWorld();
@@ -36837,7 +36838,15 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     getPortInputData(targetId, targetPortId) { return getPortInputData(targetId, targetPortId); },
     getObjectOutputData(obj, portId) { return getObjectOutputData(obj, portId); },
     summarizeObjectForAi(obj) { return summarizeObjectForAi(obj); },
-    getState() { return state; }
+    getState() { return state; },
+    // For the agent navbar's status dot: is anything working here, and does anything wait for the owner?
+    status() {
+      const working = state.objects.some((o) => o && (o.busy || (runStates.get(o.id) || {}).state === 'running'
+        || (o.type === 'app' && o.appId === 'opencode' && ocRuntime.has(o.id) && ocRuntime.get(o.id).busy)
+        || (o.type === 'app' && o.appId === 'all-agents-in-one' && aaioRuntime.has(o.id) && aaioRuntime.get(o.id).busy)));
+      const attention = state.objects.filter((o) => o && (o.pendingApproval || o.pendingClarify || o.pendingAiRun)).length;
+      return { working, attention };
+    },
   };
 
   function autoFitFrame(frameId) {

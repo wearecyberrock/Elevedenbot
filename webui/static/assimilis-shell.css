@@ -128,3 +128,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .as-tab { padding: 0 9px; }
   .as-tab svg { display: none; }
 }
+
+/* Status dots: working (green) and needs you (magenta, the brand eye). Notices from tabs. */
+.as-tab { position: relative; }
+.as-tab.is-working::after, .as-tab.needs-you::after {
+  content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%;
+}
+.as-tab.is-working::after { background: var(--as-accent-text); animation: as-pulse 1.6s ease-in-out infinite; }
+.as-tab.needs-you::after { background: #e61478; box-shadow: 0 0 0 2px var(--as-panel); }
+@keyframes as-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .as-tab.is-working::after { animation: none; } }
+.as-toast {
+  position: fixed; top: 48px; right: 12px; z-index: 20; max-width: min(420px, calc(100vw - 24px));
+  padding: 10px 14px; border: 1px solid var(--as-line); border-left: 3px solid #e61478; border-radius: 10px;
+  background: var(--as-panel); color: var(--as-text); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.as-toast[hidden] { display: none; }

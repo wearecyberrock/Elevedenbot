@@ -58,6 +58,26 @@ try {
   await canvas.evaluate(() => { const f = document.createElement('iframe'); f.src = '/'; document.body.appendChild(f); });
   await page.waitForTimeout(2500);
   check(page.frames().some((f) => f.parentFrame() === canvas && /\/world$/.test(new URL(f.url()).pathname)), 'the home page loaded inside a tab becomes the World, not a second bar');
+  // Shortcuts, status dots, notices, and the desktop's window.AssimilisWorld (2026-11-21).
+  await page.keyboard.press('Alt+3');
+  check(await page.evaluate(() => window.AssimilisShell.current()) === 'bothq', 'Alt+3 opens the third tab');
+  await canvas.focus('#cmdInput');
+  await canvas.press('#cmdInput', 'Alt+2');
+  check(await page.evaluate(() => window.AssimilisShell.current()) === 'canvas', 'Alt+2 works from inside a tab too');
+  check(await page.evaluate(() => typeof (window.AssimilisWorld && window.AssimilisWorld.getState) === 'function'),
+    'the bar page answers window.AssimilisWorld with the Canvas tab\'s World (the desktop app calls it)');
+  await canvas.evaluate(() => { const o = window.AssimilisWorld.spawnObject('ai'); o.busy = true; });
+  await page.evaluate(() => window.AssimilisShell.paintStatus());
+  check(await page.$eval('#as-tab-canvas', (b) => b.classList.contains('is-working')), 'a working tab shows a green dot');
+  await page.click('#as-tab-assimilis');
+  await canvas.evaluate(() => window.parent.postMessage({ assimilisShell: 'notice', text: 'Brain sent a reply to Ana in Auto mode' }, location.origin));
+  await page.waitForTimeout(300);
+  check(await page.$eval('#as-tab-canvas', (b) => b.classList.contains('needs-you')) && (await page.$eval('.as-toast', (t) => t.textContent)).includes('Auto mode'),
+    'an Auto send shows a notice and marks its tab until it is opened');
+  await page.click('#as-tab-canvas');
+  await page.evaluate(() => window.AssimilisShell.paintStatus());
+  check(!(await page.$eval('#as-tab-canvas', (b) => b.classList.contains('needs-you'))), 'opening the tab clears the mark');
+  await canvas.evaluate(() => { window.AssimilisWorld.getState().objects.forEach((o) => { o.busy = false; }); });
   check(errors.length === 0, 'no page errors: ' + errors.join(' | '));
 
   const phone = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
