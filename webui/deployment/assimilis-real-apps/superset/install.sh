@@ -14,7 +14,7 @@ NODE_VERSION=$(tr -d 'v \n' < "$SRC/superset-frontend/.nvmrc")
 NODE=/opt/assimilis-apps/node-$NODE_VERSION
 [ -f "$SRC/SOURCE.json" ] || { echo "missing $SRC" >&2; exit 1; }
 
-apt-get install -y --no-install-recommends build-essential libssl-dev libffi-dev libsasl2-dev libldap2-dev pkg-config curl
+apt-get install -y --no-install-recommends build-essential libssl-dev libffi-dev libsasl2-dev libldap2-dev pkg-config curl zstd
 id assimilis-superset >/dev/null 2>&1 || useradd --system --home "$STATE" --shell /usr/sbin/nologin assimilis-superset
 install -d -o assimilis-superset -g assimilis-superset -m 0750 "$STATE"
 install -d -m 0755 "$APP" "$APP/src"
