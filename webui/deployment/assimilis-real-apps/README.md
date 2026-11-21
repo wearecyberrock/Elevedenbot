@@ -105,6 +105,37 @@ Passwords made by the installers stay on the server, readable by root only:
 In Chatwoot you create the first account yourself. The first time ERPNext opens, it runs its own setup wizard
 (company, currency, year).
 
+## One-command sequential install & shared AI provider sync
+
+To check swap (preventing OOM on an 8 GB VPS), install apps strictly one at a time, inject Assimilis's shared
+OpenAI-compatible provider (`http://127.0.0.1:8790/api/public/assimilis/v1` + server-local Bearer key) into all 6 AI
+apps (`openseo`, `open-notebook`, `omniroute`, `nod`, `parallax`, `open-generative-ai`), install owner-gated nginx
+sites, open UFW ports, and verify loopback health:
+
+```bash
+# Preview the exact plan without changing the system
+bash /opt/assimilis/webui/deployment/assimilis-real-apps/install-all.sh --dry-run
+
+# Install the 3 instant lightweight Python apps (~35 MB on demand, 0 MB idle)
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/install-all.sh --tier light
+
+# Or install everything sequentially (auto-creating a 4 GB swapfile if swap < 4 GB)
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/install-all.sh --ensure-swap
+
+# Re-sync Assimilis's shared model provider key into all installed AI apps anytime
+sudo bash /opt/assimilis/webui/deployment/assimilis-real-apps/sync-provider-env.sh
+```
+
+## Backend Control Bridge & Vault Sync
+
+Assimilis's backend (`webui/api/real_app_bridge.py`) controls every live app over loopback (auto-authenticating via
+root-only secrets when available) and falls back cleanly to Assimilis's built-in `world_*.py` store when offline:
+
+* `GET /api/world/bridge/status` — live loopback health, shared provider status, and auth readiness for all apps
+* `POST /api/world/bridge/control` — `{"app": "...", "action": "...", "params": {...}, "sync_vault": true}`
+* `POST /api/world/bridge/sync` — sync snapshots from one or all apps into `<ASSIMILIS_NOTES_VAULT>/Apps/<App>/`
+* `POST /api/world/bridge/provider-sync` — ensure and sync Assimilis's shared provider URL & key into AI app `.env` files
+
 ## Different host or ports
 
 The navbar and canvas objects work out the addresses from the host they are served on (`REAL_APP_PORTS` in

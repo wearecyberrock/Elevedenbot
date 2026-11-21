@@ -34,6 +34,7 @@ ASSIMILIS_PROVIDER_URL=http://127.0.0.1:8790/api/public/assimilis/v1
 NEXT_TELEMETRY_DISABLED=1
 ENV
 chown root:assimilis-ogai "$ETC/open-generative-ai.env")
+bash "$HERE/../sync-provider-env.sh" --no-restart
 
 install -m 0644 "$HERE"/assimilis-open-generative-ai*.service "$HERE"/assimilis-open-generative-ai.socket /etc/systemd/system/
 systemctl daemon-reload

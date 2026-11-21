@@ -610,6 +610,9 @@ def handle(body: Any, llm=None) -> tuple[dict[str, Any], int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = str(body.get("op") or "state").strip()
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "chatwoot"})
     try:
         with _lock:
             data = _read()
@@ -782,6 +785,12 @@ def handle(body: Any, llm=None) -> tuple[dict[str, Any], int]:
                         out_payload["dispatched_message"] = msg_res.get("message")
                     except Exception:
                         pass
+                from api import real_app_bridge
+                if str(conv.get("upstream_id") or "").isdigit() or str(body.get("upstream_conversation_id") or "").isdigit():
+                    ucid = int(body.get("upstream_conversation_id") or conv.get("upstream_id"))
+                    m = real_app_bridge.mirror_write("chatwoot", "send_reply", {"conversation_id": ucid, "content": text, "private": is_private})
+                    if m.get("synced"):
+                        out_payload["real_app_sync"] = m
                 return out_payload, 200
 
             if op == "conv_status":

@@ -513,6 +513,9 @@ def handle(body: Any) -> tuple[dict[str, Any], int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = str(body.get("op") or "").strip()
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "erp"})
     now = time.time()
 
     try:
@@ -738,7 +741,12 @@ def handle(body: Any) -> tuple[dict[str, Any], int]:
                 else:
                     db["sales_invoices"][idx] = entry
                 _write(db)
-                return {"ok": True, "invoice": entry, "state": _snapshot(db)}, 200
+                out = {"ok": True, "invoice": entry, "state": _snapshot(db)}
+                from api import real_app_bridge
+                m = real_app_bridge.mirror_write("erp", "create_invoice", {"customer": entry.get("customer"), "currency": entry.get("currency"), "due_date": entry.get("due_date"), "amount": entry.get("total")})
+                if m.get("synced"):
+                    out["real_app_sync"] = m
+                return out, 200
 
             if op == "invoice_mark_paid":
                 iid = _text(body.get("id"), 60, "invoice id", need=True)

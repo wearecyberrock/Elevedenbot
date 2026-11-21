@@ -35,6 +35,7 @@ OPENAI_API_KEY=${PROV_KEY}
 NEXT_TELEMETRY_DISABLED=1
 ENV
 chown root:assimilis-open-notebook "$ETC/open-notebook.env")
+bash "$HERE/../sync-provider-env.sh" --no-restart
 
 install -m 0644 "$HERE"/assimilis-open-notebook*.service "$HERE"/assimilis-open-notebook.socket /etc/systemd/system/
 systemctl daemon-reload

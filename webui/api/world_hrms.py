@@ -281,6 +281,9 @@ def handle(body: Any) -> tuple[dict[str, Any], int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = str(body.get("op") or "").strip()
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "hrms"})
     now = time.time()
 
     try:
@@ -328,7 +331,12 @@ def handle(body: Any) -> tuple[dict[str, Any], int]:
                 else:
                     db["employees"][idx] = entry
                 _write(db)
-                return {"ok": True, "employee": entry, "state": _snapshot(db)}, 200
+                out = {"ok": True, "employee": entry, "state": _snapshot(db)}
+                from api import real_app_bridge
+                m = real_app_bridge.mirror_write("hrms", "create_employee", {"name": entry.get("name"), "role": entry.get("role"), "department": entry.get("department")})
+                if m.get("synced"):
+                    out["real_app_sync"] = m
+                return out, 200
 
             if op == "employee_delete":
                 eid = _text(body.get("id"), 60, "employee id", need=True)
@@ -369,7 +377,12 @@ def handle(body: Any) -> tuple[dict[str, Any], int]:
                 }
                 db["leave_requests"].append(entry)
                 _write(db)
-                return {"ok": True, "leave": entry, "state": _snapshot(db)}, 200
+                out = {"ok": True, "leave": entry, "state": _snapshot(db)}
+                from api import real_app_bridge
+                m = real_app_bridge.mirror_write("hrms", "create_leave", {"employee": entry.get("employee_name") or entry.get("employee_id"), "leave_type": entry.get("leave_type"), "from_date": entry.get("from_date"), "to_date": entry.get("to_date"), "reason": entry.get("reason")})
+                if m.get("synced"):
+                    out["real_app_sync"] = m
+                return out, 200
 
             if op == "leave_decide":
                 lid = _text(body.get("id"), 60, "leave request id", need=True)

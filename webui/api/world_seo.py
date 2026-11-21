@@ -611,9 +611,17 @@ def handle(body, llm=None) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "openseo"})
     try:
         if op == "audit":
-            return {"ok": True, "run": _record(run_audit(body.get("url"), body.get("max_pages")))}, 200
+            out = {"ok": True, "run": _record(run_audit(body.get("url"), body.get("max_pages")))}
+            from api import real_app_bridge
+            m = real_app_bridge.mirror_write("openseo", "start_crawl", {"url": body.get("url"), "max_pages": body.get("max_pages") or 20})
+            if m.get("synced"):
+                out["real_app_sync"] = m
+            return out, 200
         if op == "page":
             return {"ok": True, "run": _record(run_page(body.get("url")))}, 200
         if op == "speed":

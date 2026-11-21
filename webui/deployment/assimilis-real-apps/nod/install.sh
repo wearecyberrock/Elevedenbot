@@ -34,6 +34,7 @@ OPENAI_BASE_URL=http://127.0.0.1:8790/api/public/assimilis/v1
 OPENAI_API_KEY=${PROV_KEY}
 ENV
 chown root:assimilis-nod "$ETC/nod.env")
+bash "$HERE/../sync-provider-env.sh" --no-restart
 
 install -m 0644 "$HERE"/assimilis-nod*.service "$HERE"/assimilis-nod.socket /etc/systemd/system/
 systemctl daemon-reload

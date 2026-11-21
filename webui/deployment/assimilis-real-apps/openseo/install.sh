@@ -42,6 +42,7 @@ OPENAI_BASE_URL=http://127.0.0.1:8790/api/public/assimilis/v1
 NEXT_TELEMETRY_DISABLED=1
 ENV
 chown root:assimilis-openseo "$ETC/openseo.env")
+bash "$HERE/../sync-provider-env.sh" --no-restart
 
 sudo -u assimilis-openseo bash -c "set -a; source $ETC/openseo.env; set +a; cd $DEST && pnpm db:migrate || true"
 install -m 0644 "$HERE"/assimilis-openseo*.service "$HERE"/assimilis-openseo.socket /etc/systemd/system/

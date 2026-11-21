@@ -17298,6 +17298,14 @@ def handle_get(handler, parsed) -> bool:
         # Which real apps (their actual GUI) are installed and answering, and where (Actual GUI rule, 2026-11-21).
         return j(handler, {"apps": _real_apps_status(handler)})
 
+    if parsed.path == "/api/world/bridge/status":
+        # Unified Backend Control Bridge status across all real apps (health, provider wiring, auto-auth readiness).
+        from api import real_app_bridge
+
+        app_q = parse_qs(parsed.query or "").get("app", [""])[0]
+        payload, status = real_app_bridge.handle_http("status", {"app": app_q} if app_q else {})
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/models/all":
         # One model list for every agent, grouped by type (DAOP2 step 3): api/model_catalog.py.
         from api import model_catalog
@@ -19229,6 +19237,18 @@ def handle_post(handler, parsed) -> bool:
         from api import world_records
 
         payload, status = world_records.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path in ("/api/world/bridge/control", "/api/world/bridge/sync", "/api/world/bridge/provider-sync"):
+        # Unified Backend Control Bridge: drive live real apps, sync Vault snapshots, and sync shared AI provider env.
+        from api import real_app_bridge
+
+        bridge_op = {
+            "/api/world/bridge/control": "control",
+            "/api/world/bridge/sync": "sync",
+            "/api/world/bridge/provider-sync": "provider_sync",
+        }[parsed.path]
+        payload, status = real_app_bridge.handle_http(bridge_op, body)
         return j(handler, payload, status=status)
 
     if parsed.path in ("/api/asci/run", "/api/mcp/execute", "/api/http/proxy"):

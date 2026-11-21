@@ -463,6 +463,9 @@ def _op(op: str, body: dict, llm) -> dict:
 def handle(body, llm=None) -> tuple[dict, int]:
     body = body if isinstance(body, dict) else {}
     op = str(body.get("op") or "state")
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "omniroute"})
     try:
         return _op(op, body, llm or (lambda s, u: "")), 200
     except CardError as e:

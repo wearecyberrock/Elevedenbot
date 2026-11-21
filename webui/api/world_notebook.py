@@ -544,6 +544,9 @@ def _apply_defaults(src: dict, transformations: list, llm) -> list:
 def handle(body, llm=None) -> tuple[dict, int]:
     body = body if isinstance(body, dict) else {}
     op = str(body.get("op") or "state")
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "open_notebook"})
     try:
         if op == "job":
             job = _jobs.get(str(body.get("id") or ""))
@@ -576,7 +579,12 @@ def handle(body, llm=None) -> tuple[dict, int]:
                 _write(data)
                 trs = list(data["transformations"])
             ran = _apply_defaults(src, trs, llm) if body.get("apply_defaults") and llm is not None else []
-            return {"source": _source_row(src), "applied": ran}, 200
+            out = {"source": _source_row(src), "applied": ran}
+            from api import real_app_bridge
+            m = real_app_bridge.mirror_write("open_notebook", "add_source", {"notebook_id": body.get("notebook"), "title": src.get("title"), "url": src.get("url"), "content": src.get("text", "")[:20000]})
+            if m.get("synced"):
+                out["real_app_sync"] = m
+            return out, 200
         with _lock:
             data = _read()
             if op == "state":

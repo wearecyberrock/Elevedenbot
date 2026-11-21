@@ -815,6 +815,9 @@ def handle(body, now: datetime | None = None) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "calcom"})
     try:
         if op == "state":
             return state(now), 200
@@ -863,7 +866,13 @@ def handle(body, now: datetime | None = None) -> tuple[dict, int]:
                 if want == "cancelled":
                     b["cancelled_by"] = "host"
                 _save(data)
-            return {"ok": True, "booking": _owner_booking(b)}, 200
+            res = {"ok": True, "booking": _owner_booking(b)}
+            if want == "cancelled":
+                from api import real_app_bridge
+                m = real_app_bridge.mirror_write("calcom", "cancel_booking", {"booking_id": b.get("id")})
+                if m.get("synced"):
+                    res["real_app_sync"] = m
+            return res, 200
         if op == "preview":
             data = _load()
             t = next((x for x in data["types"] if x.get("id") == body.get("id")), None)

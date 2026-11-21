@@ -33,6 +33,7 @@ OPENAI_API_KEY=${PROV_KEY}
 NEXT_TELEMETRY_DISABLED=1
 ENV
 chown root:assimilis-parallax "$ETC/parallax.env")
+bash "$HERE/../sync-provider-env.sh" --no-restart
 
 install -m 0644 "$HERE"/assimilis-parallax*.service "$HERE"/assimilis-parallax.socket /etc/systemd/system/
 systemctl daemon-reload
