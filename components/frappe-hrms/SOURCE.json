@@ -1,0 +1,16 @@
+{
+ "repo": "https://github.com/frappe/hrms",
+ "branch": "version-15",
+ "commit": "46b389047bb12fb9c86c1300c3d7bfd5f897f171",
+ "commit_date": "2026-11-17T11:10:00+00:00",
+ "fetched": "2026-11-21",
+ "licence": "GPL-3.0 (license.txt); frappe-ui/ is MIT (frappe-ui/LICENSE)",
+ "how": "Shallow clone of branch version-15; every tracked file copied unchanged (no .git). Its git submodule frappe-ui (https://github.com/frappe/frappe-ui) is copied into frappe-ui/ at the commit HRMS pins.",
+ "used_by": "webui/deployment/assimilis-real-apps/frappe/install.sh installs it from this folder; the HRMS tab and the canvas HRMS object open it at :8444/hrms.",
+ "submodules": {
+  "frappe-ui": {
+   "repo": "https://github.com/frappe/frappe-ui",
+   "commit": "863eaae9ada2edb287fc09fb21d05212bb5eebe9"
+  }
+ }
+}
