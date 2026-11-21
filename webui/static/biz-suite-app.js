@@ -463,8 +463,10 @@
     const pkgs = (state.packages || []).filter((w) => !proj || w.project === proj.id);
     const sprints = (state.sprints || []).filter((sp) => !proj || sp.project === proj.id);
     const versions = (state.versions || []).filter((v) => !proj || v.project === proj.id);
-    const timeEntries = (state.time || []).filter((t) => !proj || pkgs.some((w) => w.id === t.package));
-    const crit = new Set((state.derived && state.derived.critical) || []);
+    const timeEntries = (state.times || []).filter((t) => !proj || pkgs.some((w) => w.id === t.package));
+    // The server gives the critical path per project: { <project id>: { ids, length, slack } } (world_projects.py).
+    const cp = proj && state.derived && state.derived.critical ? state.derived.critical[proj.id] : null;
+    const crit = new Set((cp && Array.isArray(cp.ids)) ? cp.ids : []);
 
     const selector = `<div class="bz-row" style="justify-content:space-between">
       <div class="bz-row">
@@ -484,54 +486,90 @@
       <div class="bz-kpi"><strong>${esc(String(timeEntries.reduce((a, b) => a + Number(b.hours || 0), 0).toFixed(1)))}h</strong><span>Logged Time</span></div>
     </div>`;
 
+    // The server's own lists (world_projects.py): a status or type it does not know would be saved as something else.
+    const STATUSES = Array.isArray(state.statuses) && state.statuses.length ? state.statuses : ['new', 'in_progress', 'on_hold', 'done', 'rejected'];
+    const TYPES = Array.isArray(state.types) && state.types.length ? state.types : ['task', 'feature', 'bug', 'milestone'];
+    const PRIORITIES = Array.isArray(state.priorities) && state.priorities.length ? state.priorities : ['low', 'normal', 'high', 'immediate'];
+    const words = (x) => String(x || '').replace(/_/g, ' ');
+    const del = (act, id, what) => `<button class="bz-btn" data-act="${act}" data-id="${esc(id)}" title="Delete this ${what}" aria-label="Delete this ${what}">✕</button>`;
+    const pkgOptions = pkgs.map((w) => `<option value="${esc(w.id)}">${esc(w.title)}</option>`).join('');
+
     let body = '';
     if (tab === 'overview') {
       body = `<div class="bz-card"><h3>Add Work Package</h3>
         <div class="bz-row">
           <input class="bz-in" id="f-wptitle" placeholder="Work package title" style="min-width:220px">
-          <select class="bz-sel" id="f-wptype"><option value="task">Task</option><option value="feature">Feature</option><option value="bug">Bug</option><option value="milestone">Milestone</option><option value="phase">Phase</option></select>
+          <select class="bz-sel" id="f-wptype">${TYPES.map((t) => `<option value="${esc(t)}">${esc(words(t))}</option>`).join('')}</select>
+          <select class="bz-sel" id="f-wpprio" title="Priority">${PRIORITIES.map((t) => `<option value="${esc(t)}"${t === 'normal' ? ' selected' : ''}>${esc(words(t))}</option>`).join('')}</select>
           <input class="bz-in" id="f-wpassign" placeholder="Assignee">
-          <input class="bz-in" id="f-wpdue" type="date">
+          <label class="bz-row" style="gap:4px">Start <input class="bz-in" id="f-wpstart" type="date"></label>
+          <label class="bz-row" style="gap:4px">Due <input class="bz-in" id="f-wpdue" type="date"></label>
           <button class="bz-btn go" data-act="wp-save">Add Work Package</button>
         </div>
       </div>
-      <div class="bz-card"><h3>Work Packages (${pkgs.length})</h3>
-        <table class="bz-table"><thead><tr><th>Title</th><th>Type</th><th>Assignee</th><th>Due</th><th>Status</th></tr></thead><tbody>
+      <div class="bz-card"><h3>Work Packages (${pkgs.length})${cp && cp.length ? ` <span class="bz-pill warn">Critical path: ${esc(String(cp.length))} working days</span>` : ''}</h3>
+        <table class="bz-table"><thead><tr><th>Title</th><th>Type</th><th>Priority</th><th>Assignee</th><th>Start</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
           ${pkgs.map((w) => `<tr>
             <td><b>${esc(w.title)}</b> ${crit.has(w.id) ? '<span class="bz-pill warn">Critical path</span>' : ''}</td>
-            <td>${esc(w.type || 'task')}</td><td>${esc(w.assignee || 'Unassigned')}</td><td>${esc(w.due || '')}</td>
+            <td>${esc(words(w.type || 'task'))}</td><td>${esc(words(w.priority || 'normal'))}</td><td>${esc(w.assignee || 'Unassigned')}</td>
+            <td>${esc(w.start || '')}</td><td>${esc(w.due || '')}</td>
             <td><select class="bz-sel" data-act="wp-status" data-id="${esc(w.id)}">
-              ${['new', 'in_progress', 'review', 'blocked', 'done'].map((st) => `<option value="${st}"${w.status === st ? ' selected' : ''}>${st}</option>`).join('')}
+              ${STATUSES.map((st) => `<option value="${esc(st)}"${w.status === st ? ' selected' : ''}>${esc(words(st))}</option>`).join('')}
             </select></td>
-          </tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">No work packages yet.</td></tr>'}
+            <td>${del('wp-delete', w.id, 'work package')}</td>
+          </tr>`).join('') || '<tr><td colspan="8" style="color:var(--muted)">No work packages yet.</td></tr>'}
         </tbody></table>
       </div>`;
     } else if (tab === 'board') {
-      const cols = ['new', 'in_progress', 'review', 'blocked', 'done'];
-      body = `<div class="bz-board">${cols.map((col) => {
+      body = `<div class="bz-board">${STATUSES.map((col) => {
         const here = pkgs.filter((w) => w.status === col);
-        return `<div class="bz-col"><b>${esc(col.replace('_', ' ').toUpperCase())} (${here.length})</b>
-          ${here.map((w) => `<div class="bz-item"><b>${esc(w.title)}</b><span style="color:var(--muted)">${esc(w.assignee || 'Unassigned')} · ${esc(w.type || 'task')}</span></div>`).join('') || '<span style="color:var(--muted);font-size:12px">Empty</span>'}
+        return `<div class="bz-col"><b>${esc(words(col).toUpperCase())} (${here.length})</b>
+          ${here.map((w) => `<div class="bz-item"><b>${esc(w.title)}</b><span style="color:var(--muted)">${esc(w.assignee || 'Unassigned')} · ${esc(words(w.type || 'task'))}</span></div>`).join('') || '<span style="color:var(--muted);font-size:12px">Empty</span>'}
         </div>`;
       }).join('')}</div>`;
     } else if (tab === 'sprints') {
-      body = `<div class="bz-card"><h3>Sprints (${sprints.length})</h3>
-        <table class="bz-table"><thead><tr><th>Sprint</th><th>Start</th><th>End</th></tr></thead><tbody>
-          ${sprints.map((sp) => `<tr><td><b>${esc(sp.name)}</b></td><td>${esc(sp.start)}</td><td>${esc(sp.end)}</td></tr>`).join('') || '<tr><td colspan="3" style="color:var(--muted)">No sprints yet.</td></tr>'}
+      body = `<div class="bz-card"><h3>Add Sprint</h3>
+        <div class="bz-row">
+          <input class="bz-in" id="f-spname" placeholder="Sprint name">
+          <label class="bz-row" style="gap:4px">Start <input class="bz-in" id="f-spstart" type="date"></label>
+          <label class="bz-row" style="gap:4px">End <input class="bz-in" id="f-spend" type="date"></label>
+          <button class="bz-btn go" data-act="sprint-save">Add Sprint</button>
+        </div>
+      </div>
+      <div class="bz-card"><h3>Sprints (${sprints.length})</h3>
+        <table class="bz-table"><thead><tr><th>Sprint</th><th>Start</th><th>End</th><th></th></tr></thead><tbody>
+          ${sprints.map((sp) => `<tr><td><b>${esc(sp.name)}</b></td><td>${esc(sp.start)}</td><td>${esc(sp.end)}</td><td>${del('sprint-delete', sp.id, 'sprint')}</td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">No sprints yet.</td></tr>'}
         </tbody></table>
       </div>
+      <div class="bz-card"><h3>Add Release</h3>
+        <div class="bz-row">
+          <input class="bz-in" id="f-vername" placeholder="Release name, e.g. v1.0">
+          <label class="bz-row" style="gap:4px">Due <input class="bz-in" id="f-verdue" type="date"></label>
+          <button class="bz-btn go" data-act="ver-save">Add Release</button>
+        </div>
+      </div>
       <div class="bz-card"><h3>Roadmap Releases (${versions.length})</h3>
-        <table class="bz-table"><thead><tr><th>Release</th><th>Due</th><th>Status</th></tr></thead><tbody>
-          ${versions.map((v) => `<tr><td><b>${esc(v.name)}</b></td><td>${esc(v.due || '')}</td><td><span class="bz-pill ok">${esc(v.status)}</span></td></tr>`).join('') || '<tr><td colspan="3" style="color:var(--muted)">No versions yet.</td></tr>'}
+        <table class="bz-table"><thead><tr><th>Release</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
+          ${versions.map((v) => `<tr><td><b>${esc(v.name)}</b></td><td>${esc(v.due || '')}</td><td><span class="bz-pill ok">${esc(v.status)}</span></td><td>${del('ver-delete', v.id, 'release')}</td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">No releases yet.</td></tr>'}
         </tbody></table>
       </div>`;
     } else {
-      body = `<div class="bz-card"><h3>Time Logs (${timeEntries.length})</h3>
-        <table class="bz-table"><thead><tr><th>Work Package</th><th>Person</th><th>Hours</th><th>Day</th><th>Comment</th></tr></thead><tbody>
+      body = `<div class="bz-card"><h3>Log Time</h3>
+        <div class="bz-row">
+          <select class="bz-sel" id="f-tpkg">${pkgOptions || '<option value="">Add a work package first</option>'}</select>
+          <input class="bz-in" id="f-thours" type="number" min="0.25" max="24" step="0.25" placeholder="Hours" style="width:90px">
+          <input class="bz-in" id="f-tdate" type="date">
+          <input class="bz-in" id="f-twho" placeholder="Who">
+          <input class="bz-in" id="f-tnote" placeholder="What was done" style="min-width:200px">
+          <button class="bz-btn go" data-act="time-save">Log Time</button>
+        </div>
+      </div>
+      <div class="bz-card"><h3>Time Logs (${timeEntries.length})</h3>
+        <table class="bz-table"><thead><tr><th>Work Package</th><th>Person</th><th>Hours</th><th>Day</th><th>Comment</th><th></th></tr></thead><tbody>
           ${timeEntries.slice().reverse().map((t) => {
             const wp = pkgs.find((w) => w.id === t.package);
-            return `<tr><td>${esc((wp && wp.title) || t.package)}</td><td>${esc(t.who || '')}</td><td>${esc(String(t.hours))}h</td><td>${esc(t.day || '')}</td><td>${esc(t.note || '')}</td></tr>`;
-          }).join('') || '<tr><td colspan="5" style="color:var(--muted)">No time entries logged yet.</td></tr>'}
+            return `<tr><td>${esc((wp && wp.title) || t.package)}</td><td>${esc(t.who || '')}</td><td>${esc(String(t.hours))}h</td><td>${esc(t.date || '')}</td><td>${esc(t.note || '')}</td><td>${del('time-delete', t.id, 'time entry')}</td></tr>`;
+          }).join('') || '<tr><td colspan="6" style="color:var(--muted)">No time entries logged yet.</td></tr>'}
         </tbody></table>
       </div>`;
     }
@@ -556,7 +594,7 @@
         ${upHref ? `<a class="bz-btn go" href="${esc(upHref)}" target="_blank" rel="noopener">Open Live Upstream Container ↗</a>` : ''}
         <button class="bz-btn" data-act="sync-up">↻ Sync State</button>
         <button class="bz-btn" data-act="theme">Theme</button>
-        <a class="bz-btn" href="./notes.html">← Assimilis World</a>
+        <a class="bz-btn" href="./notes.html" onclick="if(window.parent!==window){window.parent.postMessage({assimilisShell:'open',tab:'canvas'},location.origin);return false;}">← Assimilis World</a>
       </header>`}
       <div class="bz-shell">
         <aside class="bz-nav">
@@ -616,7 +654,20 @@
     if (op === 'wp-save') {
       const pid = selectedProjId || ((state.projects || [])[0] && state.projects[0].id);
       if (!pid) return showToast('Create a project first');
-      return act({ op: 'package_save', package: { project: pid, title: val('f-wptitle'), type: val('f-wptype') || 'task', assignee: val('f-wpassign'), due: val('f-wpdue') } }, 'Work package added');
+      return act({ op: 'package_save', package: { project: pid, title: val('f-wptitle'), type: val('f-wptype') || 'task', priority: val('f-wpprio') || 'normal',
+        assignee: val('f-wpassign'), start: val('f-wpstart'), due: val('f-wpdue') } }, 'Work package added');
+    }
+    const projId = () => selectedProjId || ((state.projects || [])[0] && state.projects[0].id);
+    if (op === 'sprint-save' || op === 'ver-save' || op === 'time-save') {
+      if (!projId()) return showToast('Create a project first');
+      if (op === 'sprint-save') return act({ op: 'sprint_save', sprint: { project: projId(), name: val('f-spname'), start: val('f-spstart'), end: val('f-spend') } }, 'Sprint added');
+      if (op === 'ver-save') return act({ op: 'version_save', version: { project: projId(), name: val('f-vername'), due: val('f-verdue') } }, 'Release added');
+      return act({ op: 'time_log', time: { package: val('f-tpkg'), hours: Number(val('f-thours')), date: val('f-tdate'), who: val('f-twho'), note: val('f-tnote') } }, 'Time logged');
+    }
+    const DELETES = { 'wp-delete': ['package_delete', 'work package'], 'sprint-delete': ['sprint_delete', 'sprint'], 'ver-delete': ['version_delete', 'release'], 'time-delete': ['time_delete', 'time entry'] };
+    if (DELETES[op]) {
+      if (!window.confirm(`Delete this ${DELETES[op][1]}?`)) return;
+      return act({ op: DELETES[op][0], id: btn.dataset.id }, `Deleted the ${DELETES[op][1]}`);
     }
   });
 

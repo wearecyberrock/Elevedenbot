@@ -392,7 +392,7 @@
       '</nav>' +
       '<div class="bts-row">' +
       '<button type="button" class="bts-btn bts-btn--sm" id="btsThemeBtn">' + (getTheme() === 'dark' ? '☀ Light' : '☾ Dark') + '</button>' +
-      (isEmbed ? '' : '<a class="bts-btn bts-btn--sm" href="./notes.html">← Assimilis World</a>') +
+      (isEmbed ? '' : '<a class="bts-btn bts-btn--sm" href="./notes.html" onclick="if(window.parent!==window){window.parent.postMessage({assimilisShell:\'open\',tab:\'canvas\'},location.origin);return false;}">← Assimilis World</a>') +
       '</div></header>';
   }
 

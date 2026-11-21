@@ -238,3 +238,20 @@ def test_the_world_wires_it_in():
         assert view in JS
     block = CSS[CSS.index("/* Projects (OpenProject"):CSS.index("/* end of the projects */")]
     assert "#" not in block and "animation" not in block and "transition" not in block    # tokens only, no motion
+
+
+def test_the_projects_workspace_reads_what_the_server_sends():
+    # Owner, 2026-11-21: "fix open project webui". The page was blank: it made a Set of the per-project critical path
+    # object. Times live in state.times with a date; statuses and types come from the server (an unknown one was
+    # silently saved as "new" / "task"). Browser check: tests/browser_projects_e2e.mjs.
+    app = (Path(__file__).resolve().parents[1] / "static" / "biz-suite-app.js").read_text(encoding="utf-8")
+    assert "const cp = proj && state.derived && state.derived.critical ? state.derived.critical[proj.id] : null;" in app
+    assert "const crit = new Set((cp && Array.isArray(cp.ids)) ? cp.ids : []);" in app
+    assert "(state.times || [])" in app and "esc(t.date || '')" in app and "state.time ||" not in app
+    assert "Array.isArray(state.statuses)" in app and "Array.isArray(state.types)" in app
+    assert "'review', 'blocked'" not in app                               # statuses the server never had
+    # Every list can be added to and deleted from.
+    for act in ("wp-save", "sprint-save", "ver-save", "time-save", "wp-delete", "sprint-delete", "ver-delete", "time-delete"):
+        assert f'data-act="{act}"' in app or f"'{act}'" in app, act
+    for op in ("sprint_save", "version_save", "time_log", "package_delete", "sprint_delete", "version_delete", "time_delete"):
+        assert f"'{op}'" in app, op
