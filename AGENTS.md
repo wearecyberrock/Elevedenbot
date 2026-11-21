@@ -161,19 +161,6 @@ animation and mascot must stay true to it.
     copy source.
     * Agents never change `LICENSE`, `NOTICE.md` or any app's licence files, and never relicense anything. The owner is
       handling the licence question himself, including what copying copyleft code into Assimilis means.
-    * Roamies (AGPL) stays out, as below.
+    * Roamies stays a plugin in its own public fork (`wearecyberrock/Roamies`), as in the owner's plan.
   * **Done** means: the function works inside Assimilis, through the Assimilis GUI and API, with the app's full feature
     checklist covered and tested in a real browser. Not: the other app runs.
-* **Integration Licence Rule — COPY CODE FIRST (Correction, 2026-11-17, for Darnell's Claude & all agents):**
-  * **See also:** `plans/pending/2026-11-17-DARNELL-LICENCE-CORRECTION.md`.
-  * **Primary Objective:** Copy and integrate as much of the original source code as legally possible **directly into Assimilis**, rather than keeping external libraries/repos as separate dependencies or writing clean-room stubs from scratch. **Licence compatibility is the deciding factor.** The **only** reason to avoid directly copying and integrating original source code is if doing so would impose open-source obligations on Assimilis or otherwise conflict with its proprietary/commercial distribution model.
-  * **Priority 1 — MIT-licensed code:** Use, modify, and integrate the **actual source code directly** into Assimilis. Preserve required copyright and licence notices (`NOTICE.md` / licence files), and do NOT unnecessarily retain it as a separate dependency or rewrite it as a clean-room stub.
-  * **Priority 2 — Other permissive licences & unlicenced code** (Apache-2.0, BSD, ISC, Unlicense, or repos with no licence file where commercial use/modification/redistribution without open-sourcing Assimilis is permitted): Prioritize **importing the original source code directly into Assimilis** (preserving required notices).
-  * *(Superseded for app absorption by the ONE ASSIMILIS RULE above: the owner handles licences and wants copyleft app
-    code copied into Assimilis too, not run as a separate program. Roamies and Chatwoot `enterprise/` stay out.)*
-  * **Priority 3 — Copyleft or restrictive licences (AGPL, GPL, or commercial-restricted folders like `enterprise/`):** Do **not** directly integrate copyleft code in a way that forces Assimilis, its derivative works, or proprietary components to become open source. Instead, choose the best isolated path:
-    1. Implement as an **independent native plugin** with strict licence isolation (own program/process over HTTP API, MCP, CLI, or IPC — never imported/linked/loaded into Assimilis's own code/process; optional so base Assimilis works without it; keeps its own licence & public fork when required by AGPL/GPL; branded as `<Name> · assimilated` with Expand opening its GUI);
-    2. Use a **clean-room reimplementation (RE)** based on independently developed code and publicly documented functionality;
-    3. Use **Reverse-Engineering Anything (`https://github.com/morluto/rea.git`, vendored in `rea/`)** — one of the best options for reverse-engineering and assimilating restricted features cleanly.
-  * **Mixed-licence repositories:** Copy and integrate the MIT/permissive directories/crates directly into Assimilis (`Cal.com`/`cal.diy` MIT code, `Chatwoot` MIT code excluding `enterprise/`, `Cap`'s MIT `cap-camera*` and `scap-*` crates), and isolate or clean-room/REA only the copyleft/enterprise parts.
-  * **Roamies exception:** Roamies (`AGPL-3.0`; fork `wearecyberrock/Roamies`) stays an independent external plugin or clean-room reimplementation under Priority 3 — **never copy AGPL Roamies code into base Assimilis**.

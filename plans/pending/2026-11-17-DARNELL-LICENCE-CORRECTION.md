@@ -1,5 +1,8 @@
 # Licence & Source-Code Integration Correction (2026-11-17) — For Darnell's AI
 
+> **Removed (owner, 2026-11-21):** the Integration Licence Rule this file describes was removed from `AGENTS.md`.
+> Follow the ONE ASSIMILIS RULE there. The owner handles licences himself.
+
 **Effective immediately** (supersedes prior defaults in `AGENTS.md` §7 and earlier swap PRs):
 
 You have been defaulting to clean-room rewrites ("written fresh, none of its code copied") or external dependencies even when repositories are MIT-licensed, permissive, or unlicenced. **Stop doing that.**
