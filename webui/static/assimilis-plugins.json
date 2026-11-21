@@ -68,7 +68,7 @@
       "tagline": "Tasks, projects, boards, Gantt charts and time tracking",
       "does": ["Gantt charts with links and the critical path", "Sprints, backlog and burndown", "Time against a budget"],
       "glyph": "board", "color": "#e0a43a", "native": "projects",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "proxy_path": "/openproject/", "standalone_gui": "../projects", "default_local": "http://127.0.0.1:8080", "hint": "Opens built-in full workspace (/projects) or optional Docker /openproject/" },
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "proxy_path": "/openproject/", "standalone_gui": "../projects", "default_local": "http://127.0.0.1:8080", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "", "real_path": "/openproject/" },
       "licence_note": "OpenProject is GPL-3.0, so none of its code is in Assimilis. Its Assimilis version (work packages, Gantt with links and the critical path, sprints, roadmap, time and budget) is our own code; boards across projects, reports, wikis, forums and its own sign-in are in the original."
     },
     {
@@ -86,7 +86,7 @@
       "tagline": "Full Chatwoot Next UI: omnichannel inbox, private notes, saved replies, rules, reports & Hermes AI",
       "does": ["Omnichannel conversations with labels, @mentions & private notes", "Saved replies, custom attributes & Hermes AI reply drafts", "Business hours, automation rules, KPI reports & Website SDK"],
       "glyph": "chat", "color": "#2781F6",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../chatwoot", "hint": "Opens standalone Chatwoot window (/chatwoot)" },
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../chatwoot", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "chatwoot", "real_path": "/" },
       "licence_note": "Assimilated from wearecyberrock/chatwoot (MIT, Copyright (c) 2017-2026 Chatwoot Inc.) with its Next Design System tokens, helpers, constants, website SDK, brand SVGs, canvas card, and standalone /chatwoot workspace; excluding enterprise/, which has its own licence."
     },
     {
@@ -104,7 +104,7 @@
       "tagline": "Live BI Dashboards, Explore Chart Builder & SQL Lab synced across Assimilis",
       "does": ["Live SQLite analytics auto-synced to Sales, Expenses, Chatwoot, OpenSEO, Projects & AI Spend", "Interactive Dashboards & Chart Builder with 18 Superset categorical palettes", "SQL Lab read-only query workbench, CSV upload/export & Hermes BI AI"],
       "glyph": "chart", "color": "#2893B3",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../superset", "hint": "Opens standalone Apache Superset window (/superset)" },
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../superset", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "superset", "real_path": "/" },
       "licence_note": "Assimilated from apache/superset (Apache-2.0, Copyright 2016-2024 The Apache Software Foundation; NOTICE.md) with its AntD-v6 theme tokens, GlobalStyles, 18 categorical + 55 sequential palettes, number/currency/time formatters, SQL keywords, SVG branding, canvas card, standalone /superset GUI, and local SQLite analytics engine."
     },
     {
@@ -113,7 +113,7 @@
       "tagline": "Accounting, Invoices, Inventory & Purchase Orders — one-click Open to full workspace",
       "does": ["General Ledger, Sales Invoices, Suppliers & Stock Inventory", "Purchase Order & Composio / Stripe / Browser Buying queue gated by Owner Approval", "Optional ERPNext REST bridge + instant Open Full GUI (/erp & optional Docker /erpnext/)"],
       "glyph": "layers", "color": "#0089FF",
-      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/app", "proxy_path": "/erpnext/", "standalone_gui": "../erp", "default_local": "http://127.0.0.1:8000", "hint": "Opens built-in full workspace (/erp) or optional Docker /erpnext/" },
+      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/app", "standalone_gui": "../erp", "default_local": "http://127.0.0.1:8000", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "frappe", "real_path": "/app" },
       "licence_note": "ERPNext is GPL-3.0, so none of its code is copied into base Assimilis. It runs as an isolated detachable Docker/HTTP plugin at /erpnext/ with an Assimilis-authored full workspace (/erp) and accounting/inventory/approval bridge."
     },
     {
@@ -122,7 +122,7 @@
       "tagline": "Team Directory, Attendance, Leave, Expenses & Hiring — one-click Open to full workspace",
       "does": ["Employee directory, attendance check-ins & leave approvals", "Expense claims & pay run schedules gated by Owner Approval", "Open roles & Frappe HRMS REST bridge + instant Open Full GUI (/hrms & optional Docker /hrms/)"],
       "glyph": "user", "color": "#10B981",
-      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/hrms", "proxy_path": "/hrms/", "standalone_gui": "../hrms", "default_local": "http://127.0.0.1:8000", "hint": "Opens built-in full workspace (/hrms) or optional Docker /hrms/" },
+      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/hrms", "standalone_gui": "../hrms", "default_local": "http://127.0.0.1:8000", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "frappe", "real_path": "/hrms" },
       "licence_note": "Frappe HRMS is GPL-3.0, so none of its code is copied into base Assimilis. It runs as an isolated detachable Docker/HTTP plugin at /hrms/ with an Assimilis-authored full workspace (/hrms) and team/attendance/leave/expense bridge."
     },
     {

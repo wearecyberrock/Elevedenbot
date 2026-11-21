@@ -1,0 +1,22 @@
+[Unit]
+Description=Apache Superset (the real app), reached only through nginx on :8446 behind the owner gate
+After=network.target
+StartLimitIntervalSec=0
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-superset
+Group=assimilis-superset
+Environment=SUPERSET_HOME=/var/lib/assimilis-superset SUPERSET_CONFIG_PATH=/opt/assimilis/webui/deployment/assimilis-real-apps/superset/superset_config.py
+WorkingDirectory=/var/lib/assimilis-superset
+ExecStart=/opt/assimilis-apps/superset/venv/bin/gunicorn -w 2 --threads 4 -k gthread --timeout 120 -b 127.0.0.1:8088 "superset.app:create_app()"
+ExecStartPost=/bin/bash -c 'for i in {1..120}; do (exec 3<>/dev/tcp/127.0.0.1/8088) 2>/dev/null && exit 0; sleep 1; done; exit 1'
+Restart=on-failure
+RestartSec=5
+MemoryMax=1536M
+ProtectSystem=full
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

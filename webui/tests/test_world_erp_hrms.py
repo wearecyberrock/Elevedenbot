@@ -35,26 +35,27 @@ def hrms(tmp_path, monkeypatch):
 
 
 def test_gpl_isolation_and_catalog_entries():
+    # Owner, 2026-11-21: "use the actual GUI", "no docker". Each GPL app is its own natively installed program
+    # (deployment/assimilis-real-apps); its code is never copied into Assimilis.
     by_id = {p["id"]: p for p in CATALOG["plugins"]}
-    for pid, native_key, proxy in (
-        ("openproject", "projects", "/openproject/"),
-        ("erpnext", "erp", "/erpnext/"),
-        ("frappe-hrms", "hrms", "/hrms/"),
+    for pid, native_key, app, path in (
+        ("openproject", "projects", "", "/openproject/"),
+        ("erpnext", "erp", "frappe", "/app"),
+        ("frappe-hrms", "hrms", "frappe", "/hrms"),
     ):
         p = by_id[pid]
         assert p["licence"] == "GPL-3.0"
         assert p["comes_in"] == "plugin"
         assert p["native"] == native_key
-        assert p["connect"]["proxy_path"] == proxy
+        assert p["connect"]["real_app"] == app and p["connect"]["real_path"] == path
         assert p["connect"]["url"] == ""
-    assert (DEPLOY_DIR / "docker-compose.yml").is_file()
-    assert (DEPLOY_DIR / "nginx-business-suite.conf").is_file()
-    nginx_conf = (DEPLOY_DIR / "nginx-business-suite.conf").read_text(encoding="utf-8")
-    for loc in ("/openproject/", "/erpnext/", "/hrms/"):
-        assert f"location ^~ {loc}" in nginx_conf
-        assert "auth_request /_assimilis_owner_check;" in nginx_conf
-    compose = (DEPLOY_DIR / "docker-compose.yml").read_text(encoding="utf-8")
-    assert "127.0.0.1:8080:80" in compose and "127.0.0.1:8000:8080" in compose
+    assert not (DEPLOY_DIR / "docker-compose.yml").exists()
+    assert not (DEPLOY_DIR / "nginx-business-suite.conf").exists()
+    real = WEBUI / "deployment" / "assimilis-real-apps"
+    op = (real / "openproject" / "nginx-openproject.conf").read_text(encoding="utf-8")
+    assert "location ^~ /openproject/" in op and "auth_request /_assimilis_owner_check;" in op
+    frappe = (real / "frappe" / "nginx-frappe-8444.conf").read_text(encoding="utf-8")
+    assert "auth_request /_assimilis_owner_check;" in frappe and "127.0.0.1:8000" in frappe
 
 
 def test_erp_invoices_gl_balance_and_purchasing_owner_approval(erp):

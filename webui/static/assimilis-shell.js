@@ -44,22 +44,26 @@
   // Every tab opens the agent's FULL app (owner, 2026-11-20: no partial GUIs).
   //   full: addresses of the full app, tried in order; the first that answers opens.
   //   solo: the World draws this one itself (the Assimilis Core): a solo World, its own instance (SOLO_SPECS).
-  //   builtIn: if no full app answers, the tab says so and offers this built-in version (a solo World), never by itself.
+  //   builtIn / builtInPage: if no full app answers, the tab says so and offers this built-in version (a solo World, or
+  //   an Assimilis page), never by itself (AGENTS.md, Actual GUI rule, 2026-11-21).
   const CFG = window.__ASSIMILIS_SHELL__ || {};
   const OPENCODE_FULL = typeof CFG.opencodeUrl === 'string' ? CFG.opencodeUrl : '';
+  // The real apps on their own ports of this host (deployment/assimilis-real-apps), as the server worked them out.
+  const APPS = window.__ASSIMILIS_APPS__ || {};
+  const real = (app, path) => (typeof APPS[app] === 'string' && APPS[app] ? [APPS[app].replace(/\/$/, '') + path] : []);
   const TABS = [
     { id: 'assimilis',  label: 'Assimilis',    icon: 'spark',  solo: 'core' },
     { id: 'canvas',     label: 'Canvas',       icon: 'grid',   world: true },
     { id: 'bothq',      label: 'Bot HQ',       icon: 'users',  full: [ROOT + 'bothq'] },
-    { id: 'opencode',   label: 'OpenCode',     icon: 'code',   full: OPENCODE_FULL ? [OPENCODE_FULL] : [], builtIn: 'opencode' },
+    { id: 'opencode',   label: 'OpenCode',     icon: 'code',   full: OPENCODE_FULL ? [OPENCODE_FULL] : [], builtIn: 'opencode', realApp: 'opencode' },
     { id: 'opendesign', label: 'Open Design',  icon: 'brush',  full: ['/design/'] },
     { id: 'higgsfield', label: 'Higgsfield',   icon: 'film',   full: ['/higgsfield'], builtIn: 'higgsfield' },
     { sep: true },
-    { id: 'chatwoot',   label: 'Chatwoot',     icon: 'chat',   full: [ROOT + 'chatwoot'] },
-    { id: 'superset',   label: 'Superset',     icon: 'chart',  full: [ROOT + 'superset'] },
-    { id: 'erp',        label: 'ERP',          icon: 'box',    full: ['/erpnext/', ROOT + 'erp'] },
-    { id: 'hrms',       label: 'HRMS',         icon: 'people', full: ['/hrms/', ROOT + 'hrms'] },
-    { id: 'projects',   label: 'Projects',     icon: 'list',   full: ['/openproject/', ROOT + 'projects'] },
+    { id: 'chatwoot',   label: 'Chatwoot',     icon: 'chat',   full: real('chatwoot', '/'), builtInPage: 'chatwoot', realApp: 'chatwoot' },
+    { id: 'superset',   label: 'Superset',     icon: 'chart',  full: real('superset', '/'), builtInPage: 'superset', realApp: 'superset' },
+    { id: 'erp',        label: 'ERPNext',      icon: 'box',    full: real('frappe', '/app'), builtInPage: 'erp', realApp: 'frappe' },
+    { id: 'hrms',       label: 'HRMS',         icon: 'people', full: real('frappe', '/hrms'), builtInPage: 'hrms', realApp: 'frappe' },
+    { id: 'projects',   label: 'OpenProject',  icon: 'list',   full: ['/openproject/'], builtInPage: 'projects', realApp: 'openproject' },
     { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: [ROOT + 'openseo'] },
     { id: 'quantgent',  label: 'Quantgent',    icon: 'trend',  full: ['/assimilis/quantgent/'], builtIn: 'quantgent' },
     { id: 'booktoskill', label: 'book-to-skill', icon: 'book', full: [ROOT + 'book-to-skill'] }
@@ -82,7 +86,19 @@
     return (tab.full && tab.full[0]) || '';
   }
 
-  // Does a full app answer here? Same-origin: a 2xx answer. Another port (OpenCode): it answers at all.
+  // Is a real app installed and answering? The server checks on its own loopback (GET /api/world/real-apps): a page on
+  // the real site may not fetch other ports, so the browser cannot tell.
+  let realStatus = null;
+  async function realAppUp(app) {
+    if (!realStatus) {
+      realStatus = fetch(ROOT + 'api/world/real-apps', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : {}))
+        .then((d) => (d && d.apps) || {}).catch(() => ({}));
+      setTimeout(() => { realStatus = null; }, 30000);
+    }
+    const st = (await realStatus)[app];
+    return Boolean(st && st.up);
+  }
+  // Does a full app answer here? Same-origin: a 2xx answer. Another port: it answers at all.
   async function answers(url) {
     try {
       if (sameOrigin(url)) { const r = await fetch(url, { credentials: 'same-origin', redirect: 'follow' }); return r.ok; }
@@ -131,10 +147,10 @@
     pane.innerHTML = `<div class="as-note"><div class="as-note-card"><h2>${title}</h2><p>${text}</p>
       <div class="as-actions"><button type="button" class="as-btn primary" data-act="retry">Try again</button>
       ${url ? `<a class="as-btn" href="${url}" target="_blank" rel="noopener">Open in its own window</a>` : ''}
-      ${tab.builtIn ? '<button type="button" class="as-btn" data-act="builtin">Use the built-in version</button>' : ''}</div></div></div>`;
+      ${tab.builtIn || tab.builtInPage ? '<button type="button" class="as-btn" data-act="builtin">Use the built-in version</button>' : ''}</div></div></div>`;
     pane.querySelector('[data-act="retry"]').addEventListener('click', () => { opened.delete(tab.id); pane.remove(); panes.delete(tab.id); load(tab); });
     const b = pane.querySelector('[data-act="builtin"]');
-    if (b) b.addEventListener('click', () => { pane.innerHTML = ''; opened.set(tab.id, soloUrl(tab.builtIn)); frameInto(pane, tab); });
+    if (b) b.addEventListener('click', () => { pane.innerHTML = ''; opened.set(tab.id, tab.builtInPage ? ROOT + tab.builtInPage : soloUrl(tab.builtIn)); frameInto(pane, tab); });
   }
 
   function frameInto(pane, tab) {
@@ -166,10 +182,10 @@
     // Full apps may not run on every server: the first address that answers opens; if none does, the tab says so.
     (async () => {
       for (const url of tab.full || []) {
-        if (await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }
+        if (tab.realApp ? await realAppUp(tab.realApp) : await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }
       }
-      note(pane, tab, `${tab.label}'s full app is not running here`,
-        `It is not set up or not started on this server yet.` + (tab.builtIn ? ' You can use the built-in version meanwhile.' : ''));
+      note(pane, tab, `${tab.label}'s own app is not running here`,
+        `It is not installed or not started on this server yet (see webui/deployment/assimilis-real-apps).` + (tab.builtIn || tab.builtInPage ? ' You can use the built-in version meanwhile.' : ''));
     })();
     return pane;
   }

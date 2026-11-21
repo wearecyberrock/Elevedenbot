@@ -1,0 +1,6 @@
+[Unit]
+Description=ERPNext + Frappe HRMS (the real apps): web, socket.io, workers and scheduler
+Wants=assimilis-frappe-web.service assimilis-frappe-socketio.service assimilis-frappe-worker.service assimilis-frappe-schedule.service
+
+[Install]
+WantedBy=multi-user.target

@@ -15511,15 +15511,54 @@ def _assimilis_home(parsed) -> str:
 _OPENCODE_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
 
-def _opencode_full_url(handler) -> str:
-    """Where OpenCode's full web app answers: ASSIMILIS_OPENCODE_FULL_URL, else https://<this host>:8443/."""
-    configured = os.getenv("ASSIMILIS_OPENCODE_FULL_URL", "").strip()
+# The real apps that live on their own port of this host (owner, 2026-11-21: "use the actual GUI"; no Docker):
+# deployment/assimilis-code (8443) and deployment/assimilis-real-apps (8444-8446). OpenProject is on the main site.
+REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446}
+
+
+def _real_app_url(handler, app: str) -> str:
+    """Where a real app's own GUI answers: ASSIMILIS_<APP>_FULL_URL, else https://<this host>:<its port>/."""
+    configured = os.getenv(f"ASSIMILIS_{app.upper()}_FULL_URL", "").strip()
     if configured:
         return configured if re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?/?", configured) else ""
     host = str((handler.headers.get("Host") if getattr(handler, "headers", None) else "") or "").split(":")[0]
     if not _OPENCODE_HOST_RE.fullmatch(host) or host in ("localhost", "127.0.0.1"):
         return ""
-    return "https://" + host + ":8443/"
+    return "https://" + host + ":" + str(REAL_APP_PORTS[app]) + "/"
+
+
+def _real_app_urls(handler) -> dict:
+    return {app: _real_app_url(handler, app) for app in REAL_APP_PORTS}
+
+
+# Where each real app answers on this machine (its own front door: a socket that starts it on demand, or its server).
+REAL_APP_LOCAL = {"opencode": 7458, "frappe": 8000, "chatwoot": 3000, "superset": 7470, "openproject": 6000}
+
+
+def _real_app_up(app: str) -> bool:
+    """Is the real app installed and answering here? A loopback connect, so a browser's own rules never decide it."""
+    import socket
+    try:
+        port = int(os.getenv(f"ASSIMILIS_{app.upper()}_LOCAL_PORT", REAL_APP_LOCAL[app]))
+    except ValueError:
+        return False
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.4):
+            return True
+    except OSError:
+        return False
+
+
+def _real_apps_status(handler) -> dict:
+    urls = _real_app_urls(handler)
+    out = {app: {"url": urls[app], "up": bool(urls[app]) and _real_app_up(app)} for app in REAL_APP_PORTS}
+    out["openproject"] = {"url": "/openproject/", "up": _real_app_up("openproject")}
+    return out
+
+
+def _opencode_full_url(handler) -> str:
+    """Where OpenCode's full web app answers: ASSIMILIS_OPENCODE_FULL_URL, else https://<this host>:8443/."""
+    return _real_app_url(handler, "opencode")
 
 
 def _serve_world_home(handler, page: str = "notes.html"):
@@ -15542,14 +15581,16 @@ def _serve_world_home(handler, page: str = "notes.html"):
             csrf_token = ""
         config = ("<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
                   % json.dumps(csrf_token).replace("<", "\\u003c"))
+        # The real apps on their own ports (OpenCode, ERPNext + HRMS, Chatwoot, Superset): the bar's tabs and the
+        # World's objects open their actual GUI, so these two pages may frame exactly those origins.
+        apps = _real_app_urls(handler)
+        origins = [u.rstrip("/") for u in apps.values() if u]
+        if origins:
+            handler._csp_extra_frame_src_preset = origins
+        config += ("<script>window.__ASSIMILIS_APPS__=%s;</script>" % json.dumps(apps).replace("<", "\\u003c"))
         if page == "shell":
-            # OpenCode's full app runs on its own port of this host (deployment/assimilis-code); the OpenCode tab
-            # frames it, so this page alone may frame that one origin.
-            opencode_url = _opencode_full_url(handler)
-            if opencode_url:
-                handler._csp_extra_frame_src_preset = opencode_url.rstrip("/")
             config += ("<script>window.__ASSIMILIS_SHELL__={opencodeUrl:%s};</script>"
-                       % json.dumps(opencode_url).replace("<", "\\u003c"))
+                       % json.dumps(apps["opencode"]).replace("<", "\\u003c"))
         # A real <base> before any asset, so the browser's preloader fetches static/... (behind nginx
         # /assimilis/static/) instead of guessing from "/" first; the page's own base script then agrees.
         html = html.replace("<head>", '<head>\n  <base href="static/">\n  ' + config, 1)
@@ -17132,6 +17173,10 @@ def handle_get(handler, parsed) -> bool:
         from api.model_routing import current_model_routing
         j(handler, current_model_routing())
         return True
+
+    if parsed.path == "/api/world/real-apps":
+        # Which real apps (their actual GUI) are installed and answering, and where (Actual GUI rule, 2026-11-21).
+        return j(handler, {"apps": _real_apps_status(handler)})
 
     if parsed.path == "/api/models/all":
         # One model list for every agent, grouped by type (DAOP2 step 3): api/model_catalog.py.

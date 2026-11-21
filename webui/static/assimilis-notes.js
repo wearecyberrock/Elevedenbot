@@ -10935,10 +10935,56 @@
     if (!base || !spec.connect.gui) return '';
     return plugViaGate(base) ? PLUG_GATE + spec.id + spec.connect.gui : base + spec.connect.gui;
   }
+  // The real app's own GUI (owner, 2026-11-21: "every object should use their actual GUI"): installed natively,
+  // on its own port (window.__ASSIMILIS_APPS__, from the server) or on the main site (OpenProject's /openproject/).
+  function plugRealUrl(spec) {
+    const c = (spec && spec.connect) || {};
+    if (!('real_app' in c)) return '';
+    if (!c.real_app) return c.real_path || '';
+    const apps = (typeof window !== 'undefined' && window.__ASSIMILIS_APPS__) || {};
+    const base = typeof apps[c.real_app] === 'string' ? apps[c.real_app].replace(/\/$/, '') : '';
+    return base ? base + (c.real_path || '/') : '';
+  }
+  // Is the real app installed and answering? The server checks on its own loopback (GET /api/world/real-apps): this
+  // page may not fetch other ports itself. Asked every 30 s at most; the cards redraw when an answer changes.
+  let realAppsStatus = {}, realAppsAt = 0, realAppsPending = false;
+  function plugRealKey(spec) {
+    const c = (spec && spec.connect) || {};
+    return !('real_app' in c) ? '' : (c.real_app || 'openproject');
+  }
+  function realAppsKick() {
+    if (!realAppsPending && Date.now() - realAppsAt > 30000) {
+      realAppsPending = true;
+      assimilisApi('/api/world/real-apps', undefined, 'GET').then((d) => {
+        const before = JSON.stringify(realAppsStatus);
+        realAppsStatus = (d && d.apps) || {};
+        if (JSON.stringify(realAppsStatus) !== before) state.objects.filter((o) => o.type === 'plugin').forEach((o) => refreshObjectBody(o.id));
+      }).catch(() => {}).finally(() => { realAppsAt = Date.now(); realAppsPending = false; });
+    }
+  }
+  function plugRealUp(spec) {
+    const key = plugRealKey(spec);
+    if (!key || !plugRealUrl(spec)) return false;
+    realAppsKick();
+    return Boolean(realAppsStatus[key] && realAppsStatus[key].up);
+  }
+  // Show the real app (embedded) unless the owner asked for the built-in version; the built-in card otherwise shows
+  // only while the real app is not installed (AGENTS.md, Actual GUI rule).
+  function plugShowReal(obj, spec, upstreamUrl) {
+    if (!upstreamUrl || obj.plugUpstreamOpen === false) return false;
+    return obj.plugUpstreamOpen === true || upstreamUrl === plugRealUrl(spec);
+  }
+  function plugRealMissingHtml(spec) {
+    if (!plugRealUrl(spec) && !('real_app' in ((spec && spec.connect) || {}))) return '';
+    if (plugRealUp(spec)) return '';
+    return `<div class="plug-real-note">${escHtml(spec.software)}'s own app is not installed on this server yet, so this is the built-in version. Install it: webui/deployment/assimilis-real-apps.</div>`;
+  }
   function plugUpstreamUrl(spec, objId, upstreamReachable) {
     if (!spec) return '';
     const custom = plugGuiUrl(spec);
     if (custom) return custom;
+    const realUrl = plugRealUrl(spec);
+    if (realUrl && plugRealUp(spec)) return realUrl;
     const c = spec.connect || {};
     if (upstreamReachable) {
       const host = (typeof location !== 'undefined' && location.hostname) || '';
@@ -11847,7 +11893,7 @@
     if (rt.embed) {
       return `<div class="app-frame-wrap" style="position:relative;height:100%;width:100%;min-height:420px">
         <div style="position:absolute;top:10px;right:14px;z-index:20;display:flex;gap:6px">
-          <button type="button" class="o-btn" onclick="AssimilisWorld.seoToggleEmbed('${jsStr(obj.id)}')">Canvas View</button>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.seoToggleEmbed('${jsStr(obj.id)}')">Built-in version</button>
           <a class="o-btn go" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
         </div>
         <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="OpenSEO" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe>
@@ -13079,10 +13125,10 @@
   }
   function projHtml(obj, spec, full) {
     const upstreamUrl = plugUpstreamUrl(spec, obj.id, !!(projState && projState.upstream_reachable));
-    if (obj.plugUpstreamOpen && upstreamUrl) {
+    if (plugShowReal(obj, spec, upstreamUrl)) {
       const embedUrl = upstreamUrl.includes('?') ? upstreamUrl + '&embed=1' : upstreamUrl;
       return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
-        <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">Planning Card</button>
+        <button class="o-btn" title="The Assimilis built-in version of this card" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">Built-in version</button>
         <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
         <iframe class="app-frame" src="${escHtml(embedUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
@@ -13093,7 +13139,7 @@
     const body = !p ? '' : view === 'portfolio' ? projPortfolioHtml(obj) : view === 'gantt' ? projGanttHtml(obj, p, full) : view === 'team' ? projGanttHtml(obj, p, full, true) : view === 'calendar' ? projCalendarHtml(obj, p) : view === 'board' ? projBoardHtml(obj, p, full)
       : view === 'sprint' ? projSprintHtml(obj, p) : view === 'roadmap' ? projRoadmapHtml(obj, p) : view === 'time' ? projTimeHtml(obj, p) : projListHtml(obj, p, full);
     return `<div class="proj${full ? ' proj-full' : ''}">
-      <div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · Planning &amp; Gantt</span>
+      ${plugRealMissingHtml(spec)}<div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · Planning &amp; Gantt</span>
         <div class="plug-launch-actions">
           <button class="o-btn" onclick="AssimilisWorld.projUpstreamSync('${jsStr(obj.id)}')">↻ Sync OpenProject</button>
           ${upstreamUrl ? `<button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',true)">Embed GUI</button>
@@ -14281,13 +14327,22 @@
   function cwUi(objId) {
     let st = cwUiMap.get(objId);
     if (!st) {
-      st = { embed: false, mode: 'reply', text: '', statusFilter: 'open' };
+      st = { embed: undefined, mode: 'reply', text: '', statusFilter: 'open' };   // undefined: the real Chatwoot when it runs
       cwUiMap.set(objId, st);
     }
     return st;
   }
   function cwLib() { return window.ChatwootUI || {}; }
+  // The real app when it runs (Actual GUI rule, 2026-11-21); the Assimilis page otherwise.
+  function realAppFor(pluginId) {
+    realAppsKick();
+    const spec = typeof plugSpec === 'function' ? plugSpec(pluginId) : null;
+    return spec && plugRealUp(spec) ? plugRealUrl(spec) : '';
+  }
+  const withQuery = (url, q) => url + (url.includes('?') ? '&' : '?') + q;
   function cwFullGuiUrl(objId) {
+    const real = realAppFor('chatwoot');
+    if (real) return real;
     const base = typeof apiRoot === 'function' ? apiRoot() : '/';
     return base + 'chatwoot?obj=' + encodeURIComponent(objId || '');
   }
@@ -14518,16 +14573,16 @@
     const effTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
     const fullHref = cwFullGuiUrl(obj.id);
     const lib = cwLib();
-    if (ui.embed) {
+    if (ui.embed === true || (ui.embed !== false && realAppFor('chatwoot'))) {      // the real Chatwoot by default
       return `<div class="cwoot-app${full ? ' cwoot-full' : ''}" data-theme="${effTheme}">
         <div class="cwoot-topbar">
           <span style="display:inline-flex;align-items:center;gap:8px">${lib.LOGO_SVG || ''}<strong>Chatwoot</strong></span>
           <span style="display:inline-flex;align-items:center;gap:6px">
-            <button type="button" class="cwoot-btn cwoot-btn--primary" onclick="AssimilisWorld.cwToggleEmbed('${jsStr(obj.id)}')">Canvas View</button>
+            <button type="button" class="cwoot-btn cwoot-btn--primary" onclick="AssimilisWorld.cwToggleEmbed('${jsStr(obj.id)}')">Built-in version</button>
             <a class="cwoot-btn" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
           </span>
         </div>
-        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="Chatwoot" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
+        <iframe class="app-frame" src="${escHtml(withQuery(fullHref, 'embed=1'))}" title="Chatwoot" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
       </div>`;
     }
     if (!hdDesk) return `<div class="cwoot-app" data-theme="${effTheme}"><div class="cwoot-card-body"><div class="cwoot-muted">Loading Chatwoot…</div></div></div>`;
@@ -15425,7 +15480,7 @@
     let st = spUiMap.get(objId);
     if (!st) {
       st = {
-        embed: false,
+        embed: undefined,   // undefined: the real Superset when it runs
         sqlText: 'SELECT status, priority, COUNT(*) AS threads\nFROM chatwoot_conversations\nGROUP BY status, priority\nORDER BY threads DESC;',
         sqlResult: null,
         sqlError: '',
@@ -15435,6 +15490,8 @@
     return st;
   }
   function spFullGuiUrl(objId, tab) {
+    const real = realAppFor('superset');
+    if (real) return real;
     const base = typeof apiRoot === 'function' ? apiRoot() : '/';
     const q = ['obj=' + encodeURIComponent(objId || '')];
     if (tab) q.push('tab=' + encodeURIComponent(tab));
@@ -15536,16 +15593,16 @@
     const effTheme = (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') ? 'dark' : 'light';
     const fullHref = spFullGuiUrl(obj.id);
     const logo = effTheme === 'dark' && lib.LOGO_DARK_SVG ? lib.LOGO_DARK_SVG : (lib.LOGO_SVG || '<strong>Apache Superset</strong>');
-    if (ui.embed) {
+    if (ui.embed === true || (ui.embed !== false && realAppFor('superset'))) {      // the real Superset by default
       return `<div class="superset-app" data-theme="${effTheme}">
         <div class="superset-header" style="height:44px;padding:0 12px">
           <div class="superset-brand">${logo}</div>
           <div style="display:flex;align-items:center;gap:6px">
-            <button type="button" class="superset-btn superset-btn--primary superset-btn--sm" onclick="AssimilisWorld.spToggleEmbed('${jsStr(obj.id)}')">Canvas View</button>
+            <button type="button" class="superset-btn superset-btn--primary superset-btn--sm" onclick="AssimilisWorld.spToggleEmbed('${jsStr(obj.id)}')">Built-in version</button>
             <a class="superset-btn superset-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
           </div>
         </div>
-        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="Apache Superset" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
+        <iframe class="app-frame" src="${escHtml(withQuery(fullHref, 'embed=1'))}" title="Apache Superset" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
       </div>`;
     }
     if (!spSnap) return `<div class="superset-app" data-theme="${effTheme}"><div class="superset-workspace"><div class="superset-muted">Syncing Assimilis BI tables…</div></div></div>`;
@@ -15624,10 +15681,10 @@
   }
   function erpCardHtml(obj, spec, full) {
     const upstreamUrl = plugUpstreamUrl(spec, obj.id, erpUpstreamUp);
-    if (obj.plugUpstreamOpen && upstreamUrl) {
+    if (plugShowReal(obj, spec, upstreamUrl)) {
       const embedUrl = upstreamUrl.includes('?') ? upstreamUrl + '&embed=1' : upstreamUrl;
       return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
-        <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">ERP Card</button>
+        <button class="o-btn" title="The Assimilis built-in version of this card" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">Built-in version</button>
         <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
         <iframe class="app-frame" src="${escHtml(embedUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
@@ -15640,7 +15697,7 @@
     const items = erpSnap.items || [];
     const sups = erpSnap.suppliers || [];
     const gl = erpSnap.gl_entries || [];
-    const launchBar = `<div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · Accounting, Inventory &amp; Owner-Gated Buying</span>
+    const launchBar = `${plugRealMissingHtml(spec)}<div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · Accounting, Inventory &amp; Owner-Gated Buying</span>
       <div class="plug-launch-actions">
         <button class="o-btn" onclick="AssimilisWorld.erpSync('${jsStr(obj.id)}')">↻ Sync ERPNext</button>
         ${upstreamUrl ? `<button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',true)">Embed GUI</button>
@@ -15749,10 +15806,10 @@
   }
   function hrmsCardHtml(obj, spec, full) {
     const upstreamUrl = plugUpstreamUrl(spec, obj.id, hrmsUpstreamUp);
-    if (obj.plugUpstreamOpen && upstreamUrl) {
+    if (plugShowReal(obj, spec, upstreamUrl)) {
       const embedUrl = upstreamUrl.includes('?') ? upstreamUrl + '&embed=1' : upstreamUrl;
       return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.software)}</b><span class="o-muted">${escHtml(upstreamUrl)}</span><span class="aw-spacer"></span>
-        <button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">HRMS Card</button>
+        <button class="o-btn" title="The Assimilis built-in version of this card" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',false)">Built-in version</button>
         <a class="o-btn go" href="${escHtml(upstreamUrl)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Open Full GUI</a></div>
         <iframe class="app-frame" src="${escHtml(embedUrl)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
@@ -15765,7 +15822,7 @@
     const exps = hrmsSnap.expense_claims || [];
     const runs = hrmsSnap.pay_runs || [];
     const jobs = hrmsSnap.openings || [];
-    const launchBar = `<div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · People Ops, Attendance, Leave &amp; Approvals</span>
+    const launchBar = `${plugRealMissingHtml(spec)}<div class="plug-launch-bar"><span class="plug-launch-meta">Isolated GPL-3.0 plugin · People Ops, Attendance, Leave &amp; Approvals</span>
       <div class="plug-launch-actions">
         <button class="o-btn" onclick="AssimilisWorld.hrmsSync('${jsStr(obj.id)}')">↻ Sync Frappe HRMS</button>
         ${upstreamUrl ? `<button class="o-btn" onclick="AssimilisWorld.plugUpstreamToggle('${jsStr(obj.id)}',true)">Embed GUI</button>
@@ -15905,7 +15962,7 @@
         <div class="bts-header" style="padding:6px 10px">
           <div class="bts-brand"><img src="${escHtml(logoSrc)}" alt=""><span>book-to-skill</span></div>
           <div class="bts-row">
-            <button type="button" class="bts-btn bts-btn--primary bts-btn--sm" onclick="AssimilisWorld.btsToggleEmbed('${jsStr(obj.id)}')">Canvas View</button>
+            <button type="button" class="bts-btn bts-btn--primary bts-btn--sm" onclick="AssimilisWorld.btsToggleEmbed('${jsStr(obj.id)}')">Built-in version</button>
             <a class="bts-btn bts-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
           </div>
         </div>
@@ -19704,7 +19761,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (rt.embedFullGui) {
       return `<div class="app-frame-wrap" style="position:relative;height:100%;width:100%">
         <div style="position:absolute;top:10px;right:14px;z-index:20;display:flex;gap:6px">
-          <button type="button" class="o-btn" onclick="AssimilisWorld.aaioToggleFullGuiEmbed('${jsStr(obj.id)}')">Canvas View</button>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.aaioToggleFullGuiEmbed('${jsStr(obj.id)}')">Built-in version</button>
           <a class="o-btn go" href="${escHtml(fullGuiHref)}" target="_blank" rel="noopener">New tab ↗</a>
         </div>
         <iframe class="app-frame" src="${escHtml(fullGuiHref + '&embed=1')}" title="All Agents in One · Bot HQ" referrerpolicy="same-origin" allow="clipboard-write; microphone; fullscreen"></iframe>
@@ -32472,7 +32529,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     cwToggleEmbed(objId) {
       const o = getObject(objId); if (!o) return;
       const ui = cwUi(objId);
-      ui.embed = !ui.embed;
+      ui.embed = !(ui.embed === true || (ui.embed !== false && realAppFor('chatwoot')));
       refreshObjectBody(objId);
     },
     cwFilter(objId, st) {
@@ -32648,7 +32705,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     spToggleEmbed(objId) {
       const o = getObject(objId); if (!o) return;
       const ui = spUi(objId);
-      ui.embed = !ui.embed;
+      ui.embed = !(ui.embed === true || (ui.embed !== false && realAppFor('superset')));
       refreshObjectBody(objId);
     },
     spSetScheme(objId, scheme) {
@@ -32787,7 +32844,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     plugUpstreamToggle(objId, open) {
       const o = getObject(objId); if (!o) return;
-      o.plugUpstreamOpen = open === undefined ? !o.plugUpstreamOpen : !!open;
+      o.plugUpstreamOpen = open === undefined ? o.plugUpstreamOpen === false : !!open;   // undefined: the real app shows
       refreshObjectBody(objId);
       saveWorld();
     },

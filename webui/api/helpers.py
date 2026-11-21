@@ -382,16 +382,18 @@ def _security_headers(handler):
     """Add security headers to every response."""
     extra_connect_src = _csp_extra_connect_src()
     extra_frame_src = _csp_extra_frame_src()
-    # The agent navbar shell (DAOP2) frames OpenCode's full app, which lives on another port of this host. Only that
-    # page widens its own frame-src, by one validated origin; consumed like the img preset below.
+    # The agent navbar and the World frame the real apps on other ports of this host (OpenCode, ERPNext + HRMS,
+    # Chatwoot, Superset). Only those pages widen their own frame-src, by validated origins; consumed like the img preset.
     preset_frame_src = getattr(handler, "_csp_extra_frame_src_preset", None)
     if preset_frame_src is not None:
         try:
             delattr(handler, "_csp_extra_frame_src_preset")
         except AttributeError:
             pass
-        if isinstance(preset_frame_src, str) and _valid_csp_extra_frame_source(preset_frame_src):
-            extra_frame_src = (extra_frame_src or "") + " " + preset_frame_src
+        presets = [preset_frame_src] if isinstance(preset_frame_src, str) else list(preset_frame_src or [])
+        for origin in presets:
+            if isinstance(origin, str) and _valid_csp_extra_frame_source(origin):
+                extra_frame_src = (extra_frame_src or "") + " " + origin
     # A route that already embedded the image allowlist in its body (the app
     # shell's window.__HERMES_CONFIG__.imgSrcExtra) pre-sets this attribute so
     # the header and the page agree for this response; otherwise read it here.

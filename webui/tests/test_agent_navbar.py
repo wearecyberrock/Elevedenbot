@@ -31,23 +31,30 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
     # Owner, 2026-11-20: "each nav should open all of them to full gui. i dont really like the partial gui".
     for tab, first in (("opencode", "OPENCODE_FULL ? [OPENCODE_FULL] : []"), ("opendesign", "['/design/']"),
                        ("higgsfield", "['/higgsfield']"), ("quantgent", "['/assimilis/quantgent/']"),
-                       ("erp", "['/erpnext/', ROOT + 'erp']"), ("hrms", "['/hrms/', ROOT + 'hrms']"),
-                       ("projects", "['/openproject/', ROOT + 'projects']"), ("bothq", "[ROOT + 'bothq']")):
+                       # Owner, 2026-11-21: "use the actual GUI": the real apps (deployment/assimilis-real-apps).
+                       ("erp", "real('frappe', '/app')"), ("hrms", "real('frappe', '/hrms')"), ("projects", "['/openproject/']"),
+                       ("chatwoot", "real('chatwoot', '/')"), ("superset", "real('superset', '/')"), ("bothq", "[ROOT + 'bothq']")):
         assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
     for tab in ("opencode", "higgsfield", "quantgent"):
-        assert re.search(r"\{ id: '%s',.*builtIn: '%s' \}" % (tab, tab), SHELL_JS), tab
+        assert re.search(r"\{ id: '%s',.*builtIn: '%s'" % (tab, tab), SHELL_JS), tab
         assert re.search(r"^    %s:\s+\{ (app|plugin): '" % tab, JS, re.M), tab              # the World can draw it
     # The built-in version is never opened by itself: only from the tab's own button.
     assert "data-act=\"builtin\">Use the built-in version</button>" in SHELL_JS
-    assert "if (await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }" in SHELL_JS
+    assert "if (tab.realApp ? await realAppUp(tab.realApp) : await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }" in SHELL_JS
+    # A real app's tab: the server says whether it is installed (the browser may not fetch other ports on the real site).
+    for tab, app in (("opencode", "opencode"), ("chatwoot", "chatwoot"), ("superset", "superset"), ("erp", "frappe"), ("hrms", "frappe"), ("projects", "openproject")):
+        assert re.search(r"\{ id: '%s',.*realApp: '%s' \}" % (tab, app), SHELL_JS), tab
+    for tab, page in (("chatwoot", "chatwoot"), ("superset", "superset"), ("erp", "erp"), ("hrms", "hrms"), ("projects", "projects")):
+        assert re.search(r"\{ id: '%s',.*builtInPage: '%s'" % (tab, page), SHELL_JS), tab
     assert re.search(r"\{ id: 'assimilis',.*solo: 'core' \}", SHELL_JS)          # the Core is Assimilis's full app
 
 
-def test_the_shell_may_frame_opencodes_full_app_and_nothing_wider():
-    assert "handler._csp_extra_frame_src_preset = opencode_url.rstrip(\"/\")" in ROUTES
-    assert 'return "https://" + host + ":8443/"' in ROUTES
+def test_the_shell_may_frame_the_real_apps_and_nothing_wider():
+    assert 'REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446}' in ROUTES
+    assert 'return "https://" + host + ":" + str(REAL_APP_PORTS[app]) + "/"' in ROUTES
+    assert "origins = [u.rstrip(\"/\") for u in apps.values() if u]" in ROUTES and "handler._csp_extra_frame_src_preset = origins" in ROUTES
     helpers = (REPO / "api" / "helpers.py").read_text(encoding="utf-8")
-    assert "if isinstance(preset_frame_src, str) and _valid_csp_extra_frame_source(preset_frame_src):" in helpers
+    assert "if isinstance(origin, str) and _valid_csp_extra_frame_source(origin):" in helpers
     conf = (REPO / "deployment" / "assimilis-code" / "nginx-opencode-8443.conf").read_text(encoding="utf-8")
     assert "proxy_hide_header X-Frame-Options;" in conf
     assert "add_header Content-Security-Policy \"frame-ancestors 'self' https://elevedenbot.tech\" always;" in conf
@@ -129,3 +136,31 @@ def test_shortcuts_status_dots_notices_and_the_desktops_world():
     assert "needs.delete(id);" in SHELL_JS
     # The desktop app calls window.AssimilisWorld on the page it opens (the home page, the bar): the Canvas tab's World.
     assert "Object.defineProperty(window, 'AssimilisWorld', {" in SHELL_JS and "if (!panes.has('canvas')) load(byId.canvas);" in SHELL_JS
+
+
+def test_each_real_apps_nginx_site_is_gated_and_frameable_only_by_the_main_site():
+    root = REPO / "deployment" / "assimilis-real-apps"
+    for app, port in (("superset", 8446), ("chatwoot", 8445), ("frappe", 8444)):
+        conf = (root / app / f"nginx-{app}-{port}.conf").read_text(encoding="utf-8")
+        assert f"listen {port} ssl http2;" in conf and "auth_request /_assimilis_owner_check;" in conf
+        assert "proxy_hide_header X-Frame-Options;" in conf
+        assert "add_header Content-Security-Policy \"frame-ancestors 'self' https://elevedenbot.tech\" always;" in conf
+        assert f"map $http_origin $assimilis_{app}_gate_origin" in conf      # one map name per site: they coexist
+    op = (root / "openproject" / "nginx-openproject.conf").read_text(encoding="utf-8")
+    assert "location ^~ /openproject/ {" in op and "auth_request /_assimilis_owner_check;" in op
+    for app in ("superset", "chatwoot", "frappe", "openproject"):
+        assert (root / app / "install.sh").is_file(), app
+    assert not (REPO / "deployment" / "assimilis-business-suite" / "docker-compose.yml").exists()   # no Docker
+
+
+def test_real_apps_status_comes_from_the_server(monkeypatch):
+    from api import routes
+
+    class H:
+        headers = {"Host": "elevedenbot.tech"}
+    monkeypatch.setattr(routes, "_real_app_up", lambda app: app == "superset")
+    st = routes._real_apps_status(H())
+    assert st["superset"] == {"url": "https://elevedenbot.tech:8446/", "up": True}
+    assert st["frappe"] == {"url": "https://elevedenbot.tech:8444/", "up": False}
+    assert st["openproject"] == {"url": "/openproject/", "up": False}
+    assert 'if parsed.path == "/api/world/real-apps":' in ROUTES

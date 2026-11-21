@@ -129,6 +129,20 @@ animation and mascot must stay true to it.
   * Business OS (departments, command wall) and the Personal OS sub-canvases were reverted in v0.50.0 and must not be brought back.
   * Hermes is the engine of Assimilis: it manages the whole software and runs every agent. It is not a navbar tab.
 * Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP2 first.
+* **ACTUAL GUI RULE (Owner Decision, 2026-11-21; overrides anything below that conflicts):** "Every object should use
+  their actual GUI." "Use the actual GUI."
+  * Every agent, app and object (navbar tab, canvas object, Open Full GUI, Expand) opens the **real app's own
+    GUI**: OpenCode, Open Design, Open Higgsfield, OpenProject, ERPNext, Frappe HRMS, Chatwoot, Apache Superset,
+    Quantgent and the rest. A recreation, clean-room copy or "built-in version" is never shown in its place by itself:
+    * only when the owner presses "Use the built-in version";
+    * or while the real app is not installed, with the tab saying so.
+  * **No Docker** (owner, 2026-11-21). Each real app is installed directly on the server as its own service, started
+    on first use where it can be. See `webui/deployment/assimilis-business-suite/`.
+  * Real apps under GPL/AGPL (OpenProject, ERPNext, Frappe HRMS, Roamies) run as their own installed program. That is
+    their full actual GUI. Their code is not copied into Assimilis's own code, so Assimilis stays proprietary.
+    Copying GPL code into Assimilis itself needs the owner's explicit confirmation: it would make Assimilis GPL.
+  * A clean-room or REA reimplementation (Priority 3, options 2–3 below) is no longer a substitute for a real app's
+    GUI. It may only fill a gap where no real app exists.
 * **Integration Licence Rule — COPY CODE FIRST (Correction, 2026-11-17, for Darnell's Claude & all agents):**
   * **See also:** `plans/pending/2026-11-17-DARNELL-LICENCE-CORRECTION.md`.
   * **Primary Objective:** Copy and integrate as much of the original source code as legally possible **directly into Assimilis**, rather than keeping external libraries/repos as separate dependencies or writing clean-room stubs from scratch. **Licence compatibility is the deciding factor.** The **only** reason to avoid directly copying and integrating original source code is if doing so would impose open-source obligations on Assimilis or otherwise conflict with its proprietary/commercial distribution model.

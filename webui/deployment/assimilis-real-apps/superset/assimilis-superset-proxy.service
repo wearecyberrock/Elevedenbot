@@ -1,0 +1,14 @@
+[Unit]
+Description=Apache Superset front proxy (starts Superset on first use, stops it when idle)
+Requires=assimilis-superset.service
+After=assimilis-superset.service
+Requires=assimilis-superset.socket
+After=assimilis-superset.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:8088
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

@@ -1,0 +1,16 @@
+[Unit]
+Description=ERPNext + Frappe HRMS: realtime (socket.io) on 127.0.0.1:9000
+After=network.target mariadb.service redis-server.service
+PartOf=assimilis-frappe.target
+
+[Service]
+User=frappe
+Group=frappe
+WorkingDirectory=/opt/assimilis-apps/frappe-bench/
+ExecStart=/usr/bin/node /opt/assimilis-apps/frappe-bench/apps/frappe/socketio.js
+Restart=on-failure
+RestartSec=5
+MemoryMax=256M
+
+[Install]
+WantedBy=assimilis-frappe.target

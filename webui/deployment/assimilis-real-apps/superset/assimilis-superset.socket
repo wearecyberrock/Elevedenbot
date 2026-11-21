@@ -1,0 +1,10 @@
+[Unit]
+Description=Apache Superset front socket, so the real Superset starts only when it is opened
+
+[Socket]
+ListenStream=127.0.0.1:7470
+Accept=no
+Service=assimilis-superset-proxy.service
+
+[Install]
+WantedBy=sockets.target

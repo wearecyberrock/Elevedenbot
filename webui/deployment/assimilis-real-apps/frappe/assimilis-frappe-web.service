@@ -1,0 +1,16 @@
+[Unit]
+Description=ERPNext + Frappe HRMS: the web app (gunicorn) on 127.0.0.1:8000
+After=network.target mariadb.service redis-server.service
+PartOf=assimilis-frappe.target
+
+[Service]
+User=frappe
+Group=frappe
+WorkingDirectory=/opt/assimilis-apps/frappe-bench/sites
+ExecStart=/opt/assimilis-apps/frappe-bench/env/bin/gunicorn -b 127.0.0.1:8000 -w 2 --threads 4 -k gthread --timeout 120 frappe.app:application --preload
+Restart=on-failure
+RestartSec=5
+MemoryMax=1536M
+
+[Install]
+WantedBy=assimilis-frappe.target
