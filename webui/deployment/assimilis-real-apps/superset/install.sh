@@ -39,7 +39,7 @@ fi
 chown assimilis-superset:assimilis-superset "$STATE/secret_key"; chmod 0600 "$STATE/secret_key"
 
 export SUPERSET_HOME="$STATE" SUPERSET_CONFIG_PATH="$HERE/superset_config.py" FLASK_APP=superset
-run() { runuser -u assimilis-superset -- env SUPERSET_HOME="$STATE" SUPERSET_CONFIG_PATH="$HERE/superset_config.py" FLASK_APP=superset "$@"; }
+run() { cd "$STATE" && runuser -u assimilis-superset -- env SUPERSET_HOME="$STATE" SUPERSET_CONFIG_PATH="$HERE/superset_config.py" FLASK_APP=superset "$@"; }
 run "$APP/venv/bin/superset" db upgrade
 if [ ! -s "$STATE/admin-password" ]; then
   (umask 077; "$APP/venv/bin/python" -c 'import secrets; print(secrets.token_urlsafe(18))' > "$STATE/admin-password")
