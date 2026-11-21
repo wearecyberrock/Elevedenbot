@@ -15544,9 +15544,19 @@ def _real_app_up(app: str) -> bool:
         return False
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=0.4):
-            return True
+            pass
     except OSError:
         return False
+    # For apps served on their own nginx TLS port (8443-8446), verify that port is also listening so an unrelated
+    # local service (e.g. another app on :3000 when Chatwoot :8445 is not installed) never produces a broken tab.
+    pub_port = REAL_APP_PORTS.get(app)
+    if pub_port and not os.getenv(f"ASSIMILIS_{app.upper()}_FULL_URL", "").strip():
+        try:
+            with socket.create_connection(("127.0.0.1", pub_port), timeout=0.4):
+                pass
+        except OSError:
+            return False
+    return True
 
 
 def _real_apps_status(handler) -> dict:
