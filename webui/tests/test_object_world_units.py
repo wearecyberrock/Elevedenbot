@@ -21,8 +21,12 @@ def test_no_condition_is_ever_run_as_code():
     assert "new Function('val'" not in JS
     assert "safeCompare(r0, cond)" in JS
     # The only remaining dynamic evaluation is the math evaluator, behind the guard.
-    assert JS.count("new Function(") == 2
-    assert JS.count("unsafeExpression(s, new Set(Object.keys(scope)))") == 2
+    # (One: the Graph object's own parser replaced the second one, 2026-11-17.) Never more, and always guarded first.
+    assert JS.count("new Function(") == 1
+    assert JS.count("unsafeExpression(s, new Set(Object.keys(scope)))") == 1
+    guard = JS.index("const refused = unsafeExpression(s, new Set(Object.keys(scope)));")
+    assert guard < JS.index("new Function(") < guard + 400
+    assert "if (refused) return { value: undefined, syntaxError: 'Not allowed in an expression: ' + refused };" in JS
 
 
 def test_ai_branch_answers_fail_closed():
@@ -85,3 +89,15 @@ console.log(JSON.stringify(out));
     assert all(v is None for v in out["attacks"])   # NaN serialises as null
     assert out["pwned"] is False
     assert out["cmp"] == [True, False, True, None]
+
+
+def test_a_function_call_ends_at_its_own_bracket():
+    # Found 2026-11-21: the call did not consume its "(", so cos(x) * 2.5 was cos(x * 2.5) and sin(x) + 1 was sin(x + 1).
+    script = _extract("evalMathExpr") + r"""
+const cases = [['cos(x) * 2.5', 0], ['sin(x)+1', 0], ['max(1, 2) + 3', 0], ['pow(2,3)*2', 0], ['sqrt(x)', 4],
+               ['sin(x)^2 + cos(x)^2', 1.3], ['-cos(x)', 0], ['log(100)/2', 0], ['2sin(x)', 0]];
+console.log(JSON.stringify(cases.map(([c, x]) => evalMathExpr(c, x))));
+"""
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert [round(v, 9) for v in json.loads(res.stdout)] == [2.5, 1, 5, 16, 2, 1, -1, 1, 0]

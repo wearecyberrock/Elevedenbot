@@ -37,6 +37,9 @@ class _FakeHandler:
 
 
 class _BrokenIndexPath:
+    def exists(self):            # the classic shell is there (the routes ask), but it cannot be read
+        return True
+
     def stat(self):
         return SimpleNamespace(st_size=1, st_mtime_ns=1)
 

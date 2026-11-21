@@ -6,6 +6,10 @@ Mutation Revert Snapshots, Container Frames, and Topology Exporter.
 import json
 import subprocess
 from pathlib import Path
+import os
+
+# The harness reads the World from this checkout (it used to need the server's /opt/assimilis path).
+NODE_ENV = {**os.environ, 'ASSIMILIS_NOTES_JS': str(Path(__file__).resolve().parent.parent / 'static' / 'assimilis-notes.js')}
 
 REPO = Path(__file__).parent.parent
 NOTES_HTML = (REPO / "static" / "notes.html").read_text(encoding="utf-8")
@@ -40,7 +44,7 @@ def test_v012_elements_and_css_specs():
 
 def test_headless_v012_compositor_history_frames_harness():
     """Execute assimilis-notes.js in a headless DOM harness to verify:
-    1. GPU hardware acceleration (translate3d) in applyWorldTransform.
+    1. The canvas plane moves on whole pixels (translate + scale) so text stays crisp (see the crisp-images tests).
     2. Spatial Viewport Culling (content-visibility: auto toggling).
     3. Canvas Undo/Redo engine & history stack limit.
     4. AI Mutation pre-snapshots & 1-click Revert capability.
@@ -51,7 +55,7 @@ def test_headless_v012_compositor_history_frames_harness():
 const fs = require('fs');
 const vm = require('vm');
 
-const jsCode = fs.readFileSync('/opt/assimilis/webui/static/assimilis-notes.js', 'utf8');
+const jsCode = fs.readFileSync(process.env.ASSIMILIS_NOTES_JS, 'utf8');
 
 const elements = new Map();
 function makeEl(tag, id) {
@@ -63,6 +67,9 @@ function makeEl(tag, id) {
     dataset: {},
     innerHTML: '',
     textContent: '',
+    setAttribute(k, v) { (this._attrs = this._attrs || {})[k] = String(v); },
+    getAttribute(k) { return (this._attrs && k in this._attrs) ? this._attrs[k] : null; },
+    removeAttribute(k) { if (this._attrs) delete this._attrs[k]; },
     value: '',
     children: [],
     parentElement: {
@@ -101,13 +108,23 @@ function makeEl(tag, id) {
     },
     querySelectorAll() { return []; },
     getContext() {
-      return {
+      // Every 2D drawing call the World makes is accepted: unknown methods are no-ops.
+      return new Proxy({
         setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
         stroke() {}, arc() {}, fill() {}
-      };
+      }, { get: (t, k) => (k in t ? t[k] : () => {}) });
     }
   };
   if (id) elements.set(id, el);
+  // Standard DOM methods the World calls that this fake does not model: harmless empty answers.
+  const domDefaults = {
+    getElementById(id) { this._kids = this._kids || {}; return this._kids[id] || (this._kids[id] = makeEl('g', id)); },
+    getElementsByClassName: () => [], dispatchEvent() { return true; }, setPointerCapture() {}, releasePointerCapture() {},
+    focus() {}, blur() {}, click() {}, scrollIntoView() {}, scrollTo() {}, closest: () => null, contains: () => false,
+    insertBefore(c) { return c; }, replaceChildren() {}, append() {}, prepend() {}, animate: () => ({ cancel() {}, finished: Promise.resolve() }),
+    cloneNode() { return makeEl(this.tagName); }, hasAttribute() { return false; }, toggleAttribute() {}, matches: () => false
+  };
+  Object.keys(domDefaults).forEach((k) => { if (!(k in el)) el[k] = domDefaults[k]; });
   return el;
 }
 
@@ -145,7 +162,9 @@ const windowMock = {
     },
     querySelectorAll: () => [],
     createElement: (tag) => makeEl(tag),
+    createElementNS: (ns, tag) => makeEl(tag),
     addEventListener: () => {},
+    removeEventListener: () => {},
     activeElement: null
   },
   navigator: {},
@@ -162,6 +181,11 @@ const sandbox = {
   window: windowMock,
   document: windowMock.document,
   localStorage: windowMock.localStorage,
+  performance, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, queueMicrotask, structuredClone, crypto: globalThis.crypto,
+  fetch: () => Promise.reject(new TypeError('offline in the harness')),
+  requestAnimationFrame: windowMock.requestAnimationFrame,
+  cancelAnimationFrame: windowMock.cancelAnimationFrame,
+  navigator: windowMock.navigator,
   setTimeout,
   clearTimeout,
   setInterval,
@@ -176,10 +200,10 @@ vm.runInContext(jsCode, sandbox);
 const AW = sandbox.window.AssimilisWorld;
 if (!AW) throw new Error('AssimilisWorld not exported');
 
-// 1. Verify GPU Compositor & Hardware Acceleration (translate3d)
+// 1. The plane moves on whole pixels, then scales: crisp text at every zoom (translate3d blurred it).
 const plane = elements.get('worldPlane');
-if (!plane.style.transform.includes('translate3d')) {
-  throw new Error('Compositor did not use hardware-accelerated translate3d: ' + plane.style.transform);
+if (!/^translate\(-?\d+px, -?\d+px\) scale\([\d.]+\)$/.test(plane.style.transform)) {
+  throw new Error('The canvas plane should move on whole pixels, then scale: ' + plane.style.transform);
 }
 
 // 2. Test Container Frame Spawning & Subgraph Membership
@@ -274,8 +298,9 @@ if (!jsonTopology.objects || !Array.isArray(jsonTopology.wires)) {
 }
 
 console.log('V012_COMPOSITOR_HISTORY_FRAMES_PASSED');
+process.exit(0);   // the World's background timers (real ones here) would keep node running
 """
-    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False, env=NODE_ENV, timeout=60)
     assert res.returncode == 0, f"Harness checks failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
     assert "V012_COMPOSITOR_HISTORY_FRAMES_PASSED" in res.stdout
 

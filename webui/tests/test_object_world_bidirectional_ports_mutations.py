@@ -3,6 +3,10 @@
 import json
 import subprocess
 from pathlib import Path
+import os
+
+# The harness reads the World from this checkout (it used to need the server's /opt/assimilis path).
+NODE_ENV = {**os.environ, 'ASSIMILIS_NOTES_JS': str(Path(__file__).resolve().parent.parent / 'static' / 'assimilis-notes.js')}
 
 REPO = Path(__file__).parent.parent
 NOTES_HTML = (REPO / "static" / "notes.html").read_text(encoding="utf-8")
@@ -37,7 +41,7 @@ def test_headless_port_modes_and_mutations_harness():
 const fs = require('fs');
 const vm = require('vm');
 
-const jsCode = fs.readFileSync('/opt/assimilis/webui/static/assimilis-notes.js', 'utf8');
+const jsCode = fs.readFileSync(process.env.ASSIMILIS_NOTES_JS, 'utf8');
 
 const elements = new Map();
 function makeEl(tag, id) {
@@ -49,6 +53,9 @@ function makeEl(tag, id) {
     dataset: {},
     innerHTML: '',
     textContent: '',
+    setAttribute(k, v) { (this._attrs = this._attrs || {})[k] = String(v); },
+    getAttribute(k) { return (this._attrs && k in this._attrs) ? this._attrs[k] : null; },
+    removeAttribute(k) { if (this._attrs) delete this._attrs[k]; },
     value: '',
     children: [],
     parentElement: {
@@ -84,13 +91,24 @@ function makeEl(tag, id) {
     querySelector() { return null; },
     querySelectorAll() { return []; },
     getContext() {
-      return {
+      // Every 2D drawing call the World makes is accepted: unknown methods are no-ops.
+      return new Proxy({
         setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
-        stroke() {}, arc() {}, fill() {}
-      };
+        stroke() {}, arc() {}, fill() {}, measureText: () => ({ width: 0 })
+      }, { get: (t, k) => (k in t ? t[k] : () => {}) });
     }
   };
   if (id) elements.set(id, el);
+  // Standard DOM methods the World calls that this fake does not model: harmless empty answers.
+  const domDefaults = {
+    getElementById(id) { this._kids = this._kids || {}; return this._kids[id] || (this._kids[id] = makeEl('g', id)); }, querySelector: () => null, querySelectorAll: () => [], getElementsByClassName: () => [],
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; }, setPointerCapture() {}, releasePointerCapture() {},
+    focus() {}, blur() {}, click() {}, scrollIntoView() {}, scrollTo() {}, remove() {}, closest: () => null, contains: () => false,
+    insertBefore(c) { return c; }, replaceChildren() {}, append() {}, prepend() {}, getContext: () => null, animate: () => ({ cancel() {}, finished: Promise.resolve() }),
+    cloneNode() { return makeEl(this.tagName); }, hasAttribute() { return false; }, toggleAttribute() {}, matches: () => false,
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 })
+  };
+  Object.keys(domDefaults).forEach((k) => { if (!(k in el)) el[k] = domDefaults[k]; });
   return el;
 }
 
@@ -133,6 +151,7 @@ const sandbox = {
       return elements.get(id);
     },
     createElement(tag) { return makeEl(tag); },
+    createElementNS(ns, tag) { return makeEl(tag); },
     querySelector() { return null; },
     querySelectorAll() { return []; },
     addEventListener() {}
@@ -148,6 +167,11 @@ const sandbox = {
   EventSource: MockEventSource,
   requestAnimationFrame: (fn) => fn(),
   setTimeout: (fn, delay) => { if (!delay || delay < 1000) fn(); return 1; },
+  setInterval: () => 1,
+  fetch: () => Promise.reject(new TypeError('offline in the harness')),
+  performance, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, queueMicrotask, structuredClone, crypto: globalThis.crypto,
+  clearInterval: () => {},
+  clearTimeout: () => {},
   clearTimeout: () => {},
   console
 };
@@ -265,7 +289,7 @@ if (!noteActive.content.includes('y = 5*x^2 - 4')) {
 
 console.log('PORT_AND_MUTATION_CHECKS_PASSED');
 """
-    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False, env=NODE_ENV)
     assert res.returncode == 0, f"Harness checks failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
     assert "PORT_AND_MUTATION_CHECKS_PASSED" in res.stdout
 
