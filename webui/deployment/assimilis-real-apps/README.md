@@ -15,7 +15,7 @@ Each navbar tab and each canvas object opens the **real app's own GUI**:
 | App | Source in this repo | Install | Address | Memory while running | Tested |
 |---|---|---|---|---|---|
 | Apache Superset | `components/superset` (Apache-2.0) | `superset/install.sh` | `https://elevedenbot.tech:8446/` | about 0.6 GB; starts on first use, stops after 30 min idle | **Yes** (2026-11-21): built from the folder (frontend and Python), signed in through its nginx site and owner gate, SQL Lab opened |
-| OpenProject 15 | `components/openproject` (GPL-3.0) | `openproject/install.sh` | `https://elevedenbot.tech/openproject/` | about 2 GB (about 4 GB while it builds) | **Partly**: Ruby, gems and npm built from the folder; its Angular build stalled in the build session (sandbox), not yet seen running |
+| OpenProject 15 | `components/openproject` (GPL-3.0) | `openproject/install.sh` | `https://elevedenbot.tech/openproject/` | about 2 GB (about 4 GB while it builds) | **Partly**: Ruby, gems, npm and its Angular frontend built from the folder (the frontend once stalled and passed on a rerun); not yet seen running |
 | ERPNext + Frappe HRMS v15 | `components/frappe`, `components/erpnext`, `components/frappe-hrms` (MIT, GPL-3.0, GPL-3.0) | `frappe/install.sh` | `https://elevedenbot.tech:8444/app` (ERPNext), `/app/hr` (HR desk); employees' own app at `/hrms` | about 2–3 GB | **Yes** (2026-11-21): bench built from the folders, site made with both apps, signed in through its nginx site and owner gate; ERPNext opened its own setup wizard |
 | Chatwoot | `components/chatwoot` (MIT, no `enterprise/`) | `chatwoot/install.sh` | `https://elevedenbot.tech:8445/` | about 1.5 GB | **Not yet**: follows its own setup script; not seen running |
 
