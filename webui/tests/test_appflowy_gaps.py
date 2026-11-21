@@ -27,7 +27,8 @@ class FakeCloud(BaseHTTPRequestHandler):
         if token not in ("Bearer owner", "Bearer member"):
             self.send_response(401); self.send_header("Content-Length", "0"); self.end_headers(); return
         role = "Owner" if token == "Bearer owner" else "Member"
-        body = json.dumps({"code": 0, "data": {"workspaces": [{"workspace_id": WS, "role": role}]}}).encode()
+        body = json.dumps({"code": 0, "data": {"workspaces": [{"workspace_id": WS, "role": role}],
+                                                "user_profile": {"uid": 7, "uuid": "u-7", "name": "Shakir", "email": "s@x"}}}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
 
 
@@ -75,8 +76,31 @@ def test_no_more_than_appflowy_would_grant(gaps):
 
 def test_nginx_sends_only_these_calls_to_assimilis():
     conf = (HERE / "nginx-appflowy-8447.conf").read_text(encoding="utf-8")
-    assert 'location ~ "^/api/workspace/[0-9a-fA-F-]{36}/(collab|spaces)/[0-9a-fA-F-]{36}/permission$"' in conf
+    assert 'workspace-profile|document/[0-9a-fA-F-]{36}/inline-comment(/reaction)?)$"' in conf
     assert "proxy_pass http://127.0.0.1:7493;" in conf
     assert "/api/workspace/$2/folder?root_view_id=$3 break;" in conf          # the page tree's new path
     assert "auth_request /_assimilis_owner_check;" in conf
     assert "location /minio-api/ {" in conf and "proxy_pass http://127.0.0.1:7491;" in conf
+
+
+def test_profile_comments_and_reactions(gaps):
+    d = gaps(f"/api/workspace/{WS}/workspace-profile", "Bearer owner")[1]["data"]
+    assert d["name"] == "Shakir" and d["email"] == "s@x" and d["uid"] == 7 and d["role"] == 1
+    assert gaps(f"/api/workspace/{WS}/document/{PAGE}/inline-comment", "Bearer owner")[1]["data"] == {
+        "comments": [], "has_more": False, "next_offset": None}
+    assert gaps(f"/api/workspace/{WS}/document/{PAGE}/inline-comment/reaction", "Bearer owner")[1]["data"] == {"reactions": []}
+    assert gaps(f"/api/workspace/{OTHER}/workspace-profile", "Bearer owner")[0] == 403
+
+
+def test_writes_are_not_answered_here():
+    spec = importlib.util.spec_from_file_location("appflowy_gaps2", HERE / "appflowy_gaps.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), mod.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/workspace/{WS}/document/{PAGE}/inline-comment",
+                                 data=b"{}", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(req)
+    assert e.value.code == 405
+    srv.shutdown()

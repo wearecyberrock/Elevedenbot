@@ -10,6 +10,10 @@ more than AppFlowy itself would:
 
   GET /api/workspace/{ws}/collab/{object}/permission   what this user may do with a page, from their workspace role
   GET /api/workspace/{ws}/spaces/{space}/permission    the same for a space
+  GET /api/workspace/{ws}/workspace-profile            the user's own profile in the workspace (name, email, role)
+  GET /api/workspace/{ws}/document/{page}/inline-comment[/reaction]
+                                                       none yet: the public backend has no comment store, so the
+                                                       GUI gets an empty list instead of "we couldn't find this"
 
 Standard library only. Listens on loopback; nginx puts the owner gate in front.
     ASSIMILIS_APPFLOWY_CLOUD=http://127.0.0.1:7492 ASSIMILIS_APPFLOWY_GAPS_PORT=7493 python3 appflowy_gaps.py
@@ -32,6 +36,9 @@ UUID = r"[0-9a-fA-F-]{36}"
 ROUTES = [
     (re.compile(rf"^/api/workspace/({UUID})/collab/({UUID})/permission$"), "object"),
     (re.compile(rf"^/api/workspace/({UUID})/spaces/({UUID})/permission$"), "space"),
+    (re.compile(rf"^/api/workspace/({UUID})/workspace-profile$"), "profile"),
+    (re.compile(rf"^/api/workspace/({UUID})/document/({UUID})/inline-comment$"), "comments"),
+    (re.compile(rf"^/api/workspace/({UUID})/document/({UUID})/inline-comment/reaction$"), "reactions"),
 ]
 # AppFlowy's access levels (components/appflowy-web/src/application/types.ts, AccessLevel).
 LEVELS = {"Owner": 50, "Member": 30, "Guest": 10}
@@ -40,8 +47,8 @@ _LOCK = threading.Lock()
 CACHE_SECONDS = 20
 
 
-def roles_for(token: str) -> dict:
-    """{workspace_id: role} for the signed-in user, from AppFlowy's own backend (cached briefly per token)."""
+def _me(token: str) -> dict:
+    """The signed-in user's workspaces and profile, from AppFlowy's own backend (cached briefly per token)."""
     now = time.time()
     with _LOCK:
         hit = _CACHE.get(token)
@@ -49,13 +56,17 @@ def roles_for(token: str) -> dict:
             return hit[1]
     req = urllib.request.Request(CLOUD + "/api/user/workspace", headers={"Authorization": token})
     with urllib.request.urlopen(req, timeout=10) as r:
-        data = json.loads(r.read() or b"{}")
-    roles = {str(w.get("workspace_id")): str(w.get("role") or "") for w in ((data.get("data") or {}).get("workspaces") or [])}
+        data = (json.loads(r.read() or b"{}").get("data") or {})
     with _LOCK:
         if len(_CACHE) > 500:
             _CACHE.clear()
-        _CACHE[token] = (now, roles)
-    return roles
+        _CACHE[token] = (now, data)
+    return data
+
+
+def roles_for(token: str) -> dict:
+    """{workspace_id: role} for the signed-in user."""
+    return {str(w.get("workspace_id")): str(w.get("role") or "") for w in (_me(token).get("workspaces") or [])}
 
 
 def permission(role: str, object_id: str, collab_type) -> dict:
@@ -105,7 +116,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(401 if e.code in (401, 403) else 502, None, "AppFlowy could not confirm who you are", 1001)
         except (urllib.error.URLError, OSError, ValueError):
             return self._reply(502, None, "AppFlowy's backend is not answering", 1001)
-        ws, obj = m.group(1), m.group(2)
+        ws = m.group(1)
+        obj = m.group(2) if m.lastindex and m.lastindex >= 2 else ""
         role = roles.get(ws) or roles.get(ws.lower())
         if not role:
             return self._reply(403, None, "You are not in this workspace", 1012)
@@ -114,10 +126,31 @@ class Handler(BaseHTTPRequestHandler):
             ctype = int(params.get("collab_type", "0"))
         except ValueError:
             ctype = 0
+        if kind == "comments":
+            return self._reply(200, {"comments": [], "has_more": False, "next_offset": None})
+        if kind == "reactions":
+            return self._reply(200, {"reactions": []})
+        if kind == "profile":
+            me = _me(token).get("user_profile") or {}
+            return self._reply(200, {
+                "uid": me.get("uid") or "", "person_id": str(me.get("uuid") or me.get("uid") or ""),
+                "name": me.get("name") or me.get("email") or "", "email": me.get("email") or "",
+                "avatar_url": None, "cover_image_url": None, "custom_image_url": None, "description": None,
+                "role": 2 if role == "Guest" else 1, "invited": False, "last_mentioned_at": None,
+            })
         data = permission(role, obj, ctype)
         if kind == "space":
             data = {"space_id": obj, **data}
         return self._reply(200, data)
+
+
+def _not_here(self):
+    # Writing comments (and anything else not answered above): AppFlowy's GUI reads 405 as "not on this server" and
+    # hides the feature quietly.
+    self._reply(405, None, "Not available on this server", 405)
+
+
+Handler.do_POST = Handler.do_PUT = Handler.do_PATCH = Handler.do_DELETE = _not_here
 
 
 def main():
