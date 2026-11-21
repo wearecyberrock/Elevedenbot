@@ -23,7 +23,7 @@
 <script>
 (async () => {
   const src = await (await fetch('../static/assimilis-notes.js', { cache: 'no-store' })).text();
-  const start = src.indexOf('  // ---- Assimilis Memory: the System view');
+  const start = src.indexOf('  // ---- The System Map: the server, canvas and tools as one galaxy (was the System view) ----');
   const end = src.indexOf('  function sysmapNeedsMotion(rt) {', start);
   const STATE_COLORS = { active: '#5fb08f', ok: '#3d8c6e', idle: '#7fa3c4', warning: '#e0a43a', down: '#e5534b', off: '#5b6473', unknown: '#5b6473' };
   const sm = new Function('state', 'maximizedObjId', 'STATE_COLORS',

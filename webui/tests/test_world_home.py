@@ -146,16 +146,19 @@ def test_world_settings_providers_voice_password_and_mic():
     assert "apiRoot() + 'api/transcribe'" in JS and "window.SpeechRecognition || window.webkitSpeechRecognition" in JS
 
 
-def test_one_system_view_is_assimilis_memory():
-    # The live map's health strip and recent changes are part of Assimilis Memory now.
+def test_one_system_map_and_a_real_assimilis_memory():
+    # The galaxy of server parts is the System Map; its health strip and recent changes live there.
     assert "function sysmapRecentHtml()" in JS and "liveMapCache.recent" in JS
     assert "liveMapCache.mood" in JS and "hud.devices_ready" in JS and "hud.chats" in JS
     assert 'href="../live-map"' not in JS                                       # no second system view
-    # The old Live map address and the native Vault & Notes modal open it.
-    assert '"static/notes.html?open=memory"' in ROUTES
-    assert "urlParams.get('open') === 'memory'" in JS
-    assert "AssimilisWorld.openVaultModal()" in JS
-    assert ".assimilis-memory/index.json" in JS and ".assimilis-memory/coordination.json" in JS
+    assert "sysmap:      { icon: '🌌', label: 'System Map'," in JS
+    # The old Live map address opens the System Map; ?open=memory opens Assimilis Memory (owner, 2026-11-21).
+    assert '"static/notes.html?open=map"' in ROUTES
+    assert "urlParams.get('open') === 'map'" in JS and "urlParams.get('open') === 'memory'" in JS
+    # Assimilis Memory is a real object on the real files, not a modal of session-only snapshots.
+    assert "memory:      { icon: '🧠', label: 'Assimilis Memory'," in JS
+    assert ".assimilis-memory/index.json" not in JS and ".assimilis-memory/coordination.json" not in JS
+    assert "AssimilisWorld.openMemory()" in JS
     assert 'if parsed.path in ("/devices", "/devices/"):' in ROUTES             # device pairing still has its page
 
 

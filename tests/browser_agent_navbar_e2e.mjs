@@ -60,7 +60,7 @@ try {
   check(page.frames().some((f) => f.parentFrame() === canvas && /\/world$/.test(new URL(f.url()).pathname)), 'the home page loaded inside a tab becomes the World, not a second bar');
   // Shortcuts, status dots, notices, and the desktop's window.AssimilisWorld (2026-11-21).
   await page.keyboard.press('Alt+3');
-  check(await page.evaluate(() => window.AssimilisShell.current()) === 'bothq', 'Alt+3 opens the third tab');
+  check(await page.evaluate(() => window.AssimilisShell.current()) === 'memory', 'Alt+3 opens the third tab (Memory)');
   await canvas.focus('#cmdInput');
   await canvas.press('#cmdInput', 'Alt+2');
   check(await page.evaluate(() => window.AssimilisShell.current()) === 'canvas', 'Alt+2 works from inside a tab too');

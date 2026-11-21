@@ -79,7 +79,7 @@ class BrainLayoutTests(unittest.TestCase):
         src = WORLD.read_text(encoding='utf-8')
         self.assertIn('const SM_MAX_LEAVES = 1000;', src)                    # docs/BRAIN-VIEW.md, slice 2
         bench = (ROOT / 'webui' / 'tests' / 'brain_draw_bench.html').read_text(encoding='utf-8')
-        for marker in ("  // ---- Assimilis Memory: the System view", "  function sysmapNeedsMotion(rt) {"):
+        for marker in ("  // ---- The System Map: the server, canvas and tools as one galaxy (was the System view) ----", "  function sysmapNeedsMotion(rt) {"):
             self.assertIn(marker, bench)
             self.assertIn(marker, src)                                       # the bench slices the real code
 

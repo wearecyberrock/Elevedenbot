@@ -22,7 +22,7 @@ ROUTES = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
 
 def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
     ids = re.findall(r"\{ id: '([a-z]+)',", SHELL_JS)
-    assert ids == ["assimilis", "canvas", "bothq", "opencode", "opendesign", "higgsfield",
+    assert ids == ["assimilis", "canvas", "memory", "bothq", "opencode", "opendesign", "higgsfield",
                    "chatwoot", "superset", "erp", "hrms", "projects", "openseo", "quantgent", "booktoskill"]
     assert "hermes" not in ids                     # Hermes is the engine under every tab, not a tab
 

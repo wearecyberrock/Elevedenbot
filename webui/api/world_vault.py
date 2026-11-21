@@ -1,0 +1,362 @@
+"""Assimilis Memory's notes vault and the agents' Coordination board (owner, 2026-11-21).
+
+"The vault and notes don't take us to the actual memory files... make it actually have functions."
+
+The vault is the Obsidian vault the agent already recalls from (controlplane/notes_recall.py): the same folder, so a
+note written here is a note the agent can use, and a note written in Obsidian (synced to the server) shows up here.
+
+Which folder, in order:
+  1. ASSIMILIS_NOTES_VAULT, the variable notes recall reads;
+  2. on the owner's own server: ~/workspace/assimilis-memory (notes recall's default), then
+     /var/lib/assimilis-memory/vault (assimilis-memory/PLAN.md, step 1), if either exists;
+  3. otherwise a vault in this server's state folder. On the owner's server it starts as a copy of the repo's
+     assimilis-memory/ seed (the system notes, the class notes, the Obsidian settings). On a client's own workspace
+     server (role_scopes.managed()) it starts empty: the owner's notes never reach a client.
+
+Only Markdown notes are written; files and folders starting with "." (Obsidian's settings, .trash) are never listed
+or written. Deleting moves a note to .trash/, as Obsidian does. Clear credentials are refused (world_memory's rule):
+notes are recalled into the agent's context, so keys belong in the secrets vault.
+
+Coordination is Angel's board (components/angel), the coding agents' shared tasks and memory. Assimilis reads and
+changes it through Angel's own code (angel_bridge.js -> lib.view / lib.apply), so Angel's rules apply. It is the
+owner's: a client's workspace server has no Coordination.
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+SEED = REPO / "assimilis-memory"
+ANGEL_BRIDGE = Path(__file__).resolve().parent / "angel_bridge.js"
+VAULT_NAME = "assimilis-memory"
+MAX_NOTE = 2_000_000            # bytes in one note
+MAX_FILE = 15_000_000           # bytes in one attachment served to the page
+MAX_FILES = 5000                # entries in the tree
+MAX_HITS = 100
+NOTE_EXT = (".md",)
+_LOCK = threading.RLock()          # write() reads the newer copy while it holds the lock
+
+
+class VaultError(ValueError):
+    """A request the vault refuses; the message is safe to show."""
+
+
+def _managed() -> bool:
+    from api import role_scopes
+    return role_scopes.managed()
+
+
+def _state_dir() -> Path:
+    from api.config import STATE_DIR
+    return Path(STATE_DIR)
+
+
+def root() -> tuple[Path, str]:
+    """(the vault folder, where it came from). Makes the state-folder vault the first time."""
+    env = os.environ.get("ASSIMILIS_NOTES_VAULT", "").strip()
+    if env:
+        p = Path(env)
+        p.mkdir(parents=True, exist_ok=True)
+        return p, "env"
+    if not _managed():
+        for p, src in ((Path.home() / "workspace" / VAULT_NAME, "workspace"),
+                       (Path("/var/lib/assimilis-memory/vault"), "live")):
+            if p.is_dir():
+                return p, src
+    p = _state_dir() / VAULT_NAME
+    with _LOCK:
+        if not p.exists():
+            if _managed() or not SEED.is_dir():
+                p.mkdir(parents=True)
+                (p / "Welcome.md").write_text("# Your notes\n\nWrite notes here. Your agent can recall them.\n",
+                                              encoding="utf-8")
+            else:
+                shutil.copytree(SEED, p, symlinks=False, ignore=shutil.ignore_patterns(".git", ".trash"))
+    return p, ("workspace-own" if _managed() else "seeded")
+
+
+def _rel(path) -> str:
+    """A note path from the vault root, checked: no absolute paths, no .., no hidden parts, forward slashes."""
+    if not isinstance(path, str):
+        raise VaultError("A note path is needed")
+    p = path.strip().replace("\\", "/")
+    if p.startswith("/"):
+        raise VaultError("That path is not allowed")
+    p = p.strip("/")
+    parts = p.split("/")
+    if not p or len(p) > 400 or any(not x or x in (".", "..") or x.startswith(".") for x in parts):
+        raise VaultError("That path is not allowed")
+    if any(c in p for c in "\0:*?\"<>|"):
+        raise VaultError("That path has characters a note name can't have")
+    return p
+
+
+def _resolve(base: Path, rel: str) -> Path:
+    full = (base / rel)
+    real_base = os.path.realpath(base)
+    real = os.path.realpath(full)
+    if real != real_base and not real.startswith(real_base + os.sep):
+        raise VaultError("That path is outside the vault")
+    return full
+
+
+def _note(rel: str) -> str:
+    rel = _rel(rel)
+    if not rel.lower().endswith(NOTE_EXT):
+        rel += ".md"
+    return rel
+
+
+def _looks_like_credential(text: str) -> bool:
+    from api import world_memory
+    return world_memory.looks_like_credential(text)
+
+
+def info() -> dict:
+    base, src = root()
+    notes = sum(1 for _ in _walk(base, notes_only=True))
+    return {"path": str(base), "source": src, "name": base.name, "notes": notes,
+            "obsidian": not _managed(), "angel": not _managed()}
+
+
+def _walk(base: Path, notes_only=False):
+    for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        for f in sorted(filenames):
+            if f.startswith("."):
+                continue
+            if notes_only and not f.lower().endswith(NOTE_EXT):
+                continue
+            p = Path(dirpath) / f
+            if p.is_symlink():
+                continue
+            yield p
+
+
+def tree() -> dict:
+    base, _ = root()
+    files = []
+    for p in _walk(base):
+        st = p.stat()
+        files.append({"path": p.relative_to(base).as_posix(), "size": st.st_size, "mtime": st.st_mtime,
+                      "note": p.name.lower().endswith(NOTE_EXT)})
+        if len(files) >= MAX_FILES:
+            break
+    return {"files": files, "truncated": len(files) >= MAX_FILES}
+
+
+_LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
+
+
+def _link_targets(text: str) -> set[str]:
+    return {m.group(1).strip().lower() for m in _LINK_RE.finditer(text or "")}
+
+
+def backlinks(rel: str) -> list[str]:
+    """Notes that link to this one with [[name]] or [[folder/name]]."""
+    base, _ = root()
+    stem = Path(rel).with_suffix("").as_posix().lower()
+    name = Path(rel).stem.lower()
+    out = []
+    for p in _walk(base, notes_only=True):
+        r = p.relative_to(base).as_posix()
+        if r == rel:
+            continue
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")[:MAX_NOTE]
+        except OSError:
+            continue
+        targets = _link_targets(text)
+        if name in targets or stem in targets:
+            out.append(r)
+        if len(out) >= 200:
+            break
+    return out
+
+
+def read(path) -> dict:
+    base, _ = root()
+    rel = _note(path)
+    full = _resolve(base, rel)
+    if not full.is_file():
+        raise FileNotFoundError(rel)
+    st = full.stat()
+    if st.st_size > MAX_NOTE:
+        raise VaultError("That note is too large to open here")
+    return {"path": rel, "content": full.read_text(encoding="utf-8", errors="replace"), "mtime": st.st_mtime,
+            "backlinks": backlinks(rel)}
+
+
+def write(path, content, base_mtime=None, create=False) -> dict:
+    base, _ = root()
+    rel = _note(path)
+    if not isinstance(content, str):
+        raise VaultError("The note's text is needed")
+    if len(content.encode("utf-8")) > MAX_NOTE:
+        raise VaultError("That note is too large")
+    if _looks_like_credential(content):
+        raise VaultError("That looks like a password or key. Keep those in the secrets vault, not in notes "
+                         "(your agent reads notes).")
+    full = _resolve(base, rel)
+    with _LOCK:
+        if full.exists():
+            if create:
+                raise FileExistsError(rel)
+            if full.is_symlink() or not full.is_file():
+                raise VaultError("That path is not a note")
+            if base_mtime is not None and abs(full.stat().st_mtime - float(base_mtime)) > 0.001:
+                # Someone (Obsidian through sync, another tab, the agent) changed it since it was opened.
+                raise _Conflict(read(rel))
+        full.parent.mkdir(parents=True, exist_ok=True)
+        tmp = full.with_name("." + full.name + ".tmp")
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, full)
+    return {"path": rel, "mtime": full.stat().st_mtime}
+
+
+class _Conflict(Exception):
+    def __init__(self, current: dict):
+        super().__init__("changed")
+        self.current = current
+
+
+def delete(path) -> dict:
+    """Move a note to .trash/ (Obsidian's own trash folder), never gone at once."""
+    base, _ = root()
+    rel = _note(path)
+    full = _resolve(base, rel)
+    if not full.is_file() or full.is_symlink():
+        raise FileNotFoundError(rel)
+    trash = base / ".trash"
+    trash.mkdir(exist_ok=True)
+    dest = trash / (time.strftime("%Y%m%d-%H%M%S-") + full.name)
+    with _LOCK:
+        os.replace(full, dest)
+    return {"trashed": rel}
+
+
+def rename(path, to) -> dict:
+    base, _ = root()
+    src, dst = _note(path), _note(to)
+    a, b = _resolve(base, src), _resolve(base, dst)
+    if not a.is_file() or a.is_symlink():
+        raise FileNotFoundError(src)
+    if b.exists():
+        raise FileExistsError(dst)
+    with _LOCK:
+        b.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(a, b)
+    return {"path": dst, "mtime": b.stat().st_mtime}
+
+
+def search(q, limit=MAX_HITS) -> dict:
+    base, _ = root()
+    q = str(q or "").strip().lower()
+    if not q:
+        return {"hits": []}
+    words = [w for w in re.split(r"\s+", q) if w]
+    hits = []
+    for p in _walk(base, notes_only=True):
+        rel = p.relative_to(base).as_posix()
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")[:MAX_NOTE]
+        except OSError:
+            continue
+        low = text.lower()
+        in_name = all(w in rel.lower() for w in words)
+        if not in_name and not all(w in low for w in words):
+            continue
+        lines = []
+        for i, line in enumerate(text.splitlines(), 1):
+            if any(w in line.lower() for w in words):
+                lines.append({"line": i, "text": line.strip()[:240]})
+                if len(lines) >= 3:
+                    break
+        score = (2 if in_name else 0) + sum(low.count(w) for w in words)
+        hits.append({"path": rel, "lines": lines, "score": score})
+    hits.sort(key=lambda h: (-h["score"], h["path"]))
+    return {"hits": hits[:max(1, min(int(limit or MAX_HITS), MAX_HITS))]}
+
+
+def file_bytes(path) -> tuple[bytes, str]:
+    """An attachment (an image pasted into a note) for the page to show."""
+    base, _ = root()
+    rel = _rel(path)
+    full = _resolve(base, rel)
+    if not full.is_file() or full.is_symlink():
+        raise FileNotFoundError(rel)
+    if full.stat().st_size > MAX_FILE:
+        raise VaultError("That file is too large")
+    ctype = mimetypes.guess_type(full.name)[0] or "application/octet-stream"
+    if not (ctype.startswith("image/") or ctype in ("application/pdf", "text/plain", "text/markdown")):
+        ctype = "application/octet-stream"
+    return full.read_bytes(), ctype
+
+
+# ---- Coordination: Angel's board, through Angel's own code -------------------------------------------------------
+ANGEL_OPS = ("view", "goal", "add", "remember", "approve", "reject")
+
+
+def angel(op, args=None) -> dict:
+    if _managed():
+        raise VaultError("Coordination is the owner's agents' board; it isn't on this workspace.")
+    if op not in ANGEL_OPS:
+        raise VaultError("Unknown Coordination action")
+    node = shutil.which("node")
+    if not node:
+        raise VaultError("Coordination needs Node.js on this server")
+    payload = json.dumps({"op": op, "args": args if isinstance(args, dict) else {}})
+    try:
+        r = subprocess.run([node, str(ANGEL_BRIDGE), payload], capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        raise VaultError("Angel did not answer in time")
+    try:
+        out = json.loads(r.stdout or "{}")
+    except ValueError:
+        raise VaultError("Angel's answer could not be read")
+    if not out.get("ok"):
+        raise VaultError(str(out.get("error") or "Angel refused that")[:300])
+    return out
+
+
+def handle(body: dict) -> tuple[dict, int]:
+    """One entry point for POST /api/world/vault: {"op", ...} -> (payload, status)."""
+    if not isinstance(body, dict):
+        return {"error": "Invalid JSON body"}, 400
+    op = body.get("op")
+    try:
+        if op == "info":
+            return info(), 200
+        if op == "tree":
+            return tree(), 200
+        if op == "read":
+            return read(body.get("path")), 200
+        if op in ("write", "create"):
+            return write(body.get("path"), body.get("content"), body.get("base_mtime"), create=op == "create"), 200
+        if op == "delete":
+            return delete(body.get("path")), 200
+        if op == "rename":
+            return rename(body.get("path"), body.get("to")), 200
+        if op == "search":
+            return search(body.get("q"), body.get("limit", MAX_HITS)), 200
+        if op == "angel":
+            return angel(body.get("action"), body.get("args")), 200
+    except _Conflict as c:
+        return {"error": "This note changed since you opened it (Obsidian or another window). Your text is kept; "
+                         "the newer copy is shown so you can merge.", "current": c.current}, 409
+    except FileNotFoundError:
+        return {"error": "No such note"}, 404
+    except FileExistsError:
+        return {"error": "A note with that name already exists"}, 409
+    except VaultError as exc:
+        return {"error": str(exc)}, 400
+    return {"error": "Unknown operation; use info, tree, read, write, create, delete, rename, search or angel"}, 400

@@ -43,7 +43,7 @@ def test_every_tool_in_the_registry_is_an_object():
     specs = block("const APP_SPECS = {", "\n  };")
     for t in tools:
         if t["id"] == "memory":
-            continue                       # Assimilis Memory is its own object: the System view
+            continue                       # Assimilis Memory is its own object (type "memory")
         assert re.search(r"(^|\s)'?%s'?:\s+\{ name:" % re.escape(t["id"]), specs, re.M), t["id"]
     assert "sysmap:" in block("const TYPE_META = {", "\n  };")
 

@@ -16991,7 +16991,7 @@ def handle_get(handler, parsed) -> bool:
         # One system view: the live map now lives in Assimilis World's Assimilis Memory (same
         # /api/assimilis/live-map data). Relative, so it works behind /assimilis/ and locally.
         handler.send_response(302)
-        handler.send_header("Location", ("../" if parsed.path.endswith("/") else "") + "static/notes.html?open=memory")
+        handler.send_header("Location", ("../" if parsed.path.endswith("/") else "") + "static/notes.html?open=map")
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("Content-Length", "0")
         _security_headers(handler)
@@ -17184,6 +17184,25 @@ def handle_get(handler, parsed) -> bool:
         j(handler, current_model_routing())
         return True
 
+    if parsed.path == "/api/world/vault/file":
+        # An attachment (an image pasted into a note) from Assimilis Memory's vault.
+        from api import world_vault
+        name = parse_qs(parsed.query or "").get("path", [""])[0]
+        try:
+            data, ctype = world_vault.file_bytes(name)
+        except FileNotFoundError:
+            return j(handler, {"error": "No such file"}, status=404)
+        except world_vault.VaultError as exc:
+            return j(handler, {"error": str(exc)}, status=400)
+        handler.send_response(200)
+        handler.send_header("Content-Type", ctype)
+        handler.send_header("Content-Length", str(len(data)))
+        handler.send_header("Cache-Control", "private, max-age=60")
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
+        handler.end_headers()
+        handler.wfile.write(data)
+        return True
     if parsed.path == "/api/world/real-apps":
         # Which real apps (their actual GUI) are installed and answering, and where (Actual GUI rule, 2026-11-21).
         return j(handler, {"apps": _real_apps_status(handler)})
@@ -18837,6 +18856,13 @@ def handle_post(handler, parsed) -> bool:
         from api import world_bothq
 
         payload, status = world_bothq.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/vault":
+        # Assimilis Memory: the notes vault the agent recalls from, and the agents' Coordination board (Angel).
+        from api import world_vault
+
+        payload, status = world_vault.handle(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/memory":

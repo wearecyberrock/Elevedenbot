@@ -24,6 +24,7 @@
   }
 
   const ICONS = {
+    memory: '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
     spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',
     grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     users: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/>',
@@ -54,6 +55,7 @@
   const TABS = [
     { id: 'assimilis',  label: 'Assimilis',    icon: 'spark',  solo: 'core' },
     { id: 'canvas',     label: 'Canvas',       icon: 'grid',   world: true },
+    { id: 'memory',     label: 'Memory',       icon: 'memory', solo: 'memory' },
     { id: 'bothq',      label: 'Bot HQ',       icon: 'users',  full: [ROOT + 'bothq'] },
     { id: 'opencode',   label: 'OpenCode',     icon: 'code',   full: OPENCODE_FULL ? [OPENCODE_FULL] : [], builtIn: 'opencode', realApp: 'opencode' },
     { id: 'opendesign', label: 'Open Design',  icon: 'brush',  full: ['/design/'] },
