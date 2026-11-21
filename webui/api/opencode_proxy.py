@@ -173,31 +173,175 @@ def assimilis_keys() -> dict[str, str]:
     return out
 
 
+def _internal_call(method: str, path: str, body: Any = None) -> tuple[int, Any]:
+    """Server-side loopback call to OpenCode (never reachable from browser /api/opencode/call)."""
+    payload = json.dumps(body).encode("utf-8") if body is not None else b""
+    connection = http.client.HTTPConnection(HOST, PORT, timeout=TIMEOUT)
+    try:
+        headers = {"Accept": "application/json"}
+        if payload:
+            headers["Content-Type"] = "application/json"
+        connection.request(method, path, body=payload or None, headers=headers)
+        resp = connection.getresponse()
+        raw = resp.read(MAX_RESPONSE + 1)
+        if len(raw) > MAX_RESPONSE:
+            return 502, {"error": "OpenCode answered with too much data"}
+        text = raw.decode("utf-8", "replace")
+        try:
+            data: Any = json.loads(text) if text.strip() else None
+        except ValueError:
+            data = {"text": text[:4000]}
+        return resp.status, data
+    except (OSError, http.client.HTTPException) as exc:
+        logger.debug("Assimilis Code internal call unavailable: %s", exc)
+        return 503, {"error": "Assimilis Code is not running on this server.", "available": False}
+    finally:
+        connection.close()
+
+
+def _runtime_config_path() -> Path | None:
+    """Writable runtime opencode.json path loaded via OPENCODE_CONFIG_DIR on the server."""
+    from pathlib import Path
+    custom = os.environ.get("ASSIMILIS_CODE_RUNTIME_CONFIG", "").strip()
+    if custom:
+        return Path(custom)
+    candidate = Path("/var/lib/assimilis-code/opencode.json")
+    if candidate.parent.is_dir() and os.access(candidate.parent, os.W_OK):
+        return candidate
+    return None
+
+
+def build_assimilis_providers(base_url: str | None = None, api_key: str | None = None) -> dict[str, dict]:
+    """Build OpenCode custom @ai-sdk/openai-compatible provider blocks grouped by model type.
+
+    Every model from GET /api/models/all (including subscription models like Antigravity and Codex,
+    plus Higgsfield/Open Generative AI studio models) appears inside OpenCode's own picker grouped
+    under 'Assimilis · Text', 'Assimilis · Code', 'Assimilis · Image', 'Assimilis · Video', etc.
+    """
+    from api import assimilis_provider, model_catalog
+
+    url = (base_url or assimilis_provider.base_url()).rstrip("/")
+    tok = api_key if api_key is not None else assimilis_provider.key()
+    cat = model_catalog.catalog()
+    type_labels = {t["id"]: t["label"] for t in (cat.get("types") or [])}
+    grouped: dict[str, dict[str, dict]] = {}
+    for m in cat.get("models") or []:
+        t = str(m.get("type") or "text")
+        mid = assimilis_provider.canonical_model_id(m)
+        if not mid:
+            continue
+        pid = f"assimilis-{t}"
+        label = str(m.get("label") or mid)
+        prov = str(m.get("provider") or "").strip()
+        display = f"{label} · {prov}" if prov and prov.lower() not in label.lower() else label
+        grouped.setdefault(pid, {})[mid] = {"name": display}
+
+    providers: dict[str, dict] = {}
+    for t_entry in cat.get("types") or []:
+        tid = t_entry["id"]
+        pid = f"assimilis-{tid}"
+        models_map = grouped.get(pid)
+        if not models_map:
+            continue
+        providers[pid] = {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": f"Assimilis · {type_labels.get(tid, tid.title())}",
+            "options": {"baseURL": url, "apiKey": tok},
+            "models": models_map,
+        }
+    return providers
+
+
+def write_runtime_opencode_config(providers: dict[str, dict] | None = None) -> str:
+    """Persist runtime opencode.json (mode 0600) with ask-first permissions + Assimilis providers."""
+    path = _runtime_config_path()
+    if path is None:
+        return ""
+    provs = providers if providers is not None else build_assimilis_providers()
+    doc = {
+        "$schema": "https://opencode.ai/config.json",
+        "permission": {"edit": "ask", "bash": "ask", "webfetch": "allow"},
+        "autoupdate": False,
+        "share": "disabled",
+        "provider": provs,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=2)
+    tmp.replace(path)
+    return str(path)
+
+
+def sync_assimilis_provider() -> dict:
+    """Register Assimilis (all models, grouped by type) as custom OpenAI-compatible providers in OpenCode."""
+    from api import assimilis_provider
+
+    tok = assimilis_provider.key()
+    provs = build_assimilis_providers(api_key=tok)
+    written = ""
+    try:
+        written = write_runtime_opencode_config(provs)
+    except OSError as exc:
+        logger.debug("Could not write runtime opencode.json: %s", exc)
+    pushed: list[str] = []
+    patch_status = 0
+    if provs:
+        patch_status, _ = _internal_call("PATCH", "/config", {"provider": provs})
+        if patch_status != 503:
+            for pid in provs:
+                st, _ = _internal_call("PUT", f"/auth/{pid}", {"type": "api", "key": tok})
+                if st < 300:
+                    pushed.append(pid)
+    return {
+        "providers": list(provs.keys()),
+        "models": sum(len(p["models"]) for p in provs.values()),
+        "config_path": written,
+        "live_patched": 200 <= patch_status < 300,
+        "auth_pushed": pushed,
+    }
+
+
 def share_keys() -> tuple[int, dict]:
-    """Give OpenCode the provider keys Assimilis already has (PUT /auth/{id}). Returns which providers were shared."""
+    """Give OpenCode Assimilis's provider keys AND register Assimilis as a custom provider (all models)."""
     keys = assimilis_keys()
-    if not keys:
-        return 200, {"shared": [], "message": "Assimilis has no provider keys to share. Add one in Settings, Providers and keys."}
     shared, failed = [], []
+    unavailable = False
     for oc_id, key in keys.items():
         status, _ = call("PUT", f"/auth/{oc_id}", {"type": "api", "key": key})
-        (shared if status < 300 else failed).append(oc_id)
         if status == 503:
-            return 503, {"error": "Assimilis Code is not running on this server.", "available": False}
-    return 200, {"shared": shared, "failed": failed}
+            unavailable = True
+            break
+        (shared if status < 300 else failed).append(oc_id)
+    sync_info = sync_assimilis_provider()
+    if unavailable:
+        return 503, {"error": "Assimilis Code is not running on this server.", "available": False, "assimilis": sync_info}
+    return 200, {"shared": shared, "failed": failed, "assimilis": sync_info}
 
 
 def assimilis_model() -> dict:
-    """The model Assimilis chat uses now, as an OpenCode reference ("provider/model") when OpenCode knows the provider."""
+    """The model Assimilis chat uses now, as an OpenCode reference ("provider/model"), including subscription models."""
+    from api import model_catalog
     from api.config import get_effective_default_model, resolve_model_provider
-    model = get_effective_default_model() or ""
+
+    raw_default = get_effective_default_model() or ""
     try:
-        resolved, provider, _ = resolve_model_provider(model)
+        resolved, provider, _ = resolve_model_provider(raw_default)
     except Exception:
-        resolved, provider = model, ""
-    resolved = str(resolved or model)
-    oc_provider = ASSIMILIS_TO_OPENCODE.get(str(provider or "").lower(), "")
+        resolved, provider = raw_default, ""
+    resolved = str(resolved or raw_default)
+    prov_l = str(provider or "").lower()
+    oc_provider = ASSIMILIS_TO_OPENCODE.get(prov_l, "")
     if "/" in resolved and not oc_provider:                    # e.g. openrouter style "vendor/model"
-        oc_provider = "openrouter" if str(provider).lower() == "openrouter" else ""
-    ref = f"{oc_provider}/{resolved}" if oc_provider and resolved else ""
+        oc_provider = "openrouter" if prov_l == "openrouter" else ""
+    if oc_provider and resolved:
+        ref = f"{oc_provider}/{resolved}"
+    elif resolved:
+        # Subscription/OAuth/ACP models (Antigravity, Codex, etc.) route through the typed Assimilis provider.
+        mtype = model_catalog.kind_of(resolved, resolved)
+        hermes_ref = raw_default if raw_default.startswith("@") else (f"@{prov_l}:{resolved}" if prov_l else resolved)
+        ref = f"assimilis-{mtype}/{hermes_ref}"
+    else:
+        ref = ""
     return {"model": resolved, "provider": provider or "", "opencode": ref if MODEL_REF.fullmatch(ref or "-") else ""}

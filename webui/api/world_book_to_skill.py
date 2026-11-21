@@ -647,6 +647,9 @@ def _state_payload() -> dict[str, Any]:
 def handle(body: dict[str, Any] | None, llm: Callable[[str, str], str] | None = None) -> tuple[dict[str, Any], int]:
     req = body if isinstance(body, dict) else {}
     op = str(req.get("op") or "state").strip().lower()
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**req, "app": "book_to_skill"})
 
     try:
         if op == "state":

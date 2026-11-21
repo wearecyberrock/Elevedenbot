@@ -1,0 +1,7 @@
+{
+  "repo": "https://github.com/lfnovo/open-notebook",
+  "copied": "2026-11-21",
+  "licence": "MIT (original LICENSE preserved unchanged)",
+  "files": "Full Python FastAPI backend and Next.js frontend (frontend/)",
+  "runs": "Installed natively on loopback by webui/deployment/assimilis-real-apps/open-notebook/install.sh (no Docker)"
+}

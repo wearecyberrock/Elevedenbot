@@ -1,0 +1,17 @@
+[Unit]
+Description=Parallax multi-model comparison studio (native Next.js, no Docker)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-parallax
+Group=assimilis-parallax
+WorkingDirectory=/opt/assimilis-apps/parallax
+EnvironmentFile=/etc/assimilis-apps/parallax.env
+ExecStart=/usr/bin/env npx next start -H 127.0.0.1 -p 7526
+Restart=on-failure
+RestartSec=3
+MemoryMax=768M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

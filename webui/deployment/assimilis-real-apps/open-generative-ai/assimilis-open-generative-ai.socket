@@ -1,0 +1,10 @@
+[Unit]
+Description=Open Generative AI front socket (starts on first use, 0 MB RAM while idle)
+
+[Socket]
+ListenStream=127.0.0.1:7507
+Accept=no
+Service=assimilis-open-generative-ai-proxy.service
+
+[Install]
+WantedBy=sockets.target

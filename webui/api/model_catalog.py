@@ -94,6 +94,9 @@ def _opencode_models() -> list[dict]:
     out = []
     for p in data.get("providers") or []:
         oc_id = str(p.get("id") or "")
+        # Never echo back Assimilis's own custom provider blocks synced into OpenCode.
+        if oc_id == "assimilis" or oc_id.startswith("assimilis-"):
+            continue
         for key, m in (p.get("models") or {}).items():
             mid = str((m or {}).get("id") or key)
             mods = ((m or {}).get("modalities") or {}).get("output") or []
@@ -132,7 +135,11 @@ def build() -> dict:
                 if s not in have["sources"]:
                     have["sources"].append(s)
             for k, v in entry["runs"].items():
-                have["runs"].setdefault(k, v)
+                # Prefer a direct native OpenCode route over the Assimilis bridge when both exist.
+                if k == "opencode" and str(have["runs"].get(k) or "").startswith("assimilis-"):
+                    have["runs"][k] = v
+                else:
+                    have["runs"].setdefault(k, v)
             return
         by_key[key] = entry
         models.append(entry)
@@ -142,12 +149,19 @@ def build() -> dict:
         rows, hermes_providers = _assimilis_models()
         for r in rows:
             t = kind_of(r["model"], r["label"])
-            runs = {}
+            assimilis_id = r["hermes"] or f"assimilis:{r['provider']}:{r['model']}"
+            runs: dict[str, str] = {"assimilis": assimilis_id}
             if t in ("text", "code"):
                 runs["hermes"] = r["hermes"]
                 oc = _hermes_to_opencode_provider(r["provider"])
                 if oc:
                     runs["opencode"] = f"{oc}/{r['model']}"
+                else:
+                    # Subscription/OAuth/ACP models (Antigravity, Codex, Copilot, Nous, etc.) run in OpenCode
+                    # through Assimilis's OpenAI-compatible provider.
+                    runs["opencode"] = f"assimilis-{t}/{assimilis_id}"
+            else:
+                runs["opencode"] = f"assimilis-{t}/{assimilis_id}"
             add(("llm", r["provider"], r["model"]),
                 {"key": f"assimilis:{r['provider']}:{r['model']}", "label": r["label"], "type": t,
                  "provider": r["providerLabel"], "sources": ["Assimilis"], "runs": runs})
@@ -160,9 +174,11 @@ def build() -> dict:
         for r in rows:
             t = kind_of(r["model"], r["label"], r["hint"])
             pid = _opencode_to_hermes_provider(r["oc"])
-            runs = {"opencode": f"{r['oc']}/{r['model']}"}
+            oc_ref = f"{r['oc']}/{r['model']}"
+            runs = {"opencode": oc_ref, "assimilis": f"opencode:{oc_ref}"}
             if t in ("text", "code") and pid and pid in hermes_providers:
                 runs["hermes"] = f"@{pid}:{r['model']}"
+                runs["assimilis"] = f"@{pid}:{r['model']}"
             add(("llm", pid or ("oc:" + r["oc"]), r["model"]),
                 {"key": f"opencode:{r['oc']}:{r['model']}", "label": r["label"], "type": t,
                  "provider": r["ocLabel"], "sources": ["OpenCode"], "runs": runs})
@@ -173,13 +189,18 @@ def build() -> dict:
     try:
         ohf, ogai = _studio_models()
         for m in ohf:
-            add(("studio", m["id"]), {"key": "higgsfield:" + m["id"], "label": m["label"], "type": m["type"],
+            aid = "higgsfield:" + m["id"]
+            add(("studio", m["id"]), {"key": aid, "label": m["label"], "type": m["type"],
                                       "provider": "Open Higgsfield", "sources": ["Higgsfield"],
-                                      "runs": {"studio": m["id"]}, "here": m["here"]})
+                                      "runs": {"studio": m["id"], "assimilis": aid,
+                                               "opencode": f"assimilis-{m['type']}/{aid}"}, "here": m["here"]})
         for m in ogai:
-            add(("studio", m["id"]), {"key": m["id"], "label": m["label"], "type": m["type"],
+            aid = m["id"]
+            add(("studio", m["id"]), {"key": aid, "label": m["label"], "type": m["type"],
                                       "provider": m["provider"] or "Open Generative AI",
-                                      "sources": ["Open Generative AI"], "runs": {"studio": m["id"]}})
+                                      "sources": ["Open Generative AI"],
+                                      "runs": {"studio": m["id"], "assimilis": aid,
+                                               "opencode": f"assimilis-{m['type']}/{aid}"}})
         sources["higgsfield"] = {"ok": True, "count": len(ohf)}
         sources["ogai"] = {"ok": bool(ogai), "count": len(ogai)}
     except Exception as e:

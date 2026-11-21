@@ -1,0 +1,17 @@
+[Unit]
+Description=OmniRoute AI router and dashboard (native Next.js, no Docker)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-omniroute
+Group=assimilis-omniroute
+WorkingDirectory=/opt/assimilis-apps/omniroute
+EnvironmentFile=/etc/assimilis-apps/omniroute.env
+ExecStart=/usr/bin/env npx next start -H 127.0.0.1 -p 7524
+Restart=on-failure
+RestartSec=3
+MemoryMax=1G
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

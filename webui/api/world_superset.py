@@ -896,6 +896,10 @@ def _snapshot(conn: sqlite3.Connection, meta: dict[str, Any]) -> dict[str, Any]:
 
 def handle(body: dict[str, Any]) -> dict[str, Any]:
     op = str((body or {}).get("op") or "state").strip()
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        res, _ = real_app_bridge.handle_http(op.split("_", 1)[1], {**(body or {}), "app": "superset"})
+        return res
     with _lock:
         meta = _read_meta()
         conn = _connect()

@@ -1,0 +1,14 @@
+[Unit]
+Description=Nod on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-nod.service
+After=assimilis-nod.service
+Requires=assimilis-nod.socket
+After=assimilis-nod.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7525
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

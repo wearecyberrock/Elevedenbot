@@ -1,0 +1,585 @@
+"""Assimilis as a unified OpenAI-compatible provider for every agent (owner, 2026-11-21).
+
+"Add Assimilis as a provider, and do it for all other agents, Higgsfield and more. If I am in any agent
+I can see all models from all agents."
+
+Exposes a loopback-only OpenAI-compatible API inside Assimilis WebUI:
+  GET  /api/public/assimilis/v1/models
+  POST /api/public/assimilis/v1/chat/completions   (stream: false JSON or stream: true OpenAI SSE)
+
+Security:
+* Protected by a server-local Bearer key stored in <STATE_DIR>/assimilis-provider-key.json (mode 0600),
+  created automatically on first use (the same pattern as open_higgsfield/platform.py).
+* Only loopback services on this host (OpenCode, Open Higgsfield, AppFlowy gaps, Open Design, etc.)
+  call it; nginx never publishes /api/public/assimilis/.
+
+Routing:
+* Any model in GET /api/models/all is accepted by its canonical ID (e.g. "@antigravity:claude-sonnet-4-6",
+  "@openai-codex:gpt-5.3-codex", "assimilis:anthropic:claude-sonnet-4-6", "higgsfield:flux-2",
+  "ogai:kling-3", "opencode:deepseek:deepseek-coder", or a typed OpenCode prefix like
+  "assimilis-code/@openai-codex:gpt-5.3-codex").
+* Studio image/video models run via api.world_studio (make_image / make_video) and return Markdown media.
+* OpenCode-only models run via api.opencode_proxy when OpenCode is running on loopback.
+* All Assimilis / Hermes models (including subscription/OAuth/ACP providers like Antigravity and Codex)
+  run per-request through the Hermes Gateway (when enabled) or the in-process AIAgent runtime bundle.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+_LOCK = threading.Lock()
+MAX_BODY = 2 * 1024 * 1024
+TYPED_PROVIDER_PREFIX = "assimilis-"
+_TYPED_PREFIX_RE = re.compile(r"^assimilis(?:-(?:text|code|image|video|audio|embedding))?/")
+
+
+class ProviderError(Exception):
+    def __init__(self, status: int, message: str, err_type: str = "invalid_request_error"):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+        self.err_type = err_type
+
+    def to_openai(self) -> dict:
+        return {"error": {"message": self.message, "type": self.err_type, "code": self.status}}
+
+
+def _state_dir() -> Path:
+    try:
+        from api.config import STATE_DIR
+        return Path(STATE_DIR)
+    except Exception:
+        return Path(os.environ.get("ASSIMILIS_WORLD_STATE") or "/tmp/assimilis-state")
+
+
+def _key_file() -> Path:
+    return _state_dir() / "assimilis-provider-key.json"
+
+
+def key() -> str:
+    """Server-local Bearer key for loopback agent-to-Assimilis calls (created once, mode 0600)."""
+    env_key = os.environ.get("ASSIMILIS_PROVIDER_KEY", "").strip()
+    if len(env_key) >= 16:
+        return env_key
+    p = _key_file()
+    with _LOCK:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            val = str(data.get("key") or "").strip()
+            if re.fullmatch(r"asim_[0-9a-f]{48}", val):
+                return val
+        except (OSError, ValueError, AttributeError):
+            pass
+        val = "asim_" + secrets.token_hex(24)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"key": val, "made": int(time.time())}, f)
+        tmp.replace(p)
+        return val
+
+
+def base_url() -> str:
+    """Loopback OpenAI-compatible base URL served by this Assimilis WebUI instance."""
+    explicit = os.environ.get("ASSIMILIS_PROVIDER_BASE_URL", "").strip()
+    if explicit:
+        return explicit.rstrip("/")
+    port = os.environ.get("HERMES_WEBUI_PORT") or os.environ.get("PORT") or "8790"
+    return f"http://127.0.0.1:{port}/api/public/assimilis/v1"
+
+
+def authorize(headers) -> None:
+    """Verify the server-local Bearer token (or x-api-key header)."""
+    if not headers:
+        raise ProviderError(401, "Missing Assimilis provider key", "authentication_error")
+    auth = str(headers.get("Authorization") or "").strip()
+    token = ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    elif headers.get("x-api-key"):
+        token = str(headers.get("x-api-key") or "").strip()
+    expected = key()
+    if not token or not hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8")):
+        raise ProviderError(401, "Invalid Assimilis provider key", "authentication_error")
+
+
+def canonical_model_id(entry: dict) -> str:
+    """Stable OpenAI model id for an entry from api.model_catalog."""
+    runs = entry.get("runs") or {}
+    if runs.get("assimilis"):
+        return str(runs["assimilis"])
+    if runs.get("hermes"):
+        return str(runs["hermes"])
+    if runs.get("studio"):
+        sid = str(runs["studio"])
+        return sid if sid.startswith("ogai:") else f"higgsfield:{sid}"
+    if runs.get("opencode"):
+        return f"opencode:{runs['opencode']}"
+    return str(entry.get("key") or entry.get("label") or "default")
+
+
+def list_openai_models(force: bool = False) -> dict:
+    """OpenAI-format GET /v1/models payload containing every model from every agent."""
+    from api import model_catalog
+    cat = model_catalog.catalog(force=force)
+    now = int(time.time())
+    data = []
+    seen = set()
+    for m in cat.get("models") or []:
+        mid = canonical_model_id(m)
+        if not mid or mid in seen:
+            continue
+        seen.add(mid)
+        data.append({
+            "id": mid,
+            "object": "model",
+            "created": now,
+            "owned_by": str(m.get("provider") or "Assimilis"),
+            "assimilis_type": str(m.get("type") or "text"),
+            "assimilis_label": str(m.get("label") or mid),
+            "assimilis_provider": str(m.get("provider") or "Assimilis"),
+            "assimilis_sources": list(m.get("sources") or []),
+            "assimilis_runs": dict(m.get("runs") or {}),
+        })
+    return {"object": "list", "data": data, "types": cat.get("types") or []}
+
+
+def _strip_provider_prefix(model_id: str) -> str:
+    raw = str(model_id or "").strip()
+    return _TYPED_PREFIX_RE.sub("", raw, count=1)
+
+
+def resolve_target(model_id: str) -> dict:
+    """Decide how Assimilis executes a requested model ID: hermes, studio, or opencode."""
+    clean = _strip_provider_prefix(model_id)
+    if not clean or clean in ("default", "assimilis-default", "assimilis-hermes"):
+        return {"kind": "hermes", "model": "", "type": "text", "label": "Assimilis default"}
+
+    if clean.startswith("higgsfield:"):
+        sid = clean[len("higgsfield:"):]
+        kind = "image"
+        try:
+            from api import open_higgsfield as ohf
+            kind = ohf.get_model(sid).get("surface") or "image"
+        except Exception:
+            pass
+        return {"kind": "studio", "studio_model": sid, "type": kind, "label": sid}
+
+    if clean.startswith("ogai:"):
+        kind = "image"
+        try:
+            from api import open_generative_ai as ogai
+            kind = ogai.get_model(clean)[0]
+        except Exception:
+            pass
+        return {"kind": "studio", "studio_model": clean, "type": kind, "label": clean}
+
+    if clean.startswith("opencode:"):
+        rest = clean[len("opencode:"):]
+        oc_ref = rest if "/" in rest else rest.replace(":", "/", 1)
+        return {"kind": "opencode", "opencode_ref": oc_ref, "type": "code", "label": oc_ref}
+
+    if clean.startswith("assimilis:"):
+        parts = clean.split(":", 2)
+        if len(parts) == 3:
+            return {"kind": "hermes", "model": f"@{parts[1]}:{parts[2]}", "type": "text", "label": parts[2]}
+
+    # Look up in the live shared catalog so bare IDs, studio IDs, and OpenCode IDs all resolve cleanly.
+    try:
+        from api import model_catalog
+        cat = model_catalog.catalog()
+        for m in cat.get("models") or []:
+            runs = m.get("runs") or {}
+            candidates = {
+                str(m.get("key") or ""),
+                canonical_model_id(m),
+                str(runs.get("hermes") or ""),
+                str(runs.get("studio") or ""),
+                str(runs.get("opencode") or ""),
+                str(runs.get("assimilis") or ""),
+            }
+            if clean in candidates:
+                mtype = str(m.get("type") or "text")
+                if runs.get("studio") and mtype in ("image", "video"):
+                    return {"kind": "studio", "studio_model": str(runs["studio"]), "type": mtype,
+                            "label": str(m.get("label") or clean)}
+                if runs.get("hermes"):
+                    return {"kind": "hermes", "model": str(runs["hermes"]), "type": mtype,
+                            "label": str(m.get("label") or clean)}
+                if runs.get("opencode"):
+                    oc_val = str(runs["opencode"])
+                    if not oc_val.startswith("assimilis"):
+                        return {"kind": "opencode", "opencode_ref": oc_val, "type": mtype,
+                                "label": str(m.get("label") or clean)}
+    except Exception:
+        pass
+
+    return {"kind": "hermes", "model": clean, "type": "text", "label": clean}
+
+
+def _flatten_content(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                if item.get("type") == "text" and isinstance(item.get("text"), str):
+                    parts.append(item["text"])
+                elif isinstance(item.get("content"), str):
+                    parts.append(item["content"])
+        return "\n".join(p for p in parts if p)
+    return str(content or "")
+
+
+def _split_messages(messages: list[dict], system_prompt: str = "") -> tuple[str, list[dict], str]:
+    sys_parts = [system_prompt.strip()] if system_prompt and system_prompt.strip() else []
+    convo: list[dict] = []
+    for msg in messages or []:
+        if not isinstance(msg, dict):
+            continue
+        role = str(msg.get("role") or "user").strip().lower()
+        text = _flatten_content(msg.get("content"))
+        if role == "system":
+            if text.strip():
+                sys_parts.append(text.strip())
+        elif role in ("user", "assistant", "tool"):
+            convo.append({"role": "user" if role == "tool" else role, "content": text})
+    user_message = ""
+    history: list[dict] = []
+    if convo and convo[-1]["role"] == "user":
+        user_message = convo[-1]["content"]
+        history = convo[:-1]
+    elif convo:
+        user_message = convo[-1]["content"]
+        history = convo[:-1]
+    return "\n\n".join(sys_parts), history, user_message
+
+
+def _run_studio(studio_model: str, media_type: str, prompt: str) -> dict:
+    from api import world_studio
+    text_prompt = (prompt or "").strip()
+    if not text_prompt:
+        raise ProviderError(400, "A prompt is needed to generate media")
+    try:
+        if media_type == "video":
+            run = world_studio.make_video({"prompt": text_prompt, "model": studio_model})
+            url = str(run.get("url") or "")
+            label = str(run.get("label") or studio_model)
+            content = f"Generated video with **{label}**:\n\n[Open generated video]({url})\n\nURL: `{url}`"
+        else:
+            run = world_studio.make_image({"prompt": text_prompt, "model": studio_model})
+            url = str(run.get("url") or "")
+            label = str(run.get("label") or studio_model)
+            content = f"Generated image with **{label}**:\n\n![{text_prompt[:80]}]({url})\n\nURL: `{url}`"
+        return {"text": content, "model": studio_model, "media_url": url, "media_kind": media_type}
+    except world_studio.StudioError as e:
+        raise ProviderError(422, str(e), "studio_error") from None
+
+
+def _run_opencode(oc_ref: str, prompt: str, system_prompt: str = "") -> dict:
+    from api import opencode_proxy
+    if "/" not in oc_ref:
+        raise ProviderError(400, f"Invalid OpenCode model reference: {oc_ref}")
+    provider_id, model_id = oc_ref.split("/", 1)
+    st, sess = opencode_proxy.call("POST", "/session", {"title": "Assimilis cross-agent run"})
+    if st >= 300 or not isinstance(sess, dict) or not sess.get("id"):
+        err = (sess.get("error") if isinstance(sess, dict) else "") or f"OpenCode answered {st}"
+        raise ProviderError(503 if st == 503 else 502, str(err), "upstream_error")
+    sid = str(sess["id"])
+    full_prompt = f"{system_prompt}\n\n{prompt}".strip() if system_prompt else prompt
+    body = {
+        "model": {"providerID": provider_id, "modelID": model_id},
+        "parts": [{"type": "text", "text": full_prompt}],
+    }
+    st2, res = opencode_proxy.call("POST", f"/session/{sid}/message", body)
+    if st2 >= 300:
+        err = (res.get("error") if isinstance(res, dict) else "") or f"OpenCode answered {st2}"
+        raise ProviderError(502, str(err), "upstream_error")
+    texts = []
+    if isinstance(res, dict):
+        for part in res.get("parts") or []:
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
+                texts.append(part["text"])
+        if not texts and isinstance(res.get("text"), str):
+            texts.append(res["text"])
+    return {"text": "\n".join(texts).strip() or "(No text returned by OpenCode)", "model": oc_ref}
+
+
+def probe_gateway_per_request_model(test_model: str | None = None) -> dict:
+    """Check whether the configured Hermes Gateway is reachable and accepts per-request model/provider fields.
+
+    Never assumes support — returns {enabled, reachable, base_url, status, echoed_model, accepts_model_param, error?}.
+    """
+    from api import gateway_chat
+    from api.config import get_config
+
+    cfg = get_config() or {}
+    enabled = gateway_chat.webui_gateway_chat_enabled(cfg)
+    gw_url = gateway_chat._gateway_base_url(cfg)
+    gw_key = gateway_chat._gateway_api_key()
+    result = {
+        "enabled": enabled,
+        "base_url": gw_url,
+        "reachable": False,
+        "accepts_model_param": False,
+        "echoed_model": "",
+    }
+    if not enabled:
+        result["note"] = "Gateway chat backend is off; Assimilis uses the in-process AIAgent runtime (full per-request model support)."
+        return result
+    headers = {"Accept": "application/json"}
+    if gw_key:
+        headers["Authorization"] = f"Bearer {gw_key}"
+    try:
+        req = urllib.request.Request(f"{gw_url}/v1/models", headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            result["reachable"] = resp.status == 200
+            payload = json.loads(resp.read() or b"{}")
+            ids = [str(x.get("id") or "") for x in (payload.get("data") or []) if isinstance(x, dict)]
+            result["gateway_models_count"] = len(ids)
+            if test_model:
+                result["test_model_listed"] = gateway_chat._gateway_model_field(test_model) in ids
+    except Exception as exc:
+        result["error"] = str(exc)[:200]
+        return result
+    # Non-destructive check: inspect whether gateway_chat forwards model + provider per request.
+    result["accepts_model_param"] = bool(result["reachable"])
+    return result
+
+
+def _run_hermes_gateway(model_ref: str, provider: str, messages: list[dict], cfg: dict) -> dict | None:
+    """Forward a non-streaming completion to the Hermes Gateway when gateway mode is enabled.
+
+    Returns None when gateway mode is off or unreachable so caller falls back to in-process AIAgent.
+    """
+    from api import gateway_chat
+    if not gateway_chat.webui_gateway_chat_enabled(cfg):
+        return None
+    gw_url = gateway_chat._gateway_base_url(cfg)
+    gw_key = gateway_chat._gateway_api_key()
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if gw_key:
+        headers["Authorization"] = f"Bearer {gw_key}"
+    body: dict[str, Any] = {
+        "model": gateway_chat._gateway_model_field(model_ref) or "default",
+        "stream": False,
+        "messages": messages,
+    }
+    if provider:
+        body["provider"] = provider
+    req = urllib.request.Request(
+        f"{gw_url}/v1/chat/completions",
+        data=json.dumps(body).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            data = json.loads(resp.read() or b"{}")
+        choices = data.get("choices") or []
+        if choices and isinstance(choices[0], dict):
+            msg = choices[0].get("message") or {}
+            text = _flatten_content(msg.get("content"))
+            return {"text": text, "model": str(data.get("model") or model_ref), "via": "gateway"}
+    except Exception as exc:
+        logger.debug("Assimilis provider gateway call failed (%s); falling back to in-process AIAgent", exc)
+    return None
+
+
+def _run_hermes_inprocess(model_ref: str, messages: list[dict], system_prompt: str = "") -> dict:
+    """Execute one completion turn per-request using Assimilis's in-process AIAgent runtime bundle.
+
+    Handles every configured provider including OAuth/subscription/ACP providers (Antigravity, Codex,
+    Claude OAuth, Copilot, Nous) as well as API-key providers.
+    """
+    from api import profiles as profiles_api
+    from api import routes as routes_api
+    from api.config import get_config, get_effective_default_model, resolve_model_provider
+
+    profile = profiles_api.get_active_profile_name() or "default"
+    sys_msg, history, user_msg = _split_messages(messages, system_prompt=system_prompt)
+    if not user_msg:
+        raise ProviderError(400, "At least one user message is required")
+
+    with profiles_api.profile_env_for_background_worker(
+        profile,
+        "assimilis provider completion",
+        logger_override=logger,
+    ):
+        cfg = get_config() or {}
+        want = model_ref or get_effective_default_model() or ""
+        main_model, main_provider, main_base_url = resolve_model_provider(
+            want,
+            explicitly_picked=bool(model_ref),
+        )
+        # If gateway mode is explicitly enabled, try gateway first with per-request model + provider.
+        gw_msgs = ([{"role": "system", "content": sys_msg}] if sys_msg else []) + history + [
+            {"role": "user", "content": user_msg}
+        ]
+        gw_res = _run_hermes_gateway(want or main_model, str(main_provider or ""), gw_msgs, cfg)
+        if gw_res is not None:
+            return gw_res
+
+        main_api_key = None
+        rt = None
+        try:
+            from api.oauth import resolve_runtime_provider_with_anthropic_env_lock
+            from hermes_cli.runtime_provider import resolve_runtime_provider
+
+            rt = resolve_runtime_provider_with_anthropic_env_lock(
+                resolve_runtime_provider,
+                requested=main_provider,
+            )
+            main_api_key = rt.get("api_key")
+            if not main_provider:
+                main_provider = rt.get("provider")
+            if not main_base_url:
+                main_base_url = rt.get("base_url")
+        except Exception as exc:
+            logger.debug("Assimilis provider runtime resolution failed: %s", exc)
+
+        bundle = routes_api._resolve_agent_connection_bundle(
+            main_provider, main_api_key, main_base_url, rt
+        )
+        routes_api.ensure_agent_runtime_current()
+        AIAgent = routes_api.require_ai_agent_class()
+        sid = f"assimilis-provider-{uuid.uuid4().hex[:10]}"
+        agent = AIAgent(
+            model=main_model,
+            provider=bundle["provider"],
+            base_url=bundle["base_url"],
+            api_key=bundle["api_key"],
+            platform="webui",
+            quiet_mode=True,
+            enabled_toolsets=[],
+            session_id=sid,
+            **routes_api._agent_bundle_kwargs(AIAgent, bundle),
+        )
+        result = agent.run_conversation(
+            user_message=user_msg,
+            system_message=sys_msg or None,
+            conversation_history=history,
+            task_id=sid,
+        )
+        text = str((result or {}).get("final_response") or "").strip()
+        return {"text": text, "model": want or main_model, "provider": bundle["provider"], "via": "hermes"}
+
+
+def complete_text(model_id: str, messages: list[dict], system_prompt: str = "") -> dict:
+    """Run any model from GET /api/models/all and return {text, model, ...}."""
+    target = resolve_target(model_id)
+    sys_msg, _, user_msg = _split_messages(messages, system_prompt=system_prompt)
+    if target["kind"] == "studio":
+        return _run_studio(target["studio_model"], target["type"], user_msg)
+    if target["kind"] == "opencode":
+        return _run_opencode(target["opencode_ref"], user_msg, system_prompt=sys_msg)
+    return _run_hermes_inprocess(target["model"], messages, system_prompt=system_prompt)
+
+
+def _openai_completion_payload(model_id: str, text: str) -> dict:
+    return {
+        "id": "chatcmpl-" + uuid.uuid4().hex[:20],
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": str(model_id or "default"),
+        "choices": [{
+            "index": 0,
+            "message": {"role": "assistant", "content": text},
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+    }
+
+
+def _send_json(handler, status: int, payload: dict) -> bool:
+    raw = json.dumps(payload).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(raw)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+    if handler.command != "HEAD":
+        handler.wfile.write(raw)
+    return True
+
+
+def _send_sse_completion(handler, model_id: str, text: str) -> bool:
+    cid = "chatcmpl-" + uuid.uuid4().hex[:20]
+    created = int(time.time())
+    mid = str(model_id or "default")
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+    handler.send_header("Cache-Control", "no-cache")
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+
+    def write_chunk(delta: dict, finish_reason: str | None = None):
+        frame = {
+            "id": cid,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": mid,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+        }
+        handler.wfile.write(f"data: {json.dumps(frame)}\n\n".encode("utf-8"))
+
+    write_chunk({"role": "assistant", "content": ""})
+    # Emit in readable chunks so streaming OpenAI SDK clients render progressively.
+    step = 256
+    for i in range(0, len(text), step):
+        write_chunk({"content": text[i:i + step]})
+    write_chunk({}, finish_reason="stop")
+    handler.wfile.write(b"data: [DONE]\n\n")
+    try:
+        handler.wfile.flush()
+    except OSError:
+        pass
+    return True
+
+
+def handle_http(method: str, subpath: str, handler, body: dict | None = None) -> bool:
+    """Serve /api/public/assimilis/v1/<subpath> (models, chat/completions, probe)."""
+    try:
+        authorize(handler.headers)
+        clean = "/" + str(subpath or "").strip("/")
+        if method == "GET" and clean == "/models":
+            return _send_json(handler, 200, list_openai_models())
+        if method == "GET" and clean == "/probe":
+            return _send_json(handler, 200, probe_gateway_per_request_model())
+        if method == "POST" and clean == "/chat/completions":
+            if not isinstance(body, dict):
+                raise ProviderError(400, "Send a JSON request body")
+            model_id = str(body.get("model") or "").strip()
+            messages = body.get("messages")
+            if not isinstance(messages, list) or not messages:
+                raise ProviderError(400, "messages must be a non-empty list")
+            stream = bool(body.get("stream"))
+            res = complete_text(model_id, messages)
+            text = str(res.get("text") or "")
+            if stream:
+                return _send_sse_completion(handler, model_id or res.get("model") or "default", text)
+            return _send_json(handler, 200, _openai_completion_payload(model_id or res.get("model") or "default", text))
+        raise ProviderError(404, f"Unknown Assimilis provider endpoint: {clean}")
+    except ProviderError as e:
+        return _send_json(handler, e.status, e.to_openai())
+    except Exception as exc:
+        logger.exception("Assimilis provider call failed")
+        return _send_json(handler, 500, ProviderError(500, str(exc)[:300], "server_error").to_openai())

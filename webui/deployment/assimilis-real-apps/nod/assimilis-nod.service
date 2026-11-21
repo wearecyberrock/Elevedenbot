@@ -1,0 +1,17 @@
+[Unit]
+Description=Nod AI assistant workspace (native Node/Vite, no Docker)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-nod
+Group=assimilis-nod
+WorkingDirectory=/opt/assimilis-apps/nod
+EnvironmentFile=/etc/assimilis-apps/nod.env
+ExecStart=/usr/bin/env pnpm exec tsx src/server/index.ts
+Restart=on-failure
+RestartSec=3
+MemoryMax=1G
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

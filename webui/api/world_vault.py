@@ -411,6 +411,14 @@ def handle(body: dict) -> tuple[dict, int]:
             return search(body.get("q"), body.get("limit", MAX_HITS)), 200
         if op == "angel":
             return angel(body.get("action"), body.get("args")), 200
+        if op == "sync_appflowy":
+            if _managed():
+                raise VaultError("AppFlowy sync is available only on the owner's server.")
+            from api import appflowy_vault_sync
+            try:
+                return appflowy_vault_sync.sync_to_vault(token=body.get("token")), 200
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)[:300]}, 502
     except _Conflict as c:
         return {"error": "This note changed since you opened it (Obsidian or another window). Your text is kept; "
                          "the newer copy is shown so you can merge.", "current": c.current}, 409
@@ -420,4 +428,4 @@ def handle(body: dict) -> tuple[dict, int]:
         return {"error": "A note with that name already exists"}, 409
     except VaultError as exc:
         return {"error": str(exc)}, 400
-    return {"error": "Unknown operation; use info, tree, read, write, create, delete, rename, search or angel"}, 400
+    return {"error": "Unknown operation; use info, tree, read, write, create, delete, rename, search, angel or sync_appflowy"}, 400

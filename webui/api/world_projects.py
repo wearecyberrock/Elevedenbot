@@ -682,6 +682,9 @@ def handle(body) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "openproject"})
     try:
         if op == "state":
             return {"ok": True, **state()}, 200
@@ -737,6 +740,10 @@ def handle(body) -> tuple[dict, int]:
                 raw_pkg = body.get("package") if isinstance(body.get("package"), dict) else body
                 extra["package"] = package_save(db, raw_pkg)
                 extra["moved"] = schedule(db, extra["package"]["project"])
+                from api import real_app_bridge
+                m = real_app_bridge.mirror_write("openproject", "create_work_package", {"subject": extra["package"].get("subject") or extra["package"].get("title") or "Task", "description": extra["package"].get("description") or ""})
+                if m.get("synced"):
+                    extra["real_app_sync"] = m
             elif op == "package_delete":
                 package_delete(db, body.get("id"))
             elif op == "link":

@@ -131,6 +131,9 @@ def handle(body, llm=None) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "nod"})
     try:
         if op == "skills":
             return {"source": SOURCE, "skills": skills()}, 200

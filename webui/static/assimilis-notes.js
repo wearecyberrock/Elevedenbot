@@ -5944,6 +5944,18 @@
     saveWorld();
 
     try {
+      const pickedModel = String(tpuModel || aiObj.modelOverride || '');
+      if (pickedModel.startsWith('higgsfield:') || pickedModel.startsWith('ogai:') || pickedModel.startsWith('opencode:')) {
+        const res = await assimilisApi('/api/world/models/complete', { model: pickedModel, prompt: fullOutgoingPrompt });
+        if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
+        assistantMsg.content = String(res.text || '').trim() || '(Empty reply)';
+        assistantMsg.streaming = false;
+        aiObj.busy = false; updateMascotMood();
+        updateAiBrainDom(aiObj);
+        saveWorld();
+        propagateDownstreamFrom(aiObj.id);
+        return;
+      }
       const sid = await ensureAiBrainSession(aiObj);
       const startBody = {
         session_id: sid,
@@ -9408,11 +9420,15 @@
     const order = (t) => { const i = types.findIndex((x) => x.id === t); return i < 0 ? 50 : i; };
     const own = (t) => t === kind || (kind === 'image' && t === 'video') || (kind === 'code' && t === 'text') || (kind === 'text' && t === 'code');
     const list = (data.models || []).map((m) => {
-      const run = m.runs && m.runs[agent];
+      const direct = m.runs && m.runs[agent];
+      const bridged = !direct && m.runs && m.runs.assimilis;
+      const run = direct || bridged || m.key;
+      const src = (m.sources || []).join(', ') + (m.here === false ? ' · not on this server' : '');
+      const via = bridged ? (src ? src + ' · via Assimilis' : 'via Assimilis') : src;
       return {
-        id: run || ('none:' + m.key), label: m.label, group: typeLabel(m.type) + ' · ' + m.provider,
-        rank: (own(m.type) ? 0 : 100) + order(m.type), sources: (m.sources || []).join(', ') + (m.here === false ? ' · not on this server' : ''),
-        disabled: !run, why: run ? '' : sharedModelWhy(agent, m), type: m.type
+        id: run, label: m.label, group: typeLabel(m.type) + ' · ' + m.provider,
+        rank: (own(m.type) ? 0 : 100) + order(m.type), sources: via,
+        disabled: false, why: '', type: m.type
       };
     });
     return Object.assign({ list, typed: true, agent }, base || {});
@@ -11184,12 +11200,25 @@
     const empty = models.length || ogShown.length || !og ? '' : `<div class="studio-picker-empty"><b>No model matches “${escHtml(String(ui.pickq || '').trim())}”</b>
       <span>The ${escHtml(noun.toLowerCase())} catalogs hold ${catalog.length + og.length} models.</span>
       <button class="o-btn" onclick="AssimilisWorld.studioPickSearch('${jsStr(obj.id)}','',true)">Clear search</button></div>`;
-    // Every agent's other models (DAOP2 step 3): listed here too, with where each one runs.
+    // Every agent's other models (owner 2026-11-21): grouped by type and selectable — text/code models answer in text via Assimilis.
+    const typesMeta = (sharedModels && sharedModels.types) || [];
+    const typeLabel = (t) => (typesMeta.find((x) => x.id === t) || {}).label || t;
     const others = sharedModels ? (sharedModels.models || []).filter((m) => m.type !== 'image' && m.type !== 'video'
-      && words.every((w) => `${m.label} ${m.provider} ${m.type}`.toLowerCase().includes(w))) : [];
-    const otherRows = others.length ? `<div class="studio-picker-group">Other types · ${others.length} text, code and voice models from every agent</div>`
-      + others.slice(0, 120).map((m) => `<div class="studio-model-row off" role="option" aria-disabled="true"><span class="studio-model-text"><span class="studio-model-name">${escHtml(m.label)}</span>
-        <span class="studio-model-desc">${escHtml(m.provider + ' · ' + sharedModelWhy('studio', m))}</span></span></div>`).join('') : '';
+      && words.every((w) => `${m.label} ${m.provider} ${m.type} ${typeLabel(m.type)}`.toLowerCase().includes(w))) : [];
+    const otherGroups = new Map();
+    others.forEach((m) => {
+      const t = m.type || 'text';
+      if (!otherGroups.has(t)) otherGroups.set(t, []);
+      otherGroups.get(t).push(m);
+    });
+    const otherRows = [...otherGroups.entries()].map(([t, list]) => {
+      const gHead = `<div class="studio-picker-group">${escHtml(typeLabel(t))} models (${list.length}) · via Assimilis</div>`;
+      return gHead + list.slice(0, 80).map((m) => {
+        const rid = (m.runs && (m.runs.assimilis || m.runs.hermes || (m.runs.opencode ? 'opencode:' + m.runs.opencode : ''))) || m.key;
+        const desc = `${m.provider} · ${(m.sources || []).join(', ')} · answers in text`;
+        return row(rid, m.label, desc, '');
+      }).join('');
+    }).join('');
     return `<div class="studio-picker-group">${escHtml(head)}</div>${empty}${own}${models.map((m) => row(m.id, m.label, O.describeModel(m), studioHere(m.id) ? '' : 'Not on this server')).join('')}
       ${ogHead}${ogShown.map((m) => row('ogai:' + m.id, m.name, [m.provider, m.extra.length ? `${m.extra.length} more settings` : ''].filter(Boolean).join(' · '), ogAway)).join('')}${otherRows}`;
   }
@@ -11294,15 +11323,31 @@
     return studioUis.get(obj.id);
   }
   function studioRatio(a) { const m = /^(\d{1,2}):(\d{1,2})$/.exec(String(a || '')); return m ? `${m[1]} / ${m[2]}` : '1 / 1'; }
+  function studioTextModel(obj) {
+    const id = String((obj && obj.studioModel) || '');
+    if (!id || id.startsWith('ogai:')) return null;
+    if (studioModel(obj, 'image') || studioModel(obj, 'video')) return null;
+    const hit = sharedModels && (sharedModels.models || []).find((m) => {
+      const r = m.runs || {};
+      return r.assimilis === id || r.hermes === id || ('opencode:' + r.opencode) === id || m.key === id;
+    });
+    if (hit) return { id, label: hit.label || id, provider: hit.provider || 'Assimilis', type: hit.type || 'text' };
+    if (id.startsWith('@') || id.startsWith('assimilis:') || id.startsWith('opencode:')) {
+      return { id, label: id.replace(/^@[^:]+:/, '').replace(/^assimilis:[^:]+:/, '').replace(/^opencode:/, ''), provider: 'Assimilis', type: 'text' };
+    }
+    return null;
+  }
   function studioShown(obj) {
     const scope = studioUi(obj).scope;
-    return studioRuns.filter((r) => !studioHidden.has(r.id) && (scope === 'all' || (scope === 'fav' ? r.fav : scope === 'failed' ? !r.url : r.kind === scope && r.url)));
+    return studioRuns.filter((r) => !studioHidden.has(r.id) && (scope === 'all' || (scope === 'fav' ? r.fav : scope === 'failed' ? (!r.url && !r.text) : r.kind === scope && (r.url || r.text))));
   }
   function studioRedraw() { state.objects.filter((o) => o.pluginId === 'open-higgsfield' || o.pluginId === 'open-generative-ai').forEach((o) => refreshObjectBody(o.id)); }
   function studioRunHtml(obj, r) {
     const ui = studioUi(obj), ratio = studioRatio(r.aspect);
     const src = r.url ? resolveMediaUrl(r.url) : '';
-    const media = !r.url
+    const media = r.kind === 'text' && r.text
+      ? `<div class="studio-text-answer" style="aspect-ratio:${ratio};padding:12px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:12px;line-height:1.45;white-space:pre-wrap"><b>${escHtml(r.label || r.model || 'Text answer')}</b>\n${escHtml(r.text.slice(0, 600))}</div>`
+      : !r.url
       ? `<div class="studio-fail" style="aspect-ratio:${ratio}"><b>${r.status === 'refused' ? 'Refused' : r.status === 'canceled' ? 'Canceled' : 'Failed'}</b><span>${escHtml(r.error || 'No reason was given')}</span></div>`
       : r.kind === 'video'
         ? `<video src="${escHtml(src)}" muted playsinline preload="metadata" style="aspect-ratio:${ratio}"></video>`
@@ -11329,13 +11374,15 @@
     const ui = studioUi(obj), r = studioRuns.find((x) => x.id === ui.view);
     if (!r) return '';
     const src = r.url ? resolveMediaUrl(r.url) : '';
-    const media = !r.url ? `<div class="studio-fail"><b>Failed</b><span>${escHtml(r.error || '')}</span></div>`
+    const media = r.kind === 'text' && r.text
+      ? `<div class="studio-text-answer" style="padding:20px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:14px;line-height:1.55;white-space:pre-wrap;width:100%;height:100%">${escHtml(r.text)}</div>`
+      : !r.url ? `<div class="studio-fail"><b>Failed</b><span>${escHtml(r.error || '')}</span></div>`
       : r.kind === 'video' ? `<video src="${escHtml(src)}" controls playsinline></video>` : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}">`;
     const facts = [['Model', r.label ? `${r.label}${r.model ? ' (' + r.model + ')' : ''}` : r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
       ['Made', r.at ? new Date(r.at * 1000).toLocaleString() : ''], ['Took', r.ms ? Math.round(r.ms / 1000) + ' s' : '']].filter(([, v]) => v);
     return `<div class="studio-view" role="dialog" aria-label="The run" tabindex="-1" id="studio-view-${escHtml(obj.id)}" onkeydown="if(event.key==='Escape'){event.stopPropagation();AssimilisWorld.studioView('${jsStr(obj.id)}','')}">
       <div class="studio-view-media">${media}</div>
-      <div class="studio-view-side"><div class="book-row"><b class="ws-grow">${r.kind === 'video' ? 'Video' : 'Image'}</b><button class="o-btn" aria-label="Close" onclick="AssimilisWorld.studioView('${jsStr(obj.id)}','')">×</button></div>
+      <div class="studio-view-side"><div class="book-row"><b class="ws-grow">${r.kind === 'text' ? 'Text answer' : r.kind === 'video' ? 'Video' : 'Image'}</b><button class="o-btn" aria-label="Close" onclick="AssimilisWorld.studioView('${jsStr(obj.id)}','')">×</button></div>
         <div class="studio-view-prompt">${escHtml(r.prompt)}</div>
         <button class="o-btn" onclick="AssimilisWorld.studioCopy('${jsStr(obj.id)}','${jsStr(r.id)}')">Copy the prompt</button>
         <dl class="studio-facts">${facts.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(String(v))}</dd>`).join('')}</dl>
@@ -11348,15 +11395,16 @@
   function studioHtml(obj, spec, full) {
     const kind = obj.studioKind === 'video' ? 'video' : 'image';
     const st = studioState;
-    const model = studioModel(obj, kind), O = studioOhf(), om = studioOgaiModel(obj, kind);
+    const model = studioModel(obj, kind), O = studioOhf(), om = studioOgaiModel(obj, kind), tm = studioTextModel(obj);
     const ogWait = String(obj.studioModel || '').startsWith('ogai:') && !om;
-    const can = !st ? null : ogWait ? false : om ? studioOgaiReadyHere() : model ? studioHere(model.id) : !!st[kind];
+    const can = tm ? true : !st ? null : ogWait ? false : om ? studioOgaiReadyHere() : model ? studioHere(model.id) : !!st[kind];
     const aspects = STUDIO_ASPECTS[kind];
     const aspect = aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0];
     const busy = studioBusy.has(obj.id);
     const ui = studioUi(obj);
     const shown = studioShown(obj), runs = shown.slice(0, full ? 700 : 6);
-    const note = can === null ? 'Checking what this server can make…'
+    const note = tm ? `${tm.label} (${tm.provider}), routed via Assimilis — answers in text right here in the studio.`
+      : can === null ? 'Checking what this server can make…'
       : ogWait ? (studioOgai ? "That model isn't in Open Generative AI's catalog now. Pick another." : "Loading Open Generative AI's models…")
       : om ? (can ? `${om.name} (${om.provider}), through Open Generative AI's own MuAPI client with the owner's key. Each ${kind} costs what MuAPI charges for it.`
         : `${om.name} runs on MuAPI. ${(st.ogai && st.ogai.why) || 'This server has no MuAPI key.'}`)
@@ -11369,15 +11417,15 @@
     return `<div class="studio${full ? ' studio-full' : ''}">
       <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to make">${['image', 'video'].map((k) =>
         `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.studioKind('${jsStr(obj.id)}','${jsStr(k)}')">${k === 'image' ? 'Image' : 'Video'}</button>`).join('')}</span>
-        ${O ? `<button class="o-btn studio-model-btn" aria-haspopup="dialog" aria-expanded="${!!ui.picker}" title="Model" onclick="AssimilisWorld.studioPicker('${jsStr(obj.id)}')">${escHtml(om ? om.name : model ? model.label : "This server's model")} ▾</button>` : ''}
-        ${om ? studioOgaiSettingsHtml(obj, om) : ogWait ? '' : model ? studioSettingsHtml(obj, model) : `<select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select>`}
-        ${kind === 'video' && !model && !om && !ogWait ? `<select class="ppu-select" aria-label="Resolution" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioRes',this.value)">${opt(STUDIO_RES, obj.studioRes || '720p')}</select>
+        ${O ? `<button class="o-btn studio-model-btn" aria-haspopup="dialog" aria-expanded="${!!ui.picker}" title="Model" onclick="AssimilisWorld.studioPicker('${jsStr(obj.id)}')">${escHtml(tm ? tm.label : om ? om.name : model ? model.label : "This server's model")} ▾</button>` : ''}
+        ${tm ? '' : om ? studioOgaiSettingsHtml(obj, om) : ogWait ? '' : model ? studioSettingsHtml(obj, model) : `<select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select>`}
+        ${kind === 'video' && !tm && !model && !om && !ogWait ? `<select class="ppu-select" aria-label="Resolution" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioRes',this.value)">${opt(STUDIO_RES, obj.studioRes || '720p')}</select>
           <select class="ppu-select" aria-label="Seconds" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioDur',this.value)">${STUDIO_DUR.map((d) => `<option value="${d}"${d === (obj.studioDur || 5) ? ' selected' : ''}>${d} s</option>`).join('')}</select>` : ''}
-        <select class="ppu-select" aria-label="How many" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioCount',this.value)">${[1, 2, 3, 4].map((n) => `<option value="${n}"${n === (obj.studioCount || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select></div>
+        ${tm ? '' : `<select class="ppu-select" aria-label="How many" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioCount',this.value)">${[1, 2, 3, 4].map((n) => `<option value="${n}"${n === (obj.studioCount || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select>`}</div>
       ${studioPickerHtml(obj, kind)}
       ${om ? studioOgaiMoreHtml(obj, om) : ''}
-      <textarea class="o-input studio-prompt" id="studio-prompt-${obj.id}" rows="${full ? 4 : 3}" maxlength="2000" placeholder="${escHtml(O ? O.PROMPT_PLACEHOLDERS[kind] : `Describe the ${kind} to make`)}" oninput="AssimilisWorld.studioPrompt('${jsStr(obj.id)}',this.value)">${escHtml(obj.studioPrompt || '')}</textarea>
-      <div class="studio-go"><button class="o-btn go" ${busy || !can ? 'disabled' : ''} onclick="AssimilisWorld.studioMake('${jsStr(obj.id)}')">${busy ? 'Starting…' : `Make the ${kind}`}</button>
+      <textarea class="o-input studio-prompt" id="studio-prompt-${obj.id}" rows="${full ? 4 : 3}" maxlength="2000" placeholder="${escHtml(tm ? `Ask ${tm.label} anything…` : O ? O.PROMPT_PLACEHOLDERS[kind] : `Describe the ${kind} to make`)}" oninput="AssimilisWorld.studioPrompt('${jsStr(obj.id)}',this.value)">${escHtml(obj.studioPrompt || '')}</textarea>
+      <div class="studio-go"><button class="o-btn go" ${busy || !can ? 'disabled' : ''} onclick="AssimilisWorld.studioMake('${jsStr(obj.id)}')">${busy ? 'Starting…' : tm ? 'Ask model' : `Make the ${kind}`}</button>
         <span class="o-muted studio-note">${escHtml(note)}</span></div>
       ${obj.studioError ? `<div class="plug-err">${escHtml(obj.studioError)}</div>` : ''}
       <div class="book-row studio-scopes"><span class="proj-views" role="tablist" aria-label="Gallery">${STUDIO_SCOPES.map(([k, l]) => `<button class="o-btn${k === ui.scope ? ' on' : ''}" role="tab" aria-selected="${k === ui.scope}" onclick="AssimilisWorld.studioScope('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(l)}</button>`).join('')}</span>
@@ -11406,7 +11454,7 @@
         const x = studioJobs.get(j.id); if (!x) continue;
         if (['queued', 'running'].includes(j.status) && Date.now() / 1000 - x.job.started < 600) { x.job = { ...x.job, ...j }; continue; }
         studioJobs.delete(j.id); finished = true;
-        if (j.status === 'done') { const o = getObject(x.objId); if (o && j.run) { o.plugOutput = j.run.url; saveWorld(); } }
+        if (j.status === 'done') { const o = getObject(x.objId); if (o && j.run) { o.plugOutput = j.run.url || j.run.text || ''; saveWorld(); } }
         else if (['timeout', 'lost'].includes(j.status)) toast(j.error || 'That run took too long');
       }
       if (finished) await studioLoad(true);
@@ -11436,7 +11484,12 @@
     if (!obj || studioBusy.has(obj.id)) return;
     const kind = obj.studioKind === 'video' ? 'video' : 'image';
     const prompt = String(obj.studioPrompt || getPortInputData(obj.id, 'in') || '').trim();
-    if (!prompt) { toast(`Describe the ${kind} first`); return; }
+    const tm = studioTextModel(obj);
+    if (!prompt) { toast(tm ? 'Write a prompt first' : `Describe the ${kind} first`); return; }
+    if (tm) {
+      if (await studioStart(obj, { kind: 'text', prompt, model: tm.id, label: tm.label, count: 1 })) saveWorld();
+      return;
+    }
     const aspects = STUDIO_ASPECTS[kind], model = studioModel(obj, kind), om = studioOgaiModel(obj, kind);
     const body = om ? { kind, prompt, model: 'ogai:' + om.id, settings: studioOgaiValues(obj, om), count: obj.studioCount || 1 } : model ? { kind, prompt, model: model.id, settings: studioValues(obj, model), count: obj.studioCount || 1 }
       : { kind, prompt, aspect: aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0], count: obj.studioCount || 1 };
@@ -11499,6 +11552,8 @@
   }
   function seoLib() { return window.OpenSEO || {}; }
   function seoFullGuiUrl(objId) {
+    const real = realAppFor('open-seo');
+    if (real) return real;
     const base = typeof apiRoot === 'function' ? apiRoot() : '/';
     return base + 'openseo?obj=' + encodeURIComponent(objId || '');
   }
@@ -11908,7 +11963,7 @@
           <button type="button" class="o-btn" onclick="AssimilisWorld.seoToggleEmbed('${jsStr(obj.id)}')">Built-in version</button>
           <a class="o-btn go" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
         </div>
-        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="OpenSEO" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe>
+        <iframe class="app-frame" src="${escHtml(realAppFor('open-seo') ? fullHref : withQuery(fullHref, 'embed=1'))}" title="OpenSEO" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe>
       </div>`;
     }
     const lib = seoLib();
@@ -15924,6 +15979,8 @@
     return btsUis.get(objId);
   }
   function btsFullGuiUrl(objId) {
+    const real = realAppFor('book-to-skill');
+    if (real) return real;
     const base = typeof apiRoot === 'function' ? apiRoot() : '/';
     return base + 'book-to-skill' + (objId ? '?obj=' + encodeURIComponent(objId) : '');
   }
@@ -15978,7 +16035,7 @@
             <a class="bts-btn bts-btn--sm" href="${escHtml(fullHref)}" target="_blank" rel="noopener noreferrer">Full GUI ↗</a>
           </div>
         </div>
-        <iframe class="app-frame" src="${escHtml(fullHref + '&embed=1')}" title="book-to-skill" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
+        <iframe class="app-frame" src="${escHtml(realAppFor('book-to-skill') ? fullHref : withQuery(fullHref, 'embed=1'))}" title="book-to-skill" referrerpolicy="same-origin" allow="clipboard-write; fullscreen" style="min-height:${full ? '76vh' : '500px'}"></iframe>
       </div>`;
     }
     if (!btsSnap) return `<div class="bts-app" data-theme="${effTheme}"><div class="bts-body"><div class="bts-muted">Loading book-to-skill engine…</div></div></div>`;
@@ -16098,15 +16155,18 @@
     const own = (native && native.own ? native.own(obj, spec) : '') || (spec.connect && 'real_app' in spec.connect ? realAppFor(spec.id) : '');
     if (own && obj.id === maximizedObjId && obj.plugOwn !== false) return plugOwnHtml(obj, spec, own);
     const isMax = obj.id === maximizedObjId;
+    const desktopUri = (spec.connect && spec.connect.desktop_uri) || '';
+    const desktopName = (spec.connect && spec.connect.desktop_app) || spec.software;
+    const desktopBtn = desktopUri ? `<button type="button" class="o-btn go" data-desktop-launch="${escHtml(spec.id)}" title="Open ${escHtml(desktopName)} on this PC" onclick="AssimilisWorld.openDesktopApp('${jsStr(spec.id)}')">${svgIcon('right', 13)}Open ${escHtml(desktopName)} on this PC</button>` : '';
     const ownBtn = own ? `<button class="o-btn${isMax ? ' go' : ''}" title="${escHtml(spec.software)}'s own screen" onclick="AssimilisWorld.plugOwn('${jsStr(obj.id)}',true)">${svgIcon('expand', 13)}Open</button>` : '';
     const fullBtn = isMax ? '' : `<button type="button" class="o-btn go" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Full view</button>`;
-    if (native) return `<div class="plug-native">${isMax && !own ? '' : `<div class="plug-native-head">${PLUG_MARK}<span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span><span class="aw-spacer"></span>${ownBtn}${fullBtn}</div>`}${native.html(obj, spec, isMax)}</div>`;
+    if (native) return `<div class="plug-native">${isMax && !own && !desktopBtn ? '' : `<div class="plug-native-head">${PLUG_MARK}<span class="o-muted">${escHtml(spec.tagline)}${spec.replaces ? ` · replaces ${escHtml(spec.replaces)}` : ''}</span><span class="aw-spacer"></span>${desktopBtn}${ownBtn}${fullBtn}</div>`}${native.html(obj, spec, isMax)}</div>`;
     const gui = plugGuiUrl(spec);
     if (isMax && gui) {
       // Full view: the plugin's own GUI. It loads only while open, never on the canvas. Through the gate it shares this
       // site's address, so it never gets allow-same-origin (the gate also sends a sandbox header of its own).
       const sandbox = 'allow-scripts ' + (gui.startsWith(PLUG_GATE) ? '' : 'allow-same-origin ') + 'allow-forms allow-popups allow-downloads allow-modals';
-      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
+      return `<div class="plug-full"><div class="plug-full-bar">${PLUG_MARK}<b>${escHtml(spec.name)}</b><span class="o-muted">${escHtml(gui)}</span><span class="aw-spacer"></span>${desktopBtn}<a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
         <iframe class="app-frame" src="${escHtml(gui)}" title="${escHtml(spec.name)}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen; microphone; camera" sandbox="${sandbox}"></iframe>
         <div class="o-muted plug-frame-note">Blank? The plugin does not allow being shown inside another page: use Own window.</div></div>`;
     }
@@ -16128,6 +16188,7 @@
       ${owner && allow ? (spec.owner_only ? '<div class="plug-who">Who may use it: only you, and only against systems you run.</div>'
         : `<div class="plug-who">Who may use it: ${PLUG_TIERS.map((t) => `<label><input type="checkbox" ${allow.includes(t) ? 'checked' : ''} onchange="AssimilisWorld.pluginAllow('${jsStr(obj.id)}','${jsStr(t)}',this.checked)">${t}</label>`).join('')}</div>`) : ''}
       <div class="app-actions">
+        ${desktopBtn}
         ${gui ? `<button class="o-btn go" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Full view</button><a class="o-btn" href="${escHtml(gui)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a>` : ''}
         ${checkable ? `<button class="o-btn" onclick="AssimilisWorld.pluginCheck('${jsStr(obj.id)}')">${svgIcon('redo', 13)}Check now</button>` : ''}
       </div></div>`;
@@ -31846,6 +31907,31 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       saveWorld();
       if (on && maximizedObjId !== objId) AssimilisWorld.toggleMaximize(objId); else refreshObjectBody(objId);
     },
+    // Launch a desktop-only real app (OpenWhispr, Cap) on the user's own PC.
+    openDesktopApp(pluginId) {
+      const spec = plugSpec(pluginId);
+      const uri = String((spec && spec.connect && spec.connect.desktop_uri) || '').trim();
+      const name = (spec && spec.connect && spec.connect.desktop_app) || (spec && spec.software) || pluginId;
+      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(uri) || /^javascript:/i.test(uri)) {
+        toast(`No desktop launch address configured for ${name}.`);
+        return false;
+      }
+      if (window.assimilisDesktop && typeof window.assimilisDesktop.launchApp === 'function') {
+        try {
+          window.assimilisDesktop.launchApp(pluginId, uri);
+          toast(`Opening ${name} on this PC…`);
+          return true;
+        } catch (_) {}
+      }
+      const a = document.createElement('a');
+      a.href = uri;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      try { a.click(); } finally { a.remove(); }
+      toast(`Opening ${name} (${uri}) on this PC. If it is not installed yet, get it from ${spec.repo || 'the project page'}.`);
+      return true;
+    },
     pluginCheck(objId) { const o = getObject(objId); if (o) pluginRefresh(o, true); },
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
     // The studio (Open Higgsfield · assimilated)
@@ -31872,14 +31958,22 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     studioPick(objId, modelId) {
       const o = getObject(objId), O = studioOhf(); if (!o) return;
-      if (String(modelId || '').startsWith('ogai:')) {
-        const om = studioOgaiModel({ studioModel: modelId }); if (!om) return;
-        o.studioModel = modelId; o.studioKind = om.kind; o.studioError = '';
+      const mid = String(modelId || '');
+      if (mid.startsWith('ogai:')) {
+        const om = studioOgaiModel({ studioModel: mid }); if (!om) return;
+        o.studioModel = mid; o.studioKind = om.kind; o.studioError = '';
         const ui = studioUi(o); ui.picker = false; ui.pickq = '';
         refreshObjectBody(objId); saveWorld(); return;
       }
-      const m = modelId && O ? O.MODELS.find((x) => x.id === modelId) : null;
-      if (modelId && !m) return;
+      const m = mid && O ? O.MODELS.find((x) => x.id === mid) : null;
+      if (mid && !m) {
+        const tm = studioTextModel({ studioModel: mid });
+        if (!tm) return;
+        o.studioModel = mid;
+        o.studioError = '';
+        const ui = studioUi(o); ui.picker = false; ui.pickq = '';
+        refreshObjectBody(objId); saveWorld(); return;
+      }
       o.studioModel = m ? m.id : '';
       if (m) o.studioKind = m.surface;
       o.studioError = '';

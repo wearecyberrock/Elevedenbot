@@ -119,6 +119,12 @@ def handle(body) -> tuple[dict, int]:
     if not isinstance(body, dict):
         return {"error": "Send JSON"}, 400
     op = body.get("op")
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "blender_mcp"})
+    if op == "command":
+        from api import real_app_bridge
+        return real_app_bridge.handle_http("control", {"app": "blender_mcp", "action": "command", "params": body})
     try:
         if op == "status":
             return status(), 200

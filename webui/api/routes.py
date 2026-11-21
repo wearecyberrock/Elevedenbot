@@ -15512,8 +15512,25 @@ _OPENCODE_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])
 
 
 # The real apps that live on their own port of this host (owner, 2026-11-21: "use the actual GUI"; no Docker):
-# deployment/assimilis-code (8443) and deployment/assimilis-real-apps (8444-8446). OpenProject is on the main site.
-REAL_APP_PORTS = {"opencode": 8443, "frappe": 8444, "chatwoot": 8445, "superset": 8446, "appflowy": 8447}
+# deployment/assimilis-code (8443) and deployment/assimilis-real-apps (8444-8458). OpenProject is on the main site.
+REAL_APP_PORTS = {
+    "opencode": 8443,
+    "frappe": 8444,
+    "chatwoot": 8445,
+    "superset": 8446,
+    "appflowy": 8447,
+    "openseo": 8448,
+    "open_notebook": 8449,
+    "omniroute": 8450,
+    "nod": 8451,
+    "parallax": 8452,
+    "open_generative_ai": 8453,
+    "calcom": 8454,
+    "voicestudio": 8455,
+    "blender_mcp": 8456,
+    "astryx": 8457,
+    "book_to_skill": 8458,
+}
 
 
 def _real_app_url(handler, app: str) -> str:
@@ -15532,7 +15549,25 @@ def _real_app_urls(handler) -> dict:
 
 
 # Where each real app answers on this machine (its own front door: a socket that starts it on demand, or its server).
-REAL_APP_LOCAL = {"opencode": 7458, "frappe": 8000, "chatwoot": 3000, "superset": 7470, "openproject": 6000, "appflowy": 7492}
+REAL_APP_LOCAL = {
+    "opencode": 7458,
+    "frappe": 8000,
+    "chatwoot": 3000,
+    "superset": 7470,
+    "openproject": 6000,
+    "appflowy": 7492,
+    "openseo": 7500,
+    "open_notebook": 7502,
+    "omniroute": 7504,
+    "nod": 7505,
+    "parallax": 7506,
+    "open_generative_ai": 7507,
+    "calcom": 7508,
+    "voicestudio": 7509,
+    "blender_mcp": 7511,
+    "astryx": 7512,
+    "book_to_skill": 7513,
+}
 
 
 def _real_app_up(app: str) -> bool:
@@ -15547,7 +15582,7 @@ def _real_app_up(app: str) -> bool:
             pass
     except OSError:
         return False
-    # For apps served on their own nginx TLS port (8443-8446), verify that port is also listening so an unrelated
+    # For apps served on their own nginx TLS port (8443-8458), verify that port is also listening so an unrelated
     # local service (e.g. another app on :3000 when Chatwoot :8445 is not installed) never produces a broken tab.
     pub_port = REAL_APP_PORTS.get(app)
     if pub_port and not os.getenv(f"ASSIMILIS_{app.upper()}_FULL_URL", "").strip():
@@ -16494,6 +16529,10 @@ def handle_get(handler, parsed) -> bool:
         from api.open_higgsfield import platform as ohf_platform
         payload, status = ohf_platform.handle("GET", parsed.path[len("/api/public/higgsfield"):], handler.headers)
         return j(handler, payload, status=status)
+    if parsed.path.startswith("/api/public/assimilis/v1/"):
+        # Loopback-only OpenAI-compatible Assimilis provider (api/assimilis_provider.py; server-local key).
+        from api import assimilis_provider
+        return assimilis_provider.handle_http("GET", parsed.path[len("/api/public/assimilis/v1"):], handler)
     if parsed.path == "/api/public/speech/v1/audio/voices":
         # The voices a speech key may use (webui/api/world_speech_api.py).
         from api import world_speech_api
@@ -17259,12 +17298,26 @@ def handle_get(handler, parsed) -> bool:
         # Which real apps (their actual GUI) are installed and answering, and where (Actual GUI rule, 2026-11-21).
         return j(handler, {"apps": _real_apps_status(handler)})
 
+    if parsed.path == "/api/world/bridge/status":
+        # Unified Backend Control Bridge status across all real apps (health, provider wiring, auto-auth readiness).
+        from api import real_app_bridge
+
+        app_q = parse_qs(parsed.query or "").get("app", [""])[0]
+        payload, status = real_app_bridge.handle_http("status", {"app": app_q} if app_q else {})
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/models/all":
         # One model list for every agent, grouped by type (DAOP2 step 3): api/model_catalog.py.
         from api import model_catalog
 
         force = parse_qs(parsed.query or "").get("refresh", [""])[0] == "1"
         return j(handler, model_catalog.catalog(force=force))
+
+    if parsed.path == "/api/models/gateway-probe":
+        from api import assimilis_provider
+
+        test_model = parse_qs(parsed.query or "").get("model", [""])[0] or None
+        return j(handler, assimilis_provider.probe_gateway_per_request_model(test_model=test_model))
 
     if parsed.path == "/api/models":
         # Profile-scoping for non-default profiles (#3957) is handled INSIDE
@@ -18712,6 +18765,21 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"detail": "Not JSON"}, status=400)
         payload, status = ohf_platform.handle("POST", parsed.path[len("/api/public/higgsfield"):], handler.headers, sent)
         return j(handler, payload, status=status)
+    if parsed.path.startswith("/api/public/assimilis/v1/"):
+        # Loopback-only OpenAI-compatible Assimilis provider (api/assimilis_provider.py; server-local key).
+        from api import assimilis_provider
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > assimilis_provider.MAX_BODY:
+            handler.close_connection = True
+            return j(handler, assimilis_provider.ProviderError(413, "Request body too large").to_openai(), status=413)
+        try:
+            sent = json.loads(handler.rfile.read(n) or b"{}") if n > 0 else {}
+        except ValueError:
+            return j(handler, assimilis_provider.ProviderError(400, "Invalid JSON body").to_openai(), status=400)
+        return assimilis_provider.handle_http("POST", parsed.path[len("/api/public/assimilis/v1"):], handler, sent)
     # Someone books a time, or cancels or moves their booking (public, token only, rate limited by nginx).
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
@@ -19169,6 +19237,18 @@ def handle_post(handler, parsed) -> bool:
         from api import world_records
 
         payload, status = world_records.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path in ("/api/world/bridge/control", "/api/world/bridge/sync", "/api/world/bridge/provider-sync"):
+        # Unified Backend Control Bridge: drive live real apps, sync Vault snapshots, and sync shared AI provider env.
+        from api import real_app_bridge
+
+        bridge_op = {
+            "/api/world/bridge/control": "control",
+            "/api/world/bridge/sync": "sync",
+            "/api/world/bridge/provider-sync": "provider_sync",
+        }[parsed.path]
+        payload, status = real_app_bridge.handle_http(bridge_op, body)
         return j(handler, payload, status=status)
 
     if parsed.path in ("/api/asci/run", "/api/mcp/execute", "/api/http/proxy"):
@@ -21118,6 +21198,24 @@ def handle_post(handler, parsed) -> bool:
         # The AI inspects Pine Script plot history and pattern stats; it never decides trades.
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.ai_analyze_history(lambda system, user: _llm_update_summary(system, user), body))
+
+    if parsed.path == "/api/world/models/complete":
+        # Run any model from GET /api/models/all (including studio image/video or OpenCode-only models) via Assimilis.
+        from api import assimilis_provider
+        model_id = str(body.get("model") or "").strip()
+        messages = body.get("messages")
+        if not isinstance(messages, list) or not messages:
+            prompt = str(body.get("prompt") or body.get("message") or "").strip()
+            if not prompt:
+                return bad(handler, "A prompt or messages list is required", 400)
+            messages = [{"role": "user", "content": prompt}]
+        try:
+            res = assimilis_provider.complete_text(model_id, messages, system_prompt=str(body.get("system") or ""))
+            return j(handler, {"ok": True, **res})
+        except assimilis_provider.ProviderError as exc:
+            return j(handler, {"ok": False, "error": exc.message}, status=exc.status)
+        except Exception as exc:
+            return j(handler, {"ok": False, "error": str(exc)[:300]}, status=500)
 
     if parsed.path == "/api/opencode/share-keys":
         # Assimilis Code: hand OpenCode the provider keys Assimilis already has (server to server).

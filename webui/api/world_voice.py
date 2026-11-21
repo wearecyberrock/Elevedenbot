@@ -1226,6 +1226,9 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
         return {"error": "Send JSON"}, 400
     _hooks.update(speak=speak, stt=stt, llm=llm)
     op = body.get("op")
+    if op in ("bridge_status", "bridge_sync", "bridge_control"):
+        from api import real_app_bridge
+        return real_app_bridge.handle_http(op.split("_", 1)[1], {**body, "app": "voicestudio"})
     try:
         if op == "state":
             return state(), 200

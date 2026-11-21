@@ -1,0 +1,14 @@
+[Unit]
+Description=Astryx on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-astryx.service
+After=assimilis-astryx.service
+Requires=assimilis-astryx.socket
+After=assimilis-astryx.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7532
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

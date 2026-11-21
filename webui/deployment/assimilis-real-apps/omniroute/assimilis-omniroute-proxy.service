@@ -1,0 +1,14 @@
+[Unit]
+Description=OmniRoute on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-omniroute.service
+After=assimilis-omniroute.service
+Requires=assimilis-omniroute.socket
+After=assimilis-omniroute.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7524
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

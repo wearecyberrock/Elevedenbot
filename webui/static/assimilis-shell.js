@@ -67,9 +67,9 @@
     { id: 'hrms',       label: 'HRMS',         icon: 'people', full: real('frappe', '/app/hr'), builtInPage: 'hrms', realApp: 'frappe' },
     { id: 'appflowy',   label: 'AppFlowy',     icon: 'list',   full: real('appflowy', '/app'), realApp: 'appflowy' },
     { id: 'projects',   label: 'OpenProject',  icon: 'list',   full: ['/openproject/'], builtInPage: 'projects', realApp: 'openproject' },
-    { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: [ROOT + 'openseo'] },
+    { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: real('openseo', '/'), builtInPage: 'openseo', realApp: 'openseo' },
     { id: 'quantgent',  label: 'Quantgent',    icon: 'trend',  full: ['/assimilis/quantgent/'], builtIn: 'quantgent' },
-    { id: 'booktoskill', label: 'book-to-skill', icon: 'book', full: [ROOT + 'book-to-skill'] }
+    { id: 'booktoskill', label: 'book-to-skill', icon: 'book', full: real('book_to_skill', '/'), builtInPage: 'book-to-skill', realApp: 'book_to_skill' }
   ];
   const byId = Object.fromEntries(TABS.filter((t) => t.id).map((t) => [t.id, t]));
   const TAB_KEY = 'assimilis_shell_tab';
@@ -240,24 +240,36 @@
   const drop = document.createElement('div');
   drop.className = 'as-drop';
   drop.id = 'asDrop';
+  document.documentElement.classList.add('as-drop-always');
   drop.innerHTML = `<button type="button" class="as-drop-handle" id="asDropHandle" aria-haspopup="menu" aria-expanded="false" title="Assimilis tabs">
-      <img src="favicon.svg" width="14" height="14" alt=""><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <img src="favicon.svg" width="14" height="14" alt=""><span class="as-drop-label" id="asDropLabel">Canvas</span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="as-drop-menu" id="asDropMenu" role="menu" hidden></div>`;
   document.body.appendChild(drop);
   const dropMenu = drop.querySelector('#asDropMenu');
   const dropHandle = drop.querySelector('#asDropHandle');
+  const dropLabel = drop.querySelector('#asDropLabel');
   const readPin = () => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch (_) { return false; } };
   const writePin = (on) => { try { localStorage.setItem(PIN_KEY, on ? '1' : '0'); } catch (_) {} };
   const PIN_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></svg>';
   function renderDrop() {
     const st = expanded.get(current) || {};
+    const isExp = Boolean(st.on);
     const pinned = readPin();
-    dropMenu.innerHTML = TABS.map((t) => t.sep ? '<div class="as-drop-sep" role="separator"></div>'
-      : `<button type="button" role="menuitemradio" aria-checked="${t.id === current}" class="as-drop-item${t.id === current ? ' on' : ''}" data-tab="${t.id}">${icon(t.icon)}<span>${t.label}</span></button>`).join('')
+    dropMenu.innerHTML = TABS.map((t) => {
+      if (t.sep) return '<div class="as-drop-sep" role="separator"></div>';
+      const tabBtn = document.getElementById('as-tab-' + t.id);
+      const cls = (t.id === current ? ' on' : '')
+        + (tabBtn && tabBtn.classList.contains('is-working') ? ' is-working' : '')
+        + (tabBtn && tabBtn.classList.contains('needs-you') ? ' needs-you' : '');
+      return `<button type="button" role="menuitemradio" aria-checked="${t.id === current}" class="as-drop-item${cls}" data-tab="${t.id}">${icon(t.icon)}<span>${t.label}</span></button>`;
+    }).join('')
       + `<div class="as-drop-foot">
-          <button type="button" class="as-drop-act${pinned ? ' on' : ''}" data-act="pin" aria-pressed="${pinned}" title="Keep this menu open while expanded">${PIN_SVG}<span>${pinned ? 'Pinned' : 'Pin'}</span></button>
+          <button type="button" class="as-drop-act${pinned ? ' on' : ''}" data-act="pin" aria-pressed="${pinned}" title="Keep this menu open">${PIN_SVG}<span>${pinned ? 'Pinned' : 'Pin'}</span></button>
           <button type="button" class="as-drop-act" data-act="palette" title="Quick switch (Ctrl+K)"><span>Search</span><kbd class="as-kbd">⌘K</kbd></button>
-          ${st.canLeave ? '<button type="button" class="as-drop-act" data-act="leave" title="Back to the normal view (the bar comes back)"><span>Leave full view</span><kbd class="as-kbd">Esc</kbd></button>' : ''}
+          <button type="button" class="as-drop-act" data-act="theme" title="Toggle dark / light theme"><span>${currentTheme() === 'dark' ? 'Light' : 'Dark'}</span></button>
+          <button type="button" class="as-drop-act" data-act="reload" title="Reload active tab"><span>Reload</span></button>
+          <button type="button" class="as-drop-act" data-act="pop" title="Open this tab in its own window"><span>↗</span></button>
+          ${isExp && st.canLeave ? '<button type="button" class="as-drop-act" data-act="leave" title="Back to the normal view"><span>Leave full view</span><kbd class="as-kbd">Esc</kbd></button>' : ''}
         </div>`;
   }
   function setDrop(open) {
@@ -268,8 +280,14 @@
   }
   function applyExpand() {
     const on = Boolean((expanded.get(current) || {}).on);
+    const canvasDrop = current === 'canvas';
+    const curTab = byId[current];
+    if (dropLabel) dropLabel.textContent = curTab ? curTab.label : 'Assimilis';
+    document.documentElement.classList.add('as-drop-always');
     document.documentElement.classList.toggle('as-expanded', on);
+    document.documentElement.classList.toggle('as-canvas-drop', canvasDrop);
     setDrop(on && readPin());
+    if (!on && readPin()) setDrop(true);
   }
   dropHandle.addEventListener('click', () => setDrop(dropMenu.hidden));
   dropMenu.addEventListener('click', (e) => {
@@ -279,6 +297,9 @@
     if (!act) return;
     if (act.dataset.act === 'pin') { writePin(!readPin()); renderDrop(); }
     if (act.dataset.act === 'palette') { setDrop(false); openPalette(); }
+    if (act.dataset.act === 'theme') { applyShellTheme(currentTheme() === 'dark' ? 'light' : 'dark', true); renderDrop(); }
+    if (act.dataset.act === 'reload') { if (!readPin()) setDrop(false); reloadCurrent(); }
+    if (act.dataset.act === 'pop') { const tab = byId[current]; if (tab) window.open(tabUrl(tab), '_blank', 'noopener'); }
     if (act.dataset.act === 'leave') {
       const f = panes.get(current) && panes.get(current).querySelector('iframe');
       try { if (f && f.contentWindow) f.contentWindow.postMessage({ assimilisShell: 'collapse' }, window.location.origin); } catch (_) {}
@@ -486,15 +507,27 @@
   }
   function paintStatus() {
     if (document.hidden) return;
+    let anyWork = false;
+    let anyNeed = false;
     panes.forEach((_, id) => {
       const b = document.getElementById('as-tab-' + id);
       if (!b) return;
       const st = tabStatus(id) || {};
       const need = needs.has(id) || (st.attention > 0 && id !== current);
-      b.classList.toggle('is-working', Boolean(st.working) && !need);
+      const work = Boolean(st.working) && !need;
+      if (need) anyNeed = true;
+      else if (work) anyWork = true;
+      b.classList.toggle('is-working', work);
       b.classList.toggle('needs-you', need);
       b.title = need ? `${byId[id].label}: needs you` : (st.working ? `${byId[id].label}: working` : byId[id].label);
+      const di = dropMenu.querySelector(`.as-drop-item[data-tab="${id}"]`);
+      if (di) {
+        di.classList.toggle('is-working', work);
+        di.classList.toggle('needs-you', need);
+      }
     });
+    dropHandle.classList.toggle('needs-you', anyNeed);
+    dropHandle.classList.toggle('is-working', anyWork && !anyNeed);
   }
   setInterval(paintStatus, 3000);
   document.addEventListener('visibilitychange', paintStatus);

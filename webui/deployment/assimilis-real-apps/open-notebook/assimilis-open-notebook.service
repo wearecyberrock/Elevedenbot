@@ -1,0 +1,19 @@
+[Unit]
+Description=Open Notebook Next.js frontend (native, no Docker)
+After=network.target assimilis-open-notebook-api.service
+Requires=assimilis-open-notebook-api.service
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-open-notebook
+Group=assimilis-open-notebook
+WorkingDirectory=/opt/assimilis-apps/open-notebook/frontend
+EnvironmentFile=/etc/assimilis-apps/open-notebook.env
+Environment=PORT=7522 HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/node start-server.js
+Restart=on-failure
+RestartSec=3
+MemoryMax=768M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

@@ -255,6 +255,15 @@ def _run(kind: str, fn, prompt: str, extra: dict, wait: float = 0) -> dict:
     if not isinstance(res, dict) or not res.get("success"):
         why = (res.get("error") if isinstance(res, dict) else "") or "The backend didn't make it"
         raise StudioError(str(why)[:400])
+    if kind == "text":
+        answer = str(res.get("text") or "").strip()
+        if not answer:
+            raise StudioError("The model returned an empty reply")
+        run = {"id": "run-" + uuid.uuid4().hex[:12], "kind": "text", "prompt": prompt, "url": "",
+               "text": answer, "model": str(res.get("model") or "")[:120], "at": int(time.time()),
+               "ms": int((time.time() - t0) * 1000)}
+        run.update(extra)
+        return _record(run)
     where = res.get(kind) or ""
     if kind == "image" and isinstance(res.get("host_image"), str):
         where = res["host_image"]
@@ -389,21 +398,46 @@ def _work(job_id: str, kind: str, fn, prompt: str, extra: dict) -> None:
             j.update({"status": "failed", "error": why})
 
 
-def start(body: dict) -> dict:
-    kind = body.get("kind") if body.get("kind") in ("image", "video") else "image"
-    if str(body.get("model") or "").startswith(ogai.PREFIX):
+def _text_call(body: dict):
+    from api import assimilis_provider
+    prompt = _clean_prompt(body.get("prompt"))
+    model_id = str(body.get("model") or "").strip()
+    label = str(body.get("label") or model_id or "Assimilis")[:120]
+
+    def run_fn():
         try:
-            kind = ogai.get_model(body["model"])[0]
+            res = assimilis_provider.complete_text(model_id, [{"role": "user", "content": prompt}])
+            return {"success": True, "text": res.get("text") or "", "model": res.get("model") or model_id}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)[:400]}
+
+    return run_fn, prompt, {"label": label, "model": model_id}
+
+
+def start(body: dict) -> dict:
+    raw_model = str(body.get("model") or "").strip()
+    kind = body.get("kind") if body.get("kind") in ("image", "video", "text") else "image"
+    is_assimilis_text = (
+        kind == "text"
+        or raw_model.startswith(("@", "assimilis:", "opencode:"))
+    )
+    if is_assimilis_text:
+        kind = "text"
+    elif raw_model.startswith(ogai.PREFIX):
+        try:
+            kind = ogai.get_model(raw_model)[0]
         except ogai.OgaiError as e:
             raise StudioError(str(e)) from None
-    elif body.get("model"):                            # a catalog model decides image or video, as in Open Higgsfield
+    elif raw_model:                                    # a catalog model decides image or video, as in Open Higgsfield
         try:
-            kind = ohf.get_model(body.get("model"))["surface"]
-        except ohf.CatalogError as e:
-            raise StudioError(str(e)) from None
+            kind = ohf.get_model(raw_model)["surface"]
+        except ohf.CatalogError:
+            kind = "text"                              # any other shared model answers in text via Assimilis
     try:
         count = max(1, min(4, int(body.get("count") or 1)))
     except (TypeError, ValueError):
+        count = 1
+    if kind == "text":
         count = 1
     with _lock:
         waiting = sum(1 for j in _jobs.values() if j["status"] in ("queued", "running"))
@@ -414,7 +448,7 @@ def start(body: dict) -> dict:
         b = dict(body)
         if kind == "image" and count > 1 and not isinstance(body.get("seed"), (int, float)):
             b["seed"] = int.from_bytes(os.urandom(4), "big") % (2 ** 31)   # a different picture each
-        fn, prompt, extra = (_image_call if kind == "image" else _video_call)(b)
+        fn, prompt, extra = (_text_call if kind == "text" else (_image_call if kind == "image" else _video_call))(b)
         job = {"id": "job-" + uuid.uuid4().hex[:12], "kind": kind, "prompt": prompt, "status": "queued",
                "started": time.time(), "extra": extra}
         with _lock:

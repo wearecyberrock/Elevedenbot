@@ -1,0 +1,17 @@
+[Unit]
+Description=Open SEO API backend (native Fastify, no Docker)
+After=network.target postgresql.service
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-openseo
+Group=assimilis-openseo
+WorkingDirectory=/opt/assimilis-apps/openseo
+EnvironmentFile=/etc/assimilis-apps/openseo.env
+ExecStart=/usr/bin/env pnpm --filter @openseo/api start
+Restart=on-failure
+RestartSec=3
+MemoryMax=768M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes

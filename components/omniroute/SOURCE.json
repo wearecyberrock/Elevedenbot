@@ -1,21 +1,8 @@
 {
- "repo": "https://github.com/diegosouzapw/OmniRoute",
- "commit": "16c9247c236d2a70e988750253cb1b06890d49d8",
- "version": "3.8.55",
- "licence": "MIT",
- "copied": "2026-11-17",
- "files": [
-  "LICENSE, README.md, THIRD_PARTY_NOTICES.md, SECURITY.md, package.json",
-  "open-sse/services/selfHostedEntry.ts, providerAdapters.ts, routingStrategies.ts: the self-hosted OpenAI-compatible gateway and its routing engine",
-  "open-sse/services/compression/: the whole compression folder (Caveman, RTK and the other engines, and every language's rule files)",
-  "open-sse/services/contextManager.ts, open-sse/utils/error.ts: the originals of the two stand-ins (see webui/api/omniroute/shims/)",
-  "open-sse/utils/jsonSize.ts, upstreamResponseHeaders.ts, open-sse/config/errorConfig.ts",
-  "src/shared/constants/pricing.ts and pricing/: the price table",
-  "src/shared/utils/formatting.ts, maskEmail.ts, tiktokenCounter.ts, timingSafeCompare.ts",
-  "tests/unit/provider-adapters, routing-strategies, self-hosted-entry tests and tests/unit/compression/"
- ],
- "left_out": {
-  "size": "The repository is 1.1 GB, 677 MB of it translated docs and 85 MB the dashboard's translations; the dashboard (src/app), the database layer and the rest of open-sse aren't needed by the card.",
-  "rule": "Parts of open-sse sign in to other companies' apps as if they were those apps (Claude Code, ChatGPT web, Antigravity, Notion web and others): client fingerprints, TLS impersonation, a Turnstile solver, web-cookie sessions and a MITM proxy. The copy-first file says never to get past a login, paywall or protection, so none of that is copied or run."
- }
+  "repo": "https://github.com/cheaper-inference/OmniRoute",
+  "commit": "5b6c0af52deb06d6f278adad542f988f58afc9e4",
+  "copied": "2026-11-21",
+  "licence": "MIT (original LICENSE and THIRD_PARTY_NOTICES.md preserved unchanged)",
+  "files": "Full Next.js GUI (src/, public/, config/, next.config.mjs) and OpenAI-compatible gateway (open-sse/, bin/, @omniroute/, packages/, scripts/); excludes .git, docs/ (687 MB), tests/ (86 MB), electron/",
+  "runs": "Installed natively on loopback by webui/deployment/assimilis-real-apps/omniroute/install.sh (no Docker)"
 }

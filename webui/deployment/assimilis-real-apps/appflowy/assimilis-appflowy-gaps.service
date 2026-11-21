@@ -7,6 +7,9 @@ PartOf=assimilis-appflowy.target
 User=assimilis-appflowy
 Group=assimilis-appflowy
 WorkingDirectory=/opt/assimilis-apps/appflowy
+Environment=ASSIMILIS_APPFLOWY_STATE=/var/lib/assimilis-appflowy
+Environment=ASSIMILIS_PROVIDER_URL=http://127.0.0.1:8790/api/public/assimilis/v1
+Environment=ASSIMILIS_PROVIDER_KEY_FILE=/var/lib/assimilis-appflowy/assimilis-provider-key.json
 
 ExecStart=/usr/bin/python3 /opt/assimilis-apps/appflowy/appflowy_gaps.py
 Restart=on-failure

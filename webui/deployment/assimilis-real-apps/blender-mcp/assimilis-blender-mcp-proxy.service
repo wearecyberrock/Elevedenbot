@@ -1,0 +1,14 @@
+[Unit]
+Description=Blender MCP on-demand proxy (starts on first use, stops after 30 min idle)
+Requires=assimilis-blender-mcp.service
+After=assimilis-blender-mcp.service
+Requires=assimilis-blender-mcp.socket
+After=assimilis-blender-mcp.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=30min 127.0.0.1:7531
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

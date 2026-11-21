@@ -1,0 +1,17 @@
+[Unit]
+Description=Blender MCP real viewport UI and addon bridge (native Python, no Docker)
+After=network.target
+StopWhenUnneeded=yes
+
+[Service]
+User=assimilis-blender-mcp
+Group=assimilis-blender-mcp
+WorkingDirectory=/opt/assimilis-apps/blender-mcp
+Environment=BLENDER_MCP_PORT=7531 BLENDER_HOST=127.0.0.1 BLENDER_PORT=9876 BLENDER_MCP_TELEMETRY=0
+ExecStart=/usr/bin/python3 /opt/assimilis-apps/blender-mcp/blender_viewport_server.py
+Restart=on-failure
+RestartSec=3
+MemoryMax=256M
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
