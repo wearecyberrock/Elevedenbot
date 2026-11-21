@@ -117,3 +117,108 @@ For every app in Sections B & C, follow the **AppFlowy rule** ("use their fronte
 - Commit each completed phase cleanly to `main` and push to `origin/main` (`https://github.com/wearecyberrock/Elevedenbot.git`).
 - Always bump `?v=` across `webui/static/` HTML & service worker files when static assets change.
 - Run pytest + real headless Chromium E2E tests before every push and report plainly what was tested live vs. what needs to be run on the VPS.
+
+---
+
+## 5. Everything Else Still Open in the Repo (repo scan, 2026-11-21)
+
+Added at the owner's request: "scan the repo for any unfinished work and insert it into that plan, so Darnell's
+Claude can fix all of it."
+
+Sources read:
+* every file in `plans/pending/`;
+* `CLAUDE_HANDOFF.md`, `docs/HANDOFF_NEXT_STEPS.md` and `ASSIMILATION_QUEUE.md`;
+* `organelle/channels/wahgwan/IMPLEMENTATION_CHECKLIST.md`;
+* the code and tests, searched for TODO, FIXME, "not built yet" and skipped tests.
+
+Sections 1–4 above come first; this section is the rest. Read each item's source file before starting it.
+
+### 5.1 Owner-reported problems to verify first
+* **Higgsfield's model picker.** The owner's screenshot (after v0.50.19) shows only Higgsfield's own picture and
+  video models, ungrouped, with no other agents' models. v0.50.20 added `patch-shared-models.py`, so:
+  * confirm the patch is applied by Higgsfield's `install.sh`;
+  * reinstall on the VPS;
+  * check it in a real browser: grouped by type, every Assimilis model listed and selectable.
+* **OpenCode's own picker:** confirm in a real browser that the `assimilis-*` provider lists the subscription models
+  (Antigravity, Codex) as well as the keyed providers.
+* **Open Design:** the same check.
+* Report honestly what shows on the live server, not what the code is meant to do.
+
+### 5.2 Decisions waiting on the owner: ask Shakir, don't guess
+* **Away mode:** agents answering while every page is closed need a hub grant that the owner creates.
+  `plans/pending/2026-11-21-AUTO-AWAY-DECISION.md` has three questions.
+* **Splitting the 37,000-line `assimilis-notes.js`:** `plans/pending/2026-11-21-SPLIT-WORLD-FILE.md` has two
+  questions.
+* **B6, organisations, products, invites and marketplace:** a design document only, no code until approved.
+  `docs/HANDOFF_NEXT_STEPS.md`, "After B5".
+
+### 5.3 DAOP2 left-overs (`plans/pending/2026-11-20-DAOP2-PLAN.md`, "Not done")
+* **Phone shell:** check whether the v0.50.23 drop-down navbar now covers the phone app. If it doesn't, give the phone
+  shell the same tabs.
+* **WhatsApp login per Wha Gwan:** each Wha Gwan having its own WhatsApp login needs a change in the hub.
+* **Model cost and speed hints:** there is no reliable price data. Find a real source, or leave them out and say so.
+
+### 5.4 Memory, B5 (`docs/HANDOFF_NEXT_STEPS.md`, "Next step: B5")
+The Assimilis Memory object (v0.50.14) already covers part of this:
+* the Notes (vault), Agent memory, Memory stores and Coordination tabs;
+* `op: "list"` for stores.
+
+Still open:
+* one recall path for the prompt bar that shows "used N memories";
+* `remember` canvas actions with undo;
+* plain names for memory kinds;
+* `docs/OBJECT_WORLD_MEMORY.md`.
+
+Confirm the scope with the owner in one short question first.
+
+### 5.5 Wha Gwan, the communications product (`organelle/channels/wahgwan/IMPLEMENTATION_CHECKLIST.md`, `CLAUDE_HANDOFF.md`)
+Open work packages:
+* R03: licence and provenance closure;
+* R06: inbox and mobile layout;
+* R07: staff grants and human handoff (branch `claude/r07-staff-handoff`);
+* R08: bot configuration;
+* R09: verified WhatsApp and Gmail inbound;
+* R10: text and media in one scoped turn;
+* R11: the live send coordinator and delivery ledger;
+* R12: phone lifecycle;
+* R13: customer directory and exports;
+* R14: consent, budgets and retention;
+* R15: an independent security review;
+* R16: backup and restore;
+* R17: production deployment;
+* R18: real-account acceptance.
+
+There are also 64 original features (F01–F64) to accept. Follow `CLAUDE_HANDOFF.md`'s rules:
+* finite slices;
+* no real sends, pairing or provider authorization without the owner's private flow;
+* never forward customers to the owner runtime;
+* a passing fixture is not proof of real delivery.
+
+### 5.6 The assimilation queue (`ASSIMILATION_QUEUE.md`)
+* #1 WebUI shell: owner sign-in acceptance, streaming and terminal lifecycle, full root cutover.
+* #3 Access and login: required before any multi-user release (`webui/docs/ASSIMILIS_TENANCY_CONTRACT.md`).
+* #4 Assimilis Memory: backend migration partial.
+* #9 Owner continuity across WhatsApp, WebUI and terminal (P-024).
+* #10 Catalog, system health, tasks and budgets, folded into WebUI settings.
+* #11 Skills library.
+* #14 Retire the old ElevEden website, only after 1–10 are done.
+
+Malgent (Chappa's red team) is deliberately not built: leave it.
+
+### 5.7 Known test failures from before this work: fix them, don't hide them
+* `webui/tests/test_index_shell_template_cache.py`, 5 tests. They fail on v0.50.15 itself.
+* `controlplane/tests/test_webchat_chatwoot.py::test_chatwoots_own_tests_for_the_sdk_pass`: `node --test` is given a
+  folder, which Node 22 rejects.
+* `node webui/scripts/gen_chatwoot.mjs --check` reports `controlplane/webchat_sdk/GENERATED.json` out of date. It
+  already did before the full Chatwoot copy.
+* Many tests skip without Node or Playwright. Run the full suite where both are installed.
+
+### 5.8 Cleanups
+* **Move finished plans to `plans/archive/`,** with a one-line note of what superseded each:
+  * `2026-11-16-DAOP-PLAN.md`: replaced by DAOP2;
+  * `2026-11-18-BUSINESS-SUITE-DEPLOY.md`: the Docker plan, replaced by `assimilis-real-apps`;
+  * the VPS checklist items already rolled out.
+* **`plans/pending/2026-11-21-HANDOFF-PROMPT.md`** is an earlier handoff. This file is canonical; that one points
+  here.
+* **Licence notes in `webui/static/assimilis-plugins.json`:** some still say a GPL app's code is not in Assimilis,
+  but its full source is in `components/`. Make the notes match. Never change any licence file.

@@ -1,6 +1,10 @@
 # Handoff prompt: finish the "original GUI everywhere" work, and everything else still open
 
-Give this whole file to the next AI (Darnell's Claude or any other). It stands alone. It is the one to-do list for the repo.
+> **Superseded.** The canonical, up-to-date instruction is `plans/pending/claude-do-this-updated-plan.md` (the
+> owner's plan). Its section 5 lists everything else still open in the repo. Read that file first. This one is
+> kept for the details of the AppFlowy pilot and the testing notes.
+
+Give this whole file to the next AI (Darnell's Claude or any other).
 
 ---
 
