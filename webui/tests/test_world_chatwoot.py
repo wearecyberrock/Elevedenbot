@@ -31,9 +31,11 @@ needs_node = pytest.mark.skipif(not NODE, reason="Node.js required for JS/genera
 
 def test_licence_boundary_and_attribution():
     assert COMPS.is_dir()
-    for p in COMPS.rglob("*"):
-        rel = p.relative_to(COMPS).as_posix().lower()
-        assert not rel.startswith("enterprise/") and "/enterprise/" not in rel, f"Forbidden enterprise path: {rel}"
+    # Chatwoot's LICENSE puts only the top-level enterprise/ folder under its own licence. Folders deeper in the tree
+    # that happen to be named "enterprise" (app/javascript/dashboard/api/enterprise, spec/enterprise, ...) are MIT,
+    # and the full app (components/chatwoot, owner 2026-11-21) needs them.
+    assert not (COMPS / "enterprise").exists(), "Chatwoot's enterprise/ folder has its own licence and must stay out"
+    assert "enterprise/" in (COMPS / "LICENSE").read_text(encoding="utf-8")
 
     source = json.loads((COMPS / "SOURCE.json").read_text(encoding="utf-8"))
     assert "wearecyberrock/chatwoot" in source["fork"]

@@ -14,10 +14,10 @@ Each navbar tab and each canvas object opens the **real app's own GUI**:
 
 | App | Source in this repo | Install | Address | Memory while running | Tested |
 |---|---|---|---|---|---|
-| Apache Superset 4.1.2 | Apache-2.0 | `superset/install.sh` | `https://elevedenbot.tech:8446/` | about 0.6 GB; starts on first use, stops after 30 min idle | **Yes**: installed, signed in, SQL Lab, through its nginx site |
-| OpenProject 15 | GPL-3.0 | `openproject/install.sh` | `https://elevedenbot.tech/openproject/` | about 2 GB | nginx only; its installer could not run in the build session |
-| ERPNext + Frappe HRMS v15 | GPL-3.0 | `frappe/install.sh` | `https://elevedenbot.tech:8444/app` (ERPNext), `/hrms` (HRMS) | about 2–3 GB | nginx only |
-| Chatwoot | MIT (no `enterprise/`) | `chatwoot/install.sh` | `https://elevedenbot.tech:8445/` | about 1.5 GB | nginx only |
+| Apache Superset | `components/superset` (Apache-2.0) | `superset/install.sh` | `https://elevedenbot.tech:8446/` | about 0.6 GB; starts on first use, stops after 30 min idle | **Yes** (2026-11-21): built from the folder (frontend and Python), signed in through its nginx site and owner gate, SQL Lab opened |
+| OpenProject 15 | `components/openproject` (GPL-3.0) | `openproject/install.sh` | `https://elevedenbot.tech/openproject/` | about 2 GB | see below |
+| ERPNext + Frappe HRMS v15 | `components/frappe`, `components/erpnext`, `components/frappe-hrms` (MIT, GPL-3.0, GPL-3.0) | `frappe/install.sh` | `https://elevedenbot.tech:8444/app` (ERPNext), `/app/hr` (HR desk); employees' own app at `/hrms` | about 2–3 GB | **Yes** (2026-11-21): bench built from the folders, site made with both apps, signed in through its nginx site and owner gate; ERPNext opened its own setup wizard |
+| Chatwoot | `components/chatwoot` (MIT, no `enterprise/`) | `chatwoot/install.sh` | `https://elevedenbot.tech:8445/` | about 1.5 GB | see below |
 
 Already native and already the real GUI:
 
@@ -70,8 +70,10 @@ Passwords made by the installers stay on the server, readable by root only:
 * Superset: `/var/lib/assimilis-superset/admin-password`.
 * ERPNext + HRMS: `/var/lib/assimilis-frappe/admin-password`.
 
-OpenProject starts with `admin` / `admin` and asks for a new password at once. In Chatwoot you create the first
-account yourself.
+* OpenProject: `admin`, with the password in `/var/lib/assimilis-openproject/admin-password`.
+
+In Chatwoot you create the first account yourself. The first time ERPNext opens, it runs its own setup wizard
+(company, currency, year).
 
 ## Different host or ports
 

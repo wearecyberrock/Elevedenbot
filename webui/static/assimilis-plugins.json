@@ -69,7 +69,7 @@
       "does": ["Gantt charts with links and the critical path", "Sprints, backlog and burndown", "Time against a budget"],
       "glyph": "board", "color": "#e0a43a", "native": "projects",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "proxy_path": "/openproject/", "standalone_gui": "../projects", "default_local": "http://127.0.0.1:8080", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "", "real_path": "/openproject/" },
-      "licence_note": "OpenProject is GPL-3.0, so none of its code is in Assimilis. Its Assimilis version (work packages, Gantt with links and the critical path, sprints, roadmap, time and budget) is our own code; boards across projects, reports, wikis, forums and its own sign-in are in the original."
+      "licence_note": "OpenProject's full source is in components/openproject, unchanged, with its own licence files (GPL-3.0). webui/deployment/assimilis-real-apps/openproject/install.sh builds and runs it natively as its own program, and this object opens its real GUI at /openproject/. The Assimilis-written version is there only on request."
     },
     {
       "id": "calcom", "software": "Cal.com", "name": "Cal.com · assimilated", "repo": "https://github.com/calcom/cal.com",
@@ -114,7 +114,7 @@
       "does": ["General Ledger, Sales Invoices, Suppliers & Stock Inventory", "Purchase Order & Composio / Stripe / Browser Buying queue gated by Owner Approval", "Optional ERPNext REST bridge + instant Open Full GUI (/erp & optional Docker /erpnext/)"],
       "glyph": "layers", "color": "#0089FF",
       "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/app", "standalone_gui": "../erp", "default_local": "http://127.0.0.1:8000", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "frappe", "real_path": "/app" },
-      "licence_note": "ERPNext is GPL-3.0, so none of its code is copied into base Assimilis. It runs as an isolated detachable Docker/HTTP plugin at /erpnext/ with an Assimilis-authored full workspace (/erp) and accounting/inventory/approval bridge."
+      "licence_note": "ERPNext's full source is in components/erpnext (with the Frappe framework in components/frappe), unchanged, with its own licence files (GPL-3.0). webui/deployment/assimilis-real-apps/frappe/install.sh builds and runs it natively as its own program, and this object opens its real GUI at :8444/app. The Assimilis-written version is there only on request."
     },
     {
       "id": "frappe-hrms", "software": "Frappe HRMS", "name": "Frappe HRMS · assimilated", "repo": "https://github.com/frappe/hrms",
@@ -122,8 +122,8 @@
       "tagline": "Team Directory, Attendance, Leave, Expenses & Hiring — one-click Open to full workspace",
       "does": ["Employee directory, attendance check-ins & leave approvals", "Expense claims & pay run schedules gated by Owner Approval", "Open roles & Frappe HRMS REST bridge + instant Open Full GUI (/hrms & optional Docker /hrms/)"],
       "glyph": "user", "color": "#10B981",
-      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/hrms", "standalone_gui": "../hrms", "default_local": "http://127.0.0.1:8000", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "frappe", "real_path": "/hrms" },
-      "licence_note": "Frappe HRMS is GPL-3.0, so none of its code is copied into base Assimilis. It runs as an isolated detachable Docker/HTTP plugin at /hrms/ with an Assimilis-authored full workspace (/hrms) and team/attendance/leave/expense bridge."
+      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/app/hr", "standalone_gui": "../hrms", "default_local": "http://127.0.0.1:8000", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "frappe", "real_path": "/app/hr" },
+      "licence_note": "Frappe HRMS's full source is in components/frappe-hrms, unchanged, with its own licence files (GPL-3.0). webui/deployment/assimilis-real-apps/frappe/install.sh builds and runs it natively with ERPNext, and this object opens its real HR desk at :8444/app/hr (employees sign in to its own self-service app at /hrms). The Assimilis-written version is there only on request."
     },
     {
       "id": "open-notebook", "software": "Open Notebook", "name": "Open Notebook · assimilated", "repo": "https://github.com/lfnovo/open-notebook",

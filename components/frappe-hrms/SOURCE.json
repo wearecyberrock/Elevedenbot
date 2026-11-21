@@ -6,7 +6,7 @@
  "fetched": "2026-11-21",
  "licence": "GPL-3.0 (license.txt); frappe-ui/ is MIT (frappe-ui/LICENSE)",
  "how": "Shallow clone of branch version-15; every tracked file copied unchanged (no .git). Its git submodule frappe-ui (https://github.com/frappe/frappe-ui) is copied into frappe-ui/ at the commit HRMS pins.",
- "used_by": "webui/deployment/assimilis-real-apps/frappe/install.sh installs it from this folder; the HRMS tab and the canvas HRMS object open it at :8444/hrms.",
+ "used_by": "webui/deployment/assimilis-real-apps/frappe/install.sh installs it from this folder; the HRMS tab and the canvas HRMS object open its HR desk at :8444/app/hr (its employee self-service app is at :8444/hrms).",
  "submodules": {
   "frappe-ui": {
    "repo": "https://github.com/frappe/frappe-ui",

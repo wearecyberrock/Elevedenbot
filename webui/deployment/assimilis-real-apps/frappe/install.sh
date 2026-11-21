@@ -2,7 +2,7 @@
 # Installs the real ERPNext and Frappe HRMS natively with Frappe's own bench, no Docker (owner, 2026-11-21:
 # "use the actual GUI", "put the full code and GUI in like Open Design"). Built from the full source kept in this repo:
 # components/frappe, components/erpnext and components/frappe-hrms (nothing is downloaded from GitHub). Run as root on
-# the VPS (Ubuntu 24.04). One Frappe site (erp.localhost) holds both: ERPNext at /app, HRMS at /hrms, on
+# the VPS (Ubuntu 24.04). One Frappe site (erp.localhost) holds both: ERPNext at /app, the HR desk at /app/hr, on
 # https://elevedenbot.tech:8444 (nginx-frappe-8444.conf). Frappe cannot live under a path, so it has its own port.
 # Needs about 2-3 GB of RAM while running. See README.md for what was tested.
 set -euo pipefail
@@ -74,4 +74,4 @@ install -m 0644 "$HERE"/assimilis-frappe-*.service "$HERE/assimilis-frappe.targe
 systemctl daemon-reload
 systemctl enable --now assimilis-frappe.target
 echo "Installed ERPNext + Frappe HRMS (site $SITE). Sign in as Administrator with the password in $SECRETS/admin-password."
-echo "Then add nginx-frappe-8444.conf (see README.md); the ERP tab opens /app, the HRMS tab /hrms."
+echo "Then add nginx-frappe-8444.conf (see README.md); the ERP tab opens /app, the HRMS tab /app/hr."

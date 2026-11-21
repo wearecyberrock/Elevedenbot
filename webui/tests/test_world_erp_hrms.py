@@ -41,7 +41,7 @@ def test_gpl_isolation_and_catalog_entries():
     for pid, native_key, app, path in (
         ("openproject", "projects", "", "/openproject/"),
         ("erpnext", "erp", "frappe", "/app"),
-        ("frappe-hrms", "hrms", "frappe", "/hrms"),
+        ("frappe-hrms", "hrms", "frappe", "/app/hr"),
     ):
         p = by_id[pid]
         assert p["licence"] == "GPL-3.0"

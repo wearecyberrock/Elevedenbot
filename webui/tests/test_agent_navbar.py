@@ -32,7 +32,7 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
     for tab, first in (("opencode", "OPENCODE_FULL ? [OPENCODE_FULL] : []"), ("opendesign", "['/design/']"),
                        ("higgsfield", "['/higgsfield']"), ("quantgent", "['/assimilis/quantgent/']"),
                        # Owner, 2026-11-21: "use the actual GUI": the real apps (deployment/assimilis-real-apps).
-                       ("erp", "real('frappe', '/app')"), ("hrms", "real('frappe', '/hrms')"), ("projects", "['/openproject/']"),
+                       ("erp", "real('frappe', '/app')"), ("hrms", "real('frappe', '/app/hr')"), ("projects", "['/openproject/']"),
                        ("chatwoot", "real('chatwoot', '/')"), ("superset", "real('superset', '/')"), ("bothq", "[ROOT + 'bothq']")):
         assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
     for tab in ("opencode", "higgsfield", "quantgent"):
