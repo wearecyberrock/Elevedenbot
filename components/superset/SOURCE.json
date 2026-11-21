@@ -26,5 +26,10 @@
   "superset-frontend/src/assets/branding/*.svg",
   "superset-frontend/src/assets/images/chart-card-fallback.svg",
   "superset-frontend/src/assets/images/dashboard-card-fallback.svg"
- ]
+ ],
+ "full_source": {
+  "copied": "2026-11-21",
+  "commit": "530dfdce858de3431ebf0b63ec882a01f68d09dd",
+  "how": "The whole repository at the same commit, every tracked file unchanged (no .git). The files listed under 'files' are the ones Assimilis's generators read; they are byte-identical to the full tree."
+ }
 }
