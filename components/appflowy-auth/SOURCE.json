@@ -1,0 +1,10 @@
+{
+ "repo": "https://github.com/AppFlowy-IO/auth",
+ "branch": "0.8.0",
+ "commit": "43770901225d5fb6d2a262e62412e1c223ffd85c",
+ "commit_date": "2025-05-08T22:37:33+08:00",
+ "fetched": "2026-11-21",
+ "licence": "MIT (LICENSE, Copyright (c) 2021 Supabase)",
+ "how": "Shallow clone of tag 0.8.0 (the version AppFlowy-Cloud's own docker/gotrue/Dockerfile builds); every tracked file copied unchanged (no .git).",
+ "used_by": "webui/deployment/assimilis-real-apps/appflowy/install.sh builds AppFlowy's sign-in service (GoTrue) from this folder."
+}
