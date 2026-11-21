@@ -38,7 +38,7 @@ def test_agents_are_told_about_everything_wired_to_them_both_ways():
     send = block("  async function sendAiBrainMessage(objId, rawText, opts) {", "    const fullOutgoingPrompt = aiObj.isCore")
     assert "const tools = wiredToolsBlock(aiObj);\n      if (tools) contextSummaries.push(tools);" in send
     # Bot HQ and OpenCode do not run canvas actions: they get what each wired object is, and its data.
-    assert "[wiredToolsBlock(obj, { calls: false })].concat(getUpstreamObjects(obj.id).map(summarizeObjectForAi))" in JS
+    assert "const toolsCtx = wiredToolsBlock(obj);" in JS            # Bot HQ: with calls (it runs them since 2026-11-21)
     assert "const wired = ups.length ? [wiredToolsBlock(o, { calls: false })].concat(ups.map(summarizeObjectForAi))" in JS
     assert "text: wired ? `${wired}\\n\\nTask:\\n${text}` : text" in JS
 
@@ -49,7 +49,8 @@ def test_the_result_of_a_wired_tool_comes_back_to_the_agent():
     loop = block("  async function wiredToolFollowUp(aiObj) {", "  function summarizeObjectForAi(obj) {")
     assert "if ((aiObj._toolDepth || 0) >= MAX_TOOL_ROUNDS) return;" in loop      # never loops forever
     assert "const MAX_TOOL_ROUNDS = 3;" in JS
-    assert "Date.now() - started < 120000" in loop                                 # waits for the run, not forever
+    assert "await waitToolsIdle(ids);" in loop
+    assert "Date.now() - started < 120000" in block("  async function waitToolsIdle(ids) {", "  // Bot HQ uses its wired tools")   # not forever
     assert "{ toolResults: true }" in loop
     assert "if (!assistantMsg.cancelled && toolCallsByAgent.has(aiObj.id)) setTimeout(() => wiredToolFollowUp(aiObj), 0);" in JS
     # A results message never touches the owner's draft, staged files or companion commands; it counts a round.
@@ -75,3 +76,19 @@ def test_the_owner_sees_what_each_agent_knows_and_which_wires_it_cannot_use():
     assert JS.count("wiredEntries(aiObj)") >= 2
     # A saved wire an agent cannot use is drawn marked, with the reason in its tooltip.
     assert "unusable ? 'unusable' : ''" in JS and "the agent can do nothing with this, remove it" in JS
+
+
+def test_bot_hq_teams_use_their_wired_tools_safely():
+    run = block("  async function aaioRunBotTools(obj, bot, text, task) {", "  async function wiredToolFollowUp(aiObj) {")
+    # Only interact/run calls, only on objects wired to this team, at most AAIO_MAX_TOOL_CALLS a task.
+    assert "!['interact_object', 'run_object', 'trigger_object'].includes(act) || !ids.has(id)" in run
+    assert "if ((task.toolCalls || 0) >= AAIO_MAX_TOOL_CALLS)" in run and "const AAIO_MAX_TOOL_CALLS = 6;" in JS
+    assert "await waitToolsIdle(ran);" in run
+    team = block("  async function aaioRunTeamTask(objId, rawGoal, opts) {", "  function aaioSpeakBotText(")
+    # Every bot gets the ready calls; results go into the room for the next bot and the Manager's final answer.
+    assert "const toolsCtx = wiredToolsBlock(obj);" in team
+    assert "task.roomLog.push({ botId: 'tools', from: 'Wired tools'" in team
+    assert "if (text) await recordTools(bot, text);" in team
+    assert "for (const r of results) { if (rt.runId === runId && r.text) await recordTools(r.bot, r.text); }" in team
+    # The owner's transcript shows that a tool was used, not raw calls.
+    assert "text.replace(TOOL_CALL_RE, '[used a wired tool]')" in team

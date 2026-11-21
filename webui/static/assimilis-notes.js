@@ -5073,16 +5073,47 @@
     return [sum, out && String(out) !== sum ? 'Output: ' + String(out) : ''].filter(Boolean).join('\n') || '(nothing yet)';
   }
   const MAX_TOOL_ROUNDS = 3;
-  async function wiredToolFollowUp(aiObj) {
-    const ids = toolCallsByAgent.get(aiObj.id);
-    toolCallsByAgent.delete(aiObj.id);
-    if (!ids || !ids.size) return;
-    if ((aiObj._toolDepth || 0) >= MAX_TOOL_ROUNDS) return;
+  async function waitToolsIdle(ids) {
     const started = Date.now();
     await new Promise((r) => setTimeout(r, 800));            // runs start on the next tick
     while (Date.now() - started < 120000 && [...ids].some((id) => objectStillWorking(getObject(id)))) {
       await new Promise((r) => setTimeout(r, 700));
     }
+  }
+  // Bot HQ uses its wired tools too (owner, 2026-11-21): after a bot's turn, its calls on objects wired to this Bot HQ
+  // run (only those, at most AAIO_MAX_TOOL_CALLS a task), and the results go into the room for the next bot and the
+  // Manager's final answer. Sends to an inbox still follow Auto mode and its limits (commAgentOp).
+  const AAIO_MAX_TOOL_CALLS = 6;
+  const TOOL_CALL_RE = /<(?:canvas_mutate|CANVAS_MUTATE)>([\s\S]*?)<\/(?:canvas_mutate|CANVAS_MUTATE)>/g;
+  async function aaioRunBotTools(obj, bot, text, task) {
+    const ids = wiredIds(obj);
+    const ran = new Set(), notes = [];
+    let m;
+    TOOL_CALL_RE.lastIndex = 0;
+    while ((m = TOOL_CALL_RE.exec(String(text || ''))) !== null) {
+      let muts;
+      try { const parsed = JSON.parse(m[1].trim()); muts = Array.isArray(parsed) ? parsed : [parsed]; } catch (_) { notes.push('A call was not valid JSON and was skipped.'); continue; }
+      for (const mut of muts) {
+        const act = String((mut && mut.action) || '').toLowerCase();
+        const id = String((mut && mut.id) || '');
+        if (!['interact_object', 'run_object', 'trigger_object'].includes(act) || !ids.has(id)) { notes.push(`Skipped: ${act || 'a call'} on ${id || '?'} (only calls on objects wired to this team run).`); continue; }
+        if ((task.toolCalls || 0) >= AAIO_MAX_TOOL_CALLS) { notes.push(`Skipped: this task already used its ${AAIO_MAX_TOOL_CALLS} tool calls.`); continue; }
+        task.toolCalls = (task.toolCalls || 0) + 1;
+        try { applyCanvasMutation(mut, obj); ran.add(id); } catch (e) { notes.push(`${id}: ${e.message || e}`); }
+      }
+    }
+    if (!ran.size && !notes.length) return '';
+    if (ran.size) await waitToolsIdle(ran);
+    const parts = [...ran].map((id) => getObject(id)).filter(Boolean)
+      .map((o) => `"${o.title}" (${o.id}):\n${toolResultOf(o).slice(0, 2500)}`);
+    return `[Tool results after ${bot.name}]\n` + parts.concat(notes).join('\n\n');
+  }
+  async function wiredToolFollowUp(aiObj) {
+    const ids = toolCallsByAgent.get(aiObj.id);
+    toolCallsByAgent.delete(aiObj.id);
+    if (!ids || !ids.size) return;
+    if ((aiObj._toolDepth || 0) >= MAX_TOOL_ROUNDS) return;
+    await waitToolsIdle(ids);
     const parts = [...ids].map((id) => getObject(id)).filter(Boolean)
       .map((o) => `"${o.title}" (${o.id})${objectStillWorking(o) ? ' is still working; check again later' : ''}:\n${toolResultOf(o).slice(0, 3000)}`);
     if (!parts.length || !getObject(aiObj.id) || aiObj.busy) return;
@@ -20176,8 +20207,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
     };
     chosen = chosen.slice().sort((a, b) => rankOf(a) - rankOf(b));
 
-    const upstreamCtx = [wiredToolsBlock(obj, { calls: false })].concat(getUpstreamObjects(obj.id).map(summarizeObjectForAi))
-      .filter(Boolean).join('\n\n');
+    const toolsCtx = wiredToolsBlock(obj);
+    const upstreamCtx = [toolsCtx ? toolsCtx.replace('its result is sent back to you as "[Tool results]", so you can continue.',
+      'its result goes into the room as "[Tool results]" for the next agent and the final answer.') : '']
+      .concat(getUpstreamObjects(obj.id).map(summarizeObjectForAi)).filter(Boolean).join('\n\n');
     const task = {
       id: uid('aaio'),
       goal: goal.slice(0, 1500),
@@ -20263,12 +20296,20 @@ Combine it into one answer for the owner: what the team found, the one decision 
         saveWorld();
       };
 
+      const recordTools = async (bot, text) => {
+        const out = await aaioRunBotTools(obj, bot, text, task);
+        if (!out || rt.runId !== runId) return;
+        task.roomLog.push({ botId: 'tools', from: 'Wired tools', role: 'results', color: 'gray', text: out, ts: Date.now() });
+        aaioAppendTranscript(obj, targetTranscriptId, { type: 'event', label: out.split('\n')[0] + ' (' + out.length + ' characters)', timestamp: Date.now() });
+        aaioRender(obj);
+      };
       if (mode === 'parallel' && chosen.length > 1) {
         const results = await Promise.all(chosen.map(async (bot) => {
           const text = await aaioAskBot(obj, bot, buildPrompt(bot, [], 'Parallel Specialist Execution'), runId, targetTranscriptId);
-          if (rt.runId === runId && text) recordBotReply(bot, text, false);
+          if (rt.runId === runId && text) recordBotReply(bot, text.replace(TOOL_CALL_RE, '[used a wired tool]'), false);
           return { bot, text };
         }));
+        for (const r of results) { if (rt.runId === runId && r.text) await recordTools(r.bot, r.text); }
         if (rt.runId !== runId) return task;
         const okCount = results.filter((r) => r.text).length;
         if (!okCount) throw new Error('No agent in the swarm returned an answer.');
@@ -20285,7 +20326,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
                 : `Stage ${i + 1}: Specialist Execution (${bot.name})`;
           const text = await aaioAskBot(obj, bot, buildPrompt(bot, task.roomLog, stage), runId, targetTranscriptId);
           if (rt.runId !== runId) return task;
-          if (text) recordBotReply(bot, text, chosen.length === 1);
+          if (text) recordBotReply(bot, text.replace(TOOL_CALL_RE, '[used a wired tool]'), chosen.length === 1);
+          if (text) await recordTools(bot, text);
         }
       }
 
@@ -36778,6 +36820,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     connect(fromId, toId, fromPort, toPort) { return connectObjects(fromId, toId, fromPort || 'out', toPort || 'in'); },
     // Plays an agent's reply text through the same path a real reply takes (its actions, then the results of the
     // wired tools it ran sent back to it). Used by the browser tests; it calls no model itself.
+    // Runs a Bot HQ bot's tool calls from a reply text, as a team task does after each bot (calls no model).
+    async _teamToolsForTest(objId, content) {
+      const o = getObject(objId); if (!o) return '';
+      return aaioRunBotTools(o, { name: 'Manager' }, String(content || ''), { toolCalls: 0 });
+    },
     _agentTurnForTest(aiId, content) {
       const o = getObject(aiId); if (!o || o.type !== 'ai') return false;
       o._toolDepth = 0;                                          // as after a message from the owner

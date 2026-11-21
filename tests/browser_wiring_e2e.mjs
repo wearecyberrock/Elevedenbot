@@ -54,6 +54,18 @@ try {
   check(panel.text.includes('Note Document') && panel.text.includes('Gives it the text of its open page'), 'the Wired panel shows the owner what the brain knows about each wire');
   check(panel.text.includes('can do nothing with this'), 'the Wired panel says which wire the agent cannot use, and what to do');
   check(panel.marked, 'that wire is marked on the canvas');
+  // Bot HQ uses its wired tools: only on objects wired to it, results for the room.
+  const team = await page.evaluate(async () => {
+    const W = window.AssimilisWorld;
+    const hq = W.addApp('all-agents-in-one'), note = W.spawnObject('note', -900, 900), loose = W.spawnObject('note', 900, 900);
+    W.connect(note.id, hq.id);
+    const call = (id, text) => `<CANVAS_MUTATE>{"action":"interact_object","id":"${id}","prompt":"${text}","append":true}</CANVAS_MUTATE>`;
+    const out = await W._teamToolsForTest(hq.id, 'Plan.' + call(note.id, 'Team wrote this') + call(loose.id, 'Should not run'));
+    const looseText = JSON.stringify(W.getState().objects.find((o) => o.id === loose.id).books);
+    return { out, looseText };
+  });
+  check(team.out.startsWith('[Tool results after Manager]') && team.out.includes('Team wrote this'), 'a Bot HQ bot runs a wired tool and its result goes to the room');
+  check(team.out.includes('only calls on objects wired to this team run') && !team.looseText.includes('Should not run'), 'a call on an object not wired to the team is skipped');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   check(errors.length === 0, 'no page errors: ' + errors.join(' | '));
 } finally {
