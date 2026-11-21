@@ -16513,6 +16513,16 @@ def handle_get(handler, parsed) -> bool:
             return j(handler, {"error": "Not found"}, status=404)
         return world_recorder.send_file(handler, found[0], found[1], None,
                                         found[0].name if (q.get("download") or [""])[0] == "1" else None)
+    # Carmic clips: a draft clip, its poster or its captions (signed in: this path is not public; world_clips.py).
+    if parsed.path.startswith("/api/world/carmic/clips/file/"):
+        from api import world_clips, world_recorder
+        bits = parsed.path.split("/")
+        found = world_clips.owner_file(bits[6], bits[7]) if len(bits) == 8 else None
+        if not found:
+            return j(handler, {"error": "Not found"}, status=404)
+        q = parse_qs(parsed.query)
+        return world_recorder.send_file(handler, found[0], found[1], None,
+                                        found[2] if (q.get("download") or [""])[0] == "1" else None)
     # The owner's player and downloads for the recorder (signed in: this path is not public).
     if parsed.path.startswith("/api/world/recorder/"):
         from api import world_recorder
@@ -18900,6 +18910,23 @@ def handle_post(handler, parsed) -> bool:
         except world_voice.VoiceError as e:
             return j(handler, {"error": str(e)}, status=400)
 
+    if parsed.path == "/api/world/carmic/clips/chunk":
+        # A piece of a long video for Carmic's clips (raw bytes, in order; webui/api/world_clips.py).
+        from api import world_clips
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > world_clips.MAX_CHUNK:
+            handler.close_connection = True
+            return j(handler, {"error": "That piece is too big"}, status=413)
+        raw = handler.rfile.read(n) if n > 0 else b""
+        q = parse_qs(parsed.query)
+        try:
+            return j(handler, world_clips.put_chunk((q.get("id") or [""])[0], (q.get("seq") or [""])[0], raw))
+        except world_clips.ClipsError as e:
+            return j(handler, {"error": str(e)}, status=400)
+
     if parsed.path == "/api/world/recorder/chunk":
         # A piece of a recording from the World's recorder (raw bytes, in order; webui/api/world_recorder.py).
         from api import world_recorder
@@ -19038,6 +19065,12 @@ def handle_post(handler, parsed) -> bool:
         # The recorder (Cap · assimilated): recordings, their watch pages, edits, captions and exports.
         from api import world_recorder
         payload, status = world_recorder.handle(body, llm=_llm_update_summary, stt=_recorder_stt())
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/carmic/clips":
+        # Carmic clips: a long video cut into draft shorts (words, moments, 9:16, captions). Nothing is posted.
+        from api import world_clips
+        payload, status = world_clips.handle(body, llm=_llm_update_summary, stt=_recorder_stt())
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/booking":

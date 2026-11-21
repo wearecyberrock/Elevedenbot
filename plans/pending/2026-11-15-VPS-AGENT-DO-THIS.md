@@ -1751,3 +1751,41 @@ World's cache is now `0.48.72`.
   - `webui/scripts/test.sh tests/test_open_higgsfield_platform.py tests/test_open_higgsfield_local_proxy.py tests/test_world_main_dashboard.py tests/test_world_main_object.py tests/test_hardcoded_colours.py tests/test_phone_shell.py -q`: **58 passed in 10.11s** (plus `node --check` passed on `webui/static/assimilis-notes.js` and `components/assimilis-phone/scripts/sync-world.js`).
   - `webui/scripts/test.sh` including `tests/test_world_studio.py`: 76 passed, 1 failed (`test_each_model_said_to_run_here_is_the_same_model_in_the_agents_catalogs`, sparse-checkout omits `/ElevEden Platform/` in `/opt/assimilis`).
   - `components/assimilis-desktop`: `node --test test/cards.test.js test/core.test.js` → **27 passed, 0 failed**.
+
+## 95. Carmic clips: a long video cut into draft shorts (added 2026-11-21)
+Branch `darnell/carmic-clipping`. New Python routes, so the web service needs a restart. The World's cache is now
+`0.50.24`. This is an Assimilis feature inside the web server (ONE ASSIMILIS RULE): no new service, port, database or
+sign-in. Nothing in it posts or publishes a clip.
+
+1. Pull, then restart `assimilis-webui.service`.
+2. `cd webui && ./scripts/test.sh tests/test_world_clips.py tests/test_agent_navbar.py -q` (29 + the navbar tests; the
+   cutting tests need ffmpeg and say "skipped" without it).
+3. Open the navbar's new **Carmic** tab, then **Clips**. The five lines at the top say what this server can do today.
+   On a server with only ffmpeg, expect: Cutting yes, the rest "not here", each with its reason. That is honest, not
+   broken: clips can already be cut by hand (From / To), at 1080×1920, with no captions.
+4. To turn the rest on (owner's call: these are installs and two model files; nothing is paid):
+   1. **Captions burned in:** `webui/.venv/bin/pip install "pillow>=10"`.
+   2. **Word times:** a Python with faster-whisper. Either `webui/.venv/bin/pip install faster-whisper`, or keep it
+      out of the web server's environment: `python3 -m venv /opt/assimilis-clips-venv &&
+      /opt/assimilis-clips-venv/bin/pip install faster-whisper mediapipe numpy` and set
+      `ASSIMILIS_CLIPS_PYTHON=/opt/assimilis-clips-venv/bin/python` in the web service's environment.
+      The Whisper model (`small.en`, about 480 MB, from Hugging Face) is **not** fetched unless you allow it: set
+      `ASSIMILIS_CLIPS_ALLOW_MODEL_DOWNLOAD=1` for the first run, or fetch it once as the service's user with
+      `ASSIMILIS_CLIPS_PYTHON -c "from faster_whisper import WhisperModel; WhisperModel('small.en')"`.
+      For other languages set `ASSIMILIS_CLIPS_WHISPER_MODEL=small` (and `ASSIMILIS_CLIPS_LANGUAGE` if you want to
+      fix one). It runs on the CPU (int8): no GPU is needed; a GPU would only make it faster.
+   3. **Face following:** `mediapipe` and `numpy` in that same Python, plus Google's face model file
+      (`face_landmarker.task`, about 3.7 MB, Apache-2.0, from the MediaPipe models page). Put it somewhere the
+      service can read and set `ASSIMILIS_CLIPS_FACE_MODEL=/path/to/face_landmarker.task`. On a server with no
+      desktop, MediaPipe may also ask for `libgl1` and `libglib2.0-0` (apt).
+   4. Restart the web service. The five lines should now all read yes.
+5. Check with a real talking video of a few minutes: upload it on the Clips screen, wait for the five steps, play a
+   clip (vertical, the speaker in frame, captions word by word), edit a title and Save, reload the page (it is still
+   there), Download MP4. Or run `BASE=https://... VIDEO=/path/to/talk.mp4 node tests/browser_carmic_clips_e2e.mjs`
+   against a signed-in test instance.
+6. Limits to know: one video is cut at a time; a video may be up to 4 GB (`ASSIMILIS_CLIPS_MAX_MB`) and all videos and
+   clips together up to 30 GB (`ASSIMILIS_CLIPS_TOTAL_MB`), in `<state>/assimilis-carmic-clips/`. The browser sends
+   the video in 4 MB pieces, well under the site's 50 MB body limit, so nginx needs no change.
+7. Not tested anywhere yet: titles written by a real model (this Mac's test server has none; the code path is tested
+   with a stand-in), and any of this on the VPS.
+

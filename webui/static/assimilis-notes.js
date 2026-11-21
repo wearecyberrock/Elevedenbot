@@ -19,7 +19,8 @@
     memory:     { type: 'memory' },
     opencode:   { app: 'opencode' },
     quantgent:  { app: 'quantgent' },
-    higgsfield: { plugin: 'open-higgsfield' }
+    higgsfield: { plugin: 'open-higgsfield' },
+    carmic:     { app: 'carmic' }
   };
   const SOLO = (() => {
     try { const k = new URLSearchParams(window.location.search).get('solo') || ''; return Object.prototype.hasOwnProperty.call(SOLO_SPECS, k) ? k : ''; }
@@ -20992,13 +20993,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
         if (carmicLease) { carmicLease.revoked = true; carmicLease.abort.abort(); }
         carmicLease = { objId: obj.id, sid, generation: ++carmicSerial, abort: new AbortController(), revoked: false };
       }
-      const b = document.getElementById('body-' + obj.id);
-      if (b && obj.id === maximizedObjId) b.innerHTML = buildCarmicHtml(obj);
       carmicLoadLibrary(obj, sid);
     } catch (e) {
       rt.note = 'Could not open Carmic session: ' + (e.message || String(e));
+      rt.failed = true;
     } finally {
       rt.busy = false;
+      // Redraw only the editor's pane, so the Clips pane (an upload, a playing clip) is left alone.
+      const pane = document.getElementById('carmic-editor-' + obj.id);
+      if (pane && obj.id === maximizedObjId) pane.innerHTML = carmicEditorHtml(obj);
     }
   }
   async function carmicImportSelected(objId) {
@@ -21030,9 +21033,64 @@ Combine it into one answer for the owner: what the team found, the one decision 
       rt.importing = false;
     }
   }
-  function buildCarmicHtml(obj) {
+  function carmicEditorHtml(obj) {
     const rt = carmicRt(obj);
     const sid = rt.sid || currentWorldSessionId();
+    if (!sid || !carmicLease || carmicLease.sid !== sid || carmicLease.objId !== obj.id) {
+      if (rt.failed) {
+        return `<div class="o-pad"><p class="o-muted">${escHtml(rt.note || 'The editor could not start a workspace session.')}</p>
+          <button type="button" class="o-btn" onclick="AssimilisWorld.carmicRetry('${jsStr(obj.id)}')">Try again</button></div>`;
+      }
+      setTimeout(() => carmicInit(obj), 0);
+      return `<div class="o-pad o-muted">Starting Carmic Studio workspace session…</div>`;
+    }
+    if (rt.loadedFor !== sid) setTimeout(() => carmicLoadLibrary(obj, sid), 0);
+    const proj = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$/.test(rt.project) ? rt.project : 'integration-proof';
+    const src = apiRoot() + 'static/carmic/index.html?' + new URLSearchParams({ session_id: sid, p: proj }).toString();
+    return `<div class="o-toolbar carmic-bar">
+        <select id="carmic-lib-${obj.id}" aria-label="Approved published image">${rt.items.length ? rt.items.map((it) => `<option value="${escHtml(it.id)}">${escHtml(it.title || it.filename || it.id)}</option>`).join('') : '<option value="">Loading Library…</option>'}</select>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.carmicImportSelected('${jsStr(obj.id)}')">Import Library image</button>
+        <span class="o-muted" id="carmic-note-${obj.id}">${escHtml(rt.note || 'Workspace session bound')}</span>
+      </div>
+      <div class="app-frame-wrap"><iframe class="app-frame" id="carmic-frame-${obj.id}" src="${escHtml(src)}" title="Carmic editor" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+  }
+  const CARMIC_TABS = [['editor', 'Editor'], ['clips', 'Clips']];
+  const CARMIC_TAB_KEY = 'assimilis_carmic_tab';
+  function carmicTabOf(obj) {
+    const rt = carmicRt(obj);
+    if (!rt.tab) {
+      let saved = '';
+      try { saved = localStorage.getItem(CARMIC_TAB_KEY) || ''; } catch (_) {}
+      rt.tab = saved === 'clips' ? 'clips' : 'editor';
+    }
+    return rt.tab;
+  }
+  // Switching tabs hides and shows the panes; it never redraws them, so the editor keeps its work and a clip keeps playing.
+  function carmicTab(objId, tab) {
+    const obj = getObject(objId);
+    if (!obj || !CARMIC_TABS.some(([k]) => k === tab)) return;
+    carmicRt(obj).tab = tab;
+    try { localStorage.setItem(CARMIC_TAB_KEY, tab); } catch (_) {}
+    for (const [k] of CARMIC_TABS) {
+      const pane = document.getElementById('carmic-' + k + '-' + objId);
+      if (pane) pane.hidden = k !== tab;
+      const btn = document.getElementById('carmic-tab-' + k + '-' + objId);
+      if (btn) { btn.classList.toggle('go', k === tab); btn.setAttribute('aria-selected', String(k === tab)); }
+    }
+    if (tab === 'clips') clipsOpen(obj);
+    else {
+      const pane = document.getElementById('carmic-editor-' + objId);
+      if (pane && !pane.firstElementChild) pane.innerHTML = carmicEditorHtml(obj);
+    }
+  }
+  function carmicRetry(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    carmicRt(obj).failed = false;
+    const pane = document.getElementById('carmic-editor-' + objId);
+    if (pane) pane.innerHTML = carmicEditorHtml(obj);
+  }
+  function buildCarmicHtml(obj) {
     if (obj.id !== maximizedObjId) {
       return `<div class="app-card" style="--app:#c48b7c">
         <div class="app-hero">
@@ -21040,25 +21098,331 @@ Combine it into one answer for the owner: what the team found, the one decision 
           <div class="app-names"><div class="app-name">Carmic Studio</div><div class="app-tag">Scenes, images and video</div></div>
           <span class="app-state" style="--st:${STATE_COLORS.ok}"><i></i>Ready</span>
         </div>
-        <ul class="app-does"><li>Scene editing</li><li>Design Library images</li><li>Proof sheets</li><li>MP4 export</li></ul>
+        <ul class="app-does"><li>Scene editing</li><li>Long video to short clips</li><li>Design Library images</li><li>MP4 export</li></ul>
         <div class="app-actions"><button class="o-btn go" onclick="AssimilisWorld.openApp('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Open studio</button></div>
       </div>`;
     }
-    if (!sid || !carmicLease || carmicLease.sid !== sid || carmicLease.objId !== obj.id) {
-      setTimeout(() => carmicInit(obj), 0);
-      return `<div class="o-pad o-muted">Starting Carmic Studio workspace session…</div>`;
-    }
-    if (rt.loadedFor !== sid) setTimeout(() => carmicLoadLibrary(obj, sid), 0);
-    const proj = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$/.test(rt.project) ? rt.project : 'integration-proof';
-    const src = apiRoot() + 'static/carmic/index.html?' + new URLSearchParams({ session_id: sid, p: proj }).toString();
+    const tab = carmicTabOf(obj);
+    const tabs = CARMIC_TABS.map(([k, l]) => `<button type="button" role="tab" id="carmic-tab-${k}-${obj.id}" aria-selected="${k === tab}" aria-controls="carmic-${k}-${obj.id}" class="o-btn${k === tab ? ' go' : ''}" onclick="AssimilisWorld.carmicTab('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(l)}</button>`).join('');
+    if (tab === 'clips') setTimeout(() => clipsOpen(obj), 0);
+    // The editor starts when its tab is first opened: it needs a workspace session, and Clips does not.
     return `<div class="carmic-shell">
-      <div class="o-toolbar carmic-bar">
-        <select id="carmic-lib-${obj.id}" aria-label="Approved published image">${rt.items.length ? rt.items.map((it) => `<option value="${escHtml(it.id)}">${escHtml(it.title || it.filename || it.id)}</option>`).join('') : '<option value="">Loading Library…</option>'}</select>
-        <button type="button" class="o-btn" onclick="AssimilisWorld.carmicImportSelected('${jsStr(obj.id)}')">Import Library image</button>
-        <span class="o-muted" id="carmic-note-${obj.id}">${escHtml(rt.note || 'Workspace session bound')}</span>
-      </div>
-      <div class="app-frame-wrap"><iframe class="app-frame" id="carmic-frame-${obj.id}" src="${escHtml(src)}" title="Carmic editor" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>
+      <div class="carmic-tabs" role="tablist" aria-label="Carmic Studio">${tabs}</div>
+      <div class="carmic-pane" role="tabpanel" id="carmic-editor-${obj.id}"${tab === 'editor' ? '' : ' hidden'}>${tab === 'editor' ? carmicEditorHtml(obj) : ''}</div>
+      <div class="carmic-pane carmic-clips" role="tabpanel" id="carmic-clips-${obj.id}"${tab === 'clips' ? '' : ' hidden'}>${tab === 'clips' ? clipsWholeHtml(obj) : ''}</div>
     </div>`;
+  }
+
+  // ---- Carmic clips: one long video in, draft shorts out (webui/api/world_clips.py) ---------------------------------
+  // The server does the work (words with times, scored moments, 9:16 following the face, captions) and says plainly
+  // what this machine could not do. Everything is a draft there: nothing is posted from here.
+  const clipsRuntime = new Map();
+  function clipsRt(obj) {
+    if (!clipsRuntime.has(obj.id)) clipsRuntime.set(obj.id, { loaded: false, loading: false, data: null, sel: '', error: '', upload: null, timer: 0, opts: { count: 5, length: 'medium', captions: true, follow: true, style: 'assimilis' } });
+    return clipsRuntime.get(obj.id);
+  }
+  const clipClock = (s) => { s = Math.max(0, Number(s) || 0); const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+  function clipSeconds(text) {
+    const t = String(text || '').trim();
+    if (!t) return NaN;
+    const bits = t.split(':').map((x) => Number(x));
+    if (bits.some((x) => !Number.isFinite(x) || x < 0)) return NaN;
+    return bits.reduce((acc, x) => acc * 60 + x, 0);
+  }
+  const clipsJob = (rt) => (rt.data && rt.data.jobs.find((j) => j.id === rt.sel)) || null;
+  const clipsBusy = (j) => !!j && (j.state === 'working' || j.state === 'waiting' || j.state === 'ready' || (j.clips || []).some((c) => c.state === 'rendering' || c.state === 'waiting'));
+  function clipsPatch(el, html) { if (el && el.__h !== html) { el.innerHTML = html; el.__h = html; } }
+  async function clipsOpen(obj) {
+    const rt = clipsRt(obj);
+    clipsDraw(obj);
+    if (rt.loaded || rt.loading) { clipsWatch(obj); return; }
+    rt.loading = true;
+    try {
+      rt.data = await assimilisApi('/api/world/carmic/clips', { op: 'state' });
+      rt.loaded = true;
+      rt.error = '';
+      if (!clipsJob(rt)) rt.sel = rt.data.jobs.length ? rt.data.jobs[0].id : '';
+    } catch (e) { rt.error = e.message || String(e); }
+    rt.loading = false;
+    clipsDraw(obj);
+    clipsWatch(obj);
+  }
+  // While the chosen video is being worked on, ask how it is going. Stops by itself when the work ends or the pane goes.
+  function clipsWatch(obj) {
+    const rt = clipsRt(obj);
+    if (rt.timer) return;
+    const tick = async () => {
+      rt.timer = 0;
+      const pane = document.getElementById('carmic-clips-' + obj.id);
+      const j = clipsJob(rt);
+      if (!pane || pane.hidden || !clipsBusy(j)) return;
+      try {
+        const r = await assimilisApi('/api/world/carmic/clips', { op: 'job', id: j.id });
+        clipsPut(rt, r.job);
+        clipsDraw(obj);
+      } catch (_) { /* the next tick tries again */ }
+      if (clipsBusy(clipsJob(rt))) rt.timer = setTimeout(tick, 1500);
+    };
+    if (clipsBusy(clipsJob(rt))) rt.timer = setTimeout(tick, 1200);
+  }
+  function clipsPut(rt, job) {
+    if (!rt.data || !job) return;
+    const i = rt.data.jobs.findIndex((j) => j.id === job.id);
+    if (i >= 0) rt.data.jobs[i] = job; else rt.data.jobs.unshift(job);
+  }
+  function clipsToolsHtml(rt) {
+    const lines = (rt.data && rt.data.tools && rt.data.tools.lines) || [];
+    return `<div class="cc-tools" aria-label="What this machine can do">${lines.map((l) => `<span class="cc-tool ${l.ok ? 'ok' : 'off'}" title="${escHtml(l.note)}"><i></i><b>${escHtml(l.label)}</b><span>${escHtml(l.note)}</span></span>`).join('')}</div>`;
+  }
+  function clipsNewHtml(obj, rt) {
+    const o = rt.opts, d = rt.data || {};
+    const lengths = d.lengths || { short: [15, 30], medium: [30, 60], long: [60, 90] };
+    const styles = d.styles || { assimilis: 'Assimilis' };
+    const up = rt.upload;
+    const cut = d.tools ? d.tools.lines.find((l) => l.id === 'cut') : null;
+    const limit = d.limits ? Math.round(d.limits.source_bytes / 1048576) : 0;
+    return `<form class="cc-new" onsubmit="event.preventDefault();AssimilisWorld.clipsStart('${jsStr(obj.id)}')">
+      <label class="cc-file"><span>Long video</span><input type="file" id="cc-file-${obj.id}" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv,.m4v"${up ? ' disabled' : ''}></label>
+      <label><span>Clips</span><select id="cc-count-${obj.id}">${[3, 5, 8, 10].map((n) => `<option value="${n}"${o.count === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label><span>Length</span><select id="cc-length-${obj.id}">${Object.entries(lengths).map(([k, v]) => `<option value="${escHtml(k)}"${o.length === k ? ' selected' : ''}>${v[0]} to ${v[1]} seconds</option>`).join('')}</select></label>
+      <label><span>Captions</span><select id="cc-style-${obj.id}"><option value=""${o.captions ? '' : ' selected'}>None</option>${Object.entries(styles).map(([k, v]) => `<option value="${escHtml(k)}"${o.captions && o.style === k ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></label>
+      <label class="cc-check"><input type="checkbox" id="cc-follow-${obj.id}"${o.follow ? ' checked' : ''}><span>Follow the face</span></label>
+      <button type="submit" class="o-btn go"${up || (cut && !cut.ok) ? ' disabled' : ''}>${svgIcon('film', 13)}Make clips</button>
+      ${up ? `<div class="cc-upload" role="status"><progress max="1" value="${up.done / Math.max(1, up.total)}"></progress><span>${escHtml(up.note)}</span></div>` : ''}
+      ${limit ? `<p class="o-muted cc-hint">MP4, MOV, WebM or MKV, up to ${limit >= 1024 ? (limit / 1024).toFixed(limit % 1024 ? 1 : 0) + ' GB' : limit + ' MB'}. Clips stay drafts on this server: nothing is posted anywhere.</p>` : ''}
+    </form>`;
+  }
+  const CLIP_STATE_WORDS = { uploading: 'Uploading', ready: 'Starting', waiting: 'Waiting its turn', working: 'Working', done: 'Done', failed: 'Stopped', cancelled: 'Stopped', interrupted: 'Interrupted' };
+  function clipsJobsHtml(obj, rt) {
+    const jobs = (rt.data && rt.data.jobs) || [];
+    if (!jobs.length) return '';
+    return `<div class="cc-jobs" role="list" aria-label="Videos">${jobs.map((j) => `<button type="button" role="listitem" class="cc-job${j.id === rt.sel ? ' on' : ''}" onclick="AssimilisWorld.clipsSelect('${jsStr(obj.id)}','${jsStr(j.id)}')">
+      <strong>${escHtml(j.title)}</strong><span>${escHtml(CLIP_STATE_WORDS[j.state] || j.state)} · ${(j.clips || []).length} clip${(j.clips || []).length === 1 ? '' : 's'}</span></button>`).join('')}</div>`;
+  }
+  function clipsJobHtml(obj, j) {
+    if (!j) return '';
+    const busy = clipsBusy(j), src = j.source || {};
+    const facts = [src.duration ? clipClock(src.duration) : '', src.width ? src.width + '×' + src.height : '', src.bytes ? fmtBytes(src.bytes) : '', j.transcript ? j.transcript.words + ' words' : ''].filter(Boolean).join(' · ');
+    const steps = (j.steps || []).map((s) => `<li class="cc-step ${escHtml(s.state)}"><i></i><div><b>${escHtml(s.label)}</b>${s.state === 'working' && s.pct != null ? `<progress max="1" value="${s.pct}"></progress>` : ''}${s.note ? `<span>${escHtml(s.note)}</span>` : ''}</div></li>`).join('');
+    return `<div class="cc-jobhead">
+        <div><h3>${escHtml(j.title)}</h3><p class="o-muted">${escHtml(facts)}${j.state === 'uploading' ? ' · upload not finished' : ''}</p></div>
+        <span class="aw-spacer"></span>
+        ${busy ? `<button type="button" class="o-btn" onclick="AssimilisWorld.clipsCancel('${jsStr(obj.id)}')">Stop</button>`
+          : j.state !== 'uploading' ? `<button type="button" class="o-btn" title="Pick and cut the moments again, with the settings above" onclick="AssimilisWorld.clipsRun('${jsStr(obj.id)}')">Find moments again</button>` : ''}
+        <button type="button" class="o-btn danger" onclick="AssimilisWorld.clipsDelete('${jsStr(obj.id)}')">Delete video</button>
+      </div>
+      ${j.error ? `<p class="cc-error" role="alert">${escHtml(j.error)}</p>` : ''}
+      <ol class="cc-steps">${steps}</ol>
+      ${j.state !== 'uploading' && src.duration ? `<form class="cc-add" onsubmit="event.preventDefault();AssimilisWorld.clipsAdd('${jsStr(obj.id)}')">
+        <span>Cut a clip by hand</span>
+        <label><span>From</span><input class="o-input" id="cc-add-a-${obj.id}" placeholder="0:00" inputmode="numeric" autocomplete="off"></label>
+        <label><span>To</span><input class="o-input" id="cc-add-b-${obj.id}" placeholder="0:30" inputmode="numeric" autocomplete="off"></label>
+        <button type="submit" class="o-btn"${busy ? ' disabled' : ''}>Add clip</button></form>` : ''}`;
+  }
+  const CLIP_PARTS = [['hook', 'Hook'], ['ending', 'Ending'], ['pace', 'Pace'], ['substance', 'Substance'], ['length', 'Length'], ['model', 'Model']];
+  function clipCardHtml(obj, j, c) {
+    const base = apiRoot() + 'api/world/carmic/clips/file/' + j.id + '/' + c.id;
+    const v = c.rendered || 0, busy = c.state === 'rendering' || c.state === 'waiting';
+    const parts = c.parts ? CLIP_PARTS.filter(([k]) => c.parts[k] != null).map(([k, l]) => `<span class="cc-part" title="${escHtml(l)}: ${Math.round(c.parts[k] * 100)} of 100"><em>${escHtml(l)}</em><i><b style="width:${Math.round(c.parts[k] * 100)}%"></b></i></span>`).join('') : '';
+    const media = c.state === 'draft'
+      ? `<video class="cc-video" controls preload="none" playsinline poster="${escHtml(base + '.jpg?v=' + v)}" src="${escHtml(base + '.mp4?v=' + v)}"></video>`
+      : `<div class="cc-video cc-wait">${busy ? busyLabel(c.state === 'waiting' ? 'Waiting' : 'Cutting') : 'Not cut'}</div>`;
+    const tags = [c.duration ? c.duration.toFixed(1) + ' s' : '', c.width ? c.width + '×' + c.height : '', c.camera === 'face' ? 'follows the face' : c.camera === 'centre' ? 'centre crop' : c.camera || '',
+      c.captions === 'burned in' ? 'captions burned in' : c.captions === 'srt' ? 'captions as .srt' : c.captions === 'none' ? 'no captions' : '', c.audio === false ? 'no sound' : ''].filter(Boolean);
+    return `<div class="cc-media">${media}</div>
+      <div class="cc-body">
+        <div class="cc-top"><span class="cc-score" title="${c.score == null ? 'Cut by hand: not scored' : 'Score out of 100'}">${c.score == null ? 'By hand' : Math.round(c.score)}</span>
+          <span class="cc-when">${clipClock(c.start)} to ${clipClock(c.end)}</span><span class="cc-draft">Draft</span></div>
+        ${parts ? `<div class="cc-parts">${parts}</div>` : ''}
+        ${c.why ? `<p class="cc-why">${escHtml(c.why)}</p>` : ''}
+        ${tags.length ? `<p class="cc-tags">${tags.map((t) => `<span>${escHtml(t)}</span>`).join('')}</p>` : ''}
+        ${(c.notes || []).map((n) => `<p class="cc-note">${escHtml(n)}</p>`).join('')}
+        <label class="cc-field"><span>Title <em>${escHtml(c.written_by === 'model' ? 'written by the model' : c.written_by === 'you' ? 'edited by you' : c.written_by === 'first words' ? "the clip's first words" : '')}</em></span>
+          <input class="o-input" id="cc-title-${obj.id}-${c.id}" maxlength="100" value="${escHtml(c.title || '')}"></label>
+        <label class="cc-field"><span>Description</span><textarea class="o-input" id="cc-desc-${obj.id}-${c.id}" rows="3" maxlength="2000">${escHtml(c.description || '')}</textarea></label>
+        <div class="cc-times"><label><span>From</span><input class="o-input" id="cc-a-${obj.id}-${c.id}" value="${c.start.toFixed(2)}" inputmode="decimal" aria-label="Start, in seconds"></label>
+          <label><span>To</span><input class="o-input" id="cc-b-${obj.id}-${c.id}" value="${c.end.toFixed(2)}" inputmode="decimal" aria-label="End, in seconds"></label><span class="o-muted">seconds</span></div>
+        <div class="cc-actions">
+          <button type="button" class="o-btn go" onclick="AssimilisWorld.clipsSave('${jsStr(obj.id)}','${jsStr(c.id)}')">Save</button>
+          ${c.state === 'draft' ? `<a class="o-btn" href="${escHtml(base + '.mp4?download=1')}" download>Download MP4</a>` : ''}
+          ${c.srt ? `<a class="o-btn" href="${escHtml(base + '.srt?download=1')}" download>Captions (.srt)</a>` : ''}
+          <button type="button" class="o-btn" onclick="AssimilisWorld.clipsCopy('${jsStr(obj.id)}','${jsStr(c.id)}')">Copy text</button>
+          <button type="button" class="o-btn danger" onclick="AssimilisWorld.clipsDeleteClip('${jsStr(obj.id)}','${jsStr(c.id)}')"${clipsBusy(j) ? ' disabled' : ''}>Delete</button>
+        </div>
+      </div>`;
+  }
+  // The pane is drawn in pieces, and only the pieces that changed are touched: typing in one clip's title or playing
+  // another is not disturbed while a third is still being cut.
+  function clipsPieces(obj) {
+    const rt = clipsRt(obj), j = clipsJob(rt), clips = (j && j.clips) || [];
+    const error = rt.error ? `<p class="cc-error" role="alert">${escHtml(rt.error)}</p>` : '';
+    if (!rt.data) return { error, tools: rt.error ? '' : `<p class="o-muted">${busyLabel('Checking what this machine can do')}</p>`, new: '', jobs: '', job: '', ids: '', cards: [], empty: '' };
+    return { error, tools: clipsToolsHtml(rt), new: clipsNewHtml(obj, rt), jobs: clipsJobsHtml(obj, rt), job: clipsJobHtml(obj, j),
+      ids: (j ? j.id : '') + '|' + clips.map((c) => c.id).join(','), cards: clips.map((c) => [c.id, clipCardHtml(obj, j, c)]),
+      empty: j && j.state === 'done' && !clips.length ? '<p class="o-muted">No clips yet. Cut one by hand above, or try another length.</p>' : '' };
+  }
+  // The whole pane as text, for when the World redraws the object's body: the pane comes back filled, not empty.
+  function clipsWholeHtml(obj) {
+    const x = clipsPieces(obj);
+    return `<div class="cc-wrap"><header class="cc-head"><div><h2>Clips</h2><p class="o-muted">One long video in, draft shorts out: the strongest moments, cut to 9:16 around the speaker, with word-timed captions.</p></div></header>
+      <div data-cc="error">${x.error}</div><div data-cc="tools">${x.tools}</div><div data-cc="new">${x.new}</div><div data-cc="jobs">${x.jobs}</div><div data-cc="job">${x.job}</div>
+      <div class="cc-grid" data-cc="clips" data-ids="${escHtml(x.ids)}">${x.cards.map(([cid, html]) => `<article class="cc-card" data-clip="${cid}">${html}</article>`).join('') || x.empty}</div></div>`;
+  }
+  function clipsDraw(obj) {
+    const pane = document.getElementById('carmic-clips-' + obj.id);
+    if (!pane) return;
+    if (!pane.querySelector('.cc-wrap')) { pane.innerHTML = clipsWholeHtml(obj); pane.__fresh = true; }
+    const x = clipsPieces(obj);
+    const part = (k) => pane.querySelector('[data-cc="' + k + '"]');
+    // A pane that was just written whole already shows these pieces: remember them instead of writing them again.
+    const put = (el, html) => { if (!el) return; if (pane.__fresh) el.__h = html; else clipsPatch(el, html); };
+    for (const k of ['error', 'tools', 'new', 'jobs', 'job']) put(part(k), x[k]);
+    const grid = part('clips');
+    if (grid.dataset.ids !== x.ids) {
+      grid.innerHTML = x.cards.map(([cid]) => `<article class="cc-card" data-clip="${cid}"></article>`).join('') || x.empty;
+      grid.dataset.ids = x.ids;
+      for (const [cid, html] of x.cards) clipsPatch(grid.querySelector('[data-clip="' + cid + '"]'), html);
+    } else {
+      for (const [cid, html] of x.cards) put(grid.querySelector('[data-clip="' + cid + '"]'), html);
+      if (!x.cards.length && !pane.__fresh) clipsPatch(grid, x.empty);
+    }
+    pane.__fresh = false;
+  }
+  function clipsReadOpts(obj, rt) {
+    const g = (k) => document.getElementById('cc-' + k + '-' + obj.id);
+    if (!g('count')) return rt.opts;
+    const style = g('style').value;
+    rt.opts = { count: Number(g('count').value) || 5, length: g('length').value || 'medium', captions: !!style, follow: !!g('follow').checked, style: style || rt.opts.style };
+    return rt.opts;
+  }
+  async function clipsCall(obj, body, quiet) {
+    const rt = clipsRt(obj);
+    try {
+      const r = await assimilisApi('/api/world/carmic/clips', body);
+      rt.error = '';
+      if (r.job) clipsPut(rt, r.job);
+      return r;
+    } catch (e) {
+      if (quiet) throw e;
+      rt.error = e.message || String(e);
+      return null;
+    } finally { clipsDraw(obj); clipsWatch(obj); }
+  }
+  async function clipsPutPiece(jid, seq, blob) {
+    let last = null;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const csrf = await ensureCsrfToken(false);
+        const res = await fetch(apiRoot() + 'api/world/carmic/clips/chunk?id=' + encodeURIComponent(jid) + '&seq=' + seq, {
+          method: 'POST', credentials: 'include', body: blob,
+          headers: Object.assign({ 'Content-Type': 'application/octet-stream' }, csrf ? { 'X-Hermes-CSRF-Token': csrf } : {})
+        });
+        const r = await res.json().catch(() => ({}));
+        if (res.ok) return r;
+        last = new Error(r.error || ('HTTP ' + res.status));
+        if (res.status === 400 || res.status === 413) break;
+      } catch (e) { last = e; }
+      await new Promise((ok) => setTimeout(ok, 800 * (i + 1)));
+    }
+    throw last || new Error('The upload failed');
+  }
+  async function clipsStart(objId) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    const rt = clipsRt(obj);
+    if (rt.upload) return;
+    const input = document.getElementById('cc-file-' + objId);
+    const file = input && input.files && input.files[0];
+    if (!file) { toast('Choose a video first'); return; }
+    const options = clipsReadOpts(obj, rt);
+    rt.upload = { done: 0, total: file.size, note: 'Starting the upload' };
+    rt.error = '';
+    clipsDraw(obj);
+    let jid = '';
+    try {
+      const r = await assimilisApi('/api/world/carmic/clips', { op: 'new', name: file.name, mime: file.type, size: file.size, options });
+      jid = r.job.id;
+      clipsPut(rt, r.job);
+      rt.sel = jid;
+      const size = Math.min((rt.data.limits && rt.data.limits.chunk) || 8388608, 4 * 1024 * 1024);
+      for (let at = 0, seq = 0; at < file.size; at += size, seq += 1) {
+        await clipsPutPiece(jid, seq, file.slice(at, at + size));
+        rt.upload.done = Math.min(file.size, at + size);
+        rt.upload.note = 'Uploading: ' + fmtBytes(rt.upload.done) + ' of ' + fmtBytes(file.size);
+        clipsDraw(obj);
+      }
+      rt.upload.note = 'Reading the video';
+      clipsDraw(obj);
+      const done = await assimilisApi('/api/world/carmic/clips', { op: 'finish', id: jid });
+      clipsPut(rt, done.job);
+    } catch (e) {
+      rt.error = 'The video was not taken: ' + (e.message || String(e));
+      if (jid) { try { await assimilisApi('/api/world/carmic/clips', { op: 'delete', id: jid }); } catch (_) {} rt.data.jobs = rt.data.jobs.filter((j) => j.id !== jid); rt.sel = rt.data.jobs.length ? rt.data.jobs[0].id : ''; }
+    }
+    rt.upload = null;
+    clipsDraw(obj);
+    clipsWatch(obj);
+  }
+  function clipsSelect(objId, jid) {
+    const obj = getObject(objId);
+    if (!obj) return;
+    clipsRt(obj).sel = jid;
+    clipsDraw(obj);
+    clipsWatch(obj);
+  }
+  function clipsRun(objId) {
+    const obj = getObject(objId);
+    const rt = obj && clipsRt(obj);
+    if (!obj || !rt.sel) return;
+    return clipsCall(obj, { op: 'run', id: rt.sel, options: clipsReadOpts(obj, rt) });
+  }
+  function clipsCancel(objId) {
+    const obj = getObject(objId);
+    const rt = obj && clipsRt(obj);
+    if (!obj || !rt.sel) return;
+    return clipsCall(obj, { op: 'cancel', id: rt.sel });
+  }
+  async function clipsDelete(objId) {
+    const obj = getObject(objId);
+    const rt = obj && clipsRt(obj);
+    const j = rt && clipsJob(rt);
+    if (!j || !window.confirm('Delete "' + j.title + '" and its ' + (j.clips || []).length + ' draft clips from this server? This cannot be undone.')) return;
+    const r = await clipsCall(obj, { op: 'delete', id: j.id });
+    if (r) { rt.data.jobs = rt.data.jobs.filter((x) => x.id !== j.id); rt.sel = rt.data.jobs.length ? rt.data.jobs[0].id : ''; clipsDraw(obj); }
+  }
+  function clipsAdd(objId) {
+    const obj = getObject(objId);
+    const rt = obj && clipsRt(obj);
+    if (!obj || !rt.sel) return;
+    const a = clipSeconds(document.getElementById('cc-add-a-' + objId).value), b = clipSeconds(document.getElementById('cc-add-b-' + objId).value);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) { toast('Give a start and an end, like 1:05 and 1:40'); return; }
+    return clipsCall(obj, { op: 'add_clip', id: rt.sel, start: a, end: b });
+  }
+  async function clipsSave(objId, cid) {
+    const obj = getObject(objId);
+    const rt = obj && clipsRt(obj);
+    const j = rt && clipsJob(rt);
+    const c = j && (j.clips || []).find((x) => x.id === cid);
+    if (!c) return;
+    const g = (k) => document.getElementById('cc-' + k + '-' + objId + '-' + cid);
+    const body = { op: 'update_clip', id: j.id, clip: cid, title: g('title').value, description: g('desc').value };
+    const a = Number(g('a').value), b = Number(g('b').value);
+    const moved = Number.isFinite(a) && Number.isFinite(b) && (Math.abs(a - c.start) > 0.005 || Math.abs(b - c.end) > 0.005);
+    if (moved) { body.start = a; body.end = b; }
+    const r = await clipsCall(obj, body);
+    if (r) toast(moved ? 'Saved. Cutting the clip again with the new times.' : 'Saved');
+  }
+  async function clipsCopy(objId, cid) {
+    const g = (k) => document.getElementById('cc-' + k + '-' + objId + '-' + cid);
+    if (!g('title')) return;
+    try { await navigator.clipboard.writeText(g('title').value + '\n\n' + g('desc').value); toast('Title and description copied'); }
+    catch (_) { toast('This browser did not allow copying'); }
+  }
+  function clipsDeleteClip(objId, cid) {
+    const obj = getObject(objId);
+    const rt = obj && clipsRt(obj);
+    if (!obj || !rt.sel || !window.confirm('Delete this draft clip from this server?')) return;
+    return clipsCall(obj, { op: 'delete_clip', id: rt.sel, clip: cid });
   }
 
   // ---- Assimilis Memory (owner, 2026-11-21: "make it actually have functions") ----------------------------------
@@ -34630,6 +34994,17 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     arTestChannel(id, ch) { return arRunCheck(id, ch); },
     arRunCheck(id) { return arRunCheck(id, ''); },
     carmicImportSelected(id) { return carmicImportSelected(id); },
+    carmicTab(id, tab) { return carmicTab(id, tab); },
+    carmicRetry(id) { return carmicRetry(id); },
+    clipsStart(id) { return clipsStart(id); },
+    clipsSelect(id, jid) { return clipsSelect(id, jid); },
+    clipsRun(id) { return clipsRun(id); },
+    clipsCancel(id) { return clipsCancel(id); },
+    clipsDelete(id) { return clipsDelete(id); },
+    clipsAdd(id) { return clipsAdd(id); },
+    clipsSave(id, cid) { return clipsSave(id, cid); },
+    clipsCopy(id, cid) { return clipsCopy(id, cid); },
+    clipsDeleteClip(id, cid) { return clipsDeleteClip(id, cid); },
     openVaultModal(tab) { return openVaultModal(tab); },
     openMemory(tab) { return openMemory(tab); },
     ...memApi,

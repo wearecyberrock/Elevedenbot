@@ -41,3 +41,51 @@ Parent rechecked all 116 pinned archive hashes with zero mismatches, repeated bo
 
 ## Provenance and licensing
 `quarantine/` untouched pinned upstream archive; `SHA256.json` complete manifest; `SOURCE.md`, `scan-evidence.json`, `scan-hits.json` intake evidence. `PROPRIETARY-NOTICE.txt` carries owner-approved Shakir Russell proprietary notice outside archive. Font OFL and installed dependency licenses preserved in `THIRD_PARTY_NOTICES/`, also shipped with static editor. Rebuild stage `build/` is the adapted fork; Vite’s original unsafe middleware config is never copied or run. No automatic promotion or public redistribution authorization is implied.
+
+## Clips: one long video in, draft shorts out (2026-11-21)
+
+Carmic's second tab. It is Assimilis's own code and no other clipping product is copied. The server side is
+`webui/api/world_clips.py` with `webui/api/world_clips_worker.py`; the screen is in `webui/static/assimilis-notes.js`
+(`buildCarmicHtml`, `clipsDraw`). It opens from the navbar's **Carmic** tab and from the Carmic object on the canvas.
+
+What it does with one long video:
+
+1. transcribes it with a time for every word (faster-whisper, in its own process);
+2. finds the strongest moments and scores them (hook 35%, ending 20%, pace 15%, substance 15%, length 15%; when a
+   model answers, 60% those rules and 40% the model's 0 to 10);
+3. cuts each moment out;
+4. reframes it to 1080×1920, following the speaker's face (MediaPipe; a calm camera with a dead zone and eased moves);
+5. burns in captions timed to each word (drawn with Pillow, so no ffmpeg caption filter is needed);
+6. exports an MP4, a poster, an `.srt`, and a draft title and description for each clip.
+
+Everything stays a draft on the server. Nothing in this code posts, publishes or sends a clip anywhere.
+
+It does not go through the editor's workspace session or `scene.yaml`: clips live in the server's own state folder
+(`<state>/assimilis-carmic-clips/`), behind the signed-in owner's routes (`/api/world/carmic/clips`, `.../chunk`,
+`.../file/<video>/<clip>.mp4|jpg|srt`). Ids are checked against fixed patterns before any path is built, uploads come
+in ordered pieces with size limits (`ASSIMILIS_CLIPS_MAX_MB`, default 4096; `ASSIMILIS_CLIPS_TOTAL_MB`, default
+30720), and only files that belong to a clip record are served.
+
+Each step says plainly when its tool is missing, and the rest still runs:
+
+| Missing on the machine | What happens |
+|---|---|
+| ffmpeg | The video is kept; nothing is cut. |
+| faster-whisper, or its model on disk | The server's own speech to text is used when it has one (word times spread evenly inside 15-second pieces, marked approximate). With neither, clips can be cut by hand, without captions. |
+| MediaPipe or its face model file | The 9:16 crop stays in the centre. |
+| Pillow | Captions come as an `.srt` beside the clip, not burned in. |
+| A model that answers | Titles and descriptions are the clip's own first words, and the card says so. |
+
+Settings (environment): `ASSIMILIS_CLIPS_PYTHON` (the Python that has faster-whisper and mediapipe; default the
+server's own), `ASSIMILIS_CLIPS_WHISPER_MODEL` (default `small.en`), `ASSIMILIS_CLIPS_LANGUAGE`,
+`ASSIMILIS_CLIPS_ALLOW_MODEL_DOWNLOAD=1` (without it no model is ever fetched), `ASSIMILIS_CLIPS_FACE_MODEL` (a
+MediaPipe face `.task` file), `ASSIMILIS_CLIPS_FONT`, `ASSIMILIS_CLIPS_MODEL_WAIT` (seconds to wait for the model,
+default 120).
+
+Reused from Darnell's video pipeline (`darnelldallas/agent-os`, `pipeline/`): the faster-whisper word-timestamp call
+(`scripts/broll_marker.py`), the biggest-face-is-the-speaker rule and the MediaPipe Tasks set-up
+(`scripts/thumbnail_frame_picker.py`, `scripts/detect_reactions.py`), and the shorts-editor agent's brief (30 to 60
+seconds, vertical, captioned, a hook in the first second, drafts until approved).
+
+Tests: `cd webui && ./scripts/test.sh tests/test_world_clips.py -q` and, against a running server with a real talking
+video, `BASE=... VIDEO=... node tests/browser_carmic_clips_e2e.mjs`.

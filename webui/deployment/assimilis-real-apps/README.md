@@ -49,6 +49,18 @@ Already native and already the real GUI:
 * Open Higgsfield: `../assimilis-open-higgsfield`, at `/higgsfield`.
 * Quantgent's desk, at `/assimilis/quantgent/`.
 
+## Carmic Studio: the owner's own studio, inside Assimilis (no separate program)
+
+Carmic is not one of the real apps above: it is Assimilis's own code, served by the Assimilis web server. It is listed
+here so its honest status sits beside the others.
+
+| Feature | Where | Needs on the server | Tested |
+|---|---|---|---|
+| **Clips**: one long video in, draft 9:16 shorts out (word times, scored moments, the camera follows the speaker's face, word-timed captions, MP4 + poster + `.srt` + draft title and description) | Navbar tab **Carmic** → **Clips**; the Carmic object on the canvas → Open studio → Clips. Code: `webui/api/world_clips.py`, `world_clips_worker.py`, `components/carmic/README.md` | ffmpeg (the recorder already uses it). To do more than cut: Pillow (captions), faster-whisper and its model (word times), MediaPipe and a face model file (face following). See step 95 in `plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md` | **Yes, on Darnell's Mac (2026-11-21)**, in a real headless Chromium through the navbar tab and the canvas object (`tests/browser_carmic_clips_e2e.mjs`, 41 checks): a real 4-minute and a real 30-minute talking recording were uploaded and cut into 3 clips each; every clip decoded in the browser at 1080×1920 with sound, followed the face and had captions burned in; a title edit saved and survived a reload; a clip was cut by hand and cut again; delete worked; phone width fits. 29 unit tests pass (`webui/tests/test_world_clips.py`). **Not tested:** titles written by a real model (no model on the test server; that path ran with a stand-in), two speakers in one frame, and anything on the VPS. **Not on the VPS yet:** it needs step 95. |
+| Editor (scenes, Library images, proof sheets, MP4 export) | The same tab and object → **Editor** | A workspace session | Unchanged by the Clips work. The editor's own proof is in `components/carmic/README.md`. Still a 10-second proof of concept: plan section 6 is not done. |
+
+Clips never posts, publishes or sends anything: every clip is a draft file on this server until the owner downloads it.
+
 ## Why some apps have their own port
 
 OpenProject supports a path prefix, so it lives on the main site.

@@ -16,3 +16,7 @@ cryptography>=42.0
 # The workspace file routes return 503 with an install hint when they are absent.
 # Install them only if you want .docx/.xlsx/.pptx preview support:
 #   pip install python-docx>=1.1.2 openpyxl>=3.1.5 python-pptx>=1.0.2
+# OPTIONAL: Carmic clips (webui/api/world_clips.py) draws its burned-in captions with Pillow. Without it the clips
+# are still cut and the captions come as an .srt file beside each clip:  pip install pillow>=10
+# Its word times and face following run in their own process (ASSIMILIS_CLIPS_PYTHON, default this Python) and need
+# faster-whisper and mediapipe there; without them the Clips screen says so and does what is left.
