@@ -447,6 +447,38 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
+**2026-11-22, Carmic's editor: the first-load lease and the save deadline** (branch `darnell/carmic-lease-save`, in a
+pull request of the same name; cache version 0.50.29; not on `main` until it is merged). The two faults found by the
+limits and output slice:
+* **"Editor lease revoked" on a first load.** Reproduced on demand by holding two calls: when the server's copy of
+  the tab's canvas arrived while the first Carmic object's session was still being named, the kept object's editor
+  started, then the dropped object's `carmicInit` woke up and took the lease. `carmicInit` now looks again after its
+  wait: an object that is gone takes no lease, and releases one it held. `ensureAiBrainSession` no longer makes two
+  sessions when two callers ask for the same conversation's session at once (that also changed the lease's session
+  under the editor).
+* **The refused save that said nothing.** A save past its deadline now pauses saving with the message on the status
+  line until that save settles. If it lands it is accepted and saving works again; if it fails, its own error is
+  shown and a retry works; what was changed meanwhile is saved. The deadline is counted in one-second slices, so
+  time the page could not run no longer uses it up. "Saved" is shown from one place, never while saving is paused.
+* **Ran on Darnell's Mac, on this code with #114 under it,** through a real `server.py` and the navbar's Carmic tab,
+  in Playwright's headless Chromium: `browser_carmic_editor_e2e.mjs` 91 checks (a new server and a new browser,
+  first load, never reloaded) and `browser_carmic_clips_e2e.mjs` 46 checks (a 4-minute talking video). Both tests
+  lost their "loaded again" allowance and now count every page error. Carmic's node tests 24 passed and 2 skipped;
+  its Python tests 4 passed; the World suites, with #114's Bot HQ tests, 842 passed, 3 skipped and 2 failed (the two
+  colour tests, as before).
+* **Ran before #114 was taken in** (it changes Bot HQ's files only): the editor test in headless Google Chrome, 91
+  checks; navbar 16 checks, expand 20, wiring 12, comms auto 17 and memory 15 in headless Chromium.
+* **The old code fails the new checks:** the save checks in the browser test, five of the seven lifecycle tests,
+  and `test_world_carmic_lease.py` (new: the World's own lease functions in Node with the calls held; the old code
+  gives "Editor lease revoked" and two sessions).
+* **The editor was rebuilt** with the recipe below, from packages an earlier session had already installed in its
+  scratch folder (the same `package-lock.json`; nothing was installed or downloaded). Built first from the
+  unchanged source, the result was byte for byte what was shipped; with the change, only `index.html` and
+  `assets/index-*.js` differ. `BUILD-SHA256.json` lists all 57 files; the notice files were not touched.
+* **Not run:** a real slow connection or a real 18-second freeze (the deadline was tripped by holding the save call
+  and by a clock moved by hand), Edge, the sandboxed server render, anything on the VPS. No Python changed, so the
+  server needs no restart for this: it only has to pull.
+
 **On `main` since 2026-11-22: #114 (`9a81d5290`, cache version `0.50.28`; Darnell said yes to the push):**
 Bot HQ's own page shows what a studio model made. A bot set to a `comfyui:`, `higgsfield:` or `ogai:` model got the
 address of the file back and the transcript drew it as plain text. Now a picture shows in the reply and a video gets
@@ -487,8 +519,8 @@ ComfyUI or GPU, and anything on the VPS. **`assimilis-webui.service` needs a res
 
 Still open from these two, not fixed:
 * ~~Bot HQ's own page shows a studio model's result as plain text~~ (done in #114, see above).
-* Carmic's "Editor lease revoked" on a browser's first load of the tab, and the 15-second save deadline (both
-  described under "Found, not fixed" below).
+* ~~Carmic's "Editor lease revoked" on a browser's first load of the tab, and the 15-second save deadline~~: both
+  fixed 2026-11-22 (the entry at the top of this log).
 
 **On `main` since 2026-11-21 (`f9ea315ef`):** everything in the table below, #105 to #110, in one tested push.
 Darnell said yes to pushing finished slices, and `CLAUDE.md` asks for it. Before the push, on the combined code: the
@@ -540,7 +572,8 @@ does run `patch-shared-models.py` (line 31); what the live pickers show can only
 3. Section 5.8: the licence notes in `webui/static/assimilis-plugins.json` (after #105–#107).
 4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.
 5. Bot HQ's own page: draw a studio model's picture or video in the transcript (it is plain text today).
-6. Carmic's editor: take the lease only when the object is still there (`carmicInit`), and the save deadline.
+6. ~~Carmic's editor: take the lease only when the object is still there (`carmicInit`), and the save deadline~~:
+   done 2026-11-22 (the entry at the top of this log).
 
 ### Carmic's editor: how to build it (checked 2026-11-21)
 
@@ -592,7 +625,7 @@ What is left of section 6.1:
 * **Not tested:** 1440p or 4K for longer than a second, ten minutes at 1080p, Edge, a browser without a private
   file store, the sandboxed server render, and anything on the VPS.
 
-Found, not fixed (not this slice):
+Found in this slice (the first two were fixed on 2026-11-22: the entry at the top of this log):
 * On a browser's first ever load of the Carmic tab, the World makes a Carmic object, takes the server's copy and
   drops its own; the editor lease can be left with the dropped object, and the editor shows "Editor lease revoked"
   or "Open Carmic through its owner workspace tool" until the page is loaded again (`carmicInit` in

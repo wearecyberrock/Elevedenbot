@@ -133,12 +133,14 @@ function camXf() {
 
 // ---------- project io ----------
 let savedChars = 0; // size of the last save: a multi-MB scene gets a second more for every 100,000 characters
-const life = createLifecycle({assertAlive, onError: showError, deadlineMs: () => 15000 + Math.round(savedChars / 100), write: async (project: string, scene: any) => {
+// The error line is cleared in one place: when the lifecycle accepts a save. A save that lands after its deadline is
+// accepted there too, and saving opens again with it, so "Saved" is never shown while the editor refuses to save.
+const life = createLifecycle({assertAlive, onError: showError, onSaved: () => { persistentError = ''; status('Saved'); }, deadlineMs: () => 15000 + Math.round(savedChars / 100), write: async (project: string, scene: any) => {
   validate(scene); assertAlive();
   const body = JSON.stringify(scene); savedChars = body.length;
   const r = await fetch('/api/scene/' + encodeURIComponent(project), {method: 'PUT', body});
   if (!r.ok) throw Error('Save failed: ' + await r.text());
-  assertAlive(); persistentError = ''; status('Saved'); // Native bridge has verified readback.
+  assertAlive(); // Native bridge has verified readback.
 }});
 let rendererTail: Promise<any> = Promise.resolve(), isOutput = false, pendingOutputResize = false;
 async function operation(name: string, fn: () => Promise<any>) {
@@ -1687,7 +1689,7 @@ if (job) document.title = 'carmic:done';
 
 window.CarmicEditor={
   proofSheet,exportMp4,save,load,prepareClose,limits:LIMITS,exportPlan:()=>exportPlan(S),
-  state:()=>({project:proj,time:t,output:isOutput,busy:life.busy,dirty:life.dirty,error:persistentError}),
+  state:()=>({project:proj,time:t,output:isOutput,busy:life.busy,dirty:life.dirty,error:persistentError,paused:life.paused}),
   scene:()=>structuredClone(S),
   updateScene:async(next:any)=>operation('scene edit',async()=>{validate(next);const replacement=normalize(structuredClone(next));await life.flush();assertAlive();S=replacement;trig=computeTriggers(S);await syncNodes();assertAlive();applyFormat();renderUI();await save();await life.flush();}),
   importImage:async(blob:Blob,name:string)=>operation('image import',async()=>{snapshot();await addImage(blob,name);assertAlive();await syncNodes();assertAlive();changed();await save();await life.flush();})

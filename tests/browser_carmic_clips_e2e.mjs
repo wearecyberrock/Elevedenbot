@@ -34,8 +34,7 @@ try {
   //  * the editor asking for the Design Library's index when the Library is still empty (the file API answers 404
   //    for a file that is not there; the editor then says "Library empty");
   //  * the server's report-only security policy noting that a page was framed (it blocks nothing).
-  //  * the editor's fence refusing the editor of an object the server's copy replaced (see the pageerror handler).
-  // None of them is a Carmic clips call. OTHER_CALLS=1 counts them all.
+  // None of them is a Carmic clips call. OTHER_CALLS=1 counts them all. Every page error is counted.
   const ALL = process.env.OTHER_CALLS === '1';
   const errs = [], bad = [], other = new Set();
   const note = (line, url) => {
@@ -44,14 +43,7 @@ try {
     if (here && !ALL) other.add(line); else bad.push(line);
   };
   const watch = (pg) => {
-    pg.on('pageerror', (e) => {
-      // A browser that has never opened the Carmic tab makes its Carmic object, then takes the server's copy of that
-      // tab's canvas and drops its own. If the dropped object's editor had already started, the editor's own fence
-      // refuses it once ("Editor lease revoked"): that is the fence working, and the kept object starts a new editor
-      // (checked below). Printed, not counted.
-      if (!ALL && /^Editor lease revoked|^Workspace session changed/.test(e.message)) other.add("pageerror: a dropped object's editor was fenced off");
-      else errs.push(e.message);
-    });
+    pg.on('pageerror', (e) => errs.push(e.message));
     pg.on('dialog', (d) => d.accept());
     pg.on('console', (m) => {
       if (m.type() !== 'error' || /^Failed to load resource/.test(m.text())) return;

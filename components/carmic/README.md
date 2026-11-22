@@ -159,3 +159,34 @@ exported ten minutes at 720×1280 and 30 fps in 111 seconds (230.7 MB, 18,000 fr
 Not run: 1440p or 4K for longer than a second, ten minutes at 1080p, Edge, a browser without OPFS, the VPS. The tests touched in `components/carmic/tests/` find the component beside them, so they run from
 the repo and from `/opt/assimilis` alike; `render.cjs`, `lease_browser.cjs`, `native_handlers.py`, `build-render.sh`
 and `verify_render.py` still read `/opt/assimilis/...` and only run on the server.
+
+## The editor lease on a first load, and the save deadline (2026-11-22)
+
+**The lease.** The World gives the editor's lease to one Carmic object at a time (`carmicInit`, `carmicClaimEditor`
+and `carmicFence` in `webui/static/assimilis-notes.js`). A solo tab's first load in a new browser makes a Carmic
+object, then takes the server's copy of the canvas and drops its own. `carmicInit` waits for a workspace session
+before it takes the lease, and it now looks again after that wait: an object that is gone takes no lease, and one
+it held is released (`carmicForget`). Two callers that ask for a conversation's session while it is being made now
+share that one session (`ensureAiBrainSession`); before, each made its own and the lease's session could change
+under the editor.
+
+**The save deadline** (`build/src/lifecycle.mjs`). A save has 15 seconds, plus a second for every 100,000 characters
+of the scene.
+* The deadline is counted in one-second slices, so time the page itself could not run (a slow renderer drawing a
+  layer) costs one slice, not the whole deadline.
+* A save past its deadline is still on its way, and a second write could land before it. So saving is paused: every
+  save, edit and operation is refused with "Save deadline exceeded: saving is paused until that save lands. If it
+  does not, reopen the editor.", and that stays on the status line.
+* When that save settles, saving opens again. If it landed it is accepted and the line says "Saved"; if it failed,
+  its own error is shown and a retry works. What was changed or queued in the meantime is saved without being asked
+  again.
+* "Saved" is shown from one place only, the lifecycle's `onSaved`, which is never called while saving is paused.
+  `CarmicEditor.state()` has `paused` beside `dirty` and `error`.
+
+**Tests.** `node --test components/carmic/tests/lifecycle.cjs` (a late save that lands, one that fails, one that
+never lands, one queued behind it, and a page that was blocked for 18 seconds).
+`cd webui && ./scripts/test.sh tests/test_world_carmic_lease.py -q` runs the World's own lease functions in Node with
+the server's calls held (a dropped object does not take the lease, two askers share one session).
+`tests/browser_carmic_editor_e2e.mjs` holds the scene's save call past the deadline in a real browser, and opens a
+second, new browser with the calls held in the order that used to leave the editor refused. It and
+`tests/browser_carmic_clips_e2e.mjs` no longer load the page a second time, and count every page error.
