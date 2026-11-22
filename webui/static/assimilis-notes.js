@@ -11373,15 +11373,15 @@
     return v;
   }
   function studioComfySettingsHtml(obj, m) {
-    const v = studioComfyValues(obj, m), id = jsStr(obj.id);
-    const sel = (key, label, list, cur, fmt) => list.length ? `<select class="ppu-select" aria-label="${escHtml(label)}" title="${escHtml(label)}" onchange="AssimilisWorld.studioComfySet('${id}','${jsStr(key)}',this.value)">${list.map((x) =>
+    const v = studioComfyValues(obj, m);
+    const sel = (key, label, list, cur, fmt) => list.length ? `<select class="ppu-select" aria-label="${escHtml(label)}" title="${escHtml(label)}" onchange="AssimilisWorld.studioComfySet('${jsStr(obj.id)}','${jsStr(key)}',this.value)">${list.map((x) =>
       `<option value="${escHtml(String(x))}"${String(x) === String(cur) ? ' selected' : ''}>${escHtml(fmt ? fmt(x) : String(x))}</option>`).join('')}</select>` : '';
     const px = (a) => (Array.isArray(m.sizes[a]) ? `${a} · ${m.sizes[a][0]}×${m.sizes[a][1]}` : String(a));
     return sel('aspect', 'Shape', m.aspects, v.aspect, px)
       + (m.kind === 'video' && m.seconds ? sel('duration', 'Seconds', m.seconds.choices || [], v.duration, (d) => `${d} s`) : '')
       + Object.entries(m.options).map(([name, o]) => { const label = String(o.label || name); return o.choices ? sel('opt:' + name, label, o.choices, v.options[name])
         : `<label class="studio-range" title="${escHtml(label)}">${escHtml(label)} <input class="o-input studio-num" type="number" min="${escHtml(String(o.min))}" max="${escHtml(String(o.max))}" step="${escHtml(String(o.step || 'any'))}"
-          value="${escHtml(v.options[name] == null ? '' : String(v.options[name]))}" aria-label="${escHtml(label)}" onchange="AssimilisWorld.studioComfySet('${id}','${jsStr('opt:' + name)}',this.value)"></label>`; }).join('');
+          value="${escHtml(v.options[name] == null ? '' : String(v.options[name]))}" aria-label="${escHtml(label)}" onchange="AssimilisWorld.studioComfySet('${jsStr(obj.id)}','${jsStr('opt:' + name)}',this.value)"></label>`; }).join('');
   }
   function studioComfyNote(m) {
     const at = (studioState && studioState.comfyui && studioState.comfyui.where) || '';
@@ -11409,15 +11409,15 @@
   }
   function studioFromHtml(obj, m) {
     if (!m.needs_image) return '';
-    const id = jsStr(obj.id), runs = studioFromRuns(), got = studioFromPicked(obj);
+    const runs = studioFromRuns(), got = studioFromPicked(obj);
     return `<div class="studio-from" role="group" aria-label="Start picture">
       ${got ? `<img class="studio-from-thumb" src="${escHtml(got.src)}" alt="The start picture">` : '<span class="studio-from-thumb" aria-hidden="true"></span>'}
       <span class="studio-from-text"><b>${got ? escHtml(got.name || 'Start picture') : 'Start picture'}</b>
         <span class="o-muted">${got ? 'The video starts from this picture.' : 'PNG, JPEG or WebP, up to 14 MB.'}</span></span>
-      <label class="o-btn studio-from-file">${got ? 'Change…' : 'Choose a picture…'}<input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose the start picture" onchange="AssimilisWorld.studioFromFile('${id}',this)"></label>
-      ${runs.length ? `<select class="ppu-select" aria-label="Start from a gallery picture" onchange="AssimilisWorld.studioFromRun('${id}',this.value)"><option value="">From the gallery…</option>${runs.map((r) =>
+      <label class="o-btn studio-from-file">${got ? 'Change…' : 'Choose a picture…'}<input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose the start picture" onchange="AssimilisWorld.studioFromFile('${jsStr(obj.id)}',this)"></label>
+      ${runs.length ? `<select class="ppu-select" aria-label="Start from a gallery picture" onchange="AssimilisWorld.studioFromRun('${jsStr(obj.id)}',this.value)"><option value="">From the gallery…</option>${runs.map((r) =>
         `<option value="${escHtml(r.id)}"${got && got.image_run === r.id ? ' selected' : ''}>${escHtml(String(r.prompt || '').slice(0, 50))}</option>`).join('')}</select>` : ''}
-      ${got ? `<button class="o-btn" aria-label="Remove the start picture" title="Remove the start picture" onclick="AssimilisWorld.studioFromClear('${id}')">×</button>` : ''}</div>`;
+      ${got ? `<button class="o-btn" aria-label="Remove the start picture" title="Remove the start picture" onclick="AssimilisWorld.studioFromClear('${jsStr(obj.id)}')">×</button>` : ''}</div>`;
   }
   function studioUi(obj) {
     if (!studioUis.has(obj.id)) studioUis.set(obj.id, { scope: 'all', selecting: false, sel: new Set(), last: '', view: '' });
