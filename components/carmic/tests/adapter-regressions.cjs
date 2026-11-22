@@ -8,7 +8,7 @@ test('built-in particle ranges and path timing arrays round-trip, but keyframe t
 });
 test('a session invalidated while consuming a response body cannot complete a read',async()=>{
  const {bridge}=await import('../adapter.mjs');let alive=true;
- const f=bridge({sid:'s',base:'https://example.test/assimilis/',fence:()=>{if(!alive)throw Error('revoked');},nativeFetch:async()=>({ok:true,status:200,json:async()=>{alive=false;return{content:'[]'};}}),parse:JSON.parse,stringify:JSON.stringify,newScene:()=>({})});
+ const f=bridge({sid:'s',base:'https://example.test/assimilis/',fence:()=>{if(!alive)throw Error('revoked');},nativeFetch:async()=>({ok:true,status:200,text:async()=>{alive=false;return'[]';}}),parse:JSON.parse,stringify:JSON.stringify,newScene:()=>({})});
  await assert.rejects(f('/api/list'),/revoked/);
 });
 test('a raw asset body invalidated during decoding is rejected',async()=>{

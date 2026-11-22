@@ -7,7 +7,10 @@ COMPONENT=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location('carmic_paths',COMPONENT/'carmic.py')
 assert spec and spec.loader
 paths=importlib.util.module_from_spec(spec);spec.loader.exec_module(paths)
-MAX=1024*1024
+LIMITS=paths.LIMITS
+MAX=LIMITS['sceneFileBytes'] # scene.yaml on disk; the scene itself is bounded by adapter.mjs validate
+# The server's node; anywhere else (a developer's machine, the tests) the one on PATH.
+NODE='/usr/bin/node' if os.path.exists('/usr/bin/node') else (shutil.which('node') or '/usr/bin/node')
 NAME=re.compile(r'^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$')
 def checked_name(value):
  if not isinstance(value,str) or not NAME.fullmatch(value):raise ValueError('Unsafe project name')
@@ -32,16 +35,16 @@ def atomic(fd,name,raw):
   except FileNotFoundError:pass
  if paths.read(fd,name,len(raw)+1)!=raw:raise ValueError('Write verification failed')
 def parse_scene(raw):
- if len(raw)>MAX:raise ValueError('Scene exceeds 1 MB')
+ if len(raw)>MAX:raise ValueError(f'Scene file exceeds {MAX//(1024*1024)} MB')
  if sum(isinstance(t,yaml.tokens.AliasToken) for t in yaml.scan(raw))>20:raise ValueError('Too many YAML aliases')
  scene=yaml.safe_load(raw);validate(scene);return scene
 def validate(scene):
  try:raw=json.dumps(scene,allow_nan=False,separators=(',',':')).encode()
  except (TypeError,ValueError,RecursionError) as e:raise ValueError('Invalid scene data') from e
- if len(raw)>MAX:raise ValueError('Scene exceeds 1 MB')
+ if len(raw)>MAX:raise ValueError(f'Scene exceeds {MAX//(1024*1024)} MB')
  # Own dependency-free adapter, never eval user-supplied JavaScript.
  code="import {validate} from './adapter.mjs';import fs from 'node:fs';validate(JSON.parse(fs.readFileSync(0,'utf8')));"
- r=subprocess.run(['/usr/bin/node','--input-type=module','-e',code],cwd=COMPONENT,input=raw,capture_output=True,timeout=10,env={'PATH':'/usr/bin:/bin','HOME':'/nonexistent'})
+ r=subprocess.run([NODE,'--input-type=module','-e',code],cwd=COMPONENT,input=raw,capture_output=True,timeout=30,env={'PATH':'/usr/bin:/bin','HOME':'/nonexistent'})
  if r.returncode:raise ValueError('Scene failed Carmic bounds/schema validation')
  return scene
 def summary(scene):
@@ -67,7 +70,7 @@ def asset_bytes(project,relative):
  with contextlib.ExitStack() as stack:
   fd=project
   for part in parts[:-1]:fd=stack.enter_context(paths.directory(fd,part,False))
-  return paths.read(fd,parts[-1],25*1024*1024)
+  return paths.read(fd,parts[-1],LIMITS['uploadBytes'])
 def sources(scene):
  found=set()
  def walk(o):
@@ -79,7 +82,16 @@ def sources(scene):
    for v in o:walk(v)
  walk(scene);return found
 
+def sandbox_refusal(scene):
+ """Why the sandboxed render will not take this scene, or ''. It is the bound the render unit was proven at
+ (LIMITS.sandbox); longer and larger scenes are exported in the editor until the render queue is built."""
+ box=LIMITS['sandbox'];w,h=paths.output_size(scene)
+ if scene['duration']<=box['duration'] and scene['fps']<=box['fps'] and w*h<=box['pixels']:return ''
+ return f"The sandboxed render takes up to {box['duration']} s, {box['fps']} fps and {box['pixels']} pixels a frame today. This scene is {scene['duration']} s, {scene['fps']} fps, {w}x{h}. Export it in the editor; the render queue for long and large scenes is not built yet."
 def render(workspace,project,scene,raw,operation,publish):
+ if operation=='render':
+  refusal=sandbox_refusal(scene)
+  if refusal:raise ValueError(refusal)
  token='assimilis-carmic-job-'+uuid.uuid4().hex
  job=Path('/var/lib')/token;job.mkdir(mode=0o700)
  inp=job/'input';out=job/'output';inp.mkdir();(inp/'media').mkdir()
@@ -88,7 +100,7 @@ def render(workspace,project,scene,raw,operation,publish):
  with workspace_fd(workspace) as w,paths.directory(w,'carmic-projects',False) as root,paths.directory(root,project,False) as p:
   for rel in sources(scene):
    blob=asset_bytes(p,rel);total+=len(blob)
-   if total>100*1024*1024:raise ValueError('Project assets exceed 100 MB')
+   if total>LIMITS['assetsBytes']:raise ValueError(f"Project assets exceed {LIMITS['assetsBytes']//(1024*1024)} MB")
    dest=inp/'media'/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(blob)
  (job/'config.json').write_text(json.dumps({'project':project,'scene_file':'input/scene.yaml','asset_root':'input/media','operation':operation}))
  command=['systemd-run','--wait','--pipe','--quiet','-p','DynamicUser=yes','-p',f'StateDirectory={token}','-p','StateDirectoryMode=0700','-p','PrivateNetwork=yes','-p','PrivateTmp=yes','-p','ProtectHome=yes','-p','ProtectSystem=strict','-p','NoNewPrivileges=yes','-p','RuntimeMaxSec=100','-p','MemoryMax=2G','-p','CPUQuota=150%','-p','TasksMax=256','-p',f'BindPaths={job}:/run/carmic-job','/usr/bin/env','-i','PATH=/usr/bin:/bin','HOME=/tmp','/usr/bin/node',str(COMPONENT/'render_job.cjs'),'/run/carmic-job']
@@ -117,7 +129,7 @@ def render(workspace,project,scene,raw,operation,publish):
   metadata=json.loads(media_run([COMPONENT/'ffprobe','-v','error','-count_frames','-show_entries','stream=codec_name,width,height,r_frame_rate,nb_read_frames,duration','-of','json',target]))
   stream=metadata['streams'][0]
   if name.endswith('.mp4'):
-   expected={'proof':(640,360),'horizontal':(1280,720),'vertical':(720,1280)}[scene['format']]
+   expected=paths.output_size(scene)
    if stream.get('codec_name')!='h264' or (stream.get('width'),stream.get('height'))!=expected or int(stream.get('nb_read_frames','0'))!=int(scene['fps']*scene['duration']+0.5):raise ValueError('Video metadata differs from the requested scene')
    rows=[line for line in media_run([COMPONENT/'ffmpeg','-v','error','-i',target,'-an','-f','framemd5','-']).splitlines() if line and not line.startswith('#')]
    if len(rows)!=int(scene['fps']*scene['duration']+0.5):raise ValueError('Full decoded frame count differs')

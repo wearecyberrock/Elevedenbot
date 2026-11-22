@@ -314,7 +314,9 @@ Where it is today:
 
 Today it is a hardened proof of concept:
 * scenes are `scene.yaml` plus `assets/` per project;
-* the limits are **10 seconds, 1–30 fps, 100 layers, 500 keys per object, a 1 MB scene and 25 MiB uploads**;
+* the limits are **10 seconds, 1–30 fps, 100 layers, 500 keys per object, a 1 MB scene and 25 MiB uploads**
+  (raised on 2026-11-21 to 10 minutes, 60 fps, 1,000 layers and a 4 MB scene, with 1080p to 4K exports: see the
+  progress log, "Carmic's editor: the first section 6.1 slice");
 * proof renders are 640×360, with a 12-frame proof limit;
 * image layers come only from the Design Library.
 
@@ -440,6 +442,7 @@ apps running, so they were not run. **The server pulls `main` by itself, but the
 | #109 | `darnell/plan-cleanups` (on `main`) | Section 5.8: the two replaced plans are archived with a note, and every reference is updated. | Docs only; the tests that read `AGENTS.md` pass |
 | #110 | `darnell/local-tts` (on `main`) | Section 4 item 2: Assimilis speaks through a local engine (`ASSIMILIS_LOCAL_TTS_URL`) in the voice studio, the speech API and the provider's new `/audio/speech`. | 11 tests against a stand-in engine; a live check through a running server. No real Chatterbox or Qwen3-TTS was run |
 | #111 | `darnell/comfyui` (on `main`) | Section 4 item 1: ComfyUI on the owner's GPU box as a local image and video provider (`COMFYUI_BASE_URL`, `webui/api/comfyui/`): nine Flux, Wan and LTX-Video workflows in the shared model list, run through the studio's API. | 47 tests against a stand-in ComfyUI; a live check through a running server (17 checks). No real ComfyUI or GPU was used, and the pages do not offer the models yet |
+| #113 | `darnell/carmic-limits-output` (on `main`) | Section 6.1, first slice: Carmic's editor exports 9:16, 1:1 and 16:9 at 720p, 1080p, 1440p and 4K, at 24, 30 or 60 fps; scenes go to 10 minutes, 60 fps, 1,000 layers and 4 MB, with every limit in one block that Python reads too; a long export is written to the browser's file store and sent to the server in checked pieces; an export too heavy for the browser says it needs the render queue. | 72 browser checks through the navbar's Carmic tab, in headless Google Chrome and in Playwright's headless Chromium: exports at 1080×1920, 1920×1080, 1080×1080, 2560×1440 and 3840×2160 decoded for size, frame rate, length and distinct frames; a ten-minute 1,000-layer scene saved and reloaded; a long export in pieces; in Chrome a whole ten-minute export (18,000 frames, 230.7 MB, 111 s). 30 node tests and 21 Python tests |
 
 **Section 5.7, what #108 fixes:**
 * `test_index_shell_template_cache.py` (5 tests): the classic shell file they read was retired. Each test now gets a
@@ -460,8 +463,8 @@ static files, so it goes after #105–#107 to keep the cache version in one line
 
 **Not started:** sections 2B and 2C (turning each app into an Assimilis feature), section 3 phases 1–3, section 4
 items 4 (model routing) and 5 (Slack), sections 5.2 to 5.6, the rest of 5.8, and the editor part of
-section 6. Section 5.1 was checked in the code only: Higgsfield's `install.sh` does run `patch-shared-models.py`
-(line 31); what the live pickers show can only be reported from the server.
+section 6 beyond the first 6.1 slice (below). Section 5.1 was checked in the code only: Higgsfield's `install.sh`
+does run `patch-shared-models.py` (line 31); what the live pickers show can only be reported from the server.
 
 **Suggested next slices, in order, none needing an install, the VPS or a decision:**
 1. Section 4 item 1, the pages for ComfyUI (the Python side is built, branch `darnell/comfyui`): the studio card
@@ -471,7 +474,7 @@ section 6. Section 5.1 was checked in the code only: Higgsfield's `install.sh` d
 3. Section 5.8: the licence notes in `webui/static/assimilis-plugins.json` (after #105–#107).
 4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.
 
-### Carmic's editor: how to build it (checked 2026-11-21), and the first section 6.1 slice
+### Carmic's editor: how to build it (checked 2026-11-21)
 
 The editor's source is `components/carmic/build/` (Vite, Pixi, mp4-muxer); the built files are `webui/static/carmic/`.
 Built on Darnell's Mac in a scratch folder, the result was **byte for byte the same** as what is shipped (same file
@@ -486,27 +489,63 @@ npx vite build                                                        # writes <
 ```
 
 Never commit `node_modules` or the scratch folder. `BUILD-SHA256.json` lists the built files' hashes: regenerate it
-when the build changes. Most of Carmic's own tests (`components/carmic/tests/*`, `webui/tests/test_assimilis_carmic.cjs`)
-read `/opt/assimilis/...`, so they only run on the server as written.
+when the build changes. Carmic's node tests and `test_cli.py` and `test_tool_backend.py` now run from the repo
+(`webui/tests/test_carmic_limits.py` runs the node ones); `render.cjs`, `lease_browser.cjs`, `native_handlers.py`,
+`build-render.sh`, `verify_render.py` and `webui/tests/test_assimilis_carmic.cjs` still read `/opt/assimilis/...`.
 
-What the first slice has to change, read from the source:
-* **Limits** are in `components/carmic/adapter.mjs` (`validate`: 10 s, 30 fps, 100 layers, 500 keys, a 1,000,000
-  character scene, a 25 MiB upload) and its copy `build/src/adapter.mjs`; `tool_backend.py` has its own (1 MiB scene,
-  100 MB of assets).
-* **Export sizes** are `FORMATS` in `build/src/main.ts` (vertical 720×1280, horizontal 1280×720, proof 640×360), and
-  the export (`exportMp4`, about line 1495) encodes H.264 at 12 Mbit/s into memory (`ArrayBufferTarget`) and uploads
-  one file through `api/workspace/upload`.
-* So a 10-minute or 4K export cannot simply have its limit raised: the whole MP4 is held in memory and then has to
-  pass the upload limit. Longer and larger exports need either a streamed upload in pieces (the pattern in
-  `webui/api/world_clips.py`: ordered chunks, then a finish call) or the server-side render queue the plan asks for.
-  Decide that first; raise the scene limits (duration, fps, layers, keys, size) and add the 1080p presets in the same
-  slice only as far as an export of that size really works in a browser.
+### Carmic's editor: the first section 6.1 slice (2026-11-21), and what is left
+
+What it did (`components/carmic/README.md`, "Limits and output", has the detail):
+* **Limits in one place.** One JSON block in `components/carmic/adapter.mjs` (`LIMITS`) holds every limit, stage size
+  and export size. `validate(scene, limits)` takes them; `carmic.py`, `tool_backend.py` and `render_job.cjs` read the
+  same block. Now 10 minutes, 60 fps, 1,000 layers, 5,000 keys an object, a 4 MB scene.
+* **Found on the way:** the old "1 MB scene" was 0.4 MB in practice, because the editor read `scene.yaml` through the
+  native text route, which stops at 400,000 bytes. It now reads through `api/file/raw`.
+* **Export sizes.** Shapes 9:16, 1:1 (new) and 16:9, and the 640×360 proof; sizes 720p, 1080p, 1440p and 4K, which
+  scale the stage (so a scene keeps its layout, and a scene saved before exports at its old size); 24, 30 and 60
+  fps; a bitrate that follows the size and frame rate.
+* **The choice for long exports: pieces, with an honest stop.** A long export is written to the browser's private
+  file store as it is encoded and sent to the server in ordered 8 MiB pieces (`webui/api/world_carmic_export.py`),
+  each with its SHA-256, the saved file read back before the server answers. It was chosen over "cap it and wait
+  for the render queue" because it makes real 1080p, 1440p and 4K exports work today with no new server process,
+  and the render queue will need the same route to hand its files back. The stop: more than 40,000
+  megapixel-frames (ten minutes of 1080p at 60 fps, or of 4K) does not start, and the editor says it needs the
+  server render queue. Short exports keep the single upload, so the sandboxed render job is untouched.
+
+What is left of section 6.1:
+* **The server-side render queue** (progress, cancel, retry, in the sandboxed render units). Until it exists the
+  heaviest scenes cannot be exported at full size, and `tool_backend.py`'s render still takes only 10 s, 30 fps and
+  720p (it now says so). Note for whoever builds it: `render_job.cjs` and `tests/render.cjs` load
+  `static/assimilis-carmic.js`, which was removed when the classic UI was retired, so the sandboxed render has to
+  be pointed at the World (`assimilis-notes.js`) first.
+* **Formats:** H.265, WebM, GIF, PNG sequences, transparent WebM and ProRes-style alpha. Only H.264 MP4 today.
+* **Streaming:** a save still sends the whole scene, undo keeps whole scenes, assets are loaded whole, and the sound
+  of a long scene is mixed in memory (about 230 MB for ten minutes). One asset upload is still 25 MiB at most.
+* **Not tested:** 1440p or 4K for longer than a second, ten minutes at 1080p, Edge, a browser without a private
+  file store, the sandboxed server render, and anything on the VPS.
+
+Found, not fixed (not this slice):
+* On a browser's first ever load of the Carmic tab, the World makes a Carmic object, takes the server's copy and
+  drops its own; the editor lease can be left with the dropped object, and the editor shows "Editor lease revoked"
+  or "Open Carmic through its owner workspace tool" until the page is loaded again (`carmicInit` in
+  `assimilis-notes.js` takes the lease after an `await` without checking the object is still there). The browser
+  tests print it and reload.
+* The editor's save has a 15-second deadline that also counts time the page itself is blocked. With software
+  rendering on a busy machine, drawing the first text layer blocked the page for 18 seconds: the deadline passed,
+  the late save then cleared the error from the status line, and the editor went on refusing to save with nothing
+  on screen saying so. A slow renderer or connection can do the same to a person (`lifecycle.mjs`, and `write` in
+  `main.ts`, which clears the message when a save lands late).
+* A local test server writes Carmic projects into the default workspace (`~/workspace` on a Mac) unless
+  `HERMES_WEBUI_DEFAULT_WORKSPACE` is set. Set it for any scratch server.
+* `BUILD-SHA256.json` was behind on `main` (an older `index-*.js`, and two notice-file hashes that did not match the
+  files). It now lists what is shipped; the notice files were not touched.
 
 ### Waiting on Shakir
 * Restart `assimilis-webui.service` for #105 to #110, then steps 95 to 98. Say whether the Carmic navbar tab stays.
 * The decisions in 5.2 (away mode, splitting the World file, B6) and the B5 scope question in 5.4: not guessed.
 * 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it.
 * VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
+* VPS step 100 for Carmic's editor: restart for the long-export route, then try a 1080p export in Chrome or Edge.
 
 ### Waiting on Darnell (his own Mac)
 * Answered 2026-11-21, in the working session: finished slices may go to `main`, and what the work needs may be

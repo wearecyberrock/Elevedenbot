@@ -1,9 +1,9 @@
 import importlib.util,json,os,tempfile,unittest
 from pathlib import Path
-P=Path('/opt/assimilis/components/carmic/tool_backend.py')
+P=Path(__file__).resolve().parents[1]/'tool_backend.py' # beside this test: the repo or /opt/assimilis alike
 class BackendTests(unittest.TestCase):
  def setUp(self):
-  self.tmp=tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR','/root/.hermes/cache/scratch'));self.w=Path(self.tmp.name)
+  scratch=os.environ.get('TMPDIR','/root/.hermes/cache/scratch');self.tmp=tempfile.TemporaryDirectory(dir=os.path.realpath(scratch) if os.path.isdir(scratch) else None);self.w=Path(self.tmp.name)
   spec=importlib.util.spec_from_file_location('carmic_backend',P);self.m=importlib.util.module_from_spec(spec);spec.loader.exec_module(self.m)
  def tearDown(self):self.tmp.cleanup()
  def test_project_edit_version_conflict_and_locked_layer(self):

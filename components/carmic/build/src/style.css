@@ -10,8 +10,14 @@ button, .btn, select, input, textarea { font: inherit; color: var(--text); backg
 button, .btn { padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 button:hover, .btn:hover { border-color: var(--cyan); }
 #export { background: var(--pink); color: #121212; border-color: var(--pink); font-weight: 600; }
+header select { padding: 5px 4px; }
+#export.over { background: #20232e; color: var(--pink); }
+#notice { position: absolute; z-index: 4; top: 10px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); padding: 10px 12px; background: var(--panel); border: 1px solid var(--pink); border-radius: 8px; color: var(--text); cursor: pointer; }
+#notice[hidden] { display: none; }
 #time { font-variant-numeric: tabular-nums; color: var(--mut); min-width: 48px; }
-#status { margin-left: auto; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The status line sits over the bottom of the stage: the header is full of controls and scrolls on a narrow window, and what an export is doing must stay in sight. */
+#status { position: absolute; z-index: 3; left: 8px; bottom: 6px; max-width: calc(100% - 16px); padding: 3px 8px; border-radius: 6px; background: rgba(23, 25, 34, .88); color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#status:empty { display: none; }
 main { display: grid; grid-template-columns: 220px 1fr 270px; min-height: 0; }
 aside { background: var(--panel); overflow: auto; padding: 8px; }
 #layers { border-right: 1px solid var(--line); }

@@ -1,12 +1,12 @@
-import { validate } from './adapter.mjs';
+import { validate, exportPlan, LIMITS } from './adapter.mjs';
 import { fetch, assertAlive, abortSignal } from './native';
 import { createLifecycle } from './lifecycle.mjs';
 import { Application, Container, Sprite, Texture, Graphics, Text, Rectangle, MeshPlane } from 'pixi.js';
 import { readPsd } from 'ag-psd';
-import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
-import { FORMATS, LAYER_PROPS, CAM_PROPS, D3_PROPS, EASES, FX_HITS, stateAt, valueAt, sortKeys, normalize } from './core/scene';
+import { Muxer, ArrayBufferTarget, FileSystemWritableFileStreamTarget } from 'mp4-muxer';
+import { FORMATS, FORMAT_LABEL, QUALITIES, QUALITY_LABEL, LAYER_PROPS, CAM_PROPS, D3_PROPS, EASES, FX_HITS, stateAt, valueAt, sortKeys, normalize } from './core/scene';
 import { SKILLS, MOVES, SFX, CUE_KINDS } from './core/skills';
-import { makeFx, applyFx, hitsAt, movesAt, rnd, bolt, makeLiquid, effectLinks, FX_KINDS, FX_COLOR } from './fx';
+import { makeFx, applyFx, setFxResolution, hitsAt, movesAt, rnd, bolt, makeLiquid, effectLinks, FX_KINDS, FX_COLOR } from './fx';
 import { poseAt, computeTriggers, reactAt, warp, boneWeights, skin, pathPoints, worldAt, type Trig } from './motion';
 import { SR, startAudio, stopAudio, mixFor, audioOk, encodeAudio, renderSfx, renderMusic, toWav } from './sound';
 
@@ -132,9 +132,11 @@ function camXf() {
 }
 
 // ---------- project io ----------
-const life = createLifecycle({assertAlive, onError: showError, write: async (project: string, scene: any) => {
+let savedChars = 0; // size of the last save: a multi-MB scene gets a second more for every 100,000 characters
+const life = createLifecycle({assertAlive, onError: showError, deadlineMs: () => 15000 + Math.round(savedChars / 100), write: async (project: string, scene: any) => {
   validate(scene); assertAlive();
-  const r = await fetch('/api/scene/' + encodeURIComponent(project), {method: 'PUT', body: JSON.stringify(scene)});
+  const body = JSON.stringify(scene); savedChars = body.length;
+  const r = await fetch('/api/scene/' + encodeURIComponent(project), {method: 'PUT', body});
   if (!r.ok) throw Error('Save failed: ' + await r.text());
   assertAlive(); persistentError = ''; status('Saved'); // Native bridge has verified readback.
 }});
@@ -185,11 +187,16 @@ async function save() { assertAlive(); return life.save(proj, S); }
 async function prepareClose() {
   return operation('close', async () => { if (S) await save(); await life.flush(); assertAlive(); });
 }
-function snapshot() { undoStack.push(JSON.stringify(S)); if (undoStack.length > 80) undoStack.shift(); }
+const UNDO_CHARS = 48e6; // undo keeps whole scenes: 80 of them, or fewer when the scene is large
+function snapshot() {
+  undoStack.push(JSON.stringify(S));
+  let total = undoStack.reduce((n, x) => n + x.length, 0);
+  while (undoStack.length > 1 && (undoStack.length > 80 || total > UNDO_CHARS)) total -= undoStack.shift()!.length;
+}
 async function undo() { const p = undoStack.pop(); if (!p) return; S = JSON.parse(p); selKey = null; await syncNodes(); applyFormat(); changed(); }
-const upload = async (name: string, blob: Blob, project = proj) => {
+const upload = async (name: string, blob: Blob, project = proj, onProgress?: (sent: number, total: number) => void) => {
   assertAlive();
-  const r = await fetch(`/api/file/${encodeURIComponent(project)}/${name}`, {method: 'PUT', body: blob});
+  const r = await fetch(`/api/file/${encodeURIComponent(project)}/${name}`, {method: 'PUT', body: blob, onProgress} as any);
   if (!r.ok) throw Error('Upload failed: ' + await r.text());
   const rel = await r.text(); assertAlive(); return rel; // Native bridge verified bytes.
 };
@@ -374,7 +381,16 @@ async function rebuildNodes() {
 }
 
 // ---------- render ----------
-function applyFormat() { $('fmt').textContent = S.format === 'vertical' ? '9:16' : '16:9'; fit(); }
+// The header's three choices: the shape of the stage, the export size, and the frame rate.
+function applyFormat() {
+  const pick = (id: string, list: [string, string][], value: string) => { const el = $(id); el.innerHTML = list.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join(''); el.value = value; };
+  pick('fmt', Object.keys(FORMATS).map((f) => [f, FORMAT_LABEL[f] || f]), S.format);
+  const proof = S.format === 'proof', q = S.quality || '720p', [w, h] = dims();
+  pick('quality', proof ? [['720p', '640×360']] : Object.keys(QUALITIES).map((k) => [k, `${QUALITY_LABEL[k] || k} · ${Math.round(w * QUALITIES[k])}×${Math.round(h * QUALITIES[k])}`]), proof ? '720p' : q);
+  $('quality').disabled = proof;
+  pick('fps', [...new Set([...LIMITS.exportFps, S.fps])].sort((a, b) => a - b).map((f) => [String(f), f + ' fps']), String(S.fps));
+  fit();
+}
 // Free canvas: fit the stage in the view (F); the wheel zooms around the cursor, dragging the pasteboard or middle-dragging pans.
 function fit() {
   if (isOutput) { pendingOutputResize = true; return; }
@@ -393,13 +409,23 @@ function layoutView() {
   viewC.scale.set(disp); viewC.position.set(panX, panY); draw();
 }
 // Export and proof sheets render the stage alone, at full size.
-function setOutput(on: boolean) {
+function setOutput(on: boolean, scale = 1) {
   isOutput = on;
   if (!on) {
+    app.renderer.resize(app.renderer.width, app.renderer.height, 1); setRes(1); viewW = viewH = 0;
     if (pendingOutputResize) { pendingOutputResize = false; return fit(); }
     return layoutView();
   }
-  const [w, h] = dims(); app.renderer.resize(w, h); viewW = viewH = 0; viewC.scale.set(1); viewC.position.set(0, 0);
+  const [w, h] = dims(); app.renderer.resize(w, h, scale); setRes(scale); viewW = viewH = 0; viewC.scale.set(1); viewC.position.set(0, 0);
+}
+// Output larger than the stage is the same picture drawn with more pixels: the renderer, the text and the effect
+// passes all work at `scale` pixels to a stage pixel, so nothing is drawn small and stretched.
+function setRes(scale: number) {
+  setFxResolution(scale);
+  const each = (c: any) => { if (c instanceof Text) c.resolution = scale; for (const f of c.filters || []) f.resolution = scale; for (const k of c.children || []) each(k); };
+  each(world);
+  for (const n of nodes.values()) if (n.filter) n.filter.resolution = scale;
+  if (worldFilter) worldFilter.resolution = scale;
 }
 app.canvas.addEventListener('wheel', (e: WheelEvent) => {
   e.preventDefault();
@@ -1011,7 +1037,17 @@ addEventListener('contextmenu', (e) => {
 });
 
 // ---------- panels ----------
-function renderUI() { renderLayers(); renderInspector(); renderTimeline(); draw(); }
+function renderUI() { renderLayers(); renderInspector(); renderTimeline(); exportHint(); draw(); }
+// The Export button says what it will make. When the scene is more than the browser export does, it says so here
+// and on a notice over the stage, instead of starting and failing.
+function exportRefusal() { try { validate(S); return exportPlan(S).reason; } catch (_) { return ''; } }
+function exportHint() {
+  const b = $('export'); let text = 'Export MP4';
+  try { const p = exportPlan(S); text = p.reason || `Export MP4 · ${p.width}×${p.height}, ${p.fps} fps, ${p.frames} frames, up to about ${Math.max(1, Math.round(p.bytes / 1048576))} MB`; b.classList.toggle('over', !!p.reason); } catch (_) { b.classList.remove('over'); }
+  b.title = text;
+  if (!b.classList.contains('over')) notice('');
+}
+function notice(text: string) { const n = $('notice'); n.textContent = text; n.hidden = !text; }
 function renderLayers() {
   const el = $('layers'); el.innerHTML = '<h3>Scene</h3>';
   const row = (id: string | null, label: string, extra = '') => {
@@ -1069,8 +1105,8 @@ function renderInspector() {
   const rebuild = (fn: () => void) => async (x: any) => { fn.call(null, x); await syncNodes(); };
   if (sel === null) {
     h('Project');
-    num('Duration s', S.duration, (v) => (S.duration = Math.max(0.5, v)), 0.5);
-    num('FPS', S.fps, (v) => (S.fps = Math.max(1, Math.round(v))));
+    num('Duration s', S.duration, (v) => (S.duration = Math.min(LIMITS.duration, Math.max(0.5, v))), 0.5);
+    num('FPS', S.fps, (v) => { S.fps = Math.min(LIMITS.fps, Math.max(1, Math.round(v))); applyFormat(); });
     color('Background', S.background, (v) => (S.background = v));
     skill('Project skill: the overall brief for the AI', S.skill, (v) => (S.skill = v));
     h('Sound mix');
@@ -1297,7 +1333,7 @@ function related(id: string) {
   return out;
 }
 function renderTimeline() {
-  const step = S.duration > 30 ? 5 : S.duration > 12 ? 2 : 1;
+  const step = S.duration > 300 ? 60 : S.duration > 120 ? 30 : S.duration > 60 ? 10 : S.duration > 30 ? 5 : S.duration > 12 ? 2 : 1;
   let html = `<div class="ruler"><button id="clean" class="${cleanTL ? 'on' : ''}" title="Clean timeline: only the selected layer and what is linked to it (nothing selected: only layers that animate)">⛓ ${cleanTL ? 'linked' : 'all'}</button>`;
   for (let s = 0; s <= S.duration + 1e-9; s += step) html += `<span class="tick" style="left:${tX(s)}px">${s}s</span>`;
   html += '</div><div class="trow env" data-id="env"><span class="tl" data-id="env">♪ Environment</span>';
@@ -1490,34 +1526,73 @@ async function waitBounded<T>(promise: Promise<T>, milliseconds = 30000): Promis
   try { const value = await Promise.race([promise, cancelled]); assertAlive(); return value; }
   finally { clearTimeout(timer); abortSignal.removeEventListener('abort', rejectAbort); }
 }
+// Where an export is written while it is encoded. A short one is held in memory, as before. A long one goes to the
+// browser's private file store (OPFS) as it is encoded, so it is never all in memory; it is then sent to the server
+// in pieces and the local copy is removed.
+async function exportStore(bytes: number) {
+  const memory = () => { const target = new ArrayBufferTarget(); return {disk: false, target, fastStart: 'in-memory' as const, blob: async () => new Blob([target.buffer], {type: 'video/mp4'}), discard: async () => {}}; };
+  if (bytes <= LIMITS.pieceUploadOver) return memory();
+  let dir: any, room = Infinity;
+  try {
+    dir = await navigator.storage.getDirectory();
+    // An export this editor left behind (a closed tab, a crash) is removed once it is six hours old.
+    for await (const [name, handle] of dir.entries()) if (/^carmic-export-.*\.mp4$/.test(name) && Date.now() - (await handle.getFile()).lastModified > 6 * 3600e3) await dir.removeEntry(name).catch(() => {});
+    const e = await navigator.storage.estimate(); if (e.quota) room = e.quota - (e.usage || 0);
+  } catch (_) { dir = null; }
+  if (dir && room < bytes * 1.1) throw Error(`This export needs about ${Math.ceil(bytes / 1048576)} MB of browser storage and ${Math.max(0, Math.floor(room / 1048576))} MB is free.`);
+  if (dir) {
+    const name = `carmic-export-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.mp4`;
+    try {
+      const handle = await dir.getFileHandle(name, {create: true}), stream = await handle.createWritable();
+      let closed = false;
+      return {disk: true, target: new FileSystemWritableFileStreamTarget(stream), fastStart: false as const,
+        blob: async () => { await stream.close(); closed = true; return (await handle.getFile()) as Blob; },
+        discard: async () => { if (!closed) await stream.abort().catch(() => {}); await dir.removeEntry(name).catch(() => {}); }};
+    } catch (_) { await dir.removeEntry(name).catch(() => {}); }
+  }
+  if (bytes > LIMITS.exportMemoryBytes) throw Error(`This browser has no private file store for a long export, and in memory the limit is ${Math.round(LIMITS.exportMemoryBytes / 1048576)} MB (this one is about ${Math.ceil(bytes / 1048576)} MB). Use Chrome or Edge, or a smaller size.`);
+  return memory();
+}
 async function exportMp4() {
+  const no = exportRefusal(); if (no) throw Error(no); // said before anything starts: a refusal is not a failed save
   return operation('MP4 export', async () => {
     validate(S); if (!('VideoEncoder' in window)) throw Error('MP4 export needs Chrome or Edge');
+    const plan = exportPlan(S); if (plan.reason) throw Error(plan.reason);
     await save(); await life.flush(); assertAlive();
-    const project = proj, scene = structuredClone(S), [w,h] = dims(), fps = scene.fps, count = Math.round(scene.duration * fps), originalTime = t;
-    let encoder: VideoEncoder | null = null, encodeError: any = null;
-    const deadline = performance.now() + 60000;
-    const check = () => {assertAlive(); if (encodeError) throw encodeError; if (performance.now() > deadline) throw Error('Export deadline exceeded');};
+    const project = proj, scene = structuredClone(S), {width: w, height: h, scale, fps, frames: count} = plan, originalTime = t;
+    const config = {codec: plan.codec, width: w, height: h, bitrate: plan.bitrate, framerate: fps};
+    if (typeof (VideoEncoder as any).isConfigSupported === 'function' && !(await waitBounded(VideoEncoder.isConfigSupported(config))).supported) throw Error(`This browser cannot encode H.264 at ${w}×${h}, ${fps} fps. Pick a smaller size or a lower frame rate.`);
+    let encoder: VideoEncoder | null = null, encodeError: any = null, store: Awaited<ReturnType<typeof exportStore>> | null = null;
+    // No fixed length: a long export may take as long as it needs, but it must keep moving.
+    let moved = performance.now();
+    const check = () => {assertAlive(); if (encodeError) throw encodeError; if (performance.now() - moved > 60000) throw Error('Export stopped moving for a minute');};
     try {
       const withAudio = await waitBounded(audioOk()); check();
-      const muxer = new Muxer({target: new ArrayBufferTarget(), video: {codec:'avc',width:w,height:h}, ...(withAudio ? {audio:{codec:'aac',sampleRate:SR,numberOfChannels:2}} : {}), fastStart:'in-memory'});
+      store = await exportStore(plan.bytes); check();
+      const muxer = new Muxer({target: store.target as any, video: {codec:'avc',width:w,height:h}, ...(withAudio ? {audio:{codec:'aac',sampleRate:SR,numberOfChannels:2}} : {}), fastStart: store.fastStart});
       encoder = new VideoEncoder({output:(chunk,metadata)=>{try{muxer.addVideoChunk(chunk,metadata);}catch(e){encodeError=e;}},error:error=>{encodeError=error;}});
-      encoder.configure({codec:'avc1.640033',width:w,height:h,bitrate:12e6,framerate:fps});check();setOutput(true);
+      encoder.configure(config);check();setOutput(true, scale);
+      let breath = performance.now(); // the page gets a turn at least every 100 ms, so the status moves and the editor can be closed
       for(let i=0;i<count;i++) {
         check();t=i/fps;draw(false);
         const frame=new VideoFrame(app.canvas,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});
         try{encoder.encode(frame,{keyFrame:i%(fps*2)===0});}finally{frame.close();}
         while(encoder.encodeQueueSize>8){check();await waitBounded(new Promise<void>(r=>setTimeout(r,4)),1000);}
-        if(i%15===0)status(`Exporting ${Math.round(i/count*100)}%`);
+        moved=performance.now();
+        if(moved-breath>100||i===0){status(`Exporting ${w}×${h} ${Math.round(i/count*100)}%`);await new Promise<void>(r=>setTimeout(r,0));breath=performance.now();}
       }
-      await waitBounded(encoder.flush());check();
-      if(withAudio){status('Mixing sound…');const mixed=await waitBounded(mixFor(scene,project));check();await waitBounded(encodeAudio(mixed,muxer));check();}
-      muxer.finalize();check();
-      const relative=await upload('export.mp4',new Blob([muxer.target.buffer],{type:'video/mp4'}),project);check();
-      status(`Exported projects/${project}/${relative}${withAudio?' with sound':' (no sound: AAC encoder unavailable)'}`);
+      await waitBounded(encoder.flush(), 30000 + count * 20);check();moved=performance.now();
+      if(withAudio){status('Mixing sound…');const wait=30000+scene.duration*1000,mixed=await waitBounded(mixFor(scene,project),wait);check();moved=performance.now();await waitBounded(encodeAudio(mixed,muxer),wait);check();}
+      muxer.finalize();check();moved=performance.now();
+      const file=await store.blob();check();
+      const mb=(n:number)=>(n/1048576).toFixed(1)+' MB';
+      status(`Saving ${mb(file.size)}…`);
+      const relative=await upload('export.mp4',file,project,(sent,total)=>status(`Sending ${mb(sent)} of ${mb(total)}`));assertAlive();
+      status(`Exported projects/${project}/${relative} · ${w}×${h}, ${fps} fps, ${mb(file.size)}${withAudio?' with sound':' (no sound: AAC encoder unavailable)'}`);
       return relative;
     } finally {
       if(encoder){try{encoder.close();}catch(_){}}
+      if(store)await store.discard().catch(()=>{});
       t=originalTime;setOutput(false);
     }
   });
@@ -1535,7 +1610,7 @@ async function saveSounds() {
 // Contact sheet of frames: the cheap way for an agent (or you) to check the whole shot at once.
 async function proofSheet(at?: number[]) {
   return operation('proof sheet', async () => {
-    validate(S); if(at&&(at.length>12||at.some(x=>!Number.isFinite(x)||x<0||x>S.duration)))throw Error('Proof limited to 12 in-range frames');
+    validate(S); if(at&&(at.length>LIMITS.proofFrames||at.some(x=>!Number.isFinite(x)||x<0||x>S.duration)))throw Error(`Proof limited to ${LIMITS.proofFrames} in-range frames`);
     await save(); await life.flush();
     const project=proj,times=at?.length?at:Array.from({length:12},(_,i)=>S.duration*i/11);
     const [w,h]=dims(),cols=S.format==='vertical'?6:4,cw=300,ch=Math.round(cw*h/w),rows=Math.ceil(times.length/cols),originalTime=t;
@@ -1551,10 +1626,13 @@ async function proofSheet(at?: number[]) {
 }
 
 // ---------- wiring ----------
-$('fmt').onclick = () => { snapshot(); S.format = S.format === 'vertical' ? 'horizontal' : 'vertical'; applyFormat(); changed(); };
+$('fmt').onchange = (e: any) => { if (!FORMATS[e.target.value]) return; snapshot(); S.format = e.target.value; applyFormat(); changed(); };
+$('quality').onchange = (e: any) => { if (!QUALITIES[e.target.value]) return; snapshot(); S.quality = e.target.value; applyFormat(); changed(); };
+$('fps').onchange = (e: any) => { const f = Math.round(+e.target.value); if (!(f >= 1 && f <= LIMITS.fps)) return; snapshot(); S.fps = f; applyFormat(); changed(); };
 $('play').onclick = togglePlay;
 $('undo').onclick = undo;
-$('export').onclick = exportMp4;
+$('export').onclick = () => { const no = exportRefusal(); if (no) return notice(no); return exportMp4(); };
+$('notice').onclick = () => notice('');
 $('proof').onclick = () => proofSheet();
 $('addText').onclick = () => operation('add text',async()=>{snapshot();await addText();assertAlive();changed();await life.flush();}).catch(showError);
 $('aiSel').onclick = () => setBoxMode(boxMode === 'ai' ? null : 'ai');
@@ -1608,7 +1686,7 @@ if (job === 'cutout') { const o = objOf(qs.get('layer')); if (o) await cutoutBg(
 if (job) document.title = 'carmic:done';
 
 window.CarmicEditor={
-  proofSheet,exportMp4,save,load,prepareClose,
+  proofSheet,exportMp4,save,load,prepareClose,limits:LIMITS,exportPlan:()=>exportPlan(S),
   state:()=>({project:proj,time:t,output:isOutput,busy:life.busy,dirty:life.dirty,error:persistentError}),
   scene:()=>structuredClone(S),
   updateScene:async(next:any)=>operation('scene edit',async()=>{validate(next);const replacement=normalize(structuredClone(next));await life.flush();assertAlive();S=replacement;trig=computeTriggers(S);await syncNodes();assertAlive();applyFormat();renderUI();await save();await life.flush();}),
