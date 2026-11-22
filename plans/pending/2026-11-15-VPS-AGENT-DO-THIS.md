@@ -1751,3 +1751,27 @@ World's cache is now `0.48.72`.
   - `webui/scripts/test.sh tests/test_open_higgsfield_platform.py tests/test_open_higgsfield_local_proxy.py tests/test_world_main_dashboard.py tests/test_world_main_object.py tests/test_hardcoded_colours.py tests/test_phone_shell.py -q`: **58 passed in 10.11s** (plus `node --check` passed on `webui/static/assimilis-notes.js` and `components/assimilis-phone/scripts/sync-world.js`).
   - `webui/scripts/test.sh` including `tests/test_world_studio.py`: 76 passed, 1 failed (`test_each_model_said_to_run_here_is_the_same_model_in_the_agents_catalogs`, sparse-checkout omits `/ElevEden Platform/` in `/opt/assimilis`).
   - `components/assimilis-desktop`: `node --test test/cards.test.js test/core.test.js` → **27 passed, 0 failed**.
+
+## 98. A local speech engine: Chatterbox or Qwen3-TTS (added 2026-11-21)
+Branch `darnell/local-tts`, from `main`. Python only: restart `assimilis-webui.service`. (Steps 95 to 97 are on the
+Carmic branches, pull requests #105 to #107.)
+
+Assimilis does not install or run the engine. It speaks through one you already run, wherever it is (this server, or
+the GPU box over Tailscale or the LAN), as long as it answers OpenAI's request: `POST /v1/audio/speech`.
+
+1. Start your engine's OpenAI-compatible server and note its address, for example `http://100.x.y.z:8880`.
+2. Add to the web service's environment, then restart it:
+   * `ASSIMILIS_LOCAL_TTS_URL=http://100.x.y.z:8880` (with or without `/v1`);
+   * `ASSIMILIS_LOCAL_TTS_MODEL=` the model name your server expects (default `tts-1`);
+   * `ASSIMILIS_LOCAL_TTS_VOICE=` the engine's voice to use when Assimilis asks for an Edge voice or an OpenAI voice
+     name (default `default`);
+   * optional: `ASSIMILIS_LOCAL_TTS_VOICES='{"alloy": "your-voice", "en-GB-RyanNeural": "another"}'`,
+     `ASSIMILIS_LOCAL_TTS_KEY=` a bearer key, `ASSIMILIS_LOCAL_TTS_TIMEOUT=` seconds for one piece (default 120).
+3. Check: `cd webui && ./scripts/test.sh tests/test_local_tts.py -q` (11 tests, against a stand-in engine).
+4. Check for real, and report what you hear (this has not been run against a real engine anywhere):
+   * in the voice studio, speak a line with any profile: it should be the local voice;
+   * `curl -s -X POST http://127.0.0.1:8790/api/public/assimilis/v1/audio/speech -H "Authorization: Bearer $(cat /var/lib/assimilis/provider-key)" -H 'Content-Type: application/json' -d '{"model":"tts-1","input":"Hello from Assimilis.","voice":"alloy"}' -o hello.mp3`.
+5. To know: while the address is set, every voice is the local engine's. If the engine is down, speech fails with a
+   message naming it (it does not quietly switch back to the Edge voices). A profile's pitch is not sent (the request
+   has no place for it); its speed is. Unset the address and restart to go back to the Edge voices.
+
