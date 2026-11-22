@@ -445,6 +445,31 @@ build, render, decode, and check the output frames, as Carmic's own `render-out/
 
 A fresh session continues from here.
 
+**On `main` since 2026-11-22:** #111 (ComfyUI on the server side, `fb7af01e1`), then #112 (the studio card offers and
+runs the ComfyUI models) and #113 (Carmic's editor: real export sizes, longer scenes, long exports in pieces) in one
+tested push, with two fixes found while checking #112:
+* An AI Brain that made a picture or video with a model whose result is kept on this server got a file row it could
+  not open (the address `api/media?path=...` was wrapped in `api/media` a second time, and refused). It now shows
+  the picture, or the video, in the reply.
+* Recreate on a ComfyUI video lost the picked length on a workflow whose frame grid rounds it (3 s kept as 3.04 s).
+  None of the nine bundled workflows rounds this way; an owner's own can.
+
+Before the push, on the combined code (Darnell's Mac): the World suites 837 passed, 3 skipped and 2 failed (the two colour tests
+below, as before); Carmic's node tests 19 passed and 2 skipped, its Python tests 4 passed; the browser tests through a real
+server: Carmic's editor 72 checks, the ComfyUI studio card 44 (against the stand-in ComfyUI), Carmic clips 46,
+navbar 16, expand 20, wiring 12, comms auto 17, memory 15, note media 9. The shipped editor was rebuilt from
+`components/carmic/build/` and is byte for byte the same; all 57 hashes in `BUILD-SHA256.json` match. Not run:
+`browser_shared_models_e2e.mjs` (it starts `/usr/bin/chromium`), the AppFlowy, projects and real-apps tests (they
+need those apps running), `render.cjs` and `lease_browser.cjs` (they read `/opt/...` on the server), a real
+ComfyUI or GPU, and anything on the VPS. **`assimilis-webui.service` needs a restart** for the new Python (VPS steps
+99 and 100).
+
+Still open from these two, not fixed:
+* Bot HQ's own page shows a studio model's result as plain text: its transcript draws no links or media (the same
+  for Higgsfield models).
+* Carmic's "Editor lease revoked" on a browser's first load of the tab, and the 15-second save deadline (both
+  described under "Found, not fixed" below).
+
 **On `main` since 2026-11-21 (`f9ea315ef`):** everything in the table below, #105 to #110, in one tested push.
 Darnell said yes to pushing finished slices, and `CLAUDE.md` asks for it. Before the push, on the combined code: the
 World suites 740 passed and 2 failed (the two colour tests below, as before); the browser tests that can run on a Mac
@@ -490,10 +515,12 @@ section 6 beyond the first 6.1 slice (below). Section 5.1 was checked in the cod
 does run `patch-shared-models.py` (line 31); what the live pickers show can only be reported from the server.
 
 **Suggested next slices, in order, none needing an install, the VPS or a decision:**
-1. ~~Section 4 item 1, the pages for ComfyUI~~: built, pull request #112 (see section 4 item 1).
+1. ~~Section 4 item 1, the pages for ComfyUI~~: built, pull request #112, on `main` (see section 4 item 1).
 2. Move the Jarvis Core HUD's palette onto the design tokens, so `test_hardcoded_colours.py` passes (after #105–#107).
 3. Section 5.8: the licence notes in `webui/static/assimilis-plugins.json` (after #105–#107).
 4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.
+5. Bot HQ's own page: draw a studio model's picture or video in the transcript (it is plain text today).
+6. Carmic's editor: take the lease only when the object is still there (`carmicInit`), and the save deadline.
 
 ### Carmic's editor: how to build it (checked 2026-11-21)
 
@@ -562,7 +589,7 @@ Found, not fixed (not this slice):
   files). It now lists what is shipped; the notice files were not touched.
 
 ### Waiting on Shakir
-* Restart `assimilis-webui.service` for #105 to #110, then steps 95 to 98. Say whether the Carmic navbar tab stays.
+* Restart `assimilis-webui.service` for #105 to #113, then steps 95 to 100. Say whether the Carmic navbar tab stays.
 * The decisions in 5.2 (away mode, splitting the World file, B6) and the B5 scope question in 5.4: not guessed.
 * 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it.
 * VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
