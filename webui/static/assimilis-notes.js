@@ -5947,7 +5947,7 @@
 
     try {
       const pickedModel = String(tpuModel || aiObj.modelOverride || '');
-      if (pickedModel.startsWith('higgsfield:') || pickedModel.startsWith('ogai:') || pickedModel.startsWith('opencode:')) {
+      if (pickedModel.startsWith('higgsfield:') || pickedModel.startsWith('ogai:') || pickedModel.startsWith('comfyui:') || pickedModel.startsWith('opencode:')) {
         const res = await assimilisApi('/api/world/models/complete', { model: pickedModel, prompt: fullOutgoingPrompt });
         if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
         assistantMsg.content = String(res.text || '').trim() || '(Empty reply)';
@@ -9425,7 +9425,9 @@
       const direct = m.runs && m.runs[agent];
       const bridged = !direct && m.runs && m.runs.assimilis;
       const run = direct || bridged || m.key;
-      const src = (m.sources || []).join(', ') + (m.here === false ? ' · not on this server' : '');
+      // A local model (ComfyUI on the GPU box) is set on this server; when it is down, it is "not reachable now".
+      const src = m.local && m.here === false ? (m.sources || []).join(', ') + ' · not reachable now'
+        : (m.sources || []).join(', ') + (m.here === false ? ' · not on this server' : '');
       const via = bridged ? (src ? src + ' · via Assimilis' : 'via Assimilis') : src;
       return {
         id: run, label: m.label, group: typeLabel(m.type) + ' · ' + m.provider,
@@ -11187,9 +11189,9 @@
     const models = catalog.filter((m) => !q || `${m.label} ${m.id} ${O.describeModel(m)}`.toLowerCase().includes(q));
     const noun = O.SURFACE_LABELS[kind];
     const head = q ? `${models.length} of ${catalog.length} ${noun.toLowerCase()} models` : `${noun} models`;
-    const row = (mid, label, desc, away) => `<button class="studio-model-row" role="option" aria-selected="${mid === (obj.studioModel || '')}"
+    const row = (mid, label, desc, away, awayWhy) => `<button class="studio-model-row" role="option" aria-selected="${mid === (obj.studioModel || '')}"
       onclick="AssimilisWorld.studioPick('${jsStr(obj.id)}','${jsStr(mid)}')"><span class="studio-model-text"><span class="studio-model-name">${escHtml(label)}</span>
-      <span class="studio-model-desc">${escHtml(desc)}</span></span>${away ? `<span class="studio-model-away">${escHtml(away)}</span>` : ''}${mid === (obj.studioModel || '') ? '<span aria-hidden="true">✓</span>' : ''}</button>`;
+      <span class="studio-model-desc">${escHtml(desc)}</span></span>${away ? `<span class="studio-model-away"${awayWhy ? ` title="${escHtml(awayWhy)}"` : ''}>${escHtml(away)}</span>` : ''}${mid === (obj.studioModel || '') ? '<span aria-hidden="true">✓</span>' : ''}</button>`;
     const own = q ? '' : row('', "This server's model", `The ${kind} model the agent uses`, '');
     // Open Generative AI's catalog, below Open Higgsfield's: it loads when the picker first opens.
     const og = studioOgai ? (studioOgai[kind] || []) : null;
@@ -11199,7 +11201,19 @@
     const ogHead = !og ? '<div class="studio-picker-group">Open Generative AI · loading its models…</div>'
       : studioOgai.error ? `<div class="studio-picker-group">Open Generative AI: ${escHtml(studioOgai.error)}</div>`
         : ogShown.length ? `<div class="studio-picker-group">${q ? `${ogShown.length} of ${og.length}` : og.length} ${escHtml(noun.toLowerCase())} models · Open Generative AI, on MuAPI</div>` : '';
-    const empty = models.length || ogShown.length || !og ? '' : `<div class="studio-picker-empty"><b>No model matches “${escHtml(String(ui.pickq || '').trim())}”</b>
+    // ComfyUI on the owner's GPU box: its own group, first, and only when the shared list has any.
+    const comfyAll = studioComfyRows(kind);
+    const comfyShown = comfyAll.filter((m) => words.every((w) => `${m.label} ${m.key} comfyui local`.toLowerCase().includes(w)));
+    const comfyDown = comfyAll.some((m) => m.here === false), comfyWhy = comfyDown ? studioComfyWhy() : '';
+    const comfyAt = (studioState && studioState.comfyui && studioState.comfyui.where) || '';
+    const comfyHead = !comfyShown.length ? '' : `<div class="studio-picker-group">${q ? `${comfyShown.length} of ${comfyAll.length}` : comfyAll.length} ${escHtml(noun.toLowerCase())} models · ComfyUI${comfyAt ? ' at ' + escHtml(comfyAt) : ''}, run locally</div>`
+      + (comfyDown ? `<div class="studio-picker-down" role="status">Not reachable now${comfyWhy ? ': ' + escHtml(comfyWhy) : ''}</div>` : '');
+    const comfyRows = comfyShown.map((m) => {
+      const more = studioComfyMore(m.key);
+      const desc = [more.about || (m.type === 'video' ? 'Video' : 'Image') + ' workflow', m.needs_image ? 'starts from a picture' : ''].filter(Boolean).join(' · ');
+      return row(m.key, m.label, desc, m.here === false ? 'Not reachable' : '', comfyWhy);
+    }).join('');
+    const empty = models.length || ogShown.length || comfyShown.length || !og ? '' : `<div class="studio-picker-empty"><b>No model matches “${escHtml(String(ui.pickq || '').trim())}”</b>
       <span>The ${escHtml(noun.toLowerCase())} catalogs hold ${catalog.length + og.length} models.</span>
       <button class="o-btn" onclick="AssimilisWorld.studioPickSearch('${jsStr(obj.id)}','',true)">Clear search</button></div>`;
     // Every agent's other models (owner 2026-11-21): grouped by type and selectable — text/code models answer in text via Assimilis.
@@ -11221,7 +11235,7 @@
         return row(rid, m.label, desc, '');
       }).join('');
     }).join('');
-    return `<div class="studio-picker-group">${escHtml(head)}</div>${empty}${own}${models.map((m) => row(m.id, m.label, O.describeModel(m), studioHere(m.id) ? '' : 'Not on this server')).join('')}
+    return `${comfyHead}${comfyRows}<div class="studio-picker-group">${escHtml(head)}</div>${empty}${own}${models.map((m) => row(m.id, m.label, O.describeModel(m), studioHere(m.id) ? '' : 'Not on this server')).join('')}
       ${ogHead}${ogShown.map((m) => row('ogai:' + m.id, m.name, [m.provider, m.extra.length ? `${m.extra.length} more settings` : ''].filter(Boolean).join(' · '), ogAway)).join('')}${otherRows}`;
   }
   function studioPickerHtml(obj, kind) {
@@ -11320,6 +11334,91 @@
     return `<details class="studio-more"${ui.more ? ' open' : ''} ontoggle="AssimilisWorld.studioMore('${jsStr(id)}',this.open)"><summary>More settings for ${escHtml(m.name)} (${m.extra.length})</summary>
       <div class="studio-more-list">${m.extra.map((x) => `<div class="studio-more-row" title="${escHtml(x.description || '')}">${ctl(x)}</div>`).join('')}</div></details>`;
   }
+  // ComfyUI on the owner's GPU box (api/comfyui): its workflows are the models "comfyui:<id>" in the shared list
+  // (/api/models/all, provider ComfyUI). What each one offers (its shapes, its lengths, a camera move) comes from the
+  // server with the studio's status (comfyui.models): nothing about a model is written in this page.
+  const STUDIO_FROM_MAX = 14 * 1024 * 1024;        // a start picture travels as a data: URL inside a 20 MB request
+  function studioComfyRows(kind) {
+    return sharedModels ? (sharedModels.models || []).filter((m) => m.provider === 'ComfyUI' && String(m.key || '').startsWith('comfyui:') && (!kind || m.type === kind)) : [];
+  }
+  function studioComfyMore(id) { return ((studioState && studioState.comfyui && studioState.comfyui.models) || []).find((m) => m.id === id) || {}; }
+  // Why ComfyUI is not reachable, in the server's own words (it names the GPU box).
+  function studioComfyWhy() {
+    const src = (sharedModels && sharedModels.sources && sharedModels.sources.comfyui) || {};
+    return String(src.error || (studioState && studioState.comfyui && studioState.comfyui.why) || '');
+  }
+  function studioComfyModel(obj, kind) {
+    const id = String((obj && obj.studioModel) || '');
+    if (!id.startsWith('comfyui:')) return null;
+    const row = studioComfyRows(kind).find((m) => m.key === id);
+    if (!row) return null;
+    const more = studioComfyMore(id);
+    return { id, label: row.label, kind: row.type, needs_image: !!row.needs_image, here: row.here !== false,
+      aspects: Array.isArray(more.aspects) ? more.aspects : [], sizes: more.sizes || {}, seconds: more.seconds || null,
+      options: more.options || {}, tested: !!more.tested, own: !!more.own };
+  }
+  // What a run sends: what was chosen on this card where the model offers it, else the model's own starting values.
+  function studioComfyValues(obj, m) {
+    const saved = (obj.studioSettings && obj.studioSettings[m.id]) || {}, opts = saved.options || {};
+    const v = { aspect: m.aspects.includes(saved.aspect) ? saved.aspect : (m.aspects[0] || ''), duration: 0, options: {} };
+    if (m.kind === 'video' && m.seconds) {
+      const list = m.seconds.choices || [];
+      v.duration = list.find((x) => x === Number(saved.duration)) ?? m.seconds.default ?? list[0] ?? 0;
+    }
+    for (const [name, o] of Object.entries(m.options)) {
+      if (o.choices) v.options[name] = o.choices.includes(opts[name]) ? opts[name] : (o.default ?? o.choices[0]);
+      else if (typeof opts[name] === 'number' && opts[name] >= o.min && opts[name] <= o.max) v.options[name] = opts[name];
+      else if (o.default != null) v.options[name] = o.default;
+    }
+    return v;
+  }
+  function studioComfySettingsHtml(obj, m) {
+    const v = studioComfyValues(obj, m), id = jsStr(obj.id);
+    const sel = (key, label, list, cur, fmt) => list.length ? `<select class="ppu-select" aria-label="${escHtml(label)}" title="${escHtml(label)}" onchange="AssimilisWorld.studioComfySet('${id}','${jsStr(key)}',this.value)">${list.map((x) =>
+      `<option value="${escHtml(String(x))}"${String(x) === String(cur) ? ' selected' : ''}>${escHtml(fmt ? fmt(x) : String(x))}</option>`).join('')}</select>` : '';
+    const px = (a) => (Array.isArray(m.sizes[a]) ? `${a} · ${m.sizes[a][0]}×${m.sizes[a][1]}` : String(a));
+    return sel('aspect', 'Shape', m.aspects, v.aspect, px)
+      + (m.kind === 'video' && m.seconds ? sel('duration', 'Seconds', m.seconds.choices || [], v.duration, (d) => `${d} s`) : '')
+      + Object.entries(m.options).map(([name, o]) => { const label = String(o.label || name); return o.choices ? sel('opt:' + name, label, o.choices, v.options[name])
+        : `<label class="studio-range" title="${escHtml(label)}">${escHtml(label)} <input class="o-input studio-num" type="number" min="${escHtml(String(o.min))}" max="${escHtml(String(o.max))}" step="${escHtml(String(o.step || 'any'))}"
+          value="${escHtml(v.options[name] == null ? '' : String(v.options[name]))}" aria-label="${escHtml(label)}" onchange="AssimilisWorld.studioComfySet('${id}','${jsStr('opt:' + name)}',this.value)"></label>`; }).join('');
+  }
+  function studioComfyNote(m) {
+    const at = (studioState && studioState.comfyui && studioState.comfyui.where) || '';
+    if (!m.here) {
+      const why = studioComfyWhy();
+      return `${m.label} is not reachable now${why ? ': ' + why : `: ComfyUI${at ? ' at ' + at : ''} did not answer the last check`}. Make asks it again.`;
+    }
+    return `${m.label} runs locally on ComfyUI${at ? ' at ' + at : ''}: no charge per ${m.kind}.`
+      + (m.needs_image ? ' It starts from a picture.' : '') + (m.tested || m.own ? '' : ' This workflow has not been run on a real ComfyUI yet.');
+  }
+  // The start picture of an image-to-video model: a file chosen here (kept in this page only, sent as a data: URL), or
+  // a picture already in the gallery that is kept on this server (sent as its run's id).
+  function studioFromRuns() {
+    return studioRuns.filter((r) => r.kind === 'image' && !studioHidden.has(r.id) && /^api\/media\?path=.+\.(png|jpe?g|webp)$/i.test(String(r.url || ''))).slice(0, 40);
+  }
+  function studioFromPicked(obj) {
+    const ui = studioUi(obj);
+    if (ui.from && ui.from.url) return { image: ui.from.url, name: ui.from.name, src: ui.from.thumb };
+    const r = obj.studioFromRun ? studioFromRuns().find((x) => x.id === obj.studioFromRun) : null;
+    return r ? { image_run: r.id, name: String(r.prompt || '').slice(0, 60), src: resolveMediaUrl(r.url) } : null;
+  }
+  function studioFromDrop(ui) {
+    if (ui.from && ui.from.thumb) { try { URL.revokeObjectURL(ui.from.thumb); } catch (_) { /* already gone */ } }
+    ui.from = null;
+  }
+  function studioFromHtml(obj, m) {
+    if (!m.needs_image) return '';
+    const id = jsStr(obj.id), runs = studioFromRuns(), got = studioFromPicked(obj);
+    return `<div class="studio-from" role="group" aria-label="Start picture">
+      ${got ? `<img class="studio-from-thumb" src="${escHtml(got.src)}" alt="The start picture">` : '<span class="studio-from-thumb" aria-hidden="true"></span>'}
+      <span class="studio-from-text"><b>${got ? escHtml(got.name || 'Start picture') : 'Start picture'}</b>
+        <span class="o-muted">${got ? 'The video starts from this picture.' : 'PNG, JPEG or WebP, up to 14 MB.'}</span></span>
+      <label class="o-btn studio-from-file">${got ? 'Change…' : 'Choose a picture…'}<input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose the start picture" onchange="AssimilisWorld.studioFromFile('${id}',this)"></label>
+      ${runs.length ? `<select class="ppu-select" aria-label="Start from a gallery picture" onchange="AssimilisWorld.studioFromRun('${id}',this.value)"><option value="">From the gallery…</option>${runs.map((r) =>
+        `<option value="${escHtml(r.id)}"${got && got.image_run === r.id ? ' selected' : ''}>${escHtml(String(r.prompt || '').slice(0, 50))}</option>`).join('')}</select>` : ''}
+      ${got ? `<button class="o-btn" aria-label="Remove the start picture" title="Remove the start picture" onclick="AssimilisWorld.studioFromClear('${id}')">×</button>` : ''}</div>`;
+  }
   function studioUi(obj) {
     if (!studioUis.has(obj.id)) studioUis.set(obj.id, { scope: 'all', selecting: false, sel: new Set(), last: '', view: '' });
     return studioUis.get(obj.id);
@@ -11327,7 +11426,7 @@
   function studioRatio(a) { const m = /^(\d{1,2}):(\d{1,2})$/.exec(String(a || '')); return m ? `${m[1]} / ${m[2]}` : '1 / 1'; }
   function studioTextModel(obj) {
     const id = String((obj && obj.studioModel) || '');
-    if (!id || id.startsWith('ogai:')) return null;
+    if (!id || id.startsWith('ogai:') || id.startsWith('comfyui:')) return null;
     if (studioModel(obj, 'image') || studioModel(obj, 'video')) return null;
     const hit = sharedModels && (sharedModels.models || []).find((m) => {
       const r = m.runs || {};
@@ -11380,7 +11479,8 @@
       ? `<div class="studio-text-answer" style="padding:20px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:14px;line-height:1.55;white-space:pre-wrap;width:100%;height:100%">${escHtml(r.text)}</div>`
       : !r.url ? `<div class="studio-fail"><b>Failed</b><span>${escHtml(r.error || '')}</span></div>`
       : r.kind === 'video' ? `<video src="${escHtml(src)}" controls playsinline></video>` : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}">`;
-    const facts = [['Model', r.label ? `${r.label}${r.model ? ' (' + r.model + ')' : ''}` : r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
+    const facts = [['Model', r.label ? `${r.label}${r.model && r.model !== r.label ? ' (' + r.model + ')' : ''}` : r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
+      ['Seed', r.comfyui && r.seed != null ? String(r.seed) : ''],
       ['Made', r.at ? new Date(r.at * 1000).toLocaleString() : ''], ['Took', r.ms ? Math.round(r.ms / 1000) + ' s' : '']].filter(([, v]) => v);
     return `<div class="studio-view" role="dialog" aria-label="The run" tabindex="-1" id="studio-view-${escHtml(obj.id)}" onkeydown="if(event.key==='Escape'){event.stopPropagation();AssimilisWorld.studioView('${jsStr(obj.id)}','')}">
       <div class="studio-view-media">${media}</div>
@@ -11399,7 +11499,9 @@
     const st = studioState;
     const model = studioModel(obj, kind), O = studioOhf(), om = studioOgaiModel(obj, kind), tm = studioTextModel(obj);
     const ogWait = String(obj.studioModel || '').startsWith('ogai:') && !om;
-    const can = tm ? true : !st ? null : ogWait ? false : om ? studioOgaiReadyHere() : model ? studioHere(model.id) : !!st[kind];
+    const cm = studioComfyModel(obj, kind), cmWait = String(obj.studioModel || '').startsWith('comfyui:') && !cm;
+    // A ComfyUI model that was not reachable at the last check can still be tried: the run itself says what is wrong.
+    const can = tm ? true : !st ? null : (ogWait || cmWait) ? false : cm ? true : om ? studioOgaiReadyHere() : model ? studioHere(model.id) : !!st[kind];
     const aspects = STUDIO_ASPECTS[kind];
     const aspect = aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0];
     const busy = studioBusy.has(obj.id);
@@ -11408,6 +11510,8 @@
     const note = tm ? `${tm.label} (${tm.provider}), routed via Assimilis — answers in text right here in the studio.`
       : can === null ? 'Checking what this server can make…'
       : ogWait ? (studioOgai ? "That model isn't in Open Generative AI's catalog now. Pick another." : "Loading Open Generative AI's models…")
+      : cmWait ? (sharedModels ? "That model isn't in ComfyUI's list on this server now. Pick another." : "Loading ComfyUI's models…")
+      : cm ? studioComfyNote(cm)
       : om ? (can ? `${om.name} (${om.provider}), through Open Generative AI's own MuAPI client with the owner's key. Each ${kind} costs what MuAPI charges for it.`
         : `${om.name} runs on MuAPI. ${(st.ogai && st.ogai.why) || 'This server has no MuAPI key.'}`)
       : model ? (can ? `${model.label}, through this server's FAL backend. Each ${kind} costs what FAL charges for it.`
@@ -11419,13 +11523,14 @@
     return `<div class="studio${full ? ' studio-full' : ''}">
       <div class="studio-bar"><span class="studio-kinds" role="group" aria-label="What to make">${['image', 'video'].map((k) =>
         `<button class="o-btn${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" onclick="AssimilisWorld.studioKind('${jsStr(obj.id)}','${jsStr(k)}')">${k === 'image' ? 'Image' : 'Video'}</button>`).join('')}</span>
-        ${O ? `<button class="o-btn studio-model-btn" aria-haspopup="dialog" aria-expanded="${!!ui.picker}" title="Model" onclick="AssimilisWorld.studioPicker('${jsStr(obj.id)}')">${escHtml(tm ? tm.label : om ? om.name : model ? model.label : "This server's model")} ▾</button>` : ''}
-        ${tm ? '' : om ? studioOgaiSettingsHtml(obj, om) : ogWait ? '' : model ? studioSettingsHtml(obj, model) : `<select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select>`}
-        ${kind === 'video' && !tm && !model && !om && !ogWait ? `<select class="ppu-select" aria-label="Resolution" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioRes',this.value)">${opt(STUDIO_RES, obj.studioRes || '720p')}</select>
+        ${O ? `<button class="o-btn studio-model-btn" aria-haspopup="dialog" aria-expanded="${!!ui.picker}" title="Model" onclick="AssimilisWorld.studioPicker('${jsStr(obj.id)}')">${escHtml(tm ? tm.label : cm ? cm.label : cmWait ? 'ComfyUI model' : om ? om.name : model ? model.label : "This server's model")} ▾</button>` : ''}
+        ${tm || cmWait ? '' : cm ? studioComfySettingsHtml(obj, cm) : om ? studioOgaiSettingsHtml(obj, om) : ogWait ? '' : model ? studioSettingsHtml(obj, model) : `<select class="ppu-select" aria-label="Shape" onchange="AssimilisWorld.studioAspect('${jsStr(obj.id)}',this.value)">${aspects.map((a) => `<option value="${a}"${a === aspect ? ' selected' : ''}>${a}</option>`).join('')}</select>`}
+        ${kind === 'video' && !tm && !model && !om && !ogWait && !cm && !cmWait ? `<select class="ppu-select" aria-label="Resolution" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioRes',this.value)">${opt(STUDIO_RES, obj.studioRes || '720p')}</select>
           <select class="ppu-select" aria-label="Seconds" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioDur',this.value)">${STUDIO_DUR.map((d) => `<option value="${d}"${d === (obj.studioDur || 5) ? ' selected' : ''}>${d} s</option>`).join('')}</select>` : ''}
         ${tm ? '' : `<select class="ppu-select" aria-label="How many" onchange="AssimilisWorld.studioSet('${jsStr(obj.id)}','studioCount',this.value)">${[1, 2, 3, 4].map((n) => `<option value="${n}"${n === (obj.studioCount || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select>`}</div>
       ${studioPickerHtml(obj, kind)}
       ${om ? studioOgaiMoreHtml(obj, om) : ''}
+      ${cm ? studioFromHtml(obj, cm) : ''}
       <textarea class="o-input studio-prompt" id="studio-prompt-${obj.id}" rows="${full ? 4 : 3}" maxlength="2000" placeholder="${escHtml(tm ? `Ask ${tm.label} anything…` : O ? O.PROMPT_PLACEHOLDERS[kind] : `Describe the ${kind} to make`)}" oninput="AssimilisWorld.studioPrompt('${jsStr(obj.id)}',this.value)">${escHtml(obj.studioPrompt || '')}</textarea>
       <div class="studio-go"><button class="o-btn go" ${busy || !can ? 'disabled' : ''} onclick="AssimilisWorld.studioMake('${jsStr(obj.id)}')">${busy ? 'Starting…' : tm ? 'Ask model' : `Make the ${kind}`}</button>
         <span class="o-muted studio-note">${escHtml(note)}</span></div>
@@ -11451,15 +11556,18 @@
     studioPollTimer = setTimeout(async () => {
       let r = null;
       try { r = await assimilisApi('/api/world/studio', { op: 'jobs', ids: [...studioJobs.keys()] }); } catch (_) { r = null; }
-      let finished = false;
+      let finished = false, comfyAgain = false;
       for (const j of (r && r.jobs) || []) {
         const x = studioJobs.get(j.id); if (!x) continue;
         if (['queued', 'running'].includes(j.status) && Date.now() / 1000 - x.job.started < 600) { x.job = { ...x.job, ...j }; continue; }
         studioJobs.delete(j.id); finished = true;
+        // A ComfyUI run that failed, or one that worked while the list says ComfyUI is down: the list is asked again.
+        if (j.comfyui && (j.status === 'failed' || studioComfyRows().some((m) => m.here === false))) comfyAgain = true;
         if (j.status === 'done') { const o = getObject(x.objId); if (o && j.run) { o.plugOutput = j.run.url || j.run.text || ''; saveWorld(); } }
         else if (['timeout', 'lost'].includes(j.status)) toast(j.error || 'That run took too long');
       }
       if (finished) await studioLoad(true);
+      if (comfyAgain) await loadSharedModels(true);
       studioRedraw();
       studioPoll();
     }, 4000);
@@ -11492,6 +11600,19 @@
       if (await studioStart(obj, { kind: 'text', prompt, model: tm.id, label: tm.label, count: 1 })) saveWorld();
       return;
     }
+    const cm = studioComfyModel(obj);
+    if (cm) {
+      const v = studioComfyValues(obj, cm), from = cm.needs_image ? studioFromPicked(obj) : null;
+      if (cm.needs_image && !from) { toast(`${cm.label} starts from a picture: choose one first`); return; }
+      const run = { kind: cm.kind, prompt, model: cm.id, count: obj.studioCount || 1 };
+      if (v.aspect) run.aspect = v.aspect;
+      if (cm.kind === 'video' && v.duration) run.duration = v.duration;
+      if (Object.keys(v.options).length) run.settings = v.options;
+      if (from) Object.assign(run, from.image ? { image: from.image } : { image_run: from.image_run });
+      if (await studioStart(obj, run)) saveWorld();
+      return;
+    }
+    if (String(obj.studioModel || '').startsWith('comfyui:')) { toast("That model isn't in ComfyUI's list now. Pick another."); return; }
     const aspects = STUDIO_ASPECTS[kind], model = studioModel(obj, kind), om = studioOgaiModel(obj, kind);
     const body = om ? { kind, prompt, model: 'ogai:' + om.id, settings: studioOgaiValues(obj, om), count: obj.studioCount || 1 } : model ? { kind, prompt, model: model.id, settings: studioValues(obj, model), count: obj.studioCount || 1 }
       : { kind, prompt, aspect: aspects.includes(obj.studioAspect) ? obj.studioAspect : aspects[0], count: obj.studioCount || 1 };
@@ -11529,7 +11650,8 @@
     // Open Higgsfield's own app, when this server runs it (webui/deployment/assimilis-open-higgsfield/).
     own: (obj, spec) => (spec.id === 'open-higgsfield' && studioState && studioState.gui && studioState.gui.up ? String(studioState.gui.url || '') : ''),
     report: (obj) => obj.plugOutput || ((studioRuns.find((r) => r.url) || {}).url || ''),
-    mount: (obj) => Promise.all([studioLoad(), String(obj.studioModel || '').startsWith('ogai:') ? studioOgaiLoad() : null]).then(() => refreshObjectBody(obj.id))
+    mount: (obj) => Promise.all([studioLoad(), String(obj.studioModel || '').startsWith('ogai:') ? studioOgaiLoad() : null,
+      String(obj.studioModel || '').startsWith('comfyui:') ? loadSharedModels() : null]).then(() => refreshObjectBody(obj.id))
   };
 
 
@@ -32357,7 +32479,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     studioKind(objId, k) {
       const o = getObject(objId); if (!o || !['image', 'video'].includes(k)) return;
       o.studioKind = k; o.studioError = '';
-      if (o.studioModel && !studioModel(o, k) && !studioOgaiModel(o, k)) o.studioModel = '';      // a model makes one kind
+      if (o.studioModel && !studioModel(o, k) && !studioOgaiModel(o, k) && !studioComfyModel(o, k)) o.studioModel = '';      // a model makes one kind
       refreshObjectBody(objId); saveWorld();
     },
     studioPicker(objId, open) {
@@ -32367,6 +32489,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       refreshObjectBody(objId);
       if (ui.picker) { const q = document.getElementById('studio-pickq-' + objId); if (q) q.focus(); }
       if (ui.picker && !studioOgai) studioOgaiLoad().then(() => { if (ui.picker) AssimilisWorld.studioPickSearch(objId, ui.pickq); });
+      // ComfyUI was down at the last look: ask again, so a GPU box that was switched on since is offered as up.
+      if (ui.picker && studioComfyRows().some((m) => m.here === false)) loadSharedModels(true).then(() => { if (ui.picker) AssimilisWorld.studioPickSearch(objId, ui.pickq); });
     },
     studioPickSearch(objId, q, focus) {
       const o = getObject(objId); if (!o) return;
@@ -32378,6 +32502,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     studioPick(objId, modelId) {
       const o = getObject(objId), O = studioOhf(); if (!o) return;
       const mid = String(modelId || '');
+      if (mid.startsWith('comfyui:')) {
+        const cm = studioComfyModel({ studioModel: mid }); if (!cm) return;
+        o.studioModel = mid; o.studioKind = cm.kind; o.studioError = '';
+        const ui = studioUi(o); ui.picker = false; ui.pickq = '';
+        refreshObjectBody(objId); saveWorld(); return;
+      }
       if (mid.startsWith('ogai:')) {
         const om = studioOgaiModel({ studioModel: mid }); if (!om) return;
         o.studioModel = mid; o.studioKind = om.kind; o.studioError = '';
@@ -32429,6 +32559,56 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       refreshObjectBody(objId); saveWorld();
     },
     studioMore(objId, open) { const o = getObject(objId); if (o) studioUi(o).more = !!open; },
+    // A setting of a ComfyUI model: its shape, its length, or one of the workflow's own (a camera move, a speed).
+    studioComfySet(objId, key, value) {
+      const o = getObject(objId), m = o && studioComfyModel(o); if (!m) return;
+      const next = { ...((o.studioSettings && o.studioSettings[m.id]) || {}) };
+      if (key === 'aspect') { if (!m.aspects.includes(value)) return; next.aspect = value; }
+      else if (key === 'duration') {
+        const d = ((m.seconds && m.seconds.choices) || []).find((x) => String(x) === String(value)); if (d === undefined) return;
+        next.duration = d;
+      } else if (String(key).startsWith('opt:')) {
+        const name = String(key).slice(4), opt = m.options[name]; if (!opt) return;
+        let v;
+        if (opt.choices) { v = opt.choices.find((c) => String(c) === String(value)); if (v === undefined) return; }
+        else {
+          v = Number(value);
+          if (String(value).trim() === '' || !Number.isFinite(v) || v < opt.min || v > opt.max) { toast(`${opt.label || name} is a number from ${opt.min} to ${opt.max}`); refreshObjectBody(objId); return; }
+        }
+        next.options = { ...(next.options || {}), [name]: v };
+      } else return;
+      o.studioSettings = { ...(o.studioSettings || {}), [m.id]: next };
+      refreshObjectBody(objId); saveWorld();
+    },
+    // The start picture of an image-to-video model: a file from this device, or a picture in the gallery.
+    studioFromFile(objId, input) {
+      const o = getObject(objId), f = input && input.files && input.files[0]; if (!o || !f) return;
+      const bad = !/^image\/(png|jpeg|webp)$/.test(f.type) ? 'The start picture must be a PNG, JPEG or WebP'
+        : f.size > STUDIO_FROM_MAX ? `That picture is ${(f.size / 1048576).toFixed(1)} MB. A start picture can be up to 14 MB.` : '';
+      if (bad) { input.value = ''; toast(bad); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const ui = studioUi(o); studioFromDrop(ui);
+        ui.from = { name: String(f.name || 'Start picture').slice(0, 80), url: String(reader.result || ''), thumb: URL.createObjectURL(f) };
+        o.studioFromRun = ''; o.studioError = '';
+        refreshObjectBody(objId); saveWorld();
+      };
+      reader.onerror = () => toast("That picture couldn't be read");
+      reader.readAsDataURL(f);
+    },
+    studioFromRun(objId, runId) {
+      const o = getObject(objId); if (!o) return;
+      const r = studioFromRuns().find((x) => x.id === runId);
+      if (runId && !r) return;
+      studioFromDrop(studioUi(o));
+      o.studioFromRun = r ? r.id : ''; o.studioError = '';
+      refreshObjectBody(objId); saveWorld();
+    },
+    studioFromClear(objId) {
+      const o = getObject(objId); if (!o) return;
+      studioFromDrop(studioUi(o)); o.studioFromRun = '';
+      refreshObjectBody(objId); saveWorld();
+    },
     studioAspect(objId, a) { const o = getObject(objId); if (!o || !Object.values(STUDIO_ASPECTS).some((l) => l.includes(a))) return; o.studioAspect = a; saveWorld(); },
     studioPrompt(objId, v) { const o = getObject(objId); if (!o) return; o.studioPrompt = String(v || '').slice(0, 2000); saveWorld(); },
     studioMake(objId) { return studioMake(objId); },
@@ -32503,6 +32683,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       o.studioAspect = r.aspect;
       o.studioModel = r.ogai ? 'ogai:' + r.ogai : (r.ohf || '');   // the run's catalog model and settings, as Open Higgsfield's Reuse
       if ((r.ohf || r.ogai) && r.settings) o.studioSettings = { ...(o.studioSettings || {}), [o.studioModel]: r.settings };
+      if (r.comfyui) {                                              // a ComfyUI run: its model, shape, length, own settings and start picture
+        o.studioModel = 'comfyui:' + r.comfyui;
+        o.studioSettings = { ...(o.studioSettings || {}), [o.studioModel]: { aspect: r.aspect, duration: r.duration, options: r.settings || {} } };
+        if (r.image_run) { studioFromDrop(studioUi(o)); o.studioFromRun = r.image_run; }
+        loadSharedModels().then(() => refreshObjectBody(objId));
+      }
       if (r.ogai) studioOgaiLoad().then(() => refreshObjectBody(objId));
       if (r.kind === 'video') { if (STUDIO_RES.includes(r.resolution)) o.studioRes = r.resolution; if (STUDIO_DUR.includes(r.duration)) o.studioDur = r.duration; }
       studioUi(o).view = '';
@@ -32513,6 +32699,20 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     async studioRetry(objId, runId) {
       const o = getObject(objId), r = studioRuns.find((x) => x.id === runId);
       if (!o || !r) return;
+      if (r.comfyui) {
+        // The same model, shape, length and settings. A model that starts from a picture gets the gallery picture the
+        // run began from, or the one chosen on this card now; with neither, the server says a picture is needed.
+        const run = { kind: r.kind === 'video' ? 'video' : 'image', prompt: r.prompt, model: 'comfyui:' + r.comfyui, aspect: r.aspect, settings: r.settings || {}, count: 1 };
+        if (r.kind === 'video' && r.duration) run.duration = r.duration;
+        const cm = studioComfyModel({ studioModel: run.model }), from = cm && cm.needs_image ? studioFromPicked(o) : null;
+        if (r.image_run) run.image_run = r.image_run;
+        else if (from) Object.assign(run, from.image ? { image: from.image } : { image_run: from.image_run });
+        if (await studioStart(o, run)) {
+          try { await assimilisApi('/api/world/studio', { op: 'forget', id: r.id }); studioRuns = studioRuns.filter((x) => x.id !== r.id); } catch (_) { /* the old tile stays */ }
+          studioRedraw();
+        }
+        return;
+      }
       const mid = r.ogai ? 'ogai:' + r.ogai : r.ohf;
       const body = mid ? { kind: r.kind === 'video' ? 'video' : 'image', prompt: r.prompt, model: mid, settings: r.settings || {}, count: 1 }
         : { kind: r.kind === 'video' ? 'video' : 'image', prompt: r.prompt, aspect: r.aspect, count: 1 };

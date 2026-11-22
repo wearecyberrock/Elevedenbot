@@ -861,7 +861,7 @@
 
     try {
       const mId = String((bot && bot.model) || '');
-      if (mId.startsWith('higgsfield:') || mId.startsWith('ogai:') || mId.startsWith('opencode:')) {
+      if (mId.startsWith('higgsfield:') || mId.startsWith('ogai:') || mId.startsWith('comfyui:') || mId.startsWith('opencode:')) {
         const res = await hermesApi('/api/world/models/complete', { model: mId, prompt });
         if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
         return String(res.text || '').trim();

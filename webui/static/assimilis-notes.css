@@ -3487,6 +3487,17 @@ select.ws-sel.ws-c-none { border-color: transparent; background: none; }
 .studio-model-name { font-size: 0.88em; }
 .studio-model-desc { font-size: 0.74em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-model-away { font-size: 0.7em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
+/* ComfyUI on the owner's GPU box: why it is not reachable (the server's words), and an image-to-video model's start picture */
+.studio-picker-down { font-size: 0.78em; color: var(--danger); padding: 2px 4px 4px; overflow-wrap: anywhere; }
+.studio-range .studio-num { width: 72px; }
+.studio-from { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--panel2); font-size: 0.85em; }
+.studio-from-thumb { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-sm); border: 1px dashed var(--line2); background: var(--panel); }
+img.studio-from-thumb { border-style: solid; }
+.studio-from-text { display: flex; flex-direction: column; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.studio-from-file { position: relative; overflow: hidden; cursor: pointer; }
+.studio-from-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.studio-from-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .studio-picker-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 4px; font-size: 0.85em; }
 .studio-picker-empty span { color: var(--muted); }
 /* An Open Generative AI model's supplemental settings, as its own studio's parameters menu */

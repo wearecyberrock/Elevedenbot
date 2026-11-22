@@ -173,6 +173,8 @@ def _call(method: str, path: str, *, body=None, data: bytes | None = None, ctype
         return e.code, got, str(e.headers.get("Content-Type") or "").lower()
     except (urllib.error.URLError, OSError, ValueError) as e:
         reason = re.sub(r"\s+", " ", str(getattr(e, "reason", e)))[:120]
+        with _lock:
+            _up["at"] = 0.0                            # a kept "it is up" is wrong now: the model list asks again
         raise ComfyDown(f"ComfyUI at {where()} did not answer ({reason})") from None
 
 
@@ -300,12 +302,50 @@ def needs_image(t: dict) -> bool:
     return "image" in t["inputs"]
 
 
+def seconds_offered(t: dict) -> dict:
+    """The lengths a video workflow is offered in: whole seconds up to its longest, and the one it starts on."""
+    f = t["frames"]
+    longest = (f["max"] - 1) / f["fps"]
+    default = round((f["default"] - 1) / f["fps"], 2)
+    whole = list(range(1, int(longest) + 1))
+    if len(whole) > 12:                                 # a long workflow: twelve steps, not sixty
+        every = -(-len(whole) // 12)
+        whole = [n for n in whole if n % every == 0]
+    choices = sorted({*whole, int(default) if default == int(default) else default} - {0}) or [default]
+    return {"choices": choices, "default": int(default) if default == int(default) else default, "max": round(longest, 2)}
+
+
+def offers(t: dict) -> dict:
+    """What a page needs to ask for a run of this workflow: its shapes, its lengths and its own extra settings.
+    All of it is read from the workflow file, so the owner's own workflows show their own choices."""
+    out = {"aspects": list(t["sizes"]), "sizes": {a: list(v) for a, v in t["sizes"].items()}}
+    if isinstance(t.get("about"), str) and t["about"].strip():
+        out["about"] = t["about"].strip()[:300]
+    if t["kind"] == "video":
+        out["seconds"] = seconds_offered(t)
+    options = {}
+    for name, o in (t.get("options") or {}).items():
+        one = {"label": str(o.get("label") or name.replace("_", " ").capitalize())[:60]}
+        if o.get("choices"):
+            one["choices"] = list(o["choices"])
+        else:
+            one.update({"min": o["min"], "max": o["max"]})
+            if isinstance(o.get("step"), (int, float)) and not isinstance(o.get("step"), bool) and o["step"] > 0:
+                one["step"] = o["step"]
+        if o.get("default") is not None:
+            one["default"] = o["default"]
+        options[name] = one
+    if options:
+        out["options"] = options
+    return out
+
+
 def models() -> list[dict]:
-    """What the shared model catalogue lists. Empty when no ComfyUI is set."""
+    """What the shared model catalogue lists, and what the studio card offers for each. Empty when no ComfyUI is set."""
     if not configured():
         return []
     return [{"id": PREFIX + t["id"], "label": label_of(t), "type": t["kind"], "needs_image": needs_image(t),
-             "tested": bool(t.get("tested")), "own": bool(t.get("own"))}
+             "tested": bool(t.get("tested")), "own": bool(t.get("own")), **offers(t)}
             for t in sorted(workflows()[0].values(), key=lambda t: (t["kind"], label_of(t).lower()))]
 
 
@@ -618,10 +658,12 @@ def _gb(n):
 
 
 def reachable(force: bool = False) -> dict:
-    """{"ok", "why", "version", "devices"}, asked of ComfyUI at most every 30 s (the model list reads this)."""
+    """{"ok", "why", "version", "devices"}, asked of ComfyUI at most every 30 s (the model list reads this). A "not
+    reachable" is kept 5 s only, so a GPU box that was just switched on is offered as up when the page looks again."""
     key = base_url()
     with _lock:
-        if not force and _up["data"] is not None and _up["key"] == key and time.time() - _up["at"] < 30:
+        if (not force and _up["data"] is not None and _up["key"] == key
+                and time.time() - _up["at"] < (30 if _up["data"]["ok"] else 5)):
             return _up["data"]
     out = {"ok": False, "why": "", "version": "", "devices": []}
     try:
