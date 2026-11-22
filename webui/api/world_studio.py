@@ -30,8 +30,9 @@ only serves files under the agent's own folders.
 * With a ComfyUI set on the server (COMFYUI_BASE_URL: the owner's GPU box), a run can name one of its workflows
   ({model: "comfyui:<id>", aspect, duration?, seed?, image?, settings?}): Flux, Wan and LTX-Video, run locally
   through api/comfyui. An image-to-video model takes a start picture as {image: a data: URL} or {image_run: the id of
-  an earlier picture in the gallery}. status lists them as comfyui; {op: "comfyui"} checks each one against the
-  nodes and model files that ComfyUI has. Canceling one of these runs stops it on ComfyUI too.
+  an earlier picture in the gallery}. status lists them as comfyui, each with what the card offers for it (aspects,
+  sizes, seconds, options); {op: "comfyui"} checks each one against the nodes and model files that ComfyUI has.
+  Canceling one of these runs stops it on ComfyUI too. A run that fails is a "failed" tile, never a "refused" one.
 
 Open Higgsfield (wide-trace/open-higgsfield) has no licence file. Its source is copied whole into
 components/open-higgsfield/, and its catalog, settings parser and labels run here and in the card (NOTICE.md). The
@@ -60,6 +61,7 @@ MAX_GALLERY = 200
 MAX_FAVORITES = 500
 MAX_WAITING = 8                 # queued or running jobs at once
 DEADLINE_S = 600                # the card gives up waiting after 10 minutes
+MAX_WHY = 700                   # a failed run's reason, kept whole: ComfyUI's names the box, the node and the files
 REFUSED = re.compile(r"nsfw|safety|content polic|moderat|not allowed|refus", re.I)
 # The World's aspect names -> the image tool's three shapes. Videos take the ratio itself.
 IMAGE_SHAPE = {"1:1": "square", "16:9": "landscape", "21:9": "landscape", "4:3": "landscape", "3:2": "landscape",
@@ -247,6 +249,9 @@ def _comfy_call(kind: str, pick, prompt: str, body: dict):
 
     go.stop = stop.set                                 # cancel() calls this: the run is stopped on ComfyUI too
     extra = {"aspect": aspect, "comfyui": model["id"], "label": f"{label} · ComfyUI", "settings": options, "seed": seed}
+    picked = str(body.get("image_run") or "").strip()
+    if image is not None and picked and not (isinstance(body.get("image"), str) and body["image"].strip()):
+        extra["image_run"] = picked[:40]               # the gallery picture it started from, so a retry can send it again
     if kind == "video":
         frames = comfy.frames_for(model, duration)
         extra.update({"resolution": "", "duration": round((frames - 1) / model["frames"]["fps"], 2)})
@@ -345,7 +350,7 @@ def _run(kind: str, fn, prompt: str, extra: dict, wait: float = 0) -> dict:
         res = {}
     if not isinstance(res, dict) or not res.get("success"):
         why = (res.get("error") if isinstance(res, dict) else "") or "The backend didn't make it"
-        raise StudioError(str(why)[:400])
+        raise StudioError(str(why)[:MAX_WHY])
     if kind == "text":
         answer = str(res.get("text") or "").strip()
         if not answer:
@@ -481,9 +486,12 @@ def _work(job_id: str, kind: str, fn, prompt: str, extra: dict) -> None:
                         r["late"] = True
                 _write_gallery(runs)
     except Exception as e:                             # the backend failed or refused: a tile with the reason
-        why = str(e)[:400] if isinstance(e, StudioError) else f"The backend failed ({type(e).__name__})"
+        why = str(e)[:MAX_WHY] if isinstance(e, StudioError) else f"The backend failed ({type(e).__name__})"
+        # "Refused" is a model saying no to the prompt. A ComfyUI run has nobody to say that: "Connection refused" and
+        # "refused the workflow" are the GPU box being off or the workflow not fitting it, so those are "failed".
+        refused = bool(REFUSED.search(why)) and not extra.get("comfyui")
         tile = {"id": "run-" + uuid.uuid4().hex[:12], "kind": kind, "prompt": prompt, "url": "",
-                "status": "refused" if REFUSED.search(why) else "failed", "error": why, "at": int(time.time()), **extra}
+                "status": "refused" if refused else "failed", "error": why, "at": int(time.time()), **extra}
         with _lock:
             j = _jobs[job_id]
             if j["status"] == "canceled":

@@ -801,3 +801,108 @@ def test_any_agent_runs_one_through_the_assimilis_provider(studio, box):
     with pytest.raises(assimilis_provider.ProviderError) as e:
         assimilis_provider.complete_text("comfyui:wan-2.1-t2v", [{"role": "user", "content": "a fox runs"}])
     assert e.value.status == 422 and "ran out of memory in KSampler" in e.value.message
+
+
+# --- what the pages are told about each model (the studio card's shapes, lengths, settings and start picture) -------
+
+def test_the_model_list_says_what_each_model_offers(box, comfy):
+    by_id = {m["id"]: m for m in comfy.models()}
+    flux = by_id["comfyui:flux-schnell"]
+    assert flux["aspects"][0] == "1:1" and flux["sizes"]["16:9"] == comfy.get_model("flux-schnell")["sizes"]["16:9"]
+    assert "seconds" not in flux and "options" not in flux                # a picture has no length and no extra settings
+    wan = by_id["comfyui:wan-2.1-t2v"]
+    assert wan["seconds"] == {"choices": [1, 2, 3, 4, 5], "default": 2, "max": 5.0}
+    ltx = by_id["comfyui:ltx-video-t2v"]
+    assert ltx["seconds"]["choices"] == list(range(1, 11)) and ltx["seconds"]["default"] == 4
+    for m in by_id.values():                                               # each length offered is one the model makes
+        t = comfy.get_model(m["id"])
+        for s in (m.get("seconds") or {}).get("choices", []):
+            assert t["frames"]["step"] + 1 <= comfy.frames_for(t, s) <= t["frames"]["max"]
+        assert m["aspects"] == list(t["sizes"]) and comfy.size_for(t, m["aspects"][0])
+    cam = by_id["comfyui:wan-2.1-camera"]
+    assert cam["needs_image"] is True and cam["about"].startswith("A start picture")
+    assert cam["options"]["camera"] == {"label": "Camera", "default": "Zoom In", "choices": comfy.get_model("wan-2.1-camera")["options"]["camera"]["choices"]}
+    assert cam["options"]["camera_speed"] == {"label": "Camera speed", "min": 0, "max": 10, "default": 1}
+    assert all("at" not in o for o in cam["options"].values())             # where a setting goes in the graph stays here
+    from api import world_studio
+    assert {m["id"]: m.get("options") for m in world_studio.status()["comfyui"]["models"]}["comfyui:wan-2.1-camera"] == cam["options"]
+
+
+def test_a_long_workflow_of_the_owners_offers_twelve_lengths_not_sixty(box, comfy, monkeypatch, tmp_path):
+    own = json.loads((comfy.BUILTIN / "wan-2.1-t2v.json").read_text())
+    own.update({"id": "long-one", "label": "Long one", "frames": {"fps": 16, "step": 4, "default": 41, "max": 16 * 60 + 1}})
+    (tmp_path / "long-one.json").write_text(json.dumps(own))
+    monkeypatch.setenv("COMFYUI_WORKFLOWS_DIR", str(tmp_path))
+    got = {m["id"]: m for m in comfy.models()}["comfyui:long-one"]["seconds"]
+    assert got["choices"] == [2.5, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] and got["default"] == 2.5 and got["max"] == 60.0
+
+
+def test_a_run_started_from_a_gallery_picture_keeps_which_one_so_a_retry_can_send_it_again(box, monkeypatch, tmp_path):
+    from api import world_studio
+    monkeypatch.setenv("ASSIMILIS_STUDIO_DIR", str(tmp_path / "studio"))
+    pic = world_studio.make_image({"prompt": "a red fox", "model": "comfyui:flux-schnell"})
+    video = world_studio.make_video({"prompt": "the fox runs", "model": "comfyui:wan-2.1-i2v", "image_run": pic["id"], "duration": 2})
+    assert video["image_run"] == pic["id"] and video["comfyui"] == "wan-2.1-i2v" and video["duration"] == 2.0
+    sent = "data:image/png;base64," + base64.b64encode(PNG).decode()
+    again = world_studio.make_video({"prompt": "the fox runs", "model": "comfyui:wan-2.1-i2v", "image": sent, "image_run": pic["id"]})
+    assert "image_run" not in again                                       # the picture itself was sent, so no gallery id is kept
+
+
+def test_a_failed_runs_reason_reaches_the_tile_whole(box, monkeypatch, tmp_path):
+    from api import world_studio
+    monkeypatch.setenv("ASSIMILIS_STUDIO_DIR", str(tmp_path / "studio"))
+    names = {slot: f"the-owners-own-{slot}-build-with-a-long-name-" + "x" * 25 + ".safetensors" for slot in ("model", "clip_l", "t5", "vae")}
+    monkeypatch.setenv("COMFYUI_FILES", json.dumps({"flux-dev": names}))  # four files the box does not have
+    job = world_studio.start({"model": "comfyui:flux-dev", "prompt": "a fox"})["jobs"][0]
+    for _ in range(400):
+        view = world_studio.jobs([job["id"]])["jobs"][0]
+        if view["status"] not in ("queued", "running"):
+            break
+        time.sleep(0.01)
+    tile = world_studio.gallery()["runs"][0]
+    assert view["status"] == "failed" and tile["status"] == "failed" and tile["error"] == view["error"]
+    assert tile["error"].startswith(f"ComfyUI at 127.0.0.1:{box.port} does not have the model file")
+    assert all(name in tile["error"] for name in names.values())          # each file named whole: past the old 400-letter cut
+    assert 400 < len(tile["error"]) <= world_studio.MAX_WHY
+
+
+def test_a_run_that_finds_comfyui_down_makes_the_model_list_ask_again(box, comfy):
+    from api import model_catalog
+    assert comfy.reachable()["ok"] is True
+    box.srv.shutdown()
+    box.srv.server_close()
+    assert comfy.reachable()["ok"] is True                                # the kept answer, up to 30 s old
+    with pytest.raises(comfy.ComfyDown, match="did not answer"):
+        comfy.submit({})
+    up = comfy.reachable()                                                # asked again, because a call just failed
+    assert up["ok"] is False and "did not answer" in up["why"]
+    cat = model_catalog.build()
+    rows = [m for m in cat["models"] if m["key"].startswith("comfyui:")]
+    assert len(rows) == 9 and not any(m["here"] for m in rows)
+    assert cat["sources"]["comfyui"]["error"].startswith(f"ComfyUI at 127.0.0.1:{box.port} did not answer")
+
+
+def test_a_not_reachable_answer_is_kept_five_seconds_not_thirty(box, comfy, monkeypatch):
+    box.html = True                                                       # the address answers, but not as a ComfyUI
+    assert comfy.reachable(force=True)["ok"] is False
+    box.html = False
+    assert comfy.reachable()["ok"] is False                               # kept for a moment
+    real = time.time
+    monkeypatch.setattr(comfy.time, "time", lambda: real() + 6)
+    assert comfy.reachable()["ok"] is True
+
+
+def test_a_run_on_a_switched_off_box_is_a_failed_tile_not_a_refused_one(box, monkeypatch, tmp_path):
+    from api import world_studio
+    monkeypatch.setenv("ASSIMILIS_STUDIO_DIR", str(tmp_path / "studio"))
+    box.srv.shutdown()
+    box.srv.server_close()
+    job = world_studio.start({"model": "comfyui:flux-schnell", "prompt": "a fox"})["jobs"][0]
+    for _ in range(400):
+        view = world_studio.jobs([job["id"]])["jobs"][0]
+        if view["status"] not in ("queued", "running"):
+            break
+        time.sleep(0.01)
+    tile = world_studio.gallery()["runs"][0]
+    assert "refused" in tile["error"].lower() and tile["error"].startswith(f"ComfyUI at 127.0.0.1:{box.port} did not answer")
+    assert tile["status"] == "failed" and tile["comfyui"] == "flux-schnell"   # "Connection refused" is not a model's refusal

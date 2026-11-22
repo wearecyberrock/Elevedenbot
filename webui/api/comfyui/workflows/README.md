@@ -71,6 +71,12 @@ When the box has a model under another file name (an FP8 build, a different text
   frame count is always a multiple of `step`, plus one (4 for Wan, 8 for LTX-Video).
 * `files` (optional) names the inputs that are model files, so the status check can say which are missing.
 * `options` (optional) are the workflow's own extra settings, each with `at` and either `choices` or `min` and `max`
-  (see `wan-2.1-camera.json`).
+  (see `wan-2.1-camera.json`). An option may also have a `label` (the studio card shows it; without one the name is
+  used, so `camera_speed` reads "Camera speed"), a `default`, and for a number a `step`.
+* `about` (optional) is one line the studio card shows under the model's name.
+
+The studio card reads all of this from the server: the shapes in `sizes` (in that order, the first chosen), whole
+seconds up to `frames.max` for a video, each option as a list or a number box, and a start-picture row when `inputs`
+has `image`. So your own workflow shows its own choices with no change to the page.
 
 A file that is wrong is left out, and `{"op": "comfyui"}` on `/api/world/studio` says which file and why.
