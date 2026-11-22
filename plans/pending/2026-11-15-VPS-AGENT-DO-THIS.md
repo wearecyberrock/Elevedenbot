@@ -1843,7 +1843,8 @@ the GPU box over Tailscale or the LAN), as long as it answers OpenAI's request: 
    has no place for it); its speed is. Unset the address and restart to go back to the Edge voices.
 
 ## 99. ComfyUI on the GPU box: local Flux, Wan and LTX-Video (added 2026-11-21)
-Branch `darnell/comfyui`, from `main` (pull request #111). Python only: restart `assimilis-webui.service`.
+Branch `darnell/comfyui`, from `main` (pull request #111), and `darnell/comfyui-pages` for the pages (cache version
+0.50.27). Python changed in both: restart `assimilis-webui.service`.
 
 Assimilis does not install or run ComfyUI, and downloads no model. It talks to a ComfyUI you already run on the GPU
 box, over Tailscale or the LAN. **Nothing here has been run against a real ComfyUI or a GPU**: it was tested against
@@ -1862,7 +1863,7 @@ a stand-in that answers as ComfyUI's API does. Step 5 is the first real run; ple
    * optional: `COMFYUI_WORKFLOWS_DIR=/path/to/your/workflows` for your own workflows: GGUF, SageAttention,
      TeaCache, anything with custom nodes. The README above says how to wrap a ComfyUI API export;
    * optional: `COMFYUI_API_KEY=` a bearer key, only if you put a proxy that asks for one in front of ComfyUI.
-4. Check the code: `cd webui && ./scripts/test.sh tests/test_comfyui.py -q` (47 tests, against the stand-in).
+4. Check the code: `cd webui && ./scripts/test.sh tests/test_comfyui.py -q` (54 tests, against the stand-in).
 5. Check for real (adjust the port to the web service's own; signed in, or from the server itself):
    * what the box has:
      `curl -s -X POST http://127.0.0.1:8790/api/world/studio -H 'Content-Type: application/json' -d '{"op":"comfyui"}'`
@@ -1876,9 +1877,17 @@ a stand-in that answers as ComfyUI's API does. Step 5 is the first real run; ple
      box too;
    * the model list: `curl -s http://127.0.0.1:8790/api/models/all` has nine models whose `provider` is `ComfyUI`.
 6. To know:
-   * The pages do not offer these models yet. The studio card's own list does not show them, and an AI Brain that
-     picks one sends it to chat, which cannot run it. Until that slice lands, run them through the API as above, or
-     through `/api/public/assimilis/v1/chat/completions` with the provider key and `"model": "comfyui:flux-dev"`.
+   * The pages offer these models (branch `darnell/comfyui-pages`). On an Open Higgsfield or Open Generative AI
+     studio card, open the model list: the ComfyUI models are the first group, with the box's address. Pick one,
+     choose the shape (and for a video the length), write the prompt and press Make. A model that starts from a
+     picture asks for one: a file from your device, or a picture already in the gallery. `wan-2.1-camera` also
+     shows the camera move and its speed. An AI Brain, a conversation or a Bot HQ bot can pick one from its model
+     menu too; its answer is the picture or video as a file row. They also still run through the API as above,
+     and through `/api/public/assimilis/v1/chat/completions` with the provider key and `"model": "comfyui:flux-dev"`.
+   * **Please look at it on the real box and report**: this was checked in a browser against the stand-in only.
+     With the box on, the group should say `ComfyUI at <address>, run locally`. With the box off, it should say
+     `Not reachable now:` and why, and a run should end as a tile headed "Failed" with the same reason. After the
+     box is switched on, close and open the model list (a "not reachable" is kept for 5 seconds).
    * A model that starts from a picture (`wan-2.1-i2v`, `wan-2.1-camera`, `wan-2.2-i2v`, `ltx-video-i2v`) takes
      `"image": "data:image/png;base64,..."` (up to about 14 MB) or `"image_run": "<the id of a picture in the
      gallery>"`. The camera move is `"settings": {"camera": "Pan Left", "camera_speed": 1}`.

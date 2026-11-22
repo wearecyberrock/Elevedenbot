@@ -159,10 +159,32 @@ For every app in Sections B & C, follow the **AppFlowy rule** ("use their fronte
        check through a running Assimilis server (17 checks).
      * **Not tested against a real ComfyUI.** None is installed here and no GPU was used, so no picture or video was
        made. Every workflow file says `"tested": false`. The graphs are ComfyUI's own templates.
+     * **The pages offer and run them (2026-11-21, branch `darnell/comfyui-pages`, cache version 0.50.27):**
+       * the studio card's model picker lists the `comfyui:` models from `/api/models/all` in their own group, first,
+         naming the GPU box, and only when the list has any. When ComfyUI did not answer, the group says so in the
+         server's words and each model is marked "Not reachable"; opening the picker asks the server again;
+       * each model's shapes (with their pixel sizes), its lengths, and `wan-2.1-camera`'s camera move and speed are
+         read from the workflow file and sent with the studio's status (`comfyui.models`: `aspects`, `sizes`,
+         `seconds`, `options`), so the owner's own workflows show their own choices. Nothing about a model is written
+         in the page;
+       * a model that starts from a picture asks for one: a PNG, JPEG or WebP file from the device (up to 14 MB, sent
+         as `image`) or a picture already in the gallery (sent as `image_run`). Retry and Recreate keep the model,
+         shape, length, settings and the gallery picture a run started from;
+       * an AI Brain, a conversation or a Bot HQ bot that picks a `comfyui:` model hands it to
+         `/api/world/models/complete`, as for `higgsfield:` and `ogai:`;
+       * a failed run's tile shows the server's message whole (the cut is now 700 letters, not 400), and is headed
+         "Failed", not "Refused": "Connection refused" from a box that is switched off is not a model's refusal;
+       * a run that finds ComfyUI not answering makes the model list ask again at once, and a "not reachable" is
+         kept 5 seconds, not 30, so a box that was just switched on is offered as up;
+       * **tested in a real browser** (`tests/browser_comfyui_studio_e2e.mjs`, 43 checks, headless Chromium through
+         Playwright): it starts the stand-in ComfyUI and a real `server.py` itself, then on a studio card picks
+         Flux.1 schnell and makes a picture that shows in the gallery, makes a video with a camera move from that
+         picture, makes a video from a chosen file, switches the stand-in off and reads the failed tile, switches it
+         on and retries, and has an AI Brain run Flux.1 dev. A second real server with no `COMFYUI_BASE_URL` shows
+         no ComfyUI group. **Still no real ComfyUI and no GPU**: the stand-in's "picture" is a small real PNG and its
+         "video" is bytes no browser can play, so what a model makes was not seen. Not driven in a browser: a Bot HQ
+         bot's run with one of these models (its page lists them; the hand-off is the same one-line check).
      * **Not built:**
-       * the pages. The studio card's own model list does not show them, and an AI Brain that picks one sends it to
-         chat, which cannot run it: the page code that hands a picked image model to the studio knows only
-         `higgsfield:`, `ogai:` and `opencode:`. That is a static change, the next slice;
        * GGUF, SageAttention and TeaCache workflows: each needs custom nodes that differ from box to box. The owner
          adds his own exported workflow as a file (`COMFYUI_WORKFLOWS_DIR`, `webui/api/comfyui/workflows/README.md`);
        * character swaps: ComfyUI's own workflow (Wan 2.2 Animate) needs three custom node packs, a reference video
@@ -440,6 +462,7 @@ apps running, so they were not run. **The server pulls `main` by itself, but the
 | #109 | `darnell/plan-cleanups` (on `main`) | Section 5.8: the two replaced plans are archived with a note, and every reference is updated. | Docs only; the tests that read `AGENTS.md` pass |
 | #110 | `darnell/local-tts` (on `main`) | Section 4 item 2: Assimilis speaks through a local engine (`ASSIMILIS_LOCAL_TTS_URL`) in the voice studio, the speech API and the provider's new `/audio/speech`. | 11 tests against a stand-in engine; a live check through a running server. No real Chatterbox or Qwen3-TTS was run |
 | #111 | `darnell/comfyui` (on `main`) | Section 4 item 1: ComfyUI on the owner's GPU box as a local image and video provider (`COMFYUI_BASE_URL`, `webui/api/comfyui/`): nine Flux, Wan and LTX-Video workflows in the shared model list, run through the studio's API. | 47 tests against a stand-in ComfyUI; a live check through a running server (17 checks). No real ComfyUI or GPU was used, and the pages do not offer the models yet |
+| (this one) | `darnell/comfyui-pages` (on `main`) | Section 4 item 1, the pages: the studio card lists the ComfyUI models in their own group and runs them (shape, length, start picture, camera move, all read from the server); an AI Brain or a Bot HQ bot that picks one hands it to `/api/world/models/complete`; a failed tile shows the server's message whole. Cache version 0.50.27. | 43 browser checks against the stand-in ComfyUI and a real `server.py`; 54 tests in `test_comfyui.py`. No real ComfyUI or GPU was used |
 
 **Section 5.7, what #108 fixes:**
 * `test_index_shell_template_cache.py` (5 tests): the classic shell file they read was retired. Each test now gets a
@@ -464,9 +487,7 @@ section 6. Section 5.1 was checked in the code only: Higgsfield's `install.sh` d
 (line 31); what the live pickers show can only be reported from the server.
 
 **Suggested next slices, in order, none needing an install, the VPS or a decision:**
-1. Section 4 item 1, the pages for ComfyUI (the Python side is built, branch `darnell/comfyui`): the studio card
-   lists the `comfyui:` models and runs them (shape, length, start picture, camera move), and an AI Brain that
-   picks one hands it to the studio as it does for `higgsfield:` and `ogai:`. A static change, with a browser test.
+1. ~~Section 4 item 1, the pages for ComfyUI~~: built, branch `darnell/comfyui-pages` (see section 4 item 1).
 2. Move the Jarvis Core HUD's palette onto the design tokens, so `test_hardcoded_colours.py` passes (after #105–#107).
 3. Section 5.8: the licence notes in `webui/static/assimilis-plugins.json` (after #105–#107).
 4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.
