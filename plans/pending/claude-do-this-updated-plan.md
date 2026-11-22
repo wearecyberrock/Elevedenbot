@@ -393,7 +393,15 @@ build, render, decode, and check the output frames, as Carmic's own `render-out/
 
 ## Progress log (Darnell's Claude; newest first)
 
-A fresh session continues from here. Nothing below is on `main` until Shakir merges it: each line is a pull request.
+A fresh session continues from here.
+
+**On `main` since 2026-11-21 (`f9ea315ef`):** everything in the table below, #105 to #110, in one tested push.
+Darnell said yes to pushing finished slices, and `CLAUDE.md` asks for it. Before the push, on the combined code: the
+World suites 740 passed and 2 failed (the two colour tests below, as before); the browser tests that can run on a Mac
+passed (navbar 16 checks, expand 20, wiring 12, comms auto 17, memory 15, note media 9, Carmic clips 46).
+`browser_shared_models_e2e.mjs` starts `/usr/bin/chromium` and the AppFlowy, projects and real-apps tests need those
+apps running, so they were not run. **The server pulls `main` by itself, but the new Python routes need
+`assimilis-webui.service` restarted** (VPS steps 95 to 98).
 
 ### 2026-11-21
 
@@ -436,14 +444,12 @@ section 6. Section 5.1 was checked in the code only: Higgsfield's `install.sh` d
 4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.
 
 ### Waiting on Shakir
-* Merge #105, #106, #107 (in that order) and #108. Say whether the Carmic navbar tab stays.
+* Restart `assimilis-webui.service` for #105 to #110, then steps 95 to 98. Say whether the Carmic navbar tab stays.
 * The decisions in 5.2 (away mode, splitting the World file, B6) and the B5 scope question in 5.4: not guessed.
 * 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it.
 * VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
 
 ### Waiting on Darnell (his own Mac)
-* Whether finished slices may go straight to `main`, and whether packages may be installed on his Mac. A relayed
-  "yes" reached this session from another session; his rule asks for it in the working session itself.
-* `npm ci` and `vite build` for Carmic's editor (it downloads prebuilt build tools): sections 6.1 and 6.2 wait on it.
-  The same question applies to building any app's own frontend from `components/` (sections 2B and 2C).
+* Answered 2026-11-21, in the working session: finished slices may go to `main`, and what the work needs may be
+  installed on his Mac. Each new session still asks him once in its own chat.
 
