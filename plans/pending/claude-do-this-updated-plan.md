@@ -461,8 +461,9 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
-**2026-11-22, branch `claude/model-pickers-b24394` (owner order item 1, second slice, on top of the routing slice;
-cache version `0.50.32`):** every picker shows and runs the full shared list, grouped by type, through Assimilis.
+**2026-11-22, branch `claude/model-pickers-b24394` (pull request 118; owner order item 1, second slice, on top of the
+routing slice; cache version `0.50.32`; on `main` since 2026-11-22 with #117, one fast-forward, after Darnell said
+"Yes, push both" in the working session):** every picker shows and runs the full shared list, grouped by type, through Assimilis.
 * **What was missing was audio.** The shared list's audio rows were provider names (`tts-1`, `whisper`) that nothing
   here could run. This server's speech engine is now an audio model in `/api/models/all`: `speech:local` when
   `ASSIMILIS_LOCAL_TTS_URL` is set (named with the engine's model, "Local speech (chatterbox)"), else `speech:edge`
@@ -513,8 +514,8 @@ cache version `0.50.32`):** every picker shows and runs the full shared list, gr
     three on the server, a spoken answer (and a ComfyUI result) would be kept but not served; `MEDIA_ALLOWED_ROOTS`
     adds a folder. On the scratch server the state folder is the engine's home, so this was not seen.
 
-**2026-11-22, branch `claude/model-routing-b24394` (owner order item 1, first slice; plan section 4, item 4; cache
-version `0.50.31`):** Assimilis picks a model by the kind of task, and the owner can override the choice.
+**2026-11-22, branch `claude/model-routing-b24394` (pull request 117; owner order item 1, first slice; plan section 4,
+item 4; cache version `0.50.31`; on `main` since 2026-11-22, in the same fast-forward as #118):** Assimilis picks a model by the kind of task, and the owner can override the choice.
 * **One place decides:** `webui/api/model_router.py`. It works out the task of a message from its words (general,
   coding, reasoning, fast, vision, image, video, audio; no model is asked), picks the model for it, and keeps the
   owner's own choices in `<state>/model-routing.json` (mode 0600), so they survive a restart.
@@ -809,7 +810,9 @@ Found in this slice (the first two were fixed on 2026-11-22: the entry at the to
   (VPS step 102 says what to look for in each, after the restart and a fresh key sharing for OpenCode).
 * VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
 * VPS step 100 for Carmic's editor: restart for the long-export route, then try a 1080p export in Chrome or Edge.
-* Routing by task (VPS step 101): restart `assimilis-webui.service`, then send the four messages in step 2 on the live
+* #117 and #118 are on `main` (2026-11-22): the server pulls them by itself, and **`assimilis-webui.service` needs a
+  restart** for the new Python (VPS steps 101 and 102).
+* Routing by task (VPS step 101): after the restart, send the four messages in step 2 on the live
   server and say what each reply's first line reads (no real model answered on Darnell's Mac). **One decision:**
   "Use Auto in every chat with no model picked" is off until it is ticked in Routing by task. Say if it should be on
   from the start.
