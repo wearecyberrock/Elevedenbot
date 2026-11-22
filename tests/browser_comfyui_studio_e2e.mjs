@@ -16,7 +16,8 @@
 //   5. the stand-in is switched off: the failed tile shows the server's message whole, the picker says not reachable;
 //      switched on again, the picker offers the models as up and Retry makes the picture;
 //   6. an AI Brain that picks a ComfyUI model hands it to /api/world/models/complete, not to chat;
-//   7. Bot HQ's own page lists the ComfyUI models.
+//   7. Bot HQ's own page lists the ComfyUI models; a bot set to one makes a picture and then a video, and the
+//      transcript shows the picture loaded and a player for the video, each with Open and Download that are served.
 // The stand-in is not ComfyUI: no model is loaded and no GPU is used. Its "picture" is one small real PNG and its
 // "video" is bytes no browser can play, so this checks the pages and the calls, not what a model makes.
 import { createRequire } from 'node:module';
@@ -336,12 +337,87 @@ try {
   ok(Object.values(lastPrompt).some((n) => n.class_type === 'UNETLoader' && n.inputs.unet_name === 'flux1-dev.safetensors'), 'and ComfyUI ran the Flux.1 dev workflow for it');
   await p.screenshot({ path: path.join(SHOTS, 'comfyui-studio-4-ai-brain.png') });
 
-  // 7. Bot HQ's own page lists them (its bots hand a picked one to the same call; that run is not driven here).
+  // 7. Bot HQ's own page lists them, and a bot set to one shows what it made in its transcript.
   const hq = await ctx.newPage(); watch(hq);
   await hq.goto(srv.base + '/bothq', { waitUntil: 'networkidle' });
   await hq.waitForTimeout(1500);
   const hqHas = await hq.evaluate(() => [...document.querySelectorAll('select option')].filter((o) => o.value.startsWith('comfyui:')).map((o) => [o.value, o.disabled]));
   ok(hqHas.length === 9 && hqHas.every(([, off]) => !off), `Bot HQ's model lists have the nine ComfyUI models, none greyed (${hqHas.length})`);
+
+  const served200 = (u) => hq.evaluate(async (url) => { const r = await fetch(url); return [r.status, r.headers.get('content-type'), (r.headers.get('content-disposition') || '').split(';')[0]]; }, u);
+  const say = async (text) => {
+    await hq.fill('#bothq-input', text);
+    await hq.press('#bothq-input', 'Enter');
+  };
+  const modelSelect = 'select[aria-label^="Model for "]';
+  const before7 = completes.length, chats7 = chats.length;
+  await hq.click('.pinned__tile');                                         // the lead bot on its own, not the room
+  await hq.waitForSelector(modelSelect);
+  const botName = (await hq.getAttribute(modelSelect, 'aria-label')).replace('Model for ', '');
+  await hq.selectOption(modelSelect, 'comfyui:flux-schnell');
+  await hq.waitForFunction((sel) => document.querySelector(sel).value === 'comfyui:flux-schnell', modelSelect);
+  await say('a kite over a harbour');
+  const hqPic = '#bothq-transcript .bubble.is-agent .hq-media--image img';
+  await hq.waitForFunction((sel) => [...document.querySelectorAll(sel)].some((i) => i.complete && i.naturalWidth > 0), hqPic, { timeout: 60000 }).catch(() => {});
+  const hqSent = completes.slice(before7);
+  ok(hqSent.length === 1 && hqSent[0].model === 'comfyui:flux-schnell' && hqSent[0].prompt.includes('a kite over a harbour') && chats.length === chats7,
+    `Bot HQ's bot "${botName}" sent comfyui:flux-schnell to /api/world/models/complete, and nothing to chat`);
+  const drawn = await hq.evaluate((sel) => {
+    const imgs = [...document.querySelectorAll(sel)];
+    const box = imgs[0] ? imgs[0].closest('.hq-media') : null;
+    const links = box ? Object.fromEntries([...box.querySelectorAll('.hq-media__foot a')].map((a) => [a.textContent, { href: a.href, download: a.getAttribute('download') }])) : {};
+    return { n: imgs.length, src: imgs[0] ? imgs[0].getAttribute('src') : '', w: imgs[0] ? imgs[0].naturalWidth : 0, h: imgs[0] ? imgs[0].naturalHeight : 0, links,
+      view: box ? box.querySelector('a.hq-media__view').href : '',
+      text: [...document.querySelectorAll('#bothq-transcript .bubble.is-agent')].at(-1).innerText };
+  }, hqPic);
+  ok(drawn.n === 1 && drawn.w === 64 && drawn.h === 36 && drawn.src.startsWith(srv.base + '/api/media?path=') && !/api%2Fmedia/i.test(drawn.src),
+    `its transcript shows the picture it got back, loaded from this server (${drawn.w}x${drawn.h})`);
+  ok(!drawn.text.includes('![') && drawn.text.includes('Generated image with Flux.1 schnell'), 'and the reply reads as text around it, with no picture markup left showing');
+  const picOpen = drawn.links.Open ? await served200(drawn.links.Open.href) : [0, '', ''];
+  ok(picOpen[0] === 200 && picOpen[1] === 'image/png' && picOpen[2] === 'inline' && drawn.view === drawn.links.Open.href, `its Open link, and the picture itself, open the file as a picture (${picOpen.join(' ')})`);
+  ok(drawn.links.Download && drawn.links.Download.href === drawn.links.Open.href && /\.png$/.test(drawn.links.Download.download || ''), `and Download keeps it as ${drawn.links.Download ? drawn.links.Download.download : '?'}`);
+  const hqPrompt = (await asked()).filter((a) => a.method === 'POST' && a.path === '/prompt').at(-1).body.nodes;
+  ok(Object.values(hqPrompt).some((n) => n.class_type === 'CheckpointLoaderSimple' && n.inputs.ckpt_name === 'flux1-schnell-fp8.safetensors')
+    && Object.values(hqPrompt).some((n) => typeof n.inputs.text === 'string' && n.inputs.text.includes('a kite over a harbour')), 'ComfyUI ran the Flux.1 schnell workflow for it');
+  // The page is drawn whole on every change (the "Finished" notice going away is one): the picture stays the element it was.
+  await hq.evaluate((sel) => { document.querySelector(sel).__sameElement = true; }, hqPic);
+  await hq.waitForSelector('.toast', { state: 'detached', timeout: 10000 }).catch(() => {});
+  await hq.click('button[title^="Toggle sidebar"]');
+  await hq.click('button[title^="Toggle sidebar"]');
+  ok(await hq.evaluate((sel) => { const i = document.querySelector(sel); return !!i && i.__sameElement === true && i.complete && i.naturalWidth === 64; }, hqPic), 'drawing the page again keeps the same picture element (it is not loaded a second time)');
+  await hq.screenshot({ path: path.join(SHOTS, 'comfyui-studio-5-bothq-picture.png') });
+
+  // A video comes back as a link to the same kind of address: the transcript gives it a player.
+  const t2v = 'comfyui:wan-2.1-t2v';                                       // a video model that needs no start picture
+  await hq.selectOption(modelSelect, t2v);
+  await say('the kite dips and climbs');
+  const hqVid = '#bothq-transcript .bubble.is-agent .hq-media--video video';
+  await hq.waitForSelector(hqVid, { timeout: 60000 }).catch(() => {});
+  const player = await hq.evaluate((sel) => {
+    const v = document.querySelector(sel), box = v ? v.closest('.hq-media') : null;
+    const links = box ? Object.fromEntries([...box.querySelectorAll('.hq-media__foot a')].map((a) => [a.textContent, { href: a.href, download: a.getAttribute('download') }])) : {};
+    return { src: v ? v.src : '', controls: !!v && v.controls, links, pics: document.querySelectorAll('#bothq-transcript .hq-media--image img').length,
+      text: v ? v.closest('.bubble').innerText : '' };
+  }, hqVid);
+  const vidSent = completes.at(-1) || {};
+  ok(completes.length === before7 + 2 && vidSent.model === t2v && chats.length === chats7, `the bot sent ${vidSent.model} to the same call for a video`);
+  const vidPlay = player.src ? await served200(player.src) : [0, '', ''];
+  ok(player.controls && player.src.startsWith(srv.base + '/api/media?path=') && !/api%2Fmedia/i.test(player.src) && vidPlay[0] === 200 && vidPlay[1] === 'video/mp4' && vidPlay[2] === 'inline',
+    `its transcript shows a player whose file this server sends for playing (${vidPlay.join(' ')})`);
+  const vidOpen = player.links.Open ? await served200(player.links.Open.href) : [0, '', ''];
+  ok(vidOpen[0] === 200 && vidOpen[1] === 'video/mp4' && vidOpen[2] === 'inline' && player.links.Download && /\.mp4$/.test(player.links.Download.download || ''),
+    `with an Open link that opens the video (${vidOpen.join(' ')}) and Download that keeps it as ${player.links.Download ? player.links.Download.download : '?'}`);
+  ok(!player.text.includes('[Open generated video]') && !player.text.includes('](') && player.pics === 1, 'no link markup is left showing, and the picture above it is still there');
+  await hq.evaluate((sel) => { document.querySelector(sel).__sameElement = true; }, hqVid);
+  await hq.waitForSelector('.toast', { state: 'detached', timeout: 10000 }).catch(() => {});
+  await hq.click('button[title^="Toggle sidebar"]');
+  await hq.click('button[title^="Toggle sidebar"]');
+  ok(await hq.evaluate((sel) => { const v = document.querySelector(sel); return !!v && v.__sameElement === true; }, hqVid), 'drawing the page again keeps the same player (a video that is playing is not started over)');
+  await hq.screenshot({ path: path.join(SHOTS, 'comfyui-studio-6-bothq-video.png') });
+  // What the page keeps is what it draws from: after a reload the picture and the player are there again.
+  await hq.reload({ waitUntil: 'networkidle' });
+  await hq.waitForFunction((sel) => [...document.querySelectorAll(sel)].some((i) => i.complete && i.naturalWidth > 0), hqPic, { timeout: 20000 }).catch(() => {});
+  ok(await hq.locator(hqPic).count() === 1 && await hq.locator(hqVid).count() === 1, 'after a reload the saved transcript shows the picture and the player again');
   await hq.close();
 
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));

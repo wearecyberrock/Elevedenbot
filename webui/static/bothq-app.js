@@ -256,16 +256,82 @@
     return data;
   }
 
+  // ---------- a picture, video or sound a reply points at ----------
+  // A studio model (ComfyUI, Higgsfield, Open Generative AI) answers with the address of the file it kept on this
+  // server: "![prompt](api/media?path=<file>)" for a picture, "[Open generated video](api/media?path=<file>)" for a
+  // video. The rules are the World chat's (chatMediaSource in assimilis-notes.js): that address is used as it is,
+  // never wrapped in api/media a second time, and its kind is read from the file's own name. Nothing else is loaded:
+  // a picture at another site stays a link, so that site cannot see this page being read.
+  const MEDIA_IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+  const MEDIA_AUDIO_EXT = /\.(mp3|ogg|wav|m4a|aac|flac|opus|oga)$/i;
+  const MEDIA_VIDEO_EXT = /\.(mp4|webm|mkv|mov|ogv|m4v)$/i;
+
+  function ownMediaSource(ref) {
+    let r = String(ref || '').trim();
+    if (r.startsWith(apiRoot())) r = r.slice(apiRoot().length);
+    const own = /^\/?api\/media\?path=([^&#\s]+)$/.exec(r);
+    if (!own) return null;
+    let file = '';
+    try { file = decodeURIComponent(own[1]); } catch (_) { return null; }
+    const kind = MEDIA_VIDEO_EXT.test(file) ? 'video' : MEDIA_AUDIO_EXT.test(file) ? 'audio' : MEDIA_IMAGE_EXT.test(file) ? 'image' : 'file';
+    return { url: apiRoot() + 'api/media?path=' + own[1], kind, name: file.split('/').pop() || 'file' };
+  }
+
+  // The picture, or a player, with a way to open the file and to keep it. No handler is written into the page here.
+  function mediaHtml(src, alt) {
+    const url = escHtml(src.url), name = escHtml(src.name);
+    const label = escHtml(String(alt || src.name).replace(/\s+/g, ' ').trim().slice(0, 120) || src.name);
+    const link = (href, text, extra) => `<a class="link-btn link-btn--small" href="${href}" ${extra}>${text}</a>`;
+    const save = link(url, 'Download', `download="${name}"`);
+    if (src.kind === 'image') {
+      return `<span class="hq-media hq-media--image"><a class="hq-media__view" href="${url}" target="_blank" rel="noopener" title="Open the picture in a new tab"><img src="${url}" alt="${label}" loading="lazy"></a><span class="hq-media__foot">${link(url, 'Open', 'target="_blank" rel="noopener"')}${save}</span></span>`;
+    }
+    if (src.kind === 'video' || src.kind === 'audio') {
+      // The server sends a video or a sound as a download unless it is asked for inline.
+      const play = url + '&amp;inline=1';
+      const tag = src.kind === 'video'
+        ? `<video src="${play}" controls playsinline preload="metadata" aria-label="${label}"></video>`
+        : `<audio src="${play}" controls preload="metadata" aria-label="${label}"></audio>`;
+      return `<span class="hq-media hq-media--${src.kind}">${tag}<span class="hq-media__foot">${link(play, 'Open', 'target="_blank" rel="noopener"')}${save}</span></span>`;
+    }
+    return `<span class="hq-media hq-media--file"><span class="hq-media__name">${name}</span><span class="hq-media__foot">${save}</span></span>`;
+  }
+
+  // Each picture or file link is taken out of the text before the markdown is read and put back, drawn, after it.
+  // Inside code it is put back as it was written.
+  const HELD = /(\d+)/g;
+  let mdHeld = [];
+  function holdMedia(raw) {
+    mdHeld = [];
+    const put = (html, src) => { mdHeld.push({ html, src }); return '' + (mdHeld.length - 1) + ''; };
+    let text = String(raw == null ? '' : raw).replace(/[]/g, '');
+    text = text.replace(/!\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/g, (all, alt, ref) => {
+      const src = ownMediaSource(ref);
+      if (src) return put(mediaHtml(src, alt), all);
+      if (!/^https?:\/\//i.test(ref)) return all;
+      let host = '';
+      try { host = new URL(ref).host; } catch (_) { return all; }
+      return put(`<a href="${escHtml(ref)}" target="_blank" rel="noopener noreferrer" title="Not loaded automatically, so the site cannot see you read this. Opens ${escHtml(host)}.">Open image · ${escHtml(host)}</a>`, all);
+    });
+    text = text.replace(/\[([^\]\n]+)\]\(\s*(\/?api\/media\?path=[^\s)&#]+)\s*\)/g, (all, _t, ref) => {
+      const src = ownMediaSource(ref);
+      return src ? put(mediaHtml(src, ''), all) : all;                      // the link's words ("Open generated video") name an action, not the file
+    });
+    return text;
+  }
+  const heldHtml = (s) => escHtml(s).replace(HELD, (_, i) => (mdHeld[i] ? mdHeld[i].html : ''));
+  const heldSrc = (s) => String(s == null ? '' : s).replace(HELD, (_, i) => (mdHeld[i] ? mdHeld[i].src : ''));
+
   function renderInlineSpansHtml(spans) {
-    if (!Array.isArray(spans)) return escHtml(spans || '');
+    if (!Array.isArray(spans)) return heldHtml(spans || '');
     return spans.map((sp) => {
       if (!sp) return '';
-      if (sp.t === 'text') return escHtml(sp.s);
-      if (sp.t === 'code') return `<code>${escHtml(sp.s)}</code>`;
+      if (sp.t === 'text') return heldHtml(sp.s);
+      if (sp.t === 'code') return `<code>${escHtml(heldSrc(sp.s))}</code>`;
       if (sp.t === 'b') return `<strong>${renderInlineSpansHtml(sp.c)}</strong>`;
       if (sp.t === 'i') return `<em>${renderInlineSpansHtml(sp.c)}</em>`;
       if (sp.t === 's') return `<del>${renderInlineSpansHtml(sp.c)}</del>`;
-      if (sp.t === 'a') return `<a href="${escHtml(sp.href)}" target="_blank" rel="noopener noreferrer">${renderInlineSpansHtml(sp.c)}</a>`;
+      if (sp.t === 'a') return `<a href="${escHtml(heldSrc(sp.href))}" target="_blank" rel="noopener noreferrer">${renderInlineSpansHtml(sp.c)}</a>`;
       return '';
     }).join('');
   }
@@ -278,7 +344,7 @@
         return `<h${lvl}>${renderInlineSpansHtml(b.c)}</h${lvl}>`;
       }
       if (b.t === 'hr') return '<hr>';
-      if (b.t === 'code') return `<pre><code>${escHtml(b.s)}</code></pre>`;
+      if (b.t === 'code') return `<pre><code>${escHtml(heldSrc(b.s))}</code></pre>`;
       if (b.t === 'quote') return `<blockquote>${renderMdBlocksHtml(b.c || [])}</blockquote>`;
       if (b.t === 'ul' || b.t === 'ol') {
         const tag = b.t;
@@ -294,13 +360,17 @@
   }
 
   function renderMarkdownSafe(text) {
-    const raw = String(text == null ? '' : text);
-    if (window.Roamie && window.Roamie.md && typeof window.Roamie.md.blocks === 'function') {
-      try {
-        return renderMdBlocksHtml(window.Roamie.md.blocks(raw));
-      } catch (_) {}
+    const raw = holdMedia(text);
+    try {
+      if (window.Roamie && window.Roamie.md && typeof window.Roamie.md.blocks === 'function') {
+        try {
+          return renderMdBlocksHtml(window.Roamie.md.blocks(raw));
+        } catch (_) {}
+      }
+      return raw.split(/\n{2,}/).map((p) => `<p>${heldHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+    } finally {
+      mdHeld = [];
     }
-    return raw.split(/\n{2,}/).map((p) => `<p>${escHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
   }
 
   function getCanvasStorageKey(id) {
@@ -1802,6 +1872,14 @@
     const prevInp = document.getElementById('bothq-input');
     const draft = prevInp ? prevInp.value : '';
     const hadFocus = prevInp && document.activeElement === prevInp;
+    // The page is drawn whole on every change (and once a second during a run). A picture or player that is drawn
+    // again with the same markup stays the element it was, so a video keeps playing and a picture is not loaded twice.
+    const kept = new Map();
+    rootEl.querySelectorAll('.hq-media').forEach((el) => {
+      const k = el.outerHTML;
+      if (!kept.has(k)) kept.set(k, []);
+      kept.get(k).push(el);
+    });
     rootEl.innerHTML = `<div class="app">
       ${rt.toastMsg ? `<div class="toast">${escHtml(rt.toastMsg)}</div>` : ''}
       ${sidebarHtml}
@@ -1809,6 +1887,12 @@
       ${renderDetailsPanel(selBot)}
       ${renderModalsHtml(selBot)}
     </div>`;
+    if (kept.size) {
+      rootEl.querySelectorAll('.hq-media').forEach((el) => {
+        const old = (kept.get(el.outerHTML) || []).shift();
+        if (old) el.replaceWith(old);
+      });
+    }
     const nextInp = document.getElementById('bothq-input');
     if (nextInp) {
       nextInp.value = draft;

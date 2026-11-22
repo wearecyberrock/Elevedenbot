@@ -447,6 +447,25 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
+**2026-11-22, branch `darnell/bothq-studio-media` (a pull request, not on `main` yet; cache version `0.50.28`):**
+Bot HQ's own page shows what a studio model made. A bot set to a `comfyui:`, `higgsfield:` or `ogai:` model got the
+address of the file back and the transcript drew it as plain text. Now a picture shows in the reply and a video gets
+a player, each with Open and Download; a drawn picture or player stays the same element when the page is drawn again
+(the page is drawn whole on every change, which would start a playing video over). Only an address this server
+serves (`api/media?path=...`, used as it is) is loaded; a picture at another site is a link that is not loaded. The
+server also cleans the picture's alt text: Bot HQ's prompt starts with `[... Swarm ...]` and runs over several lines,
+which ended the picture's markup early. Ran on Darnell's Mac: `browser_comfyui_studio_e2e.mjs` 57 checks through a
+real server and the stand-in ComfyUI (13 of them new, in Bot HQ: a bot makes a picture, then a video); the navbar
+browser test 16 checks; the World suites with the catalog, provider, ComfyUI and Bot HQ tests 819 passed, 3 skipped,
+2 failed (the two colour tests, as before). Not run: a real ComfyUI or GPU (the stand-in's video cannot be played,
+so no playback was seen), a Higgsfield or Open Generative AI model, the other browser tests, anything on the VPS. **`assimilis-webui.service`
+needs a restart** for the alt-text change. Found, not fixed:
+* Bot HQ's transcript is not a scrolling box: the page writes `messages`, `messages__inner` and `markdown`, and the
+  stylesheet copied from the original names them `transcript-wrap`, `transcript`, `transcript__col` and `md`. A long
+  conversation pushes the message box off the page, and replies get none of the original's text styles.
+* A Bot HQ bot hands a studio model its whole swarm prompt (`[All Agents in One · Bot HQ Swarm ...] You are ...
+  Goal: ...`), not only what was asked for. A picture model draws from all of it.
+
 **On `main` since 2026-11-22:** #111 (ComfyUI on the server side, `fb7af01e1`), then #112 (the studio card offers and
 runs the ComfyUI models) and #113 (Carmic's editor: real export sizes, longer scenes, long exports in pieces) in one
 tested push, with two fixes found while checking #112:
@@ -467,8 +486,8 @@ ComfyUI or GPU, and anything on the VPS. **`assimilis-webui.service` needs a res
 99 and 100).
 
 Still open from these two, not fixed:
-* Bot HQ's own page shows a studio model's result as plain text: its transcript draws no links or media (the same
-  for Higgsfield models).
+* ~~Bot HQ's own page shows a studio model's result as plain text~~ (done on branch `darnell/bothq-studio-media`,
+  see above).
 * Carmic's "Editor lease revoked" on a browser's first load of the tab, and the 15-second save deadline (both
   described under "Found, not fixed" below).
 

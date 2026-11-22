@@ -277,3 +277,20 @@ def test_higgsfield_install_patcher_groups_and_makes_all_models_selectable(tmp_p
 
     gallery = (dest / "src/openhiggsfield/gallery.tsx").read_text(encoding="utf-8")
     assert "ohf-text-answer" in gallery
+
+
+def test_a_studio_picture_comes_back_as_markup_a_page_can_draw(monkeypatch):
+    """Bot HQ's prompt starts with "[... Swarm ...]" and runs over several lines. The first 80 characters are the
+    picture's alt text, so a bracket or a line break left in them ends "![...]" early and the page shows plain text."""
+    monkeypatch.setattr(ws, "make_image", lambda body: {"url": "api/media?path=%2Ftmp%2Fout.png", "label": "Flux.1 dev"})
+    monkeypatch.setattr(ws, "make_video", lambda body: {"url": "api/media?path=%2Ftmp%2Fout.mp4", "label": "Wan 2.1"})
+    prompt = '[All Agents in One · Bot HQ Swarm "Swarm Room"]\nYou are Manager (Lead).\nGoal:\na red [fox] in snow'
+    res = ap._run_studio("comfyui:flux-dev", "image", prompt)
+    line = res["text"].split("\n\n")[1]
+    assert line == '![All Agents in One · Bot HQ Swarm "Swarm Room" You are Manager (Lead). Goal: a](api/media?path=%2Ftmp%2Fout.png)'
+    assert ap._run_studio("comfyui:flux-dev", "image", "[a] red [fox]\nin snow")["text"].split("\n\n")[1].startswith("![a red fox in snow](")
+    assert res["media_url"] == "api/media?path=%2Ftmp%2Fout.png" and res["media_kind"] == "image"
+    plain = ap._run_studio("comfyui:flux-dev", "image", "a red fox in snow")
+    assert "![a red fox in snow](api/media?path=%2Ftmp%2Fout.png)" in plain["text"]      # an ordinary prompt is unchanged
+    video = ap._run_studio("comfyui:wan-2.1-t2v", "video", prompt)
+    assert "[Open generated video](api/media?path=%2Ftmp%2Fout.mp4)" in video["text"]

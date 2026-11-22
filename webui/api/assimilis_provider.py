@@ -297,7 +297,10 @@ def _run_studio(studio_model: str, media_type: str, prompt: str) -> dict:
             run = world_studio.make_image({"prompt": text_prompt, "model": studio_model})
             url = str(run.get("url") or "")
             label = str(run.get("label") or studio_model)
-            content = f"Generated image with **{label}**:\n\n![{text_prompt[:80]}]({url})\n\nURL: `{url}`"
+            # The alt text sits inside "![...]": a square bracket or a line break in the prompt would end the picture's
+            # markup early and the page would show it as plain text (Bot HQ's prompt starts with "[... Swarm ...]").
+            alt = " ".join(re.sub(r"[\[\]]", " ", text_prompt[:80]).split())
+            content = f"Generated image with **{label}**:\n\n![{alt}]({url})\n\nURL: `{url}`"
         return {"text": content, "model": studio_model, "media_url": url, "media_kind": media_type}
     except world_studio.StudioError as e:
         raise ProviderError(422, str(e), "studio_error") from None

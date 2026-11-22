@@ -1357,4 +1357,13 @@ a { color: inherit; }
 .app-row__glyph { width: 36px; height: 36px; border-radius: 10px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .chat__header-left { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; }
 .share-btn { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; white-space: nowrap; }
+/* A picture, video or sound a reply points at (a studio model's result, kept on this server): bothq-app.js mediaHtml */
+.hq-media { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; vertical-align: top; }
+.hq-media__view { display: block; line-height: 0; border-radius: 8px; }
+.hq-media img, .hq-media video { display: block; max-width: 100%; max-height: 360px; border-radius: 8px; background: var(--color-bg-tertiary); }
+.hq-media audio { display: block; width: 280px; max-width: 100%; }
+.hq-media__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: -6px; }
+.hq-media__foot a.link-btn { text-decoration: none; }
+.hq-media__name { font-size: 13px; line-height: 18px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.hq-media a:focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
 
