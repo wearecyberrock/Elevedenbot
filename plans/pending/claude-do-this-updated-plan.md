@@ -445,7 +445,7 @@ build, render, decode, and check the output frames, as Carmic's own `render-out/
 
 A fresh session continues from here.
 
-**Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
+**Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
 **On `main` since 2026-11-22:** #111 (ComfyUI on the server side, `fb7af01e1`), then #112 (the studio card offers and
 runs the ComfyUI models) and #113 (Carmic's editor: real export sizes, longer scenes, long exports in pieces) in one

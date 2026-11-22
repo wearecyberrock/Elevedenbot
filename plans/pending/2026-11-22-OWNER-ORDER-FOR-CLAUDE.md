@@ -39,6 +39,14 @@ For each app below, follow Section 0's 7-step loop (`feature checklist from its 
 - Build and stand-in-test **Plan §4 item 5:** Slack Chief-of-Staff bridge (ready to pair with Shakir's workspace).
 - Complete **Plan §5.8** (`assimilis-plugins.json` notes) and any remaining DAOP2 / B5 memory / Wha Gwan checklist items that do not require an owner decision.
 
+### 5. Standalone Desktop Version That Works Completely on Its Own (`components/assimilis-desktop/`)
+- Build out **`components/assimilis-desktop/`** (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) so it runs **100% standalone on the owner's PC with zero VPS required**:
+  - **Self-contained local runtime:** bundles the latest Assimilis WebUI (`webui/`), Hermes engine, Vault, Memory, records, Carmic Studio + Clips, and every app absorbed under the ONE ASSIMILIS RULE — all served on localhost inside the desktop app with no external ports (`8443–8458`), no Docker, and no VPS dependency.
+  - **Zero VPS-only assumptions:** eliminate hardcoded `/opt/assimilis` or Linux-only paths in runtime/Carmic/tools so standalone desktop works identically on **Windows, macOS, and Linux**.
+  - **Local AI, media & PC apps out of the box:** wire local LLMs (Ollama / LM Studio / local OpenAI endpoints) + user API keys into the shared `/api/models/all` picker, support local ComfyUI (`COMFYUI_BASE_URL`), local TTS (`ASSIMILIS_LOCAL_TTS_URL`), local Whisper/ffmpeg, and direct native PC app launching (`OpenWhispr`, `Cap`, `Blender MCP`) via `window.assimilisDesktop`.
+  - **Standalone-first with optional VPS sync:** first launch opens the full Assimilis World locally with no server address or login gate required; keep **"My Assimilis server"** / VPS Vault & Memory sync optional when online, with seamless offline fallback.
+  - **Packaging & real proof:** verify `.github/workflows/desktop.yml` bundles the up-to-date `webui/` + brand assets (`npm run sync-brand`), passes `npm test`, `npm run smoke`, and a real standalone E2E check **with no VPS connected** (open Canvas, chat, open absorbed apps, save a note to local Vault, reload and verify persistence).
+
 ---
 
 ## Execution & Proof Rules

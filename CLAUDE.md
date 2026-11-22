@@ -2,7 +2,7 @@
 
 @AGENTS.md
 
-> **Latest Owner Order (Shakir, 2026-11-22):** Continue from `364fddb70` (`v0.50.27`, live on VPS) and complete all remaining undone work — unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis (§2B & §2C), Carmic Studio fixes & §6, `test_hardcoded_colours.py`, Slack bridge, and §5 cleanups. See **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`** for the exact ordered checklist.
+> **Latest Owner Order (Shakir, 2026-11-22):** Continue from `364fddb70` (`v0.50.27`, live on VPS) and complete all remaining undone work — unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis (§2B & §2C), Carmic Studio fixes & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, **and a fully standalone Assimilis Desktop (`components/assimilis-desktop/`) that works completely on its own with no VPS required**. See **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`** for the exact ordered checklist.
 
 ## What Shakir (the owner) actually wants, in plain words (2026-11-21)
 
