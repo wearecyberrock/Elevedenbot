@@ -443,6 +443,37 @@ section 6. Section 5.1 was checked in the code only: Higgsfield's `install.sh` d
 3. Section 5.8: the licence notes in `webui/static/assimilis-plugins.json` (after #105–#107).
 4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.
 
+### Carmic's editor: how to build it (checked 2026-11-21), and the first section 6.1 slice
+
+The editor's source is `components/carmic/build/` (Vite, Pixi, mp4-muxer); the built files are `webui/static/carmic/`.
+Built on Darnell's Mac in a scratch folder, the result was **byte for byte the same** as what is shipped (same file
+names, same contents, leaving out the notice files), so a source change can be rebuilt and trusted:
+
+```
+cp -R components/carmic/build <scratch>/build
+cp components/carmic/adapter.mjs <scratch>/build/src/adapter.mjs      # build-render.sh does this too
+cd <scratch>/build && npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+npx vite build                                                        # writes <scratch>/dist (index.html, assets/, fonts/)
+# then replace webui/static/carmic/ with dist/, keeping PROPRIETARY-NOTICE.txt and THIRD_PARTY_NOTICES/ as they are
+```
+
+Never commit `node_modules` or the scratch folder. `BUILD-SHA256.json` lists the built files' hashes: regenerate it
+when the build changes. Most of Carmic's own tests (`components/carmic/tests/*`, `webui/tests/test_assimilis_carmic.cjs`)
+read `/opt/assimilis/...`, so they only run on the server as written.
+
+What the first slice has to change, read from the source:
+* **Limits** are in `components/carmic/adapter.mjs` (`validate`: 10 s, 30 fps, 100 layers, 500 keys, a 1,000,000
+  character scene, a 25 MiB upload) and its copy `build/src/adapter.mjs`; `tool_backend.py` has its own (1 MiB scene,
+  100 MB of assets).
+* **Export sizes** are `FORMATS` in `build/src/main.ts` (vertical 720×1280, horizontal 1280×720, proof 640×360), and
+  the export (`exportMp4`, about line 1495) encodes H.264 at 12 Mbit/s into memory (`ArrayBufferTarget`) and uploads
+  one file through `api/workspace/upload`.
+* So a 10-minute or 4K export cannot simply have its limit raised: the whole MP4 is held in memory and then has to
+  pass the upload limit. Longer and larger exports need either a streamed upload in pieces (the pattern in
+  `webui/api/world_clips.py`: ordered chunks, then a finish call) or the server-side render queue the plan asks for.
+  Decide that first; raise the scene limits (duration, fps, layers, keys, size) and add the 1080p presets in the same
+  slice only as far as an export of that size really works in a browser.
+
 ### Waiting on Shakir
 * Restart `assimilis-webui.service` for #105 to #110, then steps 95 to 98. Say whether the Carmic navbar tab stays.
 * The decisions in 5.2 (away mode, splitting the World file, B6) and the B5 scope question in 5.4: not guessed.
