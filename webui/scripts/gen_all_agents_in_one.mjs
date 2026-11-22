@@ -112,6 +112,26 @@ const DESK_SCREEN_EXTRA_CSS = `
 .hq-media__foot a.link-btn { text-decoration: none; }
 .hq-media__name { font-size: 13px; line-height: 18px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .hq-media a:focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
+/* A bubble may break a word anywhere, which squeezes a table's columns to a letter or two. A table keeps its words
+   whole, and one wider than its bubble scrolls sideways inside .md-table. */
+.md-table table { overflow-wrap: normal; }
+`;
+
+// Bot HQ's own page (bothq.css only; the in-World card has its own container rules below). The original is a desktop
+// app with three fixed columns (350 + 424 + 360 px). On a narrow screen the chat takes the width: the list of bots,
+// unfolded, and the details lie over it. bothq-app.js starts with the list folded and the details closed there.
+const NARROW_PAGE_CSS = `
+@media (max-width: 780px) {
+  .app { position: relative; }
+  .chat, .tasks-view { min-width: 0; }
+  .sidebar:not(.is-collapsed) { position: absolute; left: 0; top: 0; z-index: 30; max-width: 100%; box-shadow: var(--shadow-modal); }
+  .sidebar:not(.is-collapsed) ~ .chat, .sidebar:not(.is-collapsed) ~ .tasks-view { margin-left: 88px; }
+  .details { position: absolute; right: 0; top: 0; z-index: 30; max-width: 100%; box-shadow: var(--shadow-modal); }
+  /* A bubble has the column's width: Copy goes under it, and the time (shown on hover, beside it) is left out. */
+  .bubble-wrap { flex-wrap: wrap; }
+  .bubble__time { display: none; }
+  .composer__input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 `;
 
 function splitSelectors(selText) {
@@ -211,7 +231,7 @@ function buildStyles() {
     return `/* ---- components/all-agents-in-one/${rel} ---- */\n${raw}\n`;
   });
   parts.push(`/* ---- Assimilis Hermes Agent Desk & Orgo VNC extras ---- */\n${DESK_SCREEN_EXTRA_CSS}\n`);
-  const rawCss = banner + parts.join('\n');
+  const rawCss = banner + parts.join('\n') + `\n/* ---- Assimilis: Bot HQ's own page on a narrow screen ---- */\n${NARROW_PAGE_CSS}`;
 
   const scopedOverrides = `
 /* Assimilis canvas container overrides: keep Bot HQ scoped inside .aaio-hq without overflowing the card */

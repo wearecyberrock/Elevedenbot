@@ -353,7 +353,7 @@
       if (b.t === 'table') {
         const ths = (b.head || []).map((c) => `<th>${renderInlineSpansHtml(c)}</th>`).join('');
         const trs = (b.rows || []).map((r) => `<tr>${r.map((c) => `<td>${renderInlineSpansHtml(c)}</td>`).join('')}</tr>`).join('');
-        return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+        return `<div class="md-table"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
       }
       return '';
     }).join('');
@@ -520,13 +520,15 @@
   let downstreamList = [];
   let team = null;
 
+  const NARROW = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 780px)').matches;
+
   const rt = {
     busy: false,
     runId: 0,
     streams: new Map(),
     botLive: new Map(),
-    sidebarCollapsed: false,
-    detailsOpen: true,
+    sidebarCollapsed: NARROW,   // on a narrow screen the chat takes the width (bothq.css, max-width: 780px)
+    detailsOpen: !NARROW,
     modal: null,
     botSettingsTab: 'general',
     appSettingsTab: 'general',
@@ -539,6 +541,7 @@
     createColor: 'orange',
     groupMembers: new Set(['bot-manager', 'bot-coder', 'bot-researcher', 'bot-syscheck', 'bot-correction']),
     expandedSteps: new Set(),
+    openedSteps: null,          // the steps chip the reader has just opened (its list rises in once)
     viewer: null,
     voiceCall: null,
     dictating: false,
@@ -776,6 +779,7 @@
       globe: '<circle cx="8" cy="8" r="5.5"/><path d="M2.75 8h10.5M8 2.5c1.75 1.75 2.25 3.6 2.25 5.5S9.75 11.75 8 13.5c-1.75-1.75-2.25-3.6-2.25-5.5S6.25 4.25 8 2.5z"/>',
       mic: '<rect x="6" y="2.5" width="4" height="6.5" rx="2"/><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5v2"/>',
       arrowUp: '<path d="M8 12.25V3.75M4.5 7l3.5-3.5L11.5 7"/>',
+      arrowDown: '<path d="M8 3.75v8.5M4.5 9l3.5 3.5L11.5 9"/>',
       stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.5" fill="currentColor" stroke="none"/>',
       voiceWave: '<path d="M3.5 6.5v3M6.5 4v8M9.5 5.25v5.5M12.5 6.75v2.5"/>',
       gear: '<circle cx="8" cy="8" r="2"/><path d="M8 2.25v1.4M8 12.35v1.4M13.75 8h-1.4M3.65 8h-1.4M12.07 3.93l-1 1M4.93 11.07l-1 1M12.07 12.07l-1-1M4.93 4.93l-1-1"/>',
@@ -1184,100 +1188,194 @@
     }
   }
 
+  // The original's ThinkingBlock (components/all-agents-in-one/web/src/components/ActivityLine.tsx), one for each bot
+  // that is working: its mascot on a dark pill with its name and a status word, a line on what it is doing, a timer.
+  // The page is drawn whole once a second during a run, which would start each of the block's motions over, so each
+  // is given the point it had reached (the lengths are chat.css's: rise once, bob 2.4 s, thinking-pulse and breathe 1.6 s).
   function renderThinkingHtml() {
     const running = Array.from(rt.botLive.entries()).filter(([, l]) => l && l.isRunning);
     if (!running.length) return '';
     const L = lib();
-    const rows = running.map(([botId, l]) => {
+    return running.map(([botId, l]) => {
       const b = team.bots.find((x) => x.id === botId) || { name: 'Agent' };
-      const phrase = L ? L.activityPhrase(l, [], rt.tick) : 'Working on it';
-      const dur = L && l.startedAt ? L.duration(Date.now() - l.startedAt) : '';
-      return `<div class="thinking__step is-running">
-        <span class="thinking__step-icon">${iconHtml('spark', 12)}</span>
-        <span class="thinking__step-label">${escHtml(b.name)}: ${escHtml(phrase)}${dur ? ' · ' + escHtml(dur) : ''}</span>
+      const ms = l.startedAt ? Math.max(0, Date.now() - l.startedAt) : 0;
+      const at = (period) => `style="animation-delay:-${period ? ms % period : ms}ms"`;
+      const waiting = L ? L.isWaitingForYou(l) : Boolean(l.waiting);
+      const status = L ? L.activityStatus(l, []) : 'Thinking';
+      const caption = L ? L.activityPhrase(l, [], Math.floor(ms / 6000)) : 'Working on it';
+      const timer = ms >= 1000 ? `${waiting ? 'Waiting' : 'Working'} for ${L ? L.duration(ms) : Math.round(ms / 1000) + 's'}` : '';
+      return `<div class="thinking${waiting ? ' is-waiting' : ''}" ${at(0)}>
+        <div class="thinking__badge">
+          <span class="thinking__mascot" ${at(2400)}>${avatarHtml(b, 36, team.bots)}</span>
+          ${waiting ? '<span class="thinking__alert" aria-hidden="true"></span>' : `<svg class="thinking__idea" ${at(1600)} width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+            <path class="thinking__idea-glass" d="M12 2.5a6.6 6.6 0 0 0-4.1 11.8c.7.55 1.1 1.3 1.1 2.1v.6h6v-.6c0-.8.4-1.55 1.1-2.1A6.6 6.6 0 0 0 12 2.5Z"/>
+            <path class="thinking__idea-base" d="M9.6 18.4h4.8a.8.8 0 0 1 0 1.6H9.6a.8.8 0 0 1 0-1.6Zm.9 2.5h3a.8.8 0 0 1 0 1.6h-3a.8.8 0 0 1 0-1.6Z"/>
+          </svg>`}
+          <div class="thinking__pill">
+            <span class="thinking__name">${escHtml(b.name)}</span>
+            <span class="thinking__status" ${at(1600)}>${escHtml(status)}</span>
+          </div>
+        </div>
+        <div class="thinking__side">
+          <span class="thinking__caption"><span class="thinking__caption-line">${escHtml(caption)}</span></span>
+          ${timer ? `<span class="thinking__meta">${escHtml(timer)}</span>` : ''}
+        </div>
       </div>`;
     }).join('');
-    return `<div class="thinking is-open">
-      <button type="button" class="thinking__head">
-        <span>Thinking<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></span>
-        ${iconHtml('chevronDown', 12)}
-      </button>
-      <div class="thinking__body">${rows}</div>
-    </div>`;
   }
+
+  // The transcript, with the markup the original's stylesheet is written for
+  // (components/all-agents-in-one/web/src/components/Transcript.tsx): a box that scrolls (.transcript) holding one
+  // column of time dividers, event lines, steps chips and groups of bubbles, and a reply's text in .md.
+  const GROUP_GAP = 5 * 60 * 1000;       // the original's: one sender's messages within five minutes share a group
 
   function renderTranscriptHtml(selBot) {
     const L = lib();
     const rows = (team.transcripts && team.transcripts[selBot.id]) || [];
     const blocks = [];
     let lastTs = 0;
+    let run = null;                      // the group of bubbles being gathered
+
+    const bubbleHtml = (r, side, pos) => {
+      const time = L && r.timestamp ? `<span class="bubble__time">${escHtml(L.clock(r.timestamp))}</span>` : '';
+      if (side === 'right') {
+        return `<div class="bubble-wrap is-right"><div class="bubble is-user${pos}"><div class="bubble__plain">${escHtml(r.text)}</div></div>${time}</div>`;
+      }
+      return `<div class="bubble-wrap is-left">
+        <div class="bubble is-agent${pos}"><div class="md">${renderMarkdownSafe(r.text)}</div></div>
+        <button type="button" class="link-btn link-btn--small" onclick="BotHQApp.copyMessage('${jsStr(selBot.id)}','${jsStr(r.id)}')">Copy</button>
+        ${time}
+      </div>`;
+    };
+    const closeRun = () => {
+      if (!run) return;
+      const n = run.rows.length;
+      blocks.push(`<div class="group is-${run.side}">${run.label}${run.rows.map((r, i) =>
+        bubbleHtml(r, run.side, n < 2 ? '' : i === 0 ? ' is-first' : i === n - 1 ? ' is-last' : ' is-mid')).join('')}</div>`);
+      run = null;
+    };
 
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (!r) continue;
       if (r.type === 'event') {
-        blocks.push(`<div class="date-divider"><span>${escHtml(r.label || '')}</span></div>`);
+        closeRun();
+        blocks.push(`<div class="system-event">${escHtml(r.label || '')}</div>`);
         continue;
       }
       if (r.type === 'tool-call') {
+        closeRun();
         const group = [r];
         while (i + 1 < rows.length && rows[i + 1] && rows[i + 1].type === 'tool-call') group.push(rows[++i]);
         const gid = group[0].id || ('sg-' + i);
         const expanded = rt.expandedSteps.has(gid);
         const hasRunning = group.some((g) => g.status === 'running');
         if (hasRunning && rt.busy) continue;
-        blocks.push(`<div class="thinking${expanded ? ' is-open' : ''}">
-          <button type="button" class="thinking__head" onclick="BotHQApp.toggleSteps('${jsStr(gid)}')">
-            <span>${expanded ? 'Hide steps' : `${group.length} ${group.length === 1 ? 'step' : 'steps'}`}</span>
-            ${iconHtml(expanded ? 'chevronDown' : 'chevronRight', 12)}
+        // The list rises into place when it is opened, not on every later redraw of the page.
+        blocks.push(`<div class="steps${expanded ? ' is-open' : ''}">
+          <button type="button" class="steps__toggle" aria-expanded="${expanded ? 'true' : 'false'}" onclick="BotHQApp.toggleSteps('${jsStr(gid)}')">
+            <span class="steps__count">${group.length} ${group.length === 1 ? 'step' : 'steps'}</span>
+            <span class="steps__chev">${iconHtml('chevronRight', 10)}</span>
           </button>
-          ${expanded ? `<div class="thinking__body">${group.map((g) => `<div class="thinking__step">
-            <span class="thinking__step-icon">${iconHtml(g.icon || 'terminal', 12)}</span>
-            <span class="thinking__step-label">${escHtml(g.label)}</span>
-          </div>`).join('')}</div>` : ''}
+          ${expanded ? `<ul class="steps__list"${rt.openedSteps === gid ? '' : ' style="animation:none"'}>${group.map((g) => `<li class="step${g.status === 'error' || g.status === 'denied' ? ' is-' + g.status : ''}">
+            <div class="step__row"><span class="step__mark" aria-hidden="true"><span class="step__dot"></span></span><span class="step__label">${escHtml(g.label)}</span></div>
+          </li>`).join('')}</ul>` : ''}
         </div>`);
         continue;
       }
       if (r.type === 'message') {
         if (r.timestamp && (!lastTs || r.timestamp - lastTs > 15 * 60 * 1000)) {
+          closeRun();
           const dLbl = L ? L.dividerLabel(r.timestamp) : new Date(r.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-          blocks.push(`<div class="date-divider"><span>${escHtml(dLbl)}</span></div>`);
+          blocks.push(`<div class="divider">${escHtml(dLbl)}</div>`);
         }
+        const before = lastTs;
         lastTs = r.timestamp || lastTs;
-        if (r.sender === 'user') {
-          blocks.push(`<div class="msg-group is-user"><div class="bubble-row is-user">
-            <div class="bubble is-user"><div class="bubble__text">${escHtml(r.text)}</div></div>
-          </div></div>`);
-        } else {
-          const senderBot = team.bots.find((b) => b.id === r.senderBotId || b.name === r.senderName) || selBot;
-          const bName = r.senderName || senderBot.name;
-          const timeClock = L && r.timestamp ? L.clock(r.timestamp) : '';
-          blocks.push(`<div class="msg-group is-agent">
-            ${selBot.kind === 'room' ? `<div class="msg-sender">
-              ${avatarHtml(senderBot, 16, team.bots)}
-              <span class="msg-sender__name">${escHtml(bName)}</span>
-              ${senderBot.role ? `<span class="panel-row__meta">${escHtml(senderBot.role)}</span>` : ''}
-              ${timeClock ? `<span class="panel-row__meta">${escHtml(timeClock)}</span>` : ''}
-            </div>` : ''}
-            <div class="bubble-row is-agent">
-              <div class="bubble is-agent">
-                <div class="markdown">${renderMarkdownSafe(r.text)}</div>
-              </div>
-              <div class="msg-actions">
-                <button type="button" class="link-btn link-btn--small" onclick="BotHQApp.copyMessage('${jsStr(selBot.id)}','${jsStr(r.id)}')">Copy</button>
-              </div>
-            </div>
-          </div>`);
+        const side = r.sender === 'user' ? 'right' : 'left';
+        const key = side === 'right' ? 'user' : 'bot:' + (r.senderBotId || r.senderName || selBot.id);
+        if (run && run.key === key && (r.timestamp || 0) - before < GROUP_GAP) {
+          run.rows.push(r);
+          continue;
         }
+        closeRun();
+        let label = '';
+        if (side === 'left' && selBot.kind === 'room') {
+          const senderBot = team.bots.find((b) => b.id === r.senderBotId || b.name === r.senderName) || selBot;
+          label = `<div class="sender-label">${avatarHtml(senderBot, 16, team.bots)}<span>${escHtml(r.senderName || senderBot.name)}${senderBot.role ? ' · ' + escHtml(senderBot.role) : ''}</span></div>`;
+        }
+        run = { key, side, label, rows: [r] };
       }
     }
+    closeRun();
 
-    return `<div class="messages" id="bothq-transcript">
-      <div class="messages__inner">
-        ${blocks.join('')}
-        ${renderThinkingHtml()}
+    return `<div class="transcript-wrap">
+      <div class="transcript" id="bothq-transcript">
+        <div class="transcript__col">
+          ${blocks.join('')}
+          ${renderThinkingHtml()}
+        </div>
       </div>
+      <button type="button" class="jump-btn" id="bothq-jump" style="display:none" onclick="BotHQApp.jumpToEnd()" aria-label="Go to the latest message" title="Go to the latest message">${iconHtml('arrowDown', 16)}</button>
     </div>`;
+  }
+
+  // Where the reader is in the transcript. The page is drawn whole on every change, so the box that scrolls is a new
+  // element each time and its place is put back by hand: at the end (within 40 px, as the original) it follows what
+  // arrives; anywhere else it stays where the reader left it.
+  const place = { botId: null, stick: true, top: 0, jump: false };
+  const mediaHeights = new WeakMap();
+  let viewWatch = null;
+
+  function showJump(far, quiet) {
+    const btn = document.getElementById('bothq-jump');
+    place.jump = far;
+    if (!btn || far === (btn.style.display !== 'none')) return;
+    btn.style.animation = quiet ? 'none' : '';
+    btn.style.display = far ? '' : 'none';
+  }
+
+  function noteScroll(tw) {
+    const fromEnd = tw.scrollHeight - tw.scrollTop - tw.clientHeight;
+    place.top = tw.scrollTop;
+    place.stick = fromEnd < 40;
+    showJump(fromEnd > 200, false);
+  }
+
+  // Something changed size with no redraw: the window, or a picture or player whose size came after it was drawn
+  // (pictures are loaded when the reader comes near them). At the end the reader stays at the end; elsewhere, what
+  // grew above them is scrolled past, so what they are reading does not move.
+  function settleTranscript(entries) {
+    const tw = document.getElementById('bothq-transcript');
+    if (!tw) return;
+    const top = tw.getBoundingClientRect().top;
+    let above = 0;
+    entries.forEach((entry) => {
+      const el = entry.target;
+      if (!el.classList.contains('hq-media')) return;
+      const box = el.getBoundingClientRect(), was = mediaHeights.get(el);
+      mediaHeights.set(el, box.height);
+      if (was !== undefined && box.top < top) above += box.height - was;
+    });
+    if (place.stick) tw.scrollTop = tw.scrollHeight;
+    else if (above) tw.scrollTop += above;
+    place.top = tw.scrollTop;
+  }
+
+  function placeTranscript(botId) {
+    if (viewWatch) viewWatch.disconnect();
+    const tw = document.getElementById('bothq-transcript');
+    if (!tw) { place.botId = null; return; }                               // the Tasks view: a chat opens at its end
+    const shown = place.jump;
+    if (place.botId !== botId) { place.botId = botId; place.stick = true; }
+    tw.scrollTop = place.stick ? tw.scrollHeight : place.top;
+    place.top = tw.scrollTop;
+    showJump(tw.scrollHeight - tw.scrollTop - tw.clientHeight > 200, shown);
+    tw.addEventListener('scroll', () => noteScroll(tw), { passive: true });
+    if (typeof ResizeObserver !== 'function') return;
+    if (!viewWatch) viewWatch = new ResizeObserver(settleTranscript);
+    viewWatch.observe(tw);
+    if (tw.firstElementChild) viewWatch.observe(tw.firstElementChild);
+    tw.querySelectorAll('.hq-media').forEach((el) => viewWatch.observe(el));
   }
 
   function renderDetailsPanel(selBot) {
@@ -1874,6 +1972,8 @@
     const hadFocus = prevInp && document.activeElement === prevInp;
     // The page is drawn whole on every change (and once a second during a run). A picture or player that is drawn
     // again with the same markup stays the element it was, so a video keeps playing and a picture is not loaded twice.
+    const twBefore = document.getElementById('bothq-transcript');
+    if (twBefore && twBefore.scrollTop !== place.top) noteScroll(twBefore);  // a scroll whose event has not come yet
     const kept = new Map();
     rootEl.querySelectorAll('.hq-media').forEach((el) => {
       const k = el.outerHTML;
@@ -1898,8 +1998,8 @@
       nextInp.value = draft;
       if (hadFocus) nextInp.focus();
     }
-    const tw = document.getElementById('bothq-transcript');
-    if (tw) tw.scrollTop = tw.scrollHeight;
+    placeTranscript(selBot.id);
+    rt.openedSteps = null;
   }
 
   const API = {
@@ -1926,7 +2026,17 @@
     togglePillMenu() { rt.pillMenuOpen = !rt.pillMenuOpen; rt.plusMenuOpen = false; rt.accountMenuOpen = false; render(); },
     togglePlusMenu() { rt.plusMenuOpen = !rt.plusMenuOpen; rt.pillMenuOpen = false; rt.accountMenuOpen = false; render(); },
     toggleAccountMenu() { rt.accountMenuOpen = !rt.accountMenuOpen; rt.pillMenuOpen = false; rt.plusMenuOpen = false; render(); },
-    toggleSteps(gid) { if (rt.expandedSteps.has(gid)) rt.expandedSteps.delete(gid); else rt.expandedSteps.add(gid); render(); },
+    toggleSteps(gid) {
+      if (rt.expandedSteps.has(gid)) rt.expandedSteps.delete(gid);
+      else { rt.expandedSteps.add(gid); rt.openedSteps = gid; }
+      render();
+    },
+    jumpToEnd() {
+      const tw = document.getElementById('bothq-transcript');
+      if (!tw) return;
+      tw.scrollTop = tw.scrollHeight;
+      noteScroll(tw);
+    },
     openModal(m) { rt.modal = m || null; rt.pillMenuOpen = false; rt.plusMenuOpen = false; rt.accountMenuOpen = false; render(); },
     openBotSettings(botId, tab) { rt.botSettingsTargetId = botId; rt.botSettingsTab = tab || 'general'; rt.modal = 'bot-settings'; rt.pillMenuOpen = false; rt.accountMenuOpen = false; render(); },
     setCreateAvatar(shape, color) { if (shape) rt.createShape = shape; if (color) rt.createColor = color; render(); },
@@ -2091,6 +2201,7 @@
       if (!txt) return;
       inp.value = '';
       inp.style.height = 'auto';
+      place.stick = true;                                                  // the reader's own message is shown, wherever they were
       const sel = team.bots.find((b) => b.id === team.selectedBotId);
       runTeamTask(txt, sel && sel.kind !== 'room' ? { bots: [sel.name] } : {});
     },

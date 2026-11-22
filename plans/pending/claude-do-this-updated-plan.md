@@ -447,6 +447,35 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
+**2026-11-22, branch `darnell/bothq-transcript-scroll` (a pull request on top of `darnell/bothq-studio-media`, not on
+`main` yet; cache version `0.50.29`):** Bot HQ's own page has a transcript that scrolls, with the original's text
+styles. The page now writes the markup the copied stylesheet is written for (`Transcript.tsx`, `ActivityLine.tsx`):
+`transcript-wrap`, `transcript`, `transcript__col`, `group`, `bubble-wrap`, `divider`, `system-event`, `steps`,
+`sender-label`, the status block (`thinking__badge`, mascot, pill, caption, timer) and a reply's text in `.md`, a
+table in `.md-table`. Seventeen class names it wrote in the transcript had no rule; every one it writes there now has one.
+* The message box stays on the page and the transcript is the box that scrolls. At its end (within 40 px, the
+  original's rule) it follows new replies; a reader who scrolled up stays there through redraws, a reply arriving and
+  a picture above them loading late, and gets the original's jump button. Sending a message goes to the end.
+* The page is drawn whole once a second during a run, so the status block's motions are given the point they had
+  reached instead of starting over, and an open steps list rises in once.
+* Two rules of Assimilis's own in `gen_all_agents_in_one.mjs`: a table keeps its words whole and scrolls sideways when
+  it is wider than its bubble; and, for the page only, a narrow screen (780 px and under): the original is three fixed
+  columns (350 + 424 + 360 px), so at 390 px the chat was 40 px wide. There the list of bots starts folded and the
+  details closed, both open over the chat, and a bubble has the column's width.
+Ran on Darnell's Mac: the new `tests/browser_bothq_e2e.mjs`, 54 checks through a real server and the stand-in ComfyUI
+at 1440x900 and 390x844 (twice, all passing; before the change the message box ended at 13,020 px of a 900 px page);
+`browser_comfyui_studio_e2e.mjs` 57 checks; the navbar browser test 16 checks; the World suites with the catalog, provider, ComfyUI and Bot HQ tests 819
+passed, 3 skipped, 2 failed (the two colour tests, as before). Not run: Safari or Firefox, a real phone, a real model
+(a bot's reply here is the stand-in's picture or text put into the saved team), the other browser tests, anything on
+the VPS. No server change, so no restart. Found, not fixed:
+* The in-World Bot HQ card (`aaioRender`) already has this markup and scrolls. It has two other faults: every full
+  redraw of the card puts the reader at the end; and its markdown reader (`renderSimpleMarkdown`) leaves headings,
+  links, lists and tables as typed (`# Title`, `- one`, `| A | B |`).
+* On Bot HQ's page the details panel slides in again on every redraw (once a second during a run), and class names
+  outside the transcript still have no rule: the screen viewer (`viewer__*`), the create-bot and group dialogs
+  (`create-modal__*`, `group-modal*`, `member-pick`, `shape-chip`, `color-row`, `field-box`), `task-row__main`,
+  `task-row__actions`, `vcall__who`, `vcall__state`, `btn--danger`, `segmented--pill`, `members`, `screen--panel`.
+
 **2026-11-22, branch `darnell/bothq-studio-media` (a pull request, not on `main` yet; cache version `0.50.28`):**
 Bot HQ's own page shows what a studio model made. A bot set to a `comfyui:`, `higgsfield:` or `ogai:` model got the
 address of the file back and the transcript drew it as plain text. Now a picture shows in the reply and a video gets
@@ -460,9 +489,10 @@ browser test 16 checks; the World suites with the catalog, provider, ComfyUI and
 2 failed (the two colour tests, as before). Not run: a real ComfyUI or GPU (the stand-in's video cannot be played,
 so no playback was seen), a Higgsfield or Open Generative AI model, the other browser tests, anything on the VPS. **`assimilis-webui.service`
 needs a restart** for the alt-text change. Found, not fixed:
-* Bot HQ's transcript is not a scrolling box: the page writes `messages`, `messages__inner` and `markdown`, and the
+* ~~Bot HQ's transcript is not a scrolling box: the page writes `messages`, `messages__inner` and `markdown`, and the
   stylesheet copied from the original names them `transcript-wrap`, `transcript`, `transcript__col` and `md`. A long
-  conversation pushes the message box off the page, and replies get none of the original's text styles.
+  conversation pushes the message box off the page, and replies get none of the original's text styles.~~ (done on
+  branch `darnell/bothq-transcript-scroll`, see above).
 * A Bot HQ bot hands a studio model its whole swarm prompt (`[All Agents in One · Bot HQ Swarm ...] You are ...
   Goal: ...`), not only what was asked for. A picture model draws from all of it.
 

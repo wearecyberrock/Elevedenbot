@@ -1366,4 +1366,21 @@ a { color: inherit; }
 .hq-media__foot a.link-btn { text-decoration: none; }
 .hq-media__name { font-size: 13px; line-height: 18px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .hq-media a:focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
+/* A bubble may break a word anywhere, which squeezes a table's columns to a letter or two. A table keeps its words
+   whole, and one wider than its bubble scrolls sideways inside .md-table. */
+.md-table table { overflow-wrap: normal; }
 
+
+/* ---- Assimilis: Bot HQ's own page on a narrow screen ---- */
+
+@media (max-width: 780px) {
+  .app { position: relative; }
+  .chat, .tasks-view { min-width: 0; }
+  .sidebar:not(.is-collapsed) { position: absolute; left: 0; top: 0; z-index: 30; max-width: 100%; box-shadow: var(--shadow-modal); }
+  .sidebar:not(.is-collapsed) ~ .chat, .sidebar:not(.is-collapsed) ~ .tasks-view { margin-left: 88px; }
+  .details { position: absolute; right: 0; top: 0; z-index: 30; max-width: 100%; box-shadow: var(--shadow-modal); }
+  /* A bubble has the column's width: Copy goes under it, and the time (shown on hover, beside it) is left out. */
+  .bubble-wrap { flex-wrap: wrap; }
+  .bubble__time { display: none; }
+  .composer__input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
