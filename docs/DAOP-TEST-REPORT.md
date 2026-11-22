@@ -1,6 +1,6 @@
 # DAOP Phases 6–8: test report and what's needed (deliverables 4 and 5, 2026-11-16)
 
-This report covers the DAOP 6–8 work from Darnell's task (`plans/pending/2026-11-16-DAOP-PLAN.md`, item 8.8). It
+This report covers the DAOP 6–8 work from Darnell's task (`plans/archive/2026-11-16-DAOP-PLAN.md`, item 8.8). It
 lists only what actually ran, on Darnell's MacBook Air (M2, macOS), on 2026-11-16 and 17. Nothing was run on the VPS
 from here: there was no SSH, by rule. GitHub Actions is blocked by billing, so every PR's CI checks are red without
 having run.

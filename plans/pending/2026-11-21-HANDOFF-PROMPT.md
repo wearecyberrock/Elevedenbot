@@ -190,7 +190,7 @@ Of their steps:
 The owner deploys through git and then runs each `install.sh` as root, as `plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`
 describes. Write him the exact commands and their order.
 
-`plans/pending/2026-11-18-BUSINESS-SUITE-DEPLOY.md` is out of date (it is the Docker plan). Mark it superseded by
+`plans/archive/2026-11-18-BUSINESS-SUITE-DEPLOY.md` is out of date (it is the Docker plan). Mark it superseded by
 `assimilis-real-apps`.
 
 ### G. Wha Gwan, the communications product (`organelle/channels/wahgwan/IMPLEMENTATION_CHECKLIST.md`, `CLAUDE_HANDOFF.md`)

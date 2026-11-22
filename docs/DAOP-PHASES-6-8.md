@@ -1,6 +1,6 @@
 # DAOP Phases 6–8: what exists, what conflicts, what's needed (2026-11-16)
 
-The new Phases 6–8 are in `plans/pending/2026-11-16-DAOP-PLAN.md`. They come from Darnell's task "Build Roamies
+The new Phases 6–8 are in `plans/archive/2026-11-16-DAOP-PLAN.md`. They come from Darnell's task "Build Roamies
 inside Assimilis, move every screen to the Assimilis design system, then test everything". This page lists what is
 already built that the new phases build on, what now conflicts, the questions for Shakir and what Darnell would need
 to provide. Shakir has the final say on all of it (AGENTS.md section 7).
