@@ -624,7 +624,7 @@
     return modelRouting;
   }
   function isAutoModel(id) { return /^auto(:[a-z]+)?$/.test(String(id || '')); }
-  function isMediaModel(id) { return /^(higgsfield|ogai|comfyui):/.test(String(id || '')); }
+  function isMediaModel(id) { return /^(higgsfield|ogai|comfyui|speech):/.test(String(id || '')); }
   // -> { model, complete: it runs through /api/world/models/complete, routed: what Auto chose (or null) }
   async function routeModel(picked, text) {
     let want = String(picked || '');
@@ -633,7 +633,7 @@
     try {
       const r = await hermesApi('/api/models/route', { model: want, prompt: String(text || '').slice(0, 8000) });
       if (!r || typeof r.model !== 'string') throw new Error('No route');
-      return { model: r.model, complete: r.via === 'complete', routed: { task: r.task, taskLabel: r.task_label, label: r.label, by: r.by } };
+      return { model: r.model, complete: r.via === 'complete', routed: { task: r.task, taskLabel: r.task_label, label: r.label, by: r.by, say: r.say || '' } };
     } catch (_) {
       return { model: '', complete: false, routed: null };       // the server could not say: the Settings model answers
     }
@@ -971,8 +971,11 @@
       if (rt.runId !== runId) return '';
       if (route.routed) { stepRow.label = `${bot.name} (${bot.role || 'Specialist'}) · Auto: ${route.routed.taskLabel || route.routed.task} · ${route.routed.label}`; render(); }
       if (route.complete) {
-        // A picture or video model that Auto chose draws from the goal alone, not from the whole swarm prompt.
-        const res = await hermesApi('/api/world/models/complete', { model: route.model, prompt: route.routed && goalText && isMediaModel(route.model) ? goalText : prompt });
+        // A picture or video model that Auto chose draws from the goal alone, not from the whole swarm prompt; a
+        // speech engine says everything it is given, so it only ever gets the goal (the words to say, on Auto).
+        const own = goalText || prompt;
+        const say = /^speech:/.test(route.model) ? ((route.routed && route.routed.say) || own) : (route.routed && isMediaModel(route.model) ? own : prompt);
+        const res = await hermesApi('/api/world/models/complete', { model: route.model, prompt: say });
         if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
         return String(res.text || '').trim();
       }

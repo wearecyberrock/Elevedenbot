@@ -5962,7 +5962,7 @@
       const pickedModel = route.model;
       if (route.routed) { assistantMsg.routed = route.routed; updateAiBrainDom(aiObj); }
       if (route.complete) {
-        const res = await assimilisApi('/api/world/models/complete', { model: pickedModel, prompt: route.routed && /^(higgsfield|ogai|comfyui):/.test(pickedModel) ? userText : fullOutgoingPrompt });
+        const res = await assimilisApi('/api/world/models/complete', { model: pickedModel, prompt: mediaPrompt(route, userText, fullOutgoingPrompt) });
         if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
         assistantMsg.content = String(res.text || '').trim() || '(Empty reply)';
         assistantMsg.streaming = false;
@@ -9497,7 +9497,7 @@
   async function routeModel(picked, text, attachments) {
     let want = String(picked || '');
     if (!want || want === 'assimilis-hermes') { want = ''; const r = await loadModelRouting(); if (r.auto_default) want = 'auto'; }
-    if (!isAutoModel(want)) return { model: want, complete: /^(higgsfield|ogai|comfyui|opencode):/.test(want), routed: null };
+    if (!isAutoModel(want)) return { model: want, complete: /^(higgsfield|ogai|comfyui|opencode|speech):/.test(want), routed: null };
     try {
       const r = await assimilisApi('/api/models/route', {
         model: want, prompt: String(text || '').slice(0, 8000),
@@ -9505,10 +9505,17 @@
       });
       if (!r || typeof r.model !== 'string') throw new Error('No route');
       return { model: r.model, complete: r.via === 'complete',
-        routed: { task: r.task, taskLabel: r.task_label, label: r.label, by: r.by, why: r.why, taskWhy: r.task_why } };
+        routed: { task: r.task, taskLabel: r.task_label, label: r.label, by: r.by, why: r.why, taskWhy: r.task_why, say: r.say || '' } };
     } catch (_) {
       return { model: '', complete: false, routed: null };       // the server could not say: the Settings model answers
     }
+  }
+  // What a model that makes media is handed. A speech engine says everything it is given, so it only ever gets the
+  // person's own words (without "Read this aloud:" when Auto sent it); a picture or video model Auto chose draws from
+  // the words alone; one that was picked by name keeps the whole prompt, as before.
+  function mediaPrompt(route, own, whole) {
+    if (/^speech:/.test(route.model)) return (route.routed && route.routed.say) || own;
+    return route.routed && /^(higgsfield|ogai|comfyui):/.test(route.model) ? own : whole;
   }
   function chatRoutedHtml(m) {
     const r = m && m.routed;
@@ -11361,12 +11368,17 @@
       const gHead = `<div class="studio-picker-group">${escHtml(typeLabel(t))} models (${list.length}) · via Assimilis</div>`;
       return gHead + list.slice(0, 80).map((m) => {
         const rid = (m.runs && (m.runs.assimilis || m.runs.hermes || (m.runs.opencode ? 'opencode:' + m.runs.opencode : ''))) || m.key;
-        const desc = `${m.provider} · ${(m.sources || []).join(', ')} · answers in text`;
+        const desc = `${m.provider} · ${(m.sources || []).join(', ')} · ${m.type === 'audio' && m.runs && m.runs.speech ? 'says the words you type' : 'answers in text'}`;
         return row(rid, m.label, desc, '');
       }).join('');
     }).join('');
     return `${comfyHead}${comfyRows}<div class="studio-picker-group">${escHtml(head)}</div>${empty}${own}${models.map((m) => row(m.id, m.label, O.describeModel(m), studioHere(m.id) ? '' : 'Not on this server')).join('')}
       ${ogHead}${ogShown.map((m) => row('ogai:' + m.id, m.name, [m.provider, m.extra.length ? `${m.extra.length} more settings` : ''].filter(Boolean).join(' · '), ogAway)).join('')}${otherRows}`;
+  }
+  // A speech model's answer carries a link to the sound it made (api/media?path=...mp3): the tile plays it.
+  function studioSpokenHtml(text) {
+    const m = /\]\(\s*\/?(api\/media\?path=[^\s)&#]+\.(?:mp3|wav|ogg|m4a))\s*\)/i.exec(String(text || ''));
+    return m ? `<audio class="studio-spoken" controls preload="metadata" src="${escHtml(apiRoot() + m[1] + '&inline=1')}" aria-label="Play the spoken answer"></audio>` : '';
   }
   function studioPickerHtml(obj, kind) {
     const ui = studioUi(obj);
@@ -11580,7 +11592,7 @@
     const ui = studioUi(obj), ratio = studioRatio(r.aspect);
     const src = r.url ? resolveMediaUrl(r.url) : '';
     const media = r.kind === 'text' && r.text
-      ? `<div class="studio-text-answer" style="aspect-ratio:${ratio};padding:12px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:12px;line-height:1.45;white-space:pre-wrap"><b>${escHtml(r.label || r.model || 'Text answer')}</b>\n${escHtml(r.text.slice(0, 600))}</div>`
+      ? `<div class="studio-text-answer" style="aspect-ratio:${ratio};padding:12px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:12px;line-height:1.45;white-space:pre-wrap"><b>${escHtml(r.label || r.model || 'Text answer')}</b>\n${escHtml(r.text.slice(0, 600))}${studioSpokenHtml(r.text)}</div>`
       : !r.url
       ? `<div class="studio-fail" style="aspect-ratio:${ratio}"><b>${r.status === 'refused' ? 'Refused' : r.status === 'canceled' ? 'Canceled' : 'Failed'}</b><span>${escHtml(r.error || 'No reason was given')}</span></div>`
       : r.kind === 'video'
@@ -11609,7 +11621,7 @@
     if (!r) return '';
     const src = r.url ? resolveMediaUrl(r.url) : '';
     const media = r.kind === 'text' && r.text
-      ? `<div class="studio-text-answer" style="padding:20px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:14px;line-height:1.55;white-space:pre-wrap;width:100%;height:100%">${escHtml(r.text)}</div>`
+      ? `<div class="studio-text-answer" style="padding:20px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:14px;line-height:1.55;white-space:pre-wrap;width:100%;height:100%">${escHtml(r.text)}${studioSpokenHtml(r.text)}</div>`
       : !r.url ? `<div class="studio-fail"><b>Failed</b><span>${escHtml(r.error || '')}</span></div>`
       : r.kind === 'video' ? `<video src="${escHtml(src)}" controls playsinline></video>` : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}">`;
     const facts = [['Model', r.label ? `${r.label}${r.model && r.model !== r.label ? ' (' + r.model + ')' : ''}` : r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
@@ -18474,7 +18486,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const picker = sharedPicker('opencode', 'code', {
       current: obj.ocModel || '',
       extras: [{ id: '', label: 'OpenCode default', sub: "OpenCode's own default model" },
-               { id: '@assimilis', label: 'Same as Assimilis chat', sub: am ? (am.opencode || am.model || 'Follows Assimilis chat') : 'Follows the model Assimilis chat uses' }],
+               { id: '@assimilis', label: 'Same as Assimilis chat', sub: am ? (am.opencode || am.model || 'Follows Assimilis chat') : 'Follows the model Assimilis chat uses' },
+               { id: 'assimilis-text/auto', label: 'Auto', sub: 'Assimilis picks the model for each task' }],
+      routing: true,
       onPick: (v) => (v && v !== '@assimilis' && !connected.has(v) ? API.ocShareKeys(obj.id) : Promise.resolve()).then(() => API.ocSetModel(obj.id, v))
     });
     if (!picker.list.length) picker.list = models;
@@ -20427,7 +20441,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
     const pref = getPreferredModel();
     const payload = { source: 'world-aaio' };
-    if (bot.model && bot.model !== 'assimilis-hermes' && !isAutoModel(bot.model) && !/^(higgsfield|ogai|comfyui|opencode):/.test(bot.model)) {
+    if (bot.model && bot.model !== 'assimilis-hermes' && !isAutoModel(bot.model) && !/^(higgsfield|ogai|comfyui|opencode|speech):/.test(bot.model)) {
       payload.model = bot.model;
       if (bot.provider && bot.provider !== 'hermes') payload.model_provider = bot.provider;
     } else if (pref && pref.model) {
@@ -20478,7 +20492,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       if (rt.runId !== runId) return '';
       if (route.routed) { stepRow.label = `${bot.name} (${bot.role || 'Specialist'}) · Auto: ${route.routed.taskLabel || route.routed.task} · ${route.routed.label}`; aaioRender(obj); }
       if (route.complete) {
-        const res = await assimilisApi('/api/world/models/complete', { model: route.model, prompt: route.routed && goalText && /^(higgsfield|ogai|comfyui):/.test(route.model) ? goalText : prompt });
+        const res = await assimilisApi('/api/world/models/complete', { model: route.model, prompt: mediaPrompt(route, goalText || prompt, prompt) });
         if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
         return String(res.text || '').trim();
       }
@@ -29050,7 +29064,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="tpu-grid">
           <label>Budget<span class="tpu-budget"><input type="range" min="200" max="8000" step="100" value="${obj.budget}" oninput="this.nextElementSibling.textContent=this.value" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','budget',this.value)"><output>${obj.budget}</output><span class="o-muted">tokens</span></span></label>
           <label>Keep<select onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','strategy',this.value)">${stratOpts}</select></label>
-          <label>Model for the AI it feeds<input class="o-input" type="text" value="${escHtml(obj.model || '')}" placeholder="default model" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','model',this.value)"></label>
+          <label>Model for the AI it feeds${tpuModelButtonHtml(obj)}</label>
           <label>Question for flows<input class="o-input" type="text" value="${escHtml(obj.query || '')}" placeholder="used when nothing is wired into QUERY" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','query',this.value)"></label>
         </div>
         <div class="tpu-sources">${sources.length ? sources.map((s2) => `<span class="o-chip">${typeIcon(s2.type, 12)}${escHtml(s2.title)}</span>`).join('') : '<span class="o-muted">Nothing wired into CONTEXT yet.</span>'}</div>
@@ -29060,6 +29074,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <div class="o-foot">Saved about ${(obj.savedTotal || 0).toLocaleString()} tokens over ${obj.callsTotal || 0} call${obj.callsTotal === 1 ? '' : 's'}</div>`;
   }
 
+  // The model a TPU gives the AI it feeds: every agent's models, grouped by type, as in every other picker.
+  function tpuModelButtonHtml(obj) {
+    if (!sharedModels) { loadSharedModels().then(() => updateTpuDom(obj)); return `<span class="o-muted">${escHtml(obj.model || 'Loading the models…')}</span>`; }
+    return modelButtonHtml('tpu-' + obj.id, sharedPicker('hermes', 'text', {
+      current: obj.model || '',
+      extras: [{ id: '', label: "The AI's own model", sub: 'This TPU does not choose' }, { id: 'auto', label: 'Auto', sub: 'Assimilis picks the model for each task' }],
+      routing: true,
+      onPick: (id) => API.tpuSet(obj.id, 'model', id)
+    }), 'tpu-model');
+  }
   function updateTpuDom(obj) {
     const bodyEl = document.getElementById('body-' + obj.id);
     if (bodyEl) bodyEl.innerHTML = buildTpuBodyHtml(obj);

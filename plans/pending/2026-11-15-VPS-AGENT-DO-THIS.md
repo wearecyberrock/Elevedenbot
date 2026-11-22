@@ -1985,3 +1985,39 @@ Branch `claude/model-routing-b24394`, from `main`. Python and static files chang
      the model set in Settings (the page asks `/api/models/route`, gets 404 and falls back).
    * Not run on the VPS, and no text model answered in the test here (this Mac has no engine and no key): the test
      read which model the server gave each turn. On the server, do step 2 and say what each reply's first line reads.
+
+## 102. Every picker on the full list, and the speech engine as an audio model (added 2026-11-22)
+Branch `claude/model-pickers-b24394`, on top of step 101's branch. Python and static files changed, so restart
+`assimilis-webui.service`. The World's cache is now `0.50.32`. Nothing to install and no new setting.
+
+1. Pull, restart, then `cd webui && ./scripts/test.sh tests/test_model_pickers.py tests/test_model_router.py
+   tests/test_model_catalog.py tests/test_assimilis_provider.py -q` (74 tests).
+2. `curl -s http://127.0.0.1:8790/api/models/all | python3 -c "import json,sys,collections; d=json.load(sys.stdin);
+   print(collections.Counter(m['type'] for m in d['models'])); print(d['sources'])"` (with the owner's session, or
+   from the page's console). There should be an `audio` row for the speech engine: `speech:local` when
+   `ASSIMILIS_LOCAL_TTS_URL` is set (step 98), else `speech:edge` when `edge-tts` is installed. With neither, there
+   is no speech row and the Audio task in Routing by task says so.
+3. In the World, open each of these and look at its model list. Each should show Text, Code, Image, Video and
+   "Audio and voice" groups, nothing greyed: the chat bar, an AI Brain, a TPU ("Model for the AI it feeds" is now a
+   picker), a Bot HQ bot (the card and the page), the OpenCode card, and the studio card (its own kind first, the
+   other types below as "via Assimilis").
+4. Pick the speech model in an AI Brain and send a sentence: the reply has a player. Put the Brain on Auto and send
+   "Read this aloud: the kettle is on": it says "the kettle is on", and the reply starts `Auto · Audio · …`.
+5. **The three pickers that can only be seen here** (plan section 5.1). Say what each one shows:
+   * **OpenCode's own picker** (the full GUI): press the OpenCode card's key sharing first, so its `assimilis-*`
+     blocks are written again. It should list "Assimilis · Text" (with "Auto · Assimilis picks by task" first),
+     "· Code", "· Image", "· Video" and "· Audio and voice", and under Text and Code the subscription models
+     (Antigravity, Codex) as well as the keyed ones.
+   * **Open Higgsfield's own app** (the card's Open button): its picker should be grouped by type and list every
+     Assimilis model. If it shows only its own picture and video models, `patch-shared-models.py` was not applied:
+     run Higgsfield's `install.sh` again and reload.
+   * **Open Design:** the same check on its model list.
+6. To know:
+   * A speech model says everything it is handed. Picked by name, it gets the person's own words only; on Auto, the
+     words after "Read this aloud:" (or the quoted words).
+   * Spoken answers are kept in `<state>/assimilis-speech/<year-month>/` and are not removed. If a reply's player
+     stays empty with a 403 or 404 for `api/media?path=...`, the state folder is outside what `/api/media` serves:
+     add it with `MEDIA_ALLOWED_ROOTS=<state folder>` and restart. The same would hold for ComfyUI results.
+   * The Main Object's "How it runs" list when hiring an agent was left as it is: it is about who pays.
+   * Not run on the VPS. No real speech engine was used on Darnell's Mac (a stand-in answered bytes that are not
+     sound), and no text model answered.

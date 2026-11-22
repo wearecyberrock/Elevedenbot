@@ -5477,6 +5477,9 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 @media (max-width: 560px) {
   .aw-routing-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
+/* A TPU's model is a picker like every other one; a speech model's answer in the studio plays. */
+.tpu-grid label > .aw-model-btn { justify-content: space-between; max-width: 100%; min-height: 34px; padding: 6px 10px; border-color: var(--line2); color: var(--text); text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 1.15em; }
+.studio-spoken { display: block; width: 100%; margin-top: 8px; }
 
 /* ---------------- Communication Auto mode (DAOP2 step 5) ----------------
    Always visible: off is quiet; on is marked, because agents then send without asking. */

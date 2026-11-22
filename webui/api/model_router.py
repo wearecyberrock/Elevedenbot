@@ -205,6 +205,25 @@ def classify(text, *, has_image: bool = False, has_video: bool = False, has_audi
     return {"task": "general", "why": "Nothing in the message points at a special kind of model"}
 
 
+_SAY = re.compile(r"^\s*(?:please\s+)?(?:can you\s+|could you\s+)?(?:read|say|speak|narrate|voice)\b[^:\n]{0,80}:\s*(\S.*)$",
+                  re.I | re.S)
+_QUOTED = re.compile(r"[\"\u201c]([^\"\u201d]{2,})[\"\u201d]")
+
+
+def spoken_text(text) -> str:
+    """The words to say in a message that asks for speech: what follows "Read this aloud:", or the quoted words;
+    else the whole message. A speech engine says whatever it is handed, the instruction too."""
+    s = str(text or "").strip()
+    m = _SAY.match(s)
+    if m:
+        return m.group(1).strip()
+    if _AUDIO.search(s):
+        q = _QUOTED.search(s)
+        if q:
+            return q.group(1).strip()
+    return s
+
+
 # ---- Which model does a task ----------------------------------------------------------------------------------------
 
 _SMALL = re.compile(r"(?:^|[^a-z])(?:mini|nano|flash|haiku|lite|small|instant|tiny|8b)(?:[^a-z]|$)")
@@ -368,7 +387,8 @@ def auto_pick(task: str, catalog: dict | None = None, *, has_image: bool = False
                ([] if not has_image else [m for m in rows if not m.get("needs_image")])
     if rows:
         best = sorted(rows, key=lambda m: (0 if m.get("local") else 1, 0 if m.get("here") is True else 1))[0]
-        where = "runs on your own ComfyUI" if best.get("local") else \
+        own = "your own speech engine" if kind == "audio" else "your own ComfyUI"
+        where = f"runs on {own}" if best.get("local") else \
             ("runs on this server" if best.get("here") is True else "the first one in the list")
         return _pick(best, f"{_TASK[task]['label']} model: {where}")
     return _settings_pick(default, f"No {kind} model runs on this server now, so the model set in Settings")
@@ -412,4 +432,7 @@ def route(model_id="auto", text="", *, has_image: bool = False, has_video: bool 
         chosen, by = auto_pick(task, cat, has_image=has_image), "auto"
         if want:
             chosen["why"] += f" (your choice, {want}, is not in the list now)"
-    return {"auto": True, "task": task, "task_label": _TASK[task]["label"], "task_why": seen["why"], "by": by, **chosen}
+    out = {"auto": True, "task": task, "task_label": _TASK[task]["label"], "task_why": seen["why"], "by": by, **chosen}
+    if task == "audio" and chosen["type"] == "audio":
+        out["say"] = spoken_text(text)                 # the words to hand a speech engine, without the instruction
+    return out

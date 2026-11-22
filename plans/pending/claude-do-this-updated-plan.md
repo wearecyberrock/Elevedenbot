@@ -248,6 +248,11 @@ Sections 1–4 above come first; this section is the rest. Read each item's sour
   (Antigravity, Codex) as well as the keyed providers.
 * **Open Design:** the same check.
 * Report honestly what shows on the live server, not what the code is meant to do.
+* **Status 2026-11-22 (Darnell's Claude):** not checked, because it cannot be from Darnell's Mac: none of the three
+  runs there. What was checked is what they call: with the server's key, `/api/public/assimilis/v1/models` lists
+  `auto` and every model of every type (text, code, image, video, audio), and requests for a picture model, the
+  audio model and `auto` are answered (`tests/browser_model_pickers_e2e.mjs`). The three pickers themselves are VPS
+  step 102, for whoever is at the live server.
 
 ### 5.2 Decisions waiting on the owner: ask Shakir, don't guess
 * **Away mode:** agents answering while every page is closed need a hub grant that the owner creates.
@@ -455,6 +460,58 @@ build, render, decode, and check the output frames, as Carmic's own `render-out/
 A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
+
+**2026-11-22, branch `claude/model-pickers-b24394` (owner order item 1, second slice, on top of the routing slice;
+cache version `0.50.32`):** every picker shows and runs the full shared list, grouped by type, through Assimilis.
+* **What was missing was audio.** The shared list's audio rows were provider names (`tts-1`, `whisper`) that nothing
+  here could run. This server's speech engine is now an audio model in `/api/models/all`: `speech:local` when
+  `ASSIMILIS_LOCAL_TTS_URL` is set (named with the engine's model, "Local speech (chatterbox)"), else `speech:edge`
+  when the `edge-tts` package is installed; with neither, the list is as it was. Any agent runs it through
+  Assimilis (`/api/world/models/complete`, `/api/public/assimilis/v1/chat/completions`, Open Higgsfield's own
+  `/assimilis/run`): it says the words, keeps the MP3 in `<state>/assimilis-speech/`, and answers with a link the
+  World, Bot HQ's page and the studio card play. OpenCode gets it as its "Assimilis · Audio and voice" block.
+* **Routing:** the Audio task now has a model that runs. On Auto, "Read this aloud: ..." is said without the
+  instruction; a speech model picked by name says everything it is given, and is only ever handed the person's own
+  words (never the wired context or a swarm prompt).
+* **Pickers put on the shared list:** a TPU's "Model for the AI it feeds" was a box to type a model name into and is
+  now the same picker as everywhere else; the OpenCode card's picker has Auto (`assimilis-text/auto`); the studio
+  card's row for a speech model says what it does, and its tile plays the answer.
+* **Every picker, as checked in a browser here** (265 models on the scratch server: 4 text, 1 code, 101 image, 158
+  video, 1 audio; all five types, none greyed): the chat bar, an AI Brain (the Canvas AI Brain is the same picker),
+  a TPU, the Bot HQ card, Bot HQ's own page, the OpenCode card, the routing panel's rows (each limited to the types
+  that fit its task), and the studio card (its own kind first, then text, code and audio "via Assimilis").
+* **Left as they are, on purpose:** the Main Object's "How it runs" list when hiring an agent (it is about who pays:
+  the server's key or a signed-in plan, and it leaves the Claude plan out; the hired agent is an AI Brain with the
+  full picker); Settings' default model (it has to be a chat model); the ERP, HRMS, projects, Chatwoot, Superset,
+  Open SEO and book-to-skill pages have no model picker.
+* **Ran on Darnell's Mac:** `tests/test_model_pickers.py`, new, 16 tests (the engine listed or not, said words
+  kept as an MP3, Auto leaving the instruction out, an engine that is off naming itself, the pickers' source).
+  The World suites with the catalog, provider, ComfyUI, Bot HQ, local speech, router, picker and colour tests: 867
+  passed, 3 skipped, 2 failed (the two colour tests, as on `main`). In Playwright's headless Chromium, the new
+  `tests/browser_model_pickers_e2e.mjs`, 25 checks through a real `server.py`, the stand-in ComfyUI and a stand-in
+  speech engine: every picker above opened and counted; the speech model run from the studio card, from an AI Brain
+  (by name and on Auto) and from Bot HQ's page, each reply's player fetched (200, `audio/mpeg`); a TPU's pick
+  reaching `/api/chat/start`; the list and three runs through `/api/public/assimilis/v1` with the server's key,
+  and 401 without it. It counts page errors, console errors and every 4xx and 5xx: none from this change (eight
+  set aside by name: the seven of the routing test, and OpenCode not running). Also run on this code: the routing
+  test 33 checks, the ComfyUI studio test 57, the Bot HQ page test 54, navbar 16, expand 20, wiring 12, comms auto
+  17, memory 15.
+* **Only the live server can show these** (section 5.1; nothing here runs them): Open Higgsfield's own app, whose
+  picker is patched at install time (`patch-shared-models.py`) and reads `/models` from Assimilis; OpenCode's own
+  picker, fed by the `assimilis-*` provider blocks after key sharing; Open Design, which is pointed at
+  `/api/public/assimilis/v1`. What was checked here is the server side they call: with the server's key,
+  `/api/public/assimilis/v1/models` gives `auto` and every model of every type, and a text-typed request for the
+  audio model or for `auto` is answered. **Not run:** a text model answering; a real Chatterbox, Qwen3-TTS or Edge
+  voice (the stand-in engine answers 604 bytes that are not sound, so nothing was listened to); a real ComfyUI or
+  GPU; Safari, Firefox, a phone; anything on the VPS. **`assimilis-webui.service` needs a restart** (VPS step 102).
+* **Found, not fixed:**
+  * A picture or video model picked by name in an AI Brain is still handed the whole prompt, wired context and
+    instructions included (#114 noted the same for Bot HQ's swarm prompt). Only Auto, and speech, send the person's
+    words alone.
+  * Spoken answers are kept in `<state>/assimilis-speech/` and never removed. So are ComfyUI's results.
+  * `/api/media` serves files under the engine's home, `/tmp` and the workspace. If the state folder is outside all
+    three on the server, a spoken answer (and a ComfyUI result) would be kept but not served; `MEDIA_ALLOWED_ROOTS`
+    adds a folder. On the scratch server the state folder is the engine's home, so this was not seen.
 
 **2026-11-22, branch `claude/model-routing-b24394` (owner order item 1, first slice; plan section 4, item 4; cache
 version `0.50.31`):** Assimilis picks a model by the kind of task, and the owner can override the choice.
@@ -748,7 +805,8 @@ Found in this slice (the first two were fixed on 2026-11-22: the entry at the to
   `assimilis-webui.service` for #114 (Python changed); #115 and #116 only need the pull. Say whether the Carmic navbar
   tab stays.
 * The decisions in 5.2 (away mode, splitting the World file, B6) and the B5 scope question in 5.4: not guessed.
-* 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it.
+* 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it
+  (VPS step 102 says what to look for in each, after the restart and a fresh key sharing for OpenCode).
 * VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
 * VPS step 100 for Carmic's editor: restart for the long-export route, then try a 1080p export in Chrome or Edge.
 * Routing by task (VPS step 101): restart `assimilis-webui.service`, then send the four messages in step 2 on the live
