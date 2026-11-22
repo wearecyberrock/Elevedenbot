@@ -447,9 +447,9 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
-**2026-11-22, Carmic's editor: the first-load lease and the save deadline** (pull request #115, branch
-`darnell/carmic-lease-save`; cache version 0.50.29; not on `main` until it is merged). The two faults found by the
-limits and output slice:
+**On `main` since 2026-11-22: #115, Carmic's editor: the first-load lease and the save deadline** (`db9400075`,
+cache version 0.50.29; Darnell said yes to pushes in the working session). The two faults found by the limits and
+output slice:
 * **"Editor lease revoked" on a first load.** Reproduced on demand by holding two calls: when the server's copy of
   the tab's canvas arrived while the first Carmic object's session was still being named, the kept object's editor
   started, then the dropped object's `carmicInit` woke up and took the lease. `carmicInit` now looks again after its
@@ -478,6 +478,13 @@ limits and output slice:
 * **Not run:** a real slow connection or a real 18-second freeze (the deadline was tripped by holding the save call
   and by a clock moved by hand), Edge, the sandboxed server render, anything on the VPS. No Python changed, so the
   server needs no restart for this: it only has to pull.
+* **Run again by a second session before the push,** on the pull request's code as it went to `main`, on Darnell's
+  Mac: the World suites 853 passed, 3 skipped and 2 failed (the two colour tests; two more test files were in this
+  run than in the one above); Carmic's node tests 25 passed and 2 skipped, its Python tests 4 passed. In Playwright's
+  headless Chromium, on a new server with new state and workspace folders: the editor test 91 checks, the clips test
+  46, navbar 16, expand 20, wiring 12, comms auto 17 and memory 15. The editor rebuilt from `build/` came out byte
+  for byte as shipped and all 57 hashes in `BUILD-SHA256.json` match. Not run in that check: the ComfyUI and note
+  media browser tests, Google Chrome, a ten-minute export, anything on the VPS.
 
 **On `main` since 2026-11-22: #114 (`9a81d5290`, cache version `0.50.28`; Darnell said yes to the push):**
 Bot HQ's own page shows what a studio model made. A bot set to a `comfyui:`, `higgsfield:` or `ogai:` model got the
@@ -642,7 +649,9 @@ Found in this slice (the first two were fixed on 2026-11-22: the entry at the to
   files). It now lists what is shipped; the notice files were not touched.
 
 ### Waiting on Shakir
-* Restart `assimilis-webui.service` for #105 to #113, then steps 95 to 100. Say whether the Carmic navbar tab stays.
+* #105 to #113 are pulled and restarted (Shakir's order of 2026-11-22). Still to do on the server: restart
+  `assimilis-webui.service` for #114 (Python changed); #115 only needs the pull. Say whether the Carmic navbar tab
+  stays.
 * The decisions in 5.2 (away mode, splitting the World file, B6) and the B5 scope question in 5.4: not guessed.
 * 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it.
 * VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
