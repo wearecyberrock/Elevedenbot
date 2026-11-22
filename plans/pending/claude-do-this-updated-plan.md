@@ -447,7 +447,7 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
-**2026-11-22, branch `darnell/bothq-transcript-scroll` (pull request 116, not on `main` yet; cache
+**2026-11-22, branch `darnell/bothq-transcript-scroll` (pull request 116, on `main` since 2026-11-22 at `8f0ec31ab`, a fast-forward; cache
 version `0.50.30`, after #115 took `0.50.29`):** Bot HQ's own page has a transcript that scrolls, with the original's text
 styles. The page now writes the markup the copied stylesheet is written for (`Transcript.tsx`, `ActivityLine.tsx`):
 `transcript-wrap`, `transcript`, `transcript__col`, `group`, `bubble-wrap`, `divider`, `system-event`, `steps`,
@@ -531,8 +531,8 @@ so no playback was seen), a Higgsfield or Open Generative AI model, the other br
 needs a restart** for the alt-text change. Found, not fixed:
 * ~~Bot HQ's transcript is not a scrolling box: the page writes `messages`, `messages__inner` and `markdown`, and the
   stylesheet copied from the original names them `transcript-wrap`, `transcript`, `transcript__col` and `md`. A long
-  conversation pushes the message box off the page, and replies get none of the original's text styles.~~ (done on
-  branch `darnell/bothq-transcript-scroll`, see above).
+  conversation pushes the message box off the page, and replies get none of the original's text styles.~~ (done, on
+  `main` with pull request 116, see above).
 * A Bot HQ bot hands a studio model its whole swarm prompt (`[All Agents in One · Bot HQ Swarm ...] You are ...
   Goal: ...`), not only what was asked for. A picture model draws from all of it.
 
@@ -681,8 +681,8 @@ Found in this slice (the first two were fixed on 2026-11-22: the entry at the to
 
 ### Waiting on Shakir
 * #105 to #113 are pulled and restarted (Shakir's order of 2026-11-22). Still to do on the server: restart
-  `assimilis-webui.service` for #114 (Python changed); #115 only needs the pull. Say whether the Carmic navbar tab
-  stays.
+  `assimilis-webui.service` for #114 (Python changed); #115 and #116 only need the pull. Say whether the Carmic navbar
+  tab stays.
 * The decisions in 5.2 (away mode, splitting the World file, B6) and the B5 scope question in 5.4: not guessed.
 * 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it.
 * VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
