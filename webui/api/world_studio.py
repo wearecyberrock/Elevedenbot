@@ -27,6 +27,12 @@ only serves files under the agent's own folders.
   video models that its own MuAPI client runs (api/open_generative_ai), with the owner's MuAPI key from the server's
   MUAPI_API_KEY setting. status lists them as ogai; ogai_catalog gives the models with the settings each one offers.
 
+* With a ComfyUI set on the server (COMFYUI_BASE_URL: the owner's GPU box), a run can name one of its workflows
+  ({model: "comfyui:<id>", aspect, duration?, seed?, image?, settings?}): Flux, Wan and LTX-Video, run locally
+  through api/comfyui. An image-to-video model takes a start picture as {image: a data: URL} or {image_run: the id of
+  an earlier picture in the gallery}. status lists them as comfyui; {op: "comfyui"} checks each one against the
+  nodes and model files that ComfyUI has. Canceling one of these runs stops it on ComfyUI too.
+
 Open Higgsfield (wide-trace/open-higgsfield) has no licence file. Its source is copied whole into
 components/open-higgsfield/, and its catalog, settings parser and labels run here and in the card (NOTICE.md). The
 rest of this file is our own code.
@@ -34,6 +40,8 @@ rest of this file is our own code.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import re
@@ -41,8 +49,9 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
+from api import comfyui as comfy
 from api import open_generative_ai as ogai
 from api import open_higgsfield as ohf
 
@@ -133,7 +142,7 @@ def status() -> dict:
         images, videos = _tools()
     except Exception as e:  # the agent runtime isn't importable here
         return {"image": False, "video": False, "why": f"The agent's tools aren't available on this server ({type(e).__name__})",
-                "ogai": ogai_status(), "gui": _own_app()}
+                "ogai": ogai_status(), "gui": _own_app(), **_comfy_status()}
     out = {"image": False, "video": False, "why": ""}
     try:
         out["image"] = bool(images.check_image_generation_requirements())
@@ -159,7 +168,89 @@ def status() -> dict:
     }
     out["ogai"] = ogai_status()
     out["gui"] = _own_app()
+    out.update(_comfy_status())
     return out
+
+
+def _comfy_status() -> dict:
+    """ComfyUI on the owner's GPU box, when one is set. Nothing at all when none is: the status is as it was."""
+    return {"comfyui": comfy.status()} if comfy.configured() else {}
+
+
+def _comfy_image(body: dict, label: str) -> bytes:
+    """The start picture of an image-to-video run: sent with it, or an earlier picture in the gallery."""
+    raw = body.get("image")
+    if isinstance(raw, str) and raw.strip():
+        m = re.match(r"^data:image/(?:png|jpeg|webp);base64,", raw)
+        if not m:
+            raise StudioError("Send the start picture as a PNG, JPEG or WebP data: URL")
+        try:
+            data = base64.b64decode(raw[m.end():], validate=True)
+        except (binascii.Error, ValueError):
+            raise StudioError("The start picture isn't readable") from None
+        return data
+    run_id = str(body.get("image_run") or "").strip()
+    if not run_id:
+        raise StudioError(f"{label} starts from a picture. Send one with the prompt.")
+    run = next((r for r in _read_gallery() if r.get("id") == run_id and r.get("kind") == "image"), None)
+    if not run:
+        raise StudioError("That picture isn't in the gallery")
+    url = str(run.get("url") or "")
+    if not url.startswith("api/media?path="):
+        raise StudioError("That picture isn't kept on this server. Send the picture itself.")
+    path = Path(unquote(url[len("api/media?path="):]))
+    try:
+        if path.suffix.lower().lstrip(".") not in comfy.IMAGE_EXT or path.stat().st_size > comfy.MAX_INPUT_IMAGE:
+            raise StudioError("That picture can't be used as a start picture (PNG, JPEG or WebP, up to 25 MB)")
+        return path.read_bytes()
+    except OSError:
+        raise StudioError("That picture's file is gone from this server") from None
+
+
+def _comfy_pick(body: dict, kind: str):
+    """A ComfyUI workflow a run names, or None for any other model."""
+    if not str(body.get("model") or "").startswith(comfy.PREFIX):
+        return None
+    if not comfy.configured():
+        raise StudioError("No ComfyUI is set on this server (COMFYUI_BASE_URL)")
+    try:
+        model = comfy.get_model(body["model"])
+        if model["kind"] != kind:
+            raise StudioError(f"{comfy.label_of(model)} makes {model['kind']}s")
+        aspect = comfy.size_for(model, body.get("aspect") or (body.get("settings") or {}).get("aspect_ratio"))[0]
+        options = comfy.clean_options(model, body.get("settings"))
+    except comfy.ComfyError as e:
+        raise StudioError(str(e)) from None
+    return model, aspect, options
+
+
+def _comfy_call(kind: str, pick, prompt: str, body: dict):
+    model, aspect, options = pick
+    label = comfy.label_of(model)
+    image = _comfy_image(body, label) if comfy.needs_image(model) else None
+    seed = body.get("seed")
+    if not (isinstance(seed, (int, float)) and not isinstance(seed, bool) and 0 <= int(seed) < 2 ** 53):
+        seed = int.from_bytes(os.urandom(6), "big")    # chosen here, so the gallery can say which seed made it
+    seed = int(seed)
+    duration = body.get("duration", (body.get("settings") or {}).get("duration"))
+    duration = duration if isinstance(duration, (int, float)) and not isinstance(duration, bool) and 0 < duration <= 60 else None
+    negative = body.get("negative")
+    negative = str(negative)[:MAX_PROMPT] if isinstance(negative, str) else None
+    stop = threading.Event()
+
+    def go():
+        try:
+            return comfy.generate(model["id"], prompt, aspect=aspect, seed=seed, duration=duration, negative=negative,
+                                  image=image, options=options, stop=stop)
+        except comfy.ComfyError as e:
+            return {"success": False, "error": str(e)}
+
+    go.stop = stop.set                                 # cancel() calls this: the run is stopped on ComfyUI too
+    extra = {"aspect": aspect, "comfyui": model["id"], "label": f"{label} · ComfyUI", "settings": options, "seed": seed}
+    if kind == "video":
+        frames = comfy.frames_for(model, duration)
+        extra.update({"resolution": "", "duration": round((frames - 1) / model["frames"]["fps"], 2)})
+    return go, prompt, extra
 
 
 def ogai_status() -> dict:
@@ -278,6 +369,9 @@ def _run(kind: str, fn, prompt: str, extra: dict, wait: float = 0) -> dict:
 
 def _image_call(body: dict):
     prompt = _clean_prompt(body.get("prompt"))
+    comfy_pick = _comfy_pick(body, "image")
+    if comfy_pick:
+        return _comfy_call("image", comfy_pick, prompt, body)
     ogai_pick = _ogai_pick(body, "image")
     if ogai_pick:
         return _ogai_call("image", ogai_pick[0], prompt, ogai_pick[1])
@@ -309,6 +403,9 @@ def make_image(body: dict) -> dict:
 
 def _video_call(body: dict):
     prompt = _clean_prompt(body.get("prompt"))
+    comfy_pick = _comfy_pick(body, "video")
+    if comfy_pick:
+        return _comfy_call("video", comfy_pick, prompt, body)
     ogai_pick = _ogai_pick(body, "video")
     if ogai_pick:
         return _ogai_call("video", ogai_pick[0], prompt, ogai_pick[1])
@@ -423,6 +520,11 @@ def start(body: dict) -> dict:
     )
     if is_assimilis_text:
         kind = "text"
+    elif raw_model.startswith(comfy.PREFIX):
+        try:
+            kind = comfy.get_model(raw_model)["kind"]
+        except comfy.ComfyError as e:
+            raise StudioError(str(e)) from None
     elif raw_model.startswith(ogai.PREFIX):
         try:
             kind = ogai.get_model(raw_model)[0]
@@ -450,7 +552,7 @@ def start(body: dict) -> dict:
             b["seed"] = int.from_bytes(os.urandom(4), "big") % (2 ** 31)   # a different picture each
         fn, prompt, extra = (_text_call if kind == "text" else (_image_call if kind == "image" else _video_call))(b)
         job = {"id": "job-" + uuid.uuid4().hex[:12], "kind": kind, "prompt": prompt, "status": "queued",
-               "started": time.time(), "extra": extra}
+               "started": time.time(), "extra": extra, "stop": getattr(fn, "stop", None)}
         with _lock:
             _jobs[job["id"]] = job
             for old in [k for k, v in _jobs.items() if v["status"] not in ("queued", "running")
@@ -477,6 +579,8 @@ def cancel(job_id) -> dict:
             return {"ok": True, "job": _job_view(j)}
         j["status"] = "canceled"
         view = _job_view(j)
+    if j.get("stop"):
+        j["stop"]()                                    # a ComfyUI run is stopped on the GPU box, not only here
     _record({"id": "run-" + uuid.uuid4().hex[:12], "kind": j["kind"], "prompt": j["prompt"], "url": "",
              "status": "canceled", "error": "Canceled before it finished", "at": int(time.time()), **j["extra"]})
     return {"ok": True, "job": view}
@@ -542,6 +646,8 @@ def handle(body) -> tuple[dict, int]:
             return cancel(body.get("id")), 200
         if op == "favorite":
             return favorite(body.get("ids"), bool(body.get("on"))), 200
+        if op == "comfyui":
+            return comfy.status(deep=True), 200
         if op == "ogai_catalog":
             try:
                 return {"source": ogai.SOURCE, **ogai.catalog()}, 200

@@ -16,7 +16,7 @@ Security:
 Routing:
 * Any model in GET /api/models/all is accepted by its canonical ID (e.g. "@antigravity:claude-sonnet-4-6",
   "@openai-codex:gpt-5.3-codex", "assimilis:anthropic:claude-sonnet-4-6", "higgsfield:flux-2",
-  "ogai:kling-3", "opencode:deepseek:deepseek-coder", or a typed OpenCode prefix like
+  "ogai:kling-3", "comfyui:flux-dev", "opencode:deepseek:deepseek-coder", or a typed OpenCode prefix like
   "assimilis-code/@openai-codex:gpt-5.3-codex").
 * Studio image/video models run via api.world_studio (make_image / make_video) and return Markdown media.
 * OpenCode-only models run via api.opencode_proxy when OpenCode is running on loopback.
@@ -127,7 +127,7 @@ def canonical_model_id(entry: dict) -> str:
         return str(runs["hermes"])
     if runs.get("studio"):
         sid = str(runs["studio"])
-        return sid if sid.startswith("ogai:") else f"higgsfield:{sid}"
+        return sid if sid.startswith(("ogai:", "comfyui:")) else f"higgsfield:{sid}"
     if runs.get("opencode"):
         return f"opencode:{runs['opencode']}"
     return str(entry.get("key") or entry.get("label") or "default")
@@ -185,6 +185,15 @@ def resolve_target(model_id: str) -> dict:
         try:
             from api import open_generative_ai as ogai
             kind = ogai.get_model(clean)[0]
+        except Exception:
+            pass
+        return {"kind": "studio", "studio_model": clean, "type": kind, "label": clean}
+
+    if clean.startswith("comfyui:"):                    # a workflow on the owner's ComfyUI (api/comfyui)
+        kind = "image"
+        try:
+            from api import comfyui
+            kind = comfyui.get_model(clean)["kind"]
         except Exception:
             pass
         return {"kind": "studio", "studio_model": clean, "type": kind, "label": clean}

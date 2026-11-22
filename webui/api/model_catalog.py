@@ -6,11 +6,12 @@ The catalogue merges the models of every agent Assimilis has:
   * Assimilis (the Hermes engine): every provider it has set up (/api/models).
   * OpenCode: the providers connected in OpenCode (its /config/providers), when OpenCode runs on this server.
   * Open Higgsfield and Open Generative AI: the image and video models of the studio.
+  * ComfyUI on the owner's GPU box, when COMFYUI_BASE_URL is set: its workflows (Flux, Wan, LTX-Video), run locally.
 Each model says its type (text, code, image, video, audio, embedding), which agents made it available, and how each
 kind of agent runs it ("runs"):
   hermes:   the id /api/chat/start and /api/session/new take ("@provider:model"): AI Brains, chats, Bot HQ bots, the Core
   opencode: OpenCode's "provider/model": the OpenCode object
-  studio:   the studio's id (an Open Higgsfield id, or "ogai:<id>"): the Higgsfield studio
+  studio:   the studio's id (an Open Higgsfield id, "ogai:<id>" or "comfyui:<id>"): the Higgsfield studio
 A text model of OpenCode runs in Assimilis when Assimilis has that provider; an Assimilis model runs in OpenCode once
 the key is shared with it (server to server, /api/opencode/share-keys). No key ever reaches the browser.
 
@@ -205,6 +206,21 @@ def build() -> dict:
         sources["ogai"] = {"ok": bool(ogai), "count": len(ogai)}
     except Exception as e:
         sources["higgsfield"] = {"ok": False, "count": 0, "error": type(e).__name__}
+
+    try:
+        from api import comfyui
+        if comfyui.configured():                       # with no ComfyUI set, the list is exactly as it was
+            up = comfyui.reachable()
+            rows = comfyui.models()
+            for m in rows:
+                add(("studio", m["id"]), {"key": m["id"], "label": m["label"], "type": m["type"],
+                                          "provider": "ComfyUI", "sources": ["ComfyUI"],
+                                          "runs": {"studio": m["id"], "assimilis": m["id"],
+                                                   "opencode": f"assimilis-{m['type']}/{m['id']}"},
+                                          "here": up["ok"], "local": True, "needs_image": m["needs_image"]})
+            sources["comfyui"] = {"ok": up["ok"], "count": len(rows), **({} if up["ok"] else {"error": up["why"][:200]})}
+    except Exception as e:
+        sources["comfyui"] = {"ok": False, "count": 0, "error": type(e).__name__}
 
     # One name per provider: "ALIBABA" and "BLACKFOREST_LABS" join "Alibaba" and "Black Forest Labs".
     names: dict[str, str] = {}

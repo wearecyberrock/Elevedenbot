@@ -1,0 +1,197 @@
+{
+  "id": "flux-schnell",
+  "label": "Flux.1 schnell",
+  "kind": "image",
+  "tested": false,
+  "tested_note": "Not run on a real ComfyUI. The graph is ComfyUI's own template and each node's inputs were checked against ComfyUI's source; the model files, the GPU and the result were not.",
+  "source": {
+    "repo": "Comfy-Org/workflow_templates",
+    "commit": "8a2f1faedeeffde46b7be8e80767294223420b09",
+    "nodes_checked_against": "Comfy-Org/ComfyUI@4bff04177c25cf1f1448ee0e1209f175059a9b35",
+    "template": "flux_schnell"
+  },
+  "about": "Text to image in 4 steps. One FP8 checkpoint file holds the model, the text encoders and the VAE.",
+  "files": {
+    "checkpoint": [
+      "30",
+      "ckpt_name"
+    ]
+  },
+  "inputs": {
+    "prompt": [
+      [
+        "6",
+        "text"
+      ]
+    ],
+    "seed": [
+      [
+        "31",
+        "seed"
+      ]
+    ],
+    "width": [
+      [
+        "27",
+        "width"
+      ]
+    ],
+    "height": [
+      [
+        "27",
+        "height"
+      ]
+    ],
+    "filename_prefix": [
+      [
+        "9",
+        "filename_prefix"
+      ]
+    ]
+  },
+  "sizes": {
+    "1:1": [
+      1024,
+      1024
+    ],
+    "16:9": [
+      1344,
+      768
+    ],
+    "9:16": [
+      768,
+      1344
+    ],
+    "4:3": [
+      1152,
+      896
+    ],
+    "3:4": [
+      896,
+      1152
+    ],
+    "4:5": [
+      896,
+      1120
+    ],
+    "3:2": [
+      1216,
+      832
+    ],
+    "2:3": [
+      832,
+      1216
+    ],
+    "21:9": [
+      1536,
+      640
+    ]
+  },
+  "workflow": {
+    "30": {
+      "class_type": "CheckpointLoaderSimple",
+      "inputs": {
+        "ckpt_name": "flux1-schnell-fp8.safetensors"
+      },
+      "_meta": {
+        "title": "Load Checkpoint"
+      }
+    },
+    "6": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "",
+        "clip": [
+          "30",
+          1
+        ]
+      },
+      "_meta": {
+        "title": "Prompt"
+      }
+    },
+    "33": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "",
+        "clip": [
+          "30",
+          1
+        ]
+      },
+      "_meta": {
+        "title": "Negative (empty)"
+      }
+    },
+    "27": {
+      "class_type": "EmptySD3LatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      },
+      "_meta": {
+        "title": "EmptySD3LatentImage"
+      }
+    },
+    "31": {
+      "class_type": "KSampler",
+      "inputs": {
+        "seed": 0,
+        "steps": 4,
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1,
+        "model": [
+          "30",
+          0
+        ],
+        "positive": [
+          "6",
+          0
+        ],
+        "negative": [
+          "33",
+          0
+        ],
+        "latent_image": [
+          "27",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "KSampler"
+      }
+    },
+    "8": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "31",
+          0
+        ],
+        "vae": [
+          "30",
+          2
+        ]
+      },
+      "_meta": {
+        "title": "VAEDecode"
+      }
+    },
+    "9": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "filename_prefix": "Assimilis",
+        "images": [
+          "8",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "SaveImage"
+      }
+    }
+  }
+}
