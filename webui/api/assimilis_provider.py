@@ -22,6 +22,9 @@ Routing:
 * OpenCode-only models run via api.opencode_proxy when OpenCode is running on loopback.
 * All Assimilis / Hermes models (including subscription/OAuth/ACP providers like Antigravity and Codex)
   run per-request through the Hermes Gateway (when enabled) or the in-process AIAgent runtime bundle.
+* "auto" (or "auto:<task>", or a typed prefix like "assimilis-text/auto") is not a model: api.model_router picks the
+  model for the task of the request (coding, vision, video, audio, fast, reasoning), or the owner's own choice for
+  that task. The answer says which model ran ("assimilis_routed").
 """
 from __future__ import annotations
 
@@ -138,8 +141,11 @@ def list_openai_models(force: bool = False) -> dict:
     from api import model_catalog
     cat = model_catalog.catalog(force=force)
     now = int(time.time())
-    data = []
-    seen = set()
+    # "auto" first: not a model, the choice api.model_router makes for the task of each request.
+    data = [{"id": "auto", "object": "model", "created": now, "owned_by": "Assimilis", "assimilis_type": "text",
+             "assimilis_label": "Auto (Assimilis picks by task)", "assimilis_provider": "Assimilis",
+             "assimilis_sources": ["Assimilis"], "assimilis_runs": {"assimilis": "auto"}}]
+    seen = {"auto"}
     for m in cat.get("models") or []:
         mid = canonical_model_id(m)
         if not mid or mid in seen:
@@ -164,11 +170,34 @@ def _strip_provider_prefix(model_id: str) -> str:
     return _TYPED_PREFIX_RE.sub("", raw, count=1)
 
 
-def resolve_target(model_id: str) -> dict:
-    """Decide how Assimilis executes a requested model ID: hermes, studio, or opencode."""
+def _has_image(messages) -> bool:
+    """Whether the last user message of an OpenAI request carries a picture."""
+    for msg in reversed(messages or []):
+        if isinstance(msg, dict) and str(msg.get("role") or "user").lower() == "user":
+            content = msg.get("content")
+            return isinstance(content, list) and any(
+                isinstance(part, dict) and part.get("type") in ("image_url", "input_image", "image")
+                for part in content)
+    return False
+
+
+def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> dict:
+    """Decide how Assimilis executes a requested model ID: hermes, studio, or opencode.
+
+    "auto" asks api.model_router for the model that fits the request; the target then carries "routed"."""
     clean = _strip_provider_prefix(model_id)
     if not clean or clean in ("default", "assimilis-default", "assimilis-hermes"):
         return {"kind": "hermes", "model": "", "type": "text", "label": "Assimilis default"}
+
+    from api import model_router
+    if model_router.is_auto(clean):
+        routed = model_router.route(clean, prompt, has_image=has_image)
+        if not routed["model"]:
+            return {"kind": "hermes", "model": "", "type": "text", "label": routed["label"], "routed": routed}
+        target = {**resolve_target(routed["model"]), "routed": routed}
+        if target["kind"] == "studio" and routed["type"] in ("image", "video"):
+            target["type"] = routed["type"]             # the shared list's own word for what the model makes
+        return target
 
     if clean.startswith("higgsfield:"):
         sid = clean[len("higgsfield:"):]
@@ -497,17 +526,22 @@ def _run_hermes_inprocess(model_ref: str, messages: list[dict], system_prompt: s
 
 def complete_text(model_id: str, messages: list[dict], system_prompt: str = "") -> dict:
     """Run any model from GET /api/models/all and return {text, model, ...}."""
-    target = resolve_target(model_id)
     sys_msg, _, user_msg = _split_messages(messages, system_prompt=system_prompt)
+    target = resolve_target(model_id, prompt=user_msg, has_image=_has_image(messages))
     if target["kind"] == "studio":
-        return _run_studio(target["studio_model"], target["type"], user_msg)
-    if target["kind"] == "opencode":
-        return _run_opencode(target["opencode_ref"], user_msg, system_prompt=sys_msg)
-    return _run_hermes_inprocess(target["model"], messages, system_prompt=system_prompt)
+        res = _run_studio(target["studio_model"], target["type"], user_msg)
+    elif target["kind"] == "opencode":
+        res = _run_opencode(target["opencode_ref"], user_msg, system_prompt=sys_msg)
+    else:
+        res = _run_hermes_inprocess(target["model"], messages, system_prompt=system_prompt)
+    if target.get("routed"):                # "auto": say which model answered, and for which task
+        res["routed"] = target["routed"]
+    return res
 
 
-def _openai_completion_payload(model_id: str, text: str) -> dict:
+def _openai_completion_payload(model_id: str, text: str, routed: dict | None = None) -> dict:
     return {
+        **({"assimilis_routed": routed} if routed else {}),
         "id": "chatcmpl-" + uuid.uuid4().hex[:20],
         "object": "chat.completion",
         "created": int(time.time()),
@@ -589,7 +623,8 @@ def handle_http(method: str, subpath: str, handler, body: dict | None = None, sp
             text = str(res.get("text") or "")
             if stream:
                 return _send_sse_completion(handler, model_id or res.get("model") or "default", text)
-            return _send_json(handler, 200, _openai_completion_payload(model_id or res.get("model") or "default", text))
+            return _send_json(handler, 200, _openai_completion_payload(model_id or res.get("model") or "default", text,
+                                                                       res.get("routed")))
         if method == "POST" and clean == "/audio/speech":
             # OpenAI's speech request, answered by this server's own engine (api/world_speech_api.py makes the sound).
             from api import local_tts, world_speech_api

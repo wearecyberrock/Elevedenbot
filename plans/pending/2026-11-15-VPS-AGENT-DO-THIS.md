@@ -1940,3 +1940,48 @@ built editor is in `webui/static/carmic/`.
      it. It was there before this work; it is written up in the plan's progress log as a follow-up.
    * Not run on the VPS. Run `BASE=<the web service> node tests/browser_carmic_editor_e2e.mjs` there (needs
      Playwright and a Chromium that encodes H.264) and report what it prints.
+
+## 101. A model by task: "Auto" in the pickers, and the owner's own choice (added 2026-11-22)
+Branch `claude/model-routing-b24394`, from `main`. Python and static files changed, so restart
+`assimilis-webui.service`. The World's cache is now `0.50.31`. Nothing to install and no new setting.
+
+1. Pull, restart, then `cd webui && ./scripts/test.sh tests/test_model_router.py tests/test_model_catalog.py
+   tests/test_assimilis_provider.py -q` (57 tests).
+2. In the World, open an AI Brain or a conversation and click its model button. Above the list there is now **Auto**
+   ("Assimilis picks the model for each task"). Pick it and send:
+   * "Write a Python script that renames every file in a folder": the reply starts with a line such as
+     `Auto · Coding · GPT-5.3 Codex`;
+   * "Make a picture of a red fox in the snow": `Auto · Image · <a picture model>`, and the picture;
+   * "tl;dr of this in one line": `Auto · Fast · <a small model>`;
+   * "Think step by step about the trade-offs of these two plans": `Auto · Reasoning · <a reasoning model>`.
+   Hover the line to read why that task and that model.
+3. At the foot of the model menu, **Routing by task** opens the table: eight tasks (everything else, coding,
+   reasoning, fast, vision, image, video, audio), each with the model Assimilis picks and why. Choose a model in a row
+   to override it; "Automatic" hands it back. **Use Auto in every chat with no model picked** turns Auto on for
+   every AI Brain, conversation and Bot HQ bot that has no model of its own (off until you tick it).
+4. The choices are in `<state>/model-routing.json` (mode 0600), so they are there after a restart. Check it:
+   choose a model for Reasoning, restart `assimilis-webui.service`, open the table again.
+5. The pairing in the plan's section 4, item 4 (a steady tool caller with a local DeepSeek worker) is two rows:
+   set **Everything else** to the tool caller (Claude Sonnet, GPT-5, Qwen-Coder) and **Reasoning** to the local
+   DeepSeek. The local model has to be in the model list first (Settings, Providers: a custom provider with the
+   Ollama or LM Studio address).
+6. The other agents: `auto` is the first model of `/api/public/assimilis/v1/models`, and of OpenCode's
+   "Assimilis · Text" block once the OpenCode card's key sharing has run again (`POST /api/opencode/share-keys`).
+   A request for `auto` (or `auto:coding`, `auto:fast`, …) is answered by the model for its task, and the answer
+   carries `assimilis_routed` with the task and the model. Bot HQ's own page has Auto in each bot's model list.
+7. To know:
+   * Which task a message is comes from the words in it (the patterns are at the top of
+     `webui/api/model_router.py`), not from a model. A message it cannot place is "everything else" and gets the
+     model set in Settings.
+   * The automatic pick uses each model's type in the shared list, its maker's name for it (a code model, the small
+     tier, the reasoning tier) and whether a studio model runs on this server. **No price and no speed is used or
+     shown**: there is no data for either that can be trusted. "Fast" is the maker's small tier by name.
+   * **Audio** has no model that runs yet, so an audio task is answered by the model set in Settings and the table
+     says so. The speech engine joins the list in the next slice.
+   * A chat that was on Auto and is put back to "Default model" keeps the model of its last turn until a model is
+     picked: `/api/chat/start` uses the session's own model when none is sent. That was so before this change for
+     any picked model; it is written up in the plan's progress log.
+   * Until the restart the page is new and the server is old: Auto is offered, and a chat on Auto is answered by
+     the model set in Settings (the page asks `/api/models/route`, gets 404 and falls back).
+   * Not run on the VPS, and no text model answered in the test here (this Mac has no engine and no key): the test
+     read which model the server gave each turn. On the server, do step 2 and say what each reply's first line reads.

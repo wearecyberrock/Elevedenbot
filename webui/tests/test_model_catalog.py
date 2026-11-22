@@ -109,7 +109,9 @@ def test_every_picker_uses_the_shared_list():
     # Every model is selectable across agents (not disabled/greyed out) via Assimilis.
     assert "disabled: false" in JS
     assert "<option disabled>" not in BOTHQ
-    assert "else if (aiObj.modelOverride) startBody.model = aiObj.modelOverride;" in JS   # a Brain's pick is used
+    # A Brain's pick is used: it goes through routeModel (a named model comes back as it is; "Auto" is routed).
+    assert "const route = await routeModel(tpuModel || aiObj.modelOverride, userText, attachments);" in JS
+    assert "if (pickedModel) startBody.model = pickedModel;" in JS
     # Picking an Assimilis model in OpenCode shares that key with OpenCode first (server to server).
     assert "!connected.has(v) ? API.ocShareKeys(obj.id) : Promise.resolve()" in JS
 

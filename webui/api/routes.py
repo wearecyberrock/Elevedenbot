@@ -17333,6 +17333,12 @@ def handle_get(handler, parsed) -> bool:
         force = parse_qs(parsed.query or "").get("refresh", [""])[0] == "1"
         return j(handler, model_catalog.catalog(force=force))
 
+    if parsed.path == "/api/models/routing":
+        # Which model each kind of task goes to: the automatic pick and the owner's own choice (api/model_router.py).
+        from api import model_router
+
+        return j(handler, model_router.table())
+
     if parsed.path == "/api/models/gateway-probe":
         from api import assimilis_provider
 
@@ -21253,6 +21259,32 @@ def handle_post(handler, parsed) -> bool:
         # The AI inspects Pine Script plot history and pattern stats; it never decides trades.
         from api import quantgent_proxy
         return j(handler, quantgent_proxy.ai_analyze_history(lambda system, user: _llm_update_summary(system, user), body))
+
+    if parsed.path == "/api/models/routing":
+        # The owner's model for one task ({task, model}; an empty model goes back to the automatic pick), or whether
+        # a chat with no model picked uses Auto ({auto_default}). Kept on disk by api/model_router.py.
+        from api import model_router
+        try:
+            if "auto_default" in body:
+                model_router.set_auto_default(body.get("auto_default") is True)
+            if "task" in body:
+                model_router.set_override(str(body.get("task") or ""), str(body.get("model") or ""))
+            elif "auto_default" not in body:
+                return bad(handler, "Send a task and a model, or auto_default", 400)
+        except model_router.RoutingError as exc:
+            return bad(handler, str(exc), 400)
+        return j(handler, model_router.table())
+
+    if parsed.path == "/api/models/route":
+        # "auto" for one request: the task of the message, and the model that runs it (api/model_router.py).
+        from api import model_router
+        want = str(body.get("model") or "auto").strip()
+        if not model_router.is_auto(want):
+            return bad(handler, 'model must be "auto" or "auto:<task>"', 400)
+        return j(handler, model_router.route(
+            want, str(body.get("prompt") or body.get("message") or ""),
+            has_image=body.get("has_image") is True, has_video=body.get("has_video") is True,
+            has_audio=body.get("has_audio") is True))
 
     if parsed.path == "/api/world/models/complete":
         # Run any model from GET /api/models/all (including studio image/video or OpenCode-only models) via Assimilis.
@@ -31057,6 +31089,19 @@ def _handle_chat_start(handler, body, diag=None):
         except ValueError as e:
             return bad(handler, str(e))
         requested_model = body.get("model") or s.model
+        if isinstance(requested_model, str):
+            from api import model_router
+            if model_router.is_auto(requested_model):
+                # "auto": the model for this turn's task (api/model_router.py). A chat turn runs a text model, so a
+                # picture, video or sound task that reaches here answers with the model set in Settings; so does a
+                # task with no pick. Not the session's last model: that is whatever the turn before was routed to.
+                # route_text is the person's own words, when the message also carries context and instructions.
+                _routed = model_router.route(
+                    requested_model, str(body.get("route_text") or msg),
+                    has_image=any(isinstance(a, dict) and a.get("is_image") is True for a in attachments or []))
+                _own = "" if model_router.is_auto(s.model) else s.model
+                requested_model = ((_routed["model"] if _routed["via"] == "chat" else "")
+                                   or api_config.get_effective_default_model() or _own)
         requested_provider = (
             body.get("model_provider")
             if "model_provider" in body

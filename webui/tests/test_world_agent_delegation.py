@@ -106,6 +106,7 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     let sharedModels = {{ types: [], models: [] }};
     const loadSharedModels = () => Promise.resolve(sharedModels);
     const sharedPicker = (agent, kind, base) => Object.assign({{ list: [], typed: true, agent }}, base);
+    const modelExtras = (label) => [{{ id: '', label }}, {{ id: 'auto', label: 'Auto' }}];
     const modelButtonHtml = (key) => '<button class="aw-model-btn" id="mp-' + key + '"></button>';
     const APP_SPECS = {{
       'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room (Bot HQ, MIT)' }},

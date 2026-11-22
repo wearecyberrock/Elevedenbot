@@ -5453,6 +5453,31 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 .studio-model-row.off { cursor: default; opacity: 0.62; }
 .studio-model-row.off:hover { border-color: transparent; background: transparent; }
 
+/* ---------------- A model by task (owner order 2026-11-22, item 1) ----------------
+   "Auto" in a picker, the line on a reply that says which model answered, and the "Routing by task" panel. */
+.aw-menu.aw-model-menu { z-index: 100001; }                 /* above the routing panel, whose rows open it */
+.aw-model-menu .aw-mm-routing { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin-top: 6px; padding: 8px 10px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; background: transparent; color: var(--muted); font: inherit; font-size: 0.85em; text-align: left; cursor: pointer; position: sticky; bottom: -6px; background: var(--panel); }
+.aw-model-menu .aw-mm-routing:hover, .aw-model-menu .aw-mm-routing:focus-visible { color: var(--text); background: var(--hover); outline: none; }
+.ai-routed { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: 0 0 6px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: var(--muted); font-size: 0.8em; }
+.ai-routed span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-routed strong { color: var(--text); font-weight: 600; }
+.aw-modal.aw-routing { width: min(660px, 100%); }
+.aw-routing-switch { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 10px 0 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.aw-routing-switch input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--accent); }
+.aw-routing-rows { display: grid; gap: 0; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.aw-routing-row { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 12px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.aw-routing-row:last-child { border-bottom: 0; }
+.aw-routing-task { display: grid; gap: 2px; min-width: 0; }
+.aw-routing-task span, .aw-routing-why { color: var(--muted); font-size: 0.82em; line-height: 1.4; overflow-wrap: anywhere; }
+.aw-routing-pick { display: grid; gap: 4px; min-width: 0; justify-items: start; }
+.aw-routing-pick .aw-model-btn { max-width: 100%; min-height: 36px; padding: 6px 10px; border-color: var(--line2); color: var(--text); }
+.aw-routing-warn { color: var(--warn, var(--text)); }
+.aw-modal p.aw-routing-foot { margin: 10px 0 0; font-size: 0.82em; }
+.aw-routing-note { min-height: 1.4em; margin-top: 8px; color: var(--muted); font-size: 0.85em; }
+@media (max-width: 560px) {
+  .aw-routing-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+
 /* ---------------- Communication Auto mode (DAOP2 step 5) ----------------
    Always visible: off is quiet; on is marked, because agents then send without asking. */
 .comm-auto i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); margin-right: 2px; }

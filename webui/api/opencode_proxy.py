@@ -224,7 +224,8 @@ def build_assimilis_providers(base_url: str | None = None, api_key: str | None =
     tok = api_key if api_key is not None else assimilis_provider.key()
     cat = model_catalog.catalog()
     type_labels = {t["id"]: t["label"] for t in (cat.get("types") or [])}
-    grouped: dict[str, dict[str, dict]] = {}
+    # "auto" first in the text block: Assimilis picks the model for the task of each request (api/model_router.py).
+    grouped: dict[str, dict[str, dict]] = {"assimilis-text": {"auto": {"name": "Auto · Assimilis picks by task"}}}
     for m in cat.get("models") or []:
         t = str(m.get("type") or "text")
         mid = assimilis_provider.canonical_model_id(m)

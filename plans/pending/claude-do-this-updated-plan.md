@@ -203,6 +203,15 @@ For every app in Sections B & C, follow the **AppFlowy rule** ("use their fronte
    - Add a native agent pipeline/tool combining **Whisper** (word timestamps) + **LLM hook detection** + **FFmpeg** (9:16 smart crop + burned-in captions), outputting clips straight onto the Canvas and Vault.
 4. **Model Routing Rule (Abliterated DeepSeek + Dedicated Tool-Caller):**
    - Support pairing a dedicated reliable tool-calling/orchestration model (e.g. Claude Sonnet 4.6 / GPT-5 / Qwen-Coder) as **Chief of Staff / Orchestrator** with a local abliterated DeepSeek build as a specialist reasoning/creative/uncensored worker model (so tool-call JSON stays rock-solid while creative/uncensored generation runs locally).
+   - **Status 2026-11-22 (Darnell's Claude, branch `claude/model-routing-b24394`):** built as routing by task
+     (`webui/api/model_router.py`; owner order of 2026-11-22, item 1). "Auto" in a picker sends each message to the
+     model for its task: coding, reasoning, fast, vision, image, video, audio, or everything else. The owner sets his
+     own model per task in **Routing by task** (the model menu's foot), kept on the server across restarts. The
+     pairing is two rows: "Everything else" is the tool caller, "Reasoning" is the local DeepSeek worker (it has to
+     be in the model list first: a custom provider with the Ollama or LM Studio address). Tested with stand-in model
+     names and a stand-in ComfyUI; **no real model answered, and no local DeepSeek was run.** Handing a sub-task
+     from the tool caller to the worker inside one turn is the engine's delegation setting, not changed. Server
+     step 101 in the VPS file.
 5. **Slack Integration (Agents ↔ Chief of Staff):**
    - Add a native Slack bridge (Socket Mode or Events API + bot token stored `0600`, channel/thread-to-session mapping, approval buttons) so agents and team members can talk directly to Chief of Staff in Slack and receive live updates.
 
@@ -447,6 +456,61 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
+**2026-11-22, branch `claude/model-routing-b24394` (owner order item 1, first slice; plan section 4, item 4; cache
+version `0.50.31`):** Assimilis picks a model by the kind of task, and the owner can override the choice.
+* **One place decides:** `webui/api/model_router.py`. It works out the task of a message from its words (general,
+  coding, reasoning, fast, vision, image, video, audio; no model is asked), picks the model for it, and keeps the
+  owner's own choices in `<state>/model-routing.json` (mode 0600), so they survive a restart.
+* **Who uses it:** `GET` and `POST /api/models/routing` (the table and the owner's choice), `POST /api/models/route`
+  (one message), `/api/chat/start` (a turn whose model is `auto`), and the Assimilis provider, so
+  `/api/world/models/complete` and `/api/public/assimilis/v1/chat/completions` take `auto` or `auto:<task>` and say
+  which model answered (`assimilis_routed`). `auto` is the first model of `/api/public/assimilis/v1/models` and of
+  OpenCode's "Assimilis · Text" block.
+* **In the World:** every chat picker (conversations, AI Brains, the Bot HQ card and Bot HQ's own page) has **Auto**
+  above the list. A reply that Auto routed starts with a line such as `Auto · Coding · GPT-5.3 Codex` (hover it for
+  why). The model menu's foot opens **Routing by task**: the eight tasks, the automatic pick and its reason, a model
+  picker per task to override it, and a switch, off until ticked, that uses Auto in every chat with no model picked.
+* **The pairing in section 4, item 4** (a steady tool caller with a local DeepSeek worker) is two rows of that
+  table: "Everything else" is the tool caller, "Reasoning" is the worker. Handing a sub-task from one to the other
+  inside a single turn is the engine's own delegation setting and was not changed.
+* **What the automatic pick goes on:** each model's type in the shared list; its maker's name for it (a code model,
+  the small tier, the reasoning tier); whether it reads pictures (the engine's own model data when the engine is
+  installed, else the name); whether a studio model runs on this server, a local ComfyUI first. The model set in
+  Settings is kept whenever it fits. **No price and no speed is used or shown** (section 5.3 says there is no data
+  that can be trusted, and none was invented): "Fast" is the maker's small tier by name.
+* Also fixed on the way: a Bot HQ bot **in the World's card** set to a studio or OpenCode model now runs it through
+  `/api/world/models/complete` (only Bot HQ's own page did), and a picture model that Auto chose draws from the
+  goal alone, not from the whole swarm prompt.
+* **Ran on Darnell's Mac:** `tests/test_model_router.py`, new, 34 tests (the task of a message, the pick for every
+  task, the owner's choice read back by a freshly loaded module, a choice that left the list, the provider and the
+  routes). The World suites with the catalog, provider, ComfyUI, Bot HQ, local speech and router tests: 842 passed,
+  3 skipped; `test_hardcoded_colours.py` on its own: the same two failures as on `main`, at the same place. In
+  Playwright's headless Chromium, the new `tests/browser_model_routing_e2e.mjs`, 33 checks through a real
+  `server.py` whose config names five text models, and the stand-in ComfyUI: the picker, a picture task (the
+  picture shows), a coding task (the server gave the turn the code model), the panel, the owner's choice, **the
+  server stopped and started again with the choice still there**, Auto for every chat, Bot HQ's page, the panel at
+  390 px. It counts page errors, console errors and every 4xx and 5xx: none from this change (seven set aside by
+  name, see "Found, not fixed"). Also run on this code: the ComfyUI studio test 57 checks, the Bot HQ page test
+  54, navbar 16, expand 20, wiring 12, comms auto 17, memory 15.
+* **Not run, said plainly:** a text model answering. This Mac has no engine and no model key, so a chat turn in the
+  browser test starts and ends without text; the test reads which model the server gave the turn. Not run either:
+  the engine's own model data for "reads pictures" (the name rule ran instead), a real ComfyUI or GPU, Safari or
+  Firefox, a real phone, anything on the VPS. **`assimilis-webui.service` needs a restart** (VPS step 101).
+* **Found, not fixed:**
+  * A chat that was on Auto, or on any picked model, and is put back to "Default model" keeps its last turn's model:
+    `/api/chat/start` uses the session's own model when none is sent. An Auto turn with no special task does go
+    back to the Settings model.
+  * **Audio** has no model that runs: the shared list's audio rows are provider names (`tts-1`, `whisper`) that
+    nothing here can run, so an audio task is answered by the Settings model and the table says so. The speech
+    engine joins the list in the next slice.
+  * Bot HQ's own page asks for its scripts twice on every load: `bothq.html` writes its `<base>` with a script, and
+    the browser's look-ahead fetches `bothq-app.js`, `assimilis-jarvis.js` and two vendor files from the wrong
+    folder first (four 404s and two "Refused to apply style" lines in the console, then the right ones load).
+  * On a server with no control plane and no engine, every World page logs 404 for `/assimilis-api/v1/me` and
+    `/assimilis-api/v1/business/me` and 500 for `/api/skills`. The new browser test counts every 4xx, 5xx and
+    console error and sets these aside by name; the older browser tests count page errors only.
+  * The words that decide the task are English only.
+
 **2026-11-22, branch `darnell/bothq-transcript-scroll` (pull request 116, on `main` since 2026-11-22 at `8f0ec31ab`, a fast-forward; cache
 version `0.50.30`, after #115 took `0.50.29`):** Bot HQ's own page has a transcript that scrolls, with the original's text
 styles. The page now writes the markup the copied stylesheet is written for (`Transcript.tsx`, `ActivityLine.tsx`):
@@ -687,6 +751,10 @@ Found in this slice (the first two were fixed on 2026-11-22: the entry at the to
 * 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it.
 * VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
 * VPS step 100 for Carmic's editor: restart for the long-export route, then try a 1080p export in Chrome or Edge.
+* Routing by task (VPS step 101): restart `assimilis-webui.service`, then send the four messages in step 2 on the live
+  server and say what each reply's first line reads (no real model answered on Darnell's Mac). **One decision:**
+  "Use Auto in every chat with no model picked" is off until it is ticked in Routing by task. Say if it should be on
+  from the start.
 
 ### Waiting on Darnell (his own Mac)
 * Answered 2026-11-21, in the working session: finished slices may go to `main`, and what the work needs may be

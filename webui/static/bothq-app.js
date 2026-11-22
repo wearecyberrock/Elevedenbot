@@ -607,10 +607,40 @@
       const d = await hermesApi('/api/models/all', undefined, 'GET');
       sharedModels = d && Array.isArray(d.models) ? d : { types: [], models: [] };
     } catch (_) { sharedModels = { types: [], models: [] }; }
+    try { await loadModelRouting(true); } catch (_) {}
     render();
   }
+  // A model by task (owner order 2026-11-22, item 1): a bot set to "Auto" asks the server which model fits the goal
+  // of each run (api/model_router.py), or the owner's own choice for that task. The page only offers it.
+  let modelRouting = null;
+  let modelRoutingAt = 0;
+  async function loadModelRouting(force) {
+    if (modelRouting && !force && Date.now() - modelRoutingAt < 60000) return modelRouting;
+    try {
+      const d = await hermesApi('/api/models/routing', undefined, 'GET');
+      modelRouting = d && Array.isArray(d.tasks) ? d : { tasks: [], auto_default: false };
+    } catch (_) { modelRouting = modelRouting || { tasks: [], auto_default: false }; }
+    modelRoutingAt = Date.now();
+    return modelRouting;
+  }
+  function isAutoModel(id) { return /^auto(:[a-z]+)?$/.test(String(id || '')); }
+  function isMediaModel(id) { return /^(higgsfield|ogai|comfyui):/.test(String(id || '')); }
+  // -> { model, complete: it runs through /api/world/models/complete, routed: what Auto chose (or null) }
+  async function routeModel(picked, text) {
+    let want = String(picked || '');
+    if (!want || want === 'assimilis-hermes') { want = ''; const r = await loadModelRouting(); if (r.auto_default) want = 'auto'; }
+    if (!isAutoModel(want)) return { model: want, complete: isMediaModel(want) || want.startsWith('opencode:'), routed: null };
+    try {
+      const r = await hermesApi('/api/models/route', { model: want, prompt: String(text || '').slice(0, 8000) });
+      if (!r || typeof r.model !== 'string') throw new Error('No route');
+      return { model: r.model, complete: r.via === 'complete', routed: { task: r.task, taskLabel: r.task_label, label: r.label, by: r.by } };
+    } catch (_) {
+      return { model: '', complete: false, routed: null };       // the server could not say: the Settings model answers
+    }
+  }
   function sharedModelLabel(id) {
-    if (!id || id === 'assimilis-hermes') return 'Assimilis default';
+    if (isAutoModel(id)) return 'Auto';
+    if (!id || id === 'assimilis-hermes') return modelRouting && modelRouting.auto_default ? 'Auto (default)' : 'Assimilis default';
     const m = sharedModels && sharedModels.models.find((x) => x.runs && (x.runs.hermes === id || x.runs.assimilis === id));
     return m ? m.label : id;
   }
@@ -625,8 +655,10 @@
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(m);
     });
-    let html = `<option value="assimilis-hermes"${current ? '' : ' selected'}>Assimilis default (the model set in Settings)</option>`;
-    if (current && !sharedModels.models.some((m) => m.runs && (m.runs.hermes === current || m.runs.assimilis === current))) html += `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>`;
+    const autoOn = Boolean(modelRouting && modelRouting.auto_default);
+    let html = `<option value="assimilis-hermes"${current ? '' : ' selected'}>${autoOn ? 'Auto (default): on for every chat with no model picked' : 'Assimilis default (the model set in Settings)'}</option>`;
+    html += `<option value="auto"${isAutoModel(current) ? ' selected' : ''}>Auto · Assimilis picks the model for each task</option>`;
+    if (current && !isAutoModel(current) && !sharedModels.models.some((m) => m.runs && (m.runs.hermes === current || m.runs.assimilis === current))) html += `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>`;
     groups.forEach((list, g) => {
       html += `<optgroup label="${escHtml(g)}">` + list.map((m) => {
         const run = (m.runs && (m.runs.hermes || m.runs.assimilis)) || m.key;
@@ -901,7 +933,7 @@
   async function ensureBotSession(bot) {
     if (bot.sessionId) return bot.sessionId;
     const payload = { source: 'bothq-standalone' };
-    if (bot.model && bot.model !== 'assimilis-hermes') {
+    if (bot.model && bot.model !== 'assimilis-hermes' && !isAutoModel(bot.model)) {
       payload.model = bot.model;
       if (bot.provider && bot.provider !== 'hermes') payload.model_provider = bot.provider;
     }
@@ -916,7 +948,7 @@
     return sid;
   }
 
-  async function askBot(bot, prompt, runId, targetTranscriptBotId) {
+  async function askBot(bot, prompt, runId, targetTranscriptBotId, goalText) {
     const startedAt = Date.now();
     const live = { isRunning: true, waiting: null, activity: { kind: 'thinking', startedAt }, startedAt, steps: 0 };
     rt.botLive.set(bot.id, live);
@@ -934,15 +966,21 @@
     render();
 
     try {
-      const mId = String((bot && bot.model) || '');
-      if (mId.startsWith('higgsfield:') || mId.startsWith('ogai:') || mId.startsWith('comfyui:') || mId.startsWith('opencode:')) {
-        const res = await hermesApi('/api/world/models/complete', { model: mId, prompt });
+      // "Auto" asks the server which model fits the goal; a studio or OpenCode model runs through Assimilis itself.
+      const route = await routeModel(bot && bot.model, goalText || prompt);
+      if (rt.runId !== runId) return '';
+      if (route.routed) { stepRow.label = `${bot.name} (${bot.role || 'Specialist'}) · Auto: ${route.routed.taskLabel || route.routed.task} · ${route.routed.label}`; render(); }
+      if (route.complete) {
+        // A picture or video model that Auto chose draws from the goal alone, not from the whole swarm prompt.
+        const res = await hermesApi('/api/world/models/complete', { model: route.model, prompt: route.routed && goalText && isMediaModel(route.model) ? goalText : prompt });
         if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
         return String(res.text || '').trim();
       }
       const sid = await ensureBotSession(bot);
       if (rt.runId !== runId) return '';
-      const startRes = await hermesApi('/api/chat/start', { session_id: sid, message: prompt, goal_continuation_id: '' });
+      const startBody = { session_id: sid, message: prompt, goal_continuation_id: '' };
+      if (route.routed) startBody.model = route.model || 'auto:general';
+      const startRes = await hermesApi('/api/chat/start', startBody);
       const streamId = startRes && startRes.stream_id;
       if (!streamId) throw new Error('No stream_id returned');
 
@@ -1135,7 +1173,7 @@
 
       if (mode === 'parallel' && chosen.length > 1) {
         const results = await Promise.all(chosen.map(async (bot) => {
-          const text = await askBot(bot, buildPrompt(bot, [], 'Parallel Specialist Execution'), runId, targetTranscriptId);
+          const text = await askBot(bot, buildPrompt(bot, [], 'Parallel Specialist Execution'), runId, targetTranscriptId, goal);
           if (rt.runId === runId && text) recordBotReply(bot, text, false);
           return { bot, text };
         }));
@@ -1152,7 +1190,7 @@
               : bot.name === 'Correction'
                 ? 'Stage: Self-Correction & Patching'
                 : `Stage ${i + 1}: Specialist Execution (${bot.name})`;
-          const text = await askBot(bot, buildPrompt(bot, task.roomLog, stage), runId, targetTranscriptId);
+          const text = await askBot(bot, buildPrompt(bot, task.roomLog, stage), runId, targetTranscriptId, goal);
           if (rt.runId !== runId) return;
           if (text) recordBotReply(bot, text, chosen.length === 1);
         }
@@ -1166,7 +1204,7 @@
         const synthPrompt = `[All Agents in One · Final Swarm Synthesis by ${manager.name}]\nGoal: ${goal}\n\n` +
           task.roomLog.map((e) => `### ${e.from} (${e.role})\n${String(e.text).slice(0, 2200)}`).join('\n\n') +
           '\n\nSynthesize the verified, self-corrected work into one cohesive final answer.';
-        const finalText = await askBot(manager, synthPrompt, runId, targetTranscriptId);
+        const finalText = await askBot(manager, synthPrompt, runId, targetTranscriptId, goal);
         if (rt.runId !== runId) return;
         task.final = finalText || task.roomLog.map((e) => `**${e.from}:** ${e.text}`).join('\n\n');
         if (finalText) recordBotReply(manager, finalText, true);
