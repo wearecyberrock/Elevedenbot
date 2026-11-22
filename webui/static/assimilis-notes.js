@@ -5324,8 +5324,19 @@
     return m.length > 20 ? m.slice(0, 18) + '…' : m;
   }
 
+  // Two callers that ask while a conversation's session is still being made share that one session. Without this
+  // each made its own, and the conversation's session then changed under whoever had been given the first.
+  const aiBrainSessionMaking = new WeakMap();
   async function ensureAiBrainSession(aiObj) {
     if (aiObj.sessionId) return aiObj.sessionId;
+    let making = aiBrainSessionMaking.get(aiObj);
+    if (!making) {
+      making = makeAiBrainSession(aiObj).finally(() => aiBrainSessionMaking.delete(aiObj));
+      aiBrainSessionMaking.set(aiObj, making);
+    }
+    return making;
+  }
+  async function makeAiBrainSession(aiObj) {
     const pref = getPreferredModel();
     const payload = { worktree: false };
     if (Array.isArray(aiObj.toolsets) && aiObj.toolsets.length) payload.enabled_toolsets = aiObj.toolsets.slice(0, 20);   // business agents
@@ -21117,6 +21128,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const noteEl = document.getElementById('carmic-note-' + obj.id);
     if (noteEl) noteEl.textContent = rt.note;
   }
+  // An object the World has dropped (a solo tab's first load makes a Carmic object, then takes the server's copy and
+  // drops its own) never holds the editor lease: the kept object's editor would be refused until a reload.
+  function carmicForget(objId) {
+    carmicRuntime.delete(objId);
+    const lease = carmicLease;
+    if (!lease || lease.objId !== objId) return;
+    lease.revoked = true;
+    lease.abort.abort();
+    carmicLease = null;
+  }
   async function carmicInit(obj) {
     const rt = carmicRt(obj);
     if (rt.busy) return;
@@ -21124,6 +21145,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
     try {
       const conv = activeConversation(true);
       const sid = conv.sessionId || await ensureAiBrainSession(conv);
+      // The wait above can be seconds (a session is made over the network): the object may be gone by now.
+      if (!getObject(obj.id)) return;
       rt.sid = sid;
       if (!carmicLease || carmicLease.sid !== sid || carmicLease.objId !== obj.id) {
         if (carmicLease) { carmicLease.revoked = true; carmicLease.abort.abort(); }
@@ -21135,9 +21158,12 @@ Combine it into one answer for the owner: what the team found, the one decision 
       rt.failed = true;
     } finally {
       rt.busy = false;
-      // Redraw only the editor's pane, so the Clips pane (an upload, a playing clip) is left alone.
-      const pane = document.getElementById('carmic-editor-' + obj.id);
-      if (pane && obj.id === maximizedObjId) pane.innerHTML = carmicEditorHtml(obj);
+      if (!getObject(obj.id)) carmicForget(obj.id);
+      else {
+        // Redraw only the editor's pane, so the Clips pane (an upload, a playing clip) is left alone.
+        const pane = document.getElementById('carmic-editor-' + obj.id);
+        if (pane && obj.id === maximizedObjId) pane.innerHTML = carmicEditorHtml(obj);
+      }
     }
   }
   async function carmicImportSelected(objId) {
