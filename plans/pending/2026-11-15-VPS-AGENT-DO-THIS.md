@@ -1770,7 +1770,10 @@ the GPU box over Tailscale or the LAN), as long as it answers OpenAI's request: 
 3. Check: `cd webui && ./scripts/test.sh tests/test_local_tts.py -q` (11 tests, against a stand-in engine).
 4. Check for real, and report what you hear (this has not been run against a real engine anywhere):
    * in the voice studio, speak a line with any profile: it should be the local voice;
-   * `curl -s -X POST http://127.0.0.1:8790/api/public/assimilis/v1/audio/speech -H "Authorization: Bearer $(cat /var/lib/assimilis/provider-key)" -H 'Content-Type: application/json' -d '{"model":"tts-1","input":"Hello from Assimilis.","voice":"alloy"}' -o hello.mp3`.
+   * with the provider key (`ASSIMILIS_PROVIDER_KEY`, or the `key` field of `<state>/assimilis-provider-key.json`) in
+     `$KEY`:
+     `curl -s -X POST http://127.0.0.1:8790/api/public/assimilis/v1/audio/speech -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"model":"tts-1","input":"Hello from Assimilis.","voice":"alloy"}' -o hello.mp3`
+     (adjust the port to the web service's own). It answers 401 without the key.
 5. To know: while the address is set, every voice is the local engine's. If the engine is down, speech fails with a
    message naming it (it does not quietly switch back to the Edge voices). A profile's pitch is not sent (the request
    has no place for it); its speed is. Unset the address and restart to go back to the Edge voices.
