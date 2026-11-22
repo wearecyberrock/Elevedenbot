@@ -1,5 +1,5 @@
 import unittest,sys,tempfile,pathlib,subprocess,json
-CLI='/opt/assimilis/components/carmic/carmic.py'
+CLI=str(pathlib.Path(__file__).resolve().parents[1]/'carmic.py') # beside this test: the repo or /opt/assimilis alike
 class Boundaries(unittest.TestCase):
  def test_seed_and_reject_unsafe(self):
   with tempfile.TemporaryDirectory() as d:

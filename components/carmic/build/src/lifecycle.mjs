@@ -5,7 +5,7 @@ export function createLifecycle({write, assertAlive = () => {}, deadlineMs = 150
   const check = () => { assertAlive(); if (fatal) throw fatal; };
   const capture = (project, scene) => ({project, scene: structuredClone(scene), revision});
   const bounded = promise => new Promise((resolve, reject) => {
-    const id = timers.setTimeout(() => { fatal = Error('Save deadline exceeded; reopen editor before retrying.'); reject(fatal); }, deadlineMs);
+    const id = timers.setTimeout(() => { fatal = Error('Save deadline exceeded; reopen editor before retrying.'); reject(fatal); }, typeof deadlineMs === 'function' ? deadlineMs() : deadlineMs);
     Promise.resolve(promise).then(resolve, reject).finally(() => timers.clearTimeout(id));
   });
   function enqueue(item) {

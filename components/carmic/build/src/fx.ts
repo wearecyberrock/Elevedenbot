@@ -92,6 +92,7 @@ void main(void) {
 
 export function makeFx() {
   return new Filter({
+    resolution: fxResolution,
     glProgram: GlProgram.from({ vertex, fragment, name: 'carmic-fx' }),
     resources: {
       fx: {
@@ -118,8 +119,12 @@ void main(void) {
   finalColor = vec4(mix(uA, uB, vTextureCoord.y) * a, a);
 }`;
 const rgb = (hex: string) => { const n = parseInt(hex.replace('#', ''), 16); return new Float32Array([(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]); };
+// Effect passes are drawn at this many pixels to a stage pixel (1 in the editor, more in a larger export).
+let fxResolution = 1;
+export const setFxResolution = (r: number) => { fxResolution = r; };
 export function makeLiquid(a: string, b: string) {
   return new Filter({
+    resolution: fxResolution,
     glProgram: GlProgram.from({ vertex, fragment: liquidFrag, name: 'carmic-liquid' }),
     resources: { liq: { uA: { value: rgb(a), type: 'vec3<f32>' }, uB: { value: rgb(b), type: 'vec3<f32>' } } },
   });

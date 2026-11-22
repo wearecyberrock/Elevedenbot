@@ -28,7 +28,7 @@ test('CLI refuses root before loading any browser/source dependencies',{skip:pro
   assert.equal(result.status,1);assert.match(JSON.parse(result.stdout).errors[0],/Refusing renderer execution as root/);
 });
 test('preflight rejects malicious project names and relative paths',()=>{
-  const {preflight}=require(runner),tmp=fs.mkdtempSync(path.join(process.env.TMPDIR||os.tmpdir(),'carmic-security-'));
+  const {preflight}=require(runner),tmp=fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR||os.tmpdir()),'carmic-security-')); // the real path: a Mac's temp folder sits behind a link, and links are refused
   try {
     fs.mkdirSync(path.join(tmp,'assets'));fs.writeFileSync(path.join(tmp,'scene.json'),'{}');
     const base={project:'safe-job',scene_file:'scene.json',asset_root:'assets',operation:'proof'};
@@ -43,6 +43,7 @@ test('preflight rejects malicious project names and relative paths',()=>{
     fs.symlinkSync('/etc',path.join(tmp,'assets','linked'));
     assert.throws(()=>run(base),/symlink/);
     fs.unlinkSync(path.join(tmp,'assets','linked'));
-    fs.writeFileSync(path.join(tmp,'scene.json'),'x'.repeat(1000001));assert.throws(()=>run(base),/limit/);
+    fs.writeFileSync(path.join(tmp,'scene.json'),'x'.repeat(1000001));assert.equal(run(base).source.length,1000001,'a scene over the old 1 MB bound is read');
+    fs.writeFileSync(path.join(tmp,'scene.json'),'x'.repeat(require(runner).LIMITS.sceneFileBytes+1));assert.throws(()=>run(base),/limit/);
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });

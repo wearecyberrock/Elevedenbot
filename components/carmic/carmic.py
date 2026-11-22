@@ -3,6 +3,20 @@
 import argparse,contextlib,fcntl,hashlib,json,os,re,sys
 from pathlib import Path
 SAFE=re.compile(r'^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$')
+def limits():
+ """Carmic's limits, stage sizes and export sizes: the JSON block in adapter.mjs, the one place they live."""
+ text=(Path(__file__).resolve().parent/'adapter.mjs').read_text(encoding='utf-8')
+ found=re.search(r'/\*CARMIC-LIMITS\*/(.*?)/\*END-CARMIC-LIMITS\*/',text,re.S)
+ if not found:raise ValueError('Carmic limits block missing from adapter.mjs')
+ return json.loads(found.group(1))
+LIMITS=limits()
+def output_size(scene):
+ """Export size of a scene, as adapter.mjs outputSize works it out: (width, height)."""
+ stage=LIMITS['formats'].get(scene.get('format')) if isinstance(scene.get('format'),str) else None
+ quality=scene.get('quality','720p')
+ if not stage or not isinstance(quality,str) or quality not in LIMITS['qualities']:raise ValueError('Unknown format or export quality')
+ k=1 if scene['format']=='proof' else LIMITS['qualities'][quality]
+ return int(stage[0]*k+0.5),int(stage[1]*k+0.5)
 def name(s):
  if not SAFE.fullmatch(s):raise ValueError('Unsafe identifier')
  return s
@@ -15,7 +29,7 @@ def directory(fd,n,create=True):
  child=os.open(n,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd)
  try:yield child
  finally:os.close(child)
-def read(fd,n,limit=25*1024*1024):
+def read(fd,n,limit=LIMITS['uploadBytes']):
  f=os.open(n,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=fd)
  with os.fdopen(f,'rb') as h:
   b=h.read(limit+1)
@@ -48,7 +62,7 @@ def main():
       write(projects,'index.json',json.dumps(index).encode(),False)
      else:
       if not a.library_id:raise ValueError('--library-id required (approved published image only)')
-      s=json.loads(read(project,'scene.yaml',1000000)) # Seed format JSON is valid YAML; editor YAML requires native UI import.
+      s=json.loads(read(project,'scene.yaml',LIMITS['sceneFileBytes'])) # Seed format JSON is valid YAML; editor YAML requires native UI import.
       with directory(fd,'.assimilis-library',False) as library:
        index=json.loads(read(library,'index.json',1000000));matches=[x for x in index.get('items',[]) if x.get('id')==a.library_id]
        if len(matches)!=1:raise ValueError('Unknown or duplicate published id')

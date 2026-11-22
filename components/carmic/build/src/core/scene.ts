@@ -1,5 +1,10 @@
 // Scene model shared by the editor (browser) and the dev server (summary.md). Keep it dependency-free.
-export const FORMATS: Record<string, [number, number]> = { proof: [640, 360], vertical: [720, 1280], horizontal: [1280, 720] };
+import { LIMITS } from '../adapter.mjs';
+// Stage sizes (what layers are placed in) and export sizes live with the limits, in adapter.mjs.
+export const FORMATS: Record<string, [number, number]> = LIMITS.formats;
+export const FORMAT_LABEL: Record<string, string> = { vertical: '9:16', square: '1:1', horizontal: '16:9', proof: 'Proof' };
+export const QUALITIES: Record<string, number> = LIMITS.qualities;
+export const QUALITY_LABEL: Record<string, string> = { '720p': '720p', '1080p': '1080p', '1440p': '1440p', '4k': '4K' };
 export const LAYER_PROPS = ['x', 'y', 'scale', 'rot', 'opacity'];
 export const CAM_PROPS = ['x', 'y', 'zoom', 'rot', 'rotX', 'rotY']; // rotX / rotY: 3D camera (tilt and orbit)
 export const D3_PROPS = ['z', 'rotX', 'rotY']; // layer depth and 3D tilt
@@ -31,7 +36,7 @@ export const EASES: Record<string, (u: number) => number> = {
 };
 
 export const newScene = (name: string) => ({
-  carmic: 1, name, fps: 30, duration: 6, format: 'vertical', background: '#0b0b14',
+  carmic: 1, name, fps: 30, duration: 6, format: 'vertical', quality: '1080p', background: '#0b0b14',
   camera: { keys: [] }, layers: [],
 });
 
