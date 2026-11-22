@@ -125,7 +125,7 @@ animation and mascot must stay true to it.
   * Still always: changes reach `main` only through Shakir (he merges or pushes them); the server is deployed only
     from git (never SSH/SCP/tar); no secrets or tokens are committed; device tokens are created only by the owner.
 
-* **DAOP2 first before anything else (Owner Decision, 2026-11-20):** Work strictly on **DAOP2** (`plans/pending/2026-11-20-DAOP2-PLAN.md`), the only plan. It replaces DAOP (`plans/pending/2026-11-16-DAOP-PLAN.md`, kept for history). Follow its order: revert (done) → agent navbar → every object its own instance → one shared model list grouped by type → real wiring → communication Auto mode.
+* **DAOP2 first before anything else (Owner Decision, 2026-11-20):** Work strictly on **DAOP2** (`plans/pending/2026-11-20-DAOP2-PLAN.md`), the only plan. It replaces DAOP (`plans/archive/2026-11-16-DAOP-PLAN.md`, kept for history). Follow its order: revert (done) → agent navbar → every object its own instance → one shared model list grouped by type → real wiring → communication Auto mode.
   * Business OS (departments, command wall) and the Personal OS sub-canvases were reverted in v0.50.0 and must not be brought back.
   * Hermes is the engine of Assimilis: it manages the whole software and runs every agent. It is not a navbar tab.
 * Existing deployed capabilities (including the Phase J pilot) remain live for owner testing/maintenance, while all new engineering effort goes to DAOP2 first.

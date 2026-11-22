@@ -257,9 +257,11 @@ Malgent (Chappa's red team) is deliberately not built: leave it.
 
 ### 5.8 Cleanups
 * **Move finished plans to `plans/archive/`,** with a one-line note of what superseded each:
-  * `2026-11-16-DAOP-PLAN.md`: replaced by DAOP2;
-  * `2026-11-18-BUSINESS-SUITE-DEPLOY.md`: the Docker plan, replaced by `assimilis-real-apps`;
-  * the VPS checklist items already rolled out.
+  * `2026-11-16-DAOP-PLAN.md`: replaced by DAOP2. **Done 2026-11-21** (moved, noted, every reference updated);
+  * `2026-11-18-BUSINESS-SUITE-DEPLOY.md`: the Docker plan, replaced by `assimilis-real-apps`. **Done 2026-11-21**;
+  * the VPS checklist items already rolled out. **Not done:** `2026-11-15-VPS-AGENT-DO-THIS.md` is one file whose
+    steps are numbered and referred to by number, and its rollout notes cover steps up to 94 only. Splitting it
+    needs Shakir to say which steps are fully live.
 * **`plans/pending/2026-11-21-HANDOFF-PROMPT.md`** is an earlier handoff. This file is canonical; that one points
   here.
 * **Licence notes in `webui/static/assimilis-plugins.json`:** some still say a GPL app's code is not in Assimilis,

@@ -1,3 +1,5 @@
+> **Archived 2026-11-21.** This was the Docker plan. It was replaced by the natively installed apps (`webui/deployment/assimilis-real-apps`), and that approach was in turn replaced by the ONE ASSIMILIS RULE (`AGENTS.md` section 7; `plans/pending/claude-do-this-updated-plan.md`, section 0). Kept for history; don't work from it.
+
 # VPS Rollout Note — Business Suite & Apache Superset (v0.49.11)
 
 ## 1. Pull Latest `main` (Git-First Only)
