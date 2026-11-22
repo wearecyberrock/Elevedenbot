@@ -145,6 +145,12 @@ For every app in Sections B & C, follow the **AppFlowy rule** ("use their fronte
    - Expose it directly in Assimilis's shared model catalog and Open Higgsfield / Open Generative AI frontends so agents trigger local renders via API.
 2. **Local OpenAI-Compatible TTS / Voice Cloning (ElevenLabs / VoiceStudio backend):**
    - Support local **Chatterbox** or **Qwen3-TTS** exposed as an OpenAI-compatible `/v1/audio/speech` endpoint (`ASSIMILIS_LOCAL_TTS_URL`) in `world_speech_api.py`, VoiceStudio, and `/api/public/assimilis/v1`.
+   - **Status 2026-11-21 (Darnell's Claude, branch `darnell/local-tts`):** the Assimilis side is built
+     (`webui/api/local_tts.py`). With `ASSIMILIS_LOCAL_TTS_URL` set, the voice studio, the speech API and
+     `/api/public/assimilis/v1/audio/speech` all speak through the local engine. Tested against a stand-in engine on
+     localhost (11 tests). **Not tested against a real Chatterbox or Qwen3-TTS:** none is installed here, and
+     running one needs the GPU box. Voice cloning is not built. The voice studio's card does not show the engine's
+     name yet (its state carries it as `speech_engine`). Server step 98 in the VPS file.
 3. **Local Automated Clipping Pipeline (Opus Clip replacement):**
    - Add a native agent pipeline/tool combining **Whisper** (word timestamps) + **LLM hook detection** + **FFmpeg** (9:16 smart crop + burned-in captions), outputting clips straight onto the Canvas and Vault.
 4. **Model Routing Rule (Abliterated DeepSeek + Dedicated Tool-Caller):**

@@ -1150,12 +1150,22 @@ def summary(p: dict) -> dict:
     return {k: p[k] for k in keep if k in p}
 
 
+def _speech_engine_info() -> dict:
+    """Which engine speaks here: the owner's local one (its host, model and voice; never a key), the Edge voices, or
+    none."""
+    from api import local_tts
+    if local_tts.configured():
+        return local_tts.info()
+    return {"engine": "edge" if _hooks.get("speak") else "", "where": "", "model": "", "voice": ""}
+
+
 def state() -> dict:
     with _lock:
         db = _load()
     return {"profiles": db["profiles"], "favourites": db["favourites"], "projects": [summary(p) for p in db["projects"]],
             "workflows": db["workflows"], "keys": [public_key(k) for k in db["keys"]], "steps": sorted(STEPS),
             "ffmpeg": has_ffmpeg(), "speech": bool(_hooks.get("speak")), "stt": bool(_hooks.get("stt")),
+            "speech_engine": _speech_engine_info(),
             "moods": sorted(MOODS), "pauses": sorted(TAG_PAUSE),
             "presets": [dict(JARVIS_PRESET), dict(ROAMIE_PRESET)],
             "personas": {k: dict(v) for k, v in PERSONAS.items()},
@@ -1526,3 +1536,8 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
         return {"ok": True, **extra, "state": state()}, 200
     except VoiceError as e:
         return {"error": str(e)}, 400
+    except Exception as e:
+        from api import local_tts
+        if isinstance(e, local_tts.LocalTtsError):     # the owner's local speech engine: say what it said
+            return {"error": str(e)}, 502
+        raise

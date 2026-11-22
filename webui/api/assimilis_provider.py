@@ -555,8 +555,9 @@ def _send_sse_completion(handler, model_id: str, text: str) -> bool:
     return True
 
 
-def handle_http(method: str, subpath: str, handler, body: dict | None = None) -> bool:
-    """Serve /api/public/assimilis/v1/<subpath> (models, chat/completions, probe)."""
+def handle_http(method: str, subpath: str, handler, body: dict | None = None, speak=None) -> bool:
+    """Serve /api/public/assimilis/v1/<subpath> (models, chat/completions, audio/speech, probe). `speak` is the
+    server's speech engine (routes._speech_engine()): the owner's local engine when one is set, else the Edge voices."""
     try:
         authorize(handler.headers)
         clean = "/" + str(subpath or "").strip("/")
@@ -577,6 +578,26 @@ def handle_http(method: str, subpath: str, handler, body: dict | None = None) ->
             if stream:
                 return _send_sse_completion(handler, model_id or res.get("model") or "default", text)
             return _send_json(handler, 200, _openai_completion_payload(model_id or res.get("model") or "default", text))
+        if method == "POST" and clean == "/audio/speech":
+            # OpenAI's speech request, answered by this server's own engine (api/world_speech_api.py makes the sound).
+            from api import local_tts, world_speech_api
+            try:
+                ctype, pieces = world_speech_api.speech(body, speak)
+                audio = b"".join(pieces)
+            except world_speech_api.SpeechApiError as e:
+                raise ProviderError(e.status, e.message, e.code)
+            except local_tts.LocalTtsError as e:
+                raise ProviderError(502, str(e), "server_error")
+            if not audio:
+                raise ProviderError(502, "The speech engine gave no sound", "server_error")
+            handler.send_response(200)
+            handler.send_header("Content-Type", ctype)
+            handler.send_header("Content-Length", str(len(audio)))
+            handler.send_header("Cache-Control", "no-store")
+            handler.send_header("X-Content-Type-Options", "nosniff")
+            handler.end_headers()
+            handler.wfile.write(audio)
+            return True
         raise ProviderError(404, f"Unknown Assimilis provider endpoint: {clean}")
     except ProviderError as e:
         return _send_json(handler, e.status, e.to_openai())

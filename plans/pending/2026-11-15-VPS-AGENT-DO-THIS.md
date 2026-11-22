@@ -1816,3 +1816,29 @@ Branch `darnell/carmic-clips-shapes`, on top of step 96's branch. Python and sta
 4. Choose a video, change Shape or Look for, and press **Find moments again**: the words are not transcribed again,
    so this takes seconds per clip.
 
+## 98. A local speech engine: Chatterbox or Qwen3-TTS (added 2026-11-21)
+Branch `darnell/local-tts`, from `main`. Python only: restart `assimilis-webui.service`. (Steps 95 to 97 are on the
+Carmic branches, pull requests #105 to #107.)
+
+Assimilis does not install or run the engine. It speaks through one you already run, wherever it is (this server, or
+the GPU box over Tailscale or the LAN), as long as it answers OpenAI's request: `POST /v1/audio/speech`.
+
+1. Start your engine's OpenAI-compatible server and note its address, for example `http://100.x.y.z:8880`.
+2. Add to the web service's environment, then restart it:
+   * `ASSIMILIS_LOCAL_TTS_URL=http://100.x.y.z:8880` (with or without `/v1`);
+   * `ASSIMILIS_LOCAL_TTS_MODEL=` the model name your server expects (default `tts-1`);
+   * `ASSIMILIS_LOCAL_TTS_VOICE=` the engine's voice to use when Assimilis asks for an Edge voice or an OpenAI voice
+     name (default `default`);
+   * optional: `ASSIMILIS_LOCAL_TTS_VOICES='{"alloy": "your-voice", "en-GB-RyanNeural": "another"}'`,
+     `ASSIMILIS_LOCAL_TTS_KEY=` a bearer key, `ASSIMILIS_LOCAL_TTS_TIMEOUT=` seconds for one piece (default 120).
+3. Check: `cd webui && ./scripts/test.sh tests/test_local_tts.py -q` (11 tests, against a stand-in engine).
+4. Check for real, and report what you hear (this has not been run against a real engine anywhere):
+   * in the voice studio, speak a line with any profile: it should be the local voice;
+   * with the provider key (`ASSIMILIS_PROVIDER_KEY`, or the `key` field of `<state>/assimilis-provider-key.json`) in
+     `$KEY`:
+     `curl -s -X POST http://127.0.0.1:8790/api/public/assimilis/v1/audio/speech -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"model":"tts-1","input":"Hello from Assimilis.","voice":"alloy"}' -o hello.mp3`
+     (adjust the port to the web service's own). It answers 401 without the key.
+5. To know: while the address is set, every voice is the local engine's. If the engine is down, speech fails with a
+   message naming it (it does not quietly switch back to the Edge voices). A profile's pitch is not sent (the request
+   has no place for it); its speed is. Unset the address and restart to go back to the Edge voices.
+

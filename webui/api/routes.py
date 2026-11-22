@@ -16412,6 +16412,17 @@ def _world_voice_speak(text: str, voice: str, rate: str, pitch: str) -> bytes:
     return bytes(audio)
 
 
+def _speech_engine():
+    """The speak(text, voice, rate, pitch) -> MP3 bytes this server uses, or None when it has none. The owner's local
+    engine (ASSIMILIS_LOCAL_TTS_URL: Chatterbox, Qwen3-TTS, api/local_tts.py) comes first; else the Edge voices when
+    the edge-tts package is installed."""
+    import importlib.util
+    from api import local_tts
+    if local_tts.configured():
+        return local_tts.speak
+    return _world_voice_speak if importlib.util.find_spec("edge_tts") is not None else None
+
+
 def _world_voice_list() -> list:
     import asyncio
     import edge_tts
@@ -16450,8 +16461,7 @@ def _speech_api_post(handler) -> bool:
             body = json.loads(raw or b"{}")
         except ValueError:
             raise S.SpeechApiError(400, "Send a JSON body")
-        edge = importlib.util.find_spec("edge_tts") is not None
-        ctype, pieces = S.speech(body, _world_voice_speak if edge else None)
+        ctype, pieces = S.speech(body, _speech_engine())
         first = next(pieces, None)
         if not first:
             raise S.SpeechApiError(502, "The speech engine gave no sound", "server_error")
@@ -18789,7 +18799,8 @@ def handle_post(handler, parsed) -> bool:
             sent = json.loads(handler.rfile.read(n) or b"{}") if n > 0 else {}
         except ValueError:
             return j(handler, assimilis_provider.ProviderError(400, "Invalid JSON body").to_openai(), status=400)
-        return assimilis_provider.handle_http("POST", parsed.path[len("/api/public/assimilis/v1"):], handler, sent)
+        return assimilis_provider.handle_http("POST", parsed.path[len("/api/public/assimilis/v1"):], handler, sent,
+                                              speak=_speech_engine())
     # Someone books a time, or cancels or moves their booking (public, token only, rate limited by nginx).
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
@@ -19084,7 +19095,7 @@ def handle_post(handler, parsed) -> bool:
         from api import world_voice
         import importlib.util
         edge = importlib.util.find_spec("edge_tts") is not None  # optional (requirements.txt); without it, say so
-        payload, status = world_voice.handle(body, speak=_world_voice_speak if edge else None,
+        payload, status = world_voice.handle(body, speak=_speech_engine(),
                                              voices=_world_voice_list if edge else None,
                                              stt=_recorder_stt(), llm=_llm_update_summary)
         return j(handler, payload, status=status)

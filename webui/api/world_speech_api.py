@@ -84,6 +84,9 @@ def _voice(name) -> tuple:
         return OPENAI_VOICES[name.lower()], 0, 0
     if V._VOICE.match(name):
         return name, 0, 0
+    from api import local_tts
+    if local_tts.configured() and local_tts.takes_voice(name):
+        return name, 0, 0                # one of the local engine's own voices: sent to it as it is
     raise SpeechApiError(400, f"There's no voice called '{name[:60]}'. Use a profile's name, an Edge voice like "
                               "en-GB-RyanNeural, or one of: " + ", ".join(sorted(OPENAI_VOICES)) + ".")
 
@@ -105,7 +108,8 @@ def speech(body, speak) -> tuple[str, object]:
     if not isinstance(body, dict):
         raise SpeechApiError(400, "Send a JSON body like {\"model\": \"tts-1\", \"input\": \"Hello\", \"voice\": \"alloy\"}")
     if not speak:
-        raise SpeechApiError(503, "This server has no speech engine (the edge-tts package).", "server_error")
+        raise SpeechApiError(503, "This server has no speech engine (the edge-tts package, or a local engine at "
+                                  "ASSIMILIS_LOCAL_TTS_URL).", "server_error")
     text = " ".join(str(body.get("input") or "").split())
     if not text:
         raise SpeechApiError(400, "input is the words to say, and it's empty")
@@ -121,8 +125,12 @@ def speech(body, speak) -> tuple[str, object]:
     pieces = V._split(text, PIECE)
 
     def mp3():
+        from api import local_tts
         for piece in pieces:
-            audio = speak(piece, voice, V._rate(rate), V._pitch(pitch))
+            try:
+                audio = speak(piece, voice, V._rate(rate), V._pitch(pitch))
+            except local_tts.LocalTtsError as e:      # the owner's local engine: say what it said
+                raise SpeechApiError(502, str(e), "server_error")
             if audio:
                 yield audio
 
