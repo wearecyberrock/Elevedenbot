@@ -447,8 +447,8 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
-**2026-11-22, Carmic's editor: the first-load lease and the save deadline** (branch `darnell/carmic-lease-save`, in a
-pull request of the same name; cache version 0.50.29; not on `main` until it is merged). The two faults found by the
+**2026-11-22, Carmic's editor: the first-load lease and the save deadline** (pull request #115, branch
+`darnell/carmic-lease-save`; cache version 0.50.29; not on `main` until it is merged). The two faults found by the
 limits and output slice:
 * **"Editor lease revoked" on a first load.** Reproduced on demand by holding two calls: when the server's copy of
   the tab's canvas arrived while the first Carmic object's session was still being named, the kept object's editor
