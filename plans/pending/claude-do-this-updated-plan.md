@@ -447,7 +447,7 @@ A fresh session continues from here.
 
 **Owner order (Shakir, 2026-11-22):** `364fddb70` (`v0.50.27`) is pulled and restarted live on the VPS. Complete all remaining undone work (unified models/pickers/routing, actual GUIs + raw backends inside ONE Assimilis per §0/§2B/§2C, Carmic Studio bugs & §6, `test_hardcoded_colours.py`, Slack bridge, §5 cleanups, and a **standalone Assimilis Desktop** in `components/assimilis-desktop/` that works completely on its own without a VPS) following **`plans/pending/2026-11-22-OWNER-ORDER-FOR-CLAUDE.md`**.
 
-**2026-11-22, branch `darnell/bothq-studio-media` (a pull request, not on `main` yet; cache version `0.50.28`):**
+**On `main` since 2026-11-22: #114 (`9a81d5290`, cache version `0.50.28`; Darnell said yes to the push):**
 Bot HQ's own page shows what a studio model made. A bot set to a `comfyui:`, `higgsfield:` or `ogai:` model got the
 address of the file back and the transcript drew it as plain text. Now a picture shows in the reply and a video gets
 a player, each with Open and Download; a drawn picture or player stays the same element when the page is drawn again
@@ -486,8 +486,7 @@ ComfyUI or GPU, and anything on the VPS. **`assimilis-webui.service` needs a res
 99 and 100).
 
 Still open from these two, not fixed:
-* ~~Bot HQ's own page shows a studio model's result as plain text~~ (done on branch `darnell/bothq-studio-media`,
-  see above).
+* ~~Bot HQ's own page shows a studio model's result as plain text~~ (done in #114, see above).
 * Carmic's "Editor lease revoked" on a browser's first load of the tab, and the 15-second save deadline (both
   described under "Found, not fixed" below).
 
