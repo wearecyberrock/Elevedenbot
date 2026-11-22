@@ -462,7 +462,7 @@ apps running, so they were not run. **The server pulls `main` by itself, but the
 | #109 | `darnell/plan-cleanups` (on `main`) | Section 5.8: the two replaced plans are archived with a note, and every reference is updated. | Docs only; the tests that read `AGENTS.md` pass |
 | #110 | `darnell/local-tts` (on `main`) | Section 4 item 2: Assimilis speaks through a local engine (`ASSIMILIS_LOCAL_TTS_URL`) in the voice studio, the speech API and the provider's new `/audio/speech`. | 11 tests against a stand-in engine; a live check through a running server. No real Chatterbox or Qwen3-TTS was run |
 | #111 | `darnell/comfyui` (on `main`) | Section 4 item 1: ComfyUI on the owner's GPU box as a local image and video provider (`COMFYUI_BASE_URL`, `webui/api/comfyui/`): nine Flux, Wan and LTX-Video workflows in the shared model list, run through the studio's API. | 47 tests against a stand-in ComfyUI; a live check through a running server (17 checks). No real ComfyUI or GPU was used, and the pages do not offer the models yet |
-| (this one) | `darnell/comfyui-pages` (on `main`) | Section 4 item 1, the pages: the studio card lists the ComfyUI models in their own group and runs them (shape, length, start picture, camera move, all read from the server); an AI Brain or a Bot HQ bot that picks one hands it to `/api/world/models/complete`; a failed tile shows the server's message whole. Cache version 0.50.27. | 43 browser checks against the stand-in ComfyUI and a real `server.py`; 54 tests in `test_comfyui.py`. No real ComfyUI or GPU was used |
+| #112 | `darnell/comfyui-pages` (on `main`) | Section 4 item 1, the pages: the studio card lists the ComfyUI models in their own group and runs them (shape, length, start picture, camera move, all read from the server); an AI Brain or a Bot HQ bot that picks one hands it to `/api/world/models/complete`; a failed tile shows the server's message whole. Cache version 0.50.27. | 43 browser checks against the stand-in ComfyUI and a real `server.py`; 54 tests in `test_comfyui.py`. No real ComfyUI or GPU was used |
 
 **Section 5.7, what #108 fixes:**
 * `test_index_shell_template_cache.py` (5 tests): the classic shell file they read was retired. Each test now gets a
@@ -487,7 +487,7 @@ section 6. Section 5.1 was checked in the code only: Higgsfield's `install.sh` d
 (line 31); what the live pickers show can only be reported from the server.
 
 **Suggested next slices, in order, none needing an install, the VPS or a decision:**
-1. ~~Section 4 item 1, the pages for ComfyUI~~: built, branch `darnell/comfyui-pages` (see section 4 item 1).
+1. ~~Section 4 item 1, the pages for ComfyUI~~: built, pull request #112 (see section 4 item 1).
 2. Move the Jarvis Core HUD's palette onto the design tokens, so `test_hardcoded_colours.py` passes (after #105–#107).
 3. Section 5.8: the licence notes in `webui/static/assimilis-plugins.json` (after #105–#107).
 4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.
