@@ -439,7 +439,7 @@ apps running, so they were not run. **The server pulls `main` by itself, but the
 | #108 | `darnell/fix-known-tests` (on `main`) | Section 5.7: the failing tests. See below. | The World suites go from 11 failures to 2 |
 | #109 | `darnell/plan-cleanups` (on `main`) | Section 5.8: the two replaced plans are archived with a note, and every reference is updated. | Docs only; the tests that read `AGENTS.md` pass |
 | #110 | `darnell/local-tts` (on `main`) | Section 4 item 2: Assimilis speaks through a local engine (`ASSIMILIS_LOCAL_TTS_URL`) in the voice studio, the speech API and the provider's new `/audio/speech`. | 11 tests against a stand-in engine; a live check through a running server. No real Chatterbox or Qwen3-TTS was run |
-| (open) | `darnell/comfyui` (on `main`) | Section 4 item 1: ComfyUI on the owner's GPU box as a local image and video provider (`COMFYUI_BASE_URL`, `webui/api/comfyui/`): nine Flux, Wan and LTX-Video workflows in the shared model list, run through the studio's API. | 47 tests against a stand-in ComfyUI; a live check through a running server (17 checks). No real ComfyUI or GPU was used, and the pages do not offer the models yet |
+| #111 | `darnell/comfyui` (on `main`) | Section 4 item 1: ComfyUI on the owner's GPU box as a local image and video provider (`COMFYUI_BASE_URL`, `webui/api/comfyui/`): nine Flux, Wan and LTX-Video workflows in the shared model list, run through the studio's API. | 47 tests against a stand-in ComfyUI; a live check through a running server (17 checks). No real ComfyUI or GPU was used, and the pages do not offer the models yet |
 
 **Section 5.7, what #108 fixes:**
 * `test_index_shell_template_cache.py` (5 tests): the classic shell file they read was retired. Each test now gets a

@@ -1843,7 +1843,7 @@ the GPU box over Tailscale or the LAN), as long as it answers OpenAI's request: 
    has no place for it); its speed is. Unset the address and restart to go back to the Edge voices.
 
 ## 99. ComfyUI on the GPU box: local Flux, Wan and LTX-Video (added 2026-11-21)
-Branch `darnell/comfyui`, from `main`. Python only: restart `assimilis-webui.service`.
+Branch `darnell/comfyui`, from `main` (pull request #111). Python only: restart `assimilis-webui.service`.
 
 Assimilis does not install or run ComfyUI, and downloads no model. It talks to a ComfyUI you already run on the GPU
 box, over Tailscale or the LAN. **Nothing here has been run against a real ComfyUI or a GPU**: it was tested against
