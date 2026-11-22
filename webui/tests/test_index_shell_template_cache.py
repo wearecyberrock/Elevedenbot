@@ -17,9 +17,32 @@ import os
 import time
 from urllib.parse import quote
 
+import pytest
+
 import api.config as api_config
 import api.routes as routes
 from api.updates import WEBUI_VERSION
+
+# The classic shell (static/index.html) was retired when the Assimilis World became the home page, so these tests
+# failed with FileNotFoundError. The cache code is still there for an install that keeps the classic shell, so each
+# test now gets a shell of its own: the real file when it exists, otherwise this one with the same three tokens.
+STAND_IN_SHELL = (
+    '<!doctype html><html><head><meta name="v" content="__WEBUI_VERSION__">'
+    "<script>window.__HERMES_CONFIG__={maxUpload:__MAX_UPLOAD_BYTES__,csrfToken:__CSRF_TOKEN_JSON__};</script>"
+    "</head><body>classic shell</body></html>\n"
+)
+
+
+@pytest.fixture(autouse=True)
+def shell(tmp_path, monkeypatch):
+    real = api_config.get_index_html_path()
+    text = real.read_text(encoding="utf-8") if real.exists() else STAND_IN_SHELL
+    fake = tmp_path / "shell" / "index.html"
+    fake.parent.mkdir()
+    fake.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(api_config, "get_index_html_path", lambda: fake)
+    monkeypatch.setattr(routes, "_INDEX_SHELL_CACHE", {})     # each test starts with nothing cached
+    return fake
 
 
 def _old_inline_render(csrf_token: str) -> str:

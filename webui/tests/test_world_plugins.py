@@ -37,6 +37,8 @@ const bizFetch = async (path, body) => {{
   return {{ id: path.split('/')[1], allow: body.allow }};
 }};
 const assimilisApi = async (path, body) => {{
+  // A read with no body (the World asks which real apps are up: GET /api/world/real-apps) is kept as its own entry.
+  if (body === undefined) {{ calls.api.push({{ op: 'get ' + path }}); return path === '/api/world/real-apps' ? {{ apps: {{}} }} : {{}}; }}
   calls.api.push(body);
   if (body.op === 'list') return {{ plugins: [{{ id: 'calcom', url: 'http://cal.local', set_by_owner: true }}] }};
   if (body.op === 'health') return {{ state: 'ok', code: 200, ms: 12, at: Date.now() / 1000, why: 'Answering' }};
@@ -60,9 +62,18 @@ def run_node(script):
 
 
 def test_the_owner_sees_health_address_licence_and_who_may_use_it():
+    # Every app in today's catalogue except Roamies, Strix and PrivateAgent is built in ("native"), and a built-in
+    # app draws its own card. The plain plugin card (an address, a licence line, who may use it) is still what a newly
+    # listed plugin gets, so this test lists Cal.com the way it was first listed: not built in yet.
     out = run_node("""
     (async () => {
       businessCtx = { owner: true, business: 'shop-a' };
+      const listed = await (await fetch()).json();
+      const plain = listed.plugins.find((p) => p.id === 'calcom');
+      delete plain.native;
+      plain.connect = { protocol: 'page', url: '', health: '/', gui: '/', hint: 'Its own address on this server' };
+      plain.licence_note = 'calcom/cal.com and calcom/cal.diy are the same repo. Ask Shakir before using any folder with its own licence.';
+      globalThis.fetch = async () => ({ ok: true, json: async () => listed });
       await loadPlugins();
       const r = spawnPlugin('roamies'), s = spawnPlugin('strix'), c = spawnPlugin('calcom');
       [r, s, c].forEach(pluginMount); await settle();

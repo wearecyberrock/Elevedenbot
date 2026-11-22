@@ -1,4 +1,4 @@
-// GENERATED from components/omniroute/src/shared/constants/pricing/inference-hosts.ts (https://github.com/diegosouzapw/OmniRoute at 16c9247c236d, MIT)
+// GENERATED from components/omniroute/src/shared/constants/pricing/inference-hosts.ts (https://github.com/cheaper-inference/OmniRoute at 5b6c0af52deb, MIT (original LICENSE and THIRD_PARTY_NOTICES.md preserved unchanged))
 // by webui/scripts/gen_omniroute.mjs, which only erases the TypeScript types and points the imports at the files here.
 // Don't edit this file: change the original or the script, and run it again.
 /**
@@ -497,6 +497,32 @@ export const DEFAULT_PRICING_INFERENCE = {
       cached: 0.2,
       reasoning: 10.0,
       cache_creation: 2.0,
+    },
+  },
+  // Cline's free bucket (cline-free/*) bills nothing. Without a row the usage is
+  // unpriced, and a USD-limited API key fails closed (#12341) after one request. The paid
+  // vendor ids and the stealth/* and :free ids in the same catalog are not listed: they stay unpriced.
+  cline: {
+    "cline-free/deepseek-v4.1-flash": {
+      input: 0,
+      output: 0,
+      cached: 0,
+      reasoning: 0,
+      cache_creation: 0,
+    },
+    "cline-free/mimo-v2.6-flash": {
+      input: 0,
+      output: 0,
+      cached: 0,
+      reasoning: 0,
+      cache_creation: 0,
+    },
+    "cline-free/muse-spark-1.3-contributor": {
+      input: 0,
+      output: 0,
+      cached: 0,
+      reasoning: 0,
+      cache_creation: 0,
     },
   },
   hyperbolic: {

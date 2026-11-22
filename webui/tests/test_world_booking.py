@@ -319,7 +319,8 @@ def test_the_slot_code_is_what_the_originals_give():
     cal = json.loads((ROOT.parent / "components" / "calcom" / "SOURCE.json").read_text(encoding="utf-8"))
     dj = json.loads((ROOT.parent / "components" / "dayjs" / "SOURCE.json").read_text(encoding="utf-8"))
     assert made["source"]["commit"] == cal["commit"] and made["dayjs"]["commit"] == dj["commit"]
-    assert cal["licence"] == dj["licence"] == "MIT" and dj["tag"] == "v1.11.2"
+    # The SOURCE.json records now say more than the licence's name ("MIT (original LICENSE preserved unchanged)").
+    assert cal["licence"].split(" (")[0] == dj["licence"].split(" (")[0] == "MIT" and dj["tag"] == "v1.11.2"
     pinned = json.loads((ROOT.parent / "components" / "calcom" / "packages" / "dayjs" / "package.json").read_text(encoding="utf-8"))
     assert pinned["dependencies"]["dayjs"] == "1.11.2"                        # the dayjs Cal.com pins
 

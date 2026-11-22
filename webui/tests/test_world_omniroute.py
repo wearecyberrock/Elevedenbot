@@ -121,8 +121,9 @@ def test_the_engine_is_what_the_original_gives():
     assert done.returncode == 0, done.stdout
     source = json.loads((ROOT.parent / "components" / "omniroute" / "SOURCE.json").read_text(encoding="utf-8"))
     yaml_source = json.loads((ROOT.parent / "components" / "js-yaml" / "SOURCE.json").read_text(encoding="utf-8"))
-    assert made["source"]["commit"] == source["commit"] and source["licence"] == "MIT"
-    assert made["js_yaml"]["commit"] == yaml_source["commit"] and yaml_source["licence"] == "MIT"
+    # The SOURCE.json records now say more than the licence's name ("MIT (original LICENSE ... preserved unchanged)").
+    assert made["source"]["commit"] == source["commit"] and source["licence"].split(" (")[0] == "MIT"
+    assert made["js_yaml"]["commit"] == yaml_source["commit"] and yaml_source["licence"].split(" (")[0] == "MIT"
     assert (OMNI / "engine" / "LICENSE").read_text() == (ROOT.parent / "components" / "omniroute" / "LICENSE").read_text()
     # What poses as another company's app was left out, as SOURCE.json says.
     files = " ".join(made["files"])

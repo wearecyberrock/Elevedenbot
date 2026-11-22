@@ -381,3 +381,61 @@ build, render, decode, and check the output frames, as Carmic's own `render-out/
 * Update `components/carmic/README.md` and `render-out/verification.json`.
 * Report plainly what was rendered and verified, and what still needs the VPS (GPU, ComfyUI box, local TTS).
 
+---
+
+## Progress log (Darnell's Claude; newest first)
+
+A fresh session continues from here. Nothing below is on `main` until Shakir merges it: each line is a pull request.
+
+### 2026-11-21
+
+| Pull request | Branch | What it is | Proof |
+|---|---|---|---|
+| #105 | `darnell/carmic-clipping` | Section 4 item 3 and section 6 "Smart edit": Carmic's Clips tab. One long video is cut into draft 9:16 shorts (word times, scored moments, face following, word-timed captions, titles). A Carmic tab in the navbar. | 34 browser checks at that commit; unit tests |
+| #106 | `darnell/carmic-clips-canvas` (on #105) | Clips go to the notes Vault (with a note) and onto the canvas as a video object. | 42 browser checks on a 4-minute and a 30-minute real recording |
+| #107 | `darnell/carmic-clips-shapes` (on #106) | 4:5, 1:1 and 16:9 shapes; a "Look for" box. | 46 browser checks; 35 unit tests |
+| #108 | `darnell/fix-known-tests` (on `main`) | Section 5.7: the failing tests. See below. | The World suites go from 11 failures to 2 |
+| #109 | `darnell/plan-cleanups` (on `main`) | Section 5.8: the two replaced plans are archived with a note, and every reference is updated. | Docs only; the tests that read `AGENTS.md` pass |
+| #110 | `darnell/local-tts` (on `main`) | Section 4 item 2: Assimilis speaks through a local engine (`ASSIMILIS_LOCAL_TTS_URL`) in the voice studio, the speech API and the provider's new `/audio/speech`. | 11 tests against a stand-in engine; a live check through a running server. No real Chatterbox or Qwen3-TTS was run |
+
+**Section 5.7, what #108 fixes:**
+* `test_index_shell_template_cache.py` (5 tests): the classic shell file they read was retired. Each test now gets a
+  shell of its own (the real file when present), so the cache is still tested.
+* `gen_chatwoot.mjs --check`: it called the files stale because a different Node ran the check. That one field is now
+  left out of the comparison; every generated file is still compared byte for byte.
+* `test_chatwoots_own_tests_for_the_sdk_pass`: the test files are named one by one, which Node 22 and later all take.
+* Found while running the World suites, also fixed: Cal.com's generated slot code and OmniRoute's generated engine
+  were behind `components/` (regenerated; OmniRoute's source had moved to a newer upstream commit); two tests compared
+  a licence label that the source records have since lengthened; the plugin card test read today's catalogue, where
+  every app is built in; the machine status reported 0 memory on a Mac (it now reads the size and what is free
+  without `/proc`).
+
+**Still failing, not hidden:** `test_hardcoded_colours.py`, 2 tests. The World's stylesheet has 50 hand-written
+colours against a ceiling of 15, and its script 130 against 72: they came in with the Jarvis Core HUD (2026-11-18).
+One memory link uses the brand green as text. The fix is to move the HUD's palette onto the tokens; it changes
+static files, so it goes after #105–#107 to keep the cache version in one line. The ceilings were not raised.
+
+**Not started:** sections 2B and 2C (turning each app into an Assimilis feature), section 3 phases 1–3, section 4
+items 1 (ComfyUI), 4 (model routing) and 5 (Slack), sections 5.2 to 5.6, the rest of 5.8, and the editor part of
+section 6. Section 5.1 was checked in the code only: Higgsfield's `install.sh` does run `patch-shared-models.py`
+(line 31); what the live pickers show can only be reported from the server.
+
+**Suggested next slices, in order, none needing an install, the VPS or a decision:**
+1. Section 4 item 1, the ComfyUI adapter (`COMFYUI_BASE_URL`): submit a workflow, poll it, fetch the result, list it
+   in the shared model catalogue. Test it against a stand-in ComfyUI on localhost, the way #110 tests speech.
+2. Move the Jarvis Core HUD's palette onto the design tokens, so `test_hardcoded_colours.py` passes (after #105–#107).
+3. Section 5.8: the licence notes in `webui/static/assimilis-plugins.json` (after #105–#107).
+4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.
+
+### Waiting on Shakir
+* Merge #105, #106, #107 (in that order) and #108. Say whether the Carmic navbar tab stays.
+* The decisions in 5.2 (away mode, splitting the World file, B6) and the B5 scope question in 5.4: not guessed.
+* 5.1 needs the live server: the model pickers of Higgsfield, OpenCode and Open Design can only be reported from it.
+* VPS steps 95 to 97 for Clips (`plans/pending/2026-11-15-VPS-AGENT-DO-THIS.md`, on the Carmic branches).
+
+### Waiting on Darnell (his own Mac)
+* Whether finished slices may go straight to `main`, and whether packages may be installed on his Mac. A relayed
+  "yes" reached this session from another session; his rule asks for it in the working session itself.
+* `npm ci` and `vite build` for Carmic's editor (it downloads prebuilt build tools): sections 6.1 and 6.2 wait on it.
+  The same question applies to building any app's own frontend from `components/` (sections 2B and 2C).
+

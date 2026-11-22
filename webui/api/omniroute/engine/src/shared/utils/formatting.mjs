@@ -1,4 +1,4 @@
-// GENERATED from components/omniroute/src/shared/utils/formatting.ts (https://github.com/diegosouzapw/OmniRoute at 16c9247c236d, MIT)
+// GENERATED from components/omniroute/src/shared/utils/formatting.ts (https://github.com/cheaper-inference/OmniRoute at 5b6c0af52deb, MIT (original LICENSE and THIRD_PARTY_NOTICES.md preserved unchanged))
 // by webui/scripts/gen_omniroute.mjs, which only erases the TypeScript types and points the imports at the files here.
 // Don't edit this file: change the original or the script, and run it again.
 /**
@@ -105,10 +105,13 @@ export function formatApiKeyLabel(
  * @returns {string}
  */
 export function fmtCompact(n                           ) {
-  if (n && n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n && n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n && n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return new Intl.NumberFormat().format(n || 0);
+  if (!n) return new Intl.NumberFormat().format(0);
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 999_950_000) return `${sign}${(abs / 1_000_000_000).toFixed(1)}B`;
+  if (abs >= 999_950) return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(1)}K`;
+  return `${sign}${new Intl.NumberFormat().format(abs)}`;
 }
 
 /**

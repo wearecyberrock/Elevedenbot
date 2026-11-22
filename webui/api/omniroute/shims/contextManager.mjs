@@ -1,4 +1,4 @@
-// GENERATED from components/omniroute/open-sse/services/contextManager.ts (https://github.com/diegosouzapw/OmniRoute at 16c9247c236d, MIT)
+// GENERATED from components/omniroute/open-sse/services/contextManager.ts (https://github.com/cheaper-inference/OmniRoute at 5b6c0af52deb, MIT (original LICENSE and THIRD_PARTY_NOTICES.md preserved unchanged))
 // by webui/scripts/gen_omniroute.mjs, which only erases the TypeScript types and points the imports at the files here.
 // Don't edit this file: change the original or the script, and run it again.
 // Only INLINE_BASE64_IMAGE_RE, isInlineBase64ImageUrl, matchesOpenAIImageUrlShape, matchesAiSdkImageShape, matchesClaudeSourceShape, matchesGeminiInlineDataShape, isInlineBase64ImageBlock, in that order: what compression/stats.ts takes from it.

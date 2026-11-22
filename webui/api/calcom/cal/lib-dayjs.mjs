@@ -1,4 +1,4 @@
-// GENERATED from components/calcom/packages/lib/dayjs/index.ts (calcom/cal.diy at ae027bb70e69, MIT)
+// GENERATED from components/calcom/packages/lib/dayjs/index.ts (calcom/cal.diy at ae027bb70e69, MIT (original LICENSE preserved unchanged))
 // by webui/scripts/gen_calcom.mjs, which only erases the TypeScript types and points the imports at the files here.
 // Don't edit this file: change the original or the script, and run it again.
 import { z } from "../shims/zod.mjs";
