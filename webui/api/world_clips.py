@@ -22,7 +22,8 @@ Each step says plainly when its tool is missing on this machine, and the job car
 
 Owner side (signed in; nothing here is public)
 * POST /api/world/carmic/clips {op: state | tools | new | finish | job | run | add_clip | update_clip | delete_clip |
-  cancel | delete}
+  cancel | delete | to_vault}. to_vault copies a finished clip into the notes Vault with a note about it (still the
+  owner's own server: nothing leaves it).
 * POST /api/world/carmic/clips/chunk?id=<job>&seq=<n> with raw bytes: the video, in pieces, in order.
 * GET  /api/world/carmic/clips/file/<job>/<name> plays or downloads a clip, its poster or its captions.
 
@@ -1437,6 +1438,7 @@ def handle(body, llm=None, stt=None, sync: bool = False) -> tuple[dict, int]:
                         raise ClipsError("A clip lasts 1 second to 3 minutes")
                     if abs(start - clip["start"]) > 0.005 or abs(end - clip["end"]) > 0.005:
                         clip.update(start=round(start, 3), end=round(end, 3), state="rendering", edited=True)
+                        clip.pop("vault", None)      # the Vault keeps the old cut; this one is new
                         words = _words(jid)
                         clip["text"] = " ".join(w[2] for w in words if w[1] > start and w[0] < end)[:4000]
                         recut = True
@@ -1461,9 +1463,65 @@ def handle(body, llm=None, stt=None, sync: bool = False) -> tuple[dict, int]:
                 (_job_dir(jid) / f"{cid}.{ext}").unlink(missing_ok=True)
             with _lock:
                 return {"job": view(_load()["jobs"][jid])}, 200
+        if op == "to_vault":
+            return {"job": _to_vault(jid, str(body.get("clip") or ""))}, 200
         return {"error": "Unknown request"}, 400
     except ClipsError as e:
         return {"error": str(e)}, 400
+
+
+def vault_note(job: dict, clip: dict, file_rel: str) -> str:
+    """The note that goes into the Vault with a clip: what it is, where it came from, and its words."""
+    span = f"{int(clip['start'] // 60)}:{int(clip['start'] % 60):02d} to {int(clip['end'] // 60)}:{int(clip['end'] % 60):02d}"
+    lines = [f"# {clip.get('title') or 'Clip'}", "", f"![[{file_rel.rsplit('/', 1)[-1]}]]", ""]
+    if clip.get("description"):
+        lines += [clip["description"], ""]
+    lines += [f"- From: {job.get('title') or 'a video'}, {span}" + (f" ({clip['duration']:.1f} s)" if clip.get("duration") else ""),
+              "- Score: " + ("cut by hand, not scored" if clip.get("score") is None else f"{round(clip['score'])} of 100"
+                             + (" (" + ", ".join(f"{k} {round(v * 100)}" for k, v in clip["parts"].items()) + ")" if clip.get("parts") else "")),
+              f"- Made in Carmic Studio (Clips) on {time.strftime('%Y-%m-%d')}",
+              "- Status: draft. Not posted anywhere.", ""]
+    if clip.get("text"):
+        lines += ["## What is said", "", clip["text"], ""]
+    return "\n".join(lines)
+
+
+def _to_vault(jid: str, cid: str) -> dict:
+    """Copy a finished clip into the notes Vault with a note about it, so the owner and the agents can find it."""
+    from api import world_vault
+    with _lock:
+        data = _load()
+        j = _get(data, jid)
+        clip = next((c for c in j["clips"] if c["id"] == cid), None) if CLIP.match(cid) else None
+        if not clip:
+            raise ClipsError("No such clip")
+        if clip.get("state") != "draft":
+            raise ClipsError("This clip is not cut yet")
+        if clip.get("vault"):
+            raise ClipsError("This clip is already in the Vault: " + clip["vault"]["note"])
+    path = _job_dir(jid) / f"{cid}.mp4"
+    try:
+        if not path.is_file():
+            raise ClipsError("This clip's file is missing. Cut it again.")
+        if path.stat().st_size > world_vault.MAX_ATTACH:
+            raise ClipsError("This clip is over 45 MB, more than a note takes. Download it instead.")
+        kept = world_vault.attach(f"{cid}.mp4", path.read_bytes())
+        name = re.sub(r'[\\/:*?"<>|#^\[\]\x00-\x1f]+', " ", clip.get("title") or "Clip")
+        name = re.sub(r"\s+", " ", name).strip(" .")[:80].strip() or "Clip"
+        note = None
+        for n in range(1, 50):
+            try:
+                note = world_vault.write(f"Clips/{name}{'' if n == 1 else ' ' + str(n)}", vault_note(j, clip, kept["path"]), create=True)
+                break
+            except FileExistsError:
+                continue
+        if note is None:
+            raise ClipsError("There are already many notes with this title. Change the title and try again.")
+    except world_vault.VaultError as e:
+        raise ClipsError("The Vault did not take it: " + str(e))
+    done = {"note": note["path"], "file": kept["path"], "at": int(time.time())}
+    job = _set(jid, lambda x: [c.update(vault=done) for c in x["clips"] if c["id"] == cid])
+    return view(job)
 
 
 def owner_file(jid: str, name: str) -> tuple[Path, str, str | None] | None:

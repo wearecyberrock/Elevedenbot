@@ -1789,3 +1789,16 @@ sign-in. Nothing in it posts or publishes a clip.
 7. Not tested anywhere yet: titles written by a real model (this Mac's test server has none; the code path is tested
    with a stand-in), and any of this on the VPS.
 
+## 96. Carmic clips go to the Vault and onto the canvas (added 2026-11-21)
+Branch `darnell/carmic-clips-canvas`, on top of step 95's branch. One new request on the same route, so restart
+`assimilis-webui.service`. The World's cache is now `0.50.25`. Nothing new to install.
+
+1. Pull, restart, then `cd webui && ./scripts/test.sh tests/test_world_clips.py -q` (32 tests).
+2. On a finished clip, press **Save to Vault**: the clip's MP4 is copied into the notes Vault's attachment folder and
+   a note is written at `Clips/<the clip's title>.md` (the embed, the description, where it came from, the score, what
+   is said, and "draft. Not posted anywhere."). The card then reads "In the Vault: Clips/…". A clip over 45 MB is
+   refused with that reason (the Vault's own limit for one file).
+3. Press **Put on canvas**: from the Carmic object on the canvas, a video object with the clip appears at once. From
+   the navbar's Carmic tab, the clip appears on the Canvas tab (straight away if that tab is open, otherwise when it
+   is next opened). The object plays the clip from this server, so it stops playing if the clip is deleted in Carmic.
+

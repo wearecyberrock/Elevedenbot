@@ -60,6 +60,15 @@ What it does with one long video:
 
 Everything stays a draft on the server. Nothing in this code posts, publishes or sends a clip anywhere.
 
+A finished clip can also go two places inside Assimilis, both on the owner's own server:
+
+* **Save to Vault** copies the MP4 into the notes Vault and writes a note at `Clips/<title>.md` (the embed, the
+  description, the source and times, the score, what is said, "draft. Not posted anywhere."), so the owner and the
+  agents can find it. The Vault's own 45 MB limit for one file applies.
+* **Put on canvas** adds a video object that plays the clip. The Carmic object on the canvas adds it directly. The
+  navbar's Carmic tab is its own World and never writes the main canvas, so it leaves the clip in a small inbox
+  (`localStorage`, `assimilis_canvas_inbox_v1`) that the Canvas tab empties; only a clip's own address is accepted.
+
 It does not go through the editor's workspace session or `scene.yaml`: clips live in the server's own state folder
 (`<state>/assimilis-carmic-clips/`), behind the signed-in owner's routes (`/api/world/carmic/clips`, `.../chunk`,
 `.../file/<video>/<clip>.mp4|jpg|srt`). Ids are checked against fixed patterns before any path is built, uploads come

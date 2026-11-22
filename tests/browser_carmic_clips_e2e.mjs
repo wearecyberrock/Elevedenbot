@@ -3,8 +3,8 @@
 //   BASE=http://127.0.0.1:8790 VIDEO=/path/to/talk.mp4 node tests/browser_carmic_clips_e2e.mjs [screenshot dir]
 // Checks: the navbar's Carmic tab opens Carmic with its Editor and Clips tabs; the Clips screen says what this
 // machine can do; a video uploads and is cut into clips; each clip plays in the browser at 1080x1920 with sound; a
-// title edit saves and survives a reload; a clip is cut by hand and cut again with new times; the same drafts show
-// in the Carmic object on the canvas; deleting works; no page errors and no failed calls; phone width fits.
+// title edit saves and survives a reload; a clip goes into the Vault with a note and onto the canvas as a video
+// object; a clip is cut by hand and cut again with new times; the same drafts show in the Carmic object on the canvas; deleting works; no page errors and no failed calls; phone width fits.
 // What it needs on the machine is what the feature needs: ffmpeg, and for the full run faster-whisper and MediaPipe
 // (ASSIMILIS_CLIPS_PYTHON, ASSIMILIS_CLIPS_FACE_MODEL). Without them the screen says so and STRICT=0 accepts that.
 import { createRequire } from 'node:module';
@@ -44,6 +44,7 @@ try {
   };
   const watch = (pg) => {
     pg.on('pageerror', (e) => errs.push(e.message));
+    pg.on('dialog', (d) => d.accept());
     pg.on('console', (m) => {
       if (m.type() !== 'error' || /^Failed to load resource/.test(m.text())) return;
       if (!ALL && /report-only Content Security Policy/.test(m.text())) other.add('console: report-only policy noted a framed page');
@@ -53,7 +54,6 @@ try {
     pg.on('requestfailed', (r) => { const why = (r.failure() || {}).errorText || '', u = new URL(r.url()); if (!/ERR_ABORTED/.test(why)) note('failed ' + r.method() + ' ' + u.pathname + ' ' + why, u); });
   };
   watch(p);
-  p.on('dialog', (d) => d.accept());
 
   // 1. The navbar tab.
   await p.goto(B + '/', { waitUntil: 'networkidle' });
@@ -155,7 +155,7 @@ try {
     const TITLE = 'Edited in the browser ' + Date.now();
     await first.locator('input[id^="cc-title-"]').fill(TITLE);
     await first.locator('textarea[id^="cc-desc-"]').fill('A draft description, typed by hand.');
-    await first.locator('.cc-actions >> text=Save').click();
+    await first.locator('.cc-actions .o-btn.go').click();
     await f.waitForFunction(() => document.querySelector('.cc-card .cc-field em')?.textContent === 'edited by you', null, { timeout: 15000 });
     ok(true, 'Save keeps the title and marks it as edited by you');
 
@@ -173,6 +173,44 @@ try {
     await f.click('.carmic-tabs >> text=Clips');
     ok(await f.locator('iframe[id^="carmic-frame-"]').count() === 1 && await f.locator('.cc-card').count() === cards, 'switching tabs keeps both the editor and the clips in place');
 
+    // 6b. Into the Vault, and onto the canvas (a navbar tab hands the clip to the Canvas tab; it never writes it itself).
+    const firstCard = f.locator('.cc-card').first();
+    await firstCard.locator('.cc-actions >> text=Save to Vault').click();
+    await f.waitForSelector('.cc-card .cc-kept', { timeout: 30000 });
+    const keptLine = await firstCard.locator('.cc-kept').innerText();
+    ok(keptLine.startsWith('In the Vault: Clips/Edited in the browser'), 'Save to Vault says where the note is: ' + keptLine);
+    ok(await firstCard.locator('.cc-actions >> text=Save to Vault').count() === 0, 'a clip in the Vault does not offer to be saved twice');
+    const note = await f.evaluate(async (path) => {
+      const token = ((await (await fetch('/', { credentials: 'include', cache: 'no-store' })).text()).match(/csrfToken\s*:\s*"([^"]*)"/) || [])[1] || '';
+      const r = await fetch('/api/world/vault', { method: 'POST', credentials: 'include', headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { 'X-Hermes-CSRF-Token': token } : {}), body: JSON.stringify({ op: 'read', path }) });
+      return r.ok ? (await r.json()).content : 'HTTP ' + r.status;
+    }, keptLine.replace('In the Vault: ', ''));
+    ok(/!\[\[.+\.mp4\]\]/.test(note) && note.includes('Status: draft. Not posted anywhere.') && note.includes('## What is said'), 'the note in the Vault embeds the clip and says it is a draft');
+    await firstCard.locator('.cc-actions >> text=Put on canvas').click();
+    // After the reload only the Carmic tab is loaded, so the clip waits in the inbox until the Canvas tab opens.
+    await openTab('canvas');
+    let canvasFrame = null;
+    for (let i = 0; i < 80 && !canvasFrame; i += 1) {
+      canvasFrame = p.frames().find((x) => /^https?:/.test(x.url()) && /\/world$/.test(new URL(x.url()).pathname) && !x.url().includes('solo=')) || null;
+      if (!canvasFrame) await p.waitForTimeout(250);
+    }
+    ok(!!canvasFrame, 'the Canvas tab opens');
+    if (canvasFrame) {
+      await canvasFrame.waitForFunction((title) => window.AssimilisWorld.getState().objects.some((x) => x.type === 'video' && x.title === title.slice(0, 80)), TITLE, { timeout: 30000 }).catch(() => {});
+      const placed = await canvasFrame.evaluate(async (title) => {
+        const o = window.AssimilisWorld.getState().objects.find((x) => x.type === 'video' && x.title === title.slice(0, 80));
+        if (!o) return { found: false, relative: false, w: 0, h: 0 };
+        const v = document.querySelector('#body-' + o.id + ' video');
+        if (v) await new Promise((res) => { if (v.readyState >= 1) return res(); v.addEventListener('loadedmetadata', res, { once: true }); v.addEventListener('error', res, { once: true }); v.load(); setTimeout(res, 15000); });
+        return { found: true, id: o.id, relative: /^api\/world\/carmic\/clips\/file\//.test(o.videoUrl), w: v ? v.videoWidth : 0, h: v ? v.videoHeight : 0 };
+      }, TITLE);
+      ok(placed.found && placed.relative, 'the clip is a video object on the main canvas, with the saved title');
+      ok(placed.w === 1080 && placed.h === 1920, 'the canvas object plays the clip: ' + placed.w + 'x' + placed.h);
+      ok(await f.evaluate(() => !window.AssimilisWorld.getState().objects.some((x) => x.type === 'video')), "the Carmic tab's own World did not get the object");
+    }
+    await openTab('carmic');
+    await f.waitForSelector('.cc-card', { timeout: 15000 });
+
     // 7. Cut a clip by hand, then cut it again with new times.
     await f.fill('input[id^="cc-add-a-"]', '0:04');
     await f.fill('input[id^="cc-add-b-"]', '0:12');
@@ -182,7 +220,7 @@ try {
     ok((await hand.locator('.cc-score').innerText()) === 'By hand', 'a clip cut by hand appears, marked as not scored');
     ok(/8\.\d s/.test(await hand.locator('.cc-tags').innerText()), 'the hand-cut clip lasts the 8 seconds asked for');
     await hand.locator('input[id^="cc-b-"]').fill('15');
-    await hand.locator('.cc-actions >> text=Save').click();
+    await hand.locator('.cc-actions .o-btn.go').click();
     await f.waitForFunction(() => /11\.\d s/.test([...document.querySelectorAll('.cc-card')].pop().querySelector('.cc-tags')?.textContent || ''), null, { timeout: 180000 });
     ok(true, 'changing its end time cuts it again: now 11 seconds');
 
@@ -204,8 +242,22 @@ try {
     if (await c.locator('.carmic-clips[hidden]').count()) await c.click('.carmic-tabs >> text=Clips');
     await c.waitForSelector('.cc-card', { timeout: 30000 });
     ok(await c.locator('.cc-card input[id^="cc-title-"]').first().inputValue() === TITLE, 'the canvas object shows the same drafts, with the saved title');
+    const beforeVideos = await c.evaluate(() => window.AssimilisWorld.getState().objects.filter((x) => x.type === 'video').length);
+    await c.locator('.cc-card').nth(1).locator('.cc-actions >> text=Put on canvas').click();
+    await c.waitForFunction((n) => window.AssimilisWorld.getState().objects.filter((x) => x.type === 'video').length === n + 1, beforeVideos, { timeout: 10000 });
+    ok(true, 'from the canvas object, Put on canvas adds the video object at once');
     await c.screenshot({ path: SHOTS + '/carmic-clips-canvas.png' });
+    // Leave the canvas as it was: take away the video objects this run put there (their clips are deleted below),
+    // in this page and in the navbar's Canvas tab, which holds its own copy of the canvas.
+    const sweep = () => {
+      const st = window.AssimilisWorld.getState();
+      for (const o of st.objects.filter((x) => x.type === 'video' && /^api\/world\/carmic\/clips\/file\//.test(x.videoUrl || ''))) window.AssimilisWorld.deleteObject(o.id);
+    };
+    await c.evaluate(sweep);
+    await c.waitForTimeout(1500);
     await c.close();
+    const tabCanvas = p.frames().find((x) => /^https?:/.test(x.url()) && /\/world$/.test(new URL(x.url()).pathname) && !x.url().includes('solo='));
+    if (tabCanvas) { await tabCanvas.evaluate(sweep); await p.waitForTimeout(6000); }   // long enough for the canvas to save
 
     // 9. Delete a clip, then the video.
     await f.locator('.cc-card').last().locator('.cc-actions >> text=Delete').click();

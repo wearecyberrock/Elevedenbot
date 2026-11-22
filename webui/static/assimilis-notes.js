@@ -2015,6 +2015,7 @@
       return s;
     }
     if (/^api\/media\?path=/.test(s)) return apiRoot() + s;         // a file on this server (the studio's results)
+    if (/^api\/world\/carmic\/clips\/file\//.test(s)) return apiRoot() + s;   // a Carmic clip on this server
     let clean = s;
     if (clean.startsWith('/assimilis/static/')) return clean;
     if (clean.startsWith('/static/')) return '/assimilis' + clean;
@@ -21237,6 +21238,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ${c.why ? `<p class="cc-why">${escHtml(c.why)}</p>` : ''}
         ${tags.length ? `<p class="cc-tags">${tags.map((t) => `<span>${escHtml(t)}</span>`).join('')}</p>` : ''}
         ${(c.notes || []).map((n) => `<p class="cc-note">${escHtml(n)}</p>`).join('')}
+        ${c.vault ? `<p class="cc-kept">In the Vault: ${escHtml(c.vault.note)}</p>` : ''}
         <label class="cc-field"><span>Title <em>${escHtml(c.written_by === 'model' ? 'written by the model' : c.written_by === 'you' ? 'edited by you' : c.written_by === 'first words' ? "the clip's first words" : '')}</em></span>
           <input class="o-input" id="cc-title-${obj.id}-${c.id}" maxlength="100" value="${escHtml(c.title || '')}"></label>
         <label class="cc-field"><span>Description</span><textarea class="o-input" id="cc-desc-${obj.id}-${c.id}" rows="3" maxlength="2000">${escHtml(c.description || '')}</textarea></label>
@@ -21247,6 +21249,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
           ${c.state === 'draft' ? `<a class="o-btn" href="${escHtml(base + '.mp4?download=1')}" download>Download MP4</a>` : ''}
           ${c.srt ? `<a class="o-btn" href="${escHtml(base + '.srt?download=1')}" download>Captions (.srt)</a>` : ''}
           <button type="button" class="o-btn" onclick="AssimilisWorld.clipsCopy('${jsStr(obj.id)}','${jsStr(c.id)}')">Copy text</button>
+          ${c.state === 'draft' ? `<button type="button" class="o-btn" title="Add this clip to the canvas as a video object" onclick="AssimilisWorld.clipsToCanvas('${jsStr(obj.id)}','${jsStr(c.id)}')">Put on canvas</button>` : ''}
+          ${c.state === 'draft' && !c.vault ? `<button type="button" class="o-btn" title="Copy this clip into your notes Vault, with a note about it" onclick="AssimilisWorld.clipsToVault('${jsStr(obj.id)}','${jsStr(c.id)}')">Save to Vault</button>` : ''}
           <button type="button" class="o-btn danger" onclick="AssimilisWorld.clipsDeleteClip('${jsStr(obj.id)}','${jsStr(c.id)}')"${clipsBusy(j) ? ' disabled' : ''}>Delete</button>
         </div>
       </div>`;
@@ -21386,7 +21390,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const obj = getObject(objId);
     const rt = obj && clipsRt(obj);
     const j = rt && clipsJob(rt);
-    if (!j || !window.confirm('Delete "' + j.title + '" and its ' + (j.clips || []).length + ' draft clips from this server? This cannot be undone.')) return;
+    if (!j || !window.confirm('Delete "' + j.title + '" and its ' + (j.clips || []).length + ' draft clips from this server? This cannot be undone. Clips you saved to the Vault stay; clips you put on the canvas will stop playing.')) return;
     const r = await clipsCall(obj, { op: 'delete', id: j.id });
     if (r) { rt.data.jobs = rt.data.jobs.filter((x) => x.id !== j.id); rt.sel = rt.data.jobs.length ? rt.data.jobs[0].id : ''; clipsDraw(obj); }
   }
@@ -21418,10 +21422,52 @@ Combine it into one answer for the owner: what the team found, the one decision 
     try { await navigator.clipboard.writeText(g('title').value + '\n\n' + g('desc').value); toast('Title and description copied'); }
     catch (_) { toast('This browser did not allow copying'); }
   }
+  async function clipsToVault(objId, cid) {
+    const obj = getObject(objId);
+    const rt = obj && clipsRt(obj);
+    if (!obj || !rt.sel) return;
+    const r = await clipsCall(obj, { op: 'to_vault', id: rt.sel, clip: cid });
+    const c = r && r.job && (r.job.clips || []).find((x) => x.id === cid);
+    if (c && c.vault) toast('Saved to the Vault: ' + c.vault.note);
+  }
+  // A clip becomes a video object on the main canvas. From the canvas itself that is direct. A navbar tab is its own
+  // World and never writes the main canvas, so it leaves the clip in a small inbox that the Canvas tab picks up.
+  const CANVAS_INBOX_KEY = 'assimilis_canvas_inbox_v1';
+  function clipsToCanvas(objId, cid) {
+    const obj = getObject(objId);
+    const rt = obj && clipsRt(obj);
+    const j = rt && clipsJob(rt);
+    const c = j && (j.clips || []).find((x) => x.id === cid);
+    if (!c || c.state !== 'draft') return;
+    const item = { type: 'video', title: String(c.title || 'Clip').slice(0, 80), videoUrl: 'api/world/carmic/clips/file/' + j.id + '/' + c.id + '.mp4?v=' + (c.rendered || 0),
+      motionPrompt: String(c.description || '').slice(0, 400), from: 'Carmic clips', at: Date.now() };
+    if (!SOLO) { canvasInboxPlace(item); toast('The clip is on the canvas'); return; }
+    try {
+      const list = JSON.parse(localStorage.getItem(CANVAS_INBOX_KEY) || '[]');
+      list.push(item);
+      localStorage.setItem(CANVAS_INBOX_KEY, JSON.stringify(list.slice(-20)));
+      toast('The clip will be on the Canvas tab');
+    } catch (_) { toast('This browser did not let the clip be passed to the canvas'); }
+  }
+  function canvasInboxPlace(item) {
+    if (!item || item.type !== 'video' || typeof item.videoUrl !== 'string' || !/^api\/world\/carmic\/clips\/file\/clipjob-[a-f0-9]{12}\/c[0-9]{2}\.mp4(\?v=\d+)?$/.test(item.videoUrl)) return null;
+    return AssimilisWorld.spawnObject('video', undefined, undefined, { title: String(item.title || 'Clip').slice(0, 80), videoUrl: item.videoUrl, motionPrompt: String(item.motionPrompt || '').slice(0, 400) });
+  }
+  // The main canvas empties the inbox when it starts and whenever another tab adds to it.
+  function canvasInboxDrain() {
+    if (SOLO) return;
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(CANVAS_INBOX_KEY) || '[]'); localStorage.removeItem(CANVAS_INBOX_KEY); } catch (_) { return; }
+    if (!Array.isArray(list) || !list.length) return;
+    let placed = 0;
+    for (const item of list.slice(-20)) { try { if (canvasInboxPlace(item)) placed += 1; } catch (_) {} }
+    if (placed) toast(placed === 1 ? 'A clip from Carmic is on the canvas' : placed + ' clips from Carmic are on the canvas');
+  }
+  window.addEventListener('storage', (e) => { if (e.key === CANVAS_INBOX_KEY && e.newValue) canvasInboxDrain(); });
   function clipsDeleteClip(objId, cid) {
     const obj = getObject(objId);
     const rt = obj && clipsRt(obj);
-    if (!obj || !rt.sel || !window.confirm('Delete this draft clip from this server?')) return;
+    if (!obj || !rt.sel || !window.confirm('Delete this draft clip from this server? A copy saved to the Vault stays; a copy put on the canvas will stop playing.')) return;
     return clipsCall(obj, { op: 'delete_clip', id: rt.sel, clip: cid });
   }
 
@@ -35005,6 +35051,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     clipsSave(id, cid) { return clipsSave(id, cid); },
     clipsCopy(id, cid) { return clipsCopy(id, cid); },
     clipsDeleteClip(id, cid) { return clipsDeleteClip(id, cid); },
+    clipsToVault(id, cid) { return clipsToVault(id, cid); },
+    clipsToCanvas(id, cid) { return clipsToCanvas(id, cid); },
     openVaultModal(tab) { return openVaultModal(tab); },
     openMemory(tab) { return openMemory(tab); },
     ...memApi,
@@ -38168,6 +38216,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     hydrateIcons();
     watchWorldUpdates();
     initWorldSlashMenu();
+    setTimeout(canvasInboxDrain, 3000);         // clips a navbar tab left for the canvas while it was closed
     setTimeout(() => loadUsage().catch(() => {}), 1500);
     setInterval(() => { if (!document.hidden) loadUsage().catch(() => {}); }, 60000);
     // Phones: a placeholder that fits on one line of the prompt bar.

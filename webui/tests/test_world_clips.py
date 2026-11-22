@@ -533,6 +533,77 @@ def test_carmic_has_a_clips_tab_and_a_navbar_tab():
     assert "prefers-reduced-motion: reduce) { .cc-step.working" in CSS
 
 
+def test_a_clip_goes_into_the_vault_with_a_note_about_it(wc, tmp_path, monkeypatch):
+    vault = tmp_path / "vault"
+    monkeypatch.setenv("ASSIMILIS_NOTES_VAULT", str(vault))
+    job = wc.handle({"op": "new", "name": "The long talk.mp4"})[0]["job"]
+    jid = job["id"]
+    (Path(wc._dir()) / jid / "c01.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"0" * 4000)
+    clip = {"id": "c01", "state": "draft", "start": 62.5, "end": 85.0, "duration": 22.5, "score": 81.4,
+            "parts": {"hook": 0.55, "ending": 1.0}, "title": 'Why "fees" eat 42/month: the fix?', "description": "Three fees. #money",
+            "text": "Why do you lose money every month? Check the three fees."}
+    wc._set(jid, lambda j: j["clips"].extend([clip, {"id": "c02", "state": "rendering", "start": 0, "end": 5, "title": "Later"}]))
+
+    r, status = wc.handle({"op": "to_vault", "id": jid, "clip": "c01"})
+    assert status == 200, r
+    kept = next(c for c in r["job"]["clips"] if c["id"] == "c01")["vault"]
+    assert kept["note"] == "Clips/Why fees eat 42 month the fix.md", "the title becomes a safe note name"
+    assert (vault / kept["file"]).read_bytes().startswith(b"\x00\x00\x00\x18ftyp") and kept["file"].endswith(".mp4")
+    note = (vault / kept["note"]).read_text(encoding="utf-8")
+    assert note.startswith('# Why "fees" eat 42/month: the fix?\n\n![[' + kept["file"].rsplit("/", 1)[-1] + "]]")
+    assert "- From: The long talk, 1:02 to 1:25 (22.5 s)" in note and "- Score: 81 of 100 (hook 55, ending 100)" in note
+    assert "Status: draft. Not posted anywhere." in note and "## What is said" in note and "Check the three fees." in note
+
+    r, status = wc.handle({"op": "to_vault", "id": jid, "clip": "c01"})
+    assert status == 400 and "already in the Vault" in r["error"]
+    assert wc.handle({"op": "to_vault", "id": jid, "clip": "c02"})[1] == 400, "a clip that is not cut yet is refused"
+    assert wc.handle({"op": "to_vault", "id": jid, "clip": "c09"})[1] == 400
+    assert wc.handle({"op": "to_vault", "id": jid, "clip": "../x"})[1] == 400
+
+    # the same title again gets its own note; a clip cut by hand says so
+    wc._set(jid, lambda j: j["clips"].append(dict(clip, id="c03", score=None, parts=None)))
+    (Path(wc._dir()) / jid / "c03.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"1" * 100)
+    again = next(c for c in wc.handle({"op": "to_vault", "id": jid, "clip": "c03"})[0]["job"]["clips"] if c["id"] == "c03")["vault"]
+    assert again["note"] == "Clips/Why fees eat 42 month the fix 2.md" and again["file"] != kept["file"]
+    assert "cut by hand, not scored" in (vault / again["note"]).read_text(encoding="utf-8")
+
+    # a clip too big for a note is refused with the reason; one whose file is gone too
+    monkeypatch.setattr(sys.modules["api.world_vault"], "MAX_ATTACH", 50)
+    wc._set(jid, lambda j: j["clips"].append(dict(clip, id="c04")))
+    (Path(wc._dir()) / jid / "c04.mp4").write_bytes(b"0" * 500)
+    r, status = wc.handle({"op": "to_vault", "id": jid, "clip": "c04"})
+    assert status == 400 and "over 45 MB" in r["error"]
+    wc._set(jid, lambda j: j["clips"].append(dict(clip, id="c05")))
+    assert "file is missing" in wc.handle({"op": "to_vault", "id": jid, "clip": "c05"})[0]["error"]
+
+
+def test_a_note_that_looks_like_a_secret_is_refused_by_the_vault_and_said_so(wc, tmp_path, monkeypatch):
+    monkeypatch.setenv("ASSIMILIS_NOTES_VAULT", str(tmp_path / "vault"))
+    from api import world_vault
+    monkeypatch.setattr(world_vault, "_looks_like_credential", lambda text: True)
+    jid = wc.handle({"op": "new", "name": "talk.mp4"})[0]["job"]["id"]
+    (Path(wc._dir()) / jid / "c01.mp4").write_bytes(b"0" * 100)
+    wc._set(jid, lambda j: j["clips"].append({"id": "c01", "state": "draft", "start": 0, "end": 5, "title": "One"}))
+    r, status = wc.handle({"op": "to_vault", "id": jid, "clip": "c01"})
+    assert status == 400 and r["error"].startswith("The Vault did not take it:")
+    assert "vault" not in wc.handle({"op": "job", "id": jid})[0]["job"]["clips"][0]
+
+
+def test_clips_reach_the_canvas_and_the_vault_from_the_screen():
+    for fn in ("clipsToVault", "clipsToCanvas"):
+        assert re.search(r"\n    " + fn + r"\(", JS), fn
+    body = JS[JS.index("  function clipsToCanvas(objId, cid) {"):JS.index("  function clipsDeleteClip(objId, cid) {")]
+    # a navbar tab never writes the main canvas itself: it leaves the clip in the inbox
+    assert "if (!SOLO) { canvasInboxPlace(item);" in body and "localStorage.setItem(CANVAS_INBOX_KEY" in body
+    assert "function canvasInboxDrain() {\n    if (SOLO) return;" in body
+    # only a clip's own address is ever placed, whatever another tab wrote into the inbox
+    assert "clipjob-[a-f0-9]{12}" in body and "item.type !== 'video'" in body
+    assert "window.addEventListener('storage', (e) => { if (e.key === CANVAS_INBOX_KEY" in body
+    assert "setTimeout(canvasInboxDrain, 3000);" in JS
+    assert ".cc-kept" in CSS and "Save to Vault" in JS and "Put on canvas" in JS
+    assert "if (/^api\\/world\\/carmic\\/clips\\/file\\//.test(s)) return apiRoot() + s;" in JS, "the canvas keeps a clip's address relative"
+
+
 def test_nothing_in_clips_posts_or_publishes():
     src = (ROOT / "api" / "world_clips.py").read_text(encoding="utf-8") + (ROOT / "api" / "world_clips_worker.py").read_text(encoding="utf-8")
     for word in ("requests.", "urllib", "http.client", "youtube", "tiktok", "instagram", "upload_video", "socket"):
