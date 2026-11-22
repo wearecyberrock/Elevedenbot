@@ -1,7 +1,7 @@
 {
  "source": {
-  "repo": "https://github.com/diegosouzapw/OmniRoute",
-  "commit": "16c9247c236d2a70e988750253cb1b06890d49d8"
+  "repo": "https://github.com/cheaper-inference/OmniRoute",
+  "commit": "5b6c0af52deb06d6f278adad542f988f58afc9e4"
  },
  "js_yaml": {
   "repo": "https://github.com/nodeca/js-yaml",

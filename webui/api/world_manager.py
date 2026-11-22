@@ -56,7 +56,32 @@ def _meminfo() -> dict:
         pass
     total = info.get("MemTotal", 0)
     avail = info.get("MemAvailable", 0)
+    if not total:
+        # No /proc: a Mac, where Assimilis runs by itself as the desktop app. Ask the system another way.
+        try:
+            total = int(os.sysconf("SC_PHYS_PAGES")) * int(os.sysconf("SC_PAGE_SIZE"))
+        except (ValueError, OSError, AttributeError):
+            total = 0
+        avail = _vm_stat_available()
+        if total and not avail:      # the size is known but not how much is free: say so, don't call it full
+            return {"total": total, "available": None, "used_pct": None}
     return {"total": total, "available": avail, "used_pct": round(100 * (total - avail) / total, 1) if total else None}
+
+
+def _vm_stat_available() -> int:
+    """Memory a Mac can hand out now, from vm_stat: free, inactive, speculative and purgeable pages. 0 if unknown."""
+    if not shutil.which("vm_stat"):
+        return 0
+    try:
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    size = re.search(r"page size of (\d+) bytes", out)
+    pages = 0
+    for name in ("Pages free", "Pages inactive", "Pages speculative", "Pages purgeable"):
+        m = re.search(r"^" + name + r":\s+(\d+)", out, re.M)
+        pages += int(m.group(1)) if m else 0
+    return pages * int(size.group(1)) if size else 0
 
 
 def _uptime_seconds() -> int | None:
@@ -64,7 +89,16 @@ def _uptime_seconds() -> int | None:
         raw = Path("/proc/uptime").read_text(encoding="utf-8").split()[0]
         return max(0, int(float(raw)))
     except (OSError, ValueError, IndexError):
-        return None
+        pass
+    if shutil.which("sysctl"):       # a Mac: when it started, from the kernel
+        try:
+            out = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=5, check=False).stdout
+            m = re.search(r"sec = (\d+)", out)
+            if m:
+                return max(0, int(time.time()) - int(m.group(1)))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
 
 
 def machine() -> dict:

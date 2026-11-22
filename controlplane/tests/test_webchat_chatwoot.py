@@ -98,7 +98,10 @@ class ChatwootSdkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as out:
             gen = subprocess.run([NODE, str(ROOT / 'webui/scripts/gen_chatwoot.mjs'), '--tests', out], capture_output=True, text=True, timeout=60)
             self.assertEqual(gen.returncode, 0, gen.stderr)
-            done = subprocess.run([NODE, '--test', out], capture_output=True, text=True, timeout=120, env={'PATH': '', 'TZ': 'UTC'})
+            # The test files are named one by one: Node 22 refuses a folder here, and later Nodes take either.
+            tests = sorted(str(p) for p in Path(out).glob('*.test.mjs'))
+            self.assertTrue(tests, 'the generator wrote no tests')
+            done = subprocess.run([NODE, '--test', *tests], capture_output=True, text=True, timeout=120, env={'PATH': '', 'TZ': 'UTC'})
         self.assertEqual(done.returncode, 0, done.stdout[-3000:])
         self.assertIn('ℹ pass 67', done.stdout)
         self.assertIn('ℹ fail 0', done.stdout)

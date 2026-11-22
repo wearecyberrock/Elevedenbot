@@ -190,7 +190,11 @@ function buildTests(dir) {
 const args = process.argv.slice(2);
 const files = build();
 if (args.includes('--check')) {
-  const same = (path, text) => (Buffer.isBuffer(text) ? readFileSync(path).equals(text) : readFileSync(path, 'utf8') === text);
+  // GENERATED.json records which Node wrote the files. A check run by another Node must not call them stale for that
+  // alone, so that one field is left out of the comparison (every generated file is still compared byte for byte).
+  const noNode = (text) => { try { const o = JSON.parse(text); delete o.node; return JSON.stringify(o); } catch (_) { return text; } };
+  const same = (path, text) => (Buffer.isBuffer(text) ? readFileSync(path).equals(text)
+    : path.endsWith('GENERATED.json') ? noNode(readFileSync(path, 'utf8')) === noNode(text) : readFileSync(path, 'utf8') === text);
   const stale = [...files].filter(([path, text]) => !existsSync(path) || !same(path, text));
   console.log(stale.length === 0 ? `up to date (${files.size} files)` : `out of date: ${stale.map(([p]) => relative(ROOT, p)).join(', ')}; run node webui/scripts/gen_chatwoot.mjs`);
   process.exit(stale.length === 0 ? 0 : 1);
