@@ -159,6 +159,9 @@ try {
   // 1. The picker lists the ComfyUI models in their own group.
   await openPicker();
   await p.waitForFunction((sel) => /ComfyUI/.test(document.querySelector(sel).textContent), list);
+  // The models come with the shared list and the GPU box's address with the studio's status: two calls, and on a
+  // busy machine the list can be drawn before the second answers. The card draws again when it does.
+  await p.waitForFunction((sel) => /ComfyUI at /.test((document.querySelector(sel) || {}).textContent || ''), list, { timeout: 20000 }).catch(() => {});
   let heads = await groups();
   ok(heads[0] === `2 image models · ComfyUI at ${AT}, run locally`, `the picker's first group is ComfyUI's image models, with the GPU box named: "${heads[0]}"`);
   const firstRows = await p.$$eval(`${list} .studio-model-row`, (els) => els.slice(0, 3).map((e) => [e.querySelector('.studio-model-name').textContent, !!e.querySelector('.studio-model-away')]));
@@ -319,10 +322,16 @@ try {
   await p.press(`#ai-input-${ai}`, 'Enter');
   await p.waitForFunction((aid) => { const o = window.AssimilisWorld.getObject ? window.AssimilisWorld.getObject(aid) : null; const m = o && o.messages && o.messages.at(-1); return m && m.role === 'assistant' && !m.streaming && m.content; }, ai, { timeout: 60000 })
     .catch(() => p.waitForTimeout(8000));
-  const reply = await p.$eval(`#body-${ai}`, (e) => ({ text: e.innerText, imgs: [...e.querySelectorAll('img')].map((i) => i.getAttribute('src') || '').filter((s) => s.includes('api/media')) }));
+  await p.waitForFunction((sel) => [...document.querySelectorAll(sel)].some((i) => i.complete && i.naturalWidth > 0), `#body-${ai} .aw-out-media img`, { timeout: 15000 }).catch(() => {});
+  const reply = await p.$eval(`#body-${ai}`, (e) => ({ imgs: [...e.querySelectorAll('.aw-out-media img')].map((i) => ({ src: i.getAttribute('src') || '', w: i.naturalWidth, h: i.naturalHeight })),
+    open: [...e.querySelectorAll('.aw-out-media a.aw-out-btn')].map((a) => a.href) }));
   ok(completes.length === 1 && completes[0].model === 'comfyui:flux-dev' && completes[0].prompt.includes('a paper boat on a pond') && chats.length === 0,
     'the brain sent comfyui:flux-dev to /api/world/models/complete, and nothing to chat');
-  ok(reply.imgs.length === 1 || /api\/media\?path=/.test(reply.text), `the brain shows the picture it got back (${reply.imgs.length ? 'as an image' : 'as a link'})`);
+  const shown = reply.imgs[0] || { src: '', w: 0, h: 0 };
+  ok(reply.imgs.length === 1 && shown.w === 64 && shown.h === 36 && /api\/media\?path=/.test(shown.src) && !/api%2Fmedia/i.test(shown.src),
+    `the brain shows the picture it got back, loaded from this server (${shown.w}x${shown.h})`);
+  const opened = reply.open.length === 1 ? await p.evaluate(async (u) => { const r = await fetch(u); return [r.status, r.headers.get('content-type')]; }, reply.open[0]) : [0, ''];
+  ok(opened[0] === 200 && opened[1] === 'image/png', `and its Open link is served as a picture (${opened.join(' ')})`);
   const lastPrompt = (await asked()).filter((a) => a.method === 'POST' && a.path === '/prompt').at(-1).body.nodes;
   ok(Object.values(lastPrompt).some((n) => n.class_type === 'UNETLoader' && n.inputs.unet_name === 'flux1-dev.safetensors'), 'and ComfyUI ran the Flux.1 dev workflow for it');
   await p.screenshot({ path: path.join(SHOTS, 'comfyui-studio-4-ai-brain.png') });

@@ -8316,6 +8316,14 @@
       return { url: r, kind: chatMediaKind(r), name, remote: !same };
     }
     if (/^[a-z][a-z0-9+.-]*:/i.test(r)) return null;                  // javascript:, blob: and friends
+    // A file this server already serves (a studio model's result comes back as "api/media?path=<file>"): that
+    // address is used as it is. Wrapped a second time it is refused, and its kind is read from the file's own name.
+    const own = /^\/?api\/media\?path=([^&#]+)$/.exec(r);
+    if (own) {
+      let file = '';
+      try { file = decodeURIComponent(own[1]); } catch (_) { return null; }
+      return { url: apiRoot() + 'api/media?path=' + own[1], kind: chatMediaKind(file), name: file.split('/').pop() || 'file' };
+    }
     const url = apiRoot() + 'api/media?path=' + encodeURIComponent(r) + (sessionId ? '&session_id=' + encodeURIComponent(sessionId) : '');
     return { url, kind: chatMediaKind(r), name };
   }
@@ -8472,6 +8480,8 @@
       return put(chatMediaHtml(m[1], '', ctx), m[1]) + m[2];
     });
     text = text.replace(/!\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/g, (_, alt, url) => put(chatMediaHtml(url, alt, ctx), alt || url));
+    // A link to a file this server serves (a studio model's video comes back as one) is shown as that file.
+    text = text.replace(/\[([^\]\n]+)\]\(\s*(\/?api\/media\?path=[^\s)&#]+)\s*\)/g, (_, t, url) => put(chatMediaHtml(url, t, ctx), t));
 
     const inline = (s) => {
       s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (_, t, u) => put(`<a href="${chatEsc(u)}" target="_blank" rel="noopener noreferrer">${chatEsc(t)}</a>`, t));
@@ -11362,8 +11372,11 @@
     const saved = (obj.studioSettings && obj.studioSettings[m.id]) || {}, opts = saved.options || {};
     const v = { aspect: m.aspects.includes(saved.aspect) ? saved.aspect : (m.aspects[0] || ''), duration: 0, options: {} };
     if (m.kind === 'video' && m.seconds) {
-      const list = m.seconds.choices || [];
-      v.duration = list.find((x) => x === Number(saved.duration)) ?? m.seconds.default ?? list[0] ?? 0;
+      // A run records the length the model's frame grid gave it (3 s can come back as 3.04 s), so the offered length
+      // nearest to the saved one is the one that was chosen.
+      const list = m.seconds.choices || [], want = Number(saved.duration);
+      const near = want > 0 && list.length ? list.reduce((a, x) => (Math.abs(x - want) < Math.abs(a - want) ? x : a)) : null;
+      v.duration = (near != null && Math.abs(near - want) <= 0.5 ? near : null) ?? m.seconds.default ?? list[0] ?? 0;
     }
     for (const [name, o] of Object.entries(m.options)) {
       if (o.choices) v.options[name] = o.choices.includes(opts[name]) ? opts[name] : (o.default ?? o.choices[0]);
