@@ -137,6 +137,27 @@ def test_a_title_without_a_model_is_the_clips_first_words(wc):
     assert wc.rule_title("")[0] == "Untitled clip"
 
 
+def test_looking_for_something_moves_the_moments_about_it_up(wc):
+    assert wc.focus_terms("the bank fees, and MONEY / fees!") == ["bank", "fee", "money"]
+    assert wc.focus_terms("") == [] and wc.focus_terms("a the of") == []
+    assert len(wc.focus_terms(" ".join(f"word{i}" for i in range(20)))) == 8
+    fees = talk(["You pay three hidden fees to your bank every month.", "Here is how to stop them."])
+    dogs = talk(["You walk three happy dogs to the park every month.", "Here is how to train them."])
+    terms = wc.focus_terms("bank fees")
+    assert wc.focus_part(fees, 0, len(fees) - 1, terms) == 1.0
+    assert wc.focus_part(dogs, 0, len(dogs) - 1, terms) == 0.0
+    assert wc.focus_part(fees, 0, len(fees) - 1, wc.focus_terms("bank loans")) == 0.5
+    parts = {"hook": 0.5, "ending": 0.5, "pace": 0.5, "substance": 0.5, "length": 0.5}
+    assert wc.rule_score(parts) == 50.0
+    assert wc.rule_score(dict(parts, focus=1.0)) == 62.5 and wc.rule_score(dict(parts, focus=0.0)) == 37.5
+    # the same talk twice, once about fees and once about dogs: looking for fees picks the fees half
+    words = fees + talk(["You walk three happy dogs to the park every month.", "Here is how to train them."], start=30)
+    plain = wc.pick(wc.candidates(words, 3, 8), 1, "rule")[0]
+    about = wc.pick(wc.candidates(words, 3, 8, terms), 1, "rule")[0]
+    assert about["start"] < 20 and about["parts"]["focus"] == 1.0
+    assert "focus" not in plain["parts"]
+
+
 # --- The camera --------------------------------------------------------------------------------------------------
 
 def test_the_crop_box_is_nine_by_sixteen_out_of_any_frame(wc):
@@ -149,6 +170,21 @@ def test_the_crop_box_is_nine_by_sixteen_out_of_any_frame(wc):
     for sw, sh in ((3840, 2160), (1280, 720), (720, 1280), (1000, 1000)):
         w, h = wc.crop_box(sw, sh)
         assert w % 2 == 0 and h % 2 == 0 and w <= sw and h <= sh and abs(w / h - 9 / 16) < 0.01
+
+
+def test_other_shapes_have_their_own_window_and_caption_place(wc):
+    assert wc.crop_box(1920, 1080, (1080, 1080)) == (1080, 1080)        # square out of a wide frame: full height
+    assert wc.crop_box(1920, 1080, (1080, 1350)) == (864, 1080)         # 4:5
+    assert wc.crop_box(1920, 1080, (1920, 1080)) == (1920, 1080)        # wide out of wide: the whole frame
+    assert wc.crop_box(1080, 1920, (1920, 1080)) == (1080, 606)         # wide out of a tall frame: the middle band
+    assert wc.shape_of("1:1") == ("1:1", (1080, 1080)) and wc.shape_of("nonsense") == ("9:16", (1080, 1920))
+    assert wc.caption_box(1080, 1920) == (wc.CAP_H, wc.CAP_Y, 1.0)
+    for name, spec in wc.SHAPES.items():
+        w, h = spec["size"]
+        cap_h, cap_y, scale = wc.caption_box(w, h)
+        assert w % 2 == 0 and h % 2 == 0 and cap_h % 2 == 0, name
+        assert 0 < cap_y and cap_y + cap_h < h and cap_y > h / 2 and 0.5 <= scale <= 1.0, name
+        assert abs(w / h - eval(name.replace(":", "/"))) < 0.01, name
 
 
 def test_the_camera_stays_in_the_frame_and_follows_the_face(wc):
@@ -275,7 +311,8 @@ def test_uploads_come_in_order_and_are_limited(wc, monkeypatch):
     assert status == 400 and "bigger than the limit" in r["error"]
     job = wc.handle({"op": "new", "name": "talk.MOV", "size": 10, "options": {"count": 99, "length": "weird", "style": "x"}})[0]["job"]
     assert job["state"] == "uploading" and job["source"]["ext"] == "mov" and job["title"] == "talk"
-    assert job["options"] == {"count": wc.MAX_CLIPS, "length": "medium", "captions": True, "follow": True, "style": "assimilis"}
+    assert job["options"] == {"shape": "9:16", "focus": "", "count": wc.MAX_CLIPS, "length": "medium", "captions": True,
+                              "follow": True, "style": "assimilis"}
     assert wc.put_chunk(job["id"], 0, b"abc")["next"] == 1
     assert wc.put_chunk(job["id"], 0, b"abc")["bytes"] == 3, "a repeat of the last piece is ignored"
     with pytest.raises(wc.ClipsError, match="out of order"):
@@ -412,6 +449,43 @@ def test_a_video_with_words_becomes_vertical_captioned_draft_clips(wc, tmp_path)
 
 
 @needs_ffmpeg
+def test_a_square_and_a_wide_clip_and_a_job_that_looks_for_something(wc, tmp_path):
+    pytest.importorskip("PIL")
+    from PIL import Image
+    fees = "Why do you pay three hidden fees to your bank every month? Here is how you stop them tonight. Call and ask."
+    dogs = "Why do you walk three happy dogs to the park every month? Here is how you train them tonight. Go and play."
+    jid = upload(wc, sample(tmp_path, seconds=60), count=1, length="short", shape="1:1", focus="bank fees")
+    plant_words(wc, jid, talk((dogs + " " + dogs).replace("? ", "?. ").split(". "), start=0.5)
+                + talk((fees + " " + fees).replace("? ", "?. ").split(". "), start=30))
+    asked = []
+
+    def llm(system, user):
+        asked.append(json.loads(user))
+        return "not json"
+    job = wc.handle({"op": "finish", "id": jid}, llm=llm, sync=True)[0]["job"]
+    assert job["state"] == "done" and job["options"]["shape"] == "1:1" and job["options"]["focus"] == "bank fees"
+    note = next(s for s in job["steps"] if s["id"] == "moments")["note"]
+    assert 'Looking for "bank fees": 1 of 1 are about it' in note, note
+    assert asked and asked[0]["looking_for"] == "bank fees"
+    c = job["clips"][0]
+    assert c["start"] >= 29 and c["parts"]["focus"] == 1.0, "the moment about the bank fees was picked"
+    assert (c["width"], c["height"]) == (1080, 1080) and c["shape"] == "1:1" and c["captions"] == "burned in"
+    assert "1080×1080" in next(s for s in job["steps"] if s["id"] == "render")["note"]
+    frame = tmp_path / "square.png"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "1.0", "-i",
+                    str(wc.owner_file(jid, c["id"] + ".mp4")[0]), "-frames:v", "1", str(frame)], check=True, timeout=60)
+    cap_h, cap_y, _ = wc.caption_box(1080, 1080)
+    strip = Image.open(frame).convert("RGB").crop((0, cap_y, 1080, cap_y + cap_h)).resize((270, 72))
+    assert sum(1 for x in range(270) for y in range(72) if min(strip.getpixel((x, y))) > 235) > 30, "captions sit in the square's strip"
+
+    # the same video again, wide and with nothing to look for: the whole frame, no focus part
+    job = wc.handle({"op": "run", "id": jid, "options": {"shape": "16:9", "focus": "", "captions": False}}, sync=True)[0]["job"]
+    c = job["clips"][0]
+    assert (c["width"], c["height"]) == (1920, 1080) and c["shape"] == "16:9" and c["camera"] == "whole frame"
+    assert "focus" not in c["parts"] and "Looking for" not in next(s for s in job["steps"] if s["id"] == "moments")["note"]
+
+
+@needs_ffmpeg
 def test_without_a_transcriber_the_job_says_so_and_clips_can_still_be_cut_by_hand(wc, tmp_path, monkeypatch):
     monkeypatch.setenv("ASSIMILIS_CLIPS_PYTHON", sys.executable)   # this Python may lack faster-whisper; force it below
     monkeypatch.setattr(wc, "_worker", lambda jid, args, **kw: {"ok": False, "error": "faster-whisper is not installed in this Python"})
@@ -524,6 +598,8 @@ def test_carmic_has_a_clips_tab_and_a_navbar_tab():
         assert re.search(r"\n    " + fn + r"\(", JS), fn + " is reachable from the page"
     assert "'/api/world/carmic/clips'" in JS and "api/world/carmic/clips/chunk?id=" in JS
     assert "nothing is posted anywhere" in JS
+    assert 'id="cc-shape-${obj.id}"' in JS and 'id="cc-focus-${obj.id}"' in JS and "['focus', 'Focus']" in JS
+    assert "style=\"aspect-ratio:${c.width && c.height ?" in JS, "a clip's picture keeps its own shape"
     assert "Long video to short clips" in JS
     # switching tabs hides panes; it never rebuilds the editor
     body = JS[JS.index("  function carmicTab(objId, tab) {"):JS.index("  function carmicRetry(objId) {")]

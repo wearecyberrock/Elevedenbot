@@ -52,9 +52,11 @@ What it does with one long video:
 
 1. transcribes it with a time for every word (faster-whisper, in its own process);
 2. finds the strongest moments and scores them (hook 35%, ending 20%, pace 15%, substance 15%, length 15%; when a
-   model answers, 60% those rules and 40% the model's 0 to 10);
+   model answers, 60% those rules and 40% the model's 0 to 10). With **Look for** filled in ("the bank fee story"), the
+   share of those words said in a moment is a sixth part, focus, worth a quarter of the rule score;
 3. cuts each moment out;
-4. reframes it to 1080×1920, following the speaker's face (MediaPipe; a calm camera with a dead zone and eased moves);
+4. reframes it to 1080×1920, following the speaker's face (MediaPipe; a calm camera with a dead zone and eased moves).
+   Other shapes: 4:5 (1080×1350), 1:1 (1080×1080) and 16:9 (1920×1080);
 5. burns in captions timed to each word (drawn with Pillow, so no ffmpeg caption filter is needed);
 6. exports an MP4, a poster, an `.srt`, and a draft title and description for each clip.
 

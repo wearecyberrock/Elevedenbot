@@ -167,6 +167,7 @@ try {
     await f.waitForSelector('.cc-card', { timeout: 30000 });
     ok(await f.locator('.cc-card input[id^="cc-title-"]').first().inputValue() === TITLE, 'after a reload the Clips tab opens again with the saved title');
     ok(await f.locator('.cc-card').count() === cards, 'after a reload the same clips are there: ' + cards);
+    ok(await f.locator('select[id^="cc-count-"]').inputValue() === '3' && await f.locator('select[id^="cc-length-"]').inputValue() === 'short', "after a reload the form shows this video's own settings");
     ok(await f.locator('iframe[id^="carmic-frame-"]').count() === 0, 'the editor is not started while only Clips is open');
     await f.click('.carmic-tabs >> text=Editor');
     await f.waitForSelector('iframe[id^="carmic-frame-"]', { timeout: 60000 });
@@ -263,6 +264,38 @@ try {
     await f.locator('.cc-card').last().locator('.cc-actions >> text=Delete').click();
     await f.waitForFunction((n) => document.querySelectorAll('.cc-card').length === n, cards, { timeout: 15000 });
     ok(true, 'deleting a clip removes it');
+  }
+
+  if (cards) {
+    // 9b. Another shape, and looking for something: the moments are found again, square, about a word the video says.
+    const word = ((await f.locator('.cc-card textarea[id^="cc-desc-"]').nth(1).inputValue()).match(/[A-Za-z]{6,}/g) || ['because'])
+      .sort((a, b) => b.length - a.length)[0].toLowerCase();
+    await f.selectOption('select[id^="cc-shape-"]', '1:1');
+    await f.fill('input[id^="cc-focus-"]', word);
+    await f.click('.cc-jobhead >> text=Find moments again');
+    await f.waitForSelector('.cc-step.working', { timeout: 30000 }).catch(() => {});
+    await f.waitForFunction(() => {
+      const steps = [...document.querySelectorAll('.cc-step')];
+      return steps.length === 5 && steps.every((x) => /done|failed|skipped|stopped/.test(x.className)) && !document.querySelector('.cc-card .cc-wait')
+        && !!document.querySelector('.cc-jobhead')?.textContent.includes('Find moments again');
+    }, null, { timeout: WAIT });
+    const momentsNote = await f.locator('.cc-step').nth(1).locator('span').innerText();
+    console.log('     looked for "' + word + '": ' + momentsNote);
+    const about = (momentsNote.match(/: (\d+) of \d+ are about it/) || [])[1];
+    ok(momentsNote.includes('Looking for "' + word + '"') && Number(about) >= 1, 'looking for a word the video says finds moments about it');
+    ok(await f.locator('.cc-card .cc-part[title^="Focus"]').count() >= 1, 'the cards show a Focus part in the score');
+    const square = await f.evaluate(async () => {
+      const out = [];
+      for (const v of document.querySelectorAll('.cc-card video')) {
+        v.preload = 'auto';
+        await new Promise((res) => { if (v.readyState >= 1) return res(); v.addEventListener('loadedmetadata', res, { once: true }); v.addEventListener('error', res, { once: true }); v.load(); setTimeout(res, 20000); });
+        out.push(v.videoWidth + 'x' + v.videoHeight);
+      }
+      return out;
+    });
+    console.log('     decoded after the change of shape: ' + square.join(', '));
+    ok(square.length >= 1 && square.every((x) => x === '1080x1080'), 'every clip is now square: 1080x1080');
+    await p.screenshot({ path: SHOTS + '/carmic-clips-square.png' });
   }
 
   // 10. Phone width.

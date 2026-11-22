@@ -21119,7 +21119,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // what this machine could not do. Everything is a draft there: nothing is posted from here.
   const clipsRuntime = new Map();
   function clipsRt(obj) {
-    if (!clipsRuntime.has(obj.id)) clipsRuntime.set(obj.id, { loaded: false, loading: false, data: null, sel: '', error: '', upload: null, timer: 0, opts: { count: 5, length: 'medium', captions: true, follow: true, style: 'assimilis' } });
+    if (!clipsRuntime.has(obj.id)) clipsRuntime.set(obj.id, { loaded: false, loading: false, data: null, sel: '', error: '', upload: null, timer: 0, opts: { count: 5, length: 'medium', captions: true, follow: true, style: 'assimilis', shape: '9:16', focus: '' } });
     return clipsRuntime.get(obj.id);
   }
   const clipClock = (s) => { s = Math.max(0, Number(s) || 0); const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
@@ -21143,6 +21143,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
       rt.loaded = true;
       rt.error = '';
       if (!clipsJob(rt)) rt.sel = rt.data.jobs.length ? rt.data.jobs[0].id : '';
+      const first = clipsJob(rt);
+      if (first && first.options) rt.opts = Object.assign({}, rt.opts, first.options);   // the form shows this video's own settings
     } catch (e) { rt.error = e.message || String(e); }
     rt.loading = false;
     clipsDraw(obj);
@@ -21179,6 +21181,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const o = rt.opts, d = rt.data || {};
     const lengths = d.lengths || { short: [15, 30], medium: [30, 60], long: [60, 90] };
     const styles = d.styles || { assimilis: 'Assimilis' };
+    const shapes = d.shapes || { '9:16': 'Vertical 9:16' };
     const up = rt.upload;
     const cut = d.tools ? d.tools.lines.find((l) => l.id === 'cut') : null;
     const limit = d.limits ? Math.round(d.limits.source_bytes / 1048576) : 0;
@@ -21187,7 +21190,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <label><span>Clips</span><select id="cc-count-${obj.id}">${[3, 5, 8, 10].map((n) => `<option value="${n}"${o.count === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <label><span>Length</span><select id="cc-length-${obj.id}">${Object.entries(lengths).map(([k, v]) => `<option value="${escHtml(k)}"${o.length === k ? ' selected' : ''}>${v[0]} to ${v[1]} seconds</option>`).join('')}</select></label>
       <label><span>Captions</span><select id="cc-style-${obj.id}"><option value=""${o.captions ? '' : ' selected'}>None</option>${Object.entries(styles).map(([k, v]) => `<option value="${escHtml(k)}"${o.captions && o.style === k ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></label>
+      <label><span>Shape</span><select id="cc-shape-${obj.id}">${Object.entries(shapes).map(([k, v]) => `<option value="${escHtml(k)}"${o.shape === k ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></label>
       <label class="cc-check"><input type="checkbox" id="cc-follow-${obj.id}"${o.follow ? ' checked' : ''}><span>Follow the face</span></label>
+      <label class="cc-focus"><span>Look for (optional)</span><input class="o-input" id="cc-focus-${obj.id}" maxlength="120" placeholder="What the clips should be about" value="${escHtml(o.focus || '')}" autocomplete="off"></label>
       <button type="submit" class="o-btn go"${up || (cut && !cut.ok) ? ' disabled' : ''}>${svgIcon('film', 13)}Make clips</button>
       ${up ? `<div class="cc-upload" role="status"><progress max="1" value="${up.done / Math.max(1, up.total)}"></progress><span>${escHtml(up.note)}</span></div>` : ''}
       ${limit ? `<p class="o-muted cc-hint">MP4, MOV, WebM or MKV, up to ${limit >= 1024 ? (limit / 1024).toFixed(limit % 1024 ? 1 : 0) + ' GB' : limit + ' MB'}. Clips stay drafts on this server: nothing is posted anywhere.</p>` : ''}
@@ -21220,17 +21225,17 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <label><span>To</span><input class="o-input" id="cc-add-b-${obj.id}" placeholder="0:30" inputmode="numeric" autocomplete="off"></label>
         <button type="submit" class="o-btn"${busy ? ' disabled' : ''}>Add clip</button></form>` : ''}`;
   }
-  const CLIP_PARTS = [['hook', 'Hook'], ['ending', 'Ending'], ['pace', 'Pace'], ['substance', 'Substance'], ['length', 'Length'], ['model', 'Model']];
+  const CLIP_PARTS = [['hook', 'Hook'], ['ending', 'Ending'], ['pace', 'Pace'], ['substance', 'Substance'], ['length', 'Length'], ['focus', 'Focus'], ['model', 'Model']];
   function clipCardHtml(obj, j, c) {
     const base = apiRoot() + 'api/world/carmic/clips/file/' + j.id + '/' + c.id;
     const v = c.rendered || 0, busy = c.state === 'rendering' || c.state === 'waiting';
     const parts = c.parts ? CLIP_PARTS.filter(([k]) => c.parts[k] != null).map(([k, l]) => `<span class="cc-part" title="${escHtml(l)}: ${Math.round(c.parts[k] * 100)} of 100"><em>${escHtml(l)}</em><i><b style="width:${Math.round(c.parts[k] * 100)}%"></b></i></span>`).join('') : '';
     const media = c.state === 'draft'
-      ? `<video class="cc-video" controls preload="none" playsinline poster="${escHtml(base + '.jpg?v=' + v)}" src="${escHtml(base + '.mp4?v=' + v)}"></video>`
+      ? `<video class="cc-video" style="aspect-ratio:${c.width && c.height ? Number(c.width) + ' / ' + Number(c.height) : '9 / 16'}" controls preload="none" playsinline poster="${escHtml(base + '.jpg?v=' + v)}" src="${escHtml(base + '.mp4?v=' + v)}"></video>`
       : `<div class="cc-video cc-wait">${busy ? busyLabel(c.state === 'waiting' ? 'Waiting' : 'Cutting') : 'Not cut'}</div>`;
-    const tags = [c.duration ? c.duration.toFixed(1) + ' s' : '', c.width ? c.width + '×' + c.height : '', c.camera === 'face' ? 'follows the face' : c.camera === 'centre' ? 'centre crop' : c.camera || '',
+    const tags = [c.duration ? c.duration.toFixed(1) + ' s' : '', c.width ? c.width + '×' + c.height : '', c.shape && c.shape !== '9:16' ? c.shape : '', c.camera === 'face' ? 'follows the face' : c.camera === 'centre' ? 'centre crop' : c.camera || '',
       c.captions === 'burned in' ? 'captions burned in' : c.captions === 'srt' ? 'captions as .srt' : c.captions === 'none' ? 'no captions' : '', c.audio === false ? 'no sound' : ''].filter(Boolean);
-    return `<div class="cc-media">${media}</div>
+    return `<div class="cc-media${c.width && c.height && c.width >= c.height ? ' wide' : ''}">${media}</div>
       <div class="cc-body">
         <div class="cc-top"><span class="cc-score" title="${c.score == null ? 'Cut by hand: not scored' : 'Score out of 100'}">${c.score == null ? 'By hand' : Math.round(c.score)}</span>
           <span class="cc-when">${clipClock(c.start)} to ${clipClock(c.end)}</span><span class="cc-draft">Draft</span></div>
@@ -21296,7 +21301,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const g = (k) => document.getElementById('cc-' + k + '-' + obj.id);
     if (!g('count')) return rt.opts;
     const style = g('style').value;
-    rt.opts = { count: Number(g('count').value) || 5, length: g('length').value || 'medium', captions: !!style, follow: !!g('follow').checked, style: style || rt.opts.style };
+    rt.opts = { count: Number(g('count').value) || 5, length: g('length').value || 'medium', captions: !!style, follow: !!g('follow').checked, style: style || rt.opts.style,
+      shape: g('shape') ? g('shape').value : rt.opts.shape, focus: g('focus') ? g('focus').value.trim() : rt.opts.focus };
     return rt.opts;
   }
   async function clipsCall(obj, body, quiet) {
@@ -21370,7 +21376,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function clipsSelect(objId, jid) {
     const obj = getObject(objId);
     if (!obj) return;
-    clipsRt(obj).sel = jid;
+    const rt = clipsRt(obj);
+    rt.sel = jid;
+    const j = clipsJob(rt);
+    if (j && j.options && !rt.upload) rt.opts = Object.assign({}, rt.opts, j.options);   // "Find moments again" starts from this video's own settings
     clipsDraw(obj);
     clipsWatch(obj);
   }

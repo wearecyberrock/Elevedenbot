@@ -4264,6 +4264,8 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .cc-new select, .cc-new input[type="file"] { height: 30px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--bg); color: var(--text); font: inherit; padding: 0 6px; max-width: 100%; }
 .cc-new input[type="file"] { padding: 3px 6px; height: auto; }
 .cc-new .cc-file { flex: 1 1 240px; min-width: 0; }
+.cc-new .cc-focus { flex: 1 1 220px; min-width: 0; }
+.cc-new .cc-focus .o-input { height: 30px; width: 100%; box-sizing: border-box; font: inherit; }
 .cc-new .cc-check { flex-direction: row; align-items: center; gap: 6px; height: 30px; color: var(--text); font-size: 0.9em; }
 .cc-new .o-btn { height: 30px; }
 .cc-upload { flex-basis: 100%; display: flex; align-items: center; gap: 8px; font-size: 0.85em; color: var(--muted); }
@@ -4298,6 +4300,8 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); gap: 12px; }
 .cc-card { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); }
 .cc-video { width: 150px; aspect-ratio: 9 / 16; border-radius: 6px; background: #000; display: block; object-fit: cover; }
+.cc-media.wide .cc-video { width: 100%; }
+.cc-card:has(.cc-media.wide) { grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); }
 .cc-wait { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85em; background: var(--panel2); }
 .cc-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cc-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -4324,7 +4328,7 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .cc-actions a.o-btn { text-decoration: none; }
 @media (max-width: 560px) {
   .cc-wrap { padding: 6px 8px 14px; }
-  .cc-card { grid-template-columns: 1fr; }
+  .cc-card, .cc-card:has(.cc-media.wide) { grid-template-columns: 1fr; }
   .cc-video { width: min(100%, 220px); margin: 0 auto; }
 }
 

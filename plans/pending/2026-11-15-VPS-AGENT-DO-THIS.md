@@ -1802,3 +1802,17 @@ Branch `darnell/carmic-clips-canvas`, on top of step 95's branch. One new reques
    the navbar's Carmic tab, the clip appears on the Canvas tab (straight away if that tab is open, otherwise when it
    is next opened). The object plays the clip from this server, so it stops playing if the clip is deleted in Carmic.
 
+## 97. Carmic clips: other shapes, and "look for" (added 2026-11-21)
+Branch `darnell/carmic-clips-shapes`, on top of step 96's branch. Python and static files changed, so restart
+`assimilis-webui.service`. The World's cache is now `0.50.26`. Nothing new to install.
+
+1. Pull, restart, then `cd webui && ./scripts/test.sh tests/test_world_clips.py -q` (35 tests).
+2. On the Clips screen, **Shape** offers Vertical 9:16 (1080×1920, the default), Portrait 4:5 (1080×1350), Square 1:1
+   (1080×1080) and Wide 16:9 (1920×1080). Captions move to fit each shape. Wide out of a wide video keeps the whole
+   frame.
+3. **Look for (optional)** takes a few words ("the bank fee story"). Moments that say those words move up: it is a
+   quarter of the rule score, shown as a Focus bar on each clip, and the model is told what is being looked for. The
+   moments step then reads, for example, `Looking for "bank fees": 2 of 5 are about it`.
+4. Choose a video, change Shape or Look for, and press **Find moments again**: the words are not transcribed again,
+   so this takes seconds per clip.
+
