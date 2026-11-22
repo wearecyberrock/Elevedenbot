@@ -467,7 +467,8 @@ at 1440x900 and 390x844 (twice, all passing; before the change the message box e
 `browser_comfyui_studio_e2e.mjs` 57 checks; the navbar browser test 16 checks; the World suites with the catalog, provider, ComfyUI and Bot HQ tests 819
 passed, 3 skipped, 2 failed (the two colour tests, as before). Not run: Safari or Firefox, a real phone, a real model
 (a bot's reply here is the stand-in's picture or text put into the saved team), the other browser tests, anything on
-the VPS. No server change, so no restart. Found, not fixed:
+the VPS. No server change, so no restart. Run again after #115 was merged in (`1910c14ca`): the Bot HQ check 54, the
+ComfyUI studio test 57, the World suites 822 passed, 3 skipped, 2 failed (the same two). Found, not fixed:
 * The in-World Bot HQ card (`aaioRender`) already has this markup and scrolls. It has two other faults: every full
   redraw of the card puts the reader at the end; and its markdown reader (`renderSimpleMarkdown`) leaves headings,
   links, lists and tables as typed (`# Title`, `- one`, `| A | B |`).
