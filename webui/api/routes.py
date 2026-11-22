@@ -18938,6 +18938,11 @@ def handle_post(handler, parsed) -> bool:
         except world_clips.ClipsError as e:
             return j(handler, {"error": str(e)}, status=400)
 
+    if parsed.path == "/api/world/carmic/export/chunk":
+        # A piece of a long export from Carmic's editor (raw bytes, in order; webui/api/world_carmic_export.py).
+        from api import world_carmic_export
+        return world_carmic_export.handle_chunk(handler, parse_qs(parsed.query))
+
     if parsed.path == "/api/world/recorder/chunk":
         # A piece of a recording from the World's recorder (raw bytes, in order; webui/api/world_recorder.py).
         from api import world_recorder
@@ -19083,6 +19088,12 @@ def handle_post(handler, parsed) -> bool:
         from api import world_clips
         payload, status = world_clips.handle(body, llm=_llm_update_summary, stt=_recorder_stt())
         return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/carmic/export":
+        # Carmic's editor: a long export arriving in pieces, then saved into the session's workspace with its
+        # checksum read back (webui/api/world_carmic_export.py).
+        from api import world_carmic_export
+        return world_carmic_export.handle(handler, body)
 
     if parsed.path == "/api/world/booking":
         # Booking pages (Cal.com · assimilated): the owner's event types, hours and bookings.
