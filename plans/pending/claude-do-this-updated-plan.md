@@ -143,6 +143,32 @@ For every app in Sections B & C, follow the **AppFlowy rule** ("use their fronte
 1. **Local ComfyUI Cinema/Video Provider (Higgsfield / Open Generative AI backend):**
    - Add a native ComfyUI adapter (`COMFYUI_BASE_URL`, e.g. GPU box over Tailscale/LAN) supporting workflow JSON submission & polling for **LTX-Video, Wan, Flux, camera control, and character swaps** (with FP8/GGUF + SageAttention + TeaCache workflows).
    - Expose it directly in Assimilis's shared model catalog and Open Higgsfield / Open Generative AI frontends so agents trigger local renders via API.
+   - **Status 2026-11-21 (Darnell's Claude, branch `darnell/comfyui`):** the Assimilis side is built
+     (`webui/api/comfyui/`). With `COMFYUI_BASE_URL` set, nine workflows are listed as models (`comfyui:<id>`) in the
+     shared model list, and run through the studio's API (`/api/world/studio`), `/api/world/models/complete` and
+     `/api/public/assimilis/v1`: Flux.1 dev and schnell; Wan 2.1 from text, from a picture, and with camera control;
+     Wan 2.2 (5B) from text and from a picture; LTX-Video from text and from a picture. One run uploads the start
+     picture, sends the workflow (`POST /prompt`), follows it (`/history`, `/queue`) and brings the file here
+     (`/view`). The wait is bounded (`COMFYUI_TIMEOUT`), and a cancel or a timeout stops the run on the GPU box. With
+     the address unset, nothing changes.
+     * **Honest status:** every message names ComfyUI's host and says what is wrong: it did not answer, a node is
+       missing, a model file is missing (by name), the GPU ran out of memory, or the run failed in a named node.
+       `{"op": "comfyui"}` checks each workflow against the nodes and model files the box has.
+     * **Tested** against a stand-in ComfyUI on localhost (47 tests). It answers in the real API's shapes and refuses
+       a workflow as ComfyUI's own validation would, from node definitions copied from ComfyUI's source. Plus a live
+       check through a running Assimilis server (17 checks).
+     * **Not tested against a real ComfyUI.** None is installed here and no GPU was used, so no picture or video was
+       made. Every workflow file says `"tested": false`. The graphs are ComfyUI's own templates.
+     * **Not built:**
+       * the pages. The studio card's own model list does not show them, and an AI Brain that picks one sends it to
+         chat, which cannot run it: the page code that hands a picked image model to the studio knows only
+         `higgsfield:`, `ogai:` and `opencode:`. That is a static change, the next slice;
+       * GGUF, SageAttention and TeaCache workflows: each needs custom nodes that differ from box to box. The owner
+         adds his own exported workflow as a file (`COMFYUI_WORKFLOWS_DIR`, `webui/api/comfyui/workflows/README.md`);
+       * character swaps: ComfyUI's own workflow (Wan 2.2 Animate) needs three custom node packs, a reference video
+         and points clicked by hand. Assimilis sends one start picture per run, and no video yet;
+       * camera control beyond Wan 2.1's nine preset moves and a speed.
+     * Server step 99 in the VPS file.
 2. **Local OpenAI-Compatible TTS / Voice Cloning (ElevenLabs / VoiceStudio backend):**
    - Support local **Chatterbox** or **Qwen3-TTS** exposed as an OpenAI-compatible `/v1/audio/speech` endpoint (`ASSIMILIS_LOCAL_TTS_URL`) in `world_speech_api.py`, VoiceStudio, and `/api/public/assimilis/v1`.
    - **Status 2026-11-21 (Darnell's Claude, branch `darnell/local-tts`):** the Assimilis side is built
@@ -413,6 +439,7 @@ apps running, so they were not run. **The server pulls `main` by itself, but the
 | #108 | `darnell/fix-known-tests` (on `main`) | Section 5.7: the failing tests. See below. | The World suites go from 11 failures to 2 |
 | #109 | `darnell/plan-cleanups` (on `main`) | Section 5.8: the two replaced plans are archived with a note, and every reference is updated. | Docs only; the tests that read `AGENTS.md` pass |
 | #110 | `darnell/local-tts` (on `main`) | Section 4 item 2: Assimilis speaks through a local engine (`ASSIMILIS_LOCAL_TTS_URL`) in the voice studio, the speech API and the provider's new `/audio/speech`. | 11 tests against a stand-in engine; a live check through a running server. No real Chatterbox or Qwen3-TTS was run |
+| (open) | `darnell/comfyui` (on `main`) | Section 4 item 1: ComfyUI on the owner's GPU box as a local image and video provider (`COMFYUI_BASE_URL`, `webui/api/comfyui/`): nine Flux, Wan and LTX-Video workflows in the shared model list, run through the studio's API. | 47 tests against a stand-in ComfyUI; a live check through a running server (17 checks). No real ComfyUI or GPU was used, and the pages do not offer the models yet |
 
 **Section 5.7, what #108 fixes:**
 * `test_index_shell_template_cache.py` (5 tests): the classic shell file they read was retired. Each test now gets a
@@ -432,13 +459,14 @@ One memory link uses the brand green as text. The fix is to move the HUD's palet
 static files, so it goes after #105–#107 to keep the cache version in one line. The ceilings were not raised.
 
 **Not started:** sections 2B and 2C (turning each app into an Assimilis feature), section 3 phases 1–3, section 4
-items 1 (ComfyUI), 4 (model routing) and 5 (Slack), sections 5.2 to 5.6, the rest of 5.8, and the editor part of
+items 4 (model routing) and 5 (Slack), sections 5.2 to 5.6, the rest of 5.8, and the editor part of
 section 6. Section 5.1 was checked in the code only: Higgsfield's `install.sh` does run `patch-shared-models.py`
 (line 31); what the live pickers show can only be reported from the server.
 
 **Suggested next slices, in order, none needing an install, the VPS or a decision:**
-1. Section 4 item 1, the ComfyUI adapter (`COMFYUI_BASE_URL`): submit a workflow, poll it, fetch the result, list it
-   in the shared model catalogue. Test it against a stand-in ComfyUI on localhost, the way #110 tests speech.
+1. Section 4 item 1, the pages for ComfyUI (the Python side is built, branch `darnell/comfyui`): the studio card
+   lists the `comfyui:` models and runs them (shape, length, start picture, camera move), and an AI Brain that
+   picks one hands it to the studio as it does for `higgsfield:` and `ogai:`. A static change, with a browser test.
 2. Move the Jarvis Core HUD's palette onto the design tokens, so `test_hardcoded_colours.py` passes (after #105–#107).
 3. Section 5.8: the licence notes in `webui/static/assimilis-plugins.json` (after #105–#107).
 4. Section 4 item 5, the Slack bridge, built and tested against a stand-in; real pairing waits on Shakir's workspace.

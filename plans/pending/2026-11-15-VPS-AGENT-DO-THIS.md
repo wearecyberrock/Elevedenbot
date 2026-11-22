@@ -1842,3 +1842,49 @@ the GPU box over Tailscale or the LAN), as long as it answers OpenAI's request: 
    message naming it (it does not quietly switch back to the Edge voices). A profile's pitch is not sent (the request
    has no place for it); its speed is. Unset the address and restart to go back to the Edge voices.
 
+## 99. ComfyUI on the GPU box: local Flux, Wan and LTX-Video (added 2026-11-21)
+Branch `darnell/comfyui`, from `main`. Python only: restart `assimilis-webui.service`.
+
+Assimilis does not install or run ComfyUI, and downloads no model. It talks to a ComfyUI you already run on the GPU
+box, over Tailscale or the LAN. **Nothing here has been run against a real ComfyUI or a GPU**: it was tested against
+a stand-in that answers as ComfyUI's API does. Step 5 is the first real run; please report what happens.
+
+1. On the GPU box, start ComfyUI so the server can reach it: `python main.py --listen 0.0.0.0 --port 8188` (ComfyUI
+   listens on `127.0.0.1` only unless told). It has no sign-in of its own, so keep it on Tailscale or the LAN, never
+   on the open internet. It must be recent enough to have the `CreateVideo` and `SaveVideo` nodes (2025 or later).
+2. Put the model files in ComfyUI's `models/` folders. The table in `webui/api/comfyui/workflows/README.md` lists
+   the files each of the nine workflows asks for. You need only the ones you want to use.
+3. Add to the web service's environment, then restart it:
+   * `COMFYUI_BASE_URL=http://100.x.y.z:8188` (the box's Tailscale or LAN address);
+   * optional: `COMFYUI_TIMEOUT=` seconds one run may take before Assimilis stops it on the box (default 1800);
+   * optional: `COMFYUI_FILES='{"flux-dev": {"model": "flux1-dev-fp8.safetensors"}}'` when the box has a model
+     under another file name (an FP8 build, say). The slot names are in each workflow file's `files`;
+   * optional: `COMFYUI_WORKFLOWS_DIR=/path/to/your/workflows` for your own workflows: GGUF, SageAttention,
+     TeaCache, anything with custom nodes. The README above says how to wrap a ComfyUI API export;
+   * optional: `COMFYUI_API_KEY=` a bearer key, only if you put a proxy that asks for one in front of ComfyUI.
+4. Check the code: `cd webui && ./scripts/test.sh tests/test_comfyui.py -q` (47 tests, against the stand-in).
+5. Check for real (adjust the port to the web service's own; signed in, or from the server itself):
+   * what the box has:
+     `curl -s -X POST http://127.0.0.1:8790/api/world/studio -H 'Content-Type: application/json' -d '{"op":"comfyui"}'`
+     It answers ComfyUI's version, the GPU and its free memory, and for each model `ready`, `missing_nodes` and
+     `missing_files`. `"ok": false` with a `why` means the server cannot reach the box;
+   * one picture:
+     `curl -s -X POST http://127.0.0.1:8790/api/world/studio -H 'Content-Type: application/json' -d '{"op":"image","model":"comfyui:flux-schnell","prompt":"a red fox in snow","aspect":"16:9"}'`
+     The answer's `run.url` is the picture, kept on the server under `<state>/assimilis-comfyui/`;
+   * one video, in the background: the same with `"op":"start","model":"comfyui:wan-2.1-t2v","duration":3`, then
+     `{"op":"jobs","ids":["<the job id>"]}` until it is done. `{"op":"cancel","id":"<the job id>"}` stops it on the
+     box too;
+   * the model list: `curl -s http://127.0.0.1:8790/api/models/all` has nine models whose `provider` is `ComfyUI`.
+6. To know:
+   * The pages do not offer these models yet. The studio card's own list does not show them, and an AI Brain that
+     picks one sends it to chat, which cannot run it. Until that slice lands, run them through the API as above, or
+     through `/api/public/assimilis/v1/chat/completions` with the provider key and `"model": "comfyui:flux-dev"`.
+   * A model that starts from a picture (`wan-2.1-i2v`, `wan-2.1-camera`, `wan-2.2-i2v`, `ltx-video-i2v`) takes
+     `"image": "data:image/png;base64,..."` (up to about 14 MB) or `"image_run": "<the id of a picture in the
+     gallery>"`. The camera move is `"settings": {"camera": "Pan Left", "camera_speed": 1}`.
+   * When ComfyUI is down, a node or a model file is missing, or the GPU runs out of memory, the run fails with a
+     message that says so and names the box. Nothing falls back to a paid model.
+   * Start pictures stay in ComfyUI's `input/` folder and results in its `output/Assimilis/` folder: ComfyUI's API
+     has no way to delete them. Results are also kept on the server; nothing clears them yet.
+   * Not covered: character swaps, GGUF, SageAttention and TeaCache as built-ins, and camera control beyond Wan
+     2.1's nine preset moves (plan section 4 item 1 says why). Unset `COMFYUI_BASE_URL` and restart to remove it all.
