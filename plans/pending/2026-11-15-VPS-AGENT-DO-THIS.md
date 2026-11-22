@@ -1888,3 +1888,46 @@ a stand-in that answers as ComfyUI's API does. Step 5 is the first real run; ple
      has no way to delete them. Results are also kept on the server; nothing clears them yet.
    * Not covered: character swaps, GGUF, SageAttention and TeaCache as built-ins, and camera control beyond Wan
      2.1's nine preset moves (plan section 4 item 1 says why). Unset `COMFYUI_BASE_URL` and restart to remove it all.
+
+## 100. Carmic's editor: real export sizes, longer scenes, long exports in pieces (added 2026-11-21)
+Branch `darnell/carmic-limits-output`, from `main`. Python and static files changed, so restart
+`assimilis-webui.service`. The World's cache is now `0.50.27`. Nothing new to install, and nothing to build: the
+built editor is in `webui/static/carmic/`.
+
+1. Pull, restart, then:
+   * `cd webui && ./scripts/test.sh tests/test_world_carmic_export.py tests/test_carmic_limits.py -q` (21 tests; the
+     second file also runs Carmic's own node tests from the repo, and skips those without `node`);
+   * `node --test components/carmic/tests/limits.cjs` (9 tests).
+2. In Chrome or Edge, open the navbar's **Carmic** tab → **Editor**. The header now has three choices beside Play:
+   the shape (9:16, 1:1, 16:9, or the 640×360 proof), the export size (720p, 1080p, 1440p, 4K, each with its pixels)
+   and the frame rate (24, 30, 60). Hover **Export MP4**: it says what it will make and about how big.
+3. Export a short scene at 1080p vertical and at 1080p 16:9. The status line ends with the saved file, its size and
+   frame rate. The files are in the session's workspace, `carmic-projects/<project>/export.mp4`, `export-1.mp4`, …
+4. Until the restart, a long export says "This server cannot take a long export yet: it has to be restarted after
+   its update." Short exports work before and after. After the restart, an export over 16 MiB is sent in 8 MiB
+   pieces through `/api/world/carmic/export` and `/api/world/carmic/export/chunk`, and the status line counts them.
+5. Settings (environment, optional): `ASSIMILIS_CARMIC_EXPORT_MAX_MB` (the largest export the server takes, default
+   4096) and `ASSIMILIS_CARMIC_EXPORT_DIR` (where pieces wait until the export is whole, default
+   `<state>/assimilis-carmic-exports/`). The server wants that much free disk, twice for a moment: the pieces, then
+   the copy in the workspace. An upload that stops arriving is removed after six hours.
+6. If a reverse proxy in front of the web service limits request bodies below 8 MiB (nginx's `client_max_body_size`
+   defaults to 1 MiB), pieces are refused with 413. Clips (step 95) sends 8 MiB pieces the same way, so if a long
+   video uploads on the Clips screen through your proxy, these do too.
+7. To know:
+   * Every limit is one block in `components/carmic/adapter.mjs` (`LIMITS`): 10 minutes, 60 fps, 1,000 layers,
+     5,000 keys an object, a 4 MB scene. Changing one means editing it there and rebuilding the editor (the plan's
+     progress log has the commands); the Python side reads the same block.
+   * A scene too heavy for the browser (more than 40,000 megapixel-frames: ten minutes of 1080p at 60 fps, or of 4K)
+     does not start exporting: the editor says it needs the server render queue. **That queue is not built**; nor
+     are H.265, WebM, GIF, PNG sequences or transparent output.
+   * The sandboxed render (`components/carmic/tool_backend.py`) is unchanged and still takes only what it was
+     proven at: 10 seconds, 30 fps, 720p. It now says so for anything larger instead of timing out. It is still not
+     registered as a tool.
+   * `components/carmic/render_job.cjs` and `tests/render.cjs` load `static/assimilis-carmic.js`, which is not in
+     this repository (the editor's host is now `assimilis-notes.js`). If that file is not on the server either, the
+     sandboxed render and `tests/build-render.sh` cannot run until they are pointed at the World: not changed here.
+   * On a browser's very first load of the Carmic tab the editor can show "Editor lease revoked" (the World swaps
+     its first Carmic object for the server's copy while the editor is starting). Loading the page again clears
+     it. It was there before this work; it is written up in the plan's progress log as a follow-up.
+   * Not run on the VPS. Run `BASE=<the web service> node tests/browser_carmic_editor_e2e.mjs` there (needs
+     Playwright and a Chromium that encodes H.264) and report what it prints.

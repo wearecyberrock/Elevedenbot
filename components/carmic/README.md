@@ -8,7 +8,7 @@ Workspace projects live only in `carmic-projects/<project>/scene.yaml` and `asse
 
 Modal image picker lists only published PNG/JPEG/WebP entries from this session’s Library index, rechecks selected id/path/checksum metadata against fresh index, and imports its private raw bytes as a new project layer with a frame-realm Blob. It does not accept arbitrary external/workspace paths. Brand-context batch import is not implemented; select its approved published image instead. Browser normal file import remains an explicit local user action.
 
-Limits: 10 seconds, 1–30fps, 100 layers, 500 keys per object, 1 MB serialized scene, 25 MiB upload; numeric/prototype/path validation and 12-frame proof limit. Formats `proof` 640×360, horizontal 1280×720, vertical 720×1280. Export requires browser H.264 WebCodecs; proof here is video-only (AAC unavailable in test Chromium). Mobile is preview-focused: side inspectors hidden so stage remains visible; full editing best on desktop. Upstream AI “Ask AI” affordances are not a connected image-generation integration.
+Limits (2026-11-21, see "Limits and output" below): 10 minutes, 1–60 fps, 1,000 layers, 5,000 keys per object, a 4 MB scene (12 MiB of `scene.yaml`), 25 MiB for one asset upload, a 4 GiB export sent in 8 MiB pieces; numeric/prototype/path validation and a 12-frame proof limit. Formats `vertical` 9:16, `square` 1:1, `horizontal` 16:9 and `proof` 640×360; export sizes 720p, 1080p, 1440p and 4K at 24, 30 or 60 fps. Export requires browser H.264 WebCodecs (Chrome or Edge); sound is AAC when the browser has that encoder, and the status line says when it has not. Mobile is preview-focused: side inspectors hidden so stage remains visible; full editing best on desktop. Upstream AI “Ask AI” affordances are not a connected image-generation integration.
 
 ## Audited CLI (not a registered model tool)
 ```
@@ -100,3 +100,62 @@ seconds, vertical, captioned, a hook in the first second, drafts until approved)
 
 Tests: `cd webui && ./scripts/test.sh tests/test_world_clips.py -q` and, against a running server with a real talking
 video, `BASE=... VIDEO=... node tests/browser_carmic_clips_e2e.mjs`.
+
+## Limits and output (plan section 6.1, first slice, 2026-11-21)
+
+**One place.** Every limit, stage size and export size is in one JSON block in `adapter.mjs` (`LIMITS`, between the
+`CARMIC-LIMITS` markers). `validate(scene, limits)` takes them as an argument. `carmic.py`, `tool_backend.py` and
+`render_job.cjs` read the same block, so the Python side cannot drift. To change a limit, edit the number there and
+rebuild the editor (`plans/pending/claude-do-this-updated-plan.md`, "Carmic's editor: how to build it").
+
+| What | Before | Now |
+|---|---|---|
+| Scene length | 10 s | 600 s (10 minutes) |
+| Frame rate | 1–30 fps | 1–60 fps; the header offers 24, 30 and 60 |
+| Layers | 100 | 1,000 |
+| Keys per object | 500 | 5,000 |
+| Scene | 1 MB (in practice 0.4 MB: the native text route stops at 400,000 bytes) | 4 MB as compact JSON, 12 MiB of `scene.yaml`; read through `api/file/raw` |
+| Shapes | 9:16, 16:9, proof | 9:16, 1:1 (`square`), 16:9, proof |
+| Export size | 720×1280, 1280×720, 640×360 | 720p, 1080p, 1440p, 4K for each shape; the proof stays 640×360 |
+| One export | 25 MiB, in memory, one upload | 4 GiB (`exportBytes`, and the server's `ASSIMILIS_CARMIC_EXPORT_MAX_MB`, default 4096) |
+
+**Sizes.** A format is a stage size in stage pixels, which layers are placed in: `vertical` 720×1280, `square`
+720×720, `horizontal` 1280×720, `proof` 640×360. `scene.quality` scales it for export: `720p` ×1, `1080p` ×1.5
+(1080×1920, 1080×1080, 1920×1080), `1440p` ×2, `4k` ×3 (2160×3840, 2160×2160, 3840×2160). A larger export is the same
+picture drawn with more pixels (the renderer, text and effect passes all work at that scale), so a scene keeps its
+layout at every size. A scene saved before this has no `quality` and exports at its stage size, as it did; new scenes
+start at `1080p`. The bitrate is 4.8 bits a pixel a second up to 30 fps and half as much again above it (10 Mbit/s
+for 1080p30, 15 for 1080p60, 18 for 1440p30, 40 for 4K30, 60 for 4K60), H.264 High, level 5.2 for 4K at 60 fps. It is
+a target: a hardware encoder keeps to it, Chromium's software encoder can go well over on noisy pictures. The proof
+keeps its 12 Mbit/s.
+
+**A long export.** An export estimated over 16 MiB is written to the browser's private file store (OPFS) as it is
+encoded, so it is never all in memory, then sent to the server in ordered 8 MiB pieces
+(`webui/api/world_carmic_export.py`, the pattern Clips uses) and removed from the browser. Each piece carries its
+SHA-256 and the server refuses one that differs; the server reads each piece back from disk, then reads the finished
+file back from the workspace piece by piece before it answers, and the editor compares the hash of those hashes with
+its own. A short export keeps the single upload with its byte-for-byte readback, so the sandboxed render job and its
+fixtures are unchanged. Without OPFS the editor holds up to 256 MiB in memory and says so beyond that. On a server
+not yet restarted for the new route, a long export says so; short ones still work.
+
+**What the browser export does not do.** An export of more than `exportWork` megapixel-frames (40,000: ten minutes of
+1080p at 30 fps is 37,325; ten minutes of 1080p at 60 fps or of 4K is over) does not start: the Export button and a
+notice over the stage say it needs the server render queue, which is not built yet, and to pick a smaller size, a
+lower frame rate or a shorter scene. `tool_backend.py`'s sandboxed render says the same for anything past what it
+was proven at (`LIMITS.sandbox`: 10 s, 30 fps, 720p). Still to do in section 6.1: the render queue (progress, cancel,
+retry), H.265, WebM, GIF, PNG sequences, transparent output, and streaming a scene's timeline and assets rather than
+loading them whole (a save still sends the whole scene, and the sound mix of a ten-minute scene is rendered in
+memory).
+
+**Tests.** `node --test components/carmic/tests/limits.cjs` (limits, sizes, the piece upload against a stand-in);
+`cd webui && ./scripts/test.sh tests/test_world_carmic_export.py tests/test_carmic_limits.py -q` (the server route,
+and that Python reads the same block; it also runs Carmic's node tests from the repo). In a real browser, against a
+running server: `BASE=... node tests/browser_carmic_editor_e2e.mjs` (through the navbar's Carmic tab: makes a scene,
+exports 1080p vertical, 16:9 and square, 1440p and 4K, decodes each for size, frame rate, length and distinct
+frames, saves and reloads a ten-minute 1,000-layer scene, and sends a long export in pieces; `LONG=1` adds a whole
+ten-minute export). Run on Darnell's Mac on 2026-11-22: all checks pass in headless Google Chrome (`CHANNEL=chrome`) and
+in Playwright's own headless Chromium, which renders in software and is several times slower; `LONG=1` in Chrome
+exported ten minutes at 720×1280 and 30 fps in 111 seconds (230.7 MB, 18,000 frames, every one decoded).
+Not run: 1440p or 4K for longer than a second, ten minutes at 1080p, Edge, a browser without OPFS, the VPS. The tests touched in `components/carmic/tests/` find the component beside them, so they run from
+the repo and from `/opt/assimilis` alike; `render.cjs`, `lease_browser.cjs`, `native_handlers.py`, `build-render.sh`
+and `verify_render.py` still read `/opt/assimilis/...` and only run on the server.
