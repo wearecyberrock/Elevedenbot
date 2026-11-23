@@ -21,7 +21,8 @@
     { id: 'bothq', label: 'Bot HQ', info: 'A team of specialist bots', url: '../bothq', engine: true },
     { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../world?solo=opencode', engine: true },
     { id: 'opendesign', label: 'Open Design', info: 'Design agent', url: '/design/', stage: 2 },
-    { id: 'higgsfield', label: 'Higgsfield', info: 'Images and video', url: '../higgsfield', engine: true }
+    { id: 'higgsfield', label: 'Higgsfield', info: 'Images and video', url: '../higgsfield', engine: true },
+    { id: 'companion', label: 'Companion', info: 'Roamies, the Assimilis Companion on your desktop', url: '' }
   ];
   const FILTERS = [['all', 'Everything'], ['agents', 'Agents'], ['memory', 'Memory'], ['skills', 'Skills'], ['system', 'System']];
   const FILTER_RINGS = {
@@ -94,6 +95,11 @@
   async function openAgent(id) {
     const a = agentById(id);
     if (!a || !window.AssimilisHolo) return;
+    if (!a.url) {          // an agent with no web dashboard (the Companion is a desktop app)
+      window.AssimilisHolo.summon({ media: 'text', title: a.label, body: `# ${a.label}\n${a.info}.\n\n`
+        + '- Right-click it on the Core to choose its model.\n- Connect it once: `node roamies/showcase/tauri/sidecar/connect-assimilis.mjs`' });
+      return;
+    }
     const url = urlFor(a);
     let ok = true;
     try { const r = await fetch(url, { credentials: 'same-origin', method: 'GET' }); ok = r.ok; } catch (_) { ok = false; }

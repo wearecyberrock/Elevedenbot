@@ -16561,6 +16561,10 @@ def handle_get(handler, parsed) -> bool:
         from api.open_higgsfield import platform as ohf_platform
         payload, status = ohf_platform.handle("GET", parsed.path[len("/api/public/higgsfield"):], handler.headers)
         return j(handler, payload, status=status)
+    if parsed.path.startswith("/api/public/assimilis/companion/v1/"):
+        # Assimilis V2: Roamies (the Companion) through the model chosen for it on the Core (api/companion_door.py).
+        from api import companion_door
+        return companion_door.handle_http("GET", parsed.path[len("/api/public/assimilis/companion/v1"):], handler, None)
     if parsed.path.startswith("/api/public/assimilis/v1/"):
         # Loopback-only OpenAI-compatible Assimilis provider (api/assimilis_provider.py; server-local key).
         from api import assimilis_provider
@@ -18832,6 +18836,22 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"detail": "Not JSON"}, status=400)
         payload, status = ohf_platform.handle("POST", parsed.path[len("/api/public/higgsfield"):], handler.headers, sent)
         return j(handler, payload, status=status)
+    if parsed.path.startswith("/api/public/assimilis/companion/v1/"):
+        # Assimilis V2: Roamies (the Companion) through the model chosen for it on the Core (api/companion_door.py).
+        from api import assimilis_provider, companion_door
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > assimilis_provider.MAX_BODY:
+            handler.close_connection = True
+            return j(handler, assimilis_provider.ProviderError(413, "Request body too large").to_openai(), status=413)
+        try:
+            sent = json.loads(handler.rfile.read(n) or b"{}") if n > 0 else {}
+        except ValueError:
+            return j(handler, assimilis_provider.ProviderError(400, "Invalid JSON body").to_openai(), status=400)
+        return companion_door.handle_http("POST", parsed.path[len("/api/public/assimilis/companion/v1"):], handler, sent,
+                                          speak=_speech_engine())
     if parsed.path.startswith("/api/public/assimilis/v1/"):
         # Loopback-only OpenAI-compatible Assimilis provider (api/assimilis_provider.py; server-local key).
         from api import assimilis_provider
