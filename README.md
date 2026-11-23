@@ -14,12 +14,13 @@ runs on a VPS.
   (API or local) or open its dashboard. Live system stats around it.
 * **Hologram panels**: the AI pops up images, videos, web pages, charts and anything else in panels that fly in,
   move and change shape. "Show me a video of how arc reactors work" just works.
-* **The Canvas**: an infinite media space. Draw a shape or zone, put anything in it (text, image, video, audio,
-  code, a chart, a database, a 3D model) or ask the AI to build it there. The AI can read everything on it,
-  and you can draw on it.
+* **The Canvas**: V1's canvas of objects (notes, code, graphs, charts, records, AI brains, media and more), kept as
+  objects so the canvas code copies over easily. The AI can read and build on it; you can draw on it. The Core and the
+  canvas are one place: zoom out of the canvas to the Core, or open any node on the canvas, with a zoom transition.
 * **Memory**: Assimilis Memory, your Obsidian vault, Graphify and Supermemory, all visible in the Core.
 * **Voice**: talk to it like JARVIS. Local voice or a cloud voice, a setting away.
-* **Agents**: HES and Wha Gwan first; then OpenCode, Open Design, Open Higgsfield and Bot HQ; more later.
+* **Agents**: HES, Wha Gwan and the Companion (Roamies) now; OpenCode, Open Design, Open Higgsfield and Bot HQ in full
+  in stage 2; more later.
 
 ## Where it comes from
 

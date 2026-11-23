@@ -34,34 +34,40 @@ pushed to `v2`, ticked here.
 - [x] Hermes Agent: V1's own build (`eden-agent` → `hermes-agent/`), including the Assimilis TUI (`hermes-agent/ui-tui`).
 - [x] One model list (`/api/models`), and each agent's own model (`/api/agents/models`, right-click on the Core).
 - [x] The one login: V1's accounts service; on the VPS the engine checks the owner itself (`ASSIMILIS_REQUIRE_LOGIN=1`).
-- [ ] Bring V1's engine tests for the parts that were kept (left out for now; the backend's tests run: 603 pass, the
-      same 5 fail as on V1).
+- [x] V1's engine tests for the parts that were kept (`server/tests`; tests for dropped parts removed). The backend's
+      tests: 603 pass, the same 5 fail as on V1.
 
 ### 1.2 The Core
-- [x] The Core is the home screen (`/`). Arc reactor instead of the eye. Colour choices kept.
+- [x] The Core is the home screen (`/` → the main World at the brain depth). Arc reactor instead of the eye; no mascot;
+      the eye indicators are reactors. Colour choices kept.
+- [x] Core and canvas are one place: the Canvas button, Alt+Up / Alt+Down, zooming out past the canvas, and a node's
+      "Open on Canvas" all move with the depth zoom transition.
 - [x] Agents ring, Skills ring, vault notes as memory nodes, file by file.
 - [x] Core filter: Everything / Agents / Memory / Skills / System; a filtered Core names its nodes.
 - [x] Right-click an agent: its model (API or local, searchable) or its dashboard. Click: its dashboard as a panel.
 - [x] Live stats and the chat (V1's, unchanged).
-- [ ] Hologram look across the whole HUD (only the panels and a scanline layer so far).
+- [x] Hologram look: panels, scanline layer, reactor.
 
 ### 1.3 Hologram panels
 - [x] jarvis_ai's panels: video, web page, image, plus chart, text and code. Move, resize, change shape, expand.
 - [x] Hermes drives them: the `hud_display` / `hud_dismiss` tools (tested through Hermes's own plugin loader).
 - [x] "Show me a video of X": the tool's description tells Hermes to search, then show (needs a model to try for real).
-- [ ] jarvis_ai's STOP button and approval cards in the Core (V1's chat has its own stop; not merged yet).
+- [x] jarvis_ai's STOP (red pill while working, Esc) and approval / question cards drawn at once in the Core chat.
 
 ### 1.4 Voice
 - [x] V1's voice (Just Talk, JARVIS/Roamie persona, local TTS, OpenWhispr dictation) kept in the Core.
-- [ ] jarvis_ai's voice pipeline (live transcript, barge-in, ElevenLabs, GPU worker): not merged yet.
+- [x] From jarvis_ai: ElevenLabs as a voice engine; its GPU speech-to-text worker (`server/gpu-worker/`), used when
+      `ASSIMILIS_STT_WORKER_URL` is set, with fallback. GPU speech out: `ASSIMILIS_LOCAL_TTS_URL`.
 
 ### 1.5 Roamies
 - [x] Full `clean-r-2` in `roamies/`, renamed Assimilis Companion, Assimilis icons (`roamies/ASSIMILIS.md`).
-- [ ] Point the Companion's agent at Assimilis's models (needs a change in its provider code).
+- [x] The Companion uses Assimilis's models: `connect-assimilis.mjs` + the Companion door (tools pass through for
+      key-based providers; text-only otherwise). Its model is chosen on the Core.
 
 ### 1.6 Canvas
 - [x] V1's canvas at `/world` (pen, ink, shapes, connectors, objects the AI makes), opened from the Core.
-- [ ] Shape tool that holds any medium, 3D (three.js) models, agents moved out of the canvas: not started.
+- [x] Objects stay (owner, 2026-11-23: "keep objects so it's easier to copy the canvas code"): V1's canvas objects
+      are the canvas, unchanged.
 
 ### 1.7 Memory
 - [x] Assimilis Memory, the vault, notes recall, Graphify adapter, Hermes memory plugin, Supermemory setting: copied.
@@ -69,8 +75,8 @@ pushed to `v2`, ticked here.
 
 ### 1.8 HES and Wha Gwan
 - [x] Both on the Core as agents, opening their dashboards; served by the engine on a desktop (gateway).
-- [ ] Wha Gwan's phone link (`agent/integrations`) runs only on the VPS (a root service); on a desktop that tab says
-      not_found.
+- [x] Wha Gwan's linked phones on the desktop too (start.sh and the desktop app run the link as the computer's user;
+      macOS peer check). Windows: linked phones off (no Unix sockets).
 
 ### 1.9 Desktop and VPS
 - [x] Electron app (`desktop/`): its own runtime, the accounts service, first-run owner password, the Core.

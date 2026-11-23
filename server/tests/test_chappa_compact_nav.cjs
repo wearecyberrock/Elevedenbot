@@ -1,0 +1,26 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),{fixture}=require('./chappa_workspace_fixture.cjs');
+for(const width of [1440,390])test(`Compact app dropdown leaves workspace room at ${width}px`,()=>fixture(async page=>{
+ const dropdown=page.locator('.as-chappa-appmenu');
+ assert.equal(await dropdown.count(),1,'app navigation is a dropdown');
+ assert.equal(await dropdown.getAttribute('open'),null);
+ const nav=await page.locator('.as-chappa-nav').boundingBox();assert.ok(nav.height<=48,`navigation height ${nav.height}`);
+ const header=await page.locator('.cw-topbar').boundingBox();assert.ok(header.height<=(width<500?82:48),`workspace header height ${header.height}`);
+ if(width<500)await page.locator('[data-mobile-panel=chat]').click();
+ await page.locator('[data-ai-chat-input]').fill('Keep my investigation draft');
+ await dropdown.locator('summary').click();assert.ok(await page.locator('.as-chappa-switchbtn[data-side=blue]').isVisible());
+ assert.ok(await page.locator('.as-chappa-switchbtn[data-side=red]').isDisabled());
+ await page.keyboard.press('Escape');assert.equal(await dropdown.getAttribute('open'),null);assert.ok(await page.locator('.cw-workspace').isVisible());
+ assert.equal(await page.locator('[data-ai-chat-input]').inputValue(),'Keep my investigation draft');
+ await dropdown.locator('summary').click();await page.locator('[data-workspace-view]').click();assert.equal(await dropdown.getAttribute('open'),null);
+ assert.equal(await page.locator('.as-chappa-nav').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+ await page.keyboard.press('Escape');
+ console.log(JSON.stringify({width,navHeight:nav.height,headerHeight:header.height}));
+ await page.screenshot({path:process.env.TMPDIR+`/chappa-compact-${width}.png`});
+ await dropdown.locator('summary').click();
+ await page.locator('.as-chappa-switchbtn[data-side=blue]').click();
+ assert.equal(await dropdown.getAttribute('open'),null);
+ assert.match(await dropdown.locator('summary').innerText(),/Sekki/);
+ await dropdown.locator('summary').click();await page.locator('.as-chappa-switchbtn[data-side=osint]').click();
+ assert.ok(await page.locator('.cw-workspace').isVisible());
+},{width,height:900}));
