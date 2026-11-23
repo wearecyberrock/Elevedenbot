@@ -1,0 +1,52 @@
+# Assimilis V2: rules for every AI working here
+
+Claude, Antigravity, OpenCode and any other agent: read this first. It replaces every rule from Assimilis V1.
+
+## What Assimilis V2 is
+
+A JARVIS-style holographic command centre for AI agents. One server program with a web UI:
+
+* **Desktop (first):** the server runs on the owner's machine, wrapped in Electron, packaged for Mac too.
+  It never depends on the VPS.
+* **VPS:** the same code, opened in a browser, behind the one Assimilis login.
+
+Desktop and VPS are **separate installs that share nothing**. If they need to talk, they message each other or
+use a shared folder (e.g. Google Drive). Do not build sync between them.
+
+## The rules
+
+1. **Assimilis is an agent OS, not an app collection.** Never copy a business app (ERPNext, Chatwoot, OpenProject,
+   Superset, Cal.com, AppFlowy...) into this repo. That was V1's mistake. It made the repo 2.4 GB and 116k files.
+2. **Keep the repo small and readable.** Every file must earn its place. No vendored apps "for reference", no build
+   output, no binaries (`.exe`, `.zip`, `.docx`), no generated graphs committed.
+3. **Copy from V1 on purpose, never in bulk.** V1 lives on branch `assimilis-v1` (until the switch: `main`).
+   `docs/SOURCES.md` lists what is taken from V1 and from where. Add to that list when you copy something.
+4. **Minimum change to what we import.** Roamies (`wearecyberrock/clean-r-2`) and `jarvis_ai` come in whole;
+   only names, icons and colours change to Assimilis. Keep their structure so upstream fixes can be pulled.
+5. **Agents keep their full ability.** When an agent (OpenCode, Open Design, Open Higgsfield, Bot HQ) is added, it
+   comes in with its full code and its own login removed: the Assimilis login covers it.
+6. **Hermes is the engine.** Every agent, panel and canvas action goes through the Hermes engine (from V1), including
+   the Antigravity model hookup. One model list, grouped by type, used by every model picker.
+7. **One memory.** Assimilis Memory (facts), the Obsidian vault, Graphify and Supermemory are one system. It lives in
+   Assimilis's own data folder on whatever machine it runs on (never a server-only path).
+8. **Same code everywhere.** No desktop-only or VPS-only forks of a feature. Differences (voice engine, GPU or not,
+   models) are settings, not code paths.
+9. **Never commit secrets.** Keys go in the local `.env` / settings, never in git.
+10. **Deploy through git only.** Never SSH, SCP or tar to the server.
+11. **Never edit or delete a `LICENSE` or `NOTICE` file** from imported code. Keep its licence next to it.
+
+## The look
+
+* Iron-Man / JARVIS hologram: glass panels, glowing lines, depth. Dark background that feels like a hologram.
+* The Assimilis Core keeps its colour choices (the colour dots). Default: magenta/purple.
+* **No eye, no mascot.** The seven-armed tentacle logo stays as the app icon only
+  (green `#3d8c6e` on navy `#171b26`).
+* Animations respect `prefers-reduced-motion` and stop drawing when hidden.
+
+## How to work
+
+* Follow `docs/PLAN.md` in order. Small finished slices: build, test, commit, push to `v2`.
+* Each slice ends with: tests pass, it was opened in a real browser (or Electron), and the plan is ticked.
+* If something needs the owner (accounts, passwords, paid services, a decision), write it in the plan under
+  **Waiting on Shakir** and carry on with the rest.
+* Report honestly: what was tested, what wasn't, what the owner must do.
