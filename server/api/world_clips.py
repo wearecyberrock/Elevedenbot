@@ -225,7 +225,12 @@ def caption_font() -> str:
     if override and os.path.isfile(override):
         return override
     here = Path(__file__).resolve().parents[1] / "static" / "carmic" / "fonts" / "Bangers-Regular.ttf"
-    return str(here) if here.is_file() else ""
+    if here.is_file():
+        return str(here)
+    # Assimilis V2: the built editor (static/carmic) is not committed. Before components/carmic/build.sh has run on a
+    # machine, the same font is in the editor's source.
+    source = Path(__file__).resolve().parents[2] / "components" / "carmic" / "build" / "public" / "fonts" / "Bangers-Regular.ttf"
+    return str(source) if source.is_file() else ""
 
 
 def _has_pillow() -> bool:
