@@ -1,0 +1,45 @@
+[Unit]
+Description=Assimilis account and invitation service
+After=network.target
+
+[Service]
+Type=simple
+User=assimilis-account
+Group=assimilis-account
+WorkingDirectory=/opt/assimilis/controlplane
+ExecStart=/usr/bin/python3 /opt/assimilis/controlplane/deployment_app.py
+Environment=HOME=/var/lib/assimilis-controlplane
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PATH=/usr/bin:/bin
+UnsetEnvironment=OPENAI_API_KEY ANTHROPIC_API_KEY OPENROUTER_API_KEY GEMINI_API_KEY GOOGLE_API_KEY HERMES_HOME PYTHONPATH PYTHONHOME
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/assimilis-controlplane
+InaccessiblePaths=/var/lib/assimilis-controlplane-fixtures
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallFilter=~@mount @privileged @reboot @swap connect
+MemoryMax=256M
+TasksMax=32
+LimitNOFILE=256
+
+[Install]
+WantedBy=multi-user.target

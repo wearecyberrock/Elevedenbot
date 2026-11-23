@@ -1,0 +1,19 @@
+# AssimilisParallel: runs each workspace's own Assimilis agent (Assimilis custom runtime
+# on the Hermes agent core), side by side, each turn in its own throwaway-user systemd jail.
+# Root on purpose: it starts the jails. Only the accounts service talks to it (agents.sock,
+# uid 0 checked there).
+[Unit]
+Description=AssimilisParallel (every workspace's own Assimilis agent, sandboxed)
+After=assimilis-accounts.service
+
+[Service]
+Type=simple
+User=root
+# Agents running at once. Each jail may use up to 900 MB: 2 suits an 8 GB server, 6-10 for 16-32 GB.
+Environment=ASSIMILIS_PARALLEL_AGENTS=2
+ExecStart=/usr/bin/python3 -u /opt/assimilis/controlplane/assimilis_parallel.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

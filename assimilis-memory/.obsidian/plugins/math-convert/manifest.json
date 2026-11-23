@@ -1,0 +1,10 @@
+{
+	"id": "math-convert",
+	"name": "Math Convert - Local Image-to-LaTeX",
+	"version": "0.3.4",
+	"minAppVersion": "1.7.2",
+	"description": "Convert image regions to LaTeX formulas with local, offline AI inference.",
+	"author": "giacomolisita",
+	"authorUrl": "https://github.com/giacolees",
+	"isDesktopOnly": true
+}

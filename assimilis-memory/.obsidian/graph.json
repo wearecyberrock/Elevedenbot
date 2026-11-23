@@ -1,0 +1,33 @@
+{
+  "collapse-filter": true,
+  "search": "",
+  "showTags": false,
+  "showAttachments": false,
+  "hideUnresolved": false,
+  "showOrphans": true,
+  "collapse-color-groups": true,
+  "colorGroups": [
+    {"query": "tag:#health/failing", "color": {"a": 1, "rgb": 15022389}},
+    {"query": "tag:#health/degraded", "color": {"a": 1, "rgb": 16485376}},
+    {"query": "tag:#health/ok", "color": {"a": 1, "rgb": 4431943}},
+    {"query": "tag:#status/legacy", "color": {"a": 1, "rgb": 7697781}},
+    {"query": "tag:#level/0", "color": {"a": 1, "rgb": 48340}},
+    {"query": "tag:#level/1", "color": {"a": 1, "rgb": 1984741}},
+    {"query": "tag:#level/2", "color": {"a": 1, "rgb": 9315498}},
+    {"query": "tag:#level/3", "color": {"a": 1, "rgb": 16757504}},
+    {"query": "tag:#level/4", "color": {"a": 1, "rgb": 35195}},
+    {"query": "path:school", "color": {"a": 1, "rgb": 9479342}}
+  ],
+  "collapse-display": true,
+  "showArrow": false,
+  "textFadeMultiplier": 0,
+  "nodeSizeMultiplier": 1,
+  "lineSizeMultiplier": 1,
+  "collapse-forces": true,
+  "centerStrength": 0.518713248970312,
+  "repelStrength": 10,
+  "linkStrength": 1,
+  "linkDistance": 250,
+  "scale": 0.32032507377082486,
+  "close": false
+}

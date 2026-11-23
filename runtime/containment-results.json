@@ -1,0 +1,71 @@
+{
+  "purpose": "containment and import feasibility; no inference performed",
+  "image": "sha256:09d79548264d49f3fb0303c910eb4b853d5ed245791880b4137854373561d0a9",
+  "workers": [
+    {
+      "checks": {
+        "child_key_injected": true,
+        "docker_socket_absent": true,
+        "engine_readonly": true,
+        "external_unreachable": true,
+        "fresh_state": true,
+        "live_engine_absent": true,
+        "no_capabilities": true,
+        "no_new_privileges": true,
+        "nonroot": true,
+        "only_loopback": true,
+        "owner_home_absent": true,
+        "owner_port_unreachable": true,
+        "parent_env_unchanged": true,
+        "pinned_entrypoint": true,
+        "python_readonly": true,
+        "state_writable": true
+      },
+      "containment_passed": true,
+      "engine_import": {
+        "message": "No module named 'dotenv'",
+        "type": "ModuleNotFoundError"
+      },
+      "engine_run_agent_sha256": "2bd45c545c2cf0dec95702e71232f026b1265b54bf234a1c03c8cf83f5236f10",
+      "home": "/state/hermes",
+      "uid": 65532,
+      "tenant": "tenant-a",
+      "container_exit_code": 0,
+      "oom_killed": false,
+      "docker_configuration_verified": true
+    },
+    {
+      "checks": {
+        "child_key_injected": true,
+        "docker_socket_absent": true,
+        "engine_readonly": true,
+        "external_unreachable": true,
+        "fresh_state": true,
+        "live_engine_absent": true,
+        "no_capabilities": true,
+        "no_new_privileges": true,
+        "nonroot": true,
+        "only_loopback": true,
+        "owner_home_absent": true,
+        "owner_port_unreachable": true,
+        "parent_env_unchanged": true,
+        "pinned_entrypoint": true,
+        "python_readonly": true,
+        "state_writable": true
+      },
+      "containment_passed": true,
+      "engine_import": {
+        "message": "No module named 'dotenv'",
+        "type": "ModuleNotFoundError"
+      },
+      "engine_run_agent_sha256": "2bd45c545c2cf0dec95702e71232f026b1265b54bf234a1c03c8cf83f5236f10",
+      "home": "/state/hermes",
+      "uid": 65532,
+      "tenant": "tenant-b",
+      "container_exit_code": 0,
+      "oom_killed": false,
+      "docker_configuration_verified": true
+    }
+  ],
+  "passed": true
+}

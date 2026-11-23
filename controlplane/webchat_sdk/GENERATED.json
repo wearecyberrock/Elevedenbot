@@ -1,0 +1,52 @@
+{
+ "sources": {
+  "chatwoot": {
+   "repo": "https://github.com/chatwoot/chatwoot",
+   "commit": "8d35314b3a0f2aa2b64f0f15a07d3b7d9e583c60"
+  },
+  "js-cookie": {
+   "repo": "https://github.com/js-cookie/js-cookie",
+   "tag": "v3.0.5",
+   "commit": "ab3f67fc4fad88cdf07b258c08e4164e06bf7506"
+  },
+  "color2k": {
+   "repo": "https://github.com/ricokahler/color2k",
+   "tag": "v2.0.3",
+   "commit": "85fc150957ed12a545f63439d3e5bd6a6a36c803"
+  }
+ },
+ "entry": "chatwoot/entrypoints/sdk.mjs",
+ "node": "24",
+ "files": [
+  "audio/widget/ding.mp3",
+  "chatwoot/entrypoints/sdk.mjs",
+  "chatwoot/sdk/DOMHelpers.mjs",
+  "chatwoot/sdk/IFrameHelper.mjs",
+  "chatwoot/sdk/bubbleHelpers.mjs",
+  "chatwoot/sdk/constants.mjs",
+  "chatwoot/sdk/cookieHelpers.mjs",
+  "chatwoot/sdk/sdk.css.mjs",
+  "chatwoot/sdk/settingsHelper.mjs",
+  "chatwoot/shared/constants/sharedFrameEvents.mjs",
+  "chatwoot/shared/helpers/AudioNotificationHelper.mjs",
+  "chatwoot/shared/helpers/CustomEventHelper.mjs",
+  "chatwoot/shared/helpers/colorHelper.mjs",
+  "chatwoot/widget/constants/errorTypes.mjs",
+  "chatwoot/widget/constants/sdkEvents.mjs",
+  "chatwoot/widget/helpers/popoutHelper.mjs",
+  "chatwoot/widget/helpers/urlParamsHelper.mjs",
+  "chatwoot/widget/i18n/locale/en.json",
+  "vendor/color2k/ColorError.mjs",
+  "vendor/color2k/getContrast.mjs",
+  "vendor/color2k/getLuminance.mjs",
+  "vendor/color2k/guard.mjs",
+  "vendor/color2k/mix.mjs",
+  "vendor/color2k/parseToRgba.mjs",
+  "vendor/color2k/rgba.mjs",
+  "vendor/color2k/toHex.mjs",
+  "vendor/color2k/used.mjs",
+  "vendor/js-cookie/api.mjs",
+  "vendor/js-cookie/assign.mjs",
+  "vendor/js-cookie/converter.mjs"
+ ]
+}

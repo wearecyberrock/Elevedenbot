@@ -1,0 +1,20 @@
+# HES money from Gmail: reads the creator's bank alerts and receipts through their own Google
+# Bridge (read only) and hands money ops to assimilis-hes. Root on purpose: it reads the creator's
+# Bridge keys from the accounts vault read only, and assimilis-hes writes to the owner agent's
+# root-only spool. The accounts service itself has no network.
+[Unit]
+Description=HES money import from Gmail
+After=assimilis-accounts.service assimilis-owner-agent.service
+
+[Service]
+Type=oneshot
+User=root
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -I /opt/assimilis/controlplane/hes_gmail.py
+TimeoutStartSec=300
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/assimilis-hes-gmail /var/lib/assimilis-owner-agent/outbox
+StateDirectory=assimilis-hes-gmail
+StateDirectoryMode=0700
+PrivateTmp=yes

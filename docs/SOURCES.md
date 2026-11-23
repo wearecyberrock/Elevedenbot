@@ -7,21 +7,21 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 
 | V2 part | V1 path | Status |
 |---|---|---|
-| Hermes engine core | `webui/api/` (server, routes, sessions, streaming, models, providers, model routing, config) | planned |
-| Antigravity runner | `webui/api/antigravity_stream.py` | planned |
-| Login | `webui/api/auth.py`, `passkeys.py`, `controlplane/` accounts service | planned |
+| Hermes engine core | `webui/` → `server/` (minus business-app modules, tests, docs, Docker/Nix) | copied |
+| Antigravity runner | `webui/api/antigravity_stream.py` | copied |
+| Login, accounts, multi-client layer (`/account`), model sharing | `controlplane/` (all of it except the Sekki/Chappa services, episode pilot, `deploy_live.sh` and generated `graphify-out/`), `runtime/` | copied |
 | Assimilis TUI | to be located | planned |
 | The Core | `webui/static/assimilis-core.js` | planned |
 | Jarvis engine (voice, arc reactor, charts) | `webui/static/assimilis-jarvis.js` | planned |
 | Shell / modular tabs | `webui/static/assimilis-shell.js`, `assimilis-shell.css` | planned |
 | Canvas | `webui/static/assimilis-notes.js` (canvas parts only), `assimilis-notes.css`, `webui/api/world_canvas.py` | planned |
 | Voice | `webui/api/world_voice.py`, `local_tts.py`, `world_speech_api.py` | planned |
-| Memory | `controlplane/assimilis_memory.py`, `memory_*.py`, `notes_recall.py`, `notes_directives.py`, `webui/api/world_memory.py`, `world_vault.py` | planned |
+| Memory | `controlplane/assimilis_memory.py`, `memory_*.py`, `notes_recall.py`, `notes_directives.py`, `webui/api/world_memory.py`, `world_vault.py` | copied |
 | Graphify | `controlplane/graphify_memory_adapter.py` (not `graphify-out/`, which is generated) | planned |
 | Hermes memory plugin | `controlplane/hermes_plugins/assimilis/` | planned |
-| Vault seed | `assimilis-memory/`, `assimilis-vault/` | planned |
-| HES | `organelle/hes/`, `controlplane/hes_api.py`, `assimilis_hes.py`, `hes_gmail.py`, `hes_push.py` | planned |
-| Wha Gwan | `organelle/channels/wahgwan/`, `controlplane/wahgwan_*.py` | planned |
+| Vault seed | `assimilis-memory/`, `assimilis-vault/` (same names, so V1 paths still work) | copied |
+| HES | `organelle/hes/`, `controlplane/hes_api.py`, `assimilis_hes.py`, `hes_gmail.py`, `hes_push.py` | copied (page not yet) |
+| Wha Gwan | `organelle/channels/wahgwan/`, `controlplane/wahgwan_*.py` | copied (page not yet) |
 | Desktop shell | `components/assimilis-desktop/` | planned |
 | Brand | `webui/static/brand/` (logo only, no eye or mascot) | planned |
 
