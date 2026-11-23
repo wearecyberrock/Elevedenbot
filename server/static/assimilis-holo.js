@@ -46,9 +46,23 @@
     const iv = setInterval(() => { el.innerHTML = lines().join('<br>'); }, 65);
     setTimeout(() => { clearInterval(iv); el.style.opacity = '0'; setTimeout(() => el.remove(), 700); }, 1000);
   }
+  function parseYoutubeStart(src) {
+    const m = String(src || '').match(/[?&#](?:t|start)=([0-9hms]+)/i);
+    if (!m) return 0;
+    const raw = m[1].toLowerCase();
+    if (/^\d+$/.test(raw)) return parseInt(raw, 10);
+    const h = raw.match(/(\d+)h/), mn = raw.match(/(\d+)m/), s = raw.match(/(\d+)s/);
+    return (h ? parseInt(h[1], 10) * 3600 : 0) + (mn ? parseInt(mn[1], 10) * 60 : 0) + (s ? parseInt(s[1], 10) : 0);
+  }
   function embedURL(src) {
-    const yt = src.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([\w-]{6,})/);
-    if (yt) return 'https://www.youtube.com/embed/' + yt[1] + '?autoplay=1';
+    const yt = src.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{6,})/);
+    if (yt) {
+      const startSec = parseYoutubeStart(src);
+      const startParam = startSec > 0 ? `&start=${startSec}` : '';
+      return 'https://www.youtube-nocookie.com/embed/' + yt[1] + '?autoplay=1&rel=0' + startParam;
+    }
+    const vm = src.match(/vimeo\.com\/(?:video\/)?(\d{5,})/);
+    if (vm) return 'https://player.vimeo.com/video/' + vm[1] + '?autoplay=1';
     return src;
   }
   function safeSrc(src) {
@@ -120,8 +134,8 @@
   function contentHtml(media, src, body) {
     const s = safeSrc(src);
     if (media === 'image') return s ? `<img class="holoContent" src="${esc(s)}" alt="">` : '';
-    if (media === 'video' && s && !/youtube|youtu\.be/.test(s)) return `<video class="holoContent" src="${esc(s)}" controls autoplay playsinline></video>`;
-    if (media === 'video' || media === 'iframe') return s ? `<iframe class="holoContent" src="${esc(embedURL(s))}" allow="autoplay; fullscreen; encrypted-media" referrerpolicy="no-referrer"></iframe>` : '';
+    if (media === 'video' && s && !/youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com/i.test(s)) return `<video class="holoContent" src="${esc(s)}" controls autoplay playsinline></video>`;
+    if (media === 'video' || media === 'iframe') return s ? `<iframe class="holoContent" src="${esc(embedURL(s))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : '';
     if (media === 'chart') return chartSvg(body);
     if (media === 'code') return `<pre class="holoCode">${esc(body)}</pre>`;
     return `<div class="holoText">${markdown(body)}</div>`;

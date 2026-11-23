@@ -19,6 +19,7 @@ export HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 export HERMES_WEBUI_STATE_DIR="${HERMES_WEBUI_STATE_DIR:-$ASSIMILIS_HOME/webui}"
 export HERMES_WEBUI_HOST="${HERMES_WEBUI_HOST:-127.0.0.1}"
 export HERMES_WEBUI_PORT="$PORT"
+export HERMES_WEBUI_CSP_FRAME_EXTRA="${HERMES_WEBUI_CSP_FRAME_EXTRA:-https://*.youtube.com https://*.youtube-nocookie.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com}"
 export ASSIMILIS_GATEWAY=1
 export ASSIMILIS_ACCOUNTS_URL="http://127.0.0.1:${ACCOUNTS_PORT}"
 export ASSIMILIS_ACCOUNTS_STATE="${ASSIMILIS_ACCOUNTS_STATE:-$ASSIMILIS_HOME/accounts}"

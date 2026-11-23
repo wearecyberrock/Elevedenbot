@@ -3987,6 +3987,7 @@
     'declutter', 'clean_gui', 'screen_action', 'desktop_actions',
     'focus', 'navigate', 'show', 'preview', 'open_beside', 'remember',
     'switch_view', 'open_app', 'launch_app',
+    'hud_display', 'holo', 'summon_panel', 'summon', 'hud_dismiss', 'dismiss_panels',
   ]);
 
   function applyCanvasMutation(rawMut, sourceAiObj) {
@@ -4445,6 +4446,28 @@
           if (rawMut.fullscreen != null) window.Roamie.panel.toggleFullscreen?.(!!rawMut.fullscreen);
         }
         description = `Updated HUD ${hudTarget || 'layout'}`;
+        break;
+      }
+      case 'hud_display':
+      case 'holo':
+      case 'summon_panel':
+      case 'summon': {
+        const payload = Object.assign({}, rawMut);
+        delete payload.action;
+        if (typeof window !== 'undefined' && window.AssimilisHolo && typeof window.AssimilisHolo.summon === 'function') {
+          window.AssimilisHolo.summon(payload);
+        } else if (typeof window !== 'undefined' && window.AssimilisHolo && typeof window.AssimilisHolo.send === 'function') {
+          window.AssimilisHolo.send(payload);
+        }
+        description = `Summoned holographic panel: ${payload.title || payload.media || 'panel'}`;
+        break;
+      }
+      case 'hud_dismiss':
+      case 'dismiss_panels': {
+        if (typeof window !== 'undefined' && window.AssimilisHolo && typeof window.AssimilisHolo.dismissAll === 'function') {
+          window.AssimilisHolo.dismissAll();
+        }
+        description = 'Dismissed holographic panels';
         break;
       }
       case 'draw_visual':

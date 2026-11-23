@@ -104,6 +104,7 @@ function serverEnv(base, dir, dataDir, port, platform, ohfPort, accountsPort) {
     HERMES_WEBUI_AGENT_DIR: path.join(dir, 'hermes'),
     HERMES_WEBUI_PYTHON: pythonPath(dir, platform),
     HERMES_WEBUI_BOT_NAME: 'Assimilis',
+    HERMES_WEBUI_CSP_FRAME_EXTRA: 'https://*.youtube.com https://*.youtube-nocookie.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com',
     ASSIMILIS_HOME: 'world',
     ASSIMILIS_DESKTOP_LOCAL: '1',
     PYTHONUNBUFFERED: '1',

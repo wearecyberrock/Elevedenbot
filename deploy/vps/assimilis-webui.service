@@ -12,6 +12,7 @@ Environment=HERMES_WEBUI_STATE_DIR=/root/.local/state/assimilis-webui
 Environment=HERMES_WEBUI_HOST=127.0.0.1
 Environment=HERMES_WEBUI_PORT=8790
 Environment=HERMES_WEBUI_BOT_NAME=Assimilis
+Environment="HERMES_WEBUI_CSP_FRAME_EXTRA=https://*.youtube.com https://*.youtube-nocookie.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com"
 Environment=HERMES_WEBUI_COOKIE_NAME=assimilis_session
 Environment=HERMES_WEBUI_TRUST_FORWARDED_PROTO=1
 Environment=HERMES_WEBUI_MAX_UPLOAD_MB=50
