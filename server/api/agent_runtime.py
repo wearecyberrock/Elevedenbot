@@ -120,8 +120,18 @@ def _read_agent_revision(
         )
         if tracked_result.returncode != 0:
             return None
+        # In a monorepo (like Assimilis V2, where hermes-agent/ lives inside /opt/assimilis),
+        # track the agent subtree tree-hash (HEAD:<rel_agent_dir>) instead of whole-repo HEAD
+        # so static UI/doc commits outside hermes-agent never falsely trip agent_runtime_stale.
+        rev_spec = "HEAD"
+        try:
+            rel_agent = agent_dir.resolve().relative_to(worktree).as_posix()
+            if rel_agent and rel_agent != ".":
+                rev_spec = f"HEAD:{rel_agent}"
+        except (OSError, RuntimeError, ValueError):
+            rev_spec = "HEAD"
         revision_result = subprocess.run(
-            ["git", "-C", str(worktree), "rev-parse", "--verify", "HEAD"],
+            ["git", "-C", str(worktree), "rev-parse", "--verify", rev_spec],
             check=False,
             capture_output=True,
             text=True,

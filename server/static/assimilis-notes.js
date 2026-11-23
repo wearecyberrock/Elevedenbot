@@ -216,10 +216,24 @@
     const s = Math.floor(ms / 1000);
     return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
   }
+  function msgTokPerSecLabel(m) {
+    if (!m) return '';
+    if (m.tokPerSec && m.tokPerSec > 0) return `~${Math.round(m.tokPerSec)} tok/s`;
+    if (m._firstTokAt && m._tokChars >= 24) {
+      const sec = (Date.now() - m._firstTokAt) / 1000;
+      if (sec >= 0.6) {
+        const tps = Math.round((m._tokChars / 4) / sec);
+        if (tps > 0 && tps < 2000) return `~${tps} tok/s`;
+      }
+    }
+    return '';
+  }
   function reasonMetaLabel(m) {
     const parts = [];
     const el = reasonElapsedLabel(m);
     if (el) parts.push(el);
+    const tps = msgTokPerSecLabel(m);
+    if (tps) parts.push(tps);
     const tools = Array.isArray(m && m.tools) ? m.tools : [];
     const activeTool = [...tools].reverse().find((t) => t && !t.done);
     if (activeTool && m && m.streaming) parts.push(`Running ${toolLabel(activeTool.name)}…`);
@@ -1884,7 +1898,7 @@
       pullServerCanvas(activeCanvasId, () => { rerenderAfterSync(); toast('Updated with changes from another device'); });
     };
     syncPollTimer = setInterval(tick, 20000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); syncCanvasListAndTypes(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); syncCanvasListAndTypes(); reconcileStaleAiStreams(); } });
     window.addEventListener('focus', tick);
   }
   async function syncNow() {
@@ -5967,6 +5981,21 @@
     return { handled: false, text: rawUserText };
   }
 
+  async function waitForSessionStreamClear(sid, maxMs) {
+    const deadline = Date.now() + (maxMs || 4500);
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 350));
+      try {
+        const sRes = await assimilisApi('/api/session?session_id=' + encodeURIComponent(sid) + '&messages=0');
+        const active = (sRes && sRes.session && sRes.session.active_stream_id) || '';
+        if (!active) return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
+  }
+
   async function sendAiBrainMessage(objId, rawText, opts) {
     const aiObj = getObject(objId);
     if (!aiObj || aiObj.type !== 'ai') return;
@@ -5974,7 +6003,14 @@
     const inputEl = toolResults ? null : document.getElementById('ai-input-' + objId);   // results never touch the draft
     const aiStaged = (!toolResults && (!opts || !opts.attachments)) ? (aiStagedFiles.get(objId) || []) : [];
     let userText = (rawText !== undefined ? rawText : (inputEl ? inputEl.value : '')).trim() || (aiStaged.length ? 'Here are some files.' : '');
-    if (!userText || aiObj.busy) return;
+    if (!userText) return;
+    if (aiObj.busy) {
+      if (toolResults) return;
+      if (inputEl) { inputEl.value = ''; inputEl.style.height = 'auto'; }
+      aiObj.draft = '';
+      await steerConversation(aiObj, userText);
+      return;
+    }
     aiObj._toolDepth = toolResults ? (aiObj._toolDepth || 0) + 1 : 0;
     if (inputEl) inputEl.value = '';
     closeSlashMenu();
@@ -6136,16 +6172,35 @@
       try {
         startRes = await assimilisApi('/api/chat/start', startBody);
       } catch (busy) {
-        // A previous turn is still running or unwinding: cancel it and try once more, so the owner never has to.
-        if (!(busy.status === 409 || /already has an active stream/i.test(busy.message || ''))) throw busy;
-        let stuck = (busy.data && busy.data.active_stream_id) || '';
-        if (!stuck) {
-          try { const sRes = await assimilisApi('/api/session?session_id=' + encodeURIComponent(sid) + '&messages=0'); stuck = (sRes && sRes.session && sRes.session.active_stream_id) || ''; } catch (_) {}
+        const bData = (busy && busy.data) || {};
+        const bType = String(bData.type || '');
+        const bCode = String(bData.code || '');
+        const contSid = String(bData.continuation_session_id || '');
+
+        // 1) Session rotated after compression: silently follow continuation_session_id and retry.
+        if (busy.status === 409 && bCode === 'session_rotated' && contSid) {
+          aiObj.sessionId = contSid;
+          startBody.session_id = contSid;
+          saveWorld();
+          startRes = await assimilisApi('/api/chat/start', startBody);
+        } else if (
+          busy.status === 409
+          && bType !== 'agent_runtime_stale'
+          && bType !== 'compression_recovery_required'
+          && (bData.active_stream_id || /already has an active stream/i.test(busy.message || ''))
+        ) {
+          // 2) Genuine previous turn still unwinding: cancel it, poll until cleared (up to 4.5s), then retry once.
+          let stuck = String(bData.active_stream_id || '');
+          if (!stuck) {
+            try { const sRes = await assimilisApi('/api/session?session_id=' + encodeURIComponent(sid) + '&messages=0'); stuck = (sRes && sRes.session && sRes.session.active_stream_id) || ''; } catch (_) {}
+          }
+          if (stuck) { try { await assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(stuck), undefined, 'GET'); } catch (_) {} }
+          await waitForSessionStreamClear(sid, 4500);
+          try { startRes = await assimilisApi('/api/chat/start', startBody); }
+          catch (again) { again.stuckStreamId = stuck; throw again; }
+        } else {
+          throw busy;
         }
-        if (stuck) { try { await assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(stuck), undefined, 'GET'); } catch (_) {} }
-        await new Promise((r) => setTimeout(r, 1500));
-        try { startRes = await assimilisApi('/api/chat/start', startBody); }
-        catch (again) { again.stuckStreamId = stuck; throw again; }
       }
       const streamId = startRes && startRes.stream_id;
       if (!streamId) throw new Error('No stream_id returned from /api/chat/start');
@@ -6153,17 +6208,32 @@
 
       attachAiBrainStream(aiObj, streamId, assistantMsg);
     } catch (err) {
-      const is409Conflict = err.status === 409 || /already has an active stream/i.test(err.message || '');
-      if (is409Conflict) {
-        const activeStreamId = err.stuckStreamId || (err.data && err.data.active_stream_id) || '';
-        assistantMsg.content = `**Still finishing the last answer.** I tried to stop it and send again, but it has not cleared yet.\n\n` +
-          `• Press **⏹** (the send button, now a stop button) to stop it, then send again.\n` +
-          `• Or press **＋** in the conversation bar for a fresh conversation.`;
+      const eData = (err && err.data) || {};
+      const eType = String(eData.type || '');
+      const activeStreamId = err.stuckStreamId || String(eData.active_stream_id || '');
+      const isActiveStreamConflict = Boolean(
+        activeStreamId
+        || (err.status === 409 && eType !== 'agent_runtime_stale' && eType !== 'compression_recovery_required' && /already has an active stream/i.test(err.message || ''))
+      );
+      if (eType === 'agent_runtime_stale') {
+        assistantMsg.content = `**Agent runtime updated.** Assimilis Agent code changed while the server was running. Restart the Assimilis service to pick up the new runtime, then click **↻ Retry**.`;
+        assistantMsg.error = true;
+      } else if (eType === 'compression_recovery_required') {
+        assistantMsg.content = `**Session compaction paused.** ${String(err.message || 'This session needs recovery before continuing.')} Click **＋ New Chat** or **↻ Retry**.`;
+        assistantMsg.error = true;
+      } else if (isActiveStreamConflict) {
+        assistantMsg.content = `**Previous answer is still unwinding.** I requested a stop, but the server is still finishing cleanup.\n\n` +
+          `• Click **↻ Retry** in a moment or press **⏹** to force-stop.\n` +
+          `• Or press **＋** for a fresh conversation.`;
         assistantMsg.error = true;
         assistantMsg.streaming = false;
-        // Keep the stop button showing, and let it cancel exactly the stuck turn.
-        activeStreams.set(aiObj.id, { source: null, streamId: activeStreamId });
-        aiObj.busy = true; updateMascotMood();
+        if (activeStreamId) {
+          activeStreams.set(aiObj.id, { source: null, streamId: activeStreamId });
+          aiObj.busy = true;
+        } else {
+          aiObj.busy = false;
+        }
+        updateMascotMood();
         updateAiBrainDom(aiObj);
         saveWorld();
         return;
@@ -7219,6 +7289,14 @@
       }
       settled = true;
       assistantMsg.streaming = false;
+      if (!assistantMsg.ms && assistantMsg.ts) assistantMsg.ms = Math.max(0, Date.now() - Number(assistantMsg.ts));
+      if (assistantMsg._firstTokAt && assistantMsg._tokChars >= 24) {
+        const sec = (Date.now() - assistantMsg._firstTokAt) / 1000;
+        if (sec >= 0.4) {
+          const tps = Math.round((assistantMsg._tokChars / 4) / sec);
+          if (tps > 0 && tps < 2000) assistantMsg.tokPerSec = tps;
+        }
+      }
       aiObj.busy = false; updateMascotMood();
       if (!assistantMsg.cancelled && toolCallsByAgent.has(aiObj.id)) setTimeout(() => wiredToolFollowUp(aiObj), 0);
       else toolCallsByAgent.delete(aiObj.id);
@@ -7240,6 +7318,8 @@
       try {
         const d = JSON.parse(e.data);
         if (d && d.text) {
+          if (!assistantMsg._firstTokAt) assistantMsg._firstTokAt = Date.now();
+          assistantMsg._tokChars = (assistantMsg._tokChars || 0) + d.text.length;
           assistantMsg.content += d.text;
           if (streamSpeaker) {
             streamSpeaker.push(d.text);
@@ -7258,6 +7338,8 @@
       try {
         const d = JSON.parse(e.data);
         if (d && d.text) {
+          if (!assistantMsg._firstTokAt) assistantMsg._firstTokAt = Date.now();
+          assistantMsg._tokChars = (assistantMsg._tokChars || 0) + d.text.length;
           assistantMsg.reasoning = (assistantMsg.reasoning || '') + d.text;
           if (assistantMsg.reasoning.length > 20000) assistantMsg.reasoning = assistantMsg.reasoning.slice(-20000);
           if (streamSpeaker) streamSpeaker.noteThinking();
@@ -7422,9 +7504,9 @@
           }
         } catch (_) {}
       }
-      if (!hadPayloadError && !assistantMsg.content && aiObj.sessionId) {
-        // Transport dropped (e.g. proxy timeout or server restart): finish the broken EventSource and
-        // immediately reconcile against the server so we either re-attach or surface recovered reasoning.
+      if (!hadPayloadError && aiObj.sessionId) {
+        // Transport dropped (e.g. proxy timeout or server restart): close the broken EventSource and
+        // immediately reconcile against the server so we either re-attach seamlessly or recover the full answer.
         settled = true;
         if (elapsedTick) { clearInterval(elapsedTick); elapsedTick = null; }
         activeStreams.delete(aiObj.id);
@@ -9958,15 +10040,75 @@
   }
 
   async function steerConversation(conv, text) {
+    if (!conv || !text) return;
+    if (!conv.sessionId) {
+      conv.busy = false;
+      (conv.messages || []).forEach((m) => { if (m && m.streaming) m.streaming = false; });
+      await sendAiBrainMessage(conv.id, text, conv.isCore ? { channel: 'core', form: 'core' } : undefined);
+      return;
+    }
     try {
-      await assimilisApi('/api/chat/steer', { session_id: conv.sessionId, text });
-      conv.messages.push({ role: 'user', content: text, steer: true, ts: Date.now() });
-      updateAiBrainDom(conv);
-      flashCommandHint('Sent to the running answer');
-      saveWorld();
+      const res = await assimilisApi('/api/chat/steer', { session_id: conv.sessionId, text });
+      if (res && res.accepted) {
+        conv.messages.push({ role: 'user', content: text, steer: true, ts: Date.now() });
+        updateAiBrainDom(conv);
+        if (conv.isCore) coreThreadSoon();
+        flashCommandHint('Steered running answer live');
+        saveWorld();
+        return;
+      }
+      const fb = String((res && res.fallback) || '');
+      // Auto-heal: if server has no active stream anymore, clear stale client busy flag and send normally!
+      if (!res || !res.stream_id || fb === 'no_active_stream' || fb === 'stream_ended' || fb === 'no_cached_agent' || fb === 'no_agent') {
+        conv.busy = false;
+        (conv.messages || []).forEach((m) => { if (m && m.streaming) m.streaming = false; });
+        const staleEntry = activeStreams.get(conv.id);
+        if (staleEntry && staleEntry.source) { try { staleEntry.source.close(); } catch (_) {} }
+        activeStreams.delete(conv.id);
+        updateMascotMood();
+        await sendAiBrainMessage(conv.id, text, conv.isCore ? { channel: 'core', form: 'core' } : undefined);
+        return;
+      }
+      flashCommandHint('Could not steer right now (' + fb.replace(/_/g, ' ') + ') — wait or press ⏹');
     } catch (e) {
       flashCommandHint('Could not steer: ' + (e.message || String(e)));
     }
+  }
+
+  async function retryAiMessage(objId, msgIdx) {
+    const aiObj = getObject(objId);
+    if (!aiObj || aiObj.type !== 'ai' || !Array.isArray(aiObj.messages)) return;
+    const idx = Number(msgIdx);
+    const target = Number.isInteger(idx) ? aiObj.messages[idx] : null;
+    let prompt = target && target._userPrompt ? String(target._userPrompt).trim() : '';
+    if (!prompt && Number.isInteger(idx)) {
+      for (let i = idx - 1; i >= 0; i--) {
+        if (aiObj.messages[i] && aiObj.messages[i].role === 'user' && aiObj.messages[i].content) {
+          prompt = String(aiObj.messages[i].content).trim();
+          break;
+        }
+      }
+    }
+    if (!prompt) {
+      toast('No previous prompt found to retry');
+      return;
+    }
+    if (aiObj.busy) await stopAiBrainStream(objId);
+    // Cleanly prune the failed/cancelled assistant message (and its matching trailing user bubble) so retry stays neat.
+    if (target && (target.error || target.cancelled || !String(target.content || '').trim())) {
+      const isTail = idx === aiObj.messages.length - 1;
+      aiObj.messages.splice(idx, 1);
+      if (isTail && idx - 1 >= 0) {
+        const prev = aiObj.messages[idx - 1];
+        if (prev && prev.role === 'user' && String(prev.content || '').trim() === prompt) {
+          aiObj.messages.splice(idx - 1, 1);
+        }
+      }
+      updateAiBrainDom(aiObj);
+      if (aiObj.isCore) coreThreadSoon();
+      saveWorld();
+    }
+    await sendAiBrainMessage(objId, prompt, aiObj.isCore ? { channel: 'core', form: 'core' } : undefined);
   }
 
   function historyCutoff() {
@@ -24063,17 +24205,18 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const activeTool = [...tools].reverse().find((t) => !t.done);
       const reasonTail = isLiveAssistant && lastMsg.reasoning ? String(lastMsg.reasoning).replace(/\s+/g, ' ').trim().slice(-180) : '';
       const elLbl = isLiveAssistant ? reasonElapsedLabel(lastMsg) : '';
+      const tpsLbl = isLiveAssistant ? msgTokPerSecLabel(lastMsg) : '';
+      const tagMeta = [elLbl, tpsLbl].filter(Boolean).join(' · ');
       const tagEl = thinkStrip.querySelector('.core-think-tag');
       if (isLiveAssistant && (lastMsg.streaming || activeTool)) {
         thinkStrip.classList.remove('hidden');
         if (tagEl) {
-          tagEl.textContent = activeTool
-            ? `Tool${elLbl ? ' · ' + elLbl : ''}`
-            : `Thinking${elLbl ? ' · ' + elLbl : ''}`;
+          const baseTag = activeTool ? 'Tool' : (liveText ? 'Streaming' : 'Thinking');
+          tagEl.textContent = tagMeta ? `${baseTag} · ${tagMeta}` : baseTag;
         }
         thinkTextEl.textContent = activeTool
           ? `Running ${toolLabel(activeTool.name)}${activeTool.arg ? ': ' + activeTool.arg : ''}…`
-          : (reasonTail || `Reasoning${tools.length ? ' (' + tools.length + ' tool' + (tools.length === 1 ? '' : 's') + ' done)' : ''}…`);
+          : (reasonTail || (liveText ? `Generating response${tools.length ? ' (' + tools.length + ' tool' + (tools.length === 1 ? '' : 's') + ' used)' : ''}…` : `Reasoning${tools.length ? ' (' + tools.length + ' tool' + (tools.length === 1 ? '' : 's') + ' done)' : ''}…`));
       } else {
         thinkStrip.classList.add('hidden');
       }
@@ -24134,18 +24277,26 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
     const stopBtn = document.getElementById('awCoreStopBtn');
     if (stopBtn) stopBtn.classList.toggle('hidden', !(conv && conv.busy));
+    const coreRetryHtml = (m) => {
+      if (!conv || !m || m.role !== 'assistant' || m.streaming || !(m.error || m.cancelled)) return '';
+      const realIdx = (conv.messages || []).indexOf(m);
+      if (realIdx < 0) return '';
+      return `<div class="core-msg-actions"><button type="button" class="core-act-btn" onclick="AssimilisWorld.retryAiMessage('${jsStr(conv.id)}', ${realIdx})">↻ Retry</button><button type="button" class="core-act-btn" onclick="AssimilisWorld.newCoreConversation()">＋ New chat</button></div>`;
+    };
     msgsHost.innerHTML = msgs.map((m, idx) => {
       if (m.cancelled && !corePlain(m.content)) {
-        return `<div class="core-msg it hint"><span class="core-role-tag">${persona}</span>${coreReasonBlockHtml(m, idx)}Response stopped.</div>`;
+        return `<div class="core-msg it hint"><span class="core-role-tag">${persona}</span>${coreReasonBlockHtml(m, idx)}Response stopped.${coreRetryHtml(m)}</div>`;
       }
       const txt = corePlain(m.content);
       const reasonHtml = coreReasonBlockHtml(m, idx);
+      const retryHtml = coreRetryHtml(m);
       if (idx === lastIdx && isLiveAssistant) {
         const cur = coreTypedKey === liveKey ? coreTypedDisplay : '';
         const waitInline = m.streaming && !cur && !reasonHtml ? `<span class="core-wait-inline">${escHtml('Thinking' + (reasonElapsedLabel(m) ? ' · ' + reasonElapsedLabel(m) : '') + '…')}</span>` : '';
-        return `<div class="core-msg it jarvis-live${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}" id="awCoreLiveMsg"><span class="core-role-tag">${persona}</span>${reasonHtml}<span id="awCoreLiveText">${escHtml(cur)}</span>${waitInline}${m.streaming ? '<span class="core-caret" aria-hidden="true"></span>' : ''}</div>`;
+        return `<div class="core-msg it jarvis-live${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}" id="awCoreLiveMsg"><span class="core-role-tag">${persona}</span>${reasonHtml}<span id="awCoreLiveText">${escHtml(cur)}</span>${waitInline}${m.streaming ? '<span class="core-caret" aria-hidden="true"></span>' : ''}${retryHtml}</div>`;
       }
-      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? `<span class="core-role-tag">${persona}</span>` : ''}${reasonHtml}${escHtml(txt) || (reasonHtml ? '' : '<i class="core-dots"><b></b><b></b><b></b></i>')}</div>`;
+      const steerTag = (m.role === 'user' && m.steer) ? '<span class="core-steer-tag">↪ Steered</span>' : '';
+      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.steer ? ' steer' : ''}${m.error ? ' err' : ''}">${m.role === 'assistant' ? `<span class="core-role-tag">${persona}</span>` : steerTag}${reasonHtml}${escHtml(txt) || (reasonHtml ? '' : '<i class="core-dots"><b></b><b></b><b></b></i>')}${retryHtml}</div>`;
     }).join('');
     // Keep live reasoning scrolled to the newest thoughts as they arrive.
     msgsHost.querySelectorAll('details.core-reason.is-live .core-reason-text').forEach((rEl) => {
@@ -29767,11 +29918,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
               ${m.content ? chatBodyWithSteps(m, ctx) : chatStepsHtml(m) + body}
               ${chatObjectsHtml(m)}
               ${chatDecisionsHtml(m)}
-              ${!m.streaming && m.content ? `
+              ${!m.streaming && (m.content || m.error || m.cancelled) ? `
                 <div class="meta">
-                  ${workedFor(m.ms) ? `<span class="ai-worked">Worked for ${workedFor(m.ms)}</span>` : ''}
-                  <button onclick="AssimilisWorld.copyChatMessage('${jsStr(aiObj.id)}', ${idx})" title="Copy this reply">Copy</button>
-                  <button onclick="AssimilisWorld.spawnNoteFromAi('${jsStr(aiObj.id)}', ${idx})" title="Put this reply on the canvas as a Note">On canvas as a note</button>
+                  ${workedFor(m.ms) || msgTokPerSecLabel(m) ? `<span class="ai-worked">${[workedFor(m.ms) ? 'Worked for ' + workedFor(m.ms) : '', msgTokPerSecLabel(m)].filter(Boolean).join(' · ')}</span>` : ''}
+                  ${(m.error || m.cancelled) ? `<button class="ai-retry-btn" onclick="AssimilisWorld.retryAiMessage('${jsStr(aiObj.id)}', ${idx})" title="Retry this prompt">↻ Retry</button>` : ''}
+                  ${m.content ? `<button onclick="AssimilisWorld.copyChatMessage('${jsStr(aiObj.id)}', ${idx})" title="Copy this reply">Copy</button>` : ''}
+                  ${m.content ? `<button onclick="AssimilisWorld.spawnNoteFromAi('${jsStr(aiObj.id)}', ${idx})" title="Put this reply on the canvas as a Note">On canvas as a note</button>` : ''}
                 </div>
               ` : ''}
             </div>
@@ -29834,18 +29986,27 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     renderChatDiagrams(logEl);
     if (wasNearBottom) logEl.scrollTop = logEl.scrollHeight;
 
-    // Update Send/Stop button in composer
+    // Update Send/Steer/Stop button in composer
     const compose = logEl.parentElement && logEl.parentElement.querySelector('.ai-compose');
     if (compose) {
       const btn = compose.querySelector('button');
+      const ta = compose.querySelector('textarea');
+      const hasDraft = Boolean(ta && ta.value.trim());
       if (btn) {
-        if (aiObj.busy) {
+        if (aiObj.busy && hasDraft) {
+          btn.className = 'steer';
+          btn.textContent = '↪ Steer';
+          btn.title = 'Steer the running answer live (Enter)';
+          btn.onclick = () => sendAiBrainMessage(aiObj.id);
+        } else if (aiObj.busy) {
           btn.className = 'stop';
           btn.textContent = '⏹';
+          btn.title = 'Stop Generation';
           btn.onclick = () => stopAiBrainStream(aiObj.id);
         } else {
           btn.className = '';
           btn.textContent = 'Send ↵';
+          btn.title = 'Send Message';
           btn.onclick = () => sendAiBrainMessage(aiObj.id);
         }
       }
@@ -36555,8 +36716,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (obj) obj.draft = ta.value;
       ta.style.height = 'auto';
       ta.style.height = Math.min(140, ta.scrollHeight) + 'px';
+      if (obj && obj.busy && ta.parentElement) {
+        const btn = ta.parentElement.querySelector('button');
+        if (btn) {
+          if (ta.value.trim()) {
+            btn.className = 'steer';
+            btn.textContent = '↪ Steer';
+            btn.title = 'Steer the running answer live (Enter)';
+            btn.onclick = () => sendAiBrainMessage(obj.id);
+          } else {
+            btn.className = 'stop';
+            btn.textContent = '⏹';
+            btn.title = 'Stop Generation';
+            btn.onclick = () => stopAiBrainStream(obj.id);
+          }
+        }
+      }
     },
     sendAi(objId, text) { return sendAiBrainMessage(objId, text); },
+    retryAiMessage(objId, msgIdx) { return retryAiMessage(objId, msgIdx); },
     stopAi(objId) { return stopAiBrainStream(objId); },
     approveAi(objId, choice) { return respondAiBrainApproval(objId, choice); },
     answerClarify(objId, answer) { return answerAiClarify(objId, answer); },
