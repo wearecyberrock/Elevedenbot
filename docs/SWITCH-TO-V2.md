@@ -17,7 +17,12 @@ git checkout main
 git reset --hard origin/main
 ```
 
-## What has to happen on the server (once)
+## Status
+
+**Done, 2026-11-23.** V2 is live on elevedenbot.tech. The first attempt stopped at `nginx -t` (two regex locations
+needed quotes, fixed in `3aa56c5c5`); the script's own rollback kept V1 running until then.
+
+## What had to happen on the server (once)
 
 Pushing V2 to `main` does **not** change the live site by itself: the old deploy script (`controlplane/deploy_live.sh`,
 V1) runs V1's tests first and refuses V2. The owner (or the agent he puts on the server) runs, as root:

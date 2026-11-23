@@ -86,7 +86,9 @@ pushed to `v2`, ticked here.
 - [x] Mac and Windows installers: `.github/workflows/desktop.yml` (not built here: needs GitHub's Mac runners).
 - [x] VPS: `deploy/vps/switch-to-v2.sh` (one-time switch, backups, automatic rollback), `deploy/vps/deploy.sh`.
 - [x] The switch in git: V2 is `main`; V1 is `assimilis-v1` (`docs/SWITCH-TO-V2.md`).
-- [ ] Run `switch-to-v2.sh` on the server (owner).
+- [x] Run `switch-to-v2.sh` on the server (owner). Done 2026-11-23, after the owner's nginx fix (regex locations with
+      `{m,n}` must be quoted). Checked from outside: the reactor brand files, `/` and `/assimilis/` to the one sign-in,
+      HES and Wha Gwan pages, the login API (401 on a wrong password), www/http redirects, the HUD door blocked.
 
 ## Stage 2: the agents
 - [ ] OpenCode: full code, login removed, model from the Core.
@@ -99,5 +101,6 @@ pushed to `v2`, ticked here.
 Chappa (God's Red Eye, Sekki, Malgent), Quantgent, UWI Academic, Agent Reach, Carmic.
 
 ## Waiting on Shakir
-- Run the server switch: `docs/SWITCH-TO-V2.md`.
 - Model keys / Antigravity sign-in on the desktop (first run of the desktop app).
+- GitHub Actions billing (Settings > Billing & plans), so the Windows and Mac installers can build.
+- Sign in on https://elevedenbot.tech and use it: the checks so far are from outside (signed out).
