@@ -1,0 +1,112 @@
+"""Hologram media panels (ported from wearecyberrock/jarvis_ai, MIT): the AI puts a video, web page, image, chart,
+text or code ON THE OWNER'S SCREEN as a panel in the Core.
+
+Two doors:
+
+* ``POST /api/public/hud/summon`` - for the Hermes ``hud_display`` plugin (``server/hermes-plugins/hud_display``).
+  Loopback only, and it must carry the HUD token (``X-Assimilis-Hud-Token``), which lives in
+  ``<STATE_DIR>/hud_token`` (made on first use, 0600). jarvis_ai broadcast over a WebSocket; this server has no
+  WebSockets, so panels go into a short in-memory queue instead.
+* ``GET /api/hud/poll?since=N`` - for the open Core screens (signed in). Answers the events after ``N``.
+  ``POST /api/hud/summon`` does the same as the public door for a signed-in page (the Core itself, the Canvas).
+
+Event: {"seq", "type": "summon_panel" | "dismiss_panels", "media", "src", "title", "position", "body", "at"}
+media: video | iframe | image | chart | text | code. ``src`` is an http(s) URL (or a same-origin path) for
+video / iframe / image; ``body`` carries the content for chart (JSON {labels, series|values, kind}), text and code.
+"""
+from __future__ import annotations
+
+import hmac
+import os
+import secrets
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+MEDIA = ("video", "iframe", "image", "chart", "text", "code")
+POSITIONS = ("center", "left", "right")
+MAX_EVENTS = 200
+MAX_BODY = 200_000
+_LOCK = threading.Lock()
+_EVENTS: deque = deque(maxlen=MAX_EVENTS)
+_SEQ = [0]
+
+
+def _state_dir() -> Path:
+    override = os.environ.get("ASSIMILIS_HUD_DIR")
+    if override:
+        return Path(override)
+    from api.config import STATE_DIR
+    return Path(STATE_DIR)
+
+
+def token() -> str:
+    """The HUD token the Hermes plugin sends. Made once, kept 0600 in the state directory."""
+    path = _state_dir() / "hud_token"
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+        if value:
+            return value
+    except OSError:
+        pass
+    value = "hud-" + secrets.token_urlsafe(24)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(value)
+    except OSError:
+        pass
+    return value
+
+
+def token_ok(given: str) -> bool:
+    return bool(given) and hmac.compare_digest(str(given), token())
+
+
+def _clean_src(src: str) -> str:
+    src = str(src or "").strip()
+    if src.startswith(("http://", "https://")) or (src.startswith("/") and not src.startswith("//")):
+        return src[:4000]
+    return ""
+
+
+def summon(body: dict) -> tuple[dict, int]:
+    """Queue one panel (or a dismiss). Returns (answer, status)."""
+    if not isinstance(body, dict):
+        return {"error": "body must be an object"}, 400
+    if body.get("action") == "dismiss":
+        event = {"type": "dismiss_panels"}
+    else:
+        media = str(body.get("media") or body.get("type") or "iframe")
+        if media not in MEDIA:
+            return {"error": "media must be one of " + ", ".join(MEDIA)}, 400
+        src = _clean_src(body.get("src", ""))
+        content = body.get("body", "")
+        if not isinstance(content, str):
+            import json
+            content = json.dumps(content)
+        content = content[:MAX_BODY]
+        if media in ("video", "iframe", "image") and not src:
+            return {"error": "src must be a full http(s) URL for " + media}, 400
+        if media in ("chart", "text", "code") and not content:
+            return {"error": "body is required for " + media}, 400
+        position = body.get("position") if body.get("position") in POSITIONS else "center"
+        event = {"type": "summon_panel", "media": media, "src": src,
+                 "title": str(body.get("title") or "INCOMING FEED")[:48], "position": position, "body": content}
+    with _LOCK:
+        _SEQ[0] += 1
+        event.update(seq=_SEQ[0], at=time.time())
+        _EVENTS.append(event)
+        seq = _SEQ[0]
+    return {"ok": True, "seq": seq}, 200
+
+
+def poll(since: int) -> dict:
+    """Events after ``since``. A new screen (since < 0) gets only the current sequence number, not old panels."""
+    with _LOCK:
+        latest = _SEQ[0]
+        if since < 0:
+            return {"seq": latest, "events": []}
+        return {"seq": latest, "events": [e for e in _EVENTS if e["seq"] > since]}

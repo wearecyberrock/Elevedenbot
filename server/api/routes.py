@@ -16544,6 +16544,14 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
         return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
+    if parsed.path == "/api/hud/poll":
+        # Assimilis V2: open Core screens pick up hologram panels the AI summoned (api/hud_panels.py).
+        from api import hud_panels
+        try:
+            since = int((parse_qs(parsed.query).get("since") or ["-1"])[0])
+        except ValueError:
+            since = -1
+        return j(handler, hud_panels.poll(since))
     if parsed.path.startswith("/api/public/higgsfield/"):
         # Open Higgsfield's own app asks how a run is going (api/open_higgsfield/platform.py; this server's key).
         from api.open_higgsfield import platform as ohf_platform
@@ -18769,6 +18777,27 @@ def handle_post(handler, parsed) -> bool:
     # Other tools speak with the voice studio's voices: a speech key, OpenAI's request shape (world_speech_api.py).
     if parsed.path == "/api/public/speech/v1/audio/speech":
         return _speech_api_post(handler)
+    if parsed.path == "/api/public/hud/summon":
+        # Assimilis V2: the Hermes hud_display plugin puts a panel on the Core screen (api/hud_panels.py).
+        # Loopback only, with the HUD token.
+        from api import hud_panels
+        if handler.client_address[0] not in ("127.0.0.1", "::1"):
+            return j(handler, {"error": "Loopback only"}, status=403)
+        if not hud_panels.token_ok(handler.headers.get("X-Assimilis-Hud-Token", "")):
+            return j(handler, {"error": "Bad HUD token"}, status=401)
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 262144:
+            handler.close_connection = True
+            return j(handler, {"error": "Too large"}, status=413)
+        try:
+            sent = json.loads(handler.rfile.read(n) or b"{}") if n > 0 else {}
+        except ValueError:
+            return j(handler, {"error": "Not JSON"}, status=400)
+        payload, status = hud_panels.summon(sent)
+        return j(handler, payload, status=status)
     if parsed.path.startswith("/api/public/higgsfield/"):
         # Open Higgsfield's own app starts a run (api/open_higgsfield/platform.py; this server's key, checked there).
         from api.open_higgsfield import platform as ohf_platform
@@ -19193,6 +19222,13 @@ def handle_post(handler, parsed) -> bool:
         # Frappe HRMS bridge & People/Attendance/Leave/Expenses/Hiring (GPL-3.0 isolated plugin bridge + live fallback).
         from api import world_hrms
         payload, status = world_hrms.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/hud/summon":
+        # Assimilis V2: a signed-in page (the Core, the Canvas) puts a hologram panel on every open Core screen.
+        from api import hud_panels
+
+        payload, status = hud_panels.summon(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/studio":

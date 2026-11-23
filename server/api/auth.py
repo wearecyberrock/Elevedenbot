@@ -1224,6 +1224,7 @@ def check_auth(handler, parsed) -> bool:
         or parsed.path.startswith('/api/public/speech/')  # speech for other tools (a speech key, webui/api/world_speech_api.py)
         or parsed.path.startswith('/api/public/higgsfield/')  # Open Higgsfield's app's platform calls (this server's key, api/open_higgsfield/platform.py)
         or parsed.path.startswith('/api/public/watch/')  # recording watch pages (token only, rate limited, webui/api/world_recorder.py)
+        or parsed.path == '/api/public/hud/summon'  # Hermes hud_display plugin: loopback + HUD token, checked in routes (api/hud_panels.py)
         or (
             parsed.path.startswith('/api/share/')
             and parsed.path not in {'/api/share/create', '/api/share/revoke'}

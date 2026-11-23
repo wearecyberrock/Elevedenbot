@@ -1,0 +1,65 @@
+"""Handlers: POST to the Assimilis engine's /api/public/hud/summon (ported from wearecyberrock/jarvis_ai, MIT).
+
+The engine keeps the panel for every open Core screen (server/api/hud_panels.py).
+Settings (environment of the Hermes process):
+  ASSIMILIS_HUD_URL    default http://127.0.0.1:8787/api/public/hud/summon
+  ASSIMILIS_HUD_TOKEN  the token; if unset, read from ASSIMILIS_HUD_TOKEN_FILE
+                       (default ~/.hermes/webui/hud_token, the engine's own state directory)
+"""
+import json
+import os
+import urllib.request
+from pathlib import Path
+
+SUMMON_URL = os.environ.get("ASSIMILIS_HUD_URL", "http://127.0.0.1:8787/api/public/hud/summon")
+
+
+def _token() -> str:
+    value = os.environ.get("ASSIMILIS_HUD_TOKEN", "")
+    if value:
+        return value
+    path = os.environ.get("ASSIMILIS_HUD_TOKEN_FILE") or str(
+        Path(os.environ.get("HERMES_WEBUI_STATE_DIR") or (Path.home() / ".hermes" / "webui")) / "hud_token")
+    try:
+        return Path(path).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _post(payload: dict) -> str:
+    req = urllib.request.Request(
+        SUMMON_URL, data=json.dumps(payload).encode(), method="POST",
+        headers={"Content-Type": "application/json", "X-Assimilis-Hud-Token": _token()},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            res = json.loads(r.read().decode())
+    except Exception as e:
+        return json.dumps({"error": f"Assimilis screen unreachable: {e}"})
+    if not res.get("ok"):
+        return json.dumps({"error": res.get("error") or "not displayed"})
+    return json.dumps({"ok": True, **{k: payload.get(k) for k in ("title", "media") if k in payload}})
+
+
+def hud_display(args: dict, **kwargs) -> str:
+    media = args.get("media", "iframe")
+    payload = {
+        "media": media,
+        "title": (args.get("title") or "INCOMING FEED")[:48],
+        "position": args.get("position", "center"),
+    }
+    if media in ("chart", "text", "code"):
+        body = args.get("body")
+        if not body:
+            return json.dumps({"error": "body is required for chart, text and code panels"})
+        payload["body"] = body if isinstance(body, str) else json.dumps(body)
+    else:
+        src = (args.get("src") or "").strip()
+        if not src.startswith(("http://", "https://")):
+            return json.dumps({"error": "src must be a full http(s) URL"})
+        payload["src"] = src
+    return _post(payload)
+
+
+def hud_dismiss(args: dict, **kwargs) -> str:
+    return _post({"action": "dismiss"})
