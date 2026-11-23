@@ -208,10 +208,36 @@
   }
   // A reply that has not started: the loading eye runs alongside "Thinking…" until the first words arrive
   // (no switch), or the assimilating eye on an assimilate(...) turn.
+  function reasonElapsedLabel(m) {
+    if (!m) return '';
+    const ms = m.ms || (m.streaming && m.ts ? Math.max(0, Date.now() - Number(m.ts)) : 0);
+    if (!ms || ms < 1000) return '';
+    const s = Math.floor(ms / 1000);
+    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+  }
+  function reasonMetaLabel(m) {
+    const parts = [];
+    const el = reasonElapsedLabel(m);
+    if (el) parts.push(el);
+    const tools = Array.isArray(m && m.tools) ? m.tools : [];
+    const activeTool = [...tools].reverse().find((t) => t && !t.done);
+    if (activeTool && m && m.streaming) parts.push(`Running ${toolLabel(activeTool.name)}…`);
+    else if (tools.length) parts.push(`${tools.length} tool${tools.length === 1 ? '' : 's'}`);
+    const rlen = m && m.reasoning ? String(m.reasoning).trim().length : 0;
+    if (rlen > 0) parts.push(rlen >= 1000 ? `${(rlen / 1000).toFixed(1)}k chars` : `${rlen} chars`);
+    return parts.join(' · ');
+  }
   function chatWaitingHtml(m) {
+    const el = reasonElapsedLabel(m);
+    const tools = Array.isArray(m && m.tools) ? m.tools : [];
+    const activeTool = [...tools].reverse().find((t) => t && !t.done);
+    const base = m && m.assimilate
+      ? 'Assimilating…'
+      : (activeTool ? `Running ${toolLabel(activeTool.name)}…` : 'Thinking…');
+    const suffix = el ? ` <span class="ai-wait-elapsed">${escHtml(el)}</span>` : '';
     return m && m.assimilate
-      ? `<span class="ai-thinking">${eyeIcon('assimilating', 22)}<span class="o-muted">Assimilating…</span></span>`
-      : `<span class="ai-thinking">${eyeIcon('loading', 22)}<span class="o-muted">Thinking…</span></span>`;
+      ? `<span class="ai-thinking">${eyeIcon('assimilating', 22)}<span class="o-muted">${escHtml(base)}${suffix}</span></span>`
+      : `<span class="ai-thinking">${eyeIcon('loading', 22)}<span class="o-muted">${escHtml(base)}${suffix}</span></span>`;
   }
   function busyLabel(text) { return `<span class="aw-busy">${eyeIcon('loading', 14)}${text}</span>`; }
   // assimilate(...) turns show "Assimilating" instead of "Thinking" (the same rule as the classic chat).
@@ -2066,6 +2092,104 @@
           obj.src = norm;
         }
       }
+    });
+    if (typeof reconcileStaleAiStreams === 'function') {
+      setTimeout(() => reconcileStaleAiStreams(s), 150);
+    }
+  }
+
+  const reconcilingAiIds = new Set();
+  async function reconcileAiBrainStream(aiObj) {
+    if (!aiObj || aiObj.type !== 'ai' || activeStreams.has(aiObj.id) || reconcilingAiIds.has(aiObj.id)) return;
+    const msgs = Array.isArray(aiObj.messages) ? aiObj.messages : [];
+    const hasStreaming = msgs.some((m) => m && m.streaming);
+    if (!aiObj.busy && !hasStreaming) return;
+    reconcilingAiIds.add(aiObj.id);
+    try {
+      const lastStreaming = [...msgs].reverse().find((m) => m && m.role === 'assistant' && m.streaming)
+        || [...msgs].reverse().find((m) => m && m.role === 'assistant');
+      if (aiObj.sessionId) {
+        const sRes = await assimilisApi('/api/session?session_id=' + encodeURIComponent(aiObj.sessionId));
+        const sess = sRes && sRes.session;
+        if (sess && sess.active_stream_id) {
+          const targetMsg = lastStreaming || (() => {
+            const m = { role: 'assistant', content: '', tools: [], streaming: true, ts: Date.now() };
+            msgs.push(m);
+            aiObj.messages = msgs;
+            return m;
+          })();
+          targetMsg.streaming = true;
+          aiObj.busy = true;
+          attachAiBrainStream(aiObj, sess.active_stream_id, targetMsg);
+          updateMascotMood();
+          updateAiBrainDom(aiObj);
+          return;
+        }
+        // Server has no active stream: recover any reasoning / final content / interruption notice from the session.
+        if (sess && Array.isArray(sess.messages) && lastStreaming) {
+          const sm = sess.messages;
+          let lastUserIdx = -1;
+          for (let i = sm.length - 1; i >= 0; i--) {
+            if (sm[i] && sm[i].role === 'user') { lastUserIdx = i; break; }
+          }
+          const tailAssts = sm.slice(lastUserIdx + 1).filter((m) => m && m.role === 'assistant');
+          if (tailAssts.length) {
+            const recoveredReasoning = tailAssts
+              .map((m) => (typeof m.reasoning === 'string' ? m.reasoning.trim() : ''))
+              .filter(Boolean)
+              .join('\n\n');
+            if (recoveredReasoning && (!lastStreaming.reasoning || recoveredReasoning.length > lastStreaming.reasoning.length)) {
+              lastStreaming.reasoning = recoveredReasoning.slice(-20000);
+            }
+            const recoveredContent = tailAssts
+              .map((m) => (typeof m.content === 'string' ? m.content.trim() : ''))
+              .filter(Boolean)
+              .join('\n\n');
+            if (recoveredContent && (!lastStreaming.content || recoveredContent.length > lastStreaming.content.length)) {
+              lastStreaming.content = recoveredContent;
+            }
+            if (tailAssts.some((m) => m._error || m.interruption_cause)) {
+              lastStreaming.error = true;
+            }
+          }
+        }
+      }
+      // Clear stale busy/streaming state so dead turns never spin forever.
+      aiObj.busy = false;
+      msgs.forEach((m) => {
+        if (m && m.streaming) {
+          m.streaming = false;
+          if (!m.ms && m.ts) m.ms = Math.max(0, Date.now() - Number(m.ts));
+          if (!m.content && !m.cancelled) {
+            m.content = '**Session ended before replying.** The previous run stopped (for example after a server restart). You can send your message again.';
+            m.error = true;
+          }
+        }
+      });
+      updateMascotMood();
+      updateAiBrainDom(aiObj);
+      if (aiObj.isCore) {
+        if (typeof coreThreadSoon === 'function') coreThreadSoon();
+        if (typeof companionThreadSoon === 'function') companionThreadSoon();
+      }
+      saveWorld();
+    } catch (_) {
+      aiObj.busy = false;
+      msgs.forEach((m) => { if (m && m.streaming) m.streaming = false; });
+      updateMascotMood();
+      updateAiBrainDom(aiObj);
+    } finally {
+      reconcilingAiIds.delete(aiObj.id);
+    }
+  }
+
+  function reconcileStaleAiStreams(s) {
+    const target = s || state;
+    if (!target || !Array.isArray(target.objects)) return;
+    target.objects.forEach((obj) => {
+      if (!obj || obj.type !== 'ai' || activeStreams.has(obj.id)) return;
+      const hasStreaming = Array.isArray(obj.messages) && obj.messages.some((m) => m && m.streaming);
+      if (obj.busy || hasStreaming) reconcileAiBrainStream(obj);
     });
   }
 
@@ -7027,8 +7151,17 @@
     };
 
     let settled = false;
+    let elapsedTick = setInterval(() => {
+      if (settled) { clearInterval(elapsedTick); elapsedTick = null; return; }
+      if (assistantMsg.streaming && !assistantMsg.content) {
+        updateAiBrainDom(aiObj);
+      } else if (isCoreStream && assistantMsg.streaming) {
+        coreThreadSoon();
+      }
+    }, 1000);
     const finish = () => {
       if (settled) return;
+      if (elapsedTick) { clearInterval(elapsedTick); elapsedTick = null; }
       roamieToolHandles.forEach((h) => { try { h?.done?.(!assistantMsg.error && !assistantMsg.cancelled); } catch (_) {} });
       roamieToolHandles.clear();
       autoTitleConversation(aiObj);
@@ -7090,7 +7223,7 @@
           }
           processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
-          if (isCoreStream) companionThreadSoon();
+          if (isCoreStream) { companionThreadSoon(); coreThreadSoon(); }
         }
       } catch (_) {}
     });
@@ -7105,7 +7238,7 @@
           if (assistantMsg.reasoning.length > 20000) assistantMsg.reasoning = assistantMsg.reasoning.slice(-20000);
           if (streamSpeaker) streamSpeaker.noteThinking();
           updateAiBrainDom(aiObj);
-          if (isCoreStream) companionThreadSoon();
+          if (isCoreStream) { companionThreadSoon(); coreThreadSoon(); }
         }
       } catch (_) {}
     });
@@ -7124,7 +7257,7 @@
           }
           processAiStreamMutations(aiObj, assistantMsg);
           updateAiBrainDom(aiObj);
-          if (isCoreStream) companionThreadSoon();
+          if (isCoreStream) { companionThreadSoon(); coreThreadSoon(); }
         }
       } catch (_) {}
     });
@@ -7254,11 +7387,26 @@
     source.addEventListener('error', (e) => {
       if (settled) return;
       if (streamSpeaker) streamSpeaker.abort();
+      let hadPayloadError = false;
       if (e && typeof e.data === 'string' && e.data) {
         try {
           const d = JSON.parse(e.data);
-          if (d && d.error) assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + '**Error:** ' + friendlyModelError(d.error, 'answers');
+          if (d && d.error) {
+            assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + '**Error:** ' + friendlyModelError(d.error, 'answers');
+            assistantMsg.error = true;
+            hadPayloadError = true;
+          }
         } catch (_) {}
+      }
+      if (!hadPayloadError && !assistantMsg.content && aiObj.sessionId) {
+        // Transport dropped (e.g. proxy timeout or server restart): finish the broken EventSource and
+        // immediately reconcile against the server so we either re-attach or surface recovered reasoning.
+        settled = true;
+        if (elapsedTick) { clearInterval(elapsedTick); elapsedTick = null; }
+        activeStreams.delete(aiObj.id);
+        try { source.close(); } catch (_) {}
+        setTimeout(() => reconcileAiBrainStream(aiObj), 350);
+        return;
       }
       finish();
     });
@@ -23803,7 +23951,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       sendBtn.classList.toggle('stop', stop);
     }
     syncCrossReadButtons();
-    const msgs = ((conv && conv.messages) || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && (corePlain(m.content) || m.streaming || m.cancelled));
+    const msgs = ((conv && conv.messages) || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && (corePlain(m.content) || m.streaming || m.cancelled || m.reasoning || (Array.isArray(m.tools) && m.tools.length)));
     if (!msgs.length) {
       if (chartHost) { chartHost.classList.add('hidden'); chartHost.innerHTML = ''; }
       if (thinkStrip) thinkStrip.classList.add('hidden');
@@ -23820,12 +23968,19 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (thinkStrip && thinkTextEl) {
       const tools = (isLiveAssistant && Array.isArray(lastMsg.tools)) ? lastMsg.tools : [];
       const activeTool = [...tools].reverse().find((t) => !t.done);
-      const reasonTail = isLiveAssistant && lastMsg.reasoning ? String(lastMsg.reasoning).replace(/\s+/g, ' ').trim().slice(-140) : '';
-      if (isLiveAssistant && (lastMsg.streaming || activeTool) && (activeTool || reasonTail)) {
+      const reasonTail = isLiveAssistant && lastMsg.reasoning ? String(lastMsg.reasoning).replace(/\s+/g, ' ').trim().slice(-180) : '';
+      const elLbl = isLiveAssistant ? reasonElapsedLabel(lastMsg) : '';
+      const tagEl = thinkStrip.querySelector('.core-think-tag');
+      if (isLiveAssistant && (lastMsg.streaming || activeTool)) {
         thinkStrip.classList.remove('hidden');
+        if (tagEl) {
+          tagEl.textContent = activeTool
+            ? `Tool${elLbl ? ' · ' + elLbl : ''}`
+            : `Thinking${elLbl ? ' · ' + elLbl : ''}`;
+        }
         thinkTextEl.textContent = activeTool
-          ? `Running ${activeTool.name}${activeTool.arg ? ': ' + activeTool.arg : ''}…`
-          : reasonTail;
+          ? `Running ${toolLabel(activeTool.name)}${activeTool.arg ? ': ' + activeTool.arg : ''}…`
+          : (reasonTail || `Reasoning${tools.length ? ' (' + tools.length + ' tool' + (tools.length === 1 ? '' : 's') + ' done)' : ''}…`);
       } else {
         thinkStrip.classList.add('hidden');
       }
@@ -23843,19 +23998,66 @@ Combine it into one answer for the owner: what the team found, the one decision 
       chartHost.classList.add('hidden');
     }
 
+    // Preserve user open/closed toggle state on collapsible reasoning blocks across live ticks.
+    const openReasonKeys = new Set();
+    const closedReasonKeys = new Set();
+    msgsHost.querySelectorAll('details.core-reason[data-rk]').forEach((dEl) => {
+      const rk = dEl.getAttribute('data-rk');
+      if (!rk) return;
+      if (dEl.dataset.userToggled === '1') {
+        if (dEl.open) openReasonKeys.add(rk);
+        else closedReasonKeys.add(rk);
+      } else if (dEl.open) {
+        openReasonKeys.add(rk);
+      }
+    });
+
+    const coreReasonBlockHtml = (m, idx) => {
+      if (!m || m.role !== 'assistant') return '';
+      if (settingsPrefs && settingsPrefs.show_thinking === false) return '';
+      const hasReason = Boolean(m.reasoning && String(m.reasoning).trim());
+      const tools = Array.isArray(m.tools) ? m.tools : [];
+      if (!hasReason && !tools.length) return '';
+      const rk = `${conv ? conv.id : 'c'}:${idx}`;
+      const isLiveEmpty = Boolean(m.streaming && !corePlain(m.content));
+      const shouldOpen = closedReasonKeys.has(rk) ? false : (openReasonKeys.has(rk) || isLiveEmpty);
+      const meta = reasonMetaLabel(m);
+      const headLabel = isLiveEmpty
+        ? (m.assimilate ? 'Assimilating' : 'Thinking')
+        : 'Reasoning';
+      const toolPills = tools.length
+        ? `<div class="core-reason-tools">${tools.slice(-12).map((t) => {
+            const st = t.error ? 'err' : (t.done ? 'done' : (m.streaming ? 'run' : 'stopped'));
+            const lbl = toolLabel(t.name) + (t.arg ? ': ' + String(t.arg).slice(0, 38) : '');
+            const dur = t.done && t.ms ? ` (${fmtMs(t.ms)})` : '';
+            return `<span class="core-tool-pill ${st}" title="${escHtml(t.name + (t.arg ? ' — ' + t.arg : ''))}">${st === 'run' ? '⟳ ' : (st === 'err' ? '✕ ' : '✓ ')}${escHtml(lbl)}${escHtml(dur)}</span>`;
+          }).join('')}</div>`
+        : '';
+      const reasonBody = hasReason
+        ? `<div class="core-reason-text">${escHtml(String(m.reasoning).trim())}</div>`
+        : '';
+      return `<details class="core-reason${isLiveEmpty ? ' is-live' : ''}" data-rk="${escHtml(rk)}"${shouldOpen ? ' open' : ''} ontoggle="this.dataset.userToggled='1'"><summary><span class="core-reason-dot"></span><span>${headLabel}</span>${meta ? `<span class="core-reason-meta">${escHtml(meta)}</span>` : ''}</summary>${toolPills}${reasonBody}</details>`;
+    };
+
     const stopBtn = document.getElementById('awCoreStopBtn');
     if (stopBtn) stopBtn.classList.toggle('hidden', !(conv && conv.busy));
     msgsHost.innerHTML = msgs.map((m, idx) => {
       if (m.cancelled && !corePlain(m.content)) {
-        return `<div class="core-msg it hint"><span class="core-role-tag">${persona}</span>Response stopped.</div>`;
+        return `<div class="core-msg it hint"><span class="core-role-tag">${persona}</span>${coreReasonBlockHtml(m, idx)}Response stopped.</div>`;
       }
       const txt = corePlain(m.content);
+      const reasonHtml = coreReasonBlockHtml(m, idx);
       if (idx === lastIdx && isLiveAssistant) {
         const cur = coreTypedKey === liveKey ? coreTypedDisplay : '';
-        return `<div class="core-msg it jarvis-live${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}" id="awCoreLiveMsg"><span class="core-role-tag">${persona}</span><span id="awCoreLiveText">${escHtml(cur)}</span>${m.streaming ? '<span class="core-caret" aria-hidden="true"></span>' : ''}</div>`;
+        const waitInline = m.streaming && !cur && !reasonHtml ? `<span class="core-wait-inline">${escHtml('Thinking' + (reasonElapsedLabel(m) ? ' · ' + reasonElapsedLabel(m) : '') + '…')}</span>` : '';
+        return `<div class="core-msg it jarvis-live${m.streaming ? ' live' : ''}${m.error ? ' err' : ''}" id="awCoreLiveMsg"><span class="core-role-tag">${persona}</span>${reasonHtml}<span id="awCoreLiveText">${escHtml(cur)}</span>${waitInline}${m.streaming ? '<span class="core-caret" aria-hidden="true"></span>' : ''}</div>`;
       }
-      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? `<span class="core-role-tag">${persona}</span>` : ''}${escHtml(txt) || '<i class="core-dots"><b></b><b></b><b></b></i>'}</div>`;
+      return `<div class="core-msg ${m.role === 'user' ? 'me' : 'it'}${m.error ? ' err' : ''}">${m.role === 'assistant' ? `<span class="core-role-tag">${persona}</span>` : ''}${reasonHtml}${escHtml(txt) || (reasonHtml ? '' : '<i class="core-dots"><b></b><b></b><b></b></i>')}</div>`;
     }).join('');
+    // Keep live reasoning scrolled to the newest thoughts as they arrive.
+    msgsHost.querySelectorAll('details.core-reason.is-live .core-reason-text').forEach((rEl) => {
+      rEl.scrollTop = rEl.scrollHeight;
+    });
     if (conv && (conv.pendingApproval || conv.pendingClarify)) {
       msgsHost.innerHTML += `${chatClarifyHtml(conv)}${chatApprovalHtml(conv)}`;
     }
@@ -29463,9 +29665,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           const body = m.content
             ? renderChatMarkdown(m.content, ctx)
             : (m.streaming ? chatWaitingHtml(m) : (m.cancelled ? '<span class="o-muted">Response stopped.</span>' : '<span class="o-muted">(no text)</span>'));
+          const rMeta = reasonMetaLabel(m);
           html.push(`
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
-              ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${m.streaming && !m.content ? eyeIcon(m.assimilate ? 'assimilating' : 'thinking', 16) : svgIcon('spark', 12)}${m.streaming && !m.content ? (m.assimilate ? 'Assimilating…' : 'Thinking…') : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
+              ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason${m.streaming && !m.content ? ' is-live' : ''}" data-rk="${escHtml(aiObj.id + ':' + idx)}"${m.streaming && !m.content ? ' open' : ''} ontoggle="this.dataset.userToggled='1'"><summary>${m.streaming && !m.content ? eyeIcon(m.assimilate ? 'assimilating' : 'thinking', 16) : svgIcon('spark', 12)}<span>${m.streaming && !m.content ? (m.assimilate ? 'Assimilating…' : 'Thinking…') : 'Reasoning'}</span>${rMeta ? `<span class="ai-reason-meta">${escHtml(rMeta)}</span>` : ''}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
               ${chatMemoriesHtml(m)}
               ${chatRoutedHtml(m)}
               ${m.content ? chatBodyWithSteps(m, ctx) : chatStepsHtml(m) + body}
@@ -29516,9 +29719,27 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     mainDashTouch();
     const logEl = document.getElementById('ai-log-' + aiObj.id);
     if (!logEl) return;
+    const prevOpenReasons = new Map();
+    logEl.querySelectorAll('details.ai-reason[data-rk]').forEach((dEl) => {
+      const rk = dEl.getAttribute('data-rk');
+      if (rk && dEl.dataset.userToggled === '1') prevOpenReasons.set(rk, dEl.open);
+    });
+    const wasNearBottom = (logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight) < 80;
     logEl.innerHTML = aiLogHtml(aiObj, false);
+    if (prevOpenReasons.size) {
+      logEl.querySelectorAll('details.ai-reason[data-rk]').forEach((dEl) => {
+        const rk = dEl.getAttribute('data-rk');
+        if (rk && prevOpenReasons.has(rk)) {
+          dEl.open = prevOpenReasons.get(rk);
+          dEl.dataset.userToggled = '1';
+        }
+      });
+    }
+    logEl.querySelectorAll('details.ai-reason.is-live .ai-reason-text').forEach((rEl) => {
+      rEl.scrollTop = rEl.scrollHeight;
+    });
     renderChatDiagrams(logEl);
-    logEl.scrollTop = logEl.scrollHeight;
+    if (wasNearBottom) logEl.scrollTop = logEl.scrollHeight;
 
     // Update Send/Stop button in composer
     const compose = logEl.parentElement && logEl.parentElement.querySelector('.ai-compose');

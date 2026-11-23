@@ -1368,16 +1368,20 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                         if not speak or eng == "fish":
                             raise
                 else:
-                    audio = fish_speak(raw_text, voice_id=vid, model=mdl)
-                    return {
-                        "ok": True,
-                        "audio_b64": base64.b64encode(audio or b"").decode("ascii"),
-                        "mime": "audio/mpeg",
-                        "engine": "fish",
-                        "model": getattr(fish_speak, "_last_model", mdl),
-                        "voice": vid,
-                        "persona": p_key,
-                    }, 200
+                    try:
+                        audio = fish_speak(raw_text, voice_id=vid, model=mdl)
+                        return {
+                            "ok": True,
+                            "audio_b64": base64.b64encode(audio or b"").decode("ascii"),
+                            "mime": "audio/mpeg",
+                            "engine": "fish",
+                            "model": getattr(fish_speak, "_last_model", mdl),
+                            "voice": vid,
+                            "persona": p_key,
+                        }, 200
+                    except VoiceError:
+                        if not speak or eng == "fish":
+                            raise
             if speak:
                 fallback = p_def or JARVIS_PRESET
                 voice = str(body.get("voice") or (prof["voice"] if prof else fallback["voice"]))
