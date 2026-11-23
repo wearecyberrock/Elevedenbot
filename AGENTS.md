@@ -2,6 +2,22 @@
 
 Claude, Antigravity, OpenCode and any other agent: read this first. It replaces every rule from Assimilis V1.
 
+## NOTICE TO EVERY AGENT (2026-11-23): V1 IS RETIRED
+
+The owner, Shakir, decided: **Assimilis V2 is `main` and the only Assimilis on the server.** V1 is frozen on branch
+`assimilis-v1` (tag `v1-final`).
+
+* **Stop all V1 work.** The V1 plans (`claude-do-this-updated-plan.md`, the DAOP2 plan, the "ONE ASSIMILIS RULE",
+  copying business apps into Assimilis) are cancelled. Do not continue them, and do not bring V1 files back in bulk.
+* **Your clone of the old `main` must be reset**, not merged (V2's history is new): `git fetch origin && git checkout
+  main && git reset --hard origin/main`. Save any unfinished V1 work on a branch first.
+* **The server switch** is in `docs/SWITCH-TO-V2.md`: one script (`deploy/vps/switch-to-v2.sh`), run once as root on the
+  server. It backs everything up and rolls back by itself if V2 is unhealthy. Agents never SSH, SCP or tar to the server
+  on their own; the owner runs it or tells the agent on the server to.
+* **What to work on:** `docs/PLAN.md`. Stage 1 is built; stage 2 (OpenCode, Open Design, Higgsfield, Bot HQ in full,
+  Antigravity for every agent) is next.
+* **Where things are:** `docs/SOURCES.md` lists what came from V1 and from where.
+
 ## What Assimilis V2 is
 
 A JARVIS-style holographic command centre for AI agents. One server program with a web UI:
@@ -19,7 +35,7 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
    Superset, Cal.com, AppFlowy...) into this repo. That was V1's mistake. It made the repo 2.4 GB and 116k files.
 2. **Keep the repo small and readable.** Every file must earn its place. No vendored apps "for reference", no build
    output, no binaries (`.exe`, `.zip`, `.docx`), no generated graphs committed.
-3. **Copy from V1 on purpose, never in bulk.** V1 lives on branch `assimilis-v1` (until the switch: `main`).
+3. **Copy from V1 on purpose, never in bulk.** V1 lives on branch `assimilis-v1` (tag `v1-final`).
    `docs/SOURCES.md` lists what is taken from V1 and from where. Add to that list when you copy something.
 4. **Minimum change to what we import.** Roamies (`wearecyberrock/clean-r-2`) and `jarvis_ai` come in whole;
    only names, icons and colours change to Assimilis. Keep their structure so upstream fixes can be pulled.
@@ -32,7 +48,8 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
 8. **Same code everywhere.** No desktop-only or VPS-only forks of a feature. Differences (voice engine, GPU or not,
    models) are settings, not code paths.
 9. **Never commit secrets.** Keys go in the local `.env` / settings, never in git.
-10. **Deploy through git only.** Never SSH, SCP or tar to the server.
+10. **Deploy through git only.** Never SSH, SCP or tar to the server. On the server, updates go through
+    `deploy/vps/deploy.sh` (after the one-time `deploy/vps/switch-to-v2.sh`).
 11. **Never edit or delete a `LICENSE` or `NOTICE` file** from imported code. Keep its licence next to it.
 
 ## The look
@@ -45,7 +62,7 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
 
 ## How to work
 
-* Follow `docs/PLAN.md` in order. Small finished slices: build, test, commit, push to `v2`.
+* Follow `docs/PLAN.md` in order. Small finished slices: build, test, commit, push (to a branch, then `main`).
 * Each slice ends with: tests pass, it was opened in a real browser (or Electron), and the plan is ticked.
 * If something needs the owner (accounts, passwords, paid services, a decision), write it in the plan under
   **Waiting on Shakir** and carry on with the rest.

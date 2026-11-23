@@ -1,0 +1,36 @@
+[Unit]
+Description=Assimilis V2 engine (the Core, Hermes, the gateway for the account pages, HES and Wha Gwan)
+After=network.target assimilis-accounts.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/assimilis/server
+# Same homes as V1, so sessions, memory and settings carry over.
+Environment=HERMES_HOME=/root/.hermes
+Environment=HERMES_WEBUI_STATE_DIR=/root/.local/state/assimilis-webui
+Environment=HERMES_WEBUI_HOST=127.0.0.1
+Environment=HERMES_WEBUI_PORT=8790
+Environment=HERMES_WEBUI_BOT_NAME=Assimilis
+Environment=HERMES_WEBUI_COOKIE_NAME=assimilis_session
+Environment=HERMES_WEBUI_TRUST_FORWARDED_PROTO=1
+Environment=HERMES_WEBUI_MAX_UPLOAD_MB=50
+Environment=HERMES_WEBUI_AGENT_DIR=/opt/assimilis/hermes-agent
+# The one Assimilis login: the engine checks the owner itself (server/api/desktop_gateway.py) and then sets the
+# trusted header below internally, as V1's nginx did after its owner check.
+Environment=HERMES_WEBUI_TRUSTED_AUTH_HEADER=X-Assimilis-Owner
+Environment=HERMES_WEBUI_TRUSTED_PROXY_CIDRS=127.0.0.1/32
+Environment=HERMES_WEBUI_TRUSTED_AUTH_LOGOUT_URL=/assimilis-login
+Environment=ASSIMILIS_REQUIRE_LOGIN=1
+Environment=ASSIMILIS_GATEWAY=1
+Environment=ASSIMILIS_ORIGIN=https://elevedenbot.tech
+Environment=ASSIMILIS_ACCOUNTS_URL=http://127.0.0.1:8793
+Environment=ASSIMILIS_HUD_URL=http://127.0.0.1:8790/api/public/hud/summon
+Environment=ASSIMILIS_HUD_TOKEN_FILE=/root/.local/state/assimilis-webui/hud_token
+# Runs through the installed Hermes's own Python (its packages), as V1 did.
+ExecStart=/usr/bin/python3 /opt/assimilis/server/deployment/launch-managed.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

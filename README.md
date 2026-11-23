@@ -3,7 +3,9 @@
 A JARVIS-style holographic command centre for your AI agents. Runs on your desktop (and Mac), and the same code
 runs on a VPS.
 
-> Status: planning. Built on branch `v2`. Assimilis V1 is the old `main`, kept as `assimilis-v1` after the switch.
+> Status: stage 1 built (see `docs/PLAN.md`). V2 is `main`; V1 is frozen on branch `assimilis-v1` (tag `v1-final`).
+
+**Run it on this computer:** `./start.sh`, then open http://127.0.0.1:8787/ . **Desktop app:** `desktop/`. **Server:** `docs/SWITCH-TO-V2.md`.
 
 ## What you get
 

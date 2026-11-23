@@ -36,6 +36,7 @@ PAGES = {
     "/hes": "hes.html", "/hes.css": "hes.css", "/hes.js": "hes.js", "/hes-sw.js": "hes-sw.js",
     "/hes.webmanifest": "hes.webmanifest", "/hes-192.png": "hes-192.png", "/hes-512.png": "hes-512.png",
     "/hes-icon.svg": "hes-icon.svg",
+    "/wahgwan-oauth-callback": "wahgwan-oauth-callback.html", "/wahgwan-oauth-callback.js": "wahgwan-oauth-callback.js",
 }
 # The account pages' own strict policy from the nginx site (no inline script, nothing from elsewhere). frame-ancestors
 # is 'self' here (nginx has 'none') so the Core can open HES and Wha Gwan as a hologram panel.
@@ -234,12 +235,26 @@ def owner_ok(handler, method: str, parsed) -> bool:
     """True: go on. False: the gate already answered (sign-in redirect or an error)."""
     if not login_required():
         return True
+    # The engine trusts this header as "who is signed in" (HERMES_WEBUI_TRUSTED_AUTH_HEADER, as V1's nginx set it after
+    # its owner check). Nobody outside may send it: strip it, and set it only once this gate has checked the owner.
+    trusted = os.environ.get("HERMES_WEBUI_TRUSTED_AUTH_HEADER", "").strip()
+    # A service on this same machine (the automations runner, the owner agent) calls the engine directly, without
+    # nginx: loopback, and none of the forwarding headers nginx always adds. It keeps V1's trust: its own header
+    # passes. Everything from the internet arrives through nginx with X-Real-IP set, and is checked below.
+    local = (handler.client_address[0] in ("127.0.0.1", "::1")
+             and not handler.headers.get("X-Real-IP") and not handler.headers.get("X-Forwarded-For"))
+    if local:
+        return True
+    if trusted:
+        del handler.headers[trusted]
     path = parsed.path
     if (path in OPEN_PATHS or path.startswith("/api/public/") or path in PAGES or path.rstrip("/") in PAGES
             or path.startswith(API_PREFIX) or BRAND_RE.match(path) or path in STATIC_PAGES):
         return True
     status = authorize(handler, method)
     if status == 204:
+        if trusted:
+            handler.headers[trusted] = OWNER
         return True
     if status == 401 and method == "GET" and handler.headers.get("Sec-Fetch-Mode", "navigate") == "navigate":
         handler.send_response(302)

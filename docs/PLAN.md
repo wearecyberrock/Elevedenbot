@@ -18,82 +18,67 @@ pushed to `v2`, ticked here.
 | Desktop | Electron (reuse V1 `components/assimilis-desktop`), packaged for Mac. Never depends on the VPS |
 | VPS | Same code. Separate install, shares nothing with desktop |
 | Voice | Same code both places. VPS uses its current voice; switch to GPU voice later by a setting |
-| Repo | Old repo, branch `v2`. At the switch V1 `main` becomes `assimilis-v1` + tag `v1-final`, and `v2` becomes `main` |
+| Repo | Old repo. V2 is `main` (2026-11-23); V1 is branch `assimilis-v1` + tag `v1-final` |
 
 ## Stage 1: the command centre
 
 ### 1.0 Skeleton
-- [x] Branch `v2`, `AGENTS.md`, `CLAUDE.md`, `README.md`, this plan, `docs/SOURCES.md`.
-- [ ] Repo layout: `server/` (Python engine), `ui/` (web UI), `desktop/` (Electron), `memory/` (vault seed),
-      `agents/` (HES, Wha Gwan, later others), `docs/`, `tests/`.
-- [ ] One start command for local (`./start.sh` / `start.bat`) and a dev loop.
+- [x] `AGENTS.md`, `CLAUDE.md`, `README.md`, this plan, `docs/SOURCES.md`.
+- [x] Layout: `server/` (engine), `controlplane/` (accounts, memory, HES/Wha Gwan backend), `organelle/` (HES, Wha Gwan),
+      `hermes-agent/`, `assimilis-memory/` + `assimilis-vault/`, `roamies/`, `desktop/`, `deploy/vps/`, `runtime/`.
+      V1 folder names kept where code looks them up by path.
+- [x] One start command: `./start.sh`.
 
 ### 1.1 Engine
-- [ ] Bring V1's Hermes engine core from `webui/api` (server, routes, sessions, streaming, models, providers,
-      model routing, Antigravity runner, config, auth). Leave out every business-app module (`world_erp`,
-      `world_chatwoot`, `world_superset`, `calcom/`, `openseo/`, ...).
-- [ ] Find and bring the Assimilis TUI.
-- [ ] One model list (`/api/models/all`) grouped by type; Antigravity in it.
-- [ ] Login: V1's Assimilis login, on by default for VPS, optional on desktop.
-- [ ] Data folder setting (`ASSIMILIS_HOME`), so desktop and VPS use the same code with different folders.
-- [ ] Tests from V1 for the parts brought over; drop tests for parts left behind.
+- [x] V1's Hermes engine (`webui/` → `server/`) without the business-app modules; Antigravity runner included.
+- [x] Hermes Agent: V1's own build (`eden-agent` → `hermes-agent/`), including the Assimilis TUI (`hermes-agent/ui-tui`).
+- [x] One model list (`/api/models`), and each agent's own model (`/api/agents/models`, right-click on the Core).
+- [x] The one login: V1's accounts service; on the VPS the engine checks the owner itself (`ASSIMILIS_REQUIRE_LOGIN=1`).
+- [ ] Bring V1's engine tests for the parts that were kept (left out for now; the backend's tests run: 603 pass, the
+      same 5 fail as on V1).
 
 ### 1.2 The Core
-- [ ] Bring `assimilis-core.js` (V1 core renderer) as the main screen. Remove the eye at the centre.
-- [ ] Hologram background and glass look (Roamies `glass.js`, `jarvis-look.js`; `jarvis_ai` HUD styles).
-- [ ] Keep the colour choices; default magenta/purple.
-- [ ] Nodes: agents, memory stores, memory files, skills, each its own node.
-- [ ] Core filter: agents only / memory / skills / everything, file by file.
-- [ ] Right-click an agent node: choose its model (API or local) · open its dashboard.
-- [ ] Live stats around the core: system load, agents at work, promises, memories, spend.
-- [ ] Chat panel ("Coordinate comms") talking to Hermes.
+- [x] The Core is the home screen (`/`). Arc reactor instead of the eye. Colour choices kept.
+- [x] Agents ring, Skills ring, vault notes as memory nodes, file by file.
+- [x] Core filter: Everything / Agents / Memory / Skills / System; a filtered Core names its nodes.
+- [x] Right-click an agent: its model (API or local, searchable) or its dashboard. Click: its dashboard as a panel.
+- [x] Live stats and the chat (V1's, unchanged).
+- [ ] Hologram look across the whole HUD (only the panels and a scanline layer so far).
 
 ### 1.3 Hologram panels
-- [ ] Port the `jarvis_ai` media panels (fly in from depth, frame trace, scanline) into the UI.
-- [ ] Merge with V1's modular tabs: panels can be moved, resized and change shape.
-- [ ] Panel types: image, video, web page (browser popup), chart, text, code.
-- [ ] Hermes tool to open / move / close panels (from `jarvis_ai` `hermes-plugin/hud_display`), so the AI drives them.
-- [ ] Video search: "show me a video of X" finds and plays one in a panel.
-- [ ] Agent activity, STOP button, approval cards (from `jarvis_ai`).
+- [x] jarvis_ai's panels: video, web page, image, plus chart, text and code. Move, resize, change shape, expand.
+- [x] Hermes drives them: the `hud_display` / `hud_dismiss` tools (tested through Hermes's own plugin loader).
+- [x] "Show me a video of X": the tool's description tells Hermes to search, then show (needs a model to try for real).
+- [ ] jarvis_ai's STOP button and approval cards in the Core (V1's chat has its own stop; not merged yet).
 
 ### 1.4 Voice
-- [ ] Voice pipeline from `jarvis_ai` (live transcript, streaming reply, barge-in) joined to V1's voice
-      (`world_voice.py`, local TTS, Roamies `voice-out.js`).
-- [ ] Engine is a setting: local (Whisper / local TTS) or cloud (current VPS voice, ElevenLabs).
-- [ ] Optional GPU worker (from `jarvis_ai` `worker/`) for when there is a GPU.
+- [x] V1's voice (Just Talk, JARVIS/Roamie persona, local TTS, OpenWhispr dictation) kept in the Core.
+- [ ] jarvis_ai's voice pipeline (live transcript, barge-in, ElevenLabs, GPU worker): not merged yet.
 
 ### 1.5 Roamies
-- [ ] Bring full `clean-r-2`. Change only names, icons and colours to Assimilis.
-- [ ] Hook its companion, agent cards and voice into the Core and Hermes.
+- [x] Full `clean-r-2` in `roamies/`, renamed Assimilis Companion, Assimilis icons (`roamies/ASSIMILIS.md`).
+- [ ] Point the Companion's agent at Assimilis's models (needs a change in its provider code).
 
 ### 1.6 Canvas
-- [ ] Bring V1's canvas (infinite plane, pen, ink, shapes, lines, connectors) out of `assimilis-notes.js` into
-      its own module.
-- [ ] Shape tool: any shape, holds any medium (text, image, video, audio, code, chart, database, 3D).
-- [ ] Line tool: connect anything.
-- [ ] "Put a graph in this zone": the AI codes content into a shape.
-- [ ] 3D content (three.js): models you can rotate, like a hologram table.
-- [ ] The AI can read the canvas: every object has an id, a type and readable content.
-- [ ] Open the Canvas from the Core.
+- [x] V1's canvas at `/world` (pen, ink, shapes, connectors, objects the AI makes), opened from the Core.
+- [ ] Shape tool that holds any medium, 3D (three.js) models, agents moved out of the canvas: not started.
 
 ### 1.7 Memory
-- [ ] Bring Assimilis Memory (`controlplane/memory_*.py`, `assimilis_memory.py`), the vault, `notes_recall.py`,
-      `world_vault.py`, Graphify adapter, the Hermes memory plugin, Supermemory setting.
-- [ ] Store under `ASSIMILIS_HOME`, not `/var/lib/...`.
-- [ ] Vault stays a real Obsidian folder.
-- [ ] Show it all in the Core as nodes; dropping a note on the Canvas makes it searchable.
+- [x] Assimilis Memory, the vault, notes recall, Graphify adapter, Hermes memory plugin, Supermemory setting: copied.
+- [x] Vault notes on the Core. Desktop keeps the accounts/memory state in its own data folder.
 
 ### 1.8 HES and Wha Gwan
-- [ ] HES: `organelle/hes` + `controlplane/hes_api.py`, `assimilis_hes.py` + its page. A node on the Core with
-      its own dashboard.
-- [ ] Wha Gwan: `organelle/channels/wahgwan` + `controlplane/wahgwan_*.py` + its page. A node on the Core with
-      its own dashboard. Real sends and phone pairing wait for the owner.
+- [x] Both on the Core as agents, opening their dashboards; served by the engine on a desktop (gateway).
+- [ ] Wha Gwan's phone link (`agent/integrations`) runs only on the VPS (a root service); on a desktop that tab says
+      not_found.
 
 ### 1.9 Desktop and VPS
-- [ ] Electron app from V1 `components/assimilis-desktop`, starting the local server. Mac build.
-- [ ] VPS install: check how the server runs V1 today, write V2's install and service, test on a staging port
-      before the switch.
-- [ ] The switch: `main` → `assimilis-v1` + tag `v1-final`; `v2` → `main`.
+- [x] Electron app (`desktop/`): its own runtime, the accounts service, first-run owner password, the Core.
+      Tested on Linux under xvfb.
+- [x] Mac and Windows installers: `.github/workflows/desktop.yml` (not built here: needs GitHub's Mac runners).
+- [x] VPS: `deploy/vps/switch-to-v2.sh` (one-time switch, backups, automatic rollback), `deploy/vps/deploy.sh`.
+- [x] The switch in git: V2 is `main`; V1 is `assimilis-v1` / `v1-final` (`docs/SWITCH-TO-V2.md`).
+- [ ] Run `switch-to-v2.sh` on the server (owner).
 
 ## Stage 2: the agents
 - [ ] OpenCode: full code, login removed, model from the Core.
@@ -106,4 +91,5 @@ pushed to `v2`, ticked here.
 Chappa (God's Red Eye, Sekki, Malgent), Quantgent, UWI Academic, Agent Reach, Carmic.
 
 ## Waiting on Shakir
-- Nothing yet.
+- Run the server switch: `docs/SWITCH-TO-V2.md`.
+- Model keys / Antigravity sign-in on the desktop (first run of the desktop app).
