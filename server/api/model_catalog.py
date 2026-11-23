@@ -7,11 +7,14 @@ The catalogue merges the models of every agent Assimilis has:
   * OpenCode: the providers connected in OpenCode (its /config/providers), when OpenCode runs on this server.
   * Open Higgsfield and Open Generative AI: the image and video models of the studio.
   * ComfyUI on the owner's GPU box, when COMFYUI_BASE_URL is set: its workflows (Flux, Wan, LTX-Video), run locally.
+  * This server's speech engine, as an audio model: the owner's local engine (ASSIMILIS_LOCAL_TTS_URL: Chatterbox,
+    Qwen3-TTS), else the Edge voices when the edge-tts package is installed. It says what it is given.
 Each model says its type (text, code, image, video, audio, embedding), which agents made it available, and how each
 kind of agent runs it ("runs"):
   hermes:   the id /api/chat/start and /api/session/new take ("@provider:model"): AI Brains, chats, Bot HQ bots, the Core
   opencode: OpenCode's "provider/model": the OpenCode object
   studio:   the studio's id (an Open Higgsfield id, "ogai:<id>" or "comfyui:<id>"): the Higgsfield studio
+  speech:   the speech engine's id ("speech:local" or "speech:edge"): Assimilis runs it for any agent
 A text model of OpenCode runs in Assimilis when Assimilis has that provider; an Assimilis model runs in OpenCode once
 the key is shared with it (server to server, /api/opencode/share-keys). No key ever reaches the browser.
 
@@ -124,6 +127,19 @@ def _studio_models() -> tuple[list[dict], list[dict]]:
     return ohf, ogai
 
 
+def _speech_models() -> list[dict]:
+    """The speech engine this server speaks with (routes._speech_engine picks the same one): one audio model."""
+    import importlib.util
+    from api import local_tts
+    if local_tts.configured():
+        return [{"id": "speech:local", "label": f"Local speech ({local_tts.model()})", "provider": "Local speech engine",
+                 "source": "Local TTS", "local": True}]
+    if importlib.util.find_spec("edge_tts") is not None:
+        return [{"id": "speech:edge", "label": "Edge voices", "provider": "Microsoft Edge voices",
+                 "source": "Assimilis", "local": False}]
+    return []
+
+
 def build() -> dict:
     sources: dict[str, dict] = {}
     by_key: dict[tuple, dict] = {}
@@ -221,6 +237,19 @@ def build() -> dict:
             sources["comfyui"] = {"ok": up["ok"], "count": len(rows), **({} if up["ok"] else {"error": up["why"][:200]})}
     except Exception as e:
         sources["comfyui"] = {"ok": False, "count": 0, "error": type(e).__name__}
+
+    try:
+        rows = _speech_models()
+        for m in rows:                                 # with no speech engine, the list is exactly as it was
+            add(("speech", m["id"]), {"key": m["id"], "label": m["label"], "type": "audio", "provider": m["provider"],
+                                      "sources": [m["source"]],
+                                      "runs": {"speech": m["id"], "assimilis": m["id"],
+                                               "opencode": f"assimilis-audio/{m['id']}"},
+                                      "here": True, **({"local": True} if m["local"] else {})})
+        if rows:
+            sources["speech"] = {"ok": True, "count": len(rows)}
+    except Exception as e:
+        sources["speech"] = {"ok": False, "count": 0, "error": type(e).__name__}
 
     # One name per provider: "ALIBABA" and "BLACKFOREST_LABS" join "Alibaba" and "Black Forest Labs".
     names: dict[str, str] = {}

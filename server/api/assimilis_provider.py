@@ -20,8 +20,12 @@ Routing:
   "assimilis-code/@openai-codex:gpt-5.3-codex").
 * Studio image/video models run via api.world_studio (make_image / make_video) and return Markdown media.
 * OpenCode-only models run via api.opencode_proxy when OpenCode is running on loopback.
+* The speech engine ("speech:local", "speech:edge") says the words it is given and returns a link to the sound.
 * All Assimilis / Hermes models (including subscription/OAuth/ACP providers like Antigravity and Codex)
   run per-request through the Hermes Gateway (when enabled) or the in-process AIAgent runtime bundle.
+* "auto" (or "auto:<task>", or a typed prefix like "assimilis-text/auto") is not a model: api.model_router picks the
+  model for the task of the request (coding, vision, video, audio, fast, reasoning), or the owner's own choice for
+  that task. The answer says which model ran ("assimilis_routed").
 """
 from __future__ import annotations
 
@@ -138,8 +142,11 @@ def list_openai_models(force: bool = False) -> dict:
     from api import model_catalog
     cat = model_catalog.catalog(force=force)
     now = int(time.time())
-    data = []
-    seen = set()
+    # "auto" first: not a model, the choice api.model_router makes for the task of each request.
+    data = [{"id": "auto", "object": "model", "created": now, "owned_by": "Assimilis", "assimilis_type": "text",
+             "assimilis_label": "Auto (Assimilis picks by task)", "assimilis_provider": "Assimilis",
+             "assimilis_sources": ["Assimilis"], "assimilis_runs": {"assimilis": "auto"}}]
+    seen = {"auto"}
     for m in cat.get("models") or []:
         mid = canonical_model_id(m)
         if not mid or mid in seen:
@@ -164,11 +171,34 @@ def _strip_provider_prefix(model_id: str) -> str:
     return _TYPED_PREFIX_RE.sub("", raw, count=1)
 
 
-def resolve_target(model_id: str) -> dict:
-    """Decide how Assimilis executes a requested model ID: hermes, studio, or opencode."""
+def _has_image(messages) -> bool:
+    """Whether the last user message of an OpenAI request carries a picture."""
+    for msg in reversed(messages or []):
+        if isinstance(msg, dict) and str(msg.get("role") or "user").lower() == "user":
+            content = msg.get("content")
+            return isinstance(content, list) and any(
+                isinstance(part, dict) and part.get("type") in ("image_url", "input_image", "image")
+                for part in content)
+    return False
+
+
+def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> dict:
+    """Decide how Assimilis executes a requested model ID: hermes, studio, or opencode.
+
+    "auto" asks api.model_router for the model that fits the request; the target then carries "routed"."""
     clean = _strip_provider_prefix(model_id)
     if not clean or clean in ("default", "assimilis-default", "assimilis-hermes"):
         return {"kind": "hermes", "model": "", "type": "text", "label": "Assimilis default"}
+
+    from api import model_router
+    if model_router.is_auto(clean):
+        routed = model_router.route(clean, prompt, has_image=has_image)
+        if not routed["model"]:
+            return {"kind": "hermes", "model": "", "type": "text", "label": routed["label"], "routed": routed}
+        target = {**resolve_target(routed["model"]), "routed": routed}
+        if target["kind"] == "studio" and routed["type"] in ("image", "video"):
+            target["type"] = routed["type"]             # the shared list's own word for what the model makes
+        return target
 
     if clean.startswith("higgsfield:"):
         sid = clean[len("higgsfield:"):]
@@ -198,6 +228,9 @@ def resolve_target(model_id: str) -> dict:
             pass
         return {"kind": "studio", "studio_model": clean, "type": kind, "label": clean}
 
+    if clean.startswith("speech:"):                     # this server's speech engine (api/model_catalog._speech_models)
+        return {"kind": "speech", "model": clean, "type": "audio", "label": clean}
+
     if clean.startswith("opencode:"):
         rest = clean[len("opencode:"):]
         oc_ref = rest if "/" in rest else rest.replace(":", "/", 1)
@@ -224,6 +257,9 @@ def resolve_target(model_id: str) -> dict:
             }
             if clean in candidates:
                 mtype = str(m.get("type") or "text")
+                if runs.get("speech"):
+                    return {"kind": "speech", "model": str(runs["speech"]), "type": "audio",
+                            "label": str(m.get("label") or clean)}
                 if runs.get("studio") and mtype in ("image", "video"):
                     return {"kind": "studio", "studio_model": str(runs["studio"]), "type": mtype,
                             "label": str(m.get("label") or clean)}
@@ -304,6 +340,43 @@ def _run_studio(studio_model: str, media_type: str, prompt: str) -> dict:
         return {"text": content, "model": studio_model, "media_url": url, "media_kind": media_type}
     except world_studio.StudioError as e:
         raise ProviderError(422, str(e), "studio_error") from None
+
+
+def speech_dir() -> Path:
+    """Where spoken answers are kept, beside the other things this server makes (ComfyUI's folder is its neighbour)."""
+    return _state_dir() / "assimilis-speech"
+
+
+def _run_speech(model_id: str, prompt: str, speak=None) -> dict:
+    """Say the words with this server's speech engine, keep the MP3, and answer with a link the page can play."""
+    from api import local_tts, world_speech_api, world_studio
+    text = " ".join(str(prompt or "").split())
+    if not text:
+        raise ProviderError(400, "Words to say are needed")
+    if speak is None:
+        from api import routes as routes_api
+        speak = routes_api._speech_engine()
+    try:
+        # "alloy" is the speech API's plain voice: an Edge voice there, the engine's own default on a local engine.
+        _, pieces = world_speech_api.speech({"input": text, "voice": "alloy", "response_format": "mp3"}, speak)
+        audio = b"".join(pieces)
+    except world_speech_api.SpeechApiError as e:
+        raise ProviderError(e.status, e.message, e.code) from None
+    except local_tts.LocalTtsError as e:
+        raise ProviderError(502, str(e), "server_error") from None
+    if not audio:
+        raise ProviderError(502, "The speech engine gave no sound", "server_error")
+    folder = speech_dir() / time.strftime("%Y-%m")
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "speech"
+    dest = folder / f"{stem}-{uuid.uuid4().hex[:10]}.mp3"
+    tmp = dest.with_suffix(".part")
+    tmp.write_bytes(audio)
+    tmp.replace(dest)
+    url = world_studio.browser_url(str(dest))
+    engine = "the local speech engine" if model_id == "speech:local" else "the Edge voices"
+    return {"text": f"Spoken with **{engine}**:\n\n[Listen]({url})\n\nURL: `{url}`", "model": model_id,
+            "media_url": url, "media_kind": "audio"}
 
 
 def _run_opencode(oc_ref: str, prompt: str, system_prompt: str = "") -> dict:
@@ -497,17 +570,27 @@ def _run_hermes_inprocess(model_ref: str, messages: list[dict], system_prompt: s
 
 def complete_text(model_id: str, messages: list[dict], system_prompt: str = "") -> dict:
     """Run any model from GET /api/models/all and return {text, model, ...}."""
-    target = resolve_target(model_id)
     sys_msg, _, user_msg = _split_messages(messages, system_prompt=system_prompt)
+    target = resolve_target(model_id, prompt=user_msg, has_image=_has_image(messages))
     if target["kind"] == "studio":
-        return _run_studio(target["studio_model"], target["type"], user_msg)
-    if target["kind"] == "opencode":
-        return _run_opencode(target["opencode_ref"], user_msg, system_prompt=sys_msg)
-    return _run_hermes_inprocess(target["model"], messages, system_prompt=system_prompt)
+        res = _run_studio(target["studio_model"], target["type"], user_msg)
+    elif target["kind"] == "speech":
+        # A message Auto sent here ("Read this aloud: ...") is said without its instruction; a model that was named
+        # says everything it is given.
+        from api import model_router
+        res = _run_speech(target["model"], model_router.spoken_text(user_msg) if target.get("routed") else user_msg)
+    elif target["kind"] == "opencode":
+        res = _run_opencode(target["opencode_ref"], user_msg, system_prompt=sys_msg)
+    else:
+        res = _run_hermes_inprocess(target["model"], messages, system_prompt=system_prompt)
+    if target.get("routed"):                # "auto": say which model answered, and for which task
+        res["routed"] = target["routed"]
+    return res
 
 
-def _openai_completion_payload(model_id: str, text: str) -> dict:
+def _openai_completion_payload(model_id: str, text: str, routed: dict | None = None) -> dict:
     return {
+        **({"assimilis_routed": routed} if routed else {}),
         "id": "chatcmpl-" + uuid.uuid4().hex[:20],
         "object": "chat.completion",
         "created": int(time.time()),
@@ -589,7 +672,8 @@ def handle_http(method: str, subpath: str, handler, body: dict | None = None, sp
             text = str(res.get("text") or "")
             if stream:
                 return _send_sse_completion(handler, model_id or res.get("model") or "default", text)
-            return _send_json(handler, 200, _openai_completion_payload(model_id or res.get("model") or "default", text))
+            return _send_json(handler, 200, _openai_completion_payload(model_id or res.get("model") or "default", text,
+                                                                       res.get("routed")))
         if method == "POST" and clean == "/audio/speech":
             # OpenAI's speech request, answered by this server's own engine (api/world_speech_api.py makes the sound).
             from api import local_tts, world_speech_api

@@ -1230,6 +1230,7 @@
 .aaio-hq .hq-media__foot a.link-btn { text-decoration: none; }
 .aaio-hq .hq-media__name { font-size: 13px; line-height: 18px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .aaio-hq .hq-media a:focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
+.aaio-hq .md-table table { overflow-wrap: normal; }
 
 /* Assimilis canvas container overrides: keep Bot HQ scoped inside .aaio-hq without overflowing the card */
 .aaio-hq {

@@ -5957,9 +5957,12 @@
     saveWorld();
 
     try {
-      const pickedModel = String(tpuModel || aiObj.modelOverride || '');
-      if (pickedModel.startsWith('higgsfield:') || pickedModel.startsWith('ogai:') || pickedModel.startsWith('comfyui:') || pickedModel.startsWith('opencode:')) {
-        const res = await assimilisApi('/api/world/models/complete', { model: pickedModel, prompt: fullOutgoingPrompt });
+      // "Auto" (picked here, or on for every chat with no pick) asks the server which model fits this message's task.
+      const route = await routeModel(tpuModel || aiObj.modelOverride, userText, attachments);
+      const pickedModel = route.model;
+      if (route.routed) { assistantMsg.routed = route.routed; updateAiBrainDom(aiObj); }
+      if (route.complete) {
+        const res = await assimilisApi('/api/world/models/complete', { model: pickedModel, prompt: mediaPrompt(route, userText, fullOutgoingPrompt) });
         if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
         assistantMsg.content = String(res.text || '').trim() || '(Empty reply)';
         assistantMsg.streaming = false;
@@ -5975,8 +5978,9 @@
         message: fullOutgoingPrompt,
         goal_continuation_id: ''
       };
-      if (tpuModel) startBody.model = tpuModel;
-      else if (aiObj.modelOverride) startBody.model = aiObj.modelOverride;
+      // A turn Auto sent to the Settings model says so ("auto:general"): the session's own model is the last turn's.
+      if (pickedModel) startBody.model = pickedModel;
+      else if (route.routed) startBody.model = 'auto:general';
       if (attachments.length) startBody.attachments = attachments;
       let startRes;
       try {
@@ -9422,8 +9426,11 @@
     if (sharedModels && !force) return Promise.resolve(sharedModels);
     if (sharedModelsPending) return sharedModelsPending;
     sharedModelsPending = assimilisApi('/api/models/all' + (force ? '?refresh=1' : ''), undefined, 'GET')
-      .then((d) => { sharedModels = d && Array.isArray(d.models) ? d : { types: [], models: [], sources: {} }; return sharedModels; })
-      .catch(() => { sharedModels = sharedModels || { types: [], models: [], sources: {} }; return sharedModels; })
+      .then((d) => d, () => null)
+      // The routing table comes with the list (which model "Auto" uses, and whether Auto is on for every chat), so a
+      // picker that waited for the list can also say what "no pick" means.
+      .then((d) => loadModelRouting(force).then(() => d))
+      .then((d) => { sharedModels = d && Array.isArray(d.models) ? d : (sharedModels || { types: [], models: [], sources: {} }); return sharedModels; })
       .finally(() => { sharedModelsPending = null; });
     return sharedModelsPending;
   }
@@ -9457,6 +9464,114 @@
       };
     });
     return Object.assign({ list, typed: true, agent }, base || {});
+  }
+
+  // ---- A model by task (owner order 2026-11-22, item 1). "Auto" in a picker is not a model: the server picks the
+  // model for the task of each message (api/model_router.py: coding, reasoning, fast, vision, image, video, audio),
+  // or the owner's own choice for that task. The pickers only offer it; POST /api/models/route decides.
+  let modelRouting = null;          // GET /api/models/routing: { tasks: [...], auto_default }
+  let modelRoutingAt = 0;
+  let modelRoutingPending = null;
+  function loadModelRouting(force) {
+    if (modelRouting && !force && Date.now() - modelRoutingAt < 60000) return Promise.resolve(modelRouting);
+    if (modelRoutingPending) return modelRoutingPending;
+    modelRoutingPending = assimilisApi('/api/models/routing', undefined, 'GET')
+      .then((d) => { modelRouting = d && Array.isArray(d.tasks) ? d : { tasks: [], auto_default: false }; return modelRouting; })
+      .catch(() => { modelRouting = modelRouting || { tasks: [], auto_default: false }; return modelRouting; })
+      .finally(() => { modelRoutingAt = Date.now(); modelRoutingPending = null; });
+    return modelRoutingPending;
+  }
+  function isAutoModel(id) { return /^auto(:[a-z]+)?$/.test(String(id || '')); }
+  // The two choices above the list in a chat's picker: no pick (the model set in Settings, or Auto once the owner
+  // has turned that on for every chat), and Auto for this chat.
+  function modelExtras(defaultLabel) {
+    const on = Boolean(modelRouting && modelRouting.auto_default);
+    return [
+      on ? { id: '', label: 'Auto (default)', sub: 'On for every chat with no model picked' }
+         : { id: '', label: defaultLabel || 'Default model', sub: 'The model set in Settings' },
+      { id: 'auto', label: 'Auto', sub: 'Assimilis picks the model for each task' }
+    ];
+  }
+  // The model one message runs on. picked: what the picker holds ('' is no pick).
+  // -> { model, complete: it runs through /api/world/models/complete, routed: what Auto chose (or null) }
+  async function routeModel(picked, text, attachments) {
+    let want = String(picked || '');
+    if (!want || want === 'assimilis-hermes') { want = ''; const r = await loadModelRouting(); if (r.auto_default) want = 'auto'; }
+    if (!isAutoModel(want)) return { model: want, complete: /^(higgsfield|ogai|comfyui|opencode|speech):/.test(want), routed: null };
+    try {
+      const r = await assimilisApi('/api/models/route', {
+        model: want, prompt: String(text || '').slice(0, 8000),
+        has_image: (attachments || []).some((a) => a && a.is_image)
+      });
+      if (!r || typeof r.model !== 'string') throw new Error('No route');
+      return { model: r.model, complete: r.via === 'complete',
+        routed: { task: r.task, taskLabel: r.task_label, label: r.label, by: r.by, why: r.why, taskWhy: r.task_why, say: r.say || '' } };
+    } catch (_) {
+      return { model: '', complete: false, routed: null };       // the server could not say: the Settings model answers
+    }
+  }
+  // What a model that makes media is handed. A speech engine says everything it is given, so it only ever gets the
+  // person's own words (without "Read this aloud:" when Auto sent it); a picture or video model Auto chose draws from
+  // the words alone; one that was picked by name keeps the whole prompt, as before.
+  function mediaPrompt(route, own, whole) {
+    if (/^speech:/.test(route.model)) return (route.routed && route.routed.say) || own;
+    return route.routed && /^(higgsfield|ogai|comfyui):/.test(route.model) ? own : whole;
+  }
+  function chatRoutedHtml(m) {
+    const r = m && m.routed;
+    if (!r || !r.label) return '';
+    const tip = [r.taskWhy, r.by === 'owner' ? 'Your choice for this task' : r.why].filter(Boolean).join('. ');
+    return `<div class="ai-routed" title="${escHtml(tip)}">${svgIcon('spark', 12)}<span>Auto · ${escHtml(r.taskLabel || r.task)} · <strong>${escHtml(r.label)}</strong>${r.by === 'owner' ? ' · your choice' : ''}</span></div>`;
+  }
+
+  // The owner's own model for each task (Model menu, "Routing by task"). Each row is a model picker of the types
+  // that fit the task; "Automatic" hands the choice back to Assimilis. Saved on the server, so it outlives a restart.
+  async function openModelRouting() {
+    closeMenus();
+    const host = document.getElementById('modalHost');
+    if (!host) return;
+    host.innerHTML = '<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-routing" role="dialog" aria-label="Routing by task"><h3>Routing by task</h3><p>Loading…</p></div></div>';
+    await Promise.all([loadSharedModels(), loadModelRouting(true)]);
+    renderModelRouting();
+  }
+  function renderModelRouting(note) {
+    const box = document.querySelector('#modalHost .aw-routing');
+    if (!box || !modelRouting) return;
+    const rows = (modelRouting.tasks || []).map((t) => {
+      const base = sharedPicker('hermes', t.types[0], {
+        current: t.override ? t.override.model : '',
+        extras: [{ id: '', label: 'Automatic: ' + t.auto.label, sub: t.auto.why }],
+        onPick: (id) => API.setModelRoute(t.id, id)
+      });
+      const runs = (id) => (sharedModels.models || []).some((m) => t.types.includes(m.type) && m.runs
+        && (m.runs.hermes === id || m.runs.assimilis === id)
+        && (m.runs.hermes || m.runs.studio || m.runs.speech || (m.runs.opencode && !String(m.runs.opencode).startsWith('assimilis'))));
+      base.list = base.list.filter((m) => runs(m.id));
+      const state = t.override_missing ? `<span class="aw-routing-warn">${escHtml(t.override.model)} is not in the list now, so the automatic pick is used.</span>`
+        : (t.override ? 'Your choice.' : escHtml(t.auto.why) + '.');
+      return `<div class="aw-routing-row" data-task="${escHtml(t.id)}">
+        <div class="aw-routing-task"><strong>${escHtml(t.label)}</strong><span>${escHtml(t.about)}</span></div>
+        <div class="aw-routing-pick">${modelButtonHtml('route-' + t.id, base, 'aw-routing-btn')}<span class="aw-routing-why">${state}</span></div>
+      </div>`;
+    }).join('');
+    box.innerHTML = `<h3>Routing by task</h3>
+      <p>When a chat is on <strong>Auto</strong>, Assimilis reads each message, works out the kind of task and sends it to the model below. Choose a model for a task to override the automatic pick. Your choices are kept on the server.</p>
+      <label class="aw-routing-switch"><input type="checkbox" id="routingAutoDefault"${modelRouting.auto_default ? ' checked' : ''} onchange="AssimilisWorld.setModelRoutingDefault(this.checked)"><span>Use Auto in every chat with no model picked</span></label>
+      <div class="aw-routing-rows">${rows}</div>
+      <p class="aw-routing-foot">The automatic pick goes on each model's type and its maker's name for it. No price or speed is used: there is no data for either that can be trusted.</p>
+      <div class="aw-routing-note" role="status" aria-live="polite">${escHtml(note || '')}</div>
+      <div class="row"><button class="o-btn go" onclick="AssimilisWorld.closeModal()">Done</button></div>`;
+  }
+  async function saveModelRouting(body) {
+    try {
+      const d = await assimilisApi('/api/models/routing', body);
+      if (!d || !Array.isArray(d.tasks)) throw new Error('The server did not save it');
+      modelRouting = d; modelRoutingAt = Date.now();
+      renderModelRouting('Saved.');
+    } catch (e) {
+      await loadModelRouting(true);
+      renderModelRouting('Not saved: ' + ((e && e.message) || e));
+    }
   }
 
   // ---- Themed model picker: a button, then a searchable menu grouped by provider (owner: the native list was
@@ -9514,7 +9629,8 @@
     host.innerHTML = `<div class="aw-menu aw-model-menu" role="listbox" aria-label="Models" style="left:${left}px;${pos};width:${width}px;max-height:${maxH}px" onclick="event.stopPropagation()">
       <div class="aw-menu-search"><input type="search" placeholder="Search ${(picker.list || []).length} models…" autocomplete="off" spellcheck="false" aria-label="Search models"></div>
       <div class="aw-mm-list">${extras ? `<div class="aw-mm-group">${extras}</div>` : ''}${body || '<div class="aw-menu-empty">No models found. Add a provider key in Settings.</div>'}</div>
-      <div class="aw-menu-empty aw-mm-none" hidden>Nothing matches.</div></div>`;
+      <div class="aw-menu-empty aw-mm-none" hidden>Nothing matches.</div>
+      ${picker.routing ? `<button type="button" class="aw-mm-routing" onclick="AssimilisWorld.openModelRouting()">${svgIcon('spark', 13)}<span>Routing by task: which model Auto uses…</span></button>` : ''}</div>`;
     const menu = host.querySelector('.aw-model-menu');
     const input = menu.querySelector('input');
     const visible = () => [...menu.querySelectorAll('.aw-mm-item')].filter((b) => !b.hidden);
@@ -9550,7 +9666,7 @@
     await loadSharedModels();
     registerModelPicker('conv', sharedPicker('hermes', 'text', {
       current: cur,
-      extras: [{ id: '', label: 'Default model', sub: 'The model set in Settings' }],
+      extras: modelExtras('Default model'), routing: true,
       onPick: (id) => API.setConversationModel(id)
     }));
   }
@@ -11252,12 +11368,17 @@
       const gHead = `<div class="studio-picker-group">${escHtml(typeLabel(t))} models (${list.length}) · via Assimilis</div>`;
       return gHead + list.slice(0, 80).map((m) => {
         const rid = (m.runs && (m.runs.assimilis || m.runs.hermes || (m.runs.opencode ? 'opencode:' + m.runs.opencode : ''))) || m.key;
-        const desc = `${m.provider} · ${(m.sources || []).join(', ')} · answers in text`;
+        const desc = `${m.provider} · ${(m.sources || []).join(', ')} · ${m.type === 'audio' && m.runs && m.runs.speech ? 'says the words you type' : 'answers in text'}`;
         return row(rid, m.label, desc, '');
       }).join('');
     }).join('');
     return `${comfyHead}${comfyRows}<div class="studio-picker-group">${escHtml(head)}</div>${empty}${own}${models.map((m) => row(m.id, m.label, O.describeModel(m), studioHere(m.id) ? '' : 'Not on this server')).join('')}
       ${ogHead}${ogShown.map((m) => row('ogai:' + m.id, m.name, [m.provider, m.extra.length ? `${m.extra.length} more settings` : ''].filter(Boolean).join(' · '), ogAway)).join('')}${otherRows}`;
+  }
+  // A speech model's answer carries a link to the sound it made (api/media?path=...mp3): the tile plays it.
+  function studioSpokenHtml(text) {
+    const m = /\]\(\s*\/?(api\/media\?path=[^\s)&#]+\.(?:mp3|wav|ogg|m4a))\s*\)/i.exec(String(text || ''));
+    return m ? `<audio class="studio-spoken" controls preload="metadata" src="${escHtml(apiRoot() + m[1] + '&inline=1')}" aria-label="Play the spoken answer"></audio>` : '';
   }
   function studioPickerHtml(obj, kind) {
     const ui = studioUi(obj);
@@ -11471,7 +11592,7 @@
     const ui = studioUi(obj), ratio = studioRatio(r.aspect);
     const src = r.url ? resolveMediaUrl(r.url) : '';
     const media = r.kind === 'text' && r.text
-      ? `<div class="studio-text-answer" style="aspect-ratio:${ratio};padding:12px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:12px;line-height:1.45;white-space:pre-wrap"><b>${escHtml(r.label || r.model || 'Text answer')}</b>\n${escHtml(r.text.slice(0, 600))}</div>`
+      ? `<div class="studio-text-answer" style="aspect-ratio:${ratio};padding:12px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:12px;line-height:1.45;white-space:pre-wrap"><b>${escHtml(r.label || r.model || 'Text answer')}</b>\n${escHtml(r.text.slice(0, 600))}${studioSpokenHtml(r.text)}</div>`
       : !r.url
       ? `<div class="studio-fail" style="aspect-ratio:${ratio}"><b>${r.status === 'refused' ? 'Refused' : r.status === 'canceled' ? 'Canceled' : 'Failed'}</b><span>${escHtml(r.error || 'No reason was given')}</span></div>`
       : r.kind === 'video'
@@ -11500,7 +11621,7 @@
     if (!r) return '';
     const src = r.url ? resolveMediaUrl(r.url) : '';
     const media = r.kind === 'text' && r.text
-      ? `<div class="studio-text-answer" style="padding:20px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:14px;line-height:1.55;white-space:pre-wrap;width:100%;height:100%">${escHtml(r.text)}</div>`
+      ? `<div class="studio-text-answer" style="padding:20px;overflow:auto;text-align:left;background:#151a26;color:#edf2f7;font-size:14px;line-height:1.55;white-space:pre-wrap;width:100%;height:100%">${escHtml(r.text)}${studioSpokenHtml(r.text)}</div>`
       : !r.url ? `<div class="studio-fail"><b>Failed</b><span>${escHtml(r.error || '')}</span></div>`
       : r.kind === 'video' ? `<video src="${escHtml(src)}" controls playsinline></video>` : `<img src="${escHtml(src)}" alt="${escHtml(r.prompt)}">`;
     const facts = [['Model', r.label ? `${r.label}${r.model && r.model !== r.label ? ' (' + r.model + ')' : ''}` : r.model], ['Shape', r.aspect], ['Resolution', r.resolution], ['Length', r.duration ? r.duration + ' s' : ''],
@@ -17216,6 +17337,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const label = o && o.modelLabel && !/default/i.test(o.modelLabel) ? o.modelLabel : '';   // 'Assimilis Default Agent'
     const m = String((o && o.modelOverride) || label || '').toLowerCase();
     if (!m) return { key: 'default', word: 'Default' };
+    if (/^auto(:[a-z]+)?$/.test(m)) return { key: 'default', word: 'Auto' };          // a model by task
     if (/claude|anthropic/.test(m)) return { key: 'claude', word: 'Claude' };
     if (/gpt|openai|codex|(^|\/)o\d/.test(m)) return { key: 'openai', word: 'GPT' };
     if (/gemini|google/.test(m)) return { key: 'gemini', word: 'Gemini' };
@@ -18364,7 +18486,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const picker = sharedPicker('opencode', 'code', {
       current: obj.ocModel || '',
       extras: [{ id: '', label: 'OpenCode default', sub: "OpenCode's own default model" },
-               { id: '@assimilis', label: 'Same as Assimilis chat', sub: am ? (am.opencode || am.model || 'Follows Assimilis chat') : 'Follows the model Assimilis chat uses' }],
+               { id: '@assimilis', label: 'Same as Assimilis chat', sub: am ? (am.opencode || am.model || 'Follows Assimilis chat') : 'Follows the model Assimilis chat uses' },
+               { id: 'assimilis-text/auto', label: 'Auto', sub: 'Assimilis picks the model for each task' }],
+      routing: true,
       onPick: (v) => (v && v !== '@assimilis' && !connected.has(v) ? API.ocShareKeys(obj.id) : Promise.resolve()).then(() => API.ocSetModel(obj.id, v))
     });
     if (!picker.list.length) picker.list = models;
@@ -20188,7 +20312,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!sharedModels) { loadSharedModels().then(() => aaioRender(obj, true)); }
     return modelButtonHtml('aaio-' + obj.id + '-' + bot.id, sharedPicker('hermes', 'text', {
       current: curModel && curModel !== 'assimilis-hermes' ? curModel : '',
-      extras: [{ id: '', label: 'Assimilis default', sub: 'The model set in Settings' }],
+      extras: modelExtras('Assimilis default'), routing: true,
       onPick: (v) => API.aaioSetBotEngine(obj.id, bot.id, 'hermes', v || 'assimilis-hermes')
     }), 'aaio-model');
   }
@@ -20317,7 +20441,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
     const pref = getPreferredModel();
     const payload = { source: 'world-aaio' };
-    if (bot.model && bot.model !== 'assimilis-hermes') {
+    if (bot.model && bot.model !== 'assimilis-hermes' && !isAutoModel(bot.model) && !/^(higgsfield|ogai|comfyui|opencode|speech):/.test(bot.model)) {
       payload.model = bot.model;
       if (bot.provider && bot.provider !== 'hermes') payload.model_provider = bot.provider;
     } else if (pref && pref.model) {
@@ -20344,7 +20468,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
   }
 
-  async function aaioAskBot(obj, bot, prompt, runId, targetTranscriptBotId) {
+  async function aaioAskBot(obj, bot, prompt, runId, targetTranscriptBotId, goalText) {
     const rt = aaioRt(obj);
     const startedAt = Date.now();
     const live = { isRunning: true, waiting: null, activity: { kind: 'thinking', startedAt }, startedAt, steps: 0 };
@@ -20363,9 +20487,20 @@ Combine it into one answer for the owner: what the team found, the one decision 
     aaioRender(obj);
 
     try {
+      // "Auto" asks the server which model fits the goal; a studio or OpenCode model runs through Assimilis itself.
+      const route = await routeModel(bot.model, goalText || prompt, []);
+      if (rt.runId !== runId) return '';
+      if (route.routed) { stepRow.label = `${bot.name} (${bot.role || 'Specialist'}) · Auto: ${route.routed.taskLabel || route.routed.task} · ${route.routed.label}`; aaioRender(obj); }
+      if (route.complete) {
+        const res = await assimilisApi('/api/world/models/complete', { model: route.model, prompt: mediaPrompt(route, goalText || prompt, prompt) });
+        if (!res || res.ok === false) throw new Error((res && res.error) || 'Cross-agent model run failed');
+        return String(res.text || '').trim();
+      }
       const sid = await aaioEnsureBotSession(obj, bot);
       if (rt.runId !== runId) return '';
-      const startRes = await assimilisApi('/api/chat/start', { session_id: sid, message: prompt, goal_continuation_id: '' });
+      const startBody = { session_id: sid, message: prompt, goal_continuation_id: '' };
+      if (route.routed) startBody.model = route.model || 'auto:general';
+      const startRes = await assimilisApi('/api/chat/start', startBody);
       const streamId = startRes && startRes.stream_id;
       if (!streamId) throw new Error('No stream_id returned');
 
@@ -20587,7 +20722,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       };
       if (mode === 'parallel' && chosen.length > 1) {
         const results = await Promise.all(chosen.map(async (bot) => {
-          const text = await aaioAskBot(obj, bot, buildPrompt(bot, [], 'Parallel Specialist Execution'), runId, targetTranscriptId);
+          const text = await aaioAskBot(obj, bot, buildPrompt(bot, [], 'Parallel Specialist Execution'), runId, targetTranscriptId, goal);
           if (rt.runId === runId && text) recordBotReply(bot, text.replace(TOOL_CALL_RE, '[used a wired tool]'), false);
           return { bot, text };
         }));
@@ -20606,7 +20741,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
               : bot.name === 'Correction'
                 ? 'Stage: Self-Correction & Defect Patching'
                 : `Stage ${i + 1}: Specialist Execution (${bot.name})`;
-          const text = await aaioAskBot(obj, bot, buildPrompt(bot, task.roomLog, stage), runId, targetTranscriptId);
+          const text = await aaioAskBot(obj, bot, buildPrompt(bot, task.roomLog, stage), runId, targetTranscriptId, goal);
           if (rt.runId !== runId) return task;
           if (text) recordBotReply(bot, text.replace(TOOL_CALL_RE, '[used a wired tool]'), chosen.length === 1);
           if (text) await recordTools(bot, text);
@@ -20622,7 +20757,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           `Swarm pipeline outputs (including System Check & Correction):\n` +
           task.roomLog.map((e) => `### ${e.from} (${e.role})\n${String(e.text).slice(0, 2200)}`).join('\n\n') +
           `\n\nSynthesize the verified, self-corrected work into one cohesive, ready-to-use final deliverable for the owner (include final corrected code, verification summary, and next steps).`;
-        const finalText = await aaioAskBot(obj, manager, synthPrompt, runId, targetTranscriptId);
+        const finalText = await aaioAskBot(obj, manager, synthPrompt, runId, targetTranscriptId, goal);
         if (rt.runId !== runId) return task;
         task.final = finalText || task.roomLog.map((e) => `**${e.from}:** ${e.text}`).join('\n\n');
         if (finalText) recordBotReply(manager, finalText, true);
@@ -28942,7 +29077,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="tpu-grid">
           <label>Budget<span class="tpu-budget"><input type="range" min="200" max="8000" step="100" value="${obj.budget}" oninput="this.nextElementSibling.textContent=this.value" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','budget',this.value)"><output>${obj.budget}</output><span class="o-muted">tokens</span></span></label>
           <label>Keep<select onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','strategy',this.value)">${stratOpts}</select></label>
-          <label>Model for the AI it feeds<input class="o-input" type="text" value="${escHtml(obj.model || '')}" placeholder="default model" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','model',this.value)"></label>
+          <label>Model for the AI it feeds${tpuModelButtonHtml(obj)}</label>
           <label>Question for flows<input class="o-input" type="text" value="${escHtml(obj.query || '')}" placeholder="used when nothing is wired into QUERY" onchange="AssimilisWorld.tpuSet('${jsStr(obj.id)}','query',this.value)"></label>
         </div>
         <div class="tpu-sources">${sources.length ? sources.map((s2) => `<span class="o-chip">${typeIcon(s2.type, 12)}${escHtml(s2.title)}</span>`).join('') : '<span class="o-muted">Nothing wired into CONTEXT yet.</span>'}</div>
@@ -28952,6 +29087,16 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       <div class="o-foot">Saved about ${(obj.savedTotal || 0).toLocaleString()} tokens over ${obj.callsTotal || 0} call${obj.callsTotal === 1 ? '' : 's'}</div>`;
   }
 
+  // The model a TPU gives the AI it feeds: every agent's models, grouped by type, as in every other picker.
+  function tpuModelButtonHtml(obj) {
+    if (!sharedModels) { loadSharedModels().then(() => updateTpuDom(obj)); return `<span class="o-muted">${escHtml(obj.model || 'Loading the models…')}</span>`; }
+    return modelButtonHtml('tpu-' + obj.id, sharedPicker('hermes', 'text', {
+      current: obj.model || '',
+      extras: [{ id: '', label: "The AI's own model", sub: 'This TPU does not choose' }, { id: 'auto', label: 'Auto', sub: 'Assimilis picks the model for each task' }],
+      routing: true,
+      onPick: (id) => API.tpuSet(obj.id, 'model', id)
+    }), 'tpu-model');
+  }
   function updateTpuDom(obj) {
     const bodyEl = document.getElementById('body-' + obj.id);
     if (bodyEl) bodyEl.innerHTML = buildTpuBodyHtml(obj);
@@ -29239,7 +29384,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (!sharedModels) { loadSharedModels().then(() => refreshObjectBody(obj.id)); return ''; }
     return modelButtonHtml('ai-' + obj.id, sharedPicker('hermes', 'text', {
       current: obj.modelOverride || '',
-      extras: [{ id: '', label: 'Default model', sub: 'The model set in Settings' }],
+      extras: modelExtras('Default model'), routing: true,
       onPick: (id) => API.setAiModel(obj.id, id)
     }), 'ai-model');
   }
@@ -29314,6 +29459,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
             <div class="ai-msg assistant ${m.error ? 'error' : ''} ${m.streaming ? 'ai-typing' : ''}">
               ${m.reasoning && !(settingsPrefs && settingsPrefs.show_thinking === false) ? `<details class="ai-reason"${m.streaming && !m.content ? ' open' : ''}><summary>${m.streaming && !m.content ? eyeIcon(m.assimilate ? 'assimilating' : 'thinking', 16) : svgIcon('spark', 12)}${m.streaming && !m.content ? (m.assimilate ? 'Assimilating…' : 'Thinking…') : 'Thinking'}</summary><div class="ai-reason-text">${escHtml(m.reasoning)}</div></details>` : ''}
               ${chatMemoriesHtml(m)}
+              ${chatRoutedHtml(m)}
               ${m.content ? chatBodyWithSteps(m, ctx) : chatStepsHtml(m) + body}
               ${chatObjectsHtml(m)}
               ${chatDecisionsHtml(m)}
@@ -35815,6 +35961,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     setConversationModel(id) { const c = activeConversation(true); c.modelOverride = String(id || ''); saveWorld(); },
     toggleWired(objId) { const o = getObject(objId); if (!o) return; o.showWired = !o.showWired; refreshObjectBody(objId); },
     setAiModel(objId, id) { const o = getObject(objId); if (!o) return; o.modelOverride = String(id || ''); saveWorld(); },
+    // Routing by task: the panel, the owner's model for one task ('' is the automatic pick), and Auto for every chat.
+    openModelRouting() { return openModelRouting(); },
+    setModelRoute(task, id) { return saveModelRouting({ task: String(task || ''), model: String(id || '') }); },
+    setModelRoutingDefault(on) { return saveModelRouting({ auto_default: Boolean(on) }); },
     togglePinConversation() {
       const c = activeConversation(false);
       if (!c) return;
