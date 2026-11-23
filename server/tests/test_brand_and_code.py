@@ -184,7 +184,8 @@ def test_eye_indicators_are_generated_pixel_svgs_that_rest_under_reduced_motion(
     subprocess.run(["node", str(gen)], check=True, capture_output=True, timeout=60)
     for kind, text in before.items():
         assert (STATIC / "brand" / f"assimilis-eye-{kind}.svg").read_text() == text, f"{kind} is out of date: run {gen.name}"
-        assert 'shape-rendering="crispEdges"' in text and "prefers-reduced-motion" in text and "#e61478" in text
+        # Assimilis V2: the arc reactor, not the eye (AGENTS.md); it still rests under reduced motion.
+        assert 'class="ring"' in text and 'class="core"' in text and "prefers-reduced-motion" in text
         assert "<script" not in text
 
 
@@ -202,12 +203,11 @@ def test_the_world_uses_the_eye_for_thinking_loading_and_assimilating():
     assert "assimilis-eye-lite-${kind}.svg" in js                                     # low detail in the World
 
 
-def test_low_detail_eye_is_one_centre_pixel_and_seven_particles():
-    import re
+def test_low_detail_reactor_has_no_glow():
+    # Assimilis V2: the lite indicators are the reactor without its blurred glow (cheap to draw many of).
     for kind in ("thinking", "loading", "assimilating"):
         svg = (STATIC / "brand" / f"assimilis-eye-lite-{kind}.svg").read_text()
-        assert len(re.findall(r'<rect class="q\d"', svg)) == 7 and svg.count('<rect class="core"') == 1, kind
-        assert "radialGradient id" not in svg.split("</defs>")[1]                      # no glow drawn
+        assert 'class="core"' in svg and "feGaussianBlur" not in svg, kind
     assert not (STATIC / "brand-review.html").exists()
 
 
