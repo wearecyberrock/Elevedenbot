@@ -35591,9 +35591,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     sysmapAct(id, nodeId) {
       const o = getObject(id); if (!o) return;
       const n = smRt(o).byId.get(decodeURIComponent(nodeId)); if (!n) return;
-      if (maximizedObjId === id && (n.objId || n.appId || n.storeId)) AssimilisWorld.toggleMaximize(id);
-      if (n.objId) flyToObject(n.objId);
-      else if (n.storeId) { const m = AssimilisWorld.spawnObject('mpu', undefined, undefined, { storeId: n.storeId, title: n.label }); flyToObject(m.id); }
+      // Assimilis V2: from the Core to the canvas through the depth zoom (the same transition as the Canvas button),
+      // then fly to the object once the canvas is there.
+      const fromCore = maximizedObjId === id && (n.objId || n.appId || n.storeId);
+      if (fromCore) depthGo('canvas');
+      const fly = (objId) => (fromCore ? setTimeout(() => flyToObject(objId), 160) : flyToObject(objId));
+      if (n.objId) fly(n.objId);
+      else if (n.storeId) { const m = AssimilisWorld.spawnObject('mpu', undefined, undefined, { storeId: n.storeId, title: n.label }); fly(m.id); }
       else if (n.appId) spawnApp(n.appId);
       else if (n.convId) { state.activeConversationId = n.convId; openCommandPanel(true); renderCommandPanel(); }
       else sysmapSelect(o, n.id);
@@ -38725,6 +38729,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       updateCanvasSwitcherUi();
       bindCanvasInteractions();
       soloEnsure(0);
+      // Assimilis V2: the home screen opens the main World at a depth (world?depth=brain is the Core), so the Core and
+      // the canvas stay one place joined by the zoom (Open on Canvas, the Canvas button, Alt+Up / Alt+Down).
+      try {
+        const startDepth = new URLSearchParams(window.location.search).get('depth');
+        if (!SOLO && DEPTHS.includes(startDepth) && depthNow() !== startDepth) depthGo(startDepth);
+      } catch (_) {}
       try {
         const urlParams = new URLSearchParams(window.location.search);
         const template = urlParams.get('template');

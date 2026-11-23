@@ -16617,7 +16617,7 @@ def handle_get(handler, parsed) -> bool:
     # Assimilis V2: the home screen is the Core (the World's solo Core). The Hermes chat stays at /sessions.
     if parsed.path in ("/", "/index.html") and "classic" not in (parsed.query or ""):
         handler.send_response(302)
-        handler.send_header("Location", "world?solo=core")
+        handler.send_header("Location", "world?depth=brain")
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("Content-Length", "0")
         handler.end_headers()
