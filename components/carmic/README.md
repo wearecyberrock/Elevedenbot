@@ -16,6 +16,12 @@ section first: the rest of this file is V1's own text and still says `/opt/assim
   and `THIRD_PARTY_NOTICES/` beside it. `./start.sh` and the desktop app's `build-runtime.sh` run it; on the server
   `deploy/vps/build-carmic.sh` runs it as "nobody" in a sandbox. It needs Node.js 20.19+ and, the first time, the npm
   registry. Built on 2026-11-23 from this source, the editor's files were byte for byte V1's shipped build.
+* **The interface (redesigned 2026-11-23).** One header (the name, the Editor / Clips tabs, the Library control: drawn
+  by the World, `buildCarmicHtml` and `carmicEditorHtml`) and one toolbar (in the editor's frame, `build/index.html`).
+  The editor is a layers panel, the stage with its foot (status, size, zoom, fit), a grouped inspector, and a
+  timeline with a ruler, track headers and zoom. Icons are Lucide's, as SVG paths in `build/src/icons.ts` with the
+  licence beside it (`icons-lucide-LICENSE.txt`); there are no emoji. Every element id V1's script used is unchanged,
+  and so is `window.CarmicEditor`. `server/tests/test_carmic_editor_shell.py` pins the layout's promises.
 * **The look.** Carmic's screens wear Graphite always: the editor (tokens at the top of `build/src/style.css`) and
   the Editor / Clips wrapper. The tokens and how the look is built are written at the top of
   `server/static/brand/assimilis-graphite.css`.

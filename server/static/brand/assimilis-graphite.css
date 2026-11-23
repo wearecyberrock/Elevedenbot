@@ -6,7 +6,8 @@
  * The hologram look and the other colour choices are untouched: nothing here applies without that attribute.
  *
  * How it is built
- *   1. Tokens (--gr-*): the only place a Graphite colour, radius, shadow or font is written. The block between the
+ *   1. Tokens (--gr-*): the only place a Graphite colour, radius, shadow, font, type size or spacing step is written
+ *      (one type scale: 11 / 12 / 13 / 15 px; one spacing step: 4 px, used as 4 / 8 / 12 / 16 / 24). The block between the
  *      GRAPHITE-TOKENS markers is also carried by Carmic's editor (components/carmic/build/src/style.css), which is
  *      a separate page; server/tests/test_graphite_look.py checks the two copies are the same and that every text
  *      colour meets WCAG AA (4.5:1) on every Graphite surface.
@@ -49,6 +50,17 @@
   --gr-shadow-2: 0 10px 30px rgba(0, 0, 0, 0.45);
   --gr-font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --gr-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --gr-text-xs: 11px;
+  --gr-text-sm: 12px;
+  --gr-text-md: 13px;
+  --gr-text-lg: 15px;
+  --gr-space-1: 4px;
+  --gr-space-2: 8px;
+  --gr-space-3: 12px;
+  --gr-space-4: 16px;
+  --gr-space-6: 24px;
+  --gr-control: 28px;
+  --gr-dur: 140ms;
   /*END-GRAPHITE-TOKENS*/
 }
 /* The same ramp on paper, for the light theme (Settings > Theme). The Core, the panels and Carmic stay dark. */
@@ -343,22 +355,172 @@
 /* The fourth dot on the Core, in every look: a plain grey dot with no glow. */
 .core-themes button[data-theme="graphite"] i { background: #8d9199; box-shadow: none; }
 
-/* ---- Carmic Studio: Graphite always, whatever the app wears ---------------------------------------------------- */
-.carmic-shell { border-radius: var(--gr-radius); }
-.carmic-shell .carmic-tabs { gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--gr-4); }
+/* ---- Carmic: Graphite always, whatever the app wears ----------------------------------------------------------
+   One header (the name, the Editor / Clips tabs, the Library control), then the screen. The editor's own toolbar is
+   inside its frame (components/carmic/build). One type scale and one spacing step, from the tokens. */
+.carmic-shell {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); gap: 0;
+  height: 100%; min-height: 0; font: var(--gr-text-md)/1.4 var(--gr-font); -webkit-font-smoothing: antialiased;
+}
+.carmic-shell::before { content: ""; grid-row: 1; grid-column: 1 / -1; background: var(--gr-1); border-bottom: 1px solid var(--gr-4); }
+.carmic-shell ::selection { background: color-mix(in srgb, var(--gr-accent) 35%, transparent); }
+.carmic-shell * { scrollbar-width: thin; scrollbar-color: var(--gr-5) transparent; }
+.carmic-shell .ic { flex: none; }
+.carmic-head { grid-row: 1; grid-column: 1; display: flex; align-items: stretch; gap: var(--gr-space-4); padding: 0 var(--gr-space-2) 0 var(--gr-space-4); min-width: 0; }
+.carmic-name { align-self: center; font-size: var(--gr-text-lg); font-weight: 600; letter-spacing: -0.01em; color: var(--gr-9); }
+:root[data-framed] .carmic-name { display: none; }      /* inside a panel, the panel's bar already says Carmic */
+:root[data-framed] .carmic-head { padding-left: var(--gr-space-2); }
+.carmic-shell .carmic-tabs { display: flex; align-items: stretch; gap: var(--gr-space-1); padding: 0; border: 0; }
 .carmic-shell .carmic-tabs .o-btn {
-  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--gr-7);
-  padding: 7px 12px; font: 500 13px/1 var(--gr-font); box-shadow: none;
+  position: relative; height: auto; padding: 0 var(--gr-space-3); border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--gr-7); font: 500 var(--gr-text-md)/1 var(--gr-font); cursor: pointer; transition: color var(--gr-dur) ease;
 }
-.carmic-shell .carmic-tabs .o-btn:hover { color: var(--gr-9); }
-.carmic-shell .carmic-tabs .o-btn.go, .carmic-shell .carmic-tabs .o-btn[aria-selected="true"] {
-  color: var(--gr-9); border-bottom-color: var(--gr-accent); background: none;
+.carmic-shell .carmic-tabs .o-btn:is(.go, :hover, :hover:not(:disabled)) { color: var(--gr-9); background: none; border: 0; font-weight: 500; padding: 0 var(--gr-space-3); }
+.carmic-shell .carmic-tabs .o-btn[aria-selected="true"] { color: var(--gr-9); }
+.carmic-shell .carmic-tabs .o-btn[aria-selected="true"]::after { content: ""; position: absolute; left: var(--gr-space-3); right: var(--gr-space-3); bottom: -1px; height: 2px; background: var(--gr-accent); border-radius: 2px 2px 0 0; }
+.carmic-shell .carmic-tabs .o-btn:focus-visible { outline: 2px solid var(--gr-accent); outline-offset: -4px; border-radius: var(--gr-radius); }
+/* The editor pane gives its two children to the grid: the Library control to the header row, the frame below. */
+.carmic-shell .carmic-pane { display: contents; }
+.carmic-shell .carmic-pane[hidden] { display: none; }
+.carmic-shell .carmic-pane > * { grid-row: 2; grid-column: 1 / -1; min-height: 0; }
+.carmic-shell .carmic-pane > .carmic-bar {
+  grid-row: 1; grid-column: 2; justify-self: end; align-self: center; display: flex; align-items: center; flex-wrap: nowrap; gap: var(--gr-space-2);
+  margin: 0; padding: 0 var(--gr-space-3) 0 0; border: 0; background: none; min-width: 0;
 }
-.carmic-shell .carmic-tabs .o-btn:focus-visible { outline: 2px solid var(--gr-accent); outline-offset: -2px; }
-.carmic-shell .carmic-bar { padding: 6px 10px; border-bottom: 1px solid var(--gr-4); background: var(--gr-1); }
-.carmic-shell .app-frame-wrap, .carmic-shell .app-frame { border: 0; border-radius: 0; background: var(--gr-0); }
+.carmic-bar-k { display: inline-flex; align-items: center; gap: 6px; color: var(--gr-7); font-size: var(--gr-text-sm); white-space: nowrap; }
+.carmic-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.carmic-shell .app-frame-wrap { border: 0; border-radius: 0; background: var(--gr-0); }
+.carmic-shell .app-frame { border: 0; border-radius: 0; background: var(--gr-0); width: 100%; height: 100%; display: block; }
+.carmic-shell .carmic-pane > .o-pad { padding: var(--gr-space-6); color: var(--gr-7); }
+.carmic-shell .carmic-pane > .o-pad code { font-family: var(--gr-mono); color: var(--gr-8); }
+/* Controls inside Carmic: one height, one radius, one focus ring. */
+.carmic-shell :is(.o-btn, select, .o-input) {
+  height: var(--gr-control); box-sizing: border-box; border: 1px solid var(--gr-4); border-radius: var(--gr-radius); background-color: var(--gr-2); color: var(--gr-8);
+  font: 500 var(--gr-text-md)/1 var(--gr-font); box-shadow: none; transition: background var(--gr-dur) ease, border-color var(--gr-dur) ease;
+}
+.carmic-shell .o-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.carmic-shell :is(.o-btn, select):hover:not(:disabled) { background: var(--gr-3); border-color: var(--gr-5); }
+.carmic-shell select, .carmic-shell .cc-new select { padding: 0 24px 0 8px; max-width: 220px; appearance: none; text-overflow: ellipsis; font-weight: 400;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a8acb4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 7px center; }
+.carmic-shell .o-input { padding: 0 8px; font-weight: 400; }
+.carmic-shell textarea.o-input { height: auto; padding: 6px 8px; line-height: 1.45; }
+.carmic-shell .o-input::placeholder { color: var(--gr-6); }
+.carmic-shell :is(.o-input, select):focus { outline: none; border-color: var(--gr-accent); }
+.carmic-shell :is(.o-btn, select, .o-input, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--gr-accent); outline-offset: 1px; }
+.carmic-shell :is(.o-btn, select, .o-input):disabled { opacity: 0.5; cursor: default; filter: none; }
+.carmic-shell .o-btn.go { background: var(--gr-accent-fill); border-color: var(--gr-accent-fill); color: var(--gr-on-accent); font-weight: 600; padding: 0 12px; }
+.carmic-shell .o-btn.go:hover:not(:disabled) { background: color-mix(in srgb, var(--gr-accent-fill) 86%, #ffffff); border-color: transparent; }
+.carmic-shell .o-btn.danger { color: var(--gr-danger); }
+.carmic-shell .o-btn.danger:hover:not(:disabled) { border-color: var(--gr-danger); background: color-mix(in srgb, var(--gr-danger) 12%, var(--gr-2)); }
+.carmic-shell input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--gr-accent-fill); }
+.carmic-shell .o-muted { color: var(--gr-7); }
+.carmic-shell progress { accent-color: var(--gr-accent); }
+
+/* Clips */
+.carmic-shell .carmic-clips { display: block; grid-row: 2; grid-column: 1 / -1; overflow: auto; background: var(--gr-0); }
+.carmic-shell .carmic-clips[hidden] { display: none; }
+.carmic-shell .cc-wrap { display: flex; flex-direction: column; gap: var(--gr-space-4); max-width: 1120px; width: 100%; margin: 0 auto; padding: var(--gr-space-6) var(--gr-space-6) 48px; box-sizing: border-box; }
+.carmic-shell .cc-wrap > [data-cc]:empty { display: none; }
+.carmic-shell .cc-head h2 { margin: 0; font-size: var(--gr-text-lg); font-weight: 600; color: var(--gr-9); }
+.carmic-shell .cc-head p { margin: var(--gr-space-1) 0 0; max-width: 70ch; font-size: var(--gr-text-md); }
+.carmic-shell .cc-new { display: grid; gap: var(--gr-space-3); padding: 0; border: 0; background: none; }
+.carmic-shell .cc-drop { display: flex; align-items: center; gap: var(--gr-space-4); padding: var(--gr-space-4) var(--gr-space-4) var(--gr-space-4) var(--gr-space-6); border: 1px dashed var(--gr-5); border-radius: var(--gr-radius-lg); background: var(--gr-1); color: var(--gr-7); transition: border-color var(--gr-dur) ease, background var(--gr-dur) ease; }
+.carmic-shell .cc-drop > .ic { color: var(--gr-6); }
+.carmic-shell .cc-drop.over { border-color: var(--gr-accent); border-style: solid; background: var(--gr-accent-soft); }
+.carmic-shell .cc-drop.has { border-style: solid; }
+.carmic-shell .cc-drop.has > .ic { color: var(--gr-accent); }
+.carmic-shell .cc-drop.busy { opacity: 0.6; }
+.carmic-shell .cc-drop-t { flex: 1; min-width: 0; }
+.carmic-shell .cc-drop-h { margin: 0; color: var(--gr-9); font-size: var(--gr-text-md); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carmic-shell .cc-hint { margin: 2px 0 0; color: var(--gr-7); font-size: var(--gr-text-sm); flex-basis: auto; }
+.carmic-shell .cc-new .cc-file { position: relative; flex: none; min-width: 0; flex-direction: row; color: var(--gr-8); font-size: var(--gr-text-md); }
+.carmic-shell .cc-new .cc-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
+.carmic-shell .cc-new .cc-file:focus-within { outline: 2px solid var(--gr-accent); outline-offset: 1px; }
+.carmic-shell .cc-opts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gr-space-3); }
+.carmic-shell .cc-new label, .carmic-shell .cc-add label, .carmic-shell .cc-times label { display: flex; flex-direction: column; gap: var(--gr-space-1); font-size: var(--gr-text-sm); color: var(--gr-7); }
+.carmic-shell .cc-new select { height: var(--gr-control); border-color: var(--gr-4); background-color: var(--gr-2); font: 400 var(--gr-text-md)/1 var(--gr-font); }
+.carmic-shell .cc-new .cc-focus { flex: 1 1 200px; min-width: 160px; }
+.carmic-shell .cc-new .cc-focus .o-input { height: var(--gr-control); width: 100%; }
+.carmic-shell .cc-new .cc-check { flex-direction: row; align-items: center; gap: var(--gr-space-2); height: var(--gr-control); color: var(--gr-8); font-size: var(--gr-text-md); }
+.carmic-shell .cc-new .o-btn { height: var(--gr-control); }
+.carmic-shell .cc-upload { display: flex; align-items: center; gap: var(--gr-space-2); font-size: var(--gr-text-sm); color: var(--gr-7); }
+.carmic-shell .cc-tools { display: block; }
+.carmic-shell .cc-tools h3, .carmic-shell .cc-jobhead h3 { margin: 0; }
+.carmic-shell .cc-tools h3 { margin-bottom: var(--gr-space-1); font-size: var(--gr-text-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gr-6); }
+.carmic-shell .cc-tools ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2px var(--gr-space-6); }
+.carmic-shell .cc-tool { display: flex; align-items: flex-start; gap: 6px; padding: 2px 0; border: 0; border-radius: 0; background: none; max-width: none; font-size: var(--gr-text-sm); line-height: 1.45; }
+.carmic-shell .cc-tool .ic { margin-top: 3px; color: var(--gr-ok); }
+.carmic-shell .cc-tool.off .ic { color: var(--gr-6); }
+.carmic-shell .cc-tool b { font-weight: 500; color: var(--gr-8); white-space: nowrap; }
+.carmic-shell .cc-tool span { color: var(--gr-7); }
+.carmic-shell .cc-empty { display: grid; justify-items: center; gap: var(--gr-space-1); padding: 48px var(--gr-space-6); border-top: 1px solid var(--gr-4); color: var(--gr-7); text-align: center; grid-column: 1 / -1; }
+.carmic-shell .cc-empty .ic { color: var(--gr-6); margin-bottom: var(--gr-space-2); }
+.carmic-shell .cc-empty p { margin: 0; max-width: 62ch; font-size: var(--gr-text-md); line-height: 1.5; text-wrap: balance; }
+.carmic-shell .cc-empty p:first-of-type { color: var(--gr-8); font-weight: 500; }
+.carmic-shell .cc-error { border: 1px solid var(--gr-danger); border-radius: var(--gr-radius); background: color-mix(in srgb, var(--gr-danger) 10%, var(--gr-1)); color: var(--gr-8); padding: var(--gr-space-2) var(--gr-space-3); font-size: var(--gr-text-md); }
+.carmic-shell .cc-jobs { gap: var(--gr-space-2); }
+.carmic-shell .cc-job { border: 1px solid var(--gr-4); border-radius: var(--gr-radius); background: var(--gr-1); padding: var(--gr-space-2) var(--gr-space-3); gap: 2px; }
+.carmic-shell .cc-job strong { font-size: var(--gr-text-md); font-weight: 500; }
+.carmic-shell .cc-job span { font-size: var(--gr-text-sm); color: var(--gr-7); }
+.carmic-shell .cc-job:hover { background: var(--gr-2); }
+.carmic-shell .cc-job.on { border-color: var(--gr-accent); background: var(--gr-accent-soft); }
+.carmic-shell .cc-job:focus-visible { outline: 2px solid var(--gr-accent); outline-offset: 1px; }
+.carmic-shell .cc-jobhead { gap: var(--gr-space-2); padding-top: var(--gr-space-4); border-top: 1px solid var(--gr-4); }
+.carmic-shell .cc-jobhead h3 { font-size: var(--gr-text-lg); font-weight: 600; color: var(--gr-9); }
+.carmic-shell .cc-jobhead p { font-size: var(--gr-text-sm); font-variant-numeric: tabular-nums; }
+/* The steps are one checklist, top to bottom, not a row of boxes. */
+.carmic-shell .cc-steps { display: block; margin: var(--gr-space-3) 0 0; border: 1px solid var(--gr-4); border-radius: var(--gr-radius-lg); background: var(--gr-1); overflow: hidden; }
+.carmic-shell .cc-step { display: flex; gap: var(--gr-space-3); border: 0; border-radius: 0; background: none; padding: var(--gr-space-2) var(--gr-space-3); font-size: var(--gr-text-md); line-height: 1.45; }
+.carmic-shell .cc-step + .cc-step { border-top: 1px solid var(--gr-4); }
+.carmic-shell .cc-step > i { margin-top: 5px; }
+.carmic-shell .cc-step > div { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 2px var(--gr-space-4); align-items: baseline; }
+.carmic-shell .cc-step > div > progress { grid-column: 2; align-self: center; max-width: 320px; }
+.carmic-shell .cc-step b { font-weight: 500; color: var(--gr-8); }
+.carmic-shell .cc-step span { color: var(--gr-7); font-size: var(--gr-text-sm); max-width: 78ch; }
+.carmic-shell .cc-step.failed span { color: var(--gr-danger); }
+.carmic-shell .cc-step.skipped b, .carmic-shell .cc-step.waiting b { color: var(--gr-7); }
+.carmic-shell .cc-step > i { box-sizing: border-box; border: 1.5px solid var(--gr-6); box-shadow: none; }
+.carmic-shell .cc-step.done > i { background: var(--gr-ok); border-color: var(--gr-ok); }
+.carmic-shell .cc-step.working > i { background: var(--gr-accent); border-color: var(--gr-accent); }
+.carmic-shell .cc-step.failed > i, .carmic-shell .cc-step.stopped > i { background: var(--gr-danger); border-color: var(--gr-danger); }
+.carmic-shell .cc-step.skipped > i { border-color: var(--gr-warn); }
+.carmic-shell .cc-add { gap: var(--gr-space-2); margin-top: var(--gr-space-3); font-size: var(--gr-text-md); }
+.carmic-shell .cc-add > span { height: var(--gr-control); display: inline-flex; align-items: center; color: var(--gr-7); }
+.carmic-shell .cc-grid { gap: var(--gr-space-3); }
+.carmic-shell .cc-card { gap: var(--gr-space-3); padding: var(--gr-space-3); border: 1px solid var(--gr-4); border-radius: var(--gr-radius-lg); background: var(--gr-1); }
+.carmic-shell .cc-video { border-radius: var(--gr-radius); background: var(--gr-0); }
+.carmic-shell .cc-wait { background: var(--gr-2); color: var(--gr-7); font-size: var(--gr-text-sm); }
+.carmic-shell .cc-body { gap: var(--gr-space-2); }
+.carmic-shell .cc-score { min-width: 36px; padding: 2px 8px; border-radius: var(--gr-radius-sm); background: var(--gr-3); color: var(--gr-9); font-size: var(--gr-text-md); font-weight: 600; }
+.carmic-shell .cc-when { font-size: var(--gr-text-sm); color: var(--gr-7); }
+.carmic-shell .cc-draft { border: 1px solid var(--gr-5); border-radius: var(--gr-radius-sm); padding: 1px 6px; font-size: var(--gr-text-xs); color: var(--gr-7); }
+.carmic-shell .cc-part { font-size: var(--gr-text-xs); color: var(--gr-7); }
+.carmic-shell .cc-part i { background: var(--gr-3); }
+.carmic-shell .cc-part b { background: var(--gr-accent); }
+.carmic-shell :is(.cc-why, .cc-tags, .cc-note, .cc-kept) { font-size: var(--gr-text-sm); }
+.carmic-shell .cc-tags span { border: 1px solid var(--gr-4); border-radius: var(--gr-radius-sm); background: var(--gr-2); color: var(--gr-7); font-size: var(--gr-text-xs); padding: 1px 6px; }
+.carmic-shell .cc-note { color: var(--gr-warn); }
+.carmic-shell .cc-kept { color: var(--gr-ok); }
+.carmic-shell .cc-field { font-size: var(--gr-text-sm); color: var(--gr-7); gap: var(--gr-space-1); }
+.carmic-shell .cc-field .o-input { font-size: var(--gr-text-md); }
+.carmic-shell .cc-times { gap: var(--gr-space-2); }
+.carmic-shell .cc-actions { gap: var(--gr-space-2); margin-top: var(--gr-space-1); }
+/* Carmic's own tab: the canvas object's title bar is not needed, Carmic has its header. */
+:root[data-solo="carmic"] .obj.maximized > .obj-head { display: none; }
+:root[data-solo="carmic"] .obj.maximized > .obj-body { padding: 0; height: 100%; }
+@media (max-width: 720px) {
+  .carmic-shell .cc-step > div { grid-template-columns: minmax(0, 1fr); }
+  .carmic-shell .cc-step > div > progress { grid-column: 1; }
+  .carmic-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px auto minmax(0, 1fr); }
+  .carmic-shell .carmic-pane > .carmic-bar { grid-row: 2; grid-column: 1; justify-self: stretch; padding: var(--gr-space-2) var(--gr-space-3); border-bottom: 1px solid var(--gr-4); background: var(--gr-1); }
+  .carmic-shell .carmic-pane > :not(.carmic-bar), .carmic-shell .carmic-clips { grid-row: 3; }
+  .carmic-shell .cc-wrap { padding: var(--gr-space-4) var(--gr-space-3) var(--gr-space-6); }
+  .carmic-shell .cc-drop { flex-wrap: wrap; padding: var(--gr-space-4); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-core-theme="graphite"] :is(.holo, .holo.dismiss, .core-reactor *) { animation: none !important; }
+  .carmic-shell *, .carmic-shell *::before, .carmic-shell *::after { transition: none !important; animation: none !important; }
   :root[data-core-theme="graphite"] :is(.core-hud-win, .core-pill, .core-top) { transition: none !important; }
 }

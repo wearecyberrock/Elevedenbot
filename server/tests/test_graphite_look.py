@@ -108,15 +108,33 @@ def top_level_selectors(css):
     return out
 
 
+def split_selectors(selector):
+    """A selector list split at its commas, leaving the commas inside :is( ... ) and :not( ... ) alone."""
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(selector):
+        depth += ch == "("
+        depth -= ch == ")"
+        if ch == "," and depth == 0:
+            parts.append(selector[start:i].strip())
+            start = i + 1
+    return parts + [selector[start:].strip()]
+
+
 def test_nothing_applies_until_graphite_is_chosen():
     # Without the choice the sheet only defines tokens, draws the fourth dot and dresses Carmic's own screen.
     for selector in top_level_selectors(CSS):
         if selector.startswith(("@keyframes gr", "@media (prefers-reduced-motion")):
             continue
-        for part in re.split(r",\s*(?![^()]*\))", selector):     # commas between selectors, not inside :is( ... )
-            part = part.strip()
+        if selector.startswith("@media (max-width"):          # Carmic on a narrow screen: only Carmic's rules inside
+            block = CSS[CSS.index(selector.split("(")[0] + "(" + selector.split("(", 1)[1]):]
+            inner = block[block.index("{") + 1:block.index("\n}\n")]
+            assert all(line.strip().startswith(".carmic-shell") for line in inner.strip().splitlines()), selector
+            continue
+        for part in split_selectors(selector):
+            # ... and Carmic's own screen: its shell, its header and Library control, and its own tab (a solo World).
             assert (part == ":root" or part.startswith((':root[data-core-theme="graphite"]', ':root:root:root[data-core-theme="graphite"]',
-                                                         ".carmic-shell", '.core-themes button[data-theme="graphite"]'))), part
+                                                         ".carmic-", ':root[data-framed] .carmic-', ':root[data-solo="carmic"] ',
+                                                         '.core-themes button[data-theme="graphite"]'))), part
     always = re.findall(r"^:root \{(.*?)\}", CSS, re.S | re.M)
     for body in always:
         assert set(re.findall(r"(--[a-z0-9-]+):", body)) <= {"--as-core-graphite", "--as-core-graphite-glow", "--as-core-graphite-hot"}

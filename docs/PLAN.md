@@ -116,8 +116,17 @@ pushed to `v2`, ticked here.
       Core, canvas, panels and chat; Carmic's editor and wrapper wear it always. Text meets WCAG AA on every Graphite
       surface (`server/tests/test_graphite_look.py`).
 - [x] Checked in a real browser on a Mac (2026-11-23): Carmic opens from the Core; a scene was opened, edited, saved
-      and reopened; Graphite applies and survives a reload. Not checked: Electron, the VPS, cutting a real clip in the
-      browser, an MP4 export in the browser.
+      and reopened; Graphite applies and survives a reload. Not checked: Electron, the VPS.
+- [x] Carmic's interface redesigned (owner, relayed 2026-11-23: "replace carmic so it looks professional"; the recolour
+      alone was not enough). The engine and behaviour are unchanged (scene format, rendering, tools, lease and save,
+      clips pipeline, routes). New: one header (name, Editor / Clips tabs, Library) and one toolbar with grouped
+      actions and menus; drawn line icons (Lucide, ISC) in place of emoji; a stage with room, a clear frame, zoom
+      and fit; a grouped inspector with aligned labels and units; a timeline with a ruler, track headers, a playhead
+      and zoom; a Clips screen with a drop zone, one options row, a quiet list of what the machine can do, a
+      checklist of steps and a real empty state. One type scale and one 4 px spacing step, from the Graphite tokens.
+      Checked in a real browser at 1440, 1280 and 800 wide and in the Core's panel: open, edit, save, reopen, the
+      lease, a proof sheet, an MP4 export (decoded: H.264, 24 frames, with sound), and a clip cut from a real video.
+      Not checked: Electron, the VPS, a phone, a screen reader, a clip with speech (no speech-to-text on this Mac).
 - [ ] The sandboxed server render (`components/carmic/render_job.cjs`, started by `tool_backend.py`): waits on the old
       launcher files (Waiting on Shakir).
 

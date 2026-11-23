@@ -126,6 +126,7 @@
     table:    '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 10h17M3.5 15h17M9.5 4.5v15"/>',
     frame:    '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.6"/>',
     plus:     '<path d="M12 5v14M5 12h14"/>',
+    upload:   '<path d="M12 15.5v-11M7.5 9L12 4.5 16.5 9M4.5 15.5v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2"/>',
     minus:    '<path d="M5 12h14"/>',
     menu:     '<path d="M4 7h16M4 12h16M4 17h16"/>',
     undo:     '<path d="M9 14L4.5 9.5 9 5M4.5 9.5h10a5 5 0 0 1 0 10h-3"/>',
@@ -21432,8 +21433,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (sel) {
       sel.innerHTML = rt.items.length
         ? rt.items.map((it) => `<option value="${escHtml(it.id)}">${escHtml(it.title || it.filename || it.id)}</option>`).join('')
-        : '<option value="">No Library images</option>';
+        : '<option value="">No images yet</option>';
+      sel.disabled = !rt.items.length;
+      const bar = sel.closest('.carmic-bar');
+      if (bar) bar.title = rt.note;
     }
+    const addBtn = document.getElementById('carmic-libadd-' + obj.id);
+    if (addBtn) addBtn.disabled = !rt.items.length;
     const noteEl = document.getElementById('carmic-note-' + obj.id);
     if (noteEl) noteEl.textContent = rt.note;
   }
@@ -21536,10 +21542,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (rt.loadedFor !== sid) setTimeout(() => carmicLoadLibrary(obj, sid), 0);
     const proj = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$/.test(rt.project) ? rt.project : 'integration-proof';
     const src = apiRoot() + 'static/carmic/index.html?' + new URLSearchParams({ session_id: sid, p: proj }).toString();
-    return `<div class="o-toolbar carmic-bar">
-        <select id="carmic-lib-${obj.id}" aria-label="Approved published image">${rt.items.length ? rt.items.map((it) => `<option value="${escHtml(it.id)}">${escHtml(it.title || it.filename || it.id)}</option>`).join('') : '<option value="">Loading Library…</option>'}</select>
-        <button type="button" class="o-btn" onclick="AssimilisWorld.carmicImportSelected('${jsStr(obj.id)}')">Import Library image</button>
-        <span class="o-muted" id="carmic-note-${obj.id}">${escHtml(rt.note || 'Workspace session bound')}</span>
+    // Assimilis V2 (2026-11-23): the Library control is one compact group; the stylesheet seats it in Carmic's header,
+    // beside the tabs. Its note is a tooltip and is read to screen readers, not a line of its own.
+    return `<div class="carmic-bar" role="group" aria-label="Design Library" title="${escHtml(rt.note || 'Approved images from your Design Library')}">
+        <span class="carmic-bar-k">${svgIcon('image', 14)}Library</span>
+        <select id="carmic-lib-${obj.id}" aria-label="Approved Library image"${rt.items.length ? '' : ' disabled'}>${rt.items.length ? rt.items.map((it) => `<option value="${escHtml(it.id)}">${escHtml(it.title || it.filename || it.id)}</option>`).join('') : `<option value="">${rt.loadedFor === sid ? 'No images yet' : 'Loading…'}</option>`}</select>
+        <button type="button" class="o-btn" id="carmic-libadd-${obj.id}"${rt.items.length ? '' : ' disabled'} title="Add the chosen Library image to the scene as a layer" onclick="AssimilisWorld.carmicImportSelected('${jsStr(obj.id)}')">Add to scene</button>
+        <span class="carmic-sr" role="status" id="carmic-note-${obj.id}">${escHtml(rt.note || '')}</span>
       </div>
       <div class="app-frame-wrap"><iframe class="app-frame" id="carmic-frame-${obj.id}" src="${escHtml(src)}" title="Carmic editor" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
   }
@@ -21596,8 +21605,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const tabs = CARMIC_TABS.map(([k, l]) => `<button type="button" role="tab" id="carmic-tab-${k}-${obj.id}" aria-selected="${k === tab}" aria-controls="carmic-${k}-${obj.id}" class="o-btn${k === tab ? ' go' : ''}" onclick="AssimilisWorld.carmicTab('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(l)}</button>`).join('');
     if (tab === 'clips') setTimeout(() => clipsOpen(obj), 0);
     // The editor starts when its tab is first opened: it needs a workspace session, and Clips does not.
+    // One header: the name and the tabs. The editor pane's Library control sits in the same row (brand/assimilis-graphite.css).
     return `<div class="carmic-shell">
-      <div class="carmic-tabs" role="tablist" aria-label="Carmic Studio">${tabs}</div>
+      <header class="carmic-head"><span class="carmic-name">Carmic</span><div class="carmic-tabs" role="tablist" aria-label="Carmic">${tabs}</div></header>
       <div class="carmic-pane" role="tabpanel" id="carmic-editor-${obj.id}"${tab === 'editor' ? '' : ' hidden'}>${tab === 'editor' ? carmicEditorHtml(obj) : ''}</div>
       <div class="carmic-pane carmic-clips" role="tabpanel" id="carmic-clips-${obj.id}"${tab === 'clips' ? '' : ' hidden'}>${tab === 'clips' ? clipsWholeHtml(obj) : ''}</div>
     </div>`;
@@ -21664,7 +21674,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
   }
   function clipsToolsHtml(rt) {
     const lines = (rt.data && rt.data.tools && rt.data.tools.lines) || [];
-    return `<div class="cc-tools" aria-label="What this machine can do">${lines.map((l) => `<span class="cc-tool ${l.ok ? 'ok' : 'off'}" title="${escHtml(l.note)}"><i></i><b>${escHtml(l.label)}</b><span>${escHtml(l.note)}</span></span>`).join('')}</div>`;
+    // A short, quiet list: a tick for what this machine has, a dash for what it lacks, with what happens instead.
+    return `<section class="cc-tools" aria-label="What this machine can do"><h3>On this machine</h3><ul>${lines.map((l) => `<li class="cc-tool ${l.ok ? 'ok' : 'off'}">${svgIcon(l.ok ? 'check' : 'minus', 13)}<b>${escHtml(l.label)}</b><span>${escHtml(l.note)}</span></li>`).join('')}</ul></section>`;
   }
   function clipsNewHtml(obj, rt) {
     const o = rt.opts, d = rt.data || {};
@@ -21674,18 +21685,47 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const up = rt.upload;
     const cut = d.tools ? d.tools.lines.find((l) => l.id === 'cut') : null;
     const limit = d.limits ? Math.round(d.limits.source_bytes / 1048576) : 0;
+    const size = limit ? (limit >= 1024 ? (limit / 1024).toFixed(limit % 1024 ? 1 : 0) + ' GB' : limit + ' MB') : '';
+    // A drop zone with the limits said once, then the options as one row. The file input is still a real one (the
+    // "Choose a file" button is its label), so the keyboard and screen readers reach it.
     return `<form class="cc-new" onsubmit="event.preventDefault();AssimilisWorld.clipsStart('${jsStr(obj.id)}')">
-      <label class="cc-file"><span>Long video</span><input type="file" id="cc-file-${obj.id}" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv,.m4v"${up ? ' disabled' : ''}></label>
-      <label><span>Clips</span><select id="cc-count-${obj.id}">${[3, 5, 8, 10].map((n) => `<option value="${n}"${o.count === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label><span>Length</span><select id="cc-length-${obj.id}">${Object.entries(lengths).map(([k, v]) => `<option value="${escHtml(k)}"${o.length === k ? ' selected' : ''}>${v[0]} to ${v[1]} seconds</option>`).join('')}</select></label>
-      <label><span>Captions</span><select id="cc-style-${obj.id}"><option value=""${o.captions ? '' : ' selected'}>None</option>${Object.entries(styles).map(([k, v]) => `<option value="${escHtml(k)}"${o.captions && o.style === k ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></label>
-      <label><span>Shape</span><select id="cc-shape-${obj.id}">${Object.entries(shapes).map(([k, v]) => `<option value="${escHtml(k)}"${o.shape === k ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></label>
-      <label class="cc-check"><input type="checkbox" id="cc-follow-${obj.id}"${o.follow ? ' checked' : ''}><span>Follow the face</span></label>
-      <label class="cc-focus"><span>Look for (optional)</span><input class="o-input" id="cc-focus-${obj.id}" maxlength="120" placeholder="What the clips should be about" value="${escHtml(o.focus || '')}" autocomplete="off"></label>
-      <button type="submit" class="o-btn go"${up || (cut && !cut.ok) ? ' disabled' : ''}>${svgIcon('film', 13)}Make clips</button>
+      <div class="cc-drop${up ? ' busy' : ''}" id="cc-drop-${obj.id}" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="AssimilisWorld.clipsDrop(event,'${jsStr(obj.id)}')">
+        ${svgIcon('upload', 22)}
+        <div class="cc-drop-t">
+          <p class="cc-drop-h" id="cc-name-${obj.id}">Drop a long video here</p>
+          <p class="cc-hint">MP4, MOV, WebM or MKV${size ? ', up to ' + size : ''}. Clips stay drafts on this server: nothing is posted anywhere.</p>
+        </div>
+        <label class="o-btn cc-file"><input type="file" id="cc-file-${obj.id}" aria-label="Long video" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv,.m4v"${up ? ' disabled' : ''} onchange="AssimilisWorld.clipsPicked('${jsStr(obj.id)}')"><span>Choose a file</span></label>
+      </div>
       ${up ? `<div class="cc-upload" role="status"><progress max="1" value="${up.done / Math.max(1, up.total)}"></progress><span>${escHtml(up.note)}</span></div>` : ''}
-      ${limit ? `<p class="o-muted cc-hint">MP4, MOV, WebM or MKV, up to ${limit >= 1024 ? (limit / 1024).toFixed(limit % 1024 ? 1 : 0) + ' GB' : limit + ' MB'}. Clips stay drafts on this server: nothing is posted anywhere.</p>` : ''}
+      <div class="cc-opts">
+        <label><span>Clips</span><select id="cc-count-${obj.id}">${[3, 5, 8, 10].map((n) => `<option value="${n}"${o.count === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label><span>Length</span><select id="cc-length-${obj.id}">${Object.entries(lengths).map(([k, v]) => `<option value="${escHtml(k)}"${o.length === k ? ' selected' : ''}>${v[0]} to ${v[1]} seconds</option>`).join('')}</select></label>
+        <label><span>Captions</span><select id="cc-style-${obj.id}"><option value=""${o.captions ? '' : ' selected'}>None</option>${Object.entries(styles).map(([k, v]) => `<option value="${escHtml(k)}"${o.captions && o.style === k ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></label>
+        <label><span>Shape</span><select id="cc-shape-${obj.id}">${Object.entries(shapes).map(([k, v]) => `<option value="${escHtml(k)}"${o.shape === k ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}</select></label>
+        <label class="cc-focus"><span>Look for (optional)</span><input class="o-input" id="cc-focus-${obj.id}" maxlength="120" placeholder="What the clips should be about" value="${escHtml(o.focus || '')}" autocomplete="off"></label>
+        <label class="cc-check"><input type="checkbox" id="cc-follow-${obj.id}"${o.follow ? ' checked' : ''}><span>Follow the face</span></label>
+        <button type="submit" class="o-btn go"${up || (cut && !cut.ok) ? ' disabled' : ''}>${svgIcon('film', 14)}Make clips</button>
+      </div>
     </form>`;
+  }
+  // A video was chosen or dropped: say its name in the drop zone (the form is not redrawn, so the file stays chosen).
+  function clipsPicked(objId) {
+    const input = document.getElementById('cc-file-' + objId), name = document.getElementById('cc-name-' + objId);
+    const file = input && input.files && input.files[0];
+    if (name) name.textContent = file ? file.name + ' · ' + fmtBytes(file.size) : 'Drop a long video here';
+    const zone = document.getElementById('cc-drop-' + objId);
+    if (zone) zone.classList.toggle('has', !!file);
+  }
+  function clipsDrop(ev, objId) {
+    ev.preventDefault();
+    const zone = document.getElementById('cc-drop-' + objId), input = document.getElementById('cc-file-' + objId);
+    if (zone) zone.classList.remove('over');
+    const files = ev.dataTransfer && ev.dataTransfer.files;
+    if (!input || input.disabled || !files || !files.length) return;
+    if (!/^video\//.test(files[0].type) && !/\.(mp4|mov|webm|mkv|m4v)$/i.test(files[0].name)) { toast('That is not a video Carmic can read (MP4, MOV, WebM or MKV)'); return; }
+    try { input.files = files; } catch (_) { toast('Use "Choose a file" in this browser'); return; }
+    clipsPicked(objId);
   }
   const CLIP_STATE_WORDS = { uploading: 'Uploading', ready: 'Starting', waiting: 'Waiting its turn', working: 'Working', done: 'Done', failed: 'Stopped', cancelled: 'Stopped', interrupted: 'Interrupted' };
   function clipsJobsHtml(obj, rt) {
@@ -21757,13 +21797,14 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!rt.data) return { error, tools: rt.error ? '' : `<p class="o-muted">${busyLabel('Checking what this machine can do')}</p>`, new: '', jobs: '', job: '', ids: '', cards: [], empty: '' };
     return { error, tools: clipsToolsHtml(rt), new: clipsNewHtml(obj, rt), jobs: clipsJobsHtml(obj, rt), job: clipsJobHtml(obj, j),
       ids: (j ? j.id : '') + '|' + clips.map((c) => c.id).join(','), cards: clips.map((c) => [c.id, clipCardHtml(obj, j, c)]),
-      empty: j && j.state === 'done' && !clips.length ? '<p class="o-muted">No clips yet. Cut one by hand above, or try another length.</p>' : '' };
+      empty: j && j.state === 'done' && !clips.length ? `<div class="cc-empty">${svgIcon('film', 22)}<p>No clips from this video yet.</p><p>Cut one by hand above, or find moments again with another length.</p></div>`
+        : !j ? `<div class="cc-empty">${svgIcon('film', 22)}<p>Your clips will appear here.</p><p>Carmic finds the strongest moments in the video, cuts each one to the shape you chose and adds captions. Every clip is a draft you can play, retitle, download, save to the Vault or put on the canvas.</p></div>` : '' };
   }
   // The whole pane as text, for when the World redraws the object's body: the pane comes back filled, not empty.
   function clipsWholeHtml(obj) {
     const x = clipsPieces(obj);
-    return `<div class="cc-wrap"><header class="cc-head"><div><h2>Clips</h2><p class="o-muted">One long video in, draft shorts out: the strongest moments, cut to 9:16 around the speaker, with word-timed captions.</p></div></header>
-      <div data-cc="error">${x.error}</div><div data-cc="tools">${x.tools}</div><div data-cc="new">${x.new}</div><div data-cc="jobs">${x.jobs}</div><div data-cc="job">${x.job}</div>
+    return `<div class="cc-wrap"><header class="cc-head"><h2>Clips</h2><p class="o-muted">One long video in, draft shorts out: the strongest moments, cut around the speaker, with word-timed captions.</p></header>
+      <div data-cc="error">${x.error}</div><div data-cc="new">${x.new}</div><div data-cc="tools">${x.tools}</div><div data-cc="jobs">${x.jobs}</div><div data-cc="job">${x.job}</div>
       <div class="cc-grid" data-cc="clips" data-ids="${escHtml(x.ids)}">${x.cards.map(([cid, html]) => `<article class="cc-card" data-clip="${cid}">${html}</article>`).join('') || x.empty}</div></div>`;
   }
   function clipsDraw(obj) {
@@ -35733,6 +35774,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     carmicTab(id, tab) { return carmicTab(id, tab); },
     carmicRetry(id) { return carmicRetry(id); },
     clipsStart(id) { return clipsStart(id); },
+    clipsPicked(id) { return clipsPicked(id); },
+    clipsDrop(ev, id) { return clipsDrop(ev, id); },
     clipsSelect(id, jid) { return clipsSelect(id, jid); },
     clipsRun(id) { return clipsRun(id); },
     clipsCancel(id) { return clipsCancel(id); },
@@ -38914,9 +38957,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
   function boot() {
     if (SOLO) { document.documentElement.dataset.solo = SOLO; document.title = 'Assimilis · ' + SOLO; }
-    document.documentElement.dataset.coreTheme = coreThemePref();     // the look, on every screen (also set before paint)
     hydrateIcons();
     watchWorldUpdates();
+    document.documentElement.dataset.coreTheme = coreThemePref();     // the look, on every screen (also set before paint)
+    // A solo World inside a panel is framed: the panel's bar already says its name.
+    try { if (SOLO && window.self !== window.top) document.documentElement.dataset.framed = '1'; } catch (_) { document.documentElement.dataset.framed = '1'; }
     initWorldSlashMenu();
     setTimeout(canvasInboxDrain, 3000);         // clips a navbar tab left for the canvas while it was closed
     setTimeout(() => loadUsage().catch(() => {}), 1500);

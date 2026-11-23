@@ -8,9 +8,11 @@ import { FORMATS, FORMAT_LABEL, QUALITIES, QUALITY_LABEL, LAYER_PROPS, CAM_PROPS
 import { SKILLS, MOVES, SFX, CUE_KINDS } from './core/skills';
 import { makeFx, applyFx, setFxResolution, hitsAt, movesAt, rnd, bolt, makeLiquid, effectLinks, FX_KINDS, FX_COLOR } from './fx';
 import { poseAt, computeTriggers, reactAt, warp, boneWeights, skin, pathPoints, worldAt, type Trig } from './motion';
+import { icon, hydrateIcons } from './icons';
 import { SR, startAudio, stopAudio, mixFor, audioOk, encodeAudio, renderSfx, renderMusic, toWav } from './sound';
 
 const $ = (id: string) => document.getElementById(id) as any;
+hydrateIcons(); // the toolbar's icons, before the stage starts
 const mk = (tag: string, props: any = {}) => Object.assign(document.createElement(tag), props);
 const esc = (s: string) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 let persistentError = '';
@@ -28,8 +30,14 @@ const inPoly = (x: number, y: number, p: number[]) => {
 const LBL = 150; // timeline label column
 const ID = { x: 0, y: 0, zoom: 1, rot: 0 };
 const GLYPHS = '!<>-_/[]{}=+*^?#ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
-const ICON: Record<string, string> = { text: '💬 ', rect: '▭ ', shape: '◆ ', group: '⧉ ', lightning: '⚡ ', liquid: '≋ ' };
-const tags = (l: any) => (l.parent ? '↳ ' : '') + (l.link ? '🔗 ' : '') + (l.path ? '〰 ' : '') + (l.bg ? '[bg] ' : '') + (ICON[l.type] || '');
+const TYPE_ICON: Record<string, string> = { text: 'message-circle', rect: 'square', shape: 'diamond', group: 'group', lightning: 'zap', liquid: 'waves', particles: 'wind' };
+const layerIcon = (l: any) => icon(TYPE_ICON[l.type] || 'image', 14);
+// Small marks after a layer's name: it has a parent, a link, a path, or is a background.
+const marks = (l: any) => (l.parent ? `<i class="mk" title="Has a parent">${icon('corner-down-right', 12)}</i>` : '') + (l.link ? `<i class="mk" title="Linked to another layer">${icon('link', 12)}</i>` : '')
+  + (l.path ? `<i class="mk" title="Follows a path">${icon('spline', 12)}</i>` : '') + (l.bg ? '<i class="mk tx" title="Background">bg</i>' : '');
+// The stage's editing marks, in Graphite: one accent for what is selected or live, greys for the rest.
+const UI = { accent: 0x7aa7ee, strong: 0x9dbdf3, grey: 0xa8acb4, dim: 0x8d9199, warn: 0xd6a54a, ok: 0x72b98f, paste: 0x111214, edge: 0x5a5e66 };
+const setPlay = () => { const b = $('play'); b.innerHTML = icon(playing ? 'pause' : 'play'); b.setAttribute('aria-label', playing ? 'Pause' : 'Play'); };
 const EASE_LABEL: Record<string, string> = { inOut: 'smooth', linear: 'linear', in: 'speed up', out: 'slow down', back: 'overshoot', elastic: 'elastic', bounce: 'bounce', hold: 'cut (hold)' };
 // The image change skill: each variation is a combination of existing style skills.
 const VARIANTS: [string, string, any][] = [
@@ -148,7 +156,7 @@ async function operation(name: string, fn: () => Promise<any>) {
     document.body.setAttribute('aria-busy', 'true');
     const controls = [...document.querySelectorAll('button, input, select, textarea')] as HTMLInputElement[];
     const disabled = controls.map(c => c.disabled); controls.forEach(c => c.disabled = true);
-    playing = false; stopAudio(); $('play').textContent = '▶';
+    playing = false; stopAudio(); setPlay();
     // A half-finished drag is a real edit too; persist it before switching.
     if (drag) { drag = null; changed(); } panDrag = null; area = null; aiBox = null;
     try { await rendererTail; assertAlive(); return await fn(); }
@@ -391,24 +399,35 @@ function applyFormat() {
   pick('quality', proof ? [['720p', '640×360']] : Object.keys(QUALITIES).map((k) => [k, `${QUALITY_LABEL[k] || k} · ${Math.round(w * QUALITIES[k])}×${Math.round(h * QUALITIES[k])}`]), proof ? '720p' : q);
   $('quality').disabled = proof;
   pick('fps', [...new Set([...LIMITS.exportFps, S.fps])].sort((a, b) => a - b).map((f) => [String(f), f + ' fps']), String(S.fps));
+  // The toolbar says the format in a few words; the stage's foot says the size the export will have.
+  const k = proof ? 1 : QUALITIES[q] || 1, size = `${Math.round(w * k)}×${Math.round(h * k)}`;
+  $('formatLabel').textContent = proof ? `Proof · ${S.fps} fps` : `${FORMAT_LABEL[S.format] || S.format} · ${QUALITY_LABEL[q] || q} · ${S.fps} fps`;
+  $('stageInfo').textContent = `${size} · ${S.fps} fps`;
   fit();
 }
 // Free canvas: fit the stage in the view (F); the wheel zooms around the cursor, dragging the pasteboard or middle-dragging pans.
 function fit() {
   if (isOutput) { pendingOutputResize = true; return; }
-  const v = $('view'), [w, h] = dims();
-  disp = Math.min((v.clientWidth - 32) / w, (v.clientHeight - 32) / h);
+  const v = $('stagebox'), [w, h] = dims();
+  disp = Math.max(0.03, Math.min((v.clientWidth - 48) / w, (v.clientHeight - 48) / h));
   panX = (v.clientWidth - w * disp) / 2; panY = (v.clientHeight - h * disp) / 2;
   layoutView();
 }
 function layoutView() {
   if (isOutput) return;
-  const v = $('view');
+  const v = $('stagebox');
   if (v.clientWidth !== viewW || v.clientHeight !== viewH) {
     viewW = v.clientWidth; viewH = v.clientHeight; app.renderer.resize(viewW, viewH);
     Object.assign(app.canvas.style, { width: viewW + 'px', height: viewH + 'px' });
   }
   viewC.scale.set(disp); viewC.position.set(panX, panY); draw();
+  $('zoomPct').textContent = Math.round(disp * 100) + '%';
+}
+// Zoom buttons under the stage: around the middle of the view (the wheel zooms around the pointer).
+function zoomTo(nd: number) {
+  if (isOutput) return;
+  const v = $('stagebox'), mx = v.clientWidth / 2, my = v.clientHeight / 2; nd = Math.min(8, Math.max(0.03, nd));
+  panX = mx - ((mx - panX) * nd) / disp; panY = my - ((my - panY) * nd) / disp; disp = nd; layoutView();
 }
 // Export and proof sheets render the stage alone, at full size.
 function setOutput(on: boolean, scale = 1) {
@@ -525,8 +544,8 @@ function draw(ui = true) {
   overlay.clear(); paste.clear();
   if (ui) { // dim the pasteboard around the frame, then the editing overlay
     const B = 20000;
-    paste.rect(-B, -B, w + 2 * B, B).rect(-B, h, w + 2 * B, B).rect(-B, 0, B, h).rect(w, 0, B, h).fill({ color: 0x0e0f14, alpha: 0.72 });
-    paste.rect(0, 0, w, h).stroke({ width: 1.5 / disp, color: 0x4a5068 });
+    paste.rect(-B, -B, w + 2 * B, B).rect(-B, h, w + 2 * B, B).rect(-B, 0, B, h).rect(w, 0, B, h).fill({ color: UI.paste, alpha: 0.72 });
+    paste.rect(0, 0, w, h).stroke({ width: 1.5 / disp, color: UI.edge });
     drawOverlay(director);
   }
   app.renderer.render(app.stage);
@@ -557,39 +576,39 @@ function drawOverlay(director: boolean) {
       const hw = W / c.zoom / 2, hh = H / c.zoom / 2, a = (c.rot * Math.PI) / 180;
       overlay.poly([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].flatMap(([x, y]) => X.fwd(c.x + Math.cos(a) * x - Math.sin(a) * y, c.y + Math.sin(a) * x + Math.cos(a) * y))).stroke({ width: width * s, color, alpha });
     };
-    for (const k of S.camera.keys) frame(stateAt(S.camera, CAM_PROPS, k.t), 0x18c7f2, 0.55, 2);
-    frame(cam(), 0xfe7ab3, 1, 4);
+    for (const k of S.camera.keys) frame(stateAt(S.camera, CAM_PROPS, k.t), UI.grey, 0.55, 2);
+    frame(cam(), UI.accent, 1, 4);
     if (area) frame(areaRect(), 0xffffff, 1, 3);
     return;
   }
-  for (const a of S.ai || []) if (a.status !== 'done') for (const q of a.rects || (a.rect ? [a.rect] : [])) rect(q[0], q[1], q[0] + q[2], q[1] + q[3], 0xffd23f, 3);
-  for (const q of pendingRects) rect(q[0], q[1], q[2], q[3], 0xffd23f, 2);
-  if (aiBox) rect(aiBox[0], aiBox[1], aiBox[2], aiBox[3], boxMode === 'var' ? 0x18c7f2 : boxMode === 'desc' ? 0x7cf29a : 0xffffff, 2);
+  for (const a of S.ai || []) if (a.status !== 'done') for (const q of a.rects || (a.rect ? [a.rect] : [])) rect(q[0], q[1], q[0] + q[2], q[1] + q[3], UI.warn, 3);
+  for (const q of pendingRects) rect(q[0], q[1], q[2], q[3], UI.warn, 2);
+  if (aiBox) rect(aiBox[0], aiBox[1], aiBox[2], aiBox[3], boxMode === 'var' ? UI.grey : boxMode === 'desc' ? UI.ok : 0xffffff, 2);
   const l = S.layers.find((x: any) => x.id === sel); if (!l || !nodes.get(l.id) || l.hidden) return;
   const P = parentOf(l), n = nodes.get(l.id);
   if (pen?.pts.length) { // pen in progress
     const space = pen.mode === 'path' ? P : n.node, pts: number[] = [];
     for (let i = 0; i < pen.pts.length; i += 2) pts.push(...toStage(space, pen.pts[i], pen.pts[i + 1]));
-    if (pts.length >= 4) overlay.poly(pts, pen.mode === 'clip' || pen.mode === 'hole').stroke({ width: 2 * s, color: 0xffd23f });
-    for (let i = 0; i < pts.length; i += 2) overlay.circle(pts[i], pts[i + 1], 5 * s).fill(0xffd23f);
+    if (pts.length >= 4) overlay.poly(pts, pen.mode === 'clip' || pen.mode === 'hole').stroke({ width: 2 * s, color: UI.warn });
+    for (let i = 0; i < pts.length; i += 2) overlay.circle(pts[i], pts[i + 1], 5 * s).fill(UI.warn);
   }
   if (l.path?.pts?.length >= 4) { // ping-pong path and its points
-    overlay.poly(pathPoints(l.path.pts).flatMap(([x, y]) => toStage(P, x, y)), false).stroke({ width: 2 * s, color: 0xffd23f, alpha: 0.8 });
-    for (let i = 0; i < l.path.pts.length; i += 2) { const [x, y] = toStage(P, l.path.pts[i], l.path.pts[i + 1]); overlay.circle(x, y, 6 * s).fill(0xffd23f); }
+    overlay.poly(pathPoints(l.path.pts).flatMap(([x, y]) => toStage(P, x, y)), false).stroke({ width: 2 * s, color: UI.warn, alpha: 0.8 });
+    for (let i = 0; i < l.path.pts.length; i += 2) { const [x, y] = toStage(P, l.path.pts[i], l.path.pts[i + 1]); overlay.circle(x, y, 6 * s).fill(UI.warn); }
   }
-  if (n.mesh && l.warp) for (const [x, y] of pinPts(l, n)) overlay.circle(x, y, 7 * s).fill(0x18c7f2).stroke({ width: 2 * s, color: 0xffffff });
+  if (n.mesh && l.warp) for (const [x, y] of pinPts(l, n)) overlay.circle(x, y, 7 * s).fill(UI.grey).stroke({ width: 2 * s, color: 0xffffff });
   if (n.mesh && l.rig?.joints?.length >= 2) {
     const pj = posedJoints(l, n);
-    overlay.poly(pj.flat(), false).stroke({ width: 4 * s, color: 0xfe7ab3 });
-    for (const [x, y] of pj) overlay.circle(x, y, 7 * s).fill(0xffffff).stroke({ width: 2 * s, color: 0xfe7ab3 });
+    overlay.poly(pj.flat(), false).stroke({ width: 4 * s, color: UI.accent });
+    for (const [x, y] of pj) overlay.circle(x, y, 7 * s).fill(0xffffff).stroke({ width: 2 * s, color: UI.accent });
   }
   if (l.keys.some((k: any) => k.x !== undefined || k.y !== undefined)) { // motion path, drawn through the parent
     const pts: number[] = [];
     for (let i = 0; i <= 80; i++) { const v = stateAt(l, LAYER_PROPS, (S.duration * i) / 80); pts.push(...toStage(P, v.x, v.y)); }
-    overlay.poly(pts, false).stroke({ width: 2 * s, color: 0x18c7f2, alpha: 0.7 });
-    for (const k of l.keys) if (k.x !== undefined || k.y !== undefined) { const v = stateAt(l, LAYER_PROPS, k.t); const [px, py] = toStage(P, v.x, v.y); overlay.circle(px, py, 6 * s).fill(0x18c7f2); }
+    overlay.poly(pts, false).stroke({ width: 2 * s, color: UI.grey, alpha: 0.7 });
+    for (const k of l.keys) if (k.x !== undefined || k.y !== undefined) { const v = stateAt(l, LAYER_PROPS, k.t); const [px, py] = toStage(P, v.x, v.y); overlay.circle(px, py, 6 * s).fill(UI.grey); }
   }
-  const { c, top, rh } = box(l), col = l.lock ? 0x8a90a2 : l.type === 'group' ? 0x18c7f2 : 0xfe7ab3;
+  const { c, top, rh } = box(l), col = l.lock ? UI.dim : l.type === 'group' ? UI.strong : UI.accent;
   overlay.poly(c.flat()).stroke({ width: 2 * s, color: col });
   if (l.lock) return;
   for (const [x, y] of c) overlay.rect(x - 7 * s, y - 7 * s, 14 * s, 14 * s).fill(0xffffff).stroke({ width: 2 * s, color: col });
@@ -860,7 +879,7 @@ app.canvas.addEventListener('pointerup', (e: PointerEvent) => {
 });
 function setBoxMode(m: 'ai' | 'var' | 'desc' | null) {
   boxMode = m;
-  for (const [id, k] of [['aiSel', 'ai'], ['varSel', 'var'], ['descSel', 'desc']]) $(id).classList.toggle('on', m === k);
+  for (const [id, k] of [['aiSel', 'ai'], ['varSel', 'var'], ['descSel', 'desc']]) { const b = $(id); b.classList.toggle('on', m === k); b.setAttribute('aria-pressed', String(m === k)); }
   status(m === 'ai' ? 'AI select: drag a box over the part you want changed (hold Shift to mark several)' : m === 'var' ? 'Variations: drag a box over part of an image' : m === 'desc' ? 'Describe: box an object to measure it' : '');
 }
 
@@ -909,7 +928,7 @@ function menuItems() {
       o.react = ids.trim() ? { items: ids.split(',').map((x) => x.trim()).filter(Boolean), radius: o.react?.radius || 220, do: (how || 'play').trim() } : undefined;
     });
     const idx = S.layers.indexOf(o), below = S.layers[idx - 1], above = S.layers[idx + 1];
-    if (below) add(`🔗 Chain to "${below.name}"`, skillDesc('link'), () => (o.link = ['x', 'y', 'rot', 'scale'].map((p) => ({ from: below.id, prop: p, delay: 0.08, mode: 'add' }))));
+    if (below) add(`Chain to "${below.name}"`, skillDesc('link'), () => (o.link = ['x', 'y', 'rot', 'scale'].map((p) => ({ from: below.id, prop: p, delay: 0.08, mode: 'add' }))));
     if (above) add(`Smart fade into "${above.name}"`, skillDesc('smartfade'), () => {
       const t0 = +t.toFixed(2), t1 = +Math.min(S.duration, t + 0.6).toFixed(2);
       for (const [q, a, b] of [[o, 1, 0], [above, 0, 1]] as [any, number, number][]) { q.fx = { ...(q.fx || {}), fade: 'halftone' }; q.keys.push({ t: t0, reveal: a }, { t: t1, reveal: b }); sortKeys(q); }
@@ -934,7 +953,7 @@ function menuItems() {
     for (const [k, v] of [['halftone', 0.7], ['doubling', 6], ['glitch', 0.3], ['float', 14], ['twos', true]] as [string, any][])
       add(`${o.fx?.[k] ? '✓ ' : ''}${k}`, skillDesc(k), () => { o.fx = { ...(o.fx || {}), [k]: o.fx?.[k] ? undefined : v }; if (!Object.values(o.fx).some(Boolean)) o.fx = undefined; });
     sec('Layer sound at playhead');
-    for (const s of SFX) add('♪ ' + s, skillDesc('sfx:' + s), () => (o.sounds ||= []).push({ t: +t.toFixed(3), sfx: s }));
+    for (const s of SFX) add(s, skillDesc('sfx:' + s), () => (o.sounds ||= []).push({ t: +t.toFixed(3), sfx: s }));
   }
   if (isLayer || sel === 'camera') {
     sec(sel === 'camera' ? 'Camera transition at playhead' : 'Hit effect at playhead');
@@ -957,13 +976,13 @@ function menuItems() {
 }
 function openMenu(x: number, y: number) {
   const items = menuItems();
-  menu.innerHTML = items.map(([l, d], i) => (l.startsWith('#') ? `<h4>${esc(l.slice(1))}</h4>` : `<div class="mi" data-i="${i}">${esc(l)}${d ? `<small>${esc(d)}</small>` : ''}</div>`)).join('');
+  menu.innerHTML = items.map(([l, d], i) => (l.startsWith('#') ? `<h4>${esc(l.slice(1))}</h4>` : `<div class="mi" data-i="${i}">${miHtml(l, d)}</div>`)).join('');
   menu.onclick = async (e: any) => {
     const i = e.target.closest('.mi')?.dataset.i; if (i === undefined) return;
     closeMenu(); await operation('edit',async()=>{snapshot();await items[+i][2]();assertAlive();changed();await life.flush();});
   };
   menu.style.display = 'block';
-  menu.style.left = Math.min(x, innerWidth - 260) + 'px';
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - 288)) + 'px';
   menu.style.top = Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
 }
 addEventListener('pointerdown', (e) => {
@@ -998,6 +1017,11 @@ const TOOLS: [string, string, () => any][] = [
   ['Clean timeline (linked only)', 'Show only what is linked to the selection.', () => (cleanTL = !cleanTL)],
   ['Undo (Ctrl+Z)', '', () => undo()],
 ];
+// A row in the right-click menu or the search list. A label that starts with a tick is on; one that starts "+ " adds something.
+const miHtml = (l: string, d: string) => {
+  const on = l.startsWith('✓ '), plus = l.startsWith('+ ');
+  return `${on ? icon('check', 14) : plus ? icon('plus', 14) : '<i class="ic0"></i>'}<span>${esc(on || plus ? l.slice(2) : l)}${d ? `<small>${esc(d)}</small>` : ''}</span>`;
+};
 const pal = mk('div', { id: 'palette' });
 document.body.append(pal);
 let palItems: [string, string, () => any][] = [], palIdx = 0;
@@ -1008,9 +1032,9 @@ function showPalette() {
   palItems = q ? [...all, ...skills].filter(([l, d]) => (l + ' ' + d).toLowerCase().includes(q)).slice(0, 14) : all.slice(0, 10);
   palIdx = 0;
   pal.innerHTML = (q ? '' : `<h4>Suggested${isLayerSel() ? ' for ' + esc(objOf(sel)?.name || '') : ''}</h4>`) +
-    (palItems.map(([l, d], i) => `<div class="mi${i ? '' : ' on'}" data-i="${i}">${esc(l)}<small>${esc(d)}</small></div>`).join('') || '<p class="hint">No match</p>');
+    (palItems.map(([l, d], i) => `<div class="mi${i ? '' : ' on'}" data-i="${i}">${miHtml(l, d)}</div>`).join('') || '<p class="hint">Nothing matches.</p>');
   const r = $('search').getBoundingClientRect();
-  Object.assign(pal.style, { display: 'block', left: r.left + 'px', top: r.bottom + 4 + 'px' });
+  Object.assign(pal.style, { display: 'block', left: Math.max(8, Math.min(r.left - 24, innerWidth - 368)) + 'px', top: r.bottom + 8 + 'px' });
 }
 async function runPal(i: number) {
   const it = palItems[i]; if (!it) return;
@@ -1051,19 +1075,26 @@ function exportHint() {
 }
 function notice(text: string) { const n = $('notice'); n.textContent = text; n.hidden = !text; }
 function renderLayers() {
-  const el = $('layers'); el.innerHTML = '<h3>Scene</h3>';
-  const row = (id: string | null, label: string, extra = '') => {
-    const r = mk('div', { className: 'row' + (sel === id ? ' on' : '') });
+  const el = $('layers'); el.innerHTML = '';
+  const head = (text: string, count?: number) => el.append(mk('h3', { innerHTML: esc(text) + (count ? `<span class="n">${count}</span>` : '') }));
+  const row = (id: string | null, ic: string, label: string, extra = '') => {
+    const r = mk('div', { className: 'row' + (sel === id ? ' on' : ''), tabIndex: 0 });
+    r.setAttribute('role', 'button'); if (sel === id) r.setAttribute('aria-current', 'true');
     r.dataset.id = id ?? '';
-    r.innerHTML = `<span>${label}</span>${extra}`;
-    r.onclick = (e: any) => (e.target.dataset.a ? layerAction(id!, e.target.dataset.a) : select(id));
+    r.innerHTML = `${ic}<span class="nm">${label}</span>${extra}`;
+    r.onclick = (e: any) => { const a = e.target.closest('[data-a]')?.dataset.a; return a ? layerAction(id!, a) : select(id); };
+    r.onkeydown = (e: KeyboardEvent) => { if (e.target === r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); select(id); } };
     el.append(r);
   };
-  row(null, '⚙ Project'); row('camera', '🎥 Camera'); row('music', '♫ Music cues');
-  el.insertAdjacentHTML('beforeend', '<h3>Layers</h3>');
-  if (!S.layers.length) el.insertAdjacentHTML('beforeend', '<p class="hint">Drop PNG, PSD or audio files anywhere, or click Import. Right-click for skills.</p>');
-  [...S.layers].reverse().forEach((l: any) => row(l.id, tags(l) + esc(l.name),
-    `<button data-a="vis" title="Show / hide">${l.hidden ? '○' : '●'}</button><button data-a="lock" title="Do not touch: locked for you and the AI. Clicks pass through it.">${l.lock ? '🔒' : '🔓'}</button><button data-a="up" title="Move up">▲</button><button data-a="down" title="Move down">▼</button><button data-a="del" title="Delete layer">✕</button>`));
+  head('Scene');
+  row(null, icon('settings-2', 14), 'Project'); row('camera', icon('video', 14), 'Camera'); row('music', icon('music', 14), 'Music cues');
+  head('Layers', S.layers.length);
+  if (!S.layers.length) el.insertAdjacentHTML('beforeend', `<div class="empty">${icon('layers', 20)}<p>No layers yet.</p><p>Drop a picture, a PSD or a sound anywhere, or use Import. Right-click the stage for every skill.</p></div>`);
+  const act = (a: string, name: string, ic: string, title: string, cls = '') => `<button type="button" data-a="${a}" class="${cls}" title="${esc(title)}" aria-label="${esc(name)}">${icon(ic, 14)}</button>`;
+  [...S.layers].reverse().forEach((l: any) => row(l.id, layerIcon(l), esc(l.name) + marks(l), `<span class="acts${l.hidden || l.lock ? ' keep' : ''}">`
+    + act('vis', l.hidden ? 'Show layer' : 'Hide layer', l.hidden ? 'eye-off' : 'eye', 'Show / hide', l.hidden ? 'set' : '')
+    + act('lock', l.lock ? 'Unlock layer' : 'Lock layer', l.lock ? 'lock' : 'lock-open', 'Do not touch: locked for you and the AI. Clicks pass through it.', l.lock ? 'set' : '')
+    + act('up', 'Move up', 'chevron-up', 'Move up') + act('down', 'Move down', 'chevron-down', 'Move down') + act('del', 'Delete layer', 'trash-2', 'Delete layer') + '</span>'));
 }
 async function layerAction(id: string, a: string) {
   const l = objOf(id), i = S.layers.indexOf(l); snapshot();
@@ -1075,13 +1106,20 @@ async function layerAction(id: string, a: string) {
 }
 function renderInspector() {
   const el = $('inspector'); el.innerHTML = '';
-  const h = (s: string) => el.append(mk('h3', { textContent: s }));
-  const hint = (s: string) => el.append(mk('p', { className: 'hint', textContent: s }));
-  const field = (label: string, inp: any, get: (i: any) => any, set: (v: any) => any) => {
+  // Assimilis V2: every heading opens a group; a field is a label on the left and one control on the right, with its
+  // unit beside it. A label written "Duration s" or "Wind px/s" gives the unit after the last space.
+  let grp: HTMLElement = el;
+  const h = (s: string) => { grp = mk('section', { className: 'grp' }); grp.append(mk('h3', { textContent: s })); el.append(grp); };
+  const hint = (s: string) => grp.append(mk('p', { className: 'hint', textContent: s }));
+  const UNIT_OF: Record<string, string> = { x: 'px', y: 'px', z: 'px', rot: '°', rotX: '°', rotY: '°' };
+  const split = (label: string): [string, string] => { const m = /^(.*?) (s|px|px\/s|deg\/s|°|0-1|chars\/s)$/.exec(label); return m ? [m[1], m[2].replace('deg', '°')] : [label, UNIT_OF[label] || '']; };
+  const field = (label: string, inp: any, get: (i: any) => any, set: (v: any) => any, unit = '') => {
     inp.onchange = async () => { snapshot(); await set(get(inp)); changed(); };
-    const f = mk('label', { className: 'f' }); f.append(label, inp); el.append(f);
+    const f = mk('label', { className: 'f' + (inp.type === 'checkbox' ? ' chk' : '') }), fc = mk('span', { className: 'fc' });
+    fc.append(inp); if (unit) fc.append(mk('i', { className: 'unit', textContent: unit }));
+    f.append(mk('span', { className: 'fl', textContent: label, title: label }), fc); grp.append(f);
   };
-  const num = (label: string, v: number, set: (v: number) => any, step = 1) => field(label, mk('input', { type: 'number', value: +(+v).toFixed(3), step }), (i) => +i.value, set);
+  const num = (label: string, v: number, set: (v: number) => any, step = 1) => { const [name, unit] = split(label); field(name, mk('input', { type: 'number', value: +(+v).toFixed(3), step }), (i) => +i.value, set, unit); };
   const check = (label: string, v: boolean, set: (v: boolean) => any) => field(label, mk('input', { type: 'checkbox', checked: !!v }), (i) => i.checked, set);
   const color = (label: string, v: string, set: (v: string) => any) => field(label, mk('input', { type: 'color', value: v }), (i) => i.value, set);
   const pick = (label: string, v: string, o: Record<string, string>, set: (v: string) => any) => {
@@ -1091,17 +1129,19 @@ function renderInspector() {
   const skill = (label: string, v: string | undefined, set: (v: any) => void) => {
     const ta = mk('textarea', { value: v || '', placeholder: 'Instructions for the AI…' });
     ta.onchange = () => { snapshot(); set(ta.value.trim() || undefined); changed(); };
-    const f = mk('label', { className: 'sk' }); f.append(label, ta); el.append(f);
+    const f = mk('label', { className: 'sk' }); f.append(mk('span', { className: 'fl', textContent: label }), ta); grp.append(f);
   };
-  const button = (label: string, fn: () => void) => { const b = mk('button', { textContent: label, className: 'wide' }); b.onclick = () => { snapshot(); fn(); changed(); }; el.append(b); };
+  const button = (label: string, fn: () => void, ic = '') => { const b = mk('button', { className: 'wide', type: 'button' }); b.innerHTML = (ic ? icon(ic, 14) : '') + `<span>${esc(label)}</span>`; b.onclick = () => { snapshot(); fn(); changed(); }; grp.append(b); };
   const soundList = (list: any[] | undefined, title: string) => {
     if (!list?.length) return;
     h(title);
     list.forEach((s, i) => {
-      const f = mk('div', { className: 'f snd2' }), vol = mk('input', { type: 'number', value: s.vol ?? 1, step: 0.05, title: 'Volume' }), del = mk('button', { textContent: '✕', title: 'Remove' });
+      const f = mk('div', { className: 'f snd2' }), vol = mk('input', { type: 'number', value: s.vol ?? 1, step: 0.05, title: 'Volume' }), del = mk('button', { type: 'button', className: 'icb sm', title: 'Remove', innerHTML: icon('x', 14) });
+      vol.setAttribute('aria-label', 'Volume'); del.setAttribute('aria-label', 'Remove sound');
       vol.onchange = () => { snapshot(); s.vol = +vol.value; changed(); };
       del.onclick = () => { snapshot(); list.splice(i, 1); changed(); };
-      f.append(mk('span', { textContent: `♪ ${String(s.src || s.sfx).split('/').pop()} @${s.t ?? 0}s`, title: s.src || s.sfx }), vol, del); el.append(f);
+      const name = mk('span', { className: 'fl', title: s.src || s.sfx }); name.innerHTML = icon('file-audio', 14) + `<span>${esc(String(s.src || s.sfx).split('/').pop() || '')} at ${esc(String(s.t ?? 0))}s</span>`;
+      f.append(name, vol, del); grp.append(f);
     });
   };
   const rebuild = (fn: () => void) => async (x: any) => { fn.call(null, x); await syncNodes(); };
@@ -1110,7 +1150,8 @@ function renderInspector() {
     num('Duration s', S.duration, (v) => (S.duration = Math.min(LIMITS.duration, Math.max(0.5, v))), 0.5);
     num('FPS', S.fps, (v) => { S.fps = Math.min(LIMITS.fps, Math.max(1, Math.round(v))); applyFormat(); });
     color('Background', S.background, (v) => (S.background = v));
-    skill('Project skill: the overall brief for the AI', S.skill, (v) => (S.skill = v));
+    h('For the AI');
+    skill('Project skill: the overall brief', S.skill, (v) => (S.skill = v));
     h('Sound mix');
     const mix = S.mix || {}, setMix = (k: string, v: number) => { S.mix = { ...mix, [k]: v === 1 ? undefined : v }; if (!Object.values(S.mix).some((x) => x !== undefined)) S.mix = undefined; };
     num('Environment', mix.env ?? 1, (v) => setMix('env', v), 0.05);
@@ -1119,10 +1160,10 @@ function renderInspector() {
     num('Effect sounds', mix.fx ?? 1, (v) => setMix('fx', v), 0.05);
     check('Auto effect sounds', S.autoSfx !== false, (v) => (S.autoSfx = v ? undefined : false));
     soundList(S.sounds, 'Environment sounds');
-    const sv = mk('button', { textContent: 'Save sounds as WAV files', className: 'wide' }); sv.onclick = saveSounds; el.append(sv);
-    hint('Drop music or audio files to add environment sound. Right-click a layer to add layer sounds. Click ♫ Music cues to score the video.');
+    const sv = mk('button', { className: 'wide', type: 'button' }); sv.innerHTML = icon('download', 14) + '<span>Save sounds as WAV files</span>'; sv.onclick = saveSounds; grp.append(sv);
+    hint('Drop music or audio files to add environment sound. Right-click a layer to add layer sounds. Open Music cues to score the video.');
     const open = (S.ai || []).filter((a: any) => a.status !== 'done');
-    if (S.ai?.length) { h(`AI requests (${open.length} open)`); for (const a of S.ai) hint(`${a.status === 'done' ? '✓' : '•'} ${a.id}: ${a.ask}${a.note ? ' → ' + a.note : ''}`); }
+    if (S.ai?.length) { h(`AI requests (${open.length} open)`); for (const a of S.ai) hint(`${a.status === 'done' ? 'Done' : 'Open'} · ${a.id}: ${a.ask}${a.note ? ' (' + a.note + ')' : ''}`); }
     return;
   }
   if (sel === 'music') {
@@ -1134,7 +1175,7 @@ function renderInspector() {
       pick('Key (minor)', S.music.root || 'E', opts(['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']), (x) => (S.music.root = x));
       num('Volume', S.music.vol ?? 0.8, (x) => (S.music.vol = x), 0.05);
     }
-    button('+ Cue at playhead', () => { const q = { t: +t.toFixed(3), kind: 'drop' }; (S.cues ||= []).push(q); sortKeys({ keys: S.cues }); selKey = S.cues.indexOf(q); });
+    button('Cue at playhead', () => { const q = { t: +t.toFixed(3), kind: 'drop' }; (S.cues ||= []).push(q); sortKeys({ keys: S.cues }); selKey = S.cues.indexOf(q); }, 'plus');
     const q = selKey !== null ? S.cues?.[selKey] : null;
     if (q) {
       h(`Cue at ${q.t}s`);
@@ -1142,17 +1183,17 @@ function renderInspector() {
       pick('Section', q.kind || 'calm', opts(CUE_KINDS), (x) => (q.kind = x));
       hint(skillDesc('cue:' + (q.kind || 'calm')));
       skill('Cue skill: what the music should do here', q.skill, (x) => (q.skill = x));
-      button('Delete cue', () => { S.cues.splice(selKey!, 1); selKey = null; });
+      button('Delete cue', () => { S.cues.splice(selKey!, 1); selKey = null; }, 'trash-2');
     }
     return;
   }
   if (sel === 'notes') {
     h('Skills on the timeline');
     hint('A skill note says what should happen between its start and end. The AI reads them in order in summary.md; wire it to the layers it is about.');
-    button('+ Skill note at playhead', addNote);
+    button('Skill note at playhead', addNote, 'plus');
     const q = selKey !== null ? S.notes?.[selKey] : null;
     if (q) {
-      h(`Skill ${q.t}s → ${+(q.t + (q.dur || 1)).toFixed(2)}s`);
+      h(`Skill note, ${q.t}s to ${+(q.t + (q.dur || 1)).toFixed(2)}s`);
       num('Start s', q.t, (x) => { q.t = Math.max(0, x); sortKeys({ keys: S.notes }); selKey = S.notes.indexOf(q); }, 0.05);
       num('Lasts s', q.dur || 1, (x) => (q.dur = Math.max(0.1, x)), 0.1);
       skill('Skill: what should happen', q.skill, (x) => (q.skill = x));
@@ -1163,15 +1204,15 @@ function renderInspector() {
         b.onclick = () => { snapshot(); const L = new Set(q.layers || []); L.has(l.id) ? L.delete(l.id) : L.add(l.id); q.layers = L.size ? [...L] : undefined; changed(); };
         box.append(b);
       }
-      el.append(box);
-      button('Delete skill note', () => { S.notes.splice(selKey!, 1); selKey = null; });
+      grp.append(box);
+      button('Delete skill note', () => { S.notes.splice(selKey!, 1); selKey = null; }, 'trash-2');
     }
     return;
   }
   if (sel?.startsWith('fx:')) { // an effect node: what it does and every keyframe it is wired to
     const e = S.effects?.find((q: any) => q.id === sel!.slice(3)); if (!e) return;
     h('Effect node');
-    hint('Click it on the ✦ Effects row to arm it (it glows), then click keyframes to wire or unwire them. Drag the end of a coloured bar to set how long it lasts.');
+    hint('Click it on the Effects row to arm it (it gets an outline), then click keyframes to wire or unwire them. Drag the end of a coloured bar to set how long it lasts.');
     field('Name', mk('input', { value: e.name || '' , placeholder: e.id }), (i) => i.value.trim(), (x) => (e.name = x || undefined));
     pick('Effect', e.kind, opts(FX_KINDS), (x) => (e.kind = x));
     num('Amount', e.amount ?? 1, (x) => (e.amount = x), 0.1);
@@ -1190,7 +1231,7 @@ function renderInspector() {
   const isCam = sel === 'camera', props = propsOf(sel), v = stateAt(o, props, t);
   if (isCam) {
     h('Camera');
-    hint('Drag a box on the stage to frame a shot at the playhead. Pink = camera now, blue = saved shots.');
+    hint('Drag a box on the stage to frame a shot at the playhead. Blue = camera now, grey = saved shots.');
     num('Move takes s', camMove, (x) => (camMove = Math.max(0, x)), 0.1);
     pick('Follow layer', S.camera.follow?.layer || '', { '': 'none', ...Object.fromEntries(S.layers.map((q: any) => [q.id, q.name])) }, (x) => (S.camera.follow = x ? { layer: x, lag: S.camera.follow?.lag ?? 0.25 } : undefined));
     hint('rotX and rotY turn the camera in 3D: layers with depth (z) get real parallax.');
@@ -1198,8 +1239,9 @@ function renderInspector() {
     h(({ text: 'Text layer', rect: 'Block layer', shape: 'Shape layer', group: 'Group', lightning: 'Lightning', liquid: 'Liquid shapes' } as any)[o.type] || 'Layer');
     field('Name', mk('input', { value: o.name }), (i) => i.value, (x) => (o.name = x));
   }
+  h(isCam ? 'Framing' : 'Transform');
   for (const p of props) num(p, v[p], (x) => setProps(o, { [p]: x }), ['scale', 'opacity', 'zoom'].includes(p) ? 0.05 : 1);
-  button('◆ Key at playhead (K)', () => setProps(o, stateAt(o, props, t), true));
+  button('Key at playhead (K)', () => setProps(o, stateAt(o, props, t), true), 'diamond-plus');
   const k = selKey !== null ? o.keys[selKey] : null;
   if (k) {
     h(isCam ? `Shot at ${k.t}s` : `Keyframe at ${k.t}s`);
@@ -1211,16 +1253,16 @@ function renderInspector() {
       b.onclick = () => { snapshot(); if (k[p] !== undefined) delete k[p]; else k[p] = +stateAt(o, props, k.t)[p].toFixed(3); changed(); };
       chips.append(b);
     }
-    el.append(chips);
+    grp.append(chips);
     pick(isCam ? 'Move style' : 'Ease into it', k.ease || 'inOut', EASE_LABEL, (x) => (k.ease = x === 'inOut' ? undefined : x));
     pick('Move effect', k.move || '', { '': 'none', ...opts(MOVES) }, (x) => (k.move = x || undefined));
     pick(isCam ? 'Transition' : 'Hit effect', k.fx || '', { '': 'none', ...opts(FX_HITS) }, (x) => (k.fx = x || undefined));
     pick('Sound', k.sfx || '', { '': 'none', ...opts(SFX) }, (x) => (k.sfx = x || undefined));
-    for (const u of k.use || []) num(`✦ ${u.node} lasts s`, u.dur ?? 0.4, (x) => (u.dur = Math.max(0.05, x)), 0.05);
+    for (const u of k.use || []) num(`${u.node} lasts s`, u.dur ?? 0.4, (x) => (u.dur = Math.max(0.05, x)), 0.05);
     skill(isCam ? 'Shot skill: what the camera should feel like here' : 'Keyframe skill: what happens at this moment', k.skill, (x) => (k.skill = x));
-    button('Delete keyframe', () => { o.keys.splice(selKey!, 1); selKey = null; });
-  } else if (o.keys.length) hint('Click a ◆ (or the line before it) in the timeline to edit that keyframe.');
-  if (isCam) return skill('Camera skill', o.skill, (x) => (o.skill = x));
+    button('Delete keyframe', () => { o.keys.splice(selKey!, 1); selKey = null; }, 'trash-2');
+  } else if (o.keys.length) hint('Click a keyframe (or the line before it) in the timeline to edit it.');
+  if (isCam) { h('For the AI'); return skill('Camera skill', o.skill, (x) => (o.skill = x)); }
   const others = { '': 'none', ...Object.fromEntries(S.layers.filter((q: any) => q.id !== o.id).map((q: any) => [q.id, q.name])) };
   h('Links');
   pick('Parent', o.parent || '', others, rebuild((x: string) => (o.parent = x || undefined)));
@@ -1228,7 +1270,7 @@ function renderInspector() {
   if (o.parent) hint('x, y are relative to the parent.');
   if (o.mask) check('Invert mask', o.maskInvert, rebuild((x: boolean) => (o.maskInvert = x || undefined)));
   check('Background (/bg)', o.bg, (x) => (o.bg = x || undefined));
-  for (const k of o.link || []) hint(`🔗 ${k.to || k.prop} ← ${k.from}.${k.prop}${k.delay ? ` after ${k.delay}s` : ''}${k.mode === 'add' ? ' (follows its movement)' : ''}`);
+  for (const k of o.link || []) hint(`Linked: ${k.to || k.prop} from ${k.from}.${k.prop}${k.delay ? ` after ${k.delay}s` : ''}${k.mode === 'add' ? ' (follows its movement)' : ''}`);
   if (o.link) button('Remove links', () => (o.link = undefined));
   const tr = trig.of.get(o.id);
   if (tr) hint(`Reacts to ${tr.by}: ${tr.do}${trig.at.has(o.id) ? ` at ${trig.at.get(o.id)}s` : ' (not reached yet)'}`);
@@ -1239,7 +1281,7 @@ function renderInspector() {
     pick('Motion graph', o.path.ease || 'linear', EASE_LABEL, (x) => (o.path.ease = x));
     pick('Repeat', o.path.repeat || '', { '': 'once', loop: 'loop', bounce: 'bounce (ping pong)' }, (x) => (o.path.repeat = x || undefined));
     check('Turn along path', o.path.orient, (x) => (o.path.orient = x || undefined));
-    if (o.react) { num('React radius', o.react.radius || 200, (x) => (o.react.radius = x), 10); hint(`Items: ${o.react.items.join(', ')} → ${o.react.do}`); }
+    if (o.react) { num('React radius', o.react.radius || 200, (x) => (o.react.radius = x), 10); hint(`Items: ${o.react.items.join(', ')}: ${o.react.do}`); }
     button('Remove path', () => (o.path = undefined));
   }
   if (o.rig) {
@@ -1249,7 +1291,7 @@ function renderInspector() {
     for (let b = 0; b < nb; b++) num(b ? `Bend ${b}` : 'Anchor bend', bends[b] || 0, (x) => { const arr = Array.from({ length: nb }, (_, j) => bends[j] || 0); arr[b] = x; setProps(o, { bend: arr }, true); }, 5);
     button('Remove bones', async () => { o.rig = undefined; o.keys.forEach((k: any) => delete k.bend); await syncNodes(); });
   }
-  if (o.warp) hint('Drag the blue pins on the stage to stretch the image. Each drag keys the pins at the playhead.');
+  if (o.warp) hint('Drag the grey pins on the stage to stretch the image. Each drag keys the pins at the playhead.');
   if (o.key) {
     h('Smart mask');
     color('Key colour', o.key.color, (x) => (o.key.color = x));
@@ -1275,7 +1317,7 @@ function renderInspector() {
     h('Text');
     const ta = mk('textarea', { value: o.text || '' });
     ta.onchange = async () => { snapshot(); o.text = ta.value; await syncNodes(); changed(); };
-    const f = mk('label', { className: 'sk' }); f.append('Words ({n} = counter)', ta); el.append(f);
+    const f = mk('label', { className: 'sk' }); f.append('Words ({n} = counter)', ta); grp.append(f);
     field('Font', mk('input', { value: o.font || '', placeholder: 'Bangers' }), (i) => i.value.trim(), rebuild((x: string) => (o.font = x || undefined)));
     num('Size', o.size || 64, rebuild((x: number) => (o.size = x)), 2);
     color('Colour', o.color || (o.bubble === false ? '#ffffff' : '#121212'), rebuild((x: string) => (o.color = x)));
@@ -1314,13 +1356,20 @@ function renderInspector() {
     if (o.keys.some((k: any) => k.reveal !== undefined)) pick('Fade style', fx.fade || 'halftone', opts(['halftone', 'noise', 'glitch']), (x) => fxSet('fade', x));
   }
   soundList(o.sounds, 'Layer sounds');
+  h('For the AI');
   skill('Layer skill', o.skill, (x) => (o.skill = x));
   hint('Right-click the stage or a layer for every skill: flips, groups, styles, hits, sounds, Ask AI.');
 }
 
 // ---------- timeline ----------
-const tlW = () => $('timeline').clientWidth - LBL - 16;
+// Assimilis V2: the timeline can be zoomed (tlZoom 1 = the whole scene fits); it scrolls sideways under track headers
+// that stay put.
+let tlZoom = 1;
+const tlW = () => Math.max(120, ($('timeline').clientWidth - LBL - 16) * tlZoom);
 const tX = (tt: number) => LBL + (tt / S.duration) * tlW();
+const clock = (x: number) => (x >= 60 ? `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}` : `${+x.toFixed(2)}s`);
+// Labelled ticks about every 72 px or more, with unlabelled ticks between them.
+const TICKS: [number, number][] = [[0.1, 0.05], [0.2, 0.1], [0.5, 0.1], [1, 0.25], [2, 0.5], [5, 1], [10, 2], [15, 5], [30, 10], [60, 15], [120, 30], [300, 60], [600, 120]];
 // Two keys are connected (they morph) when they share a property and the second is not a cut.
 const linked = (a: any, b: any, props: string[]) => b.ease !== 'hold' && props.some((p) => a[p] !== undefined && b[p] !== undefined);
 // Everything linked to a layer: parent and children, masks, link chains, ping-pong reactions.
@@ -1335,34 +1384,38 @@ function related(id: string) {
   return out;
 }
 function renderTimeline() {
-  const step = S.duration > 300 ? 60 : S.duration > 120 ? 30 : S.duration > 60 ? 10 : S.duration > 30 ? 5 : S.duration > 12 ? 2 : 1;
-  let html = `<div class="ruler"><button id="clean" class="${cleanTL ? 'on' : ''}" title="Clean timeline: only the selected layer and what is linked to it (nothing selected: only layers that animate)">⛓ ${cleanTL ? 'linked' : 'all'}</button>`;
-  for (let s = 0; s <= S.duration + 1e-9; s += step) html += `<span class="tick" style="left:${tX(s)}px">${s}s</span>`;
-  html += '</div><div class="trow env" data-id="env"><span class="tl" data-id="env">♪ Environment</span>';
+  const W = LBL + tlW() + 16, wide = `style="width:${W}px"`, perS = tlW() / S.duration;
+  const [step, minor] = TICKS.find(([big]) => big * perS >= 72) || TICKS[TICKS.length - 1];
+  const head = (id: string, ic: string, name: string, extra = '') => `<span class="tl" data-id="${esc(id)}">${ic}<span class="nm">${name}</span>${extra}</span>`;
+  const add = (id: string, title: string) => `<button type="button" id="${id}" class="icb sm" title="${title}" aria-label="${title}">${icon('plus', 12)}</button>`;
+  let html = `<div class="ruler" ${wide}><span class="rh">Tracks</span>`;
+  if (S.duration / minor <= 1200) for (let x = 0; x <= S.duration + 1e-9; x += minor) html += `<i class="tk" style="left:${tX(x)}px"></i>`;
+  for (let x = 0; x <= S.duration + 1e-9; x += step) html += `<span class="tick" style="left:${tX(x)}px">${clock(x)}</span>`;
+  html += `</div><div class="trow env" data-id="env" ${wide}>${head('env', icon('volume-2', 14), 'Environment')}`;
   for (const s of S.sounds || []) {
     const t0 = s.t || 0, t1 = Math.min(S.duration, t0 + (s.dur ?? S.duration - t0));
     html += `<b class="snd" style="left:${tX(t0)}px;width:${Math.max(6, tX(t1) - tX(t0))}px" title="${esc(s.src || s.sfx)}">${esc(String(s.src || s.sfx).split('/').pop())}</b>`;
   }
-  html += `</div><div class="trow env${sel === 'music' ? ' on' : ''}" data-id="music"><span class="tl" data-id="music">♫ Music cues${S.music ? ' (gen)' : ''}</span>${(S.cues || [])
+  html += `</div><div class="trow env${sel === 'music' ? ' on' : ''}" data-id="music" ${wide}>${head('music', icon('music', 14), 'Music cues' + (S.music ? '<i class="mk tx" title="The music is generated from the cues">gen</i>' : ''))}${(S.cues || [])
     .map((q: any, i: number) => `<i class="kf cue${sel === 'music' && selKey === i ? ' on' : ''}" data-id="music" data-k="${i}" style="left:${tX(q.t)}px" title="${esc(String(q.t))}s ${esc(q.kind || '')}${q.skill ? ' · ' + esc(q.skill) : ''}"></i><u class="cuelbl" style="left:${tX(q.t)}px">${esc(q.kind || '')}</u>`)
     .join('')}</div>`;
-  // ✦ Effects: each effect node sits at the first keyframe it is wired to
+  // Effects: each effect node sits at the first keyframe it is wired to
   const firstUse = (fid: string) => Math.min(...[S.camera, ...S.layers].flatMap((o: any) => o.keys.filter((k: any) => k.use?.some((u: any) => u.node === fid)).map((k: any) => k.t)));
   let lastX = -1e9; // nodes that start at the same moment are spaced apart; their wires still find their keys
   const placed = (S.effects || []).map((e: any, i: number) => { const ft = firstUse(e.id); return { e, x: isFinite(ft) ? tX(ft) : LBL + 50 + i * 90 }; })
     .sort((a: any, b: any) => a.x - b.x).map((p: any) => { p.x = Math.max(p.x, lastX + 96); lastX = p.x; return p; });
-  html += `<div class="trow env${sel?.startsWith('fx:') ? ' on' : ''}" data-id="effects"><span class="tl" data-id="effects">✦ Effects <button id="addFx" title="New effect node">+</button></span>${placed
+  html += `<div class="trow env${sel?.startsWith('fx:') ? ' on' : ''}" data-id="effects" ${wide}>${head('effects', icon('sparkles', 14), 'Effects', add('addFx', 'New effect node'))}${placed
     .map(({ e, x }: any) => `<i class="fxnode${armed === e.id ? ' on' : ''}" data-fx="${esc(e.id)}" style="left:${x}px;background:${FX_COLOR[e.kind] || '#fff'}" title="${esc(e.kind)}: click to wire it to keyframes">${esc(e.name || e.id)}</i>`)
     .join('')}</div>`;
-  // ✎ Skills: notes that say what should happen between their start and end, wired to the layers they are about
-  html += `<div class="trow env${sel === 'notes' ? ' on' : ''}" data-id="notes"><span class="tl" data-id="notes">✎ Skills <button id="addNote" title="Skill note at the playhead">+</button></span>${(S.notes || [])
+  // Skills: notes that say what should happen between their start and end, wired to the layers they are about
+  html += `<div class="trow env${sel === 'notes' ? ' on' : ''}" data-id="notes" ${wide}>${head('notes', icon('notebook-pen', 14), 'Skills', add('addNote', 'Skill note at the playhead'))}${(S.notes || [])
     .map((q: any, i: number) => `<b class="notebar" data-k="${i}" style="left:${tX(q.t)}px;width:${Math.max(8, tX(q.t + (q.dur || 1)) - tX(q.t))}px" title="${esc(q.skill || '')}"><span>${esc(q.skill || '')}</span><i class="noteend"></i></b><i class="kf skillk${sel === 'notes' && selKey === i ? ' on' : ''}" data-id="notes" data-k="${i}" style="left:${tX(q.t)}px"></i>`)
     .join('')}</div>`;
   const rel = !cleanTL ? null : isLayerSel() ? related(sel!)
     : new Set(S.layers.filter((l: any) => l.keys.length || l.sounds?.length || l.link || l.path || l.react || l.motion || trig.of.has(l.id)).map((l: any) => l.id));
-  const rows = [['camera', '🎥 Camera', S.camera], ...[...S.layers].reverse().map((l: any) => [l.id, tags(l) + l.name, l])]
+  const rows = [['camera', icon('video', 14), 'Camera', S.camera], ...[...S.layers].reverse().map((l: any) => [l.id, layerIcon(l), esc(l.name) + marks(l), l])]
     .filter(([id]: any) => !rel || rel.has(id) || (id === 'camera' && (!isLayerSel() || rel.has(S.camera.follow?.layer))));
-  for (const [id, name, o] of rows as any) {
+  for (const [id, ic, name, o] of rows as any) {
     const props = id === 'camera' ? CAM_PROPS : LAYER_PROPS, solo = o.keys.map(() => true);
     let links = '';
     for (let i = 1; i < o.keys.length; i++) {
@@ -1371,17 +1424,23 @@ function renderTimeline() {
       solo[i - 1] = solo[i] = false;
       links += `<b class="link${b.move ? ' fx' : ''}" data-id="${esc(id)}" data-k="${i}" style="left:${tX(a.t)}px;width:${tX(b.t) - tX(a.t)}px" title="${b.move ? 'move effect: ' + esc(b.move) : 'morph'} (click to edit)"></b>`;
     }
-    const notes = [...(o.sounds || []), ...o.keys.filter((k: any) => k.sfx)].map((s: any) => `<u class="note" style="left:${tX(s.t || 0)}px" title="${esc(s.src || s.sfx)}">♪</u>`).join('') +
-      (trig.at.has(id) ? `<u class="note react" style="left:${tX(trig.at.get(id)!)}px" title="reacts here">✦</u>` : '');
-    html += `<div class="trow${sel === id ? ' on' : ''}" data-id="${esc(id)}"><span class="tl" data-id="${esc(id)}">${esc(name)}</span>${links}${o.keys
+    const notes = [...(o.sounds || []), ...o.keys.filter((k: any) => k.sfx)].map((s: any) => `<u class="note" style="left:${tX(s.t || 0)}px" title="${esc(s.src || s.sfx)}">${icon('music', 10)}</u>`).join('') +
+      (trig.at.has(id) ? `<u class="note react" style="left:${tX(trig.at.get(id)!)}px" title="reacts here">${icon('zap', 10)}</u>` : '');
+    html += `<div class="trow${sel === id ? ' on' : ''}${o.hidden ? ' off' : ''}" data-id="${esc(id)}" ${wide}>${head(id, ic, name)}${links}${o.keys
       .map((k: any, i: number) => `<i class="kf${solo[i] ? ' solo' : ''}${k.skill ? ' note' : ''}${k.fx ? ' hit' : ''}${sel === id && selKey === i ? ' on' : ''}" data-id="${esc(id)}" data-k="${i}" data-use="${(k.use || []).map((u: any) => esc(u.node)).join(' ')}" style="left:${tX(k.t)}px" title="${esc(String(k.t))}s${k.fx ? ' · ' + esc(k.fx) : ''}${k.skill ? ' · ' + esc(k.skill) : ''}"></i>` +
         (k.use || []).map((u: any, j: number) => { // how long each wired effect lasts; drag the end to change it
           const e = S.effects?.find((q: any) => q.id === u.node), d = u.dur ?? e?.dur ?? 0.4;
-          return `<b class="fxbar" data-id="${esc(id)}" data-k="${i}" data-u="${j}" style="left:${tX(k.t)}px;width:${tX(k.t + d) - tX(k.t)}px;top:${18 + j * 4}px;--c:${FX_COLOR[e?.kind] || '#fff'}" title="${esc(u.node)}: ${esc(String(d))}s"><i class="fxend"></i></b>`;
+          return `<b class="fxbar" data-id="${esc(id)}" data-k="${i}" data-u="${j}" style="left:${tX(k.t)}px;width:${tX(k.t + d) - tX(k.t)}px;top:${20 + j * 4}px;--c:${FX_COLOR[e?.kind] || '#fff'}" title="${esc(u.node)}: ${esc(String(d))}s"><i class="fxend"></i></b>`;
         }).join(''))
       .join('')}${notes}</div>`;
   }
-  $('timeline').innerHTML = html + `<div id="ph" style="left:${tX(t)}px"></div>`;
+  const tl = $('timeline'), left = tl.scrollLeft;
+  tl.innerHTML = html + `<div id="ph" style="left:${tX(t)}px"></div>`;
+  tl.scrollLeft = left;
+  $('ph').style.height = tl.scrollHeight + 'px';
+  $('dur').textContent = ' / ' + clock(S.duration);
+  $('tlZoomPct').textContent = tlZoom === 1 ? 'Fit' : Math.round(tlZoom * 100) + '%';
+  const c = $('clean'); c.classList.toggle('on', cleanTL); c.setAttribute('aria-pressed', String(cleanTL));
   drawWeb();
 }
 // The web: a curved wire from each effect node to every keyframe that uses it.
@@ -1399,11 +1458,14 @@ function drawWeb() {
   (S.notes || []).forEach((q: any, i: number) => { // dashed wires: a skill note to the layers it is about
     const m = tl.querySelector(`.kf[data-id="notes"][data-k="${i}"]`); if (!m || !q.layers) return;
     const [mx, my] = pos(m);
-    for (const id of q.layers) { const row = tl.querySelector(`.trow[data-id="${CSS.escape(id)}"]`) as HTMLElement; if (row) { const ry = row.offsetTop + row.offsetHeight / 2; paths += `<path class="dash" d="M${mx},${my} C${mx + 30},${my} ${mx + 30},${ry} ${mx},${ry}" stroke="#7cf29a"/>`; } }
+    for (const id of q.layers) { const row = tl.querySelector(`.trow[data-id="${CSS.escape(id)}"]`) as HTMLElement; if (row) { const ry = row.offsetTop + row.offsetHeight / 2; paths += `<path class="dash" d="M${mx},${my} C${mx + 30},${my} ${mx + 30},${ry} ${mx},${ry}" stroke="#72b98f"/>`; } }
   });
   if (paths) tl.insertAdjacentHTML('beforeend', `<svg class="web" width="${tl.scrollWidth}" height="${tl.scrollHeight}">${paths}</svg>`);
 }
-function updPH() { const ph = $('ph'); if (ph) ph.style.left = tX(t) + 'px'; $('time').textContent = t.toFixed(2) + 's'; }
+function updPH() {
+  const ph = $('ph'), x = tX(t); if (ph) ph.style.left = x + 'px'; $('time').textContent = t.toFixed(2) + 's';
+  if (playing && tlZoom > 1) { const tl = $('timeline'); if (x < tl.scrollLeft + LBL || x > tl.scrollLeft + tl.clientWidth - 24) tl.scrollLeft = Math.max(0, x - LBL - 24); } // keep the playhead in sight
+}
 function seek(tt: number) { t = Math.max(0, Math.min(S.duration, tt)); draw(); updPH(); if (!playing) renderInspector(); }
 function follow(move: (e: PointerEvent) => void, up?: () => void) {
   const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); up?.(); };
@@ -1411,10 +1473,12 @@ function follow(move: (e: PointerEvent) => void, up?: () => void) {
 }
 $('timeline').addEventListener('pointerdown', (e: any) => {
   if (e.button !== 0) return;
-  const r = $('timeline').getBoundingClientRect();
-  const tOf = (cx: number) => Math.max(0, Math.min(S.duration, Math.round((((cx - r.left - LBL) / tlW()) * S.duration) * S.fps) / S.fps));
-  const tg = e.target as HTMLElement, id = tg.dataset.id;
-  if (tg.id === 'clean') { cleanTL = !cleanTL; return renderTimeline(); }
+  const tl = $('timeline'), r = tl.getBoundingClientRect();
+  if (e.clientX - r.left > tl.clientWidth || e.clientY - r.top > tl.clientHeight) return; // a scrollbar, not the timeline
+  const tOf = (cx: number) => Math.max(0, Math.min(S.duration, Math.round((((cx - r.left + tl.scrollLeft - LBL) / tlW()) * S.duration) * S.fps) / S.fps));
+  // What was pressed: a button in a track header, the end of a bar, a keyframe or bar, a track header, else the row.
+  const raw = e.target as HTMLElement;
+  const tg = (raw.closest('#addFx, #addNote') || raw.closest('.noteend, .fxend') || raw.closest('.kf, .fxnode, .link, .notebar, .tl') || raw.closest('.trow') || raw) as HTMLElement, id = tg.dataset.id;
   if (tg.id === 'addFx') { snapshot(); addEffectNode(); return changed(); }
   if (tg.id === 'addNote') { snapshot(); addNote(); return changed(); }
   if (tg.classList.contains('noteend')) { // drag the end of a skill note: how long it covers
@@ -1459,7 +1523,7 @@ function loop(now: number) {
   draw(); updPH(); requestAnimationFrame(loop);
 }
 async function togglePlay() {
-  playing = !playing; $('play').textContent = playing ? '❚❚' : '▶';
+  playing = !playing; setPlay();
   if (playing) {
     try { await startAudio(S, proj, t); } catch (e: any) { status('Sound error: ' + e.message); }
     last = performance.now(); requestAnimationFrame(loop);
@@ -1637,6 +1701,22 @@ $('export').onclick = () => { const no = exportRefusal(); if (no) return notice(
 $('notice').onclick = () => notice('');
 $('proof').onclick = () => proofSheet();
 $('addText').onclick = () => operation('add text',async()=>{snapshot();await addText();assertAlive();changed();await life.flush();}).catch(showError);
+$('importBtn').onclick = () => $('file').click();
+$('zoomIn').onclick = () => zoomTo(disp * 1.25);
+$('zoomOut').onclick = () => zoomTo(disp / 1.25);
+$('zoomPct').onclick = () => zoomTo(1);
+$('zoomFit').onclick = () => fit();
+$('clean').onclick = () => { cleanTL = !cleanTL; renderTimeline(); };
+const zoomTimeline = (z: number) => { tlZoom = Math.min(24, Math.max(1, z)); if (tlZoom < 1.05) tlZoom = 1; renderTimeline(); const tl = $('timeline'); tl.scrollLeft = Math.max(0, tX(t) - tl.clientWidth / 2); };
+$('tlZoomIn').onclick = () => zoomTimeline(tlZoom * 1.5);
+$('tlZoomOut').onclick = () => zoomTimeline(tlZoom / 1.5);
+$('tlZoomPct').onclick = () => zoomTimeline(1);
+$('timeline').addEventListener('wheel', (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomTimeline(tlZoom * Math.exp(-e.deltaY * 0.004)); }, { passive: false });
+// The toolbar's two menus: one open at a time; a click elsewhere or Escape closes them.
+const menus = [...document.querySelectorAll('details.menu')] as HTMLDetailsElement[];
+for (const m of menus) m.addEventListener('toggle', () => { if (m.open) for (const o of menus) if (o !== m) o.open = false; });
+addEventListener('pointerdown', (e) => { for (const m of menus) if (m.open && !m.contains(e.target as Node)) m.open = false; }, true);
+$('proof').addEventListener('click', () => { for (const m of menus) m.open = false; });
 $('aiSel').onclick = () => setBoxMode(boxMode === 'ai' ? null : 'ai');
 $('varSel').onclick = () => setBoxMode(boxMode === 'var' ? null : 'var');
 $('descSel').onclick = () => setBoxMode(boxMode === 'desc' ? null : 'desc');
@@ -1650,9 +1730,10 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return $('search').focus(); }
   if ((e.target as HTMLElement).matches('input, textarea, select')) return;
   if (e.key === '/') { e.preventDefault(); return $('search').focus(); }
-  const o = objOf(sel);
+  const o = objOf(sel), onControl = !!(e.target as HTMLElement).closest?.('button, summary, a, [role="button"]');
   if (e.key === 'Enter' && pen) { e.preventDefault(); commitPen(); }
-  else if (e.key === 'Escape') { closeMenu(); setBoxMode(null); pendingRects = []; pen = null; armed = null; vars.style.display = 'none'; renderUI(); }
+  else if (onControl && (e.code === 'Space' || e.key === 'Enter')) return; // the control acts on it
+  else if (e.key === 'Escape') { for (const m of menus) m.open = false; closeMenu(); setBoxMode(null); pendingRects = []; pen = null; armed = null; vars.style.display = 'none'; renderUI(); }
   else if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   else if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey) fit(); // free canvas: back to the whole frame

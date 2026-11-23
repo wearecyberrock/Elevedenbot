@@ -39,6 +39,7 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 |---|---|---|---|
 | Hologram media panels, `hud_display` Hermes plugin, STOP/approvals, ElevenLabs, GPU worker | `wearecyberrock/jarvis_ai` | MIT | copied (`server/static/assimilis-holo.*`, `server/hermes-plugins/hud_display`, `server/gpu-worker`) |
 | Roamies (full) | `wearecyberrock/clean-r-2` | MIT | copied (`roamies/`) |
+| Carmic's icons (47 line icons, as SVG paths) | `lucide-icons/lucide`, npm `lucide-static` v1.78.0 | ISC (some icons derived from Feather, MIT) | copied (`components/carmic/build/src/icons.ts`; licence beside it in `icons-lucide-LICENSE.txt`, and next to the built editor) |
 
 ## Deliberately left in V1
 

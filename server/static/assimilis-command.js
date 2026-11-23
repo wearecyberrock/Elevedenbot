@@ -111,7 +111,7 @@
         + (a.stage ? `**${a.label} comes in stage ${a.stage}** of Assimilis V2.` : `Its dashboard did not answer at \`${a.url}\`. Is it running?`) });
       return;
     }
-    const p = window.AssimilisHolo.summon({ media: 'iframe', src: url, title: a.label + ' // dashboard' });
+    const p = window.AssimilisHolo.summon({ media: 'iframe', src: url, title: a.tool ? a.label : a.label + ' // dashboard' });
     if (p) p.classList.add('full');
   }
   async function openVault(path) {

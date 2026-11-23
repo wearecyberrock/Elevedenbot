@@ -37,6 +37,8 @@ mkdir -p "$(dirname "$OUT")"
 cp -R "$DIST" "$OUT.new"
 cp "$HERE/PROPRIETARY-NOTICE.txt" "$OUT.new/PROPRIETARY-NOTICE.txt"
 cp -R "$HERE/THIRD_PARTY_NOTICES" "$OUT.new/THIRD_PARTY_NOTICES"
+# The editor's icons are Lucide's (ISC): their licence goes beside the others in the built folder.
+cp "$SRC/src/icons-lucide-LICENSE.txt" "$OUT.new/THIRD_PARTY_NOTICES/lucide-static__LICENSE"
 # A list of what was built (file hashes), beside the build: handy for comparing two machines. Skipped without a hash tool.
 if command -v shasum >/dev/null 2>&1; then HASH="shasum -a 256"; elif command -v sha256sum >/dev/null 2>&1; then HASH="sha256sum"; else HASH=""; fi
 if [[ -n "$HASH" ]]; then ( cd "$OUT.new" && find . -type f ! -name BUILD-SHA256.txt | LC_ALL=C sort | while IFS= read -r f; do $HASH "$f"; done > BUILD-SHA256.txt ); fi
