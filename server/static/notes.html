@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <script>
+    (function(){
+      var p = location.pathname;
+      var base = location.origin + (p.includes('/static/') ? p.slice(0, p.indexOf('/static/') + 8) : (p.startsWith('/assimilis') ? '/assimilis/static/' : '/static/'));
+      if (!base.endsWith('/')) base += '/';
+      document.write('<base href="' + base + '">');
+    })();
+  </script>
+  <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.50.29">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.50.29">
+  <link rel="manifest" href="manifest.json?v=install-v4" crossorigin="use-credentials">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Assimilis World">
+  <link rel="apple-touch-icon" sizes="512x512" href="assimilis-app-512.png">
+  <link rel="stylesheet" href="vendor/katex/0.16.22/katex.min.css">
+  <link rel="stylesheet" href="brand/assimilis-controls.css?v=0.50.29">
+  <!-- Deferred: it no longer holds up the first paint. The World boots on DOMContentLoaded, after it has run. -->
+  <script defer src="vendor/katex/0.16.22/katex.min.js"></script>
+  <script>
+    (function(){
+      try {
+        var t = (localStorage.getItem('hermes-theme') || 'dark').toLowerCase();
+        var s = (localStorage.getItem('hermes-skin') || 'default').toLowerCase();
+        var fs = localStorage.getItem('hermes-font-size') || 'default';
+        var effT = t === 'system' ? (window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t;
+        document.documentElement.dataset.theme = effT;
+        document.documentElement.classList.toggle('dark', effT === 'dark');
+        if (s && s !== 'default') document.documentElement.dataset.skin = s;
+        else delete document.documentElement.dataset.skin;
+        if (fs && fs !== 'default') document.documentElement.dataset.fontSize = fs;
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.50.29">
+  <link rel="stylesheet" href="brand/assimilis-skins.css?v=0.50.29">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.50.29">
+  <link rel="stylesheet" href="vendor/all-agents-in-one/bothq-scoped.css?v=0.50.29">
+  <link rel="stylesheet" href="vendor/openseo/openseo-scoped.css?v=0.50.29">
+  <link rel="stylesheet" href="vendor/chatwoot/chatwoot-scoped.css?v=0.50.29">
+  <link rel="stylesheet" href="vendor/superset/superset-scoped.css?v=0.50.29">
+  <link rel="stylesheet" href="vendor/book-to-skill/book-to-skill-scoped.css?v=0.50.29">
+</head>
+<body>
+  <div class="aw-boot" id="awBoot" role="status" aria-label="Loading Assimilis World"><img src="brand/assimilis-eye-loading.svg" width="56" height="56" alt=""><span>Loading Assimilis World…</span></div>
+  <!-- Top Header Bar -->
+  <header class="aw-topbar">
+    <button class="aw-btn icon" id="sidebarToggleBtn" title="Show or hide the sidebar" aria-label="Show or hide the sidebar" onclick="AssimilisWorld.toggleSidebar()"><span data-ic="menu"></span></button>
+    <a class="aw-logo" id="backToAssimilisLink" href="./" title="Assimilis World" aria-label="Assimilis World" onclick="event.preventDefault();if(window.AssimilisWorld&&AssimilisWorld.fitWorld)AssimilisWorld.fitWorld()"><img src="favicon.svg" width="28" height="28" alt=""><span class="aw-wordmark">Assimilis</span></a>
+    <input class="aw-world-name" id="worldNameInput" type="text" value="Assimilis Object World" title="World name" aria-label="World name" onchange="AssimilisWorld.renameWorld(this.value)">
+    <button class="aw-btn" id="canvasMenuBtn" onclick="AssimilisWorld.openCanvasMenu(event)" title="Switch, add or manage canvases">
+      <span data-ic="layers"></span><span class="lbl" id="canvasMenuBtnLbl">Canvases</span><span data-ic="down" data-ic-size="12"></span>
+    </button>
+    <span class="aw-divider"></span>
+    <button class="aw-btn primary" id="spawnMenuBtn" onclick="AssimilisWorld.openSpawnMenu(event)" title="Add an object">
+      <span data-ic="plus"></span><span class="lbl">Add object</span>
+    </button>
+    <span class="aw-quick">
+      <button class="aw-btn icon" id="quickBrainBtn" onclick="AssimilisWorld.spawnObject('ai')" title="Add AI Brain (Assimilis chat)" aria-label="Add AI Brain"><span data-ic="spark"></span></button>
+      <button class="aw-btn icon" id="quickPpuBtn" onclick="AssimilisWorld.spawnObject('ppu')" title="Add PPU (prompt processing unit)" aria-label="Add PPU"><span data-ic="chip"></span></button>
+      <button class="aw-btn icon" id="quickNoteBtn" onclick="AssimilisWorld.spawnObject('note')" title="Add Note" aria-label="Add Note"><span data-ic="note"></span></button>
+      <button class="aw-btn icon" id="quickAsciBtn" onclick="AssimilisWorld.spawnObject('asci')" title="Add ASCI (code: compile and run)" aria-label="Add ASCI"><span data-ic="code"></span></button>
+      <button class="aw-btn icon" id="quickFrameBtn" onclick="AssimilisWorld.spawnObject('frame')" title="Add Frame (group objects)" aria-label="Add Frame"><span data-ic="frame"></span></button>
+    </span>
+
+    <div class="aw-spacer"></div>
+
+    <button class="aw-btn aw-search-btn" id="searchBtn" onclick="AssimilisWorld.openSearch()" title="Find an object (Ctrl+K or /)" aria-label="Find an object"><span data-ic="search"></span><span class="lbl">Find</span><kbd class="lbl">Ctrl K</kbd></button>
+    <button class="aw-btn icon disabled" id="undoCanvasBtn" onclick="AssimilisWorld.undo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span data-ic="undo"></span></button>
+    <button class="aw-btn icon disabled" id="redoCanvasBtn" onclick="AssimilisWorld.redo()" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><span data-ic="redo"></span></button>
+    <button class="aw-btn icon" id="inkToggleBtn" onclick="AssimilisWorld.toggleInkMode()" title="Ink: draw on the canvas" aria-label="Ink"><span data-ic="pen"></span></button>
+    <button class="aw-btn icon" id="collapseAllBtn" onclick="AssimilisWorld.toggleCollapseAll()" title="Collapse or expand all objects" aria-label="Collapse or expand all"><span data-ic="fold"></span></button>
+    <button class="aw-btn icon" id="appearanceBtn" onclick="AssimilisWorld.openAppearanceMenu(event)" title="Appearance: mode and theme" aria-label="Appearance"><span data-ic="brush"></span></button>
+    <button class="aw-btn icon" id="settingsBtn" onclick="AssimilisWorld.openSettings()" title="Settings: appearance, model, keys, voice, memory, this canvas, account" aria-label="Settings"><span data-ic="sliders"></span></button>
+    <!-- Milestone Compatibility: Assimilis v0.12.0-alpha v=0.12.0-alpha v0.13.0-alpha v0.14.0-alpha -->
+    <span class="aw-status" id="worldStatusBadge" data-milestone="v=0.12.0-alpha">● v0.14.0-alpha</span>
+  </header>
+  <nav class="aw-crumbs hidden" id="worldCrumbs" aria-label="Sub-canvas path"></nav>
+  <div class="aw-proposals hidden" id="worldProposals" role="status" aria-live="polite"></div>
+
+  <!-- Resizable & Collapsible Sidebar: Library (World) > Object Groups > Objects -->
+  <aside class="aw-sidebar" id="worldSidebar">
+    <div class="aw-side-head aw-canvases-head">
+      <span>Canvases</span>
+      <button onclick="AssimilisWorld.createCanvasPrompt()" title="New canvas">+ Canvas</button>
+    </div>
+    <div class="aw-canvases-list" id="sidebarCanvasesList"></div>
+    <div class="aw-side-head">
+      <span>Object Groups</span>
+      <button onclick="AssimilisWorld.addGroup()" title="New object group">+ Group</button>
+    </div>
+    <div class="aw-side-body" id="sidebarTree"></div>
+    <div class="aw-side-foot" id="sidebarStats">0 objects · 0 wires</div>
+    <div class="aw-side-resizer" id="sidebarResizer" title="Drag to resize sidebar"></div>
+  </aside>
+  <div class="aw-backdrop hidden" id="sidebarBackdrop" onclick="AssimilisWorld.toggleSidebar(false)"></div>
+
+  <!-- Infinite Object World Viewport -->
+  <main class="aw-viewport" id="worldViewport">
+    <div class="aw-plane" id="worldPlane">
+      <svg class="aw-wires" id="worldWiresSvg"></svg>
+      <div id="worldObjectsLayer"></div>
+      <svg class="aw-ink" id="worldInkSvg"></svg>
+    </div>
+    <div class="aw-ink-capture" id="worldInkCapture"></div>
+
+    <!-- Empty World Prompt -->
+    <div class="aw-empty" id="worldEmptyState">
+      <div class="aw-empty-hero">
+        <div class="aw-empty-logo" id="worldEmptyLogo" role="button" tabindex="0" title="Assimilis — click to trigger digital dispersion" aria-label="Assimilis animated icon">
+          <img class="aw-empty-logo-fallback" src="brand/assimilis-logo-animated.svg" width="64" height="64" alt="">
+        </div>
+        <h2 id="worldEmptyTitle">Good evening, Assimilis</h2>
+      </div>
+      <p class="aw-empty-sub">Type in the bar below to ask anything or say what to make. Or add objects and wire them together: each object is a working tool.</p>
+      <div class="aw-empty-actions">
+        <button class="aw-btn primary" onclick="AssimilisWorld.openSpawnMenu(event)"><span data-ic="plus"></span>Add object</button>
+        <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('ai')"><span data-ic="spark"></span>AI Brain</button>
+        <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('ppu')"><span data-ic="chip"></span>PPU</button>
+        <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('asci')"><span data-ic="code"></span>ASCI</button>
+        <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('note')"><span data-ic="note"></span>Note</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Floating Ink Bar -->
+  <div class="aw-inkbar hidden" id="worldInkBar" role="toolbar" aria-label="Draw and select">
+    <button class="aw-btn aw-tool-pick" id="inkToolBtn" data-tool="pen" aria-haspopup="menu" title="Drawing tool (P, N, M, H, B; shapes L, A, R, O)" onclick="AssimilisWorld.openInkToolMenu(event)"><span id="inkToolIco" data-ic="pen"></span><span class="lbl" id="inkToolLbl">Pen</span><span data-ic="down" data-ic-size="12"></span></button>
+    <button class="aw-btn icon" data-tool="eraser" title="Eraser (E): click again to switch between whole strokes and part of a stroke" onclick="AssimilisWorld.setInkTool('eraser')"><span data-ic="eraser"></span></button>
+    <button class="aw-btn icon" data-tool="select" title="Select (V): draw around ink and objects, then drag to move" onclick="AssimilisWorld.setInkTool('select')"><span data-ic="cursor"></span></button>
+    <button class="aw-btn icon" data-tool="wire" title="Wire (W): draw from one object to another to connect them" onclick="AssimilisWorld.setInkTool('wire')"><span data-ic="plug"></span></button>
+    <span class="aw-divider"></span>
+    <button class="aw-swatch on" style="background:#ff1f3d" title="Red" onclick="AssimilisWorld.setInkColor('#ff1f3d', this)"></button>
+    <button class="aw-swatch" style="background:#19d3f2" title="Blue" onclick="AssimilisWorld.setInkColor('#19d3f2', this)"></button>
+    <button class="aw-swatch" style="background:#3d8c6e" title="Assimilis green" onclick="AssimilisWorld.setInkColor('#3d8c6e', this)"></button>
+    <button class="aw-swatch" style="background:#f5a524" title="Orange" onclick="AssimilisWorld.setInkColor('#f5a524', this)"></button>
+    <button class="aw-swatch" style="background:#e61478" title="Magenta" onclick="AssimilisWorld.setInkColor('#e61478', this)"></button>
+    <button class="aw-swatch" style="background:#ffffff" title="White" onclick="AssimilisWorld.setInkColor('#ffffff', this)"></button>
+    <button class="aw-swatch" style="background:#111111" title="Black" onclick="AssimilisWorld.setInkColor('#111111', this)"></button>
+    <label class="aw-ink-size" title="Size"><span data-ic="minus" data-ic-size="12"></span><input id="inkWidthRange" type="range" min="1" max="24" step="0.5" value="3.5" oninput="AssimilisWorld.setInkWidth(this.value)" aria-label="Size"><span data-ic="plus" data-ic-size="12"></span></label>
+    <div class="aw-inksel hidden" id="inkSelBar"></div>
+    <span class="aw-divider"></span>
+    <button class="aw-btn icon" title="Undo (Ctrl+Z)" onclick="AssimilisWorld.undoInk()"><span data-ic="undo"></span></button>
+    <button class="aw-btn icon" title="Clear all ink" onclick="AssimilisWorld.clearInk()"><span data-ic="trash"></span></button>
+    <button class="aw-btn primary" onclick="AssimilisWorld.toggleInkMode(false)">Done</button>
+  </div>
+
+  <!-- Prompt bar: the canvas is the chat. Ask, or say where to go / what to make. -->
+  <div class="aw-command" id="worldCommand">
+    <!-- Mascot: an interactive living companion that walks on the prompt bar. -->
+    <div class="aw-pet-fx" id="worldPetFx" aria-hidden="true"></div>
+    <div class="aw-pet hidden" id="worldPet">
+      <button class="aw-pet-body" type="button" onclick="AssimilisWorld.petMascot(event)" title="Assimilis companion — click to interact" aria-label="Assimilis mascot">
+        <span id="worldPetSvgHost" class="aw-pet-stage" aria-hidden="true"></span>
+        <img id="worldPetImg" class="aw-pet-fallback" src="brand/assimilis-mascot-animated.svg" width="68" height="68" alt="" draggable="false">
+      </button>
+      <button class="aw-pet-close" type="button" onclick="AssimilisWorld.setMascotVisible(false)" title="Hide mascot (World menu shows it again)" aria-label="Hide mascot">&times;</button>
+    </div>
+    <div class="aw-cmd-panel hidden" id="cmdPanel" role="region" aria-label="Conversation">
+      <div class="aw-cmd-head">
+        <span data-ic="chat"></span>
+        <select id="cmdConvTitle" aria-label="Conversation" onchange="AssimilisWorld.selectConversation(this.value)"></select>
+        <button type="button" id="mp-conv" class="aw-model-btn aw-cmd-model" aria-haspopup="listbox" title="Model for this conversation" onclick="event.stopPropagation();AssimilisWorld.openModelMenu('conv', this)"><span class="lbl">Default model</span><span data-ic="down" data-ic-size="12"></span></button>
+        <span class="aw-spacer"></span>
+        <button class="obj-head-btn" id="cmdPin" title="Pin to the canvas" aria-label="Pin to the canvas" onclick="AssimilisWorld.togglePinConversation()"><span data-ic="pin" data-ic-size="15"></span></button>
+        <button class="obj-head-btn" title="New conversation" aria-label="New conversation" onclick="AssimilisWorld.newConversation()"><span data-ic="plus" data-ic-size="15"></span></button>
+        <button class="obj-head-btn" title="Open as a full view" aria-label="Open as a full view" onclick="AssimilisWorld.expandConversation()"><span data-ic="expand" data-ic-size="15"></span></button>
+        <button class="obj-head-btn" title="Hide (Esc)" aria-label="Hide conversation" onclick="AssimilisWorld.toggleCommandPanel(false)"><span data-ic="down" data-ic-size="15"></span></button>
+      </div>
+      <div class="aw-cmd-log" id="cmdLog"></div>
+    </div>
+    <div class="aw-cmd-hint" id="cmdHint" role="status" aria-live="polite"></div>
+    <div class="aw-cmd-files hidden" id="cmdFiles"></div>
+    <div class="aw-cmd-meter" id="cmdMeter" role="status" aria-live="polite"></div>
+    <form class="aw-cmd-bar" onsubmit="event.preventDefault();AssimilisWorld.commandSendOrStop()">
+      <button type="button" class="aw-cmd-icon" title="Show or hide the conversation" aria-label="Show or hide the conversation" onclick="AssimilisWorld.toggleCommandPanel()"><span data-ic="chat"></span></button>
+      <label class="aw-cmd-icon" title="Attach files" aria-label="Attach files"><span data-ic="clip"></span><input type="file" multiple hidden onchange="AssimilisWorld.stageFiles(this)"></label>
+      <button type="button" class="aw-cmd-icon" id="cmdMic" title="Speak instead of typing" aria-label="Voice input" aria-pressed="false" onclick="AssimilisWorld.toggleVoiceInput()"><span class="aw-orb" id="cmdOrb" aria-hidden="true"></span><span data-ic="mic"></span></button>
+      <textarea id="cmdInput" rows="1" placeholder="Ask Assimilis, or say what to do…" aria-label="Ask Assimilis"
+        oninput="AssimilisWorld.autosizeCommand()"
+        onkeydown="AssimilisWorld.commandKey(event)"
+        onpaste="AssimilisWorld.commandPaste(event)"></textarea>
+      <button type="button" class="aw-cmd-icon aw-cross-btn" id="cmdReadCoreBtn" title="Include Assimilis Core's latest input/output in your next World message" aria-label="Read Core input/output" aria-pressed="false" onclick="AssimilisWorld.toggleCrossRead('world')"><span data-ic="galaxy"></span></button>
+      <button type="submit" class="aw-cmd-send" id="cmdSend" title="Send (Enter)" aria-label="Send"><span data-ic="send"></span></button>
+    </form>
+  </div>
+
+  <!-- Flow progress: shown while a chain of triggered objects runs. -->
+  <div class="aw-flowbar hidden" id="worldFlowBar" role="status" aria-live="polite"></div>
+
+  <!-- Zoom & Fit HUD -->
+  <div class="aw-hud">
+    <button onclick="AssimilisWorld.zoomBy(-0.15)" title="Zoom out" aria-label="Zoom out"><span data-ic="minus"></span></button>
+    <span id="zoomLabel" onclick="AssimilisWorld.resetView()" class="aw-zoom-label" role="button" tabindex="0" aria-label="Zoom level; reset to 100%" title="Reset zoom to 100%">100%</span>
+    <button onclick="AssimilisWorld.zoomBy(0.15)" title="Zoom in" aria-label="Zoom in"><span data-ic="plus"></span></button>
+    <button onclick="AssimilisWorld.fitWorld()" title="Fit all objects in view" aria-label="Fit all objects"><span data-ic="fit"></span></button>
+    <nav class="aw-depths" id="worldDepths" aria-label="Depth: room, deck, canvas, brain (Alt+Up, Alt+Down)">
+      <button type="button" data-depth="room" onclick="AssimilisWorld.depth('room')" title="Room: people and agents in one thread (Alt+Up)" aria-label="Room"><span data-ic="chat"></span></button>
+      <button type="button" data-depth="deck" id="depthHome" onclick="AssimilisWorld.depth('deck')" title="Home, the deck: the goal, the agents at work and one-click jobs" aria-label="Deck (home)"><span class="aw-orb" id="depthEye" aria-hidden="true"></span><span data-ic="gauge"></span></button>
+      <button type="button" data-depth="canvas" onclick="AssimilisWorld.depth('canvas')" title="Canvas: the objects and wires" aria-label="Canvas"><span data-ic="grid"></span></button>
+      <button type="button" data-depth="brain" onclick="AssimilisWorld.depth('brain')" title="Brain: every memory and object around the eye (Alt+Down, or zoom out past the smallest zoom)" aria-label="Brain"><span data-ic="galaxy"></span></button>
+    </nav>
+  </div>
+
+  <!-- Maximized Object Fullscreen Stage (Clear View) -->
+  <div id="maximizedHost" class="aw-maximized-stage hidden" aria-hidden="true"></div>
+  <button type="button" id="awSheetHandle" class="aw-sheet-handle" aria-label="Open the deck (on a phone: swipe up for the deck, down for the canvas)" onclick="AssimilisWorld.sheetHandle()"><span aria-hidden="true"></span></button>
+
+  <!-- Dynamic Fixed Dropdown & Modal Host -->
+  <div id="menuHost"></div>
+  <div id="modalHost"></div>
+
+  <!-- Service Worker Registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        try {
+          var swPath = window.location.pathname.startsWith('/assimilis') ? '/assimilis/sw.js' : 'sw.js';
+          navigator.serviceWorker.register(swPath).catch(function() {
+            navigator.serviceWorker.register('service_worker.js').catch(function() {});
+          });
+        } catch (e) {}
+      });
+    }
+  </script>
+  <script src="brand/assimilis-logo-live.js?v=0.50.29"></script>
+  <script src="brand/assimilis-eye.js?v=0.50.29"></script>
+  <script src="vendor/roamies/sfx.js?v=0.50.29"></script>
+  <script src="vendor/roamies/voice-out.js?v=0.50.29"></script>
+  <script src="vendor/roamies/markdown.js?v=0.50.29"></script>
+  <script src="vendor/roamies/core.js?v=0.50.29"></script>
+  <script src="vendor/roamies/glass.js?v=0.50.29"></script>
+  <script src="vendor/roamies/jarvis-look.js?v=0.50.29"></script>
+  <script src="vendor/roamies/pen.js?v=0.50.29"></script>
+  <script src="vendor/roamies/agent-tools.js?v=0.50.29"></script>
+  <script src="vendor/roamies/agent.js?v=0.50.29"></script>
+  <script src="vendor/roamies/10-dither.js?v=0.50.29"></script>
+  <script src="vendor/roamies/ink3d.js?v=0.50.29"></script>
+  <script src="vendor/roamies/world.js?v=0.50.29"></script>
+  <script src="vendor/roamies/ink.js?v=0.50.29"></script>
+  <script src="vendor/roamies/companion-ui.js?v=0.50.29"></script>
+  <script src="assimilis-core.js?v=0.50.29"></script>
+  <script src="assimilis-jarvis.js?v=0.50.29"></script>
+  <script src="vendor/open-higgsfield/open-higgsfield.js?v=0.50.29"></script>
+  <script src="vendor/all-agents-in-one/all-agents-in-one.js?v=0.50.29"></script>
+  <script src="vendor/openseo/openseo.js?v=0.50.29"></script>
+  <script src="vendor/chatwoot/chatwoot.js?v=0.50.29"></script>
+  <script src="vendor/superset/superset.js?v=0.50.29"></script>
+  <script src="vendor/book-to-skill/book-to-skill.js?v=0.50.29"></script>
+  <script src="assimilis-notes.js?v=0.50.29"></script>
+</body>
+</html>

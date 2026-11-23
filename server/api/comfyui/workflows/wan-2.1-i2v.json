@@ -1,0 +1,322 @@
+{
+  "id": "wan-2.1-i2v",
+  "label": "Wan 2.1 image to video (14B, 480p)",
+  "kind": "video",
+  "tested": false,
+  "tested_note": "Not run on a real ComfyUI. The graph is ComfyUI's own template and each node's inputs were checked against ComfyUI's source; the model files, the GPU and the result were not.",
+  "source": {
+    "repo": "Comfy-Org/workflow_templates",
+    "commit": "8a2f1faedeeffde46b7be8e80767294223420b09",
+    "nodes_checked_against": "Comfy-Org/ComfyUI@4bff04177c25cf1f1448ee0e1209f175059a9b35",
+    "template": "image_to_video_wan"
+  },
+  "about": "A start picture and a prompt to video at 480p, 16 frames a second, up to 5 seconds. The 14B model wants a 16 GB card or more as FP16; name an FP8 file in COMFYUI_FILES for less.",
+  "files": {
+    "model": [
+      "37",
+      "unet_name"
+    ],
+    "text_encoder": [
+      "38",
+      "clip_name"
+    ],
+    "vae": [
+      "39",
+      "vae_name"
+    ],
+    "clip_vision": [
+      "49",
+      "clip_name"
+    ]
+  },
+  "inputs": {
+    "prompt": [
+      [
+        "6",
+        "text"
+      ]
+    ],
+    "negative": [
+      [
+        "7",
+        "text"
+      ]
+    ],
+    "seed": [
+      [
+        "3",
+        "seed"
+      ]
+    ],
+    "image": [
+      [
+        "52",
+        "image"
+      ]
+    ],
+    "width": [
+      [
+        "50",
+        "width"
+      ]
+    ],
+    "height": [
+      [
+        "50",
+        "height"
+      ]
+    ],
+    "length": [
+      [
+        "50",
+        "length"
+      ]
+    ],
+    "filename_prefix": [
+      [
+        "58",
+        "filename_prefix"
+      ]
+    ]
+  },
+  "sizes": {
+    "16:9": [
+      832,
+      480
+    ],
+    "9:16": [
+      480,
+      832
+    ],
+    "1:1": [
+      512,
+      512
+    ],
+    "4:3": [
+      640,
+      480
+    ],
+    "3:4": [
+      480,
+      640
+    ]
+  },
+  "frames": {
+    "fps": 16,
+    "step": 4,
+    "default": 33,
+    "max": 81
+  },
+  "workflow": {
+    "37": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "wan2.1_i2v_480p_14B_fp16.safetensors",
+        "weight_dtype": "default"
+      },
+      "_meta": {
+        "title": "Load Diffusion Model"
+      }
+    },
+    "38": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+        "type": "wan",
+        "device": "default"
+      },
+      "_meta": {
+        "title": "Load CLIP"
+      }
+    },
+    "39": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "wan_2.1_vae.safetensors"
+      },
+      "_meta": {
+        "title": "Load VAE"
+      }
+    },
+    "48": {
+      "class_type": "ModelSamplingSD3",
+      "inputs": {
+        "model": [
+          "37",
+          0
+        ],
+        "shift": 8
+      },
+      "_meta": {
+        "title": "ModelSamplingSD3"
+      }
+    },
+    "6": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "",
+        "clip": [
+          "38",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "Prompt"
+      }
+    },
+    "7": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+        "clip": [
+          "38",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "Negative prompt"
+      }
+    },
+    "49": {
+      "class_type": "CLIPVisionLoader",
+      "inputs": {
+        "clip_name": "clip_vision_h.safetensors"
+      },
+      "_meta": {
+        "title": "Load CLIP Vision"
+      }
+    },
+    "52": {
+      "class_type": "LoadImage",
+      "inputs": {
+        "image": ""
+      },
+      "_meta": {
+        "title": "Start picture"
+      }
+    },
+    "51": {
+      "class_type": "CLIPVisionEncode",
+      "inputs": {
+        "clip_vision": [
+          "49",
+          0
+        ],
+        "image": [
+          "52",
+          0
+        ],
+        "crop": "none"
+      },
+      "_meta": {
+        "title": "CLIPVisionEncode"
+      }
+    },
+    "50": {
+      "class_type": "WanImageToVideo",
+      "inputs": {
+        "positive": [
+          "6",
+          0
+        ],
+        "negative": [
+          "7",
+          0
+        ],
+        "vae": [
+          "39",
+          0
+        ],
+        "width": 832,
+        "height": 480,
+        "length": 33,
+        "batch_size": 1,
+        "clip_vision_output": [
+          "51",
+          0
+        ],
+        "start_image": [
+          "52",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "WanImageToVideo"
+      }
+    },
+    "3": {
+      "class_type": "KSampler",
+      "inputs": {
+        "seed": 0,
+        "steps": 20,
+        "cfg": 6,
+        "sampler_name": "uni_pc",
+        "scheduler": "simple",
+        "denoise": 1,
+        "model": [
+          "48",
+          0
+        ],
+        "positive": [
+          "50",
+          0
+        ],
+        "negative": [
+          "50",
+          1
+        ],
+        "latent_image": [
+          "50",
+          2
+        ]
+      },
+      "_meta": {
+        "title": "KSampler"
+      }
+    },
+    "8": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "3",
+          0
+        ],
+        "vae": [
+          "39",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "VAEDecode"
+      }
+    },
+    "57": {
+      "class_type": "CreateVideo",
+      "inputs": {
+        "images": [
+          "8",
+          0
+        ],
+        "fps": 16
+      },
+      "_meta": {
+        "title": "CreateVideo"
+      }
+    },
+    "58": {
+      "class_type": "SaveVideo",
+      "inputs": {
+        "video": [
+          "57",
+          0
+        ],
+        "filename_prefix": "video/Assimilis",
+        "format": "auto",
+        "codec": "auto"
+      },
+      "_meta": {
+        "title": "SaveVideo"
+      }
+    }
+  }
+}

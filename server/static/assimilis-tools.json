@@ -1,0 +1,87 @@
+{
+  "source": "/opt/assimilis/ASSIMILATION_QUEUE.md",
+  "tools": [
+    {
+      "id": "wahgwan",
+      "name": "Wha Gwan",
+      "icon": "WG",
+      "desc": "WhatsApp for your business: chats, AI replies, hunt mode, follow-ups",
+      "status": "preview",
+      "label": "preview · sending off",
+      "legacy_url": "https://elevedenbot.tech/studio",
+      "url": "/wahgwan"
+    },
+    {
+      "id": "hes",
+      "name": "HES",
+      "icon": "HE",
+      "desc": "Human Efficiency System · stats, quests, abilities",
+      "status": "preview",
+      "label": "preview · personal",
+      "url": "/hes"
+    },
+    {
+      "id": "uwi",
+      "name": "UWI Academic",
+      "icon": "UW",
+      "desc": "UWI Mona Academic Intelligence · courses, coursework, timetable & study planner",
+      "status": "preview",
+      "label": "owner · UWI Mona only",
+      "url": "/uwi"
+    },
+    {
+      "id": "memory",
+      "name": "Assimilis Memory",
+      "icon": "MM",
+      "desc": "Notes · recall · the live map · coordination, on the same Markdown vault your devices sync",
+      "status": "preview",
+      "label": "preview · unified",
+      "action": "system-map"
+    },
+    {
+      "id": "carmic",
+      "name": "Carmic",
+      "icon": "CA",
+      "desc": "Scene editing · Design Library images · proof sheets and MP4 export",
+      "status": "preview",
+      "label": "owner · verified",
+      "action": "carmic"
+    },
+    {
+      "id": "chappa",
+      "name": "Chappa",
+      "icon": "CH",
+      "desc": "Chappa mode · OSINT (God's Red Eye), Blue (Sekki), Red (Malgent, not made)",
+      "status": "preview",
+      "label": "owner · mode",
+      "action": "chappa"
+    },
+    {
+      "id": "quantgent",
+      "name": "Quantgent",
+      "icon": "QG",
+      "desc": "Deriv trading desk · live charts, strategy lab, demo-first bot",
+      "status": "live",
+      "label": "owner · live HUD",
+      "action": "quantgent-hud"
+    },
+    {
+      "id": "agent-reach",
+      "name": "Agent Reach",
+      "icon": "AR",
+      "desc": "Multi-platform intelligence & web reading · GitHub, YouTube, Reddit, X/Twitter, Bilibili, V2EX, Jobs, Stocks",
+      "status": "live",
+      "label": "owner · verified",
+      "action": "agent-reach"
+    },
+    {
+      "id": "opendesign",
+      "name": "Assimilis Design",
+      "icon": "AD",
+      "desc": "Agent design workspace · briefs, design systems and templates · runs your own local agent CLIs",
+      "status": "preview",
+      "label": "owner · on demand",
+      "url": "/design"
+    }
+  ]
+}

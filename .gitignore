@@ -1,0 +1,86 @@
+# Runtime state, credentials and downloaded/build artifacts are not source backups.
+.env
+.env.*
+!.env.example
+!.env.docker.example
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.venv/
+**/node_modules/
+**/*.log
+**/*.sqlite*
+**/*.db*
+**/auth.json
+**/vault.key
+**/*.pem
+**/*.key
+**/.webui_password
+**/attachments/
+**/sessions/
+**/memories/
+**/verification.log
+/rollbacks/
+/quarantine/
+/runtime/*
+!/runtime/RUNTIME-PACKAGING.md
+!/runtime/core-requirements.txt
+!/runtime/package_probe.py
+!/runtime/containment_probe.py
+!/runtime/test_containment.py
+!/runtime/probe-provenance.json
+!/runtime/engine-files.sha256.json
+!/runtime/containment-results.json
+/webui/deployment/evidence/
+/webui/.local-review/
+.DS_Store
+
+# Local intake, evidence and generated/private operational state.
+/staging/
+/reports/
+/digestion/quarantine/
+/components/carmic/quarantine/
+/components/carmic/render-out/
+/components/carmic/tests/handler-state/
+/components/carmic/dist/
+/components/carmic/ffmpeg
+/components/carmic/ffprobe
+/components/carmic/published*.json
+/components/carmic/scan-*.json
+/components/chappa-tools/
+/components/chappa/releases/0.1.1-*/
+/components/system-map/seed.json
+**/.assimilis-ui/
+**/*.tgz
+**/*.tar.gz
+**/.git/
+
+**/graphify-out/cache/
+**/graphify-out/.graphify_*
+/graphify-out
+
+# UWI Academic Runtime & Storage Data
+/components/uwi-academic/data/storage/
+/components/uwi-academic/data/*.pdf
+/components/uwi-academic/data/quizzes/
+
+# Angel task board local state (never committed)
+components/angel/board.json
+components/angel/board.json.lock
+components/angel/runners.json
+components/angel/board.json.*.tmp
+components/angel/runners.json.lock
+components/angel/runs/
+components/angel/cloud-applied.json
+stress-results/
+
+# Built output and plugin caches (rebuild themselves; removed 2026-11-14, recoverable from git history)
+EDEN NODE PROJECT/node_budding/dist/
+assimilis-memory/.copilot/
+assimilis-memory/.smart-env/
+
+# V2
+graphify-out/
+desktop/node_modules/
+desktop/dist/
+*.pyc

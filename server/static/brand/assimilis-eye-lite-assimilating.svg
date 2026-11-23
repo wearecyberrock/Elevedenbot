@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Assimilis assimilating" shape-rendering="crispEdges">
+<style>
+.core { transform-box: view-box; transform-origin: 16px 16px; animation: gulp 0.5142857142857143s ease-in-out infinite; }
+@keyframes gulp { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2, .85); } }
+.q0 { animation: q0 1.8s cubic-bezier(.5,0,.9,.6) 0s infinite; }
+@keyframes q0 { 0% { transform: translate(14px, 0px); opacity: 0; } 12.5% { transform: translate(11.48px, 3.24px); opacity: 1; } 25% { transform: translate(8.48px, 5.2px); opacity: 1; } 37.5% { transform: translate(5.47px, 5.92px); opacity: 1; } 50% { transform: translate(2.85px, 5.6px); opacity: 1; } 62.5% { transform: translate(0.9px, 4.54px); opacity: 1; } 75% { transform: translate(-0.25px, 3.13px); opacity: 1; } 87.5% { transform: translate(-0.65px, 1.75px); opacity: 1; } 100% { transform: translate(-0.59px, 0.81px); opacity: 0; } }
+.q1 { animation: q1 1.8s cubic-bezier(.5,0,.9,.6) -0.26s infinite; }
+@keyframes q1 { 0% { transform: translate(8.73px, 10.95px); opacity: 0; } 12.5% { transform: translate(4.63px, 11px); opacity: 1; } 25% { transform: translate(1.22px, 9.87px); opacity: 1; } 37.5% { transform: translate(-1.22px, 7.96px); opacity: 1; } 50% { transform: translate(-2.6px, 5.72px); opacity: 1; } 62.5% { transform: translate(-2.99px, 3.54px); opacity: 1; } 75% { transform: translate(-2.61px, 1.76px); opacity: 1; } 87.5% { transform: translate(-1.78px, 0.59px); opacity: 1; } 100% { transform: translate(-1px, 0.04px); opacity: 0; } }
+.q2 { animation: q2 1.8s cubic-bezier(.5,0,.9,.6) -0.51s infinite; }
+@keyframes q2 { 0% { transform: translate(-3.12px, 13.65px); opacity: 0; } 12.5% { transform: translate(-5.71px, 10.47px); opacity: 1; } 25% { transform: translate(-6.95px, 7.11px); opacity: 1; } 37.5% { transform: translate(-6.99px, 4.01px); opacity: 1; } 50% { transform: translate(-6.09px, 1.53px); opacity: 1; } 62.5% { transform: translate(-4.63px, -0.13px); opacity: 1; } 75% { transform: translate(-3px, -0.94px); opacity: 1; } 87.5% { transform: translate(-1.57px, -1.02px); opacity: 1; } 100% { transform: translate(-0.66px, -0.75px); opacity: 0; } }
+.q3 { animation: q3 1.8s cubic-bezier(.5,0,.9,.6) -0.77s infinite; }
+@keyframes q3 { 0% { transform: translate(-12.61px, 6.07px); opacity: 0; } 12.5% { transform: translate(-11.75px, 2.06px); opacity: 1; } 25% { transform: translate(-9.89px, -1px); opacity: 1; } 37.5% { transform: translate(-7.49px, -2.96px); opacity: 1; } 50% { transform: translate(-4.99px, -3.81px); opacity: 1; } 62.5% { transform: translate(-2.78px, -3.7px); opacity: 1; } 75% { transform: translate(-1.14px, -2.93px); opacity: 1; } 87.5% { transform: translate(-0.18px, -1.86px); opacity: 1; } 100% { transform: translate(0.18px, -0.98px); opacity: 0; } }
+.q4 { animation: q4 1.8s cubic-bezier(.5,0,.9,.6) -1.03s infinite; }
+@keyframes q4 { 0% { transform: translate(-12.61px, -6.07px); opacity: 0; } 12.5% { transform: translate(-8.94px, -7.9px); opacity: 1; } 25% { transform: translate(-5.38px, -8.36px); opacity: 1; } 37.5% { transform: translate(-2.36px, -7.7px); opacity: 1; } 50% { transform: translate(-0.14px, -6.28px); opacity: 1; } 62.5% { transform: translate(1.16px, -4.48px); opacity: 1; } 75% { transform: translate(1.58px, -2.72px); opacity: 1; } 87.5% { transform: translate(1.35px, -1.3px); opacity: 1; } 100% { transform: translate(0.88px, -0.47px); opacity: 0; } }
+.q5 { animation: q5 1.8s cubic-bezier(.5,0,.9,.6) -1.29s infinite; }
+@keyframes q5 { 0% { transform: translate(-3.12px, -13.65px); opacity: 0; } 12.5% { transform: translate(0.6px, -11.91px); opacity: 1; } 25% { transform: translate(3.18px, -9.42px); opacity: 1; } 37.5% { transform: translate(4.55px, -6.65px); opacity: 1; } 50% { transform: translate(4.82px, -4.02px); opacity: 1; } 62.5% { transform: translate(4.23px, -1.89px); opacity: 1; } 75% { transform: translate(3.11px, -0.45px); opacity: 1; } 87.5% { transform: translate(1.86px, 0.24px); opacity: 1; } 100% { transform: translate(0.92px, 0.39px); opacity: 0; } }
+.q6 { animation: q6 1.8s cubic-bezier(.5,0,.9,.6) -1.54s infinite; }
+@keyframes q6 { 0% { transform: translate(8.73px, -10.95px); opacity: 0; } 12.5% { transform: translate(9.69px, -6.96px); opacity: 1; } 25% { transform: translate(9.35px, -3.39px); opacity: 1; } 37.5% { transform: translate(8.04px, -0.58px); opacity: 1; } 50% { transform: translate(6.15px, 1.26px); opacity: 1; } 62.5% { transform: translate(4.11px, 2.13px); opacity: 1; } 75% { transform: translate(2.3px, 2.15px); opacity: 1; } 87.5% { transform: translate(0.97px, 1.6px); opacity: 1; } 100% { transform: translate(0.27px, 0.96px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><radialGradient id="aura"><stop offset="0%" stop-color="#ff2b95" stop-opacity="0.55"/><stop offset="100%" stop-color="#e61478" stop-opacity="0"/></radialGradient></defs>
+<rect class="q0" x="14" y="14" width="4" height="4" fill="#e61478"/>
+<rect class="q1" x="14" y="14" width="4" height="4" fill="#3d8c6e"/>
+<rect class="q2" x="14" y="14" width="4" height="4" fill="#6fd3a5"/>
+<rect class="q3" x="14" y="14" width="4" height="4" fill="#e61478"/>
+<rect class="q4" x="14" y="14" width="4" height="4" fill="#3d8c6e"/>
+<rect class="q5" x="14" y="14" width="4" height="4" fill="#6fd3a5"/>
+<rect class="q6" x="14" y="14" width="4" height="4" fill="#e61478"/>
+<rect class="core" x="13" y="13" width="6" height="6" fill="#e61478"/>
+</svg>

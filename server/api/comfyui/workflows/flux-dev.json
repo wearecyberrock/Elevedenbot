@@ -1,0 +1,230 @@
+{
+  "id": "flux-dev",
+  "label": "Flux.1 dev",
+  "kind": "image",
+  "tested": false,
+  "tested_note": "Not run on a real ComfyUI. The graph is ComfyUI's own template and each node's inputs were checked against ComfyUI's source; the model files, the GPU and the result were not.",
+  "source": {
+    "repo": "Comfy-Org/workflow_templates",
+    "commit": "8a2f1faedeeffde46b7be8e80767294223420b09",
+    "nodes_checked_against": "Comfy-Org/ComfyUI@4bff04177c25cf1f1448ee0e1209f175059a9b35",
+    "template": "flux_dev_checkpoint_example"
+  },
+  "about": "Text to image in 20 steps, from the separate model, text encoder and VAE files. For an FP8 or a smaller text encoder file, name it in COMFYUI_FILES. A GGUF build needs its own loader node: bring that as your own workflow.",
+  "files": {
+    "model": [
+      "48",
+      "unet_name"
+    ],
+    "clip_l": [
+      "49",
+      "clip_name1"
+    ],
+    "t5": [
+      "49",
+      "clip_name2"
+    ],
+    "vae": [
+      "47",
+      "vae_name"
+    ]
+  },
+  "inputs": {
+    "prompt": [
+      [
+        "51",
+        "text"
+      ]
+    ],
+    "seed": [
+      [
+        "52",
+        "seed"
+      ]
+    ],
+    "width": [
+      [
+        "50",
+        "width"
+      ]
+    ],
+    "height": [
+      [
+        "50",
+        "height"
+      ]
+    ],
+    "filename_prefix": [
+      [
+        "9",
+        "filename_prefix"
+      ]
+    ]
+  },
+  "sizes": {
+    "1:1": [
+      1024,
+      1024
+    ],
+    "16:9": [
+      1344,
+      768
+    ],
+    "9:16": [
+      768,
+      1344
+    ],
+    "4:3": [
+      1152,
+      896
+    ],
+    "3:4": [
+      896,
+      1152
+    ],
+    "4:5": [
+      896,
+      1120
+    ],
+    "3:2": [
+      1216,
+      832
+    ],
+    "2:3": [
+      832,
+      1216
+    ],
+    "21:9": [
+      1536,
+      640
+    ]
+  },
+  "workflow": {
+    "48": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux1-dev.safetensors",
+        "weight_dtype": "default"
+      },
+      "_meta": {
+        "title": "Load Diffusion Model"
+      }
+    },
+    "49": {
+      "class_type": "DualCLIPLoader",
+      "inputs": {
+        "clip_name1": "clip_l.safetensors",
+        "clip_name2": "t5xxl_fp16.safetensors",
+        "type": "flux",
+        "device": "default"
+      },
+      "_meta": {
+        "title": "DualCLIPLoader"
+      }
+    },
+    "47": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "ae.safetensors"
+      },
+      "_meta": {
+        "title": "Load VAE"
+      }
+    },
+    "50": {
+      "class_type": "EmptySD3LatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      },
+      "_meta": {
+        "title": "EmptySD3LatentImage"
+      }
+    },
+    "51": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "",
+        "clip": [
+          "49",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "Prompt"
+      }
+    },
+    "54": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "51",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "ConditioningZeroOut"
+      }
+    },
+    "52": {
+      "class_type": "KSampler",
+      "inputs": {
+        "seed": 0,
+        "steps": 20,
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1,
+        "model": [
+          "48",
+          0
+        ],
+        "positive": [
+          "51",
+          0
+        ],
+        "negative": [
+          "54",
+          0
+        ],
+        "latent_image": [
+          "50",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "KSampler"
+      }
+    },
+    "53": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "52",
+          0
+        ],
+        "vae": [
+          "47",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "VAEDecode"
+      }
+    },
+    "9": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "filename_prefix": "Assimilis",
+        "images": [
+          "53",
+          0
+        ]
+      },
+      "_meta": {
+        "title": "SaveImage"
+      }
+    }
+  }
+}

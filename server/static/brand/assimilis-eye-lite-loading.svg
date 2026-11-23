@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Assimilis loading" shape-rendering="crispEdges">
+<style>
+.core { transform-box: view-box; transform-origin: 16px 16px; animation: core 2.2s ease-in-out infinite; }
+@keyframes core { 0%, 30% { transform: scale(.5); } 50%, 62% { transform: scale(1.25); } 85%, 100% { transform: scale(.5); } }
+.q0 { animation: q0 2.2s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes q0 { 0% { transform: translate(0px, -12px); opacity: .3; } 45% { transform: translate(0.78px, -1.84px); opacity: 1; } 60% { transform: translate(0.78px, -1.84px); opacity: 0; } 61% { transform: translate(2.15px, -2.09px); opacity: 0; } 100% { transform: translate(11.18px, -4.35px); opacity: .3; } }
+.q1 { animation: q1 2.2s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes q1 { 0% { transform: translate(9.38px, -7.48px); opacity: .3; } 45% { transform: translate(1.93px, -0.54px); opacity: 1; } 60% { transform: translate(1.93px, -0.54px); opacity: 0; } 61% { transform: translate(2.98px, 0.38px); opacity: 0; } 100% { transform: translate(10.37px, 6.03px); opacity: .3; } }
+.q2 { animation: q2 2.2s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes q2 { 0% { transform: translate(11.7px, 2.67px); opacity: .3; } 45% { transform: translate(1.62px, 1.17px); opacity: 1; } 60% { transform: translate(1.62px, 1.17px); opacity: 0; } 61% { transform: translate(1.56px, 2.56px); opacity: 0; } 100% { transform: translate(1.75px, 11.87px); opacity: .3; } }
+.q3 { animation: q3 2.2s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes q3 { 0% { transform: translate(5.21px, 10.81px); opacity: .3; } 45% { transform: translate(0.1px, 2px); opacity: 1; } 60% { transform: translate(0.1px, 2px); opacity: 0; } 61% { transform: translate(-1.03px, 2.82px); opacity: 0; } 100% { transform: translate(-8.19px, 8.77px); opacity: .3; } }
+.q4 { animation: q4 2.2s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes q4 { 0% { transform: translate(-5.21px, 10.81px); opacity: .3; } 45% { transform: translate(-1.5px, 1.32px); opacity: 1; } 60% { transform: translate(-1.5px, 1.32px); opacity: 0; } 61% { transform: translate(-2.85px, 0.95px); opacity: 0; } 100% { transform: translate(-11.96px, -0.94px); opacity: .3; } }
+.q5 { animation: q5 2.2s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes q5 { 0% { transform: translate(-11.7px, 2.67px); opacity: .3; } 45% { transform: translate(-1.97px, -0.35px); opacity: 1; } 60% { transform: translate(-1.97px, -0.35px); opacity: 0; } 61% { transform: translate(-2.52px, -1.63px); opacity: 0; } 100% { transform: translate(-6.73px, -9.94px); opacity: .3; } }
+.q6 { animation: q6 2.2s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes q6 { 0% { transform: translate(-9.38px, -7.48px); opacity: .3; } 45% { transform: translate(-0.95px, -1.76px); opacity: 1; } 60% { transform: translate(-0.95px, -1.76px); opacity: 0; } 61% { transform: translate(-0.29px, -2.99px); opacity: 0; } 100% { transform: translate(3.57px, -11.46px); opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><radialGradient id="aura"><stop offset="0%" stop-color="#ff2b95" stop-opacity="0.55"/><stop offset="100%" stop-color="#e61478" stop-opacity="0"/></radialGradient></defs>
+<rect class="q0" x="14" y="14" width="4" height="4" fill="#e61478"/>
+<rect class="q1" x="14" y="14" width="4" height="4" fill="#3d8c6e"/>
+<rect class="q2" x="14" y="14" width="4" height="4" fill="#6fd3a5"/>
+<rect class="q3" x="14" y="14" width="4" height="4" fill="#e61478"/>
+<rect class="q4" x="14" y="14" width="4" height="4" fill="#3d8c6e"/>
+<rect class="q5" x="14" y="14" width="4" height="4" fill="#6fd3a5"/>
+<rect class="q6" x="14" y="14" width="4" height="4" fill="#e61478"/>
+<rect class="core" x="13" y="13" width="6" height="6" fill="#e61478"/>
+</svg>

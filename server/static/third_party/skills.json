@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "about": "Third-party skills the business agents may use, each checked before it went in: MIT, Apache-2.0 and BSD licences are fine, AGPL is not. Each folder holds the upstream files unchanged, at the commit below, with the upstream LICENSE. The World sends a skill's text to an agent once per session. sha256 pins each file so an edit shows up in the tests.",
+  "included": [
+    {
+      "id": "no-ai-slop",
+      "name": "No AI Slop",
+      "repo": "https://github.com/petergyang/no-ai-slop",
+      "commit": "000650b156983f5159695b441477f4e63b25dc85",
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Peter Yang",
+      "checked": "2026-11-16",
+      "files": {
+        "SKILL.md": "992b365f51a2f62cf4c1c5ed22049a9ee551dfea677550c1a72b371c0ceadd62",
+        "eval.md": "8ad8d83ed1abe7fc054ad74966bfca64fc182bc71f59d701b24b962c39d11ad7",
+        "LICENSE": "b7a7fe370cc4c9e974528c7cea7841cf8ac886bc9ed947edb11b289441fba4a8"
+      },
+      "send": [
+        "SKILL.md",
+        "eval.md"
+      ],
+      "use": "Use its rules on everything you write for people to read: drafts, replies and posts."
+    },
+    {
+      "id": "i-have-adhd",
+      "name": "I Have ADHD",
+      "repo": "https://github.com/ayghri/i-have-adhd",
+      "commit": "1ecea1993b7fce257ffbd686c070948b5e07eda6",
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Ayoub Ghriss",
+      "checked": "2026-11-16",
+      "files": {
+        "SKILL.md": "88955c019bbb1419ff4b49dbb1f80a867467de6233d7865af2e06a7d7b76c7d3",
+        "LICENSE": "8acbb618089b738404f76ac60fca1aaa995d9a87995eddf95f0b777acd7f7d2c"
+      },
+      "send": [
+        "SKILL.md"
+      ],
+      "optIn": true,
+      "use": "The owner turned on action-first answers: shape every reply to the owner with these rules."
+    }
+  ],
+  "checked_not_included": [
+    {
+      "name": "Book to Skill",
+      "repo": "https://github.com/virgiliojr94/book-to-skill",
+      "licence": "MIT",
+      "checked": "2026-11-16",
+      "why": "It turns a whole book into a skill. Most books are someone else's copyright, so it needs a design where the owner uploads their own manual first."
+    },
+    {
+      "name": "Open SEO",
+      "repo": "https://github.com/every-app/open-seo",
+      "licence": "MIT",
+      "checked": "2026-11-16",
+      "why": "An SEO app, not a skill text, and it needs a paid DataForSEO key. The Marketer could use it later as a connection."
+    },
+    {
+      "name": "OpenSEO",
+      "repo": "https://github.com/duckduckdeploy/openseo",
+      "licence": "MIT",
+      "checked": "2026-11-16",
+      "why": "A small, one-month-old project (52 stars); Open SEO above does the same job."
+    },
+    {
+      "name": "AI Job Search",
+      "repo": "https://github.com/ai-job-search-dev/ai-job-search",
+      "licence": "MIT",
+      "checked": "2026-11-16",
+      "why": "It helps people look for jobs. The business agents hire for a business, so it doesn't fit any of them."
+    }
+  ]
+}
