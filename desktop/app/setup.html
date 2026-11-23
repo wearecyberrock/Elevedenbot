@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Assimilis</title>
+<link rel="stylesheet" href="brand/assimilis-tokens.css">
+<link rel="stylesheet" href="quick.css">
+<style>
+  html, body { background: var(--well); overflow: auto; }
+  main { max-width: 380px; margin: 0 auto; padding: 28px 22px; text-align: center; }
+  #logo { width: 140px; height: 140px; margin: 0 auto 10px; filter: drop-shadow(0 0 14px rgba(82,181,143,.45)); }
+  #logo svg { width: 100%; height: 100%; display: block; }
+  h1 { font-size: 20px; margin: 4px 0 6px; }
+  p { color: var(--dim); margin: 0 0 18px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  input:focus-visible { outline: 2px solid var(--green-hi); }
+  #go { margin-top: 12px; width: 100%; padding: 10px; background: var(--green); border-color: var(--green); font-weight: 600; }
+  #err { color: var(--danger); min-height: 20px; margin-top: 8px; font-size: 13px; }
+  #f, #keys { display: block; }
+  .keys { text-align: left; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .keys h2 { font-size: 15px; margin: 0 0 4px; } .keys p { margin: 0 0 10px; font-size: 12.5px; }
+  .keys label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; margin: 6px 0; }
+  .keys input { width: 220px; padding: 7px 9px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  .row button { padding: 8px 12px; } #k-save { background: var(--green); border-color: var(--green); font-weight: 600; }
+  #kmsg { font-size: 12.5px; min-height: 18px; margin-top: 6px; color: var(--dim); }
+  .sec { text-align: left; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .sec h2 { font-size: 15px; margin: 0 0 4px; } .sec p.d { margin: 0 0 10px; font-size: 12.5px; }
+  .opt { display: flex; gap: 9px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 6px 0; cursor: pointer; font-size: 13px; }
+  .opt b { display: block; } .opt span { color: var(--dim); font-size: 12px; }
+  .opt:has(input:checked) { border-color: var(--green-hi); }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; margin: 7px 0; }
+  .field input, .field select { width: 230px; padding: 7px 9px; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  .msg { font-size: 12.5px; min-height: 18px; margin-top: 6px; color: var(--dim); }
+  .hidden { display: none !important; }
+  kbd { background: var(--raise); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font: 12px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <div id="logo"></div>
+  <h1>Assimilis on your desktop</h1>
+  <p>Enter the address of your Assimilis. You sign in there once; your memory, reminders and canvases are the same everywhere.</p>
+  <form id="f">
+    <input id="origin" type="url" inputmode="url" placeholder="https://your-assimilis.example" aria-label="Assimilis address" required>
+    <button id="go" type="submit">Connect</button>
+    <div id="err" role="alert"></div>
+  </form>
+  <form id="tokenForm" class="sec">
+    <h2>Desktop ⇄ VPS link token</h2>
+    <p class="d">Create a device token once in World Settings &gt; Devices and paste it here so your desktop and VPS can message each other over HTTPS without extra sign-in windows.</p>
+    <div class="field">Device token <input id="deviceToken" type="password" autocomplete="off" placeholder="paste device token"></div>
+    <div class="row"><button type="button" id="t-clear" class="ghost">Clear token</button><button type="submit" id="t-save">Save token</button></div>
+    <div class="msg" id="tmsg" role="status"></div>
+  </form>
+  <form id="brainForm" class="sec">
+    <h2>Brain</h2>
+    <p class="d">Where Assimilis thinks. Without a server it talks to a model directly from this computer, and still sees and uses your screen.</p>
+    <label class="opt" id="hereOpt"><input type="radio" name="brain" value="here"><div><b>Assimilis on this computer</b><span>The full World and agent run here: your models, memory, canvases and tools, no server needed. Your VPS (address above) stays linked for commands both ways. <i id="hereState"></i></span></div></label>
+    <label class="opt"><input type="radio" name="brain" value="server"><div><b>My Assimilis server</b><span>The address above. The model below is the backup when the server is down.</span></div></label>
+    <label class="opt"><input type="radio" name="brain" value="local"><div><b>A model directly</b><span>A light backup: this computer talks to the model below without the World.</span></div></label>
+    <div class="field">Model provider <select id="provider"></select></div>
+    <div class="field">Model <input id="model" spellcheck="false" placeholder="model name"></div>
+    <div class="field" id="baseRow">Address <input id="baseUrl" spellcheck="false" placeholder="http://localhost:11434/v1"></div>
+    <div class="field" id="keyRow">API key <input id="keyMain" type="password" autocomplete="off" placeholder="paste key"></div>
+    <div class="field">OpenAI key (voice, hearing) <input id="keyOpenai" type="password" autocomplete="off" placeholder="optional"></div>
+    <div class="field">ElevenLabs key (voice) <input id="keyEleven" type="password" autocomplete="off" placeholder="optional"></div>
+    <div class="field">Fish Audio key (voice) <input id="keyFish" type="password" autocomplete="off" placeholder="optional"></div>
+    <div class="field">Fish Audio voice <input id="fishVoice" spellcheck="false" placeholder="voice link or id from fish.audio"></div>
+    <p class="d">Keys are encrypted on this computer and only go to the provider you choose.</p>
+    <div class="row"><button type="button" id="b-clear" class="ghost">Remove keys</button><button type="button" id="b-test" class="ghost">Test</button><button type="submit" id="b-save">Save</button></div>
+    <div class="msg" id="bmsg" role="status"></div>
+  </form>
+  <form id="jarvisForm" class="sec">
+    <h2>Assimilis &amp; computer control</h2>
+    <label class="opt" style="border-color:var(--as-brand-magenta)"><input type="checkbox" id="fullAuto"><div><b>FULL AUTO</b><span>One switch: Assimilis on this computer, the World's agent and your linked devices do everything without asking (commands, files, sending, posting). Esc and the stop key always work; wiping disks is always refused; spending money only when you asked for it.</span></div></label>
+    <label class="opt"><input type="radio" name="hands" value="auto"><div><b>Autonomous</b><span>Clicks, types and navigates by itself. Paying, buying, deleting and installing still ask.</span></div></label>
+    <label class="opt"><input type="radio" name="hands" value="ask"><div><b>Ask first</b><span>You approve each round of steps.</span></div></label>
+    <label class="opt"><input type="checkbox" id="allowExplicit"><div><b>Do what I say: sending, commenting, posting</b><span>Runs without asking when your own words asked for it.</span></div></label>
+    <div class="field">Voice <select id="persona"></select></div>
+    <label class="opt"><input type="checkbox" id="speakAll"><div><b>Speak every answer</b><span>Typed questions too.</span></div></label>
+    <label class="opt"><input type="checkbox" id="visualPanels"><div><b>Picture cards on the screen</b><span>Timelines, photos, charts, diagrams beside the character while it explains.</span></div></label>
+    <div class="field">Hold-to-talk key <select id="talkChord"></select></div>
+    <label class="opt"><input type="checkbox" id="talkHold"><div><b>Hold <span id="talkChordLabel">Right Ctrl</span> to talk</b><span>Hold while talking (and draw a circle); tap for hands-free. Ignores AltGr.</span></div></label>
+    <label class="opt"><input type="checkbox" id="voiceTyping"><div><b>Voice typing</b><span>Hold the talk keys and speak: your words are typed where your cursor is, in any app, instead of asking Assimilis. Your clipboard comes back afterwards. From OpenWhispr (MIT).</span></div></label>
+    <label class="opt"><input type="checkbox" id="wakeWord"><div><b>"Hey Assimilis"</b><span>Wake word (off by default, requires 2 hits), offline (downloads 41 MB once).</span></div></label>
+    <label class="opt"><input type="checkbox" id="hideFromCapture"><div><b>Hide Assimilis from screen captures</b><span>Off by default so your own screenshots include the overlay. Turning this on hides Assimilis windows from every capture app.</span></div></label>
+    <div class="row"><button type="button" id="j-hear" class="ghost">Test sound</button></div>
+    <div class="msg" id="jmsg" role="status"></div>
+  </form>
+  <section id="memSec" class="sec">
+    <h2>Memory</h2>
+    <p class="d">What Assimilis remembers about you on this computer. Say "remember that…" to add; forget anything here.</p>
+    <ul id="memList" style="list-style:none;padding:0;margin:0;font-size:13px"></ul>
+    <div class="row"><button type="button" id="m-clear" class="ghost">Forget everything</button></div>
+  </section>
+  <form id="keys" class="keys">
+    <h2>Shortcuts</h2>
+    <p>Modifiers and one key, e.g. <kbd>Ctrl+Shift+Space</kbd>. If another app already uses one, you will be told.</p>
+    <label>Ask <input id="k-ask" spellcheck="false"></label>
+    <label>Talk <input id="k-talk" spellcheck="false"></label>
+    <label>Show or hide the character <input id="k-buddy" spellcheck="false"></label>
+    <label>Open the World <input id="k-world" spellcheck="false"></label>
+    <label>Stop what Assimilis is doing <input id="k-stop" spellcheck="false"></label>
+    <label>Ask about an area of the screen <input id="k-area" spellcheck="false"></label>
+    <label>Show my reminders <input id="k-list" spellcheck="false"></label>
+    <label>Settings <input id="k-panel" spellcheck="false"></label>
+    <label>Show the shortcuts <input id="k-help" spellcheck="false"></label>
+    <p>Hold <kbd id="keysTalkChord">Right Ctrl</kbd> to talk (tap it for hands-free); <kbd>Esc</kbd> stops Assimilis while it is busy.</p>
+    <div class="row"><button type="button" id="k-reset" class="ghost">Defaults</button><button type="submit" id="k-save">Save shortcuts</button></div>
+    <div id="kmsg" role="status"></div>
+  </form>
+</main>
+<script src="brand/assimilis-eye.js"></script>
+<script src="setup.js"></script>
+</body>
+</html>

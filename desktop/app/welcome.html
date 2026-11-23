@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:">
+<title>Welcome to Assimilis</title>
+<link rel="stylesheet" href="brand/assimilis-tokens.css">
+<link rel="stylesheet" href="quick.css">
+<style>
+  html, body { background: var(--well); overflow: auto; }
+  main { max-width: 440px; margin: 0 auto; padding: 22px 22px 26px; }
+  #logo { width: 150px; height: 150px; margin: 0 auto 6px; filter: drop-shadow(0 0 14px rgba(82,181,143,.45)); }
+  #logo svg { width: 100%; height: 100%; display: block; }
+  .dots { display: flex; gap: 6px; justify-content: center; margin: 6px 0 14px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .dots i.on { background: var(--green-hi); }
+  section { display: none; } section.on { display: block; }
+  h1 { font-size: 19px; margin: 0 0 6px; text-align: center; }
+  p { color: var(--dim); margin: 0 0 12px; line-height: 1.45; }
+  .choice { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; cursor: pointer; }
+  .choice input { margin-top: 3px; }
+  .choice b { display: block; margin-bottom: 2px; } .choice span { color: var(--dim); font-size: 13px; }
+  .choice:has(input:checked) { border-color: var(--green-hi); }
+  .meter { height: 10px; border-radius: 6px; background: var(--raise); overflow: hidden; margin: 10px 0 6px; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--green-hi); transition: width .08s linear; }
+  .status { font-size: 13px; min-height: 18px; color: var(--dim); }
+  .ok { color: var(--green-hi); } .bad { color: var(--danger); }
+  .perm { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 0; font-size: 14px; }
+  .nav { display: flex; justify-content: space-between; margin-top: 18px; gap: 8px; }
+  .nav button { padding: 9px 14px; } #next { background: var(--green); border-color: var(--green); font-weight: 600; }
+  ul.keys { list-style: none; padding: 0; margin: 0 0 8px; } ul.keys li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  kbd { background: var(--raise); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font: 12px ui-monospace, monospace; white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="logo"></div>
+  <div class="dots" aria-hidden="true"></div>
+
+  <section data-step="hello">
+    <h1>Hi, I'm Assimilis.</h1>
+    <p>I live on your desktop. Ask me anything and I explain it with pictures on your screen, read things to you, set reminders, keep you focused, and do jobs on this computer with your OK.</p>
+    <p>This takes about a minute. You can change everything later from the tray icon.</p>
+  </section>
+
+  <section data-step="mic">
+    <h1>Can I hear you?</h1>
+    <p>Say something. The bar should move. Your voice goes only to your own Assimilis server to be written down.</p>
+    <button id="micTest" type="button">Test the microphone</button>
+    <div class="meter"><i id="level"></i></div>
+    <div class="status" id="micMsg" role="status"></div>
+  </section>
+
+  <section data-step="voice">
+    <h1>How should I answer?</h1>
+    <label class="choice"><input type="radio" name="speak" value="voice"><div><b>Out loud when you talk to me</b><span>Typed questions get written answers only.</span></div></label>
+    <label class="choice"><input type="radio" name="speak" value="all"><div><b>Always out loud</b><span>Every answer is read to you, typed or spoken. (Recommended)</span></div></label>
+    <button id="hear" type="button">Hear my voice</button>
+    <p class="status">Nothing? Tray &gt; Test sound shows what is wrong. The voice itself is chosen in World &gt; Settings &gt; Voice.</p>
+  </section>
+
+  <section data-step="talk">
+    <h1>Talking to me</h1>
+    <label class="choice"><input type="checkbox" id="talkHold"><div><b>Hold <span id="talkChordName">Right Ctrl</span> to talk</b><span>Hold, speak, let go. Tap it once for hands-free; I stop when you pause.</span></div></label>
+    <label class="choice"><input type="checkbox" id="wakeWord"><div><b>"Hey Assimilis"</b><span>Wake me by voice. Works offline; downloads a 41 MB speech model once.</span></div></label>
+  </section>
+
+  <section data-step="hands">
+    <h1>Doing things on this computer</h1>
+    <p>When you say "open YouTube and play lo-fi" I look at the screen and click and type for you.</p>
+    <label class="choice"><input type="radio" name="hands" value="ask"><div><b>Ask me first</b><span>You approve each round of steps.</span></div></label>
+    <label class="choice"><input type="radio" name="hands" value="auto"><div><b>Just do it</b><span>Steps run straight away. Paying, buying, deleting and installing still ask. (Recommended)</span></div></label>
+    <p class="status">Banking, password and security apps are never touched. Press <kbd>Esc</kbd> or <kbd id="stopKey"></kbd> to stop me at once.</p>
+  </section>
+
+  <section data-step="perms">
+    <h1>Mac permissions</h1>
+    <p>macOS needs your OK before I can see the screen and click for you. Turn me on in each list, then come back.</p>
+    <div class="perm"><span>Screen Recording <span id="pScreen" class="status"></span></span><button type="button" data-pane="screen">Open</button></div>
+    <div class="perm"><span>Accessibility <span id="pAx" class="status"></span></span><button type="button" data-pane="accessibility">Open</button></div>
+    <div class="perm"><span>Microphone <span id="pMic" class="status"></span></span><button type="button" data-pane="microphone">Open</button></div>
+  </section>
+
+  <section data-step="keys">
+    <h1>Your shortcuts</h1>
+    <ul class="keys" id="keyList"></ul>
+    <p class="status">Change them in Settings from the tray icon.</p>
+  </section>
+
+  <section data-step="tour">
+    <h1>Let me show you</h1>
+    <p>I'll draw a quick example on your screen: a picture-card explanation, the way every answer can look.</p>
+    <button id="tour" type="button">Show me</button>
+    <p class="status" id="tourMsg" role="status"></p>
+    <p>Try asking: <i>"explain how vaccines work"</i>, <i>"remind me at 5pm to call Sam"</i>, <i>"focus for 45 minutes on my essay"</i>, or circle something while you talk.</p>
+  </section>
+
+  <div class="nav">
+    <button id="back" type="button" class="ghost">Back</button>
+    <button id="next" type="button">Next</button>
+  </div>
+</main>
+<script src="brand/assimilis-eye.js"></script>
+<script src="welcome.js"></script>
+</body>
+</html>

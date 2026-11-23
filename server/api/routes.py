@@ -18791,7 +18791,9 @@ def handle_post(handler, parsed) -> bool:
         # Assimilis V2: the Hermes hud_display plugin puts a panel on the Core screen (api/hud_panels.py).
         # Loopback only, with the HUD token.
         from api import hud_panels
-        if handler.client_address[0] not in ("127.0.0.1", "::1"):
+        # Behind nginx every request comes from loopback: a forwarded one is from the internet, so refuse it too.
+        if (handler.client_address[0] not in ("127.0.0.1", "::1")
+                or handler.headers.get("X-Real-IP") or handler.headers.get("X-Forwarded-For")):
             return j(handler, {"error": "Loopback only"}, status=403)
         if not hud_panels.token_ok(handler.headers.get("X-Assimilis-Hud-Token", "")):
             return j(handler, {"error": "Bad HUD token"}, status=401)

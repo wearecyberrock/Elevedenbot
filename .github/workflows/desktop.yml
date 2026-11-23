@@ -1,0 +1,160 @@
+# Builds Assimilis Desktop installers and puts them on one download page:
+#   https://github.com/wearecyberrock/Elevedenbot/releases/tag/desktop-latest
+# Windows: Assimilis-Setup.exe   Mac: Assimilis-mac-arm64.dmg (Apple silicon), Assimilis-mac-x64.dmg (Intel)
+# Runs when the desktop app or the shared brand files change on main, or by hand (Actions > desktop > Run workflow).
+# The installers are not code-signed yet: Windows shows "Windows protected your PC" (More info > Run anyway).
+name: desktop
+
+on:
+  push:
+    # Assimilis V2: v2 builds go to their own preview release (desktop-v2-preview) and never replace V1's
+    # desktop-latest downloads, which installed V1 apps update from. After the switch, main publishes as before.
+    branches: [main, v2]
+    paths:
+      - "desktop/**"
+      - "server/**"
+      - "controlplane/**"
+      - "organelle/**"
+      - "hermes-agent/**"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Unit tests
+        working-directory: desktop
+        run: node --test test/*.test.js
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: macos-latest       # Apple silicon (the runtime's Python must match the Mac's chip)
+            target: --mac --arm64
+          - os: macos-15-intel     # Intel
+            target: --mac --x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"          # pinned: no "latest" lookup that can time out
+      - name: Build the Assimilis runtime (private Python, the World server, the Hermes agent)
+        working-directory: desktop
+        shell: bash
+        env:
+          ASSIMILIS_SKIP_OPEN_HIGGSFIELD: "1"   # Open Higgsfield's own app comes in stage 2
+        run: bash scripts/build-runtime.sh
+      - name: Build the installer
+        working-directory: desktop
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          # Every build gets a higher version, so installed apps know an update is newer.
+          npm version --no-git-tag-version --allow-same-version "0.2.${{ github.run_number }}"
+          node scripts/sync-brand.js
+          npx electron-builder ${{ matrix.target }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.os }}
+          path: |
+            desktop/dist/Assimilis-Setup.exe
+            desktop/dist/Assimilis-mac-*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: build
+    # Publish what built, even if one platform failed (its old download stays until the next good build).
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish to the desktop-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la installers
+          version="0.2.${{ github.run_number }}"
+          # main: desktop-latest (what installed apps update from); v2: a separate preview release.
+          if [ "$GITHUB_REF_NAME" = "main" ]; then tag=desktop-latest; else tag=desktop-v2-preview; fi
+          # The update manifest: each installer's name, size and SHA-512 (the app and the server both check it).
+          python3 - "$version" <<'PY'
+          import base64, hashlib, json, os, sys
+          files = {}
+          for name, key in (("Assimilis-Setup.exe", "win-x64"), ("Assimilis-mac-arm64.dmg", "mac-arm64"), ("Assimilis-mac-x64.dmg", "mac-x64")):
+              p = os.path.join("installers", name)
+              if os.path.exists(p):
+                  data = open(p, "rb").read()
+                  files[key] = {"name": name, "size": len(data), "sha512": base64.b64encode(hashlib.sha512(data).digest()).decode()}
+          json.dump({"version": sys.argv[1], "files": files}, open("installers/latest.json", "w"), indent=2)
+          PY
+          cat installers/latest.json
+          short=$(git rev-parse --short HEAD)
+          cat > notes.md <<EOF
+          **Assimilis Desktop ${version}** (built from ${short}). The Assimilis Core, its agents and the floating Assimilis character on your desktop.
+
+          * **Windows:** download **Assimilis-Setup.exe** and open it. Windows may say "Windows protected your PC": click **More info**, then **Run anyway** (the app is not code-signed yet).
+          * **Mac:** **Assimilis-mac-arm64.dmg** for Apple silicon (M1 and newer), **Assimilis-mac-x64.dmg** for Intel. It is not signed yet: right-click the app, choose **Open**, then **Open** again.
+          * First start: set your owner password (the one Assimilis login on this computer), then add a model key (Claude, OpenAI, OpenRouter, Groq, or Ollama/LM Studio with no key).
+          * Shortcuts: Ctrl+Shift+Space ask, Ctrl+Shift+Alt+Space talk (all changeable in Settings). After this install, new versions install themselves.
+          EOF
+          # Update the release in place (never delete it first: if anything is refused, the old download stays).
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" installers/* --clobber
+            gh release edit "$tag" --title "Assimilis Desktop ${version} (latest build)" --notes-file notes.md --prerelease
+          elif ! gh release create "$tag" installers/* --target "$GITHUB_SHA" --prerelease \
+                 --title "Assimilis Desktop ${version} (latest build)" --notes-file notes.md; then
+            echo "::error::GitHub refused to create the release. In the repository: Settings > Actions > General > Workflow permissions must be 'Read and write', and no tag ruleset may block the tag desktop-latest. The installers are attached to this run as artifacts meanwhile."
+            exit 1
+          fi
+      # Public downloads and updates straight from GitHub (the app checks this first; no server needed).
+      # Needs the public repository wearecyberrock/assimilis-releases and a secret RELEASES_TOKEN (a fine-grained
+      # token with Contents: read and write on that repository only). Without them this step says so and is skipped.
+      - name: Publish to the public releases page
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "main" ]; then echo "Not main: no public release."; exit 0; fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No RELEASES_TOKEN secret: apps update from the server mirror only. See the comment above this step."
+            exit 0
+          fi
+          version="0.2.${{ github.run_number }}"
+          gh release create "v${version}" installers/* --repo wearecyberrock/assimilis-releases --latest \
+            --title "Assimilis Desktop ${version}" --notes-file notes.md

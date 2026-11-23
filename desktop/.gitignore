@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Copied from webui/static/brand by scripts/sync-brand.js (one source of truth for the icon and mascot).
+app/brand/
+runtime/

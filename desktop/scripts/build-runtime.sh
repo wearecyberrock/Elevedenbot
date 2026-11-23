@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Builds the Assimilis runtime that ships inside the desktop app (plan: 2026-11-15-JARVIS-COMPLETE-PLAN.md, phase A):
+# a private Python 3.14 (python-build-standalone, through uv), the engine (server/) and the Hermes agent
+# (hermes-agent/), plus the accounts service (controlplane/), HES and Wha Gwan (organelle/) and the vault seed, with their dependencies. The same code as the VPS; the desktop starts it on 127.0.0.1.
+#   bash scripts/build-runtime.sh [out-dir]      (default: runtime/ next to this app)
+# It also carries Open Higgsfield's own app as a small Node server (step 3b), run by the desktop app's own Node.
+# Needs: uv, rsync or cp, network for pip; node and npm for step 3b. Works on Linux, macOS and Windows (Git Bash on the CI runner).
+set -euo pipefail
+
+APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$APP/.." && pwd)"
+OUT="${1:-$APP/runtime}"
+AGENT_SRC="$REPO/hermes-agent"
+
+rm -rf "$OUT"; mkdir -p "$OUT"
+
+# 1. The interpreter: uv's standalone CPython 3.14, copied (it is relocatable).
+uv python install 3.14 >/dev/null
+PYBIN="$(uv python find 3.14)"
+PYDIR="$(cd "$(dirname "$PYBIN")" && pwd -P)"
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ROOT="$PYDIR" ;; *) ROOT="$(dirname "$PYDIR")" ;; esac
+cp -a "$ROOT/." "$OUT/python/"
+find "$OUT/python" -name EXTERNALLY-MANAGED -delete
+if [ -x "$OUT/python/python.exe" ]; then PY="$OUT/python/python.exe"; else PY="$(ls "$OUT"/python/bin/python3.14 | head -1)"; fi
+
+# 2. Dependencies: the World's, then the agent's own list (the agent runs from its source folder, as on the VPS),
+#    and the free neural voice.
+"$PY" -m pip install --disable-pip-version-check --no-warn-script-location -q -r "$REPO/server/requirements.txt"
+"$PY" - "$AGENT_SRC/pyproject.toml" > "$OUT/agent-requirements.txt" <<'PYEOF'
+import sys, tomllib
+for r in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
+    print(r)
+PYEOF
+"$PY" -m pip install --disable-pip-version-check --no-warn-script-location -q -r "$OUT/agent-requirements.txt" edge-tts
+
+# 3. The code: the World server and the agent, without tests, docs or caches.
+copy_tree() {  # src dst, then excludes
+  local src="$1" dst="$2"; shift 2
+  mkdir -p "$dst"
+  (cd "$src" && tar --exclude-vcs "$@" --exclude='__pycache__' --exclude='*.pyc' --exclude='node_modules' -cf - .) | (cd "$dst" && tar -xf -)
+}
+copy_tree "$REPO/server" "$OUT/server" --exclude='./tests' --exclude='./docs' --exclude='./.venv' --exclude='./CHANGELOG.md' --exclude='./deployment/desktop-updates'
+# Assimilis V2: the accounts service (the one login, HES, Wha Gwan hub), the agents and the vault seed, laid out as in the
+# repository so their path lookups work unchanged.
+copy_tree "$REPO/controlplane" "$OUT/controlplane" --exclude='./tests'
+copy_tree "$REPO/organelle" "$OUT/organelle" --exclude='./*/tests' --exclude='./channels/wahgwan/tests'
+copy_tree "$REPO/runtime" "$OUT/runtime"
+copy_tree "$REPO/assimilis-memory" "$OUT/assimilis-memory"
+copy_tree "$REPO/assimilis-vault" "$OUT/assimilis-vault"
+copy_tree "$AGENT_SRC" "$OUT/hermes" --exclude='./tests' --exclude='./contributors' --exclude='./website' --exclude='./docs' --exclude='./.venv' --exclude='./venv'
+find "$OUT/python" -type d -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null || true
+find "$OUT/python" -type d \( -name 'tests' -o -name 'test' \) -path '*site-packages*' -prune -exec rm -rf {} + 2>/dev/null || true
+
+# 3b. Open Higgsfield's own app (components/open-higgsfield, a Next.js app), built as a self-contained server that the
+#     desktop app starts beside the World's, so its real screen works on this computer with no server elsewhere
+#     (components/open-higgsfield/ASSIMILIS.md). Needs node and npm, and the npm registry for the app's own packages.
+#       ASSIMILIS_SKIP_OPEN_HIGGSFIELD=1         leave it out (the card then shows the Assimilis studio only)
+#       ASSIMILIS_OPEN_HIGGSFIELD_BUILD=<dir>    build in a copy that already has its packages installed
+if [ "${ASSIMILIS_SKIP_OPEN_HIGGSFIELD:-}" != "1" ]; then
+  OHF_BUILD="${ASSIMILIS_OPEN_HIGGSFIELD_BUILD:-}"
+  if [ -z "$OHF_BUILD" ]; then
+    OHF_BUILD="$(mktemp -d)/open-higgsfield"
+    copy_tree "$REPO/components/open-higgsfield" "$OHF_BUILD"
+    (cd "$OHF_BUILD" && npm install --no-audit --no-fund --loglevel=error)
+  fi
+  # The one change to the copy: its address under the World's, and a server that carries what it needs.
+  cat > "$OHF_BUILD/next.config.ts" <<'CONFIG'
+import type { NextConfig } from "next";
+
+// Written by components/assimilis-desktop/scripts/build-runtime.sh: Assimilis serves this app at /higgsfield.
+const nextConfig: NextConfig = { basePath: "/higgsfield", output: "standalone" };
+
+export default nextConfig;
+CONFIG
+  (cd "$OHF_BUILD" && rm -rf .next && NEXT_TELEMETRY_DISABLED=1 node node_modules/next/dist/bin/next build >/dev/null)
+  rm -rf "$OUT/open-higgsfield"; mkdir -p "$OUT/open-higgsfield/.next"
+  cp -a "$OHF_BUILD/.next/standalone/." "$OUT/open-higgsfield/"
+  cp -a "$OHF_BUILD/.next/static" "$OUT/open-higgsfield/.next/static"
+  if [ -d "$OHF_BUILD/public" ]; then cp -a "$OHF_BUILD/public" "$OUT/open-higgsfield/public"; fi
+  test -f "$OUT/open-higgsfield/server.js" && echo "open-higgsfield ok"
+fi
+
+# 4. Prove it starts: import the agent from the bundle.
+(cd "$OUT/hermes" && "$PY" -c "import sys; sys.path.insert(0, '.'); import run_agent; print('runtime ok')")
+du -sh "$OUT" 2>/dev/null || true

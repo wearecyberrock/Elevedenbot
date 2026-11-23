@@ -10,9 +10,13 @@ gateway stays off, so nothing changes there.
 """
 from __future__ import annotations
 
+import hashlib
 import http.client
+import json
 import mimetypes
 import os
+import threading
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -138,4 +142,117 @@ def handle(handler, method: str, parsed) -> bool:
         return forward(handler, method, parsed.path + (("?" + parsed.query) if parsed.query else ""))
     if method == "GET":
         return serve_page(handler, parsed.path)
+    return False
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The owner gate (on the VPS: ASSIMILIS_REQUIRE_LOGIN=1). The same rules as V1's deployment/owner-gate.mjs, which nginx
+# asked on every request: only the signed-in owner (the one Assimilis login) reaches the engine; cross-site requests are
+# refused; anything that changes something must come from this site's own origin. The account pages, HES, Wha Gwan and
+# their API have their own sign-in and pass through.
+OWNER = os.environ.get("ASSIMILIS_OWNER_USERNAME", "SHAKIRCREATOR")
+OPEN_PATHS = {"/health", "/favicon.ico", "/manifest.json", "/manifest.webmanifest", "/sw.js"}
+_GATE_CACHE: dict = {}
+_GATE_LOCK = threading.Lock()
+_GATE_TTL = 15.0
+
+
+def login_required() -> bool:
+    return os.environ.get("ASSIMILIS_REQUIRE_LOGIN") == "1"
+
+
+def _session_cookie(header: str):
+    parts = [p.strip() for p in (header or "").split(";")]
+    for session in ("creator", "account"):
+        found = [p for p in parts if p.startswith(f"__Host-assimilis_{session}=")]
+        if found:
+            value = found[0].split("=", 1)[1]
+            if len(found) == 1 and 0 < len(value) <= 256 and all(c.isalnum() or c in "_-" for c in value):
+                return session, found[0]
+            return None
+    return None
+
+
+def _actor(handler):
+    """The signed-in account (None: not signed in). Raises OSError when the accounts service is down."""
+    found = _session_cookie(handler.headers.get("Cookie", ""))
+    if not found:
+        return None
+    session, cookie = found
+    key = hashlib.sha256(cookie.encode()).hexdigest()
+    now = time.time()
+    with _GATE_LOCK:
+        hit = _GATE_CACHE.get(key)
+        if hit and now - hit[0] < _GATE_TTL:
+            return hit[1]
+    target = urlparse(ACCOUNTS_URL)
+    conn = http.client.HTTPConnection(target.hostname, target.port or 80, timeout=3)
+    conn.request("GET", "/v1/me", headers={"Host": handler.headers.get("Host", ""), "Cookie": cookie,
+                                           "X-Assimilis-Session": session})
+    resp = conn.getresponse()
+    body = resp.read(16384)
+    if resp.status == 401:
+        actor = None
+    elif resp.status != 200:
+        raise OSError("identity service unavailable")
+    else:
+        actor = (json.loads(body or b"{}") or {}).get("user")
+    with _GATE_LOCK:
+        if len(_GATE_CACHE) > 500:
+            _GATE_CACHE.clear()
+        _GATE_CACHE[key] = (now, actor)
+    return actor
+
+
+def authorize(handler, method: str) -> int:
+    """204 allowed; 401 sign in; 403 refused; 503 the accounts service is down."""
+    origin_host = urlparse(os.environ.get("ASSIMILIS_ORIGIN", "")).netloc
+    host = handler.headers.get("Host", "")
+    if origin_host and host != origin_host:
+        return 403
+    unsafe = method not in ("GET", "HEAD", "OPTIONS")
+    mode, dest = handler.headers.get("Sec-Fetch-Mode", ""), handler.headers.get("Sec-Fetch-Dest", "")
+    top_nav = not unsafe and mode == "navigate" and dest in ("document", "iframe")
+    if handler.headers.get("Sec-Fetch-Site") == "cross-site" and not top_nav:
+        return 403
+    origin = handler.headers.get("Origin")
+    own = os.environ.get("ASSIMILIS_ORIGIN", "")
+    if (origin and own and origin != own) or (unsafe and not origin):
+        return 403
+    try:
+        actor = _actor(handler)
+    except (OSError, ValueError, http.client.HTTPException):
+        return 503
+    if not actor:
+        return 401
+    if actor.get("enabled") is not True or actor.get("role") != "developer" or actor.get("username") != OWNER:
+        return 403
+    return 204
+
+
+def owner_ok(handler, method: str, parsed) -> bool:
+    """True: go on. False: the gate already answered (sign-in redirect or an error)."""
+    if not login_required():
+        return True
+    path = parsed.path
+    if (path in OPEN_PATHS or path.startswith("/api/public/") or path in PAGES or path.rstrip("/") in PAGES
+            or path.startswith(API_PREFIX) or BRAND_RE.match(path) or path in STATIC_PAGES):
+        return True
+    status = authorize(handler, method)
+    if status == 204:
+        return True
+    if status == 401 and method == "GET" and handler.headers.get("Sec-Fetch-Mode", "navigate") == "navigate":
+        handler.send_response(302)
+        handler.send_header("Location", "/assimilis-login")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return False
+    data = json.dumps({"error": {401: "sign_in_required", 403: "owner_only", 503: "identity_unavailable"}[status]}).encode()
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
     return False

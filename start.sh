@@ -42,13 +42,21 @@ if [[ -d "$HERMES_HOME" ]]; then
   mkdir -p "$HERMES_HOME/plugins"
   rm -rf "$HERMES_HOME/plugins/hud_display"
   cp -R "$ROOT/server/hermes-plugins/hud_display" "$HERMES_HOME/plugins/hud_display"
-  if command -v hermes >/dev/null 2>&1; then hermes plugins enable hud_display >/dev/null 2>&1 || true; fi
   touch "$HERMES_HOME/.env"
   grep -q '^ASSIMILIS_HUD_URL=' "$HERMES_HOME/.env" || echo "ASSIMILIS_HUD_URL=$ASSIMILIS_HUD_URL" >> "$HERMES_HOME/.env"
   grep -q '^ASSIMILIS_HUD_TOKEN_FILE=' "$HERMES_HOME/.env" || echo "ASSIMILIS_HUD_TOKEN_FILE=$ASSIMILIS_HUD_TOKEN_FILE" >> "$HERMES_HOME/.env"
 else
   echo "Note: no Hermes home at $HERMES_HOME yet. Install Hermes Agent, then run ./start.sh again for the panels tool."
 fi
+
+# 2b. Hermes Agent: the copy in this repository (hermes-agent/, the Assimilis build with the TUI), and its bundled
+#     skills installed into the Hermes home (the Core shows them as nodes).
+export HERMES_WEBUI_AGENT_DIR="${HERMES_WEBUI_AGENT_DIR:-$ROOT/hermes-agent}"
+export HERMES_WEBUI_PYTHON="${HERMES_WEBUI_PYTHON:-$(command -v "$PY")}"
+mkdir -p "$HERMES_HOME"
+( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -c "from tools.skills_sync import sync_skills; sync_skills(quiet=True)" ) \
+  || echo "Note: could not install the Hermes skills (are the agent's packages installed? see README)."
+( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -m hermes_cli.main plugins enable hud_display >/dev/null 2>&1 ) || true
 
 # 3. The accounts service (login, HES, Wha Gwan hub) in the background; the engine in the foreground.
 ( cd "$ROOT/controlplane" && exec "$PY" deployment_app.py ) &

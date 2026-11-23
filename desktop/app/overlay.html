@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' data: blob:">
+<title>Assimilis overlay</title>
+<link rel="stylesheet" href="brand/assimilis-tokens.css">
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+<div id="cards" aria-live="polite"></div>
+<div id="points"></div>
+<div id="bubble" hidden></div>
+<div id="captionWrap" hidden>
+  <button type="button" id="clear" class="tab">Clear all · <span id="count">0</span></button>
+  <div id="caption"></div>
+</div>
+<script src="overlay.js"></script>
+</body>
+</html>

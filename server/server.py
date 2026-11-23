@@ -393,6 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             parsed = desktop_gateway.rewrite(fold_api_path(self, urlparse(self.path)))  # case-insensitive /api/ routing (#3943)
             # Assimilis V2 desktop: account pages, HES, Wha Gwan and /assimilis-api/ (their own login; api/desktop_gateway.py).
             if desktop_gateway.handle(self, 'GET', parsed): return
+            if not desktop_gateway.owner_ok(self, 'GET', parsed): return   # VPS: the one Assimilis login
             # Body-pending-aware: a body-bearing GET failing auth would poison reuse (#7550).
             if not check_auth_or_close(self, parsed): return
             result = handle_get(self, parsed)
@@ -420,6 +421,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             parsed = desktop_gateway.rewrite(fold_api_path(self, urlparse(self.path)))  # case-insensitive /api/ routing (#3943)
             if desktop_gateway.handle(self, self.command, parsed): return   # Assimilis V2 desktop (api/desktop_gateway.py)
+            if not desktop_gateway.owner_ok(self, self.command, parsed): return   # VPS: the one Assimilis login
             _is_csp_report_post = parsed.path == "/api/csp-report" and self.command == "POST"
             if not _is_csp_report_post and not check_auth_or_close(self, parsed): return
             result = route_func(self, parsed)
@@ -702,6 +704,11 @@ def main() -> None:
             print(f'[!!] WARNING: TLS setup failed ({e}), falling back to HTTP', flush=True)
             scheme = 'http'
 
+    try:   # Assimilis V2: the Hermes hud_display plugin reads this token file, so make it before anything asks.
+        from api import hud_panels as _hud_panels
+        _hud_panels.token()
+    except Exception:
+        pass
     print(f'  Hermes Web UI listening on {scheme}://{HOST}:{PORT}', flush=True)
     if HOST in ('127.0.0.1', '::1') or within_container:
         print(f'  Remote access: ssh -N -L {PORT}:127.0.0.1:{PORT} <user>@<your-server>', flush=True)

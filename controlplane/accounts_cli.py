@@ -17,7 +17,9 @@ def main(argv=None):
     parser.add_argument('--state',default=DEFAULT_STATE,help='operator-owned private state directory')
     parser.add_argument('--creator',default='SHAKIRCREATOR',help='immutable creator username for this state store')
     commands=parser.add_subparsers(dest='command',required=True)
-    commands.add_parser('init-creator',help='initialize or rotate creator password using a masked prompt')
+    init=commands.add_parser('init-creator',help='initialize or rotate creator password using a masked prompt')
+    # Assimilis V2 desktop app: it asks for the password in its own window and passes it on stdin (never argv).
+    init.add_argument('--password-stdin',action='store_true',help='read the new password from stdin (one line)')
     issue=commands.add_parser('invite',help='save a single-use invitation to a new private file')
     issue.add_argument('--role',choices=['admin','client','staff'],required=True)
     issue.add_argument('--business')
@@ -32,8 +34,11 @@ def main(argv=None):
             raise ValueError('Initialize the creator with a masked password before issuing invitations')
         if args.command=='init-creator':
             # Get the password before creating state: mismatches leave no partial identity.
-            password=getpass.getpass('New creator password (12+ characters): ')
-            confirm=getpass.getpass('Confirm creator password: ')
+            if getattr(args,'password_stdin',False):
+                password=sys.stdin.readline().rstrip('\n');confirm=password
+            else:
+                password=getpass.getpass('New creator password (12+ characters): ')
+                confirm=getpass.getpass('Confirm creator password: ')
             if password!=confirm:raise ValueError('Passwords do not match')
             from storage import password_hash
             password_hash(password)  # validate before creating an empty store
