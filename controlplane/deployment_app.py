@@ -7,8 +7,9 @@ import sys
 from api import Application
 from storage import Store
 
-STATE='/var/lib/assimilis-controlplane'
-ORIGIN='https://elevedenbot.tech'
+# Assimilis V2: the same service runs on the VPS (defaults below) and on a desktop (set by start.sh / the desktop app).
+STATE=os.environ.get('ASSIMILIS_ACCOUNTS_STATE','/var/lib/assimilis-controlplane')
+ORIGIN=os.environ.get('ASSIMILIS_ORIGIN','https://elevedenbot.tech')
 COOKIE='__Host-assimilis_account'
 CREATOR_COOKIE='__Host-assimilis_creator'
 
@@ -97,4 +98,4 @@ if __name__=='__main__':
  from waitress import serve
  import logging
  logging.basicConfig(level=logging.INFO,format='%(name)s %(levelname)s %(message)s')
- serve(build_application(enable_wahgwan=os.environ.get('ASSIMILIS_WAHGWAN_HUB')=='1',enable_link=os.environ.get('ASSIMILIS_WAHGWAN_LINK')=='1',enable_hes=os.environ.get('ASSIMILIS_HES')=='1'),host='127.0.0.1',port=8793,threads=4,connection_limit=64,channel_timeout=30,max_request_body_size=65536,max_request_header_size=16384,clear_untrusted_proxy_headers=True)
+ serve(build_application(enable_wahgwan=os.environ.get('ASSIMILIS_WAHGWAN_HUB')=='1',enable_link=os.environ.get('ASSIMILIS_WAHGWAN_LINK')=='1',enable_hes=os.environ.get('ASSIMILIS_HES')=='1'),host='127.0.0.1',port=int(os.environ.get('ASSIMILIS_ACCOUNTS_PORT','8793')),threads=4,connection_limit=64,channel_timeout=30,max_request_body_size=65536,max_request_header_size=16384,clear_untrusted_proxy_headers=True)

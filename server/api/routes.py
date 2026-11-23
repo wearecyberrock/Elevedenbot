@@ -16544,6 +16544,10 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
         return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
+    if parsed.path == "/api/agents/models":
+        # Assimilis V2: the model each agent uses (api/agent_models.py).
+        from api import agent_models
+        return j(handler, agent_models.load())
     if parsed.path == "/api/hud/poll":
         # Assimilis V2: open Core screens pick up hologram panels the AI summoned (api/hud_panels.py).
         from api import hud_panels
@@ -16610,8 +16614,14 @@ def handle_get(handler, parsed) -> bool:
     # its own tab. The Canvas tab frames /world, the Assimilis World as it was (and /classic points there).
     if parsed.path in ("/world", "/classic"):
         return _serve_world_home(handler)
-    if parsed.path in ("/", "/index.html") and _assimilis_home(parsed) == "world":
-        return _serve_world_home(handler, "shell")
+    # Assimilis V2: the home screen is the Core (the World's solo Core). The Hermes chat stays at /sessions.
+    if parsed.path in ("/", "/index.html") and "classic" not in (parsed.query or ""):
+        handler.send_response(302)
+        handler.send_header("Location", "world?solo=core")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
 
     if parsed.path in ("/", "/index.html", "/classic", "/sessions") or parsed.path.startswith("/session/"):
         if not api_config.get_index_html_path().exists():
@@ -19222,6 +19232,13 @@ def handle_post(handler, parsed) -> bool:
         # Frappe HRMS bridge & People/Attendance/Leave/Expenses/Hiring (GPL-3.0 isolated plugin bridge + live fallback).
         from api import world_hrms
         payload, status = world_hrms.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/models":
+        # Assimilis V2: choose an agent's model from the Core (api/agent_models.py).
+        from api import agent_models
+
+        payload, status = agent_models.handle(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/hud/summon":

@@ -1,0 +1,18 @@
+{
+  "name": "HES — Human Efficiency System",
+  "short_name": "HES",
+  "description": "Your personal System: stats, quests and abilities, part of Assimilis.",
+  "id": "/hes",
+  "start_url": "/hes",
+  "scope": "/hes",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#03060d",
+  "theme_color": "#03060d",
+  "icons": [
+    {"src": "/hes-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/hes-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/hes-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "/hes-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}

@@ -1,0 +1,46 @@
+/* Assimilis V2 command centre: the arc reactor at the Core's centre, the Core filter and the right-click menu. */
+.core-reactor { pointer-events: none; }
+.core-reactor svg { width: 100%; height: 100%; overflow: visible; }
+.core-reactor .rx-glow { fill: var(--holo, #c77dff); opacity: .18; filter: blur(6px); }
+.core-reactor .rx-ring { fill: none; stroke: var(--holo, #c77dff); stroke-width: 1.6; stroke-dasharray: 6 3; opacity: .9;
+  transform-origin: 50px 50px; animation: rxSpin 14s linear infinite; filter: drop-shadow(0 0 3px var(--holo, #c77dff)); }
+.core-reactor .rx-b { stroke-dasharray: 2 4; animation-duration: 9s; animation-direction: reverse; stroke: var(--holo-2, #ff3fa4); }
+.core-reactor .rx-c { stroke-dasharray: 30 8; animation-duration: 5s; stroke-width: 2.2; }
+.core-reactor .rx-coils rect { fill: color-mix(in srgb, var(--holo, #c77dff) 45%, #fff 10%); opacity: .75; }
+.core-reactor .rx-coils { transform-origin: 50px 50px; animation: rxSpin 30s linear infinite reverse; }
+.core-reactor .rx-core { fill: #fff; filter: drop-shadow(0 0 6px var(--holo, #c77dff)) drop-shadow(0 0 14px var(--holo-2, #ff3fa4)); }
+.core-reactor[data-state="thinking"] .rx-ring { animation-duration: 2.2s; }
+.core-reactor[data-state="listening"] .rx-core { animation: rxPulse 1.1s ease-in-out infinite; }
+.core-reactor[data-state="speaking"] .rx-core { animation: rxPulse .45s ease-in-out infinite; }
+@keyframes rxSpin { to { transform: rotate(360deg); } }
+@keyframes rxPulse { 50% { transform: scale(1.18); opacity: .85; } }
+.core-reactor .rx-core { transform-origin: 50px 50px; }
+@media (prefers-reduced-motion: reduce) { .core-reactor * { animation: none !important; } }
+
+.cmd-filter { display: inline-flex; gap: 4px; padding: 2px; border-radius: 999px; border: 1px solid var(--holo-dim, #c77dff55); }
+.cmd-filter .core-pill { padding: 4px 10px; font-size: 11.5px; }
+.cmd-filter .core-pill.on { background: color-mix(in srgb, var(--holo, #c77dff) 22%, transparent); color: #fff; }
+
+.cmd-menu { position: fixed; z-index: 99990; min-width: 240px; max-width: 320px; max-height: min(70vh, 520px);
+  display: flex; flex-direction: column; padding: 6px; overflow: hidden;
+  background: color-mix(in srgb, var(--holo-bg, #0d0716) 92%, transparent); backdrop-filter: blur(14px);
+  border: 1px solid var(--holo-dim, #c77dff55); box-shadow: 0 0 34px color-mix(in srgb, var(--holo, #c77dff) 25%, transparent);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+  color: #efe6ff; font: 13px/1.35 'Inter', system-ui, sans-serif; }
+.cmd-menu-head { padding: 6px 8px 8px; font: 600 11px/1.3 'Orbitron', 'Inter', sans-serif; letter-spacing: 2px; text-transform: uppercase; color: var(--holo, #c77dff); }
+.cmd-menu-head small { display: block; margin-top: 3px; font: 12px/1.3 'Inter', sans-serif; letter-spacing: 0; text-transform: none; color: #bba9d9; }
+.cmd-menu button { display: block; width: 100%; text-align: left; padding: 7px 9px; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.cmd-menu button:hover, .cmd-menu button:focus-visible { background: color-mix(in srgb, var(--holo, #c77dff) 18%, transparent); outline: none; }
+.cmd-menu button.on { color: #fff; box-shadow: inset 2px 0 0 var(--holo, #c77dff); }
+.cmd-menu-sec { padding: 8px 9px 4px; color: #bba9d9; font-size: 12px; border-top: 1px solid var(--holo-dim, #c77dff55); margin-top: 4px; }
+.cmd-menu-sec b { color: #fff; font-weight: 600; }
+.cmd-menu-search { margin: 4px 4px 6px; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--holo-dim, #c77dff55);
+  background: #0006; color: #fff; font: inherit; }
+.cmd-menu-models { overflow: auto; min-height: 60px; }
+.cmd-menu-group { padding: 8px 9px 3px; font-size: 10.5px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--holo-2, #ff3fa4); }
+.cmd-menu-note { padding: 8px 9px; color: #bba9d9; }
+#awCoreSay.cmd-flash { box-shadow: 0 0 24px color-mix(in srgb, var(--holo, #c77dff) 45%, transparent); }
+/* The Core's top bar carries more buttons in V2: keep each on one line, let the bar wrap instead. */
+.core-top { flex-wrap: wrap; row-gap: 6px; }
+.core-top .core-pill, .core-top .core-title { white-space: nowrap; }

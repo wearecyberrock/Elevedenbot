@@ -22969,6 +22969,15 @@ Combine it into one answer for the owner: what the team found, the one decision 
     corePromises.filter((p) => !p.done).forEach((p) => rings.promises.push({
       id: 'promise:' + p.id, label: p.text, info: p.due ? 'Due ' + coreWhen(p.due) : 'No time set', due: p.due, sub: coreDueSub(p.due) }));
     const memories = memStoresCache.map((m) => ({ store: m.store, label: m.name || m.store, count: Number(m.count) || 0 }));
+    // Assimilis V2: the agents and the skills get rings of their own, and the Core filter decides what is shown
+    // (static/assimilis-command.js).
+    const cmd = typeof window !== 'undefined' ? window.AssimilisCommand : null;
+    if (cmd) {
+      rings.agents = cmd.agentNodes();
+      rings.skills = cmd.skillNodes();
+      (cmd.memoryFileNodes() || []).forEach((n) => rings.memory.push(n));
+      return cmd.filterGraph({ rings, memories, links });
+    }
     return { rings, memories, links };
   }
 
@@ -23378,6 +23387,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function mountCore() {
     return window.AssimilisCore.mount(document.getElementById('awCoreStage'), {
       theme: coreThemePref(),
+      eye: false,                                       // Assimilis V2: an arc reactor, no eye
+      onContext: (n, x, y) => { if (window.AssimilisCommand) window.AssimilisCommand.onContext(n, x, y); },
       label: 'The Core: every memory and object around the eye. Drag to turn it, scroll to come closer, click a light to open it.',
       onPick: corePick,
       onView: coreChrome,
@@ -23868,6 +23879,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // A click on a light: pull it forward and open it inside the Core as a rich HUD card; "Open on Canvas" stays optional.
   function corePick(n) {
     if (!n) { coreCard(''); return; }
+    // Assimilis V2: an agent opens its own dashboard; a skill or a vault file opens as a hologram panel.
+    if (typeof window !== 'undefined' && window.AssimilisCommand && window.AssimilisCommand.pick(n)) { coreView.pull(n.id); return; }
     if (String(n.id).startsWith('conv:')) {
       coreView.pull(n.id);
       coreCard(n.id);
@@ -34543,6 +34556,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         try { window.parent.postMessage({ assimilisShell: 'open', tab: 'canvas' }, window.location.origin); } catch (_) {}
         return false;
       }
+      // Assimilis V2: the Core is the home screen (no navbar around it), so its Canvas button opens the Canvas page.
+      if (SOLO && String(name) === 'canvas') { window.location.href = new URL('../world', document.baseURI).href; return false; }
       return depthGo(String(name || ''));
     },
     depthNow() { return depthNow(); },
@@ -38366,6 +38381,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return content;
   }
 
+  API.coreRedraw = () => { if (coreView && coreWanted()) coreView.setGraph(coreGraph(coreSysmap())); };
+  API.coreViewNow = () => coreView;
   window.AssimilisWorld = API;
   window.AssimilisNotes = API;
 

@@ -1,0 +1,457 @@
+/**
+ * Assimilis WebUI brand layer (on hermes-webui, MIT)
+ *
+ * Stylekit reference: AnxForever (MIT license)
+ * Principles borrowed: restrained density, solid graphite surfaces, subtle borders,
+ * clear typography hierarchy, accessible touch targets (>= 44px).
+ */
+
+/* ── Assimilis palette: near-black base, Assimilis red primary, cyan channel-split secondary.
+   Design ref: Elevedenbot glitch-reveal-video (@83750d96); layout principles: Stylekit (AnxForever, MIT). ── */
+:root.dark:not([data-skin]),
+:root.dark[data-skin="default"],
+:root.dark[data-skin="assimilis"] {
+  --bg: #07040a;
+  --sidebar: #0c0609;
+  --surface: #12070b;
+  --surface-subtle: #170a0f;
+  --surface-subtle-hover: #22101a;
+  --border: #3a1a22;
+  --border2: #5a2632;
+  --border-subtle: #26121a;
+  --border-muted: #331720;
+  --text: #ece4e6;
+  --strong: #ffffff;
+  --muted: #a39aa6;
+  --em: #cbbfc3;
+  --accent: #ff1f3d;
+  --accent-hover: #ff4a62;
+  --accent-bg: rgba(255, 31, 61, 0.10);
+  --accent-bg-strong: rgba(255, 31, 61, 0.20);
+  --accent-text: #ff4a62;
+  --blue: #19d3f2;
+  --gold: #ff1f3d;
+  --info: #19d3f2;
+  --topbar-bg: rgba(12, 6, 9, 0.96);
+  --main-bg: #07040a;
+  --input-bg: #12070b;
+  --hover-bg: rgba(255, 31, 61, 0.07);
+  --code-bg: #0b0508;
+  --code-inline-bg: rgba(255, 255, 255, 0.07);
+  --code-text: #ffb3be;
+  --pre-text: #ece4e6;
+  --focus-ring: rgba(255, 31, 61, 0.40);
+  --focus-glow: rgba(255, 31, 61, 0.12);
+  --success: #2ecc71;
+  --warning: #ffb347;
+  --error: #ff6b6b;
+  --user-bubble-bg: #1a0a10;
+  --user-bubble-border: #4a1c26;
+  --user-bubble-text: #ece4e6;
+  --user-bubble-placeholder: #a39aa6;
+  --user-selection-bg: rgba(25, 211, 242, 0.25);
+  --user-selection-text: #ffffff;
+  --as-red: #ff1f3d;
+  --as-cyan: #19d3f2;
+  --font-ui: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-conversation: var(--font-ui);
+}
+
+/* ── Light mode (Default / Assimilis skin): red accent on paper ── */
+:root:not(.dark):not([data-skin]),
+:root:not(.dark)[data-skin="default"],
+:root:not(.dark)[data-skin="assimilis"] {
+  --bg: #fbf8f8; --sidebar: #f4eeef; --surface: #ffffff; --surface-subtle: #f4eeef; --surface-subtle-hover: #ebe2e4;
+  --border: #e0d3d6; --border2: #c9b6bb; --border-subtle: #ebe2e4; --border-muted: #e0d3d6;
+  --text: #1a0d11; --strong: #07040a; --muted: #6d5e63; --em: #3d2c31;
+  --accent: #d10f2c; --accent-hover: #b00c25; --accent-bg: rgba(209,15,44,0.08); --accent-bg-strong: rgba(209,15,44,0.15); --accent-text: #b00c25;
+  --topbar-bg: rgba(251,248,248,0.96); --main-bg: #fbf8f8; --input-bg: #ffffff; --hover-bg: rgba(0,0,0,0.04);
+  --code-bg: #f4eeef; --code-inline-bg: rgba(0,0,0,0.06); --code-text: #1a0d11; --pre-text: #1a0d11;
+  --focus-ring: rgba(209,15,44,0.3); --focus-glow: rgba(209,15,44,0.1);
+  --user-bubble-bg: #f4e4e7; --user-bubble-border: #e0c6cc; --user-bubble-text: #1a0d11;
+  --as-red: #d10f2c; --as-cyan: #0a8fa6;
+}
+
+/* ── Dynamic brand accent mapping for all non-default skins ── */
+:root[data-skin]:not([data-skin="default"]):not([data-skin="assimilis"]) {
+  --as-red: var(--accent);
+  --as-cyan: var(--blue, #19d3f2);
+}
+
+/* ── Complete surface + accent palettes for accent skins (Poseidon, Sisyphus, Charizard, Slate, Mono, Ares) ── */
+:root.dark[data-skin="poseidon"] {
+  --bg: #07131f; --sidebar: #091929; --surface: #0d2238; --surface-subtle: #112a45; --surface-subtle-hover: #163656;
+  --border: #1e3f63; --border2: #2b5787; --border-subtle: #152f4a; --border-muted: #1b3959;
+  --text: #e2f1ff; --strong: #ffffff; --muted: #8cb2d9; --em: #b8d8f8;
+  --topbar-bg: rgba(9, 25, 41, 0.96); --main-bg: #07131f; --input-bg: #0d2238;
+  --user-bubble-bg: #102a45; --user-bubble-border: #25507d; --user-bubble-text: #e2f1ff;
+}
+:root:not(.dark)[data-skin="poseidon"] {
+  --bg: #f0f7ff; --sidebar: #e3f0fc; --surface: #ffffff; --surface-subtle: #e8f3fe; --surface-subtle-hover: #d8eafc;
+  --border: #bfd9f2; --border2: #96c0e8; --text: #0b2239; --strong: #041221; --muted: #4b6b8a;
+  --topbar-bg: rgba(240, 247, 255, 0.96); --main-bg: #f0f7ff; --input-bg: #ffffff;
+}
+:root.dark[data-skin="sisyphus"] {
+  --bg: #120d1d; --sidebar: #181126; --surface: #211833; --surface-subtle: #281d3d; --surface-subtle-hover: #32244b;
+  --border: #3d2c5e; --border2: #553d82; --text: #ede6f9; --strong: #ffffff; --muted: #a594c4;
+  --topbar-bg: rgba(24, 17, 38, 0.96); --main-bg: #120d1d; --input-bg: #211833;
+}
+:root.dark[data-skin="charizard"] {
+  --bg: #160c08; --sidebar: #1f110b; --surface: #29170f; --surface-subtle: #331d13; --surface-subtle-hover: #402418;
+  --border: #4d2c1e; --border2: #6e3f2b; --text: #f9ebe5; --strong: #ffffff; --muted: #c29987;
+  --topbar-bg: rgba(31, 17, 11, 0.96); --main-bg: #160c08; --input-bg: #29170f;
+}
+:root.dark[data-skin="slate"] {
+  --bg: #0f141c; --sidebar: #141b26; --surface: #1b2432; --surface-subtle: #212c3d; --surface-subtle-hover: #29374c;
+  --border: #2e3d52; --border2: #415570; --text: #e3e8f0; --strong: #ffffff; --muted: #94a3b8;
+  --topbar-bg: rgba(20, 27, 38, 0.96); --main-bg: #0f141c; --input-bg: #1b2432;
+}
+:root.dark[data-skin="mono"] {
+  --bg: #0a0a0a; --sidebar: #111111; --surface: #171717; --surface-subtle: #1f1f1f; --surface-subtle-hover: #292929;
+  --border: #2e2e2e; --border2: #454545; --text: #e5e5e5; --strong: #ffffff; --muted: #999999;
+  --topbar-bg: rgba(17, 17, 17, 0.96); --main-bg: #0a0a0a; --input-bg: #171717;
+}
+:root.dark[data-skin="ares"] {
+  --bg: #110708; --sidebar: #18090b; --surface: #220d10; --surface-subtle: #2b1115; --surface-subtle-hover: #36151a;
+  --border: #471c22; --border2: #692932; --text: #f5e6e8; --strong: #ffffff; --muted: #b89499;
+  --topbar-bg: rgba(24, 9, 11, 0.96); --main-bg: #110708; --input-bg: #220d10;
+}
+
+/* ── Product Title & Submark ── */
+.app-titlebar-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-titlebar-title {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.app-titlebar-submark {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  text-transform: lowercase;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(156, 174, 193, 0.12);
+  border: 1px solid rgba(156, 174, 193, 0.22);
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1.4;
+}
+
+/* ── Touch Targets & Accessibility (>= 44px) ── */
+.rail-btn,
+.sidebar-nav .nav-tab,
+.panel-head-btn,
+.composer-btn,
+#btnNewChat,
+.advanced-toggle,
+.tool-link,
+.session-jump-btn,
+.app-titlebar button,
+.return-to-agent {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Advanced Navigation Collapsing ── */
+.rail[data-advanced-open="false"] .nav-tab-advanced,
+.sidebar-nav[data-advanced-open="false"] .nav-tab-advanced {
+  display: none !important;
+}
+
+.advanced-toggle {
+  cursor: pointer;
+  position: relative;
+  transition: background-color 0.15s ease;
+}
+
+.advanced-toggle[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.advanced-toggle-icon {
+  transition: transform 0.2s ease;
+}
+
+.advanced-toggle[aria-expanded="true"] .advanced-toggle-icon {
+  transform: rotate(90deg);
+}
+
+/* ── Return to Agent & Tool Links ── */
+.tool-link {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tool-return-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.tool-return-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+}
+
+.tool-return-link:hover {
+  background: var(--accent-bg);
+}
+
+/* ── Responsive Bounded Chat & Composer ── */
+.layout {
+  /* The titlebar already occupies space in body's flex column. */
+  height: auto;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.main {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.messages-shell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  /* Native style.css owns overscroll suppression and follow behavior. */
+}
+
+/* ── Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Mobile Widths (320px - 390px) ── */
+@media (max-width: 480px) {
+  .app-titlebar {
+    padding: 0 8px;
+  }
+  .app-titlebar-title {
+    font-size: 14px;
+  }
+  .app-titlebar-submark {
+    font-size: 10px;
+    padding: 1px 4px;
+  }
+}
+
+/* ── Assimilis brand mark (red plate + cyan offset plate = channel split) ── */
+.as-mark { font-weight: 900; letter-spacing: 0.08em; position: relative; color: var(--as-red); }
+.app-titlebar-title { letter-spacing: 0.14em !important; text-transform: uppercase; color: var(--as-red) !important; font-weight: 800 !important;
+  text-shadow: -1px 0 0 rgba(25,211,242,.55); }
+.app-titlebar-submark { color: var(--as-cyan) !important; background: rgba(25,211,242,.08) !important; border-color: rgba(25,211,242,.25) !important; }
+.empty-logo.as-logo svg { filter: drop-shadow(-2px 0 0 rgba(25,211,242,.55)) drop-shadow(0 0 18px rgba(255,31,61,.25)); }
+.as-empty-sub { margin-top: 6px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.as-empty-sub b { color: var(--as-cyan); font-weight: 600; }
+.as-attrib { font-size: 11px; color: var(--muted); opacity: .8; }
+
+/* ── Tools rail button + panel (assimilated apps) ── */
+.as-tools-btn { font-weight: 800; font-size: 12px; letter-spacing: .04em; color: var(--as-red); }
+.as-tools-pop { position: fixed; z-index: 9999; min-width: 300px; max-width: 360px; background: var(--surface);
+  border: 1px solid var(--border2); border-left: 3px solid var(--as-red); border-radius: 10px; padding: 10px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.55), -3px 0 0 rgba(25,211,242,.35); }
+.as-tools-pop h3 { font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin: 2px 4px 8px; }
+.as-tool { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 8px; color: var(--text);
+  text-decoration: none; border: 1px solid transparent; background: none; text-align: left; cursor: pointer; min-height: 44px; }
+.as-tool:hover, .as-tool:focus-visible { background: var(--accent-bg); border-color: var(--border2); }
+.as-tool[aria-disabled="true"] { cursor: default; opacity: .62; }
+.as-tool-badge { margin-left: auto; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  border: 1px solid var(--border2); color: var(--muted); white-space: nowrap; }
+.as-tool-badge[data-s="active"] { color: #07040a; background: var(--as-red); border-color: var(--as-red); font-weight: 700; }
+.as-tool-badge[data-s="fused"] { color: #07040a; background: var(--as-cyan); border-color: var(--as-cyan); font-weight: 700; }
+.as-tool-icon { width: 28px; height: 28px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 11px; background: var(--accent-bg-strong); color: var(--as-red); flex: none; }
+.as-tool-desc { display: block; font-size: 11px; color: var(--muted); }
+
+/* Searchable workspace navigation: native panels remain available. */
+.as-navigation {position:fixed;z-index:10001;left:50%;top:10vh;transform:translateX(-50%);width:min(560px,calc(100vw - 32px));max-height:80dvh;overflow:auto;padding:22px;background:var(--surface);border:1px solid var(--border2);border-radius:12px;box-shadow:0 0 0 100vmax #0009,0 20px 80px #0008;color:var(--text)}
+.as-navigation h2{font:700 19px var(--font-ui);margin-bottom:16px}
+.as-navigation input,.as-tools-pop input{width:100%;min-height:44px;padding:10px;border:1px solid var(--border2);border-radius:6px;background:var(--input-bg);color:var(--text);font:inherit;margin-bottom:12px}
+.as-navigation button,.as-tools-pop>button{display:block;width:100%;min-height:44px;padding:10px 12px;text-align:left;background:transparent;color:var(--text);border:0;border-radius:6px;font:inherit;cursor:pointer}
+.as-navigation button:hover,.as-navigation button:focus-visible,.as-tools-pop>button:hover{background:var(--accent-bg)}
+.as-navigation-results{max-height:50dvh;overflow:auto;margin-bottom:8px}
+.as-tools-pop{max-height:calc(100dvh - 16px);max-width:calc(100vw - 16px);overflow:auto}
+.as-attrib{margin:8px 4px}
+.rail .advanced-toggle{font-size:11px;font-weight:800;color:var(--as-cyan)}
+
+/* Fixed settings footer; only the navigation stack scrolls. */
+.rail, .sidebar > .sidebar-nav { min-height:0; overflow:hidden; }
+.as-nav-scroll { display:flex; flex-direction:column; gap:4px; flex:1 1 0; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; width:100%; align-items:center; }
+.as-nav-scroll > button { flex-shrink:0; }
+.rail > .rail-spacer { display:none; }
+.as-account-card { box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 24px; align-items:start; margin:0 0 20px; padding:20px 22px; border:1px solid var(--border2); border-radius:12px; background:var(--surface); color:var(--text); font:14px var(--font-ui); }
+.as-account-card h2 { grid-column:1/-1; font-size:18px; margin:0 0 4px; }
+.as-account-card dl { display:grid; grid-template-columns:repeat(3,minmax(0,auto)); gap:4px 28px; margin:0; justify-content:start; }
+.as-account-card dt { color:var(--muted); font-size:12px; grid-row:1; }
+.as-account-card dd { margin:0; overflow-wrap:anywhere; grid-row:2; }
+.as-account-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; align-self:center; }
+.as-account-actions a, .as-account-actions button { display:inline-flex; align-items:center; min-height:38px; padding:6px 14px; border:1px solid var(--border2); border-radius:999px; color:var(--text); background:transparent; text-decoration:none; font:inherit; font-size:13px; cursor:pointer; }
+.as-account-actions a:hover, .as-account-actions button:hover { background:var(--accent-bg); }
+@media (max-width:720px) { .as-account-card { grid-template-columns:1fr; } .as-account-card dl { grid-template-columns:1fr; } .as-account-card dt, .as-account-card dd { grid-row:auto; } .as-account-actions { justify-content:flex-start; } }
+
+.rail > [data-panel="settings"], .sidebar-nav > [data-panel="settings"] { flex:0 0 44px; }
+
+/* Names are persistent content, not tooltips clipped by a scrolling ancestor. */
+.rail { width:176px; padding:8px; box-sizing:border-box; }
+.rail .rail-btn, .sidebar-nav .nav-tab {
+  width:100%; max-width:100%; min-height:44px; height:auto;
+  justify-content:flex-start; gap:10px; padding:10px 12px;
+  color:var(--text); font:500 13px/1.35 var(--font-ui);
+  letter-spacing:normal; text-align:left; white-space:normal;
+}
+.rail .rail-btn svg, .sidebar-nav .nav-tab svg { flex:0 0 20px; }
+.as-nav-label { display:block; min-width:0; overflow-wrap:anywhere; }
+.rail .rail-btn::after, .sidebar-nav .nav-tab::after { content:none !important; }
+.rail .rail-btn.active { color:var(--accent-text); }
+.rail > [data-panel="settings"], .sidebar-nav > [data-panel="settings"] {
+  margin-top:4px; border-top:1px solid var(--border2); border-radius:6px;
+}
+@media(max-width:640px) {
+  .sidebar > .sidebar-nav { width:128px; padding:8px 4px; box-sizing:border-box; }
+  .sidebar-nav .nav-tab { padding:10px 8px; gap:7px; font-size:12px; flex:0 0 auto; }
+  .sidebar .panel-view { margin-left:128px; }
+}
+
+
+/* Composed product header: native controls and add-ons share explicit rows. */
+.app-titlebar-left,.app-titlebar-icon{flex-shrink:0}
+.app-titlebar-inner{min-width:0}
+.as-shared-models-button{min-height:44px;flex-shrink:0;font:500 12px var(--font-ui);white-space:nowrap}
+@media(max-width:760px){
+ .app-titlebar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;gap:0 4px;height:auto;min-height:96px;box-sizing:border-box;padding:4px 8px}
+ .app-titlebar-left{grid-column:1;grid-row:1}
+ .app-titlebar-inner{grid-column:2;grid-row:1;width:100%;justify-content:flex-start;overflow:hidden}
+ .app-titlebar .app-titlebar-title{font-size:11px;min-width:0;max-width:100%;letter-spacing:.06em!important}
+ .app-titlebar .app-titlebar-submark,.app-titlebar .as-prime-badge,.app-titlebar-spacer{display:none}
+ .app-titlebar #btnTitlebarNewChat{grid-column:3;grid-row:1}
+ .app-titlebar #btnReload{grid-column:4;grid-row:1}
+ .app-titlebar .as-presence-toolbar{grid-column:1/-1;grid-row:2;justify-content:flex-end;margin:0;padding:0;min-width:0}
+ .app-titlebar .as-presence-toolbar button{min-height:44px}
+}
+
+/* Safe product-preview links preserve the native tool-card presentation. */
+a.as-tool{color:inherit;text-decoration:none}a.as-tool:focus-visible{outline:2px solid var(--as-cyan);outline-offset:2px}
+
+
+/* ── Grouped navigation (2026-11) ──
+   Scrollcraft taste rules: one line per label, every state styled, ease-out under 200ms,
+   no coloured side bars, hierarchy that survives the squint test. */
+.rail { width:188px; padding:10px 8px; gap:2px; }
+.as-nav-scroll { align-items:stretch; gap:2px; padding-bottom:6px; }
+.as-nav-group { margin:14px 10px 4px; font:600 11px/1.2 var(--font-ui); letter-spacing:.04em; color:var(--muted); flex:0 0 auto; }
+.as-nav-group[hidden] { display:none; }
+.rail .rail-btn, .sidebar-nav .nav-tab, .rail [data-account-portal], .sidebar-nav [data-account-portal] {
+  min-height:44px; padding:8px 10px; gap:10px; border-radius:8px; border:0;
+  font:500 13px/1.2 var(--font-ui); color:var(--text); background:transparent;
+  white-space:nowrap; transition:background-color .15s cubic-bezier(.23,1,.32,1), color .15s cubic-bezier(.23,1,.32,1);
+}
+.as-nav-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; overflow-wrap:normal; flex:1 1 auto; }
+.rail .rail-btn svg, .sidebar-nav .nav-tab svg, [data-account-portal] svg { width:18px; height:18px; flex:0 0 18px; opacity:.85; }
+@media (hover:hover) and (pointer:fine) {
+  .rail .rail-btn:hover, .sidebar-nav .nav-tab:hover, [data-account-portal]:hover { background:var(--hover-bg, rgba(255,255,255,.06)); }
+}
+.rail .rail-btn:active, .sidebar-nav .nav-tab:active { transform:translateY(1px); }
+.rail .rail-btn.active, .sidebar-nav .nav-tab.active { background:var(--accent-bg); color:var(--accent-text); }
+.rail .rail-btn.active svg, .sidebar-nav .nav-tab.active svg { opacity:1; }
+.rail .rail-btn:focus-visible, .sidebar-nav .nav-tab:focus-visible, [data-account-portal]:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+/* Find: reads as a search box at the top of the map. */
+.rail .advanced-toggle, .sidebar-nav .advanced-toggle { margin:0 0 4px; border:1px solid var(--border2) !important; color:var(--muted) !important; font-weight:500 !important; font-size:13px !important; }
+.as-nav-kbd { margin-left:auto; padding:1px 5px; border:1px solid var(--border2); border-radius:4px; font:500 10px/1.4 var(--font-ui); color:var(--muted); }
+@media (pointer:coarse) { .as-nav-kbd { display:none; } }
+/* Footer: Settings, then Account (opens a new tab), then install. */
+.rail > [data-panel="settings"], .sidebar-nav > [data-panel="settings"] { margin-top:6px; border-top:0; position:relative; }
+.rail > [data-panel="settings"]::before, .sidebar-nav > [data-panel="settings"]::before { content:""; position:absolute; left:6px; right:6px; top:-4px; border-top:1px solid var(--border2); }
+.rail [data-account-portal], .sidebar-nav [data-account-portal] { display:flex !important; justify-content:flex-start !important; width:100%; box-sizing:border-box; text-decoration:none; color:var(--text); }
+.as-ext { flex:0 0 12px; width:12px !important; height:12px !important; margin-left:6px; opacity:.7; vertical-align:-1px; }
+[data-account-portal] .as-ext { margin-left:auto; }
+/* A mouse needs less than a finger: 44px rows on touch, 40px (36px on short screens) with a mouse. */
+@media (pointer:fine) { .rail .rail-btn, .rail [data-account-portal] { min-height:40px; } }
+@media (pointer:fine) and (max-height:960px) { .rail .rail-btn, .rail [data-account-portal] { min-height:36px; padding:6px 10px; } .rail .as-nav-group { margin-top:10px; } }
+/* When the list is taller than the screen, its last rows fade so it reads as scrollable, not cut. */
+.as-nav-scroll.as-nav-overflow { -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent); mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent); }
+.as-nav-scroll.as-nav-overflow.as-nav-end { -webkit-mask-image:none; mask-image:none; }
+@media(max-width:640px) {
+  .sidebar > .sidebar-nav { width:164px; padding:8px 6px; }
+  .sidebar-nav .nav-tab, .sidebar-nav [data-account-portal] { min-height:44px; padding:8px; gap:8px; font-size:12.5px; }
+  .sidebar .panel-view { margin-left:164px; }
+  .as-nav-group { margin:12px 8px 4px; }
+}
+
+/* ── Settings overview ── */
+#settingsMenu .side-menu-item { min-height:38px; border-radius:8px; gap:10px; padding:8px 12px; transition:background-color .15s cubic-bezier(.23,1,.32,1), color .15s cubic-bezier(.23,1,.32,1); }
+#settingsMenu .side-menu-item.active { background:var(--accent-bg); color:var(--accent-text); box-shadow:none; border-left:0; }
+#settingsMenu .side-menu-item:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.as-settings-home-item { margin-bottom:6px; }
+#mainSettings .settings-pane { max-width:780px; }
+.as-settings-home { color:var(--text); font:14px/1.5 var(--font-ui); }
+.as-settings-head h2 { margin:0 0 4px; font-size:22px; letter-spacing:-.01em; }
+.as-settings-head p { margin:0 0 20px; color:var(--muted); }
+.as-settings-group { margin:0 0 22px; }
+.as-settings-group h3 { margin:0 0 10px; font-size:13px; font-weight:600; color:var(--muted); letter-spacing:.02em; }
+.as-settings-facts { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 18px; margin:0 0 14px; padding:14px 16px; border:1px solid var(--border2); border-radius:10px; background:var(--surface); }
+.as-settings-facts dt { color:var(--muted); }
+.as-settings-facts dd { margin:0; overflow-wrap:anywhere; }
+.as-settings-primary { display:inline-flex; align-items:center; min-height:40px; padding:0 16px; border-radius:8px; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; }
+.as-settings-primary:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
+.as-settings-list { display:flex; flex-direction:column; border:1px solid var(--border2); border-radius:10px; overflow:hidden; background:var(--surface); }
+.as-settings-row { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; width:100%; padding:12px 16px; border:0; border-top:1px solid var(--border2); background:transparent; color:var(--text); text-align:left; text-decoration:none; font:inherit; cursor:pointer; transition:background-color .15s cubic-bezier(.23,1,.32,1); }
+.as-settings-row:first-child { border-top:0; }
+@media (hover:hover) and (pointer:fine) { .as-settings-row:hover { background:var(--hover-bg, rgba(255,255,255,.05)); } }
+.as-settings-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.as-settings-row-title { font-weight:600; }
+.as-settings-row-detail { color:var(--muted); font-size:13px; }
+/* On a wide screen the section list is already beside the page; on a phone the overview is the list. */
+.as-settings-all { display:none; }
+.as-settings-back { display:none; }
+@media (max-width:767px) {
+  .as-settings-all { display:block; }
+  .settings-main:not(.as-on-overview) > .as-settings-back { display:inline-flex; align-items:center; gap:6px; min-height:44px; margin:0 0 8px; padding:0 12px 0 8px; border:1px solid var(--border2); border-radius:8px; background:transparent; color:var(--text); font:500 13px var(--font-ui); }
+  .settings-main:not(.as-on-overview) > .as-settings-back::before { content:"\2039"; font-size:18px; line-height:1; }
+}

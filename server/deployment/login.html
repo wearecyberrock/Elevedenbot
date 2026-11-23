@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="referrer" content="no-referrer">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">
+ <title>Assimilis · Sign in</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' role='img' aria-label='Assimilis'%3E%3Cg fill='%233d8c6e' stroke='%233d8c6e' stroke-linecap='round' stroke-linejoin='round' fill-opacity='1'%3E%3Ccircle cx='62' cy='61' r='12.5' stroke='none'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 60 55 C 58 43, 50 31, 56 18 C 59 12, 67 11, 71 15'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 65 56 C 75 45, 86 46, 96 42 C 106 38, 102 22, 111 19 C 115 18, 118 20, 119 23'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 67 62 C 80 62, 91 65, 93 77 C 95 88, 105 91, 110 83'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 62 67 C 66 79, 80 86, 77 99 C 74 109, 64 114, 71 119'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 56 66 C 46 74, 43 85, 45 96 C 47 105, 38 110, 30 104'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 54 60 C 42 59, 36 66, 29 73 C 22 79, 13 75, 13 67'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 56 54 C 45 48, 30 51, 29 37 C 28 24, 24 19, 15 21'/%3E%3C/g%3E%3C/svg%3E">
+ <link rel="stylesheet" href="/assimilis-login.css"><script defer src="/assimilis-brand/assimilis-logo-live.js"></script><script defer src="/assimilis-login.js"></script>
+</head>
+<body>
+ <main>
+  <header class="hero">
+   <div class="logo" id="logo" aria-hidden="true"><img src="/assimilis-brand/assimilis-logo-animated.svg" width="80" height="80" alt=""></div>
+   <div class="wordmark">Assimilis<span>Agent workspace</span></div>
+   <p class="eyebrow">Your account · your workspace</p>
+   <h1>Pick up where you left off.</h1>
+   <p class="intro">Sign in to your account, or create one with an invitation from your creator.</p>
+  </header>
+  <p id="registration-status" role="status" aria-live="polite"></p>
+
+  <section id="signin-panel" aria-label="Sign in">
+   <form id="login">
+    <label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="48" autocapitalize="none" spellcheck="false">
+    <div class="label-row"><label for="password">Password</label><button class="link" id="show-forgot" type="button">Forgot password?</button></div>
+    <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+    <button id="submit" type="submit">Sign in</button>
+    <p id="error" role="alert"></p>
+   </form>
+   <div class="divider"><span>New here?</span></div>
+   <button class="secondary" id="show-register" type="button">Have an invitation? Create an account</button>
+  </section>
+
+  <section id="forgot-panel" aria-labelledby="forgot-heading" hidden>
+   <h2 id="forgot-heading" tabindex="-1">Reset your password</h2>
+   <form id="forgot-form">
+    <p class="intro">Enter your username or the email on your account. We email you a 6-digit code.</p>
+    <label for="forgot-login">Username or email</label><input id="forgot-login" autocomplete="username" required maxlength="254" autocapitalize="none" spellcheck="false">
+    <button id="forgot-submit" type="submit">Email me a code</button>
+    <p id="forgot-error" role="alert"></p>
+   </form>
+   <form id="code-form" hidden>
+    <p class="intro" id="code-sent" role="status">If an account with an email matches, a code is on its way. It works for 15 minutes, once.</p>
+    <label for="code">6-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6" spellcheck="false">
+    <label for="code-password">New password</label><input id="code-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="code-help">
+    <p id="code-help" class="note">Use 12–128 characters. Do not reuse another account's password.</p>
+    <label for="code-confirm">Confirm new password</label><input id="code-confirm" type="password" autocomplete="new-password" required minlength="12" maxlength="128">
+    <button id="code-submit" type="submit">Save new password</button>
+    <p id="code-error" role="alert"></p>
+    <button class="link" id="resend" type="button" disabled>Send a new code</button>
+   </form>
+   <p class="note">No email on your account yet, or you are the creator? Ask your creator for a recovery link.</p>
+   <button class="secondary" id="forgot-back" type="button">Back to sign in</button>
+  </section>
+
+  <section id="register-panel" aria-labelledby="register-heading" hidden>
+   <h2 id="register-heading" tabindex="-1">Create your account</h2>
+   <p class="intro" id="invitation-help">Your invitation sets your role and business. It is checked and redeemed only when you create the account.</p>
+   <form id="register">
+    <label for="invite-token">Invitation key</label><input id="invite-token" name="token" required autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="invitation-help">
+    <label for="register-username">Username</label><input id="register-username" name="username" autocomplete="username" required maxlength="48" autocapitalize="none" spellcheck="false">
+    <label for="register-email">Email <span class="muted">(for password resets)</span></label><input id="register-email" name="email" type="email" autocomplete="email" maxlength="254" spellcheck="false">
+    <label for="register-password">Password</label><input id="register-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="password-help">
+    <p class="note" id="password-help">Use 12–128 characters. Do not reuse another account's password.</p>
+    <label for="display-name">Display name <span class="muted">(optional)</span></label><input id="display-name" name="display_name" autocomplete="nickname" maxlength="80">
+    <label class="check"><input id="accept-privacy" type="checkbox" required> <span>I have read and accept the <a href="/assimilis-privacy" target="_blank" rel="noopener">privacy notice, terms and licences</a>.</span></label>
+    <button id="register-submit" type="submit">Create account</button><p id="register-error" role="alert"></p>
+   </form>
+   <button id="show-signin" class="secondary" type="button">Back to sign in</button>
+  </section>
+
+  <section id="reset-panel" aria-labelledby="reset-heading" hidden>
+   <h2 id="reset-heading" tabindex="-1">Choose a new password</h2>
+   <p class="intro">Your password stays unchanged until you submit this form. Recovery links expire and can only be used once.</p>
+   <form id="reset-form">
+    <label for="reset-password">New password</label><input id="reset-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="reset-help">
+    <p id="reset-help" class="note">Use 12–128 characters. Do not reuse another account's password.</p>
+    <label for="reset-confirm">Confirm new password</label><input id="reset-confirm" type="password" autocomplete="new-password" required minlength="12" maxlength="128">
+    <button id="reset-submit" type="submit">Save new password</button>
+    <p id="reset-error" role="alert"></p>
+   </form>
+   <p id="reset-success" role="status" hidden>Password updated. All previous sign-ins have been revoked.</p>
+   <a id="reset-signin" href="/assimilis-login">Back to sign in</a>
+  </section>
+
+  <footer>Assimilis by Agentsar · <a href="/assimilis-privacy" target="_blank" rel="noopener">Privacy, terms &amp; licences</a></footer>
+ </main>
+</body>
+</html>

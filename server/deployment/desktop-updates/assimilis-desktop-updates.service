@@ -1,0 +1,9 @@
+[Unit]
+Description=Assimilis: copy the newest Assimilis Desktop installers from GitHub to this server
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/assimilis/webui/deployment/desktop-updates/fetch-desktop-release.sh
+NoNewPrivileges=true
+PrivateTmp=true

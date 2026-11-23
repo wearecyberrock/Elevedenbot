@@ -1,0 +1,13 @@
+[Unit]
+Description=Open Higgsfield (assimilated) front socket, so its app starts only when it is opened
+
+[Socket]
+# Loopback only: nginx reaches it behind the owner gate, nothing else can. The World's server looks at this port to
+# know the app is installed (api/open_higgsfield/platform.py, gui).
+ListenStream=127.0.0.1:7466
+Accept=no
+# Hand off to the proxy, not to the service of the same name (see assimilis-opendesign.socket).
+Service=assimilis-open-higgsfield-proxy.service
+
+[Install]
+WantedBy=sockets.target

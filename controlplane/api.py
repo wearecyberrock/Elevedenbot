@@ -29,7 +29,9 @@ class Application:
         # Linked-phone engine (wahgwan_link.LinkService); trusted injection only.
         self.link = link
         parsed = urlsplit(origin)
-        if parsed.scheme != 'https' or not parsed.netloc or parsed.path or parsed.query or parsed.fragment or parsed.username:
+        # Assimilis V2: a desktop serves on http://127.0.0.1 (or localhost), which browsers treat as a secure origin.
+        loopback = parsed.scheme == 'http' and parsed.hostname in ('127.0.0.1', 'localhost', '::1')
+        if (parsed.scheme != 'https' and not loopback) or not parsed.netloc or parsed.path or parsed.query or parsed.fragment or parsed.username:
             raise ValueError('An exact HTTPS origin is required')
         if cookie_name not in (COOKIE,'__Host-assimilis_account') or creator_cookie_name not in (None,'__Host-assimilis_creator'):
             raise ValueError('Unsupported session cookie')

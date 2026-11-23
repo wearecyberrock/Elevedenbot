@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assimilis · Your account</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' role='img' aria-label='Assimilis'%3E%3Cg fill='%233d8c6e' stroke='%233d8c6e' stroke-linecap='round' stroke-linejoin='round' fill-opacity='1'%3E%3Ccircle cx='62' cy='61' r='12.5' stroke='none'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 60 55 C 58 43, 50 31, 56 18 C 59 12, 67 11, 71 15'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 65 56 C 75 45, 86 46, 96 42 C 106 38, 102 22, 111 19 C 115 18, 118 20, 119 23'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 67 62 C 80 62, 91 65, 93 77 C 95 88, 105 91, 110 83'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 62 67 C 66 79, 80 86, 77 99 C 74 109, 64 114, 71 119'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 56 66 C 46 74, 43 85, 45 96 C 47 105, 38 110, 30 104'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 54 60 C 42 59, 36 66, 29 73 C 22 79, 13 75, 13 67'/%3E%3Cpath fill='none' stroke-width='10.5' d='M 56 54 C 45 48, 30 51, 29 37 C 28 24, 24 19, 15 21'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="/assimilis-account.css"><script defer src="/assimilis-account.js"></script><script defer src="/assimilis-shared-models.js?v=shared-access-design-v5"></script></head>
+<body><main>
+ <header><div class="brand"><img src="/assimilis-brand/assimilis-logo-animated.svg" width="38" height="38" alt=""><div class="wordmark">Assimilis<span>Account</span></div></div><button id="logout" class="secondary" type="button">Sign out</button></header>
+ <p class="eyebrow">Your account · verified access</p><h1>Your Assimilis account</h1>
+ <p id="verification-status" role="status">Verifying your account…</p><p id="account-error" role="alert"></p>
+ <section id="account-panel" aria-labelledby="account-heading" hidden>
+  <h2 id="account-heading">Account details</h2>
+  <dl><div><dt>Username</dt><dd id="account-username"></dd></div><div><dt>Role</dt><dd id="account-role"></dd></div><div><dt>Business</dt><dd id="account-tenant"></dd></div><div><dt>Account status</dt><dd id="account-status"></dd></div></dl>
+  <p><a class="button" id="open-dashboard" href="/assimilis-client/">Open your Assimilis →</a> <a class="button" href="/wahgwan">Wha Gwan · WhatsApp →</a></p>
+  <section class="runtime" aria-labelledby="runtime-heading"><h2 id="runtime-heading">Your Assimilis</h2><p id="runtime-status">Your own agent runs in its own private sandbox with your keys, files and memory. It never reaches the creator's workspace or other businesses.</p></section>
+ </section>
+ <section id="email-panel" aria-labelledby="email-heading" hidden>
+  <h2 id="email-heading">Email for password resets</h2>
+  <p>If you forget your password, the sign-in page emails a 6-digit code here. Only you can change it, with your current password.</p>
+  <p id="email-current" class="note"></p>
+  <form id="email-form"><div class="form-grid">
+   <div><label for="email-address">Email</label><input id="email-address" type="email" autocomplete="email" required maxlength="254" spellcheck="false"></div>
+   <div><label for="email-password">Current password</label><input id="email-password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></div>
+  </div><button id="email-save" type="submit">Save email</button></form>
+  <p id="email-error" role="alert"></p><p id="email-status" role="status"></p>
+ </section>
+ <section id="team-panel" aria-labelledby="team-heading" hidden>
+  <h2 id="team-heading">Your team</h2><p>Invite staff to your business. They sign in with their own account and see only your business.</p>
+  <form id="team-form"><div class="form-grid">
+   <div><label for="team-ttl">Invitation expires in</label><select id="team-ttl"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></div>
+  </div><button id="issue-team-invite" type="submit">Invite a staff member</button></form>
+  <p id="team-error" role="alert"></p>
+  <h3>Staff invitations</h3><ul id="team-list" aria-label="Staff invitations"></ul>
+ </section>
+ <section id="creator-panel" aria-labelledby="creator-heading" hidden>
+  <h2 id="creator-heading">Creator controls</h2><p>Manage invitations and access your private creator workspace.</p>
+  <a id="launch-workspace" class="button" href="/assimilis/">Launch creator workspace →</a>
+  <h3>Invite someone</h3><p class="note">Choose the assigned role and business ID. Invitations cannot grant creator access. Business IDs are validated by the server.</p>
+  <form id="invite-form"><div class="form-grid">
+   <div><label for="invite-role">Account role</label><select id="invite-role" name="role"><option value="client">Client</option><option value="staff">Staff</option><option value="admin">Administrator</option></select></div>
+   <div id="tenant-field"><label for="invite-tenant">Business ID</label><input id="invite-tenant" name="tenant_id" required maxlength="128" autocomplete="off" placeholder="Business identifier"></div>
+   <div><label for="invite-ttl">Invitation expires in</label><select id="invite-ttl" name="ttl_seconds"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></div>
+  </div><button id="issue-invite" type="submit">Issue invitation</button></form>
+  <p id="invite-error" role="alert"></p><p id="invite-status" role="status"></p>
+  <h3>Invitations</h3><button id="refresh-invites" type="button" class="secondary">Refresh invitations</button><ul id="invite-list" aria-label="Issued invitations"></ul>
+ </section>
+ <dialog id="token-dialog" aria-labelledby="token-heading" aria-describedby="token-help"><h2 id="token-heading">Save this invitation key</h2><p id="token-help">Shown only now. Copy it and share it securely. Closing this window removes the key from this page. It cannot be recovered here.</p><label for="issued-token">One-time invitation key</label><input id="issued-token" readonly autocomplete="off" spellcheck="false"><div class="dialog-actions"><button id="copy-token" type="button">Copy key</button><button id="close-token" class="secondary" type="button">Close and clear key</button></div><p id="copy-status" role="status"></p></dialog>
+ <p class="note">Account information comes from your authenticated server session. Server authorization—not these controls—is the access boundary.</p>
+ <footer>Assimilis by Agentsar · <a href="/assimilis-privacy" target="_blank" rel="noopener">Privacy, terms &amp; licences</a></footer>
+</main></body></html>

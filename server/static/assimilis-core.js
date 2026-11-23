@@ -24,12 +24,14 @@
   const TAU = Math.PI * 2;
   // Inner to outer. r: radius (core radii); tilt: how far the orbit leans back; node: which way it leans; speed: rad/s.
   const RINGS = [
-    { id: 'promises', label: 'Promises', r: 0.30, tilt: 1.12, node: 0.35, speed: 0.022 },
-    { id: 'brains', label: 'AI brains', r: 0.42, tilt: 1.02, node: 1.45, speed: -0.017 },
-    { id: 'memory', label: 'Memory', r: 0.54, tilt: 1.24, node: 2.55, speed: 0.013 },
-    { id: 'tools', label: 'Tools', r: 0.65, tilt: 0.94, node: 3.70, speed: -0.011 },
-    { id: 'records', label: 'Business records', r: 0.75, tilt: 1.18, node: 4.60, speed: 0.009 },
-    { id: 'canvas', label: 'On this canvas', r: 0.85, tilt: 1.08, node: 5.45, speed: -0.007 },
+    { id: 'promises', label: 'Promises', r: 0.28, tilt: 1.12, node: 0.35, speed: 0.022 },
+    { id: 'brains', label: 'AI brains', r: 0.38, tilt: 1.02, node: 1.45, speed: -0.017 },
+    { id: 'agents', label: 'Agents', r: 0.47, tilt: 0.86, node: 3.10, speed: -0.019 },   // Assimilis V2: the agents
+    { id: 'memory', label: 'Memory', r: 0.53, tilt: 1.24, node: 2.55, speed: 0.013 },
+    { id: 'skills', label: 'Skills', r: 0.62, tilt: 1.36, node: 5.00, speed: 0.012 },    // Assimilis V2: Hermes skills
+    { id: 'tools', label: 'Tools', r: 0.70, tilt: 0.94, node: 3.70, speed: -0.011 },
+    { id: 'records', label: 'Business records', r: 0.78, tilt: 1.18, node: 4.60, speed: 0.009 },
+    { id: 'canvas', label: 'On this canvas', r: 0.87, tilt: 1.08, node: 5.45, speed: -0.007 },
     { id: 'server', label: 'This server', r: 0.95, tilt: 1.30, node: 0.95, speed: 0.005 }
   ];
   RINGS.forEach((g, i) => { g.i = i; g.ct = Math.cos(g.tilt); g.st = Math.sin(g.tilt); g.cn = Math.cos(g.node); g.sn = Math.sin(g.node); });
@@ -256,6 +258,17 @@
       try { eye = win.AssimilisEye.mount(eyeHost, { look: 'orb', hud: true, idleStill: true }); } catch (_) { eye = null; }
       const svg = eyeHost.querySelector && eyeHost.querySelector('svg');
       if (svg) svg.setAttribute('aria-hidden', 'true');
+    } else if (opts.eye === false) {
+      // Assimilis V2: no eye. An arc reactor sits on the centre instead (styled in assimilis-command.css).
+      eyeHost.className = 'core-eye core-reactor';
+      eyeHost.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true">'
+        + '<circle class="rx-glow" cx="50" cy="50" r="30"/>'
+        + '<circle class="rx-ring rx-a" cx="50" cy="50" r="44" pathLength="100"/>'
+        + '<circle class="rx-ring rx-b" cx="50" cy="50" r="37" pathLength="100"/>'
+        + '<g class="rx-coils">' + Array.from({ length: 10 }, (_, i) =>
+          `<rect x="47" y="14" width="6" height="11" rx="1.5" transform="rotate(${i * 36} 50 50)"/>`).join('') + '</g>'
+        + '<circle class="rx-ring rx-c" cx="50" cy="50" r="22" pathLength="100"/>'
+        + '<circle class="rx-core" cx="50" cy="50" r="13"/></svg>';
     }
     const reduced = () => { try { return win.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
     const readVar = (v) => { try { return win.getComputedStyle(doc.documentElement).getPropertyValue(v).trim(); } catch (_) { return ''; } };
@@ -842,6 +855,10 @@
         ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
         const near = N.map((n) => [n, where.get(n.id)]).filter(([, p]) => p[3] < 0.05).sort((a, b) => a[1][3] - b[1][3]).slice(0, 40);
         near.forEach(([n, p]) => label(ctx, n.label, p[0] + 8, p[1], rgba(C.hot, 0.8)));
+      } else if (N.length && N.length <= 24) {
+        // Assimilis V2: a filtered Core (just the agents, say) names every node even fully zoomed out.
+        ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
+        N.forEach((n) => { const p = where.get(n.id); if (p) label(ctx, n.label, p[0] + 9, p[1], rgba(C.hot, 0.9)); });
       }
       const hov = S.hover && where.get(S.hover);
       const hn = S.hover && S.byId.get(S.hover);
@@ -984,6 +1001,7 @@
         return;
       }
       const [x, y] = local(e);
+      if (e.button === 2) { pointers.delete(e.pointerId); return; }     // right-click: the context menu, not a pick
       down = { x, y, yaw: S.cam.yaw, pitch: S.cam.pitch, id: hit(x, y), moved: false };
       S.fly = null;
     });
@@ -1020,6 +1038,14 @@
     cv.addEventListener('pointercancel', up);
     cv.addEventListener('pointerleave', () => { if (S.hover && !down) { S.hover = null; kick(); } });
     cv.addEventListener('dblclick', (e) => { e.preventDefault(); reset(); });
+    // Assimilis V2: right-click a node (an agent: choose its model, open its dashboard).
+    cv.addEventListener('contextmenu', (e) => {
+      if (!opts.onContext) return;
+      e.preventDefault();
+      const [x, y] = local(e);
+      const id = hit(x, y);
+      opts.onContext(id ? S.byId.get(id) || null : null, e.clientX, e.clientY);
+    });
     function zoomTo(z) {
       const next = clampZoom(z);
       if (next === S.cam.zoom) return;
@@ -1072,6 +1098,7 @@
         const st = ['listening', 'thinking', 'speaking'].includes(name) ? name : 'idle';
         if (st === S.state) return;
         S.state = st;
+        eyeHost.dataset.state = st;
         if (eye) { try { eye.setThinking(st === 'thinking'); eye.setMood(st === 'listening' || st === 'speaking' ? st : ''); } catch (_) {} }
         kick();
       },

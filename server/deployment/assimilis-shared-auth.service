@@ -1,0 +1,37 @@
+[Unit]
+Description=Assimilis fixed-target owner auth persistence adapter
+Before=assimilis-shared-models.service
+
+[Service]
+Type=simple
+User=root
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/assimilis-wahgwan-hermes/bin/python -I -B /opt/assimilis/controlplane/shared_auth_persistence.py
+RuntimeDirectory=assimilis-shared-auth
+RuntimeDirectoryMode=0700
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# Atomic replacement requires parent-directory writes. Only this tiny, fixed-target
+# helper receives them, never the HTTP/inference broker. No path comes from IPC.
+ReadWritePaths=/run/assimilis-shared-auth /root/.hermes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+CapabilityBoundingSet=
+LockPersonality=yes
+RestrictSUIDSGID=yes
+MemoryMax=64M
+TasksMax=8
+LimitNOFILE=64
+
+[Install]
+WantedBy=multi-user.target

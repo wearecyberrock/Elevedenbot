@@ -1,0 +1,48 @@
+[Unit]
+Description=Assimilis Design (OpenDesign) agent design workspace, behind the owner gate at /design/
+After=network.target
+# A slow first start must not latch the unit into start-limit-hit.
+StartLimitIntervalSec=0
+# Started by the proxy on first use and stopped with it, so an idle workspace costs nothing.
+StopWhenUnneeded=yes
+
+[Service]
+ExecStart=/opt/assimilis/webui/deployment/assimilis-opendesign/run.sh
+Environment=HOME=/var/lib/assimilis-opendesign OD_BIND_HOST=127.0.0.1 OD_PORT=7457 OD_WEB_PORT=7457
+Environment=ASSIMILIS_OPENDESIGN_HOME=/opt/assimilis-opendesign
+Environment=OPENCODE_CONFIG_DIR=/var/lib/assimilis-code
+Environment=ASSIMILIS_PROVIDER_BASE_URL=http://127.0.0.1:8790/api/public/assimilis/v1
+# This is an owner-only workspace. Select the existing owner Hermes profile in
+# that child only, not Design's separate HOME or a newly empty dependency store.
+Environment=HERMES_BIN=/opt/assimilis/webui/deployment/assimilis-opendesign/hermes-owner.py
+# The browser reaches it through the owner gate on the public name, so that origin has to be
+# allowed or the daemon answers 403 "Cross-origin requests are not allowed" to every call.
+# Supported knob, not a patch. Comma-separated; http:// and https:// only.
+Environment=OD_ALLOWED_ORIGINS=https://elevedenbot.tech
+StateDirectory=assimilis-opendesign
+WorkingDirectory=/opt/assimilis-opendesign
+Restart=on-failure
+RestartSec=5
+# The proxy connects as soon as this unit is active, so hold 'activating' until the port
+# really accepts. Type=simple would otherwise report ready before node has bound 7457.
+# /bin/sh is dash here, which has no /dev/tcp, so this must be bash.
+ExecStartPost=/bin/bash -c 'for i in {1..90}; do (exec 3<>/dev/tcp/127.0.0.1/7457) 2>/dev/null && exit 0; sleep 1; done; exit 1'
+# It exists to drive the owner's own agent CLIs and projects, so it is deliberately less
+# sealed than Notes. It is still owner-only, loopback-only, and capped.
+ProtectSystem=full
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Small box: never let a design run starve Wha Gwan, Chappa or the webui.
+MemoryMax=2G
+MemoryHigh=1536M
+CPUQuota=120%
+TasksMax=512
+UMask=0007
+
+[Install]
+WantedBy=multi-user.target

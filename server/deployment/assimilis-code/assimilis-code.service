@@ -1,0 +1,23 @@
+[Unit]
+Description=Assimilis Code (OpenCode) coding agent, reached only through the Assimilis server (World object)
+After=network.target
+StartLimitIntervalSec=0
+StopWhenUnneeded=yes
+
+[Service]
+Environment=HOME=/var/lib/assimilis-code OPENCODE_CONFIG=/opt/assimilis/webui/deployment/assimilis-code/opencode.json OPENCODE_CONFIG_DIR=/var/lib/assimilis-code
+StateDirectory=assimilis-code
+WorkingDirectory=/var/lib/assimilis-code
+# The headless API only: the World draws Assimilis Code itself and reaches it through /api/opencode (loopback).
+ExecStart=/usr/local/bin/opencode serve --hostname 127.0.0.1 --port 7459
+ExecStartPost=/bin/bash -c 'for i in {1..90}; do (exec 3<>/dev/tcp/127.0.0.1/7459) 2>/dev/null && exit 0; sleep 1; done; exit 1'
+Restart=on-failure
+RestartSec=5
+MemoryMax=1536M
+CPUQuota=100%
+ProtectSystem=full
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
