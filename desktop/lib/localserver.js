@@ -22,6 +22,56 @@ function available(dir, platform) {
 function accountsAvailable(dir) { return fs.existsSync(path.join(dir, 'controlplane', 'deployment_app.py')); }
 function accountsState(dataDir) { return path.join(dataDir, 'accounts'); }
 function ownerReady(dataDir) { return fs.existsSync(path.join(accountsState(dataDir), 'accounts.sqlite')); }
+// Wha Gwan's linked phones (WhatsApp Web through Chrome): the link runs as this computer's user, with this app's own
+// Node, its sockets in a private folder. On only when Chrome or Chromium is installed and the link's packages are in
+// the runtime (scripts/build-runtime.sh).
+// A Unix socket path must stay under about 104 characters (macOS) / 108 (Linux). The data folder can be deep (a long
+// user name), so when it is, the sockets go to a short folder of this user's own: /tmp/assimilis-<uid>, made 0700 and
+// refused if it is not ours or is a link.
+function linkRun(dataDir) {
+  const own = path.join(dataDir, 'run');
+  if ((own + '/accounts.sock.pid').length <= 96) return own;
+  const uid = typeof process.getuid === 'function' ? process.getuid() : 0;
+  const short = path.join('/tmp', 'assimilis-' + uid);
+  try { fs.mkdirSync(short, { mode: 0o700 }); } catch (_) {}
+  try {
+    const st = fs.lstatSync(short);
+    if (st.isSymbolicLink() || !st.isDirectory() || (typeof process.getuid === 'function' && st.uid !== uid)) return own;
+    fs.chmodSync(short, 0o700);
+    return short;
+  } catch (_) { return own; }
+}
+function linkDir(dir) { return path.join(dir, 'organelle', 'channels', 'wahgwan', 'link'); }
+function findChrome(platform, env) {
+  if (env && env.CHROME && fs.existsSync(env.CHROME)) return env.CHROME;
+  const home = (env && (env.HOME || env.USERPROFILE)) || '';
+  const list = platform === 'darwin'
+    ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
+       path.join(home, 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome')]
+    : platform === 'win32'
+      ? [path.join(env.PROGRAMFILES || 'C:\\Program Files', 'Google/Chrome/Application/chrome.exe'),
+         path.join(env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google/Chrome/Application/chrome.exe')]
+      : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/opt/pw-browsers/chromium'];
+  return list.find((p) => { try { return fs.existsSync(p); } catch (_) { return false; } }) || '';
+}
+function linkAvailable(dir, platform, env) {
+  return platform !== 'win32' && fs.existsSync(path.join(linkDir(dir), 'node_modules', 'whatsapp-web.js')) && !!findChrome(platform, env);
+}
+function linkEnv(base, dir, dataDir, platform) {
+  const env = Object.assign({}, base, {
+    ELECTRON_RUN_AS_NODE: '1',
+    LINK_STATE: path.join(dataDir, 'wahgwan-link'),
+    LINK_SOCKET: path.join(linkRun(dataDir), 'accounts.sock'),
+    CHROME: findChrome(platform, base),
+    PUPPETEER_SKIP_DOWNLOAD: '1',
+    NODE_PATH: path.join(linkDir(dir), 'node_modules'),
+    HERMES_PYTHON: pythonPath(dir, platform),
+    HERMES_AGENT: path.join(dir, 'hermes'),
+    HOME: dataDir
+  });
+  for (const k of ['NODE_OPTIONS', 'PYTHONHOME', 'PYTHONPATH']) delete env[k];
+  return env;
+}
 function accountsEnv(base, dataDir, port, worldPort) {
   const env = Object.assign({}, base, {
     ASSIMILIS_ACCOUNTS_STATE: accountsState(dataDir),
@@ -29,6 +79,8 @@ function accountsEnv(base, dataDir, port, worldPort) {
     ASSIMILIS_ORIGIN: 'http://127.0.0.1:' + worldPort,
     ASSIMILIS_HES: '1',
     ASSIMILIS_WAHGWAN_HUB: '1',
+    ASSIMILIS_DESKTOP: '1',
+    ASSIMILIS_LINK_RUN: linkRun(dataDir),
     HOME: dataDir,
     PYTHONUNBUFFERED: '1',
     PYTHONDONTWRITEBYTECODE: '1'
@@ -80,4 +132,4 @@ function higgsfieldEnv(base, port, worldPort) {
   return env;
 }
 module.exports = { runtimeDir, pythonPath, available, serverEnv, higgsfieldDir, higgsfieldAvailable, higgsfieldEnv,
-  accountsAvailable, accountsState, ownerReady, accountsEnv };
+  accountsAvailable, accountsState, ownerReady, accountsEnv, linkRun, linkDir, findChrome, linkAvailable, linkEnv };

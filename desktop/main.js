@@ -217,12 +217,28 @@ async function startHere() {
       await ensureOwner(dir, dataDir);
       if (localServer.ownerReady(dataDir)) {
         stopAccounts();
+        const withLink = localServer.linkAvailable(dir, process.platform, process.env);
+        const aEnv = localServer.accountsEnv(process.env, dataDir, accountsPort, herePort);
+        if (withLink) {
+          const uid = String(typeof process.getuid === 'function' ? process.getuid() : 0);
+          Object.assign(aEnv, { ASSIMILIS_WAHGWAN_LINK: '1', ASSIMILIS_WAHGWAN_LINK_UID: uid, ASSIMILIS_OWNER_UID: uid });
+          for (const d of [localServer.linkRun(dataDir), path.join(dataDir, 'wahgwan-link')]) { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); try { fs.chmodSync(d, 0o700); } catch (_) {} }
+        }
         accountsProc = spawn(localServer.pythonPath(dir, process.platform), ['deployment_app.py'], {
-          cwd: path.join(dir, 'controlplane'), env: localServer.accountsEnv(process.env, dataDir, accountsPort, herePort),
-          stdio: ['ignore', log, log], windowsHide: true
+          cwd: path.join(dir, 'controlplane'), env: aEnv, stdio: ['ignore', log, log], windowsHide: true
         });
         const mineA = accountsProc;
         accountsProc.on('exit', () => { if (accountsProc === mineA) accountsProc = null; });
+        // Wha Gwan's linked phones: the link process, on this app's own Node.
+        if (withLink) {
+          stopLink();
+          linkProc = spawn(process.execPath, ['link.cjs'], {
+            cwd: localServer.linkDir(dir), env: localServer.linkEnv(process.env, dir, dataDir, process.platform),
+            stdio: ['ignore', log, log], windowsHide: true
+          });
+          const mineL = linkProc;
+          linkProc.on('exit', () => { if (linkProc === mineL) linkProc = null; });
+        }
       }
     }
     prepareHermes(dir, dataDir);
@@ -258,7 +274,8 @@ async function startHere() {
   return hereStarting;
 }
 function stopHiggsfield() { if (ohfProc) { try { ohfProc.kill(); } catch (_) {} ohfProc = null; } }
-let accountsProc = null;
+let accountsProc = null, linkProc = null;
+function stopLink() { if (linkProc) { try { linkProc.kill(); } catch (_) {} linkProc = null; } }
 // Assimilis V2: Hermes's bundled skills (shown on the Core) and the hologram panels tool (hud_display), installed into
 // this computer's Hermes home before the engine starts. Same steps as start.sh.
 function prepareHermes(dir, dataDir) {
@@ -300,7 +317,7 @@ function ensureOwner(dir, dataDir) {
     win.loadFile(path.join(APP_DIR, 'owner.html'));
   });
 }
-function stopHere() { stopAccounts(); stopHiggsfield(); if (hereProc) { try { hereProc.kill(); } catch (_) {} hereProc = null; } hereOrigin = ''; }
+function stopHere() { stopLink(); stopAccounts(); stopHiggsfield(); if (hereProc) { try { hereProc.kill(); } catch (_) {} hereProc = null; } hereOrigin = ''; }
 
 function createWorld() {
   if (worldWin || !worldOrigin()) return worldWin;

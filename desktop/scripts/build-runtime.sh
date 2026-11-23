@@ -44,6 +44,11 @@ copy_tree "$REPO/server" "$OUT/server" --exclude='./tests' --exclude='./docs' --
 # repository so their path lookups work unchanged.
 copy_tree "$REPO/controlplane" "$OUT/controlplane" --exclude='./tests'
 copy_tree "$REPO/organelle" "$OUT/organelle" --exclude='./*/tests' --exclude='./channels/wahgwan/tests'
+# Wha Gwan's linked phones: the link's packages (Chrome itself is the one installed on the computer; no download).
+if command -v npm >/dev/null 2>&1; then
+  (cd "$OUT/organelle/channels/wahgwan/link" && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent) \
+    || echo "note: Wha Gwan link packages not installed (linked phones will be off)"
+fi
 copy_tree "$REPO/runtime" "$OUT/runtime"
 copy_tree "$REPO/assimilis-memory" "$OUT/assimilis-memory"
 copy_tree "$REPO/assimilis-vault" "$OUT/assimilis-vault"

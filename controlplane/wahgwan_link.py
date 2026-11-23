@@ -162,6 +162,20 @@ def country_for(number):
     return None
 
 
+
+def _peer_uid(sock):
+    """The user id of the process at the other end of a Unix socket. Linux: SO_PEERCRED (as on the VPS). macOS and the
+    BSDs (an Assimilis desktop): getpeereid(3). Anything else refuses the connection."""
+    if hasattr(socket, 'SO_PEERCRED'):
+        return struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+    import ctypes
+    import ctypes.util
+    libc = ctypes.CDLL(ctypes.util.find_library('c'), use_errno=True)
+    uid, gid = ctypes.c_uint32(), ctypes.c_uint32()
+    if libc.getpeereid(sock.fileno(), ctypes.byref(uid), ctypes.byref(gid)) != 0:
+        return -1
+    return uid.value
+
 class HesBusy(ValueError):
     status = 429
 
@@ -359,7 +373,7 @@ class LinkService:
                 sock, _ = self.listener.accept()
             except OSError:
                 return
-            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            uid = _peer_uid(sock)
             if uid != self.link_uid:
                 log.warning('refused link connection from uid %d', uid)
                 sock.close()
@@ -375,7 +389,7 @@ class LinkService:
                 sock, _ = self.owner_listener.accept()
             except OSError:
                 return
-            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            uid = _peer_uid(sock)
             if uid != self.owner_uid:
                 log.warning('refused owner agent connection from uid %d', uid)
                 sock.close()
@@ -391,7 +405,7 @@ class LinkService:
                 sock, _ = self.agents_listener.accept()
             except OSError:
                 return
-            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            uid = _peer_uid(sock)
             if uid != self.owner_uid:
                 log.warning('refused AssimilisParallel connection from uid %d', uid)
                 sock.close()
@@ -407,7 +421,7 @@ class LinkService:
                 sock, _ = self.memory_listener.accept()
             except OSError:
                 return
-            uid = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+            uid = _peer_uid(sock)
             if uid != self.owner_uid:
                 log.warning('refused owner memory connection from uid %d', uid)
                 sock.close()

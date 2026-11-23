@@ -58,10 +58,47 @@ mkdir -p "$HERMES_HOME"
   || echo "Note: could not install the Hermes skills (are the agent's packages installed? see README)."
 ( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -m hermes_cli.main plugins enable hud_display >/dev/null 2>&1 ) || true
 
+# 2c. Wha Gwan's linked phones (WhatsApp Web through Chrome): the link runs as you, its sockets in a private folder.
+LINK_DIR="$ROOT/organelle/channels/wahgwan/link"
+export ASSIMILIS_LINK_RUN="$ASSIMILIS_HOME/run"
+# A Unix socket path must stay short (about 104 characters): a deep home folder uses /tmp/assimilis-<uid> instead.
+if [ ${#ASSIMILIS_LINK_RUN} -gt 70 ]; then
+  short="/tmp/assimilis-$(id -u)"
+  mkdir -p -m 700 "$short"
+  if [ ! -L "$short" ] && [ -O "$short" ]; then ASSIMILIS_LINK_RUN="$short"; fi
+fi
+mkdir -p "$ASSIMILIS_LINK_RUN" "$ASSIMILIS_HOME/wahgwan-link" && chmod 700 "$ASSIMILIS_LINK_RUN" "$ASSIMILIS_HOME/wahgwan-link"
+CHROME="${CHROME:-}"
+for c in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Chromium.app/Contents/MacOS/Chromium" \
+         "$(command -v google-chrome 2>/dev/null)" "$(command -v chromium 2>/dev/null)" "$(command -v chromium-browser 2>/dev/null)" \
+         /opt/pw-browsers/chromium; do
+  [ -z "$CHROME" ] && [ -n "$c" ] && [ -x "$c" ] && CHROME="$c"
+done
+WAHGWAN_LINK=0
+if command -v node >/dev/null 2>&1 && [ -n "$CHROME" ]; then
+  if [ ! -d "$LINK_DIR/node_modules/whatsapp-web.js" ]; then
+    ( cd "$LINK_DIR" && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent ) || true
+  fi
+  [ -d "$LINK_DIR/node_modules/whatsapp-web.js" ] && WAHGWAN_LINK=1
+fi
+if [ "$WAHGWAN_LINK" = 1 ]; then
+  export ASSIMILIS_WAHGWAN_LINK=1 ASSIMILIS_WAHGWAN_LINK_UID="$(id -u)" ASSIMILIS_OWNER_UID="$(id -u)" ASSIMILIS_DESKTOP=1
+else
+  echo "Note: Wha Gwan's linked phones are off (they need Node.js and Google Chrome or Chromium). The rest of Wha Gwan works."
+fi
+
 # 3. The accounts service (login, HES, Wha Gwan hub) in the background; the engine in the foreground.
 ( cd "$ROOT/controlplane" && exec "$PY" deployment_app.py ) &
 ACCOUNTS_PID=$!
-trap 'kill "$ACCOUNTS_PID" 2>/dev/null || true' EXIT INT TERM
+LINK_PID=""
+if [ "$WAHGWAN_LINK" = 1 ]; then
+  sleep 1
+  ( cd "$LINK_DIR" && LINK_STATE="$ASSIMILIS_HOME/wahgwan-link" LINK_SOCKET="$ASSIMILIS_LINK_RUN/accounts.sock" \
+      CHROME="$CHROME" PUPPETEER_SKIP_DOWNLOAD=1 HERMES_PYTHON="$(command -v "$PY")" HERMES_AGENT="$HERMES_WEBUI_AGENT_DIR" \
+      exec node link.cjs ) &
+  LINK_PID=$!
+fi
+trap 'kill $ACCOUNTS_PID $LINK_PID 2>/dev/null || true' EXIT INT TERM
 echo "Assimilis: http://127.0.0.1:${PORT}/"
 cd "$ROOT/server"
 "$PY" server.py

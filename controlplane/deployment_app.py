@@ -13,10 +13,13 @@ ORIGIN=os.environ.get('ASSIMILIS_ORIGIN','https://elevedenbot.tech')
 COOKIE='__Host-assimilis_account'
 CREATOR_COOKIE='__Host-assimilis_creator'
 
-LINK_SOCKET='/run/assimilis-wahgwan-link/accounts.sock'
-OWNER_SOCKET='/run/assimilis-wahgwan-link/owner.sock'
-AGENTS_SOCKET='/run/assimilis-wahgwan-link/agents.sock'
-MEMORY_SOCKET='/run/assimilis-wahgwan-link/memory.sock'
+# The linked-phone engine's sockets: /run/assimilis-wahgwan-link on the VPS; a private folder in the Assimilis data folder
+# on a desktop (ASSIMILIS_LINK_RUN, set by start.sh and the desktop app).
+LINK_RUN=os.environ.get('ASSIMILIS_LINK_RUN','/run/assimilis-wahgwan-link')
+LINK_SOCKET=LINK_RUN+'/accounts.sock'
+OWNER_SOCKET=LINK_RUN+'/owner.sock'
+AGENTS_SOCKET=LINK_RUN+'/agents.sock'
+MEMORY_SOCKET=LINK_RUN+'/memory.sock'
 
 class AccountDeployment:
  def __init__(self,store,hub=None,link=None,hes=None,business=None):self.application=Application(store,origin=ORIGIN,cookie_name=COOKIE,creator_cookie_name=CREATOR_COOKIE,hub=hub,link=link,hes=hes,business=business)
@@ -81,11 +84,14 @@ def build_application(store=None,hub=None,*,enable_wahgwan=False,enable_link=Fal
   # Numeric uid from the unit: a name lookup would connect() to systemd-userdb,
   # which this service's syscall filter forbids.
   uid=os.environ.get('ASSIMILIS_WAHGWAN_LINK_UID','')
-  if not uid.isdigit() or int(uid)==0:raise RuntimeError('ASSIMILIS_WAHGWAN_LINK_UID must be the link user uid')
+  # VPS: the link is its own unprivileged user, never root. A desktop (ASSIMILIS_DESKTOP=1) runs everything as the one
+  # person signed in to the computer, whoever that is; its sockets sit in a private 0700 folder.
+  desktop=os.environ.get('ASSIMILIS_DESKTOP')=='1'
+  if not uid.isdigit() or (int(uid)==0 and not desktop):raise RuntimeError('ASSIMILIS_WAHGWAN_LINK_UID must be the link user uid')
   # The owner agent bridge runs as root (its agents' logins live there).
   # AssimilisParallel (root) runs each workspace's own agent; it connects on AGENTS_SOCKET.
   # The owner's own Hermes (main chat) reads and proposes the creator's memory on MEMORY_SOCKET.
-  link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid),owner_socket_path=OWNER_SOCKET,owner_uid=0,
+  link=LinkService(store,hub,socket_path=LINK_SOCKET,link_uid=int(uid),owner_socket_path=OWNER_SOCKET,owner_uid=int(os.environ.get('ASSIMILIS_OWNER_UID','0')),
                    agents_socket_path=AGENTS_SOCKET,memory_socket_path=MEMORY_SOCKET,hes=hes).start()
  business=None
  if os.environ.get('ASSIMILIS_BUSINESS','1')!='0':
