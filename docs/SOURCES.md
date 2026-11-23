@@ -24,6 +24,7 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 | Wha Gwan | `organelle/channels/wahgwan/`, `controlplane/wahgwan_*.py` | copied (page not yet) |
 | Desktop shell | `components/assimilis-desktop/` → `desktop/` | copied |
 | Brand | `webui/static/brand/` (logo only, no eye or mascot) | copied |
+| OpenCode web proxy & systemd unit | `webui/api/opencode_proxy.py`, `webui/deployment/assimilis-code/` → `server/api/opencode_proxy.py`, `server/deployment/assimilis-code/` (extended in V2 for full `/opencode/` web app proxy + Core model sync) | copied |
 
 ## From other repos
 

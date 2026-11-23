@@ -91,7 +91,12 @@ pushed to `v2`, ticked here.
       HES and Wha Gwan pages, the login API (401 on a wrong password), www/http redirects, the HUD door blocked.
 
 ## Stage 2: the agents
-- [ ] OpenCode: full code, login removed, model from the Core.
+- [x] OpenCode: full code, login removed, model from the Core. Done 2026-11-23: full OpenCode web app proxied at
+      `/opencode/` behind the one Assimilis login + CSRF (`server/api/opencode_proxy.py`, desktop auto-spawn + VPS
+      `assimilis-code.socket`), Core agent click opens `/opencode/`, right-click model choice (including Antigravity)
+      writes runtime `opencode.json` (`0600`) and live-patches OpenCode (`PATCH /config`). Verified: 13/13 OpenCode
+      pytest tests pass, real headless Chromium on `/opencode/` rendered with 16/16 `200 OK` requests (0 failed, 0
+      console errors), `/opencode/provider` exposes all 6 Assimilis provider groups + Antigravity models.
 - [ ] Open Design: full code, login removed.
 - [ ] Open Higgsfield: full code, login removed.
 - [ ] Bot HQ (All Agents in One): full code, login removed.

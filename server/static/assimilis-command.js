@@ -19,7 +19,7 @@
     { id: 'hes', label: 'HES', info: 'Human Efficiency System', url: '/hes' },
     { id: 'wahgwan', label: 'Wha Gwan', info: 'Business WhatsApp and inbox', url: '/wahgwan' },
     { id: 'bothq', label: 'Bot HQ', info: 'A team of specialist bots', url: '../bothq', engine: true },
-    { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../world?solo=opencode', engine: true },
+    { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true },
     { id: 'opendesign', label: 'Open Design', info: 'Design agent', url: '/design/', stage: 2 },
     { id: 'higgsfield', label: 'Higgsfield', info: 'Images and video', url: '../higgsfield', engine: true },
     { id: 'companion', label: 'Companion', info: 'Roamies, the Assimilis Companion on your desktop', url: '' }

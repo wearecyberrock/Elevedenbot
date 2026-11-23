@@ -16508,6 +16508,10 @@ def handle_get(handler, parsed) -> bool:
         from api.open_higgsfield import proxy as ohf_proxy
         if ohf_proxy.enabled():
             return ohf_proxy.handle(handler, "GET")
+    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
+        # Assimilis V2 Stage 2.1: full OpenCode web app behind Assimilis's one login (VPS & Desktop).
+        from api import opencode_proxy
+        return opencode_proxy.proxy_http(handler, handler.command, parsed)
     # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
     # Watch pages for recordings (/v/<token> through nginx): the player, captions, comments (webui/api/world_recorder.py).
     if parsed.path.startswith("/api/public/watch/"):
@@ -18939,6 +18943,15 @@ def handle_post(handler, parsed) -> bool:
             diag.finish()
         return proxy_result
 
+    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
+        # Assimilis V2 Stage 2.1: full OpenCode web app POSTs behind Assimilis's one login + CSRF.
+        from api import opencode_proxy
+        try:
+            return opencode_proxy.proxy_http(handler, "POST", parsed)
+        finally:
+            if diag:
+                diag.finish()
+
     if parsed.path == "/api/shutdown":
         return _handle_shutdown(handler)
 
@@ -19267,6 +19280,15 @@ def handle_post(handler, parsed) -> bool:
         from api import agent_models
 
         payload, status = agent_models.handle(body)
+        if status == 200 and isinstance(body, dict) and str(body.get("agent") or "") == "opencode":
+            try:
+                from api import opencode_proxy
+                payload["opencode_applied"] = opencode_proxy.apply_core_model(
+                    model=str(body.get("model") or ""),
+                    provider=str(body.get("provider") or ""),
+                )
+            except Exception as exc:
+                payload["opencode_applied"] = {"live_patched": False, "error": str(exc)[:200]}
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/hud/summon":
@@ -23024,6 +23046,9 @@ def handle_patch(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
+    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
+        from api import opencode_proxy
+        return opencode_proxy.proxy_http(handler, "PATCH", parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:
@@ -23060,6 +23085,9 @@ def handle_delete(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
+    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
+        from api import opencode_proxy
+        return opencode_proxy.proxy_http(handler, "DELETE", parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:
@@ -23104,6 +23132,9 @@ def handle_put(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
+    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
+        from api import opencode_proxy
+        return opencode_proxy.proxy_http(handler, "PUT", parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:

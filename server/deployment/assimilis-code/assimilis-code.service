@@ -5,7 +5,7 @@ StartLimitIntervalSec=0
 StopWhenUnneeded=yes
 
 [Service]
-Environment=HOME=/var/lib/assimilis-code OPENCODE_CONFIG=/opt/assimilis/webui/deployment/assimilis-code/opencode.json OPENCODE_CONFIG_DIR=/var/lib/assimilis-code
+Environment=HOME=/var/lib/assimilis-code OPENCODE_CONFIG=/opt/assimilis/server/deployment/assimilis-code/opencode.json OPENCODE_CONFIG_DIR=/var/lib/assimilis-code
 StateDirectory=assimilis-code
 WorkingDirectory=/var/lib/assimilis-code
 # The headless API only: the World draws Assimilis Code itself and reaches it through /api/opencode (loopback).
