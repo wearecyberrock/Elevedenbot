@@ -5,7 +5,7 @@ Claude, Antigravity, OpenCode and any other agent: read this first. It replaces 
 ## NOTICE TO EVERY AGENT (2026-11-23): V1 IS RETIRED
 
 The owner, Shakir, decided: **Assimilis V2 is `main` and the only Assimilis on the server.** V1 is frozen on branch
-`assimilis-v1` (tag `v1-final`).
+`assimilis-v1`.
 
 * **Stop all V1 work.** The V1 plans (`claude-do-this-updated-plan.md`, the DAOP2 plan, the "ONE ASSIMILIS RULE",
   copying business apps into Assimilis) are cancelled. Do not continue them, and do not bring V1 files back in bulk.
@@ -35,7 +35,7 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
    Superset, Cal.com, AppFlowy...) into this repo. That was V1's mistake. It made the repo 2.4 GB and 116k files.
 2. **Keep the repo small and readable.** Every file must earn its place. No vendored apps "for reference", no build
    output, no binaries (`.exe`, `.zip`, `.docx`), no generated graphs committed.
-3. **Copy from V1 on purpose, never in bulk.** V1 lives on branch `assimilis-v1` (tag `v1-final`).
+3. **Copy from V1 on purpose, never in bulk.** V1 lives on branch `assimilis-v1`.
    `docs/SOURCES.md` lists what is taken from V1 and from where. Add to that list when you copy something.
 4. **Minimum change to what we import.** Roamies (`wearecyberrock/clean-r-2`) and `jarvis_ai` come in whole;
    only names, icons and colours change to Assimilis. Keep their structure so upstream fixes can be pulled.

@@ -7,7 +7,7 @@
 | Where | What |
 |---|---|
 | `main` | **Assimilis V2.** Everything new starts here. |
-| branch `assimilis-v1`, tag `v1-final` | Assimilis V1 exactly as `main` was before the switch. Read-only: copy from it on purpose (see `docs/SOURCES.md`), never build on it. |
+| branch `assimilis-v1` | Assimilis V1 exactly as `main` was before the switch. Read-only: copy from it on purpose (see `docs/SOURCES.md`), never build on it. |
 
 V2's history does not continue V1's (it was started clean). A clone of the old `main` must be reset, not merged:
 

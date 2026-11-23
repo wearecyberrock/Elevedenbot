@@ -18,7 +18,7 @@ pushed to `v2`, ticked here.
 | Desktop | Electron (reuse V1 `components/assimilis-desktop`), packaged for Mac. Never depends on the VPS |
 | VPS | Same code. Separate install, shares nothing with desktop |
 | Voice | Same code both places. VPS uses its current voice; switch to GPU voice later by a setting |
-| Repo | Old repo. V2 is `main` (2026-11-23); V1 is branch `assimilis-v1` + tag `v1-final` |
+| Repo | Old repo. V2 is `main` (2026-11-23); V1 is branch `assimilis-v1` |
 
 ## Stage 1: the command centre
 
@@ -77,7 +77,7 @@ pushed to `v2`, ticked here.
       Tested on Linux under xvfb.
 - [x] Mac and Windows installers: `.github/workflows/desktop.yml` (not built here: needs GitHub's Mac runners).
 - [x] VPS: `deploy/vps/switch-to-v2.sh` (one-time switch, backups, automatic rollback), `deploy/vps/deploy.sh`.
-- [x] The switch in git: V2 is `main`; V1 is `assimilis-v1` / `v1-final` (`docs/SWITCH-TO-V2.md`).
+- [x] The switch in git: V2 is `main`; V1 is `assimilis-v1` (`docs/SWITCH-TO-V2.md`).
 - [ ] Run `switch-to-v2.sh` on the server (owner).
 
 ## Stage 2: the agents
