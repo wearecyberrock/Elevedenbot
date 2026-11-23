@@ -44,3 +44,8 @@
 /* The Core's top bar carries more buttons in V2: keep each on one line, let the bar wrap instead. */
 .core-top { flex-wrap: wrap; row-gap: 6px; }
 .core-top .core-pill, .core-top .core-title { white-space: nowrap; }
+
+/* jarvis_ai's STOP: a red pill while the agent works (Esc does the same). */
+.core-top .core-stop { background: #e0244d; border-color: #ff5d73; color: #fff; font-weight: 700; letter-spacing: 1px;
+  box-shadow: 0 0 18px #ff2d5580; }
+.core-top .core-stop.hidden { display: none; }

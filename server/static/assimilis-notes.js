@@ -7196,7 +7196,7 @@
         const d = JSON.parse(e.data);
         aiObj.pendingApproval = d;
         updateAiBrainDom(aiObj);
-        if (isCoreStream) companionThreadSoon();
+        if (isCoreStream) { companionThreadSoon(); coreThreadSoon(); }
       } catch (_) {}
     });
 
@@ -7207,7 +7207,7 @@
         const d = JSON.parse(e.data);
         aiObj.pendingClarify = d && (d.question || (Array.isArray(d.choices_offered) && d.choices_offered.length)) ? d : null;
         updateAiBrainDom(aiObj);
-        if (isCoreStream) companionThreadSoon();
+        if (isCoreStream) { companionThreadSoon(); coreThreadSoon(); }
       } catch (_) {}
     });
 
@@ -23479,6 +23479,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     coreEl.innerHTML = `<div class="core-stage" id="awCoreStage"></div>
       <div class="core-top">
         <span class="core-title">Assimilis<span>JARVIS Core</span></span>
+        <button type="button" class="core-pill core-stop hidden" id="awCoreStopBtn" title="Stop the agent (Esc)" aria-label="Stop the agent" onclick="AssimilisWorld.coreStop()">■ STOP</button>
         <button type="button" class="core-pill on" id="awCoreVoiceBtn" title="Toggle voice narration" onclick="AssimilisWorld.vsJarvisAutoToggle('')">${svgIcon('volume', 13)}<span>Voice: On</span></button>
         <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice persona (JARVIS / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
         <button type="button" class="core-pill" id="awCoreTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()">${svgIcon('mic', 13)}<span>Just Talk</span></button>
@@ -23841,6 +23842,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
       chartHost.classList.add('hidden');
     }
 
+    const stopBtn = document.getElementById('awCoreStopBtn');
+    if (stopBtn) stopBtn.classList.toggle('hidden', !(conv && conv.busy));
     msgsHost.innerHTML = msgs.map((m, idx) => {
       if (m.cancelled && !corePlain(m.content)) {
         return `<div class="core-msg it hint"><span class="core-role-tag">${persona}</span>Response stopped.</div>`;
@@ -23912,6 +23915,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
       coreSendOrStop();
     } else if (e.key === 'Escape') {
       e.stopPropagation();
+      const cc = coreConversation(false);
+      if (cc && cc.busy) { stopAiBrainStream(cc.id); return; }     // jarvis_ai: Esc stops the agent
       const el = document.getElementById('coreInput');
       if (el) el.blur();
     }
@@ -38537,6 +38542,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     return content;
   }
 
+  API.coreStop = () => { const cc = coreConversation(false); if (cc && cc.busy) stopAiBrainStream(cc.id); };
   API.coreRedraw = () => { if (coreView && coreWanted()) coreView.setGraph(coreGraph(coreSysmap())); };
   API.coreViewNow = () => coreView;
   window.AssimilisWorld = API;
@@ -38791,6 +38797,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
               aaioRender(openAaio);
               return;
             }
+          }
+          // Assimilis V2 (jarvis_ai): Esc stops the agent while it works; otherwise it goes back as before.
+          if (e.key === 'Escape' && coreWanted()) {
+            const cc = coreConversation(false);
+            if (cc && cc.busy) { e.preventDefault(); stopAiBrainStream(cc.id); return; }
           }
           if (e.key === 'Escape' && maximizedObjId) {
             if (coreWanted() && e.target && e.target.closest && e.target.closest('#worldCommand, #awCoreCompose')) return;
