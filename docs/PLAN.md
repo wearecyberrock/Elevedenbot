@@ -34,8 +34,10 @@ pushed to `v2`, ticked here.
 - [x] Hermes Agent: V1's own build (`eden-agent` → `hermes-agent/`), including the Assimilis TUI (`hermes-agent/ui-tui`).
 - [x] One model list (`/api/models`), and each agent's own model (`/api/agents/models`, right-click on the Core).
 - [x] The one login: V1's accounts service; on the VPS the engine checks the owner itself (`ASSIMILIS_REQUIRE_LOGIN=1`).
-- [x] V1's engine tests for the parts that were kept (`server/tests`; tests for dropped parts removed). The backend's
-      tests: 603 pass, the same 5 fail as on V1.
+- [x] V1's engine tests for the parts that were kept (`server/tests`; tests for dropped parts removed). Full serial run
+      (2026-11-23): 21,708 pass, 336 fail; 330 of those fail on V1 too; the other 6 pass when run again (5) or need
+      the agent's Python 3.14 packages (1). Tests for what V2 changed on purpose are listed with reasons in
+      `server/tests/conftest.py` (`_V2_SKIPS`). Backend (`controlplane/tests`): 603 pass, the same 5 fail as on V1.
 
 ### 1.2 The Core
 - [x] The Core is the home screen (`/` → the main World at the brain depth). Arc reactor instead of the eye; no mascot;
