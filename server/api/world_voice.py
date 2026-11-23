@@ -168,6 +168,51 @@ def fish_key() -> str:
     return ""
 
 
+# ElevenLabs (from wearecyberrock/jarvis_ai, which speaks with ElevenLabs Flash): a cloud voice beside Fish Audio.
+ELEVEN_API = "https://api.elevenlabs.io/v1/text-to-speech/"
+ELEVEN_DEFAULT_VOICE = os.getenv("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb")   # "George": calm, British
+ELEVEN_MODEL = os.getenv("ELEVENLABS_MODEL", "eleven_flash_v2_5")
+
+
+def eleven_key() -> str:
+    """ELEVENLABS_API_KEY from the environment or the Hermes .env (Settings writes it there)."""
+    env_k = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    if env_k:
+        return env_k
+    try:
+        from api.onboarding import _load_env_file
+        from api.profiles import get_active_hermes_home
+        return (_load_env_file(get_active_hermes_home() / ".env").get("ELEVENLABS_API_KEY") or "").strip()
+    except Exception:
+        return ""
+
+
+def eleven_speak(text: str, voice_id: str = "", model: str = "") -> bytes:
+    """MP3 from ElevenLabs. Secret-shaped text never reaches it (redacted first, as jarvis_ai does)."""
+    import urllib.error
+    import urllib.request
+    key = eleven_key()
+    if not key:
+        raise VoiceError("Add an ElevenLabs API key first (Settings: ELEVENLABS_API_KEY)")
+    vid = voice_id if _FISH_ID.match(voice_id or "") else ELEVEN_DEFAULT_VOICE
+    try:
+        from api.helpers import _redact_text
+        safe = _redact_text(text, _enabled=True)
+    except Exception:
+        safe = text
+    req = urllib.request.Request(
+        ELEVEN_API + vid + "?output_format=mp3_44100_128", method="POST",
+        data=json.dumps({"text": safe, "model_id": model or ELEVEN_MODEL}).encode("utf-8"),
+        headers={"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg"})
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as e:
+        raise VoiceError(f"ElevenLabs refused the request ({e.code})") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise VoiceError(f"Could not reach ElevenLabs: {e}") from None
+
+
 def _set_fish_key(key: str | None) -> None:
     p = _fish_secret_file()
     val = str(key or "").strip()
@@ -1169,7 +1214,7 @@ def state() -> dict:
             "moods": sorted(MOODS), "pauses": sorted(TAG_PAUSE),
             "presets": [dict(JARVIS_PRESET), dict(ROAMIE_PRESET)],
             "personas": {k: dict(v) for k, v in PERSONAS.items()},
-            "fish": {"configured": bool(fish_key()), "voice": db["fish"]["voice"], "model": db["fish"]["model"],
+            "elevenlabs": {"configured": bool(eleven_key())}, "fish": {"configured": bool(fish_key()), "voice": db["fish"]["voice"], "model": db["fish"]["model"],
                      "persona": db["fish"].get("persona", "jarvis"), "models": list(FISH_MODELS)}}
 
 
@@ -1297,6 +1342,10 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                 prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
                 if not prof and (body.get("profile") in (JARVIS_PRESET["id"], ROAMIE_PRESET["id"]) or not body.get("voice")):
                     prof = dict(p_def)
+            if eng == "elevenlabs":
+                audio = eleven_speak(raw_text, str(body.get("eleven_voice") or ""), str(body.get("eleven_model") or ""))
+                return {"ok": True, "audio_b64": base64.b64encode(audio or b"").decode("ascii"), "mime": "audio/mpeg",
+                        "engine": "elevenlabs", "voice": str(body.get("eleven_voice") or ELEVEN_DEFAULT_VOICE)}, 200
             has_fish = bool(fish_key())
             use_fish = eng == "fish" or (eng == "auto" and has_fish and bool(body.get("prefer_fish", True if want_pcm else False)))
             if use_fish:
@@ -1430,6 +1479,7 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                     mdl = " ".join(str(body.get("model")).split())[:40]
                     if mdl:
                         db["fish"]["model"] = mdl
+                extra["elevenlabs"] = {"configured": bool(eleven_key())}
                 extra["fish"] = {"configured": bool(fish_key()), "voice": db["fish"]["voice"],
                                  "model": db["fish"]["model"], "persona": db["fish"].get("persona", "jarvis")}
             elif op == "favourite":

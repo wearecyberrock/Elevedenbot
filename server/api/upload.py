@@ -528,6 +528,11 @@ def handle_transcribe(handler):
         with tempfile.NamedTemporaryFile(prefix='webui-stt-', suffix=suffix, delete=False) as tmp:
             temp_path = tmp.name
             tmp.write(file_bytes)
+        # Assimilis V2: a GPU worker first when one is set (api/gpu_stt.py, from jarvis_ai); else the usual transcriber.
+        from api import gpu_stt
+        fast = gpu_stt.transcribe(temp_path) if gpu_stt.configured() else None
+        if fast is not None:
+            return j(handler, {'ok': True, 'transcript': fast, 'engine': 'gpu-worker'})
         try:
             from tools.transcription_tools import transcribe_audio
         except ImportError:

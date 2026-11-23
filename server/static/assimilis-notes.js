@@ -13789,6 +13789,7 @@
         <button type="button" class="o-btn${eng === 'auto' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','auto')">Auto</button>
         <button type="button" class="o-btn${eng === 'edge' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','edge')">Edge Neural</button>
         <button type="button" class="o-btn${eng === 'fish' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','fish')">Fish Audio ${fish.configured ? '●' : '(needs key)'}</button>
+        <button type="button" class="o-btn${eng === 'elevenlabs' ? ' on' : ''}" onclick="AssimilisWorld.vsJarvisEngine('${jsStr(obj.id)}','elevenlabs')">ElevenLabs ${(vsState && vsState.elevenlabs && vsState.elevenlabs.configured) ? '●' : '(needs key)'}</button>
         <select class="ppu-select" aria-label="Fish Audio model" onchange="AssimilisWorld.vsJarvisModel('${jsStr(obj.id)}',this.value)">
           ${projOptions([['drama-3', 'Drama 3 (Best)'], ['s2.1-pro', 'S2.1 Pro'], ['s2.1-pro-free', 'S2.1 Pro Free']], model)}
         </select>
@@ -34349,7 +34350,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       toast(on ? 'Voice auto-speak enabled' : 'Voice auto-speak muted');
     },
     vsJarvisEngine(objId, eng) {
-      const next = ['auto', 'edge', 'fish'].includes(eng) ? eng : 'auto';
+      const next = ['auto', 'edge', 'fish', 'elevenlabs'].includes(eng) ? eng : 'auto';
       try { localStorage.setItem('assimilis-jarvis-engine', next); } catch (_) {}
       if (objId) refreshObjectBody(objId);
     },
