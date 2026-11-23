@@ -139,6 +139,13 @@ def handle(handler, method: str, parsed) -> bool:
     """True when the gateway answered this request."""
     if not enabled():
         return False
+    if method == "GET" and parsed.path in ("/login", "/login/"):
+        handler.send_response(302)
+        handler.send_header("Location", "/assimilis-login")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
     if parsed.path.startswith(API_PREFIX):
         return forward(handler, method, parsed.path + (("?" + parsed.query) if parsed.query else ""))
     if method == "GET":
@@ -152,7 +159,7 @@ def handle(handler, method: str, parsed) -> bool:
 # refused; anything that changes something must come from this site's own origin. The account pages, HES, Wha Gwan and
 # their API have their own sign-in and pass through.
 OWNER = os.environ.get("ASSIMILIS_OWNER_USERNAME", "SHAKIRCREATOR")
-OPEN_PATHS = {"/health", "/favicon.ico", "/manifest.json", "/manifest.webmanifest", "/sw.js"}
+OPEN_PATHS = {"/health", "/favicon.ico", "/manifest.json", "/manifest.webmanifest", "/sw.js", "/login", "/login/"}
 _GATE_CACHE: dict = {}
 _GATE_LOCK = threading.Lock()
 _GATE_TTL = 15.0

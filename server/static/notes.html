@@ -14,7 +14,7 @@
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.50.39">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.50.39">
-  <link rel="manifest" href="manifest.json?v=install-v4" crossorigin="use-credentials">
+  <link rel="manifest" href="../manifest.json?v=install-v4" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -224,7 +224,7 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
         try {
-          var swPath = window.location.pathname.startsWith('/assimilis') ? '/assimilis/sw.js' : 'sw.js';
+          var swPath = window.location.pathname.startsWith('/assimilis') ? '/assimilis/sw.js' : '/sw.js';
           navigator.serviceWorker.register(swPath).catch(function() {
             navigator.serviceWorker.register('service_worker.js').catch(function() {});
           });

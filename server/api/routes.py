@@ -16622,7 +16622,15 @@ def handle_get(handler, parsed) -> bool:
     # its own tab. The Canvas tab frames /world, the Assimilis World as it was (and /classic points there).
     if parsed.path in ("/world", "/classic"):
         return _serve_world_home(handler)
-    # Assimilis V2: the home screen is the Core (the World's solo Core). The Hermes chat stays at /sessions.
+    # Assimilis V2: the home screen is the Core (the World's solo Core). Keep V1's entry bookmarks (/hub, /hermes-ui,
+    # /legacy-hub) redirecting straight to the Core instead of 404. The Hermes chat stays at /sessions.
+    if parsed.path in ("/hub", "/hub/", "/hermes-ui", "/hermes-ui/", "/legacy-hub", "/core", "/core/"):
+        handler.send_response(302)
+        handler.send_header("Location", "/world?depth=brain")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
     if parsed.path in ("/", "/index.html") and "classic" not in (parsed.query or ""):
         handler.send_response(302)
         handler.send_header("Location", "world?depth=brain")
