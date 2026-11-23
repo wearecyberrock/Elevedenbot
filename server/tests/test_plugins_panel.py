@@ -355,7 +355,7 @@ class TestDashboardPluginsEnforcement:
         assert isinstance(original, dict)
 
         with tempfile.TemporaryDirectory() as td:
-            state_dir = Path(td) / "server"
+            state_dir = Path(td) / "webui"
             state_dir.mkdir()
             settings_file = state_dir / "settings.json"
             original_file = config.SETTINGS_FILE

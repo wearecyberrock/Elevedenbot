@@ -9,6 +9,18 @@ from pathlib import Path
 
 import pytest
 
+# Assimilis V2: Chappa (Sekki) comes back later. These tests fake its status, so give them a stand-in module.
+import sys as _sys
+import types as _types
+try:
+    from api import chappa as _chappa  # noqa: F401
+except ImportError:
+    import api as _api
+    _stub = _types.ModuleType("api.chappa")
+    _stub.sekki_status = lambda: {"available": False}
+    _sys.modules["api.chappa"] = _stub
+    _api.chappa = _stub
+
 REPO = Path(__file__).resolve().parent.parent
 JS = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
 CSS = (REPO / "static" / "assimilis-notes.css").read_text(encoding="utf-8")

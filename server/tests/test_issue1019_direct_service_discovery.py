@@ -226,7 +226,7 @@ def test_authoritative_source_precedes_launcher_and_interpreter(monkeypatch, tmp
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes-home"))
 
     assert startup.discover_agent_dir(
-        repo_root=tmp_path / "server",
+        repo_root=tmp_path / "webui",
         hermes_home=tmp_path / "hermes-home",
         default_hermes_home=tmp_path / "default",
         user_home=tmp_path / "home",
@@ -251,7 +251,7 @@ def test_legacy_home_source_follows_proven_runtime(monkeypatch, tmp_path):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "configured-home"))
 
     assert startup.discover_agent_dir(
-        repo_root=tmp_path / "server",
+        repo_root=tmp_path / "webui",
         hermes_home=tmp_path / "configured-home",
         default_hermes_home=tmp_path / "default-home",
         user_home=tmp_path / "user",
@@ -270,10 +270,10 @@ def test_discover_python_precedence_keeps_explicit_nested_and_proven_interpreter
     nested = agent_dir / "venv" / "bin" / "python"
     nested.parent.mkdir(parents=True)
     nested.write_text("", encoding="utf-8")
-    local = tmp_path / "server" / ".venv" / "bin" / "python"
+    local = tmp_path / "webui" / ".venv" / "bin" / "python"
     local.parent.mkdir(parents=True)
     local.write_text("", encoding="utf-8")
-    monkeypatch.setattr(config, "REPO_ROOT", tmp_path / "server")
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path / "webui")
     monkeypatch.setenv("HERMES_WEBUI_PYTHON", str(tmp_path / "explicit-python"))
     assert config._discover_python(agent_dir, str(tmp_path / "proven-python")) == str(tmp_path / "explicit-python")
 
@@ -302,7 +302,7 @@ def test_discovery_checks_hermes_home_without_explicit_override(monkeypatch, tmp
     agent_root.mkdir(parents=True)
     (agent_root / "run_agent.py").write_text("", encoding="utf-8")
     assert startup.discover_agent_dir(
-        repo_root=tmp_path / "server",
+        repo_root=tmp_path / "webui",
         hermes_home=tmp_path / "hermes-home",
         user_home=tmp_path / "home",
         launcher_finder=lambda: None,

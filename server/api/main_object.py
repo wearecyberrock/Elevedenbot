@@ -229,7 +229,10 @@ def _account():
 
 
 def _security():
-    from api import chappa
+    try:
+        from api import chappa          # Chappa (Sekki) comes back to V2 later; until then the card says so
+    except ImportError:
+        return {"available": False, "at": None, "next": None, "found": [], "found_count": 0}
     s = chappa.sekki_status()
     found = [str(x)[:200] for x in (s.get("found") or [])]
     return {"available": bool(s.get("available")), "at": s.get("at"), "next": s.get("next"),

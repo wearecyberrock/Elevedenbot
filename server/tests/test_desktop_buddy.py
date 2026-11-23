@@ -7,7 +7,7 @@ BRAND = REPO / "static" / "brand"
 BUDDY = (BRAND / "assimilis-buddy.js").read_text(encoding="utf-8")
 JS = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
 DEPLOY = REPO / "deployment"
-DESKTOP = REPO.parent / "components" / "assimilis-desktop"
+DESKTOP = REPO.parent / "desktop"
 
 
 def test_buddy_is_the_icon_and_the_eye_only():
@@ -45,7 +45,7 @@ def test_desktop_app_is_clean_room_and_uses_the_shared_brand():
     pkg = (DESKTOP / "package.json").read_text(encoding="utf-8")
     assert '"electron": "45.3.2"' in pkg and '"uiohook-napi": "1.5.5"' in pkg
     sync = (DESKTOP / "scripts" / "sync-brand.js").read_text(encoding="utf-8")
-    assert "'webui', 'static', 'brand'" in sync and "'assimilis-buddy.js'" in sync
+    assert "'server', 'static', 'brand'" in sync and "'assimilis-buddy.js'" in sync
     code = "\n".join(p.read_text(encoding="utf-8") for p in [DESKTOP / "main.js", DESKTOP / "preload.js", *sorted((DESKTOP / "app").glob("*.js"))])
     assert "roamies" not in code.lower() and "gg-agent" not in code
 

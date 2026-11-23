@@ -19,7 +19,7 @@ def _isolated_runtime(monkeypatch, tmp_path):
     monkeypatch.delenv("HERMES_WEBUI_AGENT_DIR", raising=False)
     monkeypatch.delenv("HERMES_WEBUI_PYTHON", raising=False)
     monkeypatch.setattr(bootstrap.Path, "home", classmethod(lambda cls: tmp_path / "home"))
-    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path / "server")
+    monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path / "webui")
     monkeypatch.setattr(bootstrap._startup, "_platform_default_hermes_home", lambda: tmp_path / "default")
     monkeypatch.setattr(bootstrap, "_agent_dir_from_hermes_cli", lambda: None)
 
@@ -271,7 +271,7 @@ def test_selected_interpreter_precedes_new_system_fallback(monkeypatch, tmp_path
 def test_proven_system_interpreter_is_not_hidden_by_local_webui_venv(monkeypatch, tmp_path):
     """A local WebUI venv that cannot prove Agent must not hide sys.executable."""
     install, _venv_python = _make_agent_install(tmp_path)
-    local_python = tmp_path / "server" / ".venv" / "bin" / "python"
+    local_python = tmp_path / "webui" / ".venv" / "bin" / "python"
     local_python.parent.mkdir(parents=True)
     local_python.write_text("", encoding="utf-8")
     _isolate_discover_agent_dir(monkeypatch, tmp_path, hermes_path=tmp_path / "missing")

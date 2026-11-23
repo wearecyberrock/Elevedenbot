@@ -812,7 +812,7 @@ def test_force_update_clean_failure_preserves_reset_boundary(tmp_path, monkeypat
 
 def test_check_for_updates_can_skip_agent_repo(tmp_path):
     """Ignoring Agent updates should still check WebUI but avoid touching Agent git."""
-    webui_path = tmp_path / 'server'
+    webui_path = tmp_path / 'webui'
     agent_path = tmp_path / 'agent'
     webui_path.mkdir()
     agent_path.mkdir()

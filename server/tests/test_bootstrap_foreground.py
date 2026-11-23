@@ -355,7 +355,7 @@ class TestMainForegroundRouting:
 
     def test_foreground_defaults_state_dir_to_hermes_home_webui(self, stub_main_dependencies, clean_env, monkeypatch, tmp_path):
         bs = stub_main_dependencies
-        hermes_home = tmp_path / ".hermes" / "profiles" / "server"
+        hermes_home = tmp_path / ".hermes" / "profiles" / "webui"
         hermes_home.mkdir(parents=True, exist_ok=True)
         monkeypatch.setenv("HERMES_HOME", str(hermes_home))
         monkeypatch.delenv("HERMES_WEBUI_STATE_DIR", raising=False)
@@ -372,7 +372,7 @@ class TestMainForegroundRouting:
         with pytest.raises(SystemExit):
             bs.main()
 
-        assert os.environ["HERMES_WEBUI_STATE_DIR"] == str(hermes_home / "server")
+        assert os.environ["HERMES_WEBUI_STATE_DIR"] == str(hermes_home / "webui")
 
 
 class TestForegroundEnvAndCwd:
@@ -558,7 +558,7 @@ def test_package_python_discovers_agent_before_skip_install_gate(import_bootstra
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
     monkeypatch.setenv("PYTHONPATH", str(agent_dir))
     monkeypatch.setenv("PATH", "")
-    monkeypatch.setattr(bs, "REPO_ROOT", tmp_path / "server")
+    monkeypatch.setattr(bs, "REPO_ROOT", tmp_path / "webui")
     monkeypatch.setattr(bs.Path, "home", classmethod(lambda cls: tmp_path / "home"))
     monkeypatch.setattr(bs, "ensure_supported_platform", lambda: None)
     monkeypatch.setattr(bs, "_check_port_available", lambda *a, **kw: None)
@@ -593,7 +593,7 @@ def test_package_python_without_agent_stays_fail_closed(import_bootstrap, clean_
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes-home"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
     monkeypatch.setenv("PATH", "")
-    monkeypatch.setattr(bs, "REPO_ROOT", tmp_path / "server")
+    monkeypatch.setattr(bs, "REPO_ROOT", tmp_path / "webui")
     monkeypatch.setattr(bs.Path, "home", classmethod(lambda cls: tmp_path / "home"))
     monkeypatch.setattr(bs, "ensure_supported_platform", lambda: None)
     monkeypatch.setattr(bs, "_check_port_available", lambda *a, **kw: None)

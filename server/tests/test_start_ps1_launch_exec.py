@@ -265,7 +265,7 @@ def test_legacy_webui_state_does_not_hide_the_localappdata_agent(tmp_path):
     looked for, or the only install on the machine becomes unreachable.
     """
     fixture = tmp_path / "fx"
-    (fixture / "user" / ".hermes" / "server").mkdir(parents=True)
+    (fixture / "user" / ".hermes" / "webui").mkdir(parents=True)
     agent = _make_agent(fixture / "local" / "hermes" / "hermes-agent")
 
     code, output = _run_start_ps1(fixture)
@@ -280,7 +280,7 @@ def test_legacy_webui_state_does_not_hide_the_localappdata_agent(tmp_path):
 def test_legacy_only_agent_is_still_found(tmp_path):
     """The legacy Agent stays reachable now that candidate 5 is the new home."""
     fixture = tmp_path / "fx"
-    (fixture / "user" / ".hermes" / "server").mkdir(parents=True)
+    (fixture / "user" / ".hermes" / "webui").mkdir(parents=True)
     agent = _make_agent(fixture / "user" / ".hermes" / "hermes-agent")
 
     code, output = _run_start_ps1(fixture)
@@ -319,7 +319,7 @@ def test_bare_source_checkout_yields_to_the_installed_agent(tmp_path):
     interpreter, so the exported HERMES_WEBUI_AGENT_DIR and $Python agree.
     """
     fixture = tmp_path / "fx"
-    (fixture / "user" / ".hermes" / "server").mkdir(parents=True)
+    (fixture / "user" / ".hermes" / "webui").mkdir(parents=True)
     installed = _make_agent(
         fixture / "local" / "hermes" / "hermes-agent", venv=True
     )
@@ -403,7 +403,7 @@ def test_bootstrap_managed_root_without_a_venv_keeps_its_root(tmp_path):
 def test_source_checkout_with_its_own_venv_still_wins(tmp_path):
     """Source-first must survive when the checkout can actually be launched."""
     fixture = tmp_path / "fx"
-    (fixture / "user" / ".hermes" / "server").mkdir(parents=True)
+    (fixture / "user" / ".hermes" / "webui").mkdir(parents=True)
     _make_agent(fixture / "local" / "hermes" / "hermes-agent", venv=True)
     sibling = _make_agent(fixture / "hermes-agent", source=True, venv=True)
 
@@ -520,7 +520,7 @@ def test_explicit_state_dir_keeps_the_legacy_agent_ahead_of_home(tmp_path):
     to.
     """
     fixture = tmp_path / "fx"
-    (fixture / "user" / ".hermes" / "server").mkdir(parents=True)
+    (fixture / "user" / ".hermes" / "webui").mkdir(parents=True)
     legacy = _make_agent(fixture / "user" / ".hermes" / "hermes-agent")
     _make_agent(fixture / "user" / "hermes-agent")
 
@@ -543,7 +543,7 @@ def test_legacy_webui_state_redirects_only_the_state_dir(tmp_path):
     Only the webui/ state location is affected by the #2905 migration.
     """
     fixture = tmp_path / "fx"
-    legacy_state = fixture / "user" / ".hermes" / "server"
+    legacy_state = fixture / "user" / ".hermes" / "webui"
     legacy_state.mkdir(parents=True)
     new_home = fixture / "local" / "hermes"
     new_home.mkdir(parents=True)
@@ -751,7 +751,7 @@ def test_program_files_agent_with_unreadable_legacy_agent_dir_and_webui_state_la
     """
     fixture = tmp_path / "fx"
     legacy = fixture / "user" / ".hermes"
-    (legacy / "server" / "sessions").mkdir(parents=True)
+    (legacy / "webui" / "sessions").mkdir(parents=True)
     legacy_agent = legacy / "hermes-agent"
     legacy_agent.mkdir()
     program_files = fixture / "pf"

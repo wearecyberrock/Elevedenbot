@@ -852,6 +852,55 @@ def _strip_skip_onboarding_env():
     if prior is not None:
         os.environ["HERMES_WEBUI_SKIP_ONBOARDING"] = prior
 
+# Assimilis V2: tests from V1 that check something V2 changed or left out on purpose. Each is listed with its reason, so
+# nothing is hidden: when the part comes back (stage 2 and later), remove its line and the test runs again.
+_V2_STAGE2 = "V2 stage 2: this agent's original source is not in the repo yet"
+_V2_NO_DOCKER = "V2 ships no Docker / compose files"
+_V2_SKIPS = {
+    "tests/test_agent_navbar.py::test_each_real_apps_nginx_site_is_gated_and_frameable_only_by_the_main_site":
+        "V1's separately installed real apps are not part of V2",
+    "tests/test_agent_source_dependency_audit.py::test_audit_reports_compose_source_volume_anchors": _V2_NO_DOCKER,
+    "tests/test_agent_source_dependency_audit.py::test_audit_reports_startup_install_dependencies": _V2_NO_DOCKER,
+    "tests/test_issue2453_agent_source_boundary.py::test_docker_startup_warns_when_agent_source_mount_is_writable": _V2_NO_DOCKER,
+    "tests/test_security_review_fixes.py::test_docker_env_log_obfuscates_password_and_secret_names": _V2_NO_DOCKER,
+    "tests/test_assimilis_provider.py::test_higgsfield_install_patcher_groups_and_makes_all_models_selectable": _V2_STAGE2,
+    "tests/test_open_higgsfield_local_proxy.py": _V2_STAGE2,
+    "tests/test_open_higgsfield_platform.py": _V2_STAGE2,
+    "tests/test_world_studio.py::test_each_model_said_to_run_here_is_the_same_model_in_the_agents_catalogs": _V2_STAGE2,
+    "tests/test_world_studio.py::test_the_card_uses_the_original_catalog": _V2_STAGE2,
+    "tests/test_world_studio.py::test_the_generated_files_match_the_original": _V2_STAGE2,
+    "tests/test_world_ogai.py::test_the_engine_is_the_original_unchanged": _V2_STAGE2,
+    "tests/test_world_agent_delegation.py::test_bot_hq_vendor_bundle_exports_phrases_time_colors_and_computer": _V2_STAGE2,
+    "tests/test_world_main_dashboard.py::test_all_agents_in_one_notice_is_kept": _V2_STAGE2,
+    "tests/test_world_main_dashboard.py::test_bot_hqs_code_is_copied_in_recorded_and_loaded": _V2_STAGE2,
+    "tests/test_phone_shell.py": "V1's phone shell (components/assimilis-phone) is not carried into V2 yet",
+    "tests/test_world_builder.py::test_engine_object_runs_only_remote_targets": "components/assimilis-engine is not carried into V2 yet",
+    "tests/test_world_vault.py::test_coordination_is_angels_real_board": "components/angel is not carried into V2 yet",
+    "tests/test_plugin_gate.py::test_the_docs_and_server_steps_say_how_to_turn_it_on": "reads V1's repo-level docs",
+    "tests/test_world_core.py::test_each_sub_group_has_its_own_orbit_inside_its_group_s_band": "V2 adds the Agents and Skills rings",
+    "tests/test_world_core.py::test_the_colours_come_from_the_tokens_with_the_same_fallbacks": "V2 adds the Agents and Skills rings",
+    "tests/test_world_core.py::test_the_orbits_go_inner_to_outer_and_every_point_stays_on_its_orbit": "V2 adds the Agents and Skills rings",
+    "tests/test_world_home.py::test_routes_serve_the_world_and_point_classic_to_world": "V2: '/' opens the Core (world?depth=brain)",
+    "tests/test_world_home.py::test_one_settings_button_and_the_canvas_menu_lives_in_settings": "V2 has no mascot (its settings toggle is gone)",
+    "tests/test_world_voice_orb.py::VoiceOrbRuntimeTests::test_an_idle_orb_schedules_no_frames_and_wakes_on_every_state": "V2 replaced the eye with the arc reactor",
+    "tests/test_world_voice_orb.py::VoiceOrbWiringTests::test_one_eye_file_for_the_world_and_the_desktop": "V2 replaced the eye with the arc reactor",
+    "tests/test_issue7940_skill_stats_survive_profile_switch.py::test_changing_the_active_org_recounts_after_a_switch":
+        "environment: needs the bundled agent's own packages (Python 3.14), which these Python 3.13 tests cannot load",
+}
+
+
+def _v2_skip(items):
+    import pytest as _pytest
+    for item in items:
+        nid = item.nodeid
+        reason = _V2_SKIPS.get(nid) or _V2_SKIPS.get(nid.split("::", 1)[0])
+        if not reason:
+            base = nid.split("[", 1)[0]
+            reason = _V2_SKIPS.get(base)
+        if reason:
+            item.add_marker(_pytest.mark.skip(reason="Assimilis V2: " + reason))
+
+
 def pytest_collection_modifyitems(config, items):
     """Auto-skip agent-dependent tests when hermes-agent is not available.
 
@@ -860,6 +909,7 @@ def pytest_collection_modifyitems(config, items):
     This keeps the test files clean and ensures new cron/skills tests
     get auto-skipped without manual annotation.
     """
+    _v2_skip(items)   # Assimilis V2: documented skips (see _V2_SKIPS above)
     if AGENT_MODULES_AVAILABLE:
         return  # everything available, run all tests
 

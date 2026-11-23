@@ -64,7 +64,7 @@ APPS = [
 
 @needs_node
 def test_the_desktop_runs_the_original_classifier_unchanged():
-    desk = ROOT / "components" / "assimilis-desktop" / "lib" / "openwhispr" / "toneAppCategories.js"
+    desk = ROOT / "desktop" / "lib" / "openwhispr" / "toneAppCategories.js"
     assert desk.read_bytes() == (UP / "src/helpers/toneAppCategories.js").read_bytes()
 
 
@@ -309,6 +309,6 @@ def test_smart_spacing_and_the_files_not_run_are_kept_as_they_are():
     for f in ("src/helpers/smartSpacing.js", "src/helpers/textEditMonitor.js", "src/helpers/dictationAgentInference.js",
               "src/config/agentDetection.ts"):
         assert (UP / f).is_file(), f
-    desktop = ROOT / "components" / "assimilis-desktop" / "lib" / "openwhispr" / "smartSpacing.js"
+    desktop = ROOT / "desktop" / "lib" / "openwhispr" / "smartSpacing.js"
     assert desktop.read_text(encoding="utf-8") == (UP / "src/helpers/smartSpacing.js").read_text(encoding="utf-8")
-    assert "applySmartSpacing" in (ROOT / "components" / "assimilis-desktop" / "lib" / "voicetype.js").read_text(encoding="utf-8")
+    assert "applySmartSpacing" in (ROOT / "desktop" / "lib" / "voicetype.js").read_text(encoding="utf-8")

@@ -118,7 +118,7 @@ def test_it_is_off_unless_this_computer_runs_the_app(monkeypatch):
 
 
 def test_the_desktop_runtime_carries_the_app_and_starts_it():
-    desk = REPO.parent / 'components' / 'assimilis-desktop'
+    desk = REPO.parent / 'desktop'
     build = (desk / 'scripts' / 'build-runtime.sh').read_text(encoding='utf-8')
     assert 'basePath: "/higgsfield", output: "standalone"' in build and 'ASSIMILIS_SKIP_OPEN_HIGGSFIELD' in build
     assert 'cp -a "$OHF_BUILD/.next/standalone/." "$OUT/open-higgsfield/"' in build

@@ -67,7 +67,7 @@ def named_profile_home():
             for subdir in ("memories", "sessions", "skills", "skins",
                            "logs", "plans", "workspace", "cron"):
                 (p / subdir).mkdir(parents=True, exist_ok=True)
-        yield {"base": home, "active": profiles_root / "server", "profiles_root": profiles_root}
+        yield {"base": home, "active": profiles_root / "webui", "profiles_root": profiles_root}
 
 
 class TestIssue4586NamedProfileIsNotIsolated:

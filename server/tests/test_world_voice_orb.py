@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STATIC = ROOT / 'server' / 'static'
 EYE = STATIC / 'brand' / 'assimilis-eye.js'
 WORLD_JS = (STATIC / 'assimilis-notes.js').read_text(encoding='utf-8')
-DESKTOP = ROOT / 'components' / 'assimilis-desktop'
+DESKTOP = ROOT / 'desktop'
 
 FAKE_DOM = r"""
 function mk(tag) {

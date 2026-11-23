@@ -6,7 +6,7 @@ import api.profiles as profiles
 
 def test_profiles_unwrap_profile_home_to_base():
     base = Path('/tmp/hermes-base')
-    profile_home = base / 'profiles' / 'server'
+    profile_home = base / 'profiles' / 'webui'
     assert profiles._unwrap_profile_home_to_base(profile_home) == base
 
 

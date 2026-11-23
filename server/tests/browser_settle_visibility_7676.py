@@ -554,7 +554,7 @@ def main() -> int:
         env = {k: os.environ[k] for k in ('PATH', 'SYSTEMROOT', 'TMPDIR') if k in os.environ}
         env.update(
             HOME=temp, HERMES_HOME=temp, HERMES_BASE_HOME=temp,
-            HERMES_WEBUI_STATE_DIR=str(state / 'server'),
+            HERMES_WEBUI_STATE_DIR=str(state / 'webui'),
             HERMES_CONFIG_PATH=str(state / 'config.yaml'),
             HERMES_WEBUI_HOST='127.0.0.1', HERMES_WEBUI_SKIP_ONBOARDING='1',
             HERMES_WEBUI_AGENT_DIR=str(state / 'no-agent'),

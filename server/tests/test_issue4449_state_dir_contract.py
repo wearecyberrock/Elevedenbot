@@ -70,10 +70,10 @@ def test_state_dir_probe_does_not_mutate_platform_default_settings(
     platform_home = tmp_path / "platform-home"
     if os.name == "nt":
         settings_file = (
-            platform_home / "AppData" / "Local" / "hermes" / "server" / "settings.json"
+            platform_home / "AppData" / "Local" / "hermes" / "webui" / "settings.json"
         )
     else:
-        settings_file = platform_home / ".hermes" / "server" / "settings.json"
+        settings_file = platform_home / ".hermes" / "webui" / "settings.json"
     settings_file.parent.mkdir(parents=True)
     persisted_workspace = tmp_path / "persisted-workspace"
     persisted_workspace.mkdir()
@@ -99,7 +99,7 @@ def test_config_state_dir_defaults_to_hermes_home_webui(tmp_path):
     hermes_home.mkdir(parents=True)
 
     state_dir = _state_dir_for_env(tmp_path / "platform-home", HERMES_HOME=hermes_home)
-    assert state_dir == (hermes_home / "server").resolve()
+    assert state_dir == (hermes_home / "webui").resolve()
 
 
 def test_config_state_dir_unchanged_for_normal_install_hermes_home_unset(tmp_path):
@@ -117,7 +117,7 @@ def test_config_state_dir_unchanged_for_normal_install_hermes_home_unset(tmp_pat
     # case resolves to the platform default rather than echoing an injected base.
     elsewhere_base = tmp_path / "elsewhere-base"
     elsewhere = _state_dir_for_env(platform_home, HERMES_HOME=elsewhere_base)
-    assert elsewhere == (elsewhere_base / "server").resolve()
+    assert elsewhere == (elsewhere_base / "webui").resolve()
     assert default != elsewhere
 
 

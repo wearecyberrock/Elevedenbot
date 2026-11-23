@@ -50,7 +50,7 @@ def test_real_managed_bootstrap_preserves_named_profile_concurrency(tmp_path):
         "HOME": str(tmp_path),
         "HERMES_HOME": str(base),
         "HERMES_BASE_HOME": str(base),
-        "HERMES_WEBUI_STATE_DIR": str(tmp_path / "server"),
+        "HERMES_WEBUI_STATE_DIR": str(tmp_path / "webui"),
         "HERMES_WEBUI_AGENT_DIR": agent_dir,
         "HERMES_RUNTIME_DIR": str(tmp_path / "runtime"),
         "HERMES_DISABLE_LAZY_INSTALLS": "1",

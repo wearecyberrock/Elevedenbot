@@ -43,8 +43,8 @@ class _WindowsOSShim:
 
 
 def _populate_webui_state(base: Path) -> None:
-    (base / "server" / "sessions").mkdir(parents=True, exist_ok=True)
-    (base / "server" / "settings.json").write_text('{"pinned":["a"]}', encoding="utf-8")
+    (base / "webui" / "sessions").mkdir(parents=True, exist_ok=True)
+    (base / "webui" / "settings.json").write_text('{"pinned":["a"]}', encoding="utf-8")
     (base / "config.yaml").write_text("model: x\n", encoding="utf-8")
 
 
@@ -152,14 +152,14 @@ def test_no_files_are_moved_by_resolution(windows_env):
     or delete anything at either location."""
     legacy_home, new_home = windows_env
     _populate_webui_state(legacy_home)
-    legacy_sessions = legacy_home / "server" / "sessions"
+    legacy_sessions = legacy_home / "webui" / "sessions"
     before_new_exists = new_home.exists()
 
     config._platform_default_hermes_home()
 
     # Legacy data untouched, new location not fabricated.
     assert legacy_sessions.is_dir()
-    assert (legacy_home / "server" / "settings.json").exists()
+    assert (legacy_home / "webui" / "settings.json").exists()
     assert new_home.exists() == before_new_exists
 
 
@@ -173,16 +173,16 @@ class TestHermesHomeHasWebuiState:
         assert paths._hermes_home_has_webui_state(empty) is False
 
     def test_webui_sessions_marker_counts(self, tmp_path):
-        (tmp_path / "server" / "sessions").mkdir(parents=True)
+        (tmp_path / "webui" / "sessions").mkdir(parents=True)
         assert paths._hermes_home_has_webui_state(tmp_path) is True
 
     def test_webui_settings_marker_counts(self, tmp_path):
-        (tmp_path / "server").mkdir()
-        (tmp_path / "server" / "settings.json").write_text("{}", encoding="utf-8")
+        (tmp_path / "webui").mkdir()
+        (tmp_path / "webui" / "settings.json").write_text("{}", encoding="utf-8")
         assert paths._hermes_home_has_webui_state(tmp_path) is True
 
     def test_webui_dir_alone_counts(self, tmp_path):
-        (tmp_path / "server").mkdir()
+        (tmp_path / "webui").mkdir()
         assert paths._hermes_home_has_webui_state(tmp_path) is True
 
     def test_agent_only_artifacts_do_not_count(self, tmp_path):

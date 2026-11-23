@@ -31,7 +31,7 @@ def _repo_venv_python(repo_root: pathlib.Path) -> pathlib.Path:
 
 def test_ensure_python_prefers_agent_venv_when_launcher_cannot_import_agent(monkeypatch, tmp_path):
     """Avoid starting WebUI with a local venv that later cannot import AIAgent."""
-    local_python = tmp_path / "server" / ".venv" / "bin" / "python"
+    local_python = tmp_path / "webui" / ".venv" / "bin" / "python"
     agent_python = tmp_path / "agent" / "venv" / "bin" / "python"
     agent_python.parent.mkdir(parents=True)
     agent_python.write_text("", encoding="utf-8")
@@ -52,7 +52,7 @@ def test_ensure_python_prefers_agent_venv_when_launcher_cannot_import_agent(monk
 
 def test_ensure_python_fails_loudly_when_no_interpreter_can_import_agent(monkeypatch, tmp_path):
     """Do not report health OK when chat would fail with missing AIAgent."""
-    local_python = tmp_path / "server" / ".venv" / "bin" / "python"
+    local_python = tmp_path / "webui" / ".venv" / "bin" / "python"
     agent_python = tmp_path / "agent" / "venv" / "bin" / "python"
     agent_python.parent.mkdir(parents=True)
     agent_python.write_text("", encoding="utf-8")
@@ -91,7 +91,7 @@ def test_ensure_python_fails_loudly_when_no_interpreter_can_import_agent(monkeyp
 
 
 def test_packaged_launch_disables_repo_local_venv_creation(monkeypatch, tmp_path):
-    local_python = tmp_path / "server" / ".venv" / "bin" / "python"
+    local_python = tmp_path / "webui" / ".venv" / "bin" / "python"
     monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
     monkeypatch.setenv("HERMES_WEBUI_DISABLE_LOCAL_VENV", "1")
     monkeypatch.setattr(bootstrap, "_python_can_run_webui_and_agent", lambda *a, **k: False)
@@ -117,7 +117,7 @@ def test_local_venv_is_created_with_symlinks(monkeypatch, tmp_path):
     install. CPython's venv falls back to copy mode if symlink creation fails,
     so this is safe to set unconditionally.
     """
-    local_python = tmp_path / "server" / ".venv" / "bin" / "python"
+    local_python = tmp_path / "webui" / ".venv" / "bin" / "python"
     monkeypatch.setattr(bootstrap, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(bootstrap, "_python_can_run_webui_and_agent", lambda *a, **k: False)
     monkeypatch.setattr(bootstrap.subprocess, "run", lambda *a, **k: None)

@@ -17,7 +17,7 @@ from pathlib import Path
 def test_profiles_first_then_config_still_initializes_active_profile(tmp_path):
     home = tmp_path / "home"
     base = home / ".hermes"
-    profile_home = base / "profiles" / "server"
+    profile_home = base / "profiles" / "webui"
     profile_home.mkdir(parents=True)
     (base / "active_profile").write_text("webui", encoding="utf-8")
 

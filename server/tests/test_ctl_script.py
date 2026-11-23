@@ -227,7 +227,7 @@ def test_start_writes_pid_under_hermes_home_runs_foreground_no_browser_and_logs(
         fake_output = wait_for_file_text(fake_log, contains="host=0.0.0.0 port=18991")
         assert "bootstrap.py --no-browser --foreground" in fake_output
         assert "host=0.0.0.0 port=18991" in fake_output
-        assert_path_in_text(hermes_home / "server", fake_output)
+        assert_path_in_text(hermes_home / "webui", fake_output)
         status = run_ctl(tmp_path, "status")
         assert status.returncode == 0
         assert "running" in status.stdout
@@ -282,7 +282,7 @@ def test_start_can_ignore_repo_dotenv_for_authoritative_test_env(tmp_path):
     pid = wait_for_pid_file(tmp_path / ".hermes" / "webui.pid")
     try:
         fake_output = wait_for_file_text(fake_log, contains="host=127.0.0.1 port=8787")
-        assert_path_in_text(tmp_path / ".hermes" / "server", fake_output)
+        assert_path_in_text(tmp_path / ".hermes" / "webui", fake_output)
         assert "host-specific-webui" not in fake_output
     finally:
         stop = run_ctl(tmp_path, "stop", repo_root=repo_root)

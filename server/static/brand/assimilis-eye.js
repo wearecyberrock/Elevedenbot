@@ -26,6 +26,7 @@
 @media (prefers-reduced-motion:reduce){.as-reactor *{animation:none!important}}`;
 
   function ensureStyle(doc) {
+    if (!doc || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
     if (doc.getElementById(STYLE_ID)) return;
     const st = doc.createElement('style');
     st.id = STYLE_ID;
@@ -42,10 +43,10 @@
 
   function mount(host, opts) {
     opts = opts || {};
-    const doc = host.ownerDocument || document;
+    const doc = host.ownerDocument || (typeof document !== 'undefined' ? document : null);
     ensureStyle(doc);
     host.innerHTML = svg(opts.look === 'lite');
-    const el = host.firstElementChild;
+    const el = host.firstElementChild || { dataset: {} };
     let thinking = false, mood = '', style = opts.look || 'orb';
     const sync = () => { el.dataset.thinking = thinking ? '1' : '0'; el.dataset.mood = mood; };
     sync();

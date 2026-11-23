@@ -425,7 +425,7 @@ def test_media_capture_allowed_denies_default_webui_state_layout(tmp_path, monke
     from api.media_snapshots import media_capture_allowed
 
     hermes_home = tmp_path / ".hermes"
-    state_dir = hermes_home / "server"
+    state_dir = hermes_home / "webui"
     (state_dir / "sessions").mkdir(parents=True)
     victim = state_dir / "sessions" / "victim.json"
     victim.write_text("{}")
@@ -444,7 +444,7 @@ def test_annotate_never_captures_denied_state_file(snap_dir, tmp_path, monkeypat
     from api.media_snapshots import annotate_media_snapshots
 
     hermes_home = tmp_path / ".hermes"
-    state_dir = hermes_home / "server"
+    state_dir = hermes_home / "webui"
     (state_dir / "sessions").mkdir(parents=True)
     victim = state_dir / "sessions" / "victim.json"
     victim.write_text('{"secret": 1}')
