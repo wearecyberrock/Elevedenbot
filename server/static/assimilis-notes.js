@@ -21504,6 +21504,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
       rt.importing = false;
     }
   }
+  let carmicBuilt = null;          // null: not asked yet; true / false: is static/carmic/index.html there?
+  function carmicCheckBuilt(obj) {
+    carmicBuilt = undefined;        // asking
+    fetch(apiRoot() + 'static/carmic/index.html', { method: 'HEAD', credentials: 'same-origin' }).then((r) => {
+      carmicBuilt = r.ok || r.status === 405 ? true : (r.status === 404 ? false : null);
+      if (carmicBuilt !== false) return;
+      const pane = document.getElementById('carmic-editor-' + obj.id);
+      if (pane && getObject(obj.id)) pane.innerHTML = carmicEditorHtml(obj);
+    }).catch(() => { carmicBuilt = null; });
+  }
   function carmicEditorHtml(obj) {
     const rt = carmicRt(obj);
     const sid = rt.sid || currentWorldSessionId();
@@ -21515,6 +21525,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
       setTimeout(() => carmicInit(obj), 0);
       return `<div class="o-pad o-muted">Starting Carmic Studio workspace session…</div>`;
     }
+    // Assimilis V2: the editor is built on each machine from its source (components/carmic/build.sh) and never
+    // committed, so a machine that has not built it yet says so here, not with a blank frame.
+    if (carmicBuilt === false) {
+      return `<div class="o-pad"><p class="o-muted">Carmic's editor is not built on this machine yet. Run <code>components/carmic/build.sh</code> (it needs Node.js), then try again. Clips work without it.</p>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.carmicRetry('${jsStr(obj.id)}')">Try again</button></div>`;
+    }
+    if (carmicBuilt === null) carmicCheckBuilt(obj);
     if (rt.loadedFor !== sid) setTimeout(() => carmicLoadLibrary(obj, sid), 0);
     const proj = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$/.test(rt.project) ? rt.project : 'integration-proof';
     const src = apiRoot() + 'static/carmic/index.html?' + new URLSearchParams({ session_id: sid, p: proj }).toString();
@@ -21558,6 +21575,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const obj = getObject(objId);
     if (!obj) return;
     carmicRt(obj).failed = false;
+    if (carmicBuilt === false) carmicBuilt = null;      // look again: it may have been built since
     const pane = document.getElementById('carmic-editor-' + objId);
     if (pane) pane.innerHTML = carmicEditorHtml(obj);
   }

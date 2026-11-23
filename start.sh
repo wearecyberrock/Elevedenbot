@@ -88,6 +88,13 @@ else
   echo "Note: Wha Gwan's linked phones are off (they need Node.js and Google Chrome or Chromium). The rest of Wha Gwan works."
 fi
 
+# 2d. Carmic's editor: built from its source the first time, and again when the source is newer (never committed).
+if command -v node >/dev/null 2>&1; then
+  bash "$ROOT/components/carmic/build.sh" || echo "Note: Carmic's editor was not built (see components/carmic/build.sh). The rest of Assimilis works."
+else
+  echo "Note: Carmic's editor needs Node.js to be built once. The rest of Assimilis works."
+fi
+
 # 3. The accounts service (login, HES, Wha Gwan hub) in the background; the engine in the foreground.
 ( cd "$ROOT/controlplane" && exec "$PY" deployment_app.py ) &
 ACCOUNTS_PID=$!

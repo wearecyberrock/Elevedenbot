@@ -1,0 +1,15 @@
+import YAML from 'yaml';
+import {bridge} from './adapter.mjs';
+import {newScene} from './core/scene';
+const sid=new URLSearchParams(location.search).get('session_id');
+if(!sid)throw Error('Open Carmic from a selected Assimilis chat.');
+const host = window.parent as any;
+if(window.parent===window||!host.AssimilisCarmic?.claimEditor)throw Error('Open Carmic through its owner workspace tool.');
+const lease=host.AssimilisCarmic.claimEditor(window,sid);
+const base=new URL('../../',location.href);
+export const assertAlive=()=>lease.check();
+export const abortSignal=lease.signal;
+const nativeFetch=window.parent.fetch.bind(window.parent);
+export const fetch=bridge({sid,base,fence:assertAlive,nativeFetch,parse:(t:string)=>YAML.parse(t,{maxAliasCount:20}),stringify:YAML.stringify,newScene,signal:lease.signal});
+window.addEventListener('error',e=>{const n=document.getElementById('status');if(n)n.textContent=e.message;});
+window.addEventListener('unhandledrejection',e=>{const n=document.getElementById('status');if(n)n.textContent=String(e.reason?.message||e.reason||'Operation failed');});

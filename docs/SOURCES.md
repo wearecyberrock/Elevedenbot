@@ -25,6 +25,13 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 | Desktop shell | `components/assimilis-desktop/` → `desktop/` | copied |
 | Brand | `webui/static/brand/` (logo only, no eye or mascot) | copied |
 | OpenCode web proxy & systemd unit | `webui/api/opencode_proxy.py`, `webui/deployment/assimilis-code/` → `server/api/opencode_proxy.py`, `server/deployment/assimilis-code/` (extended in V2 for full `/opencode/` web app proxy + Core model sync) | copied |
+| Carmic: the tool (owner's order, 2026-11-23) | `components/carmic/adapter.mjs`, `carmic.py`, `tool_backend.py`, `render_job.cjs`, `README.md`, `README-render.md`, `SOURCE.md`, `SHA256.json` → `components/carmic/` (same folder name: tests look it up by path). V2 changes: two paths (`render_job.cjs` `STATIC`, `tool_backend.py` `production.py`) and a V2 section at the top of `README.md` | copied |
+| Carmic: notice and licences, untouched | `components/carmic/PROPRIETARY-NOTICE.txt`, `components/carmic/THIRD_PARTY_NOTICES/` (33 files) → `components/carmic/` | copied |
+| Carmic: the editor's source | `components/carmic/build/` (`index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `src/`, `public/fonts/` with their OFL texts) → `components/carmic/build/`. V2 change: Graphite tokens in `src/style.css` | copied |
+| Carmic: its tests | `components/carmic/tests/adapter-regressions.cjs`, `boundaries.cjs`, `lifecycle.cjs`, `limits.cjs`, `native.cjs`, `test_cli.py`, `test_render_job.cjs`, `test_tool_backend.py` → `components/carmic/tests/` | copied |
+| Carmic: engine side (long export, clips) | `webui/api/world_carmic_export.py`, `world_clips.py`, `world_clips_worker.py` → `server/api/` (unchanged; their routes were already in `server/api/routes.py`) | copied |
+| Carmic: engine tests | `webui/tests/test_carmic_limits.py`, `test_world_carmic_export.py`, `test_world_clips.py` → `server/tests/` (unchanged). `test_assimilis_carmic.cjs` and `test_world_carmic_lease.py` came with stage 1; the first is rewritten for V2 (it read a server-only file) | copied |
+| Carmic: the screen (Editor and Clips tabs, the editor lease, clips to Vault and canvas) | already in `webui/static/assimilis-notes.js` → `server/static/assimilis-notes.js` (came with the canvas in stage 1; the Carmic lines are V1's) | copied |
 
 ## From other repos
 
@@ -38,3 +45,9 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 Business apps (OpenProject, Superset, Chatwoot, Cal.com, AppFlowy, ERPNext, Frappe, HRMS, Open Notebook, OpenSEO,
 VoiceStudio, Cap), `ElevEden Platform/`, `rea/`, `hackingtools/`, `Yden Restore/`, `EDEN NODE PROJECT/`,
 `webui/deployment/assimilis-real-apps/`, and every `world_*` module for a business app.
+
+Carmic, left in V1 on purpose: the built editor (`webui/static/carmic/`, built by `components/carmic/build.sh` instead)
+and its hash list `components/carmic/BUILD-SHA256.json`; the server-only checks `components/carmic/tests/render.cjs`,
+`runtime_regressions.cjs`, `lease_browser.cjs`, `native_handlers.py`, `build-render.sh`, `verify_render.py`; and the
+browser end-to-end scripts `tests/browser_carmic_editor_e2e.mjs` and `tests/browser_carmic_clips_e2e.mjs` (they drive
+V1's navbar). The old launcher `assimilis-carmic.js` / `.css` was never in git (see `docs/PLAN.md`, Waiting on Shakir).

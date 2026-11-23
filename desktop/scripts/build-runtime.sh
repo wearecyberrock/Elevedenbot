@@ -39,6 +39,10 @@ copy_tree() {  # src dst, then excludes
   mkdir -p "$dst"
   (cd "$src" && tar --exclude-vcs "$@" --exclude='__pycache__' --exclude='*.pyc' --exclude='node_modules' -cf - .) | (cd "$dst" && tar -xf -)
 }
+# Carmic's editor is built from its source into server/static/carmic (not committed), so the copy below carries it.
+if command -v node >/dev/null 2>&1; then
+  bash "$REPO/components/carmic/build.sh" || echo "note: Carmic's editor not built (its screen will say so)"
+fi
 copy_tree "$REPO/server" "$OUT/server" --exclude='./tests' --exclude='./docs' --exclude='./.venv' --exclude='./CHANGELOG.md' --exclude='./deployment/desktop-updates'
 # Assimilis V2: the accounts service (the one login, HES, Wha Gwan hub), the agents and the vault seed, laid out as in the
 # repository so their path lookups work unchanged.

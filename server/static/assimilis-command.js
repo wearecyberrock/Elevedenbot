@@ -1,7 +1,7 @@
 /* Assimilis V2 command centre: what the Core adds on top of V1's Jarvis Core.
  *
- * - Agents ring: Hermes, HES, Wha Gwan, Bot HQ, OpenCode, Open Design, Higgsfield. Click one to open its dashboard
- *   as a hologram panel; right-click to choose its model (API or local) or open its dashboard.
+ * - Agents ring: Hermes, HES, Wha Gwan, Bot HQ, OpenCode, Open Design, Higgsfield, and the Carmic tool. Click one to
+ *   open its dashboard as a hologram panel; right-click to choose its model (API or local) or open its dashboard.
  * - Skills ring (Hermes skills) and vault files (the Obsidian vault) as nodes, file by file.
  * - The Core filter: Everything / Agents / Memory / Skills / System, so the Core shows only what you want.
  *
@@ -22,6 +22,9 @@
     { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true },
     { id: 'opendesign', label: 'Open Design', info: 'Design agent', url: '/design/', stage: 2 },
     { id: 'higgsfield', label: 'Higgsfield', info: 'Images and video', url: '../higgsfield', engine: true },
+    // Carmic is a tool, not an agent with a model of its own: its screen is the World's own Carmic Studio (editor
+    // and clips), opened on its own ("world?solo=carmic") as a panel. The editor is built by components/carmic/build.sh.
+    { id: 'carmic', label: 'Carmic', info: 'Motion comics, video editor and clips', url: '../world?solo=carmic', engine: true, tool: true },
     { id: 'companion', label: 'Companion', info: 'Roamies, the Assimilis Companion on your desktop', url: '' }
   ];
   const FILTERS = [['all', 'Everything'], ['agents', 'Agents'], ['memory', 'Memory'], ['skills', 'Skills'], ['system', 'System']];
@@ -68,8 +71,8 @@
   // ---- nodes for the Core ----
   function modelLabel(id) { const m = st.agentModels[id]; return m && m.model ? m.model : 'Same as Assimilis chat'; }
   function agentNodes() {
-    return AGENTS.map((a) => ({ id: 'agent:' + a.id, label: a.label, info: a.info + ' · model: ' + modelLabel(a.id),
-      sub: a.stage ? 'Coming in stage ' + a.stage : 'Agent', state: st.busy[a.id] ? 'busy' : '', busy: !!st.busy[a.id], agent: a.id }));
+    return AGENTS.map((a) => ({ id: 'agent:' + a.id, label: a.label, info: a.tool ? a.info : a.info + ' · model: ' + modelLabel(a.id),
+      sub: a.stage ? 'Coming in stage ' + a.stage : a.tool ? 'Tool' : 'Agent', state: st.busy[a.id] ? 'busy' : '', busy: !!st.busy[a.id], agent: a.id }));
   }
   function skillNodes() {
     return st.skills.map((s) => ({ id: 'skill:' + (s.name || s.id), label: s.name || s.id, info: s.description || '',
@@ -155,6 +158,13 @@
     } catch (e) { activity('Could not set the model: ' + e.message); }
   }
   async function agentMenu(a, x, y) {
+    if (a.tool) {          // a tool has no model of its own to choose
+      menuEl.innerHTML = `<div class="cmd-menu-head">${esc(a.label)}<small>${esc(a.info)}</small></div>
+        <button type="button" data-act="open">Open</button>`;
+      place(menuEl, x, y);
+      menuEl.querySelector('[data-act="open"]').onclick = () => { closeMenu(); openAgent(a.id); };
+      return;
+    }
     menuEl.innerHTML = `<div class="cmd-menu-head">${esc(a.label)}<small>${esc(a.info)}</small></div>
       <button type="button" data-act="open">Open dashboard</button>
       <div class="cmd-menu-sec">Model · <b>${esc(modelLabel(a.id))}</b></div>

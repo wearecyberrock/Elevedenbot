@@ -84,3 +84,8 @@ graphify-out/
 desktop/node_modules/
 desktop/dist/
 *.pyc
+
+# Carmic: the editor is built from components/carmic/build by components/carmic/build.sh (never committed).
+/server/static/carmic/
+/server/static/carmic.new/
+/server/static/carmic.old/
