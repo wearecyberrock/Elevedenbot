@@ -97,7 +97,7 @@ ROAMIE_PRESET = {
     "note": "Roamies companion voice",
 }
 PERSONAS = {"jarvis": JARVIS_PRESET, "roamie": ROAMIE_PRESET}
-ROAMIES_BEATS_DIR = Path(__file__).resolve().parents[2] / "components" / "roamies" / "sidecar" / "beats"
+ROAMIES_BEATS_DIR = Path(__file__).resolve().parents[2] / "roamies" / "showcase" / "tauri" / "sidecar" / "beats"  # V2: the full Roamies
 BEAT_PHRASES = (
     "One sec.", "On it.", "Hang on.", "Hold on.", "Got it.", "Okay.", "Sure.", "Right.", "Alright.", "Gotcha.",
     "Checking.", "Let's see.", "Sure thing.", "Coming up.", "Sec.", "One moment.", "Bear with.", "Hmm, okay.", "Got you.", "Right, sec.",

@@ -55,7 +55,8 @@ def test_home_route_internal_error_returns_html_503_not_json(monkeypatch):
     monkeypatch.setattr(routes, "_INDEX_SHELL_CACHE", {})
 
     handler = _FakeHandler()
-    assert routes.handle_get(handler, urlparse("http://example.com/")) is True
+    # Assimilis V2: "/" opens the Core; the classic shell (what this checks) is at /sessions.
+    assert routes.handle_get(handler, urlparse("http://example.com/sessions")) is True
 
     assert handler.status == 503
     assert (handler.header("Content-Type") or "").startswith("text/html; charset=utf-8")

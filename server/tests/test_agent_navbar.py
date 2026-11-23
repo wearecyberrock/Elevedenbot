@@ -132,7 +132,7 @@ def test_a_solo_world_never_touches_the_main_canvas():
 
 def test_routes_and_offline_cache():
     assert 'if parsed.path in ("/world", "/classic"):' in ROUTES
-    assert '_serve_world_home(handler, "shell")' in ROUTES
+    assert 'handler.send_header("Location", "world?depth=brain")' in ROUTES   # Assimilis V2: home is the Core
     assert "/\\/world$/.test(url.pathname)" in SW  # /world is cached as the World, never over the shell
     for name in ("assimilis-shell.html", "assimilis-shell.css?v=", "assimilis-shell.js?v="):
         assert name in SW and name in SW2, name

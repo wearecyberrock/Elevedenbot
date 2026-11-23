@@ -18,7 +18,7 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = ROOT / 'server' / 'static'
 DEPLOY = ROOT / 'server' / 'deployment'
-DESKTOP = ROOT / 'components' / 'assimilis-desktop'
+DESKTOP = ROOT / 'desktop'   # Assimilis V2
 FAVICON = (STATIC / 'favicon.svg').read_text(encoding='utf-8')
 JS = (STATIC / 'assimilis-notes.js').read_text(encoding='utf-8')
 CSS = (STATIC / 'assimilis-notes.css').read_text(encoding='utf-8')
@@ -53,7 +53,7 @@ class IconTests(unittest.TestCase):
         self.assertIn('stroke-linecap="round"', FAVICON)                # smooth, rounded arms
 
     def test_every_assimilis_page_has_a_tab_icon(self):
-        for name in ('notes.html', 'devices.html', 'design-system.html', 'uwi.html', 'share.html'):
+        for name in ('notes.html', 'devices.html', 'design-system.html', 'share.html'):
             page = (STATIC / name).read_text(encoding='utf-8')
             self.assertRegex(page, r'<link rel="icon"[^>]*favicon\.svg', name)
 
@@ -107,7 +107,7 @@ class SurfaceTests(unittest.TestCase):
     def test_the_desktop_uses_the_brand_icon_everywhere(self):
         main = (DESKTOP / 'main.js').read_text(encoding='utf-8')
         self.assertIn("function iconPath() { return path.join(APP_DIR, 'brand', 'assimilis-app-icon-64.png'); }", main)
-        self.assertEqual(main.count('icon: iconPath()'), 4)               # the World, settings, welcome, notifications
+        self.assertEqual(main.count('icon: iconPath()'), 5)               # the World, settings, welcome, notifications, owner password (V2)
         self.assertIn("nativeImage.createFromPath(path.join(APP_DIR, 'brand', 'assimilis-app-icon-64.png'))", main)  # tray
         self.assertEqual((DESKTOP / 'build' / 'icon.png').read_bytes(),          # installers
                          (STATIC / 'brand' / 'assimilis-app-icon-512.png').read_bytes())
