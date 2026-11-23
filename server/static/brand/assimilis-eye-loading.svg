@@ -1,60 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Assimilis loading" shape-rendering="crispEdges">
-<style>
-.aura { transform-box: view-box; transform-origin: 16px 16px; animation: aura 2.6s ease-in-out infinite; }
-@keyframes aura { 0%, 38% { opacity: 0; transform: scale(.5); } 52% { opacity: 1; transform: scale(1.15); } 66% { opacity: .7; transform: scale(1); } 82%, 100% { opacity: 0; transform: scale(1.3); } }
-.hi { animation: hi 2.6s linear infinite; }
-@keyframes hi { 0%, 40% { opacity: 0; } 46%, 66% { opacity: 1; } 72%, 100% { opacity: 0; } }
-.b0 { animation: b0 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b0 { 0% { transform: translate(8.41px, 7.09px); opacity: 0; } 8% { opacity: .9; } 30%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(-0.41px, 13.99px); opacity: 0; } }
-.b1 { animation: b1 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b1 { 0% { transform: translate(-12.59px, 0.52px); opacity: 0; } 8% { opacity: .9; } 33%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(-10.2px, -11.81px); opacity: 0; } }
-.b2 { animation: b2 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b2 { 0% { transform: translate(10.06px, -10.02px); opacity: 0; } 8% { opacity: .9; } 36%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(17.08px, 2px); opacity: 0; } }
-.b3 { animation: b3 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b3 { 0% { transform: translate(-0.5px, 10.99px); opacity: 0; } 8% { opacity: .9; } 39%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(-11.35px, 8.19px); opacity: 0; } }
-.b4 { animation: b4 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b4 { 0% { transform: translate(-8.08px, -9.67px); opacity: 0; } 8% { opacity: .9; } 30%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(3.16px, -15.28px); opacity: 0; } }
-.b5 { animation: b5 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b5 { 0% { transform: translate(14.07px, 1.89px); opacity: 0; } 8% { opacity: .9; } 33%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(8.8px, 14.78px); opacity: 0; } }
-.b6 { animation: b6 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b6 { 0% { transform: translate(-9.03px, 6.29px); opacity: 0; } 8% { opacity: .9; } 36%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(-13.41px, -4.03px); opacity: 0; } }
-.b7 { animation: b7 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b7 { 0% { transform: translate(2.76px, -12.29px); opacity: 0; } 8% { opacity: .9; } 39%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(14.05px, -6.78px); opacity: 0; } }
-.b8 { animation: b8 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b8 { 0% { transform: translate(7.06px, 12.32px); opacity: 0; } 8% { opacity: .9; } 30%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(-6.37px, 15.98px); opacity: 0; } }
-.b9 { animation: b9 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b9 { 0% { transform: translate(-10.48px, -3.34px); opacity: 0; } 8% { opacity: .9; } 33%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(-4.96px, -13.09px); opacity: 0; } }
-.b10 { animation: b10 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b10 { 0% { transform: translate(11.44px, -5.29px); opacity: 0; } 8% { opacity: .9; } 36%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(13.93px, 7.02px); opacity: 0; } }
-.b11 { animation: b11 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b11 { 0% { transform: translate(-5.48px, 13.1px); opacity: 0; } 8% { opacity: .9; } 39%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(-16.55px, 4.67px); opacity: 0; } }
-.b12 { animation: b12 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b12 { 0% { transform: translate(-3.73px, -10.35px); opacity: 0; } 8% { opacity: .9; } 30%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(7.37px, -11.9px); opacity: 0; } }
-.b13 { animation: b13 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b13 { 0% { transform: translate(11.16px, 5.86px); opacity: 0; } 8% { opacity: .9; } 33%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(2.9px, 15.33px); opacity: 0; } }
-.b14 { animation: b14 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b14 { 0% { transform: translate(-13.73px, 3.62px); opacity: 0; } 8% { opacity: .9; } 36%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(-13.78px, -10.3px); opacity: 0; } }
-.b15 { animation: b15 2.6s cubic-bezier(.3,.7,.4,1) infinite; }
-@keyframes b15 { 0% { transform: translate(5.95px, -9.25px); opacity: 0; } 8% { opacity: .9; } 39%, 68% { transform: translate(0, 0); opacity: 1; } 92%, 100% { transform: translate(13.93px, -1.39px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
-</style>
-<defs><radialGradient id="aura"><stop offset="0%" stop-color="#ff2b95" stop-opacity="0.55"/><stop offset="100%" stop-color="#e61478" stop-opacity="0"/></radialGradient></defs>
-<circle class="aura" cx="16" cy="16" r="11" fill="url(#aura)"/>
-<rect class="b0" x="12" y="12" width="2" height="2" fill="#e61478"/>
-<rect class="b1" x="14" y="12" width="2" height="2" fill="#e61478"/>
-<rect class="b2" x="16" y="12" width="2" height="2" fill="#e61478"/>
-<rect class="b3" x="18" y="12" width="2" height="2" fill="#e61478"/>
-<rect class="b4" x="12" y="14" width="2" height="2" fill="#e61478"/>
-<rect class="b5" x="14" y="14" width="2" height="2" fill="#e61478"/>
-<rect class="b6" x="16" y="14" width="2" height="2" fill="#e61478"/>
-<rect class="b7" x="18" y="14" width="2" height="2" fill="#e61478"/>
-<rect class="b8" x="12" y="16" width="2" height="2" fill="#e61478"/>
-<rect class="b9" x="14" y="16" width="2" height="2" fill="#e61478"/>
-<rect class="b10" x="16" y="16" width="2" height="2" fill="#e61478"/>
-<rect class="b11" x="18" y="16" width="2" height="2" fill="#e61478"/>
-<rect class="b12" x="12" y="18" width="2" height="2" fill="#e61478"/>
-<rect class="b13" x="14" y="18" width="2" height="2" fill="#e61478"/>
-<rect class="b14" x="16" y="18" width="2" height="2" fill="#e61478"/>
-<rect class="b15" x="18" y="18" width="2" height="2" fill="#e61478"/>
-<rect class="hi" x="13" y="13" width="3" height="3" fill="#ffe6f3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Assimilis loading"><defs><filter id="b"><feGaussianBlur stdDeviation="4"/></filter></defs><circle cx="32" cy="32" r="20" fill="#c77dff" opacity=".18" filter="url(#b)"/>
+<g fill="none" stroke-linecap="round">
+<circle cx="32" cy="32" r="28" stroke="#c77dff" stroke-width="2.2" stroke-dasharray="14 6"><animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="1.1s" repeatCount="indefinite"/></circle>
+<circle cx="32" cy="32" r="22" stroke="#ff3fa4" stroke-width="1.6" stroke-dasharray="3 5"><animateTransform attributeName="transform" type="rotate" from="360 32 32" to="0 32 32" dur="0.8s" repeatCount="indefinite"/></circle>
+</g>
+<g fill="#c77dff" opacity=".8"><rect x="29" y="9" width="6" height="9" rx="1.5" transform="rotate(0 32 32)"/><rect x="29" y="9" width="6" height="9" rx="1.5" transform="rotate(45 32 32)"/><rect x="29" y="9" width="6" height="9" rx="1.5" transform="rotate(90 32 32)"/><rect x="29" y="9" width="6" height="9" rx="1.5" transform="rotate(135 32 32)"/><rect x="29" y="9" width="6" height="9" rx="1.5" transform="rotate(180 32 32)"/><rect x="29" y="9" width="6" height="9" rx="1.5" transform="rotate(225 32 32)"/><rect x="29" y="9" width="6" height="9" rx="1.5" transform="rotate(270 32 32)"/><rect x="29" y="9" width="6" height="9" rx="1.5" transform="rotate(315 32 32)"/><animateTransform attributeName="transform" type="rotate" from="0 32 32" to="-360 32 32" dur="12s" repeatCount="indefinite"/></g>
+<circle cx="32" cy="32" r="8" fill="#fff" stroke="#ff3fa4" stroke-width="2"><animate attributeName="r" values="7;9;7" dur="1.1s" repeatCount="indefinite"/></circle>
 </svg>

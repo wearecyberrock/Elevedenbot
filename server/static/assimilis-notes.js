@@ -245,6 +245,8 @@
   // --------------------------------------------------------------------------
   const MASCOT_PREF_KEY = 'assimilis-world-mascot';
   function mascotPreferred() {
+    return false;   // Assimilis V2: no mascot (AGENTS.md). Its code stays, switched off, so V1 copies still line up.
+    // eslint-disable-next-line no-unreachable
     try { return localStorage.getItem(MASCOT_PREF_KEY) !== 'off'; } catch (_) { return true; }
   }
 
@@ -31806,7 +31808,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="aw-set-links">
             <button type="button" class="aw-btn" onclick="AssimilisWorld.closeSettings();AssimilisWorld.freshStart()">${svgIcon('plus', 14)}Fresh start (nothing is deleted)</button>
             <button type="button" class="aw-btn" onclick="AssimilisWorld.closeSettings();AssimilisWorld.openRunHistory()">${svgIcon('history', 14)}Run history</button>
-            <button type="button" class="aw-btn" onclick="AssimilisWorld.setMascotVisible(${mascotPreferred() ? 'false' : 'true'});AssimilisWorld.openSettings()">${svgIcon('spark', 14)}${mascotPreferred() ? 'Hide' : 'Show'} the mascot</button>
+
           </div>
           <div class="aw-set-row"><span>Export</span><div class="aw-set-links">
             <button type="button" class="aw-btn" onclick="AssimilisWorld.exportWorldJson()">${svgIcon('down', 14)}Full backup (JSON)</button>
