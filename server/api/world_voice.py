@@ -1343,11 +1343,15 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                 if not prof and (body.get("profile") in (JARVIS_PRESET["id"], ROAMIE_PRESET["id"]) or not body.get("voice")):
                     prof = dict(p_def)
             if eng == "elevenlabs":
-                audio = eleven_speak(raw_text, str(body.get("eleven_voice") or ""), str(body.get("eleven_model") or ""))
-                return {"ok": True, "audio_b64": base64.b64encode(audio or b"").decode("ascii"), "mime": "audio/mpeg",
-                        "engine": "elevenlabs", "voice": str(body.get("eleven_voice") or ELEVEN_DEFAULT_VOICE)}, 200
+                try:
+                    audio = eleven_speak(raw_text, str(body.get("eleven_voice") or ""), str(body.get("eleven_model") or ""))
+                    return {"ok": True, "audio_b64": base64.b64encode(audio or b"").decode("ascii"), "mime": "audio/mpeg",
+                            "engine": "elevenlabs", "voice": str(body.get("eleven_voice") or ELEVEN_DEFAULT_VOICE)}, 200
+                except VoiceError:
+                    if not speak:
+                        raise
             has_fish = bool(fish_key())
-            use_fish = eng == "fish" or (eng == "auto" and has_fish and bool(body.get("prefer_fish", True if want_pcm else False)))
+            use_fish = (eng == "fish" and (has_fish or not speak)) or (eng == "auto" and has_fish and bool(body.get("prefer_fish", True if want_pcm else False)))
             if use_fish:
                 vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "") or (p_def["fish_voice"] if body.get("persona") else fish_cfg.get("voice")) or FISH_DEFAULT_VOICE)
                 mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
@@ -1365,7 +1369,7 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                             "persona": p_key,
                         }, 200
                     except VoiceError:
-                        if not speak or eng == "fish":
+                        if not speak:
                             raise
                 else:
                     try:
@@ -1380,7 +1384,7 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                             "persona": p_key,
                         }, 200
                     except VoiceError:
-                        if not speak or eng == "fish":
+                        if not speak:
                             raise
             if speak:
                 fallback = p_def or JARVIS_PRESET

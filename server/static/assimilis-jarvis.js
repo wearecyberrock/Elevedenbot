@@ -730,7 +730,12 @@
       const chunks = chunkBrowserText(text, 180);
       if (!chunks.length) return false;
       const vs = win.speechSynthesis.getVoices() || [];
-      const pick = vs.find((v) => /en[-_]GB/i.test(v.lang) && /ryan|daniel|george|arthur|male/i.test(v.name))
+      const isFemale = (v) => /\b(female|zira|hazel|susan|samantha|victoria|kate|serena|aria|jenny|sonia|libby|natasha|catherine|karen|moira|tessa|fiona)\b/i.test(v.name || '');
+      const isMale = (v) => !isFemale(v) && /\b(ryan|daniel|george|arthur|oliver|alfie|david|mark|andrew|guy|christopher|james|brian|paul|alex|thomas|male)\b/i.test(v.name || '');
+      const pick = vs.find((v) => /en[-_]GB/i.test(v.lang) && isMale(v))
+        || vs.find((v) => /^en/i.test(v.lang) && isMale(v))
+        || vs.find((v) => /en[-_]GB/i.test(v.lang) && !isFemale(v))
+        || vs.find((v) => /^en/i.test(v.lang) && !isFemale(v))
         || vs.find((v) => /en[-_]GB/i.test(v.lang))
         || vs.find((v) => /^en/i.test(v.lang))
         || vs[0];
@@ -868,6 +873,35 @@
                 text: forServer,
                 plainLen: stripCues(forServer).length || forServer.length,
               });
+            }
+          } else if (rc.engine === 'fish' || rc.engine === 'elevenlabs') {
+            // If Fish or ElevenLabs isn't configured on this machine, immediately retry Edge (JARVIS male voice)
+            // instead of dropping to /api/tts or Windows' default browser voice.
+            const edgeRes = await fetch(apiUrl('/api/world/voice'), fetchOpts({
+              op: 'speak',
+              text: stripCues(part),
+              engine: 'edge',
+              persona: rc.persona,
+              profile: rc.profile,
+              voice: rc.voice,
+              rate: rc.rate,
+              pitch: rc.pitch,
+              prefer_fish: false,
+              format: 'mp3',
+            }, signal));
+            if (edgeRes.ok) {
+              const ed = await edgeRes.json();
+              if (ed && ed.audio_b64) {
+                return cachePut(cacheKey, {
+                  kind: 'bytes',
+                  bytes: b64ToBytes(ed.audio_b64),
+                  mime: ed.mime || 'audio/mpeg',
+                  engine: ed.engine || 'edge',
+                  voice: ed.voice || rc.voice,
+                  text: stripCues(part),
+                  plainLen: stripCues(part).length,
+                });
+              }
             }
           }
         } catch (err) {
