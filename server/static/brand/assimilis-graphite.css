@@ -1,0 +1,364 @@
+/* Graphite: a quiet, professional look for Assimilis (owner's order relayed 2026-11-23).
+ *
+ * Neutral graphite greys, one restrained blue accent, clear type, quiet borders, no neon glow. It is one of the Core's
+ * colour choices (the fourth dot). Choosing it sets data-core-theme="graphite" on the page, and everything below
+ * follows from that one attribute: the Core, the canvas, the panels, the chat. Carmic's screens wear it always.
+ * The hologram look and the other colour choices are untouched: nothing here applies without that attribute.
+ *
+ * How it is built
+ *   1. Tokens (--gr-*): the only place a Graphite colour, radius, shadow or font is written. The block between the
+ *      GRAPHITE-TOKENS markers is also carried by Carmic's editor (components/carmic/build/src/style.css), which is
+ *      a separate page; server/tests/test_graphite_look.py checks the two copies are the same and that every text
+ *      colour meets WCAG AA (4.5:1) on every Graphite surface.
+ *   2. Mapping: the app's own tokens (--as-*, --bg, --panel, --core-*, --holo*) are pointed at the Graphite tokens.
+ *   3. Shape: what made the hologram a hologram (glow, scanlines, cut corners, tracked capitals, fly-in) is switched
+ *      off or calmed. Layout is not changed.
+ *
+ * To make Graphite the look a new browser starts with, change one value: data-default-look on <html> in
+ * static/notes.html ("violet" today). That is the owner's call (docs/PLAN.md, Waiting on Shakir).
+ * Hand-written: V1's token generator (design/build_tokens.mjs) is not in V2.
+ */
+
+/* ---- 1. Tokens ------------------------------------------------------------------------------------------------- */
+:root,
+:root[data-core-theme="graphite"] :is(.core-layer, #holoStage, .cmd-menu, .jarvis-companion, body.core-on .aw-command),
+.carmic-shell {
+  /*GRAPHITE-TOKENS*/
+  --gr-0: #111214;
+  --gr-1: #17181b;
+  --gr-2: #1e2023;
+  --gr-3: #26282c;
+  --gr-4: #2c2f34;
+  --gr-5: #3a3d44;
+  --gr-6: #8d9199;
+  --gr-7: #a8acb4;
+  --gr-8: #e4e5e8;
+  --gr-9: #f6f6f7;
+  --gr-accent: #7aa7ee;
+  --gr-accent-strong: #9dbdf3;
+  --gr-accent-fill: #3566c2;
+  --gr-accent-soft: rgba(122, 167, 238, 0.14);
+  --gr-on-accent: #ffffff;
+  --gr-ok: #72b98f;
+  --gr-warn: #d6a54a;
+  --gr-danger: #e2726c;
+  --gr-radius-sm: 4px;
+  --gr-radius: 6px;
+  --gr-radius-lg: 10px;
+  --gr-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --gr-shadow-2: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --gr-font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --gr-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  /*END-GRAPHITE-TOKENS*/
+}
+/* The same ramp on paper, for the light theme (Settings > Theme). The Core, the panels and Carmic stay dark. */
+:root[data-core-theme="graphite"][data-theme="light"] {
+  --gr-0: #f3f4f5;
+  --gr-1: #ffffff;
+  --gr-2: #f7f7f8;
+  --gr-3: #ececee;
+  --gr-4: #dfe0e3;
+  --gr-5: #c9cbd0;
+  --gr-6: #666a72;
+  --gr-7: #565a62;
+  --gr-8: #1c1d20;
+  --gr-9: #0e0f11;
+  --gr-accent: #2c5ab2;
+  --gr-accent-strong: #244a94;
+  --gr-accent-soft: rgba(44, 90, 178, 0.10);
+  --gr-ok: #2a7350;
+  --gr-warn: #855a0c;
+  --gr-danger: #b8372f;
+  --gr-shadow-1: 0 1px 2px rgba(20, 22, 26, 0.08);
+  --gr-shadow-2: 0 10px 30px rgba(20, 22, 26, 0.14);
+}
+/* The Core's own colours for this choice (assimilis-core.js reads them; plain hex so the canvas can parse them). */
+:root {
+  --as-core-graphite: #8d9199;
+  --as-core-graphite-glow: #7aa7ee;
+  --as-core-graphite-hot: #f6f6f7;
+}
+
+/* ---- 2. Mapping: the app's tokens point at Graphite ------------------------------------------------------------ */
+/* :root three times: the canvas skins (brand/assimilis-skins.css) are written :root[data-theme][data-skin], and a
+   chosen look has to win over a chosen skin. The dark islands and Carmic are listed so they keep the dark ramp. */
+:root:root:root[data-core-theme="graphite"],
+:root[data-core-theme="graphite"] :is(.core-layer, #holoStage, .cmd-menu, .jarvis-companion, body.core-on .aw-command),
+.carmic-shell {
+  --bg: var(--gr-0); --panel: var(--gr-1); --panel2: var(--gr-2); --hover: var(--gr-3);
+  --line: var(--gr-4); --line2: var(--gr-5);
+  --text: var(--gr-8); --muted: var(--gr-7); --dim: var(--gr-6);
+  --accent: var(--gr-accent); --accent2: var(--gr-accent-strong); --accent-text: var(--gr-accent);
+  --accent-fill: var(--gr-accent-fill); --on-accent: var(--gr-on-accent);
+  --cyan: var(--gr-7); --ok: var(--gr-ok); --warn: var(--gr-warn); --danger: var(--gr-danger);
+  --wire: var(--gr-6); --grid: color-mix(in srgb, var(--gr-8) 5%, transparent);
+  --shadow: var(--gr-shadow-2); --shadow-card: var(--gr-shadow-1);
+  --radius: var(--gr-radius); --radius-sm: var(--gr-radius-sm);
+  --font: var(--gr-font); --mono: var(--gr-mono);
+
+  --as-bg: var(--gr-0); --as-panel: var(--gr-1); --as-panel2: var(--gr-2); --as-hover: var(--gr-3);
+  --as-line: var(--gr-4); --as-line2: var(--gr-5);
+  --as-text: var(--gr-8); --as-muted: var(--gr-7); --as-dim: var(--gr-6);
+  --as-accent: var(--gr-accent); --as-accent2: var(--gr-accent-strong); --as-accent-text: var(--gr-accent);
+  --as-accent-fill: var(--gr-accent-fill); --as-on-accent: var(--gr-on-accent);
+  --as-ok: var(--gr-ok); --as-warn: var(--gr-warn); --as-danger: var(--gr-danger);
+  --as-glass: color-mix(in srgb, var(--gr-1) 94%, transparent);
+  --as-hairline-color: var(--gr-4);
+  --as-glow: transparent;
+  --as-helper: var(--gr-accent); --as-helper-fill: var(--gr-accent-fill);
+  --as-helper-line: var(--gr-5); --as-helper-glow: transparent;
+  --as-brand-magenta: var(--gr-accent); --as-brand-magenta-light: var(--gr-accent-strong);
+  --as-brand-violet: var(--gr-accent); --as-brand-violet-light: var(--gr-accent-strong);
+  --as-stage-bg: var(--gr-0); --as-stage-glass: color-mix(in srgb, var(--gr-1) 94%, transparent);
+  --as-stage-text: var(--gr-8); --as-stage-muted: var(--gr-7); --as-stage-dim: var(--gr-6);
+  --as-stage-line: var(--gr-4); --as-stage-accent-text: var(--gr-accent);
+  --as-stage-ok: var(--gr-ok); --as-stage-warn: var(--gr-warn); --as-stage-danger: var(--gr-danger);
+  --as-stage-cyan: var(--gr-7); --as-stage-helper: var(--gr-accent);
+  --as-stage-helper-line: var(--gr-5); --as-stage-helper-glow: transparent;
+  --as-overlay-glass: color-mix(in srgb, var(--gr-1) 96%, transparent);
+  --as-overlay-edge: var(--gr-5); --as-overlay-edge-dim: var(--gr-4);
+  --as-overlay-text: var(--gr-8); --as-overlay-dim: var(--gr-7); --as-overlay-link: var(--gr-accent);
+  --as-overlay-button-text: var(--gr-8); --as-overlay-axis: var(--gr-6);
+  --as-shadow-pop: var(--gr-shadow-2); --as-shadow-card: var(--gr-shadow-1);
+  --as-radius-sm: var(--gr-radius-sm); --as-radius-md: var(--gr-radius); --as-radius-lg: var(--gr-radius-lg);
+  --as-blur: 0px;
+
+  /* The Core and the panels: lines are grey, the one accent marks what is live or selected. */
+  --as-core-bg: #111214;
+  --core-line: var(--gr-5); --core-glow: var(--gr-accent); --core-hot: var(--gr-8); --core-on: var(--gr-on-accent);
+  --holo: var(--gr-accent); --holo-2: var(--gr-7); --holo-dim: var(--gr-5); --holo-bg: var(--gr-1);
+  --holo-red: var(--gr-danger);
+}
+:root[data-core-theme="graphite"] { color-scheme: dark; }
+:root[data-core-theme="graphite"][data-theme="light"] { color-scheme: light; }
+.carmic-shell { color: var(--text); background: var(--bg); font-family: var(--gr-font); color-scheme: dark; }
+
+/* ---- 3. Shape: the hologram's effects, switched off or calmed -------------------------------------------------- */
+:root[data-core-theme="graphite"] {
+  /* The fourth dot itself is drawn further down (it shows in every look). */
+
+  /* 3a. No glow anywhere on the Core, its windows, the panels or the menus. */
+  :is(.core-layer, #holoStage, .cmd-menu, .jarvis-companion, .aw-command) :is(*, *::before, *::after),
+  :is(.core-layer, .cmd-menu, .jarvis-companion, .holo) {
+    text-shadow: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    font-family: var(--gr-font);
+  }
+  :is(.core-layer, #holoStage, .cmd-menu, .jarvis-companion, .aw-command) :is(code, pre, kbd, .holoCode, .holoBoot) {
+    font-family: var(--gr-mono);
+  }
+  .core-layer::after { content: none; }                       /* the scanlines */
+  .core-layer { background: var(--gr-0); color: var(--gr-8); }
+  /* Keyboard focus is an outline, never a glow. */
+  :is(.core-layer, #holoStage, .cmd-menu, .jarvis-companion, .aw-command) :is(button, input, textarea, select, a, [tabindex]):focus-visible,
+  .core-canvas:focus-visible {
+    outline: 2px solid var(--gr-accent) !important; outline-offset: 2px;
+  }
+
+  /* 3b. The Core's top line. */
+  .core-title { letter-spacing: 0.02em; text-transform: none; font-size: 13px; font-weight: 600; color: var(--gr-9); }
+  .core-title span { letter-spacing: 0; color: var(--gr-7); }
+  .core-pill, .core-exit {
+    border: 1px solid var(--gr-4); border-radius: var(--gr-radius); background: var(--gr-2); color: var(--gr-8);
+    font-size: 12px; font-weight: 500; letter-spacing: 0;
+  }
+  .core-pill:hover, .core-exit:hover { background: var(--gr-3); border-color: var(--gr-5); }
+  .core-pill.on { background: var(--gr-accent-soft); border-color: var(--gr-accent); color: var(--gr-9); }
+  .core-pill.recording { background: color-mix(in srgb, var(--gr-danger) 18%, var(--gr-2)); border-color: var(--gr-danger); color: var(--gr-9); }
+  .core-top .core-stop { background: var(--gr-danger); border-color: var(--gr-danger); color: #17181b; letter-spacing: 0; }
+  .cmd-filter { border: 1px solid var(--gr-4); border-radius: var(--gr-radius); background: var(--gr-1); padding: 2px; }
+  .cmd-filter .core-pill { border-color: transparent; background: transparent; color: var(--gr-7); }
+  .cmd-filter .core-pill:hover { background: var(--gr-3); color: var(--gr-8); }
+  .cmd-filter .core-pill.on { background: var(--gr-3); border-color: transparent; color: var(--gr-9); }
+  .core-themes button.on { border-color: var(--gr-6); }
+
+  /* 3c. The Core's windows: readouts, cards, the conversation. Square-cut corners become one small radius. */
+  .core-read, .core-card, #awCoreCard.core-card, #awCoreThread.core-thread, .core-hud-win,
+  .core-hud-win:is(.morph-chamfer, .morph-stepped, .morph-glass, .morph-pill, .morph-chart, .morph-minimal) {
+    clip-path: none !important;
+    border: 1px solid var(--gr-4) !important;
+    border-radius: var(--gr-radius-lg) !important;
+    background: var(--gr-1) !important;
+    color: var(--gr-8);
+  }
+  .core-hud-win.morph-pill { border-radius: 18px !important; }
+  .core-hud-win.morph-minimal { background: transparent !important; border-color: transparent !important; }
+  .core-hud-win.morph-chart { border-top: 2px solid var(--gr-accent) !important; }
+  .core-hud-win.hud-dragging, .core-hud-win.hud-fullscreen, .core-card, #awCoreCard.core-card { box-shadow: var(--gr-shadow-2) !important; }
+  .core-hud-win.hud-dragging { border-color: var(--gr-accent) !important; }
+  .core-read.clickable:hover { border-color: var(--gr-5) !important; }
+  .core-hud-head { border-bottom: 1px solid var(--gr-4); }
+  .core-hud-label, .core-read-k, .core-card-k, .core-role-tag, .core-think-tag, .jarvis-comp-title, .jarvis-chart-head, .jarvis-chart-title {
+    letter-spacing: 0.04em; color: var(--gr-7);
+  }
+  .core-hud-label i, .jarvis-comp-dot, .vs-j-orb { background: var(--gr-6) !important; }
+  .core-hud-btn { color: var(--gr-7); border-radius: var(--gr-radius-sm); }
+  .core-hud-btn:hover { color: var(--gr-9); background: var(--gr-3); }
+  .core-read-v { color: var(--gr-9); font-weight: 600; }
+  .core-read-sub, .core-card-i, .jarvis-comp-mem { color: var(--gr-7); }
+  .core-read-bar { background: var(--gr-3); border-radius: 2px; }
+  .core-read-bar::after { background: var(--gr-accent); border-radius: 2px; }
+  .core-card-t, .jarvis-comp-state { color: var(--gr-9); }
+  .core-card-x { border-radius: var(--gr-radius-sm); }
+  .core-card-preview, .core-svc, .core-dev-row, .core-member-btn, .core-reason, .core-reason-text, .core-think-strip, .core-tool-pill {
+    background: var(--gr-2) !important; border-color: var(--gr-4) !important; color: var(--gr-8);
+    border-radius: var(--gr-radius);
+  }
+  .core-member-btn:hover { background: var(--gr-3) !important; border-color: var(--gr-5) !important; }
+  .core-svc i { background: var(--gr-ok); }
+  .core-svc.down i, .core-svc.err i { background: var(--gr-danger); }
+  .core-badge { background: var(--gr-3); color: var(--gr-7); }
+  .core-badge.on { background: color-mix(in srgb, var(--gr-ok) 16%, var(--gr-2)); color: var(--gr-ok); border-color: color-mix(in srgb, var(--gr-ok) 45%, transparent); }
+  .core-tool-pill.run { border-color: var(--gr-accent) !important; color: var(--gr-accent-strong); }
+  .core-tool-pill.done { border-color: color-mix(in srgb, var(--gr-ok) 50%, transparent) !important; color: var(--gr-ok); }
+  .core-tool-pill.err { border-color: var(--gr-danger) !important; color: var(--gr-danger); }
+  .core-reason summary, .core-reason-meta, .core-wait-inline, .core-think-text { color: var(--gr-7); }
+  .core-reason-dot { background: var(--gr-6); }
+  .core-reason.is-live .core-reason-dot { background: var(--gr-accent); }
+  .core-caret { background: var(--gr-accent); }
+
+  /* 3d. The chat: messages and the box you type in. */
+  .core-msg, #awCoreMsgs .core-msg {
+    background: var(--gr-2); border: 1px solid var(--gr-4); border-radius: var(--gr-radius-lg); color: var(--gr-8);
+    font-size: 13.5px; line-height: 1.5;
+  }
+  .core-msg.me, #awCoreMsgs .core-msg.me { background: var(--gr-3); color: var(--gr-9); }
+  .core-msg.live, #awCoreMsgs .core-msg.jarvis-live { border-color: var(--gr-5); }
+  .core-msg.err { border-color: var(--gr-danger); }
+  .core-msg.hint { color: var(--gr-7); }
+  button.core-msg.wait { color: var(--gr-accent-strong); border-color: var(--gr-accent); }
+  .core-dots b { background: var(--gr-6); }
+  .core-compose, body.core-on .aw-cmd-bar {
+    background: var(--gr-2) !important; border: 1px solid var(--gr-5) !important; border-radius: var(--gr-radius-lg) !important;
+    clip-path: none !important;
+  }
+  .core-compose:focus-within, body.core-on .aw-cmd-bar:focus-within { border-color: var(--gr-accent) !important; }
+  .core-compose textarea, body.core-on .aw-cmd-bar textarea { color: var(--gr-8); caret-color: var(--gr-accent); }
+  .core-compose textarea::placeholder, body.core-on .aw-cmd-bar textarea::placeholder { color: var(--gr-6); }
+  .core-cmp-icon, body.core-on .aw-cmd-icon {
+    color: var(--gr-7); background: transparent; border-color: transparent; border-radius: var(--gr-radius);
+  }
+  .core-cmp-icon:hover, body.core-on .aw-cmd-icon:hover { color: var(--gr-9); background: var(--gr-3); }
+  .core-cmp-icon.on, .aw-cmd-icon.aw-cross-btn.on { color: var(--gr-accent-strong); background: var(--gr-accent-soft); border-color: transparent; }
+  .core-cmp-icon.recording { color: var(--gr-danger); background: color-mix(in srgb, var(--gr-danger) 16%, transparent); }
+  .core-cmp-send, body.core-on .aw-cmd-send {
+    background: var(--gr-accent-fill); color: var(--gr-on-accent); border: 1px solid var(--gr-accent-fill);
+    border-radius: var(--gr-radius);
+  }
+  .core-cmp-send:hover, body.core-on .aw-cmd-send:hover { background: color-mix(in srgb, var(--gr-accent-fill) 88%, #ffffff); }
+  .core-cmp-send.stop, body.core-on .aw-cmd-send.stop { background: var(--gr-2); color: var(--gr-8); border-color: var(--gr-5); }
+
+  /* 3e. Charts and meters in the Core. */
+  .jarvis-live-chart, .jarvis-bar-chart { background: var(--gr-2); border-color: var(--gr-4); border-radius: var(--gr-radius); }
+  .jarvis-chart-pill, .jarvis-bar-meta { color: var(--gr-8); }
+  .jarvis-bar-track, .vs-j-meter { background: var(--gr-3); }
+  #vsJarvisMeterBar { background: var(--gr-accent); }
+
+  /* 3f. The small companion window. */
+  .jarvis-companion {
+    clip-path: none !important; border: 1px solid var(--gr-4) !important; border-radius: var(--gr-radius-lg) !important;
+    background: var(--gr-1) !important; color: var(--gr-8); box-shadow: var(--gr-shadow-2) !important;
+  }
+  .jarvis-companion.comp-morph-orb, .jarvis-companion.collapsed { border-radius: 999px !important; }
+  .jarvis-comp-head { border-bottom: 1px solid var(--gr-4); background: transparent; }
+  .jarvis-comp-btn { border-color: var(--gr-4); background: var(--gr-2); color: var(--gr-8); border-radius: var(--gr-radius-sm); }
+  .jarvis-comp-btn:hover, .jarvis-comp-btn.on { border-color: var(--gr-accent); background: var(--gr-accent-soft); }
+  .jarvis-comp-step { color: var(--gr-7); border-left-color: var(--gr-4); }
+  .jarvis-comp-step.active { color: var(--gr-accent-strong); border-left-color: var(--gr-accent); background: var(--gr-accent-soft); }
+  .jarvis-comp-step.done { border-left-color: var(--gr-ok); }
+  .jarvis-comp-bubble { background: var(--gr-2); border-color: var(--gr-4); color: var(--gr-8); border-radius: var(--gr-radius); }
+  .jarvis-comp-bubble code { color: var(--gr-accent-strong); }
+  .jarvis-comp-input { background: var(--gr-2); border-color: var(--gr-5); color: var(--gr-8); border-radius: var(--gr-radius); }
+  .jarvis-comp-input:focus { border-color: var(--gr-accent); }
+  .core-card-scroll::-webkit-scrollbar-thumb, #awCoreMsgs.core-msgs::-webkit-scrollbar-thumb,
+  .jarvis-comp-bubble::-webkit-scrollbar-thumb { background: var(--gr-5); }
+
+  /* 3g. The reactor at the Core's centre: one thin ring and a dot, no glow. It still turns, slowly. */
+  .core-reactor .rx-glow { display: none; }
+  .core-reactor .rx-ring { stroke: var(--gr-6); stroke-width: 1.2; filter: none; opacity: 0.8; animation-duration: 40s; }
+  .core-reactor .rx-b { stroke: var(--gr-5); animation-duration: 60s; }
+  .core-reactor .rx-c { stroke: var(--gr-accent); stroke-width: 1.6; animation-duration: 24s; }
+  .core-reactor .rx-coils rect { fill: var(--gr-5); opacity: 0.8; }
+  .core-reactor .rx-coils { animation-duration: 90s; }
+  .core-reactor .rx-core { fill: var(--gr-9); filter: none; }
+  .core-reactor[data-state="thinking"] .rx-ring { animation-duration: 6s; }
+
+  /* 3h. Panels the AI opens (video, page, image, chart, text, code) and an agent's or tool's screen. */
+  .holo, .holo:is(.shape-glass, .shape-pill) {
+    clip-path: none; border: 1px solid var(--gr-5); border-radius: var(--gr-radius-lg); background: var(--gr-1);
+    box-shadow: var(--gr-shadow-2) !important; overflow: hidden;
+    animation: grPanelIn 0.16s ease-out both;
+  }
+  .holo.shape-pill { border-radius: 18px; }
+  .holo.shape-minimal { background: transparent; border-color: transparent; box-shadow: none !important; }
+  .holo.idle { animation: none; }
+  .holo.dismiss { animation: grPanelOut 0.12s ease-in both; }
+  .holo.dismiss .holoContentWrap { filter: none; }
+  .holoFrame, .holoHex, .holoScan, .holoChroma, .holoBoot { display: none; }
+  .holoBar {
+    height: 34px; padding: 0 10px 0 14px; background: var(--gr-2); border-bottom: 1px solid var(--gr-4);
+    font: 600 12.5px/1 var(--gr-font); letter-spacing: 0; color: var(--gr-8);
+  }
+  .holoBar .htitle { text-transform: none; }
+  .holoBar .hmark { display: none; }
+  .holoBar button { color: var(--gr-7); border-radius: var(--gr-radius-sm); }
+  .holoBar button:hover { color: var(--gr-9); background: var(--gr-3); }
+  .holoBar .hx { color: var(--gr-7); }
+  .holoBar .hx:hover { color: var(--gr-danger); }
+  .holoContentWrap { inset: 34px 0 0 0; opacity: 1; animation: none; background: var(--gr-0); }
+  .holoContent { background: var(--gr-0); }
+  .holoText { color: var(--gr-8); font: 14px/1.6 var(--gr-font); }
+  .holoText h1, .holoText h2, .holoText h3 { color: var(--gr-9); }
+  .holoText a { color: var(--gr-accent); }
+  .holoCode { color: var(--gr-8); }
+  .holoChart text { fill: var(--gr-7); }
+  .holoResize { background: linear-gradient(135deg, transparent 55%, var(--gr-5) 55%); }
+
+  /* 3i. The right-click menu. */
+  .cmd-menu {
+    clip-path: none; border: 1px solid var(--gr-5); border-radius: var(--gr-radius-lg); background: var(--gr-1);
+    color: var(--gr-8); box-shadow: var(--gr-shadow-2) !important; font: 13px/1.4 var(--gr-font);
+  }
+  .cmd-menu-head { font: 600 13px/1.3 var(--gr-font); letter-spacing: 0; text-transform: none; color: var(--gr-9); }
+  .cmd-menu-head small, .cmd-menu-sec, .cmd-menu-note { color: var(--gr-7); }
+  .cmd-menu-sec { border-top: 1px solid var(--gr-4); }
+  .cmd-menu-sec b { color: var(--gr-9); }
+  .cmd-menu button { border-radius: var(--gr-radius-sm); }
+  .cmd-menu button:hover, .cmd-menu button:focus-visible { background: var(--gr-3); }
+  .cmd-menu button.on { color: var(--gr-9); background: var(--gr-accent-soft); }
+  .cmd-menu-search { border: 1px solid var(--gr-5); border-radius: var(--gr-radius-sm); background: var(--gr-2); color: var(--gr-8); }
+  .cmd-menu-group { letter-spacing: 0.04em; color: var(--gr-6); }
+  #awCoreSay.cmd-flash { border-color: var(--gr-accent) !important; }
+
+  /* 3j. The canvas chrome follows the tokens; these are the few places with a colour or glow of their own. */
+  .aw-boot { background: var(--gr-0); color: var(--gr-7); font-family: var(--gr-font); }
+  .aw-boot img { filter: grayscale(1); opacity: 0.85; }
+  .aw-reminder { border-color: var(--gr-5); }
+  .aw-theme-swatch.on { box-shadow: 0 0 0 1px var(--gr-accent) inset; }
+}
+@keyframes grPanelIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes grPanelOut { from { opacity: 1; } to { opacity: 0; } }
+
+/* The fourth dot on the Core, in every look: a plain grey dot with no glow. */
+.core-themes button[data-theme="graphite"] i { background: #8d9199; box-shadow: none; }
+
+/* ---- Carmic Studio: Graphite always, whatever the app wears ---------------------------------------------------- */
+.carmic-shell { border-radius: var(--gr-radius); }
+.carmic-shell .carmic-tabs { gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--gr-4); }
+.carmic-shell .carmic-tabs .o-btn {
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--gr-7);
+  padding: 7px 12px; font: 500 13px/1 var(--gr-font); box-shadow: none;
+}
+.carmic-shell .carmic-tabs .o-btn:hover { color: var(--gr-9); }
+.carmic-shell .carmic-tabs .o-btn.go, .carmic-shell .carmic-tabs .o-btn[aria-selected="true"] {
+  color: var(--gr-9); border-bottom-color: var(--gr-accent); background: none;
+}
+.carmic-shell .carmic-tabs .o-btn:focus-visible { outline: 2px solid var(--gr-accent); outline-offset: -2px; }
+.carmic-shell .carmic-bar { padding: 6px 10px; border-bottom: 1px solid var(--gr-4); background: var(--gr-1); }
+.carmic-shell .app-frame-wrap, .carmic-shell .app-frame { border: 0; border-radius: 0; background: var(--gr-0); }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-core-theme="graphite"] :is(.holo, .holo.dismiss, .core-reactor *) { animation: none !important; }
+  :root[data-core-theme="graphite"] :is(.core-hud-win, .core-pill, .core-top) { transition: none !important; }
+}

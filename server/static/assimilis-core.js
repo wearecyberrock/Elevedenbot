@@ -209,7 +209,10 @@
   const THEMES = {
     violet: ['--as-core-violet', '--as-core-magenta', '--as-core-hot', ['#9051e1', '#e61478', '#fff3fb']],
     amber: ['--as-core-amber', '--as-core-amber-glow', '--as-core-amber-hot', ['#e8892a', '#ffb347', '#fff4e0']],
-    cyan: ['--as-core-cyan', '--as-core-cyan-glow', '--as-core-cyan-hot', ['#1aa7c9', '#5ee7ff', '#effcff']]
+    cyan: ['--as-core-cyan', '--as-core-cyan-glow', '--as-core-cyan-hot', ['#1aa7c9', '#5ee7ff', '#effcff']],
+    // Graphite: grey lines, one restrained blue for what is live (brand/assimilis-graphite.css).
+    // It is also flat (the fifth entry): no additive light, no bloom and no white-hot centre, so nothing glows.
+    graphite: ['--as-core-graphite', '--as-core-graphite-glow', '--as-core-graphite-hot', ['#8d9199', '#7aa7ee', '#f6f6f7'], true]
   };
   function hexRgb(hex) {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
@@ -229,7 +232,7 @@
     const rings = RINGS.map((g, i) => mixRgb(glow, line, i / (RINGS.length - 1)));
     // Memories, one tint per store in turn.
     const mem = [mixRgb(glow, hot, 0.3), rings[2], mixRgb(line, hot, 0.25)];
-    return { name: THEMES[name] ? name : 'violet', bg, line, glow, hot, magenta, warn, danger, rings, mem };
+    return { name: THEMES[name] ? name : 'violet', bg, line, glow, hot, magenta, warn, danger, rings, mem, flat: !!t[4] };
   }
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
@@ -436,8 +439,8 @@
       ctx.drawImage(floor(), 0, 0, S.w, S.h);
       traces(ctx, v, C);
 
-      const bl = bloomBegin();
-      ctx.globalCompositeOperation = 'lighter';
+      const bl = C.flat ? null : bloomBegin();
+      ctx.globalCompositeOperation = C.flat ? 'source-over' : 'lighter';
       const spin = t * 0.01;
       shells(ctx, bl, v, C, spin);
       const P = memories(ctx, bl, v, C, t, k);
@@ -528,7 +531,7 @@
       });
 
       centre(ctx, bl, v, C, t, still);
-      bloomEnd(ctx);
+      if (!C.flat) bloomEnd(ctx);
       words(ctx, v, C, spin, where, N);
 
       // The eye sits on the centre.
@@ -792,11 +795,13 @@
     function centre(ctx, bl, v, C, t, still) {
       const pulse = 1 + 0.25 * S.level + (S.state === 'thinking' && !still ? 0.06 * Math.sin(t * 5) : 0);
       const hotR = v.R * 0.4 * pulse;
-      const core = ctx.createRadialGradient(v.cx, v.cy, 0, v.cx, v.cy, hotR);
-      core.addColorStop(0, rgba(C.hot, 1)); core.addColorStop(0.2, rgba(C.hot, 1)); core.addColorStop(0.34, rgba(C.hot, 0.7));
-      core.addColorStop(0.5, rgba(C.glow, 0.5)); core.addColorStop(0.75, rgba(C.line, 0.16)); core.addColorStop(1, rgba(C.line, 0));
-      ctx.fillStyle = core;
-      ctx.fillRect(v.cx - hotR, v.cy - hotR, hotR * 2, hotR * 2);
+      if (!C.flat) {                                                // a flat theme has no white-hot centre, only the rings
+        const core = ctx.createRadialGradient(v.cx, v.cy, 0, v.cx, v.cy, hotR);
+        core.addColorStop(0, rgba(C.hot, 1)); core.addColorStop(0.2, rgba(C.hot, 1)); core.addColorStop(0.34, rgba(C.hot, 0.7));
+        core.addColorStop(0.5, rgba(C.glow, 0.5)); core.addColorStop(0.75, rgba(C.line, 0.16)); core.addColorStop(1, rgba(C.line, 0));
+        ctx.fillStyle = core;
+        ctx.fillRect(v.cx - hotR, v.cy - hotR, hotR * 2, hotR * 2);
+      }
       if (bl) {
         const g = bl.createRadialGradient(v.cx, v.cy, 0, v.cx, v.cy, v.R * 0.62 * pulse);
         g.addColorStop(0, rgba(C.hot, 0.9)); g.addColorStop(0.3, rgba(C.glow, 0.45)); g.addColorStop(1, rgba(C.line, 0));

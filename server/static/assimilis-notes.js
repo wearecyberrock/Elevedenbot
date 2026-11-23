@@ -21507,8 +21507,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
   let carmicBuilt = null;          // null: not asked yet; true / false: is static/carmic/index.html there?
   function carmicCheckBuilt(obj) {
     carmicBuilt = undefined;        // asking
-    fetch(apiRoot() + 'static/carmic/index.html', { method: 'HEAD', credentials: 'same-origin' }).then((r) => {
-      carmicBuilt = r.ok || r.status === 405 ? true : (r.status === 404 ? false : null);
+    // GET, not HEAD: the engine answers HEAD with 501. The page is small, and the frame asks for it next anyway.
+    fetch(apiRoot() + 'static/carmic/index.html', { credentials: 'same-origin', cache: 'no-cache' }).then((r) => {
+      carmicBuilt = r.ok ? true : (r.status === 404 ? false : null);
       if (carmicBuilt !== false) return;
       const pane = document.getElementById('carmic-editor-' + obj.id);
       if (pane && getObject(obj.id)) pane.innerHTML = carmicEditorHtml(obj);
@@ -23232,7 +23233,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // under it for typing or talking. Zooming in on the core brings the chrome back; Esc goes back to the canvas.
   // Promises (what the owner said they'd do) are nodes on their own orbit and pulse once when due.
   const CORE_RECORDS = new Set(['records', 'people', 'hq']);
-  const CORE_THEMES = [['violet', 'Violet'], ['amber', 'Amber'], ['cyan', 'Cyan']];
+  // Graphite (2026-11-23) is the fourth choice: a quiet professional look for the whole app, not only the Core's
+  // colour (brand/assimilis-graphite.css). The look a new browser starts with is data-default-look on <html>
+  // (static/notes.html); Carmic's own tab always wears Graphite.
+  const CORE_THEMES = [['violet', 'Violet'], ['amber', 'Amber'], ['cyan', 'Cyan'], ['graphite', 'Graphite']];
+  function coreThemeDefault() {
+    try {
+      const d = String(document.documentElement.getAttribute('data-default-look') || '');
+      return CORE_THEMES.some(([k]) => k === d) ? d : 'violet';
+    } catch (_) { return 'violet'; }
+  }
   let coreView = null, coreEl = null, coreMain = null, corePromises = [], corePromisesAt = 0, coreCardId = '';
   let corePull = 0, corePullAt = 0, coreThreadRaf = 0;
 
@@ -23242,8 +23252,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
   }
   function coreSysmap() { return coreWanted() ? getObject(maximizedObjId) : state.objects.find((o) => o.type === 'sysmap') || null; }
   function coreThemePref() {
-    try { const t = String(localStorage.getItem('assimilis-core-theme') || ''); return CORE_THEMES.some(([k]) => k === t) ? t : 'violet'; }
-    catch (_) { return 'violet'; }
+    if (SOLO === 'carmic') return 'graphite';
+    try { const t = String(localStorage.getItem('assimilis-core-theme') || ''); return CORE_THEMES.some(([k]) => k === t) ? t : coreThemeDefault(); }
+    catch (_) { return coreThemeDefault(); }
   }
   // "today 5:00 pm", "tomorrow 9:00 am", "Fri 9:00 am"
   function coreWhen(sec) {
@@ -38903,6 +38914,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
   function boot() {
     if (SOLO) { document.documentElement.dataset.solo = SOLO; document.title = 'Assimilis · ' + SOLO; }
+    document.documentElement.dataset.coreTheme = coreThemePref();     // the look, on every screen (also set before paint)
     hydrateIcons();
     watchWorldUpdates();
     initWorldSlashMenu();

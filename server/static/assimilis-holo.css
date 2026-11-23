@@ -49,7 +49,8 @@
   align-items: center; justify-content: space-between; padding: 0 12px; cursor: grab; user-select: none;
   border-bottom: 1px solid var(--holo-dim); background: color-mix(in srgb, var(--holo-bg) 60%, transparent);
   font: 600 10px/1 'Orbitron', 'Inter', system-ui, sans-serif; letter-spacing: 3px; color: var(--holo); }
-.holoBar .htitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.holoBar .htitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-transform: uppercase; }
+.holoBar .hmark { font-style: normal; }
 .holoBar .hctl { display: flex; gap: 2px; letter-spacing: 0; }
 .holoBar button { background: none; border: 0; color: var(--holo); font-size: 13px; padding: 2px 5px; cursor: pointer; }
 .holoBar button:focus-visible { outline: 1px solid var(--holo); }

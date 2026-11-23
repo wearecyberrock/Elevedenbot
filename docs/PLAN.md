@@ -19,6 +19,8 @@ pushed to `v2`, ticked here.
 | VPS | Same code. Separate install, shares nothing with desktop |
 | Voice | Same code both places. VPS uses its current voice; switch to GPU voice later by a setting |
 | Repo | Old repo. V2 is `main` (2026-11-23); V1 is branch `assimilis-v1` |
+| Carmic (2026-11-23) | The owner moved Carmic up from "Later": pull it out of V1 and fuse it into V2 now, with a professional graphite look. The order was relayed by Darnell and was cut off after its last "and"; nothing was guessed for the missing part |
+| Graphite (2026-11-23) | A quiet professional look built as design tokens. It is a fourth colour choice on the Core that switches the whole app, and Carmic's screens wear it always. The hologram look stays, and stays the default, until the owner says otherwise (Waiting on Shakir) |
 
 ## Stage 1: the command centre
 
@@ -102,10 +104,44 @@ pushed to `v2`, ticked here.
 - [ ] Bot HQ (All Agents in One): full code, login removed.
 - [ ] Antigravity available to every agent through Hermes.
 
+## Carmic and the Graphite look (owner's order, 2026-11-23)
+- [x] Carmic from V1 (`docs/SOURCES.md` has every path): the tool in `components/carmic/`, the engine side in
+      `server/api/` (`world_carmic_export.py`, `world_clips.py`, `world_clips_worker.py`), V1's last behaviour kept
+      (ten-minute scenes, the editor lease and save deadline, the Clips tab, clips to Vault and canvas).
+- [x] The editor is built from its source, not committed: `components/carmic/build.sh` (run by `./start.sh`, the
+      desktop runtime build and, on the server, `deploy/vps/build-carmic.sh`). The build on 2026-11-23 was byte for
+      byte V1's shipped editor before the Graphite change.
+- [x] On the Core: **Carmic** in the Agents ring (marked Tool) opens its screen as a panel, behind the one login.
+- [x] Graphite: tokens in `server/static/brand/assimilis-graphite.css`, the fourth dot on the Core, applied to the
+      Core, canvas, panels and chat; Carmic's editor and wrapper wear it always. Text meets WCAG AA on every Graphite
+      surface (`server/tests/test_graphite_look.py`).
+- [x] Checked in a real browser on a Mac (2026-11-23): Carmic opens from the Core; a scene was opened, edited, saved
+      and reopened; Graphite applies and survives a reload. Not checked: Electron, the VPS, cutting a real clip in the
+      browser, an MP4 export in the browser.
+- [ ] The sandboxed server render (`components/carmic/render_job.cjs`, started by `tool_backend.py`): waits on the old
+      launcher files (Waiting on Shakir).
+
 ## Later (one at a time, each polished first)
-Chappa (God's Red Eye, Sekki, Malgent), Quantgent, UWI Academic, Agent Reach, Carmic.
+Chappa (God's Red Eye, Sekki, Malgent), Quantgent, UWI Academic, Agent Reach.
 
 ## Waiting on Shakir
 - Model keys / Antigravity sign-in on the desktop (first run of the desktop app).
 - GitHub Actions billing (Settings > Billing & plans), so the Windows and Mac installers can build.
 - Sign in on https://elevedenbot.tech and use it: the checks so far are from outside (signed out).
+- **Graphite as the default look?** Today the hologram (violet) is what a new browser starts with, as `AGENTS.md`
+  says; Graphite is the fourth dot on the Core. To make Graphite the default for everyone who has not chosen, change
+  one value: `data-default-look="violet"` to `"graphite"` on `<html>` in `server/static/notes.html`. `AGENTS.md`
+  ("The look") would then need the same change in words. Your call.
+- **The rest of the Carmic order.** The relayed message ended "...graphite colour and." What came after "and"?
+- **Carmic on the server, first time.** The deployment that brings Carmic in runs the old `deploy.sh`, which does not
+  build the editor. Run once as root, or tell the agent on the server to: `bash /opt/assimilis/deploy/vps/build-carmic.sh`
+  (needs Node.js 20.19+ and the npm registry; it builds as "nobody" in a systemd sandbox). Later deployments do it
+  themselves. Not tested on the server from here (no SSH by rule). Until it runs, Carmic's Editor tab says the editor
+  is not built; Clips works.
+- **Carmic's sandboxed server render.** `render_job.cjs` needs `assimilis-carmic.js` and `assimilis-carmic.css`, the old
+  launcher, which were only ever in `/opt/assimilis/webui/static/` on the V1 server and are in no branch. Either copy
+  those two files out of the V1 backup into `server/static/` (through git), or say the runner should be changed to use
+  the World's own launcher. Editing, saving and exporting in the browser do not need them.
+- **Clips extras on a machine.** Face following needs MediaPipe and its face model; word-exact captions need
+  faster-whisper and a model on disk (`components/carmic/README.md`, "Clips"). Without them clips still cut, with the
+  crop in the centre and approximate word times.

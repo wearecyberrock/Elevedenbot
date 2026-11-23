@@ -16,7 +16,9 @@ section first: the rest of this file is V1's own text and still says `/opt/assim
   and `THIRD_PARTY_NOTICES/` beside it. `./start.sh` and the desktop app's `build-runtime.sh` run it; on the server
   `deploy/vps/build-carmic.sh` runs it as "nobody" in a sandbox. It needs Node.js 20.19+ and, the first time, the npm
   registry. Built on 2026-11-23 from this source, the editor's files were byte for byte V1's shipped build.
-* **The look.** The editor wears Graphite (tokens at the top of `build/src/style.css`): see `docs/GRAPHITE.md`.
+* **The look.** Carmic's screens wear Graphite always: the editor (tokens at the top of `build/src/style.css`) and
+  the Editor / Clips wrapper. The tokens and how the look is built are written at the top of
+  `server/static/brand/assimilis-graphite.css`.
 * **Not in V2.** The old launcher files `assimilis-carmic.js` and `assimilis-carmic.css` were only ever on the V1
   server and are in no branch, so `render_job.cjs` (the sandboxed server render that `tool_backend.py` starts) cannot
   run until they are recovered from the old server or the runner is changed to use the World's launcher

@@ -58,6 +58,9 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
 * The Assimilis Core keeps its colour choices (the colour dots). Default: magenta/purple.
 * **No eye, no mascot.** The seven-armed tentacle logo stays as the app icon only
   (green `#3d8c6e` on navy `#171b26`).
+* **Graphite** (owner's order, 2026-11-23) is a fourth colour choice on the Core: a quiet professional look (graphite
+  greys, one blue accent, no glow) that switches the whole app. Carmic's screens wear it always. It is built from
+  tokens in `server/static/brand/assimilis-graphite.css`. It is not the default: that is the owner's call.
 * Animations respect `prefers-reduced-motion` and stop drawing when hidden.
 
 ## How to work

@@ -182,7 +182,7 @@
   function summon(opts) {
     const o = opts || {};
     const media = o.media || o.type || 'iframe';
-    const title = String(o.title || 'INCOMING FEED').toUpperCase();
+    const title = String(o.title || 'Incoming feed');      // shown in capitals by the hologram's CSS, as written in Graphite
     const key = media + '|' + (o.src || '') + '|' + title + '|' + String(o.body || '').slice(0, 200);
     if (key === lastSummon.key && Date.now() - lastSummon.t < 8000) return null;   // repeated delivery
     lastSummon = { key, t: Date.now() };
@@ -200,7 +200,7 @@
         <path d="M0.5 8 V0.5 H8" vector-effect="non-scaling-stroke"/><path d="M92 0.5 H99.5 V8" vector-effect="non-scaling-stroke"/>
         <path d="M99.5 92 V99.5 H92" vector-effect="non-scaling-stroke"/><path d="M8 99.5 H0.5 V92" vector-effect="non-scaling-stroke"/>
       </svg>
-      <div class="holoBar" title="Drag to move · double-click to expand"><span class="htitle">◈ ${esc(title)}</span>
+      <div class="holoBar" title="Drag to move · double-click to expand"><span class="htitle"><i class="hmark" aria-hidden="true">◈ </i>${esc(title)}</span>
         <span class="hctl"><button type="button" data-h="shape" title="Change shape" aria-label="Change shape">◇</button>
         <button type="button" data-h="full" title="Expand" aria-label="Expand">⤢</button>
         <button type="button" class="hx" title="Dismiss" aria-label="Dismiss">✕</button></span></div>

@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<!-- data-default-look: the Core colour a new browser starts with (violet, amber, cyan or graphite). The one setting
+     that would make Graphite the look for everyone who has not chosen (docs/PLAN.md, Waiting on Shakir). -->
+<html lang="en" data-default-look="violet">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
@@ -37,6 +39,13 @@
         else delete document.documentElement.dataset.skin;
         if (fs && fs !== 'default') document.documentElement.dataset.fontSize = fs;
       } catch (e) {}
+      // The look (the Core's colour choice) is on the page before it paints, so every screen wears it, not only the Core.
+      try {
+        var looks = ['violet', 'amber', 'cyan', 'graphite'], de = document.documentElement;
+        var look = /[?&]solo=carmic(&|$)/.test(location.search) ? 'graphite' : (localStorage.getItem('assimilis-core-theme') || '');
+        if (looks.indexOf(look) < 0) look = de.getAttribute('data-default-look') || '';
+        de.dataset.coreTheme = looks.indexOf(look) < 0 ? 'violet' : look;
+      } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.50.43">
@@ -44,6 +53,7 @@
   <link rel="stylesheet" href="assimilis-notes.css?v=0.50.43">
   <link rel="stylesheet" href="assimilis-holo.css?v=0.50.43">
   <link rel="stylesheet" href="assimilis-command.css?v=0.50.43">
+  <link rel="stylesheet" href="brand/assimilis-graphite.css?v=0.50.43">
   <link rel="stylesheet" href="vendor/all-agents-in-one/bothq-scoped.css?v=0.50.43">
   <link rel="stylesheet" href="vendor/openseo/openseo-scoped.css?v=0.50.43">
   <link rel="stylesheet" href="vendor/chatwoot/chatwoot-scoped.css?v=0.50.43">
