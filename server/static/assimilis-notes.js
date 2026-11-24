@@ -9404,6 +9404,16 @@
       if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
       AssimilisWorld.fitWorld(); return 'Showing everything';
     }
+    const quickOpenM = /^(?:open|launch|start|show(?:\s+me)?|go\s+to|pull\s+up|bring\s+up)\s+(?:the\s+|my\s+|our\s+)?(?:hermes\s+)?(.{2,50}?)(?:\s+(?:ui|app|panel|page|dashboard|studio|tool|agent|popup))?$/i.exec(t);
+    if (quickOpenM && typeof window !== 'undefined' && window.AssimilisCommand && Array.isArray(window.AssimilisCommand.AGENTS)) {
+      const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const needle = norm(quickOpenM[1]);
+      const hit = needle && window.AssimilisCommand.AGENTS.find((a) => !a.stage && (norm(a.id) === needle || norm(a.label) === needle));
+      if (hit && typeof window.AssimilisCommand.openAgent === 'function') {
+        window.AssimilisCommand.openAgent(hit.id);
+        return 'Opened ' + hit.label;
+      }
+    }
     const teamM = /^(?:team(?: job)?|agents)\s*:\s*(.{5,600})$/i.exec(t);
     if (teamM) {
       if (!bizAgents) { loadBizAgents().catch(() => {}); return 'Loading the business agents: try again in a moment'; }
@@ -23868,6 +23878,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice persona (JARVIS / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
         <button type="button" class="core-pill" id="awCoreTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()">${svgIcon('mic', 13)}<span>Just Talk</span></button>
         <button type="button" class="core-pill" id="awCoreLoopBtn" title="Hands-free continuous conversation loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
+        <button type="button" class="core-pill" id="awCoreAppsBtn" title="Quick-open Bot Kit, Bot HQ, OpenCode, Carmic & all Assimilis apps" onclick="AssimilisWorld.coreAppsMenu(this)"><span>Apps ▾</span></button>
         <button type="button" class="core-pill" title="Show System telemetry inside the Core" onclick="AssimilisWorld.coreCard('__system__')">System</button>
         <button type="button" class="core-pill" title="Show Account & spend inside the Core" onclick="AssimilisWorld.coreCard('__account__')">Account</button>
         <button type="button" class="core-pill" title="Shrink to floating Companion (Ctrl+H)" onclick="AssimilisWorld.companionMode(true)">Companion</button>
@@ -24722,18 +24733,66 @@ Combine it into one answer for the owner: what the team found, the one decision 
     jarvisSpeak(`Highlighting group ${grp.label} with ${ids.length} nodes inside the Core.`);
     return (verb && verb.toLowerCase().startsWith('open') ? 'Opened group ' : 'Showing group ') + grp.label;
   }
-  // Saying a node's name: "open the sales tracker", "show me Tools", "where is Memory", "show system", "show account".
-  const CORE_SAY = /^(open|go to|take me to|pull up|bring up|show(?: me)?|point (?:at|to)|where(?:'s| is))\s+(?:the\s+|my\s+|our\s+)?(.{2,80}?)[.!?]*$/i;
+  // Saying a node's name: "open the sales tracker", "show me Tools", "where is Memory", "open botkit", "launch carmic".
+  const CORE_SAY = /^(open|launch|start|go to|take me to|pull up|bring up|show(?: me)?|point (?:at|to)|where(?:'s| is))\s+(?:the\s+|my\s+|our\s+)?(.{2,80}?)[.!?]*$/i;
+  function coreNormName(s) {
+    return String(s || '').toLowerCase()
+      .replace(/^hermes\s+/i, '')
+      .replace(/\s+(?:ui|app|panel|page|dashboard|studio|tool|agent|popup)$/i, '')
+      .replace(/[^a-z0-9]/g, '');
+  }
   function coreFind(query) {
     const q = String(query || '').trim().toLowerCase();
+    const qn = coreNormName(q);
     if (!q || !coreView) return null;
     let best = null, top = 0;
     coreView.nodes().forEach((n) => {
       const l = String(n.label || '').toLowerCase();
-      const s = l === q ? 4 : l.startsWith(q) ? 3 : l.includes(q) ? 2 : 0;
+      const ln = coreNormName(l);
+      const s = (l === q || (qn && ln === qn)) ? 4
+        : (l.startsWith(q) || (qn && ln.startsWith(qn))) ? 3
+        : (l.includes(q) || (qn && qn.length >= 3 && ln.includes(qn))) ? 2 : 0;
       if (s > top || (s && s === top && l.length < String(best.label).length)) { best = n; top = s; }
     });
     return best;
+  }
+  function coreAppsMenu(anchorEl) {
+    const prev = document.getElementById('awCoreAppsMenu');
+    if (prev) { prev.remove(); return; }
+    const agents = (typeof window !== 'undefined' && window.AssimilisCommand && Array.isArray(window.AssimilisCommand.AGENTS))
+      ? window.AssimilisCommand.AGENTS
+      : [];
+    if (!agents.length) return;
+    const menu = document.createElement('div');
+    menu.id = 'awCoreAppsMenu';
+    menu.className = 'cmd-menu';
+    const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { left: 260, bottom: 52 };
+    menu.style.left = Math.min(Math.max(10, rect.left), window.innerWidth - 270) + 'px';
+    menu.style.top = Math.min(rect.bottom + 8, window.innerHeight - 360) + 'px';
+    menu.innerHTML = `<div class="cmd-menu-h">Apps &amp; Agents</div>` + agents.map((a) => {
+      const soon = a.stage ? ` <span class="o-muted" style="font-size:10px">(Stage ${a.stage})</span>` : '';
+      return `<button type="button" data-open-agent="${escHtml(a.id)}" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 10px"><span><strong>${escHtml(a.label)}</strong>${soon}</span><span style="font-size:11px;opacity:.72">${escHtml(a.info || '')}</span></button>`;
+    }).join('');
+    document.body.appendChild(menu);
+    if (typeof window !== 'undefined' && window.AssimilisHolo && typeof window.AssimilisHolo.playSound === 'function') {
+      window.AssimilisHolo.playSound('summon');
+    }
+    const close = () => { menu.remove(); document.removeEventListener('pointerdown', onOutside, true); document.removeEventListener('keydown', onKey, true); };
+    const onOutside = (e) => { if (!menu.contains(e.target) && e.target !== anchorEl && !(anchorEl && anchorEl.contains(e.target))) close(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    menu.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-open-agent]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-open-agent');
+      close();
+      if (window.AssimilisCommand && typeof window.AssimilisCommand.openAgent === 'function') {
+        window.AssimilisCommand.openAgent(id);
+      }
+    });
+    setTimeout(() => {
+      document.addEventListener('pointerdown', onOutside, true);
+      document.addEventListener('keydown', onKey, true);
+    }, 0);
   }
   function coreSay(text) {
     if (!coreView || !coreWanted()) return '';
@@ -35991,6 +36050,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       return now;
     },
     coreCard(id) { coreCard(id ? decodeURIComponent(id) : ''); },
+    coreAppsMenu(el) { return coreAppsMenu(el); },
     coreGo(nodeId) {
       const sm = coreSysmap(), id = decodeURIComponent(nodeId);
       if (!sm || !coreView) return;
