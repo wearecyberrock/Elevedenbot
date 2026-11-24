@@ -8,14 +8,12 @@ In ElevEden it is the engine of Eden's brain; Eden's own persona, rules and inte
 |---|---|
 | **Original project** | https://github.com/NousResearch/hermes-agent |
 | **Licence** | MIT, Copyright (c) 2025 Nous Research |
-| **Copied from** | release tag `v0.22.2` (commit `d923a5eb487a17c0a68801bba9ef0f56c81040a8`), official release archive |
-| **Copied on** | 2026-10-16 |
+| **Copied from** | release tag `v0.23.3` (commit `caafe5389ae585ef77387a962aee05b1bcf17029`), official release archive |
+| **Copied on** | 2026-11-23 |
 
 ## What differs from upstream
-- Left out: `website/` (documentation site), `.github/` (upstream CI) and `apps/desktop/` (desktop app; Eden's brain
-  runs on the server).
-- Nothing in the engine was changed. Eden customises it only through Hermes's own extension points (persona,
-  skills, plugins, configuration), so new releases can be taken without conflicts.
+- Left out: `website/` (documentation site), `.github/` (upstream CI), `apps/desktop/`, `contributors/`, `evals/`, `tests/`, and `tests-js/`.
+- Assimilis additions kept across upgrades: `tools/assimilis_world_tool.py`, `ui-tui` Assimilis workspace chrome (`catalogStore.ts`, `usageSummary.ts`, `unnameFx.json`, `appLayout.tsx`, `useMainApp.ts`), OpenRouter API-key setup (`hermes_cli/auth.py`, `inventory.py`, `tui_gateway/methods_complete.py`), TUI completer tweak (`hermes_cli/cli_tui_mixin.py`), and subscription-included usage reporting (`tui_gateway/server.py`, `apps/shared/src/gateway-types.ts`).
 
 ## How Eden uses it
 - Eden's brain answers in Eden with the butler persona, reads the code, logs and Angel board, and plans work.

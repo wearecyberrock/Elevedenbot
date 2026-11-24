@@ -130,8 +130,23 @@ pushed to `v2`, ticked here.
 - [ ] The sandboxed server render (`components/carmic/render_job.cjs`, started by `tool_backend.py`): waits on the old
       launcher files (Waiting on Shakir).
 
+## Hermes v0.23.3 & Bot Kit Milestone (owner's order, 2026-11-23)
+- [x] Upgraded `hermes-agent/` from `v0.22.2` (`d923a5eb`) to stable **`v0.23.3`** (`caafe538`), preserving all
+      Assimilis additions (`tools/assimilis_world_tool.py`, `ui-tui` Assimilis workspace chrome, OpenRouter key setup,
+      TUI completer setting, subscription-included usage reporting; recorded in `hermes-agent/VENDORED.md`).
+- [x] Bundled `thomasbek3/hermes-bot-kit` (MIT) Hermes plugins in `server/hermes-plugins/`:
+      `texting-style`, `email-drafts`, `remote-cua`, and `slack-http` (each with MIT `LICENSE` preserved).
+      `start.sh`, `desktop/main.js`, `deploy/vps/switch-to-v2.sh`, and `deploy/vps/deploy.sh` install and enable them.
+- [x] Added **Bot Kit** as a clickable object on the Assimilis V2 Core ring (`assimilis-command.js`), tool list
+      (`assimilis-tools.json`), and Canvas catalog (`assimilis-plugins.json`), opening `/botkit` (`botkit.html`,
+      `botkit-app.js`, `server/api/world_botkit.py`) with Bot Mode chat, Email Drafts approval queue, Remote Mac
+      take-over lease, Slack test, and live Hermes plugin toggles.
+- [x] Verified: all 5 bundled plugins (`hud_display`, `texting-style`, `email-drafts`, `remote-cua`, `slack-platform`)
+      load live in Hermes v0.23.3 `PluginManager` with 0 errors; `server/tests/test_hermes_botkit.py` passes;
+      `/botkit` and the clickable Core **Bot Kit** node verified live in headless Chromium.
+
 ## Later (one at a time, each polished first)
-Chappa (God's Red Eye, Sekki, Malgent), Quantgent, UWI Academic, Agent Reach.
+Quantgent, Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional plugin, UWI Academic, Agent Reach.
 
 ## Waiting on Shakir
 - Model keys / Antigravity sign-in on the desktop (first run of the desktop app).

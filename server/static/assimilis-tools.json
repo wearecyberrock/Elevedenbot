@@ -75,6 +75,15 @@
       "action": "agent-reach"
     },
     {
+      "id": "botkit",
+      "name": "Bot Kit",
+      "icon": "BK",
+      "desc": "Hermes Bot Kit · Bot Mode chat, texting style, email drafts, remote Mac & Slack",
+      "status": "live",
+      "label": "owner · Hermes v0.23.3",
+      "url": "/botkit"
+    },
+    {
       "id": "opendesign",
       "name": "Assimilis Design",
       "icon": "AD",

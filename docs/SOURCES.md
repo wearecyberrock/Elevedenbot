@@ -40,6 +40,8 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 | Hologram media panels, `hud_display` Hermes plugin, STOP/approvals, ElevenLabs, GPU worker | `wearecyberrock/jarvis_ai` | MIT | copied (`server/static/assimilis-holo.*`, `server/hermes-plugins/hud_display`, `server/gpu-worker`) |
 | Roamies (full) | `wearecyberrock/clean-r-2` | MIT | copied (`roamies/`) |
 | Carmic's icons (47 line icons, as SVG paths) | `lucide-icons/lucide`, npm `lucide-static` v1.78.0 | ISC (some icons derived from Feather, MIT) | copied (`components/carmic/build/src/icons.ts`; licence beside it in `icons-lucide-LICENSE.txt`, and next to the built editor) |
+| Hermes Agent `v0.23.3` (`caafe538`) | `NousResearch/hermes-agent` | MIT | upgraded in `hermes-agent/` (2026-11-23) with Assimilis TUI, OpenRouter key setup, and `tools/assimilis_world_tool.py` preserved (`hermes-agent/VENDORED.md`) |
+| Hermes Bot Kit (`texting-style`, `email-drafts`, `remote-cua`, `slack-http`) | `thomasbek3/hermes-bot-kit` | MIT | copied into `server/hermes-plugins/` (each keeps MIT `LICENSE`), surfaced as clickable Bot Kit object on Core & Canvas (`/botkit`, `server/api/world_botkit.py`) |
 
 ## Deliberately left in V1
 

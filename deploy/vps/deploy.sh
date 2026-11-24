@@ -26,10 +26,26 @@ healthy() {
   [ "$(curl -sk -o /dev/null -m 10 -w '%{http_code}' "$ORIGIN/assimilis-login")" = 200 ] || return 1
   [ "$(curl -sk -o /dev/null -m 10 -w '%{http_code}' "$ORIGIN/")" = 302 ] || return 1
 }
+# Sync bundled Hermes plugins (hud_display + hermes-bot-kit) into /root/.hermes/plugins on each deploy.
+sync_plugins() {
+  [ -d "$LIVE/server/hermes-plugins" ] || return 0
+  mkdir -p /root/.hermes/plugins
+  for pdir in "$LIVE/server/hermes-plugins"/*; do
+    [ -d "$pdir" ] || continue
+    pname=$(basename "$pdir")
+    rm -rf "/root/.hermes/plugins/$pname"
+    cp -R "$pdir" "/root/.hermes/plugins/$pname"
+  done
+  if [ -x /root/.local/bin/hermes ]; then
+    for plug in hud_display texting-style email-drafts remote-cua; do
+      HERMES_HOME=/root/.hermes /root/.local/bin/hermes plugins enable "$plug" >/dev/null 2>&1 || true
+    done
+  fi
+}
 # Carmic's editor is built on the server from its source (not in git). A build that fails never stops a deployment:
 # Carmic's screen then says the editor is not built, and deploy/vps/build-carmic.sh can be run again by hand.
 carmic() { [ ! -f deploy/vps/build-carmic.sh ] || timeout 1200 bash deploy/vps/build-carmic.sh || log "note: Carmic's editor was not built (run deploy/vps/build-carmic.sh)"; }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { carmic || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_plugins || true; } && { carmic || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"

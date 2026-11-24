@@ -38,16 +38,20 @@ if [[ ! -f "$ASSIMILIS_ACCOUNTS_STATE/accounts.sqlite" ]]; then
   "$PY" "$ROOT/controlplane/accounts_cli.py" --state "$ASSIMILIS_ACCOUNTS_STATE" init-creator
 fi
 
-# 2. The hologram panels tool for Hermes (hud_display), installed into the Hermes home.
+# 2. Bundled Hermes plugins (hud_display + hermes-bot-kit: texting-style, email-drafts, remote-cua, slack-http).
 if [[ -d "$HERMES_HOME" ]]; then
   mkdir -p "$HERMES_HOME/plugins"
-  rm -rf "$HERMES_HOME/plugins/hud_display"
-  cp -R "$ROOT/server/hermes-plugins/hud_display" "$HERMES_HOME/plugins/hud_display"
+  for pdir in "$ROOT/server/hermes-plugins"/*; do
+    [[ -d "$pdir" ]] || continue
+    pname="$(basename "$pdir")"
+    rm -rf "$HERMES_HOME/plugins/$pname"
+    cp -R "$pdir" "$HERMES_HOME/plugins/$pname"
+  done
   touch "$HERMES_HOME/.env"
   grep -q '^ASSIMILIS_HUD_URL=' "$HERMES_HOME/.env" || echo "ASSIMILIS_HUD_URL=$ASSIMILIS_HUD_URL" >> "$HERMES_HOME/.env"
   grep -q '^ASSIMILIS_HUD_TOKEN_FILE=' "$HERMES_HOME/.env" || echo "ASSIMILIS_HUD_TOKEN_FILE=$ASSIMILIS_HUD_TOKEN_FILE" >> "$HERMES_HOME/.env"
 else
-  echo "Note: no Hermes home at $HERMES_HOME yet. Install Hermes Agent, then run ./start.sh again for the panels tool."
+  echo "Note: no Hermes home at $HERMES_HOME yet. Install Hermes Agent, then run ./start.sh again for the bundled plugins."
 fi
 
 # 2b. Hermes Agent: the copy in this repository (hermes-agent/, the Assimilis build with the TUI), and its bundled
@@ -57,7 +61,9 @@ export HERMES_WEBUI_PYTHON="${HERMES_WEBUI_PYTHON:-$(command -v "$PY")}"
 mkdir -p "$HERMES_HOME"
 ( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -c "from tools.skills_sync import sync_skills; sync_skills(quiet=True)" ) \
   || echo "Note: could not install the Hermes skills (are the agent's packages installed? see README)."
-( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -m hermes_cli.main plugins enable hud_display >/dev/null 2>&1 ) || true
+for plug in hud_display texting-style email-drafts remote-cua; do
+  ( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -m hermes_cli.main plugins enable "$plug" >/dev/null 2>&1 ) || true
+done
 
 # 2c. Wha Gwan's linked phones (WhatsApp Web through Chrome): the link runs as you, its sockets in a private folder.
 LINK_DIR="$ROOT/organelle/channels/wahgwan/link"

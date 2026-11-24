@@ -16719,6 +16719,35 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
+    if parsed.path in ("/botkit", "/botkit/", "/botkit.html"):
+        botkit_path = (Path(__file__).parent.parent / "static" / "botkit.html").resolve()
+        try:
+            handler._frame_same_origin_preset = True
+            content = botkit_path.read_text(encoding="utf-8")
+            csrf_token = ""
+            try:
+                from api.auth import csrf_token_for_session, is_auth_enabled, parse_cookie, verify_session
+
+                if is_auth_enabled():
+                    cookie_val = parse_cookie(handler) or getattr(handler, "_trusted_auth_session_cookie_value", None)
+                    if cookie_val and verify_session(cookie_val):
+                        csrf_token = csrf_token_for_session(cookie_val) or ""
+            except Exception:
+                csrf_token = ""
+            config = (
+                "<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
+                % json.dumps(csrf_token).replace("<", "\\u003c")
+            )
+            content = content.replace("<head>", "<head>\n  " + config, 1)
+            return t(handler, content, content_type="text/html; charset=utf-8")
+        except Exception as exc:
+            return _serve_shell_unavailable(handler, exc)
+
+    if parsed.path == "/api/world/botkit":
+        from api import world_botkit
+
+        return j(handler, world_botkit.get_state(), status=200)
+
     if parsed.path in ("/openseo", "/openseo/", "/openseo.html"):
         openseo_path = (Path(__file__).parent.parent / "static" / "openseo.html").resolve()
         try:
@@ -19123,6 +19152,13 @@ def handle_post(handler, parsed) -> bool:
         from api import world_bothq
 
         payload, status = world_bothq.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/botkit":
+        # Hermes Bot Kit (texting-style, email-drafts, remote-cua, slack-http): server/api/world_botkit.py.
+        from api import world_botkit
+
+        payload, status = world_botkit.handle(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/vault":

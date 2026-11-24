@@ -93,12 +93,19 @@ ln -sf /etc/nginx/sites-available/assimilis-v2 /etc/nginx/sites-enabled/assimili
 nginx -t || rollback
 systemctl daemon-reload
 
-# Hermes: bundled skills and the hologram panels tool (hud_display), with the installed Hermes.
+# Hermes: bundled skills and plugins (hud_display + hermes-bot-kit), with the installed Hermes.
 HERMES_BIN=/root/.local/bin/hermes
 if [ -x "$HERMES_BIN" ]; then
-  mkdir -p /root/.hermes/plugins && rm -rf /root/.hermes/plugins/hud_display
-  cp -R "$LIVE/server/hermes-plugins/hud_display" /root/.hermes/plugins/hud_display
-  HERMES_HOME=/root/.hermes "$HERMES_BIN" plugins enable hud_display >/dev/null 2>&1 || log "note: could not enable hud_display"
+  mkdir -p /root/.hermes/plugins
+  for pdir in "$LIVE/server/hermes-plugins"/*; do
+    [ -d "$pdir" ] || continue
+    pname=$(basename "$pdir")
+    rm -rf "/root/.hermes/plugins/$pname"
+    cp -R "$pdir" "/root/.hermes/plugins/$pname"
+  done
+  for plug in hud_display texting-style email-drafts remote-cua; do
+    HERMES_HOME=/root/.hermes "$HERMES_BIN" plugins enable "$plug" >/dev/null 2>&1 || log "note: could not enable $plug"
+  done
   for kv in "ASSIMILIS_HUD_URL=http://127.0.0.1:8790/api/public/hud/summon" "ASSIMILIS_HUD_TOKEN_FILE=/root/.local/state/assimilis-webui/hud_token"; do
     grep -q "^${kv%%=*}=" /root/.hermes/.env 2>/dev/null || echo "$kv" >> /root/.hermes/.env
   done

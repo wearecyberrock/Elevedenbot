@@ -19,6 +19,7 @@
     { id: 'hes', label: 'HES', info: 'Human Efficiency System', url: '/hes' },
     { id: 'wahgwan', label: 'Wha Gwan', info: 'Business WhatsApp and inbox', url: '/wahgwan' },
     { id: 'bothq', label: 'Bot HQ', info: 'A team of specialist bots', url: '../bothq', engine: true },
+    { id: 'botkit', label: 'Bot Kit', info: 'Bot Mode chat, Email Drafts, Remote Mac & Slack plugins', url: '../botkit', engine: true, tool: true },
     { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true },
     { id: 'opendesign', label: 'Open Design', info: 'Design agent', url: '/design/', stage: 2 },
     { id: 'higgsfield', label: 'Higgsfield', info: 'Images and video', url: '../higgsfield', engine: true },

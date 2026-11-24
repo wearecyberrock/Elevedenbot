@@ -214,6 +214,15 @@
       "glyph": "book", "color": "#673ab7",
       "connect": { "protocol": "page", "url": "", "health": "/api/health", "gui": "../book-to-skill", "standalone_gui": "../book-to-skill", "hint": "book-to-skill's own studio, installed natively (webui/deployment/assimilis-real-apps/book-to-skill)", "real_app": "book_to_skill", "real_path": "/" },
       "licence_note": "MIT (Copyright (c) 2025 virgiliojr94). The whole repository from wearecyberrock/book-to-skill is copied into components/book-to-skill/ and its Python extractor, Unicode sanitizer, 6-lens validator, and injection scanner run directly inside Assimilis (webui/api/book_to_skill/upstream/) and as a native service at :8458."
+    },
+    {
+      "id": "hermes-bot-kit", "software": "Hermes Bot Kit", "name": "Hermes Bot Kit · assimilated", "repo": "https://github.com/thomasbek3/hermes-bot-kit",
+      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
+      "tagline": "Bot Mode chat, texting style, email draft cards, remote Mac take-over & Slack plugins",
+      "does": ["Texting-style short SMS-register replies in Bot Mode chats", "Email draft cards that never send until you click Send", "Remote Mac computer_use over SSH with human take-over lease", "Slack HTTP Events API transport & connection tester"],
+      "glyph": "chat", "color": "#3d8c6e",
+      "connect": { "protocol": "page", "url": "", "health": "/api/world/botkit", "gui": "../botkit", "hint": "Native Hermes v0.23.3 Bot Kit studio (/botkit)" },
+      "licence_note": "MIT (Copyright Thomas Bekkers). The four Hermes plugins (texting-style, email-drafts, remote-cua, slack-http) are bundled in server/hermes-plugins/ with LICENSE preserved and loaded natively by Hermes v0.23.3."
     }
   ]
 }

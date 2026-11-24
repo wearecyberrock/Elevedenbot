@@ -285,12 +285,22 @@ function prepareHermes(dir, dataDir) {
   const py = localServer.pythonPath(dir, process.platform);
   const run = (args) => { try { require('child_process').spawnSync(py, args, { cwd: path.join(dir, 'hermes'), env, timeout: 60000, windowsHide: true }); } catch (_) {} };
   try {
-    const src = path.join(dir, 'server', 'hermes-plugins', 'hud_display');
-    const dst = path.join(home, 'plugins', 'hud_display');
-    if (fs.existsSync(src)) { fs.rmSync(dst, { recursive: true, force: true }); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.cpSync(src, dst, { recursive: true }); }
+    const pluginsRoot = path.join(dir, 'server', 'hermes-plugins');
+    if (fs.existsSync(pluginsRoot)) {
+      fs.mkdirSync(path.join(home, 'plugins'), { recursive: true });
+      for (const ent of fs.readdirSync(pluginsRoot, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        const src = path.join(pluginsRoot, ent.name);
+        const dst = path.join(home, 'plugins', ent.name);
+        fs.rmSync(dst, { recursive: true, force: true });
+        fs.cpSync(src, dst, { recursive: true });
+      }
+    }
   } catch (_) {}
   run(['-c', 'from tools.skills_sync import sync_skills; sync_skills(quiet=True)']);
-  run(['-m', 'hermes_cli.main', 'plugins', 'enable', 'hud_display']);
+  for (const plug of ['hud_display', 'texting-style', 'email-drafts', 'remote-cua']) {
+    run(['-m', 'hermes_cli.main', 'plugins', 'enable', plug]);
+  }
 }
 function stopAccounts() { if (accountsProc) { try { accountsProc.kill(); } catch (_) {} accountsProc = null; } }
 // First run on this computer: ask for the Assimilis owner password in a small window and make the owner account
