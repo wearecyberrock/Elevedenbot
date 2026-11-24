@@ -45,8 +45,9 @@ sync_plugins() {
 # Carmic's editor is built on the server from its source (not in git). A build that fails never stops a deployment:
 # Carmic's screen then says the editor is not built, and deploy/vps/build-carmic.sh can be run again by hand.
 carmic() { [ ! -f deploy/vps/build-carmic.sh ] || timeout 1200 bash deploy/vps/build-carmic.sh || log "note: Carmic's editor was not built (run deploy/vps/build-carmic.sh)"; }
+botkit_real() { [ ! -f deploy/vps/build-botkit.sh ] || timeout 1200 bash deploy/vps/build-botkit.sh || log "note: Bot Kit real GUI was not built (run deploy/vps/build-botkit.sh)"; }
 hermes_web() { [ ! -f deploy/vps/build-hermes-web.sh ] || timeout 1200 bash deploy/vps/build-hermes-web.sh || log "note: Hermes WebUI was not built (run deploy/vps/build-hermes-web.sh)"; }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_plugins || true; } && { carmic || true; } && { hermes_web || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_plugins || true; } && { carmic || true; } && { botkit_real || true; } && { hermes_web || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"

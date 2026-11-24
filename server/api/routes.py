@@ -16726,8 +16726,16 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
+    if parsed.path == "/botkit/botkit-app.js":
+        real_js = (Path(__file__).parent.parent / "static" / "botkit-real" / "botkit-app.js").resolve()
+        if real_js.is_file():
+            return t(handler, real_js.read_text(encoding="utf-8"), content_type="application/javascript; charset=utf-8")
+        return j(handler, {"error": "Bot Kit real GUI not built yet. Run: bash deploy/vps/build-botkit.sh"}, status=404)
+
     if parsed.path in ("/botkit", "/botkit/", "/botkit.html"):
-        botkit_path = (Path(__file__).parent.parent / "static" / "botkit.html").resolve()
+        static_dir = (Path(__file__).parent.parent / "static").resolve()
+        real_html = static_dir / "botkit-real" / "index.html"
+        botkit_path = real_html if (parsed.path != "/botkit.html" and real_html.is_file()) else (static_dir / "botkit.html")
         try:
             handler._frame_same_origin_preset = True
             content = botkit_path.read_text(encoding="utf-8")
@@ -19174,6 +19182,13 @@ def handle_post(handler, parsed) -> bool:
         from api import world_botkit
 
         payload, status = world_botkit.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/botkit/rpc":
+        # Real Grokbot Override GUI JSON-RPC bridge: server/api/world_botkit.py.
+        from api import world_botkit
+
+        payload, status = world_botkit.handle_rpc(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/vault":

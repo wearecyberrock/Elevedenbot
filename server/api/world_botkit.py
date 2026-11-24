@@ -21,14 +21,18 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import logging
 import os
 import re
 import shutil
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 import yaml
 
@@ -524,3 +528,373 @@ def handle(body: dict[str, Any] | None) -> tuple[dict[str, Any], int]:
             return {"ok": False, "error": f"Slack connection check error: {exc}"}, 200
 
     return {"ok": False, "error": f"Unknown op: {op}"}, 400
+
+
+# ── Real Grokbot Override GUI JSON-RPC Bridge (/api/world/botkit/rpc) ────────
+
+_SAFE_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$")
+
+
+def _sessions_dir(home: Path) -> Path:
+    d = home / "plugin-data" / "botkit-sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _profile_home(home: Path, name: str) -> Path:
+    n = str(name or "default").strip()
+    if not n or n == "default" or not _SAFE_NAME_RE.match(n):
+        return home
+    return home / "profiles" / n
+
+
+def _load_session(home: Path, sid: str) -> dict[str, Any]:
+    fp = _sessions_dir(home) / f"{sid}.json"
+    if fp.is_file():
+        try:
+            data = json.loads(fp.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {"session_id": sid, "title": "Bot Chat", "profile": "default", "messages": [], "updated_at": time.time()}
+
+
+def _save_session(home: Path, sess: dict[str, Any]) -> None:
+    sid = str(sess.get("session_id") or "").strip()
+    if not sid:
+        return
+    sess["updated_at"] = time.time()
+    fp = _sessions_dir(home) / f"{sid}.json"
+    fp.write_text(json.dumps(sess, indent=2), encoding="utf-8")
+
+
+def _canonical_session_for(home: Path, profile_name: str) -> dict[str, Any]:
+    sid = f"botchat-{re.sub(r'[^a-zA-Z0-9_-]+', '-', profile_name or 'default')}"
+    sess = _load_session(home, sid)
+    sess.setdefault("profile", profile_name or "default")
+    sess.setdefault("title", "Bot Chat")
+    msgs = sess.get("messages") or []
+    last_msg = msgs[-1] if msgs else None
+    preview = str(last_msg.get("content") or "")[:120] if isinstance(last_msg, dict) else ""
+    return {
+        "id": sid,
+        "session_id": sid,
+        "title": sess.get("title") or "Bot Chat",
+        "preview": preview,
+        "started_at": sess.get("started_at") or sess.get("updated_at") or time.time(),
+        "last_active": sess.get("updated_at") or time.time(),
+        "message_count": len(msgs),
+    }
+
+
+def _list_rpc_profiles(home: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _entry(name: str, p_home: Path, is_default: bool = False) -> dict[str, Any]:
+        cfg = _read_yaml(p_home / "config.yaml")
+        model_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+        bot_cfg = cfg.get("bot") if isinstance(cfg.get("bot"), dict) else {}
+        model_name = str(model_cfg.get("default") or model_cfg.get("name") or "")
+        provider_name = str(model_cfg.get("provider") or "")
+        display = str(bot_cfg.get("display_name") or ("Assimilis" if is_default else name.replace("-", " ").title()))
+        canon = _canonical_session_for(home, name)
+        return {
+            "name": name,
+            "display_name": display,
+            "handle": f"@{name}",
+            "active": is_default,
+            "default": is_default,
+            "model": model_name,
+            "provider": provider_name,
+            "bio": str(bot_cfg.get("bio") or ""),
+            "color": str(bot_cfg.get("color") or ""),
+            "emoji": str(bot_cfg.get("emoji") or ""),
+            "canonical_session": canon,
+            "last_session": canon,
+        }
+
+    rows.append(_entry("default", home, is_default=True))
+    seen.add("default")
+    profiles_dir = home / "profiles"
+    if profiles_dir.is_dir():
+        for child in sorted(profiles_dir.iterdir()):
+            if child.is_dir() and child.name not in seen and _SAFE_NAME_RE.match(child.name):
+                rows.append(_entry(child.name, child, is_default=False))
+                seen.add(child.name)
+    return rows
+
+
+def _cron_file(home: Path) -> Path:
+    d = home / "cron"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "jobs.json"
+
+
+def _load_cron_jobs(home: Path) -> list[dict[str, Any]]:
+    fp = _cron_file(home)
+    if not fp.is_file():
+        return []
+    try:
+        raw = json.loads(fp.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            return raw
+        if isinstance(raw, dict) and isinstance(raw.get("jobs"), list):
+            return raw["jobs"]
+    except Exception:
+        pass
+    return []
+
+
+def _save_cron_jobs(home: Path, jobs: list[dict[str, Any]]) -> None:
+    _cron_file(home).write_text(json.dumps({"jobs": jobs}, indent=2), encoding="utf-8")
+
+
+def _run_bot_reply(profile_name: str, text: str) -> str:
+    """Ask Assimilis's configured Hermes engine / LLM for a bot reply (non-crashing fallback)."""
+    try:
+        from api import config as webui_cfg
+        from api import hermes_bridge
+        if hasattr(hermes_bridge, "quick_ask"):
+            ans = hermes_bridge.quick_ask(text, profile=profile_name)
+            if ans:
+                return str(ans)
+    except Exception:
+        pass
+    try:
+        from api import assimilis_provider
+        import urllib.request as _ur
+        base = assimilis_provider.base_url().rstrip("/")
+        tok = assimilis_provider.key()
+        payload = json.dumps({
+            "model": "auto",
+            "messages": [
+                {"role": "system", "content": f"You are {profile_name or 'Assimilis'}, a concise texting-style Hermes bot."},
+                {"role": "user", "content": text},
+            ],
+        }).encode("utf-8")
+        req = _ur.Request(
+            f"{base}/chat/completions",
+            data=payload,
+            method="POST",
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {tok}"},
+        )
+        with _ur.urlopen(req, timeout=25) as r:
+            data = json.loads(r.read().decode("utf-8", errors="ignore"))
+            msg = (((data.get("choices") or [{}])[0]).get("message") or {}).get("content")
+            if msg:
+                return str(msg).strip()
+    except Exception as exc:
+        logger.debug("Bot Kit quick reply fallback: %s", exc)
+    return (
+        f"Received: \"{text}\"\n\n"
+        "Bot Kit is connected. Configure a model API key in Assimilis Settings (or Hermes WebUI → Models) "
+        "to get live LLM responses here."
+    )
+
+
+def handle_rpc(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """Handle Hermes TUI-gateway JSON-RPC calls from the real Grokbot Override UI."""
+    req = body if isinstance(body, dict) else {}
+    method = str(req.get("method") or "").strip()
+    params = req.get("params") if isinstance(req.get("params"), dict) else {}
+    route = req.get("route") if isinstance(req.get("route"), dict) else {}
+    home = _hermes_home()
+    profile_name = str(params.get("profile") or route.get("profile") or route.get("targetProfile") or "default").strip() or "default"
+
+    if method == "profiles.list":
+        return {"result": {"profiles": _list_rpc_profiles(home), "bot_mode_protocol": True}}, 200
+
+    if method == "profiles.describe":
+        name = str(params.get("name") or profile_name)
+        p_home = _profile_home(home, name)
+        cfg = _read_yaml(p_home / "config.yaml")
+        model_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+        bot_cfg = cfg.get("bot") if isinstance(cfg.get("bot"), dict) else {}
+        return {
+            "result": {
+                "name": name,
+                "display_name": str(bot_cfg.get("display_name") or ("Assimilis" if name == "default" else name)),
+                "model": str(model_cfg.get("default") or model_cfg.get("name") or ""),
+                "provider": str(model_cfg.get("provider") or ""),
+                "bio": str(bot_cfg.get("bio") or ""),
+                "color": str(bot_cfg.get("color") or ""),
+                "emoji": str(bot_cfg.get("emoji") or ""),
+                "skills": [],
+                "tools": [],
+            }
+        }, 200
+
+    if method in ("profiles.create", "profiles.configure"):
+        name = str(params.get("name") or profile_name).strip()
+        if not _SAFE_NAME_RE.match(name):
+            return {"error": "Invalid bot profile name"}, 400
+        p_home = _profile_home(home, name)
+        p_home.mkdir(parents=True, exist_ok=True)
+        cfg_fp = p_home / "config.yaml"
+        cfg = _read_yaml(cfg_fp)
+        bot_cfg = cfg.get("bot") if isinstance(cfg.get("bot"), dict) else {}
+        for k in ("display_name", "bio", "color", "emoji"):
+            if params.get(k) is not None:
+                bot_cfg[k] = str(params[k])
+        if bot_cfg:
+            cfg["bot"] = bot_cfg
+        if params.get("model") is not None or params.get("provider") is not None:
+            model_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+            if params.get("model") is not None:
+                model_cfg["default"] = str(params["model"])
+            if params.get("provider") is not None:
+                model_cfg["provider"] = str(params["provider"])
+            cfg["model"] = model_cfg
+        _write_yaml(cfg_fp, cfg)
+        return {"result": {"ok": True, "name": name}}, 200
+
+    if method in ("profiles.get_asset", "profiles.set_asset"):
+        return {"result": {"ok": True, "data_url": None}}, 200
+
+    if method == "session.list":
+        canon = _canonical_session_for(home, profile_name)
+        canon["root_title"] = canon.get("title") or "Bot Chat"
+        return {"result": {"sessions": [canon]}}, 200
+
+    if method == "session.create":
+        sid = f"botchat-{re.sub(r'[^a-zA-Z0-9_-]+', '-', profile_name)}"
+        sess = _load_session(home, sid)
+        sess["profile"] = profile_name
+        sess["title"] = str(params.get("title") or "Bot Chat")
+        _save_session(home, sess)
+        return {"result": {"session_id": sid, "id": sid, "title": sess["title"]}}, 200
+
+    if method == "session.title":
+        sid = str(params.get("session_id") or f"botchat-{profile_name}")
+        sess = _load_session(home, sid)
+        sess["title"] = str(params.get("title") or "Bot Chat")
+        _save_session(home, sess)
+        return {"result": {"ok": True, "session_id": sid, "title": sess["title"]}}, 200
+
+    if method == "session.resume":
+        sid = str(params.get("session_id") or f"botchat-{profile_name}")
+        sess = _load_session(home, sid)
+        msgs = sess.get("messages") or []
+        return {
+            "result": {
+                "session_id": sid,
+                "id": sid,
+                "title": sess.get("title") or "Bot Chat",
+                "profile": sess.get("profile") or profile_name,
+                "messages": msgs,
+                "history": msgs,
+                "running": False,
+                "has_more": False,
+            }
+        }, 200
+
+    if method in ("session.active_list", "session.status"):
+        sid = str(params.get("session_id") or params.get("current_session_id") or f"botchat-{profile_name}")
+        return {"result": {"sessions": [], "session_id": sid, "running": False}}, 200
+
+    if method == "prompt.submit":
+        sid = str(params.get("session_id") or f"botchat-{profile_name}")
+        text = str(params.get("text") or "").strip()
+        if not text:
+            return {"error": "text is required"}, 400
+        sess = _load_session(home, sid)
+        now = time.time()
+        turn_id = f"turn-{int(now * 1000)}"
+        sess.setdefault("messages", []).append({"role": "user", "content": text, "timestamp": now})
+        reply = _run_bot_reply(sess.get("profile") or profile_name, text)
+        sess["messages"].append({"role": "assistant", "content": reply, "timestamp": time.time()})
+        _save_session(home, sess)
+        events = [
+            {"type": "message.start", "session_id": sid, "payload": {"turn_id": turn_id}},
+            {"type": "message.delta", "session_id": sid, "payload": {"turn_id": turn_id, "text": reply}},
+            {"type": "message.complete", "session_id": sid, "payload": {"turn_id": turn_id, "text": reply, "status": "ok"}},
+        ]
+        return {"result": {"ok": True, "session_id": sid, "turn_id": turn_id}, "events": events}, 200
+
+    if method == "cron.list":
+        return {"result": {"jobs": _load_cron_jobs(home)}}, 200
+
+    if method == "cron.create":
+        jobs = _load_cron_jobs(home)
+        jid = f"job-{int(time.time() * 1000)}"
+        job = {
+            "job_id": jid,
+            "id": jid,
+            "name": str(params.get("name") or "Scheduled task"),
+            "schedule": str(params.get("schedule") or "Every day at 9:00 AM"),
+            "prompt": str(params.get("prompt") or ""),
+            "profile": profile_name,
+            "enabled": True,
+        }
+        jobs.append(job)
+        _save_cron_jobs(home, jobs)
+        return {"result": {"ok": True, "job": job}}, 200
+
+    if method in ("cron.toggle", "cron.pause", "cron.resume"):
+        jid = str(params.get("job_id") or params.get("id") or "")
+        jobs = _load_cron_jobs(home)
+        for job in jobs:
+            if str(job.get("job_id") or job.get("id")) == jid:
+                if method == "cron.pause":
+                    job["enabled"] = False
+                elif method == "cron.resume":
+                    job["enabled"] = True
+                else:
+                    job["enabled"] = not bool(job.get("enabled", True))
+                job["state"] = "active" if job["enabled"] else "paused"
+        _save_cron_jobs(home, jobs)
+        return {"result": {"ok": True, "jobs": jobs}}, 200
+
+    if method == "cron.delete":
+        jid = str(params.get("job_id") or params.get("id") or "")
+        jobs = [j for j in _load_cron_jobs(home) if str(j.get("job_id") or j.get("id")) != jid]
+        _save_cron_jobs(home, jobs)
+        return {"result": {"ok": True}}, 200
+
+    if method in ("models.list", "model.list"):
+        models_out = []
+        try:
+            from api import model_catalog
+            cat = model_catalog.catalog()
+            for m in cat.get("models") or []:
+                models_out.append({
+                    "id": str(m.get("id") or ""),
+                    "label": str(m.get("label") or m.get("id") or ""),
+                    "provider": str(m.get("provider") or "assimilis"),
+                })
+        except Exception:
+            pass
+        return {"result": {"models": models_out, "providers": []}}, 200
+
+    if method == "config.set":
+        return {"result": {"ok": True}}, 200
+
+    if method in ("skills.list", "skills.manage"):
+        return {"result": {"skills": [], "results": []}}, 200
+
+    if method == "mcp.catalog":
+        return {"result": {"servers": []}}, 200
+
+    if method == "groups.list":
+        return {"result": {"groups": [], "rooms": []}}, 200
+
+    if method == "groups.create":
+        return {"result": {"ok": True, "room_id": str(params.get("room_id") or f"room-{int(time.time())}")}}, 200
+
+    if method == "slash.exec":
+        cmd = str(params.get("command") or "").strip()
+        if cmd.startswith("/email-drafts"):
+            drafts = _list_drafts(home)
+            return {"result": {"ok": True, "output": json.dumps({"drafts": drafts}), "drafts": drafts}}, 200
+        return {"result": {"ok": True, "output": ""}}, 200
+
+    if method.startswith("display."):
+        return {"result": {"ok": True, "status": _remote_cua_state(home)}}, 200
+
+    if method in ("approval.pending", "complete.slash", "image.generate"):
+        return {"result": {"pending": [], "items": [], "available": False}}, 200
+
+    return {"result": {"ok": True}}, 200
+

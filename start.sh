@@ -64,6 +64,9 @@ mkdir -p "$HERMES_HOME"
 for plug in hud_display texting-style email-drafts remote-cua slack-check slack-connect; do
   ( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -m hermes_cli.main plugins enable "$plug" >/dev/null 2>&1 ) || true
 done
+if [[ -f "$ROOT/components/botkit/build.sh" ]] && command -v node >/dev/null 2>&1; then
+  bash "$ROOT/components/botkit/build.sh" || echo "Note: Bot Kit real GUI was not built (run components/botkit/build.sh)."
+fi
 
 # 2c. Wha Gwan's linked phones (WhatsApp Web through Chrome): the link runs as you, its sockets in a private folder.
 LINK_DIR="$ROOT/organelle/channels/wahgwan/link"

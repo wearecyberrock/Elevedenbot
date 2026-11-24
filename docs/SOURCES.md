@@ -41,7 +41,7 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 | Roamies (full) | `wearecyberrock/clean-r-2` | MIT | copied (`roamies/`) |
 | Carmic's icons (47 line icons, as SVG paths) | `lucide-icons/lucide`, npm `lucide-static` v1.78.0 | ISC (some icons derived from Feather, MIT) | copied (`components/carmic/build/src/icons.ts`; licence beside it in `icons-lucide-LICENSE.txt`, and next to the built editor) |
 | Hermes Agent `v0.23.3` (`caafe538`) | `NousResearch/hermes-agent` | MIT | upgraded in `hermes-agent/` (2026-11-23) with Assimilis TUI, OpenRouter key setup, and `tools/assimilis_world_tool.py` preserved (`hermes-agent/VENDORED.md`) |
-| Hermes Bot Kit (`texting-style`, `email-drafts`, `remote-cua` + `dashboard/`, `slack-http`, `slack-check`, `slack-connect`) | `thomasbek3/hermes-bot-kit` | MIT | copied into `server/hermes-plugins/` (each keeps MIT `LICENSE`), surfaced as clickable Bot Kit (`/botkit`) and Hermes WebUI (`/hermes-ui/`) objects on Core & Canvas |
+| Hermes Bot Kit (`grokbot-override`, `computer-viewer/vendor/novnc-rfb.mjs`, `texting-style`, `email-drafts`, `remote-cua` + `dashboard/`, `slack-http`, `slack-check`, `slack-connect`) | `thomasbek3/hermes-bot-kit` | MIT & Apache-2.0 | real `grokbot-override` React GUI + noVNC viewer imported into `components/botkit/` (all `LICENSE-*` and `NOTICE*.md` files preserved untouched, built into `server/static/botkit-real/` by `components/botkit/build.sh` / `deploy/vps/build-botkit.sh`); Hermes plugins + dashboard plugins in `server/hermes-plugins/` |
 
 ## Deliberately left in V1
 

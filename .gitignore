@@ -89,3 +89,15 @@ desktop/dist/
 /server/static/carmic/
 /server/static/carmic.new/
 /server/static/carmic.old/
+# Bot Kit (real Grokbot Override GUI): built from components/botkit by components/botkit/build.sh (never committed).
+/components/botkit/node_modules/
+/server/static/botkit-real/
+/server/static/botkit-real.new/
+/server/static/botkit-real.old/
+# Hermes WebUI: built from hermes-agent/web by deploy/vps/build-hermes-web.sh (never committed).
+/hermes-agent/node_modules/
+/hermes-agent/web/node_modules/
+/hermes-agent/apps/shared/node_modules/
+/hermes-agent/hermes_cli/web_dist/
+/hermes-agent/hermes_cli/web_dist.new/
+/hermes-agent/hermes_cli/web_dist.old/

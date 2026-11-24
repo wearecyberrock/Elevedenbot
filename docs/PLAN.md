@@ -138,16 +138,15 @@ pushed to `v2`, ticked here.
       `texting-style`, `email-drafts`, `remote-cua`, and `slack-http` (each with MIT `LICENSE` preserved).
       `start.sh`, `desktop/main.js`, `deploy/vps/switch-to-v2.sh`, and `deploy/vps/deploy.sh` install and enable them.
 - [x] Added **Bot Kit** as a clickable object on the Assimilis V2 Core ring (`assimilis-command.js`), tool list
-      (`assimilis-tools.json`), and Canvas catalog (`assimilis-plugins.json`), opening `/botkit` (`botkit.html`,
-      `botkit-app.js`, `server/api/world_botkit.py`) with Bot Mode chat, Email Drafts approval queue, Remote Mac
-      take-over lease, Slack test, and live Hermes plugin toggles.
-- [x] Verified: all 5 bundled plugins (`hud_display`, `texting-style`, `email-drafts`, `remote-cua`, `slack-platform`)
-      load live in Hermes v0.23.3 `PluginManager` with 0 errors; `server/tests/test_hermes_botkit.py` passes;
-      `/botkit` and the clickable Core **Bot Kit** node verified live in headless Chromium.
+      (`assimilis-tools.json`), and Canvas (`APP_SPECS['botkit']`), running the **real unmodified Grokbot Override GUI**
+      from `thomasbek3/hermes-bot-kit` (`components/botkit/` built into `server/static/botkit-real/` via
+      `components/botkit/build.sh` & `deploy/vps/build-botkit.sh`) bridged to Hermes via `POST /api/world/botkit/rpc`.
 - [x] Added **Hermes WebUI** as a clickable object on Core (`assimilis-command.js`) and Canvas (`APP_SPECS['hermes-ui']`),
-      reverse-proxied at `/hermes-ui/*` behind Assimilis's one login (`server/api/hermes_webui_proxy.py`), with
-      `deploy/vps/build-hermes-web.sh` and bundled Bot Kit dashboard plugins (`remote-cua/dashboard`, `slack-check`,
-      `slack-connect`) so Hermes WebUI's native Plugins view works out of the box.
+      reverse-proxied at `/hermes-ui/*` behind Assimilis's one login (`server/api/hermes_webui_proxy.py` forwarding
+      `X-Forwarded-Prefix: /hermes-ui`, `window.__HERMES_BASE_PATH__="/hermes-ui"`, and case-insensitive session tokens),
+      with `deploy/vps/build-hermes-web.sh` (pnpm workspace Vite build) and bundled Bot Kit dashboard plugins
+      (`remote-cua/dashboard`, `slack-check`, `slack-connect`). Verified live in headless Chromium on `/hermes-ui/sessions`
+      and `/hermes-ui/plugins`.
 - [x] Added **Holo Output** (`type: 'output'`, `server/static/assimilis-holo-output.js` + `.css`) as a manipulable
       Iron Man / JARVIS hologram object on Canvas & Core (`../world?solo=output`), supporting live 3D Exploded-View
       Car Parts & Arc Reactor animations, sandboxed HTML/JS/SVG/3D code (`sandbox="allow-scripts"`), holographic charts,

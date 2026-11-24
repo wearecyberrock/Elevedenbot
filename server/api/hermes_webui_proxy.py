@@ -242,13 +242,20 @@ def _rewrite_css(raw: bytes) -> bytes:
 
 
 def _rewrite_html(raw: bytes, csrf_token: str) -> bytes:
-    """Rewrite Hermes WebUI SPA HTML so every asset, API call, EventSource, WebSocket,
-    and history route stays under /hermes-ui/ behind Assimilis's one login."""
+    """Rewrite Hermes WebUI SPA HTML so React Router basename (__HERMES_BASE_PATH__),
+    assets, API calls, EventSource, and WebSockets stay under /hermes-ui/ behind Assimilis's one login."""
     text = raw.decode("utf-8", errors="replace")
     text = _HTML_ASSET_RE.sub(rf"\1{HERMES_UI_PREFIX}\2", text)
+    # Ensure Hermes WebUI's React Router & api.ts always see __HERMES_BASE_PATH__ = "/hermes-ui"
+    text = re.sub(
+        r'window\.__HERMES_BASE_PATH__\s*=\s*["\'][^"\']*["\']\s*;?',
+        f'window.__HERMES_BASE_PATH__={json.dumps(HERMES_UI_PREFIX)};',
+        text,
+    )
     shim = (
         '<script id="assimilis-hermes-ui-bridge">(function(){'
         f'var P={json.dumps(HERMES_UI_PREFIX)},T={json.dumps(csrf_token)};'
+        'if(!window.__HERMES_BASE_PATH__)window.__HERMES_BASE_PATH__=P;'
         'function px(u){'
         'if(typeof u!=="string")return u;'
         'if(u.startsWith(P+"/")||u===P)return u;'
@@ -257,17 +264,6 @@ def _rewrite_html(raw: bytes, csrf_token: str) -> bytes:
         'if(x.origin===location.origin&&!x.pathname.startsWith(P+"/")&&x.pathname!==P){'
         'return x.origin+P+x.pathname+x.search+x.hash;}}catch(_){}'
         'return u;}'
-        'function pxHist(u){'
-        'if(u==null||u==="")return u;'
-        'var s=String(u);'
-        'if(s.startsWith(P+"/")||s===P)return s;'
-        'if(s.startsWith("/")&&!s.startsWith("//"))return P+(s==="/"?"/":s);'
-        'return px(s);}'
-        'if(window.history){'
-        '["pushState","replaceState"].forEach(function(k){'
-        'var fn=history[k];if(typeof fn!=="function")return;'
-        'history[k]=function(st,ti,url){return arguments.length>=3&&url!==undefined&&url!==null?fn.call(this,st,ti,pxHist(url)):fn.apply(this,arguments);};'
-        '});}'
         'var _f=window.fetch;'
         'window.fetch=function(i,n){'
         'var opts=n?Object.assign({},n):{};'
@@ -353,19 +349,20 @@ cd hermes-agent/web &amp;&amp; npm ci &amp;&amp; npm run build</pre>
 def proxy_http(handler, method: str, parsed) -> bool:
     """Reverse-proxy Hermes WebUI at /hermes-ui/* behind Assimilis's one login."""
     raw_path = parsed.path or HERMES_UI_PREFIX
-    if raw_path == HERMES_UI_PREFIX:
-        handler.send_response(302)
-        handler.send_header("Location", HERMES_UI_PREFIX + "/" + (("?" + parsed.query) if parsed.query else ""))
-        handler.send_header("Content-Length", "0")
-        handler.end_headers()
-        return True
+    if raw_path in (HERMES_UI_PREFIX, HERMES_UI_PREFIX + "/"):
+        if method in ("GET", "HEAD") and raw_path == HERMES_UI_PREFIX:
+            handler.send_response(302)
+            handler.send_header("Location", HERMES_UI_PREFIX + "/sessions" + (("?" + parsed.query) if parsed.query else ""))
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+            return True
 
     subpath = raw_path[len(HERMES_UI_PREFIX):] or "/"
     target = subpath + (("?" + parsed.query) if parsed.query else "")
 
     ok, reason = ensure_local_server()
     if not ok:
-        if method in ("GET", "HEAD") and subpath in ("/", "/index.html"):
+        if method in ("GET", "HEAD") and subpath in ("/", "/index.html", "/sessions", "/plugins"):
             page = _setup_page_html(reason)
             handler.send_response(200)
             handler.send_header("Content-Type", "text/html; charset=utf-8")
@@ -404,7 +401,8 @@ def proxy_http(handler, method: str, parsed) -> bool:
     in_headers = {k: v for k, v in handler.headers.items() if k.lower() not in _DROP_IN}
     in_headers["Host"] = f"{HOST}:{PORT}"
     in_headers["Accept-Encoding"] = "identity"
-    if "X-Hermes-Session-Token" not in in_headers:
+    in_headers["X-Forwarded-Prefix"] = HERMES_UI_PREFIX
+    if not any(k.lower() == "x-hermes-session-token" for k in in_headers):
         in_headers["X-Hermes-Session-Token"] = _SESSION_TOKEN
 
     is_sse = "text/event-stream" in str(handler.headers.get("Accept") or "").lower() or "/stream" in subpath

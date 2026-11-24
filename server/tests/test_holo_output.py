@@ -134,7 +134,15 @@ def test_hermes_webui_proxy_rewrites_html_and_proxies_mock_upstream(monkeypatch)
         assert 'href="/hermes-ui/assets/app.css"' in html_out
         assert 'src="/hermes-ui/assets/main.js"' in html_out
         assert 'id="assimilis-hermes-ui-bridge"' in html_out
+        assert 'window.__HERMES_BASE_PATH__' in html_out
+        assert seen_headers["/"].get("X-Forwarded-Prefix") == "/hermes-ui"
         assert seen_headers["/"].get("X-Hermes-Session-Token") == hermes_webui_proxy._SESSION_TOKEN
+
+        # Case-insensitive browser-supplied session token must NOT be overwritten
+        h_tok = FakeHandler("/hermes-ui/api/dashboard/plugins")
+        h_tok.headers = {"x-hermes-session-token": "browser-real-token"}
+        assert hermes_webui_proxy.proxy_http(h_tok, "GET", urlparse("/hermes-ui/api/dashboard/plugins")) is True
+        assert seen_headers["/api/dashboard/plugins"].get("x-hermes-session-token") == "browser-real-token"
 
         h_api = FakeHandler("/hermes-ui/api/dashboard/plugins")
         assert hermes_webui_proxy.proxy_http(h_api, "GET", urlparse("/hermes-ui/api/dashboard/plugins")) is True
