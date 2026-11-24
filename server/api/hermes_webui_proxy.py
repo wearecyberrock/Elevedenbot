@@ -255,25 +255,41 @@ def _csrf_token_for_handler(handler) -> str:
     return ""
 
 
-def _rewrite_css(raw: bytes) -> bytes:
+def _public_prefix(handler) -> str:
+    """Return the browser-visible mount prefix: /assimilis/hermes-ui on VPS under /assimilis/, else /hermes-ui."""
+    orig = str(getattr(handler, "path", "") or "")
+    if orig == "/assimilis" + HERMES_UI_PREFIX or orig.startswith("/assimilis" + HERMES_UI_PREFIX + "/"):
+        return "/assimilis" + HERMES_UI_PREFIX
+    return HERMES_UI_PREFIX
+
+
+def _rewrite_css(raw: bytes, prefix: str = HERMES_UI_PREFIX) -> bytes:
     text = raw.decode("utf-8", errors="replace")
-    return _CSS_ASSET_RE.sub(rf"\1{HERMES_UI_PREFIX}\2", text).encode("utf-8")
+    pat = re.compile(
+        r'(url\(\s*["\']?)(/(?!' + re.escape(prefix.lstrip("/")) + r'(?:/|$)|hermes-ui(?:/|$)|/))',
+        re.IGNORECASE,
+    )
+    return pat.sub(rf"\1{prefix}\2", text).encode("utf-8")
 
 
-def _rewrite_html(raw: bytes, csrf_token: str) -> bytes:
+def _rewrite_html(raw: bytes, csrf_token: str, prefix: str = HERMES_UI_PREFIX) -> bytes:
     """Rewrite Hermes WebUI SPA HTML so React Router basename (__HERMES_BASE_PATH__),
-    assets, API calls, EventSource, and WebSockets stay under /hermes-ui/ behind Assimilis's one login."""
+    assets, API calls, EventSource, and WebSockets stay under the mounted prefix behind Assimilis's one login."""
     text = raw.decode("utf-8", errors="replace")
-    text = _HTML_ASSET_RE.sub(rf"\1{HERMES_UI_PREFIX}\2", text)
-    # Ensure Hermes WebUI's React Router & api.ts always see __HERMES_BASE_PATH__ = "/hermes-ui"
+    pat = re.compile(
+        r'((?:src|href|action)\s*=\s*["\'])(/(?!' + re.escape(prefix.lstrip("/")) + r'(?:/|$)|hermes-ui(?:/|$)|/))',
+        re.IGNORECASE,
+    )
+    text = pat.sub(rf"\1{prefix}\2", text)
+    # Ensure Hermes WebUI's React Router & api.ts always see __HERMES_BASE_PATH__ = prefix
     text = re.sub(
         r'window\.__HERMES_BASE_PATH__\s*=\s*["\'][^"\']*["\']\s*;?',
-        f'window.__HERMES_BASE_PATH__={json.dumps(HERMES_UI_PREFIX)};',
+        f'window.__HERMES_BASE_PATH__={json.dumps(prefix)};',
         text,
     )
     shim = (
         '<script id="assimilis-hermes-ui-bridge">(function(){'
-        f'var P={json.dumps(HERMES_UI_PREFIX)},T={json.dumps(csrf_token)};'
+        f'var P={json.dumps(prefix)},T={json.dumps(csrf_token)};'
         'if(!window.__HERMES_BASE_PATH__)window.__HERMES_BASE_PATH__=P;'
         'function px(u){'
         'if(typeof u!=="string")return u;'
@@ -366,12 +382,13 @@ cd hermes-agent/web &amp;&amp; npm ci &amp;&amp; npm run build</pre>
 
 
 def proxy_http(handler, method: str, parsed) -> bool:
-    """Reverse-proxy Hermes WebUI at /hermes-ui/* behind Assimilis's one login."""
+    """Reverse-proxy Hermes WebUI at /hermes-ui/* (or /assimilis/hermes-ui/*) behind Assimilis's one login."""
+    prefix = _public_prefix(handler)
     raw_path = parsed.path or HERMES_UI_PREFIX
     if raw_path in (HERMES_UI_PREFIX, HERMES_UI_PREFIX + "/"):
         if method in ("GET", "HEAD") and raw_path == HERMES_UI_PREFIX:
             handler.send_response(302)
-            handler.send_header("Location", HERMES_UI_PREFIX + "/sessions" + (("?" + parsed.query) if parsed.query else ""))
+            handler.send_header("Location", prefix + "/sessions" + (("?" + parsed.query) if parsed.query else ""))
             handler.send_header("Content-Length", "0")
             handler.end_headers()
             return True
@@ -420,7 +437,7 @@ def proxy_http(handler, method: str, parsed) -> bool:
     in_headers = {k: v for k, v in handler.headers.items() if k.lower() not in _DROP_IN}
     in_headers["Host"] = f"{HOST}:{PORT}"
     in_headers["Accept-Encoding"] = "identity"
-    in_headers["X-Forwarded-Prefix"] = HERMES_UI_PREFIX
+    in_headers["X-Forwarded-Prefix"] = prefix
     if not any(k.lower() == "x-hermes-session-token" for k in in_headers):
         in_headers["X-Hermes-Session-Token"] = _SESSION_TOKEN
 
@@ -467,14 +484,14 @@ def proxy_http(handler, method: str, parsed) -> bool:
         ctype_l = ctype.lower()
         if method != "HEAD":
             if "text/html" in ctype_l:
-                data = _rewrite_html(data, _csrf_token_for_handler(handler))
+                data = _rewrite_html(data, _csrf_token_for_handler(handler), prefix)
             elif "text/css" in ctype_l:
-                data = _rewrite_css(data)
+                data = _rewrite_css(data, prefix)
 
         handler.send_response(res.status)
         for k, v in out_headers:
-            if k.lower() == "location" and v.startswith("/") and not v.startswith(HERMES_UI_PREFIX):
-                v = HERMES_UI_PREFIX + v
+            if k.lower() == "location" and v.startswith("/") and not v.startswith(prefix):
+                v = prefix + v
             handler.send_header(k, v)
         handler.send_header("Content-Length", str(len(data)))
         handler.send_header("X-Frame-Options", "SAMEORIGIN")
