@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import secrets
+import select
 import socket
 import subprocess
 import sys
@@ -291,6 +292,16 @@ def _rewrite_html(raw: bytes, csrf_token: str, prefix: str = HERMES_UI_PREFIX) -
         '<script id="assimilis-hermes-ui-bridge">(function(){'
         f'var P={json.dumps(prefix)},T={json.dumps(csrf_token)};'
         'if(!window.__HERMES_BASE_PATH__)window.__HERMES_BASE_PATH__=P;'
+        'try{'
+        'var ld=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,"href");'
+        'if(ld&&ld.set){Object.defineProperty(HTMLLinkElement.prototype,"href",{configurable:true,enumerable:ld.enumerable,get:ld.get,set:function(v){return ld.set.call(this,typeof v==="string"&&v.startsWith("/assets/")?P+v:v);}});}'
+        'var lsa=HTMLLinkElement.prototype.setAttribute;'
+        'HTMLLinkElement.prototype.setAttribute=function(n,v){if(String(n).toLowerCase()==="href"&&typeof v==="string"&&v.startsWith("/assets/"))v=P+v;return lsa.call(this,n,v);};'
+        'var sd=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,"src");'
+        'if(sd&&sd.set){Object.defineProperty(HTMLScriptElement.prototype,"src",{configurable:true,enumerable:sd.enumerable,get:sd.get,set:function(v){return sd.set.call(this,typeof v==="string"&&v.startsWith("/assets/")?P+v:v);}});}'
+        'var ssa=HTMLScriptElement.prototype.setAttribute;'
+        'HTMLScriptElement.prototype.setAttribute=function(n,v){if(String(n).toLowerCase()==="src"&&typeof v==="string"&&v.startsWith("/assets/"))v=P+v;return ssa.call(this,n,v);};'
+        '}catch(_){}'
         'function px(u){'
         'if(typeof u!=="string")return u;'
         'if(u.startsWith(P+"/")||u===P)return u;'
@@ -381,6 +392,90 @@ cd hermes-agent/web &amp;&amp; npm ci &amp;&amp; npm run build</pre>
     return page.encode("utf-8")
 
 
+def _proxy_websocket(handler, target: str, prefix: str) -> bool:
+    """Bidirectional TCP tunnel for Hermes WebUI WebSockets (/api/pty, /api/ws, /api/console)."""
+    client_sock = getattr(handler, "connection", None)
+    if client_sock is None:
+        return False
+    handler.close_connection = True
+    try:
+        upstream = socket.create_connection((HOST, PORT), timeout=TIMEOUT)
+    except OSError as exc:
+        logger.debug("Hermes WebUI WebSocket connect failed: %s", exc)
+        handler.send_response(502)
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
+
+    try:
+        req_lines = [f"GET {target} HTTP/1.1"]
+        has_token = False
+        for k, v in handler.headers.items():
+            kl = k.lower()
+            if kl in ("host", "origin", "cookie", "x-hermes-csrf-token", "accept-encoding"):
+                continue
+            if kl == "x-hermes-session-token":
+                has_token = True
+            req_lines.append(f"{k}: {v}")
+        req_lines.append(f"Host: {HOST}:{PORT}")
+        req_lines.append(f"Origin: http://{HOST}:{PORT}")
+        req_lines.append(f"X-Forwarded-Prefix: {prefix}")
+        if not has_token:
+            req_lines.append(f"X-Hermes-Session-Token: {_SESSION_TOKEN}")
+        req_bytes = ("\r\n".join(req_lines) + "\r\n\r\n").encode("latin-1", errors="ignore")
+        upstream.sendall(req_bytes)
+
+        # Flush any buffered bytes already read by handler.rfile (if any) before raw socket relay.
+        rfile = getattr(handler, "rfile", None)
+        if rfile is not None and hasattr(rfile, "peek"):
+            try:
+                buffered = rfile.peek(0)
+                if buffered:
+                    upstream.sendall(rfile.read(len(buffered)))
+            except Exception:
+                pass
+
+        client_sock.setblocking(False)
+        upstream.setblocking(False)
+        sockets = [client_sock, upstream]
+        while True:
+            readable, _, errored = select.select(sockets, [], sockets, 60.0)
+            if errored:
+                break
+            if not readable:
+                continue
+            for src in readable:
+                dst = upstream if src is client_sock else client_sock
+                try:
+                    chunk = src.recv(32768)
+                except BlockingIOError:
+                    continue
+                except OSError:
+                    chunk = b""
+                if not chunk:
+                    return True
+                view = memoryview(chunk)
+                sent = 0
+                while sent < len(chunk):
+                    try:
+                        n = dst.send(view[sent:])
+                        if n <= 0:
+                            return True
+                        sent += n
+                    except BlockingIOError:
+                        select.select([], [dst], [], 5.0)
+                    except OSError:
+                        return True
+    except OSError:
+        return True
+    finally:
+        try:
+            upstream.close()
+        except OSError:
+            pass
+    return True
+
+
 def proxy_http(handler, method: str, parsed) -> bool:
     """Reverse-proxy Hermes WebUI at /hermes-ui/* (or /assimilis/hermes-ui/*) behind Assimilis's one login."""
     prefix = _public_prefix(handler)
@@ -418,6 +513,9 @@ def proxy_http(handler, method: str, parsed) -> bool:
         if method != "HEAD":
             handler.wfile.write(msg)
         return True
+
+    if method == "GET" and "websocket" in str(handler.headers.get("Upgrade") or "").lower():
+        return _proxy_websocket(handler, target, prefix)
 
     try:
         n = int(handler.headers.get("Content-Length") or 0)
