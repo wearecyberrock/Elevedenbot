@@ -327,6 +327,8 @@
   .holoChart text { fill: var(--gr-7); }
   .holoResize { background: linear-gradient(135deg, transparent 55%, var(--gr-5) 55%); }
 
+  /* Menus, cards, dialogs and a maximised canvas object arrive with the same short fade as panels, not the 3D fly-in. */
+  :is(.cmd-menu, .core-card:not(.hidden), .aw-modal, .aw-menu:not(.hidden), .aw-maximized-stage .obj.maximized) { animation: grPanelIn 0.16s ease-out both; }
   /* 3i. The right-click menu. */
   .cmd-menu {
     clip-path: none; border: 1px solid var(--gr-5); border-radius: var(--gr-radius-lg); background: var(--gr-1);
@@ -520,7 +522,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-core-theme="graphite"] :is(.holo, .holo.dismiss, .core-reactor *) { animation: none !important; }
+  :root[data-core-theme="graphite"] :is(.holo, .holo.dismiss, .core-reactor *, .cmd-menu, .core-card, .aw-modal, .aw-menu, .aw-maximized-stage .obj.maximized) { animation: none !important; }
   .carmic-shell *, .carmic-shell *::before, .carmic-shell *::after { transition: none !important; animation: none !important; }
   :root[data-core-theme="graphite"] :is(.core-hud-win, .core-pill, .core-top) { transition: none !important; }
 }

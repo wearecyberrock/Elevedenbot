@@ -6,6 +6,7 @@
 
 #holoStage { position: fixed; inset: 0; z-index: 960; pointer-events: none; perspective: 1200px;
   transform-style: preserve-3d; overflow: hidden; }
+#holoStage.has-fullscreen { z-index: 100050; }
 .holo { position: absolute; pointer-events: auto; transform-style: preserve-3d;
   --enterRotY: -20deg; --bankX: 0px;
   width: min(62vw, 900px); height: min(58vh, 540px); left: 50%; top: 45%; translate: -50% -50%;
@@ -23,6 +24,16 @@
 .holo.shape-minimal .holoBar { opacity: 0; transition: opacity .2s; }
 .holo.shape-minimal:hover .holoBar { opacity: 1; }
 .holo.full { left: 2vw !important; top: 56px !important; width: 96vw !important; height: calc(100vh - 72px) !important; translate: none; }
+.holo.fullscreen, .holo:fullscreen {
+  position: fixed !important; inset: 0 !important; left: 0 !important; top: 0 !important;
+  width: 100vw !important; height: 100dvh !important; max-width: none !important; max-height: none !important;
+  translate: none !important; clip-path: none !important; border-radius: 0 !important; border: 0 !important;
+  z-index: 100050 !important; animation: none !important;
+}
+.holo.fullscreen .holoContentWrap, .holo:fullscreen .holoContentWrap { inset: 32px 0 0 0 !important; }
+.holo.fullscreen .holoFrame, .holo:fullscreen .holoFrame,
+.holo.fullscreen .holoResize, .holo:fullscreen .holoResize { display: none !important; }
+.holo.fullscreen .holoBar, .holo:fullscreen .holoBar { height: 32px; cursor: default; background: var(--holo-bg); }
 @keyframes holoApproach {
   0% { opacity: 0; filter: blur(10px) brightness(2.2);
        transform: translateX(var(--bankX)) translateZ(-800px) rotateX(35deg) rotateY(var(--enterRotY)) scale(.3); }
@@ -51,8 +62,11 @@
   font: 600 10px/1 'Orbitron', 'Inter', system-ui, sans-serif; letter-spacing: 3px; color: var(--holo); }
 .holoBar .htitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-transform: uppercase; }
 .holoBar .hmark { font-style: normal; }
-.holoBar .hctl { display: flex; gap: 2px; letter-spacing: 0; }
-.holoBar button { background: none; border: 0; color: var(--holo); font-size: 13px; padding: 2px 5px; cursor: pointer; }
+.holoBar .hctl { display: flex; align-items: center; gap: 3px; letter-spacing: 0; }
+.holoBar button { background: none; border: 0; color: var(--holo); font-size: 13px; padding: 3px 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; transition: background .15s, color .15s; }
+.holoBar button:hover { background: color-mix(in srgb, var(--holo) 16%, transparent); }
+.holoBar button[data-h="fullscreen"][aria-pressed="true"] { background: color-mix(in srgb, var(--holo) 22%, transparent); }
 .holoBar button:focus-visible { outline: 1px solid var(--holo); }
 .holoBar .hx { color: var(--holo-red); }
 .holoContentWrap { position: absolute; inset: 30px 8px 8px 8px; opacity: 0; overflow: auto;
@@ -88,10 +102,25 @@
 .core-layer::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
   background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--holo) 4%, transparent) 3px 4px);
   mix-blend-mode: screen; opacity: .55; }
+/* Apply the holographic 3D approach animation to all popups, menus, cards and modals across Assimilis. */
+@keyframes holoPopIn {
+  0% { opacity: 0; filter: blur(6px) brightness(1.45); transform: perspective(900px) translateZ(-220px) rotateX(14deg) scale(.86); }
+  60% { opacity: .94; filter: blur(1px) brightness(1.12); transform: perspective(900px) translateZ(-24px) rotateX(2deg) scale(1.015); }
+  100% { opacity: 1; filter: none; transform: none; }
+}
+.aw-modal-back { perspective: 1200px; }
+.cmd-menu,
+.core-card:not(.hidden),
+.aw-modal,
+.aw-menu:not(.hidden),
+.aw-maximized-stage .obj.maximized {
+  animation: holoPopIn .38s cubic-bezier(.22, 1.28, .36, 1) both;
+}
 @media (max-width: 880px) {
   .holo, .holo.pos-left, .holo.pos-right { width: 94vw; height: 50vh; left: 50%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .holo, .holo.idle, .holo.dismiss, .holoFrame rect, .holoFrame path, .holoContentWrap, .holoScan, .holoChroma, .holoHex {
+  .holo, .holo.idle, .holo.dismiss, .holoFrame rect, .holoFrame path, .holoContentWrap, .holoScan, .holoChroma, .holoHex,
+  .cmd-menu, .core-card:not(.hidden), .aw-modal, .aw-menu:not(.hidden), .aw-maximized-stage .obj.maximized {
     animation-duration: .01s !important; animation-iteration-count: 1 !important; }
 }

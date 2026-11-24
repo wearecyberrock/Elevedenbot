@@ -12,8 +12,14 @@
   const SHAPES = ['chamfer', 'glass', 'pill', 'minimal'];
   const POLL_MS = 1200;
   let audioCtx = null;
+  let noiseBuf = null;
+  let lastSoundAt = 0;
   let seq = -1;
   let lastSummon = { key: '', t: 0 };
+
+  const ICON_FS_ENTER = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>';
+  const ICON_FS_EXIT = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5V6H2.5M10 6V2.5M10 6h3.5M10 13.5V10h3.5M6 10H2.5M6 10v3.5"/></svg>';
+  const ICON_NEW_TAB = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></svg>';
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function stage() {
@@ -23,21 +29,91 @@
   }
   function reduced() { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
-  function whoosh(up) {
+  function ensureAudio() {
+    if (!audioCtx) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      audioCtx = new C();
+    }
+    if (audioCtx.state === 'suspended') { try { audioCtx.resume(); } catch (_) {} }
+    if (audioCtx.state !== 'running') return null;
+    if (!noiseBuf) {
+      const len = Math.max(1, Math.floor(audioCtx.sampleRate * 0.025));
+      noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const ch = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+    }
+    return audioCtx;
+  }
+
+  // Luxury tactile mechanical keyboard "du-dumm" two-note thock + warm resonant chime.
+  function playSound(up, soft) {
     try {
-      if (!audioCtx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; audioCtx = new C(); }
-      if (audioCtx.state !== 'running') return;            // needs an earlier click or key
-      const t = audioCtx.currentTime;
-      const o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator(), g = audioCtx.createGain();
-      const f0 = up ? 150 : 850, f1 = up ? 850 : 120;
-      o1.type = 'sawtooth'; o2.type = 'sine';
-      o1.frequency.setValueAtTime(f0, t); o1.frequency.exponentialRampToValueAtTime(f1, t + 0.42);
-      o2.frequency.setValueAtTime(f0 * 2.02, t); o2.frequency.exponentialRampToValueAtTime(f1 * 2.02, t + 0.42);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11, t + 0.07); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-      o1.connect(g); o2.connect(g); g.connect(audioCtx.destination);
-      o1.start(t); o2.start(t); o1.stop(t + 0.6); o2.stop(t + 0.6);
+      const nowMs = Date.now();
+      if (nowMs - lastSoundAt < 110) return;
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      lastSoundAt = nowMs;
+      const scale = soft ? 0.62 : 1.0;
+      const t0 = ctx.currentTime + 0.005;
+
+      const master = ctx.createBiquadFilter();
+      master.type = 'lowpass';
+      master.frequency.setValueAtTime(2400, t0);
+      master.Q.setValueAtTime(0.7, t0);
+      master.connect(ctx.destination);
+
+      const tap = (at, freq, peak) => {
+        if (!noiseBuf) return;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(freq, at);
+        bp.Q.setValueAtTime(1.4, at);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(peak * scale, at + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.018);
+        src.connect(bp); bp.connect(g); g.connect(master);
+        src.start(at); src.stop(at + 0.024);
+      };
+
+      const tone = (at, fStart, fEnd, dur, peak, type) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = type || 'sine';
+        o.frequency.setValueAtTime(fStart, at);
+        if (fEnd && fEnd !== fStart) o.frequency.exponentialRampToValueAtTime(fEnd, at + Math.min(dur * 0.45, 0.06));
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(peak * scale, at + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        o.connect(g); g.connect(master);
+        o.start(at); o.stop(at + dur + 0.02);
+      };
+
+      if (up !== false) {
+        // Beat 1: "du" — damped luxury key thock (B3 -> subtle downward wood/metal settle)
+        tap(t0, 1350, 0.05);
+        tone(t0, 246.94, 236.0, 0.115, 0.11, 'sine');
+        tone(t0, 493.88, 480.0, 0.065, 0.028, 'triangle');
+        // Beat 2: "dumm" — crisp tactile release + warm fifth/octave velvet resonance (F#4 + C#5)
+        const t1 = t0 + 0.072;
+        tap(t1, 1950, 0.036);
+        tone(t1, 369.99, 368.0, 0.29, 0.13, 'sine');
+        tone(t1, 554.37, 554.37, 0.22, 0.042, 'sine');
+        tone(t1, 739.99, 739.99, 0.16, 0.018, 'triangle');
+      } else {
+        // Dismiss: gentle descending "dumm-du" tactile settle
+        tap(t0, 1500, 0.03);
+        tone(t0, 329.63, 322.0, 0.095, 0.075, 'sine');
+        const t1 = t0 + 0.058;
+        tap(t1, 1100, 0.035);
+        tone(t1, 220.0, 210.0, 0.16, 0.085, 'sine');
+      }
     } catch (_) { /* no sound is fine */ }
   }
+  const whoosh = (up) => playSound(up, false);
   function bootTicker(el) {
     if (!el || reduced()) { if (el) el.remove(); return; }
     const lines = () => Array.from({ length: 3 }, () => '0x' + Math.random().toString(16).slice(2, 8).toUpperCase() + '  '
@@ -141,11 +217,39 @@
     return `<div class="holoText">${markdown(body)}</div>`;
   }
 
-  // ---- move, resize, shape, expand ----
-  function makeMovable(p) {
+  function syncStageFullscreen() {
+    const st = document.getElementById('holoStage');
+    if (st) st.classList.toggle('has-fullscreen', !!st.querySelector('.holo.fullscreen'));
+  }
+  function syncFsBtn(p) {
+    const btn = p && p.querySelector('[data-h="fullscreen"]');
+    if (!btn) return;
+    const on = p.classList.contains('fullscreen') || document.fullscreenElement === p;
+    btn.innerHTML = on ? ICON_FS_EXIT : ICON_FS_ENTER;
+    btn.title = on ? 'Exit full screen (Esc)' : 'Full screen';
+    btn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  function setFullscreen(p, on) {
+    if (!p) return;
+    p.classList.toggle('fullscreen', !!on);
+    if (on) {
+      p.classList.remove('idle');
+      if (typeof p.requestFullscreen === 'function' && document.fullscreenElement !== p) {
+        try { const pr = p.requestFullscreen(); if (pr && typeof pr.catch === 'function') pr.catch(() => {}); } catch (_) {}
+      }
+    } else if (document.fullscreenElement === p && typeof document.exitFullscreen === 'function') {
+      try { const pr = document.exitFullscreen(); if (pr && typeof pr.catch === 'function') pr.catch(() => {}); } catch (_) {}
+    }
+    syncFsBtn(p);
+    syncStageFullscreen();
+  }
+
+  // ---- move, resize, shape, expand, full screen ----
+  function makeMovable(p, rawSrc) {
     const bar = p.querySelector('.holoBar');
     bar.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button') || p.classList.contains('fullscreen')) return;
       const r = p.getBoundingClientRect();
       const ox = e.clientX - r.left, oy = e.clientY - r.top;
       p.classList.add('moved'); p.classList.remove('full');
@@ -158,10 +262,15 @@
       const up = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); };
       bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up);
     });
-    bar.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) p.classList.toggle('full'); });
+    bar.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button')) return;
+      if (p.classList.contains('fullscreen')) setFullscreen(p, false);
+      else p.classList.toggle('full');
+    });
     const grip = p.querySelector('.holoResize');
     grip.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (p.classList.contains('fullscreen')) return;
       const r = p.getBoundingClientRect();
       p.classList.add('moved'); p.style.left = r.left + 'px'; p.style.top = r.top + 'px';
       grip.setPointerCapture(e.pointerId);
@@ -175,8 +284,18 @@
       SHAPES.forEach((s) => p.classList.remove('shape-' + s));
       if (next !== 'chamfer') p.classList.add('shape-' + next);
     };
-    p.querySelector('[data-h="full"]').onclick = () => p.classList.toggle('full');
-    p.querySelector('.hx').onclick = () => dismiss(p);
+    p.querySelector('[data-h="full"]').onclick = () => {
+      if (p.classList.contains('fullscreen')) setFullscreen(p, false);
+      else p.classList.toggle('full');
+    };
+    const fsBtn = p.querySelector('[data-h="fullscreen"]');
+    if (fsBtn) fsBtn.onclick = () => { playSound(true, true); setFullscreen(p, !p.classList.contains('fullscreen')); };
+    const tabBtn = p.querySelector('[data-h="tab"]');
+    if (tabBtn && rawSrc) tabBtn.onclick = () => { playSound(true, true); window.open(rawSrc, '_blank', 'noopener'); };
+    p.querySelector('.hx').onclick = () => {
+      if (p.classList.contains('fullscreen')) setFullscreen(p, false);
+      dismiss(p);
+    };
   }
 
   function summon(opts) {
@@ -188,12 +307,16 @@
     lastSummon = { key, t: Date.now() };
     const inner = contentHtml(media, o.src, o.body);
     if (!inner) return null;
+    const rawSrc = safeSrc(o.src);
     const position = ['left', 'right', 'center'].includes(o.position) ? o.position : 'center';
     const p = document.createElement('div');
     p.className = 'holo pos-' + position;
     p.setAttribute('role', 'dialog');
     p.setAttribute('aria-label', title);
     p.dataset.media = media;
+    const tabHtml = (media === 'iframe' && rawSrc)
+      ? `<button type="button" data-h="tab" title="Open in new tab" aria-label="Open in new tab">${ICON_NEW_TAB}</button>`
+      : '';
     p.innerHTML = `
       <svg class="holoFrame" preserveAspectRatio="none" viewBox="0 0 100 100" aria-hidden="true">
         <rect x="0.5" y="0.5" width="99" height="99" pathLength="100" vector-effect="non-scaling-stroke"/>
@@ -201,7 +324,8 @@
         <path d="M99.5 92 V99.5 H92" vector-effect="non-scaling-stroke"/><path d="M8 99.5 H0.5 V92" vector-effect="non-scaling-stroke"/>
       </svg>
       <div class="holoBar" title="Drag to move · double-click to expand"><span class="htitle"><i class="hmark" aria-hidden="true">◈ </i>${esc(title)}</span>
-        <span class="hctl"><button type="button" data-h="shape" title="Change shape" aria-label="Change shape">◇</button>
+        <span class="hctl">${tabHtml}<button type="button" data-h="fullscreen" title="Full screen" aria-label="Full screen" aria-pressed="false">${ICON_FS_ENTER}</button>
+        <button type="button" data-h="shape" title="Change shape" aria-label="Change shape">◇</button>
         <button type="button" data-h="full" title="Expand" aria-label="Expand">⤢</button>
         <button type="button" class="hx" title="Dismiss" aria-label="Dismiss">✕</button></span></div>
       <div class="holoContentWrap">${inner}</div>
@@ -212,19 +336,20 @@
     whoosh(true);
     bootTicker(p.querySelector('.holoBoot'));
     p.addEventListener('animationend', (e) => {
-      if (e.animationName === 'holoApproach' && !reduced()) p.classList.add('idle');
-      if (e.animationName === 'holoDismiss') p.remove();
+      if (e.animationName === 'holoApproach' && !reduced() && !p.classList.contains('fullscreen')) p.classList.add('idle');
+      if (e.animationName === 'holoDismiss') { p.remove(); syncStageFullscreen(); }
     });
-    makeMovable(p);
+    makeMovable(p, rawSrc);
     if (window.AssimilisCommand && window.AssimilisCommand.activity) window.AssimilisCommand.activity('hologram: ' + title.toLowerCase());
     return p;
   }
   function dismiss(p) {
     if (!p || p.classList.contains('dismiss')) return;
+    if (p.classList.contains('fullscreen')) setFullscreen(p, false);
     p.classList.remove('idle');
     whoosh(false);
     p.classList.add('dismiss');
-    setTimeout(() => p.remove(), 700);       // in case animationend never comes
+    setTimeout(() => { p.remove(); syncStageFullscreen(); }, 700);       // in case animationend never comes
   }
   function dismissAll() { document.querySelectorAll('.holo').forEach(dismiss); }
 
@@ -252,16 +377,53 @@
       body: JSON.stringify(opts || {}) });
     return r.json();
   }
+  function watchPopups() {
+    if (typeof MutationObserver === 'undefined' || !document.body) return;
+    const isPopupEl = (n) => n && n.nodeType === 1 && n.matches && n.matches('.cmd-menu, .aw-modal-back, .aw-modal, .aw-menu');
+    const obs = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'childList') {
+          for (const n of r.addedNodes) {
+            if (isPopupEl(n) && !n.classList.contains('hidden')) { playSound(true, true); return; }
+          }
+        } else if (r.type === 'attributes' && r.attributeName === 'class') {
+          const el = r.target;
+          if (el && el.nodeType === 1 && el.matches && el.matches('.core-card, .aw-menu, .aw-modal-back')) {
+            const wasHidden = String(r.oldValue || '').split(/\s+/).includes('hidden');
+            if (wasHidden && !el.classList.contains('hidden')) { playSound(true, true); return; }
+          }
+        }
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class'] });
+  }
+
   function start() {
     poll();
     setInterval(poll, POLL_MS);
+    watchPopups();
+    document.addEventListener('fullscreenchange', () => {
+      document.querySelectorAll('.holo').forEach((p) => {
+        if (document.fullscreenElement !== p && p.classList.contains('fullscreen') && p._hadNativeFs) {
+          p.classList.remove('fullscreen');
+          p._hadNativeFs = false;
+        }
+        if (document.fullscreenElement === p) p._hadNativeFs = true;
+        syncFsBtn(p);
+      });
+      syncStageFullscreen();
+    });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && document.querySelector('.holo.full')) document.querySelector('.holo.full').classList.remove('full');
+      if (e.key !== 'Escape') return;
+      const fs = document.querySelector('.holo.fullscreen');
+      if (fs) { setFullscreen(fs, false); return; }
+      const full = document.querySelector('.holo.full');
+      if (full) full.classList.remove('full');
     });
     ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
       try { if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); } catch (_) {}
     }, { passive: true }));
   }
-  window.AssimilisHolo = { summon, dismiss, dismissAll, send, chartSvg, markdown };
+  window.AssimilisHolo = { summon, dismiss, dismissAll, send, chartSvg, markdown, playSound, setFullscreen };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
