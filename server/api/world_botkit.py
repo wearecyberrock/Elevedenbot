@@ -29,12 +29,21 @@ import sys
 import tempfile
 import time
 import urllib.request
+import io
 from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
-import yaml
+try:
+    import yaml as _pyyaml  # type: ignore[import-untyped]
+except ModuleNotFoundError:
+    _pyyaml = None
+
+try:
+    from ruamel.yaml import YAML as _RuamelYAML  # type: ignore[import-untyped]
+except ModuleNotFoundError:
+    _RuamelYAML = None
 
 SERVER_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = SERVER_DIR.parent
@@ -103,15 +112,32 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        return data if isinstance(data, dict) else {}
+        raw = path.read_text(encoding="utf-8")
+        if _pyyaml is not None:
+            data = _pyyaml.safe_load(raw) or {}
+        elif _RuamelYAML is not None:
+            loader = _RuamelYAML(typ="safe")
+            data = loader.load(raw) or {}
+        else:
+            return {}
+        return dict(data) if isinstance(data, dict) else {}
     except Exception:
         return {}
 
 
 def _atomic_write_yaml(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    if _pyyaml is not None:
+        text = _pyyaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    elif _RuamelYAML is not None:
+        dumper = _RuamelYAML()
+        dumper.default_flow_style = False
+        dumper.allow_unicode = True
+        buf = io.StringIO()
+        dumper.dump(data, buf)
+        text = buf.getvalue()
+    else:
+        raise RuntimeError("No YAML library (PyYAML or ruamel.yaml) available in Python environment")
     fd, tmp = tempfile.mkstemp(prefix=".config.", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

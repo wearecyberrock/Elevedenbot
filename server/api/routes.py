@@ -16749,11 +16749,13 @@ def handle_get(handler, parsed) -> bool:
                         csrf_token = csrf_token_for_session(cookie_val) or ""
             except Exception:
                 csrf_token = ""
+            base_href = "../static/" if parsed.path.endswith("/") else "static/"
+            base_tag = f'<base href="{base_href}">'
             config = (
                 "<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
                 % json.dumps(csrf_token).replace("<", "\\u003c")
             )
-            content = content.replace("<head>", "<head>\n  " + config, 1)
+            content = content.replace("<head>", "<head>\n  " + base_tag + "\n  " + config, 1)
             return t(handler, content, content_type="text/html; charset=utf-8")
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)

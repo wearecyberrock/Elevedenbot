@@ -95,10 +95,27 @@ def _port_open(host: str | None = None, port: int | None = None, timeout: float 
         return False
 
 
-def _has_fastapi(py: str) -> bool:
+def _child_env(agent: Path) -> dict[str, str]:
+    """Build subprocess env inheriting the active managed Hermes site-packages."""
+    env = os.environ.copy()
+    parts: list[str] = [str(agent)]
+    for p in sys.path:
+        if isinstance(p, str) and ("site-packages" in p or "dist-packages" in p) and p not in parts:
+            parts.append(p)
+    existing = env.get("PYTHONPATH", "")
+    if existing:
+        for p in existing.split(os.pathsep):
+            if p and p not in parts:
+                parts.append(p)
+    env["PYTHONPATH"] = os.pathsep.join(parts)
+    return env
+
+
+def _has_fastapi(py: str, env: dict[str, str] | None = None) -> bool:
     try:
         r = subprocess.run(
             [py, "-c", "import fastapi, uvicorn"],
+            env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=5,
@@ -168,7 +185,8 @@ def ensure_local_server() -> tuple[bool, str]:
             )
 
         py = _python_bin()
-        if not _has_fastapi(py):
+        env = _child_env(agent)
+        if not _has_fastapi(py, env):
             return False, (
                 "Hermes WebUI needs `fastapi` and `uvicorn` in Hermes's Python environment. "
                 "Install them (`pip install fastapi uvicorn`) and reload."
@@ -186,8 +204,6 @@ def ensure_local_server() -> tuple[bool, str]:
             if _port_open():
                 return True, "running"
 
-        env = os.environ.copy()
-        env["PYTHONPATH"] = str(agent) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         env["HERMES_WEB_DIST"] = str(dist)
         env["HERMES_DASHBOARD_SESSION_TOKEN"] = _SESSION_TOKEN
         env["PYTHONUNBUFFERED"] = "1"
@@ -197,6 +213,9 @@ def ensure_local_server() -> tuple[bool, str]:
             "-c",
             (
                 "import sys; "
+                "sys.argv=['hermes','pm','repair']; "
+                "import hermes_bootstrap; "
+                "sys.argv=['hermes-webui']; "
                 "from hermes_cli.web_server import start_server; "
                 f"start_server(host={HOST!r}, port={PORT!r}, open_browser=False)"
             ),
