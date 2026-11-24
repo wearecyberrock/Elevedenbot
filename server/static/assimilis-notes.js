@@ -4018,7 +4018,7 @@
     'declutter', 'clean_gui', 'screen_action', 'desktop_actions',
     'focus', 'navigate', 'show', 'preview', 'open_beside', 'remember',
     'switch_view', 'open_app', 'launch_app',
-    'hud_display', 'holo', 'summon_panel', 'summon', 'hud_dismiss', 'dismiss_panels',
+    'hud_display', 'holo', 'summon_panel', 'summon', 'hud_dismiss', 'dismiss_panels', 'core_react',
   ]);
 
   function applyCanvasMutation(rawMut, sourceAiObj) {
@@ -4499,6 +4499,15 @@
           window.AssimilisHolo.dismissAll();
         }
         description = 'Dismissed holographic panels';
+        break;
+      }
+      case 'core_react': {
+        if (coreView && typeof coreView.react === 'function') {
+          const r = coreView.react(rawMut);
+          description = r ? `Core particle reaction: ${r.mode === 'text' ? r.text : r.mode}` : 'Core reaction updated';
+        } else {
+          description = 'Core not mounted';
+        }
         break;
       }
       case 'draw_visual':
@@ -36170,6 +36179,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     coreStats() { return coreView ? coreView.stats() : null; },
     coreView() { return coreView; },
+    coreReact(kindOrOpts, opts) { return coreView && typeof coreView.react === 'function' ? coreView.react(kindOrOpts, opts) : null; },
     promiseAct(id, op) { return promiseAct(id, op); },
     promisesDue() { return promisesDue(); },
     sysmapAct(id, nodeId) {

@@ -1,5 +1,5 @@
 /* Assimilis V2 command centre: the arc reactor at the Core's centre, the Core filter and the right-click menu. */
-.core-reactor { pointer-events: none; }
+.core-reactor, .core-particles { pointer-events: none; }
 .core-reactor svg { width: 100%; height: 100%; overflow: visible; }
 .core-reactor .rx-glow { fill: var(--holo, #c77dff); opacity: .18; filter: blur(6px); }
 .core-reactor .rx-ring { fill: none; stroke: var(--holo, #c77dff); stroke-width: 1.6; stroke-dasharray: 6 3; opacity: .9;

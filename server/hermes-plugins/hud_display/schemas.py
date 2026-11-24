@@ -44,3 +44,47 @@ HUD_DISMISS = {
                    "close, clear, or dismiss what's on screen.",
     "parameters": {"type": "object", "properties": {}},
 }
+
+CORE_REACT = {
+    "name": "core_react",
+    "description": (
+        "Morph the reactive 1,200-particle murmuration ball at the center of the Assimilis Core into expressive "
+        "holographic reactions or crisp particle text to bring the Core to life. Use when asking a question "
+        "(reaction='question' for '?'), alerting (reaction='exclaim' for '!'), confirming completion "
+        "(reaction='check' for '✓'), pointing (reaction='arrow-track' or 'arrow-right'/'arrow-left'/'arrow-up'/'arrow-down', "
+        "or with target='<node-id>'), showing thinking/voice/spark ('thinking', 'wave', 'spark'), spelling short "
+        "words in particles (reaction='text', text='READY' — up to 16 chars), or returning to the murmuration orb "
+        "(reaction='sphere')."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "reaction": {
+                "type": "string",
+                "enum": [
+                    "sphere", "question", "exclaim", "arrow", "arrow-track",
+                    "arrow-right", "arrow-left", "arrow-up", "arrow-down",
+                    "check", "thinking", "wave", "spark", "text",
+                ],
+                "description": "Particle formation to morph the center Core into",
+            },
+            "text": {
+                "type": "string",
+                "description": "Short word or phrase (up to 16 chars, e.g. 'HI', 'READY', 'SYNC') when reaction='text'",
+            },
+            "angle": {
+                "type": "number",
+                "description": "Optional arrow direction in radians (0=right, 1.57=down, 3.14=left, -1.57=up)",
+            },
+            "target": {
+                "type": "string",
+                "description": "Optional Core node ID to point the particle arrow toward",
+            },
+            "duration_ms": {
+                "type": "integer",
+                "description": "How long to hold before dissolving back to the orb (ms, default 7000; 0 = hold until changed)",
+            },
+        },
+        "required": ["reaction"],
+    },
+}

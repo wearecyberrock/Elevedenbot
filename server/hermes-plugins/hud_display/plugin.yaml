@@ -4,3 +4,4 @@ description: Show videos, pages, images, charts, text and code as hologram panel
 provides_tools:
   - hud_display
   - hud_dismiss
+  - core_react

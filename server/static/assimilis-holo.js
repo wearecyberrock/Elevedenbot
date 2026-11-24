@@ -386,7 +386,11 @@
       const r = await fetch(apiBase() + 'api/hud/poll?since=' + seq, { credentials: 'same-origin' });
       if (!r.ok) return;
       const d = await r.json();
-      (d.events || []).forEach((e) => { if (e.type === 'dismiss_panels') dismissAll(); else if (e.type === 'summon_panel') summon(e); });
+      (d.events || []).forEach((e) => {
+        if (e.type === 'dismiss_panels') dismissAll();
+        else if (e.type === 'core_react') { if (window.AssimilisWorld && typeof window.AssimilisWorld.coreReact === 'function') window.AssimilisWorld.coreReact(e); }
+        else if (e.type === 'summon_panel') summon(e);
+      });
       if (typeof d.seq === 'number') seq = d.seq;
     } catch (_) { /* offline for a moment */ }
   }

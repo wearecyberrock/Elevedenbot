@@ -78,6 +78,24 @@ def summon(body: dict) -> tuple[dict, int]:
         return {"error": "body must be an object"}, 400
     if body.get("action") == "dismiss":
         event = {"type": "dismiss_panels"}
+    elif body.get("action") == "core_react":
+        reaction = str(body.get("reaction") or body.get("kind") or "sphere").strip()[:24] or "sphere"
+        event = {"type": "core_react", "reaction": reaction}
+        if body.get("text") is not None:
+            event["text"] = str(body.get("text")).strip()[:16]
+        if body.get("angle") is not None:
+            try:
+                event["angle"] = float(body["angle"])
+            except (TypeError, ValueError):
+                pass
+        if body.get("target"):
+            event["target"] = str(body.get("target")).strip()[:120]
+        raw_ms = body.get("duration_ms") if body.get("duration_ms") is not None else body.get("ms")
+        if raw_ms is not None:
+            try:
+                event["ms"] = max(0, min(60000, int(raw_ms)))
+            except (TypeError, ValueError):
+                pass
     else:
         media = str(body.get("media") or body.get("type") or "iframe")
         if media not in MEDIA:

@@ -13,7 +13,7 @@ In ElevEden it is the engine of Eden's brain; Eden's own persona, rules and inte
 
 ## What differs from upstream
 - Left out: `website/` (documentation site), `.github/` (upstream CI), `apps/desktop/`, `contributors/`, `evals/`, `tests/`, and `tests-js/`.
-- Assimilis additions kept across upgrades: `tools/assimilis_world_tool.py`, `ui-tui` Assimilis workspace chrome (`catalogStore.ts`, `usageSummary.ts`, `unnameFx.json`, `appLayout.tsx`, `useMainApp.ts`), OpenRouter API-key setup (`hermes_cli/auth.py`, `inventory.py`, `tui_gateway/methods_complete.py`), TUI completer tweak (`hermes_cli/cli_tui_mixin.py`), and subscription-included usage reporting (`tui_gateway/server.py`, `apps/shared/src/gateway-types.ts`).
+- Assimilis additions kept across upgrades: `tools/assimilis_world_tool.py`, `skills/creative/assimilis-holo-lab/SKILL.md`, `ui-tui` Assimilis workspace chrome (`catalogStore.ts`, `usageSummary.ts`, `unnameFx.json`, `appLayout.tsx`, `useMainApp.ts`), OpenRouter API-key setup (`hermes_cli/auth.py`, `inventory.py`, `tui_gateway/methods_complete.py`), TUI completer tweak (`hermes_cli/cli_tui_mixin.py`), and subscription-included usage reporting (`tui_gateway/server.py`, `apps/shared/src/gateway-types.ts`).
 
 ## How Eden uses it
 - Eden's brain answers in Eden with the butler persona, reads the code, logs and Angel board, and plans work.

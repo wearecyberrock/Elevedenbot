@@ -38,7 +38,7 @@ def _post(payload: dict) -> str:
         return json.dumps({"error": f"Assimilis screen unreachable: {e}"})
     if not res.get("ok"):
         return json.dumps({"error": res.get("error") or "not displayed"})
-    return json.dumps({"ok": True, **{k: payload.get(k) for k in ("title", "media") if k in payload}})
+    return json.dumps({"ok": True, **{k: payload.get(k) for k in ("title", "media", "reaction", "text") if k in payload}})
 
 
 def hud_display(args: dict, **kwargs) -> str:
@@ -63,3 +63,23 @@ def hud_display(args: dict, **kwargs) -> str:
 
 def hud_dismiss(args: dict, **kwargs) -> str:
     return _post({"action": "dismiss"})
+
+
+def core_react(args: dict, **kwargs) -> str:
+    reaction = str(args.get("reaction") or "sphere").strip()[:24]
+    payload: dict = {"action": "core_react", "reaction": reaction}
+    if args.get("text") is not None:
+        payload["text"] = str(args.get("text"))[:16]
+    if args.get("angle") is not None:
+        try:
+            payload["angle"] = float(args["angle"])
+        except (TypeError, ValueError):
+            pass
+    if args.get("target"):
+        payload["target"] = str(args["target"])[:120]
+    if args.get("duration_ms") is not None:
+        try:
+            payload["duration_ms"] = max(0, min(60000, int(args["duration_ms"])))
+        except (TypeError, ValueError):
+            pass
+    return _post(payload)
