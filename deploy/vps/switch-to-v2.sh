@@ -103,7 +103,7 @@ if [ -x "$HERMES_BIN" ]; then
     rm -rf "/root/.hermes/plugins/$pname"
     cp -R "$pdir" "/root/.hermes/plugins/$pname"
   done
-  for plug in hud_display texting-style email-drafts remote-cua; do
+  for plug in hud_display texting-style email-drafts remote-cua slack-check slack-connect; do
     HERMES_HOME=/root/.hermes "$HERMES_BIN" plugins enable "$plug" >/dev/null 2>&1 || log "note: could not enable $plug"
   done
   for kv in "ASSIMILIS_HUD_URL=http://127.0.0.1:8790/api/public/hud/summon" "ASSIMILIS_HUD_TOKEN_FILE=/root/.local/state/assimilis-webui/hud_token"; do

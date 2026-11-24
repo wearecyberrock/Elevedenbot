@@ -16,10 +16,12 @@
   // gateway pages (HES, Wha Gwan) are at the site root in both.
   const AGENTS = [
     { id: 'hermes', label: 'Hermes', info: 'The engine: runs every agent', url: '../sessions', engine: true },
+    { id: 'hermes-ui', label: 'Hermes WebUI', info: 'Full Hermes v0.23.3 dashboard & native Plugins view (Remote Mac, Slack)', url: '../hermes-ui/', engine: true, tool: true },
     { id: 'hes', label: 'HES', info: 'Human Efficiency System', url: '/hes' },
     { id: 'wahgwan', label: 'Wha Gwan', info: 'Business WhatsApp and inbox', url: '/wahgwan' },
     { id: 'bothq', label: 'Bot HQ', info: 'A team of specialist bots', url: '../bothq', engine: true },
     { id: 'botkit', label: 'Bot Kit', info: 'Bot Mode chat, Email Drafts, Remote Mac & Slack plugins', url: '../botkit', engine: true, tool: true },
+    { id: 'holo-output', label: 'Holo Output', info: 'Iron Man 3D hologram stage: car parts CAD, live code, charts, video & audio', url: '../world?solo=output', engine: true, tool: true },
     { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true },
     { id: 'opendesign', label: 'Open Design', info: 'Design agent', url: '/design/', stage: 2 },
     { id: 'higgsfield', label: 'Higgsfield', info: 'Images and video', url: '../higgsfield', engine: true },

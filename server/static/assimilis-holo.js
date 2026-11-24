@@ -210,8 +210,25 @@
   function contentHtml(media, src, body) {
     const s = safeSrc(src);
     if (media === 'image') return s ? `<img class="holoContent" src="${esc(s)}" alt="">` : '';
+    if (media === 'audio') return s ? `<div class="holoText" style="display:grid;place-items:center;height:100%"><audio src="${esc(s)}" controls autoplay style="width:min(480px,92%)"></audio></div>` : '';
     if (media === 'video' && s && !/youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com/i.test(s)) return `<video class="holoContent" src="${esc(s)}" controls autoplay playsinline></video>`;
     if (media === 'video' || media === 'iframe') return s ? `<iframe class="holoContent" src="${esc(embedURL(s))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : '';
+    if (media === '3d') {
+      const key = String(body || '').trim();
+      if (key === 'car-parts' || key === 'arc-reactor') {
+        return `<div class="ho-shell" data-palette="cyan" data-fx="on" style="height:100%;min-height:0"><div class="ho-stage" style="height:100%"><div class="ho-grid-bg"></div><div class="ho-reticle tl"></div><div class="ho-reticle tr"></div><div class="ho-reticle bl"></div><div class="ho-reticle br"></div><canvas class="ho-canvas"></canvas><div class="ho-scan"></div><div class="ho-hud-stat">DRAG TO ORBIT · SCROLL TO ZOOM</div></div></div>`;
+      }
+      const doc = (window.AssimilisHoloOutput && window.AssimilisHoloOutput.buildSandboxDoc)
+        ? window.AssimilisHoloOutput.buildSandboxDoc(body, 'cyan')
+        : String(body || '');
+      return `<iframe class="holoContent" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>`;
+    }
+    if (media === 'html') {
+      const doc = (window.AssimilisHoloOutput && window.AssimilisHoloOutput.buildSandboxDoc)
+        ? window.AssimilisHoloOutput.buildSandboxDoc(body, 'cyan')
+        : String(body || '');
+      return `<iframe class="holoContent" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>`;
+    }
     if (media === 'chart') return chartSvg(body);
     if (media === 'code') return `<pre class="holoCode">${esc(body)}</pre>`;
     return `<div class="holoText">${markdown(body)}</div>`;
@@ -333,6 +350,9 @@
       <div class="holoChroma c1"></div><div class="holoChroma c2"></div>
       <div class="holoBoot"></div><span class="holoResize" title="Resize"></span>`;
     stage().appendChild(p);
+    if (media === '3d' && window.AssimilisHoloOutput && window.AssimilisHoloOutput.mountHudPanel) {
+      window.AssimilisHoloOutput.mountHudPanel(p, media, o.body);
+    }
     whoosh(true);
     bootTicker(p.querySelector('.holoBoot'));
     p.addEventListener('animationend', (e) => {

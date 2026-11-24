@@ -84,6 +84,24 @@
       "url": "/botkit"
     },
     {
+      "id": "hermes-ui",
+      "name": "Hermes WebUI",
+      "icon": "HU",
+      "desc": "Full Hermes v0.23.3 dashboard & native Plugins view (Remote CUA, Slack Check, Slack Connect)",
+      "status": "live",
+      "label": "owner · Hermes v0.23.3",
+      "url": "/hermes-ui/"
+    },
+    {
+      "id": "holo-output",
+      "name": "Holo Output",
+      "icon": "HO",
+      "desc": "Iron Man / JARVIS manipulable hologram stage · 3D car parts CAD, live code, charts, video & audio",
+      "status": "live",
+      "label": "owner · Canvas & Core",
+      "url": "/world?solo=output"
+    },
+    {
       "id": "opendesign",
       "name": "Assimilis Design",
       "icon": "AD",

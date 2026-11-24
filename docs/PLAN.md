@@ -144,6 +144,14 @@ pushed to `v2`, ticked here.
 - [x] Verified: all 5 bundled plugins (`hud_display`, `texting-style`, `email-drafts`, `remote-cua`, `slack-platform`)
       load live in Hermes v0.23.3 `PluginManager` with 0 errors; `server/tests/test_hermes_botkit.py` passes;
       `/botkit` and the clickable Core **Bot Kit** node verified live in headless Chromium.
+- [x] Added **Hermes WebUI** as a clickable object on Core (`assimilis-command.js`) and Canvas (`APP_SPECS['hermes-ui']`),
+      reverse-proxied at `/hermes-ui/*` behind Assimilis's one login (`server/api/hermes_webui_proxy.py`), with
+      `deploy/vps/build-hermes-web.sh` and bundled Bot Kit dashboard plugins (`remote-cua/dashboard`, `slack-check`,
+      `slack-connect`) so Hermes WebUI's native Plugins view works out of the box.
+- [x] Added **Holo Output** (`type: 'output'`, `server/static/assimilis-holo-output.js` + `.css`) as a manipulable
+      Iron Man / JARVIS hologram object on Canvas & Core (`../world?solo=output`), supporting live 3D Exploded-View
+      Car Parts & Arc Reactor animations, sandboxed HTML/JS/SVG/3D code (`sandbox="allow-scripts"`), holographic charts,
+      video, audio + circular spectrum visualizer, images, multi-slot storage, wire IN/OUT, and `hud_display` `3d`/`html`/`audio`.
 
 ## Later (one at a time, each polished first)
 Quantgent, Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional plugin, UWI Academic, Agent Reach.

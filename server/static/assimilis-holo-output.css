@@ -1,0 +1,554 @@
+/* ==========================================================================
+   Assimilis Holo Output Object — Iron Man / JARVIS Hologram Stage
+   Manipulable universal output container for 3D code, live HTML/JS/SVG,
+   holographic charts, video, audio + waveform, and images.
+   ========================================================================== */
+
+.ho-shell {
+  --ho-accent: #00e5ff;
+  --ho-accent-2: #38bdf8;
+  --ho-glow: rgba(0, 229, 255, 0.34);
+  --ho-dim: rgba(0, 229, 255, 0.16);
+  --ho-bg: #030914;
+  --ho-surface: rgba(7, 18, 34, 0.88);
+  --ho-text: #d8f4ff;
+  --ho-muted: #7ab2cc;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 360px;
+  background: var(--ho-bg);
+  color: var(--ho-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.ho-shell[data-palette="amber"] {
+  --ho-accent: #ffb300;
+  --ho-accent-2: #ff6b00;
+  --ho-glow: rgba(255, 179, 0, 0.35);
+  --ho-dim: rgba(255, 179, 0, 0.17);
+  --ho-bg: #0f0a03;
+  --ho-surface: rgba(28, 17, 4, 0.88);
+  --ho-text: #ffefc8;
+  --ho-muted: #cfa45c;
+}
+
+.ho-shell[data-palette="violet"] {
+  --ho-accent: #e879f9;
+  --ho-accent-2: #38bdf8;
+  --ho-glow: rgba(232, 121, 249, 0.34);
+  --ho-dim: rgba(232, 121, 249, 0.18);
+  --ho-bg: #0b0614;
+  --ho-surface: rgba(20, 10, 34, 0.88);
+  --ho-text: #f5e6ff;
+  --ho-muted: #b898d4;
+}
+
+.ho-shell[data-palette="emerald"] {
+  --ho-accent: #22c55e;
+  --ho-accent-2: #00e5ff;
+  --ho-glow: rgba(34, 197, 94, 0.32);
+  --ho-dim: rgba(34, 197, 94, 0.16);
+  --ho-bg: #04100b;
+  --ho-surface: rgba(8, 24, 17, 0.88);
+  --ho-text: #dcfce7;
+  --ho-muted: #7ec49b;
+}
+
+/* Graphite theme override: quiet, clean, zero glow */
+html[data-core-theme="graphite"] .ho-shell {
+  --ho-accent: #60a5fa;
+  --ho-accent-2: #93c5fd;
+  --ho-glow: rgba(96, 165, 250, 0.08);
+  --ho-dim: rgba(148, 163, 184, 0.22);
+  --ho-bg: #14171c;
+  --ho-surface: #1b2028;
+  --ho-text: #e2e8f0;
+  --ho-muted: #94a3b8;
+}
+
+html[data-core-theme="graphite"] .ho-scan,
+html[data-core-theme="graphite"] .ho-grid-bg {
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+/* Top bar */
+.ho-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--ho-surface);
+  border-bottom: 1px solid var(--ho-dim);
+  z-index: 4;
+}
+
+.ho-modes, .ho-views, .ho-palettes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--ho-dim);
+  border-radius: 6px;
+  padding: 2px;
+}
+
+.ho-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ho-muted);
+  font: 600 11px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.ho-btn:hover {
+  color: var(--ho-text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ho-btn.active {
+  color: var(--ho-text);
+  background: var(--ho-dim);
+  border-color: var(--ho-accent);
+  box-shadow: 0 0 10px var(--ho-glow);
+}
+
+.ho-btn.act {
+  border-color: var(--ho-dim);
+  color: var(--ho-text);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.ho-btn.act:hover {
+  border-color: var(--ho-accent);
+}
+
+.ho-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  padding: 0;
+  margin: 0 2px;
+  background: var(--dot-c, #00e5ff);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.ho-dot:hover {
+  transform: scale(1.15);
+}
+
+.ho-dot.active {
+  border-color: #fff;
+  box-shadow: 0 0 8px var(--dot-c, #00e5ff);
+  transform: scale(1.12);
+}
+
+.ho-spacer {
+  flex: 1;
+}
+
+/* Sub-toolbar (preset / media URL / 3D controls) */
+.ho-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: rgba(0, 0, 0, 0.36);
+  border-bottom: 1px solid var(--ho-dim);
+  font: 500 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--ho-muted);
+  z-index: 4;
+}
+
+.ho-subbar select,
+.ho-subbar input[type="text"],
+.ho-subbar input[type="url"] {
+  background: rgba(4, 12, 24, 0.85);
+  color: var(--ho-text);
+  border: 1px solid var(--ho-dim);
+  border-radius: 5px;
+  padding: 4px 7px;
+  font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  outline: none;
+}
+
+.ho-subbar input[type="text"],
+.ho-subbar input[type="url"] {
+  flex: 1;
+  min-width: 140px;
+}
+
+.ho-subbar select:focus,
+.ho-subbar input:focus {
+  border-color: var(--ho-accent);
+}
+
+.ho-slider-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ho-text);
+}
+
+.ho-slider-wrap input[type="range"] {
+  width: 96px;
+  accent-color: var(--ho-accent);
+  cursor: pointer;
+}
+
+/* Main workspace: Stage + optional Code editor */
+.ho-work {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+
+.ho-work[data-view="code"] .ho-stage {
+  display: none;
+}
+
+.ho-work[data-view="stage"] .ho-editor {
+  display: none;
+}
+
+.ho-work[data-view="split"] .ho-stage {
+  flex: 1.25;
+  border-right: 1px solid var(--ho-dim);
+}
+
+.ho-work[data-view="split"] .ho-editor {
+  flex: 0.95;
+}
+
+.ho-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 62%, var(--ho-glow) 0%, transparent 62%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.025) 0%, transparent 72%),
+    var(--ho-bg);
+}
+
+/* Holographic grid + scanlines */
+.ho-grid-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--ho-dim) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ho-dim) 1px, transparent 1px);
+  background-size: 32px 32px;
+  opacity: 0.24;
+  mask-image: radial-gradient(circle at 50% 55%, #000 35%, transparent 90%);
+  z-index: 1;
+}
+
+.ho-scan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 3px,
+    rgba(0, 0, 0, 0.16) 3px,
+    rgba(0, 0, 0, 0.16) 4px
+  );
+  opacity: 0.55;
+}
+
+.ho-scan::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22%;
+  top: -25%;
+  background: linear-gradient(to bottom, transparent, var(--ho-glow), transparent);
+  opacity: 0.35;
+  animation: hoSweep 5.5s linear infinite;
+}
+
+.ho-shell[data-fx="off"] .ho-scan,
+.ho-shell[data-fx="off"] .ho-grid-bg,
+.ho-shell[data-fx="off"] .ho-reticle {
+  display: none;
+}
+
+@keyframes hoSweep {
+  0% { transform: translateY(0%); }
+  100% { transform: translateY(580%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ho-scan::after {
+    animation: none !important;
+    display: none;
+  }
+}
+
+/* Iron Man corner reticles */
+.ho-reticle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  z-index: 4;
+  border-color: var(--ho-accent);
+  opacity: 0.78;
+}
+
+.ho-reticle.tl { top: 8px; left: 8px; border-top: 2px solid var(--ho-accent); border-left: 2px solid var(--ho-accent); }
+.ho-reticle.tr { top: 8px; right: 8px; border-top: 2px solid var(--ho-accent); border-right: 2px solid var(--ho-accent); }
+.ho-reticle.bl { bottom: 8px; left: 8px; border-bottom: 2px solid var(--ho-accent); border-left: 2px solid var(--ho-accent); }
+.ho-reticle.br { bottom: 8px; right: 8px; border-bottom: 2px solid var(--ho-accent); border-right: 2px solid var(--ho-accent); }
+
+.ho-hud-tag {
+  position: absolute;
+  top: 10px;
+  left: 32px;
+  z-index: 5;
+  pointer-events: none;
+  font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ho-accent);
+  text-shadow: 0 0 8px var(--ho-glow);
+}
+
+.ho-hud-stat {
+  position: absolute;
+  bottom: 10px;
+  right: 30px;
+  z-index: 5;
+  pointer-events: none;
+  font: 500 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: var(--ho-muted);
+}
+
+/* Stage inner media elements */
+.ho-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  position: relative;
+  z-index: 2;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ho-canvas:active {
+  cursor: grabbing;
+}
+
+.ho-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  position: relative;
+  z-index: 2;
+}
+
+.ho-media-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 18px;
+  position: relative;
+  z-index: 2;
+}
+
+.ho-video {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--ho-dim);
+  box-shadow: 0 0 24px var(--ho-glow);
+  background: #000;
+}
+
+.ho-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid var(--ho-dim);
+  box-shadow: 0 0 24px var(--ho-glow);
+  transition: filter 160ms ease;
+}
+
+.ho-shell[data-fx="on"] .ho-img.ho-img-holo {
+  filter: drop-shadow(0 0 12px var(--ho-accent)) saturate(1.25) contrast(1.08);
+}
+
+.ho-audio-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  position: relative;
+  z-index: 2;
+}
+
+.ho-audio-viz {
+  width: 100%;
+  flex: 1;
+  min-height: 140px;
+  display: block;
+}
+
+.ho-audio-el {
+  width: min(460px, 94%);
+  height: 36px;
+  filter: hue-rotate(155deg) saturate(1.4);
+}
+
+.ho-chart-svg {
+  width: 94%;
+  height: 90%;
+  z-index: 2;
+  position: relative;
+}
+
+.ho-chart-svg text {
+  fill: var(--ho-muted);
+  font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Code editor pane */
+.ho-editor {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: rgba(2, 7, 15, 0.96);
+  z-index: 4;
+}
+
+.ho-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--ho-dim);
+  font: 600 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--ho-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.ho-code {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  resize: none;
+  border: 0;
+  outline: none;
+  padding: 10px;
+  background: transparent;
+  color: #cbeeff;
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  tab-size: 2;
+}
+
+/* Bottom storage slots deck */
+.ho-slots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  background: var(--ho-surface);
+  border-top: 1px solid var(--ho-dim);
+  overflow-x: auto;
+  z-index: 4;
+}
+
+.ho-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ho-dim);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ho-muted);
+  font: 500 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ho-slot.active {
+  color: var(--ho-text);
+  border-color: var(--ho-accent);
+  background: var(--ho-dim);
+}
+
+.ho-slot-x {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ho-slot-x:hover {
+  opacity: 1;
+  color: #f87171;
+}
+
+.ho-empty {
+  text-align: center;
+  max-width: 340px;
+  padding: 18px;
+  color: var(--ho-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  z-index: 2;
+}
+
+.ho-empty strong {
+  color: var(--ho-accent);
+  display: block;
+  margin-bottom: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
