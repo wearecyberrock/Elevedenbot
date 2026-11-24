@@ -45,6 +45,7 @@ const PRECACHE_ASSETS = [
   'assimilis-command.js?v=0.50.49',
   'assimilis-holo.css?v=0.50.49',
   'assimilis-holo-studio.css?v=0.50.49',
+  'assimilis-holo-webgl.js?v=0.50.49',
   'assimilis-holo-studio.js?v=0.50.49',
   'assimilis-holo.js?v=0.50.49',
   'vendor/open-higgsfield/open-higgsfield.js?v=0.50.49',

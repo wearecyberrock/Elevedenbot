@@ -16,6 +16,7 @@
 
   const TAU = Math.PI * 2;
   const PARTICLE_COUNT = 1200;
+  const PARTICLE_MAX = 25000;
 
   const THEMES = {
     violet:   { name: 'violet',   bg: [5, 4, 10],    line: [144, 81, 225],  glow: [230, 20, 120],  hot: [255, 243, 251], flat: false },
@@ -32,7 +33,7 @@
   const REACTION_KINDS = [
     'sphere', 'question', 'exclaim', 'arrow', 'arrow-track', 'arrow-right', 'arrow-left', 'arrow-up', 'arrow-down',
     'check', 'thinking', 'wave', 'spark', 'text',
-    ...MODELS_3D, ...CHART_MODES, 'custom', 'image'
+    ...MODELS_3D, ...CHART_MODES, 'custom', 'image', 'mesh'
   ];
 
   const REACTION_ALIASES = {
@@ -65,11 +66,12 @@
     home: 'house', building: 'house',
     pine: 'tree', forest: 'tree',
     gem: 'diamond', crystal: 'diamond',
-    // Charts & custom/image aliases
+    // Charts & custom/image/mesh aliases
     line: 'line-chart', chart: 'line-chart', graph: 'line-chart', sparkline: 'line-chart', trend: 'line-chart',
     bars: 'bar-chart', bar: 'bar-chart', histogram: 'bar-chart',
-    wireframe: 'custom', shape: 'custom', mesh: 'custom', spec: 'custom',
-    photo: 'image', pic: 'image', picture: 'image', img: 'image', hologram: 'image'
+    wireframe: 'custom', shape: 'custom', spec: 'custom',
+    photo: 'image', pic: 'image', picture: 'image', img: 'image', hologram: 'image',
+    cad: 'mesh', model: 'mesh', obj: 'mesh', stl: 'mesh', glb: 'mesh', mesh: 'mesh'
   };
 
   const DEFAULT_CAMERA = {
@@ -93,13 +95,14 @@
     'line-chart': { yaw: 0.14, pitch: -0.08 },
     'bar-chart': { yaw: 0.44, pitch: -0.24 },
     custom: { yaw: 0.48, pitch: -0.22 },
-    image: { yaw: 0.16, pitch: -0.08 }
+    image: { yaw: 0.16, pitch: -0.08 },
+    mesh: { yaw: 0.54, pitch: -0.24 }
   };
 
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
   function is3DMode(mode) {
-    return MODELS_3D.includes(mode) || CHART_MODES.includes(mode) || mode === 'custom' || mode === 'image';
+    return MODELS_3D.includes(mode) || CHART_MODES.includes(mode) || mode === 'custom' || mode === 'image' || mode === 'mesh';
   }
 
   function cleanNumbers(raw) {
@@ -246,6 +249,7 @@
       }
     }
     if (!pts.length) return [[0, 0, 0, 0]];
+    let cx = 0, cy = 0, cz = 0, sc = 1;
     if (autoNormalize) {
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
       for (let i = 0; i < pts.length; i += 1) {
@@ -254,15 +258,24 @@
         if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
         if (p[2] < minZ) minZ = p[2]; if (p[2] > maxZ) maxZ = p[2];
       }
-      const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+      cx = (minX + maxX) * 0.5; cy = (minY + maxY) * 0.5; cz = (minZ + maxZ) * 0.5;
       const maxExtent = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 0.001);
-      const sc = 1.72 / maxExtent;
+      sc = 1.72 / maxExtent;
       for (let i = 0; i < pts.length; i += 1) {
         pts[i] = [(pts[i][0] - cx) * sc, (pts[i][1] - cy) * sc, (pts[i][2] - cz) * sc, pts[i][3]];
       }
     }
     const out = [];
     for (let i = 0; i < count; i += 1) out.push(pts[Math.floor((i / count) * pts.length) % pts.length]);
+    if (segs.length) {
+      const wire = new Float32Array(segs.length * 8);
+      for (let i = 0; i < segs.length; i += 1) {
+        const s = segs[i], o = i * 8;
+        wire[o]     = (s[0] - cx) * sc; wire[o + 1] = (s[1] - cy) * sc; wire[o + 2] = (s[2] - cz) * sc; wire[o + 3] = s[7] ? 1 : 0;
+        wire[o + 4] = (s[3] - cx) * sc; wire[o + 5] = (s[4] - cy) * sc; wire[o + 6] = (s[5] - cz) * sc; wire[o + 7] = s[7] ? 1 : 0;
+      }
+      out.wire = wire;
+    }
     return out;
   }
 
@@ -632,6 +645,19 @@
       }
     }
 
+    // Smooth 3x3 luminance map for sculpted 3D depth relief (avoids noisy Z-spikes on photos)
+    const smoothLum = new Float32Array(W * H);
+    for (let y = 1; y < H - 1; y += 1) {
+      for (let x = 1; x < W - 1; x += 1) {
+        const i = y * W + x;
+        smoothLum[i] = (
+          lum[i - W - 1] + 2 * lum[i - W] + lum[i - W + 1] +
+          2 * lum[i - 1] + 4 * lum[i]     + 2 * lum[i + 1] +
+          lum[i + W - 1] + 2 * lum[i + W] + lum[i + W + 1]
+        ) / 16;
+      }
+    }
+
     // Collect edge candidates & luminance-detail interior candidates
     const edgeThresh = Math.max(0.14, maxEdge * 0.16);
     for (let y = 1; y < H - 1; y += 1) {
@@ -642,9 +668,9 @@
         if (doBgMask && Math.hypot(rgbaData[o] - bgR, rgbaData[o + 1] - bgG, rgbaData[o + 2] - bgB) < 26) continue;
         const nx = ((x / (W - 1)) * 2 - 1) * 0.90;
         const ny = ((y / (H - 1)) * 2 - 1) * 0.90;
-        // 3D depth relief: brighter regions + center dome push gently forward in Z
+        // 3D depth relief: smoothed luminance + center dome push gently forward in Z
         const dome = Math.max(0, 1 - (nx * nx + ny * ny) * 0.55);
-        const nz = ((lum[i] - 0.45) * 0.65 + (dome - 0.5) * 0.35) * depthGain;
+        const nz = ((smoothLum[i] - 0.45) * 0.65 + (dome - 0.5) * 0.35) * depthGain;
         const rec = [nx, ny, nz, grad[i] > edgeThresh ? 1 : 0, rgbaData[o], rgbaData[o + 1], rgbaData[o + 2]];
         if (grad[i] >= edgeThresh) edges.push(rec);
         else if (lum[i] > 0.08 || !doBgMask) fills.push(rec);
@@ -669,9 +695,10 @@
   function sampleImageToHologram(imgEl, doc, count, opts) {
     try {
       const cv = doc.createElement('canvas');
-      const maxDim = 168;
-      const iw = imgEl.naturalWidth || imgEl.width || 168;
-      const ih = imgEl.naturalHeight || imgEl.height || 168;
+      // Adaptive grid resolution: 168px (standard) -> 248px (HD 8K) -> 340px (Ultra GPU 25K)
+      const maxDim = count >= 12000 ? 340 : (count >= 4000 ? 248 : 168);
+      const iw = imgEl.naturalWidth || imgEl.width || maxDim;
+      const ih = imgEl.naturalHeight || imgEl.height || maxDim;
       const aspect = iw / Math.max(1, ih);
       const W = aspect >= 1 ? maxDim : Math.max(32, Math.round(maxDim * aspect));
       const H = aspect >= 1 ? Math.max(32, Math.round(maxDim / aspect)) : maxDim;
@@ -680,10 +707,427 @@
       g.clearRect(0, 0, W, H);
       g.drawImage(imgEl, 0, 0, W, H);
       const data = g.getImageData(0, 0, W, H).data;
-      return { pts: sampleImagePixels(data, W, H, count, opts), aspect };
+      return { pts: sampleImagePixels(data, W, H, count, opts), aspect, gridW: W, gridH: H };
     } catch (_) {
       return null;
     }
+  }
+
+  // ---- Zero-Dependency 3D CAD Model Parsers (.OBJ, .STL, .GLB) & Mesh Sampler -------------------------------------
+  function normalizeMesh(triList, name) {
+    // triList: Float32Array of length triCount * 9 (ax,ay,az, bx,by,bz, cx,cy,cz) in Y-down canvas space
+    const nTris = Math.floor(triList.length / 9);
+    if (!nTris) return null;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < nTris * 9; i += 3) {
+      const x = triList[i], y = triList[i + 1], z = triList[i + 2];
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+    const sc = 1.72 / Math.max(maxX - minX, maxY - minY, maxZ - minZ, 1e-5);
+    const tris = new Float32Array(nTris * 9);
+    const norms = new Float32Array(nTris * 3);
+    const areas = new Float32Array(nTris);
+    const edgeMap = new Map();
+    const qKey = (x, y, z) => `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
+    const maxTrackTris = Math.min(nTris, 45000);
+
+    for (let t = 0; t < nTris; t += 1) {
+      const o = t * 9;
+      const ax = (triList[o]     - cx) * sc, ay = (triList[o + 1] - cy) * sc, az = (triList[o + 2] - cz) * sc;
+      const bx = (triList[o + 3] - cx) * sc, by = (triList[o + 4] - cy) * sc, bz = (triList[o + 5] - cz) * sc;
+      const cxp = (triList[o + 6] - cx) * sc, cyp = (triList[o + 7] - cy) * sc, czp = (triList[o + 8] - cz) * sc;
+      tris[o] = ax; tris[o + 1] = ay; tris[o + 2] = az;
+      tris[o + 3] = bx; tris[o + 4] = by; tris[o + 5] = bz;
+      tris[o + 6] = cxp; tris[o + 7] = cyp; tris[o + 8] = czp;
+      const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+      const e2x = cxp - ax, e2y = cyp - ay, e2z = czp - az;
+      const nx = e1y * e2z - e1z * e2y;
+      const ny = e1z * e2x - e1x * e2z;
+      const nz = e1x * e2y - e1y * e2x;
+      const nl = Math.hypot(nx, ny, nz) || 1e-6;
+      norms[t * 3] = nx / nl; norms[t * 3 + 1] = ny / nl; norms[t * 3 + 2] = nz / nl;
+      areas[t] = nl * 0.5;
+      if (t < maxTrackTris && edgeMap.size < 90000) {
+        const ka = qKey(ax, ay, az), kb = qKey(bx, by, bz), kc = qKey(cxp, cyp, czp);
+        const pairs = [[ka, kb, ax, ay, az, bx, by, bz], [kb, kc, bx, by, bz, cxp, cyp, czp], [kc, ka, cxp, cyp, czp, ax, ay, az]];
+        for (let p = 0; p < 3; p += 1) {
+          const e = pairs[p];
+          const key = e[0] < e[1] ? (e[0] + '|' + e[1]) : (e[1] + '|' + e[0]);
+          const prev = edgeMap.get(key);
+          if (!prev) {
+            edgeMap.set(key, { x0: e[2], y0: e[3], z0: e[4], x1: e[5], y1: e[6], z1: e[7], nx: norms[t * 3], ny: norms[t * 3 + 1], nz: norms[t * 3 + 2], count: 1, sharp: true });
+          } else {
+            const dot = prev.nx * norms[t * 3] + prev.ny * norms[t * 3 + 1] + prev.nz * norms[t * 3 + 2];
+            prev.count += 1;
+            prev.sharp = dot < 0.94; // ~20 deg dihedral crease angle
+          }
+        }
+      }
+    }
+
+    // Extract sharp CAD crease + boundary edges (fallback to all unique edges on low-poly meshes)
+    const sharpEdges = [];
+    const allEdges = [];
+    edgeMap.forEach((e) => {
+      allEdges.push(e);
+      if (e.count === 1 || e.sharp) sharpEdges.push(e);
+    });
+    const chosen = (sharpEdges.length >= Math.min(24, allEdges.length)) ? sharpEdges : allEdges;
+    const maxEdges = 14000;
+    const stride = chosen.length > maxEdges ? chosen.length / maxEdges : 1;
+    const edgeCount = Math.min(maxEdges, chosen.length);
+    const edges = new Float32Array(edgeCount * 8);
+    for (let i = 0; i < edgeCount; i += 1) {
+      const e = chosen[Math.floor(i * stride) % chosen.length];
+      const o = i * 8, acc = e.count === 1 ? 1 : (e.sharp ? 1 : 0);
+      edges[o] = e.x0; edges[o + 1] = e.y0; edges[o + 2] = e.z0; edges[o + 3] = acc;
+      edges[o + 4] = e.x1; edges[o + 5] = e.y1; edges[o + 6] = e.z1; edges[o + 7] = acc;
+    }
+
+    return { name: String(name || '3D Model'), triangles: tris, normals: norms, areas, edges, triCount: nTris, edgeCount };
+  }
+
+  function parseOBJ(text, name) {
+    const verts = [];
+    const tris = [];
+    const lines = String(text || '').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i].trim();
+      if (!line || line[0] === '#') continue;
+      if (line[0] === 'v' && (line[1] === ' ' || line[1] === '\t')) {
+        const parts = line.split(/\s+/);
+        if (parts.length >= 4) {
+          // Flip Y (OBJ is Y-up, canvas hologram is Y-down)
+          verts.push(parseFloat(parts[1]) || 0, -(parseFloat(parts[2]) || 0), parseFloat(parts[3]) || 0);
+        }
+      } else if (line[0] === 'f' && (line[1] === ' ' || line[1] === '\t')) {
+        const parts = line.split(/\s+/).slice(1);
+        const vCount = verts.length / 3;
+        const idx = [];
+        for (let k = 0; k < parts.length; k += 1) {
+          let vi = parseInt(parts[k].split('/')[0], 10);
+          if (!Number.isFinite(vi) || vi === 0) continue;
+          if (vi < 0) vi = vCount + vi; else vi -= 1;
+          if (vi >= 0 && vi < vCount) idx.push(vi);
+        }
+        for (let k = 1; k + 1 < idx.length; k += 1) {
+          const a = idx[0] * 3, b = idx[k] * 3, c = idx[k + 1] * 3;
+          tris.push(verts[a], verts[a + 1], verts[a + 2], verts[b], verts[b + 1], verts[b + 2], verts[c], verts[c + 1], verts[c + 2]);
+        }
+      }
+    }
+    return normalizeMesh(new Float32Array(tris), name || 'model.obj');
+  }
+
+  function parseSTL(buffer, name) {
+    const ab = buffer instanceof ArrayBuffer ? buffer : (buffer && buffer.buffer ? buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) : null);
+    if (!ab || ab.byteLength < 15) return null;
+    const dv = new DataView(ab);
+    let isBinary = false;
+    if (ab.byteLength >= 84) {
+      const nTri = dv.getUint32(80, true);
+      if (nTri > 0 && 84 + nTri * 50 === ab.byteLength) isBinary = true;
+    }
+    if (isBinary) {
+      const nTri = Math.min(dv.getUint32(80, true), 250000);
+      const tris = new Float32Array(nTri * 9);
+      for (let i = 0; i < nTri; i += 1) {
+        const off = 84 + i * 50 + 12; // skip 12-byte normal
+        const o = i * 9;
+        // STL is typically Z-up -> map (x, -z, y) so upright parts stand naturally
+        for (let v = 0; v < 3; v += 1) {
+          const vo = off + v * 12;
+          tris[o + v * 3]     = dv.getFloat32(vo, true);
+          tris[o + v * 3 + 1] = -dv.getFloat32(vo + 8, true);
+          tris[o + v * 3 + 2] = dv.getFloat32(vo + 4, true);
+        }
+      }
+      return normalizeMesh(tris, name || 'model.stl');
+    }
+    // ASCII STL
+    const text = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(new Uint8Array(ab)) : String.fromCharCode.apply(null, new Uint8Array(ab));
+    const tris = [];
+    const re = /vertex\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)/gi;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      tris.push(parseFloat(m[1]) || 0, -(parseFloat(m[3]) || 0), parseFloat(m[2]) || 0);
+    }
+    return normalizeMesh(new Float32Array(tris), name || 'model.stl');
+  }
+
+  function mat4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c += 1) {
+      for (let r = 0; r < 4; r += 1) {
+        out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function mat4FromNode(node) {
+    if (node && Array.isArray(node.matrix) && node.matrix.length === 16) return new Float32Array(node.matrix);
+    const t = (node && node.translation) || [0, 0, 0];
+    const q = (node && node.rotation) || [0, 0, 0, 1];
+    const s = (node && node.scale) || [1, 1, 1];
+    const x = q[0], y = q[1], z = q[2], w = q[3];
+    const x2 = x + x, y2 = y + y, z2 = z + z;
+    const xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+    return new Float32Array([
+      (1 - (yy + zz)) * s[0], (xy + wz) * s[0], (xz - wy) * s[0], 0,
+      (xy - wz) * s[1], (1 - (xx + zz)) * s[1], (yz + wx) * s[1], 0,
+      (xz + wy) * s[2], (yz - wx) * s[2], (1 - (xx + yy)) * s[2], 0,
+      t[0], t[1], t[2], 1
+    ]);
+  }
+
+  function parseGLB(buffer, name) {
+    const ab = buffer instanceof ArrayBuffer ? buffer : (buffer && buffer.buffer ? buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) : null);
+    if (!ab || ab.byteLength < 20) return null;
+    const dv = new DataView(ab);
+    if (dv.getUint32(0, true) !== 0x46546C67) return null; // 'glTF'
+    if (dv.getUint32(4, true) !== 2) return null;
+    let off = 12, jsonChunk = null, binStart = 0, binLen = 0;
+    while (off + 8 <= ab.byteLength) {
+      const cLen = dv.getUint32(off, true);
+      const cType = dv.getUint32(off + 4, true);
+      off += 8;
+      if (cType === 0x4E4F534A) { // JSON
+        const bytes = new Uint8Array(ab, off, Math.min(cLen, ab.byteLength - off));
+        const txt = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(bytes) : String.fromCharCode.apply(null, bytes);
+        try { jsonChunk = JSON.parse(txt); } catch (_) { return null; }
+      } else if (cType === 0x004E4942) { // BIN
+        binStart = off; binLen = Math.min(cLen, ab.byteLength - off);
+      }
+      off += cLen;
+    }
+    if (!jsonChunk || !Array.isArray(jsonChunk.meshes) || !binLen) return null;
+
+    const accessors = jsonChunk.accessors || [];
+    const views = jsonChunk.bufferViews || [];
+    const readPositions = (accIdx) => {
+      const acc = accessors[accIdx];
+      if (!acc || acc.componentType !== 5126 || acc.type !== 'VEC3') return null;
+      const bv = views[acc.bufferView];
+      if (!bv) return null;
+      const base = binStart + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      const stride = bv.byteStride || 12;
+      const out = new Float32Array(acc.count * 3);
+      for (let i = 0; i < acc.count; i += 1) {
+        const p = base + i * stride;
+        if (p + 12 > ab.byteLength) break;
+        out[i * 3] = dv.getFloat32(p, true);
+        out[i * 3 + 1] = dv.getFloat32(p + 4, true);
+        out[i * 3 + 2] = dv.getFloat32(p + 8, true);
+      }
+      return out;
+    };
+    const readIndices = (accIdx) => {
+      const acc = accessors[accIdx];
+      if (!acc) return null;
+      const bv = views[acc.bufferView];
+      if (!bv) return null;
+      const base = binStart + (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      const comp = acc.componentType;
+      const bpe = comp === 5121 ? 1 : (comp === 5123 ? 2 : (comp === 5125 ? 4 : 0));
+      if (!bpe) return null;
+      const stride = bv.byteStride || bpe;
+      const out = new Uint32Array(acc.count);
+      for (let i = 0; i < acc.count; i += 1) {
+        const p = base + i * stride;
+        if (p + bpe > ab.byteLength) break;
+        out[i] = bpe === 1 ? dv.getUint8(p) : (bpe === 2 ? dv.getUint16(p, true) : dv.getUint32(p, true));
+      }
+      return out;
+    };
+
+    const tris = [];
+    const pushMesh = (meshIdx, mat) => {
+      const mesh = jsonChunk.meshes[meshIdx];
+      if (!mesh || !Array.isArray(mesh.primitives)) return;
+      mesh.primitives.forEach((prim) => {
+        if (prim.mode != null && prim.mode !== 4) return; // TRIANGLES only
+        if (!prim.attributes || prim.attributes.POSITION == null) return;
+        const pos = readPositions(prim.attributes.POSITION);
+        if (!pos) return;
+        const idx = prim.indices != null ? readIndices(prim.indices) : null;
+        const xform = (vi) => {
+          const x = pos[vi * 3], y = pos[vi * 3 + 1], z = pos[vi * 3 + 2];
+          const tx = mat[0] * x + mat[4] * y + mat[8] * z + mat[12];
+          const ty = mat[1] * x + mat[5] * y + mat[9] * z + mat[13];
+          const tz = mat[2] * x + mat[6] * y + mat[10] * z + mat[14];
+          // Flip Y (glTF is Y-up, canvas hologram is Y-down)
+          tris.push(tx, -ty, tz);
+        };
+        if (idx) {
+          for (let i = 0; i + 2 < idx.length; i += 3) { xform(idx[i]); xform(idx[i + 1]); xform(idx[i + 2]); }
+        } else {
+          const vc = pos.length / 3;
+          for (let i = 0; i + 2 < vc; i += 3) { xform(i); xform(i + 1); xform(i + 2); }
+        }
+      });
+    };
+
+    const ident = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    const nodes = jsonChunk.nodes || [];
+    const walk = (ni, parentMat) => {
+      const node = nodes[ni];
+      if (!node) return;
+      const world = mat4Mul(parentMat, mat4FromNode(node));
+      if (node.mesh != null) pushMesh(node.mesh, world);
+      if (Array.isArray(node.children)) node.children.forEach((c) => walk(c, world));
+    };
+    const sceneIdx = jsonChunk.scene != null ? jsonChunk.scene : 0;
+    const scene = jsonChunk.scenes && jsonChunk.scenes[sceneIdx];
+    if (scene && Array.isArray(scene.nodes) && scene.nodes.length) {
+      scene.nodes.forEach((ni) => walk(ni, ident));
+    } else {
+      jsonChunk.meshes.forEach((_, mi) => pushMesh(mi, ident));
+    }
+    return normalizeMesh(new Float32Array(tris), name || 'model.glb');
+  }
+
+  function parseModelFile(name, data) {
+    const ext = String(name || '').toLowerCase().split('.').pop();
+    if (ext === 'obj') {
+      const text = typeof data === 'string' ? data : (typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(new Uint8Array(data)) : '');
+      return parseOBJ(text, name);
+    }
+    if (ext === 'stl') return parseSTL(data, name);
+    if (ext === 'glb') return parseGLB(data, name);
+    // Fallback sniffing
+    if (data instanceof ArrayBuffer && data.byteLength >= 4) {
+      const magic = new DataView(data).getUint32(0, true);
+      if (magic === 0x46546C67) return parseGLB(data, name);
+      return parseSTL(data, name);
+    }
+    if (typeof data === 'string') return parseOBJ(data, name);
+    return null;
+  }
+
+  function sampleMeshToHologram(mesh, count) {
+    if (!mesh || !mesh.triangles || !mesh.triCount) return buildBuiltinModel('cube', count);
+    const out = [];
+    const edgeCount = mesh.edgeCount || 0;
+    const edgePtsTarget = edgeCount ? Math.round(count * 0.44) : 0;
+    const surfPtsTarget = Math.max(0, count - edgePtsTarget);
+
+    // 1. Sample along sharp CAD crease / silhouette edges
+    if (edgePtsTarget > 0) {
+      const e = mesh.edges;
+      const lens = new Float32Array(edgeCount);
+      let totalLen = 0;
+      for (let i = 0; i < edgeCount; i += 1) {
+        const o = i * 8;
+        const l = Math.max(0.002, Math.hypot(e[o + 4] - e[o], e[o + 5] - e[o + 1], e[o + 6] - e[o + 2]));
+        lens[i] = l; totalLen += l;
+      }
+      totalLen = totalLen || 1;
+      for (let i = 0; i < edgeCount && out.length < edgePtsTarget; i += 1) {
+        const o = i * 8;
+        const n = Math.max(1, Math.round((lens[i] / totalLen) * edgePtsTarget));
+        for (let k = 0; k < n && out.length < edgePtsTarget; k += 1) {
+          const u = n === 1 ? 0.5 : k / (n - 1);
+          out.push([
+            e[o] + (e[o + 4] - e[o]) * u,
+            e[o + 1] + (e[o + 5] - e[o + 1]) * u,
+            e[o + 2] + (e[o + 6] - e[o + 2]) * u,
+            1
+          ]);
+        }
+      }
+    }
+
+    // 2. Area-weighted deterministic quasi-random surface sampling across triangles
+    if (surfPtsTarget > 0) {
+      const nT = mesh.triCount, areas = mesh.areas, tris = mesh.triangles, norms = mesh.normals;
+      const cdf = new Float32Array(nT);
+      let totalA = 0;
+      for (let i = 0; i < nT; i += 1) { totalA += Math.max(1e-6, areas[i]); cdf[i] = totalA; }
+      let seed = 1337;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      for (let k = 0; k < surfPtsTarget; k += 1) {
+        const target = ((k + 0.5) / surfPtsTarget) * totalA;
+        let lo = 0, hi = nT - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (cdf[mid] < target) lo = mid + 1; else hi = mid; }
+        let r1 = Math.sqrt(rnd()), r2 = rnd();
+        const wa = 1 - r1, wb = r1 * (1 - r2), wc = r1 * r2;
+        const o = lo * 9;
+        const x = wa * tris[o] + wb * tris[o + 3] + wc * tris[o + 6];
+        const y = wa * tris[o + 1] + wb * tris[o + 4] + wc * tris[o + 7];
+        const z = wa * tris[o + 2] + wb * tris[o + 5] + wc * tris[o + 8];
+        // Rim/top light accent for sculptural depth readability
+        const lit = norms ? (norms[lo * 3] * 0.35 - norms[lo * 3 + 1] * 0.72 + norms[lo * 3 + 2] * 0.60) : 0;
+        out.push([x, y, z, lit > 0.52 ? 1 : 0]);
+      }
+    }
+
+    while (out.length < count && out.length > 0) out.push(out[out.length % Math.max(1, out.length)]);
+    if (out.length > count) out.length = count;
+    out.wire = mesh.edges;
+    return out;
+  }
+
+  // ---- Crisp Canvas 2D Hybrid CAD Wireframe Renderer --------------------------------------------------------------
+  function drawWireframe(ctx, bl, wire, viewState, C, gearRoll) {
+    if (!wire || wire.length < 8) return;
+    const { yaw, pitch, cx, cy, scale, camF } = viewState;
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cr = gearRoll ? Math.cos(gearRoll) : 1, sr = gearRoll ? Math.sin(gearRoll) : 0;
+    const segCount = Math.floor(wire.length / 8);
+    // Cap 2D canvas wireframe strokes to keep CPU crisp (WebGL2 draws all 14,000+ edges effortlessly)
+    const step = segCount > 2400 ? Math.ceil(segCount / 2400) : 1;
+
+    ctx.save();
+    ctx.globalCompositeOperation = C.flat ? 'source-over' : 'lighter';
+    ctx.lineCap = 'round';
+
+    const pBase = typeof Path2D !== 'undefined' ? new Path2D() : null;
+    const pAcc = typeof Path2D !== 'undefined' ? new Path2D() : null;
+
+    for (let i = 0; i < segCount; i += step) {
+      const o = i * 8;
+      let ax = wire[o], ay = wire[o + 1], az = wire[o + 2];
+      let bx = wire[o + 4], by = wire[o + 5], bz = wire[o + 6];
+      if (gearRoll) {
+        const rax = ax * cr - ay * sr, ray = ax * sr + ay * cr; ax = rax; ay = ray;
+        const rbx = bx * cr - by * sr, rby = bx * sr + by * cr; bx = rbx; by = rby;
+      }
+      const ax1 = ax * cyw + az * syw, az1 = -ax * syw + az * cyw;
+      const ay2 = ay * cp - az1 * sp, az2 = ay * sp + az1 * cp;
+      const bx1 = bx * cyw + bz * syw, bz1 = -bx * syw + bz * cyw;
+      const by2 = by * cp - bz1 * sp, bz2 = by * sp + bz1 * cp;
+      const pa = camF / (camF + az2), pb = camF / (camF + bz2);
+      const sx0 = cx + ax1 * scale * pa, sy0 = cy + ay2 * scale * pa;
+      const sx1 = cx + bx1 * scale * pb, sy1 = cy + by2 * scale * pb;
+      if (pBase && pAcc) {
+        const tgt = wire[o + 3] > 0.5 ? pAcc : pBase;
+        tgt.moveTo(sx0, sy0); tgt.lineTo(sx1, sy1);
+      } else {
+        ctx.strokeStyle = rgba(wire[o + 3] > 0.5 ? C.glow : C.line, C.flat ? 0.34 : 0.24);
+        ctx.lineWidth = wire[o + 3] > 0.5 ? 1.05 : 0.75;
+        ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx1, sy1); ctx.stroke();
+      }
+    }
+    if (pBase && pAcc) {
+      ctx.strokeStyle = rgba(C.line, C.flat ? 0.36 : 0.22);
+      ctx.lineWidth = C.flat ? 0.85 : 0.8;
+      ctx.stroke(pBase);
+      ctx.strokeStyle = rgba(C.glow, C.flat ? 0.52 : 0.34);
+      ctx.lineWidth = C.flat ? 1.05 : 1.0;
+      ctx.stroke(pAcc);
+      if (bl && !C.flat) {
+        bl.strokeStyle = rgba(C.glow, 0.14);
+        bl.lineWidth = 2.0;
+        bl.stroke(pAcc);
+      }
+    }
+    ctx.restore();
   }
 
   // ---- 3D Projection & Inverse-Projection for Annotations ----------------------------------------------------------
@@ -890,7 +1334,7 @@
   // ---- Shared Murmuration + 3D Morph Swarm Engine ------------------------------------------------------------------
   function createSwarm(doc, opts) {
     opts = opts || {};
-    let N = Math.max(64, Math.min(3000, Number(opts.count || opts.particles) || PARTICLE_COUNT));
+    let N = Math.max(64, Math.min(PARTICLE_MAX, Number(opts.count || opts.particles) || PARTICLE_COUNT));
     const GRID = 8, CELLS = GRID * GRID * GRID;
     const golden = Math.PI * (3 - Math.sqrt(5));
 
@@ -902,7 +1346,7 @@
     const cellHead = new Int32Array(CELLS);
 
     function alloc(count) {
-      N = Math.max(64, Math.min(3000, Number(count) || PARTICLE_COUNT));
+      N = Math.max(64, Math.min(PARTICLE_MAX, Number(count) || PARTICLE_COUNT));
       px = new Float32Array(N); py = new Float32Array(N); pz = new Float32Array(N);
       vx = new Float32Array(N); vy = new Float32Array(N); vz = new Float32Array(N);
       hx = new Float32Array(N); hy = new Float32Array(N); hz = new Float32Array(N); hr = new Float32Array(N);
@@ -912,6 +1356,7 @@
       pTint = new Uint8Array(N); pScout = new Uint8Array(N); pAccent = new Uint8Array(N);
       pR = new Uint8Array(N); pG = new Uint8Array(N); pB = new Uint8Array(N); pHasColor = new Uint8Array(N);
       cellNext = new Int32Array(N);
+      const scoutMod = N > 6000 ? 64 : (N > 2600 ? 28 : 12);
 
       for (let i = 0; i < N; i += 1) {
         const f = (i + 0.5) / N, y = 1 - 2 * f, rr = Math.sqrt(Math.max(0, 1 - y * y)), a = golden * i;
@@ -924,7 +1369,7 @@
         pSize[i] = 0.66 + ((i * 3571) % 100) / 120;
         pPhase[i] = ((i * 104729) % 6283) / 1000;
         pTint[i] = i % 7 === 0 ? 0 : (i % 3 === 0 ? 2 : 1);
-        pScout[i] = i % 12 === 0 ? 1 : 0; // ~8% orbiting scouts
+        pScout[i] = (i % scoutMod === 0) ? 1 : 0;
       }
     }
     alloc(N);
@@ -975,6 +1420,12 @@
       explicit: null,
       annotations: [],
       autoSpin: opts.autoSpin !== false,
+      wireframe: opts.wireframe !== false,
+      wire: null,
+      wireVersion: 0,
+      mesh: null,
+      meshMeta: null,
+      gearRoll: 0,
       yaw: 0.52, pitch: -0.22,
       targetYaw: 0.52, targetPitch: -0.22,
       aimAngle: -0.45,
@@ -990,10 +1441,13 @@
     function assignModelPts(pts, sortPolar) {
       const ids = [];
       for (let i = 0; i < N; i += 1) if (!pScout[i]) ids.push(i);
-      if (sortPolar) {
+      // Skip polar sort above 4K particles for instantaneous high-density switching
+      if (sortPolar && ids.length <= 4000) {
         ids.sort((a, b) => Math.atan2(py[a], px[a]) - Math.atan2(py[b], px[b]));
         pts = pts.slice().sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
       }
+      st.wire = (pts && pts.wire) ? pts.wire : null;
+      st.wireVersion += 1;
       pHasColor.fill(0);
       for (let k = 0; k < ids.length; k += 1) {
         const idx = ids[k], pt = pts[k % pts.length];
@@ -1013,6 +1467,8 @@
       for (let i = 0; i < N; i += 1) if (!pScout[i]) glyphCount += 1;
       pHasColor.fill(0);
       pAccent.fill(0);
+      st.wire = null;
+      st.wireVersion += 1;
 
       if (mode === 'sphere') {
         for (let i = 0; i < N; i += 1) {
@@ -1031,6 +1487,14 @@
       }
       if (mode === 'custom') {
         assignModelPts(buildCustomSpec(payload && payload.spec, glyphCount), true);
+        return;
+      }
+      if (mode === 'mesh') {
+        if (st.mesh) {
+          assignModelPts(sampleMeshToHologram(st.mesh, glyphCount), false);
+          return;
+        }
+        assignModelPts(buildBuiltinModel('gear', glyphCount), true);
         return;
       }
       if (mode === 'image') {
@@ -1216,8 +1680,19 @@
       }
     }
 
+    function setMesh(mesh, label) {
+      if (!mesh || !mesh.triCount) return false;
+      st.mesh = mesh;
+      st.meshMeta = { name: String(label || mesh.name || '3D Model'), triCount: mesh.triCount, edgeCount: mesh.edgeCount || 0 };
+      st.activeKey = '';
+      st.explicit = { mode: 'mesh', ms: 0, until: 0 };
+      applyDesired('mesh', st.explicit, false);
+      st.activeUntil = Math.max(st.activeUntil, Date.now() + 3200);
+      return true;
+    }
+
     function setCount(newCount) {
-      const clamped = Math.max(200, Math.min(2600, Math.round(Number(newCount) || PARTICLE_COUNT)));
+      const clamped = Math.max(200, Math.min(PARTICLE_MAX, Math.round(Number(newCount) || PARTICLE_COUNT)));
       if (clamped === N) return N;
       const curPayload = st.explicit || { mode: st.activeMode };
       alloc(clamped);
@@ -1296,6 +1771,7 @@
         const cyw = Math.cos(st.yaw), syw = Math.sin(st.yaw);
         const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
         const gearRoll = (mode === 'gear' && !still) ? t * 0.65 : 0;
+        st.gearRoll = gearRoll;
         const cr = Math.cos(gearRoll), sr = Math.sin(gearRoll);
         for (let i = 0; i < N; i += 1) {
           if (pScout[i]) continue;
@@ -1304,50 +1780,53 @@
           const x1 = x0 * cyw + z0 * syw, z1 = -x0 * syw + z0 * cyw;
           tx[i] = x1; ty[i] = y0 * cp - z1 * sp; tz[i] = y0 * sp + z1 * cp;
         }
-      } else if (mode === 'arrow' || mode === 'arrow-track' || mode === 'arrow-right' || mode === 'arrow-left' || mode === 'arrow-up' || mode === 'arrow-down') {
-        let tgtAng = desired.angle;
-        if (targetNode) tgtAng = Math.atan2(targetNode[1] - v.cy, targetNode[0] - v.cx);
-        else if (mode === 'arrow-track') tgtAng = st.mouseIn ? Math.atan2(st.pmy, st.pmx) : (Math.sin(t * 0.75) * 1.1 - 0.35);
-        else if (tgtAng == null) tgtAng = 0;
-        let da = tgtAng - st.aimAngle;
-        while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
-        st.aimAngle += still ? da : da * Math.min(1, dt * 8);
-        const ca = Math.cos(st.aimAngle), sa = Math.sin(st.aimAngle);
-        const nudge = (mode === 'arrow-right' && !still) ? Math.sin(t * 4.2) * 0.05 : 0;
-        for (let i = 0; i < N; i += 1) {
-          if (pScout[i]) continue;
-          tx[i] = mx[i] * ca - my[i] * sa + ca * nudge; ty[i] = mx[i] * sa + my[i] * ca + sa * nudge; tz[i] = mz[i];
-        }
-      } else if (mode === 'thinking') {
-        for (let i = 0; i < N; i += 1) {
-          if (pScout[i]) continue;
-          const dot = mz[i];
-          tx[i] = mx[i]; ty[i] = my[i] + (still ? 0 : Math.sin(t * 4.2 - dot * 1.15) * 0.16); tz[i] = still ? 0 : Math.cos(t * 2.1 + dot) * 0.08;
-        }
-      } else if (mode === 'wave') {
-        const lvl = (coreState && coreState.level) || 0;
-        const boost = 0.72 + Math.min(1.1, lvl * 1.4);
-        for (let i = 0; i < N; i += 1) {
-          if (pScout[i]) continue;
-          const u = mx[i], strand = mz[i], env = Math.cos(u * 1.48);
-          const amp = (0.24 + 0.08 * strand) * boost * Math.max(0.08, env * env);
-          const freq = 4.6 + strand * 1.3, spd = still ? 0 : (3.6 + strand * 0.9);
-          tx[i] = u;
-          ty[i] = Math.sin(u * freq - t * spd + strand * 1.9) * amp + Math.sin(u * 9.5 + t * 2.2) * 0.035 * env;
-          tz[i] = Math.cos(u * freq - t * spd + strand * 1.9) * 0.15 * env;
-        }
-      } else if (mode === 'question') {
-        const tilt = still ? 0 : Math.sin(t * 2.1) * 0.09, bob = still ? 0 : Math.sin(t * 2.8) * 0.035;
-        const ca = Math.cos(tilt), sa = Math.sin(tilt);
-        for (let i = 0; i < N; i += 1) {
-          if (pScout[i]) continue;
-          tx[i] = mx[i] * ca - my[i] * sa; ty[i] = mx[i] * sa + my[i] * ca + bob; tz[i] = mz[i];
-        }
-      } else if (mode === 'exclaim') {
-        const sc = still ? 1 : (1 + 0.045 * Math.sin(t * 7.5));
-        for (let i = 0; i < N; i += 1) {
-          if (pScout[i]) continue;
-          tx[i] = mx[i] * sc; ty[i] = my[i] * sc; tz[i] = mz[i];
+      } else {
+        st.gearRoll = 0;
+        if (mode === 'arrow' || mode === 'arrow-track' || mode === 'arrow-right' || mode === 'arrow-left' || mode === 'arrow-up' || mode === 'arrow-down') {
+          let tgtAng = desired.angle;
+          if (targetNode) tgtAng = Math.atan2(targetNode[1] - v.cy, targetNode[0] - v.cx);
+          else if (mode === 'arrow-track') tgtAng = st.mouseIn ? Math.atan2(st.pmy, st.pmx) : (Math.sin(t * 0.75) * 1.1 - 0.35);
+          else if (tgtAng == null) tgtAng = 0;
+          let da = tgtAng - st.aimAngle;
+          while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+          st.aimAngle += still ? da : da * Math.min(1, dt * 8);
+          const ca = Math.cos(st.aimAngle), sa = Math.sin(st.aimAngle);
+          const nudge = (mode === 'arrow-right' && !still) ? Math.sin(t * 4.2) * 0.05 : 0;
+          for (let i = 0; i < N; i += 1) {
+            if (pScout[i]) continue;
+            tx[i] = mx[i] * ca - my[i] * sa + ca * nudge; ty[i] = mx[i] * sa + my[i] * ca + sa * nudge; tz[i] = mz[i];
+          }
+        } else if (mode === 'thinking') {
+          for (let i = 0; i < N; i += 1) {
+            if (pScout[i]) continue;
+            const dot = mz[i];
+            tx[i] = mx[i]; ty[i] = my[i] + (still ? 0 : Math.sin(t * 4.2 - dot * 1.15) * 0.16); tz[i] = still ? 0 : Math.cos(t * 2.1 + dot) * 0.08;
+          }
+        } else if (mode === 'wave') {
+          const lvl = (coreState && coreState.level) || 0;
+          const boost = 0.72 + Math.min(1.1, lvl * 1.4);
+          for (let i = 0; i < N; i += 1) {
+            if (pScout[i]) continue;
+            const u = mx[i], strand = mz[i], env = Math.cos(u * 1.48);
+            const amp = (0.24 + 0.08 * strand) * boost * Math.max(0.08, env * env);
+            const freq = 4.6 + strand * 1.3, spd = still ? 0 : (3.6 + strand * 0.9);
+            tx[i] = u;
+            ty[i] = Math.sin(u * freq - t * spd + strand * 1.9) * amp + Math.sin(u * 9.5 + t * 2.2) * 0.035 * env;
+            tz[i] = Math.cos(u * freq - t * spd + strand * 1.9) * 0.15 * env;
+          }
+        } else if (mode === 'question') {
+          const tilt = still ? 0 : Math.sin(t * 2.1) * 0.09, bob = still ? 0 : Math.sin(t * 2.8) * 0.035;
+          const ca = Math.cos(tilt), sa = Math.sin(tilt);
+          for (let i = 0; i < N; i += 1) {
+            if (pScout[i]) continue;
+            tx[i] = mx[i] * ca - my[i] * sa; ty[i] = mx[i] * sa + my[i] * ca + bob; tz[i] = mz[i];
+          }
+        } else if (mode === 'exclaim') {
+          const sc = still ? 1 : (1 + 0.045 * Math.sin(t * 7.5));
+          for (let i = 0; i < N; i += 1) {
+            if (pScout[i]) continue;
+            tx[i] = mx[i] * sc; ty[i] = my[i] * sc; tz[i] = mz[i];
+          }
         }
       }
 
@@ -1359,14 +1838,17 @@
           vx[i] = vy[i] = vz[i] = 0;
         }
       } else {
-        // 3D spatial hash for O(N) murmuration flocking
-        cellHead.fill(-1);
-        for (let i = 0; i < N; i += 1) {
-          const gcx = Math.max(0, Math.min(GRID - 1, ((px[i] + 1.6) * 0.3125 * GRID) | 0));
-          const gcy = Math.max(0, Math.min(GRID - 1, ((py[i] + 1.6) * 0.3125 * GRID) | 0));
-          const gcz = Math.max(0, Math.min(GRID - 1, ((pz[i] + 1.6) * 0.3125 * GRID) | 0));
-          const c = (gcz * GRID + gcy) * GRID + gcx;
-          cellNext[i] = cellHead[c]; cellHead[c] = i;
+        const useBoids = N <= 2600;
+        if (useBoids) {
+          // 3D spatial hash for O(N) murmuration flocking
+          cellHead.fill(-1);
+          for (let i = 0; i < N; i += 1) {
+            const gcx = Math.max(0, Math.min(GRID - 1, ((px[i] + 1.6) * 0.3125 * GRID) | 0));
+            const gcy = Math.max(0, Math.min(GRID - 1, ((py[i] + 1.6) * 0.3125 * GRID) | 0));
+            const gcz = Math.max(0, Math.min(GRID - 1, ((pz[i] + 1.6) * 0.3125 * GRID) | 0));
+            const c = (gcz * GRID + gcy) * GRID + gcx;
+            cellNext[i] = cellHead[c]; cellHead[c] = i;
+          }
         }
         const mvSpd = Math.hypot(st.pmvx, st.pmvy);
         const hoverRad = isSphere ? 0.72 : 0.44, hoverRad2 = hoverRad * hoverRad;
@@ -1376,58 +1858,63 @@
         const cohesGain = isSphere ? 0.65 : 0.04;
         const sepGain = isSphere ? 1.65 : 0.14;
         const capCnt = isSphere ? 12 : 8;
+        const drag = isSphere ? Math.exp(-2.35 * dt) : Math.exp(-8.2 * dt);
+        const maxSpd = isSphere ? 2.55 : 4.8, maxSpd2 = maxSpd * maxSpd;
+        const f1 = 1.9, sp = t * 0.65;
+        const spg3D = is3D ? 36.0 : 24.0;
 
         for (let i = 0; i < N; i += 1) {
           const x = px[i], y = py[i], z = pz[i];
           let ax = 0, ay = 0, az = 0;
-          const gcx = Math.max(0, Math.min(GRID - 1, ((x + 1.6) * 0.3125 * GRID) | 0));
-          const gcy = Math.max(0, Math.min(GRID - 1, ((y + 1.6) * 0.3125 * GRID) | 0));
-          const gcz = Math.max(0, Math.min(GRID - 1, ((z + 1.6) * 0.3125 * GRID) | 0));
-          let sVx = 0, sVy = 0, sVz = 0, sX = 0, sY = 0, sZ = 0, sepX = 0, sepY = 0, sepZ = 0, cnt = 0;
-          for (let dz = -1; dz <= 1 && cnt < capCnt; dz += 1) {
-            const nz = gcz + dz; if (nz < 0 || nz >= GRID) continue;
-            for (let dy = -1; dy <= 1 && cnt < capCnt; dy += 1) {
-              const ny = gcy + dy; if (ny < 0 || ny >= GRID) continue;
-              for (let dx = -1; dx <= 1 && cnt < capCnt; dx += 1) {
-                const nx = gcx + dx; if (nx < 0 || nx >= GRID) continue;
-                let j = cellHead[(nz * GRID + ny) * GRID + nx];
-                while (j !== -1 && cnt < capCnt) {
-                  if (j !== i) {
-                    const rx = px[j] - x, ry = py[j] - y, rz = pz[j] - z;
-                    const d2 = rx * rx + ry * ry + rz * rz;
-                    if (d2 < neighR2 && d2 > 1e-6) {
-                      sVx += vx[j]; sVy += vy[j]; sVz += vz[j];
-                      sX += px[j]; sY += py[j]; sZ += pz[j];
-                      cnt += 1;
-                      if (d2 < sepR2) {
-                        const inv = 1 / Math.sqrt(d2), push = (1 - Math.sqrt(d2 / sepR2)) * inv;
-                        sepX -= rx * push; sepY -= ry * push; sepZ -= rz * push;
+          if (useBoids) {
+            const gcx = Math.max(0, Math.min(GRID - 1, ((x + 1.6) * 0.3125 * GRID) | 0));
+            const gcy = Math.max(0, Math.min(GRID - 1, ((y + 1.6) * 0.3125 * GRID) | 0));
+            const gcz = Math.max(0, Math.min(GRID - 1, ((z + 1.6) * 0.3125 * GRID) | 0));
+            let sVx = 0, sVy = 0, sVz = 0, sX = 0, sY = 0, sZ = 0, sepX = 0, sepY = 0, sepZ = 0, cnt = 0;
+            for (let dz = -1; dz <= 1 && cnt < capCnt; dz += 1) {
+              const nz = gcz + dz; if (nz < 0 || nz >= GRID) continue;
+              for (let dy = -1; dy <= 1 && cnt < capCnt; dy += 1) {
+                const ny = gcy + dy; if (ny < 0 || ny >= GRID) continue;
+                for (let dx = -1; dx <= 1 && cnt < capCnt; dx += 1) {
+                  const nx = gcx + dx; if (nx < 0 || nx >= GRID) continue;
+                  let j = cellHead[(nz * GRID + ny) * GRID + nx];
+                  while (j !== -1 && cnt < capCnt) {
+                    if (j !== i) {
+                      const rx = px[j] - x, ry = py[j] - y, rz = pz[j] - z;
+                      const d2 = rx * rx + ry * ry + rz * rz;
+                      if (d2 < neighR2 && d2 > 1e-6) {
+                        sVx += vx[j]; sVy += vy[j]; sVz += vz[j];
+                        sX += px[j]; sY += py[j]; sZ += pz[j];
+                        cnt += 1;
+                        if (d2 < sepR2) {
+                          const inv = 1 / Math.sqrt(d2), push = (1 - Math.sqrt(d2 / sepR2)) * inv;
+                          sepX -= rx * push; sepY -= ry * push; sepZ -= rz * push;
+                        }
                       }
                     }
+                    j = cellNext[j];
                   }
-                  j = cellNext[j];
                 }
               }
             }
+            if (cnt > 0) {
+              const ic = 1 / cnt;
+              ax += (sVx * ic - vx[i]) * alignGain + (sX * ic - x) * cohesGain;
+              ay += (sVy * ic - vy[i]) * alignGain + (sY * ic - y) * cohesGain;
+              az += (sVz * ic - vz[i]) * alignGain + (sZ * ic - z) * cohesGain;
+            }
+            ax += sepX * sepGain; ay += sepY * sepGain; az += sepZ * sepGain;
           }
-          if (cnt > 0) {
-            const ic = 1 / cnt;
-            ax += (sVx * ic - vx[i]) * alignGain + (sX * ic - x) * cohesGain;
-            ay += (sVy * ic - vy[i]) * alignGain + (sY * ic - y) * cohesGain;
-            az += (sVz * ic - vz[i]) * alignGain + (sZ * ic - z) * cohesGain;
-          }
-          ax += sepX * sepGain; ay += sepY * sepGain; az += sepZ * sepGain;
 
           if (isSphere || pScout[i]) {
             const targetR = isSphere ? hr[i] * (1 + 0.04 * Math.sin(t * 1.4 + pPhase[i])) : (1.10 + 0.1 * Math.sin(t * 1.1 + pPhase[i]));
             const r = Math.hypot(x, y, z) || 0.001, err = (targetR - r) / r, spg = isSphere ? 4.4 : 2.9;
-            const f1 = 1.9, sp = t * 0.65, flowW = isSphere ? 1.25 : 0.85;
+            const flowW = isSphere ? (useBoids ? 1.25 : 1.75) : 0.85;
             ax += x * err * spg + (Math.sin(y * f1 + sp) * Math.cos(z * f1 - sp * 0.7) - z * 0.52) * flowW;
             ay += y * err * spg + (Math.sin(z * f1 - sp * 0.8) * Math.cos(x * f1 + sp * 0.6) + Math.sin(t * 0.5 + x * 2) * 0.22) * flowW;
             az += z * err * spg + (Math.sin(x * f1 + sp * 0.9) * Math.cos(y * f1 - sp * 0.5) + x * 0.52) * flowW;
           } else {
-            const spg = is3D ? 26.0 : 22.0;
-            ax += (tx[i] - x) * spg; ay += (ty[i] - y) * spg; az += (tz[i] - z) * spg;
+            ax += (tx[i] - x) * spg3D; ay += (ty[i] - y) * spg3D; az += (tz[i] - z) * spg3D;
           }
 
           if (st.mouseIn && !st.dragging) {
@@ -1452,15 +1939,20 @@
             }
           }
 
-          const drag = isSphere ? Math.exp(-2.35 * dt) : Math.exp(-7.2 * dt);
           let nvx = (vx[i] + ax * dt) * drag, nvy = (vy[i] + ay * dt) * drag, nvz = (vz[i] + az * dt) * drag;
-          const maxSpd = isSphere ? 2.55 : 4.0, spd2 = nvx * nvx + nvy * nvy + nvz * nvz;
-          if (spd2 > maxSpd * maxSpd) { const s = maxSpd / Math.sqrt(spd2); nvx *= s; nvy *= s; nvz *= s; }
+          const spd2 = nvx * nvx + nvy * nvy + nvz * nvz;
+          if (spd2 > maxSpd2) { const s = maxSpd / Math.sqrt(spd2); nvx *= s; nvy *= s; nvz *= s; }
           vx[i] = nvx; vy[i] = nvy; vz[i] = nvz;
           px[i] = x + nvx * dt; py[i] = y + nvy * dt; pz[i] = z + nvz * dt;
         }
         st.pmvx *= Math.exp(-9 * dt); st.pmvy *= Math.exp(-9 * dt);
       }
+
+      const camF = 3.1;
+      const isGlyph = !isSphere;
+      const useTrueColor = mode === 'image' && st.imageOpts.colorMode === 'true';
+      const showWire = !!(st.wireframe && is3D && st.wire && st.wire.length >= 8 && (drawOpts.wireframe !== false));
+      st.lastView = { yaw: is3D ? st.yaw : 0, pitch: is3D ? st.pitch : 0, cx: v.cx, cy: v.cy, scale: ballR, camF };
 
       // Optional faint Ghost Blueprint image underlay when in image hologram mode
       if (mode === 'image' && st.imageEl && (st.imageOpts.ghostOpacity || 0) > 0.01) {
@@ -1481,61 +1973,71 @@
         ctx.globalCompositeOperation = C.flat ? 'source-over' : 'lighter';
       }
 
-      // Render particles
-      const camF = 3.1;
-      const isGlyph = !isSphere;
-      const modeScale = isText ? 0.62 : (mode === 'image' ? 0.68 : (is3D ? 0.72 : (isGlyph ? 0.78 : 0.72)));
-      const szUnit = Math.max(0.82, Math.min(2.05, ballR / 52)) * modeScale;
-      const spriteFn = drawOpts.sprite || (coreState && coreState.sprite);
-      const spHot = spriteFn ? spriteFn(C.hot, true) : null;
-      const spGlow = spriteFn ? spriteFn(C.glow) : null;
-      const spLine = spriteFn ? spriteFn(C.line) : null;
-      const useTrueColor = mode === 'image' && st.imageOpts.colorMode === 'true';
-
-      for (let i = 0; i < N; i += 1) {
-        const z = pz[i], persp = camF / (camF + z);
-        const sx = v.cx + px[i] * ballR * persp, sy = v.cy + py[i] * ballR * persp;
-        const depth = Math.max(0, Math.min(1, 0.58 - z * 0.44));
-        const scoutDim = (isGlyph && pScout[i]) ? 0.34 : 1.0;
-        const v2d = Math.hypot(vx[i], vy[i]);
-        const baseSz = szUnit * pSize[i] * persp * (0.58 + 0.56 * depth);
-        const isAcc = isGlyph && pAccent[i];
-        const tint = pTint[i];
-        let col = (isAcc || depth > 0.82 || tint === 0) ? C.hot : (tint === 1 ? C.glow : C.line);
-        if (useTrueColor && pHasColor[i]) col = [pR[i], pG[i], pB[i]];
-        const alpha = (0.28 + 0.68 * depth) * scoutDim;
-
-        if (v2d > 0.38 && !still) {
-          const streakLen = Math.min(13, v2d * Math.max(2.4, ballR * 0.048) * persp);
-          const ux = vx[i] / v2d, uy = vy[i] / v2d;
-          ctx.strokeStyle = rgba(col, (alpha * 0.74).toFixed(3));
-          ctx.lineWidth = Math.max(0.8, baseSz * 0.66);
-          ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - ux * streakLen, sy - uy * streakLen); ctx.stroke();
+      if (typeof drawOpts.externalRenderer === 'function') {
+        // WebGL2 GPU renders wireframe + up to 25,000 particles in hardware; 2D canvas draws overlays & annotations
+        drawOpts.externalRenderer({
+          count: N, px, py, pz, vx, vy, pSize, pTint, pAccent, pScout, pHasColor, pR, pG, pB,
+          wire: showWire ? st.wire : null, wireVersion: st.wireVersion,
+          mode, is3D, isGlyph, isText, useTrueColor, still,
+          gearRoll: st.gearRoll, view: st.lastView
+        }, C, v, ballR);
+      } else {
+        // Canvas 2D Hybrid CAD Wireframe + Particle Renderer
+        if (showWire) {
+          drawWireframe(ctx, bl, st.wire, st.lastView, C, st.gearRoll);
         }
-        if (C.flat || useTrueColor || !spHot) {
-          ctx.fillStyle = rgba(col, alpha.toFixed(3));
-          const rad = Math.max(0.85, baseSz * (useTrueColor ? 0.92 : 0.72));
-          ctx.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
-          if (bl && useTrueColor && !C.flat && (i & 3) === 0 && (depth > 0.5 || isAcc)) {
-            bl.fillStyle = rgba(col, (alpha * 0.16).toFixed(3));
-            bl.fillRect(sx - rad * 1.5, sy - rad * 1.5, rad * 3, rad * 3);
+        const modeScale = isText ? 0.62 : (mode === 'image' ? 0.68 : (is3D ? 0.72 : (isGlyph ? 0.78 : 0.72)));
+        const densScale = N > 12000 ? 0.58 : (N > 4000 ? 0.72 : 1.0);
+        const szUnit = Math.max(0.72, Math.min(2.05, ballR / 52)) * modeScale * densScale;
+        const spriteFn = drawOpts.sprite || (coreState && coreState.sprite);
+        const spHot = spriteFn ? spriteFn(C.hot, true) : null;
+        const spGlow = spriteFn ? spriteFn(C.glow) : null;
+        const spLine = spriteFn ? spriteFn(C.line) : null;
+
+        for (let i = 0; i < N; i += 1) {
+          const z = pz[i], persp = camF / (camF + z);
+          const sx = v.cx + px[i] * ballR * persp, sy = v.cy + py[i] * ballR * persp;
+          const depth = Math.max(0, Math.min(1, 0.58 - z * 0.44));
+          const scoutDim = (isGlyph && pScout[i]) ? 0.34 : 1.0;
+          const v2d = Math.hypot(vx[i], vy[i]);
+          const baseSz = szUnit * pSize[i] * persp * (0.58 + 0.56 * depth);
+          const isAcc = isGlyph && pAccent[i];
+          const tint = pTint[i];
+          let col = (isAcc || depth > 0.82 || tint === 0) ? C.hot : (tint === 1 ? C.glow : C.line);
+          if (useTrueColor && pHasColor[i]) col = [pR[i], pG[i], pB[i]];
+          const alpha = (0.28 + 0.68 * depth) * scoutDim;
+
+          if (v2d > 0.38 && !still && N <= 4000) {
+            const streakLen = Math.min(13, v2d * Math.max(2.4, ballR * 0.048) * persp);
+            const ux = vx[i] / v2d, uy = vy[i] / v2d;
+            ctx.strokeStyle = rgba(col, (alpha * 0.74).toFixed(3));
+            ctx.lineWidth = Math.max(0.8, baseSz * 0.66);
+            ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - ux * streakLen, sy - uy * streakLen); ctx.stroke();
           }
-        } else {
-          const sp = (isAcc || depth > 0.82 || tint === 0) ? spHot : (tint === 1 ? spGlow : spLine);
-          const drawSz = baseSz * (isText || mode === 'image' ? 2.45 : (is3D ? 2.75 : 3.0));
-          ctx.globalAlpha = alpha;
-          ctx.drawImage(sp, sx - drawSz * 0.5, sy - drawSz * 0.5, drawSz, drawSz);
-          if (bl && (i & 1) === 0 && (depth > 0.56 || isAcc || v2d > 0.9)) {
-            bl.fillStyle = rgba(isAcc ? C.hot : (tint === 2 ? C.line : C.glow), (alpha * (isText ? 0.13 : 0.19)).toFixed(3));
-            const bs = baseSz * (isText ? 1.35 : 1.65);
-            bl.fillRect(sx - bs * 0.5, sy - bs * 0.5, bs, bs);
+          if (C.flat || useTrueColor || !spHot || N > 4000) {
+            ctx.fillStyle = rgba(col, alpha.toFixed(3));
+            const rad = Math.max(0.75, baseSz * (useTrueColor ? 0.92 : 0.72));
+            ctx.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
+            if (bl && useTrueColor && !C.flat && (i & 3) === 0 && (depth > 0.5 || isAcc)) {
+              bl.fillStyle = rgba(col, (alpha * 0.16).toFixed(3));
+              bl.fillRect(sx - rad * 1.5, sy - rad * 1.5, rad * 3, rad * 3);
+            }
+          } else {
+            const sp = (isAcc || depth > 0.82 || tint === 0) ? spHot : (tint === 1 ? spGlow : spLine);
+            const drawSz = baseSz * (isText || mode === 'image' ? 2.45 : (is3D ? 2.75 : 3.0));
+            ctx.globalAlpha = alpha;
+            ctx.drawImage(sp, sx - drawSz * 0.5, sy - drawSz * 0.5, drawSz, drawSz);
+            if (bl && (i & 1) === 0 && (depth > 0.56 || isAcc || v2d > 0.9)) {
+              bl.fillStyle = rgba(isAcc ? C.hot : (tint === 2 ? C.line : C.glow), (alpha * (isText ? 0.13 : 0.19)).toFixed(3));
+              const bs = baseSz * (isText ? 1.35 : 1.65);
+              bl.fillRect(sx - bs * 0.5, sy - bs * 0.5, bs, bs);
+            }
           }
         }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
-      st.lastView = { yaw: is3D ? st.yaw : 0, pitch: is3D ? st.pitch : 0, cx: v.cx, cy: v.cy, scale: ballR, camF };
       const anns = drawOpts.annotations != null ? drawOpts.annotations : st.annotations;
       st.lastHits = drawAnnotations(ctx, anns, st.lastView, C, drawOpts.selectedAnnId || null);
     }
@@ -1547,6 +2049,10 @@
       setImageElement,
       loadImageSrc,
       resampleImage,
+      setMesh,
+      meshMeta() { return st.meshMeta; },
+      setWireframe(on) { st.wireframe = !!on; },
+      wireframe() { return st.wireframe; },
       setAnnotations(list) { st.annotations = Array.isArray(list) ? list.map((a, i) => cleanAnnotation(a, i)).filter(Boolean) : []; },
       annotations() { return st.annotations; },
       setPointer,
@@ -1582,11 +2088,12 @@
   }
 
   const AssimilisHoloEngine = {
-    PARTICLE_COUNT, THEMES, MODELS_3D, CHART_MODES, REACTION_KINDS, REACTION_ALIASES, DEFAULT_CAMERA,
+    PARTICLE_COUNT, PARTICLE_MAX, THEMES, MODELS_3D, CHART_MODES, REACTION_KINDS, REACTION_ALIASES, DEFAULT_CAMERA,
     is3DMode, normalizeReaction, cleanAnnotation, cleanNumbers,
     createEdgeBuilder, sampleBuilder, buildCustomSpec, buildBuiltinModel, buildChartModel,
     sampleImagePixels, sampleImageToHologram,
-    project3D, unprojectToModel, drawAnnotations,
+    normalizeMesh, parseOBJ, parseSTL, parseGLB, parseModelFile, sampleMeshToHologram,
+    drawWireframe, project3D, unprojectToModel, drawAnnotations,
     createSwarm
   };
 

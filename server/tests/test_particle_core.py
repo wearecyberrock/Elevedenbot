@@ -201,3 +201,109 @@ def test_assimilis_holo_lab_skill_meets_hermes_authoring_standards():
     for heading in ("## When to Use", "## Prerequisites", "## How to Run", "## Quick Reference", "## Procedure", "## Pitfalls", "## Verification"):
         assert heading in text, f"Missing required Hermes skill heading: {heading}"
     assert "`hud_display`" in text and "`core_react`" in text
+
+
+def test_holo_engine_3d_cad_parsers_and_webgl_wiring():
+    engine_path = STATIC_DIR / "assimilis-holo-engine.js"
+    webgl_path = STATIC_DIR / "assimilis-holo-webgl.js"
+    assert webgl_path.exists()
+    assert "assimilis-holo-webgl.js" in (STATIC_DIR / "notes.html").read_text(encoding="utf-8")
+    assert "assimilis-holo-webgl.js" in (STATIC_DIR / "service_worker.js").read_text(encoding="utf-8")
+    assert "assimilis-holo-webgl.js" in (STATIC_DIR / "sw.js").read_text(encoding="utf-8")
+
+    js = f"""
+    const E = require({json.dumps(str(engine_path))});
+
+    // 1. High-density cap & built-in CAD wireframe output
+    if (E.PARTICLE_MAX !== 25000) throw new Error('expected PARTICLE_MAX=25000');
+    const car = E.buildBuiltinModel('car', 8000);
+    if (car.length !== 8000) throw new Error('car count mismatch');
+    if (!(car.wire instanceof Float32Array) || car.wire.length < 64) throw new Error('car missing CAD wireframe buffer');
+
+    // 2. OBJ parser (quad + triangle cube faces, negative indices)
+    const objTxt = [
+      'v -1 -1 -1', 'v 1 -1 -1', 'v 1 1 -1', 'v -1 1 -1',
+      'v -1 -1  1', 'v 1 -1  1', 'v 1 1  1', 'v -1 1  1',
+      'f 1 2 3 4', 'f 5 6 7 8', 'f 1 2 6 5', 'f 2 3 7 6', 'f 3 4 8 7', 'f 4 1 5 8'
+    ].join('\\n');
+    const objMesh = E.parseModelFile('cube.obj', objTxt);
+    if (!objMesh || objMesh.triCount !== 12 || objMesh.edgeCount < 12) {{
+      throw new Error('OBJ parse failed: ' + JSON.stringify(objMesh && {{t:objMesh.triCount, e:objMesh.edgeCount}}));
+    }}
+    const objPts = E.sampleMeshToHologram(objMesh, 25000);
+    if (objPts.length !== 25000 || !(objPts.wire instanceof Float32Array)) throw new Error('OBJ sampling failed');
+
+    // 3. Binary STL parser (2 triangles)
+    const stlBuf = new ArrayBuffer(84 + 2 * 50);
+    const sdv = new DataView(stlBuf);
+    sdv.setUint32(80, 2, true);
+    const writeTri = (idx, verts) => {{
+      const base = 84 + idx * 50 + 12;
+      verts.forEach((v, k) => {{
+        sdv.setFloat32(base + k * 12, v[0], true);
+        sdv.setFloat32(base + k * 12 + 4, v[1], true);
+        sdv.setFloat32(base + k * 12 + 8, v[2], true);
+      }});
+    }};
+    writeTri(0, [[0,0,0], [2,0,0], [1,2,1]]);
+    writeTri(1, [[0,0,0], [1,2,1], [0,2,0]]);
+    const stlMesh = E.parseModelFile('part.stl', stlBuf);
+    if (!stlMesh || stlMesh.triCount !== 2 || stlMesh.edgeCount < 4) throw new Error('Binary STL parse failed');
+
+    // 4. ASCII STL parser
+    const asciiStl = 'solid t\\nfacet normal 0 0 1\\nouter loop\\nvertex 0 0 0\\nvertex 1 0 0\\nvertex 0 1 1\\nendloop\\nendfacet\\nendsolid t';
+    const astlMesh = E.parseModelFile('ascii.stl', Buffer.from(asciiStl).buffer);
+    if (!astlMesh || astlMesh.triCount !== 1) throw new Error('ASCII STL parse failed');
+
+    // 5. Real GLB (glTF 2.0 binary) parser with node translation + indexed triangles
+    const posArr = new Float32Array([0,0,0, 1,0,0, 0,1,0, 0,0,1]);
+    const idxArr = new Uint16Array([0,1,2, 0,2,3, 0,3,1, 1,3,2]);
+    const binBytes = new Uint8Array(posArr.byteLength + idxArr.byteLength);
+    binBytes.set(new Uint8Array(posArr.buffer), 0);
+    binBytes.set(new Uint8Array(idxArr.buffer), posArr.byteLength);
+    const binPad = (4 - (binBytes.byteLength % 4)) % 4;
+    const gltf = {{
+      asset: {{ version: '2.0' }},
+      scene: 0,
+      scenes: [{{ nodes: [0] }}],
+      nodes: [{{ mesh: 0, translation: [0, 0.5, 0] }}],
+      meshes: [{{ primitives: [{{ attributes: {{ POSITION: 0 }}, indices: 1 }}] }}],
+      buffers: [{{ byteLength: binBytes.byteLength }}],
+      bufferViews: [
+        {{ buffer: 0, byteOffset: 0, byteLength: posArr.byteLength }},
+        {{ buffer: 0, byteOffset: posArr.byteLength, byteLength: idxArr.byteLength }}
+      ],
+      accessors: [
+        {{ bufferView: 0, componentType: 5126, count: 4, type: 'VEC3' }},
+        {{ bufferView: 1, componentType: 5123, count: 12, type: 'SCALAR' }}
+      ]
+    }};
+    const jsonBytes = Buffer.from(JSON.stringify(gltf), 'utf8');
+    const jsonPad = (4 - (jsonBytes.byteLength % 4)) % 4;
+    const totalLen = 12 + 8 + jsonBytes.byteLength + jsonPad + 8 + binBytes.byteLength + binPad;
+    const glb = new ArrayBuffer(totalLen);
+    const gdv = new DataView(glb);
+    const gu8 = new Uint8Array(glb);
+    gdv.setUint32(0, 0x46546C67, true);
+    gdv.setUint32(4, 2, true);
+    gdv.setUint32(8, totalLen, true);
+    gdv.setUint32(12, jsonBytes.byteLength + jsonPad, true);
+    gdv.setUint32(16, 0x4E4F534A, true);
+    gu8.set(jsonBytes, 20);
+    for (let k = 0; k < jsonPad; k += 1) gu8[20 + jsonBytes.byteLength + k] = 0x20;
+    const binChunkOff = 20 + jsonBytes.byteLength + jsonPad;
+    gdv.setUint32(binChunkOff, binBytes.byteLength + binPad, true);
+    gdv.setUint32(binChunkOff + 4, 0x004E4942, true);
+    gu8.set(binBytes, binChunkOff + 8);
+    const glbMesh = E.parseModelFile('tetra.glb', glb);
+    if (!glbMesh || glbMesh.triCount !== 4 || glbMesh.edgeCount !== 6) {{
+      throw new Error('GLB parse failed: ' + JSON.stringify(glbMesh && {{t:glbMesh.triCount, e:glbMesh.edgeCount}}));
+    }}
+
+    console.log(JSON.stringify({{ ok: true, objTris: objMesh.triCount, stlTris: stlMesh.triCount, glbTris: glbMesh.triCount, glbEdges: glbMesh.edgeCount }}));
+    """
+    proc = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True)
+    data = json.loads(proc.stdout.strip())
+    assert data["ok"] is True
+    assert data["glbTris"] == 4 and data["glbEdges"] == 6
+

@@ -83,6 +83,7 @@ const SHELL_ASSETS = [
   './static/assimilis-command.js?v=0.50.49',
   './static/assimilis-holo.css?v=0.50.49',
   './static/assimilis-holo-studio.css?v=0.50.49',
+  './static/assimilis-holo-webgl.js?v=0.50.49',
   './static/assimilis-holo-studio.js?v=0.50.49',
   './static/assimilis-holo.js?v=0.50.49',
   './static/vendor/open-higgsfield/open-higgsfield.js?v=0.50.49',

@@ -18,6 +18,7 @@
 
   const TAU = Math.PI * 2;
   const activeHandles = new Map();
+  const meshCache = new Map();
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -50,9 +51,11 @@
       spec: (extra && extra.spec) || null,
       imageUrl: (extra && extra.imageUrl) || '',
       imageOpts: Object.assign({ depth: 0.45, edgeWeight: 0.64, bgCutout: true, colorMode: 'holo', ghostOpacity: 0.16 }, (extra && extra.imageOpts) || {}),
+      meshMeta: (extra && extra.meshMeta) || null,
       annotations: (extra && Array.isArray(extra.annotations)) ? extra.annotations : STARTER_CAR_ANNOTATIONS.map((a) => Object.assign({}, a)),
       theme: (extra && extra.theme) || (typeof document !== 'undefined' && document.documentElement.dataset.coreTheme) || 'violet',
-      particles: (extra && Number(extra.particles)) || 1200,
+      particles: (extra && Number(extra.particles)) || 2400,
+      wireframe: extra && extra.wireframe === false ? false : true,
       autoSpin: extra && extra.autoSpin === false ? false : true,
       showRings: extra && extra.showRings === false ? false : true,
       tool: 'orbit',
@@ -61,7 +64,7 @@
       selectedAnnId: null,
       drawer: (extra && extra.drawer) || 'chat', // chat | spec | closed
       chat: (extra && Array.isArray(extra.chat)) ? extra.chat : [
-        { role: 'ai', text: 'Holo Studio online. Ask me to invent any 3D shape, plot numbers, add text/number/line/shape labels, or drop an image to project it as a 3D hologram.' }
+        { role: 'ai', text: 'Holo Studio online (WebGL2 GPU up to 25K pts + CAD Wireframe). Ask me to invent any 3D shape, plot numbers, add labels, or drop an image or .OBJ/.STL/.GLB 3D file.' }
       ],
       busy: false,
       activeSlot: 0,
@@ -140,7 +143,7 @@
       ['pyramid', '3D Pyramid'], ['atom', '3D Atom'], ['robot', '3D Robot'], ['sword', '3D Sword'],
       ['house', '3D House'], ['tree', '3D Tree'], ['diamond', '3D Diamond'], ['heart', '3D Heart'],
       ['torus', '3D Torus'], ['line-chart', 'Line Chart'], ['bar-chart', '3D Bar Chart'],
-      ['image', 'Image Hologram'], ['custom', 'AI Custom 3D'], ['sphere', 'Murmuration Orb'],
+      ['image', 'Image Hologram'], ['mesh', '3D CAD Mesh'], ['custom', 'AI Custom 3D'], ['sphere', 'Murmuration Orb'],
       ['question', '? Reaction'], ['exclaim', '! Reaction'], ['arrow-track', '➤ Pointer'], ['check', '✓ Check'], ['text', 'Particle Text']
     ];
 
@@ -176,7 +179,13 @@
       <div class="hs-bar-sub" data-stop-pan="1">
         <span style="opacity:.75">Particle Word:</span>
         <input class="hs-input" maxlength="16" style="flex:1;min-width:100px" value="${esc(obj.text || 'READY')}" oninput="AssimilisHoloStudio.setParticleText('${idJs}',this.value)">
-      </div>` : ''));
+      </div>` : (mode === 'mesh' && obj.meshMeta ? `
+      <div class="hs-bar-sub" data-stop-pan="1">
+        <strong style="color:var(--hs-c1)">${esc(obj.meshMeta.name)}</strong>
+        <span style="opacity:.75">${esc(obj.meshMeta.triCount)} tris · ${esc(obj.meshMeta.edgeCount)} CAD edges</span>
+        <span style="flex:1"></span>
+        <label class="hs-btn">Replace 3D File<input type="file" accept=".obj,.stl,.glb" style="display:none" onchange="AssimilisHoloStudio.uploadModel('${idJs}',this)"></label>
+      </div>` : '')));
 
     const chatHtml = (obj.chat || []).map((m) =>
       `<div class="hs-msg ${m.role === 'user' ? 'user' : 'ai'}">${esc(m.text)}</div>`
@@ -187,6 +196,12 @@
         ${esc(s.name || ('Slot ' + (idx + 1)))}
         ${(obj.slots.length > 1) ? `<span class="hs-slot-x" title="Delete slot" onclick="event.stopPropagation();AssimilisHoloStudio.deleteSlot('${idJs}',${idx})">×</span>` : ''}
       </span>`).join('');
+
+    const pOpts = [[1200, '1.2K pts'], [2400, '2.4K pts'], [8000, '8K HD'], [25000, '25K GPU']];
+    const curPts = obj.particles || 2400;
+    const statusLabel = (mode === 'mesh' && obj.meshMeta)
+      ? `${obj.meshMeta.name.toUpperCase().slice(0, 18)} · ${obj.meshMeta.triCount} TRIS`
+      : `${mode.toUpperCase()} · ${(obj.annotations || []).length} LABELS`;
 
     return `
       <div class="hs-root" id="hs-root-${id}" data-hs-theme="${esc(theme)}" data-stop-pan="1">
@@ -205,12 +220,17 @@
           </select>` : ''}
           <span class="hs-sep"></span>
           <label class="hs-btn" title="Insert an image to convert into a 3D particle hologram (also drag-drop or Ctrl+V paste)">
-            Img→Holo
+            Img
             <input type="file" accept="image/*" style="display:none" onchange="AssimilisHoloStudio.uploadImage('${idJs}',this)">
           </label>
-          <select class="hs-select" title="Particle count" onchange="AssimilisHoloStudio.setParticles('${idJs}',Number(this.value))">
-            ${[1200, 1800, 2400].map((c) => `<option value="${c}"${(obj.particles || 1200) === c ? ' selected' : ''}>${c} pts</option>`).join('')}
+          <label class="hs-btn" title="Import a real 3D CAD model (.obj, .stl, or .glb) — also drag-drop onto stage">
+            3D File
+            <input type="file" accept=".obj,.stl,.glb" style="display:none" onchange="AssimilisHoloStudio.uploadModel('${idJs}',this)">
+          </label>
+          <select class="hs-select" title="Particle density (8K & 25K run on WebGL2 GPU)" onchange="AssimilisHoloStudio.setParticles('${idJs}',Number(this.value))">
+            ${pOpts.map(([c, lbl]) => `<option value="${c}"${curPts === c ? ' selected' : ''}>${lbl}</option>`).join('')}
           </select>
+          <button type="button" class="hs-btn${obj.wireframe !== false ? ' on' : ''}" onclick="AssimilisHoloStudio.toggleField('${idJs}','wireframe')" title="Toggle crisp hybrid CAD wireframe underlay">Wire</button>
           <button type="button" class="hs-btn${obj.autoSpin !== false ? ' on' : ''}" onclick="AssimilisHoloStudio.toggleField('${idJs}','autoSpin')" title="Toggle 3D auto-spin">Spin</button>
           <button type="button" class="hs-btn${obj.showRings !== false ? ' on' : ''}" onclick="AssimilisHoloStudio.toggleField('${idJs}','showRings')" title="Toggle Core rings">Rings</button>
           <button type="button" class="hs-btn" onclick="AssimilisHoloStudio.projectToCore('${idJs}')" title="Project this hologram + labels into the main Assimilis Core center">→ Core</button>
@@ -228,9 +248,9 @@
         <div class="hs-main">
           <div class="hs-stage" id="hs-stage-${id}" data-tool="${esc(tool)}" tabindex="0">
             <canvas class="hs-canvas" id="hs-cv-${id}"></canvas>
-            <div class="hs-hud-pill" id="hs-stat-${id}" style="top:8px;left:8px">${esc(mode.toUpperCase())} · ${(obj.annotations || []).length} LABELS</div>
-            <div class="hs-hud-pill" id="hs-fps-${id}" style="top:8px;right:8px">${obj.particles || 1200} PTS</div>
-            <div class="hs-drop-mask">Drop image to project into 3D Hologram</div>
+            <div class="hs-hud-pill" id="hs-stat-${id}" style="top:8px;left:8px">${esc(statusLabel)}</div>
+            <div class="hs-hud-pill" id="hs-fps-${id}" style="top:8px;right:8px">${curPts >= 1000 ? (curPts / 1000).toFixed(curPts % 1000 ? 1 : 0) + 'K' : curPts} PTS</div>
+            <div class="hs-drop-mask">Drop Image or 3D Model (.OBJ / .STL / .GLB)</div>
             ${annInspector}
           </div>
           <aside class="hs-drawer${drawer === 'closed' ? ' hidden' : ''}">
@@ -295,12 +315,29 @@
       return sp;
     }
 
-    const swarm = E.createSwarm(document, { count: obj.particles || 1200, autoSpin: obj.autoSpin !== false });
+    // Optional WebGL2 GPU renderer for silky 8K–25K particle holograms + full CAD wireframes
+    const glCv = document.createElement('canvas');
+    const glRenderer = (window.AssimilisHoloWebGL && typeof window.AssimilisHoloWebGL.createRenderer === 'function')
+      ? window.AssimilisHoloWebGL.createRenderer(glCv)
+      : null;
+
+    const swarm = E.createSwarm(document, {
+      count: obj.particles || 2400,
+      autoSpin: obj.autoSpin !== false,
+      wireframe: obj.wireframe !== false
+    });
 
     function syncSwarmFromObj(keepCam) {
       const live = getObj(obj.id) || obj;
       swarm.setAutoSpin(live.autoSpin !== false);
+      swarm.setWireframe(live.wireframe !== false);
       if (live.particles && live.particles !== swarm.count) swarm.setCount(live.particles);
+      const cachedMesh = meshCache.get(live.id);
+      if (live.mode === 'mesh' && cachedMesh) {
+        swarm.setMesh(cachedMesh, (live.meshMeta && live.meshMeta.name) || cachedMesh.name);
+        swarm.setAnnotations(live.annotations || []);
+        return;
+      }
       swarm.react({
         reaction: live.mode || 'car',
         text: live.text || 'READY',
@@ -326,6 +363,7 @@
         w = nw; h = nh; dpr = ndpr;
         cv.width = Math.round(w * dpr);
         cv.height = Math.round(h * dpr);
+        if (glRenderer && glRenderer.isReady()) glRenderer.resize(w, h, dpr);
         bloomA.width = bloomB.width = Math.max(1, Math.ceil(w / 4));
         bloomA.height = bloomB.height = Math.max(1, Math.ceil(h / 4));
       }
@@ -458,13 +496,15 @@
       swarm.setPointer(0, 0, 0, 0, 0, false);
     };
 
-    // Drag & Drop + Clipboard Paste for Image-to-Hologram!
+    // Drag & Drop + Clipboard Paste for Image-to-Hologram & 3D CAD Models (.obj/.stl/.glb)!
     const onDragOver = (e) => { e.preventDefault(); e.stopPropagation(); stage.classList.add('dragover'); };
     const onDragLeave = () => stage.classList.remove('dragover');
     const onDrop = (e) => {
       e.preventDefault(); e.stopPropagation(); stage.classList.remove('dragover');
       const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (f && /^image\//i.test(f.type)) loadImageFile(obj.id, f);
+      if (!f) return;
+      if (/\.(?:obj|stl|glb)$/i.test(f.name || '')) loadModelFile(obj.id, f);
+      else if (/^image\//i.test(f.type)) loadImageFile(obj.id, f);
     };
     const onPaste = (e) => {
       const items = e.clipboardData && e.clipboardData.items;
@@ -514,6 +554,7 @@
       resize();
       const cx = w * 0.5, cy = h * 0.5, ballR = Math.min(w, h) * 0.34;
       const still = reduced();
+      const useGpu = !!(glRenderer && glRenderer.isReady());
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
@@ -531,7 +572,7 @@
       ctx.stroke();
 
       let bl = null;
-      if (!C.flat) {
+      if (!C.flat && !useGpu) {
         bl = bCtxA;
         bl.setTransform(1, 0, 0, 1, 0, 0);
         bl.globalCompositeOperation = 'source-over';
@@ -571,9 +612,35 @@
       }
 
       const annsToDraw = draftAnn ? (live.annotations || []).concat([draftAnn]) : (live.annotations || []);
+      const gpuPass = useGpu ? (buf, C2, v2, r2) => {
+        glRenderer.resize(w, h, dpr);
+        if (glRenderer.render(buf, C2, v2, r2)) {
+          ctx.save();
+          ctx.globalCompositeOperation = (C2.flat || buf.useTrueColor) ? 'source-over' : 'lighter';
+          ctx.globalAlpha = 1;
+          ctx.drawImage(glCv, 0, 0, w, h);
+          if (!C2.flat && !buf.useTrueColor && hasFilter) {
+            // Subtle GPU-to-2D bloom halo pass over particles
+            bCtxB.setTransform(1, 0, 0, 1, 0, 0);
+            bCtxB.globalCompositeOperation = 'source-over';
+            bCtxB.globalAlpha = 1;
+            bCtxB.clearRect(0, 0, bloomB.width, bloomB.height);
+            bCtxB.filter = 'blur(2.2px)';
+            bCtxB.drawImage(glCv, 0, 0, bloomB.width, bloomB.height);
+            bCtxB.filter = 'none';
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 0.52;
+            ctx.drawImage(bloomB, 0, 0, w, h);
+          }
+          ctx.restore();
+        }
+      } : null;
+
       swarm.stepAndDraw(ctx, bl, { cx, cy, R: ballR / 0.168 }, C, t, still, null, 1, {
         ballR,
         sprite: getSprite,
+        wireframe: live.wireframe !== false,
+        externalRenderer: gpuPass,
         annotations: annsToDraw,
         selectedAnnId: live.selectedAnnId || null
       });
@@ -593,7 +660,8 @@
 
       fpsAcc += dt; fpsFrames += 1;
       if (fpsAcc >= 0.5 && fpsEl) {
-        fpsEl.textContent = `${Math.round(fpsFrames / fpsAcc)} FPS · ${swarm.count}`;
+        const cntLbl = swarm.count >= 1000 ? `${(swarm.count / 1000).toFixed(swarm.count % 1000 ? 1 : 0)}K` : String(swarm.count);
+        fpsEl.textContent = `${Math.round(fpsFrames / fpsAcc)} FPS · ${cntLbl} · ${useGpu ? 'GPU' : '2D'}`;
         fpsAcc = 0; fpsFrames = 0;
       }
       rafId = requestAnimationFrame(frame);
@@ -604,9 +672,11 @@
     activeHandles.set(obj.id, {
       swarm,
       syncSwarmFromObj,
+      isGpu() { return !!(glRenderer && glRenderer.isReady()); },
       destroy() {
         alive = false;
         if (rafId) cancelAnimationFrame(rafId);
+        if (glRenderer) glRenderer.destroy();
         cv.removeEventListener('pointerdown', onDown);
         cv.removeEventListener('pointermove', onMove);
         cv.removeEventListener('pointerup', onUp);
@@ -621,7 +691,7 @@
     });
   }
 
-  // ---- Image Loading Helpers ---------------------------------------------------------------------------------------
+  // ---- Image & 3D CAD Model Loading Helpers ------------------------------------------------------------------------
   function loadImageFile(id, file) {
     const obj = getObj(id);
     if (!obj || !file) return;
@@ -640,9 +710,40 @@
     obj.mode = 'image';
     obj.imageUrl = src;
     obj.chat = Array.isArray(obj.chat) ? obj.chat : [];
-    obj.chat.push({ role: 'ai', text: `Projected "${label || 'image'}" into a 3D particle hologram. Adjust Depth / Edges / True Color above, or add #Num / Text / Line callouts.` });
+    obj.chat.push({ role: 'ai', text: `Projected "${label || 'image'}" into a 3D particle hologram. Switch to 8K/25K GPU for maximum photo detail, or adjust Depth / Edges / True Color.` });
     saveWorld();
     refreshBody(id);
+  }
+
+  function loadModelBuffer(id, name, data) {
+    const obj = getObj(id);
+    const E = window.AssimilisHoloEngine;
+    if (!obj || !E || typeof E.parseModelFile !== 'function') return false;
+    const mesh = E.parseModelFile(name, data);
+    if (!mesh || !mesh.triCount) {
+      obj.chat = Array.isArray(obj.chat) ? obj.chat : [];
+      obj.chat.push({ role: 'ai', text: `Could not read 3D triangles from "${name || 'file'}". Supported formats: .OBJ, .STL (ASCII/Binary), and .GLB (glTF 2.0).` });
+      refreshBody(id);
+      return false;
+    }
+    meshCache.set(obj.id, mesh);
+    obj.mode = 'mesh';
+    obj.wireframe = true;
+    if ((obj.particles || 1200) < 8000) obj.particles = 8000;
+    obj.meshMeta = { name: mesh.name, triCount: mesh.triCount, edgeCount: mesh.edgeCount };
+    obj.chat = Array.isArray(obj.chat) ? obj.chat : [];
+    obj.chat.push({ role: 'ai', text: `Loaded 3D CAD model "${mesh.name}" (${mesh.triCount.toLocaleString()} triangles, ${mesh.edgeCount.toLocaleString()} crease edges). Orbit 360° or pin #Num / Text / Line callouts onto any part.` });
+    saveWorld();
+    refreshBody(id);
+    return true;
+  }
+
+  function loadModelFile(id, file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => { loadModelBuffer(id, file.name || 'model.obj', reader.result); };
+    if (/\.obj$/i.test(file.name || '')) reader.readAsText(file);
+    else reader.readAsArrayBuffer(file);
   }
 
   // ---- Embedded Assimilis Shape Chat (Instant Local + Live AI Model + Smart Procedural Fallback) -------------------
@@ -876,7 +977,7 @@
   }
   function setParticles(id, count) {
     const obj = getObj(id); if (!obj) return;
-    obj.particles = Math.max(600, Math.min(2400, Number(count) || 1200));
+    obj.particles = Math.max(600, Math.min(25000, Number(count) || 2400));
     const h = activeHandles.get(id);
     if (h && h.swarm) h.swarm.setCount(obj.particles);
     saveWorld();
@@ -886,6 +987,7 @@
     obj[field] = !(obj[field] !== false);
     const h = activeHandles.get(id);
     if (h && field === 'autoSpin' && h.swarm) h.swarm.setAutoSpin(obj.autoSpin);
+    if (h && field === 'wireframe' && h.swarm) h.swarm.setWireframe(obj.wireframe);
     saveWorld(); refreshBody(id);
   }
   function setDrawer(id, drawer) {
@@ -926,6 +1028,10 @@
   function uploadImage(id, input) {
     const f = input && input.files && input.files[0];
     if (f) loadImageFile(id, f);
+  }
+  function uploadModel(id, input) {
+    const f = input && input.files && input.files[0];
+    if (f) loadModelFile(id, f);
   }
   function loadImageUrl(id, url) {
     const clean = String(url || '').trim();
@@ -1055,7 +1161,7 @@
   window.AssimilisHoloStudio = {
     defaultData, buildBodyHtml, mount, stopInstance,
     setMode, setTool, setShapeKind, setTheme, setParticles, toggleField, setDrawer,
-    setParticleText, setChartData, shuffleChart, setImageOpt, uploadImage, loadImageUrl,
+    setParticleText, setChartData, shuffleChart, setImageOpt, uploadImage, uploadModel, loadModelBuffer, loadImageUrl,
     selectAnn, editAnn, deleteAnn, clearAnns, applySpecText,
     saveSlot, loadSlot, deleteSlot, projectToCore, sendChat,
     receivePayload, outputText, extractJsonBlock, proceduralFallbackSpec

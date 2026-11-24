@@ -33,8 +33,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 3px;
+  padding: 5px 7px;
   background: rgba(10, 8, 20, 0.88);
   border-bottom: 1px solid rgba(255, 255, 255, 0.11);
   z-index: 3;
@@ -53,9 +53,9 @@
 
 .hs-sep {
   width: 1px;
-  height: 16px;
+  height: 15px;
   background: rgba(255, 255, 255, 0.14);
-  margin: 0 2px;
+  margin: 0 1px;
 }
 
 .hs-btn, .hs-select {
@@ -64,8 +64,8 @@
   background: rgba(255, 255, 255, 0.05);
   color: var(--hs-hot, #fff3fb);
   border-radius: 6px;
-  padding: 4px 7px;
-  font-size: 11px;
+  padding: 3px 6px;
+  font-size: 10.5px;
   line-height: 1.15;
   cursor: pointer;
   white-space: nowrap;
@@ -73,7 +73,7 @@
 }
 
 .hs-select {
-  padding-right: 18px;
+  padding-right: 14px;
   background-color: rgba(12, 10, 24, 0.92);
 }
 
