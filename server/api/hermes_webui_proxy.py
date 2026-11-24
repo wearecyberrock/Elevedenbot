@@ -213,6 +213,9 @@ def ensure_local_server() -> tuple[bool, str]:
             "-c",
             (
                 "import sys; "
+                "sys.argv=['hermes','pm','repair']; "
+                "import hermes_bootstrap; "
+                "sys.argv=['hermes-webui']; "
                 "from hermes_cli.web_server import start_server; "
                 f"start_server(host={HOST!r}, port={PORT!r}, open_browser=False)"
             ),
