@@ -1161,7 +1161,7 @@ html.aw-in-shell body.aw-full .obj-max-badge { display: none; }   /* the bar's d
 .ai-thinking { display: inline-flex; align-items: center; gap: 8px; }
 .ai-thinking img { display: block; flex: 0 0 22px; }
 /* Brand indicators made from the logo's eye: thinking, loading, assimilating (brand/assimilis-eye-*.svg). */
-.aw-eye { display: inline-block; vertical-align: middle; flex: 0 0 auto; image-rendering: pixelated; }
+.aw-eye { display: inline-block; vertical-align: middle; flex: 0 0 auto; }
 .aw-loading { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .aw-loading > span { opacity: .8; }
 .aw-busy { display: inline-flex; align-items: center; gap: 6px; }
@@ -4167,7 +4167,7 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .aw-orb { display: none; width: 30px; height: 30px; pointer-events: none; }
 .aw-orb-on .aw-orb { display: block; }
 .aw-orb-on [data-ic="mic"] { display: none; }
-.aw-orb svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.aw-orb svg, .aw-orb canvas { display: block; width: 100%; height: 100%; overflow: visible; }
 .aw-cmd-icon.aw-orb-on { transition: background var(--as-dur-fast) var(--as-ease-standard); }
 .aw-cmd-icon.aw-orb-on.recording { animation: none; background: var(--hover); }
 .aw-cmd-icon.aw-orb-on:focus-visible { outline: var(--as-hairline) solid var(--as-accent-text); outline-offset: 2px; }
