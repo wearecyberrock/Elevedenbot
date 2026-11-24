@@ -48,10 +48,10 @@ def hud_display(args: dict, **kwargs) -> str:
         "title": (args.get("title") or "INCOMING FEED")[:48],
         "position": args.get("position", "center"),
     }
-    if media in ("chart", "text", "code"):
+    if media in ("chart", "text", "code", "3d", "html"):
         body = args.get("body")
         if not body:
-            return json.dumps({"error": "body is required for chart, text and code panels"})
+            return json.dumps({"error": "body is required for chart, text, code, 3d and html panels"})
         payload["body"] = body if isinstance(body, str) else json.dumps(body)
     else:
         src = (args.get("src") or "").strip()

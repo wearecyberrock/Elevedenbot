@@ -15,12 +15,15 @@
   // ("world?solo=opencode"). A solo World is its own instance: its own canvas ("solo-<agent>") and its own keys, so
   // it never reads or writes the main canvas, and the main canvas switcher never lists it.
   const SOLO_SPECS = {
-    core:       { app: 'sysmap' },
-    memory:     { type: 'memory' },
-    opencode:   { app: 'opencode' },
-    quantgent:  { app: 'quantgent' },
-    higgsfield: { plugin: 'open-higgsfield' },
-    carmic:     { app: 'carmic' }
+    core:        { app: 'sysmap' },
+    memory:      { type: 'memory' },
+    output:      { type: 'output' },
+    'hermes-ui': { app: 'hermes-ui' },
+    botkit:      { app: 'botkit' },
+    opencode:    { app: 'opencode' },
+    quantgent:   { app: 'quantgent' },
+    higgsfield:  { plugin: 'open-higgsfield' },
+    carmic:      { app: 'carmic' }
   };
   const SOLO = (() => {
     try { const k = new URLSearchParams(window.location.search).get('solo') || ''; return Object.prototype.hasOwnProperty.call(SOLO_SPECS, k) ? k : ''; }
@@ -97,7 +100,8 @@
     manager:     { icon: '📊', label: 'World manager',                        group: 'grp-os',           w: 620, h: 600 },
     website:     { icon: '🌐', label: 'Website',                              group: 'grp-biz',          w: 520, h: 520 },
     office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
-    engine:      { icon: '🧬', label: 'Assimilis Engine',                     group: 'grp-tools',        w: 620, h: 560 }
+    engine:      { icon: '🧬', label: 'Assimilis Engine',                     group: 'grp-tools',        w: 620, h: 560 },
+    output:      { icon: '◈',  label: 'Holo Output (3D · Code · Media)',      group: 'grp-media',        w: 680, h: 520 }
   };
 
   // --------------------------------------------------------------------------
@@ -192,7 +196,7 @@
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', memory: 'memory', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
-    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes'
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes', output: 'galaxy'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -2872,6 +2876,13 @@
       }
     };
 
+    if (type === 'output') {
+      const defaults = (window.AssimilisHoloOutput && window.AssimilisHoloOutput.defaultData)
+        ? window.AssimilisHoloOutput.defaultData(extra)
+        : { mode: '3d', preset: 'car-parts', palette: 'cyan', fx: true };
+      return Object.assign(base, defaults, extra || {});
+    }
+
     if (type === 'ai') {
       return Object.assign(base, {
         sessionId: null,
@@ -3500,6 +3511,11 @@
       }
       case 'video': {
         return obj.videoUrl || obj.motionPrompt || '';
+      }
+      case 'output': {
+        return (window.AssimilisHoloOutput && window.AssimilisHoloOutput.outputText)
+          ? window.AssimilisHoloOutput.outputText(obj)
+          : (obj.code || obj.videoUrl || obj.audioUrl || obj.imageUrl || '');
       }
       case 'doc': {
         return obj.markdownOutput || obj.outline || '';
@@ -4648,6 +4664,21 @@
           if (task) tObj.prompt = task;
           drawAudioWaveform(tObj);
           description = `Updated Audio "${tObj.title}"`;
+        } else if (tObj.type === 'output') {
+          if (rawMut.mode) tObj.mode = String(rawMut.mode);
+          if (rawMut.preset) tObj.preset = String(rawMut.preset);
+          if (rawMut.palette) tObj.palette = String(rawMut.palette);
+          if (rawMut.code !== undefined) { tObj.code = String(rawMut.code); if (!rawMut.mode) tObj.mode = 'code'; }
+          if (rawMut.chartJson !== undefined) { tObj.chartJson = typeof rawMut.chartJson === 'string' ? rawMut.chartJson : JSON.stringify(rawMut.chartJson, null, 2); tObj.mode = 'chart'; }
+          if (rawMut.videoUrl) { tObj.videoUrl = String(rawMut.videoUrl); tObj.mode = 'video'; }
+          if (rawMut.audioUrl) { tObj.audioUrl = String(rawMut.audioUrl); tObj.mode = 'audio'; }
+          if (rawMut.imageUrl) { tObj.imageUrl = String(rawMut.imageUrl); tObj.mode = 'image'; }
+          if (task && window.AssimilisHoloOutput && window.AssimilisHoloOutput.receivePayload) {
+            window.AssimilisHoloOutput.receivePayload(tObj, task);
+          } else {
+            refreshObjectBody(tObj.id);
+          }
+          description = `Projected output into Holo Output "${tObj.title}"`;
         } else if (tObj.type === 'fanout') {
           if (task) tObj.masterInput = task;
           generateFanoutVariations(tObj.id);
@@ -18618,10 +18649,14 @@ Combine it into one answer for the owner: what the team found, the one decision 
     opencode:     { name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)', glyph: 'code', color: '#7fb8a4',
                     does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true, category: 'agent' },
     'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
-                    does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent' }
+                    does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent' },
+    'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Full Hermes v0.23.3 dashboard & native Plugins view behind Assimilis login', glyph: 'terminal', color: '#00e5ff',
+                    does: ['Full Hermes v0.23.3 dashboard, sessions, skills & memory', 'Native Plugins view with Bot Kit dashboard plugins (Remote CUA, Slack Check, Slack Connect)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'agent' },
+    botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack plugins (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
+                    does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent' }
   };
-  const AGENT_APP_ORDER = ['all-agents-in-one', 'opencode', 'opendesign'];
-  const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode', 'all-agents-in-one'];
+  const AGENT_APP_ORDER = ['all-agents-in-one', 'hermes-ui', 'botkit', 'opencode', 'opendesign'];
+  const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode', 'all-agents-in-one', 'hermes-ui', 'botkit'];
   // Words for the prompt bar: "open quantgent", "show the system".
   const APP_WORDS = [
     [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
@@ -18629,6 +18664,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     [/^(chappa|security|osint|sekki)$/, 'chappa'], [/^(quantgent|trading|trading desk|deriv)$/, 'quantgent'],
     [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'], [/^(code|coding|assimilis code|open ?code)$/, 'opencode'],
     [/^(all agents( in one)?|bot ?hq|agent team|team of agents|multi[- ]?agent( team)?|squad)$/, 'all-agents-in-one'],
+    [/^(hermes ?(web ?ui|ui|dashboard|plugins?))$/, 'hermes-ui'], [/^(bot ?kit|grok ?bot|email drafts|remote mac|remote cua)$/, 'botkit'],
     [/^(memory|assimilis memory|system|system view|system map|live map|the system|galaxy)$/, 'sysmap'],
     [/^(tools|all tools|the tools|my tools|apps)$/, 'all']
   ];
@@ -27531,6 +27567,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'image':       return buildImageBodyHtml(obj);
       case 'audio':       return buildAudioBodyHtml(obj);
       case 'video':       return buildVideoBodyHtml(obj);
+      case 'output':      return window.AssimilisHoloOutput ? window.AssimilisHoloOutput.buildBodyHtml(obj) : '<div class="o-pad">Holo Output unavailable</div>';
       case 'doc':         return buildDocBodyHtml(obj);
       case 'eden_graph':  return buildEdenGraphBodyHtml(obj);
       case 'process_bus': return buildProcessBusBodyHtml(obj);
@@ -30961,6 +30998,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (obj.type === 'image') updateImageDom(obj);
     if (obj.type === 'audio') updateAudioDom(obj);
     if (obj.type === 'video') updateVideoDom(obj);
+    if (obj.type === 'output' && window.AssimilisHoloOutput) window.AssimilisHoloOutput.mount(obj);
     if (obj.type === 'doc') updateDocDom(obj);
     if (obj.type === 'eden_graph') updateEdenGraphDom(obj);
     if (obj.type === 'process_bus') updateProcessBusDom(obj);
@@ -32596,6 +32634,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <button onclick="AssimilisWorld.spawnObject('frame')"><span class="ico">${typeIcon('frame', 16)}</span><div><strong>Container Frame (Subgraph)</strong><span class="sub">Visual frame to group &amp; move objects together</span></div></button>
         <hr>
         <div class="aw-menu-label">Media &amp; Creative</div>
+        <button onclick="AssimilisWorld.spawnObject('output')"><span class="ico">${typeIcon('output', 16)}</span><div><strong>Holo Output (Iron Man 3D · Code · Media)</strong><span class="sub">Manipulable hologram stage: 3D car parts CAD, live code, charts, video, audio &amp; multi-slot vault</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">${typeIcon('audio', 16)}</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>
@@ -38779,6 +38818,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       return true;
     },
     propagateDownstreamFrom(sourceId) { return propagateDownstreamFrom(sourceId); },
+    getObject(objId) { return getObject(objId); },
+    saveWorld(immediate) { return saveWorld(immediate); },
+    refreshObjectBody(objId) { return refreshObjectBody(objId); },
     getPortInputData(targetId, targetPortId) { return getPortInputData(targetId, targetPortId); },
     getObjectOutputData(obj, portId) { return getObjectOutputData(obj, portId); },
     summarizeObjectForAi(obj) { return summarizeObjectForAi(obj); },

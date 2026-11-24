@@ -16512,6 +16512,13 @@ def handle_get(handler, parsed) -> bool:
         # Assimilis V2 Stage 2.1: full OpenCode web app behind Assimilis's one login (VPS & Desktop).
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, handler.command, parsed)
+    if parsed.path == "/api/hermes-ui/status":
+        from api import hermes_webui_proxy
+        return j(handler, hermes_webui_proxy.status())
+    if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
+        # Hermes v0.23.3 native WebUI & Plugins view behind Assimilis's one login (VPS & Desktop).
+        from api import hermes_webui_proxy
+        return hermes_webui_proxy.proxy_http(handler, handler.command, parsed)
     # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
     # Watch pages for recordings (/v/<token> through nginx): the player, captions, comments (webui/api/world_recorder.py).
     if parsed.path.startswith("/api/public/watch/"):
@@ -18985,6 +18992,14 @@ def handle_post(handler, parsed) -> bool:
         from api import opencode_proxy
         try:
             return opencode_proxy.proxy_http(handler, "POST", parsed)
+        finally:
+            if diag:
+                diag.finish()
+
+    if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
+        from api import hermes_webui_proxy
+        try:
+            return hermes_webui_proxy.proxy_http(handler, "POST", parsed)
         finally:
             if diag:
                 diag.finish()
@@ -23093,6 +23108,9 @@ def handle_patch(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "PATCH", parsed)
+    if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
+        from api import hermes_webui_proxy
+        return hermes_webui_proxy.proxy_http(handler, "PATCH", parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:
@@ -23132,6 +23150,9 @@ def handle_delete(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "DELETE", parsed)
+    if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
+        from api import hermes_webui_proxy
+        return hermes_webui_proxy.proxy_http(handler, "DELETE", parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:
@@ -23179,6 +23200,9 @@ def handle_put(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "PUT", parsed)
+    if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
+        from api import hermes_webui_proxy
+        return hermes_webui_proxy.proxy_http(handler, "PUT", parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:

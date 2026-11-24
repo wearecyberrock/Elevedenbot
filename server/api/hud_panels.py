@@ -24,7 +24,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-MEDIA = ("video", "iframe", "image", "chart", "text", "code")
+MEDIA = ("video", "iframe", "image", "chart", "text", "code", "3d", "html", "audio")
 POSITIONS = ("center", "left", "right")
 MAX_EVENTS = 200
 MAX_BODY = 200_000
@@ -88,9 +88,9 @@ def summon(body: dict) -> tuple[dict, int]:
             import json
             content = json.dumps(content)
         content = content[:MAX_BODY]
-        if media in ("video", "iframe", "image") and not src:
+        if media in ("video", "iframe", "image", "audio") and not src:
             return {"error": "src must be a full http(s) URL for " + media}, 400
-        if media in ("chart", "text", "code") and not content:
+        if media in ("chart", "text", "code", "html", "3d") and not content:
             return {"error": "body is required for " + media}, 400
         position = body.get("position") if body.get("position") in POSITIONS else "center"
         event = {"type": "summon_panel", "media": media, "src": src,

@@ -61,7 +61,7 @@ export HERMES_WEBUI_PYTHON="${HERMES_WEBUI_PYTHON:-$(command -v "$PY")}"
 mkdir -p "$HERMES_HOME"
 ( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -c "from tools.skills_sync import sync_skills; sync_skills(quiet=True)" ) \
   || echo "Note: could not install the Hermes skills (are the agent's packages installed? see README)."
-for plug in hud_display texting-style email-drafts remote-cua; do
+for plug in hud_display texting-style email-drafts remote-cua slack-check slack-connect; do
   ( cd "$HERMES_WEBUI_AGENT_DIR" && "$PY" -m hermes_cli.main plugins enable "$plug" >/dev/null 2>&1 ) || true
 done
 

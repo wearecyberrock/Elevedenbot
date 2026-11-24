@@ -37,7 +37,7 @@ sync_plugins() {
     cp -R "$pdir" "/root/.hermes/plugins/$pname"
   done
   if [ -x /root/.local/bin/hermes ]; then
-    for plug in hud_display texting-style email-drafts remote-cua; do
+    for plug in hud_display texting-style email-drafts remote-cua slack-check slack-connect; do
       HERMES_HOME=/root/.hermes /root/.local/bin/hermes plugins enable "$plug" >/dev/null 2>&1 || true
     done
   fi
@@ -45,7 +45,8 @@ sync_plugins() {
 # Carmic's editor is built on the server from its source (not in git). A build that fails never stops a deployment:
 # Carmic's screen then says the editor is not built, and deploy/vps/build-carmic.sh can be run again by hand.
 carmic() { [ ! -f deploy/vps/build-carmic.sh ] || timeout 1200 bash deploy/vps/build-carmic.sh || log "note: Carmic's editor was not built (run deploy/vps/build-carmic.sh)"; }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_plugins || true; } && { carmic || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+hermes_web() { [ ! -f deploy/vps/build-hermes-web.sh ] || timeout 1200 bash deploy/vps/build-hermes-web.sh || log "note: Hermes WebUI was not built (run deploy/vps/build-hermes-web.sh)"; }
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_plugins || true; } && { carmic || true; } && { hermes_web || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"
