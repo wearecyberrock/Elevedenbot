@@ -292,15 +292,22 @@ def _rewrite_html(raw: bytes, csrf_token: str, prefix: str = HERMES_UI_PREFIX) -
         '<script id="assimilis-hermes-ui-bridge">(function(){'
         f'var P={json.dumps(prefix)},T={json.dumps(csrf_token)};'
         'if(!window.__HERMES_BASE_PATH__)window.__HERMES_BASE_PATH__=P;'
+        'function pxAsset(v){'
+        'if(typeof v!=="string"||!v)return v;'
+        'if(v.startsWith("assets/"))return P+"/"+v;'
+        'if(v.startsWith("/assets/"))return P+v;'
+        'try{var u=new URL(v,location.href);'
+        'if(u.origin===location.origin&&u.pathname.startsWith("/assets/"))return u.origin+P+u.pathname+u.search+u.hash;}catch(_){}'
+        'return v;}'
         'try{'
         'var ld=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,"href");'
-        'if(ld&&ld.set){Object.defineProperty(HTMLLinkElement.prototype,"href",{configurable:true,enumerable:ld.enumerable,get:ld.get,set:function(v){return ld.set.call(this,typeof v==="string"&&v.startsWith("/assets/")?P+v:v);}});}'
+        'if(ld&&ld.set){Object.defineProperty(HTMLLinkElement.prototype,"href",{configurable:true,enumerable:ld.enumerable,get:ld.get,set:function(v){return ld.set.call(this,pxAsset(v));}});}'
         'var lsa=HTMLLinkElement.prototype.setAttribute;'
-        'HTMLLinkElement.prototype.setAttribute=function(n,v){if(String(n).toLowerCase()==="href"&&typeof v==="string"&&v.startsWith("/assets/"))v=P+v;return lsa.call(this,n,v);};'
+        'HTMLLinkElement.prototype.setAttribute=function(n,v){if(String(n).toLowerCase()==="href")v=pxAsset(v);return lsa.call(this,n,v);};'
         'var sd=Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype,"src");'
-        'if(sd&&sd.set){Object.defineProperty(HTMLScriptElement.prototype,"src",{configurable:true,enumerable:sd.enumerable,get:sd.get,set:function(v){return sd.set.call(this,typeof v==="string"&&v.startsWith("/assets/")?P+v:v);}});}'
+        'if(sd&&sd.set){Object.defineProperty(HTMLScriptElement.prototype,"src",{configurable:true,enumerable:sd.enumerable,get:sd.get,set:function(v){return sd.set.call(this,pxAsset(v));}});}'
         'var ssa=HTMLScriptElement.prototype.setAttribute;'
-        'HTMLScriptElement.prototype.setAttribute=function(n,v){if(String(n).toLowerCase()==="src"&&typeof v==="string"&&v.startsWith("/assets/"))v=P+v;return ssa.call(this,n,v);};'
+        'HTMLScriptElement.prototype.setAttribute=function(n,v){if(String(n).toLowerCase()==="src")v=pxAsset(v);return ssa.call(this,n,v);};'
         '}catch(_){}'
         'function px(u){'
         'if(typeof u!=="string")return u;'
@@ -473,6 +480,35 @@ def _proxy_websocket(handler, target: str, prefix: str) -> bool:
             upstream.close()
         except OSError:
             pass
+    return True
+
+
+def serve_asset_fallback(handler, parsed) -> bool:
+    """Serve built Hermes WebUI /assets/<file> chunks directly if Vite preloader requests /assets/..."""
+    rel = (parsed.path or "").lstrip("/")
+    if not rel.startswith("assets/"):
+        return False
+    name = rel[len("assets/"):]
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return False
+    assets_dir = (_web_dist_dir() / "assets").resolve()
+    target = (assets_dir / name).resolve()
+    if assets_dir not in target.parents or not target.is_file():
+        return False
+    import mimetypes
+    ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    if target.suffix == ".js":
+        ctype = "application/javascript; charset=utf-8"
+    elif target.suffix == ".css":
+        ctype = "text/css; charset=utf-8"
+    data = target.read_bytes()
+    handler.send_response(200)
+    handler.send_header("Content-Type", ctype)
+    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Cache-Control", "public, max-age=31536000, immutable")
+    handler.end_headers()
+    if getattr(handler, "command", "GET") != "HEAD":
+        handler.wfile.write(data)
     return True
 
 

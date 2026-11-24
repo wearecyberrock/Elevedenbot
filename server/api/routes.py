@@ -16519,6 +16519,10 @@ def handle_get(handler, parsed) -> bool:
         # Hermes v0.23.3 native WebUI & Plugins view behind Assimilis's one login (VPS & Desktop).
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, handler.command, parsed)
+    if parsed.path.startswith("/assets/"):
+        from api import hermes_webui_proxy
+        if hermes_webui_proxy.serve_asset_fallback(handler, parsed):
+            return True
     # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
     # Watch pages for recordings (/v/<token> through nginx): the player, captions, comments (webui/api/world_recorder.py).
     if parsed.path.startswith("/api/public/watch/"):
